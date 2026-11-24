@@ -161,6 +161,7 @@
 - [Rendering]()
 - [Animation]()
 - [Rigging]()
+    - [Auto Rig](rigging/auto-rig.md)
 - [Scripting and the test bridge](scripting/README.md)
     - [Python scripting](scripting/python.md)
     - [Python reference](scripting/python-reference.md)
