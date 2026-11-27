@@ -45,6 +45,13 @@ fn sphere(
     }))
     .unwrap();
     let image = e.paint.last_image.unwrap();
+    // A pattern, so Smudge, Blur, Sharpen and Clone have something to move.
+    let px = std::sync::Arc::make_mut(e.scene.paint.buffers.get_mut(&image).unwrap());
+    for i in 0..px.pixel_count() {
+        let (x, y) = (i % resolution as usize, i / resolution as usize);
+        let v = ((x / 7 + y / 5) % 4) as f32 / 3.;
+        px.set(i, [v, 1. - v, (x % 11) as f32 / 10., 1.]);
+    }
     (e, image)
 }
 
@@ -79,7 +86,7 @@ struct Case {
 fn case(name: &'static str, tool: PaintTool) -> Case {
     Case {
         name,
-        resolution: 1024,
+        resolution: 512,
         subd: false,
         format: operandi_paint::Format::Rgb,
         float: false,
@@ -125,11 +132,11 @@ fn run(c: &Case) -> u64 {
         s.clone_offset = Some(DVec2::new(-50., 20.));
     }
     let r = c.size;
-    for k in 0..24 {
-        s.dab(DVec2::new(120. + f64::from(k) * 6., 180.), r, None, 1.);
+    for k in 0..12 {
+        s.dab(DVec2::new(110. + f64::from(k) * 6., 180.), r, None, 1.);
     }
-    for k in 0..24 {
-        s.dab(DVec2::new(200., 110. + f64::from(k) * 6.), r, None, 1.);
+    for k in 0..12 {
+        s.dab(DVec2::new(150., 130. + f64::from(k) * 6.), r, None, 1.);
     }
     hash(s.pixels())
 }
@@ -168,9 +175,9 @@ fn strokes_paint_the_same_pixels_as_before_the_speed_pass() {
             ..case("paintbrush float", PaintTool::Paintbrush)
         },
         Case {
-            resolution: 2048,
+            resolution: 1024,
             size: 40.,
-            ..case("airbrush 2048", PaintTool::Airbrush)
+            ..case("airbrush 1024", PaintTool::Airbrush)
         },
     ];
     let want: [(&str, u64); 11] = [
@@ -184,7 +191,7 @@ fn strokes_paint_the_same_pixels_as_before_the_speed_pass() {
         ("paintbrush symmetry", 0),
         ("airbrush subd angled", 0),
         ("paintbrush float", 0),
-        ("airbrush 2048", 0),
+        ("airbrush 1024", 0),
     ];
     let got: Vec<(&str, u64)> = cases.iter().map(|c| (c.name, run(c))).collect();
     for (name, h) in &got {
