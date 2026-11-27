@@ -552,6 +552,17 @@ impl Mask {
     }
 }
 
+/// One screen cell's part of a dab: the texels the tip reached, those
+/// whose visibility was tested now, and the seen ones' dab strengths and
+/// tip colours.
+#[derive(Default)]
+struct DabCell {
+    reached: usize,
+    tested: Vec<(u32, bool)>,
+    weighted: Vec<(u32, f32)>,
+    colours: Vec<TipColour>,
+}
+
 /// A rectangle of pixels: (x0, y0, x1, y1), inclusive.
 type Rect = (u32, u32, u32, u32);
 
@@ -1057,6 +1068,7 @@ impl PaintStroke {
             ((center.x + reach) / CELL).floor() as i32,
             ((center.y + reach) / CELL).floor() as i32,
         );
+        let t_hits = std::time::Instant::now();
         let tip = self.settings.tip;
         let travel = self.travel;
         // The image-space stroke (UV view) has one cell: the pixels under
@@ -1072,13 +1084,16 @@ impl PaintStroke {
                 .filter_map(|key| self.cells.get(&key).map(Vec::as_slice))
                 .collect(),
         };
-        // Each cell's texels under the tip, cells on every core when they
-        // hold many (each texel is its own pixel, so the order of the hits
-        // never changes what the dab paints).
+        // Each cell's texels under the tip that the view sees, with their
+        // dab strengths, cells on every core when they hold many. A texel's
+        // visibility (PNT-45 b) is a pure test, kept for the stroke once
+        // made; each texel is its own pixel, so the order of the hits never
+        // changes what the dab paints.
         let (w, h) = (self.base.width, self.base.height);
-        let (texels, near, world, extra) = (&self.texels, self.near, &self.world, &self.extra);
-        let gather = |list: &&[u32]| -> Vec<(u32, f32, Option<[f32; 3]>)> {
-            let mut out = Vec::new();
+        let this = &*self;
+        let (texels, near, world, extra) = (&this.texels, this.near, &this.world, &this.extra);
+        let gather = |list: &&[u32]| -> DabCell {
+            let mut cell = DabCell::default();
             for &i in *list {
                 let t = &texels[i as usize];
                 let d2 = t.screen.distance_squared(center);
@@ -1095,46 +1110,54 @@ impl PaintStroke {
                     let (x, y) = (f64::from(t.pixel % w), f64::from(t.pixel / w));
                     DVec2::new((x + 0.5) / f64::from(w), 1. - (y + 0.5) / f64::from(h))
                 };
-                if let Some((wt, colour)) = extra.eval(&tip, d, angle, uv, travel) {
-                    out.push((i, wt, colour));
+                let Some((wt, colour)) = extra.eval(&tip, d, angle, uv, travel) else {
+                    continue;
+                };
+                cell.reached += 1;
+                let seen = match this.visible[i as usize] {
+                    0 => {
+                        let ok = texel_visible(t, &this.view, world, &this.world_inv, &this.bvh);
+                        cell.tested.push((i, ok));
+                        ok
+                    }
+                    v => v == 1,
+                };
+                if !seen {
+                    continue;
+                }
+                let (colour, ink) = this.ink(t, colour);
+                let dab = (wt * strength * t.falloff * ink).clamp(0., 1.);
+                if dab > 0. {
+                    cell.weighted.push((i, dab));
+                    cell.colours.push(colour);
                 }
             }
-            out
+            cell
         };
         let reached: usize = lists.iter().map(|l| l.len()).sum();
-        let hits: Vec<(u32, f32, Option<[f32; 3]>)> = if reached >= PARALLEL_TEXELS {
+        let cells: Vec<DabCell> = if reached >= PARALLEL_TEXELS {
             use rayon::prelude::*;
-            lists.par_iter().flat_map_iter(gather).collect()
+            lists.par_iter().map(gather).collect()
         } else {
-            lists.iter().flat_map(gather).collect()
+            lists.iter().map(gather).collect()
         };
         drop(lists);
-        let t_vis = std::time::Instant::now();
-        self.test_visible(hits.iter().map(|h| h.0 as usize));
-        // Every hit has its visibility now: the dab strengths on every core
-        // when there are many.
-        let this = &*self;
-        let weigh = |&(i, w, colour): &(u32, f32, Option<[f32; 3]>)| {
-            if this.visible[i as usize] != 1 {
-                return None;
+        let total: usize = cells.iter().map(|c| c.weighted.len()).sum();
+        let mut weighted = Vec::with_capacity(total);
+        let mut colours = Vec::with_capacity(total);
+        let mut hits = 0;
+        for c in cells {
+            hits += c.reached;
+            for (i, ok) in c.tested {
+                self.visible[i as usize] = if ok { 1 } else { 2 };
             }
-            let t = this.texels[i as usize];
-            let (colour, ink) = this.ink(&t, colour);
-            let dab = (w * strength * t.falloff * ink).clamp(0., 1.);
-            (dab > 0.).then_some(((i, dab), colour))
-        };
-        let (weighted, colours): (Vec<(u32, f32)>, Vec<TipColour>) =
-            if hits.len() >= PARALLEL_TEXELS {
-                use rayon::prelude::*;
-                hits.par_iter().filter_map(weigh).unzip()
-            } else {
-                hits.iter().filter_map(weigh).unzip()
-            };
+            weighted.extend(c.weighted);
+            colours.extend(c.colours);
+        }
         if timing() {
             eprintln!(
-                "    hits {} visible+weights {:.2} ms",
-                hits.len(),
-                t_vis.elapsed().as_secs_f64() * 1e3
+                "    hits {hits} gathered in {:.2} ms",
+                t_hits.elapsed().as_secs_f64() * 1e3
             );
         }
         ptime!(
@@ -2218,8 +2241,8 @@ type TileSpan = ((i32, i32), (i32, i32));
 type TipColour = Option<[f32; 3]>;
 
 /// Screen tiles (in points) for placing a stroke's texels as dabs reach
-/// them.
-const TILE: f64 = 64.;
+/// them: small, so a press places little more than the brush covers.
+const TILE: f64 = 32.;
 
 /// The texels a stroke hasn't placed in its view yet: each patch's
 /// screen box, binned by tile; a dab places the patches of the tiles it
