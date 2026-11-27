@@ -894,7 +894,7 @@ impl Operandi {
                         .bindings
                         .get("New Mesh")
                         .filter(|b| !b.is_empty())
-                        .map(|b| format!(" · {b} (Scenes focus)"))
+                        .map(|b| format!(" · {b}"))
                         .unwrap_or_default();
                     new_mesh.on_hover_text(format!("New Mesh{binding}"));
                 });

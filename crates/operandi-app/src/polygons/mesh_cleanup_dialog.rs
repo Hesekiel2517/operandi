@@ -840,4 +840,38 @@ mod callback_tests {
             assert_eq!(a.editor.identities.current, stage_ids, "{route}");
         }
     }
+    /// N, New Mesh's hotkey, adds one empty mesh item and makes it active
+    /// wherever the pointer is, as one undo step; undo takes it away again.
+    #[test]
+    fn n_adds_an_empty_active_mesh_over_the_list_or_a_view() {
+        for over_view in [false, true] {
+            let mut a = app();
+            let ctx = context();
+            draw(&mut a, &ctx, SIZE, vec![]);
+            let before = a.editor.scene.clone();
+            let undo_depth = a.editor.undo.len();
+            let pos = if over_view {
+                a.viewport_rect.center()
+            } else {
+                a.scene_rect.center()
+            };
+            draw(
+                &mut a,
+                &ctx,
+                SIZE,
+                vec![Event::PointerMoved(pos), key(Key::N)],
+            );
+            let scene = &a.editor.scene;
+            assert_eq!(scene.items.len(), before.items.len() + 1, "{over_view}");
+            let added = scene.items.last().unwrap();
+            assert!(added.name.starts_with("Mesh"), "{}", added.name);
+            assert_eq!(scene.selection.item, Some(added.id), "{over_view}");
+            assert_eq!(scene.active().unwrap().id, added.id);
+            assert!(scene.active().unwrap().mesh.vertices.is_empty());
+            assert_eq!(a.editor.undo.len(), undo_depth + 1);
+            assert_eq!(a.editor.undo.last().unwrap().label, "New Mesh");
+            a.run(Command::Undo);
+            assert_eq!(a.editor.scene, before, "{over_view}");
+        }
+    }
 }
