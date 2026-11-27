@@ -172,17 +172,17 @@ fn strokes_paint_the_same_pixels_as_before_the_speed_pass() {
         },
     ];
     let want: [(&str, u64); 11] = [
-        ("paintbrush", 0),
-        ("airbrush soft", 0),
-        ("eraser rgba", 0),
-        ("smudge", 0),
-        ("blur", 0),
-        ("sharpen", 0),
-        ("clone", 0),
-        ("eraser rgb", 0),
-        ("airbrush subd angled", 0),
-        ("paintbrush float", 0),
-        ("airbrush 1024", 0),
+        ("paintbrush", 0x76773f119cb9ca1a),
+        ("airbrush soft", 0x5f302912375e1af0),
+        ("eraser rgba", 0x4c57ef09837d2fa1),
+        ("smudge", 0x61e26c7e48bec1c9),
+        ("blur", 0x7e6f293662dc0b90),
+        ("sharpen", 0x3766798527fde541),
+        ("clone", 0x55c1e8c4300aed6f),
+        ("eraser rgb", 0x3a535428f74c9e3f),
+        ("airbrush subd angled", 0xa24cbc2df2f68419),
+        ("paintbrush float", 0x5b4d423c8b00c9f4),
+        ("airbrush 1024", 0xab3e1e000de82edd),
     ];
     let got: Vec<(&str, u64)> = cases.iter().map(|c| (c.name, run(c))).collect();
     for (name, h) in &got {
