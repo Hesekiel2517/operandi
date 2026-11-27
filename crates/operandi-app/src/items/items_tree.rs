@@ -963,6 +963,45 @@ impl Operandi {
                 ui.close();
             }
         }
+        // Duplicate (the tester, 2026-11-27): a submenu of the ways to copy
+        // the item (every selected item when the clicked one is selected).
+        ui.menu_button("Duplicate", |ui| {
+            for (title, command, tip) in [
+                (
+                    "Duplicate",
+                    Command::DuplicateItem,
+                    "A copy of the item in the same place",
+                ),
+                (
+                    "Duplicate Hierarchy",
+                    Command::DuplicateHierarchy,
+                    "A copy of the item with all its children",
+                ),
+                (
+                    "Instance",
+                    Command::InstanceItems,
+                    "An instance of the mesh: it shares the original's geometry",
+                ),
+            ] {
+                if ui
+                    .gated(
+                        crate::unavailable::unless(
+                            self.editor.live.is_none(),
+                            crate::unavailable::TOOL_ACTIVE,
+                        ),
+                        Button::new(title),
+                    )
+                    .on_hover_text(tip)
+                    .clicked()
+                {
+                    if !self.editor.scene.selected_items().contains(&item.id) {
+                        self.run(Command::SelectItem(Some(item.id)));
+                    }
+                    self.run(command);
+                    ui.close();
+                }
+            }
+        });
         // PB-41: the selection (this row joins it if it wasn't in it) as an
         // item or assembly preset. UIC-03.
         ui.separator();

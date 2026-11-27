@@ -1401,20 +1401,24 @@ impl Editor {
                         {
                             return Err("Scene item/identity budget exhausted".into());
                         }
-                        // Item list New: the selected item's parent (NM08).
-                        let parent = match cmd {
-                            Command::NewMeshBeside => self
-                                .scene
-                                .selection
-                                .item
-                                .and_then(|id| self.scene.item(id))
-                                .and_then(|i| i.parent),
+                        // Item list New: the selected item's parent (NM08),
+                        // just above it in the list (the tester, 2026-11-27).
+                        let beside = match cmd {
+                            Command::NewMeshBeside => self.scene.selection.item,
                             _ => None,
                         };
+                        let parent = beside
+                            .and_then(|id| self.scene.item(id))
+                            .and_then(|i| i.parent);
                         self.scene.next_id = next;
                         self.scene.new_mesh_named(name)?;
                         if let Some(item) = self.scene.items.last_mut() {
                             item.parent = parent;
+                        }
+                        if let Some(at) = beside.and_then(|id| self.scene.item_index(id))
+                            && let Some(item) = self.scene.items.pop()
+                        {
+                            self.scene.items.insert(at, item);
                         }
                         self.next_item_id = self.scene.next_id;
                         "New Mesh"

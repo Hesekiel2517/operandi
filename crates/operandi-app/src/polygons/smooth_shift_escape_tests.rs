@@ -354,13 +354,13 @@ fn unrelated_remap(tool: Tool) {
 }
 
 /// Escape assigned to an action that the existing map filters out while the
-/// tool is live (New Mesh and Grow by live availability). Delete Item is no
+/// tool is live (Detriangulate and Grow by live availability). Delete Item is no
 /// longer one over a viewport: there it removes the selection (Jason,
 /// 2026-11-10). Pre-existing resolution invoked nothing, so the
 /// default Drop Cube fallback must not turn that no-action into a Drop.
 fn unavailable_action_on_escape(tool: Tool) {
     let mut captured = Vec::new();
-    for action in ["New Mesh", "Grow"] {
+    for action in ["Detriangulate", "Grow"] {
         let ctx = context();
         let mut a = live_with(tool, &ctx, &[(action, "Escape")]);
         let before = (outcome(&a), a.status.clone());

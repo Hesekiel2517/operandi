@@ -1952,7 +1952,7 @@ fn phrases(r: &mut Commands) {
         a.run(Command::DuplicateHierarchy)
     });
     on(r, &["duplicate item"], |a, _| a.run(Command::DuplicateItem));
-    on(r, &["new mesh"], |a, _| a.run(Command::NewMesh));
+    on(r, &["new mesh"], |a, _| a.new_mesh_here());
     on(r, &["set part"], |a, _| a.open_set_part());
     on(r, &["assign selection set"], |a, _| {
         a.open_selection_set(selection_set_dialog::SetAction::Assign)
@@ -2523,5 +2523,22 @@ fn edge_row(a: &mut Operandi, c: &Call<'_>) {
         .find(|&&c| edge_panel::edge_action(c).eq_ignore_ascii_case(&line))
     {
         a.run_edge_command(command);
+    }
+}
+
+impl Operandi {
+    /// New Mesh, the toolbox button and N (the tester, 2026-11-27): a tool
+    /// in use is dropped first, as Q does; the new empty mesh goes just
+    /// above the selected item in the Items list, or at the bottom when
+    /// nothing is selected, and is selected.
+    pub(crate) fn new_mesh_here(&mut self) {
+        if self.editor.live.is_some() {
+            self.run(Command::Drop);
+        }
+        self.run(if self.editor.scene.selection.item.is_some() {
+            Command::NewMeshBeside
+        } else {
+            Command::NewMesh
+        });
     }
 }

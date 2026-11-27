@@ -888,7 +888,7 @@ impl Operandi {
                     };
                     let new_mesh = self.command_button(ui, new_mesh);
                     if new_mesh.clicked() && !self.has_modal() {
-                        self.run(Command::NewMesh);
+                        self.new_mesh_here();
                     }
                     let binding = self
                         .bindings
