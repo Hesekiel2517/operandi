@@ -42,6 +42,17 @@ pub(crate) const LATER: &str = "Coming in a later stage";
 #[cfg(test)]
 pub(crate) const LATER_TOOLS: &[&str] = &["Duplicate Tools"];
 
+#[allow(unused_macros)]
+macro_rules! ptime {
+    ($l:expr, $e:expr) => {{
+        let t0 = std::time::Instant::now();
+        let r = $e;
+        if std::env::var_os("OPERANDI_PAINT_TIMING").is_some() {
+            eprintln!("  {} {:.2} ms", $l, t0.elapsed().as_secs_f64() * 1e3);
+        }
+        r
+    }};
+}
 /// A stroke in progress.
 pub(crate) struct LivePaint {
     pub(crate) stroke: PaintStroke,
@@ -1164,7 +1175,7 @@ impl Operandi {
             self.painting.which_layer = Some((layer, String::new()));
             return None;
         }
-        let pixels = match self.editor.layer_picture(layer) {
+        let pixels = match ptime!("layer_picture", self.editor.layer_picture(layer)) {
             Ok(px) => px,
             Err(e) => {
                 self.status = e;
@@ -1176,19 +1187,22 @@ impl Operandi {
         let falloff = self.editor.active_falloff();
         let settings = self.painting.brush.settings(tool);
         let lasso = self.painting.brush.lasso.clone();
-        let stroke = PaintStroke::begin(StrokeSetup {
-            scene: &self.editor.scene,
-            item,
-            image,
-            pixels,
-            uv_map: uv_map.as_deref(),
-            view: self.paint_view(r),
-            tool,
-            settings,
-            symmetry: self.editor.active_symmetry(),
-            falloff: falloff.as_ref(),
-            lasso: lasso.as_ref(),
-        });
+        let stroke = ptime!(
+            "PaintStroke::begin",
+            PaintStroke::begin(StrokeSetup {
+                scene: &self.editor.scene,
+                item,
+                image,
+                pixels,
+                uv_map: uv_map.as_deref(),
+                view: self.paint_view(r),
+                tool,
+                settings,
+                symmetry: self.editor.active_symmetry(),
+                falloff: falloff.as_ref(),
+                lasso: lasso.as_ref(),
+            })
+        );
         let mut stroke = match stroke {
             Ok(s) => s,
             Err(e) => {
@@ -1206,7 +1220,10 @@ impl Operandi {
             _ => None,
         };
         if !tool.image_space() && !tool.moves_pixels() {
-            match tips.extra(|_| tip_image.clone(), settings.fg.rgb()) {
+            match ptime!(
+                "tips.extra",
+                tips.extra(|_| tip_image.clone(), settings.fg.rgb())
+            ) {
                 Ok(extra) => stroke.extra = extra,
                 Err(e) => {
                     self.status = e;
@@ -1214,7 +1231,7 @@ impl Operandi {
                 }
             }
         }
-        match self.ink_run(tool, item, r) {
+        match ptime!("ink_run", self.ink_run(tool, item, r)) {
             Ok(run) => stroke.inks = run,
             Err(e) => {
                 self.paint_notice(&e);
@@ -1360,7 +1377,9 @@ impl Operandi {
             self.paint_notice("Ctrl+click to set the clone source");
             return input::GestureKind::Blocked;
         }
-        let Some((mut stroke, layer, item, shown)) = self.begin_paint(tool, p, r) else {
+        let Some((mut stroke, layer, item, shown)) =
+            ptime!("begin_paint", self.begin_paint(tool, p, r))
+        else {
             return input::GestureKind::Blocked;
         };
         let screen = glam::DVec2::new(f64::from(p.x), f64::from(p.y));
@@ -1474,9 +1493,9 @@ impl Operandi {
             guide,
             reach,
         };
-        self.nozzle_dab(&mut live, first, 0.);
+        ptime!("first dab", self.nozzle_dab(&mut live, first, 0.));
         self.painting.brush.live = Some(live);
-        self.show_live_paint();
+        ptime!("show_live_paint", self.show_live_paint());
         self.paint_status();
         input::GestureKind::Paint
     }
@@ -1533,13 +1552,16 @@ impl Operandi {
                     1.
                 };
                 let gap = (live.stroke.settings.step * live.radius * gap_share).max(1.);
-                for place in live.spacing.advance(to, || gap, MAX_DABS) {
-                    self.nozzle_dab(&mut live, place, speed);
-                }
+                ptime!(
+                    "drag dabs",
+                    for place in live.spacing.advance(to, || gap, MAX_DABS) {
+                        self.nozzle_dab(&mut live, place, speed);
+                    }
+                );
             }
         }
         self.painting.brush.live = Some(live);
-        self.show_live_paint();
+        ptime!("drag show_live_paint", self.show_live_paint());
     }
 
     /// One dab at `place`, through the Tablet Nozzle when it is on
@@ -1622,12 +1644,13 @@ impl Operandi {
                 return;
             };
             let image = live.stroke.image;
-            let rgba = crate::gpu_scene::painted_rgba(live.stroke.pixels(), rect);
-            let written = self
-                .resident_cache
-                .painted_texture(image)
-                .zip(self.viewport_gpu.as_mut())
-                .is_some_and(|(key, gpu)| gpu.patch_painted(key, rect, &rgba));
+            let patch = crate::gpu_scene::painted_patch(live.stroke.pixels(), rect);
+            let written = patch.is_some_and(|(rect, rgba)| {
+                self.resident_cache
+                    .painted_texture(image)
+                    .zip(self.viewport_gpu.as_mut())
+                    .is_some_and(|(key, gpu)| gpu.patch_painted(key, rect, &rgba))
+            });
             if written {
                 live.patched = true;
                 return;
@@ -1673,18 +1696,24 @@ impl Operandi {
             return;
         }
         let label = stroke.label();
-        let pixels = Arc::new(stroke.pixels().clone());
+        let pixels = ptime!("release clone", Arc::new(stroke.pixels().clone()));
         if patched {
             // The views' texture already shows these pixels: it keeps them
             // (no whole picture uploaded at the release).
-            self.resident_cache.adopt_painted(image, &shown, &pixels);
+            ptime!(
+                "adopt_painted",
+                self.resident_cache.adopt_painted(image, &shown, &pixels)
+            );
         }
-        if self.run_ok(Command::Paint(PaintEdit::Stroke {
-            image,
-            via: Some(layer),
-            pixels,
-            label: label.clone(),
-        })) {
+        if ptime!(
+            "run_ok",
+            self.run_ok(Command::Paint(PaintEdit::Stroke {
+                image,
+                via: Some(layer),
+                pixels,
+                label: label.clone(),
+            }))
+        ) {
             self.status = label;
         } else if patched {
             // Not recorded: the texture took the stroke's rectangles, so
@@ -1817,7 +1846,7 @@ impl Operandi {
             self.paint_notice(paint::NO_TEXTURE);
             return true;
         };
-        let pixels = match self.editor.layer_picture(layer) {
+        let pixels = match ptime!("layer_picture", self.editor.layer_picture(layer)) {
             Ok(px) => px,
             Err(e) => {
                 self.paint_notice(&e);
@@ -1848,7 +1877,10 @@ impl Operandi {
                     .and_then(|id| self.editor.image_pixels(id).ok()),
                 _ => None,
             };
-            match tips.extra(|_| tip_image.clone(), settings.fg.rgb()) {
+            match ptime!(
+                "tips.extra",
+                tips.extra(|_| tip_image.clone(), settings.fg.rgb())
+            ) {
                 Ok(extra) => stroke.extra = extra,
                 Err(e) => {
                     self.paint_notice(&e);

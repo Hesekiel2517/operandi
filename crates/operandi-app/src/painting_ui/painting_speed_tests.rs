@@ -9,11 +9,8 @@ use std::time::{Duration, Instant};
 
 const SIZE: egui::Vec2 = egui::vec2(1400., 900.);
 
-/// A Sub-D sphere with a black 2048 texture and Paintbrush on, drawn.
-pub(crate) fn subd_sphere_2048() -> Option<(Operandi, Context)> {
-    subd_sphere(2048)
-}
-
+/// A Sub-D sphere with a black `resolution` texture and Paintbrush on,
+/// drawn.
 fn subd_sphere(resolution: u32) -> Option<(Operandi, Context)> {
     let state = super::performance_tests::headless_gpu()?;
     let ctx = Context::default();
@@ -46,8 +43,10 @@ pub(crate) fn timed_stroke(a: &mut Operandi, ctx: &Context, at: egui::Vec2) -> [
     let c = a.viewport_rect.center() + at;
     let _ = draw(a, ctx, SIZE, vec![Event::PointerMoved(c)]);
     let t = Instant::now();
+    eprintln!("press frame");
     let _ = draw(a, ctx, SIZE, vec![pointer(c, true, Modifiers::NONE)]);
     let press = t.elapsed();
+    eprintln!("press total {:.2}", press.as_secs_f64() * 1e3);
     let mut worst = Duration::ZERO;
     for k in 1..12 {
         let t = Instant::now();
@@ -57,9 +56,11 @@ pub(crate) fn timed_stroke(a: &mut Operandi, ctx: &Context, at: egui::Vec2) -> [
             SIZE,
             vec![Event::PointerMoved(c + vec2(k as f32 * 3., 0.))],
         );
+        eprintln!("drag frame {:.2}", t.elapsed().as_secs_f64() * 1e3);
         worst = worst.max(t.elapsed());
     }
     let t = Instant::now();
+    eprintln!("release frame");
     let _ = draw(
         a,
         ctx,
@@ -67,6 +68,15 @@ pub(crate) fn timed_stroke(a: &mut Operandi, ctx: &Context, at: egui::Vec2) -> [
         vec![pointer(c + vec2(33., 0.), false, Modifiers::NONE)],
     );
     let release = t.elapsed();
+    eprintln!("release total {:.2}", release.as_secs_f64() * 1e3);
+    for k in 0..3 {
+        let t = Instant::now();
+        let _ = draw(a, ctx, SIZE, vec![]);
+        eprintln!(
+            "after-release frame {k} {:.2}",
+            t.elapsed().as_secs_f64() * 1e3
+        );
+    }
     for _ in 0..2 {
         let _ = draw(a, ctx, SIZE, vec![]);
     }
@@ -80,10 +90,16 @@ pub(crate) fn timed_stroke(a: &mut Operandi, ctx: &Context, at: egui::Vec2) -> [
 #[test]
 #[ignore = "speed probe: run with --release --ignored --nocapture"]
 fn paint_stroke_speed_probe() {
-    let Some((mut a, ctx)) = subd_sphere_2048() else {
+    // OPERANDI_PAINT_SIZE=4096 probes another image size (1024..8192).
+    let resolution = std::env::var("OPERANDI_PAINT_SIZE")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(2048);
+    let Some((mut a, ctx)) = subd_sphere(resolution) else {
         println!("no graphics device");
         return;
     };
+    let gate = resolution <= 2048 && !cfg!(debug_assertions);
     for (n, at) in [
         vec2(0., 0.),
         vec2(-40., 20.),
@@ -101,7 +117,7 @@ fn paint_stroke_speed_probe() {
             ms(worst),
             ms(release)
         );
-        if !cfg!(debug_assertions) {
+        if gate {
             assert!(ms(press) < 16., "stroke {n}: press {:.1} ms", ms(press));
             assert!(
                 ms(worst) < 16.,

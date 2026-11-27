@@ -436,6 +436,17 @@ impl PaintView {
     }
 }
 
+#[allow(unused_macros)]
+macro_rules! ptime {
+    ($l:expr, $e:expr) => {{
+        let t0 = std::time::Instant::now();
+        let r = $e;
+        if std::env::var_os("OPERANDI_PAINT_TIMING").is_some() {
+            eprintln!("    {} {:.2} ms", $l, t0.elapsed().as_secs_f64() * 1e3);
+        }
+        r
+    }};
+}
 /// One texel the stroke can reach.
 #[derive(Clone, Copy, Debug)]
 struct Texel {
@@ -459,6 +470,86 @@ const CELL: f64 = 16.;
 /// image seen close up) still have one in reach. Provisional (PNT-Q74).
 const SAMPLE_REACH: f64 = CELL / 2.;
 
+/// The stroke mask (0..1 per pixel) in 64 × 64 tiles made as the stroke
+/// first reaches them, so a press doesn't clear a mask the size of the
+/// image (64 MB at 4096, 256 MB at 8192).
+struct Mask {
+    width: u32,
+    across: u32,
+    len: usize,
+    tiles: Vec<Option<Box<[f32]>>>,
+}
+
+impl Mask {
+    const SIDE: u32 = operandi_paint::image::TILE;
+
+    fn new(width: u32, height: u32) -> Mask {
+        let (across, down) = (width.div_ceil(Self::SIDE), height.div_ceil(Self::SIDE));
+        Mask {
+            width,
+            across,
+            len: width as usize * height as usize,
+            tiles: (0..across as usize * down as usize).map(|_| None).collect(),
+        }
+    }
+
+    #[inline]
+    fn at(&self, p: u32) -> (usize, usize) {
+        let (x, y) = (p % self.width, p / self.width);
+        (
+            ((y / Self::SIDE) * self.across + x / Self::SIDE) as usize,
+            ((y % Self::SIDE) * Self::SIDE + x % Self::SIDE) as usize,
+        )
+    }
+
+    #[inline]
+    fn get(&self, p: u32) -> f32 {
+        let (tile, at) = self.at(p);
+        self.tiles[tile].as_ref().map_or(0., |t| t[at])
+    }
+
+    #[inline]
+    fn get_mut(&mut self, p: u32) -> &mut f32 {
+        let (tile, at) = self.at(p);
+        let side = Self::SIDE as usize;
+        &mut self.tiles[tile].get_or_insert_with(|| vec![0.; side * side].into_boxed_slice())[at]
+    }
+
+    fn len(&self) -> usize {
+        self.len
+    }
+}
+
+/// From this many texels, placing polygons and testing visibility runs on
+/// every core (the results are the same either way).
+const PARALLEL_TEXELS: usize = 2048;
+
+/// PNT-45 (b): whether texel `t`'s point is the nearest surface along the
+/// view (`inv` is the inverse of `world`).
+fn texel_visible(
+    t: &Texel,
+    view: &PaintView,
+    world: &DMat4,
+    inv: &DMat4,
+    bvh: &crate::bake::bvh::Bvh,
+) -> bool {
+    let l = t.local;
+    let world_p =
+        world.transform_point3(DVec3::new(f64::from(l.x), f64::from(l.y), f64::from(l.z)));
+    let origin = inv.transform_point3(view.ray_origin(world_p));
+    let o = Vec3::new(origin.x as f32, origin.y as f32, origin.z as f32);
+    let to = t.local - o;
+    let dist = to.length();
+    if dist <= 1e-9 {
+        return true;
+    }
+    let dir = to / dist;
+    match bvh.closest(o, dir, dist * (1. + 1e-3)) {
+        Some(hit) => hit.t >= dist * (1. - 1e-3) - 1e-5,
+        None => true,
+    }
+}
+
 /// A paint stroke in progress (PNT-45..60).
 pub struct PaintStroke {
     pub tool: PaintTool,
@@ -469,7 +560,7 @@ pub struct PaintStroke {
     /// The pixels painted so far.
     current: PaintImage,
     /// Per pixel: the stroke mask, 0..1.
-    mask: Vec<f32>,
+    mask: Mask,
     texels: Vec<Texel>,
     cells: HashMap<(i32, i32), Vec<u32>>,
     /// Per texel: 0 not yet tested, 1 visible, 2 hidden.
@@ -480,6 +571,8 @@ pub struct PaintStroke {
     /// Per polygon, its world normal.
     normals: Vec<DVec3>,
     world: DMat4,
+    /// `world`'s inverse (visibility rays run in the mesh's own space).
+    world_inv: DMat4,
     symmetry: Symmetry,
     dabs: u32,
     /// Pixels changed since the last `take_dirty`: (x0, y0, x1, y1).
@@ -579,7 +672,10 @@ impl PaintStroke {
         // places it in this view. A falloff's weights change it, so a
         // stroke with one rasterises afresh.
         let surface = match &falloff {
-            None => cached_surface(item, &map_name, px.width, px.height),
+            None => ptime!(
+                "cached_surface",
+                cached_surface(item, &map_name, px.width, px.height)
+            ),
             Some(f) => Arc::new(surface_texels(
                 item,
                 &map_name,
@@ -597,26 +693,32 @@ impl PaintStroke {
             .collect();
         // Texels are placed in the view a screen tile at a time, as dabs
         // first reach it (`Lazy`): a press only places each polygon's box.
-        let lazy = Lazy::new(
-            surface.clone(),
-            &view,
-            world,
-            setup
-                .settings
-                .use_falloff
-                .then_some(setup.lasso)
-                .flatten()
-                .cloned(),
-            falloff.is_some(),
+        let lazy = ptime!(
+            "Lazy::new",
+            Lazy::new(
+                surface.clone(),
+                &view,
+                world,
+                setup
+                    .settings
+                    .use_falloff
+                    .then_some(setup.lasso)
+                    .flatten()
+                    .cloned(),
+                falloff.is_some(),
+            )
         );
         let bvh = surface.bvh.clone();
+        // The image's tiles are shared until painted: no copy here.
+        let current = (*px).clone();
+        let mask = Mask::new(w, h);
         Ok(PaintStroke {
             tool: setup.tool,
             settings: setup.settings,
             image: setup.image,
             view,
-            current: (*px).clone(),
-            mask: vec![0.; w as usize * h as usize],
+            current,
+            mask,
             base: px,
             texels: Vec::new(),
             cells: HashMap::new(),
@@ -625,6 +727,7 @@ impl PaintStroke {
             bvh,
             normals,
             world,
+            world_inv: world.inverse(),
             symmetry: setup.symmetry,
             dabs: 0,
             dirty: None,
@@ -661,7 +764,7 @@ impl PaintStroke {
             image: setup.image,
             view: PaintView::looking(DVec3::Z, DVec3::ZERO, setup.uv.size),
             current: (*px).clone(),
-            mask: vec![0.; w as usize * h as usize],
+            mask: Mask::new(w, h),
             base: px,
             texels: Vec::new(),
             cells: HashMap::new(),
@@ -670,6 +773,7 @@ impl PaintStroke {
             bvh: Arc::new(crate::bake::bvh::Bvh::new(Vec::new())),
             normals: vec![DVec3::Z],
             world: DMat4::IDENTITY,
+            world_inv: DMat4::IDENTITY,
             symmetry: Symmetry::default(),
             dabs: 0,
             dirty: None,
@@ -837,7 +941,8 @@ impl PaintStroke {
         }
         let reach = radius * self.extra.reach();
         let r2 = reach * reach;
-        self.place_near(center, reach);
+        ptime!("place_near", self.place_near(center, reach));
+        let t_hits = std::time::Instant::now();
         let (cx0, cy0) = (
             ((center.x - reach) / CELL).floor() as i32,
             ((center.y - reach) / CELL).floor() as i32,
@@ -897,6 +1002,16 @@ impl PaintStroke {
                 }
             }
         }
+        if std::env::var_os("OPERANDI_PAINT_TIMING").is_some() {
+            eprintln!(
+                "    hits {} in {:.2} ms (texels {})",
+                hits.len(),
+                t_hits.elapsed().as_secs_f64() * 1e3,
+                self.texels.len()
+            );
+        }
+        let t_vis = std::time::Instant::now();
+        self.test_visible(hits.iter().map(|h| h.0 as usize));
         let mut weighted = Vec::with_capacity(hits.len());
         let mut colours = Vec::new();
         for (i, w, colour) in hits {
@@ -911,11 +1026,17 @@ impl PaintStroke {
                 colours.push(colour);
             }
         }
-        match self.tool {
-            PaintTool::Smudge => self.smudge(center, &weighted),
-            PaintTool::Blur | PaintTool::Sharpen => self.blur(&weighted),
-            _ => self.lay(center, &weighted, &colours),
+        if std::env::var_os("OPERANDI_PAINT_TIMING").is_some() {
+            eprintln!("    visible {:.2} ms", t_vis.elapsed().as_secs_f64() * 1e3);
         }
+        ptime!(
+            "lay",
+            match self.tool {
+                PaintTool::Smudge => self.smudge(center, &weighted),
+                PaintTool::Blur | PaintTool::Sharpen => self.blur(&weighted),
+                _ => self.lay(center, &weighted, &colours),
+            }
+        );
         self.last_center = Some(center);
     }
 
@@ -978,6 +1099,7 @@ impl PaintStroke {
         let faces: Option<std::collections::HashSet<u32>> =
             faces.map(|f| f.iter().copied().collect());
         self.place_all();
+        self.test_visible(0..self.texels.len());
         for i in 0..self.texels.len() {
             let t = self.texels[i];
             if faces.as_ref().is_some_and(|f| !f.contains(&t.face)) || !self.is_visible(i) {
@@ -1012,7 +1134,7 @@ impl PaintStroke {
                 && self.tool != PaintTool::Eraser
                 && let Some(Some(c)) = colours.get(k)
             {
-                let m = self.mask[t.pixel as usize];
+                let m = self.mask.get(t.pixel);
                 if dab > m {
                     self.source
                         .insert(t.pixel, [c[0], c[1], c[2], self.settings.fg.alpha as f32]);
@@ -1028,7 +1150,7 @@ impl PaintStroke {
                 };
                 self.source.insert(t.pixel, src);
             }
-            let m = &mut self.mask[t.pixel as usize];
+            let m = self.mask.get_mut(t.pixel);
             let next = if self.tool.builds_up() {
                 *m + (1. - *m) * dab
             } else {
@@ -1312,6 +1434,7 @@ impl PaintStroke {
         }
         let mut w = vec![0f32; self.mask.len()];
         self.place_all();
+        self.test_visible(0..self.texels.len());
         for i in 0..self.texels.len() {
             if self.is_visible(i) {
                 let t = self.texels[i];
@@ -1398,8 +1521,12 @@ impl PaintStroke {
         let Some(mut lazy) = self.lazy.take() else {
             return;
         };
-        let faces = lazy.faces_near(center, reach);
-        self.place_faces(&mut lazy, &faces);
+        let faces = ptime!("faces_near", lazy.faces_near(center, reach));
+        let n = faces.len();
+        ptime!(
+            format!("place_faces {n}"),
+            self.place_faces(&mut lazy, &faces)
+        );
         self.lazy = Some(lazy);
     }
 
@@ -1419,24 +1546,34 @@ impl PaintStroke {
     /// show in the view, placed and binned.
     fn place_faces(&mut self, lazy: &mut Lazy, faces: &[u32]) {
         let surface = lazy.surface.clone();
-        for &f in faces {
-            if std::mem::replace(&mut lazy.placed[f as usize], true) {
-                continue;
-            }
-            let normal = self.normals[f as usize];
-            let run = surface.face_start[f as usize] as usize
-                ..surface.face_start[f as usize + 1] as usize;
+        let todo: Vec<u32> = faces
+            .iter()
+            .copied()
+            .filter(|&f| !std::mem::replace(&mut lazy.placed[f as usize], true))
+            .collect();
+        let texels_of = |f: &u32| {
+            let f = *f as usize;
+            surface.face_start[f + 1] as usize - surface.face_start[f] as usize
+        };
+        // One face's texels that face the viewer and show in the view.
+        let lazy = &*lazy;
+        let (normals, world, view) = (&self.normals, &self.world, &self.view);
+        let place = |f: &u32| -> Vec<Texel> {
+            let f = *f as usize;
+            let normal = normals[f];
+            let run = surface.face_start[f] as usize..surface.face_start[f + 1] as usize;
+            let mut out = Vec::new();
             for b in &surface.texels[run] {
                 let local = DVec3::new(
                     f64::from(b.local.x),
                     f64::from(b.local.y),
                     f64::from(b.local.z),
                 );
-                let world_p = self.world.transform_point3(local);
-                if normal.dot(self.view.toward_viewer(world_p)) <= 0. {
+                let world_p = world.transform_point3(local);
+                if normal.dot(view.toward_viewer(world_p)) <= 0. {
                     continue;
                 }
-                let Some((screen, _)) = self.view.project(world_p) else {
+                let Some((screen, _)) = view.project(world_p) else {
                     continue;
                 };
                 if !lazy.on_screen(screen) {
@@ -1452,23 +1589,36 @@ impl PaintStroke {
                         lw as f32
                     };
                 }
-                let i = self.texels.len() as u32;
-                self.texels.push(Texel {
+                out.push(Texel {
                     pixel: b.pixel,
                     local: b.local,
                     screen,
                     falloff,
                     face: b.face,
                 });
-                self.visible.push(0);
-                self.cells
-                    .entry((
-                        (screen.x / CELL).floor() as i32,
-                        (screen.y / CELL).floor() as i32,
-                    ))
-                    .or_default()
-                    .push(i);
             }
+            out
+        };
+        // Faces are placed on every core when they hold many texels, then
+        // appended in the same order as one at a time.
+        let placed: Vec<Vec<Texel>> =
+            if todo.iter().map(texels_of).sum::<usize>() >= PARALLEL_TEXELS {
+                use rayon::prelude::*;
+                todo.par_iter().map(place).collect()
+            } else {
+                todo.iter().map(place).collect()
+            };
+        for t in placed.into_iter().flatten() {
+            let i = self.texels.len() as u32;
+            self.visible.push(0);
+            self.cells
+                .entry((
+                    (t.screen.x / CELL).floor() as i32,
+                    (t.screen.y / CELL).floor() as i32,
+                ))
+                .or_default()
+                .push(i);
+            self.texels.push(t);
         }
     }
 
@@ -1486,28 +1636,45 @@ impl PaintStroke {
             2 => return false,
             _ => {}
         }
-        let t = self.texels[i];
-        let inv = self.world.inverse();
-        let origin = inv.transform_point3(self.view.ray_origin(self.world_of(&t)));
-        let o = Vec3::new(origin.x as f32, origin.y as f32, origin.z as f32);
-        let to = t.local - o;
-        let dist = to.length();
-        let ok = if dist <= 1e-9 {
-            true
-        } else {
-            let dir = to / dist;
-            match self.bvh.closest(o, dir, dist * (1. + 1e-3)) {
-                Some(hit) => hit.t >= dist * (1. - 1e-3) - 1e-5,
-                None => true,
-            }
-        };
+        let ok = texel_visible(
+            &self.texels[i],
+            &self.view,
+            &self.world,
+            &self.world_inv,
+            &self.bvh,
+        );
         self.visible[i] = if ok { 1 } else { 2 };
         ok
     }
 
+    /// Tests the untested texels among `indices` ahead of `is_visible`,
+    /// on every core when there are many (each ray is independent, so the
+    /// answers are the ones `is_visible` would give one at a time).
+    fn test_visible(&mut self, indices: impl Iterator<Item = usize>) {
+        let todo: Vec<usize> = indices.filter(|&i| self.visible[i] == 0).collect();
+        if todo.len() < PARALLEL_TEXELS {
+            return;
+        }
+        use rayon::prelude::*;
+        let (texels, view, world, inv, bvh) = (
+            &self.texels,
+            &self.view,
+            &self.world,
+            &self.world_inv,
+            &*self.bvh,
+        );
+        let answers: Vec<bool> = todo
+            .par_iter()
+            .map(|&i| texel_visible(&texels[i], view, world, inv, bvh))
+            .collect();
+        for (i, ok) in todo.into_iter().zip(answers) {
+            self.visible[i] = if ok { 1 } else { 2 };
+        }
+    }
+
     /// Recomputes pixel `p` from its pixel at the press and the mask.
     fn repaint(&mut self, p: u32) {
-        let amount = self.mask[p as usize] * self.settings.opacity as f32;
+        let amount = self.mask.get(p) * self.settings.opacity as f32;
         let below = self.base.get(p as usize);
         let has_alpha = self.base.format.has_alpha();
         let out = match self.source.get(&p) {

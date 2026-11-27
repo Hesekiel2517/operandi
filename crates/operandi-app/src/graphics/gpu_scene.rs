@@ -870,6 +870,53 @@ pub struct ImageData {
     pub rgba: Vec<u8>,
     /// `None` when the file can't be read (the texture is mid grey).
     pub average: Option<[f64; 4]>,
+    /// Per 64 × 64 block of pixels, its linear colour and alpha summed:
+    /// `average` adds them up, so a patch (`patched`) recounts only the
+    /// blocks it touched.
+    sums: Vec<[f64; 4]>,
+}
+
+/// A rectangle of pixels: (x0, y0, x1, y1), inclusive.
+pub type PixelRect = (u32, u32, u32, u32);
+
+/// The side of `ImageData::sums`' blocks.
+const SUM_BLOCK: u32 = 64;
+
+/// Linear light per 8-bit value, once (a 2048 picture has 4M pixels).
+fn linear_lut() -> &'static [f32; 256] {
+    static LINEAR: std::sync::OnceLock<[f32; 256]> = std::sync::OnceLock::new();
+    LINEAR.get_or_init(|| {
+        std::array::from_fn(|v| eframe::egui::ecolor::linear_f32_from_gamma_u8(v as u8))
+    })
+}
+
+/// Block (bx, by)'s summed linear colour and alpha.
+fn block_sum(width: u32, height: u32, rgba: &[u8], bx: u32, by: u32) -> [f64; 4] {
+    let linear = linear_lut();
+    let mut sum = [0f64; 4];
+    let (x0, y0) = (bx * SUM_BLOCK, by * SUM_BLOCK);
+    let (x1, y1) = ((x0 + SUM_BLOCK).min(width), (y0 + SUM_BLOCK).min(height));
+    for y in y0..y1 {
+        let row = ((y * width + x0) * 4) as usize..((y * width + x1) * 4) as usize;
+        for px in rgba[row].as_chunks::<4>().0 {
+            for c in 0..3 {
+                sum[c] += f64::from(linear[px[c] as usize]);
+            }
+            sum[3] += f64::from(px[3]) / 255.;
+        }
+    }
+    sum
+}
+
+fn average_of(sums: &[[f64; 4]], pixels: usize) -> [f64; 4] {
+    let n = pixels.max(1) as f64;
+    let mut total = [0f64; 4];
+    for s in sums {
+        for c in 0..4 {
+            total[c] += s[c];
+        }
+    }
+    total.map(|v| v / n)
 }
 impl PartialEq for ImageData {
     fn eq(&self, other: &Self) -> bool {
@@ -895,25 +942,68 @@ impl ImageData {
     /// `new` keeping an earlier picture's key: the card already shows
     /// these pixels under it (a finished stroke, written in as it went).
     pub fn with_key(key: u64, width: u32, height: u32, rgba: Vec<u8>) -> Self {
-        // Linear light per 8-bit value, once (a 2048 picture has 4M pixels).
-        static LINEAR: std::sync::OnceLock<[f32; 256]> = std::sync::OnceLock::new();
-        let linear = LINEAR.get_or_init(|| {
-            std::array::from_fn(|v| eframe::egui::ecolor::linear_f32_from_gamma_u8(v as u8))
-        });
-        let n = (rgba.len() / 4).max(1) as f64;
-        let mut sum = [0f64; 4];
-        for px in rgba.as_chunks::<4>().0 {
-            for c in 0..3 {
-                sum[c] += f64::from(linear[px[c] as usize]);
-            }
-            sum[3] += f64::from(px[3]) / 255.;
-        }
+        let (across, down) = (width.div_ceil(SUM_BLOCK), height.div_ceil(SUM_BLOCK));
+        let sums: Vec<[f64; 4]> = if rgba.len() == (width * height * 4) as usize {
+            (0..down)
+                .flat_map(|by| (0..across).map(move |bx| (bx, by)))
+                .map(|(bx, by)| block_sum(width, height, &rgba, bx, by))
+                .collect()
+        } else {
+            Vec::new()
+        };
         Self {
             key,
             width,
             height,
+            average: Some(average_of(&sums, rgba.len() / 4)),
             rgba,
-            average: Some(sum.map(|v| v / n)),
+            sums,
+        }
+    }
+    /// This picture with rectangles `rects` (x0, y0, x1, y1, inclusive)
+    /// rewritten from `rgba_of` (each rectangle's pixels row by row),
+    /// under the same key: the card already shows them (a finished
+    /// stroke's rectangles were written in as it went). Only the touched
+    /// blocks' sums are counted again; `average` is what a fresh read of
+    /// the whole picture gives.
+    pub fn patched(
+        &self,
+        rects: &[(u32, u32, u32, u32)],
+        rgba_of: impl Fn((u32, u32, u32, u32)) -> Vec<u8>,
+    ) -> Self {
+        let (w, h) = (self.width, self.height);
+        let mut rgba = self.rgba.clone();
+        let mut sums = self.sums.clone();
+        let across = w.div_ceil(SUM_BLOCK);
+        let mut blocks = std::collections::BTreeSet::new();
+        for &(x0, y0, x1, y1) in rects {
+            if x1 >= w || y1 >= h || x0 > x1 || y0 > y1 {
+                continue;
+            }
+            let bytes = rgba_of((x0, y0, x1, y1));
+            let rw = ((x1 - x0 + 1) * 4) as usize;
+            for (row, y) in (y0..=y1).enumerate() {
+                let to = ((y * w + x0) * 4) as usize;
+                rgba[to..to + rw].copy_from_slice(&bytes[row * rw..(row + 1) * rw]);
+            }
+            for by in y0 / SUM_BLOCK..=y1 / SUM_BLOCK {
+                for bx in x0 / SUM_BLOCK..=x1 / SUM_BLOCK {
+                    blocks.insert((bx, by));
+                }
+            }
+        }
+        if sums.len() == (across * h.div_ceil(SUM_BLOCK)) as usize {
+            for (bx, by) in blocks {
+                sums[(by * across + bx) as usize] = block_sum(w, h, &rgba, bx, by);
+            }
+        }
+        Self {
+            key: self.key,
+            width: w,
+            height: h,
+            average: self.average.map(|_| average_of(&sums, rgba.len() / 4)),
+            rgba,
+            sums,
         }
     }
     /// A file that can't be read: one mid-grey pixel (linear 0.5, opaque),
@@ -1017,8 +1107,77 @@ fn paint_unchanged(_: &LookInputs, _: &operandi_core::Scene) -> bool {
 /// taken as stored (sRGB, as image files are), floats as linear.
 #[cfg(feature = "painting")]
 pub fn painted_image(px: &operandi_core::paint::pixels::PaintImage) -> ImageData {
-    let rgba = painted_rgba(px, (0, 0, px.width - 1, px.height - 1));
-    fit_image(px.width, px.height, rgba)
+    match painted_scale(px.width, px.height) {
+        Some(k) => {
+            let (w, h) = (px.width / k, px.height / k);
+            ImageData::new(w, h, painted_view_rgba(px, (0, 0, w - 1, h - 1), k))
+        }
+        None => fit_image(
+            px.width,
+            px.height,
+            painted_rgba(px, (0, 0, px.width - 1, px.height - 1)),
+        ),
+    }
+}
+
+/// How many image pixels a side of one viewport texture pixel covers for
+/// a painted image: 1 up to `MAX_IMAGE_SIDE`; bigger images whose sides
+/// that many divide exactly (8192 → 4096) show box-averaged, so a stroke's
+/// rectangles can be written into the smaller texture as it goes (PNT-51).
+/// `None` for other sizes: they are shrunk as picture files are, whole.
+pub fn painted_scale(width: u32, height: u32) -> Option<u32> {
+    let k = width.max(height).div_ceil(MAX_IMAGE_SIDE).max(1);
+    (width.is_multiple_of(k) && height.is_multiple_of(k) && width >= k && height >= k).then_some(k)
+}
+
+/// The viewport texture's pixels for its rectangle `rect` (texture
+/// pixels, inclusive) of a painted image shown `k` image pixels a side to
+/// a texture pixel (`painted_scale`): each the rounded mean of its k × k
+/// image pixels' 8-bit values.
+#[cfg(feature = "painting")]
+pub fn painted_view_rgba(
+    px: &operandi_core::paint::pixels::PaintImage,
+    rect: (u32, u32, u32, u32),
+    k: u32,
+) -> Vec<u8> {
+    let (x0, y0, x1, y1) = rect;
+    if k == 1 {
+        return painted_rgba(px, rect);
+    }
+    let full = painted_rgba(px, (x0 * k, y0 * k, (x1 + 1) * k - 1, (y1 + 1) * k - 1));
+    let (rw, rh) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
+    let (k, fw) = (k as usize, (x1 - x0 + 1) as usize * k as usize);
+    let (n, half) = ((k * k) as u32, (k * k / 2) as u32);
+    let mut out = Vec::with_capacity(rw * rh * 4);
+    for y in 0..rh {
+        for x in 0..rw {
+            let mut sum = [0u32; 4];
+            for dy in 0..k {
+                let row = (y * k + dy) * fw;
+                for dx in 0..k {
+                    let at = (row + x * k + dx) * 4;
+                    for c in 0..4 {
+                        sum[c] += u32::from(full[at + c]);
+                    }
+                }
+            }
+            out.extend(sum.map(|v| ((v + half) / n) as u8));
+        }
+    }
+    out
+}
+
+/// A painted image's changed image rectangle `rect` (inclusive) as the
+/// viewport texture's rectangle and its pixels, for writing straight into
+/// the texture (`None` for images that are shrunk whole).
+#[cfg(feature = "painting")]
+pub fn painted_patch(
+    px: &operandi_core::paint::pixels::PaintImage,
+    rect: (u32, u32, u32, u32),
+) -> Option<(PixelRect, Vec<u8>)> {
+    let k = painted_scale(px.width, px.height)?;
+    let view = (rect.0 / k, rect.1 / k, rect.2 / k, rect.3 / k);
+    Some((view, painted_view_rgba(px, view, k)))
 }
 
 /// The viewport's 8-bit sRGB pixels for rectangle `rect` (x0, y0, x1, y1,
@@ -1028,16 +1187,15 @@ pub fn painted_rgba(
     px: &operandi_core::paint::pixels::PaintImage,
     rect: (u32, u32, u32, u32),
 ) -> Vec<u8> {
-    use operandi_core::paint::pixels::{Format, Pixels};
+    use operandi_core::paint::pixels::Format;
     let (x0, y0, x1, y1) = rect;
     let (rw, rh) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
     let w = px.width as usize;
     let mut rgba = Vec::with_capacity(rw * rh * 4);
     // 8-bit RGBA is stored as shown: rows copy straight across.
-    if let (Format::Rgba, Pixels::U8(v)) = (px.format, &px.pixels) {
-        for y in y0 as usize..=y1 as usize {
-            let at = (y * w + x0 as usize) * 4;
-            rgba.extend_from_slice(&v[at..at + rw * 4]);
+    if px.format == Format::Rgba && px.depth == operandi_core::paint::pixels::Depth::U8 {
+        for y in y0..=y1 {
+            px.extend_rgba8_row(y, x0, x1, &mut rgba);
         }
         return rgba;
     }
@@ -1612,14 +1770,26 @@ impl Resident {
         let Some(was) = self.image_files.remove(&painted_key(image, old)) else {
             return;
         };
-        if (was.width, was.height) != (new.width, new.height) {
+        let Some(k) = painted_scale(new.width, new.height) else {
+            return;
+        };
+        if (was.width * k, was.height * k) != (new.width, new.height) {
             return;
         }
-        let rgba = painted_rgba(new, (0, 0, new.width - 1, new.height - 1));
-        self.image_files.insert(
-            painted_key(image, new),
-            Arc::new(ImageData::with_key(was.key, new.width, new.height, rgba)),
-        );
+        // Only the tiles the stroke wrote differ from `old`'s.
+        let Some(tiles) = new.changed_tiles(old) else {
+            return;
+        };
+        let rects: Vec<(u32, u32, u32, u32)> = tiles
+            .into_iter()
+            .map(|(tx, ty)| {
+                let (x0, y0, x1, y1) = new.tile_rect(tx, ty);
+                (x0 / k, y0 / k, x1 / k, y1 / k)
+            })
+            .collect();
+        let data = was.patched(&rects, |r| painted_view_rgba(new, r, k));
+        self.image_files
+            .insert(painted_key(image, new), Arc::new(data));
     }
     /// The current material snapshot's generation (speed guards: a drag
     /// makes no new one, so nothing is compiled or uploaded).
@@ -1747,8 +1917,11 @@ impl Resident {
                 let data = files
                     .entry(key)
                     .or_insert_with(|| Arc::new(painted_image(px)));
-                // Shrunk pictures (over MAX_IMAGE_SIDE) aren't patched.
-                if (data.width, data.height) == (px.width, px.height) {
+                // Pictures shrunk whole (over MAX_IMAGE_SIDE, sides the
+                // scale doesn't divide) aren't patched.
+                if painted_scale(px.width, px.height)
+                    .is_some_and(|k| (data.width * k, data.height * k) == (px.width, px.height))
+                {
                     painted_ids.insert(image.id, data.key);
                 }
                 return Some(data.clone());
