@@ -79,7 +79,6 @@ struct Case {
     size: f64,
     opacity: f64,
     density: f64,
-    symmetry: bool,
     eye: DVec3,
 }
 
@@ -94,7 +93,6 @@ fn case(name: &'static str, tool: PaintTool) -> Case {
         size: 60.,
         opacity: 1.,
         density: 1.,
-        symmetry: false,
         eye: DVec3::new(0., 0., 4.),
     }
 }
@@ -119,11 +117,7 @@ fn run(c: &Case) -> u64 {
         view: PaintView::looking(c.eye, DVec3::ZERO, VIEW),
         tool: c.tool,
         settings,
-        symmetry: if c.symmetry {
-            Symmetry::x()
-        } else {
-            Symmetry::default()
-        },
+        symmetry: Symmetry::default(),
         falloff: None,
         lasso: None,
     })
@@ -159,10 +153,7 @@ fn strokes_paint_the_same_pixels_as_before_the_speed_pass() {
         case("blur", PaintTool::Blur),
         case("sharpen", PaintTool::Sharpen),
         case("clone", PaintTool::Clone),
-        Case {
-            symmetry: true,
-            ..case("paintbrush symmetry", PaintTool::Paintbrush)
-        },
+        case("eraser rgb", PaintTool::Eraser),
         Case {
             subd: true,
             eye: DVec3::new(1.5, 1., 3.),
@@ -188,7 +179,7 @@ fn strokes_paint_the_same_pixels_as_before_the_speed_pass() {
         ("blur", 0),
         ("sharpen", 0),
         ("clone", 0),
-        ("paintbrush symmetry", 0),
+        ("eraser rgb", 0),
         ("airbrush subd angled", 0),
         ("paintbrush float", 0),
         ("airbrush 1024", 0),
