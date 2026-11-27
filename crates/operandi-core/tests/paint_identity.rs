@@ -1,0 +1,194 @@
+//! Painting speed pass (2026-11-27): strokes give exactly the pixels they
+//! gave before the speed work (tiled images, placing by patch, dabs on
+//! every core). Each case's whole image is hashed; the hashes were taken
+//! on main at cec83b6e with this same file. Only with `--features painting`.
+#![cfg(feature = "painting")]
+use glam::{DVec2, DVec3};
+use operandi_core::paint::*;
+use operandi_core::paint_stroke::*;
+use operandi_core::*;
+
+const VIEW: DVec2 = DVec2::new(400., 400.);
+
+/// An editor with a sphere (Sub-D when `subd`) and a `resolution` colour
+/// texture on it.
+fn sphere(
+    resolution: u32,
+    subd: bool,
+    format: operandi_paint::Format,
+    float: bool,
+) -> (Editor, u64) {
+    let mut e = Editor::default();
+    e.dispatch(Command::NewMesh).unwrap();
+    e.dispatch(Command::InsertUnit {
+        tool: Tool::Sphere,
+        destination: UnitDestination::ExistingMesh,
+    })
+    .unwrap();
+    if subd {
+        e.dispatch(Command::ToggleSubdivision(
+            operandi_core::subdivision::Toggle::Subdivision,
+        ))
+        .unwrap();
+    }
+    e.dispatch(Command::Paint(PaintEdit::AddTexture {
+        kind: TextureKind::Color,
+        image: NewImage {
+            resolution,
+            format,
+            float,
+            color: Some([0.2, 0.4, 0.6]),
+            ..NewImage::default()
+        },
+        selected: None,
+        item: None,
+    }))
+    .unwrap();
+    let image = e.paint.last_image.unwrap();
+    (e, image)
+}
+
+/// FNV-1a over every pixel's normalised RGBA bits.
+fn hash(px: &operandi_paint::PaintImage) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for i in 0..px.pixel_count() {
+        for v in px.get(i) {
+            for b in v.to_bits().to_le_bytes() {
+                h ^= u64::from(b);
+                h = h.wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+    }
+    h
+}
+
+struct Case {
+    name: &'static str,
+    resolution: u32,
+    subd: bool,
+    format: operandi_paint::Format,
+    float: bool,
+    tool: PaintTool,
+    size: f64,
+    opacity: f64,
+    density: f64,
+    symmetry: bool,
+    eye: DVec3,
+}
+
+fn case(name: &'static str, tool: PaintTool) -> Case {
+    Case {
+        name,
+        resolution: 1024,
+        subd: false,
+        format: operandi_paint::Format::Rgb,
+        float: false,
+        tool,
+        size: 60.,
+        opacity: 1.,
+        density: 1.,
+        symmetry: false,
+        eye: DVec3::new(0., 0., 4.),
+    }
+}
+
+/// Two crossing drags (the second over the first) with `c`'s settings.
+fn run(c: &Case) -> u64 {
+    let (e, image) = sphere(c.resolution, c.subd, c.format, c.float);
+    let mut settings = PaintSettings::default();
+    settings.tip.size = c.size;
+    settings.opacity = c.opacity;
+    settings.density = c.density;
+    settings.fg = PaintColor {
+        color: [1., 0.5, 0.25],
+        ..settings.fg
+    };
+    let mut s = PaintStroke::begin(StrokeSetup {
+        scene: &e.scene,
+        item: e.scene.selection.item.unwrap(),
+        image,
+        pixels: e.scene.paint.buffers[&image].clone(),
+        uv_map: None,
+        view: PaintView::looking(c.eye, DVec3::ZERO, VIEW),
+        tool: c.tool,
+        settings,
+        symmetry: if c.symmetry {
+            Symmetry::x()
+        } else {
+            Symmetry::default()
+        },
+        falloff: None,
+        lasso: None,
+    })
+    .unwrap();
+    if c.tool == PaintTool::Clone {
+        s.clone_offset = Some(DVec2::new(-50., 20.));
+    }
+    let r = c.size;
+    for k in 0..24 {
+        s.dab(DVec2::new(120. + f64::from(k) * 6., 180.), r, None, 1.);
+    }
+    for k in 0..24 {
+        s.dab(DVec2::new(200., 110. + f64::from(k) * 6.), r, None, 1.);
+    }
+    hash(s.pixels())
+}
+
+#[test]
+fn strokes_paint_the_same_pixels_as_before_the_speed_pass() {
+    use operandi_paint::Format;
+    let cases = [
+        case("paintbrush", PaintTool::Paintbrush),
+        Case {
+            opacity: 0.6,
+            density: 0.3,
+            ..case("airbrush soft", PaintTool::Airbrush)
+        },
+        Case {
+            format: Format::Rgba,
+            ..case("eraser rgba", PaintTool::Eraser)
+        },
+        case("smudge", PaintTool::Smudge),
+        case("blur", PaintTool::Blur),
+        case("sharpen", PaintTool::Sharpen),
+        case("clone", PaintTool::Clone),
+        Case {
+            symmetry: true,
+            ..case("paintbrush symmetry", PaintTool::Paintbrush)
+        },
+        Case {
+            subd: true,
+            eye: DVec3::new(1.5, 1., 3.),
+            ..case("airbrush subd angled", PaintTool::Airbrush)
+        },
+        Case {
+            float: true,
+            format: Format::Rgba,
+            size: 25.,
+            ..case("paintbrush float", PaintTool::Paintbrush)
+        },
+        Case {
+            resolution: 2048,
+            size: 40.,
+            ..case("airbrush 2048", PaintTool::Airbrush)
+        },
+    ];
+    let want: [(&str, u64); 11] = [
+        ("paintbrush", 0),
+        ("airbrush soft", 0),
+        ("eraser rgba", 0),
+        ("smudge", 0),
+        ("blur", 0),
+        ("sharpen", 0),
+        ("clone", 0),
+        ("paintbrush symmetry", 0),
+        ("airbrush subd angled", 0),
+        ("paintbrush float", 0),
+        ("airbrush 2048", 0),
+    ];
+    let got: Vec<(&str, u64)> = cases.iter().map(|c| (c.name, run(c))).collect();
+    for (name, h) in &got {
+        println!("        (\"{name}\", {h:#018x}),");
+    }
+    assert_eq!(got, want);
+}

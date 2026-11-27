@@ -535,6 +535,8 @@ mod offset_flatten_clean_spec;
 mod one_point_polygon;
 #[path = "packed_mesh.rs"]
 mod packed_mesh;
+#[path = "paint_identity.rs"]
+mod paint_identity;
 #[path = "paint_images.rs"]
 mod paint_images;
 #[path = "paint_inks.rs"]

@@ -142,6 +142,26 @@ impl<T: Copy + Default + PartialEq> Tiles<T> {
         Arc::make_mut(tile)
     }
 
+    /// The tiles in `slots` (ascending, each once) to write, each copied
+    /// first when shared and made when it was a zero tile. They are
+    /// separate borrows, so several threads can write them at once.
+    pub fn tiles_mut(&mut self, slots: &[usize]) -> Vec<&mut [T]> {
+        debug_assert!(slots.windows(2).all(|w| w[0] < w[1]));
+        let len = TILE_AREA * self.channels;
+        let table = Arc::make_mut(&mut self.table);
+        let mut want = slots.iter().copied().peekable();
+        let mut out = Vec::with_capacity(slots.len());
+        for (slot, tile) in table.iter_mut().enumerate() {
+            if want.peek() != Some(&slot) {
+                continue;
+            }
+            want.next();
+            let tile = tile.get_or_insert_with(|| vec![T::default(); len].into());
+            out.push(Arc::make_mut(tile));
+        }
+        out
+    }
+
     #[inline]
     pub fn set(&mut self, at: At, k: usize, value: T) {
         self.tile_mut(at.slot)[at.offset + k] = value;

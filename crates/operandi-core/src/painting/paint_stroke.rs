@@ -436,12 +436,17 @@ impl PaintView {
     }
 }
 
-#[allow(unused_macros)]
+/// OPERANDI_PAINT_TIMING set: a stroke's stages print their times.
+pub fn timing() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("OPERANDI_PAINT_TIMING").is_some())
+}
+
 macro_rules! ptime {
     ($l:expr, $e:expr) => {{
         let t0 = std::time::Instant::now();
         let r = $e;
-        if std::env::var_os("OPERANDI_PAINT_TIMING").is_some() {
+        if timing() {
             eprintln!("    {} {:.2} ms", $l, t0.elapsed().as_secs_f64() * 1e3);
         }
         r
@@ -518,11 +523,44 @@ impl Mask {
     fn len(&self) -> usize {
         self.len
     }
+
+    /// Pixel `p`'s tile slot and place in it (the image's tiles number
+    /// the same way).
+    #[inline]
+    fn slot_of(&self, p: u32) -> (usize, usize) {
+        self.at(p)
+    }
+
+    fn slots(&self) -> usize {
+        self.tiles.len()
+    }
+
+    /// The tiles in `slots` (ascending, each once), made where new, as
+    /// separate borrows for writing on several threads.
+    fn tiles_mut(&mut self, slots: &[usize]) -> Vec<&mut [f32]> {
+        let side = Self::SIDE as usize;
+        let mut want = slots.iter().copied().peekable();
+        let mut out = Vec::with_capacity(slots.len());
+        for (slot, tile) in self.tiles.iter_mut().enumerate() {
+            if want.peek() != Some(&slot) {
+                continue;
+            }
+            want.next();
+            out.push(&mut **tile.get_or_insert_with(|| vec![0.; side * side].into_boxed_slice()));
+        }
+        out
+    }
 }
 
 /// From this many texels, placing polygons and testing visibility runs on
 /// every core (the results are the same either way).
 const PARALLEL_TEXELS: usize = 2048;
+
+/// Texel `t`'s surface point in the world (`world` is its mesh's).
+fn texel_world(world: &DMat4, t: &Texel) -> DVec3 {
+    let l = t.local;
+    world.transform_point3(DVec3::new(f64::from(l.x), f64::from(l.y), f64::from(l.z)))
+}
 
 /// PNT-45 (b): whether texel `t`'s point is the nearest surface along the
 /// view (`inv` is the inverse of `world`).
@@ -942,7 +980,6 @@ impl PaintStroke {
         let reach = radius * self.extra.reach();
         let r2 = reach * reach;
         ptime!("place_near", self.place_near(center, reach));
-        let t_hits = std::time::Instant::now();
         let (cx0, cy0) = (
             ((center.x - reach) / CELL).floor() as i32,
             ((center.y - reach) / CELL).floor() as i32,
@@ -953,81 +990,83 @@ impl PaintStroke {
         );
         let tip = self.settings.tip;
         let travel = self.travel;
-        let mut hits: Vec<(u32, f32, Option<[f32; 3]>)> = Vec::new();
         // The image-space stroke (UV view) has one cell: the pixels under
         // the dab.
         let uv_list = self
             .uv
             .is_some()
             .then(|| self.uv_texels_near(center, reach));
-        let cell_keys: Vec<(i32, i32)> = if uv_list.is_some() {
-            vec![(0, 0)]
-        } else {
-            (cy0..=cy1)
+        let lists: Vec<&[u32]> = match &uv_list {
+            Some(l) => vec![l.as_slice()],
+            None => (cy0..=cy1)
                 .flat_map(|cy| (cx0..=cx1).map(move |cx| (cx, cy)))
-                .collect()
+                .filter_map(|key| self.cells.get(&key).map(Vec::as_slice))
+                .collect(),
         };
-        {
-            for (cx, cy) in cell_keys {
-                let list: &[u32] = match &uv_list {
-                    Some(l) => l,
-                    None => match self.cells.get(&(cx, cy)) {
-                        Some(l) => l,
-                        None => continue,
-                    },
+        // Each cell's texels under the tip, cells on every core when they
+        // hold many (each texel is its own pixel, so the order of the hits
+        // never changes what the dab paints).
+        let (w, h) = (self.base.width, self.base.height);
+        let (texels, near, world, extra) = (&self.texels, self.near, &self.world, &self.extra);
+        let gather = |list: &&[u32]| -> Vec<(u32, f32, Option<[f32; 3]>)> {
+            let mut out = Vec::new();
+            for &i in *list {
+                let t = &texels[i as usize];
+                let d2 = t.screen.distance_squared(center);
+                if d2 > r2 {
+                    continue;
+                }
+                if let Some((p, r)) = near
+                    && texel_world(world, t).distance_squared(p) > r * r
+                {
+                    continue;
+                }
+                let d = (t.screen - center) / radius;
+                let uv = {
+                    let (x, y) = (f64::from(t.pixel % w), f64::from(t.pixel / w));
+                    DVec2::new((x + 0.5) / f64::from(w), 1. - (y + 0.5) / f64::from(h))
                 };
-                for &i in list {
-                    let t = &self.texels[i as usize];
-                    let d2 = t.screen.distance_squared(center);
-                    if d2 > r2 {
-                        continue;
-                    }
-                    if let Some((p, r)) = self.near
-                        && self.world_of(t).distance_squared(p) > r * r
-                    {
-                        continue;
-                    }
-                    let d = (t.screen - center) / radius;
-                    let uv = {
-                        let (w, h) = (f64::from(self.base.width), f64::from(self.base.height));
-                        let (x, y) = (
-                            f64::from(t.pixel % self.base.width),
-                            f64::from(t.pixel / self.base.width),
-                        );
-                        DVec2::new((x + 0.5) / w, 1. - (y + 0.5) / h)
-                    };
-                    if let Some((w, colour)) = self.extra.eval(&tip, d, angle, uv, travel) {
-                        hits.push((i, w, colour));
-                    }
+                if let Some((wt, colour)) = extra.eval(&tip, d, angle, uv, travel) {
+                    out.push((i, wt, colour));
                 }
             }
-        }
-        if std::env::var_os("OPERANDI_PAINT_TIMING").is_some() {
-            eprintln!(
-                "    hits {} in {:.2} ms (texels {})",
-                hits.len(),
-                t_hits.elapsed().as_secs_f64() * 1e3,
-                self.texels.len()
-            );
-        }
+            out
+        };
+        let reached: usize = lists.iter().map(|l| l.len()).sum();
+        let hits: Vec<(u32, f32, Option<[f32; 3]>)> = if reached >= PARALLEL_TEXELS {
+            use rayon::prelude::*;
+            lists.par_iter().flat_map_iter(gather).collect()
+        } else {
+            lists.iter().flat_map(gather).collect()
+        };
+        drop(lists);
         let t_vis = std::time::Instant::now();
         self.test_visible(hits.iter().map(|h| h.0 as usize));
-        let mut weighted = Vec::with_capacity(hits.len());
-        let mut colours = Vec::new();
-        for (i, w, colour) in hits {
-            if !self.is_visible(i as usize) {
-                continue;
+        // Every hit has its visibility now: the dab strengths on every core
+        // when there are many.
+        let this = &*self;
+        let weigh = |&(i, w, colour): &(u32, f32, Option<[f32; 3]>)| {
+            if this.visible[i as usize] != 1 {
+                return None;
             }
-            let t = self.texels[i as usize];
-            let (colour, ink) = self.ink(&t, colour);
+            let t = this.texels[i as usize];
+            let (colour, ink) = this.ink(&t, colour);
             let dab = (w * strength * t.falloff * ink).clamp(0., 1.);
-            if dab > 0. {
-                weighted.push((i, dab));
-                colours.push(colour);
-            }
-        }
-        if std::env::var_os("OPERANDI_PAINT_TIMING").is_some() {
-            eprintln!("    visible {:.2} ms", t_vis.elapsed().as_secs_f64() * 1e3);
+            (dab > 0.).then_some(((i, dab), colour))
+        };
+        let (weighted, colours): (Vec<(u32, f32)>, Vec<TipColour>) =
+            if hits.len() >= PARALLEL_TEXELS {
+                use rayon::prelude::*;
+                hits.par_iter().filter_map(weigh).unzip()
+            } else {
+                hits.iter().filter_map(weigh).unzip()
+            };
+        if timing() {
+            eprintln!(
+                "    hits {} visible+weights {:.2} ms",
+                hits.len(),
+                t_vis.elapsed().as_secs_f64() * 1e3
+            );
         }
         ptime!(
             "lay",
@@ -1118,6 +1157,13 @@ impl PaintStroke {
     /// Colour-laying tools: the stroke mask (PNT-58..60, 70..72); Clone
     /// takes each pixel's colour from the source (PNT-96).
     fn lay(&mut self, center: DVec2, hits: &[(u32, f32)], colours: &[Option<[f32; 3]>]) {
+        // Most dabs lay no colour of their own: each image tile is then
+        // painted on its own thread, with what one at a time would give.
+        let own_colour = self.tool != PaintTool::Eraser && colours.iter().any(Option::is_some);
+        if hits.len() >= PARALLEL_TEXELS && self.tool != PaintTool::Clone && !own_colour {
+            self.lay_by_tile(hits);
+            return;
+        }
         let offset = self.clone_offset;
         // Clone's source texels, binned once for the whole dab.
         let bins = match offset {
@@ -1163,6 +1209,90 @@ impl PaintStroke {
             self.repaint(t.pixel);
         }
         let _ = center;
+    }
+
+    /// `lay` for a dab that sets no source colours: the hits are sorted
+    /// into image tiles (each pixel is one tile's), and each tile's mask
+    /// and pixels are updated on a thread of its own, as `lay` and
+    /// `repaint` do them one at a time.
+    fn lay_by_tile(&mut self, hits: &[(u32, f32)]) {
+        use rayon::prelude::*;
+        // Counting sort by tile, keeping the hits' order within a tile.
+        let mut count = vec![0u32; self.mask.slots() + 1];
+        for &(i, _) in hits {
+            let p = self.texels[i as usize].pixel;
+            count[self.mask.slot_of(p).0 + 1] += 1;
+        }
+        for k in 1..count.len() {
+            count[k] += count[k - 1];
+        }
+        let starts = count.clone();
+        let mut sorted = vec![(0u32, 0u32, 0f32); hits.len()];
+        for &(i, dab) in hits {
+            let p = self.texels[i as usize].pixel;
+            let (slot, local) = self.mask.slot_of(p);
+            let at = &mut count[slot];
+            sorted[*at as usize] = (p, local as u32, dab);
+            *at += 1;
+        }
+        let slots: Vec<usize> = (0..starts.len() - 1)
+            .filter(|&k| starts[k + 1] > starts[k])
+            .collect();
+        let masks = self.mask.tiles_mut(&slots);
+        let images = self.current.tiles_mut(&slots);
+        let (tool, settings) = (self.tool, &self.settings);
+        let (base, source) = (&*self.base, &self.source);
+        let has_alpha = base.format.has_alpha();
+        let width = base.width;
+        let opacity = settings.opacity as f32;
+        let builds_up = tool.builds_up();
+        // Per tile: the changed pixels' box, if any changed.
+        let boxes: Vec<Option<(u32, u32, u32, u32)>> = slots
+            .par_iter()
+            .zip(masks)
+            .zip(images)
+            .map(|((&slot, mask), mut image)| {
+                let mut changed: Option<(u32, u32, u32, u32)> = None;
+                for &(p, local, dab) in &sorted[starts[slot] as usize..starts[slot + 1] as usize] {
+                    let m = &mut mask[local as usize];
+                    let next = if builds_up {
+                        *m + (1. - *m) * dab
+                    } else {
+                        m.max(dab)
+                    };
+                    if next <= *m {
+                        continue;
+                    }
+                    *m = next;
+                    let amount = next * opacity;
+                    let below = base.get(p as usize);
+                    let out = match source.get(&p) {
+                        Some(src) => mix_color(
+                            settings.blend,
+                            below,
+                            [src[0], src[1], src[2]],
+                            amount * src[3],
+                            has_alpha,
+                        ),
+                        None => mix(tool, settings, below, amount, has_alpha),
+                    };
+                    image.set(local as usize, out);
+                    let (x, y) = (p % width, p / width);
+                    changed = Some(match changed {
+                        None => (x, y, x, y),
+                        Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+                    });
+                }
+                changed
+            })
+            .collect();
+        for (x0, y0, x1, y1) in boxes.into_iter().flatten() {
+            self.changed = true;
+            self.dirty = Some(match self.dirty {
+                None => (x0, y0, x1, y1),
+                Some((a, b, c, d)) => (a.min(x0), b.min(y0), c.max(x1), d.max(y1)),
+            });
+        }
     }
 
     /// PNT-90: each texel takes the colour that was a step back along the
@@ -1521,12 +1651,8 @@ impl PaintStroke {
         let Some(mut lazy) = self.lazy.take() else {
             return;
         };
-        let faces = ptime!("faces_near", lazy.faces_near(center, reach));
-        let n = faces.len();
-        ptime!(
-            format!("place_faces {n}"),
-            self.place_faces(&mut lazy, &faces)
-        );
+        let patches = lazy.patches_near(center, reach);
+        self.place_patches(&mut lazy, &patches);
         self.lazy = Some(lazy);
     }
 
@@ -1536,34 +1662,32 @@ impl PaintStroke {
         let Some(mut lazy) = self.lazy.take() else {
             return;
         };
-        let faces: Vec<u32> = (0..lazy.placed.len() as u32)
-            .filter(|&f| lazy.wanted[f as usize] && !lazy.placed[f as usize])
+        let patches: Vec<u32> = (0..lazy.placed.len() as u32)
+            .filter(|&k| lazy.wanted[k as usize] && !lazy.placed[k as usize])
             .collect();
-        self.place_faces(&mut lazy, &faces);
+        self.place_patches(&mut lazy, &patches);
     }
 
-    /// The texels of `faces` (not placed yet) that face the viewer and
+    /// The texels of `patches` (not placed yet) that face the viewer and
     /// show in the view, placed and binned.
-    fn place_faces(&mut self, lazy: &mut Lazy, faces: &[u32]) {
+    fn place_patches(&mut self, lazy: &mut Lazy, patches: &[u32]) {
         let surface = lazy.surface.clone();
-        let todo: Vec<u32> = faces
+        let todo: Vec<u32> = patches
             .iter()
             .copied()
-            .filter(|&f| !std::mem::replace(&mut lazy.placed[f as usize], true))
+            .filter(|&k| !std::mem::replace(&mut lazy.placed[k as usize], true))
             .collect();
-        let texels_of = |f: &u32| {
-            let f = *f as usize;
-            surface.face_start[f + 1] as usize - surface.face_start[f] as usize
+        let run_of = |k: u32| {
+            let k = k as usize;
+            surface.patch_start[k] as usize..surface.patch_start[k + 1] as usize
         };
-        // One face's texels that face the viewer and show in the view.
+        // One patch's texels that face the viewer and show in the view.
         let lazy = &*lazy;
         let (normals, world, view) = (&self.normals, &self.world, &self.view);
-        let place = |f: &u32| -> Vec<Texel> {
-            let f = *f as usize;
-            let normal = normals[f];
-            let run = surface.face_start[f] as usize..surface.face_start[f + 1] as usize;
+        let place = |&k: &u32| -> Vec<Texel> {
+            let normal = normals[surface.patch_face[k as usize] as usize];
             let mut out = Vec::new();
-            for b in &surface.texels[run] {
+            for b in &surface.texels[run_of(k)] {
                 let local = DVec3::new(
                     f64::from(b.local.x),
                     f64::from(b.local.y),
@@ -1599,34 +1723,44 @@ impl PaintStroke {
             }
             out
         };
-        // Faces are placed on every core when they hold many texels, then
-        // appended in the same order as one at a time.
+        // Patches are placed on every core when they hold many texels,
+        // then appended in the same order as one at a time.
         let placed: Vec<Vec<Texel>> =
-            if todo.iter().map(texels_of).sum::<usize>() >= PARALLEL_TEXELS {
+            if todo.iter().map(|&k| run_of(k).len()).sum::<usize>() >= PARALLEL_TEXELS {
                 use rayon::prelude::*;
                 todo.par_iter().map(place).collect()
             } else {
                 todo.iter().map(place).collect()
             };
+        let total: usize = placed.iter().map(Vec::len).sum();
+        self.texels.reserve(total);
+        self.visible.resize(self.visible.len() + total, 0);
+        // Neighbouring texels share a cell: one map lookup per run.
+        let mut run: Option<((i32, i32), Vec<u32>)> = None;
         for t in placed.into_iter().flatten() {
             let i = self.texels.len() as u32;
-            self.visible.push(0);
-            self.cells
-                .entry((
-                    (t.screen.x / CELL).floor() as i32,
-                    (t.screen.y / CELL).floor() as i32,
-                ))
-                .or_default()
-                .push(i);
+            let cell = (
+                (t.screen.x / CELL).floor() as i32,
+                (t.screen.y / CELL).floor() as i32,
+            );
+            match &mut run {
+                Some((c, list)) if *c == cell => list.push(i),
+                _ => {
+                    if let Some((c, list)) = run.replace((cell, vec![i])) {
+                        self.cells.entry(c).or_default().extend(list);
+                    }
+                }
+            }
             self.texels.push(t);
+        }
+        if let Some((c, list)) = run {
+            self.cells.entry(c).or_default().extend(list);
         }
     }
 
     /// Texel `t`'s surface point in the world.
     fn world_of(&self, t: &Texel) -> DVec3 {
-        let l = t.local;
-        self.world
-            .transform_point3(DVec3::new(f64::from(l.x), f64::from(l.y), f64::from(l.z)))
+        texel_world(&self.world, t)
     }
 
     /// PNT-45 (b): the texel's point is the nearest surface along the view.
@@ -1647,12 +1781,15 @@ impl PaintStroke {
         ok
     }
 
-    /// Tests the untested texels among `indices` ahead of `is_visible`,
-    /// on every core when there are many (each ray is independent, so the
+    /// Tests the untested texels among `indices`, on every core when there
+    /// are many (each ray is independent, so the
     /// answers are the ones `is_visible` would give one at a time).
     fn test_visible(&mut self, indices: impl Iterator<Item = usize>) {
         let todo: Vec<usize> = indices.filter(|&i| self.visible[i] == 0).collect();
         if todo.len() < PARALLEL_TEXELS {
+            for i in todo {
+                self.is_visible(i);
+            }
             return;
         }
         use rayon::prelude::*;
@@ -1785,10 +1922,15 @@ struct SurfaceTexel {
 /// A mesh's texels for one image size and UV map, with its polygons'
 /// own-space normals and the visibility-ray tree.
 struct SurfaceTexels {
-    /// By polygon: polygon `f`'s run is `face_start[f]..face_start[f + 1]`.
+    /// By patch: patch `k`'s run is `patch_start[k]..patch_start[k + 1]`.
     texels: Vec<SurfaceTexel>,
-    face_start: Vec<u32>,
-    /// Per polygon, its texels' box in the mesh's own space.
+    /// Patches: one polygon's texels in one square block of the image
+    /// (`patch_side` pixels a side), so a press places the texels near the
+    /// brush, not every texel of the big polygons it touches.
+    patch_start: Vec<u32>,
+    /// Per patch, its polygon.
+    patch_face: Vec<u32>,
+    /// Per patch, its texels' box in the mesh's own space.
     boxes: Vec<(Vec3, Vec3)>,
     normals: Vec<DVec3>,
     bvh: Arc<crate::bake::bvh::Bvh>,
@@ -1889,25 +2031,48 @@ fn surface_texels(
         .filter(|(rank, _)| *rank > 0)
         .map(|(_, t)| t)
         .collect();
-    texels.sort_by_key(|t| t.face);
-    let faces = normals.len();
-    let mut face_start = vec![0u32; faces + 1];
-    let mut boxes = vec![(Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)); faces];
-    for t in &texels {
-        face_start[t.face as usize + 1] += 1;
-        let b = &mut boxes[t.face as usize];
+    // By polygon, then by block of the image (pixel order within one).
+    // Each pixel has one texel, so the order never changes what a dab paints.
+    let side = patch_side(w, h);
+    let blocks_across = w.div_ceil(side);
+    let block = |t: &SurfaceTexel| {
+        let (x, y) = (t.pixel % w, t.pixel / w);
+        (u64::from(t.face) << 32) | u64::from((y / side) * blocks_across + x / side)
+    };
+    {
+        use rayon::prelude::*;
+        texels.par_sort_by_key(block);
+    }
+    let mut patch_start = Vec::new();
+    let mut patch_face = Vec::new();
+    let mut boxes: Vec<(Vec3, Vec3)> = Vec::new();
+    let mut last = None;
+    for (i, t) in texels.iter().enumerate() {
+        let key = block(t);
+        if last != Some(key) {
+            last = Some(key);
+            patch_start.push(i as u32);
+            patch_face.push(t.face);
+            boxes.push((t.local, t.local));
+        }
+        let b = boxes.last_mut().expect("pushed above");
         *b = (b.0.min(t.local), b.1.max(t.local));
     }
-    for f in 0..faces {
-        face_start[f + 1] += face_start[f];
-    }
+    patch_start.push(texels.len() as u32);
     SurfaceTexels {
         texels,
-        face_start,
+        patch_start,
+        patch_face,
         boxes,
         normals,
         bvh: Arc::new(crate::bake::bvh::Bvh::new(tris)),
     }
+}
+
+/// The side of a placement patch's block of pixels: 16 up to a 2048
+/// image, then growing with it so a big image has about as many patches.
+fn patch_side(w: u32, h: u32) -> u32 {
+    (w.max(h) / 128).clamp(16, 64)
 }
 
 /// The last mesh's texels, kept between strokes: (mesh, Sub-D settings,
@@ -1972,19 +2137,25 @@ pub fn surface_builds() -> u64 {
     SURFACE_BUILDS.with(std::cell::Cell::get)
 }
 
+/// The first and last screen tile (x, y) a patch's box reaches.
+type TileSpan = ((i32, i32), (i32, i32));
+
+/// A tip's own colour at a texel, if it has one.
+type TipColour = Option<[f32; 3]>;
+
 /// Screen tiles (in points) for placing a stroke's texels as dabs reach
 /// them.
 const TILE: f64 = 64.;
 
-/// The texels a stroke hasn't placed in its view yet: each polygon's
-/// screen box, binned by tile; a dab places the polygons of the tiles it
+/// The texels a stroke hasn't placed in its view yet: each patch's
+/// screen box, binned by tile; a dab places the patches of the tiles it
 /// reaches, each once.
 struct Lazy {
     surface: Arc<SurfaceTexels>,
-    /// Per tile, the polygons whose box reaches it.
+    /// Per tile, the patches whose box reaches it.
     tiles: HashMap<(i32, i32), Vec<u32>>,
     done: std::collections::HashSet<(i32, i32)>,
-    /// Per polygon: placed already; shows in the view at all.
+    /// Per patch: placed already; shows in the view at all.
     placed: Vec<bool>,
     wanted: Vec<bool>,
     /// The view with a margin: texels outside it are never placed.
@@ -2005,15 +2176,14 @@ impl Lazy {
         let margin = 64.;
         let lo = view.center - view.size / 2. - DVec2::splat(margin);
         let hi = view.center + view.size / 2. + DVec2::splat(margin);
-        let faces = surface.boxes.len();
+        let patches = surface.boxes.len();
         let mut tiles: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
-        let mut wanted = vec![false; faces];
+        let mut wanted = vec![false; patches];
         let tile = |v: f64| (v / TILE).floor() as i32;
         let (tlo, thi) = ((tile(lo.x), tile(lo.y)), (tile(hi.x), tile(hi.y)));
-        for (f, &(bmin, bmax)) in surface.boxes.iter().enumerate() {
-            if surface.face_start[f] == surface.face_start[f + 1] {
-                continue;
-            }
+        // Each patch's screen tiles (none when it can't show), on every
+        // core: a 4096 image has some 20 000 patches.
+        let reach = |&(bmin, bmax): &(Vec3, Vec3)| -> Option<TileSpan> {
             // The box's corners on screen; one behind the eye: every tile.
             let mut smin = DVec2::splat(f64::INFINITY);
             let mut smax = DVec2::splat(f64::NEG_INFINITY);
@@ -2037,21 +2207,29 @@ impl Lazy {
                     None => behind = true,
                 }
             }
-            let (a, b) = if behind {
-                (tlo, thi)
-            } else {
-                if smax.x < lo.x || smax.y < lo.y || smin.x > hi.x || smin.y > hi.y {
-                    continue;
-                }
-                (
-                    (tile(smin.x).max(tlo.0), tile(smin.y).max(tlo.1)),
-                    (tile(smax.x).min(thi.0), tile(smax.y).min(thi.1)),
-                )
+            if behind {
+                return Some((tlo, thi));
+            }
+            if smax.x < lo.x || smax.y < lo.y || smin.x > hi.x || smin.y > hi.y {
+                return None;
+            }
+            Some((
+                (tile(smin.x).max(tlo.0), tile(smin.y).max(tlo.1)),
+                (tile(smax.x).min(thi.0), tile(smax.y).min(thi.1)),
+            ))
+        };
+        let spans: Vec<Option<TileSpan>> = {
+            use rayon::prelude::*;
+            surface.boxes.par_iter().map(reach).collect()
+        };
+        for (k, span) in spans.into_iter().enumerate() {
+            let Some((a, b)) = span else {
+                continue;
             };
-            wanted[f] = true;
+            wanted[k] = true;
             for ty in a.1..=b.1 {
                 for tx in a.0..=b.0 {
-                    tiles.entry((tx, ty)).or_default().push(f as u32);
+                    tiles.entry((tx, ty)).or_default().push(k as u32);
                 }
             }
         }
@@ -2059,7 +2237,7 @@ impl Lazy {
             surface,
             tiles,
             done: Default::default(),
-            placed: vec![false; faces],
+            placed: vec![false; patches],
             wanted,
             lo,
             hi,
@@ -2072,9 +2250,9 @@ impl Lazy {
         s.x >= self.lo.x && s.y >= self.lo.y && s.x <= self.hi.x && s.y <= self.hi.y
     }
 
-    /// The polygons of the tiles within `reach` of `center` not yet
+    /// The patches of the tiles within `reach` of `center` not yet
     /// handed out.
-    fn faces_near(&mut self, center: DVec2, reach: f64) -> Vec<u32> {
+    fn patches_near(&mut self, center: DVec2, reach: f64) -> Vec<u32> {
         let tile = |v: f64| (v / TILE).floor() as i32;
         let mut out = Vec::new();
         for ty in tile(center.y - reach)..=tile(center.y + reach) {

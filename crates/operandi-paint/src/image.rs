@@ -122,6 +122,62 @@ impl Samples {
     }
 }
 
+/// One tile's samples, borrowed for writing.
+enum TileSamples<'a> {
+    U8(&'a mut [u8]),
+    U16(&'a mut [u16]),
+    F32(&'a mut [f32]),
+}
+
+impl TileSamples<'_> {
+    /// Writes the first `n` of `values` from sample `offset` on.
+    #[inline]
+    fn write(&mut self, offset: usize, values: &[f32], n: usize) {
+        match self {
+            TileSamples::U8(d) => {
+                for (o, v) in d[offset..offset + n].iter_mut().zip(values) {
+                    *o = to_u8(*v);
+                }
+            }
+            TileSamples::U16(d) => {
+                for (o, v) in d[offset..offset + n].iter_mut().zip(values) {
+                    *o = to_u16(*v);
+                }
+            }
+            TileSamples::F32(d) => d[offset..offset + n].copy_from_slice(&values[..n]),
+        }
+    }
+}
+
+/// Writes pixel colour `rgba` as [`PaintImage::set`] stores it: a grey
+/// image takes the colour's luma, an image without alpha ignores it.
+#[inline]
+fn store(format: Format, rgba: [f32; 4], mut write: impl FnMut(&[f32], usize)) {
+    match format {
+        Format::Gray => write(&[luma([rgba[0], rgba[1], rgba[2]])], 1),
+        Format::Rgb => write(&rgba, 3),
+        Format::Rgba => write(&rgba, 4),
+    }
+}
+
+/// One tile of an image, to write on a thread of its own
+/// ([`PaintImage::tiles_mut`]).
+pub struct TileWriter<'a> {
+    format: Format,
+    samples: TileSamples<'a>,
+}
+
+impl TileWriter<'_> {
+    /// Sets the tile's pixel `local` (row by row within the tile, [`TILE`]
+    /// a row) exactly as [`PaintImage::set`] sets it.
+    #[inline]
+    pub fn set(&mut self, local: usize, rgba: [f32; 4]) {
+        let at = local * self.format.channels();
+        let samples = &mut self.samples;
+        store(self.format, rgba, |v, n| samples.write(at, v, n));
+    }
+}
+
 #[inline]
 fn from_u8(v: u8) -> f32 {
     f32::from(v) / 255.
@@ -186,23 +242,12 @@ impl Pixels {
     /// Writes the first `n` of `values` into the pixel at `at`.
     #[inline]
     fn write(&mut self, at: At, values: &[f32], n: usize) {
-        match self {
-            Pixels::U8(t) => {
-                let d = &mut t.tile_mut(at.slot)[at.offset..at.offset + n];
-                for (o, v) in d.iter_mut().zip(values) {
-                    *o = to_u8(*v);
-                }
-            }
-            Pixels::U16(t) => {
-                let d = &mut t.tile_mut(at.slot)[at.offset..at.offset + n];
-                for (o, v) in d.iter_mut().zip(values) {
-                    *o = to_u16(*v);
-                }
-            }
-            Pixels::F32(t) => {
-                t.tile_mut(at.slot)[at.offset..at.offset + n].copy_from_slice(&values[..n]);
-            }
-        }
+        let mut tile = match self {
+            Pixels::U8(t) => TileSamples::U8(t.tile_mut(at.slot)),
+            Pixels::U16(t) => TileSamples::U16(t.tile_mut(at.slot)),
+            Pixels::F32(t) => TileSamples::F32(t.tile_mut(at.slot)),
+        };
+        tile.write(at.offset, values, n);
     }
     fn grid(&self) -> (u32, u32) {
         match self {
@@ -388,12 +433,35 @@ impl PaintImage {
     #[inline]
     pub fn set(&mut self, i: usize, rgba: [f32; 4]) {
         let at = self.place(i);
-        match self.format {
-            Format::Gray => self
-                .pixels
-                .write(at, &[luma([rgba[0], rgba[1], rgba[2]])], 1),
-            Format::Rgb => self.pixels.write(at, &rgba, 3),
-            Format::Rgba => self.pixels.write(at, &rgba, 4),
+        let pixels = &mut self.pixels;
+        store(self.format, rgba, |v, n| pixels.write(at, v, n));
+    }
+
+    /// Writers for the tiles in `slots` (ascending, each once; slot =
+    /// tile row × tiles across + tile column), copied first where shared,
+    /// for writing them on several threads at once.
+    pub fn tiles_mut(&mut self, slots: &[usize]) -> Vec<TileWriter<'_>> {
+        let format = self.format;
+        let wrap = |samples| TileWriter { format, samples };
+        match &mut self.pixels {
+            Pixels::U8(t) => t
+                .tiles_mut(slots)
+                .into_iter()
+                .map(TileSamples::U8)
+                .map(wrap)
+                .collect(),
+            Pixels::U16(t) => t
+                .tiles_mut(slots)
+                .into_iter()
+                .map(TileSamples::U16)
+                .map(wrap)
+                .collect(),
+            Pixels::F32(t) => t
+                .tiles_mut(slots)
+                .into_iter()
+                .map(TileSamples::F32)
+                .map(wrap)
+                .collect(),
         }
     }
 
