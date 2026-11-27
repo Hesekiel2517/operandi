@@ -55,7 +55,8 @@ numbers match the list below.
     **Camera** and a **Directional Light**. Right-click an item for more:
     **Duplicate** opens a submenu with **Duplicate** (a copy in the same
     place), **Duplicate Hierarchy** (a copy with all its children) and
-    **Instance** (a copy that shares the original's geometry).
+    **Instance** (a copy that shares the original's geometry). The copy
+    goes right under the original in the list, after its children.
 11. **3D view**: where you see and shape your model. Drag in empty space
     to use the active tool.
 12. **Properties**: settings for the selected item. With an item selected,

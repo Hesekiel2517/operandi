@@ -1994,6 +1994,7 @@ impl Editor {
                             self.scene.renumber_environment(env)?;
                         }
                         self.scene.items.push(copy);
+                        self.scene.place_after(id, next);
                         self.scene.next_id = next + 1;
                         self.next_item_id = self.scene.next_id;
                         self.scene.select_item(Some(next));
