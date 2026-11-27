@@ -42,12 +42,12 @@ pub(crate) const LATER: &str = "Coming in a later stage";
 #[cfg(test)]
 pub(crate) const LATER_TOOLS: &[&str] = &["Duplicate Tools"];
 
-#[allow(unused_macros)]
+/// `$e`, its time printed with OPERANDI_PAINT_TIMING set (speed probes).
 macro_rules! ptime {
     ($l:expr, $e:expr) => {{
         let t0 = std::time::Instant::now();
         let r = $e;
-        if std::env::var_os("OPERANDI_PAINT_TIMING").is_some() {
+        if operandi_core::paint_stroke::timing() {
             eprintln!("  {} {:.2} ms", $l, t0.elapsed().as_secs_f64() * 1e3);
         }
         r
@@ -1629,9 +1629,8 @@ impl Operandi {
         }
     }
 
-    /// PNT-51: the stroke's pixels in every view while it goes on. The
-    /// whole image goes to the GPU, at most about 30 times a second
-    /// (provisional: changed tiles only is PNT-Q19).
+    /// PNT-51: the stroke's pixels in every view while it goes on: the
+    /// changed tiles go to the GPU every frame (PNT-Q19).
     fn show_live_paint(&mut self) {
         let Some(live) = &mut self.painting.brush.live else {
             return;
@@ -1640,17 +1639,23 @@ impl Operandi {
         // the views already show, every frame (PNT-51): no whole picture
         // is made or uploaded during the stroke.
         if !self.painting.brush.uv_live && !live.whole_pictures {
-            let Some(rect) = live.stroke.take_dirty() else {
+            let rects = live.stroke.take_dirty_rects();
+            if rects.is_empty() {
                 return;
-            };
+            }
             let image = live.stroke.image;
-            let patch = crate::gpu_scene::painted_patch(live.stroke.pixels(), rect);
-            let written = patch.is_some_and(|(rect, rgba)| {
-                self.resident_cache
-                    .painted_texture(image)
+            let key = self.resident_cache.painted_texture(image);
+            let mut written = key.is_some() && self.viewport_gpu.is_some();
+            for rect in rects {
+                if !written {
+                    break;
+                }
+                let patch = crate::gpu_scene::painted_patch(live.stroke.pixels(), rect);
+                written = patch
+                    .zip(key)
                     .zip(self.viewport_gpu.as_mut())
-                    .is_some_and(|(key, gpu)| gpu.patch_painted(key, rect, &rgba))
-            });
+                    .is_some_and(|(((rect, rgba), key), gpu)| gpu.patch_painted(key, rect, &rgba));
+            }
             if written {
                 live.patched = true;
                 return;
@@ -1659,7 +1664,9 @@ impl Operandi {
             live.pending = true;
         }
         // A UV-view stroke (its view draws the scene's picture), or a
-        // texture that can't take rectangles: whole pictures, ~30 a second.
+        // texture that can't take rectangles: the scene takes the pictures,
+        // ~30 a second; the views write only their changed tiles
+        // (`repainted`, `texture_of`), copies share the rest.
         live.pending |= live.stroke.take_dirty().is_some();
         let due = live
             .shown_at

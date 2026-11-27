@@ -1488,6 +1488,12 @@ impl Operandi {
                 if resident_on {
                     gpu.retain_resident(&held);
                 }
+                // A painted image's changed tiles (undo, redo, UV-view
+                // strokes) go into the texture the views already have.
+                #[cfg(feature = "painting")]
+                for (key, rect, rgba) in self.resident_cache.take_painted_patches() {
+                    gpu.patch_painted(key, rect, &rgba);
+                }
                 let scale = ctx.pixels_per_point();
                 let drawable = [
                     (r.width() * scale).round() as u32,

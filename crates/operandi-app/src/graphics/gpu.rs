@@ -964,6 +964,11 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
     pub fn patch_painted(&mut self, key: u64, rect: (u32, u32, u32, u32), rgba: &[u8]) -> bool {
         self.materials.patch(&self.state.queue, key, rect, rgba)
     }
+    /// Painted picture `key`'s pixels as the card was sent them (tests).
+    #[cfg(all(test, feature = "painting"))]
+    pub fn painted_pixels(&self, key: u64) -> Option<Vec<u8>> {
+        self.materials.painted_pixels(key).map(<[u8]>::to_vec)
+    }
     /// Uploads and rectangle writes of image layers so far (speed guards).
     #[cfg(all(test, feature = "painting"))]
     pub fn image_traffic(&self) -> (u64, u64) {

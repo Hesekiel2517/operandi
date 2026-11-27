@@ -552,6 +552,75 @@ impl Mask {
     }
 }
 
+/// A rectangle of pixels: (x0, y0, x1, y1), inclusive.
+type Rect = (u32, u32, u32, u32);
+
+fn union(a: Option<Rect>, b: Rect) -> Rect {
+    match a {
+        None => b,
+        Some((x0, y0, x1, y1)) => (x0.min(b.0), y0.min(b.1), x1.max(b.2), y1.max(b.3)),
+    }
+}
+
+/// Changed pixels: their box, and per 64 × 64 tile (as the image's) the
+/// box of those in it.
+struct Dirty {
+    across: u32,
+    all: Option<Rect>,
+    tiles: Vec<Option<Rect>>,
+    touched: Vec<usize>,
+}
+
+impl Dirty {
+    const SIDE: u32 = operandi_paint::image::TILE;
+
+    fn new(width: u32, height: u32) -> Dirty {
+        let across = width.div_ceil(Self::SIDE);
+        Dirty {
+            across,
+            all: None,
+            tiles: vec![None; (across * height.div_ceil(Self::SIDE)) as usize],
+            touched: Vec::new(),
+        }
+    }
+
+    #[inline]
+    fn add(&mut self, x: u32, y: u32) {
+        let slot = ((y / Self::SIDE) * self.across + x / Self::SIDE) as usize;
+        self.add_box(slot, (x, y, x, y));
+    }
+
+    fn add_box(&mut self, slot: usize, b: Rect) {
+        self.all = Some(union(self.all, b));
+        let t = &mut self.tiles[slot];
+        if t.is_none() {
+            self.touched.push(slot);
+        }
+        *t = Some(union(*t, b));
+    }
+
+    /// The box and the rectangles of runs of tiles, emptied.
+    fn take(&mut self) -> Option<(Rect, Vec<Rect>)> {
+        let all = self.all.take()?;
+        let mut touched = std::mem::take(&mut self.touched);
+        touched.sort_unstable();
+        let mut runs: Vec<(usize, Rect)> = Vec::new();
+        for slot in touched {
+            let Some(b) = self.tiles[slot].take() else {
+                continue;
+            };
+            match runs.last_mut() {
+                Some((last, r)) if *last + 1 == slot && slot % self.across as usize != 0 => {
+                    *last = slot;
+                    *r = union(Some(*r), b);
+                }
+                _ => runs.push((slot, b)),
+            }
+        }
+        Some((all, runs.into_iter().map(|(_, r)| r).collect()))
+    }
+}
+
 /// From this many texels, placing polygons and testing visibility runs on
 /// every core (the results are the same either way).
 const PARALLEL_TEXELS: usize = 2048;
@@ -613,8 +682,8 @@ pub struct PaintStroke {
     world_inv: DMat4,
     symmetry: Symmetry,
     dabs: u32,
-    /// Pixels changed since the last `take_dirty`: (x0, y0, x1, y1).
-    dirty: Option<(u32, u32, u32, u32)>,
+    /// Pixels changed since the last `take_dirty`.
+    dirty: Dirty,
     /// Any pixel changed in the whole stroke.
     pub changed: bool,
     /// Clone (PNT-96): the screen offset from the brush to the source.
@@ -768,7 +837,7 @@ impl PaintStroke {
             world_inv: world.inverse(),
             symmetry: setup.symmetry,
             dabs: 0,
-            dirty: None,
+            dirty: Dirty::new(w, h),
             changed: false,
             clone_offset: None,
             source: HashMap::new(),
@@ -814,7 +883,7 @@ impl PaintStroke {
             world_inv: DMat4::IDENTITY,
             symmetry: Symmetry::default(),
             dabs: 0,
-            dirty: None,
+            dirty: Dirty::new(w, h),
             changed: false,
             clone_offset: None,
             source: HashMap::new(),
@@ -1286,12 +1355,11 @@ impl PaintStroke {
                 changed
             })
             .collect();
-        for (x0, y0, x1, y1) in boxes.into_iter().flatten() {
-            self.changed = true;
-            self.dirty = Some(match self.dirty {
-                None => (x0, y0, x1, y1),
-                Some((a, b, c, d)) => (a.min(x0), b.min(y0), c.max(x1), d.max(y1)),
-            });
+        for (&slot, changed) in slots.iter().zip(boxes) {
+            if let Some(b) = changed {
+                self.changed = true;
+                self.dirty.add_box(slot, b);
+            }
         }
     }
 
@@ -1515,10 +1583,7 @@ impl PaintStroke {
 
     fn mark(&mut self, p: u32) {
         let (x, y) = (p % self.current.width, p / self.current.width);
-        self.dirty = Some(match self.dirty {
-            None => (x, y, x, y),
-            Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
-        });
+        self.dirty.add(x, y);
     }
 
     /// The pixel the view shows at screen point `q` (a click for Fill or a
@@ -1831,7 +1896,16 @@ impl PaintStroke {
     /// The pixel rectangle changed since the last call (inclusive), for
     /// uploading only what changed (PNT-51).
     pub fn take_dirty(&mut self) -> Option<(u32, u32, u32, u32)> {
-        self.dirty.take()
+        self.dirty.take().map(|(b, _)| b)
+    }
+
+    /// The pixels changed since the last call (or `take_dirty`), as one
+    /// rectangle per run of side-by-side changed tiles of a tile row (each
+    /// the run's changed pixels' box), for uploading only what changed
+    /// (PNT-51): a stroke over two far parts of the image (a seam,
+    /// symmetry) sends the two parts, not the box around both.
+    pub fn take_dirty_rects(&mut self) -> Vec<(u32, u32, u32, u32)> {
+        self.dirty.take().map(|(_, r)| r).unwrap_or_default()
     }
 
     /// The finished stroke's label (PNT-50).

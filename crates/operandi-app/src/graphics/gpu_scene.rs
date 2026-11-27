@@ -861,6 +861,7 @@ pub const MAX_IMAGE_SIDE: u32 = 4096;
 /// row 0 at the top, scaled to fit `MAX_IMAGE_SIDE`) for the GPU texture,
 /// and its average linear colour and alpha for the CPU colour path.
 /// Equal when it is the same read (`key`).
+#[derive(Clone)]
 pub struct ImageData {
     /// Unique per read: Reload Image makes a new one, which the GPU uploads
     /// in place of the old.
@@ -878,6 +879,9 @@ pub struct ImageData {
 
 /// A rectangle of pixels: (x0, y0, x1, y1), inclusive.
 pub type PixelRect = (u32, u32, u32, u32);
+
+/// A rectangle and its 8-bit RGBA pixels, row by row.
+pub type PixelPatch = (PixelRect, Vec<u8>);
 
 /// The side of `ImageData::sums`' blocks.
 const SUM_BLOCK: u32 = 64;
@@ -960,31 +964,30 @@ impl ImageData {
             sums,
         }
     }
-    /// This picture with rectangles `rects` (x0, y0, x1, y1, inclusive)
-    /// rewritten from `rgba_of` (each rectangle's pixels row by row),
-    /// under the same key: the card already shows them (a finished
-    /// stroke's rectangles were written in as it went). Only the touched
-    /// blocks' sums are counted again; `average` is what a fresh read of
-    /// the whole picture gives.
-    pub fn patched(
-        &self,
-        rects: &[(u32, u32, u32, u32)],
-        rgba_of: impl Fn((u32, u32, u32, u32)) -> Vec<u8>,
-    ) -> Self {
-        let (w, h) = (self.width, self.height);
-        let mut rgba = self.rgba.clone();
-        let mut sums = self.sums.clone();
+    /// This picture with rectangles `patches` (x0, y0, x1, y1, inclusive,
+    /// with their pixels row by row) written in, under the same key: the
+    /// card shows them already, or is sent them (`painted_patches`). Only
+    /// the touched blocks' sums are counted again; `average` is what a
+    /// fresh read of the whole picture gives.
+    pub fn patched(self: Arc<Self>, patches: &[PixelPatch]) -> Self {
+        // The only holder's pixels change in place; otherwise they're copied.
+        let mut data = Arc::try_unwrap(self).unwrap_or_else(|a| (*a).clone());
+        let (w, h) = (data.width, data.height);
         let across = w.div_ceil(SUM_BLOCK);
         let mut blocks = std::collections::BTreeSet::new();
-        for &(x0, y0, x1, y1) in rects {
-            if x1 >= w || y1 >= h || x0 > x1 || y0 > y1 {
+        for &((x0, y0, x1, y1), ref bytes) in patches {
+            let rw = ((x1 - x0 + 1) * 4) as usize;
+            if x1 >= w
+                || y1 >= h
+                || x0 > x1
+                || y0 > y1
+                || bytes.len() != rw * (y1 - y0 + 1) as usize
+            {
                 continue;
             }
-            let bytes = rgba_of((x0, y0, x1, y1));
-            let rw = ((x1 - x0 + 1) * 4) as usize;
             for (row, y) in (y0..=y1).enumerate() {
                 let to = ((y * w + x0) * 4) as usize;
-                rgba[to..to + rw].copy_from_slice(&bytes[row * rw..(row + 1) * rw]);
+                data.rgba[to..to + rw].copy_from_slice(&bytes[row * rw..(row + 1) * rw]);
             }
             for by in y0 / SUM_BLOCK..=y1 / SUM_BLOCK {
                 for bx in x0 / SUM_BLOCK..=x1 / SUM_BLOCK {
@@ -992,19 +995,15 @@ impl ImageData {
                 }
             }
         }
-        if sums.len() == (across * h.div_ceil(SUM_BLOCK)) as usize {
+        if data.sums.len() == (across * h.div_ceil(SUM_BLOCK)) as usize {
             for (bx, by) in blocks {
-                sums[(by * across + bx) as usize] = block_sum(w, h, &rgba, bx, by);
+                data.sums[(by * across + bx) as usize] = block_sum(w, h, &data.rgba, bx, by);
             }
         }
-        Self {
-            key: self.key,
-            width: w,
-            height: h,
-            average: self.average.map(|_| average_of(&sums, rgba.len() / 4)),
-            rgba,
-            sums,
+        if data.average.is_some() {
+            data.average = Some(average_of(&data.sums, data.rgba.len() / 4));
         }
+        data
     }
     /// A file that can't be read: one mid-grey pixel (linear 0.5, opaque),
     /// as the CPU path shows it.
@@ -1178,6 +1177,59 @@ pub fn painted_patch(
     let k = painted_scale(px.width, px.height)?;
     let view = (rect.0 / k, rect.1 / k, rect.2 / k, rect.3 / k);
     Some((view, painted_view_rgba(px, view, k)))
+}
+
+/// Painted image `old`'s picture `was` brought up to `new`, which shares
+/// most of `old`'s tiles (a stroke, an undo or a redo): the changed tiles'
+/// rectangles are written in and returned with their pixels, for the
+/// card. `None` when `new` can't be had that way (another size, a picture
+/// shrunk whole, nothing shared, or nothing changed: pixels the same as
+/// the picture's may still differ from the card's, after a cancelled
+/// stroke).
+#[cfg(feature = "painting")]
+pub fn repainted(
+    was: Arc<ImageData>,
+    old: &operandi_core::paint::pixels::PaintImage,
+    new: &operandi_core::paint::pixels::PaintImage,
+) -> Option<(ImageData, Vec<PixelPatch>)> {
+    let k = painted_scale(new.width, new.height)?;
+    if (was.width * k, was.height * k) != (new.width, new.height) {
+        return None;
+    }
+    let tiles = new.changed_tiles(old)?;
+    let (across, down) = new.tile_grid();
+    if tiles.is_empty() || tiles.len() * 4 > (across * down) as usize * 3 {
+        return None;
+    }
+    let patches: Vec<PixelPatch> = tile_runs(new, &tiles)
+        .into_iter()
+        .map(|(x0, y0, x1, y1)| {
+            let view = (x0 / k, y0 / k, x1 / k, y1 / k);
+            (view, painted_view_rgba(new, view, k))
+        })
+        .collect();
+    let data = was.patched(&patches);
+    Some((data, patches))
+}
+
+/// Tiles `tiles` (tx, ty; row by row) as image rectangles, side-by-side
+/// tiles of a row joined.
+#[cfg(feature = "painting")]
+pub fn tile_runs(
+    px: &operandi_core::paint::pixels::PaintImage,
+    tiles: &[(u32, u32)],
+) -> Vec<PixelRect> {
+    let mut out: Vec<PixelRect> = Vec::new();
+    let mut last: Option<(u32, u32)> = None;
+    for &(tx, ty) in tiles {
+        let r = px.tile_rect(tx, ty);
+        match (last, out.last_mut()) {
+            (Some((lx, ly)), Some(run)) if ly == ty && lx + 1 == tx => run.2 = r.2,
+            _ => out.push(r),
+        }
+        last = Some((tx, ty));
+    }
+    out
 }
 
 /// The viewport's 8-bit sRGB pixels for rectangle `rect` (x0, y0, x1, y1,
@@ -1603,6 +1655,15 @@ pub struct Resident {
     /// Painted images' picture keys (`ImageData::key`) as last folded, by
     /// image id: their textures take a stroke's changed rectangles.
     painted_images: std::collections::BTreeMap<u64, u64>,
+    /// Painted images' pixels as last folded, by image id: when they are
+    /// replaced (an undo, a redo, a UV-view stroke) by pixels sharing most
+    /// tiles, only the changed tiles are written (`take_painted_patches`).
+    #[cfg(feature = "painting")]
+    painted_shown: std::collections::BTreeMap<u64, Arc<operandi_core::paint::pixels::PaintImage>>,
+    /// Changed rectangles waiting to be written into the views' painted
+    /// textures: (picture key, texture rectangle, its RGBA8 rows).
+    #[cfg(feature = "painting")]
+    painted_patches: Vec<(u64, PixelRect, Vec<u8>)>,
     /// The last `gpu_materials` snapshot: from which looks and table
     /// version.
     gpu_materials: Option<(u64, u64, Arc<GpuMaterials>)>,
@@ -1758,8 +1819,7 @@ impl Resident {
     /// A finished stroke's pixels `new` replace `old` for image `image`,
     /// and the card already shows them (its rectangles were written in as
     /// the stroke went): the picture keeps its key, so nothing is uploaded
-    /// again. `old`'s picture is forgotten, so an undo back to it uploads
-    /// afresh.
+    /// again.
     #[cfg(feature = "painting")]
     pub fn adopt_painted(
         &mut self,
@@ -1770,26 +1830,17 @@ impl Resident {
         let Some(was) = self.image_files.remove(&painted_key(image, old)) else {
             return;
         };
-        let Some(k) = painted_scale(new.width, new.height) else {
-            return;
-        };
-        if (was.width * k, was.height * k) != (new.width, new.height) {
-            return;
+        if let Some((data, _)) = repainted(was, old, new) {
+            self.image_files
+                .insert(painted_key(image, new), Arc::new(data));
+            self.painted_shown.insert(image, new.clone());
         }
-        // Only the tiles the stroke wrote differ from `old`'s.
-        let Some(tiles) = new.changed_tiles(old) else {
-            return;
-        };
-        let rects: Vec<(u32, u32, u32, u32)> = tiles
-            .into_iter()
-            .map(|(tx, ty)| {
-                let (x0, y0, x1, y1) = new.tile_rect(tx, ty);
-                (x0 / k, y0 / k, x1 / k, y1 / k)
-            })
-            .collect();
-        let data = was.patched(&rects, |r| painted_view_rgba(new, r, k));
-        self.image_files
-            .insert(painted_key(image, new), Arc::new(data));
+    }
+    /// Changed rectangles for the views' painted textures since the last
+    /// call: (picture key, rectangle, RGBA8 rows), for `patch_painted`.
+    #[cfg(feature = "painting")]
+    pub fn take_painted_patches(&mut self) -> Vec<(u64, PixelRect, Vec<u8>)> {
+        std::mem::take(&mut self.painted_patches)
     }
     /// The current material snapshot's generation (speed guards: a drag
     /// makes no new one, so nothing is compiled or uploaded).
@@ -1886,6 +1937,33 @@ impl Resident {
         let reads = &mut self.image_reads;
         let painted_ids = &mut self.painted_images;
         painted_ids.clear();
+        // A painted image whose pixels were replaced by ones sharing most of
+        // its tiles (undo, redo, a UV-view stroke): its picture takes the
+        // changed tiles under its key, and they go to the card as
+        // rectangles, instead of a whole new picture made and uploaded.
+        #[cfg(feature = "painting")]
+        let shown = {
+            let shown = std::mem::take(&mut self.painted_shown);
+            for (&id, px) in &scene.paint.buffers {
+                let key = painted_key(id, px);
+                if files.contains_key(&key) {
+                    continue;
+                }
+                let Some(old) = shown.get(&id) else {
+                    continue;
+                };
+                let Some(was) = files.get(&painted_key(id, old)).cloned() else {
+                    continue;
+                };
+                if let Some((data, patches)) = repainted(was, old, px) {
+                    let at = data.key;
+                    self.painted_patches
+                        .extend(patches.into_iter().map(|(r, bytes)| (at, r, bytes)));
+                    files.insert(key, Arc::new(data));
+                }
+            }
+            &mut self.painted_shown
+        };
         // Forget files no image uses any more (their textures go too).
         let graph_pictures = operandi_core::graph_view::image_paths(&scene.shader_tree);
         files.retain(|path, _| {
@@ -1913,6 +1991,7 @@ impl Resident {
             // A painted image shows its pixels, saved or not.
             #[cfg(feature = "painting")]
             if let Some(px) = scene.paint.buffers.get(&image.id) {
+                shown.insert(image.id, px.clone());
                 let key = painted_key(image.id, px);
                 let data = files
                     .entry(key)
