@@ -1309,24 +1309,33 @@ impl PaintStroke {
     /// `repaint` do them one at a time.
     fn lay_by_tile(&mut self, hits: &[(u32, f32)]) {
         use rayon::prelude::*;
-        // Counting sort by tile, keeping the hits' order within a tile.
+        // Each hit's pixel, tile and place in it (on every core: the
+        // texels are read out of order), then a counting sort by tile
+        // keeping the hits' order within a tile.
+        let (texels, mask) = (&self.texels, &self.mask);
+        let placed: Vec<(u32, u32, u32, f32)> = hits
+            .par_iter()
+            .map(|&(i, dab)| {
+                let p = texels[i as usize].pixel;
+                let (slot, local) = mask.slot_of(p);
+                (slot as u32, p, local as u32, dab)
+            })
+            .collect();
         let mut count = vec![0u32; self.mask.slots() + 1];
-        for &(i, _) in hits {
-            let p = self.texels[i as usize].pixel;
-            count[self.mask.slot_of(p).0 + 1] += 1;
+        for &(slot, ..) in &placed {
+            count[slot as usize + 1] += 1;
         }
         for k in 1..count.len() {
             count[k] += count[k - 1];
         }
         let starts = count.clone();
         let mut sorted = vec![(0u32, 0u32, 0f32); hits.len()];
-        for &(i, dab) in hits {
-            let p = self.texels[i as usize].pixel;
-            let (slot, local) = self.mask.slot_of(p);
-            let at = &mut count[slot];
-            sorted[*at as usize] = (p, local as u32, dab);
+        for &(slot, p, local, dab) in &placed {
+            let at = &mut count[slot as usize];
+            sorted[*at as usize] = (p, local, dab);
             *at += 1;
         }
+        drop(placed);
         let slots: Vec<usize> = (0..starts.len() - 1)
             .filter(|&k| starts[k + 1] > starts[k])
             .collect();

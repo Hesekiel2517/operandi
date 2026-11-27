@@ -1061,14 +1061,7 @@ impl Operandi {
                 let all_flat = self.mesh_items_preferences.defer_smoothing
                     && self.navigation.is_some()
                     && self.editor.live.is_some();
-                let t_sync = std::time::Instant::now();
                 self.resident_cache.sync_materials(display_scene, all_flat);
-                if operandi_core::paint_stroke::timing() {
-                    eprintln!(
-                        "  [frame] sync_materials {:.2} ms",
-                        t_sync.elapsed().as_secs_f64() * 1e3
-                    );
-                }
                 // While a tool or drag is live, an item whose placement alone
                 // changed reuses its cached geometry through a matrix on the
                 // graphics card (gpu_scene.rs `delta`); it is rebuilt exactly
@@ -1514,7 +1507,6 @@ impl Operandi {
                     );
                     self.last_drawable = drawable;
                 }
-                let t_draw = std::time::Instant::now();
                 let texture = gpu.draw(
                     self.drawing_view,
                     drawable,
@@ -1525,12 +1517,6 @@ impl Operandi {
                     sky.as_ref(),
                     world.as_ref(),
                 );
-                if operandi_core::paint_stroke::timing() {
-                    eprintln!(
-                        "  [frame] gpu.draw {:.2} ms",
-                        t_draw.elapsed().as_secs_f64() * 1e3
-                    );
-                }
                 gpu.retain_backdrops(&self.backdrop_images.keys());
                 gpu.retain_skies(&self.sky_cache.keys());
                 painter.image(
