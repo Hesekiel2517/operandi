@@ -440,6 +440,8 @@ pub mod kit_item;
 pub mod kit_manifest;
 #[path = "kits/kit_meshop.rs"]
 pub mod kit_meshop;
+#[path = "kits/kit_progress.rs"]
+pub mod kit_progress;
 #[path = "meshops/mesh_stack.rs"]
 pub mod mesh_stack;
 #[path = "meshops/mesh_stack_builtin.rs"]
