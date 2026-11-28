@@ -89,7 +89,19 @@ fn the_demo_kits_report() {
     let compiled = row("compiled");
     assert_eq!(compiled.status, Status::Never);
     assert_eq!(compiled.count, 2, "the .lx file and the Extensions64 atom");
-    assert_eq!(compiled.files, ["Configs/more/keys.cfg:14", "bin/demo.lx"]);
+    assert_eq!(compiled.files, ["Configs/more/keys.cfg:15", "bin/demo.lx"]);
+    // Forms are Sheets; key mappings Regions; mouse words (Event) apart.
+    assert_eq!(row("Attributes").count, 2);
+    assert_eq!(row("InputRemapping").count, 2);
+    let mouse = row("InputRemapping.Event");
+    assert_eq!(mouse.label, "1 mouse mappings (InputRemapping)");
+    assert_eq!(mouse.status, Status::NotYet);
+    assert_eq!(row("UIElements").label, "1 icons (UIElements)");
+    assert_eq!(row("UIElements.Image").label, "1 images (UIElements)");
+    // `ref` embeds a view; `sub` and `div` don't count.
+    let views = row("Attributes.view");
+    assert_eq!(views.count, 1);
+    assert_eq!(views.files, ["Configs/forms.cfg:15"]);
     let mystery = row("Mystery");
     assert_eq!(mystery.status, Status::NotYet);
     assert_eq!(mystery.label, "1 Mystery entries");
@@ -133,6 +145,25 @@ fn the_demo_kits_report() {
         report.known
     );
     assert!(report.known.contains(&"@demo_script.py".to_owned()));
+    // `!!` and `+` go before the first word; `?+` after it doesn't matter.
+    for known in ["tool.set", "tool.doApply", "poly.flip"] {
+        assert!(
+            report.known.contains(&known.to_owned()),
+            "{known}: {:?}",
+            report.known
+        );
+    }
+    // tool.set ids: prim.cube is a tool, demo.noSuchTool isn't.
+    let tools: Vec<(&str, usize, &str)> = report
+        .unknown_tools
+        .iter()
+        .map(|u| (u.name.as_str(), u.count, u.first_seen.as_str()))
+        .collect();
+    assert_eq!(tools, [("demo.noSuchTool", 1, "Configs/forms.cfg:12")]);
+    assert!(
+        text.contains("  Tools: 1 unknown:\n    demo.noSuchTool (1, Configs/forms.cfg:12)"),
+        "{text}"
+    );
     assert!(text.contains(&format!(
         "Commands: {} used, {} known, 5 unknown:",
         report.known.len() + 5,
@@ -164,6 +195,10 @@ fn the_report_as_json() {
     assert_eq!(forms["status"], "not yet");
     assert_eq!(forms["step"], 4);
     assert_eq!(forms["count"], 2);
+    assert_eq!(
+        json["commands"]["unknown_tools"][0]["name"],
+        "demo.noSuchTool"
+    );
     let unknown = &json["commands"]["unknown"][0];
     assert_eq!(unknown["name"], "demo.missing");
     assert_eq!(unknown["count"], 4);
@@ -323,7 +358,7 @@ fn a_reference_style_kit_installs_lists_and_turns_on() {
     let report = found[0].reference.as_ref().unwrap();
     assert_eq!(
         report.summary(),
-        "reference-style kit: 1 parts work, 8 not yet, 2 never (run operandi.kit.check)"
+        "reference-style kit: 1 parts work, 12 not yet, 2 never (run operandi.kit.check)"
     );
     // On: it adds nothing.
     let state = KitState {

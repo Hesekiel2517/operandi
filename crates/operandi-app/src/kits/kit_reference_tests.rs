@@ -47,7 +47,7 @@ fn a_reference_style_kit_installs_lists_turns_on_and_checks() {
     a.execute("operandi.kit.list");
     assert!(
         a.status.contains(
-            "demotools 1.2 (off, reference-style kit: 1 parts work, 8 not yet, 2 never (run operandi.kit.check), licence not stated)"
+            "demotools 1.2 (off, reference-style kit: 1 parts work, 12 not yet, 2 never (run operandi.kit.check), licence not stated)"
         ),
         "{}",
         a.status

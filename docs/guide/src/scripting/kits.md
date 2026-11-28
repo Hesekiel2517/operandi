@@ -89,7 +89,8 @@ install it:
    **partly**, **not yet** (with the step of Operandi's kit work that
    makes it work) or **never** (with why), and the file it came from. It
    ends with the command names the kit uses and which of them Operandi
-   doesn't have, most used first.
+   doesn't have, most used first, and any tools it starts that Operandi
+   doesn't have.
 
 You can install and turn on such a kit like any other. In this version it
 adds nothing yet when it's on; `operandi.kit.list` shows it as

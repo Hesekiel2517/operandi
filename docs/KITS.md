@@ -255,21 +255,24 @@ used first. The same kit gives the same report every time.
 ```
 DemoTools (demotools 1.2), reference-style kit
   works     index.cfg, 3 imports
-  not yet   2 command help entries (CommandHelp) ....... step 3
   not yet   2 key mappings (InputRemapping) ............ step 3
+  not yet   1 mouse mappings (InputRemapping) .......... step 3
   not yet   2 forms (Attributes) ....................... step 4
+  not yet   1 embedded views in forms (Attributes) ..... later
   not yet   1 scripts (.py) ............................ step 5
-  never     1 Perl or Lua scripts (scripts/old.pl) ..... Operandi runs Python only
-  never     2 compiled plug-ins (Configs/more/keys.cfg:14, bin/demo.lx) ... compiled for the reference app; rewrite as a helper or in Python
+  never     2 compiled plug-ins (Configs/more/keys.cfg:15, bin/demo.lx) ... compiled for the reference app; rewrite as a helper or in Python
   note      index.cfg:7: import ../outside.cfg is outside the kit folder (refused)
-  Commands: 7 used, 2 known, 5 unknown:
+  Commands: 9 used, 4 known, 5 unknown:
     demo.missing (4, Configs/forms.cfg:7)
     ...
+  Tools: 1 unknown:
+    demo.noSuchTool (1, Configs/forms.cfg:12)
 ```
 
 (Shortened; `fixtures/kits/reference_demo` is the hand-written kit it comes from.) The JSON form
 is `{kit, name, version, platform_ok, parts: [{kind, status, count, files,
-step}], notes, commands: {known, unknown: [{name, count, first_seen}]}}`.
+step}], notes, commands: {known, unknown: [{name, count, first_seen}],
+unknown_tools: [...]}}`.
 
 Such a folder installs (`operandi.kit.install`) and turns on like any kit.
 In this step it adds nothing when on; `operandi.kit.list` shows
@@ -297,16 +300,31 @@ How the folder is read:
   read once. A path outside the kit folder is refused and noted.
 - **Unreadable XML** names the file and line; the kit lists as "can't
   load" with that message.
-- **Parts.** Atoms are counted by `type` (the entries inside each atom).
-  Files: `.py` inside an `lxserv` folder, other `.py`, `.pl`/`.lua`, and
-  compiled files (`.lx`, `.dll`, `.dylib`, `.so`).
-- **Command names** come from Attributes entries whose `type` or `key` is
-  `command`, InputRemapping entries (their innermost text), and string
+- **Parts.** What counts as one, by atom type: a form is a
+  `hash type="Sheet"` (Attributes), a key mapping a `hash type="Region"`
+  and a mouse mapping a `hash type="Event"` (InputRemapping), a help
+  entry a `hash type="Command"` (CommandHelp), an alias a
+  `hash type="ScriptAlias"` (ScriptSystem), an icon a `hash type="Icon"`
+  and an image a `hash type="Image"` (UIElements), a user value a
+  `hash type="Definition"` (UserValues). Other atom types count their
+  entries. Files: `.py` inside an `lxserv` folder, other `.py`,
+  `.pl`/`.lua`, and compiled files (`.lx`, `.dll`, `.dylib`, `.so`).
+- **Form controls** are `list type="Control"` elements in a Sheet; their
+  `val` says what they hold: `cmd <command line>` a command, `sub <form
+  key>` another form, `div <title>` a divider. Any other first word (`ref`,
+  `vt`, `vp`, `vpgroup`, `attrform`, `layer`, `presetbrowserview` ...)
+  embeds a view: counted as "embedded views in forms", not yet.
+- **Command names** come from form controls' `cmd` lines, key mappings'
+  Region text (Event entries hold mouse words, not commands), and string
   literals passed to `lx.eval`, `lx.eval1` and `lx.evalN` in `.py` files
-  (a plain text scan). The first word of each line counts. A leading `@`
-  is a script, known when the kit has that alias (ScriptSystem keys) or
-  file. Other names are looked up in the registry: built-ins, aliases,
-  old spellings and kit commands.
+  (a plain text scan). A line's leading `!`, `!!` or `+` is dropped, then
+  its first word counts (a trailing `?+` or `?-` doesn't matter). A
+  leading `@` is a script, known when the kit has that alias
+  (ScriptAlias keys) or file. Other names are looked up in the registry:
+  built-ins, aliases (`tool.doApply` is `tool.apply`), old spellings and
+  kit commands. For `tool.set <id>` lines the id is checked against
+  Operandi's tool ids (and old ids it renames); unknown tools get their
+  own list.
 
 The classifier is one table, `PART_RULES` in `kit_reference.rs`; later
 steps flip its rows to "works":
@@ -314,8 +332,9 @@ steps flip its rows to "works":
 | Part | Now |
 |---|---|
 | index.cfg, imports, conditions | works |
-| CommandHelp, ScriptSystem, InputRemapping, UIElements | not yet, step 3 |
+| CommandHelp, ScriptSystem, InputRemapping (keys and mouse), UIElements (icons and images) | not yet, step 3 |
 | Attributes (forms: menus, toolbars, pies, popovers) | not yet, step 4 |
+| views embedded in forms (`ref`, `vt`, `vp` ... controls) | not yet, later |
 | `.py` scripts outside `lxserv` | not yet, step 5 |
 | `.py` in `lxserv` (commands loaded at start), UserValues | not yet, step 6 |
 | `.pl`, `.lua` | never: Operandi runs Python only |

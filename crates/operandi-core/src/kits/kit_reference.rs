@@ -81,7 +81,8 @@ const fn never(kind: &'static str, noun: &'static str, why: &'static str) -> Par
 
 /// The classifier: what each kind of part does in Operandi now. One
 /// table, so a later step flips its rows to `Works` here and nowhere else.
-/// Atom types not listed are "not yet", named by their type.
+/// Atom types not listed are "not yet", named by their type. A kind
+/// `Type.part` is one sort of entry inside atoms of `Type`.
 pub const PART_RULES: &[PartRule] = &[
     rule("config", "config files", Status::Works, Some(2)),
     rule(
@@ -92,8 +93,22 @@ pub const PART_RULES: &[PartRule] = &[
     ),
     rule("ScriptSystem", "script aliases", Status::NotYet, Some(3)),
     rule("InputRemapping", "key mappings", Status::NotYet, Some(3)),
-    rule("UIElements", "icons and images", Status::NotYet, Some(3)),
+    rule(
+        "InputRemapping.Event",
+        "mouse mappings",
+        Status::NotYet,
+        Some(3),
+    ),
+    rule("UIElements", "icons", Status::NotYet, Some(3)),
+    rule("UIElements.Image", "images", Status::NotYet, Some(3)),
     rule("Attributes", "forms", Status::NotYet, Some(4)),
+    // Form controls that embed a view (ref, vt, vp, attrform ...).
+    rule(
+        "Attributes.view",
+        "embedded views in forms",
+        Status::NotYet,
+        None,
+    ),
     rule("script", "scripts (.py)", Status::NotYet, Some(5)),
     rule(
         "lxserv",
@@ -263,6 +278,8 @@ pub struct PortReport {
     pub known: Vec<String>,
     /// Ones it doesn't, most used first.
     pub unknown: Vec<Unknown>,
+    /// `tool.set` ids it uses that Operandi doesn't have, most used first.
+    pub unknown_tools: Vec<Unknown>,
 }
 
 impl PortReport {
@@ -340,6 +357,12 @@ impl PortReport {
         for u in &self.unknown {
             out.push_str(&format!("    {} ({}, {})\n", u.name, u.count, u.first_seen));
         }
+        if !self.unknown_tools.is_empty() {
+            out.push_str(&format!("  Tools: {} unknown:\n", self.unknown_tools.len()));
+            for u in &self.unknown_tools {
+                out.push_str(&format!("    {} ({}, {})\n", u.name, u.count, u.first_seen));
+            }
+        }
         out.trim_end().to_owned()
     }
 
@@ -361,6 +384,11 @@ impl PortReport {
             "commands": {
                 "known": self.known,
                 "unknown": self.unknown.iter().map(|u| json!({
+                    "name": u.name,
+                    "count": u.count,
+                    "first_seen": u.first_seen,
+                })).collect::<Vec<_>>(),
+                "unknown_tools": self.unknown_tools.iter().map(|u| json!({
                     "name": u.name,
                     "count": u.count,
                     "first_seen": u.first_seen,
@@ -661,10 +689,30 @@ impl Reader<'_> {
                 }
                 "atom" => {
                     let ty = child.attribute("type").unwrap_or("untyped").to_owned();
-                    let entries = child.children().filter(|n| n.is_element()).count().max(1);
-                    let tally = self.atoms.entry(ty.clone()).or_default();
-                    tally.count += entries;
-                    tally.files.push(at.clone());
+                    let hashes = |t: &str| {
+                        child
+                            .descendants()
+                            .filter(|n| n.has_tag_name("hash") && n.attribute("type") == Some(t))
+                            .count()
+                    };
+                    // What one entry of each known type is (step 2 spec
+                    // answer): forms are Sheets, key mappings Regions ...
+                    let entries = match ty.as_str() {
+                        "Attributes" => hashes("Sheet"),
+                        "InputRemapping" => {
+                            self.tally("InputRemapping.Event", hashes("Event"), &at);
+                            hashes("Region")
+                        }
+                        "CommandHelp" => hashes("Command"),
+                        "ScriptSystem" => hashes("ScriptAlias"),
+                        "UIElements" => {
+                            self.tally("UIElements.Image", hashes("Image"), &at);
+                            hashes("Icon")
+                        }
+                        "UserValues" => hashes("Definition"),
+                        _ => child.children().filter(|n| n.is_element()).count().max(1),
+                    };
+                    self.tally(&ty, entries, &at);
                     self.collect(&ty, child, path, &line);
                 }
                 other => self
@@ -673,6 +721,16 @@ impl Reader<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Counts `count` parts of `kind` at `at` (nothing when 0).
+    fn tally(&mut self, kind: &str, count: usize, at: &str) {
+        if count == 0 {
+            return;
+        }
+        let tally = self.atoms.entry(kind.to_owned()).or_default();
+        tally.count += count;
+        tally.files.push(at.to_owned());
     }
 
     fn import(&mut self, file: &str, at: &str) -> Result<()> {
@@ -739,7 +797,8 @@ impl Reader<'_> {
         }
     }
 
-    /// Command lines and script aliases inside an atom.
+    /// Command lines and script aliases inside an atom: a form control's
+    /// `val="cmd <line>"`, a key mapping's Region text, a ScriptAlias key.
     fn collect(
         &mut self,
         ty: &str,
@@ -747,30 +806,39 @@ impl Reader<'_> {
         path: &str,
         line: &dyn Fn(roxmltree::Node) -> u32,
     ) {
-        let named_command = |n: &roxmltree::Node| {
-            ["type", "key"].iter().any(|a| {
-                n.attribute(*a)
-                    .is_some_and(|v| v.eq_ignore_ascii_case("command"))
-            })
+        let typed = |n: &roxmltree::Node, tag: &str, t: &str| {
+            n.has_tag_name(tag) && n.attribute("type") == Some(t)
         };
         for n in atom.descendants().filter(|n| n.is_element() && *n != atom) {
-            let text = n.text().map(str::trim).unwrap_or_default();
-            let leaf = !n.children().any(|c| c.is_element());
-            let holds = match ty {
-                "Attributes" => named_command(&n),
-                "InputRemapping" => leaf,
-                _ => false,
-            };
-            if holds && !text.is_empty() {
-                self.commands
-                    .push((text.to_owned(), format!("{path}:{}", line(n))));
-            }
-            if ty == "ScriptSystem"
-                && n.tag_name().name() == "hash"
-                && let Some(key) = n.attribute("key")
-            {
-                self.aliases
-                    .insert(key.trim_start_matches('@').to_ascii_lowercase());
+            let at = format!("{path}:{}", line(n));
+            match ty {
+                "Attributes" if typed(&n, "list", "Control") => {
+                    let val = n.attribute("val").unwrap_or_default().trim();
+                    let (word, rest) = val.split_once(char::is_whitespace).unwrap_or((val, ""));
+                    match word {
+                        "cmd" if !rest.trim().is_empty() => {
+                            self.commands.push((rest.trim().to_owned(), at));
+                        }
+                        // Another form placed here, or a divider.
+                        "cmd" | "sub" | "div" => {}
+                        // ref, vt, vp, vpgroup, attrform, layer,
+                        // presetbrowserview ...: an embedded view.
+                        _ => self.tally("Attributes.view", 1, &at),
+                    }
+                }
+                "InputRemapping" if typed(&n, "hash", "Region") => {
+                    let text = n.text().map(str::trim).unwrap_or_default();
+                    if !text.is_empty() {
+                        self.commands.push((text.to_owned(), at));
+                    }
+                }
+                "ScriptSystem" if typed(&n, "hash", "ScriptAlias") => {
+                    if let Some(key) = n.attribute("key") {
+                        self.aliases
+                            .insert(key.trim_start_matches('@').to_ascii_lowercase());
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -840,7 +908,10 @@ impl Reader<'_> {
                     (count, files, format!("{count} {}", r.noun))
                 }
                 ty => match self.atoms.remove(ty) {
-                    Some(t) => (t.count, t.files, format!("{} {} ({ty})", t.count, r.noun)),
+                    Some(t) => {
+                        let base = ty.split('.').next().unwrap_or(ty);
+                        (t.count, t.files, format!("{} {} ({base})", t.count, r.noun))
+                    }
                     None => continue,
                 },
             };
@@ -874,7 +945,7 @@ impl Reader<'_> {
                 why: String::new(),
             });
         }
-        let (known, unknown) = self.command_names();
+        let (known, unknown, unknown_tools) = self.command_names();
         PortReport {
             id,
             name,
@@ -885,6 +956,7 @@ impl Reader<'_> {
             notes: self.notes,
             known,
             unknown,
+            unknown_tools,
         }
     }
 
@@ -899,40 +971,60 @@ impl Reader<'_> {
         }
     }
 
-    fn command_names(&self) -> (Vec<String>, Vec<Unknown>) {
+    /// Command names used (known, unknown) and unknown `tool.set` ids.
+    /// A line's leading `!`, `!!` or `+` is dropped before its first word.
+    fn command_names(&self) -> (Vec<String>, Vec<Unknown>, Vec<Unknown>) {
         // Lower-case name -> (as first written, count, first seen, known).
-        let mut seen: BTreeMap<String, (String, usize, String, bool)> = BTreeMap::new();
+        type Seen = BTreeMap<String, (String, usize, String, bool)>;
+        let mut seen: Seen = BTreeMap::new();
+        let mut tools: Seen = BTreeMap::new();
+        let note = |map: &mut Seen, word: &str, at: &str, known: &dyn Fn(&str) -> bool| {
+            let entry = map
+                .entry(word.to_ascii_lowercase())
+                .or_insert_with(|| (word.to_owned(), 0, at.to_owned(), known(word)));
+            entry.1 += 1;
+        };
         for (line, at) in &self.commands {
-            let Some(word) = line.split_whitespace().next() else {
+            let line = line.trim_start().trim_start_matches(['!', '+']);
+            let mut words = line.split_whitespace();
+            let Some(word) = words.next() else {
                 continue;
             };
-            let entry = seen
-                .entry(word.to_ascii_lowercase())
-                .or_insert_with(|| (word.to_owned(), 0, at.clone(), self.known(word)));
-            entry.1 += 1;
-        }
-        let mut known = Vec::new();
-        let mut unknown = Vec::new();
-        for (name, count, first_seen, is_known) in seen.into_values() {
-            if is_known {
-                known.push(name);
-            } else {
-                unknown.push(Unknown {
-                    name,
-                    count,
-                    first_seen,
-                });
+            note(&mut seen, word, at, &|w| self.known(w));
+            if word.eq_ignore_ascii_case("tool.set")
+                && let Some(tool) = words.next()
+            {
+                let tool = tool.trim_matches(['{', '}', '"', '\'']);
+                note(&mut tools, tool, at, &known_tool);
             }
         }
-        known.sort_by_key(|n| n.to_ascii_lowercase());
-        unknown.sort_by(|a, b| {
-            b.count.cmp(&a.count).then_with(|| {
-                a.name
-                    .to_ascii_lowercase()
-                    .cmp(&b.name.to_ascii_lowercase())
-            })
-        });
-        (known, unknown)
+        let split = |map: Seen| {
+            let mut known = Vec::new();
+            let mut unknown = Vec::new();
+            for (name, count, first_seen, is_known) in map.into_values() {
+                if is_known {
+                    known.push(name);
+                } else {
+                    unknown.push(Unknown {
+                        name,
+                        count,
+                        first_seen,
+                    });
+                }
+            }
+            known.sort_by_key(|n| n.to_ascii_lowercase());
+            unknown.sort_by(|a, b| {
+                b.count.cmp(&a.count).then_with(|| {
+                    a.name
+                        .to_ascii_lowercase()
+                        .cmp(&b.name.to_ascii_lowercase())
+                })
+            });
+            (known, unknown)
+        };
+        let (known, unknown) = split(seen);
+        let (_, unknown_tools) = split(tools);
+        (known, unknown, unknown_tools)
     }
 
     /// A command Operandi has (built-ins, aliases, old spellings, kit
@@ -948,6 +1040,14 @@ impl Reader<'_> {
         }
         crate::command_registry::find(word).is_some() || crate::kit_commands::find(word).is_some()
     }
+}
+
+/// A `tool.set` id Operandi has (`TOOL_IDS`, or an old id it renames).
+fn known_tool(id: &str) -> bool {
+    crate::command_registry::TOOL_IDS
+        .iter()
+        .any(|t| t.eq_ignore_ascii_case(id))
+        || crate::command_names::renamed_tool(id).is_some()
 }
 
 /// (line, text) of each string literal passed straight to `lx.eval`,
@@ -1101,7 +1201,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("operandi-refzip-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let index = "<configuration kit=\"Tiny\">\n<atom type=\"UIElements\"><hash key=\"i\"/></atom>\n</configuration>\n";
+        let index = "<configuration kit=\"Tiny\">\n<atom type=\"UIElements\"><hash type=\"Icon\" key=\"i\"/></atom>\n</configuration>\n";
         let zip = crate::interchange::zip::write(&[
             ("demo-1.2/index.cfg", index.as_bytes()),
             ("demo-1.2/icons/a.png", b"png".as_slice()),
@@ -1111,7 +1211,7 @@ mod tests {
         std::fs::write(&path, zip).unwrap();
         let report = check(&path).unwrap();
         assert_eq!(report.id, "tiny");
-        assert_eq!(report.parts[1].label, "1 icons and images (UIElements)");
+        assert_eq!(report.parts[1].label, "1 icons (UIElements)");
         let kits = root.join("Kits");
         assert_eq!(
             crate::kit_folder::install(&path, &kits, false).unwrap(),
