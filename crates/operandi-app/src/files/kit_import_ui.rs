@@ -15,6 +15,7 @@
 //! kit and importer under [`memory_key`] in the dialog memory.
 use super::*;
 use crate::import_into::ImportKinds;
+use crate::unavailable::Gate;
 use operandi_core::interchange::Imported;
 use operandi_core::kit_import::{KitImporter, OptionValues};
 use operandi_core::kit_manifest::MeshOpField;
@@ -264,7 +265,8 @@ impl Operandi {
                 ui.label(format!(
                     "{elapsed} s · the scene is unchanged until it finishes"
                 ));
-                let button = ui.add_enabled(!canceling, egui::Button::new("Cancel"));
+                let why = crate::unavailable::unless(!canceling, "The import is already stopping");
+                let button = ui.gated(why, egui::Button::new("Cancel"));
                 if button.clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                     watch.cancel();
                 }
