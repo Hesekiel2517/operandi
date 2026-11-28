@@ -5,7 +5,7 @@
   patched so damaged files are errors) in the background into an 8³ brick
   atlas (half floats, density + temperature, stride under a memory cap),
   and the viewport ray marches it on the graphics card with self-shadowing
-  and blackbody fire, stopping at the meshes' depth (method from Leo's
+  and blackbody fire, stopping at the meshes' depth (method from Leonard Billeke's
   VDBKit, MIT). Channels, one undo step per change, save/reopen (native
   version 69), box for framing. New generic hook for item kinds without a
   mesh (`item_kinds_gpu.rs`: per-kind prepare, opaque and blended passes,
