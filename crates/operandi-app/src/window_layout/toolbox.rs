@@ -879,27 +879,30 @@ impl Operandi {
                 .map_or(row_height(), |r| r.height())
                 + ui.spacing().item_spacing.y
         };
-        // TMB-29: Compact puts Tool Properties beside the icon column, the
-        // panel's full height, with no divider between them.
-        let side_by_side = compact && combined && self.panel_maximized.is_none();
-        let props_height = if side_by_side { 0. } else { props_height };
-        let divider = if combined && self.tool_properties_open && !side_by_side {
+        // Compact (Jason, 2026-11-28): the tool bar is its icon column
+        // only; Tool Properties pops out beside it while a tool is active.
+        let compact_here = compact && combined && self.panel_maximized.is_none();
+        let props_height = if compact_here { 0. } else { props_height };
+        let divider = if combined && self.tool_properties_open && !compact_here {
             tool_split::DIVIDER_HEIGHT
         } else {
             0.
         };
         let drawer_bottom = (body.bottom() - props_height - divider).max(body.top());
-        // The strip runs down the whole column (TMB-06): the bar, and Tool
-        // Properties beside it in Compact.
-        let column = if compact {
-            self.toolbar
-                .column_rect
-                .filter(|_| self.layouts.mixed_dock)
-                .unwrap_or(panel)
+        let icons = crate::toolbar_mode::compact_width() - 2. * DOCK_PANEL_INSET;
+        // The strip runs down the whole bar (TMB-06).
+        let column = if compact_here {
+            Rect::from_min_max(
+                panel.min,
+                pos2(
+                    (body.left() + icons + DOCK_PANEL_INSET).min(panel.right()),
+                    panel.bottom(),
+                ),
+            )
         } else {
             panel
         };
-        if combined && !self.is_floating(floating::Panel::Toolbox) && !side_by_side {
+        if combined && !self.is_floating(floating::Panel::Toolbox) && !compact_here {
             panel.max.y = drawer_bottom;
         }
         let column = if compact {
@@ -917,19 +920,21 @@ impl Operandi {
             Some(crate::panel_dot::header_edge(panel, 16.)),
         );
         let mut list_rect = Rect::from_min_max(body.min, pos2(body.right(), drawer_bottom));
-        let mut props_rect =
+        let props_rect =
             Rect::from_min_max(pos2(body.left(), body.bottom() - props_height), body.max);
-        if side_by_side {
-            let icons = crate::toolbar_mode::compact_width() - 2. * DOCK_PANEL_INSET;
+        if compact_here {
             list_rect.max.x = (body.left() + icons).min(body.right());
-            props_rect = Rect::from_min_max(
-                pos2(
-                    (list_rect.right() + 2. * DOCK_PANEL_INSET).min(body.right()),
-                    body.top(),
-                ),
-                body.max,
-            );
         }
+        // Tool Properties' pop-out, as wide as the bar is in Open.
+        let popout_width = if self.layouts.mixed_dock {
+            self.toolbar.popout_width
+        } else {
+            compact_here.then_some(panel.width())
+        };
+        let popout = popout_width
+            .filter(|_| compact)
+            .and_then(|width| self.tool_properties_popout(ui, column, width));
+        let column = popout.map_or(column, |p| column.union(p));
         if combined {
             for (pane, rect) in [
                 (Pane::Toolbox, list_rect),
@@ -950,7 +955,7 @@ impl Operandi {
             self.toolbar.strip_rect = None;
             self.toolbar.grip_rect = None;
         }
-        if combined && self.tool_properties_open && !side_by_side {
+        if combined && self.tool_properties_open && !compact_here {
             // Full width, like Tool Properties below it.
             let line = Rect::from_min_max(
                 pos2(body.left(), list_rect.bottom()),
@@ -1024,7 +1029,7 @@ impl Operandi {
                     self.toolbar.drawing_compact = false;
                 });
         }
-        if combined {
+        if combined && !compact_here {
             self.tool_properties_panel(ui, props_rect, !self.is_floating(floating::Panel::Toolbox));
         }
     }

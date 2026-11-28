@@ -129,20 +129,18 @@ fn compact_is_one_column_of_icons_with_tool_properties_beside_it() {
     ] {
         assert!(!a.toolbox_rects.contains_key(key), "{key} shows in Compact");
     }
-    // TMB-29: Tool Properties beside the icons, the panel's full height;
-    // the column keeps its place and width.
+    // Jason, 2026-11-28: the bar is its icon column only and the view
+    // gets the room; with no tool active, no Tool Properties.
     let tools = leaf(&a, Pane::Toolbox);
-    let props = leaf(&a, Pane::ToolProperties);
+    let view = leaf(&a, Pane::Viewport(a.active_view));
     assert!(
         (tools.width() - crate::toolbar_mode::compact_width()).abs() < 1.5,
         "{tools:?}"
     );
-    assert!(props.left() > tools.right());
-    assert_eq!(tools.top(), props.top());
-    assert_eq!(tools.bottom(), props.bottom());
     assert_eq!(tools.top(), open_tools.top());
-    assert_eq!(props.bottom(), open_props.bottom());
-    assert!((props.right() - open_tools.right()).abs() < 1.5);
+    assert_eq!(tools.bottom(), open_props.bottom(), "the bar's full height");
+    assert!(view.left() < open_tools.right());
+    assert!(a.toolbar.popout_rect.is_none());
     // TMB-04: one icon wide, never two buttons on a row.
     let buttons: Vec<Rect> = a
         .form_rects
@@ -160,14 +158,30 @@ fn compact_is_one_column_of_icons_with_tool_properties_beside_it() {
             );
         }
     }
-    // TMB-06, TMB-18: the strip sits beside the whole column, Tool
-    // Properties included, between it and the view.
+    // The strip sits between the icons and the view.
     let create = a.toolbox_rects["Category Create"];
+    assert!(create.left() >= tools.right());
+    // A tool pops Tool Properties out beside the icons, as wide as the bar
+    // in Open and its full height, over the view; it stays until the tool
+    // is dropped.
+    a.activate(Tool::Move);
+    idle(&mut a, &ctx);
+    let popout = a.toolbar.popout_rect.expect("Tool Properties pops out");
+    assert!(popout.left() >= tools.right());
     assert!(
-        create.left() >= props.right(),
-        "{create:?} {props:?} {:?}",
-        a.toolbar.column_rect
+        (popout.width() - open_tools.width()).abs() < 1.5,
+        "{popout:?}"
     );
+    assert_eq!(popout.y_range(), tools.y_range());
+    assert_eq!(
+        leaf(&a, Pane::Viewport(a.active_view)),
+        view,
+        "the view stays"
+    );
+    assert!(a.toolbox_rects["Category Create"].left() >= popout.right());
+    a.run(Command::Drop);
+    idle(&mut a, &ctx);
+    assert!(a.toolbar.popout_rect.is_none(), "gone with the tool");
 }
 
 #[test]

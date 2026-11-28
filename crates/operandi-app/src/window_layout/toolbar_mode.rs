@@ -79,9 +79,12 @@ pub(crate) struct ToolbarState {
     pub(crate) strip_rect: Option<Rect>,
     /// The grip line's rect this frame while the strip hides (TMB-07).
     pub(crate) grip_rect: Option<Rect>,
-    /// The whole left column (icons and Tool Properties) while Compact
-    /// lays the docked pair side by side this frame (views.rs).
-    pub(crate) column_rect: Option<Rect>,
+    /// Compact this frame: the docked column narrowed to the icons, and
+    /// the width it has in Open, which Tool Properties pops out at
+    /// (views.rs).
+    pub(crate) popout_width: Option<f32>,
+    /// Tool Properties' pop-out this frame, while it shows.
+    pub(crate) popout_rect: Option<Rect>,
     /// The form being drawn is the tool bar's, in Compact (toolbox_form.rs).
     pub(crate) drawing_compact: bool,
 }
@@ -98,7 +101,8 @@ impl Default for ToolbarState {
             },
             strip_rect: None,
             grip_rect: None,
-            column_rect: None,
+            popout_width: None,
+            popout_rect: None,
             drawing_compact: false,
         }
     }
@@ -113,20 +117,23 @@ pub(crate) fn compact_width() -> f32 {
 /// What Compact changed in a dock tree this frame, to put back after
 /// drawing (`lay_compact_column`).
 pub(crate) struct CompactColumn {
-    split: egui_tiles::TileId,
+    props: egui_tiles::TileId,
+    row: egui_tiles::TileId,
     shares: egui_tiles::Shares,
 }
 
-/// TMB-29: in Compact, the docked Toolbox / Tool Properties pair (one
-/// above the other, the shipped arrangement) lays out side by side for
-/// this frame: the icon column, then Tool Properties the panel's full
-/// height. The column keeps its width. The saved tree never changes:
-/// [`restore_compact_column`] puts the split back after drawing, so Open
-/// shows it exactly as it was (TMB-05, TMB-21). `None` when the tree has
-/// no such pair.
+/// Compact for one frame of a dock tree (Jason, 2026-11-28, replacing
+/// TMB-29's Tool Properties beside the icons): the docked Toolbox / Tool
+/// Properties column narrows to the icon column, and docked Tool
+/// Properties hides; it pops out beside the icons while a tool is active
+/// instead ([`Operandi::tool_properties_popout`]). The saved tree never
+/// changes: [`restore_compact_column`] puts it back after drawing, so Open
+/// shows it exactly as it was (TMB-05, TMB-21). Returns the column's
+/// width in Open (the pop-out's width), or `None` when the tree has no
+/// such column.
 pub(crate) fn lay_compact_column(
     tree: &mut egui_tiles::Tree<operandi_layout::Pane>,
-) -> Option<(CompactColumn, Rect)> {
+) -> Option<(CompactColumn, f32)> {
     use egui_tiles::{Container, LinearDir, Tile};
     use operandi_layout::Pane;
     let toolbox = tree.tiles.find_pane(&Pane::Toolbox)?;
@@ -138,31 +145,53 @@ pub(crate) fn lay_compact_column(
     {
         return None;
     }
-    let rect = tree.tiles.rect(split)?;
-    let visible: Vec<_> = match tree.tiles.get(split)? {
-        Tile::Container(Container::Linear(l)) if l.dir == LinearDir::Vertical => l
-            .children
-            .iter()
+    let visible = |tree: &egui_tiles::Tree<Pane>, id| {
+        let Some(Tile::Container(c)) = tree.tiles.get(id) else {
+            return Vec::new();
+        };
+        c.children()
             .copied()
             .filter(|&c| tree.tiles.is_visible(c))
-            .collect(),
-        _ => return None,
+            .collect::<Vec<_>>()
     };
-    // Only the pair, icons first; anything else docked there keeps Open's
-    // arrangement (provisional).
-    if visible != [toolbox, props] {
+    // Only the shipped pair, one above the other; anything else docked
+    // there keeps Open's arrangement (provisional).
+    match tree.tiles.get(split)? {
+        Tile::Container(Container::Linear(l)) if l.dir == LinearDir::Vertical => {}
+        _ => return None,
+    }
+    if visible(tree, split) != [toolbox, props] {
         return None;
     }
-    let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(split) else {
+    // The column sits in a side-by-side row with the views.
+    let row = tree.tiles.parent_of(split)?;
+    let rect = tree.tiles.rect(row)?;
+    let (shares, column_share, others, count) = match tree.tiles.get(row)? {
+        Tile::Container(Container::Linear(l)) if l.dir == LinearDir::Horizontal => {
+            let kids = visible(tree, row);
+            let others: f32 = kids
+                .iter()
+                .filter(|&&c| c != split)
+                .map(|&c| l.shares[c])
+                .sum();
+            (l.shares.clone(), l.shares[split], others, kids.len())
+        }
+        _ => return None,
+    };
+    let available = rect.width() - operandi_layout::GAP * count.saturating_sub(1) as f32;
+    let icons = compact_width();
+    if others <= 0. || available <= icons {
+        return None;
+    }
+    let open_width = available * column_share / (column_share + others);
+    let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(row) else {
         return None;
     };
-    let shares = linear.shares.clone();
-    let icons = compact_width();
-    let rest = (rect.width() - icons - operandi_layout::GAP).max(1.);
-    linear.dir = LinearDir::Horizontal;
-    linear.shares.set_share(toolbox, icons);
-    linear.shares.set_share(props, rest);
-    Some((CompactColumn { split, shares }, rect))
+    linear
+        .shares
+        .set_share(split, icons * others / (available - icons));
+    tree.tiles.set_visible(props, false);
+    Some((CompactColumn { props, row, shares }, open_width))
 }
 
 /// Put back what [`lay_compact_column`] changed.
@@ -170,11 +199,11 @@ pub(crate) fn restore_compact_column(
     tree: &mut egui_tiles::Tree<operandi_layout::Pane>,
     column: CompactColumn,
 ) {
-    use egui_tiles::{Container, LinearDir, Tile};
-    if let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(column.split) {
-        linear.dir = LinearDir::Vertical;
+    use egui_tiles::{Container, Tile};
+    if let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(column.row) {
         linear.shares = column.shares;
     }
+    tree.tiles.set_visible(column.props, true);
 }
 
 impl Operandi {
@@ -219,6 +248,56 @@ impl Operandi {
         let b =
             operandi_core::command_args::bind("operandi.toolbox.mode", &args, &["mode"]).ok()?;
         Some(ToolbarMode::named(b[0]?)? == self.toolbar_mode())
+    }
+
+    /// Compact's Tool Properties (Jason, 2026-11-28): a pop-out `width`
+    /// wide beside the icon `column`, its full height, floating over the
+    /// view like the tab strip. It shows while a tool is active and goes
+    /// when the tool is dropped. Returns its rect while it shows.
+    pub(super) fn tool_properties_popout(
+        &mut self,
+        ui: &Ui,
+        column: Rect,
+        width: f32,
+    ) -> Option<Rect> {
+        if self.tool_properties_title() == "Tool Properties" {
+            self.toolbar.popout_rect = None;
+            return None;
+        }
+        let rect = Rect::from_min_size(
+            pos2(column.right() + operandi_layout::GAP, column.top()),
+            vec2(width, column.height()),
+        );
+        self.toolbar.popout_rect = Some(rect);
+        egui::Area::new(Id::new("tool-properties-popout"))
+            .order(egui::Order::Middle)
+            .fixed_pos(rect.min)
+            .constrain(false)
+            .fade_in(false)
+            .show(ui.ctx(), |ui| {
+                ui.set_clip_rect(rect);
+                chrome::apply(ui);
+                // Claims its whole rect, so the view never takes a press
+                // on an empty part of it.
+                ui.allocate_rect(rect, Sense::hover());
+                ui.painter().rect_filled(rect, 0., chrome::background());
+                ui.painter().line_segment(
+                    [rect.right_top(), rect.right_bottom()],
+                    Stroke::new(1.0f32, chrome::border()),
+                );
+                let inner = rect.shrink(toolbox::DOCK_PANEL_INSET);
+                self.tool_properties_panel(ui, inner, false);
+            });
+        Some(rect)
+    }
+
+    /// Whether `at` is on the tool bar's strip or pop-out, which float
+    /// over the view: presses there are theirs (TMB-08).
+    pub(crate) fn over_toolbar_float(&self, at: Pos2) -> bool {
+        [self.toolbar.strip_rect, self.toolbar.popout_rect]
+            .into_iter()
+            .flatten()
+            .any(|r| r.contains(at))
     }
 
     /// The toolbox's own tab strip (TMB-02, TMB-06..08): a vertical strip

@@ -3,7 +3,8 @@
 
 The tool bar on the left holds the tools of the tab you picked. It has two
 modes: **Open** shows each tool's icon and name, and **Compact** shows one
-narrow column of icons so the view gets more room.
+narrow column of icons so the view gets more room, with the tool's
+settings popping out only while you use a tool.
 
 ## Parts of the tool bar
 
@@ -22,8 +23,9 @@ narrow column of icons so the view gets more room.
    while it is hidden. On a touch screen or pen tablet, tap that edge to
    show the tabs for a few seconds.
 4. **Tool Properties**: the active tool's settings. In **Open** they sit
-   under the tools. In **Compact** they sit beside the column of icons and
-   run the full height of the panel.
+   under the tools. In **Compact** they pop out beside the column of icons
+   when you pick a tool, running the full height of the tool bar over the
+   edge of the view, and go away when you drop the tool.
 
 Stacked buttons (the ones with a small corner mark) work the same in both
 modes: click to use the tool shown, hold the button or right-click it to

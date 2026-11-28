@@ -199,10 +199,11 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
         let _ = self.count;
         egui_tiles::SimplificationOptions {
             all_panes_must_have_tabs: false,
-            // TMB-29: Compact's side-by-side Toolbox / Tool Properties pair
-            // sits in a side-by-side column for the frame; it must stay its
-            // own split, to go back to one above the other after drawing.
-            join_nested_linear_containers: self.app.toolbar.column_rect.is_none(),
+            // Compact narrows the left column and hides docked Tool
+            // Properties for the frame; its splits must stay as they are,
+            // to come back unchanged after drawing (toolbar_mode.rs).
+            join_nested_linear_containers: self.app.toolbar.popout_width.is_none(),
+            prune_single_child_containers: self.app.toolbar.popout_width.is_none(),
             ..Default::default()
         }
     }
@@ -845,8 +846,8 @@ impl Operandi {
             self.layouts.shares_at_press = Some(shares_before.clone());
         }
         let collapsed_before = left || right;
-        // TMB-29: Compact lays the docked Toolbox / Tool Properties pair
-        // side by side for this frame only (toolbar_mode.rs).
+        // Compact narrows the docked column to its icons for this frame
+        // only (toolbar_mode.rs).
         let compact = (self.toolbar_mode() == crate::toolbar_mode::ToolbarMode::Compact
             && !matches!(
                 self.panel_maximized,
@@ -856,7 +857,7 @@ impl Operandi {
         .flatten();
         // Only the tree that holds the toolbox says where its column is.
         if tree.tiles.find_pane(&Pane::Toolbox).is_some() {
-            self.toolbar.column_rect = compact.as_ref().map(|(_, rect)| *rect);
+            self.toolbar.popout_width = compact.as_ref().map(|(_, width)| *width);
         }
         self.draw_tree(ui, tree, requests, count, None, true);
         if let Some((column, _)) = compact {
@@ -1072,14 +1073,14 @@ impl Operandi {
         // A press on the Viewport Properties popover (which may hang over
         // another view) doesn't make that view active.
         let popover = self.corner.popover_rect;
-        // Nor does one on the tool tab strip floating over its edge (TMB-08).
-        let strip = self.toolbar.strip_rect;
+        // Nor does one on the tool bar's strip or pop-out floating over
+        // its edge (TMB-08).
         let pressed_here = ui.input(|i| {
             i.pointer.any_pressed()
                 && i.pointer.interact_pos().is_some_and(|p| {
                     area.contains(p)
                         && !popover.is_some_and(|r| r.contains(p))
-                        && !strip.is_some_and(|r| r.contains(p))
+                        && !self.over_toolbar_float(p)
                 })
         });
         // The wheel zooms the view under the pointer, which becomes the

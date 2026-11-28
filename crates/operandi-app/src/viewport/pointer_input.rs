@@ -61,12 +61,9 @@ impl Operandi {
                 if self.overlay_rects.iter().any(|rect| rect.contains(pos)) {
                     return false;
                 }
-                // TMB-08: nor the tool tab strip floating over the view.
-                if self
-                    .toolbar
-                    .strip_rect
-                    .is_some_and(|rect| rect.contains(pos))
-                {
+                // TMB-08: nor the tool bar's strip or pop-out floating over
+                // the view.
+                if self.over_toolbar_float(pos) {
                     return false;
                 }
                 // UIC-61/181: a press on a window drawn above this view (a

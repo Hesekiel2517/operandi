@@ -1022,7 +1022,7 @@ set is TMB-01..42 in the build spec; rules bind as each build step lands.
 Step 1 (landed): TMB-01..08, TMB-21, TMB-22, TMB-24..26, TMB-28, TMB-29.
 - **TMB-01** The tool bar has modes: **Open** (default; icon and name per
   button, group labels, Tool Properties below) and **Compact** (one column
-  of icons). **Collapsed** comes with step 2.
+  of icons, Tool Properties as a pop-out). **Collapsed** comes with step 2.
 - **TMB-02** No row of tabs along the top of the tool bar, anywhere: the
   vertical tab strip replaces it. A strip of its own docks only at a side
   of a panel; layouts saved with the top row open with the toolbox's own
@@ -1045,8 +1045,11 @@ Step 1 (landed): TMB-01..08, TMB-21, TMB-22, TMB-24..26, TMB-28, TMB-29.
   preference arrives with step 2).
 - **TMB-28** The Transform row, Mesh Cleanup and New Mesh show only in
   Open; their keys work in every mode.
-- **TMB-29** In Compact, Tool Properties sits beside the icon column, the
-  panel's full height; the column keeps its width.
+- **TMB-29** (amended by the maintainer, 2026-11-28) In Compact the tool
+  bar is its icon column only and the view gets the room. Tool Properties
+  pops out beside the icons, the bar's full height and as wide as the bar
+  is in Open, while a tool is active, and goes when the tool is dropped.
+  It floats over the view like the strip.
 - TMB-41 (step 3) replaces the 2026-11-23 rule that tool tabs keep a fixed
   order.
 

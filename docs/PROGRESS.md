@@ -9,8 +9,10 @@
   edge, below its header row, showing while the pointer is over the bar
   and 0.35 s after (tests use Never); grip line while hidden, edge tap
   shows it 4 s. Compact: one icon column, groups split by a gap, Transform
-  row hidden, docked Tool Properties beside it at full height (the split
-  turns side by side for the frame only; `toolbar_mode.rs`). Provisional:
+  row hidden; the docked column narrows to the icons and Tool Properties
+  hides, popping out beside them (Open's width, full height) while a tool
+  is active (Jason's change to TMB-29; the tree changes for the frame
+  only, `toolbar_mode.rs`). Provisional:
   text-only buttons show initials; form fields (widgets) hide in Compact;
   strip hide delay not a preference yet (step 2). Guide:
   interface/tool-bar.md.
