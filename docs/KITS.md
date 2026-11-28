@@ -176,7 +176,11 @@ hint = "A Catmull-Clark cage, creased on hard edges."   # the tooltip
   as true/false. The dialog shows them in the user's units.
 - Operandi keeps each importer's last OK'd values per user, in the dialog
   memory (`dialog-values.json` in Operandi's data folder) under the key
-  `kit:<kit id>:<importer label>`. Changing the label starts it over; a
+  `kit:<kit id>:<importer label>`, one entry per importer with a value
+  per option key. Every key starting `kit:<kit id>:` belongs to that kit,
+  and this format stays stable: a Kits window's "Reset Import Options"
+  removes them (`forget_kit_import_options` in
+  `crates/operandi-app/src/files/kit_import_ui.rs`). Changing the label starts it over; a
   remembered value that no longer fits its option is dropped.
 - Scripts give them as JSON: `scene.importReference filename:part.step
   options:{"subd":true}`. Keys left out take their defaults; an unknown key

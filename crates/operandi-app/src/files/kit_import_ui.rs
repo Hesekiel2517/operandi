@@ -59,6 +59,12 @@ pub(crate) fn memory_key(importer: &KitImporter) -> String {
     format!("kit:{}:{}", importer.kit_id, importer.label)
 }
 
+/// The dialog-memory prefix every importer of kit `kit_id` keeps its
+/// values under ([`memory_key`]).
+pub(crate) fn memory_prefix(kit_id: &str) -> String {
+    format!("kit:{kit_id}:")
+}
+
 /// The dialog's title (UIC-81): "Import" and the importer's label.
 fn title(importer: &KitImporter) -> String {
     format!("Import {}", importer.label)
@@ -176,6 +182,23 @@ impl Operandi {
             to,
             form,
         });
+    }
+
+    /// Forget the import options remembered for every importer of kit
+    /// `kit_id`, so its dialogs open at the kit's defaults again; saved at
+    /// once. Returns how many importers had values. (For a Kits window's
+    /// "Reset Import Options".)
+    #[allow(dead_code)]
+    pub(crate) fn forget_kit_import_options(&mut self, kit_id: &str) -> usize {
+        let dropped = self.dialog_memory.forget_prefix(&memory_prefix(kit_id));
+        if dropped > 0
+            && let Err(error) = self
+                .dialog_memory
+                .save(&self.environment.paths().dialog_values())
+        {
+            self.status = format!("Kit {kit_id}: could not forget its import options: {error}");
+        }
+        dropped
     }
 
     /// Run the helper on a worker thread; the progress window shows it.
@@ -364,5 +387,35 @@ mod tests {
         };
         assert_eq!(memory_key(&importer), "kit:step_import:STEP files");
         assert_eq!(title(&importer), "Import STEP files");
+        assert!(memory_key(&importer).starts_with(&memory_prefix("step_import")));
+    }
+
+    /// Forgetting a kit's options drops only that kit's entries.
+    #[test]
+    fn forgetting_a_kit_keeps_other_kits_and_commands() {
+        let rows = vec![form::Row::check("subd", "SubD", false)];
+        let mut values = form::Values::defaults(&rows);
+        values.set("subd", form::Value::Bool(true));
+        let mut memory = form::Memory::default();
+        for key in [
+            "kit:step_import:STEP files",
+            "kit:step_import:IGES files",
+            "kit:step_importer:X files",
+            "Subdivide",
+        ] {
+            memory.remember(key, &rows, &values);
+        }
+        assert_eq!(memory.forget_prefix(&memory_prefix("step_import")), 2);
+        assert!(
+            !memory
+                .values("kit:step_import:STEP files", &rows)
+                .bool("subd")
+        );
+        assert!(
+            memory
+                .values("kit:step_importer:X files", &rows)
+                .bool("subd")
+        );
+        assert!(memory.values("Subdivide", &rows).bool("subd"));
     }
 }
