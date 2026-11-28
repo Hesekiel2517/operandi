@@ -987,6 +987,17 @@ its `src/meta.rs` `Preview` record; the attribution is at the top of
 LXO readers skip unused records with a note. Not a crate dependency; its
 docs, tests and fixtures are not used. No new crates.
 
+## Auto Character System (2026-11-23, Auto Rig)
+
+**Auto Character System 3** (<https://github.com/lukpazera/AutoCharacterSystem>),
+Copyright (c) 2024 Lukasz Pazera, **MIT** (`LICENSES/MIT-AutoCharacterSystem.txt`;
+also in `NOTICE` and `AUTHORS.md`). Thank you, Lukasz. Operandi's Auto Rig
+(`operandi-core/src/character_rig.rs`, `character_rig_commands.rs`,
+`operandi-app/src/character_rig_ui.rs`) is based on it: its features are
+rebuilt in Rust from a behaviour spec of what it does. Not a crate
+dependency; its compiled plug-ins and presets are not used. Credited in
+About, the Auto Rig tooltip and the guide's Auto Rig page.
+
 ## Curve fitting from VectorCraft (2026-11-17)
 
 `crates/operandi-core/src/curve_tools/curve_fit.rs` is adapted from VectorCraft

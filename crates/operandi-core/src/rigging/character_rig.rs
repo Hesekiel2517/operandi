@@ -2,9 +2,10 @@
 //! a Biped rig whose **guides** you fit to a character, the **bind
 //! skeleton** built from them, and meshes bound to that skeleton.
 //!
-//! The ideas come from Auto Character System 3 by Lukasz Pazera (MIT,
-//! github.com/lukpazera/AutoCharacterSystem); this is our own code, built
-//! natively from the behaviour spec, with no ACS code copied.
+//! Based on Auto Character System 3 by Lukasz Pazera
+//! (github.com/lukpazera/AutoCharacterSystem), Copyright (c) 2024 Lukasz
+//! Pazera, MIT licence: LICENSES/MIT-AutoCharacterSystem.txt (also in
+//! NOTICE). Its features are rebuilt here in Rust from a behaviour spec.
 //!
 //! A rig is one root item (a Group Locator) holding a "Guides" group and,
 //! once built, a "Skeleton" group (ACS-10). What the rig is made of lives
