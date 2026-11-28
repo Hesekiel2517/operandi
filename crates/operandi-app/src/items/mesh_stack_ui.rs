@@ -748,6 +748,8 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         | "curve.star.item" => "bezier-curve",
         "curve.extrude.item" => "sketch-extrude",
         "curve.sweep" | "laceGeom" => "curve-extrude",
+        // Placeholder icon: cable.geometry (borrowed until a studio icon).
+        "cable.geometry" => "curve-extrude",
         "curve.clone.item" | "pen.clone.item" | "scatter.clone.item" => "clone",
         "surfaceConstraint.meshop.item" => "pen",
         "uvrect.meshop.item" | "uvfit.meshop.item" | "vertexmaptransfer" => "tree-uv-map",
