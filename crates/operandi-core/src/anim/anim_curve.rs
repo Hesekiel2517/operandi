@@ -256,10 +256,17 @@ impl Curve {
 
     /// The value at time `t` (seconds as ticks).
     pub fn value_at(&self, t: Tick) -> f64 {
-        if self.cycle && self.keys.len() >= 2 {
-            return self.cycled().value_inside_or_outside(t);
-        }
-        self.value_inside_or_outside(t)
+        let value = if self.cycle && self.keys.len() >= 2 {
+            self.cycled().value_inside_or_outside(t)
+        } else {
+            self.value_inside_or_outside(t)
+        };
+        // Never -0.0: a flat curve of zero keys could come out as -0.0
+        // (zero times a negative weight), which posed a channel the scene
+        // saved as 0.0 to -0.0 on reopening, so the file changed on a
+        // save after reopening (nightly monkey seeds 1232, 2239). `+ 0.0`
+        // turns -0.0 into 0.0 and leaves every other value as it is.
+        value + 0.0
     }
 
     /// GE-62: the curve with its last key forced to the first key's value

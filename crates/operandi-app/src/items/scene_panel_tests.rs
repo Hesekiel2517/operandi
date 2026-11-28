@@ -612,3 +612,53 @@ fn an_item_dragged_from_the_view_onto_a_list_row_is_parented() {
     a.run(Command::Undo);
     assert_eq!(a.editor.scene.item(cube).unwrap().parent, None);
 }
+
+/// #82: a Shift-press on empty space in the view keeps the selection; let
+/// go over a list row it parents nothing. Only a press on an item carries
+/// items to the list.
+#[test]
+fn a_press_on_empty_space_dragged_onto_a_list_row_parents_nothing() {
+    let mut a = box_app();
+    a.run(Command::Mode(Mode::Item));
+    a.run(Command::NewMesh);
+    let cube = a.editor.scene.items[0].id;
+    let other = a.editor.scene.selection.item.unwrap();
+    // The cube selected, as the issue's step 1.
+    a.run(Command::SelectItem(Some(cube)));
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let size = vec2(1440., 900.);
+    a.camera.view = View::Perspective;
+    for _ in 0..2 {
+        draw(&mut a, &ctx, size, vec![]);
+    }
+    let r = a.viewport_rect;
+    let empty = r.left_top() + vec2(40., r.height() - 120.);
+    let row = a.scene_rows[&other].center();
+    let before = a.editor.scene.items.clone();
+    for modifiers in [Modifiers::SHIFT, Modifiers::NONE] {
+        draw(&mut a, &ctx, size, vec![Event::PointerMoved(empty)]);
+        draw(&mut a, &ctx, size, vec![pointer(empty, true, modifiers)]);
+        for k in 1..=4 {
+            let at = empty + (row - empty) * (k as f32 / 4.);
+            draw(&mut a, &ctx, size, vec![Event::PointerMoved(at)]);
+        }
+        draw(&mut a, &ctx, size, vec![pointer(row, false, modifiers)]);
+        draw(&mut a, &ctx, size, vec![]);
+        assert_eq!(
+            a.editor.scene.item(cube).unwrap().parent,
+            None,
+            "{modifiers:?}"
+        );
+        assert_eq!(
+            a.editor
+                .scene
+                .items
+                .iter()
+                .map(|i| i.parent)
+                .collect::<Vec<_>>(),
+            before.iter().map(|i| i.parent).collect::<Vec<_>>(),
+            "{modifiers:?}: nothing reparented"
+        );
+    }
+}
