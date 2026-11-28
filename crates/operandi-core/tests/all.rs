@@ -107,6 +107,8 @@ mod chamfer_basic;
 #[cfg(operandi_specs)]
 #[path = "chamfer_edit_clean_spec.rs"]
 mod chamfer_edit_clean_spec;
+#[path = "channel_copy_paste.rs"]
+mod channel_copy_paste;
 #[path = "character_rig.rs"]
 mod character_rig;
 #[path = "checkpoint_boundary.rs"]
@@ -721,6 +723,8 @@ mod scale_to_zero;
 mod scene_budget;
 #[path = "scene_transfer.rs"]
 mod scene_transfer;
+#[path = "schematic_channels.rs"]
+mod schematic_channels;
 #[path = "schematic_layout.rs"]
 mod schematic_layout;
 #[path = "schematic_pages.rs"]
