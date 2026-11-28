@@ -440,6 +440,8 @@ pub mod kit_import;
 pub mod kit_item;
 #[path = "kits/kit_manifest.rs"]
 pub mod kit_manifest;
+#[path = "kits/kit_reference.rs"]
+pub mod kit_reference;
 #[path = "anim/layer_channels.rs"]
 pub mod layer_channels;
 #[path = "meshops/mesh_stack.rs"]

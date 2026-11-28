@@ -234,6 +234,113 @@ An `api_version = 1` manifest with a `[[command]]` table is refused with
 "commands need kit API 2". Unknown fields are errors, as everywhere in the
 manifest.
 
+## Reference-style kits
+
+A kit written for the reference app is a folder with an `index.cfg` at
+its top. Operandi reads such folders **without running anything**
+(`crates/operandi-core/src/kits/kit_reference.rs`):
+
+```
+operandi.kit.check path:<folder or .zip>             the port report, as text
+operandi.kit.check path:<folder or .zip> format:json the same, as JSON (MCP command_run)
+```
+
+The report lists every part, each **works**, **partly**, **not yet** (with
+the step that makes it work) or **never** (with why), with the file and
+line it came from, notes (imports refused or missing, version tests), and
+the command names the kit uses: how many, how many Operandi knows, and
+the unknown ones with their count and where each was first seen, most
+used first. The same kit gives the same report every time.
+
+```
+DemoTools (demotools 1.2), reference-style kit
+  works     index.cfg, 3 imports
+  not yet   2 key mappings (InputRemapping) ............ step 3
+  not yet   1 mouse mappings (InputRemapping) .......... step 3
+  not yet   2 forms (Attributes) ....................... step 4
+  not yet   1 embedded views in forms (Attributes) ..... later
+  not yet   1 scripts (.py) ............................ step 5
+  never     2 compiled plug-ins (Configs/more/keys.cfg:15, bin/demo.lx) ... compiled for the reference app; rewrite as a helper or in Python
+  note      index.cfg:7: import ../outside.cfg is outside the kit folder (refused)
+  Commands: 9 used, 4 known, 5 unknown:
+    demo.missing (4, Configs/forms.cfg:7)
+    ...
+  Tools: 1 unknown:
+    demo.noSuchTool (1, Configs/forms.cfg:12)
+```
+
+(Shortened; `fixtures/kits/reference_demo` is the hand-written kit it comes from.) The JSON form
+is `{kit, name, version, platform_ok, parts: [{kind, status, count, files,
+step}], notes, commands: {known, unknown: [{name, count, first_seen}],
+unknown_tools: [...]}}`.
+
+Such a folder installs (`operandi.kit.install`) and turns on like any kit.
+In this step it adds nothing when on; `operandi.kit.list` shows
+"reference-style kit: N parts work, M not yet (run operandi.kit.check)".
+
+How the folder is read:
+
+- **Recognising it.** A kit folder has `kit.toml`, `index.cfg`, or both.
+  With both, `kit.toml` gives the id, name, version, licence and the
+  Operandi parts, and `index.cfg` adds the reference-style parts. With
+  only `index.cfg`, the id is its `kit` value in lower case (`MyKit` ->
+  `mykit`, under the usual id rules), the name is the value as written,
+  the version is the optional `version` attribute, the licence shows as
+  "not stated", and the folder may have any name.
+- **index.cfg** is XML with root `configuration`. Its `and` and `or`
+  attributes are load conditions, read in document order, left to right
+  from true with no grouping (an attribute may repeat, so the root tag is
+  read by hand). Keys: `mac`/`osx`, `win`/`nt`, `unix` (Linux), `app64`
+  (true), `app32`/`x86` (false); `!` means "not". Version tests (`ver]N`,
+  `rel=N`, `major=N`) count as true and are noted. A kit whose conditions
+  are false here is listed as "not for this platform" and not loaded.
+- **Imports.** `<import>` text is a path relative to the file holding it,
+  or starting `kit_<name>:` for the kit's top. A file is read as a config
+  file; a folder reads every `.cfg` under it, sorted by path. Each file is
+  read once. A path outside the kit folder is refused and noted.
+- **Unreadable XML** names the file and line; the kit lists as "can't
+  load" with that message.
+- **Parts.** What counts as one, by atom type: a form is a
+  `hash type="Sheet"` (Attributes), a key mapping a `hash type="Region"`
+  and a mouse mapping a `hash type="Event"` (InputRemapping), a help
+  entry a `hash type="Command"` (CommandHelp), an alias a
+  `hash type="ScriptAlias"` (ScriptSystem), an icon a `hash type="Icon"`
+  and an image a `hash type="Image"` (UIElements), a user value a
+  `hash type="Definition"` (UserValues). Other atom types count their
+  entries. Files: `.py` inside an `lxserv` folder, other `.py`,
+  `.pl`/`.lua`, and compiled files (`.lx`, `.dll`, `.dylib`, `.so`).
+- **Form controls** are `list type="Control"` elements in a Sheet; their
+  `val` says what they hold: `cmd <command line>` a command, `sub <form
+  key>` another form, `div <title>` a divider. Any other first word (`ref`,
+  `vt`, `vp`, `vpgroup`, `attrform`, `layer`, `presetbrowserview` ...)
+  embeds a view: counted as "embedded views in forms", not yet.
+- **Command names** come from form controls' `cmd` lines, key mappings'
+  Region text (Event entries hold mouse words, not commands), and string
+  literals passed to `lx.eval`, `lx.eval1` and `lx.evalN` in `.py` files
+  (a plain text scan). A line's leading `!`, `!!` or `+` is dropped, then
+  its first word counts (a trailing `?+` or `?-` doesn't matter). A
+  leading `@` is a script, known when the kit has that alias
+  (ScriptAlias keys) or file. Other names are looked up in the registry:
+  built-ins, aliases (`tool.doApply` is `tool.apply`), old spellings and
+  kit commands. For `tool.set <id>` lines the id is checked against
+  Operandi's tool ids (and old ids it renames); unknown tools get their
+  own list.
+
+The classifier is one table, `PART_RULES` in `kit_reference.rs`; later
+steps flip its rows to "works":
+
+| Part | Now |
+|---|---|
+| index.cfg, imports, conditions | works |
+| CommandHelp, ScriptSystem, InputRemapping (keys and mouse), UIElements (icons and images) | not yet, step 3 |
+| Attributes (forms: menus, toolbars, pies, popovers) | not yet, step 4 |
+| views embedded in forms (`ref`, `vt`, `vp` ... controls) | not yet, later |
+| `.py` scripts outside `lxserv` | not yet, step 5 |
+| `.py` in `lxserv` (commands loaded at start), UserValues | not yet, step 6 |
+| `.pl`, `.lua` | never: Operandi runs Python only |
+| Extensions32/64 atoms, `.lx` `.dll` `.dylib` `.so` | never: compiled for the reference app; rewrite as a helper or in Python |
+| any other atom type | not yet, listed by name |
+
 ## Packaging
 
 ```bash
@@ -290,6 +397,7 @@ Modo, nothing copied from it.
 
 | Command | Does |
 |---|---|
+| `operandi.kit.check path:<folder or zip> [format:json]` | Port report of a reference-style kit, read without running anything |
 | `operandi.kit.list` | Each kit: id, version, on or off, file types, commands (and any another kit has), or why it can't load |
 | `operandi.kit.install path:<zip or folder> [replace:true]` | Installs, left off |
 | `operandi.kit.enable id:<id>` | Turns a kit on (the user's "I trust this kit" step) |
@@ -304,6 +412,7 @@ Modo, nothing copied from it.
 | `crates/operandi-core/src/kits/kit_manifest.rs` | `kit.toml`, `KIT_API_VERSION`, the checks |
 | `crates/operandi-core/src/kits/kit_folder.rs` | Finding kits, `kits.toml`, installing |
 | `crates/operandi-core/src/kits/kit_import.rs` | The importer table, helper protocol 1 |
+| `crates/operandi-core/src/kits/kit_reference.rs` | Reference-style kits: index.cfg, imports, conditions, `PART_RULES`, the port report |
 | `crates/operandi-core/src/kits/kit_commands.rs` | `[[command]]` tables, their checks, the kit command table, running them headless |
 | `crates/operandi-core/src/commands/command_runtime.rs` | `Registry::register_kit` / `unregister_kit`, the API 2 name rule |
 | `crates/operandi-core/src/interchange/mod.rs` | `import` hands kit file types to the table |

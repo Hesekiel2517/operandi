@@ -337,6 +337,8 @@ mod item_transforms_measured;
 mod join_symmetry;
 #[path = "kit_commands.rs"]
 mod kit_commands;
+#[path = "kit_reference.rs"]
+mod kit_reference;
 #[path = "kits.rs"]
 mod kits;
 #[path = "last_mesh.rs"]

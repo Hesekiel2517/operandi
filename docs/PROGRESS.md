@@ -1,5 +1,18 @@
 # Milestone progress ledger
 
+- **Kits phase 2, step 2: reference-style kits and the port report (2026-11-28, branch kits-phase2-step2-check):**
+  a kit folder may have kit.toml, index.cfg or both. index.cfg is read
+  without running anything: `kit` id and version, `and`/`or` load
+  conditions (repeating attributes; version tests taken as true), imports
+  (files, folders, `kit_<name>:`, read once, outside refused), atoms by
+  type. `operandi.kit.check path:` prints the port report (text, or
+  `format:json` for MCP command_run): each part works / partly / not yet
+  (step) / never, with file and line, and the unknown command names from
+  forms, key mappings and `lx.eval` literals. One classifier table,
+  `PART_RULES`. Such kits install, list ("reference-style kit: N parts
+  work, M not yet", licence not stated, not for this platform) and turn
+  on, adding nothing yet. Fixture `fixtures/kits/reference_demo`.
+
 - **Kits phase 2, step 1: kit commands (2026-11-28, branch kits-phase2-step1-commands):**
   kit API 2 (`KIT_API_VERSION` 2). `[[command]]` tables: name, help,
   example, undo, typed `[[command.arg]]`s, `run` lines with `{arg}`

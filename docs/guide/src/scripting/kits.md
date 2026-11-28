@@ -1,4 +1,4 @@
-<!-- help-ids: operandi.kit.list, operandi.kit.install, operandi.kit.enable, operandi.kit.disable, operandi.kit.reload, operandi.kit.openFolder ; template: concept ; since: 0.1.0 -->
+<!-- help-ids: operandi.kit.check, operandi.kit.list, operandi.kit.install, operandi.kit.enable, operandi.kit.disable, operandi.kit.reload, operandi.kit.openFolder ; template: concept ; since: 0.1.0 -->
 # Kits and extensions
 
 A kit is an add-on that extends Operandi. In this version a kit can add
@@ -76,6 +76,34 @@ To try it, install the example kit from the source,
 `operandi.kit.install path:{<source folder>/examples/kits/command_macro}`,
 and turn it on with `operandi.kit.enable id:command_macro`.
 
+## Kits written for the reference app
+
+Some kits were written for the reference app that Operandi follows, not
+for Operandi. You can find out what such a kit would do here before you
+install it:
+
+1. Type `operandi.kit.check path:{/Users/me/Downloads/bevel_tools}`, with the
+   kit's folder or `.zip` between the braces. Nothing in the kit runs:
+   Operandi only reads its files.
+2. The report lists every part of the kit, each marked **works**,
+   **partly**, **not yet** (with the step of Operandi's kit work that
+   makes it work) or **never** (with why), and the file it came from. It
+   ends with the command names the kit uses and which of them Operandi
+   doesn't have, most used first, and any tools it starts that Operandi
+   doesn't have.
+
+You can install and turn on such a kit like any other. In this version it
+adds nothing yet when it's on; `operandi.kit.list` shows it as
+"reference-style kit" with how many of its parts work and how many don't
+yet. Its licence shows as "not stated" unless the kit says. A kit made
+only for another kind of computer is listed as "not for this platform"
+and can't be turned on.
+
+Parts that never work here: compiled plug-ins (`.lx`, `.dll`, `.dylib`,
+`.so` files), which are built for the reference app, and Perl or Lua
+scripts (Operandi runs Python only). Their authors can rewrite them as a
+helper program or in Python.
+
 ## Put a script on a menu or button
 
 Every menu and toolbox tab is a form, and a form's buttons run command
@@ -151,6 +179,8 @@ This version has none of the following:
 - a progress bar or **Cancel** while a kit imports;
 - kits that export, add panels or mesh operations, or draw and edit kit
   items;
+- any part of a kit written for the reference app working (the check
+  report lists what will);
 - dialogs for kit commands (give their values on the command line);
 - commands, panels or mesh operations written in Python;
 - compiled modules loaded while Operandi runs.

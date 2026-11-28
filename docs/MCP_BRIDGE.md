@@ -1492,6 +1492,9 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `node` (string, required): Box names, comma-separated.
 - **`operandi.nodes.showAll`** — Show every hidden box in a Material Group's node view.
   - `group` (integer, required): The Material Group's layer id.
+- **`operandi.kit.check`** — Port report of a reference-style kit (folder or .zip with an index.cfg), read without running anything: parts with status works/partly/not yet/never, count, files and step, and the commands it uses, known and unknown. Text by default; format json for {kit, name, version, platform_ok, parts, notes, commands}.
+  - `path` (string, required): The kit folder or .zip.
+  - `format` (string): "text" (default) or "json".
 - **`operandi.statistics.count`** — Count a Statistics panel row (e.g. polygons.vertices:3) on the active meshes: "n (m selected)".
   - `row` (string, required): A Statistics row, e.g. polygons.vertices:3, edges.border:flat, polygons.part:Wheel.
 - **`operandi.statistics.select`** — Add (default), remove or select only a Statistics panel row's elements, one undo step.
