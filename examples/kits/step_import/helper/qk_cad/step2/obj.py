@@ -2,8 +2,8 @@
 
 Dient als Rueckfallebene, wenn MoI nicht erreichbar ist, und als
 pruefbarer Bezug: Die MoI-Seite laesst sich hier nicht ausfuehren (macOS-
-Anwendung, eigene Lizenz), dieser Weg schon. Damit steht die Kette bis
-Modo auch ohne MoI, und die Meshing-Einstellungen von MoI koennen
+Anwendung, eigene Lizenz), dieser Weg schon. Damit steht die Kette
+auch ohne MoI, und die Meshing-Einstellungen von MoI koennen
 spaeter dagegen verglichen werden.
 
 Zwei Dinge, an denen so ein Schreiber ueblicherweise scheitert:
@@ -240,7 +240,7 @@ def polygons(shape, scale: float = 1.0, up: str = "Z",
     """Liest die Vernetzung aus und gibt (Punkte, Normalen, Dreiecke).
 
     `scale` skaliert die Punkte -- 0.001 wandelt Millimeter in Meter, die
-    Szeneneinheit von Modo. Die Partikelpositionen werden im Kit mit
+    Szeneneinheit. Die Partikelpositionen werden im Kit mit
     demselben Faktor skaliert; laufen beide auseinander, stehen die Teile
     tausendfach zu gross an der richtigen Stelle.
 
@@ -325,10 +325,10 @@ def polygons(shape, scale: float = 1.0, up: str = "Z",
 def safe_object_name(index: int, name: str) -> str:
     """Objektname mit vorangestelltem Prototyp-Index.
 
-    Der Index steckt IM NAMEN, damit die Zuordnung in Modo nicht von der
+    Der Index steckt IM NAMEN, damit die Zuordnung nach dem Import nicht von der
     Reihenfolge abhaengt, in der die Meshes nach dem Import auftauchen.
     Alles ausser Buchstaben, Ziffern und Unterstrich faellt weg --
-    Klammern und Leerzeichen ueberleben den Weg durch OBJ und Modo nicht
+    Klammern und Leerzeichen ueberleben den Weg durch OBJ nicht
     unveraendert.
     """
     clean = []
@@ -347,7 +347,7 @@ def material_name(colour) -> str:
     """Materialname aus der Farbe: gleiche Farbe -> gleiches Material.
 
     Die Farbe steckt im Namen (Hex), damit zwei Prototypen mit derselben
-    Farbe in Modo unter EINER Maske landen und der Name nach dem Import
+    Farbe unter EINEM Material landen und der Name nach dem Import
     noch sagt, welche Farbe gemeint war.
     """
     if not colour:
@@ -466,7 +466,7 @@ def _subd(points, faces, stats, scale=1.0, normals=None, shape=None, up="Z"):
     verschweisstes Netz; sonst unveraendert und ohne Kanten.
 
     `subd.KANTEN` "crease": harte Kanten als scharfe Kanten (Kantengewicht
-    in Modo); "stuetz": Stuetzkanten im Abstand `subd.STUETZ_MM` (mm, mal
+    100 %); "stuetz": Stuetzkanten im Abstand `subd.STUETZ_MM` (mm, mal
     `scale` in Einheiten der Punkte), keine scharfen Kanten -- das Netz
     traegt die Rundung selbst. Dann werden auch UVs und Flaechennummern in
     `stats` auf das neue Netz umgeschrieben (step2.uv.nach_stuetz)."""
@@ -814,12 +814,11 @@ def _subd_eintrag(points, faces, sch, eck) -> Dict:
     """Eintrag fuer `.creases.json`. Neben den Punktnummern (`creases`,
     `corners`) jede scharfe Kante und jede Ecke ueber Polygon und Ecke
     (`edges`: [Polygon, Ecke] -- die Kante von Ecke j zu Ecke j + 1;
-    `corner_refs` ebenso). GEMESSEN in Modo 17.1 (11.10.2026): Der
-    OBJ-Import nummeriert die PUNKTE um (Wuerfel: 13 von 139 an ihrer
-    Stelle), behaelt aber Reihenfolge und Umlauf der Polygone (Lochscheibe:
-    335 von 335 Stichproben gleich). Ueber die Lage zuordnen geht nicht
-    sicher: 56 Punkte von Lochscheibe liegen naeher als 1 Mikrometer beieinander
-    (die Genauigkeit der OBJ-Datei)."""
+    `corner_refs` ebenso). Ein
+    OBJ-Import darf die PUNKTE umnummerieren, behaelt aber Reihenfolge und
+    Umlauf der Polygone. Ueber die Lage zuordnen geht nicht sicher: Punkte
+    koennen naeher als 1 Mikrometer beieinander liegen (die Genauigkeit
+    der OBJ-Datei)."""
     wo: Dict[Tuple[int, int], Tuple[int, int]] = {}
     ecke_von: Dict[int, Tuple[int, int]] = {}
     for k, poly in enumerate(faces):
@@ -1108,7 +1107,7 @@ def write_combined_obj(entries, path: str, scale: float = 1.0,
                        grid: bool = True) -> Dict:
     """Schreibt mehrere vernetzte Prototypen in EINE OBJ-Datei.
 
-    Der Grund liegt auf der Modo-Seite: Der OBJ-Import legt je DATEI einen
+    Der Grund liegt beim Import: Ein OBJ-Import legt oft je DATEI einen
     Ordner (`grouplocator`) an. 63 Dateien ergeben 63 Ordner, 63
     Importaufrufe und eine Reihenfolge, die man hinterher muehsam
     ausliest. Eine Datei mit 63 `o`-Gruppen ergibt einen Ordner, einen

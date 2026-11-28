@@ -63,7 +63,7 @@ def analyse(path: str,
     """Fuehrt die komplette Textanalyse einer STEP-Datei durch.
 
     Mit `memory_guard` wird vorab geprueft, ob der Arbeitsspeicher reicht.
-    Das schuetzt das Wirtsprogramm -- in Modo laeuft die Analyse im selben
+    Das schuetzt das Wirtsprogramm -- laeuft die Analyse in dessen
     Prozess, ein Ueberlauf wuerde die geoeffnete Szene mitreissen.
     """
     t: Dict[str, float] = {}

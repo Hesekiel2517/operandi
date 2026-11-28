@@ -83,7 +83,7 @@ def _environment_warnings(man) -> List[str]:
     # Der Schluessel heisst "degenerate_frame" -- so schreibt ihn
     # manifest.py. Hier stand "degenerate", also war n_degen immer 0 und
     # diese Warnung konnte nie erscheinen. Aufgefallen ist es erst, als
-    # einzelne Teile in Modo verdreht standen und ich nach der Ursache
+    # einzelne Teile nach dem Import verdreht standen und ich nach der Ursache
     # suchte: Der maschinenlesbare Bericht nannte 40 entartete Frames,
     # der Klartext daneben schwieg.
     n_degen = sum(1 for p in man.prototypes
@@ -174,8 +174,8 @@ def build(path: str, include_sizes: bool = True, top_entities: int = 25) -> Dict
             # korrekt, aber deutlich langsamer -- ohne diese Angabe laesst
             # sich ein Bericht nicht mit einem anderen vergleichen.
             "scipy": _scipy_version(),
-            # Welche step0-Kopie tatsaechlich gelaufen ist. In Modo teilen
-            # sich alle Kits einen sys.path; eine aeltere Kopie in einem
+            # Welche step0-Kopie tatsaechlich gelaufen ist. Teilen sich
+            # mehrere Kits einen sys.path, eine aeltere Kopie in einem
             # Nachbar-Kit verdeckt die mitgelieferte lautlos.
             "step0_file": _step0_file(),
             "peak_rss_mb": _peak_rss_mb(),

@@ -14,7 +14,7 @@ als .json (lesbar, fuer Debugging und kleine Szenen).
 
 Achsenkonvention
 ----------------
-CAD-Daten sind ueblicherweise Z-up. Viele DCC-Anwendungen (u.a. Modo) sind
+CAD-Daten sind ueblicherweise Z-up. Viele DCC-Anwendungen sind
 Y-up. Mit `up="Y"` wird die gesamte Wolke konsistent umgerechnet -- Positionen
 UND Orientierungen, damit Prototyp und Instanz zueinander passen. Der
 Prototyp-Export der Kernel-Stufe muss dieselbe Einstellung verwenden.
@@ -142,8 +142,8 @@ class ParticleSet:
     def save_bin(self, path: str) -> str:
         """Kompaktes Binaerformat, ohne numpy lesbar.
 
-        Modos eingebettetes Python bringt kein numpy mit. .npz waere dort
-        also nicht lesbar und JSON bei zehntausenden Instanzen unnoetig gross
+        Ein eingebettetes Python ohne numpy kann .npz nicht lesen. JSON waere
+        dagegen bei zehntausenden Instanzen unnoetig gross
         und langsam. Dieses Format laesst sich mit `array.array` aus der
         Standardbibliothek in einem Rutsch einlesen.
 
@@ -157,7 +157,7 @@ class ParticleSet:
         n = len(self)
         # '<f4'/'<i4' erzwingt little-endian bereits beim astype -- der
         # fruehere Umweg ueber tolist() -> array.array boxte jede Zahl einzeln
-        # nach Python (nur der LESER in Modo braucht array.array, nicht der
+        # nach Python (nur ein LESER ohne numpy braucht array.array, nicht der
         # Schreiber hier, wo numpy ohnehin vorhanden ist).
         flags = (self.mirrored.astype(np.int32) |
                  (~self.confident.astype(bool)).astype(np.int32) * 2)
