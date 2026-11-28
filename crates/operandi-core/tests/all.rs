@@ -341,6 +341,8 @@ mod kits;
 mod last_mesh;
 #[path = "last_mesh_delete.rs"]
 mod last_mesh_delete;
+#[path = "layer_channel_keys.rs"]
+mod layer_channel_keys;
 #[path = "light_properties.rs"]
 mod light_properties;
 #[path = "light_properties_tier2.rs"]
