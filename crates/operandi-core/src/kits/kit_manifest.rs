@@ -109,7 +109,19 @@ pub struct ImporterDecl {
     /// The helper program per platform ([`PLATFORMS`]), as a path inside
     /// the kit folder (`bin/macos-aarch64/step-helper`).
     pub helper: BTreeMap<String, String>,
+    /// `[[importer.option]]`: values File > Import asks for in a dialog
+    /// before the helper runs, written the way `[[meshop.field]]` is
+    /// (kinds [`OPTION_KINDS`]). The helper reads them from the JSON file
+    /// named by `OPERANDI_KIT_OPTIONS` (kit_import.rs).
+    #[serde(default, rename = "option")]
+    pub options: Vec<MeshOpField>,
 }
+
+/// What an `[[importer.option]]` kind may be: the `[[meshop.field]]`
+/// kinds without the item links (there's no scene to pick from yet).
+pub const OPTION_KINDS: [&str; 8] = [
+    "distance", "angle", "percent", "number", "count", "choice", "check", "text",
+];
 
 fn default_timeout() -> u64 {
     600
@@ -149,6 +161,9 @@ pub struct MeshOpField {
     /// `choice`: the names (the value is the index).
     #[serde(default)]
     pub choices: Vec<String>,
+    /// A sentence of help, shown as the field's tooltip.
+    #[serde(default)]
+    pub hint: Option<String>,
 }
 
 /// The kinds a field may be.
@@ -231,6 +246,11 @@ impl KitManifest {
             if imp.helper.is_empty() {
                 return Err(format!("Importer \"{}\" names no helper", imp.label));
             }
+            check_fields(
+                &format!("Importer \"{}\"", imp.label),
+                &imp.options,
+                &OPTION_KINDS,
+            )?;
             for (platform, path) in &imp.helper {
                 if !PLATFORMS.contains(&platform.as_str()) {
                     return Err(format!(
@@ -243,6 +263,47 @@ impl KitManifest {
         }
         crate::kit_commands::check_decls(k.api_version, &self.commands)
     }
+}
+
+/// Checks `[[meshop.field]]` or `[[importer.option]]` tables: keys are
+/// letters, digits or `_` and unique, kinds are among `kinds`, a choice
+/// has choices, and each default fits its kind. Errors start with `owner`.
+fn check_fields(owner: &str, fields: &[MeshOpField], kinds: &[&str]) -> Result<()> {
+    let mut keys = std::collections::BTreeSet::new();
+    for field in fields {
+        if field.key.is_empty()
+            || !field
+                .key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            return Err(format!(
+                "{owner}: value \"{}\" must be letters, digits or _",
+                field.key
+            ));
+        }
+        if !keys.insert(field.key.as_str()) {
+            return Err(format!("{owner}: value {} is listed twice", field.key));
+        }
+        if !kinds.contains(&field.kind.as_str()) {
+            return Err(format!(
+                "{owner}: {} has kind \"{}\"; use one of {}",
+                field.key,
+                field.kind,
+                kinds.join(", ")
+            ));
+        }
+        if field.kind == "choice" && field.choices.is_empty() {
+            return Err(format!("{owner}: choice {} lists no choices", field.key));
+        }
+        if crate::kit_fields::default_value(field).is_err() {
+            return Err(format!(
+                "{owner}: the default of {} doesn't fit a {}",
+                field.key, field.kind
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// A kit id: lower-case letters, digits and `_`, starting with a letter,
