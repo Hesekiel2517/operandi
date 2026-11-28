@@ -1054,3 +1054,23 @@ Unsafe Rust: `operandi-python/src/embed.rs` starts the interpreter with an
 isolated `PyConfig` and uses `PyThreadState_SetAsyncExc` for Stop; each
 block carries its safety reason.
 
+
+## Plasticity Link kit (2026-11-28, `examples/kits/plasticity_link`)
+
+A port of plasticity_link (the Plasticity bridge for Modo by Leonard
+Billeke, MIT, github.com/Hesekiel2517/plasticity_link) to Operandi's
+Python scripting. Nothing in Operandi's own build links it; it runs as
+Python scripts (and, from kit API 2, as a Python kit part).
+
+- `plink/codec.py` is the bridge's protocol decoder (MIT, Leonard
+  Billeke), taken unchanged.
+- `plink/libs/websockets/` is websockets 10.4 (BSD-3-Clause, Aymeric
+  Augustin and contributors), bundled unmodified; its text is in
+  `plink/libs/websockets/LICENSE` and `licenses/`.
+- The wire protocol is the one Plasticity's connection server speaks, as
+  in the Plasticity Blender add-on (MIT, Plastic Software, LLC); its notice
+  is in `licenses/plasticity-blender-addon-LICENSE.txt`.
+
+All three are GPL-compatible. No Modo SDK or Foundry code: the Modo glue
+of the original (`handler.py`, `modo_geo.py`, `lxserv/`) was not taken;
+`plink/scene.py` follows its flow against the `operandi` module.
