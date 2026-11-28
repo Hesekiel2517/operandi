@@ -1,7 +1,7 @@
 # STEP import kit
 
 Adds `.step` and `.stp` to **File > Import**. A helper program reads the
-file with the pipeline of qk_cad 1.66.6 (a Modo kit by Leonard, brought
+file with the pipeline of qk_cad 1.66.6 (a Modo kit by Leonard Billeke, brought
 in by its author; see `helper/qk_cad/README.md`) and hands Operandi a USD
 stage (`.usda`):
 
@@ -75,7 +75,8 @@ The tests make their own STEP files with OpenCascade
 
 ## Licences
 
-The kit's own code (helper and the qk_cad excerpt) is GPL-3.0-or-later.
+The kit's own code (helper and the qk_cad excerpt) is Copyright (C) 2026
+Leonard Billeke, GPL-3.0-or-later.
 `build-kit.sh` copies the licence texts of the bundled runtime into
 `licenses/<os>-<arch>/`: CPython (PSF-2.0), cadquery-ocp (Apache-2.0)
 with OpenCascade (LGPL-2.1 with the OCCT exception), VTK (BSD-3-Clause),

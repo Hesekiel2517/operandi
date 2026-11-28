@@ -1,7 +1,7 @@
 # qk_cad (excerpt)
 
 The STEP analysis and meshing code of **qk_cad 1.66.6**, a Modo kit for
-preparing CAD data, written by Leonard and brought into Operandi under
+preparing CAD data, written by Leonard Billeke and brought into Operandi under
 GPL-3.0-or-later by its author (docs/CLEAN_ROOM.md, section 2: a kit
 whose author brings it in). It is pure Python on numpy and OpenCascade
 (OCP); nothing here imports Modo's API (`lx`, `lxu`, `lxifc`, `modo`).
