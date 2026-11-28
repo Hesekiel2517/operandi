@@ -1,6 +1,7 @@
 """A stand-in for Plasticity's connection server, for tests: answers the
 handshake, LIST_ALL/LIST_VISIBLE (a group with two cubes, one hidden),
-REFACET_SOME (the cube as six quads) and PUT_SOME.
+REFACET_SOME (the cube as six quads), PUT_SOME, and after SUBSCRIBE_ALL
+one live edit (Base renamed and moved, the cap deleted).
 
     python3 tests/fake_plasticity.py [port]       (default 8980)
 """
@@ -10,7 +11,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                ".."))
+                                "..", "python"))
 from plink.libs.websockets.legacy import server as ws_server  # noqa: E402
 
 FILENAME = "/tmp/Bracket.plasticity"
@@ -74,6 +75,16 @@ def listing(kind, message_id):
     return b
 
 
+def live_update():
+    """What Plasticity sends after an edit: Base renamed, the cap deleted."""
+    upd = struct.pack("<II", 2, 1) + solid(11, 10, "Base edited", 2, 3, 0.5)
+    dele = struct.pack("<III", 3, 1, 12)
+    b = struct.pack("<I", 0) + pad(FILENAME) + struct.pack("<II", 8, 2)
+    for part in (upd, dele):
+        b += struct.pack("<I", len(part)) + part
+    return b
+
+
 def refacet(message_id, ids):
     b = struct.pack("<III", 26, message_id, 200) + pad(FILENAME)
     b += struct.pack("<II", 7, len(ids))
@@ -99,6 +110,9 @@ async def serve(ws, path=None):
                           struct.pack("<{}I".format(len(sup)), *sup))
         elif kind in (20, 22):
             await ws.send(listing(kind, mid))
+        elif kind == 23:  # subscribe: one edit follows
+            await asyncio.sleep(0.2)
+            await ws.send(live_update())
         elif kind == 26:
             off = 8
             n = struct.unpack_from("<I", msg, off)[0]

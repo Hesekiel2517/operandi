@@ -357,6 +357,7 @@ fn _operandi(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(write, m)?)?;
     m.add_function(wrap_pyfunction!(mesh_get, m)?)?;
     m.add_function(wrap_pyfunction!(mesh_set, m)?)?;
+    m.add_function(wrap_pyfunction!(kit_post, m)?)?;
     Ok(())
 }
 
@@ -386,8 +387,18 @@ fn write(text: &str, error: bool) {
                 text: text.into(),
                 error,
             }));
+        } else {
+            // A kit's own thread, outside any job (kit_jobs.rs).
+            crate::kit_jobs::print(text, error);
         }
     });
+}
+
+/// `kit_post(kit, label)`: a kit's function waits in the Python half;
+/// queue the job that runs it (any thread may call this).
+#[pyfunction]
+fn kit_post(kit: &str, label: &str) {
+    crate::kit_jobs::push(crate::kit_jobs::posted_job(kit, label));
 }
 
 type MeshAnswer = (bool, Py<PyAny>, Py<PyAny>, Py<PyAny>);
@@ -478,4 +489,68 @@ fn mesh_set(
         },
     )?;
     Ok(text_reply(reply))
+}
+
+/// Computes a kit's mesh operation (kit_meshop.rs) on the calling thread:
+/// the kit's function gets plain data and returns a mesh. It holds the
+/// GIL only while it runs; the Python thread is waiting on its host
+/// whenever the app evaluates, so this never waits on itself.
+pub(crate) fn run_meshop(
+    call: &operandi_core::kit_meshop::KitOpCall,
+) -> Result<operandi_core::script_mesh::MeshData, String> {
+    ensure()?;
+    Python::attach(|py| {
+        let run = || -> PyResult<operandi_core::script_mesh::MeshData> {
+            let module = py
+                .import("sys")?
+                .getattr("modules")?
+                .get_item(&call.kit)
+                .map_err(|_| {
+                    pyo3::exceptions::PyRuntimeError::new_err(format!(
+                        "the kit {} isn't running",
+                        call.kit
+                    ))
+                })?;
+            let function = module.getattr(call.function.as_str())?;
+            let mesh_dict =
+                |m: &operandi_core::script_mesh::MeshData| -> PyResult<Bound<'_, PyDict>> {
+                    let d = PyDict::new(py);
+                    let points: Vec<(f64, f64, f64)> =
+                        m.points.iter().map(|p| (p[0], p[1], p[2])).collect();
+                    d.set_item("points", points)?;
+                    d.set_item("polygons", m.polygons.clone())?;
+                    Ok(d)
+                };
+            let mesh = mesh_dict(&call.mesh)?;
+            mesh.set_item("selection", call.selection.clone())?;
+            let links = pyo3::types::PyList::empty(py);
+            for (id, name, m) in &call.links {
+                let d = mesh_dict(m)?;
+                d.set_item("item", *id)?;
+                d.set_item("name", name)?;
+                links.append(d)?;
+            }
+            mesh.set_item("links", links)?;
+            let values = py
+                .import("json")?
+                .call_method1("loads", (call.values.to_string(),))?;
+            let out = function.call1((mesh, values, call.time))?;
+            let points: Vec<Vec<f64>> = out.get_item("points")?.extract()?;
+            let polygons: Vec<Vec<u32>> = out.get_item("polygons")?.extract()?;
+            let points = points
+                .into_iter()
+                .map(|p| match p.as_slice() {
+                    [x, y, z] => Ok([*x, *y, *z]),
+                    _ => Err(pyo3::exceptions::PyValueError::new_err(
+                        "each point is (x, y, z)",
+                    )),
+                })
+                .collect::<PyResult<Vec<_>>>()?;
+            Ok(operandi_core::script_mesh::MeshData { points, polygons })
+        };
+        run().map_err(|e| {
+            let tb = traceback(py, &e);
+            tb.trim_end().lines().last().unwrap_or("failed").to_owned()
+        })
+    })
 }
