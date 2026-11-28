@@ -4,9 +4,11 @@
 //! the kit is (its id, which is also its command namespace), which kit
 //! contract it was written for ([`KIT_API_VERSION`]) and what it adds.
 //! Contract version 1 adds file importers run by a helper program
-//! ([`ImporterDecl`]). Version 2 adds a Python part ([`PythonDecl`]) with
-//! commands ([`CommandDecl`]) and declares what the kit reaches outside
-//! its folder ([`Permissions`]); later versions add more kinds of parts.
+//! ([`ImporterDecl`]). Version 2 adds commands made of command lines
+//! (`kit_commands::CommandDecl`), a Python part ([`PythonDecl`]) with its
+//! own commands ([`PythonCommandDecl`]) and mesh operations
+//! ([`MeshOpDecl`]), and declares what the kit reaches outside its folder
+//! ([`Permissions`]); later versions add more kinds of parts.
 //!
 //! The manifest is strict: an unknown field is refused, so a typo shows
 //! up when the kit is loaded rather than as a part that silently does
@@ -22,8 +24,9 @@ use std::path::{Component, Path};
 ///
 /// Bump it only when a manifest field or the helper protocol changes
 /// meaning (adding an optional field doesn't). Version 1: `[kit]` and
-/// `[[importer]]`, helper protocol 1. Version 2: `[python]`,
-/// `[[command]]` and `[permissions]` (docs/KITS.md).
+/// `[[importer]]`, helper protocol 1 (docs/KITS.md). Version 2 adds
+/// `[[command]]` (`kit_commands`), `[python]` with `[[python.command]]`,
+/// `[[meshop]]` and `[permissions]`; API 1 kits load as before.
 pub const KIT_API_VERSION: u32 = 2;
 
 /// The manifest's file name, at the top of the kit's folder.
@@ -63,12 +66,12 @@ pub struct KitManifest {
     /// File types the kit can import (`[[importer]]` tables).
     #[serde(default, rename = "importer")]
     pub importers: Vec<ImporterDecl>,
+    /// Commands the kit adds (`[[command]]` tables, kit API 2).
+    #[serde(default, rename = "command")]
+    pub commands: Vec<crate::kit_commands::CommandDecl>,
     /// The kit's Python part (API 2).
     #[serde(default)]
     pub python: Option<PythonDecl>,
-    /// Commands the Python part answers (`[[command]]`, API 2).
-    #[serde(default, rename = "command")]
-    pub commands: Vec<CommandDecl>,
     /// What the kit reaches outside its folder (API 2).
     #[serde(default)]
     pub permissions: Permissions,
@@ -143,17 +146,20 @@ pub struct PythonDecl {
     /// The folder inside the kit that holds the module (`python`).
     #[serde(default = "default_python_path")]
     pub path: String,
+    /// Commands the module answers (`[[python.command]]`).
+    #[serde(default, rename = "command")]
+    pub commands: Vec<PythonCommandDecl>,
 }
 
 fn default_python_path() -> String {
     "python".into()
 }
 
-/// One `[[command]]`: `<kit id>.<name>`, answered by the Python part's
-/// function of that name.
+/// One `[[python.command]]`: `<kit id>.<name>`, answered by the Python
+/// part's function of that name.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct CommandDecl {
+pub struct PythonCommandDecl {
     /// lowerCamelCase letters and digits (`liveLink`).
     pub name: String,
     /// What menus and the kit's panel show (`Live Link`).
@@ -340,21 +346,17 @@ impl KitManifest {
                 return Err(format!("[kit] needs a {field}"));
             }
         }
-        let api2 = self.python.is_some()
-            || !self.commands.is_empty()
-            || !self.meshops.is_empty()
-            || !self.permissions.is_empty();
+        let api2 =
+            self.python.is_some() || !self.meshops.is_empty() || !self.permissions.is_empty();
         if api2 && k.api_version < 2 {
-            return Err("[python], [[command]] and [permissions] need api_version = 2".into());
+            return Err("[python], [[meshop]] and [permissions] need api_version = 2".into());
         }
         if let Some(py) = &self.python {
             check_inside(&py.path)?;
         }
-        if !self.commands.is_empty() && self.python.is_none() {
-            return Err("[[command]] needs a [python] part to answer it".into());
-        }
+        let py_commands = self.python.as_ref().map_or(&[][..], |p| &p.commands[..]);
         let mut names = std::collections::BTreeSet::new();
-        for c in &self.commands {
+        for c in py_commands {
             let shaped = !c.name.is_empty()
                 && c.name.len() <= MAX_ID_LEN
                 && c.name.starts_with(|ch: char| ch.is_ascii_lowercase())
@@ -495,7 +497,7 @@ impl KitManifest {
                 check_inside(path)?;
             }
         }
-        Ok(())
+        crate::kit_commands::check_decls(k.api_version, &self.commands)
     }
 }
 

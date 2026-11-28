@@ -1,0 +1,374 @@
+//! Item mode through the pivot service (AC-RULES v6, section 4). Item
+//! transforms use the same rule table as component transforms: the
+//! "points" are the selected items' pivots.
+//!
+//! Each item the tool moves gets its own world frame ([`item_frame`]):
+//!
+//! - Centre: Origin is the world origin; Parent the item's parent's pivot
+//!   (the world origin without a parent); Element and Screen their picked
+//!   or placed point; a centre placed by a press that point. Every other
+//!   centre rule (None, Automatic, Selection, Selection Border, Local,
+//!   Pivot) is the item's own pivot. An item turned about a centre that
+//!   isn't its own pivot moves round it.
+//! - Axes: World, Work Plane and Screen as chosen; Parent the item's
+//!   parent's axes (World without one); Selection, Element, Local and Pivot
+//!   the item's own axes.
+//!
+//! Symmetry never applies. Locked items and items below another selected
+//! item are left out (`Scene::item_transform_targets`).
+//!
+//! The tool's values are a world edit of the item about that frame; it is
+//! then written into the item's Position, Rotation and Scale channels
+//! ([`transform_items`]). Those hold no skew, so an edit that would skew
+//! an item (stretching it along axes turned from its own) is refused and
+//! nothing moves (provisional, ACR-Q32).
+//!
+//! The default Action Center ((none): no centre rule, World axes, no
+//! placed centre) keeps writing the values straight into the channels, as
+//! Item mode always has (IT-07, MAM-Q10; ACR-Q31).
+use crate::pivot_service::PivotRequest;
+use crate::{ActionContext, ActionFrame, AxisOrientation, CenterMode, Parameters, Result};
+use crate::{Scene, Tool, Transform};
+use glam::{DMat3, DMat4, DQuat, DVec3};
+
+/// Why an edit that would skew an item is refused. Nothing changes and
+/// the status line says why (UIC-78).
+pub const SKEW: &str = "would be skewed: an item can't stretch along axes turned from its own. \
+     Scale evenly, or choose Local or Pivot axes";
+
+/// How an item's channels take the tool's values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemEdit {
+    /// The default Action Center with one item selected: the values go
+    /// straight into the item's own channels (a child moves in its
+    /// parent's space, IT-07).
+    Channels,
+    /// The default Action Center with several items selected: as
+    /// `Channels`, but Move is in world space so they move together
+    /// (MAM-Q10).
+    ChannelsWorldMove,
+    /// Every other Action Center: the item is moved, turned and scaled
+    /// about its frame in the world, and its channels follow.
+    About,
+}
+
+/// One item an Item-mode transform moves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ItemTarget {
+    pub item: u64,
+    /// The world frame the item takes the tool's values in.
+    pub frame: ActionFrame,
+    pub edit: ItemEdit,
+}
+
+/// An item's own axes in the world, from its world matrix: X along its X,
+/// Y its Y made square to that, Z = X × Y. (A parent scaled unevenly can
+/// lean them; a mirrored item's Z is flipped so the frame stays
+/// right-handed.) World for a flattened item.
+pub fn own_axes(world: DMat4) -> DMat3 {
+    let m = DMat3::from_mat4(world);
+    let Some(x) = m.x_axis.try_normalize() else {
+        return DMat3::IDENTITY;
+    };
+    let Some(y) = (m.y_axis - x * m.y_axis.dot(x)).try_normalize() else {
+        return DMat3::IDENTITY;
+    };
+    DMat3::from_cols(x, y, x.cross(y))
+}
+
+/// The world frame item `id` takes an Item-mode transform's values in
+/// under `context` (the module's table). `placed` is a centre set by a
+/// press or typed in (ACS-07): one centre for every item.
+pub fn item_frame(
+    context: ActionContext,
+    scene: &Scene,
+    id: u64,
+    placed: Option<DVec3>,
+) -> Result<ActionFrame> {
+    let item = scene.item(id).ok_or("Select an item")?;
+    let center = match (placed, context.center) {
+        (Some(at), _) => at,
+        (None, CenterMode::Origin) => DVec3::ZERO,
+        (None, CenterMode::Parent) => match item.parent {
+            Some(parent) => scene.item_pivot(parent)?,
+            None => DVec3::ZERO,
+        },
+        (None, CenterMode::Element(p) | CenterMode::Screen(p)) => p.point(),
+        (None, _) => scene.item_pivot(id)?,
+    };
+    let basis = match context.axis {
+        // A-SEL, A-ELEM and A-LOCAL use each item's own axes in Item mode
+        // (section 4); so does A-PIVOT, "the item's own axes"
+        // (provisional for several items, ACR-Q33).
+        AxisOrientation::Selection
+        | AxisOrientation::Element(_)
+        | AxisOrientation::Local
+        | AxisOrientation::Item => own_axes(scene.world_matrix(id)?),
+        AxisOrientation::Parent => match item.parent {
+            Some(parent) => own_axes(scene.world_matrix(parent)?),
+            None => DMat3::IDENTITY,
+        },
+        fixed => fixed.basis()?,
+    };
+    if !center.is_finite() || !basis.is_finite() {
+        return Err("The action center must be finite".into());
+    }
+    Ok(ActionFrame { center, basis })
+}
+
+/// The items an Item-mode transform moves, primary first: the selected
+/// items less the locked ones and those below another selected item, or
+/// just the active item.
+fn target_ids(scene: &Scene) -> Result<(Vec<u64>, bool)> {
+    Ok(match scene.item_transform_targets() {
+        Some(ids) => (ids, true),
+        None => (
+            vec![
+                scene
+                    .active()
+                    .ok_or("Select an item; empty selection does not target all items")?
+                    .id,
+            ],
+            false,
+        ),
+    })
+}
+
+/// Where an Item-mode transform's one handle sits and how its arrows
+/// point: the frame of the primary item (the one selected last), or of the
+/// first item the tool moves when the primary is left out.
+pub fn handle_frame(
+    context: ActionContext,
+    scene: &Scene,
+    placed: Option<DVec3>,
+) -> Result<ActionFrame> {
+    let active = scene
+        .active()
+        .ok_or("Select a mesh; empty item selection targets nothing")?
+        .id;
+    let primary = match scene.item_transform_targets() {
+        Some(ids) if !ids.is_empty() && !ids.contains(&active) => ids[0],
+        _ => active,
+    };
+    item_frame(context, scene, primary, placed)
+}
+
+impl PivotRequest<'_> {
+    /// Every item this Item-mode request moves, with its frame and how its
+    /// channels take the values. Empty when every selected item is locked.
+    pub fn item_targets(&self) -> Result<Vec<ItemTarget>> {
+        let (ids, several) = target_ids(self.scene)?;
+        let edit = if self.context != ActionContext::default() || self.placed.is_some() {
+            ItemEdit::About
+        } else if several {
+            ItemEdit::ChannelsWorldMove
+        } else {
+            ItemEdit::Channels
+        };
+        ids.into_iter()
+            .map(|item| {
+                Ok(ItemTarget {
+                    item,
+                    frame: item_frame(self.context, self.scene, item, self.placed)?,
+                    edit,
+                })
+            })
+            .collect()
+    }
+}
+
+/// An Item-mode Move, Rotate, Scale or Transform: each target takes the
+/// tool's values as its `edit` says. `base` is the scene the drag started
+/// from; `scene` receives the result.
+pub(crate) fn transform_items(
+    scene: &mut Scene,
+    base: &Scene,
+    targets: &[ItemTarget],
+    tool: Tool,
+    p: &Parameters,
+) -> Result<()> {
+    if targets.is_empty() {
+        return Err("Every selected item is locked (Assembly > Lock)".into());
+    }
+    let (translate, angles, factors) = match tool {
+        Tool::Transform => (p.delta, p.rotation_delta, p.scale_delta),
+        Tool::Move => (p.delta, DVec3::ZERO, DVec3::ONE),
+        Tool::Rotate => (DVec3::ZERO, p.delta, DVec3::ONE),
+        Tool::Scale => (DVec3::ZERO, DVec3::ZERO, p.delta),
+        _ => return Ok(()),
+    };
+    for target in targets {
+        let id = target.item;
+        let before = base.item(id).ok_or("Missing item")?;
+        let next = match target.edit {
+            ItemEdit::Channels | ItemEdit::ChannelsWorldMove => {
+                let mut next = before.transform.clone();
+                next.translation += match (target.edit, before.parent) {
+                    // Back into the parent's space (the base parent: it
+                    // doesn't move, or it's selected and this item isn't a
+                    // target).
+                    (ItemEdit::ChannelsWorldMove, Some(parent)) => {
+                        base.world_to_local(parent)?.transform_vector3(translate)
+                    }
+                    _ => translate,
+                };
+                next.rotation += angles.map(f64::to_radians);
+                next.scale *= factors;
+                next
+            }
+            ItemEdit::About => about(base, id, target.frame, (translate, angles, factors))
+                .map_err(|e| match e {
+                    Refused::Skew => format!("{} {SKEW}", before.name),
+                    Refused::Other(e) => e,
+                })?,
+        };
+        scene.item_mut(id).ok_or("Missing item")?.transform = next;
+    }
+    Ok(())
+}
+
+enum Refused {
+    Skew,
+    Other(String),
+}
+
+/// Item `id`'s channels in `base` after the world edit `values` about
+/// `frame`: a point v goes to C + B·(R·((Bᵀ·(v − C))·s) + d), as a mesh
+/// point does in a component transform. The item's pivot takes that as a
+/// point; its rotation and scale take the edit's turn and stretch.
+fn about(
+    base: &Scene,
+    id: u64,
+    frame: ActionFrame,
+    (translate, angles, factors): (DVec3, DVec3, DVec3),
+) -> std::result::Result<Transform, Refused> {
+    let other = |e: String| Refused::Other(e);
+    let item = base.item(id).ok_or_else(|| other("Missing item".into()))?;
+    let before = &item.transform;
+    let parent = match item.parent {
+        Some(parent) => base.world_matrix(parent).map_err(other)?,
+        None => DMat4::IDENTITY,
+    };
+    let turn = DMat3::from_quat(DQuat::from_euler(
+        glam::EulerRot::XYZ,
+        angles.x.to_radians(),
+        angles.y.to_radians(),
+        angles.z.to_radians(),
+    ));
+    let b = frame.basis;
+    // The edit's linear part in the world.
+    let edit = b * turn * DMat3::from_diagonal(factors) * b.transpose();
+    let to_parent = parent.inverse();
+    if parent.determinant() == 0. || !to_parent.is_finite() {
+        return Err(other(
+            "The parent's transform can't be inverted (a zero scale)".into(),
+        ));
+    }
+    let mut next = before.clone();
+    let pivot = base.item_pivot(id).map_err(other)?;
+    // A plain Move leaves the turn and the scale alone, exactly.
+    let moves_only = angles == DVec3::ZERO && factors == DVec3::ONE;
+    let moved = if moves_only {
+        pivot + b * translate
+    } else {
+        frame.center + edit * (pivot - frame.center) + b * translate
+    };
+    let (offset, pivot_turn) = base.item_pivot_offset(id);
+    if moved != pivot {
+        next.translation = to_parent.transform_point3(moved) - offset;
+    }
+    if moves_only {
+        return Ok(next);
+    }
+    // The item's own rotation and scale, R·S, sit inside its parent's
+    // space and its rig pivot's turn: world linear = P·Rp·(R·S)·Rpᵀ. The
+    // edit goes in front of that, so R'·S' = Rpᵀ·P⁻¹·edit·P·Rp·(R·S).
+    let outer = DMat3::from_mat4(parent) * pivot_turn;
+    let own = DMat3::from_quat(before.rotation_quat());
+    let linear = outer.inverse() * edit * outer * own * DMat3::from_diagonal(before.scale);
+    let columns = [linear.x_axis, linear.y_axis, linear.z_axis];
+    let lengths = columns.map(DVec3::length);
+    if lengths.iter().any(|l| !l.is_finite() || *l <= 1e-12) {
+        return Err(other("Scale can't be zero".into()));
+    }
+    let unit = [0, 1, 2].map(|i| columns[i] / lengths[i]);
+    // Channels hold a turn and a scale along the item's own axes: those
+    // axes must still be square to each other.
+    let skew = unit[0]
+        .dot(unit[1])
+        .abs()
+        .max(unit[0].dot(unit[2]).abs())
+        .max(unit[1].dot(unit[2]).abs());
+    if skew > 1e-7 {
+        return Err(Refused::Skew);
+    }
+    // Each scale channel keeps its sign, except where a negative factor
+    // (Negative Scale) flips the item axis lying along the factor's axis.
+    let mut sign = before
+        .scale
+        .to_array()
+        .map(|s| if s < 0. { -1. } else { 1. });
+    let world_own = outer * own;
+    for k in 0..3 {
+        if factors[k] < 0. {
+            let along = b.col(k);
+            let j = (0..3)
+                .max_by(|&i, &j| {
+                    let d = |i: usize| world_own.col(i).normalize_or_zero().dot(along).abs();
+                    d(i).total_cmp(&d(j))
+                })
+                .unwrap_or(k);
+            sign[j] = -sign[j];
+        }
+    }
+    let rotation =
+        |sign: [f64; 3]| DMat3::from_cols(unit[0] * sign[0], unit[1] * sign[1], unit[2] * sign[2]);
+    if rotation(sign).determinant() < 0. {
+        sign[0] = -sign[0];
+    }
+    let rotation = rotation(sign);
+    // A turn that leaves the item's rotation as it was keeps the channel
+    // values exactly; otherwise the angles nearest the ones it had.
+    if !rotation.abs_diff_eq(own, 1e-12) {
+        next.rotation = nearest_angles(before, DQuat::from_mat3(&rotation).normalize());
+    }
+    let scale = DVec3::new(
+        lengths[0] * sign[0],
+        lengths[1] * sign[1],
+        lengths[2] * sign[2],
+    );
+    if !scale.abs_diff_eq(
+        before.scale,
+        1e-12 * before.scale.abs().max_element().max(1.),
+    ) {
+        next.scale = scale;
+    }
+    Ok(next)
+}
+
+/// The rotation channel values giving rotation `q` in `before`'s rotation
+/// order that are nearest the values it has now: of the two sets of angles
+/// that make the same rotation, each wound by whole turns toward the old
+/// value, so a small turn is a small change in the channels.
+fn nearest_angles(before: &Transform, q: DQuat) -> DVec3 {
+    use std::f64::consts::{PI, TAU};
+    let order = before.rotation_order();
+    let was = before.rotation;
+    let angles = order.angles(q);
+    let [first, middle, last] = order.axes();
+    let mut other = angles;
+    other[first] += PI;
+    other[middle] = PI - other[middle];
+    other[last] += PI;
+    let wound = |a: DVec3| {
+        DVec3::from_array(std::array::from_fn(|i| {
+            a[i] + TAU * ((was[i] - a[i]) / TAU).round()
+        }))
+    };
+    let (angles, other) = (wound(angles), wound(other));
+    if other.distance_squared(was) < angles.distance_squared(was) {
+        other
+    } else {
+        angles
+    }
+}

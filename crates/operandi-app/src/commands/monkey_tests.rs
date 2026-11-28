@@ -388,3 +388,27 @@ fn center_after_instance_and_hide_keeps_the_group_one_shape() {
         "the source and its instance show one shape"
     );
 }
+
+/// Regression (nightly monkey seeds 1232, 2239, 2026-11-27/28): a baked
+/// rig's flat zero curves posed as -0.0 on reopening, where the scene had
+/// saved 0.0, so the reopened scene saved differently.
+#[test]
+fn a_baked_rig_reopens_and_saves_the_same() {
+    for setup in [Setup::Polygons, Setup::Points] {
+        let mut a = setup.app();
+        for line in [
+            "operandi.acs.rigAdd height:1.8",
+            "operandi.rig.constrain kind:position items:3 targets:4",
+            "operandi.rig.bake items:3 start:0 end:24",
+            "operandi.acs.guideMirror from:left",
+        ] {
+            a.execute(line);
+            let bytes = persistence::encode(&a.editor.scene).unwrap();
+            let again = persistence::encode(&persistence::decode(&bytes).unwrap()).unwrap();
+            assert!(
+                again == bytes,
+                "{setup:?}, after {line}: reopens differently"
+            );
+        }
+    }
+}

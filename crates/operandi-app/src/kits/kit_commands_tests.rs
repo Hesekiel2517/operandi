@@ -101,7 +101,7 @@ fn a_python_kit_starts_when_on_and_its_commands_queue_jobs() {
     .unwrap();
     std::fs::write(
         kit.join("kit.toml"),
-        "[kit]\nid = \"py_toy\"\nname = \"Py Toy\"\nversion = \"0.1.0\"\napi_version = 2\nlicence = \"MIT\"\n\n[python]\n\n[permissions]\nnetwork = [\"localhost:8980\"]\n\n[[command]]\nname = \"go\"\nlabel = \"Go\"\nargs = [\"speed\"]\n",
+        "[kit]\nid = \"py_toy\"\nname = \"Py Toy\"\nversion = \"0.1.0\"\napi_version = 2\nlicence = \"MIT\"\n\n[python]\n\n[permissions]\nnetwork = [\"localhost:8980\"]\n\n[[python.command]]\nname = \"go\"\nlabel = \"Go\"\nargs = [\"speed\"]\n",
     )
     .unwrap();
     let mut a = Operandi::empty_at(data.clone());

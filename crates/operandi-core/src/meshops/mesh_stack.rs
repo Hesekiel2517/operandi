@@ -103,6 +103,9 @@ pub struct MeshOp {
     pub selection: Option<SelectByIndex>,
     /// Selection ops after the Select by Index, bottom to top (MO-50).
     pub selops: Vec<SelOp>,
+    /// The Tool Chain input (MSF-02/05, meshop_tool_chain.rs): the
+    /// falloff items linked into this op, in the order they apply.
+    pub falloffs: Vec<crate::meshop_tool_chain::ChainLink>,
 }
 
 /// MO-53 Select by Index: stored element numbers (polygons, edges or
@@ -337,6 +340,9 @@ struct RawOp {
     /// Selection ops (native version 50).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     selops: Vec<SelOp>,
+    /// Tool Chain links (native version 69).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    falloffs: Vec<crate::meshop_tool_chain::ChainLink>,
 }
 /// Mirror and Array are saved as two items (registry rev 3, confirmed): a
 /// Clone Effector op carrying the copy channels (merge, dist) with a
@@ -437,6 +443,7 @@ impl Serialize for MeshOp {
             select_by_index: self.selection.as_ref().map(SelectByIndex::text),
             select_by_index_count: self.selection.as_ref().and_then(|s| s.made_on),
             selops: self.selops.clone(),
+            falloffs: self.falloffs.clone(),
         }
         .serialize(s)
     }
@@ -460,6 +467,7 @@ impl<'de> Deserialize<'de> for MeshOp {
             kind: read_saved(&raw.type_id, raw.version, raw.values),
             selection,
             selops: raw.selops,
+            falloffs: raw.falloffs,
         })
     }
 }
@@ -521,6 +529,7 @@ fn run_op(
     time: Tick,
     input: &Mesh,
     pipe: &crate::meshop_tool_pipe::Pipe,
+    chain: &crate::meshop_tool_chain::ToolChain,
 ) -> Result<(Mesh, Vec<crate::meshop_types::OpNote>)> {
     let kind = op.kind.revived();
     let (def, values) = match (&*kind, kind.def()) {
@@ -578,13 +587,21 @@ fn run_op(
         links,
         time,
         notes: Default::default(),
-        falloff: pipe.falloff.as_ref(),
+        falloff: (!chain.is_empty()).then_some(chain),
     };
+    chain.validate()?;
+    if chain.missing > 0 {
+        notes.push(crate::meshop_types::OpNote {
+            item: 0,
+            text: "Its Falloffs link a falloff item that is gone".into(),
+            problem: true,
+        });
+    }
     let mut out = def.run(&ctx, values)?;
     // A Set Work Plane step below places new primitives and shapes.
     pipe.place(def.id(), clean.vertices.len(), &mut out);
-    // A Falloff step below shapes how far the points move.
-    if let Some(why) = pipe.weigh(def.id(), &clean, &mut out) {
+    // Its Tool Chain's falloffs shape how far the points move.
+    if let Some(why) = chain.weigh(def.id(), &clean, &mut out) {
         notes.push(crate::meshop_types::OpNote {
             item: 0,
             text: why.into(),
@@ -606,9 +623,11 @@ pub fn guarded_op(
     time: Tick,
     limits: Limits,
     pipe: &crate::meshop_tool_pipe::Pipe,
+    chain: &crate::meshop_tool_chain::ToolChain,
 ) -> std::result::Result<(Mesh, Vec<crate::meshop_types::OpNote>), String> {
-    let (out, notes) = match catch_unwind(AssertUnwindSafe(|| run_op(op, links, time, input, pipe)))
-    {
+    let (out, notes) = match catch_unwind(AssertUnwindSafe(|| {
+        run_op(op, links, time, input, pipe, chain)
+    })) {
         Ok(Ok(done)) => done,
         Ok(Err(e)) => return Err(e),
         Err(_) => return Err("It stopped unexpectedly (an internal error)".into()),
@@ -734,12 +753,16 @@ pub const LOOP_INPUT: &str = "Dependency loop: an input reads this mesh's own re
 #[derive(Clone, Debug, Default)]
 struct OpInputs {
     links: Vec<Linked>,
+    /// The Tool Chain's falloffs (meshop_tool_chain.rs).
+    falloffs: crate::meshop_tool_chain::ToolChain,
     /// The scene time, only for ops whose result depends on it.
     time: Option<Tick>,
 }
 impl OpInputs {
     fn same(&self, other: &Self) -> bool {
-        self.time == other.time && Linked::same(&self.links, &other.links)
+        self.time == other.time
+            && self.falloffs == other.falloffs
+            && Linked::same(&self.links, &other.links)
     }
     fn time(&self) -> Tick {
         self.time.unwrap_or_default()
@@ -827,6 +850,7 @@ fn run_chain(
                 op_inputs.time(),
                 limits,
                 &pipe,
+                &op_inputs.falloffs,
             ) {
                 Ok((mesh, notes)) => {
                     let mesh = Shared::new(mesh);
@@ -885,6 +909,7 @@ pub fn evaluate_stack_within(base: &Shared<Mesh>, stack: &MeshStack, limits: Lim
                 })
                 .collect(),
             time: None,
+            falloffs: Default::default(),
         })
         .collect();
     let chain = run_chain(
@@ -1086,7 +1111,16 @@ impl Runtime {
             for id in kind.links(scene) {
                 links.push(self.resolve(scene, item.id, id, want, visiting)?);
             }
-            out.push(OpInputs { links, time });
+            let falloffs = if crate::meshop_tool_chain::takes_falloff(kind.type_id()) {
+                crate::meshop_tool_chain::resolve(scene, item.id, &op.falloffs)
+            } else {
+                Default::default()
+            };
+            out.push(OpInputs {
+                links,
+                time,
+                falloffs,
+            });
         }
         Some(out)
     }
@@ -1345,6 +1379,7 @@ mod tests {
             kind,
             selection: None,
             selops: Vec::new(),
+            falloffs: Vec::new(),
         }
     }
     fn stack(kinds: Vec<OpKind>) -> MeshStack {
@@ -1624,6 +1659,7 @@ mod op_label_tests {
             kind: OpKind::new(t).unwrap(),
             selection: None,
             selops: Vec::new(),
+            falloffs: Vec::new(),
         };
         let ops = [
             op(1, "prim.cube.item"),

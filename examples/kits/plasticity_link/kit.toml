@@ -14,39 +14,39 @@ path = "python"
 [permissions]
 network = ["localhost:8980"]
 
-[[command]]
+[[python.command]]
 name = "connect"
 label = "Connect"
 description = "Connects to Plasticity (File > Run connection server there)."
 args = ["server"]
 
-[[command]]
+[[python.command]]
 name = "disconnect"
 label = "Disconnect"
 
-[[command]]
+[[python.command]]
 name = "refresh"
 label = "Refresh"
 description = "Brings the open Plasticity file in; again, it updates the same items."
 args = ["visible"]
 
-[[command]]
+[[python.command]]
 name = "liveLink"
 label = "Live Link"
 description = "on:true streams every change made in Plasticity; on:false stops."
 args = ["on"]
 
-[[command]]
+[[python.command]]
 name = "push"
 label = "Push"
 description = "Sends the active mesh to Plasticity; again, it updates the same object."
 
-[[command]]
+[[python.command]]
 name = "refacet"
 label = "Refacet"
 description = "Facets the file's solids again: facets:ngon, quad or tri."
 args = ["facets"]
 
-[[command]]
+[[python.command]]
 name = "status"
 label = "Status"

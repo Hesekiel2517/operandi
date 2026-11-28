@@ -69,7 +69,7 @@ impl Default for UvUnwrapRelaxOp {
             seam_name: u.seam_name,
             pick_name: u.pick_name,
             enable_r: true,
-            relaxmode: 3,
+            relaxmode: 2,
             relaxiter: 0,
             boundary: 0,
             area: 0.1,

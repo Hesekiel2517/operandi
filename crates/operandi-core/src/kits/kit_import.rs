@@ -16,8 +16,11 @@
 //! non-zero, writes nothing or runs past its time limit fails the import
 //! with its last error lines; Operandi itself is untouched.
 //!
-//! The table of importers is replaced as a whole whenever kits are
-//! loaded, turned on or off ([`load`], [`set_kit_importers`]).
+//! A Kits folder's importers are replaced as a whole whenever its kits are
+//! loaded, turned on or off ([`load`], [`replace_kit_importers`]). The
+//! table is one per process, keyed by Kits folder: several apps in one
+//! process (tests) each have their own folder and don't take each
+//! other's importers out.
 use crate::Result;
 use crate::interchange::Imported;
 use crate::kit_folder::{FoundKit, KitState};
@@ -50,12 +53,32 @@ static IMPORTERS: RwLock<Vec<KitImporter>> = RwLock::new(Vec::new());
 
 /// Replace the table of kit importers.
 pub fn set_kit_importers(importers: Vec<KitImporter>) {
-    // Interchange asks the table through these hooks (it doesn't use kits).
+    set_added_importers();
+    *IMPORTERS.write().unwrap_or_else(|e| e.into_inner()) = importers;
+}
+
+/// Interchange asks the table through these hooks (it doesn't use kits).
+fn set_added_importers() {
     crate::interchange::set_added_importers(crate::interchange::AddedImporters {
         extensions: added_extensions,
         import: import_added,
     });
-    *IMPORTERS.write().unwrap_or_else(|e| e.into_inner()) = importers;
+}
+
+/// Replace the importers from Kits folder `kits` with `importers` (those
+/// of its kits that are on), keeping other folders'.
+pub fn replace_kit_importers(kits: &Path, importers: Vec<KitImporter>) {
+    set_added_importers();
+    let mut table = IMPORTERS.write().unwrap_or_else(|e| e.into_inner());
+    table.retain(|i| !i.kit_dir.starts_with(kits));
+    table.extend(importers);
+}
+
+/// The importers in the table from Kits folder `kits`.
+pub fn kit_importers_in(kits: &Path) -> Vec<KitImporter> {
+    let mut list = kit_importers();
+    list.retain(|i| i.kit_dir.starts_with(kits));
+    list
 }
 
 /// Every extension in the table, each with its importer's label.
@@ -105,7 +128,9 @@ pub fn load(kits: &[FoundKit], state: &KitState) -> LoadReport {
     let mut report = LoadReport::default();
     for found in kits {
         let id = found.id();
-        if !state.enabled.contains(&id) {
+        // Off, or a reference-style kit not for this platform: not loaded.
+        if !state.enabled.contains(&id) || found.reference.as_ref().is_some_and(|r| !r.platform_ok)
+        {
             continue;
         }
         let manifest = match &found.manifest {
