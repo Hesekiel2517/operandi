@@ -10,8 +10,8 @@ use crate::unavailable::Gate;
 use operandi_core::{
     AirbrushFalloff, CoplanarFalloff, CurvatureFalloff, CylinderFalloff, ElementFalloff,
     FalloffShape, FalloffSymmetric, ImageFalloff, LassoFalloff, LassoStyle, MixMode, NoiseFalloff,
-    PathFalloff, ScreenFalloff, SelectionFalloff, SoftSelectionFalloff, TweakConnect, TweakMode,
-    VertexMapFalloff, VertexMapMode,
+    PathFalloff, RandomFalloff, RandomSource, ScreenFalloff, SelectionFalloff,
+    SoftSelectionFalloff, TweakConnect, TweakMode, VertexMapFalloff, VertexMapMode,
 };
 
 /// FO-30: the Shape choices, in menu order.
@@ -156,6 +156,7 @@ pub(super) fn section_name(f: Falloff) -> &'static str {
         Falloff::Image(_) => "Image Falloff",
         Falloff::Path(_) => "Path Falloff",
         Falloff::Curvature(_) => "Curvature Falloff",
+        Falloff::Random(_) => "Random Falloff",
         Falloff::Invert => "Invert Falloff",
     }
 }
@@ -185,7 +186,8 @@ fn shape_of(f: Falloff) -> FalloffShape {
         | Falloff::Noise(_)
         | Falloff::Image(_)
         | Falloff::Path(_)
-        | Falloff::Curvature(_) => FalloffShape::default(),
+        | Falloff::Curvature(_)
+        | Falloff::Random(_) => FalloffShape::default(),
     }
 }
 fn set_shape_of(f: &mut Falloff, shape: FalloffShape) {
@@ -205,7 +207,8 @@ fn set_shape_of(f: &mut Falloff, shape: FalloffShape) {
         | Falloff::Noise(_)
         | Falloff::Image(_)
         | Falloff::Path(_)
-        | Falloff::Curvature(_) => {}
+        | Falloff::Curvature(_)
+        | Falloff::Random(_) => {}
     }
 }
 
@@ -1169,6 +1172,59 @@ fn layer_items(app: &Operandi, i: usize, f: Falloff) -> Vec<tf::Item<FalloffP>> 
                 .tip("How strongly bumps (up) and dips (down) move away from half weight; negative swaps them"),
             );
         }
+        // Beyond Modo: Taz's RandomFalloff kit.
+        Falloff::Random(_) => {
+            let sources: Vec<(RandomSource, &str)> =
+                RandomSource::ALL.iter().map(|&s| (s, s.label())).collect();
+            fields.push(
+                tf::choice(
+                    &format!("falloff{i}_random_source"),
+                    "Source",
+                    &sources,
+                    move |p: &FalloffP| match layer(p, i) {
+                        Falloff::Random(f) => f.source,
+                        _ => RandomSource::Element,
+                    },
+                    move |p, s| {
+                        if let Some(Falloff::Random(f)) = layer_mut(p, i) {
+                            f.source = s;
+                        }
+                    },
+                )
+                .tip("What shares one random weight: each selected element, each connected piece, or each Part tag"),
+            );
+            fields.push(
+                tf::count(
+                    &format!("falloff{i}_random_seed"),
+                    "Seed",
+                    (0., u32::MAX as f64),
+                    "Seed must be a whole number, 0 or more",
+                    move |p: &FalloffP| match layer(p, i) {
+                        Falloff::Random(f) => f.seed as f64,
+                        _ => 0.,
+                    },
+                    move |p, v| {
+                        if let Some(Falloff::Random(f)) = layer_mut(p, i) {
+                            f.seed = v;
+                        }
+                    },
+                )
+                .tip("Another seed draws other weights; the same seed draws the same ones"),
+            );
+            fields.push(
+                tf::check(
+                    &format!("falloff{i}_random_bipolar"),
+                    "Bipolar",
+                    move |p: &FalloffP| matches!(layer(p, i), Falloff::Random(f) if f.bipolar),
+                    move |p, on| {
+                        if let Some(Falloff::Random(f)) = layer_mut(p, i) {
+                            f.bipolar = on;
+                        }
+                    },
+                )
+                .tip("Weights from -1 to 1 instead of 0 to 1, so some points move the other way"),
+            );
+        }
         // FO-33: no options and no Mix Mode.
         Falloff::Invert => {}
     }
@@ -1370,7 +1426,7 @@ impl Operandi {
                 if ui.selectable_label(current.is_none(), "(none)").clicked() {
                     next = None;
                 }
-                let kinds: [(Falloff, &str); 16] = [
+                let kinds: [(Falloff, &str); 17] = [
                     (
                         self.editor.linear_falloff_preset.into(),
                         "A ramp from Start (full) to End (none)",
@@ -1402,6 +1458,10 @@ impl Operandi {
                     (
                         Falloff::Curvature(CurvatureFalloff::default()),
                         "Weights from how sharply the surface bends",
+                    ),
+                    (
+                        Falloff::Random(RandomFalloff::default()),
+                        "A random weight per element, connected piece or Part tag",
                     ),
                     (
                         Falloff::VertexMap(VertexMapFalloff::default()),
@@ -1503,7 +1563,7 @@ impl Operandi {
     }
 
     /// FO-21: what Add offers, built types only, in the spec's order.
-    pub(super) fn add_choices(&self) -> [Falloff; 16] {
+    pub(super) fn add_choices(&self) -> [Falloff; 17] {
         [
             Falloff::Invert,
             Falloff::from(self.editor.linear_falloff_preset),
@@ -1514,6 +1574,7 @@ impl Operandi {
             Falloff::Element(ElementFalloff::default()),
             Falloff::Noise(NoiseFalloff::default()),
             Falloff::Curvature(CurvatureFalloff::default()),
+            Falloff::Random(RandomFalloff::default()),
             Falloff::VertexMap(VertexMapFalloff::default()),
             Falloff::Path(PathFalloff::default()),
             Falloff::Lasso(LassoFalloff::default()),

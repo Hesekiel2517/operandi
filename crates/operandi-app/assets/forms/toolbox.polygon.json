@@ -39,6 +39,9 @@
       "command": "Sketch Extrude"
     },
     {
+      "command": "Smart Inset"
+    },
+    {
       "command": "Spike",
       "icon": "spike",
       "tooltip": "Spike · numeric Apply · {binding}"

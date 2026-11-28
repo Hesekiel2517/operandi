@@ -689,6 +689,22 @@ impl Editor {
                 scene.active_mut().unwrap().mesh = output.mesh.into();
                 scene.selection.faces = output.selected;
             }
+            Tool::SmartInset => {
+                let selected = scene.selection.faces.clone();
+                let item = scene.active().ok_or("Select a mesh")?;
+                // World distances on the item's own units, as Inset.
+                let scale = crate::scene::uniform_scale(scene.world_matrix(item.id)?);
+                let o = &p.smart_inset;
+                let local = crate::SmartInsetParameters {
+                    offset: o.offset / scale,
+                    threshold: o.threshold / scale,
+                    merge_distance: o.merge_distance / scale,
+                    ..*o
+                };
+                let output = crate::smart_inset_geometry(&item.mesh, &selected, &local)?;
+                scene.active_mut().unwrap().mesh = output.mesh.into();
+                scene.selection.faces = output.selected;
+            }
             Tool::PolyHaul => {
                 let selected = scene.selection.faces.clone();
                 let item = scene.active().ok_or("Select a mesh for Poly Haul")?;

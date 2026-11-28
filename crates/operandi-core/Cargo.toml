@@ -36,6 +36,9 @@ epaint_default_fonts = "0.33"
 earcut = "0.4"
 # UV unwrap and pack maths, adapted from Blender (GPL-2.0-or-later / MPL-2.0).
 operandi-uv = { path = "../operandi-uv" }
+# Sparse Cholesky for the heat-method geodesics (heat_geodesic.rs); MIT,
+# already in the tree through operandi-uv.
+faer = { version = "0.24", default-features = false, features = ["std"] }
 # Automatic Retopology: QuadriFlow, C++ built by cc (GPL-2.0-or-later
 # glue from Blender; see crates/operandi-remesh/README.md).
 operandi-remesh = { path = "../operandi-remesh" }

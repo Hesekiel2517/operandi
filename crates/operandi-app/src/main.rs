@@ -585,6 +585,8 @@ mod subdivide_tab_tests;
 mod subdivide_ui;
 #[path = "view/subdivision_view.rs"]
 mod subdivision_view;
+#[path = "polygons/taz_kits_dialog.rs"]
+mod taz_kits_dialog;
 #[path = "topology_tools/topology_mode.rs"]
 mod topology_mode;
 #[path = "topology_tools/topology_pen_ui.rs"]
@@ -1058,6 +1060,8 @@ struct Operandi {
     uv_brush: Option<uv_ops_ui::UvBrush>,
     /// The open Select tab tool dialog (SL-xx).
     select_dialog: Option<select_tools_ui::SelectDialog>,
+    /// Heat Weight / Auto Part by Distance (Taz' kits).
+    kit_dialog: Option<taz_kits_dialog::KitDialog>,
     /// Retopo Sketch's stroke so far (world points on the background).
     retopo_stroke: Vec<DVec3>,
     /// Mesh Paint's click or stroke in progress (mesh_paint_ui.rs).
@@ -1887,6 +1891,7 @@ impl Operandi {
             relax_mesh: None,
             uv_brush: None,
             select_dialog: None,
+            kit_dialog: None,
             retopo_stroke: Vec::new(),
             mesh_paint: Default::default(),
             pen: Default::default(),
@@ -3161,6 +3166,7 @@ impl Operandi {
             (self.curve_dialog.is_some(), "curve dialog"),
             (self.relax_mesh.is_some(), "Relax Mesh dialog"),
             (self.select_dialog.is_some(), "selection tool dialog"),
+            (self.kit_dialog.is_some(), "kit dialog"),
             (
                 self.env_preset_dialog.is_some(),
                 "Save Environment Preset dialog",
@@ -3935,6 +3941,7 @@ impl Operandi {
         self.curve_dialog_frame(ctx);
         self.relax_mesh_dialog(ctx);
         self.select_tools_dialog(ctx);
+        self.kit_dialogs(ctx);
         self.environment_preset_dialog(ctx);
         self.environment_drop_menu(ctx);
         self.remesh_dialogs(ctx);
@@ -4593,6 +4600,9 @@ mod slice_tools_tests;
 #[cfg(test)]
 #[path = "view/snaps_panel_tests.rs"]
 mod snaps_panel_tests;
+#[cfg(test)]
+#[path = "selections/taz_kits_ui_tests.rs"]
+mod taz_kits_ui_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

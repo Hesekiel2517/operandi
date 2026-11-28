@@ -4890,3 +4890,12 @@ Design: docs/MATERIALX_GRAPHS.md (stages 1-5).
 ## 2026-11-25 — Tool tab cycling (branch claude/project-thread-rjq1h8)
 
 - Ctrl+Tab opens the next tool tab, Ctrl+Shift+Tab the previous one (the real Control key on a Mac), wrapping at the ends, in strip order; only the strip's tabs count, and one tab or no strip does nothing. Each press switches at once, repeats step one tab each, the active tool stays, fields are confirmed first (as a click). Focus on a control in the old tab's drawer goes back to the viewport; elsewhere it stays. Works with a text or number field focused; a modal dialog, menu, pop-up or pie keeps the keys, and a mouse drag ignores them. Plain Tab is unchanged. Input Map actions "Next Tool Tab" / "Previous Tool Tab" (rebindable, shown in the tab tooltips); egui's Ctrl+Tab focus stepping and the Layout Switcher's default key are gone (tool_tab_cycle.rs). Provisional: TTC-Q01..Q06. GUI check: docs/TOOL_TAB_CYCLING_GUI_QA.md.
+## 2026-11-28 — Taz's kits (branch taz-kits)
+
+Beyond Modo, ported with the author's agreement (licences in docs/DEPENDENCIES.md).
+- Smart Inset (`poly.smartInset`): Safe (bisector inset, stops before collisions, optional Merge) and Padding (parallel offset, concave polygons split into islands, Connect, Flat); live preview, Offset handle, Tool Properties, UVs and tags kept, one undo step. Provisional: Padding's merge tolerance is relative to polygon size. Placeholder icon: ScaleOffset.
+- Geodesic Weight's Advanced Solver now uses the heat method (distances across polygons, not only along edges). New Heat Weight... (Setup > Weighting): weight map from surface distance to the selection, Maximum Distance, Falloff Shape, Value, Invert.
+- Conditional selection (Select > Conditional menu; the Select tab is full): Edges by Length / Normal / Direction / Polygon Angle, Polygons by Area, Colinear by Angle, Random Selection; each with Deselect, world-space measures.
+- Auto Part by Distance... (Geometry > Polygon menu; the Polygon tab is full): pieces whose bounding boxes lie within Search Distance (in XZ, XY, YZ or 3D) share a part, numbered or random names with Prefix and Seed.
+- Random falloff (`falloff.random`): a random weight per element, selection island or Part tag; Seed (1074), Bipolar.
+- Not ported yet: PartActionCenter (waits for the action-centre rework), CurveToPolyline, SelectWithinSelection, UVTransform.

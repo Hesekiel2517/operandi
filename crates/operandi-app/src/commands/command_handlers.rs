@@ -1944,6 +1944,28 @@ fn phrases(r: &mut Commands) {
         on_words(r, &["select.edgeDiagonal"], |a, c| {
             a.select_tool_line(K::Diagonal, c.rest)
         });
+        // Taz' conditional selection kits.
+        on_words(r, &["operandi.select.edgeLength"], |a, c| {
+            a.select_tool_line(K::EdgesByLength, c.rest)
+        });
+        on_words(r, &["operandi.select.edgeNormal"], |a, c| {
+            a.select_tool_line(K::EdgesByNormal, c.rest)
+        });
+        on_words(r, &["operandi.select.edgeDirection"], |a, c| {
+            a.select_tool_line(K::EdgesByDirection, c.rest)
+        });
+        on_words(r, &["operandi.select.polygonArea"], |a, c| {
+            a.select_tool_line(K::PolygonsByArea, c.rest)
+        });
+        on_words(r, &["operandi.select.random"], |a, c| {
+            a.select_tool_line(K::RandomSelection, c.rest)
+        });
+        on_words(r, &["operandi.select.edgePolygonAngle"], |a, c| {
+            a.select_tool_line(K::EdgesByPolygonAngle, c.rest)
+        });
+        on_words(r, &["operandi.select.vertexColinearAngle"], |a, c| {
+            a.select_tool_line(K::ColinearByAngle, c.rest)
+        });
         on(r, &["coplanar polygons tool"], |a, _| {
             a.select_tool_line(K::CoplanarPolygons, "")
         });
@@ -1951,6 +1973,13 @@ fn phrases(r: &mut Commands) {
             a.select_tool_line(K::ConditionalLoop, "")
         });
     }
+    // Taz' kits that edit the mesh (taz_kits_dialog.rs).
+    on_words(r, &["operandi.heatWeight"], |a, c| {
+        a.kit_dialog_line(taz_kits_dialog::KitDialogKind::HeatWeight, c.rest)
+    });
+    on_words(r, &["operandi.autoPart"], |a, c| {
+        a.kit_dialog_line(taz_kits_dialog::KitDialogKind::AutoPart, c.rest)
+    });
     on(r, &["select.shortestPath"], |a, _| a.shortest_path());
     on(r, &["select.conditionalLoop"], |a, _| a.conditional_loop());
     on(r, &["select.lazyState"], |a, _| {
@@ -2078,6 +2107,7 @@ fn phrases(r: &mut Commands) {
             "path" => Some(Falloff::Path(Default::default())),
             "image" => Some(Falloff::Image(Default::default())),
             "coplanar" => Some(Falloff::Coplanar(Default::default())),
+            "random" => Some(Falloff::Random(Default::default())),
             _ => None,
         };
         a.run(Command::SpatialFalloff(falloff));

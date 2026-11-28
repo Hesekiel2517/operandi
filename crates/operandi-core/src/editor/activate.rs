@@ -340,7 +340,7 @@ impl Editor {
                 }
             }
         }
-        if matches!(t, Tool::Inset | Tool::Shift) {
+        if matches!(t, Tool::Inset | Tool::Shift | Tool::SmartInset) {
             if self.scene.selection.mode != Mode::Polygon {
                 return Err(format!("{} works in Polygon mode", t.label()));
             }

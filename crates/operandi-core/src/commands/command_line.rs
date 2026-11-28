@@ -846,6 +846,7 @@ pub fn parse_sculpt(text: &str) -> Option<SculptLine> {
             "falloff.noise" => Some(crate::Falloff::Noise(Default::default())),
             "falloff.image" => Some(crate::Falloff::Image(Default::default())),
             "falloff.path" => Some(crate::Falloff::Path(Default::default())),
+            "falloff.random" => Some(crate::Falloff::Random(Default::default())),
             "falloff.curvature" => Some(crate::Falloff::Curvature(Default::default())),
             _ => None,
         }
@@ -1152,6 +1153,21 @@ fn batch2_falloff_args(
         crate::Falloff::Curvature(f) => {
             if let Some(v) = number("scale")? {
                 f.scale = v;
+            }
+        }
+        crate::Falloff::Random(f) => {
+            if let Some(v) = key("source") {
+                f.source = crate::RandomSource::from_name(&v)
+                    .ok_or("source is element, island or part")?;
+            }
+            if let Some(v) = number("seed")? {
+                if v < 0. || v > u32::MAX as f64 || v.fract() != 0. {
+                    return Err("seed is a whole number, 0 or more".into());
+                }
+                f.seed = v as u32;
+            }
+            if let Some(on) = flag("bipolar")? {
+                f.bipolar = on;
             }
         }
         // Batch 5. The Image falloff's picture is chosen in the app.
