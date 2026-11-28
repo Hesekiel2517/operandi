@@ -446,6 +446,8 @@ pub mod kit_manifest;
 pub mod kit_progress;
 #[path = "kits/kit_reference.rs"]
 pub mod kit_reference;
+#[path = "kits/kit_structure.rs"]
+pub mod kit_structure;
 #[path = "anim/layer_channels.rs"]
 pub mod layer_channels;
 #[path = "meshops/mesh_stack.rs"]

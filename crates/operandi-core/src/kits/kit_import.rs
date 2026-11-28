@@ -30,6 +30,7 @@ use crate::interchange::Imported;
 use crate::kit_folder::{FoundKit, KitState};
 use crate::kit_manifest::{MeshOpField, this_platform};
 use crate::kit_progress::{self, ImportWatch};
+use crate::kit_structure::{INCLUDE_OPTION, KitStructure};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::RwLock;
@@ -54,6 +55,9 @@ pub struct KitImporter {
     pub timeout: Duration,
     /// Its `[[importer.option]]` values, in dialog order.
     pub options: Vec<MeshOpField>,
+    /// Its helper answers `structure` (kit_structure.rs): the person picks
+    /// parts, and the import gets the option `include`.
+    pub structure: bool,
 }
 
 /// An import's option values by key (`{"subd": true}`).
@@ -71,10 +75,20 @@ impl KitImporter {
     /// `given` checked against the options: an unknown key or a value that
     /// doesn't fit its kind is an error; a key left out takes its default.
     pub fn complete_options(&self, given: &OptionValues) -> Result<OptionValues> {
-        if let Some(key) = given
-            .keys()
-            .find(|k| !self.options.iter().any(|f| &f.key == *k))
+        let include = given.get(INCLUDE_OPTION).filter(|_| self.structure);
+        if let Some(list) = include
+            && !list
+                .as_array()
+                .is_some_and(|a| a.iter().all(serde_json::Value::is_string))
         {
+            return Err(format!(
+                "{}: {INCLUDE_OPTION} must be a list of part ids",
+                self.label
+            ));
+        }
+        if let Some(key) = given.keys().find(|k| {
+            !self.options.iter().any(|f| &f.key == *k) && !(self.structure && *k == INCLUDE_OPTION)
+        }) {
             let known: Vec<&str> = self.options.iter().map(|f| f.key.as_str()).collect();
             return Err(if known.is_empty() {
                 format!("{} takes no options (got {key})", self.label)
@@ -99,6 +113,9 @@ impl KitImporter {
                 crate::kit_fields::check_value(field, &v)?;
                 values.insert(field.key.clone(), v);
             }
+        }
+        if let Some(list) = include {
+            values.insert(INCLUDE_OPTION.into(), list.clone());
         }
         Ok(values)
     }
@@ -234,6 +251,7 @@ pub fn load(kits: &[FoundKit], state: &KitState) -> LoadReport {
                 helper,
                 timeout: Duration::from_secs(decl.timeout_seconds),
                 options: decl.options.clone(),
+                structure: decl.structure,
             });
         }
     }
@@ -273,6 +291,37 @@ pub fn run_watched(
     result
 }
 
+/// The tree of `input` from an importer with `structure = true`
+/// (kit_structure.rs): `<helper> structure <input> <scratch>/structure.json`,
+/// with its option values at their defaults, watched and stoppable like an
+/// import.
+pub fn read_structure(
+    importer: &KitImporter,
+    input: &Path,
+    watch: &ImportWatch,
+) -> Result<KitStructure> {
+    if !importer.structure {
+        return Err(format!("{} lists no parts to choose", importer.label));
+    }
+    let scratch = scratch_dir()?;
+    let output = scratch.join("structure.json");
+    let result = run_helper(
+        importer,
+        "structure",
+        input,
+        &output,
+        &importer.default_options(),
+        &scratch,
+        watch,
+    )
+    .and_then(|_| {
+        let text = std::fs::read_to_string(&output).map_err(|e| e.to_string())?;
+        KitStructure::parse(&text).map_err(|e| format!("{}: {e}", importer.kit_name))
+    });
+    let _ = std::fs::remove_dir_all(&scratch);
+    result
+}
+
 /// The file the helper reads its option values from, in its scratch
 /// folder; `OPERANDI_KIT_OPTIONS` names it.
 pub const OPTIONS_FILE: &str = "options.json";
@@ -284,13 +333,38 @@ fn run_in(
     scratch: &Path,
     watch: &ImportWatch,
 ) -> Result<Imported> {
-    let who = &importer.kit_name;
     // Named after the input, so imported items get the file's name.
     let stem = input
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Import".into());
     let output = scratch.join(format!("{stem}.{}", importer.output));
+    let stdout = run_helper(importer, "import", input, &output, options, scratch, watch)?;
+    let mut imported = crate::interchange::import(&output)?;
+    let mut notes: Vec<String> = stdout
+        .lines()
+        .filter_map(|l| l.strip_prefix("note:"))
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty())
+        .collect();
+    notes.append(&mut imported.notes);
+    imported.notes = notes;
+    Ok(imported)
+}
+
+/// Runs `<helper> <verb> <input> <output>` in `scratch` and waits for it
+/// (watched, stoppable, timed out); returns its stdout. An error when it
+/// fails or writes no `output`.
+fn run_helper(
+    importer: &KitImporter,
+    verb: &str,
+    input: &Path,
+    output: &Path,
+    options: &OptionValues,
+    scratch: &Path,
+    watch: &ImportWatch,
+) -> Result<String> {
+    let who = &importer.kit_name;
     let out_log = scratch.join("helper-stdout.txt");
     let err_log = scratch.join("helper-stderr.txt");
     let file = |p: &Path| std::fs::File::create(p).map_err(|e| e.to_string());
@@ -306,9 +380,9 @@ fn run_in(
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command
-        .arg("import")
+        .arg(verb)
         .arg(&input)
-        .arg(&output)
+        .arg(output)
         .current_dir(&importer.kit_dir)
         .env("OPERANDI_KIT_PROTOCOL", HELPER_PROTOCOL.to_string())
         .env("OPERANDI_KIT_DIR", &importer.kit_dir)
@@ -355,16 +429,7 @@ fn run_in(
     if !output.is_file() {
         return Err(format!("{who}: the helper finished but wrote no file"));
     }
-    let mut imported = crate::interchange::import(&output)?;
-    let mut notes: Vec<String> = stdout
-        .lines()
-        .filter_map(|l| l.strip_prefix("note:"))
-        .map(|n| n.trim().to_owned())
-        .filter(|n| !n.is_empty())
-        .collect();
-    notes.append(&mut imported.notes);
-    imported.notes = notes;
-    Ok(imported)
+    Ok(stdout)
 }
 
 /// A new, empty folder for one helper run.

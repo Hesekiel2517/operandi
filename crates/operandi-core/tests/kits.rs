@@ -351,6 +351,67 @@ mod helper_route {
         assert!(e.contains("no option speed"), "{e}");
     }
 
+    /// An importer with `structure = true`: `structure` gives the tree,
+    /// and the parts picked from it reach the import as `include`.
+    #[test]
+    fn structure_gives_the_tree_and_include_reaches_the_import() {
+        use operandi_core::kit_progress::ImportWatch;
+        use operandi_core::kit_structure::{Picks, STRUCTURE_VERSION};
+        let script = format!(
+            "#!/bin/sh\nif [ \"$1\" = structure ]; then\ncat > \"$3\" <<'END'\n\
+             {{\"version\":{STRUCTURE_VERSION},\"name\":\"rig\",\"nodes\":[\
+             {{\"id\":\"a\",\"name\":\"Leg\",\"kind\":\"assembly\"}},\
+             {{\"id\":\"p1\",\"parent\":\"a\",\"name\":\"Foot\",\"kind\":\"part\"}},\
+             {{\"id\":\"p2\",\"parent\":\"a\",\"name\":\"Bolt\",\"kind\":\"part\"}}]}}\nEND\n\
+             exit 0\nfi\ncp \"$OPERANDI_KIT_OPTIONS\" \"$OPERANDI_KIT_DIR/../seen.json\"\n\
+             cat > \"$3\" <<'END'\n{TRIANGLE_PLY}END\n"
+        );
+        let (input, mut imp) = importer("structure", "str", &script);
+        let watch = ImportWatch::new();
+        // Off in the manifest: no tree.
+        assert!(kit_import::read_structure(&imp, &input, &watch).is_err());
+        imp.structure = true;
+        let tree = kit_import::read_structure(&imp, &input, &watch).unwrap();
+        assert_eq!(tree.parts(), 2);
+        let mut picks = Picks::all(&tree);
+        picks.toggle(2);
+        let mut options = kit_import::OptionValues::new();
+        options.insert(
+            "include".into(),
+            serde_json::json!(picks.include(&tree).unwrap()),
+        );
+        kit_import::run_watched(&imp, &input, &options, &watch).unwrap();
+        let seen: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(imp.kit_dir.join("../seen.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(seen["include"], serde_json::json!(["p1"]));
+        // Not a list of ids: refused before the helper runs.
+        options.insert("include".into(), serde_json::json!("p1"));
+        let e = kit_import::run_watched(&imp, &input, &options, &watch).unwrap_err();
+        assert!(e.contains("list of part ids"), "{e}");
+        // Without structure the key is unknown.
+        imp.structure = false;
+        options.insert("include".into(), serde_json::json!(["p1"]));
+        let e = kit_import::run_watched(&imp, &input, &options, &watch).unwrap_err();
+        assert!(e.contains("include"), "{e}");
+    }
+
+    /// A manifest may not take `include` for an option of its own when
+    /// `structure` is on.
+    #[test]
+    fn structure_reserves_the_include_key() {
+        let base = manifest("res", "res", "h").replace(
+            "timeout_seconds = 2\n",
+            "timeout_seconds = 2\nstructure = true\n",
+        );
+        let text = format!(
+            "{base}[[importer.option]]\nkey = \"include\"\nlabel = \"Include\"\nkind = \"check\"\n"
+        );
+        let e = KitManifest::parse(&text).unwrap_err();
+        assert!(e.contains("Operandi's"), "{e}");
+    }
+
     /// Cancel stops the helper and the processes it started, at once.
     #[test]
     fn cancel_stops_the_helper_and_its_workers() {
