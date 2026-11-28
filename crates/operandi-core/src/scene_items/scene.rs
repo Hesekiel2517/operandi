@@ -921,6 +921,37 @@ impl Scene {
             None => m,
         }
     }
+    /// Where item `id`'s pivot is in the world: the point the item turns
+    /// and scales about. That is its position, moved by its rig pivot when
+    /// it has one (RG-14).
+    pub fn item_pivot(&self, id: u64) -> Result<DVec3> {
+        let item = self.item(id).ok_or("Missing item")?;
+        let Some(pivot) = self.animation.rig.pivots.get(&id) else {
+            return Ok(self.world_matrix(id)?.w_axis.truncate());
+        };
+        let parent = match item.parent {
+            Some(parent) => self.world_matrix(parent)?,
+            None => DMat4::IDENTITY,
+        };
+        Ok(parent.transform_point3(item.transform.translation + pivot.position))
+    }
+    /// Item `id`'s rig pivot (RG-14) as its offset from the item's position
+    /// and its turn, both in the parent's space; no offset and no turn
+    /// without one.
+    pub(crate) fn item_pivot_offset(&self, id: u64) -> (DVec3, glam::DMat3) {
+        match self.animation.rig.pivots.get(&id) {
+            Some(pivot) => (
+                pivot.position,
+                glam::DMat3::from_euler(
+                    glam::EulerRot::XYZ,
+                    pivot.rotation.x,
+                    pivot.rotation.y,
+                    pivot.rotation.z,
+                ),
+            ),
+            None => (DVec3::ZERO, glam::DMat3::IDENTITY),
+        }
+    }
     pub(crate) fn world_matrix_aimed(&self, id: u64, aim_depth: u32) -> Result<DMat4> {
         let mut chain: Vec<&Item> = Vec::new();
         let mut next = Some(id);

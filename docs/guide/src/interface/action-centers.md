@@ -91,6 +91,43 @@ If nothing on the **+** side is selected, the handle goes to the other side and 
 
 **Origin**, **Parent** and **Pivot** keep their fixed centers when Symmetry is on.
 
+## In Items mode
+
+With whole items selected (**Items** mode), **Move**, **Rotate**, **Scale** and **Transform** use the same Action Centers. An item has no points to measure, so its *pivot* stands in for it: the point the item turns and scales about, which is normally its position.
+
+| Action Center | Center | Axes |
+| --- | --- | --- |
+| **Origin** | The world origin. | World |
+| **Parent** | The pivot of the item's parent. The world origin for an item with no parent. | The parent's |
+| **Pivot Center Parent Axis** | The item's own pivot. | The parent's |
+| **Selection**, **Selection Border**, **Local**, **Pivot** | The item's own pivot. | The item's own |
+| **Automatic**, **Selection Center Auto Axis** | The item's own pivot. | World |
+| **Element** | The polygon, edge or point you press. | The item's own |
+| **Screen** | The pivot of the item you selected last, until you press in the view. | Face the view |
+
+When the center is not the item's own pivot, the item goes round it. Choose **Origin** and drag a **Rotate** ring: every selected item swings around the world origin and turns by the same angle as it goes. Choose **Pivot** and the same drag turns each item where it stands.
+
+With several items selected, each one uses its own center and its own axes. Under **Parent**, two items with different parents each go round their own parent. Under **Local** or **Pivot**, each turns about itself along its own axes, however it has been rotated. The one handle sits on the item you selected last and shows that item's center and axes.
+
+A press in the view works as it does on a mesh. Under **None** and **Automatic** it places the center, and the placed center is one center for every selected item, so they all go round it together. Under **Element** it picks the polygon, edge or point under the pointer.
+
+**Symmetry** has no effect in **Items** mode. Locked items stay put, and so does an item whose parent is selected too: it follows its parent and is not moved twice.
+
+### None in Items mode
+
+With **None**, the values you drag or type go straight into the item's own **Position**, **Rotation** and **Scale**: **Rotate** adds to the three rotation angles and **Scale** multiplies the item's own scale. With one item selected, **Move** adds to its position, so a child item moves along its parent's directions. Several selected items each turn and scale about their own pivot and move together.
+
+### When an item would be skewed
+
+An item stores a position, a rotation and a scale along its own three axes. That cannot hold a skew, the lean a box gets when you stretch it along a diagonal. So a scale by different amounts along axes that are turned away from the item's own is refused: the status line says the item would be skewed, and nothing moves.
+
+Two ways round it:
+
+- Scale by the same amount on all three axes. That never skews anything, and the items still spread out from the center.
+- Use an Action Center with the item's own axes (**Local**, **Pivot** or **Selection**). Then the scale is the item's own.
+
+A scale along axes that line up with the item's own, in any order, is fine. The same refusal can come up for a turn when an item's parent has been scaled unevenly.
+
 ## Press in the view to move the center
 
 With **Move**, **Rotate**, **Scale** or **Transform** on, a press in the view that is not on the tool's handle does one of three things, depending on the Action Center. The same press then drags the tool, so you can press and drag in one go. A press on a handle always works the handle.
@@ -136,6 +173,8 @@ Until you pick something, the handle is at the world origin with the World axes.
 ## Pivot
 
 **Pivot** uses the item's own position and the item's own axes. If the item has been rotated, the arrows are rotated with it, so **Move** X slides the selection along the item's own X direction.
+
+In **Items** mode, with several items selected, each item uses its own position and its own axes.
 
 ## Related
 
