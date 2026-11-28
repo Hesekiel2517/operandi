@@ -20,7 +20,8 @@
 | **Use Material**, **Material Name** | Gives the new polygon a material of its own. | Off |
 | **Segments** | How many segments round each side of the cap; 1 is flat. Above 1 the count is even (2, 4, 6 ...): an odd number steps on to the next even one. | 1 |
 
-Border points keep their open side.
+With nothing selected, Vertex Bevel cuts off every point of the mesh, as
+**Vertex Extrude** does. Border points keep their open side.
 
 ## Related
 

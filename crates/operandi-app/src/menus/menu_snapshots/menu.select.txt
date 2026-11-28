@@ -1,9 +1,9 @@
 ## empty: Select
-Vertices  [1] 
-Edges  [2] 
-[x] Polygons  [3] 
-Items  [5] 
-Materials  [4] 
+Vertices	1
+Edges	2
+[x] Polygons	3
+Items	5
+Materials	4
 > Polygon Tag Type
   [x] Material
   Part
@@ -16,30 +16,30 @@ Materials  [4]
   Circle
   Ellipse
   Partial
-Close Loop  [Shift+]] 
-Grow  [Shift+ArrowUp] 
-Shrink  [Shift+ArrowDown] 
-Loop  [L] 
-Ring  [Alt+L] 
-Next Loop  [ArrowRight] 
-Previous Loop  [ArrowLeft] 
-Select All  [Alt+Shift+A] 
-Invert  [[] 
-Connected  []] 
+Close Loop	Shift+]
+Grow	Shift+ArrowUp
+Shrink	Shift+ArrowDown
+Loop	L
+Ring	Alt+L
+Next Loop	ArrowRight
+Previous Loop	ArrowLeft
+Select All	Alt+Shift+A
+Invert	[
+Connected	]
 Invert Connected
-Convert to Vertices  [Alt+1] 
-Convert to Edges  [Alt+2] 
-Convert to Polygons  [Alt+3] 
+Convert to Vertices	Alt+1
+Convert to Edges	Alt+2
+Convert to Polygons	Alt+3
 Boundary
-Select More  [ArrowUp] 
-Select Less  [ArrowDown] 
-Select Between  [Shift+G] 
+Select More	ArrowUp
+Select Less	ArrowDown
+Select Between	Shift+G
 ## mesh: Select
-Vertices  [1] 
-Edges  [2] 
-[x] Polygons  [3] 
-Items  [5] 
-Materials  [4] 
+Vertices	1
+Edges	2
+[x] Polygons	3
+Items	5
+Materials	4
 > Polygon Tag Type
   [x] Material
   Part
@@ -52,30 +52,30 @@ Materials  [4]
   Circle
   Ellipse
   Partial
-Close Loop  [Shift+]] 
-Grow  [Shift+ArrowUp] 
-Shrink  [Shift+ArrowDown] 
-Loop  [L] 
-Ring  [Alt+L] 
-Next Loop  [ArrowRight] 
-Previous Loop  [ArrowLeft] 
-Select All  [Alt+Shift+A] 
-Invert  [[] 
-Connected  []] 
+Close Loop	Shift+]
+Grow	Shift+ArrowUp
+Shrink	Shift+ArrowDown
+Loop	L
+Ring	Alt+L
+Next Loop	ArrowRight
+Previous Loop	ArrowLeft
+Select All	Alt+Shift+A
+Invert	[
+Connected	]
 Invert Connected
-Convert to Vertices  [Alt+1] 
-Convert to Edges  [Alt+2] 
-Convert to Polygons  [Alt+3] 
+Convert to Vertices	Alt+1
+Convert to Edges	Alt+2
+Convert to Polygons	Alt+3
 Boundary
-Select More  [ArrowUp] 
-Select Less  [ArrowDown] 
-Select Between  [Shift+G] 
+Select More	ArrowUp
+Select Less	ArrowDown
+Select Between	Shift+G
 ## scenes: Select
-Vertices  [1] 
-Edges  [2] 
-[x] Polygons  [3] 
-Items  [5] 
-Materials  [4] 
+Vertices	1
+Edges	2
+[x] Polygons	3
+Items	5
+Materials	4
 > Polygon Tag Type
   [x] Material
   Part
@@ -88,30 +88,30 @@ Materials  [4]
   Circle
   Ellipse
   Partial
-Close Loop  [Shift+]] 
-Grow  [Shift+ArrowUp] 
-Shrink  [Shift+ArrowDown] 
-Loop  [L] 
-Ring  [Alt+L] 
-Next Loop  [ArrowRight] 
-Previous Loop  [ArrowLeft] 
-Select All  [Alt+Shift+A] 
-Invert  [[] 
-Connected  []] 
+Close Loop	Shift+]
+Grow	Shift+ArrowUp
+Shrink	Shift+ArrowDown
+Loop	L
+Ring	Alt+L
+Next Loop	ArrowRight
+Previous Loop	ArrowLeft
+Select All	Alt+Shift+A
+Invert	[
+Connected	]
 Invert Connected
-Convert to Vertices  [Alt+1] 
-Convert to Edges  [Alt+2] 
-Convert to Polygons  [Alt+3] 
+Convert to Vertices	Alt+1
+Convert to Edges	Alt+2
+Convert to Polygons	Alt+3
 Boundary
-Select More  [ArrowUp] 
-Select Less  [ArrowDown] 
-Select Between  [Shift+G] 
+Select More	ArrowUp
+Select Less	ArrowDown
+Select Between	Shift+G
 ## tool: Select
-Vertices  [1] 
-Edges  [2] 
-[x] Polygons  [3] 
-Items  [5] 
-Materials  [4] 
+Vertices	1
+Edges	2
+[x] Polygons	3
+Items	5
+Materials	4
 > Polygon Tag Type
   [x] Material
   Part
@@ -124,30 +124,30 @@ Materials  [4]
   Circle
   Ellipse
   Partial
-Close Loop  [Shift+]]  (greyed: Drop or Cancel the active tool first)
-Grow  [Shift+ArrowUp]  (greyed: Drop or Cancel the active tool first)
-Shrink  [Shift+ArrowDown]  (greyed: Drop or Cancel the active tool first)
-Loop  [L]  (greyed: Drop or Cancel the active tool first)
-Ring  [Alt+L]  (greyed: Drop or Cancel the active tool first)
-Next Loop  [ArrowRight]  (greyed: Drop or Cancel the active tool first)
-Previous Loop  [ArrowLeft]  (greyed: Drop or Cancel the active tool first)
-Select All  [Alt+Shift+A]  (greyed: Drop or Cancel the active tool first)
-Invert  [[]  (greyed: Drop or Cancel the active tool first)
-Connected  []]  (greyed: Drop or Cancel the active tool first)
+Close Loop	Shift+] (greyed: Drop or Cancel the active tool first)
+Grow	Shift+ArrowUp (greyed: Drop or Cancel the active tool first)
+Shrink	Shift+ArrowDown (greyed: Drop or Cancel the active tool first)
+Loop	L (greyed: Drop or Cancel the active tool first)
+Ring	Alt+L (greyed: Drop or Cancel the active tool first)
+Next Loop	ArrowRight (greyed: Drop or Cancel the active tool first)
+Previous Loop	ArrowLeft (greyed: Drop or Cancel the active tool first)
+Select All	Alt+Shift+A (greyed: Drop or Cancel the active tool first)
+Invert	[ (greyed: Drop or Cancel the active tool first)
+Connected	] (greyed: Drop or Cancel the active tool first)
 Invert Connected (greyed: Drop or Cancel the active tool first)
-Convert to Vertices  [Alt+1]  (greyed: Drop or Cancel the active tool first)
-Convert to Edges  [Alt+2]  (greyed: Drop or Cancel the active tool first)
-Convert to Polygons  [Alt+3]  (greyed: Drop or Cancel the active tool first)
+Convert to Vertices	Alt+1 (greyed: Drop or Cancel the active tool first)
+Convert to Edges	Alt+2 (greyed: Drop or Cancel the active tool first)
+Convert to Polygons	Alt+3 (greyed: Drop or Cancel the active tool first)
 Boundary (greyed: Drop or Cancel the active tool first)
-Select More  [ArrowUp]  (greyed: Drop or Cancel the active tool first)
-Select Less  [ArrowDown]  (greyed: Drop or Cancel the active tool first)
-Select Between  [Shift+G]  (greyed: Drop or Cancel the active tool first)
+Select More	ArrowUp (greyed: Drop or Cancel the active tool first)
+Select Less	ArrowDown (greyed: Drop or Cancel the active tool first)
+Select Between	Shift+G (greyed: Drop or Cancel the active tool first)
 ## item: Select
-Vertices  [1] 
-Edges  [2] 
-Polygons  [3] 
-[x] Items  [5] 
-Materials  [4] 
+Vertices	1
+Edges	2
+Polygons	3
+[x] Items	5
+Materials	4
 > Polygon Tag Type
   [x] Material
   Part
@@ -160,30 +160,30 @@ Materials  [4]
   Circle
   Ellipse
   Partial
-Close Loop  [Shift+]] 
-Grow  [Shift+ArrowUp] 
-Shrink  [Shift+ArrowDown] 
-Loop  [L] 
-Ring  [Alt+L] 
-Next Loop  [ArrowRight] 
-Previous Loop  [ArrowLeft] 
-Select All  [Alt+Shift+A] 
-Invert  [[] 
-Connected  []] 
+Close Loop	Shift+]
+Grow	Shift+ArrowUp
+Shrink	Shift+ArrowDown
+Loop	L
+Ring	Alt+L
+Next Loop	ArrowRight
+Previous Loop	ArrowLeft
+Select All	Alt+Shift+A
+Invert	[
+Connected	]
 Invert Connected
-Convert to Vertices  [Alt+1] 
-Convert to Edges  [Alt+2] 
-Convert to Polygons  [Alt+3] 
+Convert to Vertices	Alt+1
+Convert to Edges	Alt+2
+Convert to Polygons	Alt+3
 Boundary
-Select More  [ArrowUp] 
-Select Less  [ArrowDown] 
-Select Between  [Shift+G] 
+Select More	ArrowUp
+Select Less	ArrowDown
+Select Between	Shift+G
 ## session: Select
-Vertices  [1] 
-Edges  [2] 
-[x] Polygons  [3] 
-Items  [5] 
-Materials  [4] 
+Vertices	1
+Edges	2
+[x] Polygons	3
+Items	5
+Materials	4
 > Polygon Tag Type
   [x] Material
   Part
@@ -196,30 +196,30 @@ Materials  [4]
   Circle
   Ellipse
   Partial
-Close Loop  [Shift+]]  (greyed: Drop or Cancel the active tool first)
-Grow  [Shift+ArrowUp]  (greyed: Drop or Cancel the active tool first)
-Shrink  [Shift+ArrowDown]  (greyed: Drop or Cancel the active tool first)
-Loop  [L]  (greyed: Drop or Cancel the active tool first)
-Ring  [Alt+L]  (greyed: Drop or Cancel the active tool first)
-Next Loop  [ArrowRight]  (greyed: Drop or Cancel the active tool first)
-Previous Loop  [ArrowLeft]  (greyed: Drop or Cancel the active tool first)
-Select All  [Alt+Shift+A]  (greyed: Drop or Cancel the active tool first)
-Invert  [[]  (greyed: Drop or Cancel the active tool first)
-Connected  []]  (greyed: Drop or Cancel the active tool first)
+Close Loop	Shift+] (greyed: Drop or Cancel the active tool first)
+Grow	Shift+ArrowUp (greyed: Drop or Cancel the active tool first)
+Shrink	Shift+ArrowDown (greyed: Drop or Cancel the active tool first)
+Loop	L (greyed: Drop or Cancel the active tool first)
+Ring	Alt+L (greyed: Drop or Cancel the active tool first)
+Next Loop	ArrowRight (greyed: Drop or Cancel the active tool first)
+Previous Loop	ArrowLeft (greyed: Drop or Cancel the active tool first)
+Select All	Alt+Shift+A (greyed: Drop or Cancel the active tool first)
+Invert	[ (greyed: Drop or Cancel the active tool first)
+Connected	] (greyed: Drop or Cancel the active tool first)
 Invert Connected (greyed: Drop or Cancel the active tool first)
-Convert to Vertices  [Alt+1]  (greyed: Drop or Cancel the active tool first)
-Convert to Edges  [Alt+2]  (greyed: Drop or Cancel the active tool first)
-Convert to Polygons  [Alt+3]  (greyed: Drop or Cancel the active tool first)
+Convert to Vertices	Alt+1 (greyed: Drop or Cancel the active tool first)
+Convert to Edges	Alt+2 (greyed: Drop or Cancel the active tool first)
+Convert to Polygons	Alt+3 (greyed: Drop or Cancel the active tool first)
 Boundary (greyed: Drop or Cancel the active tool first)
-Select More  [ArrowUp]  (greyed: Drop or Cancel the active tool first)
-Select Less  [ArrowDown]  (greyed: Drop or Cancel the active tool first)
-Select Between  [Shift+G]  (greyed: Drop or Cancel the active tool first)
+Select More	ArrowUp (greyed: Drop or Cancel the active tool first)
+Select Less	ArrowDown (greyed: Drop or Cancel the active tool first)
+Select Between	Shift+G (greyed: Drop or Cancel the active tool first)
 ## modal: Select
-Vertices  [1]  (greyed: Finish the open dialog, menu or drag first)
-Edges  [2]  (greyed: Finish the open dialog, menu or drag first)
-[x] Polygons  [3]  (greyed: Finish the open dialog, menu or drag first)
-Items  [5]  (greyed: Finish the open dialog, menu or drag first)
-Materials  [4]  (greyed: Finish the open dialog, menu or drag first)
+Vertices	1 (greyed: Finish the open dialog, menu or drag first)
+Edges	2 (greyed: Finish the open dialog, menu or drag first)
+[x] Polygons	3 (greyed: Finish the open dialog, menu or drag first)
+Items	5 (greyed: Finish the open dialog, menu or drag first)
+Materials	4 (greyed: Finish the open dialog, menu or drag first)
 > Polygon Tag Type
   [x] Material (greyed: Finish the open dialog, menu or drag first)
   Part (greyed: Finish the open dialog, menu or drag first)
@@ -232,30 +232,30 @@ Materials  [4]  (greyed: Finish the open dialog, menu or drag first)
   Circle (greyed: Finish the open dialog, menu or drag first)
   Ellipse (greyed: Finish the open dialog, menu or drag first)
   Partial (greyed: Finish the open dialog, menu or drag first)
-Close Loop  [Shift+]]  (greyed: Finish the open dialog, menu or drag first)
-Grow  [Shift+ArrowUp]  (greyed: Finish the open dialog, menu or drag first)
-Shrink  [Shift+ArrowDown]  (greyed: Finish the open dialog, menu or drag first)
-Loop  [L]  (greyed: Finish the open dialog, menu or drag first)
-Ring  [Alt+L]  (greyed: Finish the open dialog, menu or drag first)
-Next Loop  [ArrowRight]  (greyed: Finish the open dialog, menu or drag first)
-Previous Loop  [ArrowLeft]  (greyed: Finish the open dialog, menu or drag first)
-Select All  [Alt+Shift+A]  (greyed: Finish the open dialog, menu or drag first)
-Invert  [[]  (greyed: Finish the open dialog, menu or drag first)
-Connected  []]  (greyed: Finish the open dialog, menu or drag first)
+Close Loop	Shift+] (greyed: Finish the open dialog, menu or drag first)
+Grow	Shift+ArrowUp (greyed: Finish the open dialog, menu or drag first)
+Shrink	Shift+ArrowDown (greyed: Finish the open dialog, menu or drag first)
+Loop	L (greyed: Finish the open dialog, menu or drag first)
+Ring	Alt+L (greyed: Finish the open dialog, menu or drag first)
+Next Loop	ArrowRight (greyed: Finish the open dialog, menu or drag first)
+Previous Loop	ArrowLeft (greyed: Finish the open dialog, menu or drag first)
+Select All	Alt+Shift+A (greyed: Finish the open dialog, menu or drag first)
+Invert	[ (greyed: Finish the open dialog, menu or drag first)
+Connected	] (greyed: Finish the open dialog, menu or drag first)
 Invert Connected (greyed: Finish the open dialog, menu or drag first)
-Convert to Vertices  [Alt+1]  (greyed: Finish the open dialog, menu or drag first)
-Convert to Edges  [Alt+2]  (greyed: Finish the open dialog, menu or drag first)
-Convert to Polygons  [Alt+3]  (greyed: Finish the open dialog, menu or drag first)
+Convert to Vertices	Alt+1 (greyed: Finish the open dialog, menu or drag first)
+Convert to Edges	Alt+2 (greyed: Finish the open dialog, menu or drag first)
+Convert to Polygons	Alt+3 (greyed: Finish the open dialog, menu or drag first)
 Boundary (greyed: Finish the open dialog, menu or drag first)
-Select More  [ArrowUp]  (greyed: Finish the open dialog, menu or drag first)
-Select Less  [ArrowDown]  (greyed: Finish the open dialog, menu or drag first)
-Select Between  [Shift+G]  (greyed: Finish the open dialog, menu or drag first)
+Select More	ArrowUp (greyed: Finish the open dialog, menu or drag first)
+Select Less	ArrowDown (greyed: Finish the open dialog, menu or drag first)
+Select Between	Shift+G (greyed: Finish the open dialog, menu or drag first)
 ## bound: Select
-Vertices  [1] 
-Edges  [Ctrl+2] 
-[x] Polygons  [3] 
-Items  [5] 
-Materials  [4] 
+Vertices	1
+Edges	Ctrl+2
+[x] Polygons	3
+Items	5
+Materials	4
 > Polygon Tag Type
   [x] Material
   Part
@@ -268,21 +268,21 @@ Materials  [4]
   Circle
   Ellipse
   Partial
-Close Loop  [Shift+]] 
-Grow  [Shift+ArrowUp] 
-Shrink  [Shift+ArrowDown] 
-Loop  [L] 
-Ring  [Alt+L] 
-Next Loop  [ArrowRight] 
-Previous Loop  [ArrowLeft] 
-Select All  [Alt+Shift+A] 
-Invert  [[] 
-Connected  []] 
+Close Loop	Shift+]
+Grow	Shift+ArrowUp
+Shrink	Shift+ArrowDown
+Loop	L
+Ring	Alt+L
+Next Loop	ArrowRight
+Previous Loop	ArrowLeft
+Select All	Alt+Shift+A
+Invert	[
+Connected	]
 Invert Connected
-Convert to Vertices  [Alt+1] 
-Convert to Edges  [Alt+2] 
-Convert to Polygons  [Alt+3] 
+Convert to Vertices	Alt+1
+Convert to Edges	Alt+2
+Convert to Polygons	Alt+3
 Boundary
-Select More  [ArrowUp] 
-Select Less  [ArrowDown] 
-Select Between  [Shift+G] 
+Select More	ArrowUp
+Select Less	ArrowDown
+Select Between	Shift+G

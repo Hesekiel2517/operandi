@@ -38,6 +38,24 @@ pub(crate) struct Region {
 
 impl Mesh {
     pub(crate) fn polygon_regions(&self, selected: &[u32], grouped: bool) -> Result<Vec<Region>> {
+        self.polygon_regions_with(selected, grouped, false)
+    }
+    /// As [`Mesh::polygon_regions`], and a grouped region may be a whole
+    /// closed surface with no border (Polygon Bevel, GitHub #85): it has
+    /// no walls to build and only shifts.
+    pub(crate) fn polygon_regions_allowing_closed(
+        &self,
+        selected: &[u32],
+        grouped: bool,
+    ) -> Result<Vec<Region>> {
+        self.polygon_regions_with(selected, grouped, true)
+    }
+    fn polygon_regions_with(
+        &self,
+        selected: &[u32],
+        grouped: bool,
+        allow_closed: bool,
+    ) -> Result<Vec<Region>> {
         self.validate()?;
         self.require_surface_elements()?;
         if selected.is_empty() {
@@ -141,7 +159,8 @@ impl Mesh {
                     );
                 }
             }
-            if incoming != outgoing || boundary.is_empty() {
+            let closed_ok = allow_closed && grouped && boundary.is_empty() && faces.len() > 1;
+            if incoming != outgoing || (boundary.is_empty() && !closed_ok) {
                 return Err("Selected region needs closed, unbranched boundary loops".into());
             }
             regions.push(Region {
@@ -156,6 +175,13 @@ impl Mesh {
     pub fn validate_polygon_selection(&self, selected: &[u32], grouped: bool) -> Result<()> {
         self.require_surface_elements()?;
         self.polygon_regions(selected, grouped).map(|_| ())
+    }
+    /// Polygon Bevel's check: as `validate_polygon_selection`, and a whole
+    /// closed surface grouped as one region is fine (GitHub #85).
+    pub fn validate_bevel_selection(&self, selected: &[u32], grouped: bool) -> Result<()> {
+        self.require_surface_elements()?;
+        self.polygon_regions_allowing_closed(selected, grouped)
+            .map(|_| ())
     }
 
     pub fn edit_polygons(&self, selected: &[u32], edit: PolygonEdit) -> Result<Self> {

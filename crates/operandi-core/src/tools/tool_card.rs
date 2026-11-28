@@ -103,8 +103,13 @@ pub enum Takes {
     /// Edges: from a Vertex (edges between selected points) or Polygon
     /// (their outline) selection too.
     Edges,
-    /// Polygons: never inferred; Vertex and Edge mode refuse (SI-03).
+    /// Polygons: from Vertex or Edge mode the tool works on every polygon,
+    /// as Polygon mode with nothing selected, whatever polygons were
+    /// selected before (GitHub #86, replacing SI-03's refusal).
     Polygons,
+    /// Polygons, and only in Polygon mode: the path tools (Sketch Extrude,
+    /// Curve Extrude) refuse Vertex and Edge mode with a reason (SI-03).
+    PolygonModeOnly,
 }
 
 /// Pipe layer 1: how the tool uses the action centre and axis.
@@ -371,8 +376,8 @@ impl ToolCard {
     const fn takes(mut self, takes: Takes) -> Self {
         self.takes = takes;
         self.modes = match takes {
-            Takes::Points | Takes::Edges => self.modes.or(Modes::COMPONENTS),
-            Takes::Native | Takes::Polygons => self.modes,
+            Takes::Points | Takes::Edges | Takes::Polygons => self.modes.or(Modes::COMPONENTS),
+            Takes::Native | Takes::PolygonModeOnly => self.modes,
         };
         self
     }
@@ -463,7 +468,7 @@ pub fn card(tool: Tool) -> ToolCard {
             Snap::None,
         ),
         Tool::SketchExtrude => c(tool, F::Polygon, Modes::POLYGON)
-            .takes(Takes::Polygons)
+            .takes(Takes::PolygonModeOnly)
             .layers(Neutral, NO_FALLOFF, Built, Snap::None),
         // Extrude's falloff rule is still open (FAL-Q04). Class C wired.
         Tool::Extrude => c(tool, F::Polygon, Modes::POLYGON)
@@ -674,7 +679,7 @@ pub fn card(tool: Tool) -> ToolCard {
         // ---- Path tools (CX-xx): the other side follows the mirrored path
         // (class C); path points are placed through the snapping layer.
         Tool::CurveExtrude => c(tool, F::Duplicate, Modes::POLYGON)
-            .takes(Takes::Polygons)
+            .takes(Takes::PolygonModeOnly)
             .layers(Unused, NO_FALLOFF, Built, Snap::Placement),
         Tool::CurveClone => c(tool, F::Duplicate, Modes::COMPONENTS).layers(
             Unused,
