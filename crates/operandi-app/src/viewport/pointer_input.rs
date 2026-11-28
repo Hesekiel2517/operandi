@@ -1779,7 +1779,7 @@ impl Operandi {
             && !egui::Popup::is_any_open(ui.ctx())
             && !self.fov_wheel(ui)
         {
-            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+            let scroll = self.view_scroll(ui).y;
             if scroll != 0. {
                 self.wheel_zoom(response.hover_pos(), scroll, r);
             }

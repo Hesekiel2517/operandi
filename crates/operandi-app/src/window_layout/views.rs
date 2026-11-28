@@ -1073,10 +1073,11 @@ impl Operandi {
         // The wheel zooms the view under the pointer, which becomes the
         // active one, as the view keys do: no click first (Jason,
         // 2026-11-08).
+        let scroll = self.view_scroll(ui).y;
         let scrolled_here = view != self.active_view
             && !egui::Popup::is_any_open(ui.ctx())
             && ui.input(|i| {
-                i.smooth_scroll_delta.y != 0.
+                scroll != 0.
                     && i.pointer.hover_pos().is_some_and(|p| {
                         area.contains(p) && !popover.is_some_and(|r| r.contains(p))
                     })
