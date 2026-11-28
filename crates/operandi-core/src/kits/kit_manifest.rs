@@ -291,6 +291,11 @@ pub struct ImporterDecl {
     /// named by `OPERANDI_KIT_OPTIONS` (kit_import.rs).
     #[serde(default, rename = "option")]
     pub options: Vec<MeshOpField>,
+    /// `structure = true`: the helper also answers `structure <in>
+    /// <out.json>` with the file's tree, and File > Import lets the person
+    /// pick parts before importing (kit_structure.rs).
+    #[serde(default)]
+    pub structure: bool,
 }
 
 /// What an `[[importer.option]]` kind may be: the `[[meshop.field]]`
@@ -471,6 +476,18 @@ impl KitManifest {
                 &imp.options,
                 &OPTION_KINDS,
             )?;
+            if imp.structure
+                && imp
+                    .options
+                    .iter()
+                    .any(|o| o.key == crate::kit_structure::INCLUDE_OPTION)
+            {
+                return Err(format!(
+                    "Importer \"{}\": the option key \"{}\" is Operandi's when structure is on",
+                    imp.label,
+                    crate::kit_structure::INCLUDE_OPTION
+                ));
+            }
             for (platform, path) in &imp.helper {
                 if !PLATFORMS.contains(&platform.as_str()) {
                     return Err(format!(

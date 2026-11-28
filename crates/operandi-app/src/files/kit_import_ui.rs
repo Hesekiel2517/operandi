@@ -386,6 +386,7 @@ mod tests {
             helper: PathBuf::new(),
             timeout: std::time::Duration::from_secs(1),
             options: Vec::new(),
+            structure: false,
         };
         assert_eq!(memory_key(&importer), "kit:step_import:STEP files");
         assert_eq!(title(&importer), "Import STEP files");
