@@ -256,7 +256,11 @@ pub fn smooth_shift_geometry_about(
             components[b] = a;
         }
     }
-    let mut generated: BTreeMap<(usize, [u64; 3]), u32> = BTreeMap::new();
+    // GitHub #90: polygons that meet at a point but share no edge there (a
+    // bow tie) each shift their own copy of it. Sharing one copy put four
+    // side walls on the edge from the point to its copy.
+    let fan = point_fans(source, &incident, &at_chosen);
+    let mut generated: BTreeMap<(usize, usize, [u64; 3]), u32> = BTreeMap::new();
     let mut caps = BTreeMap::new();
     let mut source_donor = vec![None; source.vertices.len()];
     for &fi in &chosen {
@@ -422,6 +426,7 @@ pub fn smooth_shift_geometry_about(
             }
             let key = (
                 root(&components, v as usize),
+                fan.get(&(fi, v)).copied().unwrap_or(0),
                 q.to_array().map(|x| if x == 0. { 0 } else { x.to_bits() }),
             );
             let id = *generated.entry(key).or_insert_with(|| {
@@ -687,6 +692,61 @@ pub fn smooth_shift_geometry_about(
         mesh: out,
         selected,
     })
+}
+
+/// For each point of the selection where the polygons around it fall into
+/// more than one fan (polygons joined through edges at that point), the
+/// fan of each polygon corner there, named by its lowest polygon. Points
+/// with one fan, the usual case, are left out.
+fn point_fans(
+    source: &Mesh,
+    incident: &[Vec<(usize, usize)>],
+    at_chosen: &[bool],
+) -> BTreeMap<(usize, u32), usize> {
+    let mut out = BTreeMap::new();
+    for (v, around) in incident.iter().enumerate() {
+        if !at_chosen[v] || around.len() < 2 {
+            continue;
+        }
+        // The two neighbours of `v` in each polygon around it.
+        let sides: Vec<[u32; 2]> = around
+            .iter()
+            .map(|&(f, c)| {
+                let vs = &source.faces[f].vertices;
+                let n = vs.len();
+                [vs[(c + 1) % n], vs[(c + n - 1) % n]]
+            })
+            .collect();
+        let mut group: Vec<usize> = (0..around.len()).collect();
+        fn find(g: &mut [usize], mut i: usize) -> usize {
+            while g[i] != i {
+                g[i] = g[g[i]];
+                i = g[i];
+            }
+            i
+        }
+        for i in 0..around.len() {
+            for j in i + 1..around.len() {
+                if sides[i].iter().any(|w| sides[j].contains(w)) {
+                    let (a, b) = (find(&mut group, i), find(&mut group, j));
+                    group[a.max(b)] = a.min(b);
+                }
+            }
+        }
+        let roots: Vec<usize> = (0..around.len()).map(|i| find(&mut group, i)).collect();
+        if roots.iter().all(|&r| r == roots[0]) {
+            continue;
+        }
+        let mut lowest: BTreeMap<usize, usize> = BTreeMap::new();
+        for (i, &r) in roots.iter().enumerate() {
+            let f = around[i].0;
+            lowest.entry(r).and_modify(|m| *m = (*m).min(f)).or_insert(f);
+        }
+        for (i, &r) in roots.iter().enumerate() {
+            out.insert((around[i].0, v as u32), lowest[&r]);
+        }
+    }
+    out
 }
 
 type RemappedMap<T> = (BTreeMap<u32, T>, Vec<Vec<Option<T>>>, BTreeSet<usize>);

@@ -9,12 +9,15 @@
 //!    tool's result points are the point selection; one undo step that
 //!    restores the scene.
 //! 3. SI-12: nothing selected behaves as the tool's own mode with nothing
-//!    selected (Vertex Bevel refuses; Edge Bevel takes every edge).
+//!    selected (Vertex Bevel and Edge Bevel take every point or edge;
+//!    GitHub #93).
 //! 4. M06: an edge tool from points takes the edges between them.
 //! 5. SI-02/SI-15: an edge tool from polygons takes their outline; a whole
 //!    closed mesh (no outline) takes every edge and says so.
-//! 6. SI-03: polygon tools refuse Vertex and Edge mode with a reason; tools
-//!    marked "No" (Tear, Create) still refuse as before.
+//! 6. GitHub #86 (replacing SI-03's refusal): polygon tools started in
+//!    Vertex or Edge mode work on every polygon, whatever polygons were
+//!    selected, and the mode stays; the path tools (Sketch Extrude, Curve
+//!    Extrude) and tools marked "No" (Tear, Create) still refuse.
 //! 7. SI-10: every active mesh converts its own selection.
 //! 8. M05: Set Position in Edge mode with nothing selected moves every point.
 //! 9. SI §7: every card that takes points or edges starts in every
@@ -142,13 +145,21 @@ fn m02_vertex_bevel_from_edges_matches_their_points() {
 
 #[test]
 fn nothing_selected_behaves_as_the_tools_own_mode() {
-    // Vertex Bevel refuses an empty point selection in Vertex mode, so it
-    // refuses an empty polygon selection too, changing nothing.
-    let mut e = editor(grid(), Mode::Polygon);
-    let before = e.scene.clone();
-    assert!(e.dispatch(Command::Activate(Tool::VertexBevel)).is_err());
-    assert!(e.session.live.is_none());
-    assert_eq!(e.scene, before);
+    // GitHub #93: Vertex Bevel with nothing selected bevels every point, as
+    // Vertex Extrude does; from Polygon mode too, which stays.
+    let mut all = editor(cube(), Mode::Vertex);
+    run(&mut all, Tool::VertexBevel, 0.1);
+    let all = mesh(&all);
+    assert!(all.vertices.len() > 8, "{}", all.vertices.len());
+    all.validate().unwrap();
+    let mut picked = editor(cube(), Mode::Vertex);
+    picked.scene.selection.vertices = (0..8).collect();
+    run(&mut picked, Tool::VertexBevel, 0.1);
+    assert_eq!(mesh(&picked), all);
+    let mut e = editor(cube(), Mode::Polygon);
+    run(&mut e, Tool::VertexBevel, 0.1);
+    assert_eq!(mesh(&e), all);
+    assert_eq!(e.scene.selection.mode, Mode::Polygon);
     // Edge Bevel with nothing selected bevels every edge (TA-06), from
     // Polygon and Vertex mode alike.
     let all = edge_bevel_on(cube(), Vec::new());
@@ -214,14 +225,62 @@ fn a_whole_closed_mesh_has_no_outline_and_takes_every_edge() {
     assert_eq!(mesh(&e), edge_bevel_on(c.clone(), c.edges()));
 }
 
+/// Starts `tool`, sets Inset and Smooth Shift's Offset to `amount`, drops.
+fn run_polygon_tool(e: &mut Editor, tool: Tool, amount: f64) {
+    e.dispatch(Command::Activate(tool)).unwrap();
+    let mut p = e.session.live.as_ref().unwrap().params.clone();
+    p.inset = amount;
+    p.smooth_shift.offset = amount;
+    e.dispatch(Command::Preview(p)).unwrap();
+    e.dispatch(Command::Drop).unwrap();
+}
+
 #[test]
-fn polygon_tools_and_no_tools_still_refuse_with_a_reason() {
+fn polygon_tools_from_points_or_edges_work_on_every_polygon() {
+    // GitHub #86: Thicken and Inset in Vertex or Edge mode act on the
+    // whole mesh, as in Polygon mode with nothing selected, even with a
+    // polygon still selected from before; the mode and its selection stay.
+    for tool in [Tool::Thicken, Tool::Inset] {
+        let mut whole = editor(cube(), Mode::Polygon);
+        run_polygon_tool(&mut whole, tool, 0.1);
+        let whole = mesh(&whole);
+        assert_ne!(whole, cube(), "{tool:?}");
+        for mode in [Mode::Vertex, Mode::Edge] {
+            let mut e = editor(cube(), mode);
+            e.scene.selection.vertices = vec![0, 1];
+            e.scene.selection.edges = cube().edges()[..2].to_vec();
+            e.scene.selection.faces = vec![0];
+            e.dispatch(Command::Activate(tool)).unwrap();
+            assert_eq!(e.scene.selection.mode, mode);
+            let note = format!(
+                "{} on every polygon ({} mode)",
+                tool.label(),
+                if mode == Mode::Vertex { "Vertex" } else { "Edge" }
+            );
+            assert_eq!(e.inference_note(), Some(note.as_str()));
+            e.dispatch(Command::Cancel).unwrap();
+            run_polygon_tool(&mut e, tool, 0.1);
+            assert_eq!(mesh(&e), whole, "{tool:?} from {mode:?}");
+            assert_eq!(e.scene.selection.mode, mode);
+            match mode {
+                Mode::Vertex => assert_eq!(e.scene.selection.vertices, [0, 1]),
+                _ => assert_eq!(e.scene.selection.edges, cube().edges()[..2].to_vec()),
+            }
+            // One undo step puts the cube back.
+            e.dispatch(Command::Undo).unwrap();
+            assert_eq!(mesh(&e), cube());
+        }
+    }
+}
+
+#[test]
+fn path_tools_and_no_tools_still_refuse_with_a_reason() {
     for mode in [Mode::Vertex, Mode::Edge] {
         let mut e = editor(cube(), mode);
         e.scene.selection.vertices = vec![0, 1, 2, 3];
         e.scene.selection.edges = cube().edges()[..2].to_vec();
         let before = e.scene.clone();
-        for tool in [Tool::Bevel, Tool::Inset, Tool::Chamfer] {
+        for tool in [Tool::SketchExtrude, Tool::CurveExtrude] {
             let err = e.dispatch(Command::Activate(tool)).unwrap_err();
             assert_eq!(
                 err.to_string(),
@@ -311,7 +370,14 @@ fn every_inferring_card_starts_in_every_component_mode() {
                     assert!(card.modes.contains(mode), "{:?} {mode:?}", card.tool);
                 }
             }
-            Takes::Polygons => assert!(!card.modes.contains(Mode::Vertex), "{:?}", card.tool),
+            Takes::Polygons => {
+                for mode in [Mode::Vertex, Mode::Edge, Mode::Polygon] {
+                    assert!(card.modes.contains(mode), "{:?} {mode:?}", card.tool);
+                }
+            }
+            Takes::PolygonModeOnly => {
+                assert!(!card.modes.contains(Mode::Vertex), "{:?}", card.tool)
+            }
             Takes::Native => {}
         }
     }

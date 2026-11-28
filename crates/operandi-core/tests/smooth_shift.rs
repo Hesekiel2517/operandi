@@ -557,3 +557,52 @@ fn sst_action_center_scale_keeps_symmetry() {
         assert_eq!(cap_xs(&e), [-3.5, -2.5, 2.5, 3.5], "{tool:?}");
     }
 }
+
+/// GitHub #90: two triangles that share only a corner (a bow tie). Each
+/// thickens into its own closed shell: no edge gets more than two polygons,
+/// every edge is used once each way round, and no shell seams are recorded.
+#[test]
+fn thicken_bow_tie_makes_two_clean_shells() {
+    let tri = |vertices: Vec<u32>| Face {
+        vertices,
+        uv: None,
+        material: "Default".into(),
+        smooth: false,
+        part: None,
+        material_label: None,
+    };
+    let source = Mesh {
+        vertices: vec![
+            DVec3::ZERO,
+            DVec3::new(1., 0.5, 0.),
+            DVec3::new(1., -0.5, 0.),
+            DVec3::new(-1., -0.5, 0.),
+            DVec3::new(-1., 0.5, 0.),
+        ],
+        faces: vec![tri(vec![0, 2, 1]), tri(vec![0, 4, 3])].into(),
+        ..Default::default()
+    };
+    let p = SmoothShiftParameters {
+        offset: 0.2,
+        ..SmoothShiftParameters::thicken_initial()
+    };
+    assert!(p.thicken);
+    let out = smooth_shift_geometry(&source, &[], p, None).unwrap().mesh;
+    out.validate().unwrap();
+    assert!(out.attributes.extrude_edge_uses.is_empty());
+    assert!(out.edge_counts().values().all(|&n| n == 2), "closed, manifold edges");
+    let mut directed = std::collections::BTreeSet::new();
+    for f in out.faces.iter() {
+        let n = f.vertices.len();
+        for i in 0..n {
+            assert!(
+                directed.insert((f.vertices[i], f.vertices[(i + 1) % n])),
+                "edge {:?} runs the same way twice",
+                (f.vertices[i], f.vertices[(i + 1) % n])
+            );
+        }
+    }
+    // Two shells of 2 caps + 3 walls each; the corner point stays shared.
+    assert_eq!(out.faces.len(), 10);
+    assert_eq!(out.vertices.len(), 5 + 6);
+}

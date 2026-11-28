@@ -7,7 +7,9 @@
 //!
 //! - Edges and polygons give their points; polygons give their outline
 //!   edges (the Boundary set), or every edge when they have no outline;
-//!   points give the edges between them. Nothing becomes polygons (SI-01).
+//!   points give the edges between them. Nothing becomes polygons (SI-01):
+//!   a polygon tool started in Vertex or Edge mode works on every polygon
+//!   instead (GitHub #86).
 //! - Only the current mode's selection is read (SI-04), and the mode and
 //!   that selection stay as they were (SI-05, SI-06).
 //! - The set is worked out once, when the tool starts (SI-11).
@@ -162,7 +164,7 @@ impl Editor {
         }
         let target = match card.takes {
             Takes::Native => return Ok(()),
-            Takes::Polygons => {
+            Takes::PolygonModeOnly => {
                 if !card.modes.contains(from) {
                     return Err(format!(
                         "{} needs polygons: switch to Polygon mode, or Convert the selection",
@@ -173,8 +175,25 @@ impl Editor {
             }
             Takes::Points => Mode::Vertex,
             Takes::Edges => Mode::Edge,
+            Takes::Polygons => Mode::Polygon,
         };
         if from == target {
+            return Ok(());
+        }
+        if target == Mode::Polygon {
+            // GitHub #86: a polygon tool started in Vertex or Edge mode
+            // works on every polygon, as Polygon mode with nothing
+            // selected; polygons selected earlier are left out of it.
+            self.clear_polygon_lists();
+            self.inference = Some(Inference {
+                tool: t,
+                from,
+                note: format!(
+                    "{} on every polygon ({} mode)",
+                    t.label(),
+                    if from == Mode::Vertex { "Vertex" } else { "Edge" }
+                ),
+            });
             return Ok(());
         }
         let (sources, made, no_outline) = self.convert_selection(from, target);
@@ -200,6 +219,18 @@ impl Editor {
             note,
         });
         Ok(())
+    }
+
+    /// Empties every active mesh's polygon list (the tool then works on
+    /// every polygon); the other lists stay.
+    fn clear_polygon_lists(&mut self) {
+        let mut ids: Vec<u64> = self.scene.selection.item.into_iter().collect();
+        ids.extend(self.scene.selection.others.keys().copied());
+        for id in ids {
+            let mut c = self.scene.selection.clone().take_components(id);
+            c.faces.clear();
+            self.scene.selection.put_components(id, c);
+        }
     }
 
     /// Writes the `target` elements `from`'s selection gives into every
@@ -351,6 +382,7 @@ impl Editor {
         let target = match t.card().takes {
             Takes::Points => Mode::Vertex,
             Takes::Edges => Mode::Edge,
+            Takes::Polygons => Mode::Polygon,
             _ => return None,
         };
         (target != i.from).then_some(target)
