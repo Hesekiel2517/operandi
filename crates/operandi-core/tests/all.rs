@@ -150,6 +150,8 @@ mod delete_orphan_points;
 mod diagonal_redirect_spec;
 #[path = "dicer.rs"]
 mod dicer;
+#[path = "document_state_tool_session.rs"]
+mod document_state_tool_session;
 #[path = "doors.rs"]
 mod doors;
 #[path = "drag_cost_probe.rs"]
@@ -189,6 +191,8 @@ mod edge_bevel_measured;
 mod edge_bevel_normal_map;
 #[path = "edge_bevel_options.rs"]
 mod edge_bevel_options;
+#[path = "edge_bevel_roundness.rs"]
+mod edge_bevel_roundness;
 #[path = "edge_bevel_stuck.rs"]
 mod edge_bevel_stuck;
 #[path = "edge_bevel_support.rs"]
