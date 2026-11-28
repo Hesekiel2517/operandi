@@ -19,8 +19,10 @@ pub const IDEA_CREDITS: &[&str] = &[
     // missing-tools-g2 MT6-06: the shape's own credit, as its data asks.
     "Teapot: the Utah Teapot (1987 version by Frank Crow, after Martin \
      Newell and Jim Blinn), from the University of Utah.",
-    // Jason 2026-11-23: the ACS features are "Auto Rig" in the UI.
-    "Auto Rig: based on Auto Character System by Lukasz Pazera (MIT).",
+    // Jason 2026-11-23: the ACS features are "Auto Rig" in the UI; from
+    // 2026-11-28 its code and presets are ported from ACS3, and Lukasz
+    // asked to be credited by name.
+    "Auto Rig: ported from Auto Character System 3 by Lukasz Pazera (MIT).",
 ];
 /// The logo's own shape (1448 × 1086), at a size that fits a small window.
 const LOGO_SIZE: Vec2 = vec2(240., 180.);
@@ -136,7 +138,7 @@ mod tests {
         assert!(
             IDEA_CREDITS
                 .join(" ")
-                .contains("Auto Character System by Lukasz Pazera (MIT)")
+                .contains("Auto Character System 3 by Lukasz Pazera (MIT)")
         );
     }
 

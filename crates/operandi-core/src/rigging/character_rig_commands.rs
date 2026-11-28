@@ -170,12 +170,13 @@ fn set_setup(e: &mut Editor, on: bool) {
 pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
     match name {
         "operandi.acs.rigAdd" => {
-            let preset = text(a, "preset").unwrap_or("biped");
-            if !preset.eq_ignore_ascii_case("biped") {
-                return Err(format!(
-                    "preset is biped (more presets come later), not {preset}"
-                ));
-            }
+            // `biped` is the ACS3 Biped; `simpleBiped` our first
+            // milestone's own 15-guide biped.
+            let preset = match text(a, "preset").unwrap_or("biped").trim() {
+                p if p.eq_ignore_ascii_case("biped") => crate::acs3_biped::PRESET,
+                p if p.eq_ignore_ascii_case("simpleBiped") => "simpleBiped",
+                p => return Err(format!("preset is biped or simpleBiped, not {p}")),
+            };
             let height = num(a, "height")?.unwrap_or(1.8);
             let at = vec3(a, "position")?.unwrap_or(DVec3::ZERO);
             let label = text(a, "name").unwrap_or("Biped").to_string();
@@ -184,7 +185,7 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
             }
             let mut made = 0;
             e.anim_step("New Biped Rig", |e| {
-                made = cr::add_biped(&mut e.scene, &label, at, height)?;
+                made = cr::add_biped(&mut e.scene, preset, &label, at, height)?;
                 e.scene.select_item(Some(made));
                 Ok(true)
             })?;
@@ -192,8 +193,10 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
         }
         "operandi.acs.options" => {
             let root = target_rig(&e.scene, a)?;
-            let mut options = e.scene.character_rig(root).ok_or(NO_RIG)?.options;
-            for (field, _, _) in BipedOptions::FIELDS {
+            let rig = e.scene.character_rig(root).ok_or(NO_RIG)?;
+            let fields = BipedOptions::fields(&rig.preset);
+            let mut options = rig.options;
+            for &(field, _, _) in fields {
                 // "more" / "fewer" step the count (the Rig tab's buttons).
                 let now = f64::from(options.get(field).unwrap_or(0));
                 let v = match text(a, field).map(str::trim) {
@@ -205,7 +208,7 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
                     if v.fract() != 0. || v < 0. {
                         return Err(format!("{field} is a whole number"));
                     }
-                    options.set(field, v as u32)?;
+                    options.set_in(fields, field, v as u32)?;
                 }
             }
             let symmetry = match text(a, "symmetry").map(str::trim) {
@@ -242,8 +245,11 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
                     }
                     changed = true;
                 }
+                if options.spine != rig.options.spine {
+                    cr::sync_serial_guides(&mut e.scene, root)?;
+                }
                 if symmetry == Some(true) {
-                    cr::symmetrize(&mut e.scene, root, Side::Left)?;
+                    cr::symmetrize(&mut e.scene, root, rig.lead_side())?;
                 }
                 // ACS-22: changing an option rebuilds that part.
                 if options != rig.options && !rig.joints.is_empty() {
@@ -410,7 +416,8 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
 fn restore_missing_guides(scene: &mut Scene, root: u64) -> Result<()> {
     let rig = scene.character_rig(root).ok_or(NO_RIG)?.clone();
     let mut guides = rig.guides.clone();
-    for (role, parent, _) in cr::biped_guides() {
+    let template = rig.template();
+    for (role, parent, _) in template.clone() {
         if guides.iter().any(|p| p.role == role) {
             continue;
         }
@@ -420,14 +427,14 @@ fn restore_missing_guides(scene: &mut Scene, root: u64) -> Result<()> {
         let id = cr::add_locator(
             scene,
             crate::locator::LocatorKind::Guide,
-            &cr::guide_name(&role),
+            &rig.guide_name(&role),
             Some(parent_item),
             DVec3::ZERO,
         )?;
         guides.push(crate::character_rig::Part { role, item: id });
     }
     // Parents first, in template order.
-    let order: Vec<String> = cr::biped_guides().into_iter().map(|g| g.0).collect();
+    let order: Vec<String> = template.into_iter().map(|g| g.0).collect();
     guides.sort_by_key(|p| order.iter().position(|r| *r == p.role));
     scene.character_rig_mut(root).expect("checked").guides = guides;
     Ok(())
@@ -446,10 +453,11 @@ fn rig_json(scene: &Scene, c: &CharacterRig) -> Value {
         })
     };
     let mut options = Map::new();
-    for (field, _, _) in BipedOptions::FIELDS {
-        options.insert(field.into(), json!(c.options.get(field)));
+    for (field, _, _) in BipedOptions::fields(&c.preset) {
+        options.insert((*field).into(), json!(c.options.get(field)));
     }
-    let modules: Vec<Value> = cr::biped_modules()
+    let modules: Vec<Value> = c
+        .modules()
         .into_iter()
         .map(|(kind, side, opts)| {
             json!({
