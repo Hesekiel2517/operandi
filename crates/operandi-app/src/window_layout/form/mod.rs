@@ -569,6 +569,13 @@ impl Memory {
     pub(crate) fn set_panel(&mut self, id: &str, state: panel::State) {
         self.panels.insert(id.into(), state);
     }
+    /// Forget every command's remembered values whose name starts with
+    /// `prefix`; returns how many were dropped.
+    pub(crate) fn forget_prefix(&mut self, prefix: &str) -> usize {
+        let before = self.commands.len();
+        self.commands.retain(|name, _| !name.starts_with(prefix));
+        before - self.commands.len()
+    }
     /// Keep `values` for `command`'s rows that remember (UIC-95).
     pub(crate) fn remember(&mut self, command: &str, rows: &[Row], values: &Values) {
         let entry = self.commands.entry(command.into()).or_default();
