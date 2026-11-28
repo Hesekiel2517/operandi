@@ -751,6 +751,7 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         // Placeholder icon: cable.geometry (borrowed until a studio icon).
         // Placeholder icon: cable.grow (borrowed until a studio icon).
         "cable.grow" => "curve",
+        "cable.sim" => "curve",
         "cable.geometry" => "curve-extrude",
         "curve.clone.item" | "pen.clone.item" | "scatter.clone.item" => "clone",
         "surfaceConstraint.meshop.item" => "pen",
@@ -1298,6 +1299,18 @@ impl Operandi {
             }
             if def.id() == operandi_core::meshop_wrap::WRAP_ID
                 && let Some(e) = wrap_section(
+                    ui,
+                    &self.editor.scene,
+                    &values,
+                    item.id,
+                    op_id,
+                    &mut changes,
+                )
+            {
+                self.status = e;
+            }
+            if def.id() == operandi_core::meshop_cable_sim::ID
+                && let Some(e) = crate::cable_sim_ui::section(
                     ui,
                     &self.editor.scene,
                     &values,

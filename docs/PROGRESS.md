@@ -1,5 +1,6 @@
 # Milestone progress ledger
 
+- **Cable kit from qkCableKit (2026-11-28, branch cable-kit):** Leo's own Modo kit ported (MIT). Cable Geometry (sheaths, wires, stripped ends, bundles, cable ties) and Cable Grow (static Growth) match the kit's Python to 1e-15. Cable Sim: rod model and Newton solver match the kit (sag, branched, floor contact within 4e-11); Simulate / Check Pins and `cable.simulate` bake pins and rigid colliders over the frame range into the step (saved with the scene, one undo step), playback at scene time with Hold/Loop/Ping-Pong, Growth trim, `cable_sim_radius` and `cable_normal` for Cable Geometry. Provisional: goal morph, Driver Value input, friction and aborting a bake not ported; a bake blocks the window; placeholder icons.
 - **Painting speed, batch 2: 4K and 8K images (2026-11-27, branch painting-speed):**
   painted images are 64 × 64 copy-on-write tiles (`operandi-paint/src/tile.rs`),
   so a press copies nothing and undo/redo keep and write back only the

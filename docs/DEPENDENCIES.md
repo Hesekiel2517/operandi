@@ -1057,16 +1057,20 @@ block carries its safety reason.
 
 ## Cable ops from qkCableKit (2026-11-28, `operandi-core/src/cable`)
 
-The Cable Geometry and Cable Grow ops (`meshops/meshop_cable_geometry.rs`,
-`meshops/meshop_cable_grow.rs`) and their core in `cable/cable_*.rs` are
+The Cable Geometry, Cable Grow and Cable Sim ops (`meshops/meshop_cable_geometry.rs`,
+`meshops/meshop_cable_grow.rs`, `meshops/meshop_cable_sim.rs`) and their core in `cable/cable_*.rs` are
 ported from qkCableKit, Leonard Billeke's own kit
 for Modo (github.com/Hesekiel2517/qkCableKit at commit
 9e0f9c2fb962b72cd5068806b80fdfbe824a3485; Copyright (c) 2026 Leonard Billeke; MIT). The
 numpy geometry code (`libs/qkcable/geo`) and the growth code
-(`libs/qkgrow`) were translated to Rust with the same algorithms; the MIT notice is kept in `docs/licenses/qkcablekit/LICENSE`
+(`libs/qkgrow`) were translated to Rust with the same algorithms, and so
+was the simulation (`libs/qkcable`: graph, newton, pins, collider, driver,
+cacheio, growth; the dense solve is hand-written Gaussian elimination
+instead of numpy's); the MIT notice is kept in `docs/licenses/qkcablekit/LICENSE`
 and named at the top of every ported file. The kit's Modo glue (`lxserv`,
-`qkcable_modo`) was not copied: the op reads and writes Operandi's mesh in
-its own way. No Foundry or SDK code is involved; the kit's own credits
+`qkcable_modo`) was not copied: the ops read and write Operandi's mesh and
+scene in their own way, and Cable Sim keeps its bake in the scene instead of
+a cache file. No Foundry or SDK code is involved; the kit's own credits
 (rotation minimizing frames after Wang, Jüttler, Zheng and Liu, ACM TOG
 27(1), 2008) carry over. numpy, which the kit bundles, isn't used. No new
 crate.

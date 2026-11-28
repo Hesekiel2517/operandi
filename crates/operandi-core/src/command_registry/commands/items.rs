@@ -209,6 +209,19 @@ pub(super) const COMMANDS: &[Entry] = &[
             )],
         )
         .example("deformer.rebind deformer:op:2:5"),
+    // Cable Sim's Simulate button as a command (qkCableKit port).
+    script("cable.simulate", Modeling, "Bakes a Cable Sim mesh operation over its frame range.")
+        .operandi()
+        .undo()
+        .headless(
+            "Simulate a Cable Sim mesh operation, as its Simulate button does: pin the drawn cable's ends to parts of the scene, solve every sample from Start Frame to End Frame with collision, and save the bake with the step. Refuses when the op isn't a Cable Sim or no end can be pinned.",
+            &[jopt(
+                "deformer",
+                "string",
+                "The Cable Sim op, op:<item>:<op>; default the selected one.",
+            )],
+        )
+        .example("cable.simulate deformer:op:2:5"),
     script("mesh.freeze", Modeling, "Freezes the selected mesh's whole Mesh Stack.")
         .undo()
         .headless(

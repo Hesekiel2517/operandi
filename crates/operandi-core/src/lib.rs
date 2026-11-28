@@ -420,6 +420,14 @@ mod cable_materials;
 mod cable_profiles;
 #[path = "cable/cable_sections.rs"]
 mod cable_sections;
+#[path = "cable/cable_sim_bake.rs"]
+mod cable_sim_bake;
+#[path = "cable/cable_sim_newton.rs"]
+mod cable_sim_newton;
+#[path = "cable/cable_sim_rod.rs"]
+mod cable_sim_rod;
+#[path = "cable/cable_sim_scene.rs"]
+mod cable_sim_scene;
 #[path = "cable/cable_strands.rs"]
 mod cable_strands;
 #[path = "cable/cable_ties.rs"]
@@ -484,6 +492,8 @@ mod meshop_bridge;
 mod meshop_cable_geometry;
 #[path = "meshops/meshop_cable_grow.rs"]
 mod meshop_cable_grow;
+#[path = "meshops/meshop_cable_sim.rs"]
+pub mod meshop_cable_sim;
 #[path = "meshops/meshop_chamfer_edit.rs"]
 mod meshop_chamfer_edit;
 #[path = "meshops/meshop_conditional_loop.rs"]

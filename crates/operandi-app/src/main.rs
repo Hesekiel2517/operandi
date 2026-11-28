@@ -16,6 +16,8 @@ mod anim_ui_tests;
 #[cfg(test)]
 #[path = "anim/animated_scene_frames_tests.rs"]
 mod animated_scene_frames_tests;
+#[path = "items/cable_sim_ui.rs"]
+mod cable_sim_ui;
 #[cfg(test)]
 #[path = "anim/channel_panel_tests.rs"]
 mod channel_panel_tests;
