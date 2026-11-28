@@ -103,11 +103,11 @@ pub fn resample_like(cl: &Centerline, s0: f64, s1: f64) -> Vec<Sample> {
         .collect()
 }
 
-/// A small deterministic generator (SplitMix64) seeded from the seed, the
-/// path and the strand.
-struct Rng(u64);
+/// A small deterministic generator (SplitMix64) seeded from the seed and
+/// two more numbers (the path and the strand, the guide and the tie).
+pub(crate) struct Rng(u64);
 impl Rng {
-    fn new(seed: i64, rod: usize, strand: usize) -> Self {
+    pub(crate) fn new(seed: i64, rod: usize, strand: usize) -> Self {
         let mut s = Rng(seed as u64 ^ 0x9E37_79B9_7F4A_7C15);
         s.0 ^= s.next_u64().wrapping_add(rod as u64);
         s.0 ^= s.next_u64().wrapping_add((strand as u64) << 17);
@@ -120,7 +120,7 @@ impl Rng {
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         z ^ (z >> 31)
     }
-    fn uniform(&mut self, lo: f64, hi: f64) -> f64 {
+    pub(crate) fn uniform(&mut self, lo: f64, hi: f64) -> f64 {
         let u = (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
         lo + (hi - lo) * u
     }

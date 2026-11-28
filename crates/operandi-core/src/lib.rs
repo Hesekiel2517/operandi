@@ -406,6 +406,8 @@ pub mod animation;
 pub mod boolean;
 #[path = "cable/cable_build.rs"]
 mod cable_build;
+#[path = "cable/cable_bundle.rs"]
+mod cable_bundle;
 #[path = "cable/cable_frames.rs"]
 mod cable_frames;
 #[path = "cable/cable_inputs.rs"]
@@ -418,6 +420,8 @@ mod cable_profiles;
 mod cable_sections;
 #[path = "cable/cable_strands.rs"]
 mod cable_strands;
+#[path = "cable/cable_ties.rs"]
+mod cable_ties;
 #[path = "cable/cable_topology.rs"]
 mod cable_topology;
 #[path = "anim/channel_sets.rs"]

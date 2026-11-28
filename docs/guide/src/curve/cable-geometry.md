@@ -1,7 +1,7 @@
 <!-- help-ids: cable.geometry, Cable Geometry ; template: tool ; since: 0.1.2 -->
 # Cable Geometry
 
-Cable Geometry is a Mesh Stack operation that turns the curves and lines of a mesh into real cable meshes: round or flat cables with bevelled ends, sheaths with wires fanning out of them, and stripped ends with bare or stranded copper.
+Cable Geometry is a Mesh Stack operation that turns the curves and lines of a mesh into real cable meshes: round or flat cables with bevelled ends, sheaths with wires fanning out of them, bundles held by cable ties, and stripped ends with bare or stranded copper.
 
 ## How to use
 
@@ -18,6 +18,18 @@ The drawn curves are replaced by the cables. Turn on **Keep Curves** to keep the
 3. Set **Wire Radius** to the wires' radius, or give the wires a smaller radius with the `cable_radius` weight map.
 
 The sheath gets a hollow mouth at that end, and every wire starts hidden inside it on its own slot, leaves the mouth parallel to the sheath and bends onto its curve over **Fan Length**. **Slot Order** sets the order of the wires round the mouth, for example `3,1,2@40` (path numbers, then a start angle in degrees; several mouths are separated by `;`).
+
+## A bundle with cable ties
+
+1. Draw the bundle's path as one curve (the guide).
+2. Set **Bundle Count** to the number of cables in the bundle. The guide becomes that many cables, packed side by side and turned along the path by **Bundle Twist**.
+3. To let single cables leave the bundle, draw each of them as its own curve starting exactly at an end point of the guide (snap onto that point, or stay within **Lead Snap**). With **Connect Leads** on, every such curve takes a cable of the bundle and runs on as one tube; it fans out over **Fan Length**.
+
+Cable ties sit every **Tie Spacing** along the bundle, slid by **Tie Offset**. The built-in tie is a flat zip tie at real size: its strap wraps tightly round the cables, goes through the head and ends **Tie Tail** above it. With **Tie Auto Length** on, a strap too short for a thick bundle grows tooth by tooth. **Tie Bulge** pinches the cables together at each tie.
+
+To use your own tie instead, model it in the same mesh round the origin with the cable running along +Z, and give its polygons the part `qk_tie` (Polygon > Set Part). Set **Tie Fits Diameter** to the bundle diameter you modelled it for; every copy is scaled to its bundle. The model itself is left out of the result.
+
+Profiles apply to single cables only: a bundle stays round.
 
 ## Radius per point
 
@@ -58,17 +70,32 @@ A weight map named `cable_radius` on the curve points sets the radius per point.
 | **Strand Splay** | How far the strands spread at the tip. | 20% |
 | **Seed** | Another seed gives other random strands. | 1 |
 | **Slot Order** | The order of the wires round a mouth (see above). | empty |
-| **Cable Materials** | Not used yet (bundles). | empty |
+| **Cable Materials** | Names for the cables of a bundle, separated by commas, used in turn. Empty: `<guide material> Cable 1`, `Cable 2` and so on. | empty |
 | **Conductor Material** | The material of bare conductors and strands. Empty: `Copper`. | empty |
 | **Output** | **Faces**, **Subdivision** or **Catmull-Clark** polygons. Under subdivision the rings are placed so the smooth surface keeps the radius. | Faces |
 | **Edge Width** | The bevel at cable ends and mouths, as a share of the radius. | 6% |
 | **Up Vector X**, **Y**, **Z** | Which way the first ring's seam faces. | 0, 1, 0 |
 | **Twist (°/m)** | Turns the rings along the cable. | 0 |
 | **Use Sim Frames** | Lines that carry a `cable_normal` colour map take their ring frame from it instead of from **Up Vector**. | On |
+| **Bundle Count** | Cables per guide curve. 0 builds single cables and sheaths. | 0 |
+| **Bundle Twist (°/m)** | Turns the bundle's cables round each other along the path. | 0 |
+| **Connect Leads** | Curves starting at a guide's end take a cable of the bundle (see above). | On |
+| **Lead Snap** | How close a curve's end must be to a guide's end to count as connected. | 5 mm |
+| **Ties** | Stamps cable ties onto bundles. | On |
+| **Tie Spacing** | Distance between ties. 0 is no ties. | 50 mm |
+| **Tie Offset** | Slides the row of ties along the bundle. | 0 mm |
+| **Tie Rotation** | Turns every tie round the bundle. | 0° |
+| **Tie Jitter** | Turns each tie by a random amount, as a share of a full turn (from **Seed**). | 0% |
+| **Tie Scale** | Size of the ties. | 100% |
+| **Tie Fits Diameter** | The bundle diameter your own tie was modelled for. 0: its smaller X/Y extent. | 0 mm |
+| **Tie Bulge** | How tightly each tie pinches the cables together. | 0% |
+| **Tie Tail** | How much strap the built-in tie leaves above its head. | 20 mm |
+| **Tie Auto Length** | A strap too short for the bundle grows until it closes. | On |
+| **Tie Material** | The ties' material. Empty: `ZipTie` for the built-in tie, your tie's own material otherwise. | empty |
 
 ## Materials
 
-Every cable keeps its curve's material and part. A wire with the same material as its sheath gets its own name, `<sheath material> Core 1`, `Core 2` and so on, so you can colour each wire in the Shader Tree. Bare conductors and strands get **Conductor Material**.
+Every cable keeps its curve's material and part. A wire with the same material as its sheath gets its own name, `<sheath material> Core 1`, `Core 2` and so on, so you can colour each wire in the Shader Tree. A bundle's cable takes the material of the curve connected to it when that differs from the guide's, otherwise a name from **Cable Materials**. Bare conductors and strands get **Conductor Material**, ties **Tie Material**. Ties stay plain polygons when **Output** is a subdivision surface.
 
 ## Custom profiles
 
@@ -80,9 +107,8 @@ The profile polygon is left out of the result.
 
 ## Tips
 
-- The point count of the cables depends only on the curves' point counts and the properties, never on their shape. Animated curves keep a stable mesh, so motion blur and caches work.
+- The point count of the cables depends only on the curves' point counts and the properties, never on their shape. Animated curves keep a stable mesh, so motion blur and caches work. A bundle's ties count by its length, so a bundle keeps its ties as long as its curve keeps its length.
 - A note under the operation says when a bend is too tight for the radius (raise **Subdivide**) or when the wires don't fit into the sheath.
-- Bundles of cables with ties are a later step.
 
 ## Related
 
