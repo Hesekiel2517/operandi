@@ -14,7 +14,9 @@ settings popping out only while you use a tool.
 2. **Tools**: the buttons of the tab you picked. In **Open** each one shows
    its icon and name, with a label above each group. In **Compact** they
    show as one column of icons in the same order, the groups split by a
-   small gap. Rest the pointer on an icon to see its name. A button
+   small gap. Rest the pointer on an icon to see its name. The column
+   has no scroll bar: scroll it with the mouse wheel, or drag it up and
+   down. A button
    without an icon shows its initials.
 3. **Tool Tabs**: a strip of tabs on the side facing the views. It shows
    while the pointer is over the tool bar and floats over the edge of the

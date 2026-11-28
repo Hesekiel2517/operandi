@@ -981,10 +981,18 @@ impl Operandi {
         list.set_clip_rect(list.clip_rect().intersect(list_rect));
         {
             let ui = &mut list;
+            // Compact (Jason, 2026-11-28): no scroll bar beside the icons;
+            // the wheel, or dragging the column up and down, scrolls it.
+            let bar = if compact {
+                egui::scroll_area::ScrollBarVisibility::AlwaysHidden
+            } else {
+                egui::scroll_area::ScrollBarVisibility::default()
+            };
             ScrollArea::vertical()
                 .id_salt("toolbox-body")
                 .auto_shrink([false, false])
                 .max_height(list_rect.height())
+                .scroll_bar_visibility(bar)
                 .show(ui, |ui| {
                     // Every tab is a form (layouts stage 3, toolbox_form.rs):
                     // each form draws its own section headers.

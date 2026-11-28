@@ -413,3 +413,54 @@ fn the_test_bridge_switches_the_mode_and_the_tab() {
     assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
     assert_eq!(a.category, Category::Polygon);
 }
+
+#[test]
+fn compact_scrolls_by_dragging_the_column_without_a_scroll_bar() {
+    // Jason, 2026-11-28: no scroll bar beside the icons; the wheel or a
+    // drag up and down the column scrolls it, and a drag runs no tool.
+    let (mut a, ctx) = model();
+    a.category = Category::Polygon;
+    a.execute("operandi.toolbox.mode compact");
+    idle(&mut a, &ctx);
+    let tools = leaf(&a, Pane::Toolbox);
+    let first = |a: &Operandi| {
+        a.form_rects
+            .values()
+            .filter(|r| tools.contains_rect(**r))
+            .map(|r| r.top())
+            .fold(f32::INFINITY, f32::min)
+    };
+    let before = first(&a);
+    let live = a.editor.session.live.as_ref().map(|l| l.tool);
+    let from = pos2(tools.center().x, tools.bottom() - 60.);
+    let to = from - vec2(0., 200.);
+    draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(from)]);
+    draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![crate::tests::pointer(from, true, Modifiers::NONE)],
+    );
+    for step in 1..=6 {
+        draw(
+            &mut a,
+            &ctx,
+            SIZE,
+            vec![Event::PointerMoved(from.lerp(to, step as f32 / 6.))],
+        );
+    }
+    draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![crate::tests::pointer(to, false, Modifiers::NONE)],
+    );
+    idle(&mut a, &ctx);
+    let after = a
+        .form_rects
+        .values()
+        .map(|r| r.top())
+        .fold(f32::INFINITY, f32::min);
+    assert!(after < before - 50., "scrolled up: {before} -> {after}");
+    assert_eq!(a.editor.session.live.as_ref().map(|l| l.tool), live);
+}
