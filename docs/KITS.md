@@ -338,9 +338,21 @@ and `operandi.py` (jobs, `post`, `every`), `operandi-app/src/kits/kit_commands.r
 (`a_kit_starts...`, `a_kit_mesh_operation...`, and the ignored
 `the_plasticity_kit...` against `tests/fake_plasticity.py`).
 
-Not in API 2 yet: kit panels (forms, KIT-4), a scene snapshot with
-evaluated meshes, cameras and materials for bridges, change events,
-`mesh_set` with normals and hard edges.
+**Scene snapshot for bridges.** A kit that hands the scene to an
+outside renderer (KIT-2, KIT-3) reads it with the query
+`operandi.scene.snapshot [geometry:<ids>|all]`, in Python
+`operandi.scene_snapshot(geometry=None)`: render size, the render camera
+(world rows, horizontal field of view, lens shift, depth of field),
+materials by tag (main values and image files), the first environment
+image and every mesh with id, visible, world matrix and `revision`.
+Geometry (points, polygons, tag per polygon, UVs and normals per polygon
+corner, subdivision at its render level) comes only for the meshes named,
+so a bridge polling with `operandi.every` asks again only when a
+`revision` changed. `examples/kits/octane_bridge` uses it. Code:
+`operandi-core/src/kits/scene_snapshot.rs`.
+
+Not in API 2 yet: kit panels (forms, KIT-4), lights and instances in the
+snapshot, change events, `mesh_set` with normals and hard edges.
 
 ## What's next
 

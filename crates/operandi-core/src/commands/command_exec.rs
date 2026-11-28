@@ -1657,6 +1657,10 @@ pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Optio
     if let Some(answer) = crate::item_query::answer(e, &name, &a) {
         return Some(answer);
     }
+    // The evaluated scene for bridges to outside renderers (kit API 2).
+    if let Some(answer) = crate::scene_snapshot::answer(e, &name, &a) {
+        return Some(answer);
+    }
     if a.get("value").and_then(Value::as_str).map(str::trim) != Some("?") {
         return None;
     }

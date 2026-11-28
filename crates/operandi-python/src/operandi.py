@@ -160,6 +160,18 @@ def set_tag(item, kind, value):
     run("item.channel", item=item, name="tag:" + kind, value=value)
 
 
+def scene_snapshot(geometry=None):
+    """The evaluated scene for a bridge to an outside renderer, as a dict:
+    render size, render camera, every mesh (id, name, parent, visible, world,
+    revision), materials by tag and the environment. geometry: mesh ids (or
+    "all") whose points, polygons, tags, UVs and normals come too."""
+    if geometry is None:
+        return query("operandi.scene.snapshot")
+    if not isinstance(geometry, str):
+        geometry = ",".join(str(int(g)) for g in geometry)
+    return query("operandi.scene.snapshot", geometry=geometry)
+
+
 # -- kits (kit API 2, docs/KITS.md) ------------------------------------------
 
 import collections as _collections
