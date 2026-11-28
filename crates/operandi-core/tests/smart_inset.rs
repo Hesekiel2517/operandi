@@ -268,7 +268,7 @@ fn the_tool_previews_drops_and_undoes_in_one_step() {
     e.scene.selection.faces = vec![2];
     let before = editor_mesh(&e);
     e.dispatch(Command::Activate(Tool::SmartInset)).unwrap();
-    let mut p = e.live.as_ref().unwrap().params.clone();
+    let mut p = e.session.live.as_ref().unwrap().params.clone();
     p.smart_inset.mode = SmartInsetMode::Padding;
     p.smart_inset.offset = 0.5;
     e.dispatch(Command::Preview(p.clone())).unwrap();
@@ -291,7 +291,7 @@ fn the_tool_needs_polygon_mode_and_cancel_keeps_the_mesh() {
     e.scene.selection.mode = Mode::Polygon;
     let before = editor_mesh(&e);
     e.dispatch(Command::Activate(Tool::SmartInset)).unwrap();
-    let mut p = e.live.as_ref().unwrap().params.clone();
+    let mut p = e.session.live.as_ref().unwrap().params.clone();
     p.smart_inset.offset = 0.3;
     e.dispatch(Command::Preview(p)).unwrap();
     e.dispatch(Command::Cancel).unwrap();
