@@ -264,6 +264,9 @@ pub enum Falloff {
     Path(crate::falloff_path::PathFalloff),
     /// FO-51: how sharply the surface bends.
     Curvature(crate::falloff_path::CurvatureFalloff),
+    /// Beyond Modo, after Taz's RandomFalloff kit: a random weight per
+    /// element, connected piece or Part tag.
+    Random(crate::falloff_random::RandomFalloff),
 }
 
 /// The Selection falloff (SPEC-SELECTION-FALLOFF-FLEX §1, `falloff.selection`):
@@ -659,7 +662,8 @@ impl ActiveFalloff {
                 | Falloff::Airbrush(_)
                 | Falloff::Image(_)
                 | Falloff::Path(_)
-                | Falloff::Curvature(_) => inputs
+                | Falloff::Curvature(_)
+                | Falloff::Random(_) => inputs
                     .layers
                     .get(i)
                     .and_then(Option::as_ref)
@@ -708,7 +712,10 @@ impl ActiveFalloff {
         let per_point = |f: Falloff| {
             f.stamped()
                 || f.reaches()
-                || matches!(f, Falloff::Path(_) | Falloff::Curvature(_))
+                || matches!(
+                    f,
+                    Falloff::Path(_) | Falloff::Curvature(_) | Falloff::Random(_)
+                )
                 || matches!(f, Falloff::VertexMap(_))
                     && self.weight_map.as_deref().is_some_and(|m| {
                         crate::falloff_pattern::map_kind(&item.mesh, m)
@@ -730,6 +737,7 @@ impl ActiveFalloff {
                     )),
                     Falloff::Path(f) => Some(ReachKey::Path(f, self.path.clone())),
                     Falloff::Curvature(f) => Some(ReachKey::Curvature(f)),
+                    Falloff::Random(f) => Some(ReachKey::Random(f)),
                     _ => None,
                 };
                 layers.push(match (key, f) {
@@ -828,6 +836,7 @@ impl Falloff {
             Self::Image(f) => f.validate(),
             Self::Path(f) => f.validate(),
             Self::Curvature(f) => f.validate(),
+            Self::Random(_) => Ok(()),
         }
     }
     /// The weight from position alone. Vertex Map and Invert need the
@@ -842,6 +851,7 @@ impl Falloff {
             Self::Image(_)
             | Self::Path(_)
             | Self::Curvature(_)
+            | Self::Random(_)
             | Self::VertexMap(_)
             | Self::Invert
             | Self::Selection(_)
@@ -871,6 +881,7 @@ impl Falloff {
             Self::Image(_) => "Image",
             Self::Path(_) => "Path",
             Self::Curvature(_) => "Curvature",
+            Self::Random(_) => "Random",
         }
     }
     /// Its weights are stamped from the view when drawn or painted
@@ -895,6 +906,7 @@ impl Falloff {
                 | Self::Image(_)
                 | Self::Path(_)
                 | Self::Curvature(_)
+                | Self::Random(_)
         )
     }
     /// It gives weight to points outside the selection (FO-47, FO-48,

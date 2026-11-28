@@ -145,6 +145,10 @@ mod flip_it;
 pub mod freeze;
 #[path = "geometry/fxhash.rs"]
 pub mod fxhash;
+#[path = "geometry/heat_geodesic.rs"]
+pub mod heat_geodesic;
+#[path = "geometry/heat_weight.rs"]
+pub mod heat_weight;
 pub mod interchange;
 pub mod lxo;
 pub use component_modes::{Mode, SetKind, SetRef};
@@ -774,6 +778,8 @@ pub mod deform_finish;
 pub mod falloff;
 #[path = "meshops/mesh_stack_deform.rs"]
 pub mod mesh_stack_deform;
+#[path = "selections/select_conditional.rs"]
+pub mod select_conditional;
 #[path = "selections/select_tools.rs"]
 pub mod select_tools;
 #[path = "polygons/topology_cleanup.rs"]
@@ -825,7 +831,10 @@ pub use falloff::{
 pub mod falloff_path;
 #[path = "deformers/falloff_pattern.rs"]
 pub mod falloff_pattern;
+#[path = "deformers/falloff_random.rs"]
+pub mod falloff_random;
 pub use falloff_path::{CurvatureFalloff, PathFalloff};
+pub use falloff_random::{RandomFalloff, RandomSource};
 #[path = "deformers/falloff_reach.rs"]
 pub mod falloff_reach;
 #[path = "deformers/falloff_screen.rs"]
@@ -861,12 +870,19 @@ pub type Result<T> = std::result::Result<T, String>;
 #[path = "primitives/cone.rs"]
 pub mod cone;
 pub use cone::*;
+#[path = "polygons/auto_part.rs"]
+pub mod auto_part;
 #[path = "polygons/inset.rs"]
 pub mod inset;
 #[path = "polygons/mesh_cleanup_ops.rs"]
 pub mod mesh_cleanup_ops;
+#[path = "polygons/smart_inset.rs"]
+pub mod smart_inset;
 pub use inset::{InsetResult, inset_geometry, shift_geometry};
 pub use mesh_cleanup_ops::{CleanupOption, CleanupResult, mesh_cleanup_geometry};
+pub use smart_inset::{
+    SmartInsetMode, SmartInsetParameters, SmartInsetResult, smart_inset_geometry,
+};
 #[path = "geometry/mesh_attributes.rs"]
 pub mod mesh_attributes;
 pub use mesh_attributes::*;

@@ -1679,6 +1679,7 @@ mod tests {
             | Tool::Contour
             | Tool::Inset
             | Tool::Shift
+            | Tool::SmartInset
             | Tool::Mirror
             | Tool::Lathe
             | Tool::Clone
@@ -1699,9 +1700,10 @@ mod tests {
         }
     }
 
-    const LIVE_TOOLS: [Tool; 63] = [
+    const LIVE_TOOLS: [Tool; 64] = [
         Tool::Inset,
         Tool::Shift,
+        Tool::SmartInset,
         Tool::Box,
         Tool::Sphere,
         Tool::Cylinder,

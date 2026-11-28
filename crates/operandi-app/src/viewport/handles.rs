@@ -353,6 +353,8 @@ impl Operandi {
                         "Slide".into()
                     } else if l.tool == Tool::Inset {
                         "Inset".into()
+                    } else if l.tool == Tool::SmartInset {
+                        "Offset".into()
                     } else if l.tool == Tool::Shift {
                         "Shift".into()
                     } else {
@@ -498,7 +500,7 @@ impl Operandi {
         }
         // Inset: Bevel's Inset direction (centre away from the first corner);
         // Shift: the polygon's normal. Frozen from the drag's base.
-        if matches!(l.tool, Tool::Inset | Tool::Shift)
+        if matches!(l.tool, Tool::Inset | Tool::Shift | Tool::SmartInset)
             && let Some(i) = l.base.active()
         {
             let fi = l.base.selection.faces.first().copied().unwrap_or(0) as usize;

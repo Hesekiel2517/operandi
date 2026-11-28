@@ -480,7 +480,7 @@ pub fn card(tool: Tool) -> ToolCard {
             .drag_anywhere()
             .multi_mesh()
             .continues(),
-        Tool::Inset | Tool::Shift => c(tool, F::Polygon, Modes::POLYGON)
+        Tool::Inset | Tool::Shift | Tool::SmartInset => c(tool, F::Polygon, Modes::POLYGON)
             .takes(Takes::Polygons)
             .layers(Unused, NO_FALLOFF, ViaSelection, Snap::None)
             .handles(K::Single, At::FirstPolygon, Ax::Tool)
