@@ -6,8 +6,10 @@
 //! toolbars (a line no command has shows red, UIC-221), key maps, `help`,
 //! `command.list` and scripts. Turning a kit off takes them out again at
 //! once. Their lines run through `execute`, as typed lines do, so lines
-//! that need the window work here; the same commands go to core's table
-//! (`kit_commands`) for the MCP bridge and headless scripts.
+//! that need the window work here. The same commands go to the editor's
+//! own kit command table (`Editor::added_commands`, core's
+//! `kit_commands`) for the MCP bridge and headless scripts: per app, so
+//! two apps in one process (tests) never see each other's kits.
 use super::*;
 use operandi_core::command_runtime::{Call, Origin};
 use operandi_core::kit_commands::{self, KitCommand};
@@ -19,6 +21,9 @@ use std::sync::Arc;
 #[derive(Default)]
 pub(crate) struct KitsLoaded {
     pub commands: Vec<Arc<KitCommand>>,
+    /// The same commands as the editor's table (`Editor::added_commands`);
+    /// [`Operandi::share_kit_commands`] hands it to the editor.
+    pub table: operandi_core::command_exec::AddedTable,
     /// (kit id, problem) from the last read: a command another kit has.
     pub problems: Vec<(String, String)>,
     /// Kit commands running inside each other now.
@@ -41,8 +46,6 @@ impl Operandi {
         let load = kit_commands::load(found, state);
         let mut touched: BTreeSet<String> = found.iter().map(FoundKit::id).collect();
         touched.extend(self.kits.commands.iter().map(|c| c.kit_id.clone()));
-        let mut dirs: BTreeSet<std::path::PathBuf> = found.iter().map(|k| k.dir.clone()).collect();
-        dirs.extend(self.kits.commands.iter().map(|c| c.kit_dir.clone()));
         let mut problems = load.problems;
         let mut kept = Vec::new();
         // Building a copy of the registry only when kit commands come or go
@@ -59,13 +62,22 @@ impl Operandi {
                 }
             }
         }
-        kit_commands::replace_kit_commands(&dirs, kept.clone());
         self.kits.commands = kept.into_iter().map(Arc::new).collect();
+        self.kits.table = kit_commands::command_table(self.kits.commands.iter().cloned());
+        self.share_kit_commands();
         self.kits.problems = problems.clone();
         problems
             .into_iter()
             .map(|(id, p)| format!("Kit {id}: {p}"))
             .collect()
+    }
+
+    /// Gives the editor this app's kit commands (one shared table, so it
+    /// costs nothing). Scenes replace the editor (File > New, Open), so
+    /// this runs before every line and every MCP request, as
+    /// `free_memory` does before every command.
+    pub(crate) fn share_kit_commands(&mut self) {
+        self.editor.added_commands = self.kits.table.clone();
     }
 
     /// The registered kit command named `name` (any case).
