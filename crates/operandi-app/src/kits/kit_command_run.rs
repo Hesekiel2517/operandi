@@ -41,6 +41,8 @@ impl Operandi {
         let load = kit_commands::load(found, state);
         let mut touched: BTreeSet<String> = found.iter().map(FoundKit::id).collect();
         touched.extend(self.kits.commands.iter().map(|c| c.kit_id.clone()));
+        let mut dirs: BTreeSet<std::path::PathBuf> = found.iter().map(|k| k.dir.clone()).collect();
+        dirs.extend(self.kits.commands.iter().map(|c| c.kit_dir.clone()));
         let mut problems = load.problems;
         let mut kept = Vec::new();
         // Building a copy of the registry only when kit commands come or go
@@ -57,7 +59,7 @@ impl Operandi {
                 }
             }
         }
-        kit_commands::replace_kit_commands(&touched, kept.clone());
+        kit_commands::replace_kit_commands(&dirs, kept.clone());
         self.kits.commands = kept.into_iter().map(Arc::new).collect();
         self.kits.problems = problems.clone();
         problems

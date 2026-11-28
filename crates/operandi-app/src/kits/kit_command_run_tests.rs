@@ -160,12 +160,14 @@ fn the_example_kits_commands_work_everywhere_while_it_is_on() {
     assert!(a.pie_status("command_macro.pair").unknown);
     a.execute("command_macro.pair");
     assert!(a.status.starts_with("Unknown command"), "{}", a.status);
+    // Core's table (the bridge's) drops this app's kit too. The table is
+    // per process, and another test's app may have the same kit on, so
+    // look at this app's folder rather than the name.
     assert!(
-        mcp.call(
-            "command_run",
-            &serde_json::json!({"command": "command_macro.pair"})
-        )
-        .is_err()
+        operandi_core::kit_commands::kit_commands()
+            .iter()
+            .all(|c| !c.kit_dir.starts_with(&root)),
+        "this app's kit commands left core's table"
     );
 }
 
