@@ -60,4 +60,4 @@ Combinations go by pass name, so two passes of one group with the same name are 
 - **CSV** (`operandi.passGroup.exportCsv`, `operandi.passGroup.importCsv`): one row per channel, one column per pass. On import an empty cell or `~` leaves a value alone and `!` clears it, so you can change three numbers in a spreadsheet and import only those. `dryRun:true` reports what would change; `create:true` makes passes the file names but the group doesn't have. Save from a spreadsheet as "CSV (comma delimited)".
 - **⋯ › Shared Channels** lists channels that are in more than one group. Such a channel takes the value of whichever group's pass was activated last.
 
-Render passes follow the behaviour of the PassMonkey kit for Modo (MIT licence).
+Render passes follow the behaviour of the PassMonkey kit for Modo by Leonard Billeke (MIT licence).
