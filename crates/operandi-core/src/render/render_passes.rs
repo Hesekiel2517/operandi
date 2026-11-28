@@ -1789,7 +1789,7 @@ fn recordable(name: &str) -> bool {
 
 /// Every channel name `target` has (item channels with the transforms,
 /// a layer's fields).
-fn channel_names(scene: &Scene, target: Target) -> Vec<String> {
+pub fn channel_names(scene: &Scene, target: Target) -> Vec<String> {
     let mut out: Vec<String> = crate::channels::names(scene, target)
         .into_iter()
         .map(str::to_owned)

@@ -220,6 +220,13 @@ impl Operandi {
                 {
                     lines.push(format!("operandi.pass.create group:{gid}"));
                 }
+                let gid = *gid;
+                ui.menu_button("Channels ▾", |ui| self.channel_picker(ui, gid, lines))
+                    .response
+                    .on_hover_text(
+                        "Every channel of the selected items, the selected shader layers \
+                         and the scene: tick one to add it to the group, untick to remove it",
+                    );
             }
             ui.separator();
             if busy {
@@ -290,6 +297,66 @@ impl Operandi {
                     .on_hover_text("Hide channels no pass stores");
                 ui.checkbox(&mut self.passes_ui.differences_only, "differences only")
                     .on_hover_text("Hide rows where every pass shows the same value");
+            });
+        }
+    }
+
+    /// Channels ▾: every channel of the selected items, the selected
+    /// shader layers and the scene, ticked when the group has it. The
+    /// Channels panel only picks keyable rows; this reaches the rest
+    /// (choices, colours, text, material settings).
+    fn channel_picker(&mut self, ui: &mut Ui, gid: u64, lines: &mut Vec<String>) {
+        use operandi_core::channels::Target;
+        let scene = &self.editor.scene;
+        let Some(g) = scene.pass_group(gid) else {
+            return;
+        };
+        let mut owners: Vec<(String, Target)> = scene
+            .selected_items()
+            .into_iter()
+            .filter_map(|id| scene.item(id).map(|i| (i.name.clone(), Target::Item(id))))
+            .collect();
+        let tree = scene.render_shader_tree();
+        for id in &self.shading.selected {
+            if let Some(n) = tree.get(*id) {
+                owners.push((format!("{} (layer)", n.name), Target::Layer(*id)));
+            }
+        }
+        drop(tree);
+        owners.push(("Scene".into(), Target::Scene));
+        if owners.len() == 1 {
+            ui.weak("Select items (or shader layers) to list their channels");
+        }
+        for (name, target) in owners {
+            let addr = |c: &str| match target {
+                Target::Item(id) => ChannelAddr::item(id, c),
+                Target::Layer(id) => ChannelAddr::layer(id, c),
+                Target::Scene => ChannelAddr::scene(c),
+            };
+            let names: Vec<String> = render_passes::channel_names(scene, target)
+                .into_iter()
+                .filter(|c| render_passes::carriable(scene, &addr(c)))
+                .collect();
+            let held = names
+                .iter()
+                .filter(|c| g.channels.contains(&addr(c)))
+                .count();
+            ui.menu_button(format!("{name} ({held}/{})", names.len()), |ui| {
+                egui::ScrollArea::vertical()
+                    .max_height(420.)
+                    .show(ui, |ui| {
+                        for c in &names {
+                            let a = addr(c);
+                            let mut on = g.channels.contains(&a);
+                            if ui.checkbox(&mut on, c.as_str()).changed() {
+                                let verb = if on { "addChannels" } else { "removeChannels" };
+                                lines.push(format!(
+                                    "operandi.passGroup.{verb} group:{gid} channels:{}",
+                                    arg(&a.text())
+                                ));
+                            }
+                        }
+                    });
             });
         }
     }
