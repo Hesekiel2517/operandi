@@ -9,6 +9,7 @@
     - [Tool Properties](panels/tool-properties.md)
     - [Action Centers](interface/action-centers.md)
     - [Properties panel](panels/properties.md)
+    - [Falloffs in the Mesh Stack](panels/mesh-stack-falloffs.md)
     - [Mesh Stack selections](panels/mesh-stack-selections.md)
     - [Tool steps in the Mesh Stack](panels/mesh-stack-tool-steps.md)
     - [Shader Tree](panels/shader-tree.md)

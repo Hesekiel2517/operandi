@@ -546,6 +546,8 @@ mod meshop_spline_deformer;
 mod meshop_text;
 #[path = "meshops/meshop_thicken.rs"]
 mod meshop_thicken;
+#[path = "meshops/meshop_tool_chain.rs"]
+pub mod meshop_tool_chain;
 #[path = "meshops/meshop_tool_pipe.rs"]
 pub mod meshop_tool_pipe;
 #[path = "meshops/meshop_transform_effector.rs"]

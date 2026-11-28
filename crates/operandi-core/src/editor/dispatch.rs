@@ -77,6 +77,9 @@ impl Editor {
         if matches!(&cmd, Command::FreezeReplicator) {
             return self.freeze_replicator();
         }
+        if let Command::MeshOpFalloff(edit) = cmd {
+            return self.meshop_falloff(*edit);
+        }
         if let Command::SetReplicator { item, settings } = cmd {
             return self.set_replicator(item, *settings);
         }

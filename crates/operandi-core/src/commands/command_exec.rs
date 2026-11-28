@@ -131,6 +131,8 @@ pub fn help_entry(spec: &CommandSpec) -> Value {
             entry["types"] = json!(
                 crate::meshop_types::op_defs()
                     .iter()
+                    // MSF-01: the retired Falloff step can't be added.
+                    .filter(|d| d.id() != crate::meshop_tool_pipe::FALLOFF_ID)
                     .map(|d| json!({"type": d.id(), "label": d.label()}))
                     .collect::<Vec<_>>()
             );
