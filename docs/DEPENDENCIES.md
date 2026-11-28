@@ -59,6 +59,11 @@ Apache-2.0), zune-inflate 0.2.54 (MIT OR Apache-2.0 OR Zlib), and pulp
 0.22.3, pulp-wasm-simd-flag 0.1.1, raw-cpuid 11.6.0 and reborrow 0.5.5
 (MIT); tiff 0.11.3 was already in the tree.
 
+glTF export (2026-11-28) makes operandi-core depend directly on image
+0.25.10 with the same `png`, `jpeg`, `exr`, `tiff`, `hdr`, `bmp` and `tga`
+features, to convert pictures that glTF cannot hold as they are and to bake
+packed metal/roughness and occlusion maps. No new crates enter the tree.
+
 Cycles built-in Render Outputs (2026-11-20, branch cycles-render-outputs)
 make operandi-app depend directly on exr 1.74.2 (BSD-3-Clause), already in
 the tree through image, pinned `=1.74.2` with default features off (no

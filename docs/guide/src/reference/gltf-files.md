@@ -1,7 +1,7 @@
 <!-- help-ids: scene.importReference format:gltf ; template: concept ; since: 0.1.0 -->
 # glTF files
 
-**File > Import…** and **File > Open…** read glTF files (`.gltf` and `.glb`) as a whole scene: the items with their places and parents, their materials with pictures, cameras and lights.
+**File > Import…** and **File > Open…** read glTF files (`.gltf` and `.glb`) as a whole scene: the items with their places and parents, their materials with pictures, cameras and lights. **File > Export ▸ glTF** and **glTF Binary** write them the same way.
 
 ## What comes in
 
@@ -23,9 +23,20 @@ The import report lists what didn't come in. The common ones:
 - A few material pictures: clearcoat normal and roughness, sheen and thickness. Their factors still come in.
 - Vertex colours don't tint the material yet; they're kept as the **Color** map.
 
+## What goes out
+
+- **Items and parents.** Every visible mesh item, **Group Locator**, camera and light becomes a node under its parent, with its own position, rotation and scale. An item that glTF has no node for (a backdrop, say) is left out, and the items under it move up to the next item above, keeping their places.
+- **Instances.** A **Mesh Instance** shares its mesh with the original, so the file holds the mesh once.
+- **Materials** are what the renderer shades with: base colour, alpha, metallic, roughness, normal map, occlusion, emission, clearcoat, sheen, transmission, specular and IOR. Pictures go inside the file. When a picture's channels don't match what glTF expects (roughness in the red channel, for example), Operandi writes a new picture that does.
+- **UV maps and colours.** Every UV map goes out, **Texture** first, and the **Color** map as the vertex colours.
+- **Lights.** Directional, point and spot lights go out; other kinds are left out and the export report says so.
+
+The **File I/O** preferences choose what goes out: all items, the selection, or the selection with everything under it, and whether materials, geometry and tangents are written.
+
 ## Tips
 
 - A file Operandi exported comes back with its materials exactly as they were saved.
+- Turn on **Save Tangent Basis** in the File I/O preferences when a material uses a normal map, so other programs shade it the same way.
 - Keep the `_textures` folder next to the scene you save, or the pictures show as missing.
 
 ## Related

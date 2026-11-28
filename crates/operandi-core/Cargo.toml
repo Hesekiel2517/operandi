@@ -22,6 +22,9 @@ flate2 = "1"
 crc32fast = "1"
 # Bake output and UV padding of textures (bake/); MIT OR Apache-2.0.
 png = "0.18"
+# glTF export reads pictures to pack them into glTF's channels
+# (interchange/gltf_write.rs); the version and formats the app already uses.
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "exr", "tiff", "hdr", "bmp", "tga"] }
 # Alembic import and export (interchange/abc.rs): vendored Alembic and
 # Imath (BSD-3-Clause) behind a small C shim.
 operandi-alembic = { path = "../operandi-alembic" }
