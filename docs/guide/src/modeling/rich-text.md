@@ -65,8 +65,8 @@ The **Effector** moves letters by an activation from 0 to 1:
 
 - **Time** types the text on: each letter starts **Stagger** seconds
   after the one before, from **Start Time**, and takes **Duration**.
-- **Falloff** takes the activation from a **Falloff** step below Rich
-  Text, measured at each letter's middle.
+- **Falloff** takes the activation from the falloff in Rich Text's
+  **Falloffs** slot, measured at each letter's middle.
 
 **Offset**, **Rotation** and **Scale** are the full move, times the
 activation. **Invert** swaps 0 and 1 (Scale 0% with Invert grows
@@ -84,7 +84,7 @@ several stack and add up.
 |---|---|
 | **Select**, **From**, **To** | Which letters, words or lines it works on (counted from 0; To −1 is the end). |
 | **Random Share**, **Seed** | Takes only this share of them, the same ones every frame. |
-| **Activation** | **Constant**, **Time** (Start Time, Duration, Stagger, as the Effector) or **Falloff** (a Falloff step just below this modifier: each modifier can have its own). |
+| **Activation** | **Constant**, **Time** (Start Time, Duration, Stagger, as the Effector) or **Falloff** (the falloff in this modifier's **Falloffs** slot: each modifier can have its own). |
 | **Ease**, **Invert**, **Strength** | Smooths, flips and scales the activation. |
 | **Offset**, **Rotation**, **Scale** | The move. |
 | **Randomize** | Gives each group a random share of the move, sign included. |

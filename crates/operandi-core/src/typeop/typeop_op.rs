@@ -90,7 +90,7 @@ pub struct RichTextOp {
     pub block_rot_y: f64,
     pub block_rot_z: f64,
     pub placeholder: bool,
-    /// Built-in effector: 0 off, 1 falloff (the Falloff step below), 2 time.
+    /// Built-in effector: 0 off, 1 falloff (the falloff in its Falloffs slot), 2 time.
     pub fx_mode: u32,
     pub fx_invert: bool,
     pub fx_offset_x: f64,
@@ -181,7 +181,7 @@ impl Default for RichTextOp {
 }
 
 /// What the op reads from the stack besides its values: the scene time
-/// and the Falloff step below, if any.
+/// and the falloff in its Falloffs slot, if any.
 #[derive(Default)]
 pub struct Env<'a> {
     /// Seconds.
@@ -462,7 +462,7 @@ impl RichTextOp {
     pub fn build(&self, env: &Env, notes: &mut Vec<String>) -> Result<Mesh> {
         self.check()?;
         if self.fx_mode == 1 && env.falloff.is_none() {
-            notes.push("Effector Falloff needs a Falloff step below".into());
+            notes.push("Effector Falloff needs a falloff in its Falloffs slot".into());
         }
         let (d, frags) = self.fragments(notes)?;
         let mut owner = Vec::new();
@@ -836,7 +836,7 @@ fn apply_block_transforms(d: &Document, frags: &[Fragment], owner: &[usize], poi
 impl TypedOp for RichTextOp {
     fn run(&self, ctx: &OpContext) -> Result<Mesh> {
         let mut notes = Vec::new();
-        let weigh = ctx.falloff.map(|w| w.weigher(glam::DMat4::IDENTITY));
+        let weigh = ctx.falloff.map(|w| w.weigher());
         let mut curves = Vec::new();
         if self.curve_item != 0 {
             for source in ctx.sources()? {
