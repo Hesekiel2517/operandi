@@ -1,13 +1,8 @@
 //! glTF 2.0, as `.gltf` (JSON with the binary data embedded as a base64 data
 //! URI, so the export is one file) and `.glb` (binary container).
 //!
-//! Import walks the default scene's node tree, bakes each node's world
-//! transform into its points and makes one item per mesh node. glTF splits
-//! points wherever UVs or normals differ; import welds points with identical
-//! positions so the result is connected, editable topology, and keeps the UVs
-//! per polygon corner. A triangle is smooth when its stored corner normals
-//! differ (a flat triangle stores one normal three times). Points, lines,
-//! textures, skins, morph targets and animation are not imported.
+//! Import is `gltf_scene.rs` (the node tree as items, shader tree
+//! materials); this file keeps the writer and the helpers both use.
 //!
 //! Export writes one node and mesh per item, one primitive per material, and
 //! triangulated polygons with normals and the Texture UVs (V flipped to glTF's
@@ -19,196 +14,16 @@
 //! exactly. Importing a material without those extras makes a material with
 //! the file's base color at 100% Diffuse. Polygons whose tag has no stored
 //! material export with a neutral placeholder that imports as no material.
-use super::{RawFace, RawMesh, WorldMesh, corner_normals};
+use super::{WorldMesh, corner_normals};
 use crate::Result;
 use base64::Engine;
-use glam::{DMat4, DVec2, DVec3};
+use glam::{DVec2, DVec3};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-pub(super) fn read(
-    bytes: &[u8],
-    folder: Option<&Path>,
-    stem: &str,
-    notes: &mut Vec<String>,
-) -> Result<Vec<RawMesh>> {
-    let gltf = gltf::Gltf::from_slice(bytes).map_err(|e| format!("Invalid glTF: {e}"))?;
-    let mut buffers = Vec::new();
-    for buffer in gltf.document.buffers() {
-        let data = match buffer.source() {
-            gltf::buffer::Source::Bin => {
-                gltf.blob.clone().ok_or("GLB is missing its binary chunk")?
-            }
-            gltf::buffer::Source::Uri(uri) => load_uri(uri, folder)?,
-        };
-        if data.len() < buffer.length() {
-            return Err(format!(
-                "glTF buffer {} is shorter than declared",
-                buffer.index()
-            ));
-        }
-        buffers.push(data);
-    }
-    let mut out = Vec::new();
-    let mut skipped = 0;
-    let mut visit = vec![];
-    match gltf
-        .document
-        .default_scene()
-        .or_else(|| gltf.document.scenes().next())
-    {
-        Some(scene) => visit.extend(scene.nodes().map(|n| (n, DMat4::IDENTITY))),
-        // No scene: every mesh at the origin.
-        None => {
-            for mesh in gltf.document.meshes() {
-                out.push(read_mesh(
-                    &mesh,
-                    None,
-                    DMat4::IDENTITY,
-                    &buffers,
-                    stem,
-                    &mut skipped,
-                )?);
-            }
-        }
-    }
-    let mut seen = 0usize;
-    while let Some((node, parent)) = visit.pop() {
-        seen += 1;
-        if seen > 100_000 {
-            return Err("glTF node tree is too large or cyclic".into());
-        }
-        let m = node.transform().matrix();
-        let local = DMat4::from_cols_array_2d(&m.map(|c| c.map(f64::from)));
-        let world = parent * local;
-        if let Some(mesh) = node.mesh() {
-            out.push(read_mesh(
-                &mesh,
-                node.name(),
-                world,
-                &buffers,
-                stem,
-                &mut skipped,
-            )?);
-        }
-        visit.extend(node.children().map(|c| (c, world)));
-    }
-    if skipped > 0 {
-        notes.push(format!("Skipped {skipped} glTF point/line primitive(s)"));
-    }
-    Ok(out)
-}
-
-fn read_mesh(
-    mesh: &gltf::Mesh,
-    node_name: Option<&str>,
-    world: DMat4,
-    buffers: &[Vec<u8>],
-    stem: &str,
-    skipped: &mut usize,
-) -> Result<RawMesh> {
-    let mirrored = world.determinant() < 0.0;
-    let mut raw = RawMesh {
-        name: node_name
-            .or(mesh.name())
-            .map(str::to_owned)
-            .unwrap_or_else(|| format!("{stem} {}", mesh.index() + 1)),
-        ..Default::default()
-    };
-    let mut weld: HashMap<[u64; 3], u32> = HashMap::new();
-    for primitive in mesh.primitives() {
-        use gltf::mesh::Mode;
-        if !matches!(
-            primitive.mode(),
-            Mode::Triangles | Mode::TriangleStrip | Mode::TriangleFan
-        ) {
-            *skipped += 1;
-            continue;
-        }
-        let reader = primitive.reader(|b| buffers.get(b.index()).map(Vec::as_slice));
-        let Some(positions) = reader.read_positions() else {
-            continue;
-        };
-        let points: Vec<u32> = positions
-            .map(|p| {
-                let w = world.transform_point3(DVec3::from_array(p.map(f64::from)));
-                let next = raw.points.len() as u32;
-                *weld
-                    .entry(w.to_array().map(f64::to_bits))
-                    .or_insert_with(|| {
-                        raw.points.push(w);
-                        next
-                    })
-            })
-            .collect();
-        let normals: Option<Vec<[f32; 3]>> = reader.read_normals().map(Iterator::collect);
-        let uvs: Option<Vec<[f32; 2]>> = reader.read_tex_coords(0).map(|t| t.into_f32().collect());
-        let indices: Vec<u32> = match reader.read_indices() {
-            Some(i) => i.into_u32().collect(),
-            None => (0..points.len() as u32).collect(),
-        };
-        let tris: Vec<[u32; 3]> = match primitive.mode() {
-            Mode::Triangles => indices.as_chunks::<3>().0.to_vec(),
-            Mode::TriangleStrip => (0..indices.len().saturating_sub(2))
-                .map(|i| {
-                    if i % 2 == 0 {
-                        [indices[i], indices[i + 1], indices[i + 2]]
-                    } else {
-                        [indices[i + 1], indices[i], indices[i + 2]]
-                    }
-                })
-                .collect(),
-            _ => (1..indices.len().saturating_sub(1))
-                .map(|i| [indices[0], indices[i], indices[i + 1]])
-                .collect(),
-        };
-        let material = match (primitive.material().index(), primitive.material().name()) {
-            (_, Some(name)) => name.to_owned(),
-            (Some(i), None) => format!("Material {}", i + 1),
-            (None, None) => String::new(),
-        };
-        if primitive.material().index().is_some()
-            && !raw.materials.contains_key(material_key(&material))
-            && let Some(settings) = read_material(&primitive.material())
-        {
-            raw.materials
-                .insert(material_key(&material).to_owned(), settings);
-        }
-        for mut t in tris {
-            if t.iter().any(|&i| i as usize >= points.len()) {
-                return Err(format!(
-                    "glTF mesh '{}' has an index out of range",
-                    raw.name
-                ));
-            }
-            if mirrored {
-                t.swap(1, 2);
-            }
-            let smooth = normals.as_ref().is_some_and(|n| {
-                let get = |i: u32| n.get(i as usize).copied().unwrap_or_default();
-                get(t[0]) != get(t[1]) || get(t[0]) != get(t[2])
-            });
-            raw.faces.push(RawFace {
-                vertices: t.iter().map(|&i| points[i as usize]).collect(),
-                uv: uvs.as_ref().and_then(|uv| {
-                    t.iter()
-                        .map(|&i| {
-                            uv.get(i as usize)
-                                .map(|u| DVec2::new(u[0] as f64, 1.0 - u[1] as f64))
-                        })
-                        .collect()
-                }),
-                material: material.clone(),
-                smooth,
-            });
-        }
-    }
-    Ok(raw)
-}
-
 /// The material table key for a tag: empty means `Default`.
-fn material_key(tag: &str) -> &str {
+pub(super) fn material_key(tag: &str) -> &str {
     if crate::material::is_default_name(tag) {
         crate::material::DEFAULT_MATERIAL
     } else {
@@ -218,7 +33,7 @@ fn material_key(tag: &str) -> &str {
 
 /// Settings for an imported glTF material; `None` for Operandi's own
 /// placeholder (a tag without stored settings) and anything invalid.
-fn read_material(m: &gltf::Material) -> Option<crate::Material> {
+pub(super) fn read_material(m: &gltf::Material) -> Option<crate::Material> {
     let extras: Option<Value> = m
         .extras()
         .as_ref()
@@ -253,7 +68,7 @@ fn read_material(m: &gltf::Material) -> Option<crate::Material> {
 
 /// Resolve a buffer URI: an embedded base64 data URI, or a file beside the
 /// glTF. Remote URLs and paths outside the glTF's folder are refused.
-fn load_uri(uri: &str, folder: Option<&Path>) -> Result<Vec<u8>> {
+pub(super) fn load_uri(uri: &str, folder: Option<&Path>) -> Result<Vec<u8>> {
     if let Some(data) = uri.strip_prefix("data:") {
         let (_, payload) = data
             .split_once(";base64,")
@@ -277,7 +92,7 @@ fn load_uri(uri: &str, folder: Option<&Path>) -> Result<Vec<u8>> {
         .map_err(|e| format!("glTF buffer '{uri}': {e}"))
 }
 
-fn percent_decode(s: &str) -> String {
+pub(super) fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
