@@ -15,7 +15,7 @@
 //! Text Modifier reads which letter, word, line and block each point
 //! belongs to from the identity maps Rich Text writes (`TypeOp_Char`,
 //! `TypeOp_Word`, `TypeOp_Line`, `TypeOp_Block`), so several modifiers
-//! stack in the Mesh Stack, each with its own Falloff step below it.
+//! stack in the Mesh Stack, each with its own falloff in its Falloffs slot.
 //!
 //! Provisional (Operandi's reading of the kit, 2026-11-28):
 //! - A Text Modifier works on the mesh as Rich Text left it, so on a label
@@ -214,7 +214,7 @@ pub struct TextModifierOp {
     /// The share of the selected elements it hits (1 = all).
     pub mod_random: f64,
     pub mod_seed: u32,
-    /// 0 constant, 1 time, 2 falloff (the Falloff step below).
+    /// 0 constant, 1 time, 2 falloff (the falloff in its Falloffs slot).
     pub mod_mode: u32,
     pub mod_t_start: f64,
     pub mod_t_dur: f64,
@@ -347,11 +347,11 @@ impl TypedOp for TextModifierOp {
             return Ok(out);
         };
         let t = ctx.time.seconds();
-        let weigh = ctx.falloff.map(|w| w.weigher(glam::DMat4::IDENTITY));
+        let weigh = ctx.falloff.map(|w| w.weigher());
         if self.mod_mode == 2 && weigh.is_none() {
             ctx.note(OpNote {
                 item: 0,
-                text: "Activation Falloff needs a Falloff step below".into(),
+                text: "Activation Falloff needs a falloff in its Falloffs slot".into(),
                 problem: true,
             });
         }

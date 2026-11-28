@@ -13,7 +13,7 @@
 //! 5. A bad value or an unreadable file fails only the op (its input
 //!    passes through); an unknown font falls back with a note.
 //! 6. Undo, redo and save/reopen give the same result.
-use crate::mesh_stack_tools::{add, cube, ok, with_base};
+use crate::mesh_stack_tools::{add, add_falloff, cube, ok, with_base};
 use operandi_core::mesh_stack::{OpStatus, Runtime};
 use operandi_core::mesh_stack_editor::OpRef;
 use operandi_core::typeop_op::RichTextOp;
@@ -279,12 +279,13 @@ fn undo_redo_and_save_reopen_agree() {
 //
 // 7. Time mode types on letter by letter (Type-On: Scale 0, Invert); the
 //    activation is baked as TypeOp_Activation.
-// 8. Falloff mode takes the Falloff step below, letter by letter, and the
-//    letters move rigidly (no point of a letter moves differently).
+// 8. Falloff mode takes the falloff in the op's Falloffs slot, letter by
+//    letter, and the letters move rigidly (no point of a letter moves
+//    differently).
 // 9. Transform Pivot Word turns a word as one body.
 // 10. Text Modifier stacks above Rich Text: its selector picks a word,
-//     its own Falloff step drives it, and without Rich Text below it
-//     passes the mesh through with a note.
+//     its own falloff (in its Falloffs slot) drives it, and without Rich
+//     Text below it passes the mesh through with a note.
 
 fn at_time(e: &mut Editor, seconds: f64) {
     e.scene.time.current = time_tick::Tick::from_seconds(seconds);
@@ -335,24 +336,24 @@ fn time_mode_types_on_letter_by_letter() {
 }
 
 #[test]
-fn falloff_mode_moves_letters_rigidly_by_the_falloff_below() {
+fn falloff_mode_moves_letters_rigidly_by_its_falloff() {
     let (mut e, id) = with_base(Mesh::default());
-    // Full at x = 0, nothing from x = 0.2 on.
-    e.dispatch(Command::SpatialFalloff(Some(Falloff::Linear(
-        LinearFalloff {
-            start: glam::DVec3::new(0., 0., 0.),
-            end: glam::DVec3::new(0.2, 0., 0.),
-            ..Default::default()
-        },
-    ))))
-    .unwrap();
-    add(&mut e, id, "falloff.meshop.item", json!({}));
     let still = text(json!({ "text": "IIIIII" }));
-    add(
+    let op = add(
         &mut e,
         id,
         ID,
         json!({ "text": "IIIIII", "fxMode": 1, "fxOffsetY": 1.0 }),
+    );
+    // Full at x = 0, nothing from x = 0.2 on, in the op's Falloffs slot.
+    add_falloff(
+        &mut e,
+        op,
+        Falloff::Linear(LinearFalloff {
+            start: glam::DVec3::new(0., 0., 0.),
+            end: glam::DVec3::new(0.2, 0., 0.),
+            ..Default::default()
+        }),
     );
     let m = ok(&e, id);
     let ids = typeop_effect::identities(&m).unwrap();
@@ -410,20 +411,20 @@ fn text_modifiers_stack_with_their_own_selector_and_falloff() {
         assert!((dz - want).abs() < 1e-9, "point {v} of word {}", id.word);
     }
     // A second modifier with its own falloff: only where the falloff is.
-    e.dispatch(Command::SpatialFalloff(Some(Falloff::Linear(
-        LinearFalloff {
-            start: glam::DVec3::new(0., 0., 0.),
-            end: glam::DVec3::new(0.1, 0., 0.),
-            ..Default::default()
-        },
-    ))))
-    .unwrap();
-    add(&mut e, id, "falloff.meshop.item", json!({}));
-    add(
+    let modifier = add(
         &mut e,
         id,
         "typeop.modifier.item",
         json!({ "modMode": 2, "modEase": false, "modOffsetY": 1.0 }),
+    );
+    add_falloff(
+        &mut e,
+        modifier,
+        Falloff::Linear(LinearFalloff {
+            start: glam::DVec3::new(0., 0., 0.),
+            end: glam::DVec3::new(0.1, 0., 0.),
+            ..Default::default()
+        }),
     );
     let n = ok(&e, id);
     let lifted: std::collections::BTreeSet<u32> = (0..n.vertices.len())
