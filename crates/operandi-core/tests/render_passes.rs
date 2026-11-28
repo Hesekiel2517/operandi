@@ -611,3 +611,32 @@ fn csv_round_trips_as_a_patch() {
     assert!(err.contains("semicolons"), "{err}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn every_item_channel_can_join_a_group_not_only_keyable_ones() {
+    let (mut e, a, g) = scene();
+    let names = render_passes::channel_names(&e.scene, channels::Target::Item(a));
+    for c in ["visible", "pos.X", "label", "rotOrder"] {
+        assert!(names.iter().any(|n| n == c), "{c} in {names:?}");
+    }
+    let carried: Vec<&String> = names
+        .iter()
+        .filter(|c| render_passes::carriable(&e.scene, &ChannelAddr::item(a, c)))
+        .collect();
+    assert!(carried.len() >= 10);
+    for c in &carried {
+        ok(
+            &mut e,
+            &format!("operandi.passGroup.addChannels group:{g} channels:{a}:{c}"),
+        );
+    }
+    ok(
+        &mut e,
+        &format!("operandi.pass.setValue pass:Left channel:{a}:label value:{{Hello there}}"),
+    );
+    ok(&mut e, "operandi.pass.activate pass:Left");
+    assert_eq!(
+        render_passes::read(&e.scene, &ChannelAddr::item(a, "label")).as_deref(),
+        Some("Hello there")
+    );
+}
