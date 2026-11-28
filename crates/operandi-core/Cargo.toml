@@ -32,6 +32,7 @@ rayon = "1.12"
 # MaterialX reading (materialx/doc.rs); MIT OR Apache-2.0.
 roxmltree = "0.21"
 ttf-parser = "0.25"
+rustybuzz = "0.20"
 epaint_default_fonts = "0.33"
 earcut = "0.4"
 # UV unwrap and pack maths, adapted from Blender (GPL-2.0-or-later / MPL-2.0).
