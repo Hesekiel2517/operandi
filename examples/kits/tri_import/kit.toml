@@ -1,0 +1,42 @@
+# The kit built in the getting-started tutorial (docs/kits/getting-started.md).
+# It imports .tri files (one triangle per line, nine numbers) with a small
+# Python helper, and adds one command that welds the triangles together.
+#
+# Try it from a source checkout:
+#   operandi.kit.install path:{examples/kits/tri_import}
+#   operandi.kit.enable id:tri_import
+# then File > Import samples/quad.tri, and type tri_import.weld.
+
+[kit]
+id = "tri_import"
+name = "Triangle Soup Import (tutorial)"
+version = "1.0.0"
+api_version = 2
+licence = "GPL-3.0-or-later"
+authors = ["The Operandi contributors"]
+description = "Tutorial kit: reads .tri triangle lists and welds them."
+homepage = "https://github.com/operandi3d/operandi/tree/main/examples/kits/tri_import"
+
+[[importer]]
+label = "Triangle lists"
+extensions = ["tri"]
+output = "ply"
+timeout_seconds = 60
+
+# "any": one script for every platform that can run a #! line (macOS,
+# Linux). A Windows kit would list a windows-x86_64 helper instead.
+[importer.helper]
+any = "helper/tri_to_ply.py"
+
+[[command]]
+name = "tri_import.weld"
+help = "Merges points of the active mesh that are closer than a distance."
+example = "tri_import.weld distance:0.001"
+# Keys of the command come before its [[command.arg]] tables.
+run = ["vert.merge range:fixed dist:{distance}"]
+
+[[command.arg]]
+name = "distance"
+type = "distance"
+default = "0.0001"
+label = "Distance"

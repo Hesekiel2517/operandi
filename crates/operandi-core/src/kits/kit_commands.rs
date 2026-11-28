@@ -7,8 +7,10 @@
 //! bridge's `command_run` when every line it runs has a headless form.
 //!
 //! This module holds the manifest's command tables and their checks, the
-//! table of loaded kit commands (one per process, like the importer table
-//! in `kit_import`), and the headless runner. The app registers the same
+//! table of loaded kit commands, and the headless runner. The table
+//! belongs to one session: it rides on the `Editor`
+//! (`Editor::added_commands`, set with [`set_kit_commands`]), so two apps
+//! or bridges in one process (tests) each see only their own kits. The app registers the same
 //! commands in its run-time registry (`Registry::register_kit`) and runs
 //! their lines through its own `execute`, so lines that need the window
 //! work there too.
@@ -17,6 +19,7 @@
 //! time, so their strings are interned: each distinct text is leaked once
 //! per process, never per load, and reloading the same kit any number of
 //! times adds nothing ([`interned_bytes`]).
+use crate::command_exec::AddedTable;
 use crate::command_registry::{self, Area, Arg, ArgType, Entry, JsonArg, Kind, Unit};
 use crate::command_runtime;
 use crate::kit_folder::{FoundKit, KitState};
@@ -24,7 +27,7 @@ use crate::{Editor, Result};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex};
 
 /// One `[[command]]` table.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -342,8 +345,7 @@ fn check_value(command: &str, a: &ArgDecl, value: &str) -> Result<()> {
 #[derive(Clone, Debug)]
 pub struct KitCommand {
     pub kit_id: String,
-    /// The kit's folder: the table is kept per folder, so two apps in one
-    /// process (tests) with the same kit don't take each other's out.
+    /// The kit's folder.
     pub kit_dir: std::path::PathBuf,
     /// The kit's name, as help shows it ("from kit Bevel Kit").
     pub kit_name: String,
@@ -468,8 +470,8 @@ pub struct CommandLoad {
 
 /// The commands of every kit in `kits` that `state` has on. A name two
 /// kits claim stays with the first by folder name; the other kit loads
-/// without it. Doesn't touch the table: pass the result to
-/// [`replace_kit_commands`].
+/// without it. Doesn't touch any table: pass the result to
+/// [`set_kit_commands`] or [`command_table`].
 pub fn load(kits: &[FoundKit], state: &KitState) -> CommandLoad {
     let mut load = CommandLoad::default();
     let mut owner: HashMap<String, String> = HashMap::new();
@@ -566,24 +568,25 @@ fn run_entry(
     name: &str,
     args: &Map<String, Value>,
 ) -> Result<Option<crate::Command>> {
-    let kit = find(name).ok_or_else(|| format!("Unknown command {name}"))?;
+    let kit = find(e, name).ok_or_else(|| format!("Unknown command {name}"))?;
     let given = kit.bind_json(args)?;
     run(e, &kit, &given).map(|_| None)
 }
 
 // ------------------------------------------------- the table
 
-static TABLE: RwLock<Vec<Arc<KitCommand>>> = RwLock::new(Vec::new());
+/// One session's kit commands: what `Editor::added_commands` holds.
+struct KitTable(Vec<Arc<KitCommand>>);
 
-/// Replace the commands of the kit folders in `kits` with `commands`
-/// (those kits' commands that are on now). Commands of other folders stay:
-/// several apps (tests) may share the process, each with its own Kits
-/// folder.
-pub fn replace_kit_commands(kits: &BTreeSet<std::path::PathBuf>, commands: Vec<KitCommand>) {
+/// A session's table of `commands` (those of the kits that are on), for
+/// `Editor::added_commands`. Setting it on an editor replaces all its kit
+/// commands; an app keeps the table and hands it to its editor (it is
+/// shared, not copied).
+pub fn command_table(commands: impl IntoIterator<Item = Arc<KitCommand>>) -> AddedTable {
     crate::command_exec::set_added_commands(crate::command_exec::AddedCommands {
         spec,
         run_json: |e, name, args| {
-            find(name).map(|kit| match kit.entry.json {
+            find(e, name).map(|kit| match kit.entry.json {
                 Some(json) => (json.run)(e, kit.entry.name, args),
                 None => Err(format!(
                     "{name} needs the running app: not all of its lines run without a window"
@@ -592,34 +595,37 @@ pub fn replace_kit_commands(kits: &BTreeSet<std::path::PathBuf>, commands: Vec<K
         },
         answer,
         run_words: |e, words| {
-            let kit = find(words.first()?)?;
+            let kit = find(e, words.first()?)?;
             Some(run_words(e, &kit, &words[1..]))
         },
     });
-    let mut table = TABLE.write().unwrap_or_else(|e| e.into_inner());
-    table.retain(|c| !kits.contains(&c.kit_dir));
-    table.extend(commands.into_iter().map(Arc::new));
+    AddedTable::new(KitTable(commands.into_iter().collect()))
 }
 
-/// The loaded kit command named `name` (any case).
-pub fn find(name: &str) -> Option<Arc<KitCommand>> {
+/// Gives `e` these kit commands (and only these).
+pub fn set_kit_commands(e: &mut Editor, commands: Vec<KitCommand>) {
+    e.added_commands = command_table(commands.into_iter().map(Arc::new));
+}
+
+/// The kit commands `e` has.
+pub fn kit_commands(e: &Editor) -> &[Arc<KitCommand>] {
+    e.added_commands
+        .get::<KitTable>()
+        .map_or(&[], |t| t.0.as_slice())
+}
+
+/// The kit command named `name` (any case) that `e` has.
+pub fn find(e: &Editor, name: &str) -> Option<Arc<KitCommand>> {
     let name = name.trim();
-    TABLE
-        .read()
-        .unwrap_or_else(|e| e.into_inner())
+    kit_commands(e)
         .iter()
         .find(|c| c.decl.name.eq_ignore_ascii_case(name))
         .cloned()
 }
 
-/// Every loaded kit command.
-pub fn kit_commands() -> Vec<Arc<KitCommand>> {
-    TABLE.read().unwrap_or_else(|e| e.into_inner()).clone()
-}
-
-/// The headless spec of a loaded kit command (`command_exec::spec`).
-pub fn spec(name: &str) -> Option<crate::command_exec::CommandSpec> {
-    let kit = find(name)?;
+/// The headless spec of a kit command `e` has (`command_exec::spec_in`).
+pub fn spec(e: &Editor, name: &str) -> Option<crate::command_exec::CommandSpec> {
+    let kit = find(e, name)?;
     let json = kit.entry.json?;
     Some(crate::command_exec::CommandSpec {
         name: kit.entry.name,
@@ -687,7 +693,7 @@ pub fn run_words(e: &mut Editor, kit: &KitCommand, words: &[String]) -> Result<O
 /// The answer when `given` names a kit command and asks (`?`); `None`
 /// when it names none or acts (`command_exec::answer`).
 pub fn answer(e: &Editor, given: &str, args: &Map<String, Value>) -> Option<Result<String>> {
-    let kit = find(given)?;
+    let kit = find(e, given)?;
     let values = match kit.bind_json(args) {
         Ok(v) => v,
         Err(error) => return Some(Err(error)),
@@ -708,7 +714,7 @@ pub fn answer_line(e: &Editor, line: &str) -> Option<Result<String>> {
         Err(error) => return Some(Err(error.into())),
     };
     let first = words.first()?;
-    if let Some(kit) = find(first) {
+    if let Some(kit) = find(e, first) {
         let values = match kit.bind_words(&words[1..]) {
             Ok(v) => v,
             Err(error) => return Some(Err(error)),

@@ -189,6 +189,10 @@ pub struct Editor {
     /// that needs more (`Editor::subdivide_estimate`). The app sets it;
     /// without it (scripts, tests) nothing is checked.
     pub free_memory: FreeMemory,
+    /// The kit commands this session has on (kit API 2; kit_commands.rs).
+    /// The app sets it before lines run, as with `free_memory`: scenes
+    /// replace the editor.
+    pub added_commands: crate::command_exec::AddedTable,
     /// The UV map clipboard: a whole map copied from the map list (UVE-1
     /// section 1).
     pub uv_map_clipboard: Option<crate::uv_maps::UvMapClipboard>,

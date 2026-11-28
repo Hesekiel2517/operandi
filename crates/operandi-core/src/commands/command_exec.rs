@@ -64,11 +64,13 @@ type RunWords = fn(&mut Editor, &[String]) -> Option<Result<Option<String>>>;
 
 /// Commands added while Operandi runs (kit API 2's kit commands) reach the
 /// headless runners through these hooks, so this area doesn't use the
-/// kits area (docs/AREA_DEPENDENCIES.md); `kit_commands` sets them.
+/// kits area (docs/AREA_DEPENDENCIES.md); `kit_commands` sets them. The
+/// hooks are plain functions: which commands there are is each editor's
+/// own [`AddedTable`], so two sessions in one process don't share them.
 #[derive(Clone, Copy)]
 pub struct AddedCommands {
     /// The headless spec of an added command named `name`.
-    pub spec: fn(&str) -> Option<CommandSpec>,
+    pub spec: fn(&Editor, &str) -> Option<CommandSpec>,
     /// Runs an added command with JSON arguments; `None` when `name` isn't one.
     pub run_json: RunJson,
     /// Its answer when asked with `?`; `None` when it isn't one or acts.
@@ -84,17 +86,46 @@ pub fn set_added_commands(added: AddedCommands) {
     let _ = ADDED_COMMANDS.set(added);
 }
 
-/// The added-command hooks, once a kit table was set.
+/// The added-command hooks, once a kit table was made.
 pub(crate) fn added_commands() -> Option<AddedCommands> {
     ADDED_COMMANDS.get().copied()
 }
 
-/// The headless command named exactly `name`, a built-in's or an added
-/// (kit) command's.
+/// The commands added to one editor's session (kit API 2's kit commands;
+/// the kits area decides what's inside, this area only carries it). It
+/// lives on the [`Editor`] rather than in the process, so each app,
+/// bridge or test sees only the kits it turned on. Cloning is cheap (one
+/// shared table). It isn't document state: two editors compare equal
+/// whatever their tables hold.
+#[derive(Clone, Default)]
+pub struct AddedTable(Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>);
+
+impl AddedTable {
+    pub fn new<T: std::any::Any + Send + Sync>(table: T) -> Self {
+        Self(Some(std::sync::Arc::new(table)))
+    }
+
+    /// The table, when it holds a `T`.
+    pub fn get<T: std::any::Any>(&self) -> Option<&T> {
+        self.0.as_deref()?.downcast_ref()
+    }
+}
+
+impl PartialEq for AddedTable {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+/// The built-in headless command named exactly `name`.
 pub fn spec(name: &str) -> Option<CommandSpec> {
-    specs()
-        .find(|s| s.name == name)
-        .or_else(|| added_commands().and_then(|a| (a.spec)(name)))
+    specs().find(|s| s.name == name)
+}
+
+/// The headless command named exactly `name` on `e`: a built-in's, or an
+/// added (kit) command's that `e` has.
+pub fn spec_in(e: &Editor, name: &str) -> Option<CommandSpec> {
+    spec(name).or_else(|| added_commands().and_then(|a| (a.spec)(e, name)))
 }
 
 /// Refuse any argument `name` doesn't take, naming the ones it does.
@@ -185,11 +216,12 @@ pub fn help_entry(spec: &CommandSpec) -> Value {
     entry
 }
 
-/// `command_help`: one command, or every command.
-pub fn help(command: Option<&str>) -> std::result::Result<Value, String> {
+/// `command_help`: one command (a kit command `e` has included), or every
+/// built-in command.
+pub fn help(e: &Editor, command: Option<&str>) -> std::result::Result<Value, String> {
     match command {
         // Old names still find their command (`item.add` is `item.create`).
-        Some(name) => spec(name)
+        Some(name) => spec_in(e, name)
             .or_else(|| spec(&command_names::canonical_name(name)))
             .as_ref()
             .map(help_entry)
@@ -885,8 +917,17 @@ pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Op
                 ..Default::default()
             },
         }),
+        // range:auto|fixed as the app's typed line takes it, so a kit or
+        // script line runs the same headless; no range keeps dist's say.
         "vert.merge" => Command::VertexCommand(VertexCommand::Merge {
-            distance: a.get("dist").map(num).transpose()?.unwrap_or(0.),
+            distance: match opt_str(a, "range")? {
+                Some(r) if r.eq_ignore_ascii_case("auto") => 0.,
+                None => a.get("dist").map(num).transpose()?.unwrap_or(0.),
+                Some(r) if r.eq_ignore_ascii_case("fixed") => {
+                    a.get("dist").map(num).transpose()?.unwrap_or(0.)
+                }
+                Some(r) => return Err(format!("vert.merge: range is auto or fixed, not {r}")),
+            },
             options: crate::MergeOptions {
                 keep_small: opt_bool(a, "keep")?.unwrap_or(false),
                 ..Default::default()
@@ -1648,7 +1689,7 @@ pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Optio
     }
     let (name, a) = resolve_command(given, given_args);
     // A reference-style kit's port report (kit_reference.rs).
-    if let Some(answer) = crate::kit_reference::answer(&name, &a) {
+    if let Some(answer) = crate::kit_reference::answer(e, &name, &a) {
         return Some(answer);
     }
     // The renderer choice and render snapshots (render_renderer.rs).

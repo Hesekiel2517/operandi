@@ -122,7 +122,7 @@ pub fn answer_editor(e: &Editor, line: &str) -> Option<Result<String, String>> {
         && line
             .split_whitespace()
             .next()
-            .is_some_and(|n| operandi_core::kit_commands::find(n).is_some())
+            .is_some_and(|n| operandi_core::kit_commands::find(e, n).is_some())
     {
         return Some(answer);
     }

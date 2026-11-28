@@ -130,6 +130,7 @@ fn every_field_is_sorted(e: Editor) {
         background_view: _,
         auto_activate_flags: _,
         free_memory: _,
+        added_commands: _,
         // Shared: last-used tool options (UIC-95).
         presets: _,
         pen_options: _,

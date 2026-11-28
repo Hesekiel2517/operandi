@@ -37,7 +37,7 @@ impl Operandi {
         let found = kit_folder::discover(&paths.kits());
         let state = KitState::read(&paths.kit_state());
         let report = kit_import::load(&found, &state);
-        kit_import::set_kit_importers(report.importers);
+        kit_import::replace_kit_importers(&paths.kits(), report.importers);
         let mut problems = report.problems;
         // Renderer kits (kit API 3): the Renderer choice's kit entries,
         // and the snapshot builder `operandi.render.snapshot` uses.
@@ -118,7 +118,7 @@ impl Operandi {
                 state.write(&state_path)?;
                 let problems = self.reload_kits();
                 let message = if on {
-                    let types: Vec<String> = kit_import::kit_importers()
+                    let types: Vec<String> = kit_import::kit_importers_in(&kits_dir)
                         .iter()
                         .filter(|i| i.kit_id == id)
                         .flat_map(|i| i.extensions.iter().map(|e| format!(".{e}")))
@@ -164,7 +164,7 @@ impl Operandi {
             }
             "operandi.kit.reload" => {
                 let problems = self.reload_kits();
-                let n = kit_import::kit_importers().len();
+                let n = kit_import::kit_importers_in(&kits_dir).len();
                 let mut message = format!("Kits read again: {n} file types from kits");
                 if !self.kits.commands.is_empty() {
                     message.push_str(&format!(", {} commands", self.kits.commands.len()));
