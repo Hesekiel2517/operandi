@@ -1273,6 +1273,8 @@ struct Operandi {
     vertex_normal_tools: vertex_normal_ui::VnState,
     /// The Statistics panel (statistics_ui.rs).
     statistics: Box<statistics_ui::StatsState>,
+    /// The Render Passes panel and pass batch renders (render_passes_ui.rs).
+    passes_ui: render_passes_ui::PassesUi,
     mesh_constraint_popover: Option<Pos2>,
     mesh_constraint_pinned: bool,
     mesh_constraint_entered: bool,
@@ -2057,6 +2059,7 @@ impl Operandi {
             mesh_constraint: Default::default(),
             vertex_normal_tools: Default::default(),
             statistics: Default::default(),
+            passes_ui: Default::default(),
             mesh_constraint_popover: None,
             mesh_constraint_pinned: false,
             mesh_constraint_entered: false,
@@ -4311,6 +4314,8 @@ mod preview;
 mod preview_ui;
 #[path = "create_tools/primitive_panel.rs"]
 mod primitive_panel;
+#[path = "render/render_passes_ui.rs"]
+mod render_passes_ui;
 #[path = "render/render_ui.rs"]
 mod render_ui;
 #[path = "anim/timeline.rs"]
@@ -4710,6 +4715,9 @@ mod render_item_ui_tests;
 #[cfg(test)]
 #[path = "render/render_outputs_save_tests.rs"]
 mod render_outputs_save_tests;
+#[cfg(test)]
+#[path = "render/render_passes_ui_tests.rs"]
+mod render_passes_ui_tests;
 #[cfg(test)]
 #[path = "tools/reset_tool_tests.rs"]
 mod reset_tool_tests;

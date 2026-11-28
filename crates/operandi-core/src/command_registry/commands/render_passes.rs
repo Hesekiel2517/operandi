@@ -303,4 +303,69 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.passCombo.toGroup name:Variants"),
+    script("operandi.pass.record", Render, "Rec: every channel you change joins the pass group (enable:false stops).")
+        .on_editor(
+            "Start or stop recording channels into a pass group: while on, every item or layer channel an undo step changes becomes a member (with a pass active, its old value stays the base and the new one goes into the pass). Session state, not saved, not an undo step.",
+            &[
+                jopt("group", "string", "Group id or name (default the current group)."),
+                jopt("enable", "boolean", "On or off (default toggles)."),
+            ],
+            crate::render_passes::run,
+        )
+        .ui()
+        .operandi()
+        .example("operandi.pass.record enable:true"),
+    script("operandi.pass.fromItems", Render, "Passes From Selected Items: one pass per item, showing it and hiding the others.")
+        .on_editor(
+            "Make one pass per item, named after it, in which that item shows and the other given items are hidden; existing passes of the group hide them too, and a pass with an item's name is reused. One undo step.",
+            &[
+                jopt("group", "string", "Group name or id (default the current group; a new name makes one)."),
+                jopt("items", "string", "Item ids, comma separated (default the selected items)."),
+                jopt("shown", "string", "The pass's own item: default or on."),
+                jopt("hidden", "string", "The other items: allOff (with children) or off."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.pass.fromItems group:Products hidden:off"),
+    script("operandi.pass.snapshot", Render, "Snapshot: freeze the current values into a new pass.")
+        .on_editor(
+            "Make a pass holding the current values of the selected channels and the selected items' transforms (or channels:), in a group (default Snapshots, made when missing). One undo step.",
+            &[
+                jopt("group", "string", "Group name (default Snapshots)."),
+                jopt("name", "string", "Pass name (default Snapshot)."),
+                jopt("channels", "string", "The channels (default the channel and item selection)."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.pass.snapshot name:Pose"),
+    script("operandi.passGroup.exportCsv", Render, "Export a pass group as CSV (one row per channel, one column per pass).")
+        .on_editor(
+            "Write the group's stored values as CSV; an empty cell means the pass inherits the base.",
+            &[
+                jopt("group", "string", "Group id or name (default the current group)."),
+                jreq("path", "string", "The .csv file."),
+            ],
+            crate::render_passes::run,
+        )
+        .ui()
+        .operandi()
+        .example("operandi.passGroup.exportCsv path:/tmp/looks.csv"),
+    script("operandi.passGroup.importCsv", Render, "Import pass values from CSV as a patch (empty or ~ leaves a value, ! clears it).")
+        .on_editor(
+            "Read a CSV written by Export CSV (or a spreadsheet) back into the group, one undo step; dryRun:true only reports what would change, create:true makes missing passes.",
+            &[
+                jopt("group", "string", "Group id or name (default the current group)."),
+                jreq("path", "string", "The .csv file."),
+                jopt("create", "boolean", "Make passes the file names but the group lacks."),
+                jopt("dryRun", "boolean", "Only report the changes."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.passGroup.importCsv path:/tmp/looks.csv dryRun:true"),
 ];

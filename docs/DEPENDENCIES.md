@@ -1054,3 +1054,18 @@ Unsafe Rust: `operandi-python/src/embed.rs` starts the interpreter with an
 isolated `PyConfig` and uses `PyThreadState_SetAsyncExc` for Stop; each
 block carries its safety reason.
 
+
+## Render passes (2026-11-28, `operandi-core/src/render/render_passes.rs`)
+
+The render pass system (pass groups, the pass table, batch renders,
+combinations, Rec, Snapshot, Passes from Items, CSV) follows the behaviour
+of PassMonkey, a Modo kit by Leonard Billeke, who brings it here. It is
+rewritten in Rust for Operandi's scene model; no PassMonkey source, Qt or
+Modo SDK code is copied. PassMonkey's licence (MIT) names these holders,
+whose notices are kept here:
+
+- Copyright (c) Mechanical Color LLC (RenderMonkey for MODO, MIT)
+- Copyright (c) Shawn Frueh (RenderMonkey MODO Python port, MIT)
+- Copyright (c) 2026 Leonard Billeke (PassMonkey, MIT)
+
+Source: https://github.com/Hesekiel2517/passmonkey (LICENSE). No new crate.

@@ -442,3 +442,172 @@ fn combinations_cross_render_and_become_a_pass_group() {
     );
     let _ = g;
 }
+
+#[test]
+fn rec_adds_every_changed_channel_and_an_active_pass_takes_the_new_value() {
+    let (mut e, a, g) = scene();
+    ok(&mut e, "operandi.pass.record enable:true");
+    ok(
+        &mut e,
+        &format!("item.channel item:{a} name:visible value:No"),
+    );
+    // visible was already a member: nothing joins, the edit is base.
+    let n = e.scene.pass_group(g).unwrap().channels.len();
+    assert_eq!(n, 2);
+    ok(&mut e, "operandi.pass.activate pass:Plain");
+    e.dispatch(Command::NewMesh).unwrap();
+    let b = e.scene.active().unwrap().id;
+    let before = e.scene.pass_group(g).unwrap().channels.len();
+    ok(
+        &mut e,
+        &format!("item.channel item:{b} name:visible value:Yes"),
+    );
+    let group = e.scene.pass_group(g).unwrap();
+    let vis = ChannelAddr::item(b, "visible");
+    assert!(group.channels.contains(&vis), "joined the group");
+    assert_eq!(group.channels.len(), before + 1, "only what changed");
+    assert_eq!(group.base[&vis], "Default", "the old value is the base");
+    let plain = pass(&e, g, "Plain");
+    assert_eq!(group.pass(plain).unwrap().values[&vis], "Yes");
+    ok(&mut e, "operandi.pass.activate pass:Left");
+    assert_eq!(
+        render_passes::read(&e.scene, &vis).as_deref(),
+        Some("Default")
+    );
+    ok(&mut e, "operandi.pass.record enable:false");
+    ok(
+        &mut e,
+        &format!("item.channel item:{b} name:label value:Hi"),
+    );
+    assert!(
+        !e.scene
+            .pass_group(g)
+            .unwrap()
+            .channels
+            .contains(&ChannelAddr::item(b, "label"))
+    );
+}
+
+#[test]
+fn passes_from_items_show_each_item_once_and_grow_a_group() {
+    let mut e = Editor::default();
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        e.dispatch(Command::NewMesh).unwrap();
+        ids.push(e.scene.active().unwrap().id);
+    }
+    let list = |v: &[u64]| v.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+    ok(
+        &mut e,
+        &format!(
+            "operandi.pass.fromItems group:Products items:{}",
+            list(&ids[..2])
+        ),
+    );
+    let g = e.scene.current_pass_group().unwrap().clone();
+    assert_eq!(g.name, "Products");
+    assert_eq!(g.passes.len(), 2);
+    let name0 = e.scene.item(ids[0]).unwrap().name.clone();
+    let p0 = g.passes.iter().find(|p| p.name == name0).unwrap();
+    assert_eq!(p0.values[&ChannelAddr::item(ids[0], "visible")], "Default");
+    assert_eq!(
+        p0.values[&ChannelAddr::item(ids[1], "visible")],
+        "No (Hide Children)"
+    );
+    // A third item: the old passes hide it too.
+    ok(
+        &mut e,
+        &format!(
+            "operandi.pass.fromItems group:Products items:{} hidden:off shown:on",
+            list(&ids)
+        ),
+    );
+    let g = e.scene.current_pass_group().unwrap();
+    assert_eq!(g.passes.len(), 3, "existing passes are reused");
+    for p in &g.passes {
+        assert_eq!(p.values.len(), 3);
+        assert_eq!(p.values.values().filter(|v| *v == "Yes").count(), 1);
+    }
+    assert!(line(&mut e, "operandi.pass.fromItems items:1 hidden:sideways").is_err());
+}
+
+#[test]
+fn a_snapshot_freezes_the_selected_items_transforms() {
+    let (mut e, a, _) = scene();
+    e.scene.selection.item = Some(a);
+    ok(&mut e, "operandi.pass.snapshot name:Pose");
+    let g = e.scene.current_pass_group().unwrap();
+    assert_eq!(g.name, "Snapshots");
+    assert_eq!(g.channels.len(), 9);
+    assert_eq!(g.passes[0].values[&ChannelAddr::item(a, "pos.X")], "1");
+    ok(&mut e, "operandi.pass.snapshot name:Pose");
+    assert_eq!(
+        e.scene.current_pass_group().unwrap().passes[1].name,
+        "Pose (2)"
+    );
+}
+
+#[test]
+fn csv_round_trips_as_a_patch() {
+    let (mut e, a, g) = scene();
+    let dir = std::env::temp_dir().join(format!("operandi-pass-csv-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("looks.csv");
+    ok(
+        &mut e,
+        &format!("operandi.passGroup.exportCsv path:{{{}}}", path.display()),
+    );
+    let text = std::fs::read_to_string(&path).unwrap();
+    let rows = render_passes::csv_rows(&text);
+    assert_eq!(rows[1], ["channel", "label", "Left", "Hidden", "Plain"]);
+    // Change one value, clear one, leave the rest, add a pass.
+    let patched =
+        format!("channel,label,Left,Hidden,New\n{a}:pos.X,x,-9,~,4\n{a}:visible,v,,!,No\n");
+    std::fs::write(&path, patched).unwrap();
+    let before = e.scene.clone();
+    assert!(
+        line(
+            &mut e,
+            &format!("operandi.passGroup.importCsv path:{{{}}}", path.display())
+        )
+        .is_err(),
+        "New is missing without create"
+    );
+    ok(
+        &mut e,
+        &format!(
+            "operandi.passGroup.importCsv path:{{{}}} create:true dryRun:true",
+            path.display()
+        ),
+    );
+    assert_eq!(e.scene, before);
+    let steps = e.history.undo.len();
+    ok(
+        &mut e,
+        &format!(
+            "operandi.passGroup.importCsv path:{{{}}} create:true",
+            path.display()
+        ),
+    );
+    assert_eq!(e.history.undo.len(), steps + 1);
+    let group = e.scene.pass_group(g).unwrap();
+    let px = ChannelAddr::item(a, "pos.X");
+    let vis = ChannelAddr::item(a, "visible");
+    let left = group.pass(pass(&e, g, "Left")).unwrap();
+    assert_eq!(left.values[&px], "-9");
+    let hidden = group.pass(pass(&e, g, "Hidden")).unwrap();
+    assert!(hidden.values.is_empty(), "! cleared visible");
+    let new = group.pass(pass(&e, g, "New")).unwrap();
+    assert_eq!(
+        (new.values[&px].as_str(), new.values[&vis].as_str()),
+        ("4", "No")
+    );
+    std::fs::write(&path, "channel;label;Left\n").unwrap();
+    let err = line(
+        &mut e,
+        &format!("operandi.passGroup.importCsv path:{{{}}}", path.display()),
+    )
+    .unwrap_err();
+    assert!(err.contains("semicolons"), "{err}");
+    let _ = std::fs::remove_dir_all(dir);
+}

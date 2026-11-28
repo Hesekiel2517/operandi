@@ -168,6 +168,7 @@
 - [Lights and cameras]()
 - [Rendering]()
     - [Image Processing: Bloom and Glare](rendering/image-processing.md)
+    - [Render passes](rendering/render-passes.md)
 - [Animation]()
     - [Channel panel](animation/channel-panel.md)
     - [Channel status lights](animation/channel-status-lights.md)
