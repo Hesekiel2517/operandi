@@ -22,6 +22,9 @@ mod fbx;
 mod fbx_write;
 mod geo;
 mod gltf_io;
+mod gltf_scene;
+#[cfg(test)]
+mod gltf_scene_tests;
 mod iges;
 mod obj;
 mod ply;
@@ -408,10 +411,12 @@ pub fn import_with(path: &Path, usd: &UsdImportOptions) -> Result<Imported> {
             stl::read(&bytes, &stem, &mut notes)?,
             options.stl_import_units,
         ),
-        "gltf" | "glb" => scaled(
-            gltf_io::read(&bytes, path.parent(), &stem, &mut notes)?,
-            FileUnit::Meters,
-        ),
+        // glTF keeps its node tree (gltf_scene): items, cameras, lights
+        // and shader tree materials, not one flat list of meshes.
+        "gltf" | "glb" => {
+            let scene = gltf_scene::import(&bytes, path, turn, &mut notes)?;
+            return Ok(Imported { scene, notes });
+        }
         "geo" => geo::read(&bytes, &stem, &mut notes)?,
         // PLY carries no unit; read as metres like glTF.
         "ply" => scaled(ply::read(&bytes, &stem, &mut notes)?, FileUnit::Meters),

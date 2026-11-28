@@ -370,9 +370,19 @@ fn gltf_material_without_operandi_extras_uses_its_base_color() {
     }
     fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
     let back = import(&path).unwrap();
-    let red = back.scene.material("Red").unwrap();
-    assert!((red.color[1] - 0.4).abs() < 1e-6);
-    assert_eq!(red.diffuse, 1.0);
+    // Another app's material is a shader tree group now (glTF stage 1).
+    let red = back
+        .scene
+        .shader_tree
+        .nodes
+        .iter()
+        .find(|n| n.name == "Red Material")
+        .and_then(|n| match &n.kind {
+            crate::shader_tree::NodeKind::Material(m) => Some(m.diffuse_color),
+            _ => None,
+        })
+        .unwrap();
+    assert!((red[1] - 0.4).abs() < 1e-6);
 }
 
 #[test]
