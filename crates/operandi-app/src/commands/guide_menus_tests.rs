@@ -66,7 +66,7 @@ fn saved_chord(
     title: &str,
     keys: &std::collections::BTreeMap<String, String>,
 ) -> String {
-    let shows_as = |k: &&String| crate::menu_shortcut_text::chord_text(k) == shown;
+    let shows_as = |k: &&String| crate::menu_chord_text::chord_text(k) == shown;
     keys.get(line)
         .filter(shows_as)
         .or_else(|| keys.get(title).filter(shows_as))

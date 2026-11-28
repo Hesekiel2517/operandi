@@ -201,7 +201,7 @@ impl Operandi {
                     // (UIC-22); a native-only key equivalent shows too.
                     let (title, shortcut) = crate::menu_shortcut_text::split(&item.title);
                     let shortcut = if shortcut.is_empty() {
-                        crate::menu_shortcut_text::key_equivalent_text(&item.command_key)
+                        self.key_equivalent_shortcut(&item.command_key)
                     } else {
                         shortcut.to_owned()
                     };
@@ -670,7 +670,7 @@ mod tests {
         }
         assert_eq!(
             find(&a, &ctx, mode_line(Mode::Edge)).title,
-            format!("Edges\t{}", crate::menu_shortcut_text::chord_text("Ctrl+2"))
+            format!("Edges\t{}", crate::menu_chord_text::chord_text("Ctrl+2"))
         );
         a.show_bindings = true;
         assert!(!find(&a, &ctx, mode_line(Mode::Edge)).enabled);

@@ -3,8 +3,9 @@
 //! elsewhere the input map's own text ("Ctrl+Shift+S"). Menu titles carry
 //! it after a tab ("Undo\t⌘Z"): the native menu right-aligns it in the
 //! secondary label colour, the in-window menu as a button's shortcut text
-//! (UIC-22: a shortcut sits at the entry's right end).
-use crate::input;
+//! (UIC-22: a shortcut sits at the entry's right end). The platform
+//! choice and the input map's text live in `menu_chord_text`
+//! (input_devices), so menus don't reach up into input.
 
 /// The separator between an entry's label and its shortcut in a title.
 pub(crate) const SEPARATOR: char = '\t';
@@ -14,20 +15,11 @@ pub(crate) fn split(title: &str) -> (&str, &str) {
     title.split_once(SEPARATOR).unwrap_or((title, ""))
 }
 
-/// The shortcut text for input-map binding `binding` on this platform,
-/// or "" for an empty binding.
-pub(crate) fn chord_text(binding: &str) -> String {
-    chord_text_on(binding, cfg!(target_os = "macos"))
-}
-
-/// `chord_text` for a Mac (`mac`) or another system.
-pub(crate) fn chord_text_on(binding: &str, mac: bool) -> String {
+/// Input-map binding `binding` as a Mac menu writes it ("" when empty).
+pub(crate) fn mac_chord_text(binding: &str) -> String {
     let binding = binding.trim();
     if binding.is_empty() {
         return String::new();
-    }
-    if !mac {
-        return input::display_chord(binding);
     }
     let mut parts: Vec<&str> = binding.split('+').collect();
     // "Shift++" style bindings name the plus key itself.
@@ -91,32 +83,19 @@ fn mac_key(key: &str) -> String {
     key.to_owned()
 }
 
-/// A native key equivalent's text (`keyEquivalent` "s", "S" for
-/// Shift+Cmd+S) as a shortcut, for the in-window menus, where AppKit
-/// doesn't draw it.
-pub(crate) fn key_equivalent_text(key: &str) -> String {
+/// A native key equivalent (`keyEquivalent` "s", "S" for Shift+Cmd+S)
+/// as an input-map binding, or "" when it isn't one key.
+pub(crate) fn key_equivalent_binding(key: &str) -> String {
     let mut chars = key.chars();
     let (Some(c), None) = (chars.next(), chars.next()) else {
         return String::new();
     };
     let shift = c.is_uppercase();
-    let binding = format!(
+    format!(
         "{}Cmd+{}",
         if shift { "Shift+" } else { "" },
         c.to_ascii_uppercase()
-    );
-    chord_text(&binding)
-}
-
-impl crate::Operandi {
-    /// What a menu title adds for input-map action `name`: the separator
-    /// and its shortcut text, or "" when it has no binding.
-    pub(crate) fn menu_shortcut(&self, name: &str) -> String {
-        match self.bindings.get(name).map(|b| chord_text(b)) {
-            Some(text) if !text.is_empty() => format!("{SEPARATOR}{text}"),
-            _ => String::new(),
-        }
-    }
+    )
 }
 
 #[cfg(test)]
@@ -125,7 +104,7 @@ mod tests {
 
     #[test]
     fn mac_shortcuts_read_as_apple_writes_them() {
-        let mac = |b: &str| chord_text_on(b, true);
+        let mac = mac_chord_text;
         assert_eq!(mac("Cmd+Z"), "⌘Z");
         assert_eq!(mac("Shift+Cmd+Z"), "⇧⌘Z");
         assert_eq!(mac("Cmd+Shift+S"), "⇧⌘S");
@@ -141,15 +120,15 @@ mod tests {
     }
 
     #[test]
-    fn titles_split_at_the_tab() {
-        assert_eq!(split("Undo\t⌘Z"), ("Undo", "⌘Z"));
-        assert_eq!(split("Save"), ("Save", ""));
+    fn key_equivalents_read_as_bindings() {
+        assert_eq!(key_equivalent_binding("s"), "Cmd+S");
+        assert_eq!(key_equivalent_binding("S"), "Shift+Cmd+S");
+        assert_eq!(key_equivalent_binding(""), "");
     }
 
     #[test]
-    fn other_systems_keep_the_input_maps_text_without_brackets() {
-        let text = chord_text_on("Shift+Cmd+Z", false);
-        assert!(!text.contains('[') && !text.contains(']'), "{text}");
-        assert!(text.contains('Z'));
+    fn titles_split_at_the_tab() {
+        assert_eq!(split("Undo\t⌘Z"), ("Undo", "⌘Z"));
+        assert_eq!(split("Save"), ("Save", ""));
     }
 }

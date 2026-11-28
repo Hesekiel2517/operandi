@@ -351,6 +351,8 @@ mod mcp_pointer;
 #[cfg(test)]
 #[path = "commands/mcp_pointer_tests.rs"]
 mod mcp_pointer_tests;
+#[path = "input_devices/menu_chord_text.rs"]
+mod menu_chord_text;
 #[path = "menus/menu_forms.rs"]
 mod menu_forms;
 #[path = "menus/menu_shortcut_text.rs"]
