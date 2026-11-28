@@ -3,7 +3,7 @@
 //! materials, wrapping and alignment, built as letter polygons and added
 //! to the op's input.
 //!
-//! Ported from Leo's TypeOp kit for Modo (MIT; docs/DEPENDENCIES.md). The
+//! Ported from Leonard Billeke's TypeOp kit for Modo (MIT; docs/DEPENDENCIES.md). The
 //! values keep the kit's channel names, so its `item.channel` scripts and
 //! presets port. The Modo glue (package, schematic links, commands) is
 //! rebuilt on Operandi's Mesh Stack; the engine is ported.

@@ -1059,7 +1059,7 @@ block carries its safety reason.
 ## TypeOp Rich Text (2026-11-28, `operandi-core/src/typeop`)
 
 The Rich Text and Text Modifier Mesh Stack ops are ported from the TypeOp
-kit for Modo by Leo and the qk team (MIT; notice in
+kit for Modo by Leonard Billeke (MIT; notice in
 `docs/licenses/TypeOp/LICENSE`; each ported file names the kit file it came
 from). The
 document model, layout, tessellation and effector were ported from its
