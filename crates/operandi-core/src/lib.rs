@@ -113,6 +113,8 @@ pub mod item_extras;
 pub mod item_groups;
 #[path = "scene_items/item_list.rs"]
 pub mod item_list;
+#[path = "scene_items/item_put.rs"]
+pub mod item_put;
 #[path = "scene_items/item_query.rs"]
 pub mod item_query;
 #[path = "scene_items/item_target.rs"]

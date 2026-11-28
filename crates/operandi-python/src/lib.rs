@@ -74,6 +74,8 @@ pub enum Request {
         points: Vec<[f64; 3]>,
         polygons: Option<Vec<Vec<u32>>>,
     },
+    /// `operandi.put_items`: many items as one undo step (item_put.rs).
+    PutItems(String, operandi_core::item_put::PreparedPuts),
 }
 
 /// The answer to a [`Request`].
@@ -459,6 +461,12 @@ impl Script {
                 polygons,
             } => match host.editor().set_mesh_data(item, points, polygons) {
                 Ok(()) => Reply::Text(None),
+                Err(e) => Reply::Failed(e),
+            },
+            Request::PutItems(label, puts) => match host.editor().put_prepared(&label, puts) {
+                Ok(ids) => Reply::Text(Some(
+                    ids.iter().map(u64::to_string).collect::<Vec<_>>().join(" "),
+                )),
                 Err(e) => Reply::Failed(e),
             },
         }

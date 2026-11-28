@@ -11,6 +11,7 @@
 # MIT, (c) 2026 Leonard Billeke. See LICENSE.
 
 import re
+from array import array
 
 import operandi
 
@@ -23,6 +24,9 @@ TAG_FILE = "PLFN"      # Plasticity file name
 TAG_PUSHED = "PLOUT"   # stable id an Operandi mesh was pushed as
 
 HAS_TAGS = hasattr(operandi, "items")
+# One undo step for a whole file (operandi.put_items): without it every
+# solid costs several commands, and each command checks the whole scene.
+HAS_PUT = HAS_TAGS and hasattr(operandi, "put_items")
 
 # filename -> {"root": id, "items": {pid: id}, "groups": {pid: id}}
 MEMORY = {}
@@ -203,10 +207,122 @@ def new_report(filename):
             "refaceted": 0, "failed": [], "solids": []}
 
 
+def _weld(positions, indices, faces, opts):
+    return {"positions": positions, "indices": indices, "faces": faces,
+            "scale": opts.unit_scale, "z_up_to_y_up": opts.z_up_to_y_up}
+
+
+def _material_tag(material_id):
+    if material_id is None or material_id < 0:
+        return None
+    return "Plasticity_Mat_{}".format(material_id)
+
+
+def _tags(filename, kind, pid=None):
+    t = {TAG_FILE: filename, TAG_KIND: kind}
+    if pid is not None:
+        t[TAG_ID] = str(pid)
+    return t
+
+
+def _apply_batch(filename, objects, opts, deleted, full):
+    """apply with one operandi.put_items call for every new and changed
+    item."""
+    report = new_report(filename)
+    store = Store(filename)
+    entries, owners, index = [], [], {}
+
+    def add(entry, owner):
+        index[owner] = len(entries)
+        entries.append(entry)
+        owners.append(owner)
+
+    if store.root is None:
+        short = filename.replace("\\", "/").rsplit("/", 1)[-1]
+        add({"kind": "group", "name": "Plasticity {}".format(short or "file"),
+             "tags": _tags(filename, "root")}, ("root", None))
+
+    seen_groups, seen_items = set(), set()
+    for data in objects:
+        if data["type"] != ObjectType.GROUP.value or data["id"] <= 0:
+            continue
+        pid = data["id"]
+        seen_groups.add(pid)
+        entry = {"kind": "group", "name": data["name"] or "Plasticity"}
+        if pid in store.groups:
+            entry["item"] = store.groups[pid]
+        else:
+            entry["tags"] = _tags(filename, "group", pid)
+        add(entry, ("groups", pid))
+
+    for data in objects:
+        if data["type"] not in (ObjectType.SOLID.value,
+                                ObjectType.SHEET.value):
+            continue
+        pid = data["id"]
+        seen_items.add(pid)
+        entry = {"name": data["name"] or "Solid"}
+        if data["vertices"] is not None and data["faces"] is not None:
+            # Operandi welds the per-face points (codec.build_ngon_polygons
+            # in Rust): much faster than in Python.
+            entry["weld"] = _weld(data["vertices"], data["faces"], None, opts)
+            if opts.materials:
+                entry["material"] = _material_tag(data.get("material_id", -1))
+        if pid in store.items:
+            entry["item"] = store.items[pid]
+            report["updated"] += 1
+        else:
+            entry["tags"] = _tags(filename, "item", pid)
+            if bool(data["flags"] & 1) or not bool(data["flags"] & 2):
+                entry["visible"] = False
+            report["added"] += 1
+        add(entry, ("items", pid))
+    report["solids"] = sorted(seen_items)
+
+    for data in objects:
+        pid = data["id"]
+        table = "groups" if data["type"] == ObjectType.GROUP.value \
+            else "items"
+        at = index.get((table, pid))
+        if pid <= 0 or at is None:
+            continue
+        parent = data["parent_id"]
+        if ("groups", parent) in index:
+            entries[at]["parent_entry"] = index[("groups", parent)]
+        elif parent in store.groups:
+            entries[at]["parent"] = store.groups[parent]
+        elif store.root is not None:
+            entries[at]["parent"] = store.root
+        else:
+            entries[at]["parent_entry"] = index[("root", None)]
+
+    if entries:
+        ids = operandi.put_items(entries, label="Plasticity")
+        for (table, pid), item_id in zip(owners, ids):
+            if table == "root":
+                store.root = item_id
+            else:
+                getattr(store, table)[pid] = item_id
+
+    gone = [("items", pid) for pid in deleted if pid in store.items]
+    gone += [("groups", pid) for pid in deleted if pid in store.groups]
+    if full:
+        gone += [("items", p) for p in store.items if p not in seen_items]
+        gone += [("groups", p) for p in store.groups if p not in seen_groups]
+    for table, pid in gone:
+        item_id = getattr(store, table).pop(pid, None)
+        if item_id is not None and item_exists(item_id):
+            _delete(item_id)
+            report["removed"] += 1
+    return report
+
+
 def apply(filename, objects, opts, deleted=(), full=False):
     """Brings `objects` (a list, or a live transaction's adds and updates)
     into the scene. With full, what the file no longer has goes too.
     Returns a report; report["solids"] are the Plasticity ids written."""
+    if HAS_PUT:
+        return _apply_batch(filename, objects, opts, deleted, full)
     report = new_report(filename)
     store = Store(filename)
     store.ensure_root()
@@ -269,6 +385,22 @@ def apply(filename, objects, opts, deleted=(), full=False):
 def apply_refacet(filename, items, opts, materials=None):
     """Writes refaceted geometry (ngons) over the items it belongs to."""
     store = Store(filename)
+    if HAS_PUT:
+        entries = []
+        for it in items:
+            item_id = store.items.get(it["plasticity_id"])
+            if item_id is None:
+                continue
+            entry = {"item": item_id,
+                     "weld": _weld(it["positions"], it["indices"],
+                                   it["faces"], opts)}
+            mat = (materials or {}).get(it["plasticity_id"])
+            if opts.materials and _material_tag(mat):
+                entry["material"] = _material_tag(mat)
+            entries.append(entry)
+        if entries:
+            operandi.put_items(entries, label="Plasticity Refacet")
+        return len(entries)
     done = 0
     for it in items:
         item_id = store.items.get(it["plasticity_id"])

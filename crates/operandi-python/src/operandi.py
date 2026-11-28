@@ -101,6 +101,25 @@ def mesh_set(points, polygons=None, item=None):
         raise CommandError(text)
 
 
+def put_items(entries, label="Put Items"):
+    """Creates and changes many items as one undo step and returns their
+    ids, in order. Much faster than one command per item for a bridge
+    bringing a whole file in. Each entry is a dict:
+    item (an id to change; left out makes a new item), kind ("mesh" or
+    "group"), name, parent (an id, or "root"), parent_entry (the index of
+    an earlier or later entry in this list), points and polygons (as for
+    mesh_set), or weld instead of them: {"positions": x, y, z per loop
+    corner as array("f"), "indices": array("i"), "faces": array("i") face
+    id per loop (left out: triangles), "scale": 1.0, "z_up_to_y_up":
+    False}, welded into shared points by Operandi; material (every
+    polygon's material tag), tags ({type: value}; "" removes), visible.
+    Any problem refuses the whole call."""
+    ok, text = _operandi.put_items(label, list(entries))
+    if not ok:
+        raise CommandError(text)
+    return [int(i) for i in text.split()] if text else []
+
+
 def undo(steps=1):
     """Undoes the last step (or `steps` steps), as Edit > Undo does.
     Returns True; raises CommandError when there is nothing to undo."""
