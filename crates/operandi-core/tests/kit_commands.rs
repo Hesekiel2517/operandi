@@ -306,6 +306,11 @@ fn macro_kit(root: &Path) {
         &["item.channel intensity {value}"],
         &text_arg("value", Some("?")),
     ) + &command(
+        // Asked only when the caller passes ?.
+        "macroTest.intensity",
+        &["item.channel intensity {value}"],
+        &text_arg("value", None),
+    ) + &command(
         "macroTest.twice",
         &["macroTest.named {name}", "macroTest.pair"],
         &text_arg("name", None),
@@ -430,8 +435,31 @@ fn kit_commands_run_through_command_run_and_answer_queries() {
         "4"
     );
     assert!(command_exec::answer(&e, "macroTest.light", &args(json!({"value": 2}))).is_none());
-    let err = run(&mut e, "macroTest.pair ?").unwrap_err();
-    assert!(err.contains("can't answer ?: it runs 2 lines"), "{err}");
+    // The caller asks: `?` as a bare word or as `arg:?`, on a one-line
+    // command whose argument has no `?` default. Nothing changes.
+    let before = e.clone();
+    for line in ["macroTest.intensity ?", "macroTest.intensity value:?"] {
+        assert_eq!(run(&mut e, line).unwrap().as_deref(), Some("4"), "{line}");
+        assert!(e == before, "{line} changed the scene");
+        assert_eq!(
+            kit_commands::answer_line(&e, line).unwrap().unwrap(),
+            "4",
+            "{line}"
+        );
+    }
+    run(&mut e, "macroTest.intensity 6").unwrap();
+    assert_eq!(
+        run(&mut e, "macroTest.intensity ?").unwrap().as_deref(),
+        Some("6")
+    );
+    // Multi-line commands asked with ? are refused, either way.
+    for line in ["macroTest.pair ?", "macroTest.pair second:?"] {
+        let err = run(&mut e, line).unwrap_err();
+        assert!(
+            err.contains("can't answer ?: it runs 2 lines"),
+            "{line}: {err}"
+        );
+    }
     load_into_table(&root, &[]);
     assert!(
         command_exec::run(&mut e, "macroTest.pair", &Map::new())

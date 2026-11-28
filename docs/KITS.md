@@ -198,8 +198,10 @@ How a command runs:
 - **undo = true** (the default): the lines make one undo step named after
   the command. Use `undo = false` only for commands whose lines change
   nothing undoable.
-- A command given a `?` value is a **query**: allowed only when `run` is
-  a single line, and the answer is that line's answer
+- A command given a `?` value is a **query**, whether the caller passes
+  it as a bare word (`mykit.thing ?`) or by name (`value:?`): allowed
+  only when `run` is a single line (a multi-line command is refused with
+  "can't answer ?"), and the answer is that line's answer
   (`run = ["item.channel intensity {value}"]` with `value:?`). An
   argument whose default is `?` makes the bare command a query, so it
   needs a single line too.
