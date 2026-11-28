@@ -56,20 +56,18 @@ SUBD_REV = 9   # 2: Kanten auch als [Polygon, Ecke], Knickecken fest statt Ecke;
 #               9 (1.66.3): Punkte der Stuetzreihen auf der CAD-Flaeche
 #                 (obj.STUETZ_AUF_FLAECHE)
 
-#: Kantengewicht fuer scharfe Kanten in Modo (100 % = ganz scharf).
+#: Kantengewicht fuer scharfe Kanten (100 % = ganz scharf).
 GEWICHT = 1.0
 
-#: Knickecken (zwei harte Kanten mit Knick) als Ecke unterteilen? GEMESSEN in
-#: Modo 17.1 (11.10.2026): PSub kennt keine Eckpunkt-Schaerfe -- ein
-#: Subdivision-Gewicht auf einem Punkt (Werkzeug setvmap.subd) legte beim
-#: Einfrieren alle Punkte des Meshes in den Ursprung. In Modo bleibt der
-#: Knick also eine scharfe Kurve; hier deshalb ebenso, nur wird der Punkt
+#: Knickecken (zwei harte Kanten mit Knick) als Ecke unterteilen? Nicht
+#: jedes Programm kennt Eckpunkt-Schaerfe; der
+#: Knick bleibt also eine scharfe Kurve; hier deshalb ebenso, nur wird der Punkt
 #: nicht verschoben (sonst zog die Rueckrechnung die Spitze eines Langlochs
 #: von Lochscheibe 4,4 mm heraus).
 KNICK_ALS_ECKE = False
 
 #: Harte Kanten im SubD-Modus: "crease" (unendlich scharf, Kantengewicht
-#: 100 % in Modo) oder "stuetz" (Stuetzkanten: neben jeder harten Kante ein
+#: 100 %) oder "stuetz" (Stuetzkanten: neben jeder harten Kante ein
 #: Edge Loop im Abstand STUETZ_MM; ergibt eine kleine Rundung fester Breite,
 #: reine Geometrie, uebersteht jeden Export).
 KANTEN = "crease"

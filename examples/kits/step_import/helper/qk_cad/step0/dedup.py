@@ -322,8 +322,8 @@ def _orientation_variants(wide: bool) -> List[np.ndarray]:
     durchzugehen.
 
     Diese Reihenfolge ist nicht kosmetisch. Die breite Suche fuer jedes
-    Teil laufen zu lassen hat Modo zum Stillstand gebracht -- dort gibt
-    es kein scipy, jede Nachbarsuche baut ein Gitter ueber die ganze
+    Teil laufen zu lassen fuehrt ohne scipy zum Stillstand -- dann gibt
+    es keinen cKDTree, jede Nachbarsuche baut ein Gitter ueber die ganze
     Wolke, und das mal 1956 Instanzen.
     """
     if not wide:
@@ -343,7 +343,7 @@ def _true_error(P: np.ndarray, Q: np.ndarray, tree=None) -> float:
     Ohne scipy laeuft das ueber `_grid_nearest` -- dasselbe exakte
     Gitterverfahren, das hier ohnehin cKDTree ersetzt. Hier stand
     zuerst eine Schleife ueber alle Punkte mit je einem
-    numpy-Aufruf. Das war in Modo (kein scipy) der sichere Weg in den
+    numpy-Aufruf. Das war ohne scipy der sichere Weg in den
     Stillstand: bei einem Teil mit 2000 Vertices 367 ms je Instanz
     statt weniger Millisekunden, und das mal 1956.
     """
@@ -394,7 +394,7 @@ def _best_alignment(Pc: np.ndarray, Qc: np.ndarray, A: np.ndarray, B: np.ndarray
                 cand_R = R2
             # Das Residuum steckt in der Zuordnung, die gerade berechnet
             # wurde -- eine zweite Nachbarsuche waere dieselbe Arbeit
-            # noch einmal. Genau daran ist Modo stehen geblieben: ohne
+            # noch einmal. Genau daran blieb der Lauf stehen: ohne
             # scipy kostet jede Suche ein Gitter ueber die ganze Wolke.
             cand_err = float(np.linalg.norm(Pc @ cand_R.T - Qc[idx],
                                             axis=1).max())
@@ -609,8 +609,8 @@ def _symmetric_error(P: PartGeometry, Q: PartGeometry, tol: float
     return best
 
 
-#: Ab dieser Gruppenzahl wird nicht zusammengelegt. GEMESSEN in Modo
-#: (ohne scipy): 30 Gruppen kosten 13 s. Bei Maschinen mit tausenden
+#: Ab dieser Gruppenzahl wird nicht zusammengelegt. Ohne scipy
+#: kosten 30 Gruppen rund 13 s. Bei Maschinen mit tausenden
 #: Prototypen waere das der groesste Posten der Analyse.
 MERGE_MAX_GROUPS = 400
 

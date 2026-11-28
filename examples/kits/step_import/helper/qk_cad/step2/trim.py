@@ -31,7 +31,7 @@ So wird vernetzt:
 * **Zellen als Polygon.** Eine Zelle wird EIN N-Gon, wenn sie sich von
   einer konvexen Ecke aus als Faecher zerlegen laesst (dann rechnen auch
   Programme richtig, die jedes N-Gon als Faecher ab der ersten Ecke
-  zerlegen, und Modo nimmt die Normale aus einer konvexen Ecke). Sonst
+  zerlegen oder die Normale aus der ersten Ecke nehmen). Sonst
   wird sie an Diagonalen geteilt, zuletzt in Dreiecke zerlegt und zu
   konvexen Polygonen zusammengelegt. Im Modus "quads" hoechstens vier
   Ecken.
@@ -682,7 +682,7 @@ def triangulate(outer: Sequence[int], holes: Sequence[Sequence[int]],
 
 def _convex_start(loop: Sequence[int], xy) -> List[int]:
     """Polygon so drehen, dass die erste Ecke am deutlichsten konvex ist
-    (Modo nimmt die Normale aus der ersten Ecke, siehe polys)."""
+    (manche Programme nehmen die Normale aus der ersten Ecke, siehe polys)."""
     n = len(loop)
     if n < 4:
         return list(loop)
@@ -855,7 +855,7 @@ def _developer(ad, is_cone: bool, uc: float, vc: float):
 #: quer zu den Mantellinien laeuft, gilt als Trimmkante. GEMESSEN (Kundenmodell
 #: Proto 0, f0123, 24.10.2026): Seitenkante einer Kegelwand, Kreis R 7 911
 #: mm (Pfeil 0,009 mm auf 24 mm), 0,53 mm quer -- die Flaeche ging sonst an
-#: das beschnittene Raster mit schiefen Linien (in Modo sichtbar). Global
+#: das beschnittene Raster mit schiefen Linien (sichtbar). Global
 #: (alle solchen Kanten frei) wurde Proto 0 schlechter (> 10 Grad 37 -> 153
 #: mm2, Rippenenden und Streifen um den Kegelmantel). 0 schaltet ab.
 FAST_GERADE = 1e-3

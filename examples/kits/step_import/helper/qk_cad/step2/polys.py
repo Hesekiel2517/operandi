@@ -1,6 +1,6 @@
 """step2.polys -- Dreiecke einer CAD-Flaeche zu N-Gons und Quads (qk_cad 1.40).
 
-Der OCC-Vernetzer liefert Dreiecke. Fuer Modo sind N-Gons auf ebenen
+Der OCC-Vernetzer liefert Dreiecke. Zum Modellieren sind N-Gons auf ebenen
 Flaechen und Quads auf Rohren, Bohrungen und Fasen angenehmer: weniger
 Kanten im Drahtgitter, sauberes Unterteilen, saubere Auswahl.
 
@@ -23,7 +23,7 @@ Flaeche), unveraendert erhalten. Geht etwas nicht, bleiben Dreiecke.
   nahe 90 Grad liegen -- das ist genau das Raster, das OCC auf Zylindern,
   Kegeln und Tori legt. Der Rest bleibt Dreieck.
 
-Frei von OCC und Modo, laeuft in jedem Python 3.
+Frei von OCC, laeuft in jedem Python 3.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ POLYS_REV = 2
 QUAD_MAX_CORNER_DEV_DEG = 65.0
 #: ... und die beiden Dreiecke nicht staerker als so viel geknickt sind.
 QUAD_MAX_BEND_DEG = 35.0
-#: Obergrenze fuer N-Gons (Modo kann mehr; lange Polygone sind aber
+#: Obergrenze fuer N-Gons (lange Polygone sind aber
 #: unhandlich beim Auswaehlen und beim Unterteilen).
 NGON_MAX_VERTS = 256
 
@@ -295,11 +295,10 @@ def _newell(points, loop):
 def start_at_convex(points, loop):
     """Polygon so drehen, dass die ERSTE Ecke deutlich konvex ist.
 
-    GEMESSEN (Modo 17.1, Testmodell D, 09.10.2026): Modo nimmt die
+    Manche Programme nehmen die
     Polygonnormale aus der Ecke am ersten Punkt (v[n-1], v[0], v[1]).
     Liegt dort eine einspringende Ecke -- bei N-Gons um Bohrungen
-    haeufig --, zeigt die Normale nach innen: 26 von 32 grossen N-Gons
-    waren geflippt. Andere Programme rechnen oft genauso. Gewaehlt wird
+    haeufig --, zeigt die Normale nach innen. Gewaehlt wird
     die Ecke mit dem groessten Sinus (am weitesten von gerade entfernt).
     """
     n = len(loop)

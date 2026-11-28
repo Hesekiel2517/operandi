@@ -151,7 +151,7 @@ def main(argv=None) -> int:
     p.add_argument("file")
     p.add_argument("-o", "--out", required=True)
     p.add_argument("--up", default="Z", choices=["Z", "Y"],
-                   help="Achsenkonvention der Ausgabe (Modo: Y)")
+                   help="Achsenkonvention der Ausgabe (Y fuer Y-up-Programme)")
     p.add_argument("--proto-frame", default="cad",
                    choices=["cad", "assembly", "principal"],
                    help="Frame, auf das die Prototypen genullt werden. "
