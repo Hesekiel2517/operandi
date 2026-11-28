@@ -1,3 +1,4 @@
+<!-- help-ids: ; template: concept ; since: 0.1.0 -->
 # Troubleshooting kits
 
 Start with `operandi.kit.list`: it names every kit in the Kits folder,
@@ -19,7 +20,7 @@ quoted as Operandi prints them; `<...>` stands for your kit's values.
 | `[kit] needs a <field>` | `name`, `version` or `licence` is empty. | Fill it in. |
 | `No kit.toml or index.cfg at the top of <path>` | Installing a folder or zip with no manifest at its top (or one folder down). | Point at the kit folder itself, or rezip it. |
 | `Kit <id> is already installed; use replace:true to install over it` | Reinstalling. | Add `replace:true`. |
-| `Kit <id> is not for this platform` | A Modo-style kit whose `index.cfg` conditions exclude this OS. | Nothing to fix in Operandi; the kit says it isn't for this machine. |
+| `Kit <id> is not for this platform` | A reference-style kit whose `index.cfg` conditions exclude this OS. | Nothing to fix in Operandi; the kit says it isn't for this machine. |
 
 ## Importer problems
 
@@ -82,5 +83,5 @@ OPERANDI_KIT_PROTOCOL=1 OPERANDI_KIT_DIR="$PWD" ./bin/<platform>/<helper> import
 ## Still stuck
 
 Open an issue with the output of `operandi.kit.list`, your `kit.toml`,
-and, for importers, the helper's stderr when run by hand. For a Modo kit,
+and, for importers, the helper's stderr when run by hand. For a reference-style kit,
 add the `operandi.kit.check` report.

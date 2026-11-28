@@ -1,3 +1,4 @@
+<!-- help-ids: ; template: concept ; since: 0.1.0 -->
 # Importers and helper protocol 1
 
 An importer kit (API 1) adds file types to **File > Import** and to
@@ -8,9 +9,9 @@ keeps a crashing or slow helper from taking Operandi down, and lets the
 helper use any language and any licence.
 
 The fields are in the [manifest reference](manifest.md#importer). The
-examples are [`examples/kits/off_import`](../../examples/kits/off_import)
+examples are [`examples/kits/off_import`](https://github.com/operandi3d/operandi/tree/main/examples/kits/off_import)
 (a Rust helper, no dependencies) and
-[`examples/kits/tri_import`](../../examples/kits/tri_import) (a Python
+[`examples/kits/tri_import`](https://github.com/operandi3d/operandi/tree/main/examples/kits/tri_import) (a Python
 script, built in the [tutorial](getting-started.md)). The code is
 `crates/operandi-core/src/kits/kit_import.rs`.
 
@@ -51,8 +52,8 @@ For each import Operandi runs:
 - **Stay in your lane.** Don't touch any file except the output folder,
   and don't reach the network.
 
-Today the import runs while the user waits, with no progress bar or
-Cancel (coming in a later step). Keep the timeout realistic for big files.
+The import runs while the user waits, with no progress bar or Cancel.
+Keep the timeout realistic for big files.
 
 ## Choosing the output format
 

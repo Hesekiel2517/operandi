@@ -1,3 +1,4 @@
+<!-- help-ids: ; template: concept ; since: 0.1.0 -->
 # kit.toml reference
 
 Every kit has a `kit.toml` at the top of its folder. This page lists every
@@ -14,7 +15,6 @@ written for. A newer Operandi keeps loading older kits unchanged.
 |---|---|---|
 | 1 | `[kit]`, `[[importer]]`, helper protocol 1 | first kit release |
 | 2 | `[[command]]` and `[[command.arg]]` | kit commands |
-| 3 | `[renderer]` (see [renderer kits](renderers.md)) | renderer kits (coming) |
 
 - A kit for a **newer** API than the running Operandi is refused with
   "This kit needs kit API N; this Operandi has API M. Update Operandi to
@@ -115,14 +115,6 @@ queries, names) is in [kit commands](commands.md).
 | `label` | text | no | Shown in help. |
 | `choices` | list of text | only for `choice` | The allowed values; any case when typed. Refused on other types. |
 
-## [renderer]
-
-API 3, coming with renderer kits. A kit that renders the scene in its own program. The table's
-fields (`name`, `label`, `snapshot`, `outputs`, `timeout_seconds`,
-`cancel_grace_seconds`, `[renderer.helper]`) and the ORS scene format the
-helper reads are described in [renderer kits](renderers.md) and
-[the ORS format](ors.md).
-
 ## A full example
 
 ```toml
@@ -160,7 +152,7 @@ label = "Distance"
 
 ## A kit with both kit.toml and index.cfg
 
-A kit written for Modo has an `index.cfg` instead of (or as well as) a
+A kit written for the reference app has an `index.cfg` instead of (or as well as) a
 `kit.toml`. With both, `kit.toml` gives the id, name, version, licence and
-the Operandi parts, and `index.cfg` adds the Modo-style parts. See
-[porting a Modo kit](porting.md).
+the Operandi parts, and `index.cfg` adds the reference-style parts. See
+[porting a kit from the reference app](porting.md).

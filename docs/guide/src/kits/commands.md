@@ -1,3 +1,4 @@
+<!-- help-ids: ; template: concept ; since: 0.1.0 -->
 # Kit commands
 
 Kit API 2 (`api_version = 2`) lets a kit add commands. Each command is a
@@ -96,11 +97,10 @@ entry naming one shows as missing (red, UIC-221) rather than vanishing.
   arguments that take a distance or an angle. Headless lines read plain
   numbers only (metres, degrees, fractions), so a headless run of
   `mykit.x size:10cm` fails with "`dist` must be a number". Give
-  defaults in plain numbers, and document that scripts should too, until
-  headless lines read units.
+  defaults in plain numbers, and tell script writers to do the same.
 
 Which command lines exist, with their arguments, is in `help`,
-`command.list`, and [COMMAND_REGISTRY.md](../COMMAND_REGISTRY.md).
+`command.list`, and [COMMAND_REGISTRY.md](https://github.com/operandi3d/operandi/blob/main/docs/COMMAND_REGISTRY.md).
 
 ## Names
 
@@ -134,7 +134,7 @@ or from a script. None of them is undoable.
 | `operandi.kit.disable` | `id:` | Turns it off. Its file types and commands go at once; scenes that used it still open. |
 | `operandi.kit.reload` | none | Reads the Kits folder again, after you change an installed kit by hand. |
 | `operandi.kit.openFolder` | none | Shows the Kits folder in the file browser, making it if needed. |
-| `operandi.kit.check` | `path:` a folder or `.zip`; `format:json` | The port report of a kit written for Modo, read without running anything. See [porting](porting.md). |
+| `operandi.kit.check` | `path:` a folder or `.zip`; `format:json` | The port report of a kit written for the reference app, read without running anything. See [porting](porting.md). |
 
 - The **Kits** folder is inside Operandi's data folder; QA builds use
   their own (`OPERANDI_DEV_DATA`). Which kits are on is kept in

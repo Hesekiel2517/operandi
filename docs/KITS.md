@@ -13,30 +13,32 @@ The user guide's page for people installing kits is
 
 | Kit API | A kit can | Page |
 |---|---|---|
-| 1 | add file types to **File > Import**, read by a helper program the kit ships | [Importers](kits/importers.md) |
-| 2 | add commands made of command lines Operandi already runs | [Kit commands](kits/commands.md) |
-| 3 | render the scene in its own program (coming with renderer kits) | [Renderer kits](kits/renderers.md), [ORS format](kits/ors.md) |
+| 1 | add file types to **File > Import**, read by a helper program the kit ships | [Importers](guide/src/kits/importers.md) |
+| 2 | add commands made of command lines Operandi already runs | [Kit commands](guide/src/kits/commands.md) |
 
 Kits written for an older API keep working unchanged: an
 `api_version = 1` kit loads and behaves exactly as it always did.
 
 ## The guide
 
-1. **[Getting started](kits/getting-started.md)**: build a kit end to
+The pages live in the User Guide, so they are published with it at
+operandi3d.org/guide/ under **Scripting and the test bridge > Making
+kits** ([guide/src/kits/](guide/src/kits/README.md)). The web pages call
+Modo "the reference app", as the whole User Guide does.
+
+1. **[Getting started](guide/src/kits/getting-started.md)**: build a kit end to
    end, an importer and a command, in about half an hour.
-2. **[kit.toml reference](kits/manifest.md)**: every table and field,
+2. **[kit.toml reference](guide/src/kits/manifest.md)**: every table and field,
    which API brought it, and the checks.
-3. **[Importers and helper protocol 1](kits/importers.md)**: how
+3. **[Importers and helper protocol 1](guide/src/kits/importers.md)**: how
    Operandi runs a helper, output formats, writing and testing helpers.
-4. **[Kit commands](kits/commands.md)**: arguments, undo, queries, names,
+4. **[Kit commands](guide/src/kits/commands.md)**: arguments, undo, queries, names,
    and the `operandi.kit.*` commands that manage kits.
-5. **[Renderer kits](kits/renderers.md)** and **[the ORS scene
-   format](kits/ors.md)** (API 3).
-6. **[Packaging, licences and shipping](kits/packaging.md)**: the zip,
+5. **[Packaging, licences and shipping](guide/src/kits/packaging.md)**: the zip,
    signing, licences, a checklist before you publish.
-7. **[Troubleshooting](kits/troubleshooting.md)**: every error message,
+6. **[Troubleshooting](guide/src/kits/troubleshooting.md)**: every error message,
    what causes it, how to fix it.
-8. **[Porting a Modo kit](kits/porting.md)**: `operandi.kit.check` and
+7. **[Porting a Modo kit](guide/src/kits/porting.md)**: `operandi.kit.check` and
    its port report, what works today, porting by hand.
 
 ## Examples
@@ -55,12 +57,12 @@ They now live here:
 
 | Old section | Now |
 |---|---|
-| Start from the example | [Getting started](kits/getting-started.md) |
-| The kit folder, Packaging, Licences | [Packaging](kits/packaging.md) |
-| kit.toml | [kit.toml reference](kits/manifest.md) |
-| Helper protocol 1, Testing your kit | [Importers](kits/importers.md) |
-| Kit commands, Names, Commands | [Kit commands](kits/commands.md) |
-| Reference-style kits | [Porting a Modo kit](kits/porting.md) |
+| Start from the example | [Getting started](guide/src/kits/getting-started.md) |
+| The kit folder, Packaging, Licences | [Packaging](guide/src/kits/packaging.md) |
+| kit.toml | [kit.toml reference](guide/src/kits/manifest.md) |
+| Helper protocol 1, Testing your kit | [Importers](guide/src/kits/importers.md) |
+| Kit commands, Names, Commands | [Kit commands](guide/src/kits/commands.md) |
+| Reference-style kits | [Porting](guide/src/kits/porting.md) |
 
 ## Where it lives in the code
 

@@ -152,10 +152,8 @@ Mesh operations of an unknown kind are kept the same way.
 
 ## Make a kit
 
-The [kit developer guide](https://github.com/operandi3d/operandi/blob/main/docs/KITS.md)
-explains how to make a kit. Start with its
-[getting-started tutorial](https://github.com/operandi3d/operandi/blob/main/docs/kits/getting-started.md),
-which builds a small importer with a command of its own. In the source,
+[Making kits](../kits/README.md) explains how to make a kit. Start with
+its [getting-started tutorial](../kits/getting-started.md), which builds a small importer with a command of its own. In the source,
 `examples/kits/tri_import` is that tutorial's kit,
 `examples/kits/off_import` a file importer with a compiled helper, and
 `examples/kits/command_macro` a kit that only adds commands.

@@ -1,9 +1,11 @@
-# Porting a Modo kit
+<!-- help-ids: ; template: concept ; since: 0.1.0 -->
+# Porting a kit from the reference app
 
-Operandi follows Modo's command names, so a lot of a Modo kit's work can
-carry over. This page is about Operandi's side only: how Operandi reads a
-Modo-style kit, what works today, and how to port the rest. It doesn't
-describe Modo's own SDK.
+Operandi follows the command names of the reference app it is modelled
+on, so a lot of a kit written for that app can carry over. This page is
+about Operandi's side only: how Operandi reads such a reference-style
+kit, what works today, and how to port the rest. It doesn't describe the
+reference app's own SDK.
 
 Start every port with one command:
 
@@ -16,9 +18,9 @@ prints a port report: every part of the kit, whether Operandi can use it,
 and which commands the kit calls that Operandi doesn't have.
 
 **Whose kit?** Port your own kits, or kits whose licence is
-GPL-compatible, keeping their notices. Foundry's own kits stay off-limits,
-as does anything copied from the Modo SDK
-([CLEAN_ROOM.md](../CLEAN_ROOM.md)).
+GPL-compatible, keeping their notices. Kits from the reference app's maker
+stay off-limits, as does anything copied from its SDK
+([CLEAN_ROOM.md](https://github.com/operandi3d/operandi/blob/main/docs/CLEAN_ROOM.md)).
 
 ## The port report
 
@@ -40,7 +42,7 @@ DemoTools (demotools 1.2), reference-style kit
 ```
 
 (Shortened; `fixtures/kits/reference_demo` is the hand-written kit it
-comes from.) "Reference app" in the report means Modo.
+comes from.)
 
 - Each part is **works**, **partly**, **not yet** (with the step of
   Operandi's kit work that makes it work) or **never** (with why), with
@@ -80,10 +82,10 @@ rows of it (and of the report) to **works**.
 | `.py` scripts outside `lxserv` | not yet, step 5 |
 | `.py` in `lxserv` (commands loaded at start), UserValues | not yet, step 6 |
 | `.pl`, `.lua` | never: Operandi runs Python only |
-| Extensions32/64 atoms, `.lx` `.dll` `.dylib` `.so` | never: compiled for Modo; rewrite as a helper or in Python |
+| Extensions32/64 atoms, `.lx` `.dll` `.dylib` `.so` | never: compiled for the reference app; rewrite as a helper or in Python |
 | any other atom type | not yet, listed by name |
 
-You can install and turn on a Modo-style kit like any other. Until its
+You can install and turn on a reference-style kit like any other. Until its
 parts work it adds nothing; `operandi.kit.list` shows "reference-style
 kit: N parts work, M not yet (run operandi.kit.check)".
 
@@ -94,8 +96,8 @@ own parts. Work down the report:
 
 1. **Unknown commands first.** Each unknown name is a line that won't run.
    Look it up in `help`, `command.list <word>` and
-   [COMMAND_NAMES.md](../COMMAND_NAMES.md): Operandi follows Modo's
-   names, and old spellings resolve through the rename map, so many
+   [COMMAND_NAMES.md](https://github.com/operandi3d/operandi/blob/main/docs/COMMAND_NAMES.md): Operandi follows the reference
+   app's names, and old spellings resolve through the rename map, so many
    "unknown" names are a different spelling or a tool Operandi hasn't
    built yet. If a built-in is missing, open an issue naming the command
    and how many times your kit uses it; the report's counts make the
@@ -108,7 +110,7 @@ own parts. Work down the report:
    **System > Form Editor**, or add controls from a script with
    `operandi.form.add`. Point their buttons at your kit's commands.
 4. **Python scripts** run with `operandi.python.run file:{<script>}` and
-   use Operandi's own Python API ([python-reference](../guide/src/scripting/python-reference.md)).
+   use Operandi's own Python API ([python-reference](../scripting/python-reference.md)).
    Scripts calling `lx.eval("<command line>")` usually port by changing
    that call to `operandi.run(...)` for each line.
 5. **Compiled plug-ins** never load. Rewrite an importer as a
@@ -124,7 +126,7 @@ hand-ported parts one by one.
 A kit folder may have `kit.toml`, `index.cfg`, or both.
 
 - **Both**: `kit.toml` gives the id, name, version, licence and the
-  Operandi parts (importers, commands); `index.cfg` adds the Modo-style
+  Operandi parts (importers, commands); `index.cfg` adds the reference-style
   parts. The folder must be named after the `kit.toml` id.
 - **Only `index.cfg`**: the id is its `kit` value in lower case (`MyKit`
   becomes `mykit`, under the usual [id rules](manifest.md#kit)), the name
@@ -134,7 +136,7 @@ A kit folder may have `kit.toml`, `index.cfg`, or both.
 
 Adding a `kit.toml` is the first step of most ports: it lets you state a
 licence and start adding Operandi parts while the rest still reads as
-Modo-style.
+reference-style.
 
 ## How Operandi reads index.cfg
 

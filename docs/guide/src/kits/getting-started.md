@@ -1,9 +1,10 @@
+<!-- help-ids: ; template: tutorial ; since: 0.1.0 -->
 # Getting started: your first kit
 
 This tutorial builds a whole kit, start to finish: a new file type in
 **File > Import** and a command of its own. It takes about half an hour.
 The finished kit is in the source as
-[`examples/kits/tri_import`](../../examples/kits/tri_import), and the
+[`examples/kits/tri_import`](https://github.com/operandi3d/operandi/tree/main/examples/kits/tri_import), and the
 test `kit_commands::the_tutorial_kit_imports_and_welds` checks that it
 works as described here.
 
@@ -259,7 +260,7 @@ one zip per platform.
 Windows can't run a `#!` script. For a Windows user, either ship a
 `windows-x86_64` helper (a compiled program, or a small `.exe` that runs
 your script) or build the helper in a compiled language from the start,
-as the [`off_import`](../../examples/kits/off_import) example does in
+as the [`off_import`](https://github.com/operandi3d/operandi/tree/main/examples/kits/off_import) example does in
 Rust. A helper per platform looks like this:
 
 ```toml
@@ -274,4 +275,4 @@ windows-x86_64 = "bin/windows-x86_64/tri-helper.exe"
 - [Importers and helper protocol 1](importers.md).
 - [Kit commands](commands.md), and the `operandi.kit.*` commands.
 - [Troubleshooting](troubleshooting.md): what each error means.
-- [Porting a Modo kit](porting.md).
+- [Porting a kit from the reference app](porting.md).

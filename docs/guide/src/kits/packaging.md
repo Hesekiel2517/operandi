@@ -1,3 +1,4 @@
+<!-- help-ids: ; template: concept ; since: 0.1.0 -->
 # Packaging, licences and shipping
 
 ## The kit folder
@@ -63,13 +64,14 @@ Operandi; `GPL-3.0-or-later` is the simplest choice, but any licence you
 can state is accepted. Later kit parts that run *inside* Operandi
 (Python, WebAssembly) must be GPL-compatible.
 
-## Modo
+## Kits from the reference app
 
-Kits for Operandi follow the same Modo rule as the rest of the project
-([CLEAN_ROOM.md](../CLEAN_ROOM.md)): nothing from reverse engineering
-Modo, and nothing copied from it or from the Modo SDK. Porting your own
-Modo kit, or one whose licence is GPL-compatible, is fine; Foundry's own
-kits stay off-limits. See [porting a Modo kit](porting.md).
+Kits for Operandi follow the same clean-room rules as the rest of the
+project ([CLEAN_ROOM.md](https://github.com/operandi3d/operandi/blob/main/docs/CLEAN_ROOM.md)): nothing from reverse
+engineering the reference app, and nothing copied from it or its SDK.
+Porting your own kit, or one whose licence is GPL-compatible, is fine;
+kits from the reference app's maker stay off-limits. See
+[porting a kit from the reference app](porting.md).
 
 ## Before you publish
 
