@@ -51,6 +51,12 @@ impl Operandi {
                 else {
                     return true;
                 };
+                // #83: a dock split's resize line reaches a few points into
+                // the views either side. A press on it resizes the panels;
+                // the active tool never sees it (UIC-71).
+                if self.resize_line_hot && on_resize_line(ui, r, pos) {
+                    return false;
+                }
                 // N03: a popover's title bar must not drive the active tool.
                 if self.overlay_rects.iter().any(|rect| rect.contains(pos)) {
                     return false;
@@ -1360,21 +1366,11 @@ impl Operandi {
                                 // FO-45: a press picks the element under the
                                 // pointer and the drag moves it.
                                 self.begin_element_falloff_drag(l.tool, pos, r)
-                            } else if self.editor.scene.selection.mode == Mode::Item {
-                                // Items keep their presses until the rule
-                                // sheet's Item-mode step (ACR-Q19): beside
-                                // the items the center jumps to the press;
-                                // on a selected item a moved center goes
-                                // back (VAC-Q02); on another it stays.
-                                match self.pick_component(pos, r) {
-                                    None => self.place_center_press(l.tool, pos, r, true),
-                                    Some((id, c)) if self.is_selected_component(id, c) => {
-                                        self.run(Command::ResetActionCenter);
-                                        self.free_transform_drag(l.tool)
-                                    }
-                                    Some(_) => self.free_transform_drag(l.tool),
-                                }
                             } else {
+                                // Item mode follows the same rule (rule
+                                // sheet section 4): a placed centre is one
+                                // centre for every selected item. The
+                                // press then drags the tool (UIC-76).
                                 match self.editor.action_context.press() {
                                     // A Snaps and Precision preset sets its
                                     // own centre with its one click.
@@ -1478,6 +1474,7 @@ impl Operandi {
                         }
                         self.run(Command::BeginSelection);
                         let hit = self.select_at(pos, r, modifiers);
+                        self.select_press_hit = hit;
                         // A possible first press of a Shift+double-click on
                         // empty space (Expand Selection, empty_expand.rs).
                         self.note_empty_shift_press(hit, modifiers, press_time, pos);
@@ -1700,6 +1697,17 @@ impl Operandi {
                         }
                         if matches!(g.kind, input::GestureKind::Select) {
                             self.run(Command::EndSelection { cancel: false });
+                            // #55: an item press let go over the Items list
+                            // drops the selected items there. #82: only a
+                            // press that landed on an item; one on empty
+                            // space (Shift or not) carries nothing.
+                            if self.editor.scene.selection.mode == Mode::Item
+                                && std::mem::take(&mut self.select_press_hit)
+                                && !r.contains(pos)
+                                && self.editor.session.live.is_none()
+                            {
+                                self.drop_items_from_view(pos);
+                            }
                         }
                         // Each transform drag is its own undo step; the tool
                         // stays active (Jason, 2026-11-03).
@@ -1775,7 +1783,7 @@ impl Operandi {
             && !egui::Popup::is_any_open(ui.ctx())
             && !self.fov_wheel(ui)
         {
-            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+            let scroll = self.view_scroll(ui).y;
             if scroll != 0. {
                 self.wheel_zoom(response.hover_pos(), scroll, r);
             }
@@ -1840,6 +1848,13 @@ pub(super) fn latest_position_only(kind: &input::GestureKind) -> bool {
 
 /// Whether `pos` is on a window (an egui area that takes the pointer) drawn
 /// above the layer `ui` draws on: what the user clicks there is that window.
+/// Is `pos` on the strip along the view's edge that a dock split's resize
+/// line covers (the gap between panels plus the line's grab reach)?
+fn on_resize_line(ui: &Ui, r: Rect, pos: Pos2) -> bool {
+    let reach = ui.style().interaction.resize_grab_radius_side + operandi_layout::GAP;
+    r.expand(reach).contains(pos) && !r.shrink(reach).contains(pos)
+}
+
 pub(super) fn over_window_above(ui: &Ui, pos: Pos2) -> bool {
     let own = ui.layer_id();
     ui.ctx()

@@ -408,6 +408,8 @@ pub mod animation;
 pub mod boolean;
 #[path = "anim/channel_sets.rs"]
 pub mod channel_sets;
+#[path = "anim/channel_state.rs"]
+pub mod channel_state;
 #[path = "selections/click_select.rs"]
 pub mod click_select;
 #[path = "slicing/drill.rs"]
@@ -430,6 +432,8 @@ pub mod ik_commands;
 pub mod ik_joint;
 #[path = "rigging/ik_switch.rs"]
 pub mod ik_switch;
+#[path = "kits/kit_commands.rs"]
+pub mod kit_commands;
 #[path = "kits/kit_folder.rs"]
 pub mod kit_folder;
 #[path = "kits/kit_import.rs"]
@@ -442,6 +446,10 @@ pub mod kit_manifest;
 pub mod kit_meshop;
 #[path = "kits/kit_progress.rs"]
 pub mod kit_progress;
+#[path = "kits/kit_reference.rs"]
+pub mod kit_reference;
+#[path = "anim/layer_channels.rs"]
+pub mod layer_channels;
 #[path = "meshops/mesh_stack.rs"]
 pub mod mesh_stack;
 #[path = "meshops/mesh_stack_builtin.rs"]
@@ -552,6 +560,8 @@ mod meshop_spline_deformer;
 mod meshop_text;
 #[path = "meshops/meshop_thicken.rs"]
 mod meshop_thicken;
+#[path = "meshops/meshop_tool_chain.rs"]
+pub mod meshop_tool_chain;
 #[path = "meshops/meshop_tool_pipe.rs"]
 pub mod meshop_tool_pipe;
 #[path = "meshops/meshop_transform_effector.rs"]
@@ -788,6 +798,8 @@ pub mod element_center;
 #[path = "tools/haul.rs"]
 pub mod haul;
 pub use element_center::{CenterPress, element_axes, element_frame};
+#[path = "transforms/item_pivots.rs"]
+pub mod item_pivots;
 #[path = "transforms/pivot_service.rs"]
 pub mod pivot_service;
 #[path = "tools/preset_store.rs"]

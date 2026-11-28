@@ -143,6 +143,7 @@ impl Operandi {
         if copy {
             std::mem::swap(&mut self.items_tree, &mut self.items_tree_copy);
         }
+        self.items_drawn_rows = rows.clone();
         let order: Vec<u64> = rows
             .iter()
             .filter_map(|r| match r.key {
@@ -258,6 +259,7 @@ impl Operandi {
                 && item.texture.is_none()
                 && item.locator.is_none()
                 && item.environment.is_none()
+                && item.falloff.is_none()
                 && item.kit.is_none();
             row.style = NameStyle {
                 // CL-21: the render camera's row is bold, with its marker.
@@ -768,6 +770,49 @@ impl Operandi {
         self.item_solo = Some((id, others));
     }
 
+    /// #55 (UIC-75): items dragged from the 3D view and let go over the
+    /// Items list land as a drag inside the list would: on a row they're
+    /// parented to it, between rows they're put there. True when `pos` was
+    /// over a row and the selected items moved.
+    pub(super) fn drop_items_from_view(&mut self, pos: Pos2) -> bool {
+        let here = self.scenes.active_tab().id;
+        let keys: Vec<ItemKey> = self
+            .editor
+            .scene
+            .selected_items()
+            .into_iter()
+            .map(|id| ItemKey::Item(here, id))
+            .collect();
+        if keys.is_empty() {
+            return false;
+        }
+        // The docked list's rows, or an Items popover's (panel_popover.rs).
+        let popover = self
+            .panel_popover_open(crate::panel_popover::PopPanel::Kind(
+                crate::panel_registry::PanelKind::Items,
+            ))
+            .then_some(&self.items_tree_copy.rects);
+        let Some((key, rect)) = popover
+            .into_iter()
+            .chain([&self.items_tree.rects])
+            .flatten()
+            .find(|(_, r)| r.contains(pos))
+            .copied()
+        else {
+            return false;
+        };
+        let Some(index) = self.items_drawn_rows.iter().position(|r| r.key == key) else {
+            return false;
+        };
+        let t = ((pos.y - rect.top()) / rect.height().max(1.)).clamp(0., 1.);
+        let Some((at, _)) = tree_list::drop_zone(&self.items_drawn_rows, index, t, &keys) else {
+            self.status = "Can't drop an item into itself".into();
+            return true;
+        };
+        self.item_drop(&keys, at, false);
+        true
+    }
+
     /// UIC-143: dropping on a row parents the items to it (as its last
     /// children); between rows puts them there, at that row's level; below
     /// the last row or on a scene row makes them the last top-level items.
@@ -960,6 +1005,9 @@ fn rig_icon(kind: &str) -> icons::Icon {
 fn item_type_icon(item: &operandi_core::Item) -> icons::Icon {
     if item.backdrop.is_some() {
         icons::Icon::Polygon
+    } else if item.is_falloff() {
+        // MSF-03: falloff items are listed like any other item.
+        icons::Icon::Falloff
     } else {
         icons::Icon::Cube
     }

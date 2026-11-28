@@ -45,6 +45,7 @@ any = "{helper}"
 fn a_good_manifest_parses() {
     let m = KitManifest::parse(&manifest("toy_import", "toy", "bin/helper")).unwrap();
     assert_eq!(m.kit.id, "toy_import");
+    // An API 1 manifest stays API 1 (KIT_API_VERSION is 2 since kit commands).
     assert_eq!(m.kit.api_version, 1);
     const { assert!(KIT_API_VERSION >= 2) };
     assert_eq!(m.importers.len(), 1);
@@ -447,7 +448,7 @@ licence = "MIT"
 network = ["localhost:8980"]
 folders = ["{cache}/Toy/exchange"]
 
-[[command]]
+[[python.command]]
 name = "liveLink"
 label = "Live Link"
 args = ["on"]
@@ -457,8 +458,10 @@ args = ["on"]
 fn an_api_2_kit_declares_python_commands_and_permissions() {
     let m = KitManifest::parse(PYTHON_KIT).unwrap();
     assert_eq!(m.python.as_ref().unwrap().path, "python");
-    assert_eq!(m.commands[0].name, "liveLink");
-    assert_eq!(m.commands[0].args, ["on"]);
+    let py = m.python.as_ref().unwrap();
+    assert_eq!(py.commands[0].name, "liveLink");
+    assert_eq!(py.commands[0].args, ["on"]);
+    assert!(m.commands.is_empty(), "[[command]] is kit_commands' table");
     assert_eq!(
         m.permissions.describe(),
         "connects to localhost:8980; uses the folders {cache}/Toy/exchange"
@@ -486,7 +489,8 @@ fn api_2_parts_are_checked() {
         "args = [\"o n\"]",
         "letters, digits or _",
     );
-    bad("[python]\n", "", "needs a [python] part");
+    // A Python command under [[command]] reads as a command-line command.
+    bad("[[python.command]]", "[[command]]", "unknown field");
 }
 
 #[test]

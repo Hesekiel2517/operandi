@@ -166,6 +166,11 @@ pub(crate) static PREFS: &[Pref] = &[
         wheel_zoom_at_cursor
     ),
     remap_bool!(
+        "input.smoothNavigation",
+        "Smooth Navigation",
+        smooth_navigation
+    ),
+    remap_bool!(
         "input.invertWheelZoom",
         "Invert Mouse Wheel Zoom",
         invert_wheel_zoom

@@ -19,6 +19,10 @@
 //! all read this one answer; none of them works out targets, clusters,
 //! mirror roles or frames for itself.
 //!
+//! In Item mode (section 4) the "points" are the selected items' pivots:
+//! the answer lists one frame per item the tool moves instead of groups
+//! of mesh points, and Symmetry never applies (`item_pivots.rs`).
+//!
 //! Every tool that pivots or picks a Symmetry side asks this module:
 //! Move, Rotate, Scale, Transform (and Stretch, Scale's non-uniform use),
 //! the polygon stage tools' handles (Bevel, Extrude, Smooth Shift,
@@ -37,7 +41,8 @@ use std::sync::{Arc, Mutex};
 pub struct Resolved {
     /// Where the handle sits and how its arrows point (world). The primary
     /// frame, or under Local the frame of the cluster holding the
-    /// last-selected element (AC-75).
+    /// last-selected element (AC-75). In Item mode the primary item's
+    /// frame.
     pub handle: ActionFrame,
     /// The primary side under Symmetry (Positive or Negative, never
     /// Plane); `None` with Symmetry off or not applying (Item mode,
@@ -45,6 +50,9 @@ pub struct Resolved {
     pub primary: Option<Side>,
     /// One entry per mesh the tool moves; empty in Item mode.
     pub items: Vec<ItemPivots>,
+    /// Item mode (section 4): one entry per item the tool moves, each with
+    /// its own frame (`item_pivots.rs`); empty in the component modes.
+    pub item_targets: Vec<crate::item_pivots::ItemTarget>,
 }
 
 /// The groups of one mesh item.
@@ -397,8 +405,12 @@ impl PivotRequest<'_> {
                 .mesh_symmetry()
                 .map(|s| side_of_world(scene, s, primary.center)),
             items: Vec::new(),
+            item_targets: Vec::new(),
         };
         if scene.selection.mode == Mode::Item {
+            // The "points" are the selected items' pivots; Symmetry never
+            // applies.
+            resolved.item_targets = self.item_targets()?;
             return Ok(resolved);
         }
         // Every active mesh with a selection moves about the one shared
@@ -679,6 +691,9 @@ struct Cached {
     context: ActionContext,
     symmetry: Symmetry,
     frame: ActionFrame,
+    /// A centre placed by a press (Item mode reads it: one centre for
+    /// every item).
+    placed: Option<DVec3>,
     /// The falloff, when it reaches past the selection: its settings then
     /// choose which points move (FO-45/47/48).
     reaching: Option<crate::ActiveFalloff>,
@@ -686,6 +701,8 @@ struct Cached {
     /// matrix (the same allocation is the same mesh).
     selection: Selection,
     meshes: Vec<(u64, Shared<Mesh>, DMat4)>,
+    /// Item mode: each moved item and its parent, with its world matrix.
+    items: Vec<(u64, DMat4)>,
     resolved: Arc<Resolved>,
 }
 
@@ -705,6 +722,7 @@ impl Cached {
             && self.context == request.context
             && self.symmetry == request.symmetry
             && self.frame == frame
+            && self.placed == request.placed
             && self.reaching == *reaching
             && self.selection == scene.selection
             && self.meshes.iter().all(|(id, mesh, world)| {
@@ -713,6 +731,10 @@ impl Cached {
                     .is_some_and(|item| Shared::same(item.mesh.shared(), mesh))
                     && scene.world_matrix(*id).ok() == Some(*world)
             })
+            && self
+                .items
+                .iter()
+                .all(|(id, world)| scene.world_matrix(*id).ok() == Some(*world))
     }
 }
 
@@ -757,7 +779,10 @@ impl crate::Editor {
         ) {
             return None;
         }
-        let request = self.pivot_request(&live.base, live.tool);
+        let request = PivotRequest {
+            placed: live.placed_centre,
+            ..self.pivot_request(&live.base, live.tool)
+        };
         // A falloff that reaches past the selection also moves the points
         // its own settings choose (FO-45/47/48).
         let reaching = self.active_falloff().filter(|f| f.reaches());
@@ -779,8 +804,18 @@ impl crate::Editor {
                 context: request.context,
                 symmetry: request.symmetry,
                 frame,
+                placed: request.placed,
                 reaching: reaching.clone(),
                 selection: live.base.selection.clone(),
+                items: resolved
+                    .item_targets
+                    .iter()
+                    .flat_map(|t| {
+                        let parent = live.base.item(t.item).and_then(|i| i.parent);
+                        std::iter::once(t.item).chain(parent)
+                    })
+                    .filter_map(|id| Some((id, live.base.world_matrix(id).ok()?)))
+                    .collect(),
                 meshes: resolved
                     .items
                     .iter()

@@ -110,6 +110,41 @@ pub(crate) fn report(watch: &ImportWatch, lines: &[String]) {
     }
 }
 
+/// How long a helper gets to finish after being asked to stop.
+const GRACE: Duration = Duration::from_secs(2);
+
+/// Stops a helper: SIGTERM to its process group (its own worker
+/// processes go too), then SIGKILL if it's still there after a moment.
+/// Elsewhere it's killed at once.
+pub(crate) fn stop(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        // The helper was started as the leader of its own group, so the
+        // negative id names the group. `kill` is a POSIX utility; no
+        // unsafe code needed.
+        let _ = std::process::Command::new("kill")
+            .arg("-TERM")
+            .arg(format!("-{}", child.id()))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        let asked = Instant::now();
+        while asked.elapsed() < GRACE {
+            if let Ok(Some(_)) = child.try_wait() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let _ = std::process::Command::new("kill")
+            .arg("-KILL")
+            .arg(format!("-{}", child.id()))
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,39 +194,4 @@ mod tests {
         assert_eq!(watch.progress().fraction, Some(0.6));
         let _ = std::fs::remove_dir_all(&dir);
     }
-}
-
-/// How long a helper gets to finish after being asked to stop.
-const GRACE: Duration = Duration::from_secs(2);
-
-/// Stops a helper: SIGTERM to its process group (its own worker
-/// processes go too), then SIGKILL if it's still there after a moment.
-/// Elsewhere it's killed at once.
-pub(crate) fn stop(child: &mut Child) {
-    #[cfg(unix)]
-    {
-        // The helper was started as the leader of its own group, so the
-        // negative id names the group. `kill` is a POSIX utility; no
-        // unsafe code needed.
-        let _ = std::process::Command::new("kill")
-            .arg("-TERM")
-            .arg(format!("-{}", child.id()))
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
-        let asked = Instant::now();
-        while asked.elapsed() < GRACE {
-            if let Ok(Some(_)) = child.try_wait() {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let _ = std::process::Command::new("kill")
-            .arg("-KILL")
-            .arg(format!("-{}", child.id()))
-            .status();
-    }
-    let _ = child.kill();
-    let _ = child.wait();
 }

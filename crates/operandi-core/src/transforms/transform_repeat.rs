@@ -13,6 +13,9 @@ pub struct TransformStep {
     pub base: Scene,
     pub params: Parameters,
     pub action_frame: Option<ActionFrame>,
+    /// The centre a press had placed for that drag, if any (Item mode
+    /// reads it: one centre for every item).
+    pub placed_centre: Option<glam::DVec3>,
     pub identity_base: Option<IdentityScene>,
     pub applied: bool,
     /// The scene right after the drag; the step only counts while the scene
@@ -50,6 +53,7 @@ impl Editor {
         next.base = step.base.clone();
         next.params = step.params.clone();
         next.action_frame = step.action_frame;
+        next.placed_centre = step.placed_centre;
         next.identity_base = step.identity_base.clone();
         next.identity_preview = None;
         next.applied = step.applied;

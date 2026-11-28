@@ -49,7 +49,7 @@ fn edge_slide_by_distance_and_zero_does_nothing() {
         &mut e,
         id,
         "edge.slide.item",
-        json!({ "interpolation": 1, "dist": 0.1 }),
+        json!({ "interpolation": 0, "dist": 0.1 }),
     );
     only(&mut e, op, &middle(&base));
     let m = ok(&e, id);

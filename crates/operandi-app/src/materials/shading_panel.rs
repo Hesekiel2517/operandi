@@ -2017,11 +2017,22 @@ impl Operandi {
                 let layer_rows = !matches!(node.kind, NodeKind::Material(_))
                     || crate::material_layout::tab_for(&self.properties_tab)
                         == crate::material_layout::MATERIAL_REF_TAB;
+                // GitHub #41: the layer block's channels key like any.
+                let layer_light = |name: &str, non_default: bool| {
+                    let key = operandi_core::animation::ChannelKey::layer(node.id, name);
+                    if operandi_core::animation::keyable(&self.editor.scene, key.item, name)
+                        && let Some(light) = self.row_light(&[key])
+                    {
+                        light.apply(non_default);
+                    }
+                };
                 if layer_rows && !matches!(node.kind, NodeKind::Folder) {
+                    layer_light("enable", !node.layer.enable);
                     crate::option_row::check(ui, "Enable", &mut edited.layer.enable);
                 }
                 if layer_rows && !matches!(node.kind, NodeKind::Folder | NodeKind::RenderOutput(_))
                 {
+                    layer_light("invert", node.layer.invert);
                     crate::option_row::check(ui, "Invert", &mut edited.layer.invert);
                     // NM-12: a Node Material blends Normal only for now.
                     let node_material = matches!(node.kind, NodeKind::NodeMaterial(_));
@@ -2042,12 +2053,16 @@ impl Operandi {
                             });
                         },
                     );
+                    layer_light("opacity", node.layer.opacity != 1.);
                     crate::option_row::field_row(ui, "Opacity", |ui| {
                         continuing |= percent(ui, &mut edited.layer.opacity, 0.);
                     });
                 }
+                // The settings rows' lights, worked out before the rows
+                // borrow the panel (GitHub #41).
+                let lights = self.layer_lights(&node);
                 if let NodeKind::Shader(sh) = &mut edited.kind {
-                    continuing |= self.shader_properties(ui, sh);
+                    continuing |= self.shader_properties(ui, sh, &lights);
                 }
                 if matches!(edited.kind, NodeKind::NodeMaterial(_)) {
                     continuing |= self.node_material_rows(ui, &mut edited);
@@ -2229,6 +2244,12 @@ impl Operandi {
                     });
                     if wire.is_some() {
                         crate::form::rows::set_status(crate::form::status::ChannelStatus::Driven);
+                    } else if let Some((_, light)) = lights.iter().find(|(n, _)| *n == name) {
+                        light.apply(
+                            default
+                                .as_ref()
+                                .is_some_and(|d| channel_value(&channel) != *d),
+                        );
                     }
                     let why = if wire.is_some() {
                         Some("Driven by nodes: remove the wire in the node view to edit it")
@@ -2739,7 +2760,25 @@ impl Operandi {
     /// rows grey while its control switch is off (the section then comes
     /// from the shader below), and fog rows grey when the Fog Type doesn't
     /// use them. Returns whether a drag continues.
-    fn shader_properties(&self, ui: &mut Ui, s: &mut ShaderChannels) -> bool {
+    /// Every settings row's keyable light for layer `node` (GitHub #41).
+    fn layer_lights(&self, node: &Node) -> Vec<(&'static str, crate::anim_ui::RowLight)> {
+        let mut fresh = node.clone();
+        fresh
+            .channels()
+            .iter()
+            .filter_map(|(label, c)| {
+                self.layer_row_light(node.id, label, matches!(c, Channel::Color(_)))
+                    .map(|l| (*label, l))
+            })
+            .collect()
+    }
+
+    fn shader_properties(
+        &self,
+        ui: &mut Ui,
+        s: &mut ShaderChannels,
+        lights: &[(&'static str, crate::anim_ui::RowLight)],
+    ) -> bool {
         use operandi_core::camera_light::LinkMode;
         use operandi_core::shader_tree::{AlphaType, FogType, IndirectIllumType};
         let groups: Vec<(u64, String)> = self
@@ -2886,6 +2925,13 @@ impl Operandi {
                     _ => None,
                 };
                 let default = channel_light(&defaults, name, &channel);
+                if let Some((_, light)) = lights.iter().find(|(n, _)| *n == name) {
+                    light.apply(
+                        default
+                            .as_ref()
+                            .is_some_and(|d| channel_value(&channel) != *d),
+                    );
+                }
                 ui.gated_ui(why, |ui| {
                     if let Channel::Bool(b) = channel {
                         crate::option_row::check(ui, name, b);

@@ -25,6 +25,23 @@ pub(super) const COMMANDS: &[Entry] = &[
     script("operandi.kit.reload", Files, "Reads the Kits folder again, after adding or changing a kit by hand. Not undoable.")
         .operandi()
         .side_effect(),
+    script("operandi.kit.check", Files, "Reads a kit written for the reference app (path: folder or .zip) without running anything and reports each part: works, partly, not yet (with the step) or never, where it came from, and the command names it uses that Operandi doesn't have. format:json gives the same report as JSON.")
+        .on_editor(
+            "Port report of a reference-style kit (folder or .zip with an index.cfg), read without running anything: parts with status works/partly/not yet/never, count, files and step, and the commands it uses, known and unknown. Text by default; format json for {kit, name, version, platform_ok, parts, notes, commands}.",
+            &[
+                jreq("path", "string", "The kit folder or .zip."),
+                jopt("format", "string", "\"text\" (default) or \"json\"."),
+            ],
+            crate::kit_reference::run,
+        )
+        .args(&[
+            arg("path", ArgType::Path, N),
+            opt("format", ArgType::Choice(&["text", "json"]), N, Some("text")),
+        ])
+        .query()
+        .quiet()
+        .operandi()
+        .example("operandi.kit.check path:/nonexistent/reference_kit"),
     script("operandi.kit.openFolder", Files, "Shows the Kits folder in the file browser (making it if needed). Not undoable.")
         .operandi()
         .ui(),
