@@ -455,6 +455,8 @@ mod meshop_bevel_regions;
 mod meshop_bridge;
 #[path = "meshop_cable_geometry.rs"]
 mod meshop_cable_geometry;
+#[path = "meshop_cable_grow.rs"]
+mod meshop_cable_grow;
 #[path = "meshop_chamfer_edit.rs"]
 mod meshop_chamfer_edit;
 #[path = "meshop_curve_boolean.rs"]

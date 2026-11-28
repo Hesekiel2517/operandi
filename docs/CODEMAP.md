@@ -35,7 +35,7 @@ at the top of `src/`.
 | `operandi-core/src/` | Holds |
 |---|---|
 | `anim/` | Animation: keys, curves, channels, scene time and the animation graph. |
-| `cable/` | Cable ops' core (from qkCableKit): frames, rings, junctions, profiles, strands, bundles, cable ties, materials. |
+| `cable/` | Cable ops' core (from qkCableKit): frames, rings, junctions, profiles, strands, bundles, cable ties, materials, the growth tree. |
 | `commands/` | Command plumbing: names, arguments, the record and history, undo memory, saving. |
 | `curve_tools/` | Curves, patches, pens, sketches, text and Solid Sketch. |
 | `deformers/` | Deformers, falloffs, Tweak and polygon hauls. |
@@ -140,6 +140,7 @@ at the top of `src/`.
 | 3D painting (painting builds only): images, image commands, PSD | `operandi-paint/src/` (pixels, blend, io, psd), `operandi-core/src/painting/paint.rs`, `operandi-app/src/painting_ui/painting.rs`; vendored `vendor/craft-psd` |
 | MCP bridge | `operandi-mcp/src/bridge.rs`, `operandi-app/src/commands/mcp.rs` |
 | Cable Geometry (curves to cable meshes) | `operandi-core/src/meshops/meshop_cable_geometry.rs`, core in `operandi-core/src/cable/cable_*.rs`; guide `docs/guide/src/curve/cable-geometry.md` |
+| Cable Grow (curves grow as lines along a tree) | `operandi-core/src/meshops/meshop_cable_grow.rs`, core in `operandi-core/src/cable/cable_grow_tree.rs`; guide `docs/guide/src/curve/cable-grow.md` |
 | Python scripting (interpreter, `operandi` module, Script Console, switch) | `operandi-python/src/` (`lib.rs`, `embed.rs`, `operandi.py`), `operandi-app/src/commands/python_ui.rs`, `python_switch.rs`, `operandi-core/src/meshops/script_mesh.rs` |
 | Command records, History/Results logs, Command History panel (`cmds.batch`, `cmds.undoTo`, `history.*`) | `operandi-core/src/commands/command_record.rs`, `operandi-app/src/commands/command_history.rs`, `command_history_ui.rs` |
 

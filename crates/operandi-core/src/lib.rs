@@ -410,6 +410,8 @@ mod cable_build;
 mod cable_bundle;
 #[path = "cable/cable_frames.rs"]
 mod cable_frames;
+#[path = "cable/cable_grow_tree.rs"]
+mod cable_grow_tree;
 #[path = "cable/cable_inputs.rs"]
 mod cable_inputs;
 #[path = "cable/cable_materials.rs"]
@@ -488,6 +490,8 @@ mod meshop_bezier_deformer;
 mod meshop_bridge;
 #[path = "meshops/meshop_cable_geometry.rs"]
 mod meshop_cable_geometry;
+#[path = "meshops/meshop_cable_grow.rs"]
+mod meshop_cable_grow;
 #[path = "meshops/meshop_chamfer_edit.rs"]
 mod meshop_chamfer_edit;
 #[path = "meshops/meshop_conditional_loop.rs"]
