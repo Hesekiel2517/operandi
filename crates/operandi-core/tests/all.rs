@@ -493,6 +493,8 @@ mod meshop_hard_edge;
 mod meshop_lace;
 #[path = "meshop_loop_slice.rs"]
 mod meshop_loop_slice;
+#[path = "meshop_option_order.rs"]
+mod meshop_option_order;
 #[path = "meshop_part_tag.rs"]
 mod meshop_part_tag;
 #[path = "meshop_polygon_type.rs"]
