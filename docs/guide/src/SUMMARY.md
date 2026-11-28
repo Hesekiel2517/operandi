@@ -183,6 +183,7 @@
         - [kit.toml reference](kits/manifest.md)
         - [Importers](kits/importers.md)
         - [Kit commands](kits/commands.md)
+        - [Kit menus and panels](kits/ui.md)
         - [Packaging and shipping](kits/packaging.md)
         - [Troubleshooting](kits/troubleshooting.md)
         - [Porting from the reference app](kits/porting.md)
