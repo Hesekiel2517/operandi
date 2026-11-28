@@ -36,6 +36,9 @@ class Link:
         self.filename = None
         self.message_id = 0
         self.pending_refacet = {}  # filename -> material ids by pid
+        # Called on Operandi's turn when the connection comes or goes
+        # (the kit shows it on its panel's status line).
+        self.on_change = None
 
     # -- lifecycle (Operandi's turn) ------------------------------------
 
@@ -117,6 +120,10 @@ class Link:
     def _post(self, fn, label):
         operandi.post(fn, label, kit=self.kit)
 
+    def _changed(self):
+        if self.on_change is not None:
+            self._post(self.on_change, "Plasticity Status")
+
     def _run(self):
         asyncio.set_event_loop(self.loop)
         try:
@@ -135,6 +142,7 @@ class Link:
                 self.connected = True
                 self.message_id = 0
                 print("Plasticity: connected to {}".format(self.server))
+                self._changed()
                 await ws.send(_header(MessageType.HANDSHAKE_1, self.next_id()))
                 async for message in ws:
                     if isinstance(message, str):
@@ -152,6 +160,7 @@ class Link:
                 print("Plasticity: disconnected")
             self.connected = False
             self.live = False
+            self._changed()
 
     def _on_message(self, view):
         kind = MessageType(int.from_bytes(view[0:4], "little"))

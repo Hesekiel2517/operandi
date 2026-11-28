@@ -24,6 +24,8 @@ def start(kit):
     _kit = kit
     _settings = config.load(kit.folder)
     _link = Link(kit.id, _options())
+    _link.on_change = _show_status
+    _show_status()
 
 
 def stop():
@@ -44,6 +46,27 @@ def _need_link():
     return _link
 
 
+def _status_text():
+    if _link is None or not _link.connected:
+        return "Not connected"
+    return "Connected to {}{}{}".format(
+        _link.server,
+        ", file " + _link.filename if _link.filename else "",
+        ", live link on" if _link.live else "")
+
+
+def _show_status():
+    """The kit panel's status line ([[panel]] link in kit.toml). Older
+    Operandi builds have no kit panels; the kit works without it."""
+    panel_set = getattr(operandi, "panel_set", None)
+    if panel_set is None:
+        return
+    try:
+        panel_set("link", "status", _status_text())
+    except Exception:   # a status line must never break the kit
+        pass
+
+
 def _flag(value):
     return str(value).lower() in ("1", "true", "on", "yes")
 
@@ -57,18 +80,21 @@ def connect(server=None):
 
 def disconnect():
     _link.disconnect()
+    _show_status()
 
 
 def refresh(visible=None):
     only = _settings.get("only_visible", False) if visible is None \
         else _flag(visible)
     _need_link().list(only_visible=only)
+    _show_status()
 
 
 def liveLink(on="true"):
     link = _need_link()
     link.subscribe(_flag(on))
     print("Plasticity: live link {}".format("on" if link.live else "off"))
+    _show_status()
 
 
 def push():
@@ -90,6 +116,7 @@ def refacet(facets=None):
 
 
 def status():
+    _show_status()
     if _link is None or not _link.connected:
         print("Plasticity: not connected")
     else:
