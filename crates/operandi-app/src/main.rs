@@ -316,6 +316,8 @@ mod kit_command_run;
 mod kit_commands;
 #[path = "files/kit_import_ui.rs"]
 mod kit_import_ui;
+#[path = "files/kit_structure_ui.rs"]
+mod kit_structure_ui;
 #[path = "selections/lasso.rs"]
 mod lasso;
 #[path = "window_layout/layout.rs"]
@@ -1132,6 +1134,9 @@ struct Operandi {
     /// (kit_import_ui.rs).
     kit_import_ask: Option<kit_import_ui::KitImportAsk>,
     kit_import_job: Option<kit_import_ui::KitImportJob>,
+    /// The Import Structure panel: a file's parts to pick before a kit
+    /// imports it (kit_structure_ui.rs).
+    import_structure: Box<kit_structure_ui::ImportStructure>,
     /// UV Unwrap... or Pack UVs... while open (uv_dialogs.rs).
     uv_dialog: Option<uv_dialogs::UvDialog>,
     /// Atlas Unwrap..., Bake Curvature/Thickness... or Pad Texture to
@@ -1985,6 +1990,7 @@ impl Operandi {
             remesh_last_voxel: true,
             kit_import_ask: None,
             kit_import_job: None,
+            import_structure: Default::default(),
             uv_dialog: None,
             bake_dialog: None,
             bake_pending: None,

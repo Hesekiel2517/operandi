@@ -25,8 +25,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
 /// Where a kit import's result goes.
-#[derive(Clone, Copy)]
-enum Destination {
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Destination {
     /// File > Import: joins the current scene (`import_into_current`).
     Current {
         kinds: ImportKinds,
@@ -50,8 +50,17 @@ pub(super) struct KitImportJob {
     path: PathBuf,
     to: Destination,
     watch: Arc<ImportWatch>,
-    result: mpsc::Receiver<std::result::Result<Imported, String>>,
+    result: mpsc::Receiver<JobOutcome>,
     started: std::time::Instant,
+    /// Reading the file's tree (`structure = true`): the importer and the
+    /// options OK'd, for the Import Structure panel's Import.
+    then: Option<(KitImporter, OptionValues)>,
+}
+
+/// What a worker thread sends back.
+enum JobOutcome {
+    Imported(Box<std::result::Result<Imported, String>>),
+    Structure(std::result::Result<operandi_core::kit_structure::KitStructure, String>),
 }
 
 /// Where the dialog memory keeps an importer's last OK'd values: stable
@@ -168,7 +177,7 @@ impl Operandi {
             return;
         }
         if importer.options.is_empty() {
-            self.start_kit_import(path, importer, OptionValues::new(), to);
+            self.after_kit_options(path, importer, OptionValues::new(), to);
             return;
         }
         let key = memory_key(&importer);
@@ -202,27 +211,76 @@ impl Operandi {
         dropped
     }
 
-    /// Run the helper on a worker thread; the progress window shows it.
-    fn start_kit_import(
+    /// The options are chosen: an importer with `structure = true` reads
+    /// the file's tree first (then the Import Structure panel picks the
+    /// parts, kit_structure_ui.rs); any other imports now.
+    fn after_kit_options(
         &mut self,
         path: &Path,
         importer: KitImporter,
         options: OptionValues,
         to: Destination,
     ) {
+        if importer.structure {
+            self.start_kit_job(path, to, Some((importer, options)), |imp, p, _, w| {
+                JobOutcome::Structure(operandi_core::kit_import::read_structure(imp, p, w))
+            });
+        } else {
+            self.start_kit_import(path, importer, options, to);
+        }
+    }
+
+    /// Run the helper on a worker thread; the progress window shows it.
+    pub(crate) fn start_kit_import(
+        &mut self,
+        path: &Path,
+        importer: KitImporter,
+        options: OptionValues,
+        to: Destination,
+    ) {
+        let job = (importer, options);
         let watch = Arc::new(ImportWatch::new());
         let (send, result) = mpsc::channel();
         let (worker_watch, worker_path) = (watch.clone(), path.to_path_buf());
         std::thread::spawn(move || {
             let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                operandi_core::kit_import::run_watched(
-                    &importer,
-                    &worker_path,
-                    &options,
-                    &worker_watch,
-                )
+                operandi_core::kit_import::run_watched(&job.0, &worker_path, &job.1, &worker_watch)
             }))
             .unwrap_or_else(|_| Err("the import stopped on an internal error".into()));
+            let _ = send.send(JobOutcome::Imported(Box::new(out)));
+        });
+        self.kit_import_job = Some(KitImportJob {
+            path: path.to_path_buf(),
+            to,
+            watch,
+            result,
+            started: std::time::Instant::now(),
+            then: None,
+        });
+    }
+
+    /// Runs `work` for `then`'s importer on a worker thread behind the
+    /// progress window.
+    fn start_kit_job(
+        &mut self,
+        path: &Path,
+        to: Destination,
+        then: Option<(KitImporter, OptionValues)>,
+        work: fn(&KitImporter, &Path, &OptionValues, &ImportWatch) -> JobOutcome,
+    ) {
+        let Some((importer, options)) = then.clone() else {
+            return;
+        };
+        let watch = Arc::new(ImportWatch::new());
+        let (send, result) = mpsc::channel();
+        let (worker_watch, worker_path) = (watch.clone(), path.to_path_buf());
+        std::thread::spawn(move || {
+            let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                work(&importer, &worker_path, &options, &worker_watch)
+            }))
+            .unwrap_or_else(|_| {
+                JobOutcome::Structure(Err("reading the parts stopped on an internal error".into()))
+            });
             let _ = send.send(out);
         });
         self.kit_import_job = Some(KitImportJob {
@@ -231,6 +289,7 @@ impl Operandi {
             watch,
             result,
             started: std::time::Instant::now(),
+            then,
         });
     }
 
@@ -245,9 +304,14 @@ impl Operandi {
             let canceling = watch.is_canceled();
             self.modal_owned_input = true;
             self.editor_owned_input = true;
+            let what = if job.then.is_some() {
+                "Reading the parts of"
+            } else {
+                "Importing"
+            };
             crate::dialog_place::modal(ctx, Id::new("Kit import progress")).show(ctx, |ui| {
                 ui.set_max_width(360.);
-                ui.label(RichText::new(format!("Importing {name}")).strong());
+                ui.label(RichText::new(format!("{what} {name}")).strong());
                 // A helper that reports no fraction gets a moving bar.
                 let bar = match progress.fraction {
                     Some(f) => egui::ProgressBar::new(f).show_percentage(),
@@ -287,7 +351,7 @@ impl Operandi {
             form::Outcome::Ok => {
                 self.remember_form(&ask.form);
                 let options = option_values(&ask.importer.options, &ask.form.values);
-                self.start_kit_import(&ask.path, ask.importer, options, ask.to);
+                self.after_kit_options(&ask.path, ask.importer, options, ask.to);
                 ctx.request_repaint();
             }
             _ => self.kit_import_ask = Some(ask),
@@ -302,9 +366,9 @@ impl Operandi {
         let outcome = match job.result.try_recv() {
             Ok(r) => r,
             Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => {
-                Err("the import stopped on an internal error".into())
-            }
+            Err(mpsc::TryRecvError::Disconnected) => JobOutcome::Imported(Box::new(Err(
+                "the import stopped on an internal error".into(),
+            ))),
         };
         let job = self.kit_import_job.take().expect("checked above");
         let name = crate::preset_browser::folder_name(&job.path);
@@ -312,6 +376,19 @@ impl Operandi {
             self.status = format!("Import {name} canceled; nothing changed");
             return;
         }
+        let outcome = match outcome {
+            JobOutcome::Imported(result) => *result,
+            JobOutcome::Structure(result) => {
+                match (result, job.then) {
+                    (Ok(tree), Some((importer, options))) => {
+                        self.show_import_structure(job.path, importer, options, job.to, tree);
+                    }
+                    (Err(e), _) => self.status = format!("Import {name}: {e}"),
+                    (Ok(_), None) => {}
+                }
+                return;
+            }
+        };
         match (job.to, outcome) {
             (Destination::NewScene, result) => self.open_imported(job.path, result),
             (Destination::Current { kinds, rest_at }, Ok(imported)) => {
