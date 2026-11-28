@@ -3,16 +3,16 @@
 
 **Auto Rig** builds a biped skeleton for your character: you fit a set of guides to the character, build the skeleton from them and bind the mesh to it.
 
-Auto Rig is based on Auto Character System by Lukasz Pazera (MIT).
+Auto Rig is ported from Auto Character System 3 by Lukasz Pazera (MIT). Its Biped is ACS3's own: spine, neck, head, jaw, eyes, shoulders, arms with five fingers, and legs with heel, toe and bank pivots, with ACS3's proportions and names.
 
 ## How to use
 
-1. Model or import your character standing in a T pose, facing the front view, its left arm pointing to +X.
+1. Model or import your character standing, facing the front view, its left arm pointing to +X. The guides start in ACS3's relaxed A pose (arms angled down); a T pose works too, after you drag the arm guides up.
 2. Open the **Setup** toolset and its **Rig** tab. The **Auto Rig** buttons are at the bottom.
-3. Click **New Biped Rig**. Small diamonds appear: green on the left, red on the right, blue down the middle.
+3. Click **New Biped Rig**. Small diamonds appear: green on the left, red on the right, blue down the middle. Guides are named the ACS3 way, such as `Left.Leg_Thigh (Guide)`.
 4. Select the character's mesh and click **Fit Guides to Mesh**. The rig takes the character's height and each guide moves inside its limb.
-5. Drag any guide that isn't quite right. With no tool active, a press on a guide drags it; its twin on the other side follows.
-6. Click **Build Skeleton**. Joints appear on the guides.
+5. Drag any guide that isn't quite right. With no tool active, a press on a guide drags it; its twin on the other side follows, turned the mirrored way. Finger guides hang from the hand guide, so moving the hand brings the fingers.
+6. Click **Build Skeleton**. Joints appear on the guides, joined as ACS3 joins its modules: legs to the spine's root, shoulders and neck to the chest, arms to the shoulders, fingers to the hand. Twist joints sit along the upper arm, forearm, thigh and shin, under the limb joint they share the bone with.
 7. Select the mesh and click **Bind to Rig**. The mesh now follows the joints.
 
 You can go back to step 5 at any time: move guides, then **Build Skeleton** again. The joints move onto the guides and a bound mesh keeps its weights.
@@ -34,10 +34,10 @@ Switching context isn't an undo step, and the scene remembers it.
 
 | Name | What it does | Default |
 |---|---|---|
-| **Guide Symmetry** | Moving a guide moves its twin on the other side; centre guides stay on the centre line. | On |
-| **Vertebrae** | Spine joints between the hips and the chest (1 to 8). | 3 |
+| **Guide Symmetry** | Moving a guide moves its twin on the other side, position and turn; centre guides stay on the centre line. When both sides changed, the right side leads, as in ACS3. | On |
+| **Vertebrae** | Vertebrae between the spine's root and the chest (2 to 15). Each has its own guide; changing the count spreads them evenly from the first vertebra to the chest. | 3 |
 | **Neck Joints** | Joints in the neck (1 to 4). | 1 |
-| **Upper Arm Twist**, **Forearm Twist**, **Thigh Twist**, **Shin Twist** | Extra joints along each bone (0 to 4), on both sides. | 0 |
+| **Upper Arm Twist**, **Forearm Twist**, **Thigh Twist**, **Shin Twist** | Twist joints along each bone (0 to 15), on both sides. | 2, 2, 2, 1 |
 
 **More** and **Fewer** in the options flyout change a count; a built skeleton rebuilds. A count can't go down while a mesh is bound to the joints it would remove.
 
@@ -45,6 +45,7 @@ Switching context isn't an undo step, and the scene remembers it.
 
 - **Mirror Left to Right** copies one side's guides onto the other, handy after you've fitted one side with symmetry off.
 - **Reset Guides** puts every guide back at the biped's proportions, and brings back any you deleted.
+- Rigs made before Auto Rig used ACS3's Biped keep their own 15-guide biped (the **Simple Biped**): their guides, counts and skeleton work as before. Scripts can still make one with `operandi.acs.rigAdd preset:simpleBiped`.
 
 ## Related
 

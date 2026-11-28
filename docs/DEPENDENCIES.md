@@ -987,16 +987,22 @@ its `src/meta.rs` `Preview` record; the attribution is at the top of
 LXO readers skip unused records with a note. Not a crate dependency; its
 docs, tests and fixtures are not used. No new crates.
 
-## Auto Character System (2026-11-23, Auto Rig)
+## Auto Character System (2026-11-23, Auto Rig; ported from 2026-11-28)
 
 **Auto Character System 3** (<https://github.com/lukpazera/AutoCharacterSystem>),
 Copyright (c) 2024 Lukasz Pazera, **MIT** (`LICENSES/MIT-AutoCharacterSystem.txt`;
 also in `NOTICE` and `AUTHORS.md`). Thank you, Lukasz. Operandi's Auto Rig
-(`operandi-core/src/character_rig.rs`, `character_rig_commands.rs`,
-`operandi-app/src/character_rig_ui.rs`) is based on it: its features are
-rebuilt in Rust from a behaviour spec of what it does. Not a crate
-dependency; its compiled plug-ins and presets are not used. Credited in
-About, the Auto Rig tooltip and the guide's Auto Rig page.
+(`operandi-core/src/rigging/character_rig.rs`, `character_rig_commands.rs`,
+`acs3_biped.rs`, `operandi-app/src/rigging/character_rig_ui.rs`) is being
+ported from it (the maintainer, 2026-11-28; Lukasz agreed and asked to be
+credited by name), from commit 6805cdf6. Phase 1, `acs3_biped.rs`: the
+Biped preset's guides, proportions and names, its bind skeleton and joint
+counts, and its guide symmetry, from `Presets/Rigs/Biped.lxp`,
+`modules/spine.py`, `modules/base_twist.py`, `rs/guide_symmetry.py` and
+`rs/naming_schemes/standard.py`; the file carries the MIT notice. Its
+compiled plug-ins are not used, and nothing from the Modo SDK it builds
+against. Not a crate dependency. Credited in About, the Auto Rig tooltip,
+AUTHORS.md and the guide's Auto Rig page.
 
 ## Curve fitting from VectorCraft (2026-11-17)
 

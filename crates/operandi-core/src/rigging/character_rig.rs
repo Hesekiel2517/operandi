@@ -2,10 +2,12 @@
 //! a Biped rig whose **guides** you fit to a character, the **bind
 //! skeleton** built from them, and meshes bound to that skeleton.
 //!
-//! Based on Auto Character System 3 by Lukasz Pazera
+//! Ported from Auto Character System 3 by Lukasz Pazera
 //! (github.com/lukpazera/AutoCharacterSystem), Copyright (c) 2024 Lukasz
 //! Pazera, MIT licence: LICENSES/MIT-AutoCharacterSystem.txt (also in
-//! NOTICE). Its features are rebuilt here in Rust from a behaviour spec.
+//! NOTICE). The first milestone rebuilt its features from a behaviour
+//! spec; the port (2026-11-28) carries its code and presets over, phase
+//! by phase, starting with the Biped in `acs3_biped.rs`.
 //!
 //! A rig is one root item (a Group Locator) holding a "Guides" group and,
 //! once built, a "Skeleton" group (ACS-10). What the rig is made of lives
@@ -17,11 +19,17 @@
 //! The Biped's modules and their insides are our own design for now
 //! (Jason, 2026-11-23: builders design piece internals until spec v2).
 //!
+//! Two templates: the ACS3 Biped (`acs3_biped.rs`, ported from ACS3's
+//! own Biped preset; what `operandi.acs.rigAdd` makes) and the Simple
+//! Biped, our first milestone's own 15-guide design (preset `biped` in
+//! older scenes, `simpleBiped` for new ones).
+//!
 //! PROVISIONAL (ACSF-Q01..Q06 in docs/SPECIFICATION_QUESTIONS.md): which
 //! items each context shows, which contexts are Setup mode, how guide
 //! symmetry picks the side that leads, module options shared by both
 //! sides, twist joints as in-line joints along the bone, and how Fit to
 //! Mesh centres each guide.
+use crate::acs3_biped;
 use crate::locator::LocatorKind;
 use crate::scene::{Scene, Transform};
 use crate::{Result, rig::clean};
@@ -146,8 +154,20 @@ impl BipedOptions {
             _ => return None,
         })
     }
+    /// The options of `preset`, with their ranges.
+    pub fn fields(preset: &str) -> &'static [(&'static str, u32, u32); 6] {
+        if preset == acs3_biped::PRESET {
+            &acs3_biped::FIELDS
+        } else {
+            &Self::FIELDS
+        }
+    }
     pub fn set(&mut self, name: &str, v: u32) -> Result<()> {
-        let (_, lo, hi) = Self::FIELDS
+        self.set_in(&Self::FIELDS, name, v)
+    }
+    /// Sets option `name` within the ranges `fields` give.
+    pub fn set_in(&mut self, fields: &[(&str, u32, u32)], name: &str, v: u32) -> Result<()> {
+        let (_, lo, hi) = fields
             .iter()
             .find(|f| f.0 == name)
             .copied()
@@ -182,7 +202,8 @@ pub struct Part {
 pub struct CharacterRig {
     /// The rig's root item (a Group Locator).
     pub root: u64,
-    /// The preset it was made from (ACS-12): "biped".
+    /// The preset it was made from (ACS-12): `acs3Biped`, or `biped` /
+    /// `simpleBiped` for the Simple Biped.
     pub preset: String,
     #[serde(default)]
     pub context: RigContext,
@@ -235,6 +256,45 @@ impl CharacterRig {
     pub fn root_joint(&self) -> Option<u64> {
         self.joints.first().map(|p| p.item)
     }
+    /// Whether the rig is made from the ACS3 Biped.
+    pub fn is_acs3(&self) -> bool {
+        self.preset == acs3_biped::PRESET
+    }
+    /// Its template's guides for its options (`biped_guides` /
+    /// `acs3_biped::guides`): role, parent role, place as fractions.
+    pub fn template(&self) -> Vec<(String, Option<String>, DVec3)> {
+        if self.is_acs3() {
+            acs3_biped::guides(self.options.spine)
+        } else {
+            biped_guides()
+        }
+    }
+    /// The name of its guide for `role`.
+    pub fn guide_name(&self, role: &str) -> String {
+        if self.is_acs3() {
+            acs3_biped::guide_name(role)
+        } else {
+            guide_name(role)
+        }
+    }
+    /// Its modules: kind, side, options.
+    pub fn modules(&self) -> Vec<(&'static str, Side, &'static [&'static str])> {
+        if self.is_acs3() {
+            acs3_biped::modules()
+        } else {
+            biped_modules()
+        }
+    }
+    /// The side whose guides lead when symmetry has to pick one: ACS3's
+    /// right guides drive their left twins (`rs.symmetricGuide`); the
+    /// Simple Biped's left lead (ACSF-Q03).
+    pub fn lead_side(&self) -> Side {
+        if self.is_acs3() {
+            Side::Right
+        } else {
+            Side::Left
+        }
+    }
 }
 
 // ------------------------------------------------------------ the biped
@@ -262,7 +322,7 @@ impl Side {
             Side::Right => "_R",
         }
     }
-    fn other(self) -> Side {
+    pub fn other(self) -> Side {
         match self {
             Side::Centre => Side::Centre,
             Side::Left => Side::Right,
@@ -442,6 +502,9 @@ pub struct JointPlan {
     pub name: String,
     pub parent: Option<String>,
     pub at: DVec3,
+    /// A leaf (twist or end joint) that takes its parent's orientation
+    /// once the skeleton is aimed (ACS3); otherwise a leaf stays square.
+    pub leaf_aim: bool,
 }
 
 /// The bind skeleton for these options from guide positions (`at` gives
@@ -459,6 +522,7 @@ pub fn biped_joints(
             name,
             parent,
             at: p,
+            leaf_aim: false,
         });
         out.last().expect("pushed").role.clone()
     };
@@ -671,7 +735,7 @@ pub fn add_locator(
 pub fn place_template(scene: &mut Scene, root: u64) -> Result<()> {
     let rig = scene.character_rig(root).ok_or("No such rig")?.clone();
     let world = scene.world_matrix(root)?;
-    for (role, _, at) in biped_guides() {
+    for (role, _, at) in rig.template() {
         if let Some(id) = rig.guide(&role)
             && scene.item(id).is_some()
         {
@@ -682,10 +746,16 @@ pub fn place_template(scene: &mut Scene, root: u64) -> Result<()> {
     Ok(())
 }
 
-/// Makes a Biped rig (ACS-12) with its guides under `parent`-less root
-/// `name` at `position`, `height` tall, in the Guide context. Returns the
-/// root's id.
-pub fn add_biped(scene: &mut Scene, name: &str, position: DVec3, height: f64) -> Result<u64> {
+/// Makes a rig from `preset` (`acs3_biped::PRESET`, or `simpleBiped`;
+/// ACS-12) with its guides under `parent`-less root `name` at
+/// `position`, `height` tall, in the Guide context. Returns the root's id.
+pub fn add_biped(
+    scene: &mut Scene,
+    preset: &str,
+    name: &str,
+    position: DVec3,
+    height: f64,
+) -> Result<u64> {
     if !(height.is_finite() && height > 0.) {
         return Err("height must be above 0".into());
     }
@@ -697,8 +767,15 @@ pub fn add_biped(scene: &mut Scene, name: &str, position: DVec3, height: f64) ->
         Some(root),
         position,
     )?;
+    let acs3 = preset == acs3_biped::PRESET;
+    let (template, options) = if acs3 {
+        let o = acs3_biped::default_options();
+        (acs3_biped::guides(o.spine), o)
+    } else {
+        (biped_guides(), BipedOptions::default())
+    };
     let mut guides: Vec<Part> = Vec::new();
-    for (role, parent, at) in biped_guides() {
+    for (role, parent, at) in template {
         let parent_item = match &parent {
             Some(p) => guides
                 .iter()
@@ -710,7 +787,11 @@ pub fn add_biped(scene: &mut Scene, name: &str, position: DVec3, height: f64) ->
         let id = add_locator(
             scene,
             LocatorKind::Guide,
-            &guide_name(&role),
+            &if acs3 {
+                acs3_biped::guide_name(&role)
+            } else {
+                guide_name(&role)
+            },
             Some(parent_item),
             position + at * height,
         )?;
@@ -718,11 +799,11 @@ pub fn add_biped(scene: &mut Scene, name: &str, position: DVec3, height: f64) ->
     }
     scene.animation.rig.characters.push(CharacterRig {
         root,
-        preset: "biped".into(),
+        preset: preset.into(),
         context: RigContext::Guide,
         symmetry: true,
         reference_size: height,
-        options: BipedOptions::default(),
+        options,
         guides_group,
         skeleton_group: None,
         guides,
@@ -731,9 +812,31 @@ pub fn add_biped(scene: &mut Scene, name: &str, position: DVec3, height: f64) ->
     Ok(root)
 }
 
-/// ACS-31: with symmetry on, each right guide is its left twin mirrored
-/// and centre guides sit on the centre plane. `lead` is the side whose
-/// guides lead; PROVISIONAL (ACS-Q3).
+/// `world` mirrored across the rig root's YZ plane, alignment included:
+/// the X-flip on both sides of the matrix (in the root's space on the
+/// left, the item's own on the right), so the result is a proper rotation
+/// (ACS3 `GuideSymmetry._calculateFlippedTransform`).
+fn mirror_matrix(scene: &Scene, rig: &CharacterRig, world: DMat4) -> DMat4 {
+    let root = scene.world_matrix(rig.root).unwrap_or(DMat4::IDENTITY);
+    let flip = DMat4::from_scale(DVec3::new(-1., 1., 1.));
+    root * flip * root.inverse() * world * flip
+}
+
+/// Gives item `id` world matrix `world`; its children move with it.
+fn set_world_matrix(scene: &mut Scene, id: u64, world: DMat4) -> Result<()> {
+    let local = parent_world(scene, id).inverse() * world;
+    let (s, q, t) = local.to_scale_rotation_translation();
+    let item = scene.item_mut(id).ok_or_else(|| format!("No item {id}"))?;
+    item.transform.translation = t.map(clean);
+    item.transform.rotation = item.transform.angles_for(q).map(clean);
+    item.transform.scale = s.map(clean);
+    Ok(())
+}
+
+/// ACS-31: with symmetry on, each guide on the side that follows is its
+/// twin on `lead`'s side mirrored, rotation included (ACS3
+/// `GuideSymmetry.applySymmetry`), and centre guides sit on the centre
+/// plane.
 pub fn symmetrize(scene: &mut Scene, root: u64, lead: Side) -> Result<()> {
     let rig = scene.character_rig(root).ok_or("No such rig")?.clone();
     let follow = lead.other();
@@ -752,9 +855,9 @@ pub fn symmetrize(scene: &mut Scene, root: u64, lead: Side) -> Result<()> {
             && let Some(twin) = rig.guide(&twin_role(&p.role))
             && scene.item(twin).is_some()
         {
-            let want = mirror(scene, &rig, world_pos(scene, twin));
-            if world_pos(scene, p.item).distance(want) > 1e-12 {
-                set_world_pos(scene, p.item, want)?;
+            let want = mirror_matrix(scene, &rig, scene.world_matrix(twin)?);
+            if !scene.world_matrix(p.item)?.abs_diff_eq(want, 1e-12) {
+                set_world_matrix(scene, p.item, want)?;
             }
         }
     }
@@ -801,10 +904,10 @@ pub fn sync(scene: &mut Scene, before: &Scene) {
         if !(left || right || centre) {
             continue;
         }
-        let lead = if right && !left {
-            Side::Right
-        } else {
-            Side::Left
+        let lead = match (left, right) {
+            (true, false) => Side::Left,
+            (false, true) => Side::Right,
+            _ => rig.lead_side(),
         };
         let _ = symmetrize(scene, root, lead);
     }
@@ -902,7 +1005,9 @@ pub fn mesh_bounds(scene: &Scene, mesh: u64) -> Result<(DVec3, DVec3)> {
 
 /// How Fit to Mesh embeds a guide (ACS-34). PROVISIONAL (ACS-Q6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Embed {
+pub enum Embed {
+    /// Stays where the template (and its parent guide) put it.
+    Keep,
     /// Centred front to back (Z): spine and head.
     Depth,
     /// Centred up and down (Y) and front to back: arms in a T pose.
@@ -933,7 +1038,19 @@ fn embed_of(role: &str) -> Embed {
 
 /// Where guide `role` at `p` goes inside mesh `mesh`, `size` the
 /// character's height (rays start that far out). `None` if the rays miss.
-fn embedded(scene: &Scene, mesh: u64, role: &str, p: DVec3, size: f64) -> Option<DVec3> {
+fn embedded(
+    scene: &Scene,
+    mesh: u64,
+    rig: &CharacterRig,
+    role: &str,
+    p: DVec3,
+    size: f64,
+) -> Option<DVec3> {
+    let how = if rig.is_acs3() {
+        acs3_biped::embed_of(role)
+    } else {
+        embed_of(role)
+    };
     let far = size * 4.;
     let side = side_of(role);
     let outward = if side == Side::Right { -1. } else { 1. };
@@ -951,7 +1068,8 @@ fn embedded(scene: &Scene, mesh: u64, role: &str, p: DVec3, size: f64) -> Option
             q.z = q.z + far - t;
         }
     };
-    match embed_of(role) {
+    match how {
+        Embed::Keep => {}
         Embed::Depth => depth(&mut q),
         Embed::Arm => {
             if let Some(t) = mid(DVec3::new(q.x, q.y + far, q.z), -DVec3::Y) {
@@ -964,7 +1082,7 @@ fn embedded(scene: &Scene, mesh: u64, role: &str, p: DVec3, size: f64) -> Option
             if let Some(t) = mid(o, DVec3::X * -outward) {
                 q.x = o.x - outward * t;
             }
-            if embed_of(role) == Embed::Leg {
+            if how == Embed::Leg {
                 depth(&mut q);
             }
         }
@@ -1016,17 +1134,17 @@ pub fn fit_to_mesh(scene: &mut Scene, root: u64, mesh: u64, embed: bool) -> Resu
         if scene.item(p.item).is_none() {
             continue;
         }
-        if rig.symmetry && side_of(&p.role) == Side::Right {
+        if rig.symmetry && side_of(&p.role) == rig.lead_side().other() {
             continue;
         }
         let now = world_pos(scene, p.item);
-        if let Some(q) = embedded(scene, mesh, &p.role, now, height) {
+        if let Some(q) = embedded(scene, mesh, &rig, &p.role, now, height) {
             set_world_pos(scene, p.item, q)?;
             count += 1;
         }
     }
     if rig.symmetry {
-        symmetrize(scene, root, Side::Left)?;
+        symmetrize(scene, root, rig.lead_side())?;
     }
     Ok(count)
 }
@@ -1044,10 +1162,19 @@ pub fn build_skeleton(scene: &mut Scene, root: u64) -> Result<(usize, usize, usi
         let id = rig
             .guide(role)
             .filter(|id| scene.item(*id).is_some())
-            .ok_or_else(|| format!("{} is missing; Reset Guides puts it back", guide_name(role)))?;
+            .ok_or_else(|| {
+                format!(
+                    "{} is missing; Reset Guides puts it back",
+                    rig.guide_name(role)
+                )
+            })?;
         Ok(world_pos(scene, id))
     };
-    let plan = biped_joints(&rig.options, &at)?;
+    let plan = if rig.is_acs3() {
+        acs3_biped::joints(&rig.options, &at)?
+    } else {
+        biped_joints(&rig.options, &at)?
+    };
     // Joints no longer planned, and whether a skin uses them.
     let stale: Vec<u64> = rig
         .joints
@@ -1127,6 +1254,20 @@ pub fn build_skeleton(scene: &mut Scene, root: u64) -> Result<(usize, usize, usi
     for j in &joints {
         crate::skeleton::align(scene, j.item, 2, 0)?;
     }
+    // ACS3's twist and end joints share their parent's orientation.
+    for (j, p) in joints.iter().zip(&plan) {
+        if p.leaf_aim
+            && let Some(parent) = scene.item(j.item).and_then(|i| i.parent)
+        {
+            let (_, q, _) = scene.world_matrix(parent)?.to_scale_rotation_translation();
+            let (s, _, t) = scene.world_matrix(j.item)?.to_scale_rotation_translation();
+            set_world_matrix(
+                scene,
+                j.item,
+                DMat4::from_scale_rotation_translation(s, q, t),
+            )?;
+        }
+    }
     let c = scene.character_rig_mut(root).expect("checked");
     c.skeleton_group = Some(group);
     c.joints = joints;
@@ -1145,4 +1286,63 @@ pub fn bound_meshes(scene: &Scene, rig: &CharacterRig) -> Vec<u64> {
         })
         .map(|i| i.id)
         .collect()
+}
+
+/// ACS3 Vertebrae (`modules/spine.py`): makes the serial vertebra guides
+/// match the rig's count. Guides past the count are deleted, missing ones
+/// made, and when the count changed every serial guide is spread evenly
+/// from Vertebra 1 to the Chest (ACS fits the chain anew).
+pub fn sync_serial_guides(scene: &mut Scene, root: u64) -> Result<()> {
+    let rig = scene.character_rig(root).ok_or("No such rig")?.clone();
+    if !rig.is_acs3() {
+        return Ok(());
+    }
+    let n = rig.options.spine;
+    let extra: Vec<u64> = rig
+        .guides
+        .iter()
+        .filter(|p| acs3_biped::serial_vertebra(&p.role).is_some_and(|i| i > n))
+        .map(|p| p.item)
+        .collect();
+    let missing: Vec<u32> = (2..=n)
+        .filter(|&i| rig.guide(&acs3_biped::vertebra_role(i)).is_none())
+        .collect();
+    if extra.is_empty() && missing.is_empty() {
+        return Ok(());
+    }
+    let (Some(v1), Some(chest)) = (rig.guide("spine.C.vertebra1"), rig.guide("spine.C.chest"))
+    else {
+        return Err("Vertebra 1 or the Chest guide is missing; Reset Guides puts it back".into());
+    };
+    if !extra.is_empty() {
+        scene.delete_items(&extra, crate::item_delete::ChildrenOnDelete::MoveToRoot)?;
+    }
+    let mut guides: Vec<Part> = rig
+        .guides
+        .iter()
+        .filter(|p| !extra.contains(&p.item))
+        .cloned()
+        .collect();
+    for i in missing {
+        let role = acs3_biped::vertebra_role(i);
+        let id = add_locator(
+            scene,
+            LocatorKind::Guide,
+            &acs3_biped::guide_name(&role),
+            Some(v1),
+            world_pos(scene, v1),
+        )?;
+        guides.push(Part { role, item: id });
+    }
+    let (a, b) = (world_pos(scene, v1), world_pos(scene, chest));
+    for p in &guides {
+        if let Some(i) = acs3_biped::serial_vertebra(&p.role) {
+            set_world_pos(scene, p.item, a.lerp(b, f64::from(i - 1) / f64::from(n)))?;
+        }
+    }
+    // Parents first, in template order.
+    let order: Vec<String> = acs3_biped::guides(n).into_iter().map(|g| g.0).collect();
+    guides.sort_by_key(|p| order.iter().position(|r| *r == p.role));
+    scene.character_rig_mut(root).expect("checked").guides = guides;
+    Ok(())
 }
