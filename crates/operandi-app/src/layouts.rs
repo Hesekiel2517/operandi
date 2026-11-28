@@ -1493,6 +1493,14 @@ impl Operandi {
                 return Err("Drop the tool before resetting the layout".into());
             }
             self.note_torn_windows();
+            // RESET-DOCK (Jason, 2026-11-27): a reset puts the Toolbox,
+            // Items and Properties back in their columns. Other floating
+            // windows still go with the app, as on a layout switch (LAY-52).
+            for panel in crate::floating::Panel::ALL {
+                if self.is_floating(panel) {
+                    self.set_floating(panel, false);
+                }
+            }
             let carried = self.take_floating();
             let result = self.apply_layout_doc(&shipped);
             self.put_back_floating(carried);

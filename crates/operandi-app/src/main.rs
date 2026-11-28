@@ -526,6 +526,9 @@ mod replica_safety_tests;
 mod replicator_ui;
 #[path = "files/report_bug_dialog.rs"]
 mod report_bug_dialog;
+#[cfg(test)]
+#[path = "window_layout/reset_layout_dock_tests.rs"]
+mod reset_layout_dock_tests;
 #[path = "files/resource_write.rs"]
 mod resource_write;
 #[cfg(test)]
