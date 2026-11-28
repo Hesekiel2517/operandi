@@ -1692,6 +1692,10 @@ pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Optio
     if let Some(answer) = crate::kit_reference::answer(e, &name, &a) {
         return Some(answer);
     }
+    // Kits' panel values (kit_panel.rs).
+    if let Some(answer) = crate::kit_panel::answer(e, &name, &a) {
+        return Some(answer);
+    }
     // Grab Size reads the selection's size and changes nothing (A6).
     if name == "scale.absolute"
         && a.get("mode")
