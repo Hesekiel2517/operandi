@@ -46,7 +46,7 @@ fn a_good_manifest_parses() {
     let m = KitManifest::parse(&manifest("toy_import", "toy", "bin/helper")).unwrap();
     assert_eq!(m.kit.id, "toy_import");
     assert_eq!(m.kit.api_version, 1);
-    assert!(KIT_API_VERSION >= 2);
+    const { assert!(KIT_API_VERSION >= 2) };
     assert_eq!(m.importers.len(), 1);
     let imp = &m.importers[0];
     assert_eq!(imp.extensions, ["toy"]);
