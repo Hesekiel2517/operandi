@@ -1,9 +1,10 @@
 //! Handles for the selected primitive MeshOp (Steve Hill via Jason,
 //! 2026-11-25): with a primitive op's row selected in the Mesh Stack and
-//! no tool on, the view shows its centre and one size square per axis; a
-//! selected Falloff step shows its falloff's points (the primitives read
-//! the Falloff step below them since 2026-11-26). Dragging one edits the op's values live,
-//! one undo step per drag (SAFE-13, as the op's fields do).
+//! no tool on, the view shows its centre and one size square per axis.
+//! Any selected op with a falloff in its Tool Chain (meshop_tool_chain.rs)
+//! shows that falloff's points, read in the falloff item's own space.
+//! Dragging one edits the op's values (or the falloff item) live, one
+//! undo step per drag (SAFE-13, as the op's fields do).
 //!
 //! The handles follow the tool handles' look (UIC section 7): a move
 //! arrow per axis and a plane square per axis pair (as the primitive
@@ -42,6 +43,18 @@ pub(crate) struct OpGrab {
     pub(crate) handle: OpHandle,
     pub(crate) start: serde_json::Value,
     pub(crate) gesture: u64,
+    /// The falloff a Falloff handle drags, as it was at the press.
+    pub(crate) falloff: Option<OpFalloff>,
+}
+
+/// The falloff item an op's handles show: the one picked in its Tool
+/// Chain rows, else its first.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct OpFalloff {
+    pub(crate) item: u64,
+    pub(crate) layers: ShapeWeights,
+    /// The falloff item's own space → world.
+    pub(crate) world: glam::DMat4,
 }
 
 const AXES: [&str; 3] = ["X", "Y", "Z"];
@@ -101,16 +114,34 @@ fn lattice_points(values: &serde_json::Value) -> Option<Vec<DVec3>> {
 /// The move arrows' length on screen, as the tool's Move handles.
 const ARROW_PIXELS: f64 = 72.;
 
-/// The op's own falloff, if it has one.
-fn op_falloff(values: &serde_json::Value) -> Option<ShapeWeights> {
-    serde_json::from_value::<Option<ShapeWeights>>(values.get("falloff")?.clone())
-        .ok()
-        .flatten()
-}
-
 impl Operandi {
-    /// The selected primitive op or Falloff step and its values, when no
-    /// tool is on.
+    /// The falloff item `op`'s handles show (see [`OpFalloff`]).
+    pub(crate) fn op_falloff(&self, op: OpRef) -> Option<OpFalloff> {
+        let scene = &self.editor.scene;
+        let chain = scene
+            .item(op.item)?
+            .mesh_stack
+            .as_ref()?
+            .ops
+            .iter()
+            .find(|o| o.id == op.op)?
+            .falloffs
+            .clone();
+        let picked = self
+            .mesh_stack_falloff
+            .filter(|(o, f)| *o == op && chain.iter().any(|l| l.falloff == *f))
+            .map(|(_, f)| f);
+        let id = picked.or_else(|| chain.first().map(|l| l.falloff))?;
+        let layers = scene.item(id)?.falloff.as_ref()?.layers.clone();
+        Some(OpFalloff {
+            item: id,
+            layers,
+            world: scene.world_matrix(id).ok()?,
+        })
+    }
+
+    /// The selected primitive op, Lattice step or op with a falloff, and
+    /// its values, when no tool is on.
     pub(crate) fn selected_primitive_op(&self) -> Option<(OpRef, serde_json::Value)> {
         if self.editor.session.live.is_some() || self.editor.session.has_active_task() {
             return None;
@@ -125,13 +156,14 @@ impl Operandi {
             .iter()
             .find(|o| o.id == op_id)?;
         let def = op.kind.def()?;
-        let falloff_step = def.id() == operandi_core::meshop_tool_pipe::FALLOFF_ID;
+        let with_falloff = !op.falloffs.is_empty();
         let lattice = def.id() == operandi_core::meshop_lattice::LATTICE_ID;
-        if !def.id().starts_with("prim.") && !falloff_step && !lattice {
+        let primitive = def.id().starts_with("prim.");
+        if !primitive && !with_falloff && !lattice {
             return None;
         }
         let values = op.kind.values();
-        if !falloff_step && !lattice {
+        if primitive && !with_falloff {
             centre_of(&values)?;
         }
         Some((
@@ -163,10 +195,10 @@ impl Operandi {
         if let Some(centre) = centre_of(&values) {
             self.shape_handles(world, centre, &values, r, &mut out);
         }
-        if let Some(w) = op_falloff(&values) {
-            // The falloff lives in the item's space, as the shapes do.
+        if let Some(f) = self.op_falloff(op) {
+            // The falloff lives in its own item's space.
             out.extend(
-                self.falloff_handles_in(Some(w.first), world, &[], r)
+                self.falloff_handles_in(Some(f.layers.first), f.world, &[], r)
                     .into_iter()
                     .map(|(p, h)| (p, OpHandle::Falloff(h))),
             );
@@ -212,7 +244,8 @@ impl Operandi {
     pub(crate) fn meshop_handle_hit(&self, pos: Pos2, r: Rect) -> Option<OpGrab> {
         let reach = self.handle_preferences.small_point_hit;
         let (op, start) = self.selected_primitive_op()?;
-        let field = op_falloff(&start).map(|w| w.first);
+        let falloff = self.op_falloff(op);
+        let field = falloff.as_ref().map(|f| f.layers.first);
         let handles = self.meshop_handles(r);
         let centre_q = handles
             .first()
@@ -253,6 +286,7 @@ impl Operandi {
             handle,
             start,
             gesture: crate::colour_field::next_gesture(),
+            falloff,
         })
     }
 
@@ -298,21 +332,29 @@ impl Operandi {
                 changes.insert("offsets".into(), serde_json::json!(offsets));
             }
             OpHandle::Falloff(h) => {
-                let Some(mut w) = op_falloff(v) else {
+                let Some(f) = &grab.falloff else {
                     return;
                 };
-                // The tool falloff's own rule (falloff_view::moved_falloff).
-                let Some(next) = falloff_view::moved_falloff(w.first, h, delta) else {
+                // In the falloff item's own space, by the tool falloff's
+                // own rule (falloff_view::moved_falloff).
+                let delta = f.world.inverse().transform_vector3(world_delta);
+                let Some(next) = falloff_view::moved_falloff(f.layers.first, h, delta) else {
                     return;
                 };
                 if next.validate().is_err() {
                     return;
                 }
-                w.first = next;
-                let Ok(json) = serde_json::to_value(Some(w)) else {
-                    return;
-                };
-                changes.insert("falloff".into(), json);
+                let mut layers = f.layers.clone();
+                layers.first = next;
+                let previous = self.editor.history.undo_fold.replace(grab.gesture);
+                self.run(Command::MeshOpFalloff(Box::new(
+                    operandi_core::meshop_tool_chain::FalloffEdit::Set {
+                        falloff: f.item,
+                        layers,
+                    },
+                )));
+                self.editor.history.undo_fold = previous;
+                return;
             }
         }
         // One undo step for the whole drag (SAFE-13).
@@ -331,12 +373,11 @@ impl Operandi {
         }
         let handles = self.meshop_handles(r);
         // The op's falloff first, drawn as the tool's falloff is.
-        if let Some((op, values)) = self.selected_primitive_op()
-            && let Some(w) = op_falloff(&values)
-            && let Ok(world) = self.editor.scene.world_matrix(op.item)
+        if let Some((op, _)) = self.selected_primitive_op()
+            && let Some(f) = self.op_falloff(op)
         {
-            self.draw_falloff_shape_in(painter, r, w.first, world, &[]);
-            self.draw_falloff_size_boxes_in(painter, r, w.first, world);
+            self.draw_falloff_shape_in(painter, r, f.layers.first, f.world, &[]);
+            self.draw_falloff_size_boxes_in(painter, r, f.layers.first, f.world);
         }
         // A Lattice step's cage: a line to each next control point.
         if let Some((op, values)) = self.selected_primitive_op()

@@ -1683,6 +1683,7 @@ impl Item {
             && self.environment.is_none()
             && self.kit.is_none()
             && self.replicator.is_none()
+            && self.falloff.is_none()
     }
 }
 
@@ -1807,6 +1808,7 @@ impl Scene {
             kit: None,
             instance_of: None,
             replicator: None,
+            falloff: None,
             multires: None,
         });
         Ok(id)

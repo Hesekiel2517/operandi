@@ -3,7 +3,7 @@
 //! so it runs in the chain like any step and the cache re-runs it only
 //! when something below it (or its own values) changes. Each one moves
 //! the points its Selection picked (all with none) by its Strength; a
-//! Falloff step below shapes it further (batch 7).
+//! falloff in its Falloffs slot shapes it further (MSF-08).
 //!
 //! Provisional (MOQ-68): deformer values and defaults are Operandi's own
 //! (the reference's deformer channels aren't in TYPE-IDS); they work in
