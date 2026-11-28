@@ -135,6 +135,7 @@
     - [Bevel (polygons)](modeling/polygon-bevel.md)
     - [Curve tab](curve/index.md)
         - [Cable Geometry](curve/cable-geometry.md)
+        - [Cable Grow](curve/cable-grow.md)
         - [Curve commands](curve/curve-commands.md)
         - [Offsets, conversions and Bezier Tangent](curve/offset-convert.md)
     - [Topology tab](topology/index.md)
