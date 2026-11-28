@@ -168,6 +168,8 @@ impl Scene {
             }
         }
         scene.items.retain(|i| !doomed.contains(&i.id));
+        // MSF-23: ops drop their links to deleted falloffs.
+        scene.drop_falloff_links();
         scene.select_item(None);
         *self = scene;
         Ok(sheared)

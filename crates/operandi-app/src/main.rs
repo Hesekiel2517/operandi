@@ -33,6 +33,8 @@ mod item_transform_ui;
 #[cfg(test)]
 #[path = "painting_ui/mesh_paint_tests.rs"]
 mod mesh_paint_tests;
+#[path = "items/mesh_stack_falloff_ui.rs"]
+mod mesh_stack_falloff_ui;
 #[path = "items/mesh_stack_ui.rs"]
 mod mesh_stack_ui;
 #[path = "items/meshblend_ui.rs"]
@@ -1168,6 +1170,14 @@ struct Operandi {
     /// The Mesh Stack tab's list state and its drag gesture (mesh_stack_ui.rs).
     mesh_stack_tree: Box<tree_list::TreeState<mesh_stack_ui::OpKey>>,
     mesh_stack_gesture: Option<u64>,
+    /// The Tool Chain falloff picked in the Mesh Stack list, with its op
+    /// (mesh_stack_falloff_ui.rs): its handles show in the view.
+    mesh_stack_falloff: Option<(operandi_core::mesh_stack_editor::OpRef, u64)>,
+    /// Op rows whose Tool Chain is shown the other way from the default
+    /// (open when the op has a falloff, else closed), as (item, op).
+    mesh_stack_toggled: std::collections::HashSet<(u64, u64)>,
+    /// The op the Add Tool Chain browser adds to.
+    add_falloff_target: Option<operandi_core::mesh_stack_editor::OpRef>,
     /// The Add browsers (AB-01, AB-24): Add Operator, Add Selection and
     /// Add Item, each with its own remembered state and the button it
     /// opened from.
@@ -1988,6 +1998,9 @@ impl Operandi {
             layouts: Default::default(),
             mesh_stack_tree: Default::default(),
             mesh_stack_gesture: None,
+            mesh_stack_falloff: None,
+            mesh_stack_toggled: Default::default(),
+            add_falloff_target: None,
             add_browsers: Default::default(),
             vertex_weld: false,
             weld_drag: None,
@@ -4805,6 +4818,9 @@ mod falloff_noise_scale_tests;
 #[cfg(test)]
 #[path = "deformers/falloff_panel_tests.rs"]
 mod falloff_panel_tests;
+#[cfg(test)]
+#[path = "items/mesh_stack_falloff_tests.rs"]
+mod mesh_stack_falloff_tests;
 #[cfg(test)]
 #[path = "items/mesh_stack_tests.rs"]
 mod mesh_stack_tests;

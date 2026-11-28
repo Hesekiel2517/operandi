@@ -238,6 +238,11 @@ pub struct Item {
     /// Native version 57.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replicator: Option<Box<crate::replicator::Replicator>>,
+    /// Set for a falloff item (meshop_tool_chain.rs, MSF-03): a falloff
+    /// that Mesh Stack operations link into their Tool Chain; its mesh
+    /// stays empty. Native version 69.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub falloff: Option<Box<crate::meshop_tool_chain::FalloffItem>>,
     /// Multiresolution sculpting (multires.rs): the base cage, the level
     /// `mesh` holds now and every level's detail. Native version 64.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -514,6 +519,7 @@ impl Scene {
             kit: None,
             instance_of: None,
             replicator: None,
+            falloff: None,
             multires: None,
         });
         self.selection = Selection {

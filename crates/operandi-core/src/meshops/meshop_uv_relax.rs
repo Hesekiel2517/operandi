@@ -5,7 +5,8 @@
 //! default), which leaves the UVs as they are.
 //!
 //! Provisional (MOQ-53): Mode is stored by position (Spring, Conformal =
-//! the reference's "lscm", Angle Based, Adaptive) and Boundary likewise;
+//! the reference's "lscm", Adaptive, Angle Based; order per MPA-04) and
+//! Boundary likewise;
 //! the transform handles' channels (offset, scale, pivot, angle) and the
 //! interactive ones are kept, not shown or built. Polygons the op didn't
 //! choose stay still.
@@ -78,9 +79,9 @@ pub(crate) fn relax_options(
 ) -> Result<RelaxOptions> {
     Ok(RelaxOptions {
         uv_map: Some(map),
-        mode: *RelaxMode::ALL
+        mode: *OP_MODES
             .get(mode as usize)
-            .ok_or("Mode must be 0 (Spring) to 3 (Adaptive)")?,
+            .ok_or("Mode must be 0 (Spring) to 3 (Angle Based)")?,
         iterations,
         seal_holes: seal,
         boundary: *RelaxBoundary::ALL
@@ -122,7 +123,15 @@ impl TypedOp for UvRelaxOp {
     }
 }
 
-pub(crate) const MODES: [&str; 4] = ["Spring", "Conformal", "Angle Based", "Adaptive"];
+/// Mode's saved positions, in the reference's order (MPA-04): Adaptive
+/// comes before Angle Based, unlike `RelaxMode::ALL` (the direct tool's).
+pub(crate) const OP_MODES: [RelaxMode; 4] = [
+    RelaxMode::Spring,
+    RelaxMode::Conformal,
+    RelaxMode::Adaptive,
+    RelaxMode::AngleBased,
+];
+pub(crate) const MODES: [&str; 4] = ["Spring", "Conformal", "Adaptive", "Angle Based"];
 pub(crate) const BOUNDARIES: [&str; 4] = ["Smooth", "Locked", "Maintain", "Straighten"];
 
 pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {

@@ -194,24 +194,17 @@ pub struct OpContext<'a> {
     pub time: crate::time_tick::Tick,
     /// Lines for the op's row ([`OpContext::note`]).
     pub notes: std::cell::RefCell<Vec<OpNote>>,
-    /// The falloff a Falloff step below set (meshop_tool_pipe.rs); the
-    /// primitives build their shape with it.
-    pub falloff: Option<&'a crate::ShapeWeights>,
+    /// The falloffs in the op's Tool Chain (meshop_tool_chain.rs); `None`
+    /// when it has none. The primitives build their shape with them.
+    pub falloff: Option<&'a crate::meshop_tool_chain::ToolChain>,
 }
 impl OpContext<'_> {
-    /// The Falloff below's weight at each input point, for ops whose tool
+    /// The Tool Chain's weight at each input point, for ops whose tool
     /// kernels take per-point weights (#43: Polygon Bevel, Smooth Shift).
-    /// `None` without a Falloff step.
+    /// `None` with no falloff in the Tool Chain.
     pub fn point_weights(&self) -> Option<Vec<f64>> {
-        let w = self.falloff?;
-        let weight = w.weigher(glam::DMat4::IDENTITY);
-        Some(
-            self.input
-                .vertices
-                .iter()
-                .map(|&p| weight(p).clamp(0., 1.))
-                .collect(),
-        )
+        let weight = self.falloff?.weigher();
+        Some(self.input.vertices.iter().map(|&p| weight(p)).collect())
     }
 
     /// Adds a line to show with the op's row; the op still counts as run.
@@ -260,6 +253,14 @@ pub trait OpDef: Send + Sync {
     fn folder(&self) -> &str;
     /// Whether the op has a Selection input (MO-13).
     fn takes_selection(&self) -> bool;
+    /// Whether the op has a Falloffs input slot (MSF-06/07): the slot's
+    /// one declaration per op type. Built-in ops are listed in
+    /// `meshop_tool_chain::FALLOFF_OPS`; a kit's op says so itself.
+    fn takes_falloffs(&self) -> bool {
+        crate::meshop_tool_chain::FALLOFF_OPS
+            .binary_search(&self.id())
+            .is_ok()
+    }
     /// What its Selection input picks (#19).
     fn selection_element(&self) -> SelElement {
         SelElement::Polygon
@@ -442,6 +443,9 @@ impl OpDef for WithElement {
     }
     fn takes_selection(&self) -> bool {
         self.inner.takes_selection()
+    }
+    fn takes_falloffs(&self) -> bool {
+        self.inner.takes_falloffs()
     }
     fn selection_element(&self) -> SelElement {
         self.element
