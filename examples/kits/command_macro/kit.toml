@@ -1,0 +1,49 @@
+# An example kit with commands and no helper program (kit API 2,
+# docs/KITS.md "Commands"). Each [[command]] is made of command lines that
+# Operandi already runs. Install it with
+#   operandi.kit.install path:{examples/kits/command_macro}
+# then turn it on with operandi.kit.enable id:command_macro.
+
+[kit]
+id = "command_macro"
+name = "Command Macro"
+version = "1.0.0"
+api_version = 2
+licence = "GPL-3.0-or-later"
+authors = ["Operandi contributors"]
+description = "Example kit: two commands made of other commands."
+
+# Named under the kit's id. Both arguments have defaults, so the bare
+# name runs it: command_macro.pair, or command_macro.pair Wheel {Wheel Cap}.
+[[command]]
+name = "command_macro.pair"
+help = "Adds two empty meshes, named first and second."
+example = "command_macro.pair first:Left second:Right"
+# run comes before the [[command.arg]] tables: in TOML, keys after a
+# table header belong to that table.
+run = ["mesh.new name:{first}", "mesh.new name:{second}"]
+
+[[command.arg]]
+name = "first"
+type = "text"
+default = "Left"
+label = "First name"
+
+[[command.arg]]
+name = "second"
+type = "text"
+default = "Right"
+label = "Second name"
+
+# Named freely (kit API 2): any namespace that isn't Operandi's own.
+# The name argument has no default, so it's required.
+[[command]]
+name = "macroDemo.namedMesh"
+help = "Adds an empty mesh and renames it."
+example = "macroDemo.namedMesh {Road Sign}"
+run = ["mesh.new", "item.name {name}"]
+
+[[command.arg]]
+name = "name"
+type = "text"
+label = "Name"

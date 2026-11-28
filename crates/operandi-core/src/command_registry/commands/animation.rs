@@ -18,6 +18,20 @@ pub(super) const COMMANDS: &[Entry] = &[
         .quiet()
         .operandi()
         .example("operandi.anim.query frames:0,12,24"),
+    script("operandi.channel.state", Items, "Reads keyable channels' values and states (static, animated, key, edited, driven, driver; UIC-112), as JSON: an item's, a shader layer's or the listed ones.")
+        .on_editor(
+            "Read channel states as JSON: for each channel its item:name (layer:id:name for a shader layer), value now, whether it can hold keys, and its state: static, animated (keys, none at the key time), key, edited (not keyed yet), driven (a link, constraint or node wire sets it) or driver (it feeds a link).",
+            &[
+            jopt("channels", "string", "These channels, item:name or layer:id:name, comma separated."),
+            jopt("item", "integer", "Every keyable channel of this item (default the selected item)."),
+            jopt("layer", "integer", "Every keyable channel of this shader-tree or environment layer."),
+        ],
+            crate::channel_state::run,
+        )
+        .query()
+        .quiet()
+        .operandi()
+        .example("operandi.channel.state item:3"),
     script("operandi.rig.query", Items, "Reads the rig pieces (all, or one item's) with their channels, inputs, outputs and state, and the item's evaluated world, driven channels and pivot, as JSON (UIC-163).")
         .on_editor(
             "Read rig pieces as JSON: id, kind, label, item, targets, refs, channels (name: value), missing, broken, inputs, outputs; with item, also its evaluated world (position, rotation XYZ radians, scale, axes), driven channels, whether it drives a piece, and its pivot.",

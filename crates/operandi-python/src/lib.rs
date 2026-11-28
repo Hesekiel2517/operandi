@@ -117,6 +117,15 @@ pub fn query_editor(e: &Editor, line: &str) -> Result<String, String> {
 /// `value:?`, `operandi.anim.query`); `None` for a line that acts.
 pub fn answer_editor(e: &Editor, line: &str) -> Option<Result<String, String>> {
     use operandi_core::{command_exec, command_line, command_registry};
+    // A kit command asked with `?` (kit API 2).
+    if let Some(answer) = operandi_core::kit_commands::answer_line(e, line)
+        && line
+            .split_whitespace()
+            .next()
+            .is_some_and(|n| operandi_core::kit_commands::find(n).is_some())
+    {
+        return Some(answer);
+    }
     let words = match command_line::tokens(line) {
         Ok(w) => w,
         Err(e) => return Some(Err(e.into())),
