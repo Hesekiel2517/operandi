@@ -507,7 +507,7 @@ def nach_stuetz(alt_polys: Sequence, alt_uv: Sequence, alt_face: Sequence,
     Ecke, an der sie gebaut wurden (`innen`: Punkt -> (vor, Ecke, nach);
     baryzentrisch im Dreieck dieser drei Punkte -- eine affine Abbildung
     des ganzen Polygons legte an Kegeln und Freiformflaechen 26 von 5502
-    Polygonen des Ventilators verkehrt herum), sonst aus der affinen
+    Polygonen des Testmodells C verkehrt herum), sonst aus der affinen
     Abbildung des Elternpolygons (`punkte`: Lage, in der die Stuetzkanten
     gebaut wurden). Ein neuer Punkt auf einer Kante bekommt
     je Paar von UV-Nummern ihrer Enden eine UV -- innerhalb einer Insel
@@ -602,7 +602,7 @@ def _innen_nachbessern(uvs, poly_uv, neu_polys, neu_uv):
     """Innenpunkte, deren Polygone in UV verkehrt liegen (Splitter neben
     harten Ecken): UV als Parallelogramm-Punkt im Quad (Nachbar + Nachbar -
     Gegenueber), wenn danach weniger ihrer Polygone verkehrt liegen.
-    GEMESSEN (Ventilator, lod 0,1, Stuetzkanten): ohne das 36 von 5 704
+    GEMESSEN (Testmodell C, lod 0,1, Stuetzkanten): ohne das 36 von 5 704
     Polygonen verkehrt."""
     innen_t = {t for k, t in neu_uv.items() if len(k) == 2 and k[1] < 0}
     an: Dict[int, list] = {}

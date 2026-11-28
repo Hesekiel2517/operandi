@@ -104,7 +104,7 @@ TRIM_NEIGHBOURS = ("Plane",)
 #: Teil, 10.10.2026): Zwei B-Spline-Flaechen mit Pol (je 26 mm2)
 #: hielten die vier groessten Flaechen auf (2 x 5 465, 2 x 2 468 mm2); die
 #: blieben bei BRepMesh, 44 bis 46 % der inneren Knoten ohne vier Polygone.
-#: Mit der Regel: Raster, 5 %, keine Flaeche abgenommen. KR600_R2830-4.stp
+#: Mit der Regel: Raster, 5 %, keine Flaeche abgenommen. Testmodell B
 #: eine Flaeche mehr abgenommen (29 -> 30), RC_Buggy keine.
 NACHBAR_KLEIN = 0.05
 #: Vierseitige Flaechen jeder Art ausser Ebenen (step2.patch, ab 1.46).
@@ -150,7 +150,7 @@ COUPLE_MAX_RATIO = 2.0
 
 #: Kreise, die ueber eine Rasterflaeche gekoppelt sind und um dieselbe
 #: Achse laufen, bekommen ihre Punkte auf DENSELBEN Winkeln -- nicht jeder
-#: fuer sich gleichmaessig zwischen seinen Enden. GEMESSEN (Erdanker in
+#: fuer sich gleichmaessig zwischen seinen Enden. GEMESSEN (Testmodell D in
 #: Modo, 10.10.2026): Ist der Kreis an einem Ende einer Bohrung in zwei
 #: Boegen geteilt und am anderen nicht, lagen die Punkte sonst um einen
 #: Bruchteil versetzt, und aus 64 Quads wurden 1 Quad und 127 Dreiecke.
@@ -159,7 +159,7 @@ COUPLE_MAX_RATIO = 2.0
 #: Kantenende naeher kommt als KEEP_OFF mal die Teilung, entfaellt.
 SNAP = 0.15
 KEEP_OFF = 0.25
-#: "Dieselbe Achse" mit Luft. GEMESSEN (Erdanker, 10.10.2026): Die Kreise
+#: "Dieselbe Achse" mit Luft. GEMESSEN (Testmodell D, 10.10.2026): Die Kreise
 #: an beiden Enden EINER Bohrung (R = 4, 34 mm lang) haben Achsen, die um
 #: 4 Millionstel Radiant gegeneinander geneigt und um 0,03 Tausendstel
 #: Millimeter versetzt sind; ihre Enden treffen sich auf 0,0005 rad genau.
@@ -278,7 +278,7 @@ def _bspline_form(face, tol: float):
 
     Aus Stichproben (FORM_PROBEN x FORM_PROBEN Punkte mit Normalen), ohne
     die Erkennung von OCCT: GeomConvert_SurfToAnaSurf stuerzte unter OCP
-    7.9.3 an KR600-Flaechen ab (Speicherfehler, 1.46), und
+    7.9.3 an Testmodell B-Flaechen ab (Speicherfehler, 1.46), und
     ShapeAnalysis_CanonicalRecognition rechnet mit ihr. Drehflaeche: Die
     Normalen schneiden die Achse; ihr Winkel zur Achse ist fest (Zylinder
     90 Grad). Achse = Richtung, zu der alle Normalen denselben Winkel haben
@@ -1579,7 +1579,7 @@ def _premesh(shape, deflection: float, angle: float, ohne_patch=(),
         # Dreiecke auf B-Spline-Flaechen und +5 600 auf Kegeln gegen -21 000
         # auf den Zylindern selbst. Die Kante so fein wie BRepMesh plus die
         # Kreuzungen zu teilen, machte es schlimmer (+21 000 und +18 000).
-        # KR600_R2830-4.stp wurde mit denselben Nachbarn dagegen besser.
+        # Testmodell B wurde mit denselben Nachbarn dagegen besser.
         # Zu unberechenbar -- solche Flaechen bleiben bei BRepMesh.
         for k in getrimmt:
             for occs in k["loops"]:
@@ -1657,7 +1657,7 @@ def _premesh(shape, deflection: float, angle: float, ohne_patch=(),
     # als Kreis -- dann werden beide gekoppelt und gleichmaessig geteilt,
     # und die Linien dazwischen laufen gerade (siehe `_measure`). Nur hier:
     # GEMESSEN (10.10.2026) kostete dieselbe Toleranz fuer alle Kanten am
-    # Ventilator 2 500 und an Kundenmodell 2 300 Polygone mehr (feinere
+    # Testmodell C 2 500 und an Kundenmodell 2 300 Polygone mehr (feinere
     # Kreisteilung, wo vorher die Flaeche selbst geteilt hat).
     if KREIS_TOLERANZ > 0.0:
         for k in flicken:
@@ -1758,7 +1758,7 @@ def _premesh(shape, deflection: float, angle: float, ohne_patch=(),
         # flaeche nur ihre zwei Enden; die Randzellen wurden ein Faecher
         # ueber die ganze Breite, 0,24 mm neben der Flaeche. Die Seiten
         # gleich ganz dem Raster zu ueberlassen, machte die vierseitigen
-        # Flaechen unabstimmbar (Ventilator: 8 940 von 9 760 Polygonen
+        # Flaechen unabstimmbar (Testmodell C: 8 940 von 9 760 Polygonen
         # vierseitiger B-Spline-Flaechen fielen an BRepMesh zurueck).
         vorher = set(fest)
         for k in getrimmt:

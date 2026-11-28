@@ -4,7 +4,7 @@
 fast nur Quads, aber ohne Ordnung -- Edge Loops brechen am Rand jeder Ebene.
 Ein Modeller legt Ebenen dagegen als wenige Felder mit geraden Reihen an.
 Hier die drei haeufigsten Faelle (GEMESSEN 11.10.2026, Umriss ebener
-Flaechen: KR600 801 Rechtecke, 271 mit einem Loch von 2 167; RC_Buggy 925
+Flaechen: Testmodell B 801 Rechtecke, 271 mit einem Loch von 2 167; RC_Buggy 925
 Rechtecke, 596 mit einem Loch, 596 nur aus Boegen von 3 194):
 
 * **Viereck** -- vier Ecken (Knick ueber `ECKE_GRAD`), kein Loch: ein

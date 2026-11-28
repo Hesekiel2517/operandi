@@ -9,7 +9,7 @@ kreuzen sich, und BRepMesh gibt auf. GEMESSEN (10.10.2026): Kundenteil
 Kundenmodell, Ebene 3,4 mm2 zwischen einem Kreis (20 Punkte) und einer
 B-Spline-Kante (18 Punkte), 0,044 mm breit, Rand kreuzt sich 8-mal; dafuer
 wurden drei Rasterflaechen abgenommen, darunter die linke Haelfte der
-Kuppel. KR600_R2830-4.stp: 8 Ebenen von 0,00025 mm Breite zwischen zwei
+Kuppel. Testmodell B: 8 Ebenen von 0,00025 mm Breite zwischen zwei
 Boegen mit 9 und 8 Punkten.
 
 Solche Streifen werden hier selbst vernetzt: ein Reissverschluss zwischen

@@ -295,7 +295,7 @@ def _newell(points, loop):
 def start_at_convex(points, loop):
     """Polygon so drehen, dass die ERSTE Ecke deutlich konvex ist.
 
-    GEMESSEN (Modo 17.1, Erdanker, 09.10.2026): Modo nimmt die
+    GEMESSEN (Modo 17.1, Testmodell D, 09.10.2026): Modo nimmt die
     Polygonnormale aus der Ecke am ersten Punkt (v[n-1], v[0], v[1]).
     Liegt dort eine einspringende Ecke -- bei N-Gons um Bohrungen
     haeufig --, zeigt die Normale nach innen: 26 von 32 grossen N-Gons

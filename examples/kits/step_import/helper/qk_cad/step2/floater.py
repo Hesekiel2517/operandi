@@ -72,7 +72,7 @@ MAX_FLAECHEN = 200
 #: Der Fuss eines Details (sein innerer Rand auf F) muss mindestens diesen
 #: Anteil seiner Kastendiagonale vom Aussenrand von F entfernt sein -- ein
 #: Detail SITZT auf der Flaeche. GEMESSEN (11.10.2026): Zapfen, Stege,
-#: Schraubdome, Typenschild, Nocken (KR600) 0,30 bis 2,2; tragende Laschen
+#: Schraubdome, Typenschild, Nocken (Testmodell B) 0,30 bis 2,2; tragende Laschen
 #: und Augen am Ende eines Hebels (RC_Buggy) 0,01 bis 0,06 -- die fuellen
 #: ihre Grundflaeche fast ganz aus und sind keine Details.
 RAND_ANTEIL = 0.15

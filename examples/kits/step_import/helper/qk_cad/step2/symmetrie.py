@@ -1028,7 +1028,7 @@ SCHLECHTER_ANTEIL = 0.05
 #: Teil zurueck (+5,5 %), mit drei +0,4 %.
 VERSUCHE = 3
 #: ... oder mehr als so viele Polygone (Faktor, mindestens 8 mehr).
-#: GEMESSEN (Kundenmodell 52GF4308.1, 12.10.2026): eine freie Ebene 84 -> 236
+#: GEMESSEN (Kundenmodell, 12.10.2026): eine freie Ebene 84 -> 236
 #: Polygone (14 -> 2 Dreiecke) neben gespiegelten Nachbarn.
 SCHLECHTER_POLYGONE = 1.25
 #: ... oder mehr innere Pole (mindestens 4, sonst Anteil der Polygone).
