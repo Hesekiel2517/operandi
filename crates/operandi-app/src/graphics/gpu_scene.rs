@@ -874,13 +874,16 @@ pub struct ImageData {
     /// Per 64 × 64 block of pixels, its linear colour and alpha summed:
     /// `average` adds them up, so a patch (`patched`) recounts only the
     /// blocks it touched.
+    #[cfg_attr(not(feature = "painting"), allow(dead_code))]
     sums: Vec<[f64; 4]>,
 }
 
 /// A rectangle of pixels: (x0, y0, x1, y1), inclusive.
+#[cfg_attr(not(feature = "painting"), allow(dead_code))]
 pub type PixelRect = (u32, u32, u32, u32);
 
 /// A rectangle and its 8-bit RGBA pixels, row by row.
+#[cfg_attr(not(feature = "painting"), allow(dead_code))]
 pub type PixelPatch = (PixelRect, Vec<u8>);
 
 /// The side of `ImageData::sums`' blocks.
@@ -969,6 +972,7 @@ impl ImageData {
     /// card shows them already, or is sent them (`painted_patches`). Only
     /// the touched blocks' sums are counted again; `average` is what a
     /// fresh read of the whole picture gives.
+    #[cfg_attr(not(feature = "painting"), allow(dead_code))]
     pub fn patched(self: Arc<Self>, patches: &[PixelPatch]) -> Self {
         // The only holder's pixels change in place; otherwise they're copied.
         let mut data = Arc::try_unwrap(self).unwrap_or_else(|a| (*a).clone());
@@ -1124,6 +1128,7 @@ pub fn painted_image(px: &operandi_core::paint::pixels::PaintImage) -> ImageData
 /// that many divide exactly (8192 → 4096) show box-averaged, so a stroke's
 /// rectangles can be written into the smaller texture as it goes (PNT-51).
 /// `None` for other sizes: they are shrunk as picture files are, whole.
+#[cfg_attr(not(feature = "painting"), allow(dead_code))]
 pub fn painted_scale(width: u32, height: u32) -> Option<u32> {
     let k = width.max(height).div_ceil(MAX_IMAGE_SIDE).max(1);
     (width.is_multiple_of(k) && height.is_multiple_of(k) && width >= k && height >= k).then_some(k)
