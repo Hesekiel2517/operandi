@@ -253,6 +253,34 @@ def every(seconds, fn, label="Kit", kit=None):
     return t
 
 
+def _panel(panel):
+    """A panel's full id: "<kit>.<panel>", or a bare panel id inside a
+    kit's own code."""
+    panel = str(panel)
+    if "." not in panel:
+        kit = getattr(_kit_local, "kit", None)
+        if kit:
+            panel = kit + "." + panel
+    return panel
+
+
+def panel_set(panel, key, value):
+    """Sets a value of a kit's panel ([[panel]] in kit.toml); key "status"
+    sets its status line ("Connected"). panel is "<kit>.<panel>", or just
+    the panel's id inside the kit's own code."""
+    if isinstance(value, bool):
+        value = "true" if value else "false"
+    run("operandi.kit.panelSet", panel=_panel(panel), key=key, value=str(value))
+
+
+def panel_get(panel, key=None):
+    """A value of a kit's panel (a number, True/False, a choice's index or
+    text); "status" is its status line. Without key, every value as a dict."""
+    if key is None:
+        return query("operandi.kit.panelGet", panel=_panel(panel))
+    return query("operandi.kit.panelGet", panel=_panel(panel), key=key)
+
+
 def _kit_module(kit):
     mod = _sys.modules.get(kit)
     if mod is None:
