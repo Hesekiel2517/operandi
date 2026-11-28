@@ -1150,21 +1150,51 @@ pub enum AnimRequest {
         size: Option<[u32; 2]>,
         camera: Option<u64>,
     },
-    /// Record the active 3D view, HUD hidden, at `scale` of its size.
+    /// Record the active 3D view, HUD hidden, at `scale` of its size
+    /// (or of `size` / the camera's render size).
     Playblast {
         start: i64,
         end: i64,
         scale: f32,
         folder: Option<String>,
+        /// Name template: `<scene> <camera> <date> <time> <v>` (`<v>` the
+        /// next free version); a movie is never overwritten.
         name: String,
         /// Open the result in the system player.
         open: bool,
-        /// A movie file (frames encoded after); false keeps the PNG
-        /// sequence.
-        movie: bool,
+        /// What is written.
+        format: PlayblastFormat,
+        /// Look through this camera while recording: the movie is its
+        /// render picture. `None`: the view as it is.
+        camera: Option<PlayblastCamera>,
+        /// Exact picture size in pixels before `scale` (default: the
+        /// camera's render size with a camera, else the view's size).
+        size: Option<[u32; 2]>,
+        /// Keep the frames beside the movie.
+        keep: bool,
     },
     /// Stop the running job.
     Cancel,
+}
+
+/// What a playblast writes (TL-71).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayblastFormat {
+    /// H.264 .mp4 through ffmpeg (a PNG sequence when there is none).
+    Mp4,
+    /// ProRes .mov through ffmpeg.
+    Mov,
+    /// A PNG sequence only.
+    Images,
+}
+
+/// Which camera a playblast looks through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayblastCamera {
+    /// The scene's render camera, read when the recording starts.
+    Render,
+    /// This camera item.
+    Item(u64),
 }
 
 // ------------------------------------------------------------ auto key

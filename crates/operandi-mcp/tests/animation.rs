@@ -204,7 +204,7 @@ fn render_range_and_playblast_need_the_app() {
         json!({"command": "operandi.view.playblast", "args": {"format": "gif"}}),
     )
     .unwrap_err();
-    assert!(e.contains("movie or images"), "{e}");
+    assert!(e.contains("mp4, mov or images"), "{e}");
 }
 
 /// Graph editor (BEHAVIOR-GRAPH-EDITOR check 7): every GE edit through the

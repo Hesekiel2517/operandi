@@ -9,7 +9,7 @@
 //! the same thing.
 use super::*;
 use crate::command_handlers::Commands;
-use operandi_core::animation::{self, AnimRequest, ChannelKey};
+use operandi_core::animation::{self, AnimRequest, ChannelKey, PlayblastCamera, PlayblastFormat};
 use operandi_core::command_registry::{self as table, Area};
 use operandi_core::command_runtime::Call;
 use std::time::Instant;
@@ -190,9 +190,9 @@ impl AnimDialog {
 /// A running frame render or playblast.
 pub(crate) struct Job {
     playblast: bool,
-    frames: Vec<i64>,
+    pub(crate) frames: Vec<i64>,
     next: usize,
-    folder: PathBuf,
+    pub(crate) folder: PathBuf,
     name: String,
     /// Render: what `render.finished` was when this frame's render began.
     started: Option<u64>,
@@ -207,13 +207,41 @@ pub(crate) struct Job {
     restore: operandi_core::time_tick::Tick,
     written: Vec<PathBuf>,
     /// Playblast: the movie the frames become (TL-71), the frames then
-    /// going in a hidden folder beside it.
+    /// going in a hidden folder beside it (or `<name>_frames` to keep).
     movie: Option<PathBuf>,
     fps: f64,
+    /// Playblast: frames numbered 0, 1, 2.. for the encoder (any start
+    /// frame, negative too), not by their frame number.
+    sequential: bool,
+    /// Playblast: crop the view to this picture shape (width ÷ height),
+    /// as the Camera view's render frame sits in it.
+    pub(crate) aspect: Option<f32>,
+    /// Playblast: the exact picture size written (before nothing else).
+    pub(crate) target: Option<[u32; 2]>,
+    /// Playblast: the view's camera to put back when the job ends.
+    restore_camera: Option<crate::camera::Camera>,
+    /// Playblast: keep the frames beside the movie.
+    keep: bool,
+    /// Playblast: the first frame's size, for the encoder's bitrate.
+    shot_size: Option<[u32; 2]>,
+}
+
+impl Job {
+    /// Where frame number `frame` (the `index`th of the job) is written.
+    fn path(&self, index: usize, frame: i64) -> PathBuf {
+        if self.sequential {
+            self.folder.join(format!("{}_{index:05}.png", self.name))
+        } else {
+            frame_path(&self.folder, &self.name, frame)
+        }
+    }
 }
 
 /// A playblast screenshot's tag.
 struct PlayblastShot(i64);
+
+/// A movie encode on its own thread: the movie and the encoder used.
+type Encoding = std::thread::JoinHandle<std::result::Result<(PathBuf, String), String>>;
 
 /// Per-app animation UI state.
 #[derive(Default)]
@@ -227,11 +255,9 @@ pub(crate) struct AnimUi {
     /// scrub): the viewport then draws moved items through a matrix.
     seen_time: Option<operandi_core::time_tick::Tick>,
     pub(crate) time_moved: bool,
-    /// A playblast movie being encoded, and whether to open it.
-    encoding: Option<(
-        std::thread::JoinHandle<std::result::Result<PathBuf, String>>,
-        bool,
-    )>,
+    /// A playblast movie being encoded (the movie and the encoder used),
+    /// and whether to open it.
+    encoding: Option<(Encoding, bool)>,
 }
 
 /// `name_0000.png` in `folder`.
@@ -277,9 +303,15 @@ impl Operandi {
                 vec![
                     ("First Frame", "start", f(r0)),
                     ("Last Frame", "end", f(r1)),
-                    ("Size (1, 0.5, 0.25)", "scale", "1".into()),
+                    ("Camera (view, render or id)", "camera", "view".into()),
+                    ("Size (multiplier)", "scale", "1".into()),
+                    ("Format (mp4, mov, images)", "format", "mp4".into()),
                     ("Folder", "folder", folder),
-                    ("File Name", "name", "Playblast".into()),
+                    (
+                        "File Name",
+                        "name",
+                        crate::playblast_output::DEFAULT_TEMPLATE.into(),
+                    ),
                 ],
             ),
             other => {
@@ -448,11 +480,13 @@ impl Operandi {
     }
 
     fn start_job(&mut self, request: AnimRequest) {
-        let wants_movie = matches!(request, AnimRequest::Playblast { movie: true, .. });
         let (playblast, start, end, folder, name) = match &request {
             AnimRequest::Cancel => {
-                if let Some(job) = self.anim_ui.job.take() {
+                if let Some(mut job) = self.anim_ui.job.take() {
                     let _ = self.editor.set_current_time(job.restore, false);
+                    if let Some(c) = job.restore_camera.take() {
+                        self.camera = c;
+                    }
                     self.editor.anim.progress = None;
                     self.status = format!("Stopped after {} frames", job.next);
                 }
@@ -492,62 +526,153 @@ impl Operandi {
             self.status = format!("{}: {e}", folder.display());
             return;
         }
-        let (scale, open, samples, size, camera) = match request {
-            AnimRequest::Playblast { scale, open, .. } => (scale, open, None, None, None),
+        let fps = self.editor.scene.time.rate.as_f64();
+        let mut job = Job {
+            playblast,
+            frames: (start..=end).collect(),
+            next: 0,
+            folder: folder.clone(),
+            name,
+            started: None,
+            shot: None,
+            scale: 1.,
+            open: false,
+            samples: None,
+            size: None,
+            camera: None,
+            restore: self.editor.scene.time.current,
+            written: Vec::new(),
+            movie: None,
+            fps,
+            sequential: false,
+            aspect: None,
+            target: None,
+            restore_camera: None,
+            keep: false,
+            shot_size: None,
+        };
+        match request {
             AnimRequest::RenderRange {
                 samples,
                 size,
                 camera,
                 ..
-            } => (1., false, samples, size, camera),
-            AnimRequest::Cancel => unreachable!(),
-        };
-        self.editor.anim.playing = None;
-        self.editor.anim.progress =
-            Some((0, (end - start + 1) as usize, folder.display().to_string()));
-        // TL-71: a movie, when asked for and ffmpeg is here; its frames go
-        // in a hidden folder that goes once the movie is written.
-        let movie = if wants_movie && start >= 0 {
-            match ffmpeg() {
-                Some(_) => Some(folder.join(format!("{name}.mp4"))),
-                None => {
-                    self.status = "No ffmpeg found: the playblast is a PNG sequence instead".into();
-                    None
-                }
+            } => {
+                job.samples = samples;
+                job.size = size;
+                job.camera = camera;
             }
-        } else {
-            None
-        };
-        let frames_folder = match &movie {
-            Some(_) => {
-                let f = folder.join(format!(".{name}-frames"));
-                let _ = std::fs::remove_dir_all(&f);
-                if let Err(e) = std::fs::create_dir_all(&f) {
-                    self.status = format!("{}: {e}", f.display());
+            AnimRequest::Playblast {
+                scale,
+                open,
+                format,
+                camera,
+                size,
+                keep,
+                ..
+            } => {
+                job.scale = scale;
+                job.open = open;
+                job.keep = keep;
+                if let Err(e) = self.prepare_playblast(&mut job, format, camera, size) {
+                    self.status = format!("Playblast: {e}");
                     return;
                 }
-                f
             }
-            None => folder,
+            AnimRequest::Cancel => unreachable!(),
+        }
+        self.editor.anim.playing = None;
+        self.editor.anim.progress = Some((
+            0,
+            (end - start + 1) as usize,
+            job.folder.display().to_string(),
+        ));
+        self.anim_ui.job = Some(job);
+    }
+
+    /// TL-71 with Playblast+'s output: look through the camera, settle the
+    /// picture's shape and size, name the result (never overwriting one)
+    /// and make its frames folder.
+    fn prepare_playblast(
+        &mut self,
+        job: &mut Job,
+        format: PlayblastFormat,
+        camera: Option<PlayblastCamera>,
+        size: Option<[u32; 2]>,
+    ) -> std::result::Result<(), String> {
+        let scene = &self.editor.scene;
+        let camera = match camera {
+            None => None,
+            Some(PlayblastCamera::Render) => Some(
+                scene
+                    .render_camera()
+                    .ok_or("the scene has no render camera")?,
+            ),
+            Some(PlayblastCamera::Item(id)) => Some(id),
         };
-        self.anim_ui.job = Some(Job {
-            playblast,
-            frames: (start..=end).collect(),
-            next: 0,
-            folder: frames_folder,
-            name,
-            started: None,
-            shot: None,
-            scale,
-            open,
-            samples,
-            size,
-            camera,
-            restore: self.editor.scene.time.current,
-            written: Vec::new(),
-            movie,
-            fps: self.editor.scene.time.rate.as_f64(),
+        if let Some(id) = camera {
+            let before = self.camera.clone();
+            self.look_through(id)?;
+            job.restore_camera = Some(before);
+        }
+        let scene = &self.editor.scene;
+        // The camera the view looks through now, if any: its render frame
+        // is the picture (the dimmed band around it is left out).
+        let through = self.camera.through.then(|| self.through_camera()).flatten();
+        let camera_name = match through {
+            Some(id) => scene
+                .item(id)
+                .map_or_else(|| "camera".to_owned(), |i| i.name.clone()),
+            None if self.through_light().is_some() => "light".into(),
+            None => format!("{:?}", self.camera.view).to_lowercase(),
+        };
+        let render_size = through.map(|id| crate::camera_light_ui::camera_render_size(scene, id));
+        let picture = size.or(if camera.is_some() { render_size } else { None });
+        job.aspect = picture
+            .or(render_size)
+            .map(|[w, h]| w as f32 / h.max(1) as f32);
+        job.target = picture.map(|[w, h]| {
+            let s = |v: u32| ((v as f32 * job.scale).round() as u32).max(16);
+            [s(w), s(h)]
         });
+        let scene_name = self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(
+            || "untitled".to_owned(),
+            |s| s.to_string_lossy().into_owned(),
+        );
+        let base = crate::playblast_output::resolve_name(
+            &job.folder,
+            &job.name,
+            &scene_name,
+            &camera_name,
+        );
+        let container = match format {
+            PlayblastFormat::Mp4 => Some(crate::playblast_output::Container::Mp4),
+            PlayblastFormat::Mov => Some(crate::playblast_output::Container::Mov),
+            PlayblastFormat::Images => None,
+        };
+        // TL-71: a movie, when asked for and ffmpeg is here; its frames go
+        // in a hidden folder that goes once the movie is written.
+        job.movie = match container {
+            Some(c) if ffmpeg().is_some() => {
+                Some(job.folder.join(format!("{base}.{}", c.extension())))
+            }
+            Some(_) => {
+                self.status = "No ffmpeg found: the playblast is a PNG sequence instead".into();
+                None
+            }
+            None => None,
+        };
+        job.sequential = job.movie.is_some();
+        let frames = if job.movie.is_some() && !job.keep {
+            job.folder.join(format!(".{base}-frames"))
+        } else {
+            job.folder.join(format!("{base}_frames"))
+        };
+        let _ = std::fs::remove_dir_all(&frames);
+        std::fs::create_dir_all(&frames).map_err(|e| format!("{}: {e}", frames.display()))?;
+        job.folder = frames;
+        job.name = base;
+        Ok(())
     }
 
     /// TL-70/71: one step of the running job each frame.
@@ -565,6 +690,9 @@ impl Operandi {
             Some((job.next, job.frames.len(), job.folder.display().to_string()));
         if job.next >= job.frames.len() {
             let _ = self.editor.set_current_time(job.restore, false);
+            if let Some(c) = job.restore_camera.take() {
+                self.camera = c;
+            }
             self.editor.anim.progress = None;
             self.status = format!(
                 "{} {} frames to {}",
@@ -576,17 +704,20 @@ impl Operandi {
                 job.written.len(),
                 job.folder.display()
             );
-            if let (true, Some(movie), Some(first)) = (
-                job.playblast,
-                job.movie.clone(),
-                job.frames.first().copied(),
-            ) && !job.written.is_empty()
+            if let (true, Some(movie), Some(ffmpeg)) = (job.playblast, job.movie.clone(), ffmpeg())
+                && !job.written.is_empty()
             {
                 // Encode off the UI thread, then open (TL-71).
-                let (folder, name, fps) = (job.folder.clone(), job.name.clone(), job.fps);
+                let (folder, name, fps, keep) =
+                    (job.folder.clone(), job.name.clone(), job.fps, job.keep);
+                let size = job.shot_size.unwrap_or([1920, 1080]);
                 self.status = format!("Playblast: writing {}…", movie.display());
                 self.anim_ui.encoding = Some((
-                    std::thread::spawn(move || encode_movie(&folder, &name, first, fps, &movie)),
+                    std::thread::spawn(move || {
+                        crate::playblast_output::encode(
+                            &ffmpeg, &folder, &name, fps, &movie, size, keep,
+                        )
+                    }),
                     job.open,
                 ));
                 return;
@@ -622,8 +753,8 @@ impl Operandi {
             return;
         };
         match handle.join() {
-            Ok(Ok(movie)) => {
-                self.status = format!("Playblast: {}", movie.display());
+            Ok(Ok((movie, codec))) => {
+                self.status = format!("Playblast: {} ({codec})", movie.display());
                 if open {
                     open_in_system(&movie);
                 }
@@ -689,15 +820,23 @@ impl Operandi {
         });
         if let Some(image) = shot {
             let frame = job.shot.take().unwrap_or_default();
-            let path = frame_path(&job.folder, &job.name, frame);
+            let path = job.path(job.next, frame);
+            let rect = match job.aspect {
+                Some(aspect) => crate::camera_props_ui::frame_rect_for(self.viewport_rect, aspect),
+                None => self.viewport_rect,
+            };
             match save_view(
                 &image,
-                self.viewport_rect,
+                rect,
                 ctx.pixels_per_point(),
                 job.scale,
+                job.target,
                 &path,
             ) {
-                Ok(()) => job.written.push(path),
+                Ok(size) => {
+                    job.shot_size.get_or_insert(size);
+                    job.written.push(path);
+                }
                 Err(e) => {
                     self.status = format!("Playblast: {e}");
                     job.next = job.frames.len();
@@ -805,13 +944,14 @@ impl Operandi {
 }
 
 /// The view's pixels from a window screenshot, scaled, as a PNG.
-fn save_view(
+pub(crate) fn save_view(
     image: &egui::ColorImage,
     rect: Rect,
     ppp: f32,
     scale: f32,
+    target: Option<[u32; 2]>,
     path: &std::path::Path,
-) -> std::result::Result<(), String> {
+) -> std::result::Result<[u32; 2], String> {
     let [iw, ih] = image.size;
     let x0 = ((rect.min.x * ppp).round().max(0.) as usize).min(iw);
     let y0 = ((rect.min.y * ppp).round().max(0.) as usize).min(ih);
@@ -828,18 +968,26 @@ fn save_view(
         }
     }
     let picture = image::RgbaImage::from_raw(w as u32, h as u32, rgba).ok_or("Wrong size")?;
-    let picture = if scale < 1. {
-        let (sw, sh) = (
-            ((w as f32 * scale).round() as u32).max(1),
-            ((h as f32 * scale).round() as u32).max(1),
-        );
-        image::imageops::resize(&picture, sw, sh, image::imageops::FilterType::Triangle)
+    // Playblast+: the exact size asked for (the crop already has its
+    // shape), else the view's size times `scale`.
+    let [sw, sh] = target.unwrap_or([
+        ((w as f32 * scale).round() as u32).max(1),
+        ((h as f32 * scale).round() as u32).max(1),
+    ]);
+    let picture = if [sw, sh] != [w as u32, h as u32] {
+        let filter = if sw as usize > w {
+            image::imageops::FilterType::CatmullRom
+        } else {
+            image::imageops::FilterType::Triangle
+        };
+        image::imageops::resize(&picture, sw, sh, filter)
     } else {
         picture
     };
     picture
         .save_with_format(path, image::ImageFormat::Png)
-        .map_err(|e| format!("{}: {e}", path.display()))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok([sw, sh])
 }
 
 /// ffmpeg, if installed (an outside program: Operandi doesn't link it).
@@ -854,45 +1002,6 @@ pub(crate) fn ffmpeg() -> Option<PathBuf> {
         "ffmpeg"
     };
     dirs.into_iter().map(|d| d.join(exe)).find(|p| p.is_file())
-}
-
-/// Encodes `<name>_0000.png`.. in `frames` (from frame `first`) into an
-/// H.264 .mp4 at `fps`, then removes the frames.
-pub(crate) fn encode_movie(
-    frames: &std::path::Path,
-    name: &str,
-    first: i64,
-    fps: f64,
-    movie: &std::path::Path,
-) -> std::result::Result<PathBuf, String> {
-    let ffmpeg = ffmpeg().ok_or("no ffmpeg")?;
-    let out = std::process::Command::new(ffmpeg)
-        .args(["-y", "-loglevel", "error", "-framerate"])
-        .arg(format!("{fps}"))
-        .arg("-start_number")
-        .arg(first.to_string())
-        .arg("-i")
-        .arg(frames.join(format!("{name}_%04d.png")))
-        .args([
-            "-vf",
-            "pad=ceil(iw/2)*2:ceil(ih/2)*2",
-            "-c:v",
-            "libx264",
-            "-pix_fmt",
-            "yuv420p",
-        ])
-        .arg(movie)
-        .output()
-        .map_err(|e| format!("ffmpeg: {e}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "ffmpeg: {} (the frames are kept in {})",
-            String::from_utf8_lossy(&out.stderr).trim(),
-            frames.display()
-        ));
-    }
-    let _ = std::fs::remove_dir_all(frames);
-    Ok(movie.to_path_buf())
 }
 
 /// TL-71: the system player opens the result.

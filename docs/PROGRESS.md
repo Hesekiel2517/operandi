@@ -1,5 +1,6 @@
 # Milestone progress ledger
 
+- **Playblast+ in the Playblast (2026-11-28, branch playblast-plus):** Leonard's Modo kit Playblast+ carried over as Operandi's own (`playblast_output.rs`, docs/DEPENDENCIES.md). `operandi.view.playblast` now names movies `<scene>_<camera>_v###` from a token template and never overwrites; picks the best encoder ffmpeg has (libx264, else VideoToolbox / Media Foundation / NVENC), writes ProRes .mov too, logs to `<name>.ffmpeg.log`; records ranges that start below 0 as movies; `camera:render|<id>` looks through a camera and writes its render picture at its exact render size (or `width`/`height`) times `scale` (0.05-4), the view's camera put back after; Camera view crops to the render frame; `keep` keeps the frames. Provisional: a picture larger than the on-screen view is scaled up from it (no offscreen capture yet); frame counter, audio and action batches not carried over. Guide page `animation/playblast.md`. GUI pass still to do.
 - **Painting speed, batch 2: 4K and 8K images (2026-11-27, branch painting-speed):**
   painted images are 64 × 64 copy-on-write tiles (`operandi-paint/src/tile.rs`),
   so a press copies nothing and undo/redo keep and write back only the
