@@ -88,6 +88,10 @@ These are in **Tool Properties** while Bevel is active. Distances use your
 - Bevel remembers its values when you drop it, so the next bevel starts
   where the last one left off. Use **Reset Tool Attributes** to start
   fresh.
+- With **Group Polygons** on, a whole closed mesh (a box with every
+  polygon selected, or nothing selected) has no edge to build walls on,
+  so **Shift** just grows it in every direction and **Inset** does
+  nothing.
 - Turn **Group Polygons** off to bevel a field of polygons into separate
   studs or panels in one go. A little **+/−** makes them uneven, which
   hides the "made by a computer" look.

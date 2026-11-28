@@ -4,12 +4,14 @@
 
 The entries of the **File** menu, in order. A **▸** opens a submenu. Keys in brackets run the entry; the `code` is the command it runs.
 
-- **New** · `scene.new`
-- **Open…** · `scene.open`
+- **New** (**Ctrl+N**) · `scene.new`
+- **Open…** (**Ctrl+O**) · `scene.open`
+- **Open Recent ▸**
+  - the open scenes, recent scenes or recent projects, one entry each
 - **Save** (**Ctrl+S**) · `scene.save`
-- **Save As…** · `scene.saveAs`
+- **Save As…** (**Shift+Ctrl+S**) · `scene.saveAs`
 - **Current ▸**
-  - the open scenes or recent projects, one entry each
+  - the open scenes, recent scenes or recent projects, one entry each
 - **New Image…** · `operandi.image.new`
 - **New Image Sequence…** · `operandi.image.newSequence`
 - **Save Image** · `operandi.image.save`
@@ -46,7 +48,7 @@ The entries of the **File** menu, in order. A **▸** opens a submenu. Keys in b
 - **New Project…** · `operandi.project.new`
 - **Set Project…** · `operandi.project.set`
 - **Recent Projects ▸**
-  - the open scenes or recent projects, one entry each
+  - the open scenes, recent scenes or recent projects, one entry each
 - **Project Presets ▸**
   - **Load Project Layout** · `operandi.project.loadPreset preset:layout`
   - **Load Project Viewport Display** · `operandi.project.loadPreset preset:viewportDisplay`

@@ -429,6 +429,10 @@ impl AppPaths {
     pub fn projects(&self) -> PathBuf {
         self.data_root.join("projects.json")
     }
+    /// File > Open Recent's scenes (per user).
+    pub fn recent_scenes(&self) -> PathBuf {
+        self.data_root.join("recent-scenes.json")
+    }
     pub fn layout(&self) -> PathBuf {
         self.data_root.join("layout.json")
     }

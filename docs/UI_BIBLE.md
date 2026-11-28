@@ -57,6 +57,15 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
 - **UIC-10** The menu bar's menus drop down, with sub-menus. They are built
   from the same form data as panels, so users can customise them the same
   way [ref]. (Form editor is future work [OP].)
+- **UIC-315** A menu entry's shortcut sits at the entry's right end, in
+  a dimmer colour than its label, with no brackets (#88). On a Mac it is
+  written the Mac way: ⌃⌥⇧⌘ then the key (⇧⌘S), as Apple's menu
+  guidelines do; elsewhere as the input map writes it (Shift+Ctrl+S).
+  File has the standard New (⌘N), Open… (⌘O), Save (⌘S) and Save As…
+  (⇧⌘S). File > Open Recent lists the last 10 scenes opened or saved,
+  newest first, by file name (with the folder when two share a name),
+  and ends with Clear Menu; a file that has gone is dropped when picked.
+  [OP] [Owner-approved, 2026-11-28]
 - **UIC-11** Under the menu bar sits the layout bar: one tab per layout
   (workspace). Clicking a tab switches to that layout. [ref]
 - **UIC-12** A "+" after the last tab creates a new layout, added at the
