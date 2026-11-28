@@ -1,7 +1,7 @@
 //! Playblast output (TL-71): the movie's name and its encode.
 //!
 //! Adapted from Playblast+ 1.2.1 (`libs/pbx/naming.py`, `encode.py`), a
-//! Modo kit written by Leonard (quadratkollektiv), who contributed it to
+//! Modo kit written by Leonard Billeke, who contributed it to
 //! Operandi under GPL-3.0-or-later (docs/DEPENDENCIES.md). Only the kit's
 //! own logic is carried over; nothing of Modo's.
 //!
