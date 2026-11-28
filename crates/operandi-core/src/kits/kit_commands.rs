@@ -570,6 +570,22 @@ static TABLE: RwLock<Vec<Arc<KitCommand>>> = RwLock::new(Vec::new());
 /// kits' commands that are on now). Commands of other kits stay: several
 /// apps (tests) may share the process, each with its own Kits folder.
 pub fn replace_kit_commands(kits: &BTreeSet<String>, commands: Vec<KitCommand>) {
+    crate::command_exec::set_added_commands(crate::command_exec::AddedCommands {
+        spec,
+        run_json: |e, name, args| {
+            find(name).map(|kit| match kit.entry.json {
+                Some(json) => (json.run)(e, kit.entry.name, args),
+                None => Err(format!(
+                    "{name} needs the running app: not all of its lines run without a window"
+                )),
+            })
+        },
+        answer,
+        run_words: |e, words| {
+            let kit = find(words.first()?)?;
+            Some(run_words(e, &kit, &words[1..]))
+        },
+    });
     let mut table = TABLE.write().unwrap_or_else(|e| e.into_inner());
     table.retain(|c| !kits.contains(&c.kit_id));
     table.extend(commands.into_iter().map(Arc::new));

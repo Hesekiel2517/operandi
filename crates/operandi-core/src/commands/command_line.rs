@@ -150,8 +150,8 @@ pub fn command_for_line(editor: &mut Editor, line: &str) -> Option<Result<Option
         Ok(_) => return None,
         Err(e) => return Some(Err(e.into())),
     };
-    if let Some(kit) = crate::kit_commands::find(&words[0]) {
-        return Some(crate::kit_commands::run_words(editor, &kit, &words[1..]).map(|_| None));
+    if let Some(ran) = command_exec::added_commands().and_then(|a| (a.run_words)(editor, &words)) {
+        return Some(ran.map(|_| None));
     }
     let entry = command_registry::find(&words[0]).filter(|e| e.flags.headless)?;
     Some(
@@ -169,8 +169,8 @@ pub fn run_line(editor: &mut Editor, line: &str) -> Option<Result<Option<String>
         Err(e) => return Some(Err(e.into())),
     };
     // A kit command (kit API 2): its lines, run here in turn.
-    if let Some(kit) = crate::kit_commands::find(&words[0]) {
-        return Some(crate::kit_commands::run_words(editor, &kit, &words[1..]));
+    if let Some(ran) = command_exec::added_commands().and_then(|a| (a.run_words)(editor, &words)) {
+        return Some(ran);
     }
     let entry = command_registry::find(&words[0]).filter(|e| e.flags.headless)?;
     Some(json_args(entry.name, &words[1..]).and_then(|args| {

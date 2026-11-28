@@ -11,6 +11,7 @@ app/(root) -> app/files
 app/(root) -> app/graphics
 app/(root) -> app/input_devices
 app/(root) -> app/items
+app/(root) -> app/kits
 app/(root) -> app/layouts
 app/(root) -> app/materials
 app/(root) -> app/menus
