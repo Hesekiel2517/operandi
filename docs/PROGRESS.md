@@ -1,6 +1,20 @@
 # Milestone progress ledger
 
 - **Action Center rule sheet v6, step 4: Item mode (2026-11-28, branch ac-rewrite-4):** Item transforms go through the pivot service: `Resolved::item_targets` has one frame per item the tool moves (`item_pivots.rs`), and Move, Rotate, Scale and Transform's preview, handle and presses read it. Origin, Parent, Element, Screen and a placed centre turn items round that centre; every other centre is the item's own pivot; Selection, Element, Local and Pivot axes are the item's own, Parent the parent's. The world edit is written into the item's channels (rotation angles nearest the old ones); an edit that would skew an item is refused. Symmetry never applies; locked items and children of selected parents stay out. Visible changes: every Action Center now works in Item mode (they were refused); several items under (none) turn about their own pivots, not their shared middle (MAM-Q08); a child item's handle sits at its world position. Not yet: the menu table and the Item World / Item Local / Item Parent entries (step 5; their pairs already work). Tests: core `ac_rules_step4.rs` (18), app `ac_item_press_tests.rs` (5). Provisional: ACR-Q31..Q36. Guide: interface/action-centers.md, "In Items mode".
+- **Painting speed, batch 2: 4K and 8K images (2026-11-27, branch painting-speed):**
+  painted images are 64 × 64 copy-on-write tiles (`operandi-paint/src/tile.rs`),
+  so a press copies nothing and undo/redo keep and write back only the
+  stroke's tiles; only changed tiles go to the card (3D views, UV view,
+  Image Viewer, Images list; PNT-Q19 and PNT-Q58 closed); texels are placed
+  by screen patch and dabs run on every core. Paint is pixel-identical to
+  main cec83b6e (hash test). Speed probe at 4096 (machine busy): press
+  20-26 ms (was 83-136), drag frames 13-16 ms (was 19-30), release 4-29 ms
+  (was 29-124). Live app via the bridge, old vs new: 4096 click 860 → 230 ms,
+  drag 140 → 55 ms a point; 8192 click 5.0 → 0.8 s, drag 1.4 s → 0.2 s a
+  point. Not yet at the goal (press/release under 20 ms, drags under 10 ms);
+  the live app's frames cost about 4× the probe's, still to find.
+  `scripts/check-no-painting.sh` compiles again (painting-only rendered
+  icons and PaintSize gated).
 - **Local's axes as the rule sheet has them (2026-11-28, branch ac-rewrite-3b, on step 3):** Jason's report: a cube's opposite X walls under Local leaned opposite ways about the direction they share. A-LOCAL now: Z the cluster's normal at any tilt, X along the surface nearest the item's X and pointed to +X, Y = Z × X (`piece_axes`; AC-Q5's "normal on the nearest item axis" is gone). Opposite walls share their X, so the red ring turns them the same way; typed and dragged tests on X walls, Z walls and top+bottom (`ac_local_opposite_walls.rs`, `ac_local_walls_tests.rs`). Visible change: under Local blue is now the normal everywhere (a floor polygon had Y up). Rulebook: the Local Scale case recorded with Z on the normal passes; the typed Local Rotate Y 30 case is a known gap (ACR-Q29). Provisional: ACR-Q29, ACR-Q30.
 - **Action Center rule sheet v6, step 3: one pivot service (2026-11-27, branch ac-rewrite-3):**
   `PivotRequest::resolve` answers once per drag base with the handle and,

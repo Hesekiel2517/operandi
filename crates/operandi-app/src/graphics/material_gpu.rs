@@ -273,6 +273,13 @@ impl MaterialGpu {
         true
     }
 
+    /// Painted picture `key`'s top level as the card was sent it (tests).
+    #[cfg(test)]
+    #[cfg_attr(not(feature = "painting"), allow(dead_code))]
+    pub fn painted_pixels(&self, key: u64) -> Option<&[u8]> {
+        self.painted.get(&key).map(|p| p.levels[0].2.as_slice())
+    }
+
     /// The fill pipeline for the current materials, if they need their own.
     pub fn pipeline(&self) -> Option<&FillSet> {
         self.current.as_deref()
