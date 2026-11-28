@@ -1,0 +1,171 @@
+//! Forum report 2026-11-28: with Cube and Cylinder the base could be drawn
+//! but the second drag (the depth handle, or a drag anywhere) did nothing.
+//! These drive real frames, the way the pointer does.
+use super::tests::{draw, pointer};
+use super::*;
+
+const SIZE: Vec2 = vec2(1440., 900.);
+
+fn setup(tool: Tool) -> (Operandi, Context) {
+    let root = crate::layouts_tests::data_root();
+    let ctx = Context::default();
+    let mut a = crate::layouts_tests::launch(&root, &ctx);
+    a.execute("layout.restore Model");
+    for _ in 0..3 {
+        draw(&mut a, &ctx, SIZE, vec![]);
+    }
+    a.activate(tool);
+    draw(&mut a, &ctx, SIZE, vec![]);
+    (a, ctx)
+}
+
+/// Hover, press, drag to `to` over two frames, release.
+fn drag(a: &mut Operandi, ctx: &Context, from: Pos2, to: Pos2) {
+    let mid = from + (to - from) / 2.;
+    for events in [
+        vec![Event::PointerMoved(from)],
+        vec![pointer(from, true, Modifiers::NONE)],
+        vec![Event::PointerMoved(mid)],
+        vec![Event::PointerMoved(to)],
+        vec![pointer(to, false, Modifiers::NONE)],
+        vec![],
+    ] {
+        draw(a, ctx, SIZE, events);
+    }
+}
+
+fn live_tool(a: &Operandi) -> Option<Tool> {
+    a.editor.session.live.as_ref().map(|l| l.tool)
+}
+
+fn base_then_depth(tool: Tool) {
+    let (mut a, ctx) = setup(tool);
+    let c = a.viewport_rect.center();
+    drag(&mut a, &ctx, c, c + vec2(80., 60.));
+    assert_eq!(live_tool(&a), Some(tool), "the tool stays after the base");
+    let base = a.editor.scene.clone();
+    assert_ne!(
+        base,
+        a.editor.session.live.as_ref().unwrap().base,
+        "drew a base"
+    );
+    // The second drag: from where the base ended, straight up the screen.
+    let from = c + vec2(40., 30.);
+    drag(&mut a, &ctx, from, from - vec2(0., 80.));
+    assert_eq!(
+        live_tool(&a),
+        Some(tool),
+        "the tool stays after the depth drag"
+    );
+    assert_ne!(
+        a.editor.scene,
+        base,
+        "{}: the second drag changed the shape ({})",
+        tool.label(),
+        a.status
+    );
+}
+
+#[test]
+fn cube_second_drag_gives_the_base_depth() {
+    base_then_depth(Tool::Box);
+}
+
+#[test]
+fn cylinder_second_drag_gives_the_base_depth() {
+    base_then_depth(Tool::Cylinder);
+}
+
+/// Every handle on a drawn base takes a drag: the depth one most of all.
+fn each_handle_drags(tool: Tool) {
+    let (mut a, ctx) = setup(tool);
+    let c = a.viewport_rect.center();
+    drag(&mut a, &ctx, c, c + vec2(80., 60.));
+    let r = a.viewport_rect;
+    let ids: Vec<usize> = a.handles(r).iter().map(|h| h.0).collect();
+    assert!(!ids.is_empty(), "{}: the base shows handles", tool.label());
+    for id in ids {
+        // Positions move as earlier handles move the shape: ask again.
+        let Some((_, _, end, label)) = a.handles(r).into_iter().find(|h| h.0 == id) else {
+            continue;
+        };
+        let centre = a
+            .camera
+            .project(a.editor.session.live.as_ref().unwrap().params.position, r);
+        let away = match centre {
+            Some((c, _)) if c.distance(end) > 1. => (end - c).normalized(),
+            _ => vec2(0., -1.),
+        };
+        let before = a.editor.scene.clone();
+        drag(&mut a, &ctx, end, end + away * 40.);
+        assert_eq!(
+            live_tool(&a),
+            Some(tool),
+            "handle {id} {label}: the tool stays"
+        );
+        assert_ne!(
+            a.editor.scene,
+            before,
+            "{}: handle {id} {label} at {end:?} moved nothing ({})",
+            tool.label(),
+            a.status
+        );
+    }
+}
+
+#[test]
+fn cube_handles_drag() {
+    each_handle_drags(Tool::Box);
+}
+
+#[test]
+fn cylinder_handles_drag() {
+    each_handle_drags(Tool::Cylinder);
+}
+
+/// Top, Front and Right views look straight down the base's depth axis,
+/// so there is no handle to see: a drag anywhere up the screen gives the
+/// flat base depth toward the viewer (PRIM-Q05, provisional).
+fn end_on_depth(tool: Tool) {
+    use crate::camera::View;
+    for (view, axis) in [(View::Top, 1), (View::Front, 2), (View::Right, 0)] {
+        let (mut a, ctx) = setup(tool);
+        a.camera.view = view;
+        draw(&mut a, &ctx, SIZE, vec![]);
+        let c = a.viewport_rect.center();
+        drag(&mut a, &ctx, c, c + vec2(80., 60.));
+        let depth = |a: &Operandi| {
+            let p = &a.editor.session.live.as_ref().unwrap().params;
+            match p.radial {
+                Some(radial) => radial.radius[axis],
+                None => p.size[axis],
+            }
+        };
+        assert_eq!(depth(&a), 0., "{view:?}: the base is flat");
+        let from = c + vec2(40., 30.);
+        drag(&mut a, &ctx, from, from - vec2(0., 50.));
+        let label = tool.label();
+        assert!(
+            depth(&a) > 0.05,
+            "{label} {view:?}: the drag gave depth ({})",
+            a.status
+        );
+        // Toward the viewer: the base's far side stays where it was drawn.
+        let p = &a.editor.session.live.as_ref().unwrap().params;
+        assert!(
+            p.position[axis] > 0.,
+            "{label} {view:?}: grew toward the viewer"
+        );
+        assert_eq!(live_tool(&a), Some(tool));
+    }
+}
+
+#[test]
+fn cube_end_on_views_take_a_depth_drag() {
+    end_on_depth(Tool::Box);
+}
+
+#[test]
+fn cylinder_end_on_views_take_a_depth_drag() {
+    end_on_depth(Tool::Cylinder);
+}

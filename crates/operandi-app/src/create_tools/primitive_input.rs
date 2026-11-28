@@ -27,18 +27,9 @@ impl Operandi {
                     return;
                 };
                 let direction = [DVec3::X, DVec3::Y, DVec3::Z][*axis];
-                let (Some((origin, _)), Some((unit, _))) = (
-                    self.camera.project(base.position, r),
-                    self.camera.project(base.position + direction, r),
-                ) else {
+                let Some((screen, _)) = self.axis_on_screen(base.position, direction, r) else {
                     return;
                 };
-                let screen = unit - origin;
-                if screen.length() < 1. {
-                    self.status =
-                        "This axis is viewed end-on. Orbit or use numeric Radius fields.".into();
-                    return;
-                }
                 let mut amount = (pos - g.start).dot(screen) as f64 / screen.length_sq() as f64;
                 // PM-C04: approved provisional Operandi policy. Reuse the
                 // picked side's world axis; no dimensions or stored mode change.
@@ -138,23 +129,20 @@ impl Operandi {
                 }
             }
             Gesture::Side(axis, maximum, params, jump) => {
-                if *jump && g.start.distance(pos) < 1. {
+                if g.start.distance(pos) < 1. && *jump {
                     return;
                 }
                 let direction = [DVec3::X, DVec3::Y, DVec3::Z][*axis];
+                let Some((screen, end_on)) = self.axis_on_screen(params.position, direction, r)
+                else {
+                    return;
+                };
                 let Some((origin, _)) = self.camera.project(params.position, r) else {
                     return;
                 };
-                let Some((unit, _)) = self.camera.project(params.position + direction, r) else {
-                    return;
-                };
-                let screen = unit - origin;
-                if screen.length() < 1. {
-                    self.status =
-                        "Can't tell which Cube side to drag in this view; orbit or use the numeric bounds"
-                            .into();
-                    return;
-                }
+                // An end-on side has no screen place to jump to: it moves
+                // from where it is.
+                let jump = *jump && !end_on;
                 let bounds = BoxBounds::new(params.position, params.size);
                 let Ok(bounds) = bounds else {
                     return;
@@ -164,7 +152,7 @@ impl Operandi {
                 } else {
                     bounds.min[*axis]
                 };
-                let coordinate = if *jump {
+                let coordinate = if jump {
                     params.position[*axis]
                         + (pos - origin).dot(screen) as f64 / screen.length_sq() as f64
                 } else {
@@ -464,6 +452,21 @@ impl Operandi {
                         live.tool,
                     ));
                 }
+                // A flat base seen edge-on gives its depth to a drag
+                // anywhere (with Ctrl the nearest side still moves it
+                // whole, HM-52).
+                if !modifiers.ctrl
+                    && let Some(radial) = live.params.radial
+                    && let Some(axis) =
+                        self.flat_end_on_axis(live.params.position, radial.radius, r)
+                {
+                    return input::GestureKind::Primitive(Gesture::RadialSide(
+                        axis,
+                        true,
+                        live.params,
+                        live.tool,
+                    ));
+                }
                 // Away from the handles the nearest side handle is dragged,
                 // as for the Cube (BOX-Q02; Jason, 2026-11-04; DRAG-Q01).
                 // With Ctrl that moves the whole shape (HM-52, PM-C04).
@@ -529,6 +532,13 @@ impl Operandi {
             };
             return input::GestureKind::draw(live.params, plane, anchor);
         }
+        // A flat base seen edge-on gives its depth to a drag anywhere
+        // (with Ctrl the nearest side still moves it whole, HM-52).
+        if !modifiers.ctrl
+            && let Some(axis) = self.flat_end_on_axis(live.params.position, live.params.size, r)
+        {
+            return input::GestureKind::side(axis, true, live.params, false);
+        }
         // BOX-Q02 approved bounded selector, separate from reference fidelity.
         // With Ctrl the nearest side moves the whole Cube (HM-52, Move All).
         let side = self
@@ -545,6 +555,52 @@ impl Operandi {
         } else {
             input::GestureKind::Blocked
         }
+    }
+}
+
+impl Operandi {
+    /// The screen vector one world unit along `direction` covers at `at`,
+    /// and whether the axis is seen end-on. An end-on axis (a Cube or
+    /// Cylinder's depth in a Top, Front or Right view) takes a vertical
+    /// drag instead: up the screen moves the side toward the viewer, at
+    /// the view's own scale there (forum report 2026-11-28; provisional,
+    /// PRIM-Q05).
+    pub(super) fn axis_on_screen(
+        &self,
+        at: DVec3,
+        direction: DVec3,
+        r: Rect,
+    ) -> Option<(Vec2, bool)> {
+        let (origin, _) = self.camera.project(at, r)?;
+        let (unit, _) = self.camera.project(at + direction, r)?;
+        let screen = unit - origin;
+        if screen.length() >= 1. {
+            return Some((screen, false));
+        }
+        let (_, _, up, forward) = self.camera.basis();
+        let (above, _) = self.camera.project(at + up, r)?;
+        let screen_up = above - origin;
+        if screen_up.length() < 1. {
+            return None;
+        }
+        let toward_viewer = direction.dot(-forward) >= 0.;
+        Some((if toward_viewer { screen_up } else { -screen_up }, true))
+    }
+    /// A drawn base with no depth yet whose depth axis is seen end-on:
+    /// that axis, so a drag anywhere gives it depth (forum report
+    /// 2026-11-28; PRIM-Q05). `extent` is the Cube's size or the round
+    /// shape's radius.
+    fn flat_end_on_axis(&self, at: DVec3, extent: DVec3, r: Rect) -> Option<usize> {
+        let flat = (0..3)
+            .filter(|&axis| extent[axis] <= 1e-9)
+            .collect::<Vec<_>>();
+        let [axis] = flat[..] else {
+            return None;
+        };
+        let direction = [DVec3::X, DVec3::Y, DVec3::Z][axis];
+        self.axis_on_screen(at, direction, r)
+            .is_some_and(|(_, end_on)| end_on)
+            .then_some(axis)
     }
 }
 
