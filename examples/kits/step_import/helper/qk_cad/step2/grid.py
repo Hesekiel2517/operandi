@@ -150,8 +150,8 @@ COUPLE_MAX_RATIO = 2.0
 
 #: Kreise, die ueber eine Rasterflaeche gekoppelt sind und um dieselbe
 #: Achse laufen, bekommen ihre Punkte auf DENSELBEN Winkeln -- nicht jeder
-#: fuer sich gleichmaessig zwischen seinen Enden. GEMESSEN (Testmodell D in
-#: Modo, 10.10.2026): Ist der Kreis an einem Ende einer Bohrung in zwei
+#: fuer sich gleichmaessig zwischen seinen Enden. GEMESSEN (Testmodell D,
+#: 10.10.2026): Ist der Kreis an einem Ende einer Bohrung in zwei
 #: Boegen geteilt und am anderen nicht, lagen die Punkte sonst um einen
 #: Bruchteil versetzt, und aus 64 Quads wurden 1 Quad und 127 Dreiecke.
 #: Kantenenden, die enger als SNAP mal die Teilung beieinander liegen,
@@ -206,7 +206,7 @@ def _min_seg() -> int:
 #: die Rueckrechnung (step2.subd.anpassen) die Grenzpunkte auf den Kreis,
 #: weicht die Kurve dazwischen um hoechstens etwa SUBD_C / n^4 des Radius ab
 #: (gerechnet: n = 8 -> 0,115 %, 12 -> 0,021 %, 16 -> 0,0064 %). So baut es
-#: auch ein Modeller (gemessen am Profi-Auto in Modo, 11.10.2026: Bohrungen
+#: auch ein Modeller (gesehen an einem Profi-Modell: Bohrungen
 #: 6, Loecher in Platten 8, Ventile 12-16 Segmente). Gesetzt nur waehrend
 #: einer SubD-Vernetzung (step2.obj._mesh_checked): die Toleranz der Stufe
 #: (mm), sonst None. Dann zaehlt der Winkel nicht -- die Grenzflaeche ist

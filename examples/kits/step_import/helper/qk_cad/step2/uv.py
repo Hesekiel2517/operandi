@@ -13,7 +13,7 @@ Naehte liegen genau auf den CAD-Kanten; an einer geschlossenen Flaeche
 
 Parts: Jedes Polygon traegt die Nummer seiner CAD-Flaeche. Die Namen
 ("f0012_Zylinder") gehen als Seitendatei `<obj>.parts.json` neben die
-OBJ-Datei; Modo setzt daraus Part-Tags (scripts/parts_modo.py).
+OBJ-Datei; daraus lassen sich Part-Tags setzen.
 
 Alles hier ist reines Python (kein OCC), damit es sich ohne Kernel
 pruefen laesst.
@@ -646,7 +646,7 @@ def teile(poly_face: Sequence, namen: Sequence) -> List[list]:
 
 def teilnamen(arten: Sequence) -> List[str]:
     """Part-Namen je CAD-Flaeche: f<Nummer>_<Art> (ohne Leerzeichen --
-    Modo macht aus einem Leerzeichen in Part-Tags beim OBJ-Weg "_032")."""
+    der OBJ-Weg verwandelt sie leicht in "_032")."""
     return ["f%04d_%s" % (i, a or "Andere") for i, a in enumerate(arten)]
 
 

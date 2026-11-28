@@ -1,8 +1,8 @@
 """
 step0.guard -- Vorabschaetzung und Schutz vor Speicherueberlauf.
 
-Anlass: Eine grosse Kundendatei liess Modo auf 57 GB anwachsen und den
-Rechner einfrieren. Ursache war eine Kaskade in der Verweisverfolgung (siehe
+Anlass: Eine grosse Datei liess das Wirtsprogramm ueber den Arbeitsspeicher
+hinaus wachsen und den Rechner einfrieren. Ursache war eine Kaskade in der Verweisverfolgung (siehe
 tests/test_cascade.py), aber die Lehre bleibt: Ein Werkzeug darf den
 Arbeitsplatz nicht mitreissen. Deshalb wird vor dem Lauf abgeschaetzt, ob der
 Speicher reicht -- und im Zweifel abgebrochen, bevor irgendetwas passiert.
@@ -163,7 +163,7 @@ def check(path: str, reserve_gb: float = 2.0, raise_on_fail: bool = True
           ) -> Dict[str, float]:
     """Prueft vor dem Lauf, ob der Speicher reicht.
 
-    `reserve_gb` bleibt fuer das Wirtsprogramm frei -- in Modo liegt dort die
+    `reserve_gb` bleibt fuer das Wirtsprogramm frei -- dort liegt die
     geoeffnete Szene, die nicht durch die Analyse verdraengt werden soll.
     """
     info = estimate(path)

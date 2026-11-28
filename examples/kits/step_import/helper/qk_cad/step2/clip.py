@@ -7,9 +7,9 @@ vierseitige Freiformflaechen ein Raster. Hier kommen die uebrigen
 gewoelbten Flaechen dazu: Freiformflaechen mit Loch, mit drei, fuenf oder
 mehr Seiten, Teile einer groesseren Flaeche mit beliebigem Rand.
 
-So vernetzt auch MoI (GEMESSEN am Kundenteil Teil, 10.10.2026: auf
+So vernetzen auch andere CAD-Vernetzer (auf
 jeder Flaeche das Raster ihrer Parameterlinien, am Rand abgeschnitten).
-Anders als MoI: Pfeil und Winkel werden geprueft, die Raster der Nachbarn
+Anders als dort: Pfeil und Winkel werden geprueft, die Raster der Nachbarn
 treffen sich auf den Kanten, Ebenen bleiben bei step2.polys.
 
 * **Linien** (`lines`): Linien gleichen u und gleichen v ueber das Gebiet
@@ -197,8 +197,8 @@ def _fange(achse: int, werte: Sequence[float], loops, uv, auf,
            fang: Sequence[float]) -> Dict[int, int]:
     """Kreuzt der Rand eine Linie ohne Knoten (Kante mit fester Teilung),
     endet die Linie am naeheren Ende des gekreuzten Randstuecks -- wenn es
-    in Fangweite liegt und noch auf keiner Linie dieser Richtung. Wie MoI:
-    die Linie trifft den naechsten Randpunkt. Ohne Fang endete sie am
+    in Fangweite liegt und noch auf keiner Linie dieser Richtung. Wie
+    ueblich: die Linie trifft den naechsten Randpunkt. Ohne Fang endete sie am
     letzten Rasterknoten davor, und die Randzelle wuerde doppelt so breit
     (GEMESSEN, Testmodell C 10.10.2026: 39 von 67 Flaechen zu weit von der
     Flaeche, alle an Randzellen)."""
@@ -634,7 +634,7 @@ def pol_quads(loops, pol_von, ps3, pruefe=None) -> Tuple[list, int]:
     Polknoten zusammengefasst (`pol_falten`); dann werden je zwei benachbarte
     Dreiecke (x1, y1, Pol) und (y1, y2, Pol) ein Quad (y1, y2, Pol, x1),
     strahlenfoermig um den Pol. Die erste Ecke y1 liegt am Rand des Faechers:
-    Wer das Quad als Faecher ab der ersten Ecke zerlegt (Modo), bekommt die
+    Wer das Quad als Faecher ab der ersten Ecke zerlegt, bekommt die
     Diagonale y1-Pol, also die beiden alten Dreiecke.
 
     Ein Quad nur, wenn es im Raum konvex ist (`_konvex_3d`) und `pruefe`
@@ -2530,7 +2530,7 @@ def _ring(umriss, loch, xy, zentrum=None):
     GEMESSEN (Kundenteil Kundenmodell, 10.10.2026): 12 Torusflaechen
     mit je einem Loch und ohne Linien (eine Zelle, Umriss 42 bis 72 Punkte,
     Loch 43 bis 55) ergaben per Ohrenschneiden je rund 100 Dreiecke und 50
-    bis 56 Polygone -- in Modo Sterne um die Loecher. Selbst gebaute
+    bis 56 Polygone -- Sterne um die Loecher. Selbst gebaute
     Torusscheibe mit Bohrung, eine Linie durch das Loch: zwei halbe Ringe,
     je ein Faecher."""
     geschlossen = zentrum is None
@@ -2899,8 +2899,8 @@ def _ngons_aus(loops, pts, max_ecken=6):
 
 def _konvex_3d(loop, ps) -> bool:
     """Ist das Polygon im Raum konvex (in der Ebene seiner Newell-Normale,
-    kleine Knicke bis 1e-6 der Groesse erlaubt)? Sonst zeichnet Modo es
-    womoeglich verdreht."""
+    kleine Knicke bis 1e-6 der Groesse erlaubt)? Sonst zeichnen
+    manche Programme es verdreht."""
     n = len(loop)
     P = [ps[i] for i in loop]
     nx = ny = nz = 0.0

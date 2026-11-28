@@ -1,8 +1,8 @@
 """step2.weld -- verschweisstes Netz mit exakten Normalen (qk_cad 1.43).
 
 Bis 1.40 kam jede CAD-Flaeche als eigene Insel an: eigene Punkte, keine
-Normalen. In Modo liess sich deshalb nichts fasen, und an jeder
-Flaechengrenze rechnete Modo die Glaettung fuer jede Insel einzeln.
+Normalen. Deshalb liess sich nichts fasen, und an jeder
+Flaechengrenze wurde die Glaettung fuer jede Insel einzeln gerechnet.
 
 Dieses Modul liest dieselbe OCC-Vernetzung aus, aendert aber die Ablage:
 
@@ -144,7 +144,7 @@ def _schneidet_sich(q, loop) -> bool:
 
 
 def modo_einfach(points, loop) -> bool:
-    """Zeichnet Modo das Polygon richtig? Modo nimmt die Normale aus der
+    """Bleibt das Polygon richtig, wenn ein Programm die Normale aus der
     ersten Ecke (siehe polys.start_at_convex) und zerlegt das Polygon in
     deren Ebene; ueberschneidet es sich dort selbst, entstehen umgedrehte
     Dreiecke. Prueft genau das."""
@@ -437,18 +437,16 @@ def welded(shape, scale: float = 1.0, up: str = "Z",
                          for l in loops]
             if loops is not None and mode != "triangles":
                 # Erste Ecke deutlich konvex, im Raum gemessen (wie
-                # polys.regroup). GEMESSEN (Modo 17.1, Kundenmodell,
-                # 10.10.2026): Die N-Gons beschnittener Raster begannen an
-                # der Faecherecke; lag sie fast gerade (0,4 bis 1,3 Grad),
-                # nahm Modo daraus eine falsche Normale und zeichnete 28 von
-                # 840 N-Gons mit umgedrehten Dreiecken -- Loecher im Netz.
+                # polys.regroup). Die N-Gons beschnittener Raster begannen
+                # an der Faecherecke; lag sie fast gerade (0,4 bis 1,3 Grad),
+                # ergab das eine falsche Normale und umgedrehte Dreiecke --
+                # Loecher im Netz.
                 # Im Dreiecksmodus bleibt die Faecherecke vorn.
                 loops = [tuple(start_at_convex(lokal, l)) if len(l) > 4
                          else l for l in loops]
                 # Bleibt ein N-Gon in der Ebene seiner ersten Ecke
                 # verschlungen (stark gewoelbt und eingebuchtet), wird es in
-                # Dreiecke geteilt. GEMESSEN (wie oben): danach noch 2 von
-                # 840 N-Gons mit je einem umgedrehten Dreieck.
+                # Dreiecke geteilt.
                 geteilt = []
                 for l in loops:
                     if len(l) > 4 and not modo_einfach(lokal, l):

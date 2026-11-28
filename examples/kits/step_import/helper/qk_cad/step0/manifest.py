@@ -3,7 +3,7 @@ step0.manifest -- Das Rueckgrat der Pipeline.
 
 Das Manifest beschreibt eine Kundenlieferung vollstaendig, ohne dass dafuer je
 ein CAD-Kernel gestartet werden muss. Alle weiteren Stufen (Kernel-Verarbeitung,
-Meshing, Modo-Aufbau) lesen ausschliesslich hier.
+Meshing, Szenenaufbau) lesen ausschliesslich hier.
 
 Enthalten sind:
   * Quelle, Schema, Exporter, Einheit, Zeitstempel, Hash der Quelldatei
@@ -426,8 +426,8 @@ def build_manifest(source: str,
             "degenerate_frame": bool(proto.degenerate),
             "mirror_of": g.mirror_of,
             # Farbe aus der Datei (0..1) oder None -- Stufe 2 schreibt sie
-            # als OBJ-Material (usemtl + .mtl), Modo legt daraus beim
-            # Import Material und Maske an.
+            # als OBJ-Material (usemtl + .mtl), aus dem das Zielprogramm
+            # beim Import ein Material macht.
             "colour": ([round(float(v), 4) for v in proto.colour]
                        if getattr(proto, "colour", None) is not None else None),
             # Entity-Index des Koerpers, falls ein Mehrkoerperteil

@@ -89,7 +89,7 @@ PROBEN = 16
 #: Halteschleife: "Achteck im Kasten" -- vom Loch ein Ring Quads zum
 #: Rechteck (bei 8 Segmenten 2 je Rechteckseite), sonst Abbau direkt am
 #: Loch. Die scharfe Kante (Crease) haelt den Lochrand; eine Halteschleife
-#: braucht SubD dafuer nicht. GESEHEN am Profi-Auto (Modo, 11.10.2026):
+#: braucht SubD dafuer nicht. GESEHEN an einem Profi-Modell:
 #: Motorplatte, Achteck im Quadrat, ein Ring; Tankdeckel 14-Eck, innen 3x3.
 SUBD_EINFACH = True
 HALTE_SUBD = 0

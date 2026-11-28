@@ -35,11 +35,11 @@ from typing import List, Optional, Tuple
 AN = True
 #: Halbe Seitenlaenge des inneren Quadrats als Anteil des Kreisradius.
 QUADRAT = 0.35
-#: Mindestens so viele Ringe zwischen Quadrat und Kreis. GESEHEN (Modo,
-#: Mulde R1, 12 Punkte): mit einem Ring spiegelt sie viereckig, mit zwei
+#: Mindestens so viele Ringe zwischen Quadrat und Kreis. GESEHEN (Mulde
+#: R1, 12 Punkte, in der Reflexion): mit einem Ring spiegelt sie viereckig, mit zwei
 #: rund.
 MIN_RINGE = 2
-#: Mindestens so viele Punkte am Kreis. GESEHEN (Kundenmodell, Modo, Reflexion,
+#: Mindestens so viele Punkte am Kreis. GESEHEN (Kundenmodell, Reflexion,
 #: 23.10.2026): mit 8 Punkten (2 x 2 Quads innen) spiegelt die Mulde R1
 #: viereckig; 12 (3 x 3) ist rund.
 MIN_PUNKTE = 12
@@ -209,7 +209,7 @@ def build(k) -> dict:
         Kugel: gleiche Richtung um die Achse, Polwinkel rho / rc mal der
         Polwinkel des Randes -- gleichmaessige Abstaende auf der Kugel
         (laengs der Achse projiziert draengen sich die Ringe am steilen
-        Rand; GESEHEN in Modo: Mulde wie ein Kegel)."""
+        Rand; GESEHEN: Mulde wie ein Kegel)."""
         v = _sub(q, c)
         v = _sub(v, _mul(a, _dot(v, a)))
         rho = math.sqrt(_dot(v, v))
