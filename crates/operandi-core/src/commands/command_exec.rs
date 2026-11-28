@@ -57,9 +57,12 @@ pub fn specs() -> impl Iterator<Item = CommandSpec> {
         .filter_map(CommandSpec::of)
 }
 
-/// The headless command named exactly `name`.
+/// The headless command named exactly `name`, a built-in's or a kit
+/// command's (`kit_commands`).
 pub fn spec(name: &str) -> Option<CommandSpec> {
-    specs().find(|s| s.name == name)
+    specs()
+        .find(|s| s.name == name)
+        .or_else(|| crate::kit_commands::spec(name))
 }
 
 /// Refuse any argument `name` doesn't take, naming the ones it does.
@@ -300,6 +303,13 @@ pub fn command_for(
     let (name, resolved) = resolve_command(given, given_args);
     // The registry decides what runs without a window (L6), and with what.
     let Some(headless) = crate::command_registry::find(&name).and_then(|e| e.json) else {
+        // A kit command (kit API 2) runs its lines here when they all can.
+        if let Some(kit) = crate::kit_commands::find(&name) {
+            let json = kit.entry.json.ok_or_else(|| {
+                format!("{name} needs the running app: not all of its lines run without a window")
+            })?;
+            return (json.run)(e, kit.entry.name, &resolved);
+        }
         return Err(format!("Unknown command {name}"));
     };
     check_args(&name, &resolved)?;
@@ -1601,6 +1611,10 @@ fn node_default_args(e: &Editor, a: &Map<String, Value>) -> Result<(u64, String,
 /// A query's answer (`item.channel ... value:?`): `Some` when `given` with
 /// these arguments only reads (UIC-163), else `None`.
 pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Option<Result<String>> {
+    // A kit command asked with `?` answers with its one line's answer.
+    if let Some(answer) = crate::kit_commands::answer(e, given, given_args) {
+        return Some(answer);
+    }
     let (name, a) = resolve_command(given, given_args);
     // Grab Size reads the selection's size and changes nothing (A6).
     if name == "scale.absolute"

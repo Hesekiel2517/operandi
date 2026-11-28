@@ -428,6 +428,8 @@ pub mod ik_commands;
 pub mod ik_joint;
 #[path = "rigging/ik_switch.rs"]
 pub mod ik_switch;
+#[path = "kits/kit_commands.rs"]
+pub mod kit_commands;
 #[path = "kits/kit_folder.rs"]
 pub mod kit_folder;
 #[path = "kits/kit_import.rs"]

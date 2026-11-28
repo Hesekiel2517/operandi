@@ -346,7 +346,12 @@ impl Operandi {
                     .take()
                     .unwrap_or_else(|| "Ready".into());
             }
-            Some(Err(e)) => self.status = e,
+            // A refusal is the line's failure: scripts and kit commands
+            // (kit_command_run.rs) read it from `last_failure`.
+            Some(Err(e)) => {
+                self.last_failure = Some(e.clone());
+                self.status = e;
+            }
             None => return false,
         }
         true
@@ -750,7 +755,11 @@ impl Operandi {
         // The run-time registry: built-ins, the app's own and kits'.
         let found = self.commands.matching(filter);
         for e in &found {
-            eprintln!("[{}] {} — {}", e.area.label(), e.usage(), e.help);
+            let kit = self
+                .kit_command_named(e.name)
+                .map(|k| format!(" (kit {})", k.kit_name))
+                .unwrap_or_default();
+            eprintln!("[{}] {}{kit} — {}", e.area.label(), e.usage(), e.help);
         }
         self.status = if filter.is_empty() {
             let areas: Vec<String> = Area::ALL
@@ -768,7 +777,7 @@ impl Operandi {
         } else if found.is_empty() {
             format!("No command matches {filter}")
         } else {
-            let names: Vec<&str> = found.iter().map(|e| e.name).collect();
+            let names: Vec<String> = found.iter().map(|e| self.listed_name(e)).collect();
             format!("{} commands: {}", names.len(), names.join(", "))
         };
     }
@@ -779,7 +788,7 @@ impl Operandi {
         if args.len() > 2
             && let Some(command) = self.commands.find(&args[1..].join(" "))
         {
-            self.status = command.entry.describe();
+            self.status = self.describe_command(command);
             return;
         }
         if args.len() > 2 {
@@ -831,7 +840,7 @@ impl Operandi {
             // Every other command's usage and help come from the registry
             // (UIC-160).
             match self.commands.find(&args[1]) {
-                Some(command) => self.status = command.entry.describe(),
+                Some(command) => self.status = self.describe_command(command),
                 None => fail(self, "Unknown help topic; use help or command.list"),
             }
         } else {

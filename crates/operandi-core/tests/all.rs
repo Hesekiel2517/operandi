@@ -331,6 +331,8 @@ mod item_tabs_tier3;
 mod item_transforms_measured;
 #[path = "join_symmetry.rs"]
 mod join_symmetry;
+#[path = "kit_commands.rs"]
+mod kit_commands;
 #[path = "kits.rs"]
 mod kits;
 #[path = "last_mesh.rs"]

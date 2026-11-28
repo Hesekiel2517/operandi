@@ -1,5 +1,17 @@
 # Milestone progress ledger
 
+- **Kits phase 2, step 1: kit commands (2026-11-28, branch kits-phase2-step1-commands):**
+  kit API 2 (`KIT_API_VERSION` 2). `[[command]]` tables: name, help,
+  example, undo, typed `[[command.arg]]`s, `run` lines with `{arg}`
+  substitution; names free outside Operandi's namespaces, cycle check at
+  load, first kit by folder keeps a clashing name. On: typed, forms, keys,
+  scripts, `help`/`command.list` (marked with the kit), MCP `command_run`
+  when every line is headless; one undo step, a failing line undoes the
+  rest. Off: gone at once, form lines show red (UIC-221).
+  `Registry::register_kit`/`unregister_kit`; `register` and API 1 kits
+  unchanged. Example `examples/kits/command_macro`. Not yet: dialogs for
+  kit command arguments (`label` is shown in help only).
+
 - **Painting speed, batch 2: 4K and 8K images (2026-11-27, branch painting-speed):**
   painted images are 64 × 64 copy-on-write tiles (`operandi-paint/src/tile.rs`),
   so a press copies nothing and undo/redo keep and write back only the

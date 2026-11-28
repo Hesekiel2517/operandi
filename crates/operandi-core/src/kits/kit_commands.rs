@@ -1,0 +1,836 @@
+//! Commands added by kits (kit API 2; docs/KITS.md "Kit commands").
+//!
+//! A kit's `[[command]]` tables each declare one command: a name, one line
+//! of help, its arguments, and `run`, the command lines it runs in order.
+//! Once the kit is on, the command works wherever a built-in one does:
+//! typed, in forms (menus, pies, toolbars), key maps, scripts, and the MCP
+//! bridge's `command_run` when every line it runs has a headless form.
+//!
+//! This module holds the manifest's command tables and their checks, the
+//! table of loaded kit commands (one per process, like the importer table
+//! in `kit_import`), and the headless runner. The app registers the same
+//! commands in its run-time registry (`Registry::register_kit`) and runs
+//! their lines through its own `execute`, so lines that need the window
+//! work there too.
+//!
+//! Registry entries hold `&'static str`s. Kit commands are read at run
+//! time, so their strings are interned: each distinct text is leaked once
+//! per process, never per load, and reloading the same kit any number of
+//! times adds nothing ([`interned_bytes`]).
+use crate::command_registry::{self, Area, Arg, ArgType, Entry, JsonArg, Kind, Unit};
+use crate::command_runtime;
+use crate::kit_folder::{FoundKit, KitState};
+use crate::{Editor, Result};
+use serde::{Deserialize, Deserializer};
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::{Arc, Mutex, RwLock};
+
+/// One `[[command]]` table.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CommandDecl {
+    /// `space.rest` (`bevelKit.insetFlip`): see [`command_runtime::check_kit_command_name`].
+    pub name: String,
+    /// One line of help.
+    pub help: String,
+    /// A line that runs it; the name alone when left out.
+    #[serde(default)]
+    pub example: Option<String>,
+    /// The lines make one undo step named after the command. `false` only
+    /// for commands whose lines change nothing undoable.
+    #[serde(default = "yes")]
+    pub undo: bool,
+    /// `[[command.arg]]`, in order: the order is also the positional order.
+    #[serde(default, rename = "arg")]
+    pub args: Vec<ArgDecl>,
+    /// The command lines it runs, in order. `{arg}` is the argument's value
+    /// as typed (braced when it holds spaces); `{{` and `}}` are braces.
+    pub run: Vec<String>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// One `[[command.arg]]`.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArgDecl {
+    pub name: String,
+    /// One of [`ARG_TYPES`].
+    #[serde(rename = "type")]
+    pub ty: String,
+    /// The value used when it's left out; no default makes it required.
+    /// A number or `true`/`false` in the manifest reads as its text.
+    #[serde(default, deserialize_with = "scalar")]
+    pub default: Option<String>,
+    /// The values a `choice` takes.
+    #[serde(default)]
+    pub choices: Option<Vec<String>>,
+    /// Shown in help (and in dialogs, later).
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+/// The argument types a kit command takes.
+pub const ARG_TYPES: [&str; 8] = [
+    "angle", "boolean", "choice", "distance", "float", "integer", "percent", "text",
+];
+
+/// Nested kit commands deeper than this are refused: a loop through two
+/// kits' commands (the cycle check sees one kit at a time) ends here.
+const MAX_DEPTH: usize = 32;
+
+/// A default given as a string, number or boolean.
+fn scalar<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Option<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Scalar {
+        Text(String),
+        Int(i64),
+        Float(f64),
+        Bool(bool),
+    }
+    Ok(Some(match Scalar::deserialize(d)? {
+        Scalar::Text(s) => s,
+        Scalar::Int(i) => i.to_string(),
+        Scalar::Float(f) => f.to_string(),
+        Scalar::Bool(b) => b.to_string(),
+    }))
+}
+
+/// Checks a manifest's command tables (`KitManifest::check`).
+pub fn check_decls(api_version: u32, decls: &[CommandDecl]) -> Result<()> {
+    if decls.is_empty() {
+        return Ok(());
+    }
+    if api_version < 2 {
+        return Err(format!(
+            "[[command]]: commands need kit API 2 (this kit says api_version = {api_version})"
+        ));
+    }
+    let reserved = command_runtime::built_in_reserved();
+    let mut names = BTreeSet::new();
+    for c in decls {
+        command_runtime::check_kit_command_name(&c.name, reserved)?;
+        if !names.insert(c.name.to_ascii_lowercase()) {
+            return Err(format!("Command {} is declared twice", c.name));
+        }
+        if c.help.trim().is_empty() || c.help.contains('\n') {
+            return Err(format!("Command {} needs one line of help", c.name));
+        }
+        let mut arg_names = BTreeSet::new();
+        for a in &c.args {
+            check_arg(&c.name, a)?;
+            if !arg_names.insert(a.name.to_ascii_lowercase()) {
+                return Err(format!("{}: argument {} is declared twice", c.name, a.name));
+            }
+        }
+        if c.run.is_empty() {
+            return Err(format!("Command {} runs no lines (run = [...])", c.name));
+        }
+        if c.run.len() > 1 && c.args.iter().any(|a| a.default.as_deref() == Some("?")) {
+            return Err(format!(
+                "Command {}: a ? default makes it a query, and a query runs one line",
+                c.name
+            ));
+        }
+        for line in &c.run {
+            if line.trim().is_empty() {
+                return Err(format!("Command {}: a run line is empty", c.name));
+            }
+            let first = line.split_whitespace().next().unwrap_or_default();
+            if first.contains(['{', '}']) {
+                return Err(format!(
+                    "Command {}: \"{line}\" must start with a command name, not an argument",
+                    c.name
+                ));
+            }
+            for p in placeholders(line).map_err(|e| format!("Command {}: {e}", c.name))? {
+                if !c.args.iter().any(|a| a.name.eq_ignore_ascii_case(&p)) {
+                    return Err(format!(
+                        "Command {}: \"{line}\" names {{{p}}}, which isn't one of its arguments",
+                        c.name
+                    ));
+                }
+            }
+        }
+    }
+    check_cycles(decls)
+}
+
+fn check_arg(command: &str, a: &ArgDecl) -> Result<()> {
+    let shaped = a.name.starts_with(|c: char| c.is_ascii_alphabetic())
+        && a.name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if !shaped {
+        return Err(format!(
+            "{command}: argument \"{}\" must be letters, digits or _, starting with a letter",
+            a.name
+        ));
+    }
+    if !ARG_TYPES.contains(&a.ty.as_str()) {
+        return Err(format!(
+            "{command}: argument {} has type \"{}\"; use {}",
+            a.name,
+            a.ty,
+            ARG_TYPES.join(", ")
+        ));
+    }
+    if a.ty == "choice" && a.choices.as_ref().is_none_or(Vec::is_empty) {
+        return Err(format!("{command}: choice {} lists no choices", a.name));
+    }
+    if a.ty != "choice" && a.choices.is_some() {
+        return Err(format!(
+            "{command}: {} has choices but isn't type = \"choice\"",
+            a.name
+        ));
+    }
+    if let Some(d) = &a.default {
+        check_value(command, a, d)?;
+    }
+    Ok(())
+}
+
+/// A command whose lines lead back to itself through the kit's commands.
+fn check_cycles(decls: &[CommandDecl]) -> Result<()> {
+    let index = |name: &str| decls.iter().position(|d| d.name.eq_ignore_ascii_case(name));
+    let calls: Vec<Vec<usize>> = decls
+        .iter()
+        .map(|d| {
+            d.run
+                .iter()
+                .filter_map(|l| l.split_whitespace().next().and_then(index))
+                .collect()
+        })
+        .collect();
+    fn walk(at: usize, calls: &[Vec<usize>], path: &mut Vec<usize>) -> Option<Vec<usize>> {
+        if let Some(start) = path.iter().position(|&p| p == at) {
+            let mut chain = path[start..].to_vec();
+            chain.push(at);
+            return Some(chain);
+        }
+        path.push(at);
+        for &next in &calls[at] {
+            if let Some(chain) = walk(next, calls, path) {
+                return Some(chain);
+            }
+        }
+        path.pop();
+        None
+    }
+    for start in 0..decls.len() {
+        if let Some(chain) = walk(start, &calls, &mut Vec::new()) {
+            let names: Vec<&str> = chain.iter().map(|&i| decls[i].name.as_str()).collect();
+            return Err(format!(
+                "Command {} calls itself: {}",
+                names[0],
+                names.join(" → ")
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The `{name}`s a run line uses. `{{` and `}}` are literal braces.
+fn placeholders(line: &str) -> Result<Vec<String>> {
+    let mut found = Vec::new();
+    substitute(line, |name| {
+        found.push(name.to_owned());
+        Some(String::new())
+    })?;
+    Ok(found)
+}
+
+/// `line` with each `{name}` replaced by `value(name)`.
+fn substitute(line: &str, mut value: impl FnMut(&str) -> Option<String>) -> Result<String> {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '{' if chars.peek() == Some(&'{') => {
+                chars.next();
+                out.push('{');
+            }
+            '}' if chars.peek() == Some(&'}') => {
+                chars.next();
+                out.push('}');
+            }
+            '{' => {
+                let mut name = String::new();
+                loop {
+                    match chars.next() {
+                        Some('}') => break,
+                        Some(c) => name.push(c),
+                        None => {
+                            return Err(format!(
+                                "\"{line}\" has a {{ without }} (write {{{{ for a brace)"
+                            ));
+                        }
+                    }
+                }
+                let v = value(name.trim())
+                    .ok_or_else(|| format!("\"{line}\" names an unknown {{{name}}}"))?;
+                out.push_str(&v);
+            }
+            '}' => {
+                return Err(format!(
+                    "\"{line}\" has a }} without {{ (write }}}} for a brace)"
+                ));
+            }
+            c => out.push(c),
+        }
+    }
+    Ok(out)
+}
+
+/// Whether `value` suits the argument. `?` (a query) suits any.
+fn check_value(command: &str, a: &ArgDecl, value: &str) -> Result<()> {
+    let v = value.trim();
+    if v == "?" {
+        return Ok(());
+    }
+    let number = |s: &str| s.parse::<f64>().is_ok_and(f64::is_finite);
+    let ok = match a.ty.as_str() {
+        "integer" => v.parse::<i64>().is_ok(),
+        "float" => number(v),
+        // A number, with a unit when given one (`5cm`, `50%`, `30deg`).
+        "percent" | "distance" | "angle" => {
+            number(v.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == '%'))
+        }
+        "boolean" => ["true", "false", "on", "off", "yes", "no", "1", "0"]
+            .iter()
+            .any(|b| b.eq_ignore_ascii_case(v)),
+        "choice" => a
+            .choices
+            .iter()
+            .flatten()
+            .any(|c| c.eq_ignore_ascii_case(v)),
+        _ => true,
+    };
+    if ok {
+        return Ok(());
+    }
+    let want = match a.ty.as_str() {
+        "integer" => "a whole number".to_owned(),
+        "float" => "a number".to_owned(),
+        "percent" => "a percentage (0.5 or 50%)".to_owned(),
+        "distance" => "a distance (0.1 or 10cm)".to_owned(),
+        "angle" => "an angle (0.5 or 30deg)".to_owned(),
+        "boolean" => "true or false".to_owned(),
+        _ => format!(
+            "one of {}",
+            a.choices
+                .iter()
+                .flatten()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    };
+    Err(format!(
+        "{command}: {} must be {want} (got \"{value}\")",
+        a.name
+    ))
+}
+
+// ------------------------------------------------- loaded commands
+
+/// A command of a kit that's on.
+#[derive(Clone, Debug)]
+pub struct KitCommand {
+    pub kit_id: String,
+    /// The kit's name, as help shows it ("from kit Bevel Kit").
+    pub kit_name: String,
+    pub decl: CommandDecl,
+    /// Its registry entry (interned strings): headless when every line it
+    /// runs is, so the MCP bridge can run it.
+    pub entry: Entry,
+}
+
+impl KitCommand {
+    /// The words after the command's name, by `name:value` or position.
+    pub fn bind_words(&self, words: &[String]) -> Result<Vec<Option<String>>> {
+        let names: Vec<&str> = self.decl.args.iter().map(|a| a.name.as_str()).collect();
+        let bound = crate::command_args::bind(&self.decl.name, words, &names)?;
+        Ok(bound.into_iter().map(|v| v.map(str::to_owned)).collect())
+    }
+
+    /// JSON arguments (`command_run`): strings as they are, numbers and
+    /// booleans as their text.
+    pub fn bind_json(&self, args: &Map<String, Value>) -> Result<Vec<Option<String>>> {
+        if let Some(unknown) = args
+            .keys()
+            .find(|k| !self.decl.args.iter().any(|a| a.name == **k))
+        {
+            let names: Vec<&str> = self.decl.args.iter().map(|a| a.name.as_str()).collect();
+            return Err(format!(
+                "{} has no argument \"{unknown}\"; {}",
+                self.decl.name,
+                if names.is_empty() {
+                    "it takes no arguments".to_owned()
+                } else {
+                    format!("it takes {}", names.join(", "))
+                }
+            ));
+        }
+        self.decl
+            .args
+            .iter()
+            .map(|a| match args.get(&a.name) {
+                None | Some(Value::Null) => Ok(None),
+                Some(Value::String(s)) => Ok(Some(s.clone())),
+                Some(v @ (Value::Number(_) | Value::Bool(_))) => Ok(Some(v.to_string())),
+                Some(_) => Err(format!(
+                    "{}: {} must be a string, number or boolean",
+                    self.decl.name, a.name
+                )),
+            })
+            .collect()
+    }
+
+    /// Whether these values ask (`?`) rather than act.
+    pub fn asks(&self, given: &[Option<String>]) -> bool {
+        self.decl.args.iter().enumerate().any(|(i, a)| {
+            given
+                .get(i)
+                .cloned()
+                .flatten()
+                .or_else(|| a.default.clone())
+                .is_some_and(|v| v.trim() == "?")
+        })
+    }
+
+    /// The lines to run for these values: defaults filled in, values
+    /// checked, `{arg}`s replaced.
+    pub fn lines(&self, given: &[Option<String>]) -> Result<Vec<String>> {
+        let name = &self.decl.name;
+        let mut values = BTreeMap::new();
+        for (i, a) in self.decl.args.iter().enumerate() {
+            let value = match given.get(i).cloned().flatten() {
+                Some(v) => v,
+                None => match &a.default {
+                    Some(d) => d.clone(),
+                    None => return Err(format!("{name}: Missing required argument {}", a.name)),
+                },
+            };
+            check_value(name, a, &value)?;
+            values.insert(a.name.to_ascii_lowercase(), value);
+        }
+        if self.asks(given) && self.decl.run.len() != 1 {
+            return Err(format!(
+                "{name} can't answer ?: it runs {} lines",
+                self.decl.run.len()
+            ));
+        }
+        self.decl
+            .run
+            .iter()
+            .map(|line| {
+                substitute(line, |p| {
+                    values.get(&p.to_ascii_lowercase()).map(|v| {
+                        if v.is_empty() || v.contains(char::is_whitespace) {
+                            format!("{{{v}}}")
+                        } else {
+                            v.clone()
+                        }
+                    })
+                })
+            })
+            .collect()
+    }
+
+    /// Help's line about the arguments' labels, when any has one.
+    pub fn labels(&self) -> Option<String> {
+        let labelled: Vec<String> = self
+            .decl
+            .args
+            .iter()
+            .filter_map(|a| a.label.as_ref().map(|l| format!("{} ({l})", a.name)))
+            .collect();
+        (!labelled.is_empty()).then(|| format!("Arguments: {}.", labelled.join(", ")))
+    }
+}
+
+/// What loading the kits' commands found.
+#[derive(Debug, Default)]
+pub struct CommandLoad {
+    /// In kit folder order, then manifest order.
+    pub commands: Vec<KitCommand>,
+    /// (kit id, problem): commands left out.
+    pub problems: Vec<(String, String)>,
+}
+
+/// The commands of every kit in `kits` that `state` has on. A name two
+/// kits claim stays with the first by folder name; the other kit loads
+/// without it. Doesn't touch the table: pass the result to
+/// [`replace_kit_commands`].
+pub fn load(kits: &[FoundKit], state: &KitState) -> CommandLoad {
+    let mut load = CommandLoad::default();
+    let mut owner: HashMap<String, String> = HashMap::new();
+    let mut decls: Vec<(String, String, CommandDecl)> = Vec::new();
+    for found in kits {
+        let id = found.id();
+        let Ok(manifest) = &found.manifest else {
+            continue;
+        };
+        if !state.enabled.contains(&id) {
+            continue;
+        }
+        for decl in &manifest.commands {
+            let key = decl.name.to_ascii_lowercase();
+            if let Some(other) = owner.get(&key) {
+                load.problems.push((
+                    id.clone(),
+                    format!("{} is already {other}'s command", decl.name),
+                ));
+                continue;
+            }
+            owner.insert(key, manifest.kit.name.clone());
+            decls.push((id.clone(), manifest.kit.name.clone(), decl.clone()));
+        }
+    }
+    let headless: Vec<bool> = (0..decls.len())
+        .map(|i| runs_headless(i, &decls, &mut Vec::new()))
+        .collect();
+    load.commands = decls
+        .into_iter()
+        .zip(headless)
+        .map(|((kit_id, kit_name, decl), headless)| {
+            let entry = entry_for(&decl, headless);
+            KitCommand {
+                kit_id,
+                kit_name,
+                decl,
+                entry,
+            }
+        })
+        .collect();
+    load
+}
+
+/// Every line of command `i` names a headless built-in or a headless kit
+/// command.
+fn runs_headless(i: usize, decls: &[(String, String, CommandDecl)], path: &mut Vec<usize>) -> bool {
+    if path.contains(&i) || path.len() > MAX_DEPTH {
+        return false;
+    }
+    path.push(i);
+    let all = decls[i].2.run.iter().all(|line| {
+        let first = line.split_whitespace().next().unwrap_or_default();
+        if let Some(j) = decls
+            .iter()
+            .position(|d| d.2.name.eq_ignore_ascii_case(first))
+        {
+            return runs_headless(j, decls, path);
+        }
+        command_registry::find(first).is_some_and(|e| e.flags.headless)
+    });
+    path.pop();
+    all
+}
+
+/// The registry entry of a declared command, from interned strings.
+fn entry_for(decl: &CommandDecl, headless: bool) -> Entry {
+    let mut entry = command_registry::script(intern(&decl.name), Area::Tools, intern(&decl.help))
+        .example(intern(decl.example.as_deref().unwrap_or(&decl.name)))
+        .args(intern_args(&decl.args));
+    if decl.undo {
+        entry = entry.undo();
+    } else {
+        // UIC-225 / CMD-01: every command has a class; lines that change
+        // nothing undoable make a quiet one.
+        entry = entry.quiet();
+    }
+    if headless {
+        entry = entry.on_editor(intern(&decl.help), intern_json_args(&decl.args), run_entry);
+    }
+    debug_assert_eq!(entry.kind, Kind::Script);
+    entry
+}
+
+/// `Entry::json.run` for a kit command: runs it on the editor.
+fn run_entry(
+    e: &mut Editor,
+    name: &str,
+    args: &Map<String, Value>,
+) -> Result<Option<crate::Command>> {
+    let kit = find(name).ok_or_else(|| format!("Unknown command {name}"))?;
+    let given = kit.bind_json(args)?;
+    run(e, &kit, &given).map(|_| None)
+}
+
+// ------------------------------------------------- the table
+
+static TABLE: RwLock<Vec<Arc<KitCommand>>> = RwLock::new(Vec::new());
+
+/// Replace the commands of the kits in `kits` with `commands` (those
+/// kits' commands that are on now). Commands of other kits stay: several
+/// apps (tests) may share the process, each with its own Kits folder.
+pub fn replace_kit_commands(kits: &BTreeSet<String>, commands: Vec<KitCommand>) {
+    let mut table = TABLE.write().unwrap_or_else(|e| e.into_inner());
+    table.retain(|c| !kits.contains(&c.kit_id));
+    table.extend(commands.into_iter().map(Arc::new));
+}
+
+/// The loaded kit command named `name` (any case).
+pub fn find(name: &str) -> Option<Arc<KitCommand>> {
+    let name = name.trim();
+    TABLE
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|c| c.decl.name.eq_ignore_ascii_case(name))
+        .cloned()
+}
+
+/// Every loaded kit command.
+pub fn kit_commands() -> Vec<Arc<KitCommand>> {
+    TABLE.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The headless spec of a loaded kit command (`command_exec::spec`).
+pub fn spec(name: &str) -> Option<crate::command_exec::CommandSpec> {
+    let kit = find(name)?;
+    let json = kit.entry.json?;
+    Some(crate::command_exec::CommandSpec {
+        name: kit.entry.name,
+        about: json.about,
+        args: json.args,
+    })
+}
+
+// ------------------------------------------------- running headless
+
+thread_local! {
+    static DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Runs a kit command's lines on `e` (no window): one undo step named
+/// after the command when it's undoable. A line that fails stops the rest
+/// and leaves `e` as it was; its message is the command's error. A query
+/// (`?`) answers with its one line's answer.
+pub fn run(e: &mut Editor, kit: &KitCommand, given: &[Option<String>]) -> Result<Option<String>> {
+    let lines = kit.lines(given)?;
+    if kit.asks(given) {
+        return answer_line(e, &lines[0])
+            .unwrap_or_else(|| Err(format!("{} isn't a query", kit.decl.name)))
+            .map(Some);
+    }
+    let depth = DEPTH.with(|d| d.get());
+    if depth >= MAX_DEPTH {
+        return Err(format!("{}: kit commands nested too deep", kit.decl.name));
+    }
+    DEPTH.with(|d| d.set(depth + 1));
+    let before = e.clone();
+    let mark = e.history_mark();
+    let ran = lines
+        .iter()
+        .try_for_each(|line| match crate::command_line::run_line(e, line) {
+            Some(r) => r.map(|_| ()),
+            None => {
+                let first = line.split_whitespace().next().unwrap_or(line);
+                Err(format!(
+                    "{first} needs the running app (it has no headless form)"
+                ))
+            }
+        });
+    DEPTH.with(|d| d.set(depth));
+    match ran {
+        Err(message) => {
+            *e = before;
+            Err(message)
+        }
+        Ok(()) => {
+            if kit.decl.undo && e.steps_since(mark) > 0 {
+                crate::command_exec::fold_steps(e, mark, &kit.decl.name);
+            }
+            Ok(None)
+        }
+    }
+}
+
+/// A typed line naming a kit command (its words after the name).
+pub fn run_words(e: &mut Editor, kit: &KitCommand, words: &[String]) -> Result<Option<String>> {
+    let given = kit.bind_words(words)?;
+    run(e, kit, &given)
+}
+
+/// The answer when `given` names a kit command and asks (`?`); `None`
+/// when it names none or acts (`command_exec::answer`).
+pub fn answer(e: &Editor, given: &str, args: &Map<String, Value>) -> Option<Result<String>> {
+    let kit = find(given)?;
+    let values = match kit.bind_json(args) {
+        Ok(v) => v,
+        Err(error) => return Some(Err(error)),
+    };
+    if !kit.asks(&values) {
+        return None;
+    }
+    Some(kit.lines(&values).and_then(|lines| {
+        answer_line(e, &lines[0]).unwrap_or_else(|| Err(format!("{given} isn't a query")))
+    }))
+}
+
+/// The answer to a typed query line on `e` alone: a kit command's, or a
+/// headless built-in's. `None` for a line that acts.
+pub fn answer_line(e: &Editor, line: &str) -> Option<Result<String>> {
+    let words = match crate::command_line::tokens(line) {
+        Ok(w) => w,
+        Err(error) => return Some(Err(error.into())),
+    };
+    let first = words.first()?;
+    if let Some(kit) = find(first) {
+        let values = match kit.bind_words(&words[1..]) {
+            Ok(v) => v,
+            Err(error) => return Some(Err(error)),
+        };
+        if !kit.asks(&values) {
+            return None;
+        }
+        return Some(kit.lines(&values).and_then(|lines| {
+            answer_line(e, &lines[0]).unwrap_or_else(|| Err(format!("{first} isn't a query")))
+        }));
+    }
+    let entry = command_registry::find(first)?;
+    crate::command_exec::spec(entry.name)?;
+    match crate::command_line::json_args(entry.name, &words[1..]) {
+        Ok(args) => crate::command_exec::answer(e, first, &args),
+        Err(error) => Some(Err(error)),
+    }
+}
+
+// ------------------------------------------------- interning
+
+/// Interned texts and slices, each leaked once per process.
+#[derive(Default)]
+struct Interned {
+    strings: BTreeSet<&'static str>,
+    choices: HashMap<Vec<&'static str>, &'static [&'static str]>,
+    args: HashMap<String, &'static [Arg]>,
+    json_args: HashMap<String, &'static [JsonArg]>,
+    bytes: usize,
+}
+
+static INTERNED: Mutex<Option<Interned>> = Mutex::new(None);
+
+fn with_interned<T>(f: impl FnOnce(&mut Interned) -> T) -> T {
+    let mut guard = INTERNED.lock().unwrap_or_else(|e| e.into_inner());
+    f(guard.get_or_insert_with(Interned::default))
+}
+
+fn intern_in(t: &mut Interned, s: &str) -> &'static str {
+    if let Some(&have) = t.strings.get(s) {
+        return have;
+    }
+    let leaked: &'static str = Box::leak(s.to_owned().into_boxed_str());
+    t.bytes += s.len();
+    t.strings.insert(leaked);
+    leaked
+}
+
+fn intern(s: &str) -> &'static str {
+    with_interned(|t| intern_in(t, s))
+}
+
+fn arg_of(t: &mut Interned, a: &ArgDecl) -> Arg {
+    let ty = match a.ty.as_str() {
+        "integer" => ArgType::Int,
+        "float" | "percent" | "distance" | "angle" => ArgType::Float,
+        "boolean" => ArgType::Bool,
+        "choice" => {
+            let names: Vec<&'static str> = a
+                .choices
+                .iter()
+                .flatten()
+                .map(|c| intern_in(t, c))
+                .collect();
+            let slice = match t.choices.get(&names) {
+                Some(&s) => s,
+                None => {
+                    let s: &'static [&'static str] = Box::leak(names.clone().into_boxed_slice());
+                    t.bytes += std::mem::size_of_val(s);
+                    t.choices.insert(names, s);
+                    s
+                }
+            };
+            ArgType::Choice(slice)
+        }
+        _ => ArgType::Text,
+    };
+    let unit = match a.ty.as_str() {
+        "percent" => Unit::Percent,
+        "distance" => Unit::Distance,
+        "angle" => Unit::Angle,
+        _ => Unit::None,
+    };
+    Arg {
+        name: intern_in(t, &a.name),
+        ty,
+        unit,
+        default: a.default.as_deref().map(|d| intern_in(t, d)),
+        optional: a.default.is_some(),
+    }
+}
+
+fn intern_args(args: &[ArgDecl]) -> &'static [Arg] {
+    with_interned(|t| {
+        let built: Vec<Arg> = args.iter().map(|a| arg_of(t, a)).collect();
+        let key = format!("{built:?}");
+        if let Some(&have) = t.args.get(&key) {
+            return have;
+        }
+        let leaked: &'static [Arg] = Box::leak(built.into_boxed_slice());
+        t.bytes += std::mem::size_of_val(leaked);
+        t.args.insert(key, leaked);
+        leaked
+    })
+}
+
+fn intern_json_args(args: &[ArgDecl]) -> &'static [JsonArg] {
+    with_interned(|t| {
+        let built: Vec<JsonArg> = args
+            .iter()
+            .map(|a| {
+                let kind = match a.ty.as_str() {
+                    "integer" => "integer",
+                    "float" => "number",
+                    "boolean" => "boolean",
+                    // Units and choices go as text (`10cm`, `30deg`).
+                    _ => "string",
+                };
+                let mut about = a.label.clone().unwrap_or_else(|| a.name.clone());
+                about.push_str(&format!(" ({})", a.ty));
+                if let Some(c) = &a.choices {
+                    about.push_str(&format!(": {}", c.join(", ")));
+                }
+                match &a.default {
+                    Some(d) => about.push_str(&format!("; default {d}.")),
+                    None => about.push('.'),
+                }
+                JsonArg {
+                    name: intern_in(t, &a.name),
+                    kind,
+                    required: a.default.is_none(),
+                    about: intern_in(t, &about),
+                }
+            })
+            .collect();
+        let key = format!("{built:?}");
+        if let Some(&have) = t.json_args.get(&key) {
+            return have;
+        }
+        let leaked: &'static [JsonArg] = Box::leak(built.into_boxed_slice());
+        t.bytes += std::mem::size_of_val(leaked);
+        t.json_args.insert(key, leaked);
+        leaked
+    })
+}
+
+/// Bytes kit commands have interned so far. Loading the same kits again
+/// adds nothing (a test reloads a kit 100 times).
+pub fn interned_bytes() -> usize {
+    with_interned(|t| t.bytes)
+}

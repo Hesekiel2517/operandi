@@ -784,6 +784,10 @@ impl Operandi {
     /// takes it (the older parsers in `execute` do).
     pub(super) fn run_registered(&mut self, text: &str) -> bool {
         let line = text.trim();
+        // Kit commands bind their own arguments (kit_command_run.rs).
+        if self.run_kit_line(line) {
+            return true;
+        }
         let Some((run, entry, rest)) = self.commands.host_call(line) else {
             return false;
         };
