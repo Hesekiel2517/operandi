@@ -1616,6 +1616,10 @@ pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Optio
         return Some(answer);
     }
     let (name, a) = resolve_command(given, given_args);
+    // A reference-style kit's port report (kit_reference.rs).
+    if let Some(answer) = crate::kit_reference::answer(&name, &a) {
+        return Some(answer);
+    }
     // Grab Size reads the selection's size and changes nothing (A6).
     if name == "scale.absolute"
         && a.get("mode")

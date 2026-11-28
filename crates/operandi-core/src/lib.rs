@@ -438,6 +438,8 @@ pub mod kit_import;
 pub mod kit_item;
 #[path = "kits/kit_manifest.rs"]
 pub mod kit_manifest;
+#[path = "kits/kit_reference.rs"]
+pub mod kit_reference;
 #[path = "meshops/mesh_stack.rs"]
 pub mod mesh_stack;
 #[path = "meshops/mesh_stack_builtin.rs"]

@@ -95,6 +95,9 @@ impl Operandi {
                     if let Err(e) = &kit.manifest {
                         return Err(format!("Kit {id} can't load: {e}"));
                     }
+                    if kit.reference.as_ref().is_some_and(|r| !r.platform_ok) {
+                        return Err(format!("Kit {id} is not for this platform"));
+                    }
                     state.enabled.insert(id.clone());
                 } else if !state.enabled.remove(&id) {
                     return Ok(format!("Kit {id} is already off"));
@@ -120,6 +123,10 @@ impl Operandi {
                     }
                     if !commands.is_empty() {
                         adds.push(format!("commands {}", commands.join(", ")));
+                    }
+                    // A reference-style kit adds nothing yet (step 2).
+                    if let Some(r) = kit.and_then(|k| k.reference.as_ref()) {
+                        adds.push(format!("{}; it adds nothing yet", r.summary()));
                     }
                     if adds.is_empty() {
                         format!("Kit {id} is on")
@@ -156,6 +163,9 @@ fn describe(kit: &FoundKit, state: &KitState, problems: &[(String, String)]) -> 
     let id = kit.id();
     match &kit.manifest {
         Err(e) => format!("{id} (can't load: {e})"),
+        Ok(m) if kit.reference.as_ref().is_some_and(|r| !r.platform_ok) => {
+            format!("{id} {} (not for this platform)", m.kit.version)
+        }
         Ok(m) => {
             let on = if state.enabled.contains(&id) {
                 "on"
@@ -183,6 +193,12 @@ fn describe(kit: &FoundKit, state: &KitState, problems: &[(String, String)]) -> 
                 .collect();
             if !left_out.is_empty() {
                 adds.push_str(&format!(", {}", left_out.join(", ")));
+            }
+            if let Some(r) = &kit.reference {
+                adds.push_str(&format!(", {}", r.summary()));
+                if r.licence.is_none() {
+                    adds.push_str(", licence not stated");
+                }
             }
             format!("{id} {} ({on}{adds})", m.kit.version)
         }
