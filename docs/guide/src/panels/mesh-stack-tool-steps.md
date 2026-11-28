@@ -107,7 +107,8 @@ Deformers live in their own **Deformers** folder when you add a step. They
 only move points: they never add or remove any, so the mesh's polygons stay
 the same. Each one moves the points its **Selection** picked (every point
 with no Selection) by its **Strength**: 100% moves them fully, 50% half
-way. Put a **Falloff** step below a deformer to fade it out across the mesh.
+way. Add a falloff to a deformer's **Falloffs** row to fade it out across
+the mesh as well (see [Falloffs in the Mesh Stack](mesh-stack-falloffs.md)). Put a **Falloff** step below a deformer to fade it out across the mesh.
 
 With no curve to follow, the curve deformers pass the mesh through.
 

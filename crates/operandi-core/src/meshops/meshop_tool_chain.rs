@@ -131,7 +131,9 @@ impl FalloffKind {
     }
 }
 
-/// The built-in ops with a Falloffs slot (MSF-07, 50 ops), sorted. The
+/// The built-in ops with a Falloffs slot (MSF-07's 50 ops and MSF-08's
+/// deformers), sorted. A deformer's falloff weights each point's move on
+/// top of its Strength. The
 /// Symmetry and Set Work Plane steps take none (Operandi's own), nor does
 /// any op not listed (Booleans, drills, Merge Meshes, curve ops, ...).
 pub const FALLOFF_OPS: &[&str] = &[
@@ -142,6 +144,21 @@ pub const FALLOFF_OPS: &[&str] = &[
     "curve.nsided.item",
     "curve.rectangle.item",
     "curve.star.item",
+    // MSF-08: every deformer step (provisional until Jason's OK).
+    "deform.bend.item",
+    "deform.bezier.item",
+    "deform.curveConstraint.item",
+    "deform.lattice.item",
+    "deform.magnet.item",
+    "deform.morphInfluence.item",
+    "deform.pushInfluence.item",
+    "deform.rotate.item",
+    "deform.spline.item",
+    "deform.transform.item",
+    "deform.twist.item",
+    "deform.vortex.item",
+    "deform.weightInfluence.item",
+    "deform.wrap.item",
     "detriangulate.meshop.item",
     "edge.bevel.item",
     "edge.bridge.item",

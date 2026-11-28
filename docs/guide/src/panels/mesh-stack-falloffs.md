@@ -52,6 +52,9 @@ that used it.
 - Steps that move points (**Push**, **Jitter**, **Edge Slide**,
   **Edge Relax** ...) move each point by the falloff's strength at its old
   place.
+- Deformers (**Bend**, **Twist**, **Magnet**, **Lattice**, **Wrap** ...)
+  move each point by the falloff's strength there, on top of their own
+  **Strength**.
 - **Polygon Bevel** and **Smooth Shift** weigh their shift and inset by
   it, as their tools do.
 - The primitives (**Cube**, **Sphere**, **Cylinder**, **Cone**,
