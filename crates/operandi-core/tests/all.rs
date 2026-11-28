@@ -35,6 +35,8 @@ mod ac_rules_step1;
 mod ac_rules_step2;
 #[path = "ac_rules_step3.rs"]
 mod ac_rules_step3;
+#[path = "ac_rules_step4.rs"]
+mod ac_rules_step4;
 #[path = "ac_symmetry_rulebook.rs"]
 mod ac_symmetry_rulebook;
 #[path = "action_center_islands.rs"]
@@ -107,6 +109,8 @@ mod chamfer_basic;
 #[cfg(operandi_specs)]
 #[path = "chamfer_edit_clean_spec.rs"]
 mod chamfer_edit_clean_spec;
+#[path = "channel_copy_paste.rs"]
+mod channel_copy_paste;
 #[path = "character_rig.rs"]
 mod character_rig;
 #[path = "checkpoint_boundary.rs"]
@@ -331,12 +335,18 @@ mod item_tabs_tier3;
 mod item_transforms_measured;
 #[path = "join_symmetry.rs"]
 mod join_symmetry;
+#[path = "kit_commands.rs"]
+mod kit_commands;
+#[path = "kit_reference.rs"]
+mod kit_reference;
 #[path = "kits.rs"]
 mod kits;
 #[path = "last_mesh.rs"]
 mod last_mesh;
 #[path = "last_mesh_delete.rs"]
 mod last_mesh_delete;
+#[path = "layer_channel_keys.rs"]
+mod layer_channel_keys;
 #[path = "light_properties.rs"]
 mod light_properties;
 #[path = "light_properties_tier2.rs"]
@@ -485,6 +495,8 @@ mod meshop_hard_edge;
 mod meshop_lace;
 #[path = "meshop_loop_slice.rs"]
 mod meshop_loop_slice;
+#[path = "meshop_option_order.rs"]
+mod meshop_option_order;
 #[path = "meshop_part_tag.rs"]
 mod meshop_part_tag;
 #[path = "meshop_polygon_type.rs"]
@@ -555,6 +567,8 @@ mod offset_flatten_clean_spec;
 mod one_point_polygon;
 #[path = "packed_mesh.rs"]
 mod packed_mesh;
+#[path = "paint_identity.rs"]
+mod paint_identity;
 #[path = "paint_images.rs"]
 mod paint_images;
 #[path = "paint_inks.rs"]
@@ -717,6 +731,8 @@ mod scale_to_zero;
 mod scene_budget;
 #[path = "scene_transfer.rs"]
 mod scene_transfer;
+#[path = "schematic_channels.rs"]
+mod schematic_channels;
 #[path = "schematic_layout.rs"]
 mod schematic_layout;
 #[path = "schematic_pages.rs"]

@@ -1,7 +1,8 @@
 //! The Form Editor's pie editing (UIC-308..313): a ring-shaped preview of
 //! the selected pie, its eight slots placed as the pie opens them. Click a
 //! slot to edit it below (command line typed or from the Command History,
-//! label, icon, sub-pie, or empty); drag a slot onto another to swap them.
+//! label, icon, sub-pie, a panel popover, or empty); drag a slot onto
+//! another to swap them.
 //! Assign Key opens the Input Map on the pie's line (UIC-311), Export Pie
 //! writes it with its sub-pies (UIC-312). Every edit is an
 //! `operandi.form.*` or `operandi.pie.*` line (UIC-160, UIC-220).
@@ -24,14 +25,25 @@ const PLACES: [&str; SLOTS] = [
 
 /// What a pie slot holds, for its editor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Command,
     SubPie,
+    /// Opens a panel on its own as a popover: `operandi.panel.popover
+    /// panel:<id>` (the Panels pie; Jason, 2026-11-28).
+    Popover,
     Empty,
 }
 
 fn kind_of(c: Option<&Control>) -> Kind {
     match c {
+        Some(c)
+            if c.command
+                .as_deref()
+                .and_then(crate::panel_popover::line_panel)
+                .is_some() =>
+        {
+            Kind::Popover
+        }
         Some(c) if c.command.is_some() => Kind::Command,
         Some(c) if c.form.is_some() => Kind::SubPie,
         _ => Kind::Empty,
@@ -213,6 +225,7 @@ impl Operandi {
         let control = form.controls.get(i).cloned();
         let kind = kind_of(control.as_ref());
         ui.label(RichText::new(format!("Slot {} · {}", i + 1, PLACES[i])).strong());
+        let showing = self.pie_slot_showing(&id, i, kind);
         // What the slot holds.
         ui.horizontal(|ui| {
             ui.add_sized([96., 18.], egui::Label::new("Holds"));
@@ -220,35 +233,34 @@ impl Operandi {
             let label = |k: Kind| match k {
                 Kind::Command => "Command",
                 Kind::SubPie => "Sub-pie",
+                Kind::Popover => "Panel popover",
                 Kind::Empty => "Empty",
             };
             egui::ComboBox::from_id_salt(("pie-slot-kind", &id, i))
-                .selected_text(label(kind))
+                .selected_text(label(showing))
                 .show_ui(ui, |ui| {
-                    for k in [Kind::Command, Kind::SubPie, Kind::Empty] {
-                        if ui.selectable_label(k == kind, label(k)).clicked() {
+                    for k in [Kind::Command, Kind::SubPie, Kind::Popover, Kind::Empty] {
+                        if ui.selectable_label(k == showing, label(k)).clicked() {
                             picked = Some(k);
                         }
                     }
                 });
             match picked {
                 Some(Kind::Empty) if kind != Kind::Empty => {
+                    self.form_editor.pie_kind = None;
                     self.execute(&format!("operandi.form.slot index:{i} form:{id}"));
                 }
-                // A command slot starts from the typed line below; a
-                // sub-pie from the pick below.
-                Some(k) if k != kind => {
-                    self.form_editor.pie_kind = Some((id.clone(), i, k == Kind::SubPie))
-                }
+                // A command slot starts from the typed line below, a
+                // sub-pie or a window from the pick below.
+                Some(k) if k != showing => self.form_editor.pie_kind = Some((id.clone(), i, k)),
                 _ => {}
             }
         });
-        let wanted = match &self.form_editor.pie_kind {
-            Some((f, at, sub)) if *f == id && *at == i => Some(*sub),
-            _ => None,
-        };
-        let shows_sub = wanted.unwrap_or(kind == Kind::SubPie);
-        let shows_line = wanted.map_or(kind == Kind::Command, |sub| !sub);
+        let shows_sub = showing == Kind::SubPie;
+        let shows_line = showing == Kind::Command;
+        if showing == Kind::Popover {
+            self.pie_popover_pick(ui, &id, i, control.as_ref());
+        }
         let label = control
             .as_ref()
             .map(|c| c.label.clone())
@@ -305,6 +317,54 @@ impl Operandi {
             if let Some(c) = &control {
                 self.icon_picker(ui, &id, i, c);
             }
+        }
+    }
+
+    /// What slot `i` of pie `id` shows its editor for: what it holds, or
+    /// the kind just chosen for it before it holds one.
+    fn pie_slot_showing(&self, id: &str, i: usize, kind: Kind) -> Kind {
+        match &self.form_editor.pie_kind {
+            Some((f, at, k)) if f == id && *at == i => *k,
+            _ => kind,
+        }
+    }
+
+    /// A panel-popover slot's choice: every panel a popover can show.
+    /// Choosing one sets the slot's line, and its label when it had none
+    /// or the old panel's name.
+    fn pie_popover_pick(&mut self, ui: &mut Ui, id: &str, i: usize, control: Option<&Control>) {
+        use crate::panel_popover::{PopPanel, line_panel};
+        let current = control
+            .and_then(|c| c.command.as_deref())
+            .and_then(line_panel);
+        let mut picked = None;
+        ui.horizontal(|ui| {
+            ui.add_sized([96., 18.], egui::Label::new("Panel"));
+            egui::ComboBox::from_id_salt(("pie-slot-panel", id, i))
+                .selected_text(current.map_or("Choose a panel…", PopPanel::name))
+                .show_ui(ui, |ui| {
+                    for panel in PopPanel::all() {
+                        if ui
+                            .selectable_label(current == Some(panel), panel.name())
+                            .clicked()
+                        {
+                            picked = Some(panel);
+                        }
+                    }
+                });
+        });
+        if let Some(panel) = picked
+            && current != Some(panel)
+        {
+            let old = control.map(|c| c.label.clone()).unwrap_or_default();
+            let keep = !old.is_empty() && current.map(PopPanel::name) != Some(old.as_str());
+            let label = if keep { old } else { panel.name().to_owned() };
+            self.form_editor.pie_kind = None;
+            self.execute(&format!(
+                "operandi.form.slot index:{i} line:{} label:{} form:{id}",
+                word(&panel.line()),
+                word(&label)
+            ));
         }
     }
 
@@ -559,5 +619,30 @@ impl Operandi {
                 }
                 v
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A slot holds a panel popover when its line is `operandi.panel.popover
+    /// panel:<id>` naming a panel; anything else is a plain command.
+    #[test]
+    fn popover_slots_are_panel_popover_lines() {
+        let control = |line: &str| Control {
+            command: Some(line.into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            kind_of(Some(&control("operandi.panel.popover panel:items"))),
+            Kind::Popover
+        );
+        assert_eq!(
+            kind_of(Some(&control("operandi.panel.popover panel:nothing"))),
+            Kind::Command
+        );
+        assert_eq!(kind_of(Some(&control("Toggle Grid"))), Kind::Command);
+        assert_eq!(kind_of(None), Kind::Empty);
     }
 }

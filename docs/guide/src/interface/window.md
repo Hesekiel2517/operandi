@@ -123,6 +123,27 @@ hides it. Switch to another app and that app can cover it.
    where it will land.
 2. Let go to dock it, or press **Esc** to cancel.
 
+### Put the layout back
+
+**Layout > Reset Layout…** puts the layout back the way Operandi ships it.
+A floated **Toolbox**, **Items** or **Properties** window docks back into
+its column. Other floating windows stay open. Switching to another layout
+doesn't dock anything: floating windows go with you.
+
+### Pop out a panel
+
+1. Hold **Control+3**. The **Panels** pie opens round the pointer.
+2. Point at **Graph Editor**, **Items**, **Properties**, **Timeline** or
+   **Toolbox** and let go. That panel, on its own, pops up next to the
+   pointer. The docked panels stay where they are, and both copies work:
+   a change in one shows in the other.
+3. Make your change, then move the pointer away: the popover closes.
+
+To keep it open, click the circle at the right of its title strip, or drag
+it by the strip. Click the circle again to close it. A tick in the pie marks
+the panel that is open. To pop out other panels, or to put these in your own
+pies, use the **Form Editor** (see [Pie menus](pie-menus.md)).
+
 ### Split the 3D view
 
 1. Choose **View > Split View**.

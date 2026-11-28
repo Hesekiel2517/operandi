@@ -730,11 +730,19 @@ impl Operandi {
 
     /// UIC-112 for any property row, from the edit it makes (`command` at
     /// the shown value): every panel's shared row helpers call this, so a
-    /// keyable row (light, camera, item channels) gets its light, its
-    /// key click and its key menu. Rows that aren't keyable are left as
-    /// they are.
+    /// keyable row (light, camera, item, environment channels) gets its
+    /// light, its key click and its key menu. Rows that aren't keyable are
+    /// left as they are.
     pub(crate) fn anim_row_for(&self, command: &Command, non_default: bool) {
-        if let Some((_, names)) = animation::channel_of_command(&self.editor.scene, command) {
+        let Some((owner, names)) = animation::channel_of_command(&self.editor.scene, command)
+        else {
+            return;
+        };
+        if operandi_core::layer_channels::layer_of(owner).is_some() {
+            // An environment material's channel: that one layer's.
+            let keys: Vec<ChannelKey> = names.iter().map(|n| ChannelKey::new(owner, n)).collect();
+            self.anim_row_keys(&keys, non_default);
+        } else {
             self.anim_row_names(&names, non_default);
         }
     }
@@ -753,42 +761,65 @@ impl Operandi {
     /// The status light and keying of the next row for exactly `keys`
     /// (the channel panel's rows, CP-50).
     pub(crate) fn anim_row_keys(&self, keys: &[ChannelKey], non_default: bool) {
+        if let Some(light) = self.row_light(keys) {
+            light.apply(non_default);
+        }
+    }
+
+    /// The light a row for `keys` shows (UIC-112), worked out ahead of the
+    /// row for panels that build rows inside a borrow of `self` (the
+    /// material rows). `None` while the animation switch is off.
+    pub(crate) fn row_light(&self, keys: &[ChannelKey]) -> Option<RowLight> {
         use crate::form::status::ChannelStatus;
+        use operandi_core::channel_state::{self, ChannelState};
         if !crate::anim_switch::enabled() {
-            return;
+            return None;
         }
         let s = &self.editor.scene;
-        let now = s.time.current;
         let at = self.editor.key_time();
-        let state = |k: &ChannelKey| match s.animation.channels.get(k) {
-            // RG-04: a rig piece drives it, or it feeds one.
-            _ if operandi_core::rig::driven_by(s, k.item, &k.channel).is_some() => {
-                ChannelStatus::Driven
-            }
-            Some(c) if !c.curve.is_empty() => {
-                if animation::is_pending(s, k) {
-                    ChannelStatus::Edited
-                } else if c.curve.key_at(at).is_some() || c.curve.key_at(now).is_some() {
-                    ChannelStatus::Key
-                } else {
-                    ChannelStatus::Animated
-                }
-            }
-            _ => ChannelStatus::from_non_default(non_default),
+        let state = |k: &ChannelKey| match channel_state::state(s, k, at) {
+            ChannelState::Driven => Some(ChannelStatus::Driven),
+            ChannelState::Edited => Some(ChannelStatus::Edited),
+            ChannelState::Key => Some(ChannelStatus::Key),
+            ChannelState::Animated => Some(ChannelStatus::Animated),
+            ChannelState::Driver => Some(ChannelStatus::Driver),
+            // None or Constant, by the row's default.
+            ChannelState::Static => None,
         };
-        let states: Vec<ChannelStatus> = keys.iter().map(state).collect();
+        let states: Vec<Option<ChannelStatus>> = keys.iter().map(state).collect();
         let status = match states.first() {
-            None => ChannelStatus::from_non_default(non_default),
-            Some(first) if states.iter().all(|x| x == first) => *first,
-            Some(_) => ChannelStatus::Mixed,
+            None => None,
+            Some(first) if states.iter().all(|x| x == first) => Some(*first),
+            Some(_) => Some(Some(ChannelStatus::Mixed)),
         };
-        crate::form::rows::set_status(status);
-        crate::form::rows::anim_channel(crate::form::rows::AnimRow {
-            selected: keys
-                .iter()
-                .any(|k| self.editor.anim.selected_channels.contains(k)),
-            channels: keys.iter().map(ChannelKey::text).collect(),
-        });
+        Some(RowLight {
+            status: status.flatten(),
+            row: crate::form::rows::AnimRow {
+                selected: keys
+                    .iter()
+                    .any(|k| self.editor.anim.selected_channels.contains(k)),
+                channels: keys.iter().map(ChannelKey::text).collect(),
+            },
+        })
+    }
+
+    /// The light of a shader layer's settings row labelled `label`
+    /// (GitHub #41): its channel (a colour's three) when it can hold keys.
+    pub(crate) fn layer_row_light(
+        &self,
+        layer: operandi_core::shader_tree::NodeId,
+        label: &str,
+        colour: bool,
+    ) -> Option<RowLight> {
+        let s = &self.editor.scene;
+        let keys: Vec<ChannelKey> = operandi_core::layer_channels::row_names(label, colour)
+            .iter()
+            .map(|n| ChannelKey::layer(layer, n))
+            .collect();
+        keys.iter()
+            .all(|k| animation::keyable(s, k.item, &k.channel))
+            .then(|| self.row_light(&keys))
+            .flatten()
     }
 
     /// The channels a property row's status light stands for: `channel` of
@@ -801,6 +832,28 @@ impl Operandi {
             .map(|id| ChannelKey::new(id, channel))
             .filter(|k| animation::read(&self.editor.scene, k).is_some())
             .collect()
+    }
+}
+
+/// A keyable row's status light and keying, ready to give the next row
+/// (UIC-112).
+#[derive(Clone, Debug)]
+pub(crate) struct RowLight {
+    /// Its light, or `None` for the row's own None/Constant by its default.
+    status: Option<crate::form::status::ChannelStatus>,
+    row: crate::form::rows::AnimRow,
+}
+
+impl RowLight {
+    /// Gives the next row this light (None/Constant by `non_default` when
+    /// the channel is static) and makes it keyable.
+    pub(crate) fn apply(&self, non_default: bool) {
+        use crate::form::status::ChannelStatus;
+        crate::form::rows::set_status(
+            self.status
+                .unwrap_or_else(|| ChannelStatus::from_non_default(non_default)),
+        );
+        crate::form::rows::anim_channel(self.row.clone());
     }
 }
 

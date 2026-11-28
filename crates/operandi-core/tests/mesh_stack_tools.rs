@@ -53,6 +53,31 @@ pub(crate) fn only(e: &mut Editor, op: OpRef, index: &str) {
     .unwrap();
 }
 /// The stack's result; every op must have run cleanly.
+/// Gives op `op` a new falloff item (Tool Chain, MSF-02) with `first` as
+/// its layer; returns the falloff item's id. The mesh sits at the origin,
+/// so the falloff reads the mesh's own space.
+pub(crate) fn add_falloff(e: &mut Editor, op: OpRef, first: operandi_core::Falloff) -> u64 {
+    use operandi_core::meshop_tool_chain::{FalloffEdit, FalloffKind};
+    e.dispatch(Command::MeshOpFalloff(Box::new(FalloffEdit::Add {
+        op,
+        kind: FalloffKind::Linear,
+    })))
+    .unwrap();
+    let f = e
+        .scene
+        .items
+        .iter()
+        .rev()
+        .find(|i| i.is_falloff())
+        .unwrap()
+        .id;
+    e.dispatch(Command::MeshOpFalloff(Box::new(FalloffEdit::Set {
+        falloff: f,
+        layers: operandi_core::ShapeWeights::new(first, Vec::new()).unwrap(),
+    })))
+    .unwrap();
+    f
+}
 pub(crate) fn ok(e: &Editor, item: u64) -> Mesh {
     let r = e
         .mesh_stack

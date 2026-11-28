@@ -182,6 +182,16 @@ impl Operandi {
                 let mixed = values.iter().any(|c| c.display.show_label != show);
                 let default = ItemCommon::default().display;
                 crate::form::rows::status(show != default.show_label);
+                // UIC-112, GitHub #41: keyable like the other item rows.
+                if let Some(item) = self.editor.scene.selection.item {
+                    self.anim_row_for(
+                        &Command::EditItemCommon {
+                            items: vec![item],
+                            edit: ItemCommonEdit::ShowLabel(show),
+                        },
+                        show != default.show_label,
+                    );
+                }
                 crate::form::rows::mixed(mixed);
                 if crate::option_row::check(ui, "Show Label", &mut show).changed() {
                     self.run_common(ItemCommonEdit::ShowLabel(show));
@@ -192,6 +202,20 @@ impl Operandi {
                         .all(|c| c.display.label_offset[axis] == first.display.label_offset[axis]);
                     let mut v = first.display.label_offset[axis];
                     crate::form::rows::status(v != default.label_offset[axis]);
+                    if let Some(item) = self.editor.scene.selection.item {
+                        let edit = if axis == 0 {
+                            ItemCommonEdit::LabelOffsetX(v)
+                        } else {
+                            ItemCommonEdit::LabelOffsetY(v)
+                        };
+                        self.anim_row_for(
+                            &Command::EditItemCommon {
+                                items: vec![item],
+                                edit,
+                            },
+                            v != default.label_offset[axis],
+                        );
+                    }
                     let r = crate::option_row::row(ui, name, |ui| {
                         let drag = crate::numeric_tab::DragValue::new(&mut v)
                             .range(-MAX_LABEL_OFFSET..=MAX_LABEL_OFFSET)

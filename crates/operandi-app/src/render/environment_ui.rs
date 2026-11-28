@@ -122,6 +122,7 @@ impl Operandi {
             _ => value * scale,
         };
         crate::form::rows::status((value - default).abs() > 1e-12);
+        self.env_key_light(item, make(value), (value - default).abs() > 1e-12);
         let response = ui
             .horizontal(|ui| {
                 crate::option_row::label(ui, label);
@@ -155,6 +156,15 @@ impl Operandi {
         response
     }
 
+    /// UIC-112, GitHub #41: an environment row's keyable light, from the
+    /// edit it makes at the shown value.
+    fn env_key_light(&self, item: u64, edit: EnvironmentEdit, non_default: bool) {
+        self.anim_row_for(
+            &operandi_core::Command::EditEnvironment { item, edit },
+            non_default,
+        );
+    }
+
     fn env_check(
         &mut self,
         ui: &mut Ui,
@@ -166,6 +176,7 @@ impl Operandi {
     ) -> Response {
         let mut on = value;
         crate::form::rows::status(value != default);
+        self.env_key_light(item, make(value), value != default);
         let r = crate::option_row::check(ui, label, &mut on);
         if r.changed() {
             self.env_edit(item, make(on));
@@ -183,6 +194,7 @@ impl Operandi {
         make: impl Fn([f64; 3]) -> EnvironmentEdit,
     ) {
         crate::form::rows::status(value != default);
+        self.env_key_light(item, make(value), value != default);
         ui.horizontal(|ui| {
             crate::option_row::label(ui, label);
             crate::option_row::fill(ui, |ui| {
@@ -209,6 +221,7 @@ impl Operandi {
     ) -> Response {
         let mut v = value;
         crate::form::rows::status(value != default);
+        self.env_key_light(item, make(value), value != default);
         let r =
             crate::option_row::choice(ui, &format!("env-{label}-{item}"), label, &mut v, options);
         if r.inner && v != value {

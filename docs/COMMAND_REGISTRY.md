@@ -471,8 +471,9 @@ Percents are 0–1 at the command boundary.
 The window runs `pref.value` for every row edit on a page that has
 entries in `crates/operandi-app/src/settings/prefs_commands.rs` (`PREFS`): after a
 page draws, each changed value is put back and set again through the
-command. Wired: the Remapping page (14 rows: `input.device`,
+command. Wired: the Remapping page (15 rows: `input.device`,
 `input.tooltipDelay`, `input.wheelAcceleration`, `input.wheelZoomAtCursor`,
+`input.smoothNavigation`,
 `input.invertWheelZoom`, `input.zoomDragAxis`, `input.reversePanWidget`,
 `input.invertWheelScrolling`, `input.keypadEnterAsTab`,
 `input.dialogsUnderMouse`, `input.trackball`, `input.trackballOverride`,
@@ -665,7 +666,13 @@ Names from the registry thread:
   `namespace.something`, and built-in names, old spellings and every
   namespace a built-in uses (plus operandi, app, kit, plugin, cmds,
   command) are refused. A kit's headless command runs through
-  `Registry::command_for` like a built-in.
+  `Registry::command_for` like a built-in. Kit API 2 manifests
+  (`[[command]]`, docs/KITS.md "Kit commands") use a separate path:
+  `register_kit(kit_id, entry, handler)` takes any namespace but
+  Operandi's own (`check_kit_command_name`), records `Origin::Kit(id)`,
+  and `unregister_kit(id)` takes the kit's commands out when it is turned
+  off or read again. Their entries' strings are interned once per process
+  (`kit_commands`), never per load.
 - **The app runs through it.** `execute` (main.rs) calls
   `run_registered` right after the name rewrites. The old typed `match`
   (about 170 phrases) is now handlers in `operandi-app/src/commands/command_handlers.rs`;
@@ -684,8 +691,9 @@ Names from the registry thread:
   headless path (`command_line`). Built-in headless commands share one
   editor handler (`command_exec::built_in`, a `match` on the name); kit
   commands bring their own. MCP `command_run` and typed headless lines
-  still use the static table, so kit headless commands don't reach them
-  yet. API_VERSION stays 1 (no name or argument changed meaning).
+  use the static table, plus core's table of loaded kit API 2 commands
+  (`kit_commands::find`); `register` commands don't reach them yet.
+  API_VERSION stays 1 (no name or argument changed meaning).
 - **Tests.** Core `tests/command_runtime.rs` (built-in table, handlers,
   host commands, namespaces, a kit headless command). App
   `registry_handlers_take_lines_no_older_parser_takes` (a handled line has

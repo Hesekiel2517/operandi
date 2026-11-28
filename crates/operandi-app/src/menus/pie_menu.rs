@@ -40,11 +40,14 @@ pub const TOGGLES: &str = "pie.toggles";
 pub const FALLOFFS: &str = "pie.falloffs";
 pub const ACTION_CENTERS: &str = "pie.actionCenters";
 pub const MODELING: &str = "pie.modeling";
+/// Opens panels as popovers, beside the docked ones: Graph Editor, Items,
+/// Properties, Timeline, Toolbox (Jason, 2026-11-27/28).
+pub const PANELS: &str = "pie.panels";
 /// The Layouts pie (layouts stage 2, UIC-18): its slots are the layouts,
 /// so it has no file (`Operandi::layouts_pie`).
 pub const LAYOUTS: &str = "pie.layouts";
 #[cfg(test)]
-pub const ALL: [&str; 7] = [
+pub const ALL: [&str; 8] = [
     VIEW,
     SELECTION,
     SHADING,
@@ -52,6 +55,7 @@ pub const ALL: [&str; 7] = [
     FALLOFFS,
     ACTION_CENTERS,
     MODELING,
+    PANELS,
 ];
 
 /// The command that opens a pie by id (UIC-311).
@@ -65,12 +69,13 @@ pub const TOGGLES_LINE: &str = "operandi.pie.open pie.toggles";
 pub const FALLOFFS_LINE: &str = "operandi.pie.open pie.falloffs";
 pub const ACTION_CENTERS_LINE: &str = "operandi.pie.open pie.actionCenters";
 pub const MODELING_LINE: &str = "operandi.pie.open pie.modeling";
+pub const PANELS_LINE: &str = "operandi.pie.open pie.panels";
 pub const LAYOUTS_LINE: &str = "operandi.pie.open pie.layouts";
 
 /// The shipped pies before they were forms: their old Input Map action
 /// (still a command, and what a saved input map or layout key names),
 /// their id and their Input Map line.
-pub const OLD_ACTIONS: [(&str, &str, &str); 8] = [
+pub const OLD_ACTIONS: [(&str, &str, &str); 9] = [
     ("Pie: View Direction", VIEW, VIEW_LINE),
     ("Pie: Selection & Transforms", SELECTION, SELECTION_LINE),
     ("Pie: Shading Style", SHADING, SHADING_LINE),
@@ -78,6 +83,8 @@ pub const OLD_ACTIONS: [(&str, &str, &str); 8] = [
     ("Pie: Falloffs", FALLOFFS, FALLOFFS_LINE),
     ("Pie: Action Centers", ACTION_CENTERS, ACTION_CENTERS_LINE),
     ("Pie: Modeling", MODELING, MODELING_LINE),
+    // Shipped after the pies became forms, but named the same way.
+    ("Pie: Panels", PANELS, PANELS_LINE),
     ("Pie: Layouts", LAYOUTS, LAYOUTS_LINE),
 ];
 
@@ -688,6 +695,19 @@ impl Operandi {
         {
             return (None, Mark::Toggle(on));
         }
+        // A slot that opens a panel popover (any pie's, the Panels pie
+        // first) is ticked while that popover is open.
+        if let Some(panel) = crate::panel_popover::line_panel(command) {
+            return (None, Mark::Toggle(self.panel_popover_open(panel)));
+        }
+        // A slot that opens a floating window is ticked while it is open.
+        if let Some(hash) = lowered
+            .strip_prefix("layout.window hash:")
+            .filter(|h| !h.contains(char::is_whitespace))
+            && self.palettes.find(hash).is_some()
+        {
+            return (None, Mark::Toggle(self.palette_open(hash)));
+        }
         if let Some(rest) = lowered.strip_prefix("action center ") {
             let current = self.editor.action_context;
             if let Some(context) = center_named(rest) {
@@ -960,54 +980,7 @@ impl Operandi {
         {
             return false;
         }
-        let mode = self.editor.scene.selection.mode;
-        let live = self.editor_tool_active() || self.edge_click.is_some() || self.vertex_weld;
-        let mut found = None;
-        ctx.input(|i| {
-            for (at, event) in i.events.iter().enumerate() {
-                let Event::Key {
-                    key,
-                    physical_key,
-                    pressed: true,
-                    repeat: false,
-                    modifiers,
-                } = event
-                else {
-                    continue;
-                };
-                let digit = if *key == Key::Period {
-                    Some(10)
-                } else {
-                    key.name().parse::<u8>().ok().filter(|&d| d <= 9)
-                };
-                let location = digit.and_then(|digit| {
-                    self.native_numbers
-                        .iter()
-                        .find(|n| n.digit == digit && n.pressed)
-                        .map(|n| n.keypad)
-                });
-                let matching: Vec<&String> = self
-                    .bindings
-                    .iter()
-                    .filter(|(action, binding)| {
-                        (digit.is_none() || location == Some(binding.contains("Numpad")))
-                            && input::matches_chord(binding, *key, *modifiers)
-                            && input::available(action, mode, live)
-                    })
-                    .map(|(action, _)| action)
-                    .collect();
-                if let Some(pie) = matching.iter().find(|a| is_pie(a)) {
-                    found = Some((
-                        (*pie).clone(),
-                        matching.len() > 1,
-                        (*key, *physical_key),
-                        at,
-                        *modifiers,
-                    ));
-                    break;
-                }
-            }
-        });
+        let found = self.pie_chord(ctx);
         let Some((action, conflict, key, at, chord_modifiers)) = found else {
             return false;
         };
@@ -1060,11 +1033,89 @@ impl Operandi {
         true
     }
 
+    /// The first pie chord pressed this frame: the pie's action, whether
+    /// its key is bound to more than one action, the key (both readings),
+    /// the event's index and the chord's modifiers.
+    #[allow(clippy::type_complexity)]
+    fn pie_chord(
+        &self,
+        ctx: &Context,
+    ) -> Option<(String, bool, (Key, Option<Key>), usize, Modifiers)> {
+        let mode = self.editor.scene.selection.mode;
+        let live = self.editor_tool_active() || self.edge_click.is_some() || self.vertex_weld;
+        let mut found = None;
+        ctx.input(|i| {
+            for (at, event) in i.events.iter().enumerate() {
+                let Event::Key {
+                    key,
+                    physical_key,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                } = event
+                else {
+                    continue;
+                };
+                let digit = if *key == Key::Period {
+                    Some(10)
+                } else {
+                    key.name().parse::<u8>().ok().filter(|&d| d <= 9)
+                };
+                let location = digit.and_then(|digit| {
+                    self.native_numbers
+                        .iter()
+                        .find(|n| n.digit == digit && n.pressed)
+                        .map(|n| n.keypad)
+                });
+                let matching: Vec<&String> = self
+                    .bindings
+                    .iter()
+                    .filter(|(action, binding)| {
+                        (digit.is_none() || location == Some(binding.contains("Numpad")))
+                            && input::matches_chord(binding, *key, *modifiers)
+                            && input::available(action, mode, live)
+                    })
+                    .map(|(action, _)| action)
+                    .collect();
+                if let Some(pie) = matching.iter().find(|a| is_pie(a)) {
+                    found = Some((
+                        (*pie).clone(),
+                        matching.len() > 1,
+                        (*key, *physical_key),
+                        at,
+                        *modifiers,
+                    ));
+                    break;
+                }
+            }
+        });
+        found
+    }
+
     /// While a pie is open it owns keys and clicks. True when one is open.
     pub(super) fn pie_input(&mut self, ctx: &Context) -> bool {
         let Some(mut open) = self.pie.take() else {
             return false;
         };
+        // Another pie's chord while this one is open (Ctrl still held, a
+        // new number pressed; Leonard, 2026-11-27): swap to that pie in
+        // the same place; its key now closes it.
+        if let Some((action, false, key, _, chord_modifiers)) = self.pie_chord(ctx)
+            && let Some(id) = pie_id(&action)
+            && id != open.pie.name
+            && let Some(pie) = self.pie_named(&id)
+        {
+            self.open_pie_at(ctx, pie, Some(key), Some(open.center));
+            if let Some(next) = &mut self.pie {
+                next.chord_modifiers = chord_modifiers;
+            }
+            ctx.input_mut(|i| {
+                i.events
+                    .retain(|e| !matches!(e, Event::Key { .. } | Event::Text(_)));
+            });
+            ctx.request_repaint();
+            return true;
+        }
         let enabled = self.pie_enabled(&open);
         let outcome = ctx.input(|i| {
             if let Some(p) = i.pointer.latest_pos() {

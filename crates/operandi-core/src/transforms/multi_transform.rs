@@ -1,12 +1,14 @@
 //! Multiple active meshes, stage 2 (Jason, 2026-11-08): Move, Rotate, Scale
 //! and Transform act on every active mesh's selected components together,
-//! and in Item mode on every selected item, with one handle at the centre
-//! of the combined selection (docs/MULTI_ACTIVE_STAGE2_PLAN.md).
+//! with one handle at the centre of the combined selection
+//! (docs/MULTI_ACTIVE_STAGE2_PLAN.md), and in Item mode on every selected
+//! item, each about the frame the Action Center gives it
+//! (`item_pivots.rs`; AC-RULES v6 section 4 replaced MAM-Q08's shared
+//! centre).
 //!
 //! With one target everything goes through the single-mesh / single-item
 //! code exactly as before; these helpers only add the several-target case.
 use crate::{Mesh, Mode, Result, Scene};
-use glam::DVec3;
 use std::collections::BTreeSet;
 
 impl Scene {
@@ -141,64 +143,4 @@ impl Scene {
                 .collect(),
         )
     }
-    /// Where each of `targets` rotates and scales about in a several-item
-    /// transform, in world space. Provisional (MAM-Q08, Jason's card
-    /// pending): one shared centre, the mean of the items' world positions,
-    /// which is also where the handle sits. Return each item's own world
-    /// position here instead to turn them about their own origins.
-    pub fn item_pivots(&self, targets: &[u64]) -> Result<Vec<DVec3>> {
-        let positions = targets
-            .iter()
-            .map(|&id| Ok(self.world_matrix(id)?.w_axis.truncate()))
-            .collect::<Result<Vec<DVec3>>>()?;
-        let shared = positions.iter().sum::<DVec3>() / positions.len().max(1) as f64;
-        Ok(vec![shared; targets.len()])
-    }
-}
-
-/// An Item-mode Move, Rotate, Scale or Transform of several items: each
-/// target's position moves through the shared pivot (`Scene::item_pivots`)
-/// in world space, and its rotation and scale channels change as one
-/// item's would. `base` is the scene the drag started from.
-pub(crate) fn transform_items(
-    scene: &mut Scene,
-    base: &Scene,
-    targets: &[u64],
-    tool: crate::Tool,
-    p: &crate::Parameters,
-) -> Result<()> {
-    use crate::Tool;
-    if targets.is_empty() {
-        return Err("Every selected item is locked (Assembly > Lock)".into());
-    }
-    let pivots = base.item_pivots(targets)?;
-    let (translate, angles, factors) = match tool {
-        Tool::Transform => (p.delta, p.rotation_delta, p.scale_delta),
-        Tool::Move => (p.delta, DVec3::ZERO, DVec3::ONE),
-        Tool::Rotate => (DVec3::ZERO, p.delta, DVec3::ONE),
-        Tool::Scale => (DVec3::ZERO, DVec3::ZERO, p.delta),
-        _ => return Ok(()),
-    };
-    let rotation = glam::DQuat::from_euler(
-        glam::EulerRot::XYZ,
-        angles.x.to_radians(),
-        angles.y.to_radians(),
-        angles.z.to_radians(),
-    );
-    for (&id, &pivot) in targets.iter().zip(&pivots) {
-        let start = base.world_matrix(id)?.w_axis.truncate();
-        let moved = pivot + rotation * ((start - pivot) * factors) + translate;
-        // Back into the parent's space (the base parent: it doesn't move,
-        // or it's selected and this item isn't a target).
-        let parent = base.item(id).and_then(|i| i.parent);
-        let local = match parent {
-            Some(parent) => base.world_to_local(parent)?.transform_point3(moved),
-            None => moved,
-        };
-        let item = scene.item_mut(id).ok_or("Missing item")?;
-        item.transform.translation = local;
-        item.transform.rotation += angles.map(f64::to_radians);
-        item.transform.scale *= factors;
-    }
-    Ok(())
 }
