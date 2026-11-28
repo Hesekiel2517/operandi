@@ -404,6 +404,22 @@ pub mod anim_graph;
 pub mod animation;
 #[path = "slicing/boolean.rs"]
 pub mod boolean;
+#[path = "cable/cable_build.rs"]
+mod cable_build;
+#[path = "cable/cable_frames.rs"]
+mod cable_frames;
+#[path = "cable/cable_inputs.rs"]
+mod cable_inputs;
+#[path = "cable/cable_materials.rs"]
+mod cable_materials;
+#[path = "cable/cable_profiles.rs"]
+mod cable_profiles;
+#[path = "cable/cable_sections.rs"]
+mod cable_sections;
+#[path = "cable/cable_strands.rs"]
+mod cable_strands;
+#[path = "cable/cable_topology.rs"]
+mod cable_topology;
 #[path = "anim/channel_sets.rs"]
 pub mod channel_sets;
 #[path = "anim/channel_state.rs"]
@@ -466,6 +482,8 @@ mod meshop_bend;
 mod meshop_bezier_deformer;
 #[path = "meshops/meshop_bridge.rs"]
 mod meshop_bridge;
+#[path = "meshops/meshop_cable_geometry.rs"]
+mod meshop_cable_geometry;
 #[path = "meshops/meshop_chamfer_edit.rs"]
 mod meshop_chamfer_edit;
 #[path = "meshops/meshop_conditional_loop.rs"]
