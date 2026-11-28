@@ -1,0 +1,401 @@
+//! The three-mode tool bar, step 1 (TMB-01..08, TMB-21, TMB-22, TMB-28,
+//! TMB-29): Open and Compact, the hover strip on the viewport side, and
+//! the top row of tabs gone.
+use super::tests::draw;
+use super::*;
+use crate::toolbar_mode::{STRIP_HIDE_SECONDS, ToolbarMode};
+use crate::toolbox::Category;
+use operandi_layout::{Pane, WindowLayout};
+
+const SIZE: Vec2 = vec2(1440., 900.);
+
+/// The shipped Model layout in a fresh data folder.
+fn model() -> (Operandi, Context) {
+    let root = crate::layouts_tests::data_root();
+    let ctx = Context::default();
+    let mut a = crate::layouts_tests::launch(&root, &ctx);
+    // A box to transform (as tests::box_app makes).
+    a.activate(Tool::Box);
+    a.run(Command::Preview(Parameters {
+        size: DVec3::splat(2.),
+        ..Default::default()
+    }));
+    a.run(Command::Apply);
+    a.run(Command::Drop);
+    idle(&mut a, &ctx);
+    (a, ctx)
+}
+
+fn idle(a: &mut Operandi, ctx: &Context) {
+    for _ in 0..3 {
+        draw(a, ctx, SIZE, vec![]);
+    }
+}
+
+fn leaf(a: &Operandi, pane: Pane) -> Rect {
+    let tiles = &a.views.main.tiles;
+    tiles.rect(tiles.find_pane(&pane).unwrap()).unwrap()
+}
+
+fn hover(a: &mut Operandi, ctx: &Context, at: Pos2) {
+    draw(a, ctx, SIZE, vec![Event::PointerMoved(at)]);
+}
+
+#[test]
+fn the_model_layout_has_no_top_row_of_tabs_and_the_strip_sits_on_the_viewport_side() {
+    // TMB-02: the row of tabs along the top is gone; the toolbox's own
+    // vertical strip replaces it, between the tools and the view.
+    let (a, _ctx) = model();
+    assert!(!a.views.panes().contains(&Pane::ToolTabs));
+    assert_eq!(a.layouts.tool_tabs_horizontal, None);
+    assert_eq!(
+        a.toolbar_mode(),
+        ToolbarMode::Open,
+        "TMB-01: Open is the default"
+    );
+    let tools = leaf(&a, Pane::Toolbox);
+    let view = leaf(&a, Pane::Viewport(a.active_view));
+    let create = a.toolbox_rects["Category Create"];
+    let select = a.toolbox_rects["Category Select"];
+    assert!(
+        create.left() >= tools.right(),
+        "{create:?} beside {tools:?}"
+    );
+    assert!(
+        view.contains_rect(create),
+        "TMB-08: it floats over the view"
+    );
+    assert_eq!(create.left(), select.left());
+    assert!(create.bottom() < select.top());
+}
+
+#[test]
+fn an_old_layout_with_the_row_of_tabs_opens_with_the_strip_instead() {
+    // TMB-02, TMB-22: files saved before (the shipped Model had the row).
+    let mut old: serde_json::Value =
+        serde_json::from_str(include_str!("../../assets/layouts/model.json")).unwrap();
+    let frame = old["frame"].take();
+    old["frame"] = serde_json::json!({
+        "type": "split",
+        "dir": "column",
+        "children": [
+            {
+                "fraction": 0.05,
+                "frame": {
+                    "type": "dock_panel",
+                    "pane": "tool_tabs",
+                    "frame": {
+                        "type": "panel",
+                        "kind": "Tool Tabs",
+                        "settings": { "horizontal": true }
+                    }
+                }
+            },
+            { "fraction": 0.95, "frame": frame }
+        ]
+    });
+    let doc = WindowLayout::from_json(&old.to_string()).expect("the old layout reads");
+    let (mut a, ctx) = model();
+    a.apply_layout_doc(&doc).unwrap();
+    idle(&mut a, &ctx);
+    assert!(!a.views.panes().contains(&Pane::ToolTabs));
+    assert_eq!(a.layouts.tool_tabs_horizontal, None);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
+    assert!(a.toolbox_rects.contains_key("Category Create"));
+}
+
+#[test]
+fn compact_is_one_column_of_icons_with_tool_properties_beside_it() {
+    let (mut a, ctx) = model();
+    let open_tools = leaf(&a, Pane::Toolbox);
+    let open_props = leaf(&a, Pane::ToolProperties);
+    assert!(
+        a.toolbox_rects.contains_key("Move"),
+        "TMB-28: Open has the Transform row"
+    );
+    a.execute("operandi.toolbox.mode compact");
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Compact, "{}", a.status);
+    assert!(a.line_state("operandi.toolbox.mode compact").unwrap().on);
+    assert!(!a.line_state("operandi.toolbox.mode open").unwrap().on);
+    idle(&mut a, &ctx);
+    // TMB-28: the Transform row and Mesh Cleanup / New Mesh are Open's.
+    for key in [
+        "Transform",
+        "Move",
+        "Rotate",
+        "Scale",
+        "Mesh Cleanup",
+        "New Mesh",
+    ] {
+        assert!(!a.toolbox_rects.contains_key(key), "{key} shows in Compact");
+    }
+    // TMB-29: Tool Properties beside the icons, the panel's full height;
+    // the column keeps its place and width.
+    let tools = leaf(&a, Pane::Toolbox);
+    let props = leaf(&a, Pane::ToolProperties);
+    assert!(
+        (tools.width() - crate::toolbar_mode::compact_width()).abs() < 1.5,
+        "{tools:?}"
+    );
+    assert!(props.left() > tools.right());
+    assert_eq!(tools.top(), props.top());
+    assert_eq!(tools.bottom(), props.bottom());
+    assert_eq!(tools.top(), open_tools.top());
+    assert_eq!(props.bottom(), open_props.bottom());
+    assert!((props.right() - open_tools.right()).abs() < 1.5);
+    // TMB-04: one icon wide, never two buttons on a row.
+    let buttons: Vec<Rect> = a
+        .form_rects
+        .values()
+        .copied()
+        .filter(|r| tools.contains_rect(*r))
+        .collect();
+    assert!(buttons.len() > 5, "{} buttons", buttons.len());
+    for (i, r) in buttons.iter().enumerate() {
+        assert!(r.width() <= crate::toolbox::cell_height() + 0.5, "{r:?}");
+        for other in &buttons[i + 1..] {
+            assert!(
+                r == other || !r.y_range().intersects(other.y_range()) || r.left() == other.left(),
+                "two buttons side by side: {r:?} {other:?}"
+            );
+        }
+    }
+    // TMB-06, TMB-18: the strip sits beside the whole column, Tool
+    // Properties included, between it and the view.
+    let create = a.toolbox_rects["Category Create"];
+    assert!(
+        create.left() >= props.right(),
+        "{create:?} {props:?} {:?}",
+        a.toolbar.column_rect
+    );
+}
+
+#[test]
+fn compact_keeps_the_order_and_groups_of_open() {
+    // TMB-03: the same buttons, top to bottom in the same order.
+    let (mut a, ctx) = model();
+    a.category = Category::Duplicate;
+    idle(&mut a, &ctx);
+    let order = |a: &Operandi| {
+        let tools = leaf(a, Pane::Toolbox);
+        let mut lines: Vec<(f32, f32, String)> = a
+            .form_rects
+            .iter()
+            .filter(|(_, r)| tools.contains_rect(**r))
+            .map(|(k, r)| (r.top(), r.left(), k.clone()))
+            .collect();
+        lines.sort_by(|x, y| x.partial_cmp(y).unwrap());
+        lines.into_iter().map(|(_, _, k)| k).collect::<Vec<_>>()
+    };
+    let open = order(&a);
+    a.execute("operandi.toolbox.mode compact");
+    idle(&mut a, &ctx);
+    let compact = order(&a);
+    // Open's drawer is shorter (the Transform row above it): what it
+    // shows comes first in Compact, in the same order.
+    assert!(open.len() > 5);
+    assert_eq!(compact[..open.len()], open[..]);
+}
+
+#[test]
+fn switching_modes_keeps_the_tool_and_tab_and_puts_open_back_as_it_was() {
+    // TMB-05; the saved split never changes (TMB-21).
+    let (mut a, ctx) = model();
+    a.category = Category::Polygon;
+    a.activate(Tool::Move);
+    idle(&mut a, &ctx);
+    let before = a.capture_layout().unwrap();
+    let tools = leaf(&a, Pane::Toolbox);
+    a.execute("operandi.toolbox.mode compact");
+    idle(&mut a, &ctx);
+    assert_eq!(a.category, Category::Polygon);
+    assert_eq!(
+        a.editor.session.live.as_ref().map(|l| l.tool),
+        Some(Tool::Move)
+    );
+    a.execute("operandi.toolbox.mode");
+    idle(&mut a, &ctx);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Open, "bare steps back");
+    assert_eq!(a.category, Category::Polygon);
+    assert_eq!(
+        a.editor.session.live.as_ref().map(|l| l.tool),
+        Some(Tool::Move)
+    );
+    assert_eq!(leaf(&a, Pane::Toolbox), tools);
+    assert!(before.same_as(&a.capture_layout().unwrap()));
+    a.execute("operandi.toolbox.mode sideways");
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
+    assert!(a.status.contains("open or compact"), "{}", a.status);
+}
+
+#[test]
+fn transform_keys_work_in_compact() {
+    // TMB-28: the Transform row hides; its keys don't.
+    let (mut a, ctx) = model();
+    a.execute("operandi.toolbox.mode compact");
+    idle(&mut a, &ctx);
+    assert_eq!(a.bindings.get("Move").map(String::as_str), Some("W"));
+    let view = leaf(&a, Pane::Viewport(a.active_view)).center();
+    hover(&mut a, &ctx, view);
+    draw(&mut a, &ctx, SIZE, vec![crate::tests::key(Key::W)]);
+    assert_eq!(
+        a.editor.session.live.as_ref().map(|l| l.tool),
+        Some(Tool::Move)
+    );
+}
+
+#[test]
+fn the_mode_is_saved_with_the_layout_and_old_files_open_in_open() {
+    // TMB-21, TMB-22, TMB-24.
+    let (mut a, ctx) = model();
+    a.execute("operandi.toolbox.mode compact");
+    idle(&mut a, &ctx);
+    let saved = a.capture_layout().unwrap();
+    assert_eq!(saved.toolbar_mode.as_deref(), Some("compact"));
+    let text = saved.to_json();
+    let (mut b, ctx2) = model();
+    b.apply_layout_doc(&WindowLayout::from_json(&text).unwrap())
+        .unwrap();
+    idle(&mut b, &ctx2);
+    assert_eq!(b.toolbar_mode(), ToolbarMode::Compact);
+    assert!(saved.same_as(&b.capture_layout().unwrap()));
+    let mut old = saved.clone();
+    old.toolbar_mode = None;
+    b.apply_layout_doc(&old).unwrap();
+    assert_eq!(b.toolbar_mode(), ToolbarMode::Open);
+    // Open writes nothing, so files stay as they were.
+    let open = b.capture_layout().unwrap();
+    assert_eq!(open.toolbar_mode, None);
+    assert!(!open.to_json().contains("toolbar_mode"));
+    let _ = ctx;
+}
+
+#[test]
+fn the_strip_shows_while_the_pointer_is_over_the_bar_and_hides_after_the_delay() {
+    // TMB-06..08.
+    let (mut a, ctx) = model();
+    a.toolbar.hide_delay = Some(STRIP_HIDE_SECONDS);
+    let tools = leaf(&a, Pane::Toolbox);
+    let view = leaf(&a, Pane::Viewport(a.active_view));
+    let far = view.center();
+    for _ in 0..40 {
+        hover(&mut a, &ctx, far);
+    }
+    assert!(a.toolbar.strip_rect.is_none(), "hidden away from the bar");
+    let grip = a
+        .toolbar
+        .grip_rect
+        .expect("TMB-07: a grip line marks the edge");
+    assert!((grip.right() - tools.right()).abs() < 1.5);
+    assert!(a.toolbox_rects.keys().all(|k| !k.starts_with("Category C")));
+    hover(&mut a, &ctx, tools.center());
+    let strip = a.toolbar.strip_rect.expect("shown over the bar");
+    assert!(strip.left() > tools.right() && view.contains_rect(strip));
+    assert!(a.toolbar.grip_rect.is_none());
+    // TMB-08: showing it never moves the view.
+    assert_eq!(leaf(&a, Pane::Viewport(a.active_view)), view);
+    // Moving onto the strip keeps it; a tab click there changes the tab
+    // only, never the view under it.
+    let tab = a.toolbox_rects["Category Polygon"];
+    hover(&mut a, &ctx, tab.center());
+    assert!(a.toolbar.strip_rect.is_some());
+    let scene = a.editor.scene.clone();
+    for pressed in [true, false] {
+        draw(
+            &mut a,
+            &ctx,
+            SIZE,
+            vec![crate::tests::pointer(
+                tab.center(),
+                pressed,
+                Modifiers::NONE,
+            )],
+        );
+    }
+    assert_eq!(a.category, Category::Polygon);
+    assert_eq!(a.editor.scene, scene);
+    // It stays for the delay after the pointer leaves, then hides.
+    hover(&mut a, &ctx, far);
+    assert!(
+        a.toolbar.strip_rect.is_some(),
+        "still there just after leaving"
+    );
+    for _ in 0..((STRIP_HIDE_SECONDS * 60.) as usize + 10) {
+        hover(&mut a, &ctx, far);
+    }
+    assert!(a.toolbar.strip_rect.is_none());
+    // The tab keys work while it hides (tool_tab_cycle.rs).
+    assert!(a.step_tool_tab(None, 1));
+    assert_eq!(a.category, Category::Topology);
+}
+
+#[test]
+fn never_keeps_the_tabs_showing() {
+    // TMB-25, TMB-32: a hide delay of Never.
+    let (mut a, ctx) = model();
+    a.toolbar.hide_delay = None;
+    let far = leaf(&a, Pane::Viewport(a.active_view)).center();
+    for _ in 0..40 {
+        hover(&mut a, &ctx, far);
+    }
+    assert!(a.toolbar.strip_rect.is_some());
+}
+
+#[test]
+fn a_tap_on_the_bar_edge_shows_the_strip_for_a_few_seconds() {
+    // TMB-07: touch and pen.
+    let (mut a, ctx) = model();
+    a.toolbar.hide_delay = Some(STRIP_HIDE_SECONDS);
+    let tools = leaf(&a, Pane::Toolbox);
+    let far = leaf(&a, Pane::Viewport(a.active_view)).center();
+    for _ in 0..40 {
+        hover(&mut a, &ctx, far);
+    }
+    assert!(a.toolbar.strip_rect.is_none());
+    let edge = pos2(tools.right() - 2., tools.center().y);
+    draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![Event::Touch {
+            device_id: egui::TouchDeviceId(1),
+            id: egui::TouchId(1),
+            phase: egui::TouchPhase::Start,
+            pos: edge,
+            force: None,
+        }],
+    );
+    for _ in 0..60 {
+        hover(&mut a, &ctx, far);
+    }
+    assert!(a.toolbar.strip_rect.is_some(), "a second after the tap");
+    for _ in 0..(crate::toolbar_mode::TOUCH_SHOW_SECONDS as usize * 60) {
+        hover(&mut a, &ctx, far);
+    }
+    assert!(a.toolbar.strip_rect.is_none(), "gone after a few seconds");
+}
+
+#[test]
+fn the_test_bridge_switches_the_mode_and_the_tab() {
+    // TMB-27: the mode and the shown tab are drivable from the bridge.
+    let (mut a, ctx) = model();
+    let call = |a: &mut Operandi, line: &str| {
+        let request = serde_json::json!({"jsonrpc": "2.0", "id": 9, "method": "tools/call",
+            "params": {"name": "app_command", "arguments": {"line": line}}})
+        .to_string();
+        let answer = a.mcp_answer(&request).expect("an answer");
+        assert_ne!(
+            answer["result"]["isError"],
+            serde_json::json!(true),
+            "{answer}"
+        );
+    };
+    call(&mut a, "operandi.toolbox.mode compact");
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Compact);
+    call(&mut a, "operandi.toolbox.tab polygon");
+    assert_eq!(a.category, Category::Polygon);
+    call(&mut a, "operandi.toolbox.mode open");
+    idle(&mut a, &ctx);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
+    assert_eq!(a.category, Category::Polygon);
+}

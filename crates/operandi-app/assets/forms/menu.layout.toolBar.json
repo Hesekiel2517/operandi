@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "menu.layout.toolBar",
+  "label": "Tool Bar",
+  "style": "menu",
+  "controls": [
+    {
+      "command": "operandi.toolbox.mode open",
+      "label": "Open",
+      "tooltip": "Icon and name per button, group labels and the Transform row; Tool Properties below the tools"
+    },
+    {
+      "command": "operandi.toolbox.mode compact",
+      "label": "Compact",
+      "tooltip": "One column of icons; Tool Properties beside it, the panel's full height"
+    }
+  ]
+}
