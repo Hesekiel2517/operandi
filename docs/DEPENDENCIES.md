@@ -1078,11 +1078,12 @@ of the original (`handler.py`, `modo_geo.py`, `lxserv/`) was not taken;
 ## Octane Live Bridge kit (2026-11-28, `examples/kits/octane_bridge`)
 
 A port of the Modo kit qkLiveBridge 0.8.9 (MIT, Copyright (c) 2026
-Leonard Billeke and the qkLiveBridge authors; text in the kit's `LICENSE`).
+Leonard Billeke; text in the kit's `LICENSE`).
 The Octane-side Lua service (`octane/`) is taken over unchanged; the
 Operandi side (`python/octane_bridge`) is rewritten from the kit's own
-engine against plain scene data. Pure Python standard library, no new
-crate. The kit drives Octane Standalone only through Octane's Lua
+engine against `operandi.scene.snapshot` (kit API 2,
+`operandi-core/src/kits/scene_snapshot.rs`). Pure Python standard
+library, no new crate. The kit drives Octane Standalone only through Octane's Lua
 scripting API in Octane's own process (KIT-3) and contains no OTOY SDK
 code; users need their own Octane licence. Left out: data read from OTOY's
 official Modo Octane plugin (`plugin_compat`, overrides, YT Bridge), the

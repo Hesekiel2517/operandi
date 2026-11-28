@@ -440,6 +440,8 @@ pub mod kit_item;
 pub mod kit_manifest;
 #[path = "kits/kit_meshop.rs"]
 pub mod kit_meshop;
+#[path = "kits/scene_snapshot.rs"]
+pub mod scene_snapshot;
 #[path = "meshops/mesh_stack.rs"]
 pub mod mesh_stack;
 #[path = "meshops/mesh_stack_builtin.rs"]
