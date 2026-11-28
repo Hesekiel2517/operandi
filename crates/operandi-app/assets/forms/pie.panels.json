@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "pie.panels",
+  "label": "Panels",
+  "style": "pie",
+  "icons": "text",
+  "controls": [
+    {
+      "command": "operandi.panel.popover panel:graphEditor",
+      "label": "Graph Editor"
+    },
+    {
+      "space": 0
+    },
+    {
+      "command": "operandi.panel.popover panel:items",
+      "label": "Items"
+    },
+    {
+      "command": "operandi.panel.popover panel:properties",
+      "label": "Properties"
+    },
+    {
+      "command": "operandi.panel.popover panel:timeline",
+      "label": "Timeline"
+    },
+    {
+      "space": 0
+    },
+    {
+      "command": "operandi.panel.popover panel:toolbox",
+      "label": "Toolbox"
+    },
+    {
+      "space": 0
+    }
+  ]
+}

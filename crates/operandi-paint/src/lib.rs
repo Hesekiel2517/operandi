@@ -11,10 +11,11 @@ pub mod blend;
 pub mod image;
 pub mod io;
 pub mod psd;
+pub mod tile;
 
 pub use blend::{Blend, Source, composite};
 pub use image::{
     DEFAULT_SIZE, Depth, Format, Layout, MAX_SIZE, MIN_SIZE, PaintImage, Pixels, Result,
-    SQUARE_POW2_NOTE, check_side, is_square_pow2,
+    SQUARE_POW2_NOTE, Samples, check_side, is_square_pow2,
 };
 pub use io::FileType;

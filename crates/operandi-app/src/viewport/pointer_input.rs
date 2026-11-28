@@ -1819,9 +1819,10 @@ fn wraps(kind: &input::GestureKind) -> bool {
         | G::AirbrushSize { .. }
         | G::SculptSize { .. }
         | G::SculptStrength { .. }
-        | G::PaintSize { .. }
         | G::Bend(_)
         | G::Duplicate(_) => true,
+        #[cfg(feature = "painting")]
+        G::PaintSize { .. } => true,
         _ => false,
     }
 }

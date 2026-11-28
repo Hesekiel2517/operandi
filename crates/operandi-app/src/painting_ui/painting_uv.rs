@@ -74,7 +74,7 @@ impl Operandi {
         let Some(px) = self.editor.scene.paint.buffers.get(&image) else {
             return;
         };
-        let t = crate::painting_viewer::texture_of(painter.ctx(), "uv-paint-backdrop", px);
+        let t = crate::painting_viewer::texture_of(painter.ctx(), "uv-paint-backdrop", image, px);
         painter.image(
             t.id(),
             tile,

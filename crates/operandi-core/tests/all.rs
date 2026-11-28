@@ -107,6 +107,8 @@ mod chamfer_basic;
 #[cfg(operandi_specs)]
 #[path = "chamfer_edit_clean_spec.rs"]
 mod chamfer_edit_clean_spec;
+#[path = "channel_copy_paste.rs"]
+mod channel_copy_paste;
 #[path = "character_rig.rs"]
 mod character_rig;
 #[path = "checkpoint_boundary.rs"]
@@ -555,6 +557,8 @@ mod offset_flatten_clean_spec;
 mod one_point_polygon;
 #[path = "packed_mesh.rs"]
 mod packed_mesh;
+#[path = "paint_identity.rs"]
+mod paint_identity;
 #[path = "paint_images.rs"]
 mod paint_images;
 #[path = "paint_inks.rs"]
