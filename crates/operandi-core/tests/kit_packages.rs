@@ -251,6 +251,9 @@ fn the_example_kits_describe_their_ui() {
         octane.panels[0].images[0].path.ends_with("/out/frame.png"),
         "the Octane panel shows the service's frame"
     );
+    let view = &octane.views[0];
+    assert_eq!(view.label, "Octane Render");
+    assert_eq!(view.region.as_deref(), Some("octane_bridge.region"));
 }
 
 /// `[[panel.image]]`: a picture from a declared folder, nothing outside it.
@@ -297,4 +300,67 @@ fn folder_roots_name_folders_on_this_computer() {
     assert!(expand_folder("{home}/a/b").unwrap().ends_with("a/b"));
     assert_eq!(expand_folder("{cache}/../x"), None);
     assert_eq!(expand_folder("/tmp/x"), None);
+}
+
+/// `[[view]]`: a picture view with info values, a region command and
+/// buttons; files only from declared folders, the region only a kit command.
+#[test]
+fn kit_views_parse_and_are_checked() {
+    let view = r#"
+[permissions]
+folders = ["{cache}/Bridge"]
+
+[[view]]
+id = "render"
+label = "Toy Render"
+image = "{cache}/Bridge/frame.png"
+info = "{cache}/Bridge/status.json"
+info_keys = [["Samples", "spp"], ["Time", "stats.renderTime"]]
+region = "ui_toy.push"
+
+[[view.button]]
+label = "Push"
+command = "ui_toy.push"
+"#;
+    let text = format!("{UI_KIT}{view}");
+    let m = KitManifest::parse(&text).unwrap();
+    let v = &m.views[0];
+    assert_eq!((v.id.as_str(), v.label.as_str()), ("render", "Toy Render"));
+    assert_eq!(
+        v.info_keys[1],
+        ["Time".to_string(), "stats.renderTime".to_string()]
+    );
+    assert_eq!(v.buttons[0].label, "Push");
+    let bad = |from: &str, to: &str, says: &str| {
+        let e = KitManifest::parse(&text.replacen(from, to, 1)).unwrap_err();
+        assert!(e.contains(says), "{from} -> {to}: {e}");
+    };
+    bad(
+        "{cache}/Bridge/frame.png",
+        "{cache}/Other/frame.png",
+        "[permissions] folders",
+    );
+    bad(
+        "{cache}/Bridge/status.json",
+        "/etc/passwd",
+        "[permissions] folders",
+    );
+    bad(
+        "region = \"ui_toy.push\"",
+        "region = \"operandi.kit.reload\"",
+        "this kit's [[command]]s",
+    );
+    bad("id = \"render\"", "id = \"Render\"", "letters and digits");
+    bad(
+        "info = \"{cache}/Bridge/status.json\"\n",
+        "",
+        "info_keys needs an info file",
+    );
+    let id = "ui_toy.render";
+    kit_panel::set_kit_views("ui_toy", "UI Toy", &m.views);
+    assert_eq!(kit_panel::kit_view(id).unwrap().decl.label, "Toy Render");
+    let kind = kit_panel::view_kind(id);
+    assert_eq!(kit_panel::view_of_kind(&kind), Some(id));
+    kit_panel::forget_kit_views("ui_toy");
+    assert!(kit_panel::kit_view(id).is_none());
 }

@@ -435,3 +435,60 @@ fn a_panel_image_follows_its_file() {
     draw();
     assert_eq!(size(), Some([16, 4]), "a new frame replaces the picture");
 }
+
+/// The kit view's sums: where the picture goes, the info line's values and
+/// the region command's line.
+#[test]
+fn kit_view_places_the_picture_and_reads_its_values() {
+    use super::kit_view::{ViewState, info_value, picture_rect, region_line};
+    let area = egui::Rect::from_min_size(egui::pos2(0., 0.), egui::vec2(200., 100.));
+    let fit = picture_rect(area, [400, 100], &ViewState::default());
+    assert_eq!(fit.size(), egui::vec2(200., 50.), "fits the wider side");
+    let zoomed = ViewState {
+        zoom: Some(2.0),
+        pan: egui::vec2(10., 0.),
+        ..Default::default()
+    };
+    let r = picture_rect(area, [10, 10], &zoomed);
+    assert_eq!(r.center(), egui::pos2(110., 50.));
+    assert_eq!(r.size(), egui::vec2(20., 20.));
+    let doc = serde_json::json!({"spp": 64, "stats": {"renderTime": 1.234, "octane": "X"}});
+    assert_eq!(info_value(&doc, "spp").as_deref(), Some("64"));
+    assert_eq!(
+        info_value(&doc, "stats.renderTime").as_deref(),
+        Some("1.23")
+    );
+    assert_eq!(info_value(&doc, "stats.nothing"), None);
+    let rect = egui::Rect::from_min_max(egui::pos2(0.1, 0.2), egui::pos2(0.5, 1.2));
+    assert_eq!(
+        region_line("kit.region", Some(rect)),
+        "kit.region x0:0.1000 y0:0.2000 x1:0.5000 y1:1.0000"
+    );
+    assert_eq!(region_line("kit.region", None), "kit.region");
+}
+
+/// The content arrow's command puts a kit view in a view-area slot; the
+/// layout keeps its kind.
+#[test]
+fn a_view_area_slot_shows_a_kit_view() {
+    let text = manifest("kv_toy", "1.0.0").replace(
+        "network = [\"localhost:9100\"]",
+        "network = [\"localhost:9100\"]\nfolders = [\"{temp}/kv\"]",
+    ) + "\n[[view]]\nid = \"pic\"\nlabel = \"Picture\"\nimage = \"{temp}/kv/a.png\"\n";
+    let m = operandi_core::kit_manifest::KitManifest::parse(&text).unwrap();
+    operandi_core::kit_panel::set_kit_views("kv_toy", "KV Toy", &m.views);
+    let root = temp("kit-view");
+    let (mut a, _) = app(&root);
+    let key = a.active_view;
+    a.set_panel_kind("Kit View kv_toy.pic", Some(i64::from(key)))
+        .unwrap();
+    let pane = a
+        .views
+        .panes()
+        .into_iter()
+        .find(|p| matches!(p, operandi_layout::Pane::Missing(_)))
+        .expect("the slot now holds the kit view");
+    assert_eq!(a.views.title_of(pane), "Kit View kv_toy.pic");
+    assert!(a.set_panel_kind("Kit View kv_toy.nope", None).is_err());
+    operandi_core::kit_panel::forget_kit_views("kv_toy");
+}

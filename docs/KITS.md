@@ -666,6 +666,30 @@ path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"   # inside [permissions
   arguments) and isn't on the line already. Angles are in degrees,
   percentages as shown, choices by index. A panel needs a field, a button
   or a status; `status` can't be a field's key.
+- **Views.** A `[[view]]` is a kind of view-area panel, like the 3D
+  and UV views: while its kit is on, every view area's content arrow
+  lists it by its label, and the slot docks, tabs, tears off and saves
+  with the layout (kind `Kit View <kit>.<id>`; with the kit off it says
+  so and keeps its place). It shows `image` (a file in the kit's
+  folders, loaded again whenever it changes) with zoom about the pointer
+  (wheel), pan (middle button, or dragging), Fit (F or a double-click)
+  and 100%; `info` is a JSON file in the same folders whose `info_keys`
+  (`[label, dotted.key]`) make a line under the picture; `region` is one
+  of the kit's commands: in Region mode a dragged rectangle runs it with
+  `x0 y0 x1 y1` (0..1 from the picture's top left), Clear Region without
+  them. "To Render Window" keeps the frame in the Render window, to save
+  or compare it. `[[view.button]]`s run their lines from the view's top
+  row.
+
+    ```toml
+    [[view]]
+    id = "render"
+    label = "Octane Render"
+    image = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"
+    info = "{cache}/OctaneRender/qkLiveBridge/out/status.json"
+    info_keys = [["Samples", "spp"], ["Time", "stats.renderTime"]]
+    region = "octane_bridge.region"
+    ```
 - **Pictures.** A `[[panel.image]]` shows the PNG (or JPEG, EXR, TIFF)
   at `path`, as wide as the panel, under the buttons, and loads it again
   whenever the file changes (looked at about three times a second while

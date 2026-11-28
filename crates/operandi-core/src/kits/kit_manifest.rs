@@ -84,6 +84,42 @@ pub struct KitManifest {
     /// Panels described as forms (`[[panel]]`, API 2; KIT-4).
     #[serde(default, rename = "panel")]
     pub panels: Vec<PanelDecl>,
+    /// Views a layout slot can show (`[[view]]`, API 2; KIT-4): a picture
+    /// the kit's outside program writes, drawn by Operandi.
+    #[serde(default, rename = "view")]
+    pub views: Vec<ViewDecl>,
+}
+
+/// One `[[view]]`: a view-area kind (the content arrow lists it, layouts
+/// keep it) that shows the picture in `image` with zoom and pan, the
+/// values of `info` under it, an optional render region and buttons. The
+/// kit names files; Operandi draws (KIT-4).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViewDecl {
+    /// lowerCamelCase letters and digits; the view's full id is
+    /// `<kit id>.<id>`.
+    pub id: String,
+    /// The tab's title and the content arrow's entry (`Octane Render`).
+    pub label: String,
+    /// The picture, as a `[[panel.image]]` path.
+    pub image: String,
+    /// A JSON file whose values the view shows in a line under the
+    /// picture, in the same folders.
+    #[serde(default)]
+    pub info: Option<String>,
+    /// Which values of `info`, as dotted keys (`stats.renderTime`), each
+    /// with its label: `[["Samples", "spp"], ...]`.
+    #[serde(default)]
+    pub info_keys: Vec<[String; 2]>,
+    /// A kit command taking `x0 y0 x1 y1` (0..1 of the picture, from its
+    /// top left): dragging a rectangle in Region mode runs it; Clear Region
+    /// runs it with none.
+    #[serde(default)]
+    pub region: Option<String>,
+    /// Buttons over the picture.
+    #[serde(default, rename = "button")]
+    pub buttons: Vec<PanelButton>,
 }
 
 /// The top-level menu kit entries go in. A `[[menu]]` path starting with
@@ -546,6 +582,69 @@ impl KitManifest {
         Ok(())
     }
 
+    /// `path` lies in one of the kit's `[permissions] folders`.
+    fn in_declared_folder(&self, path: &str) -> bool {
+        expand_folder(path).is_some()
+            && self.permissions.folders.iter().any(|f| {
+                let f = f.trim_end_matches('/');
+                path.strip_prefix(f)
+                    .is_some_and(|rest| rest.starts_with('/') && rest.len() > 1)
+            })
+    }
+
+    fn check_views(&self) -> Result<()> {
+        let mut ids = std::collections::BTreeSet::new();
+        for v in &self.views {
+            let shaped = !v.id.is_empty()
+                && v.id.len() <= MAX_ID_LEN
+                && v.id.starts_with(|ch: char| ch.is_ascii_lowercase())
+                && v.id.chars().all(|ch| ch.is_ascii_alphanumeric());
+            if !shaped {
+                return Err(format!(
+                    "View \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case",
+                    v.id
+                ));
+            }
+            if !ids.insert(v.id.as_str()) {
+                return Err(format!("View {} is listed twice", v.id));
+            }
+            if v.label.trim().is_empty() {
+                return Err(format!("View {} needs a label", v.id));
+            }
+            let owner = format!("View {}", v.id);
+            for (what, path) in
+                std::iter::once(("image", &v.image)).chain(v.info.iter().map(|i| ("info", i)))
+            {
+                if !self.in_declared_folder(path) {
+                    return Err(format!(
+                        "{owner}: {what} \"{path}\" must lie in a [permissions] folders entry, with / between folders and no .."
+                    ));
+                }
+            }
+            if !v.info_keys.is_empty() && v.info.is_none() {
+                return Err(format!("{owner}: info_keys needs an info file"));
+            }
+            if let Some(r) = &v.region {
+                let head = r.split_whitespace().next().unwrap_or("");
+                let own = head.split_once('.').is_some_and(|(ns, name)| {
+                    ns == self.kit.id && self.commands.iter().any(|c| c.name == name)
+                });
+                if !own {
+                    return Err(format!(
+                        "{owner}: region \"{r}\" must be one of this kit's [[command]]s"
+                    ));
+                }
+            }
+            for b in &v.buttons {
+                if b.label.trim().is_empty() {
+                    return Err(format!("{owner}: a button needs a label"));
+                }
+                self.check_line(&b.command, &format!("{owner} button {}", b.label))?;
+            }
+        }
+        Ok(())
+    }
+
     fn check_panels(&self) -> Result<()> {
         let mut ids = std::collections::BTreeSet::new();
         for p in &self.panels {
@@ -590,13 +689,7 @@ impl KitManifest {
                 ));
             }
             for img in &p.images {
-                let declared = self.permissions.folders.iter().any(|f| {
-                    let f = f.trim_end_matches('/');
-                    img.path
-                        .strip_prefix(f)
-                        .is_some_and(|rest| rest.starts_with('/') && rest.len() > 1)
-                });
-                if expand_folder(&img.path).is_none() || !declared {
+                if !self.in_declared_folder(&img.path) {
                     return Err(format!(
                         "{owner}: image \"{}\" must lie in a [permissions] folders entry, with / between folders and no ..",
                         img.path
@@ -632,10 +725,11 @@ impl KitManifest {
             || !self.meshops.is_empty()
             || !self.menus.is_empty()
             || !self.panels.is_empty()
+            || !self.views.is_empty()
             || !self.permissions.is_empty();
         if api2 && k.api_version < 2 {
             return Err(
-                "[python], [[meshop]], [[menu]], [[panel]] and [permissions] need api_version = 2"
+                "[python], [[meshop]], [[menu]], [[panel]], [[view]] and [permissions] need api_version = 2"
                     .into(),
             );
         }
@@ -707,6 +801,7 @@ impl KitManifest {
         }
         self.check_menus()?;
         self.check_panels()?;
+        self.check_views()?;
         let mut seen = std::collections::BTreeSet::new();
         for imp in &self.importers {
             if imp.label.trim().is_empty() {

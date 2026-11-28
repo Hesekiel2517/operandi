@@ -318,6 +318,8 @@ mod kit_commands;
 mod kit_manager;
 #[path = "kits/kit_ui.rs"]
 mod kit_ui;
+#[path = "kits/kit_view.rs"]
+mod kit_view;
 #[path = "selections/lasso.rs"]
 mod lasso;
 #[path = "window_layout/layout.rs"]

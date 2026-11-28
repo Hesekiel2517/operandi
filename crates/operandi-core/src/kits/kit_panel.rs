@@ -276,3 +276,65 @@ pub fn answer(
         }
     })
 }
+
+/// A kit's `[[view]]` while the kit is on: the view-area kinds the content
+/// arrow offers, keyed `<kit id>.<view id>`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KitView {
+    pub kit: String,
+    pub kit_name: String,
+    pub decl: crate::kit_manifest::ViewDecl,
+}
+
+impl KitView {
+    pub fn id(&self) -> String {
+        panel_id(&self.kit, &self.decl.id)
+    }
+}
+
+static VIEWS: Mutex<BTreeMap<String, KitView>> = Mutex::new(BTreeMap::new());
+
+fn views_table() -> std::sync::MutexGuard<'static, BTreeMap<String, KitView>> {
+    VIEWS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Kit `kit` is on: its views can be shown.
+pub fn set_kit_views(kit: &str, kit_name: &str, decls: &[crate::kit_manifest::ViewDecl]) {
+    let mut t = views_table();
+    t.retain(|_, v| v.kit != kit);
+    for decl in decls {
+        let v = KitView {
+            kit: kit.into(),
+            kit_name: kit_name.into(),
+            decl: decl.clone(),
+        };
+        t.insert(v.id(), v);
+    }
+}
+
+/// Kit `kit` went off: slots showing its views say so until it is back.
+pub fn forget_kit_views(kit: &str) {
+    views_table().retain(|_, v| v.kit != kit);
+}
+
+/// Every kit view shown now, by id.
+pub fn kit_views() -> Vec<KitView> {
+    views_table().values().cloned().collect()
+}
+
+pub fn kit_view(id: &str) -> Option<KitView> {
+    views_table().get(id).cloned()
+}
+
+/// The layout slot kind of kit view `id`: what layouts save and the
+/// content arrow sets (`Kit View octane_bridge.render`).
+pub const KIT_VIEW_KIND: &str = "Kit View ";
+
+pub fn view_kind(id: &str) -> String {
+    format!("{KIT_VIEW_KIND}{id}")
+}
+
+/// The kit view id a slot kind names, if it names one.
+pub fn view_of_kind(kind: &str) -> Option<&str> {
+    kind.strip_prefix(KIT_VIEW_KIND).map(str::trim)
+}

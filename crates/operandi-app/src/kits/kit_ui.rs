@@ -188,6 +188,7 @@ impl Operandi {
                 decl: d.clone(),
             }));
             kit_panel::set_kit_panels(&m.kit.id, &m.kit.name, &m.panels);
+            kit_panel::set_kit_views(&m.kit.id, &m.kit.name, &m.views);
         }
         for kit in &self.kit_pythons.panel_kits {
             if !on.contains(kit) {
@@ -195,6 +196,11 @@ impl Operandi {
             }
         }
         self.kit_pythons.panel_kits = on;
+        for v in kit_panel::kit_views() {
+            if !on.contains(&v.kit) {
+                kit_panel::forget_kit_views(&v.kit);
+            }
+        }
         self.kit_pythons.menus = menus;
         self.sync_kit_palettes();
         self.kit_manager.stale();
@@ -390,31 +396,56 @@ pub(crate) fn panel_image(ui: &mut egui::Ui, img: &operandi_core::kit_manifest::
         crate::form::rows::note(ui, &format!("{} isn't a folder on this computer", img.path));
         return;
     };
-    ui.ctx().request_repaint_after(IMAGE_CHECK);
+    let (texture, problem) = picture(ui.ctx(), &path);
+    match texture {
+        Some(t) => {
+            let [w, h] = t.size();
+            let width = ui.available_width().max(16.0);
+            let height = width * h as f32 / (w.max(1) as f32);
+            ui.add(egui::Image::new((t.id(), egui::vec2(width, height))));
+        }
+        None => crate::form::rows::note(
+            ui,
+            problem
+                .as_deref()
+                .unwrap_or("No picture yet (the file isn't there)."),
+        ),
+    }
+}
+
+/// The picture in `path` as a texture, loaded again when the file changed
+/// (looked at every [`IMAGE_CHECK`]; asks for a repaint then). `None` while
+/// the file is missing; the problem when it can't be read (a file being
+/// written keeps the last picture).
+pub(crate) fn picture(
+    ctx: &egui::Context,
+    path: &std::path::Path,
+) -> (Option<egui::TextureHandle>, Option<String>) {
+    ctx.request_repaint_after(IMAGE_CHECK);
     PANEL_IMAGES.with(|cell| {
         let mut images = cell.borrow_mut();
-        let entry = images.entry(path.clone()).or_insert_with(|| LoadedImage {
-            modified: None,
-            checked: std::time::Instant::now() - IMAGE_CHECK,
-            texture: None,
-            problem: None,
-        });
+        let entry = images
+            .entry(path.to_path_buf())
+            .or_insert_with(|| LoadedImage {
+                modified: None,
+                checked: std::time::Instant::now() - IMAGE_CHECK,
+                texture: None,
+                problem: None,
+            });
         if entry.checked.elapsed() >= IMAGE_CHECK {
             entry.checked = std::time::Instant::now();
-            let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+            let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
             if modified.is_none() {
                 entry.texture = None;
                 entry.modified = None;
                 entry.problem = None;
             } else if modified != entry.modified {
                 entry.modified = modified;
-                match load_picture(ui.ctx(), &path) {
+                match load_picture(ctx, path) {
                     Ok(t) => {
                         entry.texture = Some(t);
                         entry.problem = None;
                     }
-                    // A file being written: keep the last picture, try
-                    // again on the next check.
                     Err(e) => {
                         entry.modified = None;
                         entry.problem = Some(e);
@@ -422,22 +453,8 @@ pub(crate) fn panel_image(ui: &mut egui::Ui, img: &operandi_core::kit_manifest::
                 }
             }
         }
-        match &entry.texture {
-            Some(t) => {
-                let [w, h] = t.size();
-                let width = ui.available_width().max(16.0);
-                let height = width * h as f32 / (w.max(1) as f32);
-                ui.add(egui::Image::new((t.id(), egui::vec2(width, height))));
-            }
-            None => crate::form::rows::note(
-                ui,
-                entry
-                    .problem
-                    .as_deref()
-                    .unwrap_or("No picture yet (the file isn't there)."),
-            ),
-        }
-    });
+        (entry.texture.clone(), entry.problem.clone())
+    })
 }
 
 /// The size of the picture last loaded from `path` (tests).
