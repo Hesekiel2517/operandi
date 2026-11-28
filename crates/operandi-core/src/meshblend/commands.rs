@@ -357,6 +357,7 @@ impl Editor {
                 },
                 selection: None,
                 selops: Vec::new(),
+                falloffs: Vec::new(),
             }],
             next_id: 2,
         });

@@ -33,6 +33,8 @@ mod item_transform_ui;
 #[cfg(test)]
 #[path = "painting_ui/mesh_paint_tests.rs"]
 mod mesh_paint_tests;
+#[path = "items/mesh_stack_falloff_ui.rs"]
+mod mesh_stack_falloff_ui;
 #[path = "items/mesh_stack_ui.rs"]
 mod mesh_stack_ui;
 #[path = "items/meshblend_ui.rs"]
@@ -68,6 +70,9 @@ mod symmetrize_panel;
 mod symmetry_ui;
 use crate::prefs_file::PrefsFile;
 use snaps_panel::SnapPreset;
+#[cfg(test)]
+#[path = "view/ac_item_press_tests.rs"]
+mod ac_item_press_tests;
 #[cfg(test)]
 #[path = "view/ac_local_walls_tests.rs"]
 mod ac_local_walls_tests;
@@ -305,6 +310,8 @@ mod item_list_ui;
 mod items_tree;
 #[path = "input_devices/key_toggles.rs"]
 mod key_toggles;
+#[path = "kits/kit_command_run.rs"]
+mod kit_command_run;
 #[path = "kits/kit_commands.rs"]
 mod kit_commands;
 #[path = "selections/lasso.rs"]
@@ -807,6 +814,8 @@ type EdgeCache = std::collections::HashMap<
 struct Operandi {
     /// Every command and its handler (command_handlers.rs).
     commands: std::rc::Rc<command_handlers::Commands>,
+    /// The kit commands registered in `commands` (kit_command_run.rs).
+    kits: kit_command_run::KitsLoaded,
     surface_cache: picking::SurfaceCache,
     /// Decoded Backdrop pictures, by file path (backdrop_ui.rs).
     backdrop_images: backdrop_ui::Images,
@@ -1150,6 +1159,14 @@ struct Operandi {
     /// The Mesh Stack tab's list state and its drag gesture (mesh_stack_ui.rs).
     mesh_stack_tree: Box<tree_list::TreeState<mesh_stack_ui::OpKey>>,
     mesh_stack_gesture: Option<u64>,
+    /// The Tool Chain falloff picked in the Mesh Stack list, with its op
+    /// (mesh_stack_falloff_ui.rs): its handles show in the view.
+    mesh_stack_falloff: Option<(operandi_core::mesh_stack_editor::OpRef, u64)>,
+    /// Op rows whose Tool Chain is shown the other way from the default
+    /// (open when the op has a falloff, else closed), as (item, op).
+    mesh_stack_toggled: std::collections::HashSet<(u64, u64)>,
+    /// The op the Add Tool Chain browser adds to.
+    add_falloff_target: Option<operandi_core::mesh_stack_editor::OpRef>,
     /// The Add browsers (AB-01, AB-24): Add Operator, Add Selection and
     /// Add Item, each with its own remembered state and the button it
     /// opened from.
@@ -1761,6 +1778,7 @@ impl Operandi {
         operandi_core::interchange::set_usd_importer(operandi_usd::import);
         Self {
             commands: command_handlers::registry(),
+            kits: Default::default(),
             surface_cache: Default::default(),
             backdrop_images: Default::default(),
             sky_cache: Default::default(),
@@ -1964,6 +1982,9 @@ impl Operandi {
             layouts: Default::default(),
             mesh_stack_tree: Default::default(),
             mesh_stack_gesture: None,
+            mesh_stack_falloff: None,
+            mesh_stack_toggled: Default::default(),
+            add_falloff_target: None,
             add_browsers: Default::default(),
             vertex_weld: false,
             weld_drag: None,
@@ -4579,6 +4600,9 @@ mod item_rollover_tests;
 #[path = "input_devices/key_toggles_tests.rs"]
 mod key_toggles_tests;
 #[cfg(test)]
+#[path = "kits/kit_command_run_tests.rs"]
+mod kit_command_run_tests;
+#[cfg(test)]
 #[path = "kits/kit_commands_tests.rs"]
 mod kit_commands_tests;
 #[cfg(test)]
@@ -4776,6 +4800,9 @@ mod falloff_noise_scale_tests;
 #[cfg(test)]
 #[path = "deformers/falloff_panel_tests.rs"]
 mod falloff_panel_tests;
+#[cfg(test)]
+#[path = "items/mesh_stack_falloff_tests.rs"]
+mod mesh_stack_falloff_tests;
 #[cfg(test)]
 #[path = "items/mesh_stack_tests.rs"]
 mod mesh_stack_tests;

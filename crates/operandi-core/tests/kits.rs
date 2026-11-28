@@ -45,7 +45,9 @@ any = "{helper}"
 fn a_good_manifest_parses() {
     let m = KitManifest::parse(&manifest("toy_import", "toy", "bin/helper")).unwrap();
     assert_eq!(m.kit.id, "toy_import");
-    assert_eq!(m.kit.api_version, KIT_API_VERSION);
+    // An API 1 manifest stays API 1 (KIT_API_VERSION is 2 since kit commands).
+    assert_eq!(m.kit.api_version, 1);
+    assert!(KIT_API_VERSION >= m.kit.api_version);
     assert_eq!(m.importers.len(), 1);
     let imp = &m.importers[0];
     assert_eq!(imp.extensions, ["toy"]);

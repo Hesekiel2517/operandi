@@ -325,6 +325,7 @@ fn sphere_item(mesh: Mesh) -> Item {
         kit: None,
         instance_of: None,
         replicator: None,
+        falloff: None,
         multires: None,
     }
 }

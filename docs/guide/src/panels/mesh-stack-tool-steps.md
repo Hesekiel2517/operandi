@@ -100,7 +100,6 @@ replaces it. Turn a step's eye off and it sets nothing.
 |---|---|
 | **Symmetry** | A step with a **Selection** also works on the mirror image of what it picked, across the mesh's own X, Y or Z = 0 plane (**Axis**). Elements with no mirror partner are used as they are. |
 | **Set Work Plane** | Primitives and curve shapes are made on this plane: moved by **Offset X/Y/Z** and turned by **Angle X**, then **Y**, then **Z**, about the mesh's origin. Geometry that's already there doesn't move. |
-| **Falloff** | Steps that move points move each point only by the falloff's strength there: fully where it's 100%, not at all where it's 0%. The step keeps its own copy of the active falloff from when you add it; **Use Active Falloff** and **Clear Falloff** in its properties change it. Primitives above it (Cube, Sphere, Cylinder, Cone, Capsule, Ellipsoid, Torus) are built with it through their own **Falloff** rows. Other steps that add or remove points aren't shaped, and their row says so. Select the step to drag its falloff's points in the view. A Falloff step with no falloff turns off the one below it. |
 
 ## Deformer steps
 
@@ -108,7 +107,8 @@ Deformers live in their own **Deformers** folder when you add a step. They
 only move points: they never add or remove any, so the mesh's polygons stay
 the same. Each one moves the points its **Selection** picked (every point
 with no Selection) by its **Strength**: 100% moves them fully, 50% half
-way. Put a **Falloff** step below a deformer to fade it out across the mesh.
+way. Add a falloff to a deformer's **Falloffs** row to fade it out across
+the mesh as well (see [Falloffs in the Mesh Stack](mesh-stack-falloffs.md)). Put a **Falloff** step below a deformer to fade it out across the mesh.
 
 With no curve to follow, the curve deformers pass the mesh through.
 
@@ -134,7 +134,11 @@ A step that can't run (for example **Bridge** on a closed mesh with no
 open border) turns its row red and passes the mesh below through
 unchanged, so the rest of the stack still works.
 
+Falloffs aren't a step: many steps take their own falloff in their
+**Falloffs** row (see [Falloffs in the Mesh Stack](mesh-stack-falloffs.md)).
+
 ## Related
 
+- [Falloffs in the Mesh Stack](mesh-stack-falloffs.md)
 - [Mesh Stack selections](mesh-stack-selections.md)
 - [Properties panel](properties.md)

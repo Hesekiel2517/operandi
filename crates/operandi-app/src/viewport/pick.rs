@@ -77,16 +77,6 @@ impl Operandi {
         self.selection_preferences.rollovers == crate::selection_preferences::Rollovers::Closest
             && self.editor.scene.selection.mode != Mode::Item
     }
-    /// Whether a picked element is part of the selection.
-    pub(crate) fn is_selected_component(&self, id: u64, c: Component) -> bool {
-        let s = &self.editor.scene.selection;
-        match c {
-            Component::Vertex(v) => s.vertices_of(id).contains(&v),
-            Component::Edge(a, b) => s.edges_of(id).iter().any(|&e| e == (a, b) || e == (b, a)),
-            Component::Polygon(f) => s.faces_of(id).contains(&f),
-            Component::Item => s.item == Some(id) || s.also.contains(&id),
-        }
-    }
     pub(crate) fn pick_component(&self, p: Pos2, r: Rect) -> Option<(u64, Component)> {
         self.pick_component_on(p, r, &self.pick_surface())
     }

@@ -57,9 +57,44 @@ pub fn specs() -> impl Iterator<Item = CommandSpec> {
         .filter_map(CommandSpec::of)
 }
 
-/// The headless command named exactly `name`.
+type Args = Map<String, Value>;
+type RunJson = fn(&mut Editor, &str, &Args) -> Option<Result<Option<Command>>>;
+type AnswerJson = fn(&Editor, &str, &Args) -> Option<Result<String>>;
+type RunWords = fn(&mut Editor, &[String]) -> Option<Result<Option<String>>>;
+
+/// Commands added while Operandi runs (kit API 2's kit commands) reach the
+/// headless runners through these hooks, so this area doesn't use the
+/// kits area (docs/AREA_DEPENDENCIES.md); `kit_commands` sets them.
+#[derive(Clone, Copy)]
+pub struct AddedCommands {
+    /// The headless spec of an added command named `name`.
+    pub spec: fn(&str) -> Option<CommandSpec>,
+    /// Runs an added command with JSON arguments; `None` when `name` isn't one.
+    pub run_json: RunJson,
+    /// Its answer when asked with `?`; `None` when it isn't one or acts.
+    pub answer: AnswerJson,
+    /// Runs a typed line's words (name first); `None` when it names none.
+    pub run_words: RunWords,
+}
+
+static ADDED_COMMANDS: std::sync::OnceLock<AddedCommands> = std::sync::OnceLock::new();
+
+/// Register the added-command hooks (once; later calls are ignored).
+pub fn set_added_commands(added: AddedCommands) {
+    let _ = ADDED_COMMANDS.set(added);
+}
+
+/// The added-command hooks, once a kit table was set.
+pub(crate) fn added_commands() -> Option<AddedCommands> {
+    ADDED_COMMANDS.get().copied()
+}
+
+/// The headless command named exactly `name`, a built-in's or an added
+/// (kit) command's.
 pub fn spec(name: &str) -> Option<CommandSpec> {
-    specs().find(|s| s.name == name)
+    specs()
+        .find(|s| s.name == name)
+        .or_else(|| added_commands().and_then(|a| (a.spec)(name)))
 }
 
 /// Refuse any argument `name` doesn't take, naming the ones it does.
@@ -131,6 +166,8 @@ pub fn help_entry(spec: &CommandSpec) -> Value {
             entry["types"] = json!(
                 crate::meshop_types::op_defs()
                     .iter()
+                    // MSF-01: the retired Falloff step can't be added.
+                    .filter(|d| d.id() != crate::meshop_tool_pipe::FALLOFF_ID)
                     .map(|d| json!({"type": d.id(), "label": d.label()}))
                     .collect::<Vec<_>>()
             );
@@ -300,6 +337,10 @@ pub fn command_for(
     let (name, resolved) = resolve_command(given, given_args);
     // The registry decides what runs without a window (L6), and with what.
     let Some(headless) = crate::command_registry::find(&name).and_then(|e| e.json) else {
+        // A kit command (kit API 2) runs its lines here when they all can.
+        if let Some(ran) = added_commands().and_then(|a| (a.run_json)(e, &name, &resolved)) {
+            return ran;
+        }
         return Err(format!("Unknown command {name}"));
     };
     check_args(&name, &resolved)?;
@@ -1601,6 +1642,10 @@ fn node_default_args(e: &Editor, a: &Map<String, Value>) -> Result<(u64, String,
 /// A query's answer (`item.channel ... value:?`): `Some` when `given` with
 /// these arguments only reads (UIC-163), else `None`.
 pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Option<Result<String>> {
+    // A kit command asked with `?` answers with its one line's answer.
+    if let Some(answer) = added_commands().and_then(|a| (a.answer)(e, given, given_args)) {
+        return Some(answer);
+    }
     let (name, a) = resolve_command(given, given_args);
     // Grab Size reads the selection's size and changes nothing (A6).
     if name == "scale.absolute"
@@ -1616,6 +1661,9 @@ pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Optio
     }
     // Animation state and curves (anim_commands.rs), read any time.
     if let Some(answer) = crate::anim_commands::answer(e, &name, &a) {
+        return Some(answer);
+    }
+    if let Some(answer) = crate::channel_state::answer(e, &name, &a) {
         return Some(answer);
     }
     if let Some(answer) = crate::schematic_pages::answer(e, &name, &a) {

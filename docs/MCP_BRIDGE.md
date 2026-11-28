@@ -653,6 +653,18 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `mode` (integer): Accepted, not used yet.
   - `category` (string): Accepted, not used yet.
   - `applyDefaultPreset` (boolean): Accepted, not used yet.
+- **`meshop.falloffAdd`** — Add a new falloff item (Linear, Radial, Cylinder or Noise) placed where the mesh is and fitted to the operation's shape, and link it into the operation's Falloffs, replacing the falloff there (one per operation for now). The falloff shapes only the operations it is linked to.
+  - `type` (string, required): linear, radial, cylinder or noise.
+  - `op` (string): The op, op:<item>:<op>; default the selected one.
+- **`meshop.falloffLink`** — Link an existing falloff item into a mesh operation's Falloffs, replacing the falloff there (one per operation for now). One falloff can feed several operations.
+  - `falloff` (integer, required): The falloff item's id.
+  - `op` (string): The op, op:<item>:<op>; default the selected one.
+- **`meshop.falloffSet`** — Set a falloff item's layers: {"first": <falloff>, "added": [[<falloff>, <mix>], ...]}, as scene files save them. Only Linear, Radial, Cylinder and Noise layers (and Invert) are taken.
+  - `falloff` (integer, required): The falloff item's id.
+  - `layers` (object, required): The layers, as JSON.
+- **`meshop.falloffUnlink`** — Take a falloff item out of a mesh operation's Falloffs. The falloff item stays in the scene (delete it with item.delete).
+  - `falloff` (integer, required): The falloff item's id.
+  - `op` (string): The op, op:<item>:<op>; default the selected one.
 - **`deformer.enable`** — Turn a mesh operation on or off (its eye); off passes its input through.
   - `deformer` (string): The op, op:<item>:<op>; default the selected one.
   - `enable` (boolean): Default true.
@@ -736,6 +748,10 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `channels` (string): Only these channels, item:name,...
   - `item` (integer): Only this item's channels.
   - `frames` (string): Frames to read each curve at, comma separated.
+- **`operandi.channel.state`** — Read channel states as JSON: for each channel its item:name (layer:id:name for a shader layer), value now, whether it can hold keys, and its state: static, animated (keys, none at the key time), key, edited (not keyed yet), driven (a link, constraint or node wire sets it) or driver (it feeds a link).
+  - `channels` (string): These channels, item:name or layer:id:name, comma separated.
+  - `item` (integer): Every keyable channel of this item (default the selected item).
+  - `layer` (integer): Every keyable channel of this shader-tree or environment layer.
 - **`operandi.rig.query`** — Read rig pieces as JSON: id, kind, label, item, targets, refs, channels (name: value), missing, broken, inputs, outputs; with item, also its evaluated world (position, rotation XYZ radians, scale, axes), driven channels, whether it drives a piece, and its pivot.
   - `item` (integer): Only this item's pieces, plus its evaluated world.
 - **`operandi.rig.compensation`** — Turn Compensation on or off (on: toggle, true or false). Rig commands default to it.

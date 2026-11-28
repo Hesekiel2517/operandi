@@ -35,6 +35,8 @@ mod ac_rules_step1;
 mod ac_rules_step2;
 #[path = "ac_rules_step3.rs"]
 mod ac_rules_step3;
+#[path = "ac_rules_step4.rs"]
+mod ac_rules_step4;
 #[path = "ac_symmetry_rulebook.rs"]
 mod ac_symmetry_rulebook;
 #[path = "action_center_islands.rs"]
@@ -333,12 +335,16 @@ mod item_tabs_tier3;
 mod item_transforms_measured;
 #[path = "join_symmetry.rs"]
 mod join_symmetry;
+#[path = "kit_commands.rs"]
+mod kit_commands;
 #[path = "kits.rs"]
 mod kits;
 #[path = "last_mesh.rs"]
 mod last_mesh;
 #[path = "last_mesh_delete.rs"]
 mod last_mesh_delete;
+#[path = "layer_channel_keys.rs"]
+mod layer_channel_keys;
 #[path = "light_properties.rs"]
 mod light_properties;
 #[path = "light_properties_tier2.rs"]
@@ -487,6 +493,8 @@ mod meshop_hard_edge;
 mod meshop_lace;
 #[path = "meshop_loop_slice.rs"]
 mod meshop_loop_slice;
+#[path = "meshop_option_order.rs"]
+mod meshop_option_order;
 #[path = "meshop_part_tag.rs"]
 mod meshop_part_tag;
 #[path = "meshop_polygon_type.rs"]
