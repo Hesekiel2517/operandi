@@ -406,6 +406,8 @@ pub mod animation;
 pub mod boolean;
 #[path = "anim/channel_sets.rs"]
 pub mod channel_sets;
+#[path = "anim/channel_state.rs"]
+pub mod channel_state;
 #[path = "selections/click_select.rs"]
 pub mod click_select;
 #[path = "slicing/drill.rs"]
@@ -440,6 +442,8 @@ pub mod kit_item;
 pub mod kit_manifest;
 #[path = "kits/kit_reference.rs"]
 pub mod kit_reference;
+#[path = "anim/layer_channels.rs"]
+pub mod layer_channels;
 #[path = "meshops/mesh_stack.rs"]
 pub mod mesh_stack;
 #[path = "meshops/mesh_stack_builtin.rs"]

@@ -169,6 +169,7 @@
     - [Image Processing: Bloom and Glare](rendering/image-processing.md)
 - [Animation]()
     - [Channel panel](animation/channel-panel.md)
+    - [Channel status lights](animation/channel-status-lights.md)
 - [Rigging]()
     - [Schematic](rigging/schematic.md)
 - [Scripting and the test bridge](scripting/README.md)
