@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """step2.scheibe -- runde Deckel als Quad-Gitter (qk_cad 1.49).
 
-Leonard (12.10.2026, Bild eines Raendelknopf-Deckels mit freiem Netz und
+Rueckmeldung (12.10.2026, Bild eines Raendelknopf-Deckels mit freiem Netz und
 eines Zylinderdeckels mit Gitter): "koennte sowas auch als quad grid
 geloest werden?"
 

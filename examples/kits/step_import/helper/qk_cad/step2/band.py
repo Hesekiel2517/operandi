@@ -1,6 +1,6 @@
 """step2.band -- schmale Ebenen als Band: Leiter von Seite zu Seite (qk_cad 1.66).
 
-Leonard (23.10.2026, Kundenmodell): "die topologie wird in manchen
+Rueckmeldung (23.10.2026, Kundenmodell): "die topologie wird in manchen
 bereichen unnoetig dense, der edgeflow komisch ... spinnennetzartig, obwohl
 ein sauberer Edgeflow, der um die Form herumfliesst, moeglich waere". Seine
 Auswahl: 122 von 138 Polygonen in schmalen Ebenen -- Schluesselloch-Steg

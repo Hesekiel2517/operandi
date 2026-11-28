@@ -1086,7 +1086,7 @@ SPLITTER_GEWICHT = 4.0
 SPLITTER_GRAD = 12.0
 
 #: Einstellung im Kit (qk_mesh_planes, `--planes`): Name -> (Ebenen an,
-#: Gewicht der Dreiecke und Splitter). Leonard, 11.10.2026: "Koennte man
+#: Gewicht der Dreiecke und Splitter). Rueckmeldung, 11.10.2026: "Koennte man
 #: sowas als Optionen anbieten?"
 STUFEN = {"off": (False, 4.0), "light": (True, 2.0),
           "balanced": (True, 4.0), "quads": (True, 12.0),
@@ -1936,7 +1936,7 @@ def _paritaet(ebenen, ist_fest, frei) -> None:
         rec["params"] = ts[:i + 1] + [0.5 * (ts[i] + ts[i + 1])] + ts[i + 1:]
     # In der Reihenfolge der Ebenen, nicht der Menge: ids sind Adressen, und
     # mit ihrer Reihenfolge wechselte das Netz von Lauf zu Lauf (gemessen:
-    # face_recognition_sample_part 927 / 885 Polygone im Wechsel).
+    # Testmodell G 927 / 885 Polygone im Wechsel).
     for start in [id(k) for k in ebenen if id(k) in ungerade]:
         if start not in ungerade:
             continue

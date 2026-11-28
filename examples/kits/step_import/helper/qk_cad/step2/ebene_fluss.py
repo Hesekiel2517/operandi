@@ -8,7 +8,7 @@ trianguliert und gepaart): dichte Quads ohne Richtung. GEMESSEN am
 Kundenteil (11.10.2026, Kundenmodell, Modus ordered): 136 von 184
 Ebenen fielen so heraus ("Umriss schraeg" 97, "Umriss nicht gerade" 61).
 
-Leonard (11.10.2026) zum Profi-Auto: "die polys flowen in der Vorlage
+Rueckmeldung (11.10.2026) zum Profi-Auto: "die polys flowen in der Vorlage
 parallel zu den Aussen- und Innenkanten". Das macht ein Modeller so: Reihen
 folgen jedem Rand, Linien laufen von Ecken und Polen quer durch die Flaeche,
 dazwischen liegen vierseitige Felder mit Raster.

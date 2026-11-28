@@ -36,7 +36,7 @@ KURZ = 20.0
 #: BREITE x Deflection, wenn er hoechstens LANG_BREITE x so breit ist wie
 #: die mittlere Teilung seiner langen Kanten und mindestens LANG_VERHAELTNIS
 #: x so lang wie breit -- eine Reihe Quads quer statt eines freien Netzes.
-#: Leonard (13.10.2026, Kundenmodell, Ebene 1023 -- 21 x 2,3 mm zwischen
+#: Rueckmeldung (13.10.2026, Kundenmodell, Ebene 1023 -- 21 x 2,3 mm zwischen
 #: zwei Kegeln): "die polys an dieser stelle sehr unguenstig und schraeg".
 #: Die Enden duerfen dann aus mehreren kurzen Kanten bestehen. GEMESSEN
 #: (Kundenmodell, 13.10.2026): mit 1,5 wurden auch Boegen (U-foermige
@@ -51,7 +51,7 @@ LANG_MAX_WINKEL = 179.5
 #: Ab 1.57: auch schmale gewoelbte Baender (Zylinder-, Kegel-, Freiform-
 #: stuecke zwischen zwei Flaechen, sonst getrimmt / vierseitig vernetzt)
 #: als Streifen -- so laufen die Reihen eines Bands ueber die CAD-Grenzen
-#: (Ebene, Biegung, Ebene) ohne Faecher und Dreiecke. Leonard
+#: (Ebene, Biegung, Ebene) ohne Faecher und Dreiecke. Rueckmeldung
 #: (13.10.2026, Kundenmodell): Die Biegung am Ende des Streifens (Zylinder
 #: 1024: 8 Polygone, 4 Dreiecke) zog die Linien schraeg auf einen Punkt
 #: mit fuenf Kanten.
@@ -187,7 +187,7 @@ def _lang_ok(laeufe_lang, breite, band=False, nach_sprossen=False) -> bool:
 #: Nur auf Kanten einer beschnittenen Rasterflaeche (clip, deren Rand nimmt
 #: Zusatzpunkte) und nicht auf vorgegebenen Kanten (Symmetrie). Ein Partner
 #: fehlt, wenn auf der anderen Seite kein Punkt naeher als LEITER_TOL x der
-#: kleineren Nachbarteilung liegt. Leonard (13.10.2026, nach 1.56.0, Ebene
+#: kleineren Nachbarteilung liegt. Rueckmeldung (13.10.2026, nach 1.56.0, Ebene
 #: 1023 der Kundenmodell): "deutlich besser, aber immer noch nicht genial"
 #: -- ein Strich laengs durch den Streifen und ein Punkt mit fuenf Kanten.
 LEITER = True
@@ -276,7 +276,7 @@ def leiter(k) -> int:
 #: SPROSSEN_FAKTOR weiter weg (hoechstens SPROSSEN_STUFEN). Die Gegenpunkte liegen
 #: senkrecht gegenueber (Fusspunkt), nicht beim gleichen Anteil der Laenge
 #: -- an einem gestuften Ende ist eine Seite 2 mm laenger. Nur auf Kanten,
-#: die keine Flaeche mit festem Gitter teilt (`erlaubt`, step2.grid). Leonard
+#: die keine Flaeche mit festem Gitter teilt (`erlaubt`, step2.grid). Rueckmeldung
 #: (13.10.2026, Kundenmodell, Ebene 1023 nach 1.57.0): "Die Ecke ist nicht
 #: gleichmaessig rund und geht in der Mitte nach innen" -- Quads von 20 mm
 #: neben 1 mm an der Biegung.
@@ -580,7 +580,7 @@ def candidate(face, env, deflection, lang=False, nach_sprossen=False) -> Optiona
 #: haben (Ende aus zwei Segmenten, oder ein gestuftes Ende mit einem Punkt
 #: in der Mitte der Breite), bekommen eine Mittellinie mit Punkten gegenueber
 #: jedem Punkt der langen Seiten: zwei Reihen, die ohne Knick in die
-#: Gitter der Baender an den Enden laufen. Leonard (13.10.2026, Kundenmodell
+#: Gitter der Baender an den Enden laufen. Rueckmeldung (13.10.2026, Kundenmodell
 #: Teil, nach 1.57.0): "Die Ecke ist nicht gleichmaessig rund und geht
 #: in der Mitte nach innen" -- der Mittelpunkt am Uebergang Streifen /
 #: Biegung lag zwischen Quads von 1 und 24 mm und wurde von der

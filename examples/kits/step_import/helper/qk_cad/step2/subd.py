@@ -1,6 +1,6 @@
 """step2.subd -- Netz fuer Unterteilungsflaechen (qk_cad 1.48).
 
-Leonard, 11.10.2026: "Jetzt duerfte zu einem vollen subd Modus ja nicht mehr
+Rueckmeldung, 11.10.2026: "Jetzt duerfte zu einem vollen subd Modus ja nicht mehr
 so viel fehlen ... Du kannst auch mit Edge creases arbeiten. Ziel waere, dass
 runde Teile auch rund bleiben."
 
@@ -77,7 +77,7 @@ KANTEN = "crease"
 #: (Sehne und Winkel). GEMESSEN (11.10.2026, lod0 0,05 mm, Abstand der
 #: Grenzflaeche weit weg von Kanten, max): Faktor 1 / 2 / 4 -- as1-oc-214
 #: 15 552 / 7 480 / 3 573 Polygone, 0,001 / 0,003 / 0,008 mm;
-#: face_recognition 2 005 / 1 283 / 923, 0,003 / 0,013 / 0,040 mm;
+#: Testmodell G 2 005 / 1 283 / 923, 0,003 / 0,013 / 0,040 mm;
 #: Testmodell C 15 061 / 6 334 / 3 525, 0,038 / 0,061 / 0,105 mm. Mit 2 liegt
 #: die Flaeche etwa so genau wie die Toleranz, mit halb so vielen Polygonen.
 NETZ_FAKTOR = 2.0

@@ -6,7 +6,7 @@ Kuppe, Mulde auf einer Ebene), bekam bis 1.64 ein beschnittenes Raster in
 schneidet ihr Kreis das Raster schraeg -- Dreiecke und Pole auf der
 Kuppe. Weil Kugeln als doppelt gekruemmt galten, blieb ihr Kreis fein
 (Winkel der Stufe), und die Ebene darum baute die vielen Punkte in einem
-Faecher ab. GEMESSEN (Kundenmodell, Leonards Auswahl 23.10.2026): Kuppe
+Faecher ab. GEMESSEN (Kundenmodell, Auswahl aus der Rueckmeldung 23.10.2026): Kuppe
 R1 an der Rahmenecke, Kreis 24 Segmente, 10 Dreiecke von 25 Polygonen auf
 der Kuppe, 83 unruhige Polygone mit 64 Polen in der Ebene darum.
 
