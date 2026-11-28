@@ -54,6 +54,14 @@
   refused live switch restores the placed-centre marker. Behaviour is
   otherwise unchanged. Not yet: Item mode, the menu table, falloff side
   sampling, S-09's mirrored frame. Provisional: ACR-Q21..Q27.
+- **Kit developer guide (2026-11-28, branch claude/project-thread-rdt0tn):**
+  docs/KITS.md is now an index over docs/kits/ (getting started, kit.toml
+  reference by API version, importers, kit commands and `operandi.kit.*`,
+  packaging, troubleshooting, porting a Modo kit). New tutorial kit
+  `examples/kits/tri_import` (Python helper + `tri_import.weld`), tested
+  end to end. Headless `vert.merge` now takes `range` and `keep` like the
+  typed line. Renderer kit pages (renderers.md, ors.md) come from the
+  renderer-kit branch. Not yet: headless lines read units (`10cm`).
 - **Kit framework, slice 1 (2026-11-27, branch kits-framework-1):** kit
   API 1 (docs/KITS.md). `kit.toml` manifest with strict checks, a Kits
   folder in the data folder, `kits.toml` for which kits are on (off after

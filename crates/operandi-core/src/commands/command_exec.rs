@@ -885,8 +885,17 @@ pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Op
                 ..Default::default()
             },
         }),
+        // range:auto|fixed as the app's typed line takes it, so a kit or
+        // script line runs the same headless; no range keeps dist's say.
         "vert.merge" => Command::VertexCommand(VertexCommand::Merge {
-            distance: a.get("dist").map(num).transpose()?.unwrap_or(0.),
+            distance: match opt_str(a, "range")? {
+                Some(r) if r.eq_ignore_ascii_case("auto") => 0.,
+                None => a.get("dist").map(num).transpose()?.unwrap_or(0.),
+                Some(r) if r.eq_ignore_ascii_case("fixed") => {
+                    a.get("dist").map(num).transpose()?.unwrap_or(0.)
+                }
+                Some(r) => return Err(format!("vert.merge: range is auto or fixed, not {r}")),
+            },
             options: crate::MergeOptions {
                 keep_small: opt_bool(a, "keep")?.unwrap_or(false),
                 ..Default::default()

@@ -1,409 +1,66 @@
-# Making a kit
+# Operandi kit developer guide
 
 A kit is an optional add-on for Operandi: a folder with a `kit.toml`
 manifest and the files it needs. People install it from a zip and turn it
-on themselves. This page is the contract a kit is written against. It's
-for kit authors, including contributors working from a fork with their own
-AI assistant: everything you need is here and in `examples/kits/off_import`
-and `examples/kits/command_macro`.
-
-**What a kit can do today (kit API 2):**
-
-- add file types to File > Import (API 1). The kit ships a *helper
-  program* that converts the file into a format Operandi already reads.
-  That's enough for importers such as STEP (with OpenCascade in the
-  helper).
-- add commands (API 2), each made of command lines Operandi already runs
-  (see "Kit commands" below). No helper program is needed.
-
-More kinds of parts come in later API versions (see "What's next"). Kits
-written for API 1 keep working unchanged: an `api_version = 1` kit loads
-and behaves exactly as before.
+on themselves. This guide is for kit authors, including contributors
+working from a fork with their own AI assistant: everything you need is
+here and in `examples/kits/`.
 
 The user guide's page for people installing kits is
-[guide/src/scripting/kits.md](guide/src/scripting/kits.md). The longer
-design notes behind this are in the kits plan (K1..K12) and the approved
-rules KIT-1..KIT-4, summarised at the end.
+[guide/src/scripting/kits.md](guide/src/scripting/kits.md).
 
-## Start from the example
+## What a kit can do
 
-```bash
-cp -R examples/kits/off_import ~/my_kit      # then rename it to your kit's id
-scripts/package-kit.sh examples/kits/off_import
-```
+| Kit API | A kit can | Page |
+|---|---|---|
+| 1 | add file types to **File > Import**, read by a helper program the kit ships | [Importers](kits/importers.md) |
+| 2 | add commands made of command lines Operandi already runs | [Kit commands](kits/commands.md) |
+| 3 | render the scene in its own program (coming with renderer kits) | [Renderer kits](kits/renderers.md), [ORS format](kits/ors.md) |
 
-`examples/kits/command_macro` is a kit with two commands and no helper:
-install the folder itself (`operandi.kit.install path:{examples/kits/command_macro}`).
+Kits written for an older API keep working unchanged: an
+`api_version = 1` kit loads and behaves exactly as it always did.
 
-The importer example imports OFF files (a simple text mesh format). Its helper is
-about 150 lines of Rust with no dependencies. `package-kit.sh` builds it
-(through the kit's `build-kit.sh`) and writes
-`development/kits/off_import-1.0.0-<os>-<arch>.zip`. Install that in
-Operandi with `operandi.kit.install path:{<zip>}`, turn it on with
-`operandi.kit.enable id:off_import`, and import `cube.off`.
+## The guide
 
-## The kit folder
+1. **[Getting started](kits/getting-started.md)**: build a kit end to
+   end, an importer and a command, in about half an hour.
+2. **[kit.toml reference](kits/manifest.md)**: every table and field,
+   which API brought it, and the checks.
+3. **[Importers and helper protocol 1](kits/importers.md)**: how
+   Operandi runs a helper, output formats, writing and testing helpers.
+4. **[Kit commands](kits/commands.md)**: arguments, undo, queries, names,
+   and the `operandi.kit.*` commands that manage kits.
+5. **[Renderer kits](kits/renderers.md)** and **[the ORS scene
+   format](kits/ors.md)** (API 3).
+6. **[Packaging, licences and shipping](kits/packaging.md)**: the zip,
+   signing, licences, a checklist before you publish.
+7. **[Troubleshooting](kits/troubleshooting.md)**: every error message,
+   what causes it, how to fix it.
+8. **[Porting a Modo kit](kits/porting.md)**: `operandi.kit.check` and
+   its port report, what works today, porting by hand.
 
-```
-step_import/                 the folder is named after the kit's id
-  kit.toml                   the manifest (required)
-  bin/macos-aarch64/step-helper
-  bin/windows-x86_64/step-helper.exe
-  ...                        anything else the helper needs (libraries, data)
-```
+## Examples
 
-Installed kits live in the **Kits** folder inside Operandi's data folder
-(`operandi.kit.openFolder` shows it; QA builds use `OPERANDI_DEV_DATA`).
-Which kits are on is kept in `kits.toml` next to it. Nothing in a kit runs
-until the user turns it on.
-
-## kit.toml
-
-```toml
-[kit]
-id = "step_import"            # required
-name = "STEP Import"          # required
-version = "1.0.0"             # required, your own version
-api_version = 1               # required, the kit API you wrote for (2 for [[command]])
-licence = "GPL-3.0-or-later"  # required, SPDX expression
-authors = ["Your Name"]
-description = "Reads STEP and STP files with OpenCascade."
-homepage = "https://example.org/step-kit"
-
-[[importer]]                  # one per group of file types
-label = "STEP files"          # shown in the Import dialog
-extensions = ["step", "stp"]  # lower case, no dot
-output = "glb"                # what the helper writes (see below)
-timeout_seconds = 600         # default 600, at most a day
-
-[importer.helper]             # the helper per platform, inside the kit
-macos-aarch64 = "bin/macos-aarch64/step-helper"
-macos-x86_64 = "bin/macos-x86_64/step-helper"
-windows-x86_64 = "bin/windows-x86_64/step-helper.exe"
-linux-x86_64 = "bin/linux-x86_64/step-helper"
-```
-
-Rules Operandi checks when it reads the manifest (each failure names the
-field):
-
-- **id**: 1 to 32 lower-case letters, digits or `_`, starting with a
-  letter. It can't be one of Operandi's own command namespaces (`poly`,
-  `operandi`, `scene` ...), so it is always free as a namespace for the
-  kit's commands (`step_import.remesh`). The kit's folder must have this
-  name.
-- **api_version**: a kit for a newer API than the running Operandi is
-  refused with "This kit needs kit API N", never half-loaded.
-- **Unknown fields are errors.** A typo shows up straight away instead of
-  a part that silently does nothing.
-- **extensions**: not one Operandi reads itself (obj, fbx, usd ... and
-  lxo, opscene); a kit adds file types, it can't take one over. If two
-  kits that are on claim the same extension, the first by folder name
-  keeps it and the other is reported.
-- **output**: one of `glb`, `gltf`, `ply`, `fbx`, `usd`, `usda`, `usdc`,
-  `usdz`. These carry their own units and axes. OBJ and STL aren't
-  allowed, because Operandi would rescale them by the user's File I/O
-  preferences. glTF/GLB is the best choice for most importers: metres,
-  Y up, materials, hierarchy.
-- **helper**: platform keys are `<os>-<arch>` as Rust names them
-  (`macos-aarch64`, `macos-x86_64`, `linux-x86_64`, `linux-aarch64`,
-  `windows-x86_64`, `windows-aarch64`), or `any` for a helper that runs
-  everywhere (a script with a `#!` line). Paths are relative, use `/`, and
-  stay inside the kit folder. A zip needs only the helper for its own
-  platform; a platform with no helper reports "has no helper for ...".
-
-## Helper protocol 1
-
-For each import Operandi runs the helper as a separate program:
-
-```
-<helper> import <input file> <output file>
-```
-
-- The working folder is the kit's folder. `OPERANDI_KIT_PROTOCOL=1` and
-  `OPERANDI_KIT_DIR=<kit folder>` are set. Check the protocol and exit
-  with an error if it isn't one you know.
-- `<input file>` is an absolute path. `<output file>` is in a new, empty
-  scratch folder, ends in the manifest's `output` extension, and is named
-  after the input (Operandi names the imported items from it). You may
-  write other files next to it (a glTF's `.bin` and textures); the
-  folder is deleted afterwards.
-- Write the scene to `<output file>` and exit 0. Operandi reads it with
-  its own reader, so what comes in is exactly what that reader takes from
-  the format (for glTF: meshes, hierarchy, UVs, basic materials).
-- **Notes for the user**: print lines starting `note:` on stdout
-  ("note: 3 faces could not be meshed"). They're shown with the import's
-  other notes. Other stdout lines are ignored.
-- **Errors**: print a plain message on stderr and exit non-zero. The user
-  sees the last few stderr lines, so make the last one say what went
-  wrong.
-- A helper that crashes, exits non-zero, writes no file, or runs past
-  `timeout_seconds` fails the import; Operandi and the open scene are
-  untouched. Stdin is closed: never wait for input.
-- Don't touch any file except the output folder, and don't reach the
-  network.
-
-Today the import runs while the user waits, with no progress bar or Cancel
-(coming in a later slice). Keep the timeout realistic and print progress
-notes only as `note:` lines at the end.
-
-## Kit commands
-
-Kit API 2 (`api_version = 2`) adds `[[command]]` tables. Each declares
-one command made of command lines Operandi already runs:
-
-```toml
-[[command]]
-name = "bevelKit.insetFlip"          # required, see "Names"
-help = "Insets the selected polygons, then flips them."   # required, one line
-example = "bevelKit.insetFlip inset:0.05"                 # optional
-undo = true                          # optional, default true: one undo step
-run = ["poly.bevel inset:{inset}", "poly.flip"]           # required
-
-[[command.arg]]                      # optional, in order (positional order too)
-name = "inset"
-type = "distance"                    # text integer float percent distance angle boolean choice
-default = "0.1"                      # optional; no default = required
-label = "Inset"                      # optional, shown in help
-# choices = ["a", "b"]               # only for type = "choice"
-```
-
-Put `run` (and every other key of the command) **before** its
-`[[command.arg]]` tables: in TOML, a key after a table header belongs to
-that table, so a `run` below an argument is read as the argument's field
-and refused as unknown.
-
-Once the kit is on, the command works everywhere a built-in one does:
-typed on the command line, in menus, pies and toolbars (a form control
-naming the command), key maps, Python `operandi.run`, and the MCP
-bridge's `command_run` when every line it runs has a headless form.
-`help <name>` and `command.list` show it, marked with the kit's name.
-Turning the kit off removes its commands at once; a menu, pie or toolbar
-entry naming one shows as missing (red, UIC-221) rather than vanishing.
-
-How a command runs:
-
-- **run** is a list of command lines, run in order. `{argname}` becomes
-  the argument's value as typed, in braces when it holds spaces
-  (`{Road Sign}`). `{{` and `}}` are literal braces. Each line must start
-  with a command name, not an argument.
-- **Arguments** are given by name (`inset:0.05`) or by position, in the
-  order the `[[command.arg]]` tables list them. A value is checked against
-  its type: `integer` a whole number, `float` a number, `percent`,
-  `distance` and `angle` a number with or without a unit (`50%`, `10cm`,
-  `30deg`), `boolean` true/false/on/off/yes/no/1/0, `choice` one of
-  `choices` (any case), `text` anything. A missing argument with no
-  default is refused: "`<name>`: Missing required argument `<arg>`".
-- A line that fails stops the rest and the **whole command is undone**;
-  its message is the command's error.
-- **undo = true** (the default): the lines make one undo step named after
-  the command. Use `undo = false` only for commands whose lines change
-  nothing undoable.
-- A command given a `?` value is a **query**, whether the caller passes
-  it as a bare word (`mykit.thing ?`) or by name (`value:?`): allowed
-  only when `run` is a single line (a multi-line command is refused with
-  "can't answer ?"), and the answer is that line's answer
-  (`run = ["item.channel intensity {value}"]` with `value:?`). An
-  argument whose default is `?` makes the bare command a query, so it
-  needs a single line too.
-- A kit command may call **another command of the same kit**. One that
-  calls itself, directly or through others, is refused when the kit
-  loads, naming the chain (`a.x calls itself: a.x → a.y → a.x`).
-- The MCP bridge (`command_run`) and headless Python run a kit command
-  only when every line names a command with a headless form (or another
-  such kit command). Otherwise it needs the running app.
-
-### Names
-
-Kit API 2 commands are named freely, not after the kit's id
-(`mcpBridge.start` is fine):
-
-- A name is `space.rest`: letters, digits and `_` in `space`, starting
-  with a letter; `rest` any non-empty mix of letters, digits, `_` and `.`.
-- `space` may be anything **except** Operandi's own namespaces: the first
-  part of every built-in dotted name (`poly`, `item`, `scene` ...) plus
-  `operandi`, `app`, `kit`, `plugin`, `cmds` and `command`. The refusal
-  names the namespace. The kit's own id is always allowed.
-- The name can't be an old spelling of a built-in command.
-- Names compare ignoring case, like every other command.
-- If two kits that are on claim the same name, the first by folder name
-  keeps it; the other kit loads without that command, and
-  `operandi.kit.list` reports "`<name>` is already `<other kit>`'s
-  command".
-
-An `api_version = 1` manifest with a `[[command]]` table is refused with
-"commands need kit API 2". Unknown fields are errors, as everywhere in the
-manifest.
-
-## Reference-style kits
-
-A kit written for the reference app is a folder with an `index.cfg` at
-its top. Operandi reads such folders **without running anything**
-(`crates/operandi-core/src/kits/kit_reference.rs`):
-
-```
-operandi.kit.check path:<folder or .zip>             the port report, as text
-operandi.kit.check path:<folder or .zip> format:json the same, as JSON (MCP command_run)
-```
-
-The report lists every part, each **works**, **partly**, **not yet** (with
-the step that makes it work) or **never** (with why), with the file and
-line it came from, notes (imports refused or missing, version tests), and
-the command names the kit uses: how many, how many Operandi knows, and
-the unknown ones with their count and where each was first seen, most
-used first. The same kit gives the same report every time.
-
-```
-DemoTools (demotools 1.2), reference-style kit
-  works     index.cfg, 3 imports
-  not yet   2 key mappings (InputRemapping) ............ step 3
-  not yet   1 mouse mappings (InputRemapping) .......... step 3
-  not yet   2 forms (Attributes) ....................... step 4
-  not yet   1 embedded views in forms (Attributes) ..... later
-  not yet   1 scripts (.py) ............................ step 5
-  never     2 compiled plug-ins (Configs/more/keys.cfg:15, bin/demo.lx) ... compiled for the reference app; rewrite as a helper or in Python
-  note      index.cfg:7: import ../outside.cfg is outside the kit folder (refused)
-  Commands: 9 used, 4 known, 5 unknown:
-    demo.missing (4, Configs/forms.cfg:7)
-    ...
-  Tools: 1 unknown:
-    demo.noSuchTool (1, Configs/forms.cfg:12)
-```
-
-(Shortened; `fixtures/kits/reference_demo` is the hand-written kit it comes from.) The JSON form
-is `{kit, name, version, platform_ok, parts: [{kind, status, count, files,
-step}], notes, commands: {known, unknown: [{name, count, first_seen}],
-unknown_tools: [...]}}`.
-
-Such a folder installs (`operandi.kit.install`) and turns on like any kit.
-In this step it adds nothing when on; `operandi.kit.list` shows
-"reference-style kit: N parts work, M not yet (run operandi.kit.check)".
-
-How the folder is read:
-
-- **Recognising it.** A kit folder has `kit.toml`, `index.cfg`, or both.
-  With both, `kit.toml` gives the id, name, version, licence and the
-  Operandi parts, and `index.cfg` adds the reference-style parts. With
-  only `index.cfg`, the id is its `kit` value in lower case (`MyKit` ->
-  `mykit`, under the usual id rules), the name is the value as written,
-  the version is the optional `version` attribute, the licence shows as
-  "not stated", and the folder may have any name.
-- **index.cfg** is XML with root `configuration`. Its `and` and `or`
-  attributes are load conditions, read in document order, left to right
-  from true with no grouping (an attribute may repeat, so the root tag is
-  read by hand). Keys: `mac`/`osx`, `win`/`nt`, `unix` (Linux), `app64`
-  (true), `app32`/`x86` (false); `!` means "not". Version tests (`ver]N`,
-  `rel=N`, `major=N`) count as true and are noted. A kit whose conditions
-  are false here is listed as "not for this platform" and not loaded.
-- **Imports.** `<import>` text is a path relative to the file holding it,
-  or starting `kit_<name>:` for the kit's top. A file is read as a config
-  file; a folder reads every `.cfg` under it, sorted by path. Each file is
-  read once. A path outside the kit folder is refused and noted.
-- **Unreadable XML** names the file and line; the kit lists as "can't
-  load" with that message.
-- **Parts.** What counts as one, by atom type: a form is a
-  `hash type="Sheet"` (Attributes), a key mapping a `hash type="Region"`
-  and a mouse mapping a `hash type="Event"` (InputRemapping), a help
-  entry a `hash type="Command"` (CommandHelp), an alias a
-  `hash type="ScriptAlias"` (ScriptSystem), an icon a `hash type="Icon"`
-  and an image a `hash type="Image"` (UIElements), a user value a
-  `hash type="Definition"` (UserValues). Other atom types count their
-  entries. Files: `.py` inside an `lxserv` folder, other `.py`,
-  `.pl`/`.lua`, and compiled files (`.lx`, `.dll`, `.dylib`, `.so`).
-- **Form controls** are `list type="Control"` elements in a Sheet; their
-  `val` says what they hold: `cmd <command line>` a command, `sub <form
-  key>` another form, `div <title>` a divider. Any other first word (`ref`,
-  `vt`, `vp`, `vpgroup`, `attrform`, `layer`, `presetbrowserview` ...)
-  embeds a view: counted as "embedded views in forms", not yet.
-- **Command names** come from form controls' `cmd` lines, key mappings'
-  Region text (Event entries hold mouse words, not commands), and string
-  literals passed to `lx.eval`, `lx.eval1` and `lx.evalN` in `.py` files
-  (a plain text scan). A line's leading `!`, `!!` or `+` is dropped, then
-  its first word counts (a trailing `?+` or `?-` doesn't matter). A
-  leading `@` is a script, known when the kit has that alias
-  (ScriptAlias keys) or file. Other names are looked up in the registry:
-  built-ins, aliases (`tool.doApply` is `tool.apply`), old spellings and
-  kit commands. For `tool.set <id>` lines the id is checked against
-  Operandi's tool ids (and old ids it renames); unknown tools get their
-  own list.
-
-The classifier is one table, `PART_RULES` in `kit_reference.rs`; later
-steps flip its rows to "works":
-
-| Part | Now |
+| Folder | Shows |
 |---|---|
-| index.cfg, imports, conditions | works |
-| CommandHelp, ScriptSystem, InputRemapping (keys and mouse), UIElements (icons and images) | not yet, step 3 |
-| Attributes (forms: menus, toolbars, pies, popovers) | not yet, step 4 |
-| views embedded in forms (`ref`, `vt`, `vp` ... controls) | not yet, later |
-| `.py` scripts outside `lxserv` | not yet, step 5 |
-| `.py` in `lxserv` (commands loaded at start), UserValues | not yet, step 6 |
-| `.pl`, `.lua` | never: Operandi runs Python only |
-| Extensions32/64 atoms, `.lx` `.dll` `.dylib` `.so` | never: compiled for the reference app; rewrite as a helper or in Python |
-| any other atom type | not yet, listed by name |
+| [`examples/kits/tri_import`](../examples/kits/tri_import) | The tutorial's kit: a Python helper importer plus a command (API 2). |
+| [`examples/kits/off_import`](../examples/kits/off_import) | An importer with a compiled Rust helper and a `build-kit.sh` (API 1). |
+| [`examples/kits/command_macro`](../examples/kits/command_macro) | Commands only, no helper (API 2). |
+| [`fixtures/kits/reference_demo`](../fixtures/kits/reference_demo) | A hand-written Modo-style kit for `operandi.kit.check`. |
 
-## Packaging
+## Where the old sections went
 
-```bash
-scripts/package-kit.sh <kit folder> [output folder]
-```
+Code comments and older notes point at sections of this file by name.
+They now live here:
 
-It runs the kit's `build-kit.sh` if there is one, checks `kit.toml`, and
-zips the folder (leaving out dot files and `target/` folders) as
-`<id>-<version>-<os>-<arch>.zip`, one per platform. The kit can sit at
-the top of the zip or inside one folder; both install. Users install with
-`operandi.kit.install path:{<zip>}`; `replace:true` installs over an older
-version. Operandi marks the declared helpers runnable when it installs.
-
-Shipping kits:
-
-- **macOS** blocks programs from the internet that aren't signed and
-  notarized. Sign and notarize your helper (and any libraries next to it)
-  before zipping, or users get a "can't be opened" message the first time
-  they import. Signing is the kit author's job.
-- **Windows**: an unsigned helper may get a SmartScreen warning.
-- **Where to publish**: for now, a release on your own GitHub repository
-  or website. There is no in-app kit list yet.
-
-## Licences
-
-Operandi is GPL-3.0-or-later. A helper program is a separate program that
-Operandi only runs and exchanges files with, so it may use any licence
-(decision D2 in the extensibility plan). Say which in `licence`, and ship
-the licence texts of what's inside (OpenCascade is LGPL-2.1 with an
-exception; check the exact text of the version you use). Later kit parts
-that run *inside* Operandi (Python, WebAssembly) must be GPL-compatible.
-
-Clean room: kits for Operandi follow the same Modo rule as the rest of the
-project ([CLEAN_ROOM.md](CLEAN_ROOM.md)): nothing from reverse engineering
-Modo, nothing copied from it.
-
-## Testing your kit
-
-- Unit-test your helper on its own (the example has `cargo test` tests in
-  `helper/`).
-- In a QA build, install the zip, turn it on, import a few real files,
-  including a broken one and a big one.
-- In Operandi's own tests, `crates/operandi-core/tests/kits.rs` shows how
-  to drive a kit without the app (`kit_folder::install`,
-  `kit_import::load`, `kit_import::run`). Its ignored test
-  `the_example_kit_imports_its_cube` packs and installs the example kit
-  end to end:
-  `cargo test --locked --workspace -- kits::the_example_kit --ignored`.
-- `crates/operandi-core/tests/kit_commands.rs` loads command kits and
-  runs their commands without the app; `kit_command_run_tests.rs` in the
-  app runs `command_macro` typed, from a script and over the MCP bridge.
-
-## Commands
-
-| Command | Does |
+| Old section | Now |
 |---|---|
-| `operandi.kit.check path:<folder or zip> [format:json]` | Port report of a reference-style kit, read without running anything |
-| `operandi.kit.list` | Each kit: id, version, on or off, file types, commands (and any another kit has), or why it can't load |
-| `operandi.kit.install path:<zip or folder> [replace:true]` | Installs, left off |
-| `operandi.kit.enable id:<id>` | Turns a kit on (the user's "I trust this kit" step) |
-| `operandi.kit.disable id:<id>` | Turns it off |
-| `operandi.kit.reload` | Reads the Kits folder again |
-| `operandi.kit.openFolder` | Shows the Kits folder |
+| Start from the example | [Getting started](kits/getting-started.md) |
+| The kit folder, Packaging, Licences | [Packaging](kits/packaging.md) |
+| kit.toml | [kit.toml reference](kits/manifest.md) |
+| Helper protocol 1, Testing your kit | [Importers](kits/importers.md) |
+| Kit commands, Names, Commands | [Kit commands](kits/commands.md) |
+| Reference-style kits | [Porting a Modo kit](kits/porting.md) |
 
 ## Where it lives in the code
 
@@ -412,15 +69,19 @@ Modo, nothing copied from it.
 | `crates/operandi-core/src/kits/kit_manifest.rs` | `kit.toml`, `KIT_API_VERSION`, the checks |
 | `crates/operandi-core/src/kits/kit_folder.rs` | Finding kits, `kits.toml`, installing |
 | `crates/operandi-core/src/kits/kit_import.rs` | The importer table, helper protocol 1 |
-| `crates/operandi-core/src/kits/kit_reference.rs` | Reference-style kits: index.cfg, imports, conditions, `PART_RULES`, the port report |
+| `crates/operandi-core/src/kits/kit_reference.rs` | Modo-style kits: index.cfg, imports, conditions, `PART_RULES`, the port report |
 | `crates/operandi-core/src/kits/kit_commands.rs` | `[[command]]` tables, their checks, the kit command table, running them headless |
 | `crates/operandi-core/src/commands/command_runtime.rs` | `Registry::register_kit` / `unregister_kit`, the API 2 name rule |
 | `crates/operandi-core/src/interchange/mod.rs` | `import` hands kit file types to the table |
 | `crates/operandi-app/src/kits/kit_commands.rs` | `operandi.kit.*`, loading kits at start-up |
 | `crates/operandi-app/src/kits/kit_command_run.rs` | Kit commands in the app's registry, running their lines |
-| `examples/kits/off_import/` | The example importer kit |
-| `examples/kits/command_macro/` | The example command kit |
 | `scripts/package-kit.sh` | Packaging |
+
+Tests: `crates/operandi-core/tests/kits.rs` (manifest, folder, importers),
+`kit_commands.rs` (commands, and the tutorial kit end to end),
+`kit_reference.rs` (Modo-style kits); in the app,
+`kit_command_run_tests.rs` runs `command_macro` typed, from a script and
+over the MCP bridge.
 
 ## Rules that don't change (KIT-1..KIT-4, approved 2026-11-17)
 
@@ -436,14 +97,19 @@ Scene files never carry runnable code (D5).
 
 ## What's next
 
-Later slices, each a small merge; API 1 kits keep working through all of
-them:
+Later steps, each a small merge; API 1 and API 2 kits keep working
+through all of them:
 
 - a progress bar and **Cancel** for imports, and the import off the main
   thread;
 - a Kits window (list, turn on with a trust prompt, install, remove)
   following the UI bible;
 - exporters through the same helper route;
+- Modo-style kits, step by step, each step flipping rows of `PART_RULES`
+  (and the port report) to works: help, script aliases, key mappings and
+  icons (step 3), forms such as menus, toolbars and pies (step 4), Python
+  scripts (step 5), Python commands and user values (step 6), then scene
+  access;
 - Python kit parts, then kit forms and panels, kit MeshOps and item kinds.
 
 If your kit needs one of these sooner, say so in an issue: the order
