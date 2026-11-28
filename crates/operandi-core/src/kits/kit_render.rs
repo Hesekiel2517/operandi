@@ -33,12 +33,10 @@ use std::time::{Duration, Instant};
 /// The helper protocol renderers speak (kit API 3).
 pub const HELPER_PROTOCOL: u32 = 2;
 
-/// Built-in renderers: (id, label). A kit renderer's id always has a dot
-/// in it (`<kit>.<name>`), so it can't take one of these.
-pub const BUILT_IN: [(&str, &str); 1] = [("cycles", "Cycles")];
-
-/// The renderer a scene uses unless it says otherwise.
-pub const DEFAULT: &str = "cycles";
+pub use crate::render_settings::{
+    BUILT_IN_RENDERERS as BUILT_IN, DEFAULT_RENDERER as DEFAULT, check_renderer_id as check_id,
+    is_built_in_renderer as is_built_in,
+};
 
 /// The cancel request a helper polls for, in its output folder.
 pub const CANCEL_FILE: &str = ".cancel";
@@ -97,11 +95,6 @@ pub fn renderer(id: &str) -> Option<KitRenderer> {
         .iter()
         .find(|r| r.id == id)
         .cloned()
-}
-
-/// Whether `id` is a built-in renderer.
-pub fn is_built_in(id: &str) -> bool {
-    BUILT_IN.iter().any(|(b, _)| *b == id)
 }
 
 /// A renderer's label: the built-in's or the kit's, else the id itself.
@@ -179,28 +172,6 @@ pub fn check(id: &str) -> Result<()> {
         return Err(format!("{} has no helper for {}", r.label, this_platform()));
     }
     Ok(())
-}
-
-/// A renderer id a scene may store: a built-in one or `<kit>.<name>`
-/// (each part shaped like a kit id). Unknown kits' ids are kept (KIT-1).
-pub fn check_id(id: &str) -> Result<()> {
-    if is_built_in(id) {
-        return Ok(());
-    }
-    let shaped = |s: &str| {
-        !s.is_empty()
-            && s.len() <= 32
-            && s.starts_with(|c: char| c.is_ascii_lowercase())
-            && s.chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-    };
-    match id.split_once('.') {
-        Some((kit, name)) if shaped(kit) && shaped(name) => Ok(()),
-        _ => Err(format!(
-            "Renderer \"{id}\" isn't a renderer id: use {} or <kit id>.<renderer name>",
-            BUILT_IN.map(|(b, _)| b).join(", ")
-        )),
-    }
 }
 
 /// What loading the kits' renderers found.

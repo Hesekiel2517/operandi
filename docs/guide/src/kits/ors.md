@@ -6,7 +6,7 @@ data, written for one frame for an outside renderer to read
 ([Renderers and helper protocol 2](renderers.md)). This page is the whole
 format: you can write a reader from it alone. The Rust writer and a
 reader that round-trips it are in
-`crates/operandi-core/src/render/render_snapshot.rs`; the example
+`crates/operandi-core/src/kits/render_snapshot.rs`; the example
 renderer's reader is in
 [`examples/kits/snapshot_preview/helper/src/main.rs`](https://github.com/operandi3d/operandi/tree/main/examples/kits/snapshot_preview).
 

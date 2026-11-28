@@ -82,8 +82,8 @@ They now live here:
 | `crates/operandi-core/src/commands/command_runtime.rs` | `Registry::register_kit` / `unregister_kit`, the API 2 name rule |
 | `crates/operandi-core/src/interchange/mod.rs` | `import` hands kit file types to the table |
 | `crates/operandi-core/src/kits/kit_render.rs` | The renderer table (built-ins and kits), helper protocol 2 |
-| `crates/operandi-core/src/render/render_snapshot.rs` | The ORS snapshot format: writer, reader, output names |
-| `crates/operandi-core/src/render/render_renderer.rs` | `operandi.render.renderer`, `renderers`, `snapshot` |
+| `crates/operandi-core/src/kits/render_snapshot.rs` | The ORS snapshot format: writer, reader, output names |
+| `crates/operandi-core/src/kits/render_renderer.rs` | `operandi.render.renderer`, `renderers`, `snapshot` |
 | `crates/operandi-cycles/src/snapshot.rs` | Building a snapshot from the Cycles hand-off's own data (KIT-2) |
 | `crates/operandi-cycles/src/kit_renderer.rs`, `kit_outputs.rs` | Running a kit renderer, its pictures back into Render Outputs |
 | `crates/operandi-app/src/kits/kit_commands.rs` | `operandi.kit.*`, loading kits at start-up |

@@ -159,12 +159,8 @@ pub mod multires;
 pub mod polygon;
 #[path = "render/post_effects.rs"]
 pub mod post_effects;
-#[path = "render/render_renderer.rs"]
-pub mod render_renderer;
 #[path = "render/render_settings.rs"]
 pub mod render_settings;
-#[path = "render/render_snapshot.rs"]
-pub mod render_snapshot;
 #[path = "materials/shading.rs"]
 pub mod shading;
 pub mod subdivision;
@@ -590,6 +586,10 @@ mod meshop_weight_influence;
 pub mod meshop_wrap;
 #[path = "rigging/pose_tool.rs"]
 pub mod pose_tool;
+#[path = "kits/render_renderer.rs"]
+pub mod render_renderer;
+#[path = "kits/render_snapshot.rs"]
+pub mod render_snapshot;
 #[path = "rigging/rig.rs"]
 pub mod rig;
 #[path = "rigging/rig_commands.rs"]

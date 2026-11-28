@@ -19,7 +19,7 @@ The snapshot format is on its own page: [The render snapshot
 a small Rust ray caster that reads ORS and writes EXR with no
 dependencies but `serde_json`. Copy it to start a renderer of your own.
 The code is `crates/operandi-core/src/kits/kit_render.rs` (the table and
-the protocol), `crates/operandi-core/src/render/render_snapshot.rs` (the
+the protocol), `crates/operandi-core/src/kits/render_snapshot.rs` (the
 format) and `crates/operandi-cycles/src/snapshot.rs` (building it).
 
 ## The `[[renderer]]` table
