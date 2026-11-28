@@ -78,6 +78,14 @@ Runs fn() on Operandi's turn, as its own undo step named label. Any thread may p
 
 Calls fn() every `seconds` (at least 0.05) on Operandi's turn, each call its own undo step named label. Returns a Timer; a kit's timers stop when it is turned off.
 
+### `operandi.panel_set(panel, key, value)`
+
+Sets a value of a kit's panel ([[panel]] in kit.toml); key "status" sets its status line ("Connected"). panel is "<kit>.<panel>", or just the panel's id inside the kit's own code.
+
+### `operandi.panel_get(panel, key=None)`
+
+A value of a kit's panel (a number, True/False, a choice's index or text); "status" is its status line. Without key, every value as a dict.
+
 ## Queries
 
 These commands answer a question and change nothing. Ask them with `operandi.query(...)`; a JSON answer comes back as Python lists and dictionaries. `item.channel` and `transform.channel` are queries only when `value` is `"?"`.
@@ -91,6 +99,7 @@ These commands answer a question and change nothing. Ask them with `operandi.que
 | `operandi.ik.jointQuery` | Reads a joint's IK settings and limits as JSON (angles in degrees). | `operandi.ik.jointQuery joint:4` |
 | `operandi.ik.query` | Reads IK solvers as JSON: chain joints' solved positions and rotations at a time, goal, pole, and whether the goal is met. | `operandi.ik.query` |
 | `operandi.item.list` | Reads every item (id, name, kind, parent, visible, tags) as JSON; tag: (and value:) keep only the items with that tag. | `operandi.item.list tag:PLID` |
+| `operandi.kit.panelGet` | Reads a kit panel's values as JSON (panel:&lt;kit>.&lt;panel>, key: for one value; status is its status line). For kits' Python (operandi.panel_get). | `operandi.kit.panelGet panel:plasticity_link.link key:status` |
 | `operandi.multires.query` | Reads the active mesh's multiresolution levels as JSON. | `operandi.multires.query` |
 | `operandi.rig.query` | Reads the rig pieces (all, or one item's) with their channels, inputs, outputs and state, and the item's evaluated world, driven channels and pivot, as JSON. | `operandi.rig.query` |
 | `operandi.rig.schematic` | Reads the Schematic's nodes (items and rig pieces), their ports and wires as JSON. | `operandi.rig.schematic` |

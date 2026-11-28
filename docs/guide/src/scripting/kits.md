@@ -1,36 +1,82 @@
-<!-- help-ids: operandi.kit.list, operandi.kit.install, operandi.kit.enable, operandi.kit.disable, operandi.kit.reload, operandi.kit.openFolder ; template: concept ; since: 0.1.0 -->
+<!-- help-ids: operandi.kit.list, operandi.kit.install, operandi.kit.enable, operandi.kit.disable, operandi.kit.reload, operandi.kit.openFolder, operandi.kit.remove, operandi.kit.manager, operandi.kit.resetImportOptions, operandi.kit.panelSet, operandi.kit.panelGet ; template: concept ; since: 0.1.0 -->
 # Kits and extensions
 
-A kit is an add-on that extends Operandi. In this version a kit can add
-file types to **File > Import**, read by a small program that comes with
-the kit. This page shows how to install and turn on a kit, what else you
-can extend today, and what isn't there yet.
+A kit is an add-on that extends Operandi. A kit can add file types to
+**File > Import**, commands, mesh operations, entries in a **Kits** menu
+and panels of its own. This page shows how to install, turn on and manage
+kits, what else you can extend today, and what isn't there yet.
 
 ## Install a kit
 
-Kits come as a `.zip` file, one per kind of computer (Mac, Windows,
-Linux). There is no Kits window yet, so you install and turn kits on by
-typing commands in the command line.
+Kits come as an `.opkit` package (some older ones as a `.zip`), one per
+kind of computer (Mac, Windows, Linux). To install one, do any of these:
 
-1. Type `operandi.kit.install path:{/Users/me/Downloads/step_import-1.0.0-macos-aarch64.zip}`.
-   Put your own file's path between the braces. The kit is copied into the
-   **Kits** folder and left off.
-2. Type `operandi.kit.list` to check it's there. The status line lists each
-   kit with its version, whether it's on, and the file types it adds.
-3. Type `operandi.kit.enable id:step_import`, using the kit's id from the
-   list. The status line says which file types **File > Import** now reads.
+- double-click the `.opkit` file in the Finder;
+- drop it on Operandi's window;
+- choose **System > Install Kit…** and pick it.
 
-A kit runs a program of its own on your computer when you import with it.
-Only turn on kits from people you trust. Installing a kit never turns it
-on; Operandi remembers which kits you turned on for next time.
+Operandi first shows what the kit is: its name, version, authors and
+licence, what it adds (file types, commands, mesh operations, menu
+entries, panels), what it reaches outside its own folder (a program on
+this computer, a folder), and whether it replaces a version you already
+have. Nothing is installed yet.
 
-- `operandi.kit.disable id:<id>` turns a kit off. Its file types leave
-  **File > Import**; nothing else changes.
-- `operandi.kit.openFolder` shows the **Kits** folder, inside Operandi's
-  data folder. To remove a kit, quit Operandi and delete its folder there.
-- `operandi.kit.reload` reads the folder again after you change a kit by
-  hand.
-- To update a kit, install the new zip with `replace:true` added.
+- **Install and Turn On** (Return) installs the kit and turns it on at
+  once. This is where you decide to trust it.
+- **Install Only** installs it and leaves it off.
+- **Cancel** (Escape) changes nothing.
+
+A kit runs programs of its own on your computer. Only turn on kits from
+people you trust. Operandi remembers which kits you turned on for next
+time, and kits that are on start by themselves when Operandi starts. A
+package Operandi can't use (a broken `kit.toml`, or a kit for a newer
+Operandi) says why, and nothing is installed.
+
+## The Kit Manager
+
+**System > Kits…** opens the Kit Manager, a window you can keep open
+beside your work (it is listed under **Layout > Windows/Palettes** too).
+It lists every kit in the **Kits** folder, each with:
+
+- **On**: turns the kit on or off. Turning one on shows what it adds and
+  reaches first, and asks.
+- its version, licence, what it adds and what it reaches;
+- any problem, such as a kit that needs Python scripting while it is off
+  (**Preferences > Defaults > Application > Experimental**);
+- **Show Folder**, **Remove…** (asks first, then deletes the kit's folder
+  and stops it), and **Reset Import Options** for kits that import files
+  (their Import dialogs open at the kit's own defaults again).
+
+At the top, **Install Kit…**, **Reload** (reads the folder again after
+you changed a kit by hand) and **Show Kits Folder**.
+
+A kit you copied into the **Kits** folder yourself shows as **New**, with
+a **Turn On…** button. Operandi never turns such a kit on by itself; when
+it starts with new kits there, the status line says so.
+
+## Kit menus and panels
+
+A kit that is on can add entries to a **Kits** menu (next to **Help**)
+and panels of its own, listed under **Layout > Windows/Palettes**. A
+panel shows the kit's values, buttons and a status line the kit keeps up
+to date, such as "Connected". The **Plasticity Link** and **Octane Live
+Bridge** examples have both. Turn the kit off and its menu entries and
+panels go away.
+
+## Commands for kits
+
+Everything above is a command too, for scripts:
+
+- `operandi.kit.install path:{<package>}` installs without asking
+  (`replace:true` installs over the same kit); with no path it shows the
+  install dialog.
+- `operandi.kit.enable id:<id>` and `operandi.kit.disable id:<id>` turn a
+  kit on and off.
+- `operandi.kit.remove id:<id>` removes it.
+- `operandi.kit.list` lists the kits in the status line.
+- `operandi.kit.manager` shows or hides the Kit Manager.
+- `operandi.kit.resetImportOptions id:<id>`, `operandi.kit.reload` and
+  `operandi.kit.openFolder` do what their buttons do.
 
 Importing with a kit works like any other import, from **File > Import**
 or by dropping the file on the window. Operandi waits while the kit reads
@@ -108,11 +154,10 @@ before you start; it covers licences and how changes get in.
 
 This version has none of the following:
 
-- a **Kits** window or menu (kits are managed with the commands above);
+- a list of kits to download from inside Operandi;
 - a progress bar or **Cancel** while a kit imports;
-- kits that export, add commands, panels or mesh operations, or draw and
-  edit kit items;
-- commands, panels or mesh operations written in Python;
+- kit panels docked into a layout (they open as their own windows);
+- kits that export, or draw and edit kit items;
 - compiled modules loaded while Operandi runs.
 
 Until then, Python scripts and forms are the other way to extend Operandi
