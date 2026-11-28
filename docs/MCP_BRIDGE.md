@@ -613,7 +613,9 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `axes` ([bool, bool, bool]): Which of X, Y, Z to align; default all.
   - `uniform` (boolean): Uniform spacing; default false.
 - **`vert.merge`** — Merge selected vertices closer than a distance.
+  - `range` (string): "fixed" merges within dist; "auto" only coincident points. Left out: dist decides.
   - `dist` (number): Metres; default 0 (coincident only).
+  - `keep` (boolean): Keep 1-point polygons (default false).
 - **`vert.join`** — Join the selected vertices into one.
   - `average` (boolean): At their average position (true) or the first (false, default).
 - **`vert.collapse`** — Collapse the selected vertices. No arguments.
@@ -1101,8 +1103,8 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.skin.unbind`** — Remove the skin from the meshes (items, default the selected meshes), one undo step; keepMaps false deletes the joints' weight maps too. Needs Setup mode.
   - `items` (string): Mesh item ids (default the selected meshes).
   - `keepMaps` (boolean): Keep the weight maps (default true).
-- **`operandi.acs.rigAdd`** — Add a Biped rig: a root Group Locator named name holding a Guides group with the Biped's guides (spine, head, arms and legs, left and right), height tall, standing at position facing +Z. One undo step; the rig is selected.
-  - `preset` (string): biped (default; the only preset so far).
+- **`operandi.acs.rigAdd`** — Add a Biped rig: a root Group Locator named name holding a Guides group with the Biped's guides (ACS3's Biped: spine, neck, head, jaw, eyes, shoulders, arms, fingers and legs with foot pivots, left and right), height tall, standing at position facing +Z. One undo step; the rig is selected.
+  - `preset` (string): biped (default: the ACS3 Biped) or simpleBiped (the 15-guide biped of older scenes).
   - `name` (string): The root's name (default Biped).
   - `height` (number): Reference size: the character's height in metres (default 1.8).
   - `position` (string): Where its feet stand, x,y,z (default 0,0,0).
@@ -1126,20 +1128,20 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.acs.guideMirror`** — Mirror the guides from one side to the other across the rig root's centre plane, one undo step. Centre guides go onto the plane.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
   - `from` (string): left (default) or right.
-- **`operandi.acs.guideMove`** — Move a guide (an id or a role such as leg.L.knee) to a world position, one undo step; its child guides move with it. With symmetry on, the other side's twin follows and a centre guide stays on the centre plane.
+- **`operandi.acs.guideMove`** — Move a guide (an id or a role such as leg.L.shin) to a world position, one undo step; its child guides move with it. With symmetry on, the other side's twin follows and a centre guide stays on the centre plane.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
   - `guide` (string, required): The guide's id or role.
   - `position` (string, required): World position x,y,z.
 - **`operandi.acs.guideReset`** — Put the rig's guides back at the Biped template for its reference size, relative to the root, one undo step. Guides deleted by hand are made again.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
-- **`operandi.acs.options`** — Set the rig's options, one undo step: spine (vertebrae 1-8), neck (1-4), upperArmTwist, forearmTwist, thighTwist, shinTwist (0-4, both sides), symmetry (guide symmetry) and referenceSize (scales the guides about the root). A built skeleton rebuilds to the new counts.
+- **`operandi.acs.options`** — Set the rig's options, one undo step: spine (vertebrae: 2-15 on the ACS3 Biped, 1-8 on the Simple Biped), neck (1-4), upperArmTwist, forearmTwist, thighTwist, shinTwist (twist joints, both sides: 0-15, or 0-4 on the Simple Biped), symmetry (guide symmetry) and referenceSize (scales the guides about the root). A built skeleton rebuilds to the new counts.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
-  - `spine` (string): Vertebrae between hips and chest, 1 to 8 (default 3); more or fewer steps it, as for the other counts.
+  - `spine` (string): Vertebrae between the spine root and the chest (default 3), each with its own guide on the ACS3 Biped; more or fewer steps it, as for the other counts.
   - `neck` (string): Neck joints, 1 to 4 (default 1).
-  - `upperArmTwist` (string): Upper arm twist joints, 0 to 4.
-  - `forearmTwist` (string): Forearm twist joints, 0 to 4.
-  - `thighTwist` (string): Thigh twist joints, 0 to 4.
-  - `shinTwist` (string): Shin twist joints, 0 to 4.
+  - `upperArmTwist` (string): Upper arm twist joints (ACS3 Biped default 2).
+  - `forearmTwist` (string): Forearm twist joints (default 2).
+  - `thighTwist` (string): Thigh twist joints (default 2).
+  - `shinTwist` (string): Shin twist joints (default 1).
   - `symmetry` (string): Guide symmetry (ACS-31): true, false or toggle.
   - `referenceSize` (number): The character's height in metres; guides scale to it.
 - **`operandi.acs.query`** — Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides and joints (role, id, name, side, parent, world position) and boundMeshes. rig limits it to one.

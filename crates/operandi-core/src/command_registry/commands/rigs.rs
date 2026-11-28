@@ -6,9 +6,9 @@ pub(super) const COMMANDS: &[Entry] = &[
     // by Lukasz Pazera, MIT). ACS-00: each is reachable over MCP.
     script("operandi.acs.rigAdd", Items, "New Biped Rig (ACS-10, ACS-12): a rig root with a Biped's guides in the Guide context, ready to fit to a character.")
         .on_editor(
-            "Add a Biped rig: a root Group Locator named name holding a Guides group with the Biped's guides (spine, head, arms and legs, left and right), height tall, standing at position facing +Z. One undo step; the rig is selected.",
+            "Add a Biped rig: a root Group Locator named name holding a Guides group with the Biped's guides (ACS3's Biped: spine, neck, head, jaw, eyes, shoulders, arms, fingers and legs with foot pivots, left and right), height tall, standing at position facing +Z. One undo step; the rig is selected.",
             &[
-            jopt("preset", "string", "biped (default; the only preset so far)."),
+            jopt("preset", "string", "biped (default: the ACS3 Biped) or simpleBiped (the 15-guide biped of older scenes)."),
             jopt("name", "string", "The root's name (default Biped)."),
             jopt("height", "number", "Reference size: the character's height in metres (default 1.8)."),
             jopt("position", "string", "Where its feet stand, x,y,z (default 0,0,0)."),
@@ -83,7 +83,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.acs.guideMirror from:left"),
     script("operandi.acs.guideMove", Items, "Moves a guide (ACS-30, ACS-31): with guide symmetry on, its twin on the other side follows mirrored.")
         .on_editor(
-            "Move a guide (an id or a role such as leg.L.knee) to a world position, one undo step; its child guides move with it. With symmetry on, the other side's twin follows and a centre guide stays on the centre plane.",
+            "Move a guide (an id or a role such as leg.L.shin) to a world position, one undo step; its child guides move with it. With symmetry on, the other side's twin follows and a centre guide stays on the centre plane.",
             &[
             jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
             jreq("guide", "string", "The guide's id or role."),
@@ -93,7 +93,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         )
         .undo()
         .operandi()
-        .example("operandi.acs.guideMove guide:leg.L.knee position:0.12,0.5,0.03"),
+        .example("operandi.acs.guideMove guide:leg.L.shin position:0.15,0.56,-0.03"),
     script("operandi.acs.guideReset", Items, "Reset Guides: every guide back to the Biped's proportions at the rig's reference size; deleted guides come back.")
         .on_editor(
             "Put the rig's guides back at the Biped template for its reference size, relative to the root, one undo step. Guides deleted by hand are made again.",
@@ -105,15 +105,15 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.acs.guideReset"),
     script("operandi.acs.options", Items, "Rig options (ACS-11, ACS-22): vertebrae, neck and twist joint counts, guide symmetry and reference size; a built skeleton rebuilds.")
         .on_editor(
-            "Set the rig's options, one undo step: spine (vertebrae 1-8), neck (1-4), upperArmTwist, forearmTwist, thighTwist, shinTwist (0-4, both sides), symmetry (guide symmetry) and referenceSize (scales the guides about the root). A built skeleton rebuilds to the new counts.",
+            "Set the rig's options, one undo step: spine (vertebrae: 2-15 on the ACS3 Biped, 1-8 on the Simple Biped), neck (1-4), upperArmTwist, forearmTwist, thighTwist, shinTwist (twist joints, both sides: 0-15, or 0-4 on the Simple Biped), symmetry (guide symmetry) and referenceSize (scales the guides about the root). A built skeleton rebuilds to the new counts.",
             &[
             jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
-            jopt("spine", "string", "Vertebrae between hips and chest, 1 to 8 (default 3); more or fewer steps it, as for the other counts."),
+            jopt("spine", "string", "Vertebrae between the spine root and the chest (default 3), each with its own guide on the ACS3 Biped; more or fewer steps it, as for the other counts."),
             jopt("neck", "string", "Neck joints, 1 to 4 (default 1)."),
-            jopt("upperArmTwist", "string", "Upper arm twist joints, 0 to 4."),
-            jopt("forearmTwist", "string", "Forearm twist joints, 0 to 4."),
-            jopt("thighTwist", "string", "Thigh twist joints, 0 to 4."),
-            jopt("shinTwist", "string", "Shin twist joints, 0 to 4."),
+            jopt("upperArmTwist", "string", "Upper arm twist joints (ACS3 Biped default 2)."),
+            jopt("forearmTwist", "string", "Forearm twist joints (default 2)."),
+            jopt("thighTwist", "string", "Thigh twist joints (default 2)."),
+            jopt("shinTwist", "string", "Shin twist joints (default 1)."),
             jopt("symmetry", "string", "Guide symmetry (ACS-31): true, false or toggle."),
             jopt("referenceSize", "number", "The character's height in metres; guides scale to it."),
         ],
