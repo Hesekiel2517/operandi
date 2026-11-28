@@ -39,6 +39,8 @@ mod ac_rules_step3;
 mod ac_rules_step4;
 #[path = "ac_symmetry_rulebook.rs"]
 mod ac_symmetry_rulebook;
+#[path = "acs3_biped.rs"]
+mod acs3_biped;
 #[path = "action_center_islands.rs"]
 mod action_center_islands;
 #[path = "action_center_local_axes.rs"]
