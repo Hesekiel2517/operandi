@@ -1,0 +1,355 @@
+//! Kits' own UI, described as data (KIT-4: kits describe forms, never
+//! draw pixels; docs/KITS.md, `[[menu]]` and `[[panel]]`).
+//!
+//! - `[[menu]]` entries of the kits that are on make the Kits menu, put
+//!   before Help (UIC-10: built from data like every menu). Each runs its
+//!   line through `execute`, so it shows in the Command History (UIC-224).
+//!   The menu is there only while a kit that is on adds entries.
+//! - `[[panel]]`s are palettes (UIC-205): listed under Layout >
+//!   Windows/Palettes while their kit is on, drawn with the shared form
+//!   panel (UIC-100..125). A button runs its line with the panel's values
+//!   for the arguments that command takes. Values live in core's
+//!   `kit_panel` table (`operandi.kit.panelGet` / `panelSet`).
+use super::*;
+use crate::app_menu::{Entry, Menu, line_action};
+use crate::menu_forms::Maker;
+use operandi_core::kit_folder::{FoundKit, KitState};
+use operandi_core::kit_manifest::{KITS_MENU, MenuDecl, PANEL_STATUS, PanelField};
+use operandi_core::kit_panel::{self, KitPanel};
+use serde_json::Value;
+
+/// The Kits menu's id.
+pub(crate) const KITS_MENU_ID: &str = "menu.kits";
+
+/// A kit panel palette's hash: `kit.<kit id>.<panel id>`.
+pub(crate) fn palette_hash(panel_id: &str) -> String {
+    format!("kit.{panel_id}")
+}
+
+/// The kits' UI this app shows: the Kits menu's entries and the panel
+/// table's revision last drawn.
+#[derive(Default)]
+pub(crate) struct KitUi {
+    pub(crate) menus: Vec<KitMenu>,
+    pub(crate) panel_revision: u64,
+    /// The kits whose panels this app put in the (process-wide) panel
+    /// table, so it takes out only its own.
+    panel_kits: std::collections::BTreeSet<String>,
+}
+
+/// One `[[menu]]` entry of a kit that is on.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct KitMenu {
+    pub(crate) kit: String,
+    pub(crate) decl: MenuDecl,
+}
+
+/// The kits menu's tree from `entries`: submenus by name, in the order
+/// the entries come (kits by folder name, then manifest order).
+pub(crate) fn kits_menu(
+    entries: &[KitMenu],
+    item: &dyn Fn(&KitMenu, &str) -> Entry,
+) -> Option<Menu> {
+    if entries.is_empty() {
+        return None;
+    }
+    let mut root = Menu {
+        id: KITS_MENU_ID.into(),
+        title: KITS_MENU.into(),
+        entries: Vec::new(),
+    };
+    for e in entries {
+        let parts = e.decl.segments();
+        let Some((label, submenus)) = parts.split_last() else {
+            continue;
+        };
+        let mut menu = &mut root;
+        for name in submenus {
+            let at = menu
+                .entries
+                .iter()
+                .position(|x| matches!(x, Entry::Submenu(m) if m.title == *name));
+            let at = at.unwrap_or_else(|| {
+                menu.entries.push(Entry::Submenu(Menu {
+                    id: format!("{}.{name}", menu.id),
+                    title: (*name).to_owned(),
+                    entries: Vec::new(),
+                }));
+                menu.entries.len() - 1
+            });
+            let Entry::Submenu(sub) = &mut menu.entries[at] else {
+                unreachable!("found or made as a submenu");
+            };
+            menu = sub;
+        }
+        if e.decl.separator_before && !menu.entries.is_empty() {
+            menu.entries.push(Entry::Separator);
+        }
+        menu.entries.push(item(e, label));
+    }
+    Some(root)
+}
+
+/// A panel row for field `f` at JSON value `v`.
+fn field_row(f: &PanelField) -> form::Row {
+    use form::{Row, Unit};
+    let number = |unit| Row::number(&f.key, &f.label, unit, 0.);
+    let row = match f.kind.as_str() {
+        "distance" => number(Unit::Distance),
+        "angle" => number(Unit::Angle),
+        "percent" => number(Unit::Percent),
+        "count" => number(Unit::Count).range(
+            f64::from(f.min.unwrap_or(0)),
+            f64::from(f.max.unwrap_or(1000)),
+        ),
+        "choice" => {
+            let names: Vec<&str> = f.choices.iter().map(String::as_str).collect();
+            Row::choice(&f.key, &f.label, &names, 0)
+        }
+        "check" => Row::check(&f.key, &f.label, false),
+        "text" => Row::text(&f.key, &f.label, ""),
+        _ => number(Unit::Scalar),
+    };
+    row.not_channel()
+}
+
+/// A form value from a panel's JSON value.
+fn form_value(f: &PanelField, v: &Value) -> form::Value {
+    match f.kind.as_str() {
+        "check" => form::Value::Bool(v.as_bool().unwrap_or(false)),
+        "choice" => form::Value::Choice(v.as_u64().unwrap_or(0) as usize),
+        "text" => form::Value::Text(v.as_str().unwrap_or("").to_owned()),
+        _ => form::Value::Number(v.as_f64().unwrap_or(0.)),
+    }
+}
+
+/// A panel's JSON value from a form value.
+fn json_value(f: &PanelField, v: &form::Value) -> Value {
+    match (f.kind.as_str(), v) {
+        (_, form::Value::Bool(b)) => Value::Bool(*b),
+        (_, form::Value::Choice(i)) => serde_json::json!(i),
+        (_, form::Value::Text(t)) => Value::String(t.clone()),
+        ("count", form::Value::Number(x)) => serde_json::json!(x.round().max(0.) as u64),
+        (_, form::Value::Number(x)) => serde_json::json!(x),
+        _ => Value::Null,
+    }
+}
+
+/// The rows and values a kit panel shows now.
+pub(crate) fn panel_form(p: &KitPanel) -> (Vec<form::Row>, form::Values) {
+    let mut rows = Vec::new();
+    if let Some(status) = &p.status {
+        rows.push(form::Row::message(&format!("Status: {status}")));
+    }
+    for f in &p.decl.fields {
+        rows.push(field_row(f));
+    }
+    for (i, b) in p.decl.buttons.iter().enumerate() {
+        rows.push(form::Row::button(&format!("button{i}"), &b.label).tip(b.command.clone()));
+    }
+    let mut values = form::Values::defaults(&rows);
+    for f in &p.decl.fields {
+        if let Some(v) = p.values.get(&f.key) {
+            values.set(&f.key, form_value(f, v));
+        }
+    }
+    (rows, values)
+}
+
+/// The line a panel button runs: its own line, plus the panel's values
+/// for the arguments that command takes and the line doesn't give.
+pub(crate) fn button_line(p: &KitPanel, index: usize, takes: &[String]) -> Option<String> {
+    let b = p.decl.buttons.get(index)?;
+    let mut line = b.command.trim().to_owned();
+    let given: Vec<String> = line
+        .split_whitespace()
+        .skip(1)
+        .filter_map(|w| w.split_once(':').map(|(k, _)| k.to_owned()))
+        .collect();
+    for f in &p.decl.fields {
+        if !takes.contains(&f.key) || given.contains(&f.key) {
+            continue;
+        }
+        let text = match p.values.get(&f.key) {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Null) | None => String::new(),
+            Some(v) => v.to_string(),
+        };
+        line.push_str(&format!(" {}:{{{text}}}", f.key));
+    }
+    Some(line)
+}
+
+impl Operandi {
+    /// The kits that are on: their menu entries and panels, after the Kits
+    /// folder was read (KIT-4).
+    pub(super) fn sync_kit_ui(&mut self, found: &[FoundKit], state: &KitState) {
+        let mut menus = Vec::new();
+        let mut on = std::collections::BTreeSet::new();
+        for kit in found {
+            let Ok(m) = &kit.manifest else {
+                continue;
+            };
+            if !state.enabled.contains(&m.kit.id) {
+                continue;
+            }
+            on.insert(m.kit.id.clone());
+            menus.extend(m.menus.iter().map(|d| KitMenu {
+                kit: m.kit.id.clone(),
+                decl: d.clone(),
+            }));
+            kit_panel::set_kit_panels(&m.kit.id, &m.kit.name, &m.panels);
+        }
+        for kit in self.kit_ui.panel_kits.difference(&on) {
+            kit_panel::forget_kit(kit);
+        }
+        self.kit_ui.panel_kits = on;
+        self.kit_ui.menus = menus;
+        self.sync_kit_palettes();
+        self.kit_manager.stale();
+    }
+
+    /// The palettes of kit panels match the panels shown: new ones are
+    /// listed, those of kits that went off close and leave the list.
+    pub(super) fn sync_kit_palettes(&mut self) {
+        // Only this app's kits: the table is one per process (tests run
+        // several apps at once).
+        let panels: Vec<KitPanel> = kit_panel::panels()
+            .into_iter()
+            .filter(|p| self.kit_ui.panel_kits.contains(&p.kit))
+            .collect();
+        let wanted: Vec<crate::palettes::Palette> = panels
+            .iter()
+            .map(|p| crate::palettes::Palette {
+                hash: palette_hash(&p.id()),
+                name: p.decl.label.clone(),
+                order: 100,
+                size: [320., 360.],
+                content: crate::palettes::Content::KitPanel(p.id()),
+            })
+            .collect();
+        let gone: Vec<String> = self
+            .palettes
+            .list
+            .iter()
+            .filter(|p| matches!(p.content, crate::palettes::Content::KitPanel(_)))
+            .filter(|p| !wanted.iter().any(|w| w.hash == p.hash))
+            .map(|p| p.hash.clone())
+            .collect();
+        for hash in &gone {
+            self.palettes.open.remove(hash);
+        }
+        self.palettes
+            .list
+            .retain(|p| !matches!(p.content, crate::palettes::Content::KitPanel(_)));
+        self.palettes.list.extend(wanted);
+        self.palettes
+            .list
+            .sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.name.cmp(&b.name)));
+    }
+
+    /// Adds the Kits menu before Help when kits that are on add entries.
+    pub(super) fn kit_menus(&self, menus: &mut Vec<Menu>, item: Maker<'_>) {
+        let make = |e: &KitMenu, label: &str| {
+            // Kit commands are in the app's registry while their kit is on
+            // (kit_command_run.rs), so one answer covers both kinds.
+            let line = e.decl.command.trim();
+            let why = match self.line_state(line) {
+                Some(s) => s.unavailable,
+                None => Some(format!("{line} isn't a command")),
+            };
+            item(
+                line_action(line),
+                label.to_owned(),
+                why,
+                false,
+                String::new(),
+            )
+        };
+        if let Some(menu) = kits_menu(&self.kit_ui.menus, &make) {
+            let at = menus
+                .iter()
+                .position(|m| m.id == "menu.help")
+                .unwrap_or(menus.len());
+            menus.insert(at, menu);
+        }
+    }
+
+    /// A kit panel's window contents.
+    pub(super) fn kit_panel_ui(&mut self, ui: &mut egui::Ui, panel_id: &str) {
+        let Some(p) = kit_panel::panel(panel_id) else {
+            crate::form::rows::note(ui, "This kit is off.");
+            return;
+        };
+        if kit_panel::revision() != self.kit_ui.panel_revision {
+            // The kit set a value: show it without waiting for the pointer.
+            self.kit_ui.panel_revision = kit_panel::revision();
+            ui.ctx().request_repaint();
+        }
+        let (rows, mut values) = panel_form(&p);
+        let tabs = vec![form::panel::Tab::new(
+            &p.decl.label,
+            vec![form::panel::Section::plain(rows)],
+        )];
+        let mut state = form::panel::State::default();
+        let changes = form::panel::show(
+            ui,
+            panel_id,
+            &tabs,
+            &mut state,
+            &mut values,
+            &Default::default(),
+        );
+        self.text_editors.extend(changes.text_ids.iter().copied());
+        for key in changes.keys {
+            if let Some(i) = key.strip_prefix("button").and_then(|i| i.parse().ok()) {
+                self.press_kit_panel_button(panel_id, i);
+            } else if let Some(f) = p.decl.fields.iter().find(|f| f.key == key)
+                && let Some(v) = values.get(&key)
+                && let Err(e) = kit_panel::set(panel_id, &key, &json_value(f, v))
+            {
+                self.status = e;
+            }
+        }
+    }
+
+    /// Panel button `index` of `panel_id` runs its line.
+    pub(super) fn press_kit_panel_button(&mut self, panel_id: &str, index: usize) {
+        let Some(p) = kit_panel::panel(panel_id) else {
+            return;
+        };
+        let head = p
+            .decl
+            .buttons
+            .get(index)
+            .and_then(|b| b.command.split_whitespace().next())
+            .unwrap_or("")
+            .to_owned();
+        // The arguments it takes: a kit `[[command]]`'s `[[command.arg]]`s,
+        // else the Operandi command's own.
+        let takes: Vec<String> = match self
+            .kits
+            .commands
+            .iter()
+            .find(|c| c.decl.name.eq_ignore_ascii_case(&head))
+        {
+            Some(c) => c.decl.args.iter().map(|a| a.name.clone()).collect(),
+            None => operandi_core::command_registry::find(&head)
+                .map(|e| e.args.iter().map(|a| a.name.to_owned()).collect())
+                .unwrap_or_default(),
+        };
+        if let Some(line) = button_line(&p, index, &takes) {
+            self.execute(&line);
+        }
+    }
+
+    /// `operandi.kit.panelSet panel: key: value:`.
+    pub(super) fn kit_panel_set(&mut self, panel: &str, key: &str, value: &str) -> Result<String> {
+        kit_panel::set(panel, key, &Value::String(value.to_owned()))?;
+        if key == PANEL_STATUS {
+            Ok(value.to_owned())
+        } else {
+            Ok(format!("{panel} {key} = {value}"))
+        }
+    }
+}

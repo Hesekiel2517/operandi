@@ -64,6 +64,9 @@ pub(crate) struct Dialog {
 struct Private {
     /// Extra buttons under Cancel (UIC-84).
     extras: Vec<String>,
+    /// OK's label when the action has a clearer name ("Install and
+    /// Turn On"); it is still the Return button.
+    ok: Option<String>,
     /// Buttons shown: OK and Cancel, or OK alone for a notice.
     cancel: bool,
     /// Yes / No / Cancel instead (`Dialog::question`).
@@ -139,6 +142,12 @@ impl Dialog {
         self
     }
 
+    /// Names OK after what it does (it stays first, on Return).
+    pub(crate) fn ok_label(mut self, label: &str) -> Self {
+        self.p.ok = Some(label.to_owned());
+        self
+    }
+
     /// Puts the keyboard in `key`'s field when the dialog opens.
     pub(crate) fn focus(mut self, key: &str) -> Self {
         self.p.fields.focus = Some(key.into());
@@ -166,7 +175,7 @@ impl Dialog {
                 ("Cancel", Some("Shift+Esc")),
             ];
         }
-        let mut buttons = vec![("OK", Some("Ret"))];
+        let mut buttons = vec![(self.p.ok.as_deref().unwrap_or("OK"), Some("Ret"))];
         if self.p.cancel {
             buttons.push(("Cancel", Some("Esc")));
         }
