@@ -179,7 +179,8 @@ was counted the way it was.
   leading `@` is a script, known when the kit has that alias
   (ScriptAlias keys) or file. Other names are looked up in the registry:
   built-ins, aliases (`tool.doApply` is `tool.apply`), old spellings and
-  kit commands. For `tool.set <id>` lines the id is checked against
+  kit commands (the kit's own `[[command]]`s, and with
+  `operandi.kit.check` those of the kits the session has on). For `tool.set <id>` lines the id is checked against
   Operandi's tool ids (and old ids it renames); unknown tools get their
   own list.
 

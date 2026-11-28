@@ -403,6 +403,12 @@ impl PortReport {
 /// Reads a kit folder or zip (`operandi.kit.check`): its index.cfg, and
 /// its kit.toml when it has one too. Runs nothing.
 pub fn check(path: &Path) -> Result<PortReport> {
+    check_with(path, &[])
+}
+
+/// [`check`], counting `kit_commands` (other kits' commands the session
+/// has on) as commands Operandi has.
+pub fn check_with(path: &Path, kit_commands: &[&str]) -> Result<PortReport> {
     let files = KitFiles::read(path)?;
     let manifest = match files.text(crate::kit_manifest::MANIFEST_FILE) {
         Some(text) => Some(crate::kit_manifest::KitManifest::parse(&text)?),
@@ -418,7 +424,12 @@ pub fn check(path: &Path) -> Result<PortReport> {
             None => format!("{} has no {INDEX_FILE} at its top", path.display()),
         });
     }
-    read(&files, manifest.as_ref(), std::env::consts::OS)
+    read_with(
+        &files,
+        manifest.as_ref(),
+        std::env::consts::OS,
+        kit_commands,
+    )
 }
 
 /// Reads `files` as a reference-style kit for platform `os` (Rust's
@@ -429,6 +440,17 @@ pub fn read(
     files: &KitFiles,
     manifest: Option<&crate::kit_manifest::KitManifest>,
     os: &str,
+) -> Result<PortReport> {
+    read_with(files, manifest, os, &[])
+}
+
+/// [`read`], counting `kit_commands` as commands Operandi has. The kit's
+/// own `[[command]]`s always count.
+pub fn read_with(
+    files: &KitFiles,
+    manifest: Option<&crate::kit_manifest::KitManifest>,
+    os: &str,
+    kit_commands: &[&str],
 ) -> Result<PortReport> {
     let text = files
         .text(INDEX_FILE)
@@ -482,6 +504,12 @@ pub fn read(
         atoms: BTreeMap::new(),
         commands: Vec::new(),
         aliases: BTreeSet::new(),
+        kit_commands: manifest
+            .iter()
+            .flat_map(|m| m.commands.iter().map(|c| c.name.as_str()))
+            .chain(kit_commands.iter().copied())
+            .map(str::to_ascii_lowercase)
+            .collect(),
     };
     let (platform_ok, condition_notes) = conditions(&root.attrs, os);
     reader.notes.extend(condition_notes);
@@ -652,6 +680,9 @@ struct Reader<'a> {
     commands: Vec<(String, String)>,
     /// Script aliases the kit names (ScriptSystem keys), lower case.
     aliases: BTreeSet<String>,
+    /// Kit commands that count as Operandi's (the kit's own, and those the
+    /// session has on), lower case.
+    kit_commands: BTreeSet<String>,
 }
 
 impl Reader<'_> {
@@ -1038,7 +1069,8 @@ impl Reader<'_> {
                     n == lower || n.ends_with(&format!("/{lower}"))
                 });
         }
-        crate::command_registry::find(word).is_some() || crate::kit_commands::find(word).is_some()
+        crate::command_registry::find(word).is_some()
+            || self.kit_commands.contains(&word.to_ascii_lowercase())
     }
 }
 
@@ -1162,9 +1194,13 @@ pub fn stand_in_manifest(report: &PortReport) -> crate::kit_manifest::KitManifes
     }
 }
 
-/// `operandi.kit.check`'s answer: the report as text, or as JSON text
-/// with `format:json`.
-pub fn answer(name: &str, args: &serde_json::Map<String, Value>) -> Option<Result<String>> {
+/// `operandi.kit.check`'s answer on `e`: the report as text, or as JSON
+/// text with `format:json`. The kit commands `e` has count as known.
+pub fn answer(
+    e: &crate::Editor,
+    name: &str,
+    args: &serde_json::Map<String, Value>,
+) -> Option<Result<String>> {
     if name != "operandi.kit.check" {
         return None;
     }
@@ -1173,7 +1209,11 @@ pub fn answer(name: &str, args: &serde_json::Map<String, Value>) -> Option<Resul
             .get("path")
             .and_then(Value::as_str)
             .ok_or("operandi.kit.check needs path:<kit folder or .zip>")?;
-        let report = check(Path::new(path))?;
+        let known: Vec<&str> = crate::kit_commands::kit_commands(e)
+            .iter()
+            .map(|c| c.decl.name.as_str())
+            .collect();
+        let report = check_with(Path::new(path), &known)?;
         match args.get("format").and_then(Value::as_str).unwrap_or("text") {
             "text" => Ok(report.text()),
             "json" => serde_json::to_string_pretty(&report.json()).map_err(|e| e.to_string()),
@@ -1184,11 +1224,11 @@ pub fn answer(name: &str, args: &serde_json::Map<String, Value>) -> Option<Resul
 
 /// `operandi.kit.check`'s editor handler: it only answers (see [`answer`]).
 pub fn run(
-    _: &mut crate::Editor,
+    e: &mut crate::Editor,
     name: &str,
     args: &serde_json::Map<String, Value>,
 ) -> Result<Option<crate::Command>> {
-    answer(name, args).unwrap_or_else(|| Err(format!("Unknown command {name}")))?;
+    answer(e, name, args).unwrap_or_else(|| Err(format!("Unknown command {name}")))?;
     Ok(None)
 }
 

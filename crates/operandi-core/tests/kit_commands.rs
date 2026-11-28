@@ -11,8 +11,9 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// The kit command table is one per process: tests that set it take turns.
-static TABLE: Mutex<()> = Mutex::new(());
+/// Interned strings are kept once per process (`interned_bytes`): tests
+/// that load kits take turns, so the reload test sees only its own.
+static INTERNING: Mutex<()> = Mutex::new(());
 
 fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("operandi-kitcmds-{tag}-{}", std::process::id()));
@@ -46,16 +47,15 @@ fn write_kit(root: &Path, id: &str, name: &str, commands: &str) {
     std::fs::write(dir.join("kit.toml"), kit_text(id, name, 2, commands)).unwrap();
 }
 
-/// Loads every kit in `root` that's on into the table, replacing what
-/// those kits had there.
-fn load_into_table(root: &Path, on: &[&str]) -> kit_commands::CommandLoad {
+/// Loads every kit in `root` that's on into `e`'s table, replacing what
+/// it had there.
+fn load_into(e: &mut Editor, root: &Path, on: &[&str]) -> kit_commands::CommandLoad {
     let found = kit_folder::discover(root);
     let state = KitState {
         enabled: on.iter().map(|s| s.to_string()).collect(),
     };
     let load = kit_commands::load(&found, &state);
-    let touched: BTreeSet<PathBuf> = found.iter().map(|k| k.dir.clone()).collect();
-    kit_commands::replace_kit_commands(&touched, load.commands.clone());
+    kit_commands::set_kit_commands(e, load.commands.clone());
     load
 }
 
@@ -237,7 +237,7 @@ fn a_command_calling_itself_is_refused_naming_the_chain() {
 
 #[test]
 fn two_kits_claiming_one_name_keep_the_first_by_folder() {
-    let _t = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = INTERNING.lock().unwrap_or_else(|e| e.into_inner());
     let root = temp_dir("clash");
     write_kit(
         &root,
@@ -253,7 +253,8 @@ fn two_kits_claiming_one_name_keep_the_first_by_folder() {
         &(command("CLASHKIT.GO", &["mesh.new"], "")
             + &command("clashKit.other", &["mesh.new"], "")),
     );
-    let load = load_into_table(&root, &["aaa_clash", "bbb_clash"]);
+    let mut e = Editor::default();
+    let load = load_into(&mut e, &root, &["aaa_clash", "bbb_clash"]);
     let names: Vec<(&str, &str)> = load
         .commands
         .iter()
@@ -274,11 +275,15 @@ fn two_kits_claiming_one_name_keep_the_first_by_folder() {
         )]
     );
     // Only the second on: it keeps the name.
-    let load = load_into_table(&root, &["bbb_clash"]);
+    let load = load_into(&mut e, &root, &["bbb_clash"]);
     assert_eq!(load.commands.len(), 2);
     assert!(load.problems.is_empty());
-    load_into_table(&root, &[]);
-    assert!(kit_commands::find("clashKit.go").is_none());
+    assert_eq!(
+        kit_commands::find(&e, "clashKit.go").unwrap().kit_id,
+        "bbb_clash"
+    );
+    load_into(&mut e, &root, &[]);
+    assert!(kit_commands::find(&e, "clashKit.go").is_none());
 }
 
 fn macro_kit(root: &Path) {
@@ -325,12 +330,12 @@ fn macro_kit(root: &Path) {
 
 #[test]
 fn kit_commands_run_typed_as_one_undo_step() {
-    let _t = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = INTERNING.lock().unwrap_or_else(|e| e.into_inner());
     let root = temp_dir("typed");
     macro_kit(&root);
-    let load = load_into_table(&root, &["macro_test"]);
-    assert!(load.problems.is_empty(), "{:?}", load.problems);
     let mut e = Editor::default();
+    let load = load_into(&mut e, &root, &["macro_test"]);
+    assert!(load.problems.is_empty(), "{:?}", load.problems);
 
     // Defaults, then values by position and by name; spaces braced.
     let steps = e.history.undo.len();
@@ -372,22 +377,25 @@ fn kit_commands_run_typed_as_one_undo_step() {
     let err = run(&mut e, "macroTest.windowed").unwrap_err();
     assert!(err.contains("needs the running app"), "{err}");
     assert!(
-        kit_commands::find("macroTest.windowed")
+        kit_commands::find(&e, "macroTest.windowed")
             .unwrap()
             .entry
             .json
             .is_none()
     );
-    load_into_table(&root, &[]);
+    // Another editor (another session in this process) has none of them.
+    let mut other = Editor::default();
+    assert!(run(&mut other, "macroTest.pair").is_err());
+    assert!(kit_commands::find(&other, "macroTest.pair").is_none());
 }
 
 #[test]
 fn kit_commands_run_through_command_run_and_answer_queries() {
-    let _t = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = INTERNING.lock().unwrap_or_else(|e| e.into_inner());
     let root = temp_dir("json");
     macro_kit(&root);
-    load_into_table(&root, &["macro_test"]);
     let mut e = Editor::default();
+    load_into(&mut e, &root, &["macro_test"]);
     let args = |v: Value| -> Map<String, Value> { v.as_object().unwrap().clone() };
 
     // command_run: what the MCP bridge calls.
@@ -409,11 +417,11 @@ fn kit_commands_run_through_command_run_and_answer_queries() {
     assert!(err.contains("needs the running app"), "{err}");
 
     // Its help: what command_help reads.
-    let spec = command_exec::spec("macroTest.named").unwrap();
+    let spec = command_exec::spec_in(&e, "macroTest.named").unwrap();
     assert_eq!(spec.about, "Test command macroTest.named.");
     assert_eq!(spec.args[0].name, "name");
     assert!(spec.args[0].required);
-    let pair = command_exec::spec("macroTest.pair").unwrap();
+    let pair = command_exec::spec_in(&e, "macroTest.pair").unwrap();
     assert!(!pair.args[0].required);
     assert!(
         pair.args[0].about.contains("default Left"),
@@ -460,7 +468,9 @@ fn kit_commands_run_through_command_run_and_answer_queries() {
             "{line}: {err}"
         );
     }
-    load_into_table(&root, &[]);
+    let help = command_exec::help(&e, Some("macroTest.named")).unwrap();
+    assert_eq!(help["about"], "Test command macroTest.named.");
+    load_into(&mut e, &root, &[]);
     assert!(
         command_exec::run(&mut e, "macroTest.pair", &Map::new())
             .unwrap_err()
@@ -470,31 +480,31 @@ fn kit_commands_run_through_command_run_and_answer_queries() {
 
 #[test]
 fn reloading_a_kit_doesnt_grow_memory() {
-    let _t = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = INTERNING.lock().unwrap_or_else(|e| e.into_inner());
     let root = temp_dir("reload");
     macro_kit(&root);
-    load_into_table(&root, &["macro_test"]);
+    let mut e = Editor::default();
+    load_into(&mut e, &root, &["macro_test"]);
     let after_first = kit_commands::interned_bytes();
     let kit_size = std::fs::metadata(root.join("macro_test/kit.toml"))
         .unwrap()
         .len() as usize;
     for _ in 0..100 {
-        load_into_table(&root, &["macro_test"]);
+        load_into(&mut e, &root, &["macro_test"]);
     }
     let grown = kit_commands::interned_bytes() - after_first;
     assert!(grown <= kit_size, "grew {grown} bytes over 100 reloads");
     assert_eq!(grown, 0, "the same kit interns nothing new");
-    load_into_table(&root, &[]);
 }
 
 #[test]
 fn the_registry_takes_kit_commands_and_lets_them_go() {
-    let _t = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = INTERNING.lock().unwrap_or_else(|e| e.into_inner());
     struct Host;
     fn noop(_: &mut Host, _: &Call<'_>) {}
     let root = temp_dir("registry");
     macro_kit(&root);
-    let load = load_into_table(&root, &["macro_test"]);
+    let load = load_into(&mut Editor::default(), &root, &["macro_test"]);
     let mut r: Registry<Host> = Registry::built_in();
     let before = r.iter().count();
     for kit in &load.commands {
@@ -522,7 +532,6 @@ fn the_registry_takes_kit_commands_and_lets_them_go() {
     assert!(r.find("macroTest.pair").is_none());
     assert!(r.state(&Host, "macroTest.pair").is_none());
     assert!(r.find("poly.flip").is_some(), "built-ins are still found");
-    load_into_table(&root, &[]);
 }
 
 /// The getting-started tutorial's kit (docs/kits/getting-started.md),
@@ -540,7 +549,7 @@ fn the_tutorial_kit_imports_and_welds() {
         eprintln!("skipped: no python3 for the tutorial kit's helper");
         return;
     }
-    let _t = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = INTERNING.lock().unwrap_or_else(|e| e.into_inner());
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/kits/tri_import");
     let root = temp_dir("tutorial");
     assert_eq!(
@@ -553,9 +562,6 @@ fn the_tutorial_kit_imports_and_welds() {
     let found = kit_folder::discover(&root);
     let importers = operandi_core::kit_import::load(&found, &state);
     assert!(importers.problems.is_empty(), "{:?}", importers.problems);
-    let load = load_into_table(&root, &["tri_import"]);
-    assert!(load.problems.is_empty(), "{:?}", load.problems);
-
     let imported =
         operandi_core::kit_import::run(&importers.importers[0], &example.join("samples/quad.tri"))
             .unwrap();
@@ -578,6 +584,8 @@ fn the_tutorial_kit_imports_and_welds() {
         scene: imported.scene,
         ..Editor::default()
     };
+    let load = load_into(&mut e, &root, &["tri_import"]);
+    assert!(load.problems.is_empty(), "{:?}", load.problems);
     let steps = e.history.undo.len();
     run(&mut e, "tri_import.weld").unwrap();
     assert_eq!(
@@ -588,5 +596,4 @@ fn the_tutorial_kit_imports_and_welds() {
     assert_eq!(e.history.undo.len(), steps + 1);
     e.dispatch(Command::Undo).unwrap();
     assert_eq!(e.scene.items[0].mesh.vertices.len(), 6);
-    load_into_table(&root, &[]);
 }
