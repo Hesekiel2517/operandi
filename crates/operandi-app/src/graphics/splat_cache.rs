@@ -160,6 +160,9 @@ impl SplatCache {
                     entry.statuses = done.statuses;
                     entry.made_for = Some((at, drive));
                     entry.running = None;
+                    // Fresh: kept until it has been asked for again, however
+                    // many frames the job took.
+                    entry.used = frame;
                     changed = true;
                 }
                 Err(mpsc::TryRecvError::Empty) => continue,
@@ -457,6 +460,11 @@ mod tests {
         let first = cache.deformed(7, &d, Ok(Some(moved_up())));
         assert!(Arc::ptr_eq(&first, &d));
         assert!(cache.deforming(7));
+        // However many frames the job takes (a loaded machine), its
+        // result is kept for the next ask.
+        for _ in 0..20 {
+            cache.poll();
+        }
         while cache.deforming(7) {
             cache.poll();
             std::thread::sleep(std::time::Duration::from_millis(5));
