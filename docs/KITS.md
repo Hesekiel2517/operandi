@@ -204,6 +204,48 @@ hint = "A Catmull-Clark cage, creased on hard edges."   # the tooltip
   Operandi builds refuse a manifest with `[[importer.option]]` (unknown
   fields are errors), so put `api_version = 2` on a kit that uses them.
 
+### Choosing parts
+
+An importer whose file holds an assembly can let the person pick parts
+before anything is imported. Put `structure = true` on the `[[importer]]`
+table; the helper then answers a second verb:
+
+```text
+<helper> structure <input file> <output.json>
+```
+
+with the same environment and options file as `import`. It should be
+quick (read the tree, don't mesh) and may print `progress:` lines. The
+JSON:
+
+```json
+{"version": 1, "name": "rig", "nodes": [
+  {"id": "a:1", "parent": null, "name": "Leg", "kind": "assembly"},
+  {"id": "p:7", "parent": "a:1", "name": "Foot", "kind": "part",
+   "copies": 2, "faces": 46}
+]}
+```
+
+- One node per assembly and per placed part, depth first, a parent
+  before its children. `kind` is `assembly` or `part`; `copies` (how
+  often the same part is placed, default 1) and `faces` (a rough size,
+  default 0) are shown as columns. Other keys are ignored.
+- `id` is yours: unique in the file, and the same for the same file in
+  `structure` and `import` (don't make it depend on the options).
+- File > Import then runs the options dialog, `structure` behind the
+  progress window, and shows the tree in the **Import Structure** panel
+  (Operandi's own panel; it opens or comes to the front). Each row has a
+  check box; an assembly's box turns everything under it on or off and
+  shows a dash when its parts differ. Each placed part is its own row, so
+  the copies of a repeated part are picked one by one.
+- **Import** runs `import` with the option `include`: the ids of the
+  checked parts, in file order. It is left out when every part is
+  checked. Bring in only those parts; leave out assemblies with nothing
+  left in them. `include` is Operandi's key when `structure` is on: a
+  `[[importer.option]]` may not use it.
+- Scripts: `scene.importReference filename:rig.step
+  options:{"include":["p:7"]}` imports the same way without the panel.
+
 ## Kit commands
 
 Kit API 2 (`api_version = 2`) adds `[[command]]` tables. Each declares
@@ -473,6 +515,8 @@ Modo, nothing copied from it.
 | `crates/operandi-core/src/kits/kit_import.rs` | The importer table, helper protocol 1, options |
 | `crates/operandi-core/src/kits/kit_progress.rs` | `progress:` lines, Cancel |
 | `crates/operandi-app/src/files/kit_import_ui.rs` | The options dialog and progress window |
+| `crates/operandi-core/src/kits/kit_structure.rs` | `structure` files, the check-box logic (`Picks`) |
+| `crates/operandi-app/src/files/kit_structure_ui.rs` | The Import Structure panel |
 | `crates/operandi-core/src/kits/kit_reference.rs` | Reference-style kits: index.cfg, imports, conditions, `PART_RULES`, the port report |
 | `crates/operandi-core/src/kits/kit_commands.rs` | `[[command]]` tables, their checks, the kit command table (one per editor, `Editor::added_commands`), running them headless |
 | `crates/operandi-core/src/commands/command_runtime.rs` | `Registry::register_kit` / `unregister_kit`, the API 2 name rule |
