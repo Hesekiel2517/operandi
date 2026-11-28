@@ -152,6 +152,29 @@ then the `step_import` folder); the dialog's values win over the same
 settings there. Installing a newer version of the kit with `replace:true`
 replaces its `settings.toml`, but not the dialog's values.
 
+### Pick the parts to import
+
+After you click **OK** in the dialog, the kit reads the assembly (a
+second or two, even for large files) and the **Import Structure** panel
+shows it: one row per assembly and per placed part, with how often each
+part is placed (**×**) and its number of faces.
+
+- Uncheck a part to leave it out. An assembly's check box turns
+  everything in it on or off; it shows a dash when only some of its parts
+  are checked. Drag down the check boxes to set several at once.
+- **All** and **None** check or uncheck every part; the funnel (**F**)
+  searches the names. The top row shows the file, the options you chose
+  and how many parts are checked.
+- **Import** brings in the checked parts only, behind the progress
+  window. Parts you left out aren't meshed, so the import is faster, and
+  assemblies with nothing left in them stay out.
+- **Cancel** imports nothing. Importing another file replaces what the
+  panel shows.
+
+Repeated parts are in italic: they arrive as Mesh Instances of one mesh.
+Each copy is its own row, so you can keep some copies and leave out
+others.
+
 ## Put a script on a menu or button
 
 Every menu and toolbox tab is a form, and a form's buttons run command
