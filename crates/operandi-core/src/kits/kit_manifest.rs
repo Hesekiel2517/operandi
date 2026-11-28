@@ -150,6 +150,64 @@ pub struct PanelDecl {
     /// Buttons under the values.
     #[serde(default, rename = "button")]
     pub buttons: Vec<PanelButton>,
+    /// Pictures under the buttons, each read from a file the kit (or the
+    /// program it talks to) writes: a renderer's current frame. The app
+    /// draws the file and loads it again when it changes; the kit never
+    /// draws pixels itself (KIT-4).
+    #[serde(default, rename = "image")]
+    pub images: Vec<PanelImage>,
+}
+
+/// One `[[panel.image]]`: the picture in `path`, which starts with one of
+/// [`FOLDER_ROOTS`] and lies in a `[permissions] folders` entry
+/// (`{cache}/OctaneRender/qkLiveBridge/out/frame.png`).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PanelImage {
+    pub path: String,
+    /// A caption above the picture.
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+/// The folder a `[permissions] folders` entry or a `[[panel.image]]` path
+/// names on this computer: `{home}` the home folder, `{cache}` the
+/// system's cache folder (`~/Library/Caches` on macOS), `{data}` the
+/// application data folder (`~/Library/Application Support`),
+/// `{documents}` `~/Documents`, `{temp}` the temp folder. `None` for a
+/// path that doesn't start with one of them or when there is no home.
+pub fn expand_folder(entry: &str) -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    let env = |k: &str| {
+        std::env::var_os(k)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    let home = || env("HOME").or_else(|| env("USERPROFILE"));
+    let (root, rest) = FOLDER_ROOTS
+        .iter()
+        .find_map(|r| entry.strip_prefix(r).map(|rest| (*r, rest)))?;
+    let rest = rest.strip_prefix('/').unwrap_or(rest);
+    if !rest.is_empty() && check_inside(rest).is_err() {
+        return None;
+    }
+    let base = match root {
+        "{home}" => home()?,
+        "{temp}" => std::env::temp_dir(),
+        "{documents}" => home()?.join("Documents"),
+        "{cache}" if cfg!(target_os = "macos") => home()?.join("Library/Caches"),
+        "{cache}" if cfg!(windows) => env("LOCALAPPDATA").or_else(home)?,
+        "{cache}" => env("XDG_CACHE_HOME").or_else(|| home().map(|h| h.join(".cache")))?,
+        "{data}" if cfg!(target_os = "macos") => home()?.join("Library/Application Support"),
+        "{data}" if cfg!(windows) => env("APPDATA").or_else(home)?,
+        "{data}" => env("XDG_DATA_HOME").or_else(|| home().map(|h| h.join(".local/share")))?,
+        _ => return None,
+    };
+    Some(if rest.is_empty() {
+        base
+    } else {
+        base.join(rest)
+    })
 }
 
 /// One `[[panel.button]]`: runs `command`, adding the panel's values for
@@ -522,10 +580,28 @@ impl KitManifest {
                 }
             }
             check_fields(&owner, &p.fields)?;
-            if p.fields.is_empty() && p.buttons.is_empty() && p.status.is_none() {
+            if p.fields.is_empty()
+                && p.buttons.is_empty()
+                && p.images.is_empty()
+                && p.status.is_none()
+            {
                 return Err(format!(
-                    "{owner} shows nothing: give it a field, a button or a status"
+                    "{owner} shows nothing: give it a field, a button, an image or a status"
                 ));
+            }
+            for img in &p.images {
+                let declared = self.permissions.folders.iter().any(|f| {
+                    let f = f.trim_end_matches('/');
+                    img.path
+                        .strip_prefix(f)
+                        .is_some_and(|rest| rest.starts_with('/') && rest.len() > 1)
+                });
+                if expand_folder(&img.path).is_none() || !declared {
+                    return Err(format!(
+                        "{owner}: image \"{}\" must lie in a [permissions] folders entry, with / between folders and no ..",
+                        img.path
+                    ));
+                }
             }
             for b in &p.buttons {
                 if b.label.trim().is_empty() {

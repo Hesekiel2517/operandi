@@ -295,6 +295,9 @@ impl Operandi {
             &Default::default(),
         );
         self.text_editors.extend(changes.text_ids.iter().copied());
+        for img in &p.decl.images {
+            panel_image(ui, img);
+        }
         for key in changes.keys {
             if let Some(i) = key.strip_prefix("button").and_then(|i| i.parse().ok()) {
                 self.press_kit_panel_button(panel_id, i);
@@ -345,4 +348,105 @@ impl Operandi {
             Ok(format!("{panel} {key} = {value}"))
         }
     }
+}
+
+/// How often a shown panel picture looks at its file again.
+pub(crate) const IMAGE_CHECK: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// A panel picture as last loaded: the file's modification time and its
+/// texture (`None` while the file is missing or unreadable).
+struct LoadedImage {
+    modified: Option<std::time::SystemTime>,
+    checked: std::time::Instant,
+    texture: Option<egui::TextureHandle>,
+    problem: Option<String>,
+}
+
+thread_local! {
+    static PANEL_IMAGES: std::cell::RefCell<std::collections::HashMap<std::path::PathBuf, LoadedImage>> =
+        Default::default();
+}
+
+fn load_picture(ctx: &egui::Context, path: &std::path::Path) -> Result<egui::TextureHandle> {
+    let picture = image::open(path)
+        .map_err(|e| format!("Can't read {}: {e}", path.display()))?
+        .to_rgba8();
+    let size = [picture.width() as usize, picture.height() as usize];
+    let color = egui::ColorImage::from_rgba_unmultiplied(size, picture.as_raw());
+    Ok(ctx.load_texture(
+        format!("kit-panel-image:{}", path.display()),
+        color,
+        egui::TextureOptions::LINEAR,
+    ))
+}
+
+/// A `[[panel.image]]`: the file's picture, as wide as the panel, loaded
+/// again whenever the file changes (a renderer writing its frame).
+pub(crate) fn panel_image(ui: &mut egui::Ui, img: &operandi_core::kit_manifest::PanelImage) {
+    if let Some(label) = &img.label {
+        crate::form::rows::note(ui, label);
+    }
+    let Some(path) = operandi_core::kit_manifest::expand_folder(&img.path) else {
+        crate::form::rows::note(ui, &format!("{} isn't a folder on this computer", img.path));
+        return;
+    };
+    ui.ctx().request_repaint_after(IMAGE_CHECK);
+    PANEL_IMAGES.with(|cell| {
+        let mut images = cell.borrow_mut();
+        let entry = images.entry(path.clone()).or_insert_with(|| LoadedImage {
+            modified: None,
+            checked: std::time::Instant::now() - IMAGE_CHECK,
+            texture: None,
+            problem: None,
+        });
+        if entry.checked.elapsed() >= IMAGE_CHECK {
+            entry.checked = std::time::Instant::now();
+            let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+            if modified.is_none() {
+                entry.texture = None;
+                entry.modified = None;
+                entry.problem = None;
+            } else if modified != entry.modified {
+                entry.modified = modified;
+                match load_picture(ui.ctx(), &path) {
+                    Ok(t) => {
+                        entry.texture = Some(t);
+                        entry.problem = None;
+                    }
+                    // A file being written: keep the last picture, try
+                    // again on the next check.
+                    Err(e) => {
+                        entry.modified = None;
+                        entry.problem = Some(e);
+                    }
+                }
+            }
+        }
+        match &entry.texture {
+            Some(t) => {
+                let [w, h] = t.size();
+                let width = ui.available_width().max(16.0);
+                let height = width * h as f32 / (w.max(1) as f32);
+                ui.add(egui::Image::new((t.id(), egui::vec2(width, height))));
+            }
+            None => crate::form::rows::note(
+                ui,
+                entry
+                    .problem
+                    .as_deref()
+                    .unwrap_or("No picture yet (the file isn't there)."),
+            ),
+        }
+    });
+}
+
+/// The size of the picture last loaded from `path` (tests).
+#[cfg(test)]
+pub(crate) fn panel_image_size(path: &std::path::Path) -> Option<[usize; 2]> {
+    PANEL_IMAGES.with(|cell| {
+        cell.borrow()
+            .get(path)
+            .and_then(|e| e.texture.as_ref())
+            .map(|t| t.size())
+    })
 }

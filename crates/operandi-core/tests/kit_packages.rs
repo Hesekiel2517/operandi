@@ -246,4 +246,55 @@ fn the_example_kits_describe_their_ui() {
         assert_eq!(m.panels[0].id, panel, "{kit}");
         assert!(m.panels[0].status.is_some(), "{kit} shows a status line");
     }
+    let octane = KitManifest::read(&repo.join("examples/kits/octane_bridge")).unwrap();
+    assert!(
+        octane.panels[0].images[0].path.ends_with("/out/frame.png"),
+        "the Octane panel shows the service's frame"
+    );
+}
+
+/// `[[panel.image]]`: a picture from a declared folder, nothing outside it.
+#[test]
+fn panel_images_must_lie_in_a_declared_folder() {
+    let with_image = |folders: &str, path: &str| {
+        format!(
+            "{UI_KIT}\n[[panel.image]]\nlabel = \"Render\"\npath = \"{path}\"\n\n[permissions]\nfolders = [{folders}]\n"
+        )
+    };
+    let ok = KitManifest::parse(&with_image(
+        "\"{cache}/OctaneRender/qkLiveBridge\"",
+        "{cache}/OctaneRender/qkLiveBridge/out/frame.png",
+    ))
+    .unwrap();
+    let img = &ok.panels[0].images[0];
+    assert_eq!(img.label.as_deref(), Some("Render"));
+    let file = operandi_core::kit_manifest::expand_folder(&img.path).unwrap();
+    assert!(
+        file.ends_with("OctaneRender/qkLiveBridge/out/frame.png"),
+        "{file:?}"
+    );
+    for (folders, path) in [
+        ("", "{cache}/OctaneRender/qkLiveBridge/out/frame.png"),
+        (
+            "\"{cache}/Other\"",
+            "{cache}/OctaneRender/qkLiveBridge/out/frame.png",
+        ),
+        (
+            "\"{cache}/OctaneRender\"",
+            "{cache}/OctaneRender/../../x.png",
+        ),
+        ("\"{cache}/OctaneRender\"", "/etc/x.png"),
+    ] {
+        let e = KitManifest::parse(&with_image(folders, path)).unwrap_err();
+        assert!(e.contains("[permissions] folders"), "{path}: {e}");
+    }
+}
+
+#[test]
+fn folder_roots_name_folders_on_this_computer() {
+    use operandi_core::kit_manifest::expand_folder;
+    assert_eq!(expand_folder("{temp}"), Some(std::env::temp_dir()));
+    assert!(expand_folder("{home}/a/b").unwrap().ends_with("a/b"));
+    assert_eq!(expand_folder("{cache}/../x"), None);
+    assert_eq!(expand_folder("/tmp/x"), None);
 }

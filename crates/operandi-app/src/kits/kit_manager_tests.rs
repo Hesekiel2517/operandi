@@ -392,3 +392,46 @@ fn macos_bundle_declares_opkit() {
     let script = include_str!("../../../../scripts/macos-app-bundle.sh");
     assert!(script.contains("assets/macos/opkit-document-type.plist"));
 }
+
+/// `[[panel.image]]` draws the file and loads it again once it changes.
+#[test]
+fn a_panel_image_follows_its_file() {
+    let root = temp("panel-image");
+    let file = root.join("frame.png");
+    let write = |rgb: [u8; 3]| {
+        image::RgbImage::from_pixel(8, 4, image::Rgb(rgb))
+            .save(&file)
+            .unwrap();
+    };
+    // The picture's path as a kit names it: under {temp}.
+    let rel = file
+        .strip_prefix(std::env::temp_dir())
+        .expect("test folder under temp")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let img = operandi_core::kit_manifest::PanelImage {
+        path: format!("{{temp}}/{rel}"),
+        label: None,
+    };
+    let ctx = egui::Context::default();
+    let draw = || {
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                super::kit_ui::panel_image(ui, &img);
+            });
+        });
+    };
+    let size = || super::kit_ui::panel_image_size(&file);
+    draw();
+    assert_eq!(size(), None, "no file yet: no picture");
+    write([255, 0, 0]);
+    std::thread::sleep(super::kit_ui::IMAGE_CHECK);
+    draw();
+    assert_eq!(size(), Some([8, 4]));
+    image::RgbImage::from_pixel(16, 4, image::Rgb([0, 0, 255]))
+        .save(&file)
+        .unwrap();
+    std::thread::sleep(super::kit_ui::IMAGE_CHECK);
+    draw();
+    assert_eq!(size(), Some([16, 4]), "a new frame replaces the picture");
+}

@@ -642,6 +642,10 @@ default = "localhost:8980"
 [[panel.button]]
 label = "Connect"
 command = "plasticity_link.connect"
+
+[[panel.image]]                   # a picture from a file (a renderer's frame)
+label = "Octane render"
+path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"   # inside [permissions] folders
 ```
 
 - **Menus.** Entries of every kit that is on make one **Kits** menu,
@@ -662,6 +666,12 @@ command = "plasticity_link.connect"
   arguments) and isn't on the line already. Angles are in degrees,
   percentages as shown, choices by index. A panel needs a field, a button
   or a status; `status` can't be a field's key.
+- **Pictures.** A `[[panel.image]]` shows the PNG (or JPEG, EXR, TIFF)
+  at `path`, as wide as the panel, under the buttons, and loads it again
+  whenever the file changes (looked at about three times a second while
+  the panel is open). The kit or the program it talks to writes the file;
+  the kit draws no pixels itself (KIT-4). `path` starts with one of the
+  `[permissions] folders` roots and must lie inside a declared folder.
 - **Commands they run** must be the kit's own `[[command]]`s or `[[python.command]]`s, or Operandi
   commands; another kit's commands are refused.
 - **Python.** `operandi.panel_set(panel, key, value)` and
