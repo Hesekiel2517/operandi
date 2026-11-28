@@ -1315,7 +1315,9 @@ mod history_widget_tests {
         assert!(
             menu.iter().any(|(text, _)| text == expected)
                 && menu.iter().any(|(text, _)| text == "Undo Begin Extrude")
-                && menu.iter().any(|(text, _)| text == "Ctrl+U"),
+                && menu
+                    .iter()
+                    .any(|(text, _)| *text == crate::menu_chord_text::chord_text("Ctrl+U")),
             "toolbar and fallback popup must each paint the label: {menu:?}"
         );
     }

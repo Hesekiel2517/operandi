@@ -8,7 +8,19 @@ use crate::menu_shortcut_text::{SEPARATOR, key_equivalent_binding, mac_chord_tex
 /// The shortcut text for input-map binding `binding` on this platform,
 /// or "" for an empty binding.
 pub(crate) fn chord_text(binding: &str) -> String {
-    chord_text_on(binding, cfg!(target_os = "macos"))
+    #[cfg(test)]
+    let mac = cfg!(target_os = "macos") && !OTHER_SYSTEM_TEXT.with(|o| o.get());
+    #[cfg(not(test))]
+    let mac = cfg!(target_os = "macos");
+    chord_text_on(binding, mac)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: write shortcuts as other systems do on this thread, so menu
+    /// snapshots read the same on every platform.
+    pub(crate) static OTHER_SYSTEM_TEXT: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
 }
 
 /// `chord_text` for a Mac (`mac`) or another system.

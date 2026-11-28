@@ -339,7 +339,14 @@ mod tests {
         );
         a.bindings.insert("Move".into(), "Ctrl+M".into());
         let item = find(&a, &ctx, line_action(Tool::Move.label()));
-        assert!(item.title.contains("Ctrl+M"));
+        assert!(
+            item.title.ends_with(&format!(
+                "\t{}",
+                crate::menu_chord_text::chord_text("Ctrl+M")
+            )),
+            "{}",
+            item.title
+        );
         assert!(item.command_key.is_empty());
         for mode in [Mode::Vertex, Mode::Edge, Mode::Polygon, Mode::Item] {
             assert_eq!(
