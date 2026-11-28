@@ -1138,44 +1138,37 @@ impl Editor {
                         });
                     }
                 }
-                if scene.selection.mode == Mode::Item
-                    && let Some(targets) = live.base.item_transform_targets()
-                {
-                    // Several selected items move together (multi_transform.rs).
-                    crate::multi_transform::transform_items(
-                        &mut scene, &live.base, &targets, live.tool, &p,
+                if item_mode {
+                    if live.base.item_transform_targets().is_none() {
+                        let item = scene
+                            .active()
+                            .ok_or("Select an item; empty selection does not target all items")?;
+                        // CP-A02: a locked item refuses item transforms.
+                        if item.is_locked() {
+                            return Err(format!("{} is locked (Assembly > Lock)", item.name));
+                        }
+                        // ENVIRONMENT-PLACEMENT §2: an environment has no
+                        // transform; its sky turns on its layers' locators.
+                        if item.environment.is_some() {
+                            return Err(crate::environment::NO_TRANSFORM.into());
+                        }
+                    }
+                    // The pivot service resolved the drag's base once into
+                    // one frame per item (AC-RULES v6 section 4,
+                    // item_pivots.rs): the values are applied once per
+                    // item about its frame. Several selected items move
+                    // together; locked ones and children of selected
+                    // parents are left out.
+                    let pivots = self.live_pivots().ok_or("Missing action frame")??;
+                    crate::item_pivots::transform_items(
+                        &mut scene,
+                        &live.base,
+                        &pivots.item_targets,
+                        live.tool,
+                        &p,
                     )?;
                     // Planar spec: a Texture Locator's Size stops at 1 mm.
                     scene.clamp_locator_sizes();
-                } else if scene.selection.mode == Mode::Item {
-                    let item = scene
-                        .active_mut()
-                        .ok_or("Select an item; empty selection does not target all items")?;
-                    // CP-A02: a locked item refuses item transforms.
-                    if item.is_locked() {
-                        return Err(format!("{} is locked (Assembly > Lock)", item.name));
-                    }
-                    // ENVIRONMENT-PLACEMENT §2: an environment has no
-                    // transform; its sky turns on its layers' locators.
-                    if item.environment.is_some() {
-                        return Err(crate::environment::NO_TRANSFORM.into());
-                    }
-                    match live.tool {
-                        Tool::Transform => {
-                            item.transform.translation += p.delta;
-                            item.transform.rotation += p.rotation_delta.map(f64::to_radians);
-                            item.transform.scale *= p.scale_delta;
-                        }
-                        Tool::Move => item.transform.translation += p.delta,
-                        Tool::Rotate => item.transform.rotation += p.delta.map(f64::to_radians),
-                        Tool::Scale => item.transform.scale *= p.delta,
-                        _ => {}
-                    }
-                    // Planar spec: a Texture Locator's Size stops at 1 mm.
-                    if item.texture_locator().is_some() {
-                        item.transform.scale =
-                            crate::texture_locator::clamp_size(item.transform.scale);
-                    }
                 } else {
                     // The pivot service resolved the drag's base once into
                     // groups (pivot_service.rs): every mesh the tool moves,

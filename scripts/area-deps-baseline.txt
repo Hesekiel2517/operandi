@@ -11,6 +11,7 @@ app/(root) -> app/files
 app/(root) -> app/graphics
 app/(root) -> app/input_devices
 app/(root) -> app/items
+app/(root) -> app/kits
 app/(root) -> app/layouts
 app/(root) -> app/materials
 app/(root) -> app/menus
@@ -286,6 +287,7 @@ core/bake -> core/uv
 core/command_registry -> core/anim
 core/command_registry -> core/commands
 core/command_registry -> core/editor
+core/command_registry -> core/kits
 core/command_registry -> core/meshops
 core/command_registry -> core/render
 core/command_registry -> core/rigging
@@ -300,6 +302,7 @@ core/commands -> core/edges
 core/commands -> core/editor
 core/commands -> core/geometry
 core/commands -> core/interchange
+core/commands -> core/kits
 core/commands -> core/materials
 core/commands -> core/materialx
 core/commands -> core/meshblend

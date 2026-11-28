@@ -569,9 +569,9 @@ small header row at the top holds the preset pop-ups.
     **undefined**.
   Clicking it sets or removes a key at the current time; clicking the row's
   label selects the channel (UIC-119). A preference can hide the whole
-  column. [ref] **Operandi now:** only "none" and "constant" can happen
-  until keys and links exist, so only those two show; clicking does
-  nothing yet [OP]. Rows that aren't channels have no circle, but their
+  column. [ref] **Operandi now:** every state shows; keyable rows (items,
+  lights, cameras, materials and shader layers, environments, rig pieces)
+  key on a click (GitHub #41) [OP]. Rows that aren't channels have no circle, but their
   fields still start at the same field-column edge, so every field lines
   up. [ref; column alignment OP]
 - **UIC-113** **Fields** all share one column and one width, filling to

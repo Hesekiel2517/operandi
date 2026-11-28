@@ -24,6 +24,12 @@ pub(crate) const MESH_OP_TAB: &str = "Mesh Op";
 pub(crate) enum OpKey {
     Op(u64, u64),
     Base(u64),
+    /// An op's Tool Chain input row (MSF-02), as (item, op).
+    Chain(u64, u64),
+    /// A falloff in an op's Tool Chain, as (item, op, falloff item).
+    Falloff(u64, u64, u64),
+    /// The dimmed (Add Tool Chain) row.
+    AddFalloff(u64, u64),
 }
 
 /// The ghost of the full result in Edit Base Mesh (MO-26/27). Provisional
@@ -634,7 +640,11 @@ pub(crate) const ADD_SELECTION: &str = "add-selection";
 /// ops don't show (AB-41).
 pub(crate) fn operator_catalog() -> crate::add_browser::Catalog {
     let mut entries = Vec::new();
-    for d in op_defs() {
+    // MSF-01: the stack-wide Falloff step is retired (Tool Chain instead).
+    for d in op_defs()
+        .into_iter()
+        .filter(|d| d.id() != operandi_core::meshop_tool_pipe::FALLOFF_ID)
+    {
         let mut folder = vec!["Mesh Operations".to_string()];
         folder.extend(d.folder().split('/').map(str::to_owned));
         entries.push(crate::add_browser::Entry {
@@ -807,6 +817,11 @@ impl Operandi {
     }
 }
 
+/// Is the last row pushed open (its children follow)?
+fn row_open(rows: &[TreeRow<OpKey>]) -> bool {
+    rows.last().and_then(|r| r.disclosure).unwrap_or(false)
+}
+
 /// A value's conversion between stored and shown.
 type Convert = fn(f64) -> f64;
 
@@ -819,13 +834,27 @@ enum MenuPick {
     Freeze(OpRef, bool),
     Delete(OpRef),
     EditBase(u64, bool),
+    Unlink(OpRef, u64),
 }
 impl TreeHooks<OpKey> for Hooks {
-    fn has_row_menu(&self, _key: OpKey) -> bool {
-        true
+    fn has_row_menu(&self, key: OpKey) -> bool {
+        !matches!(key, OpKey::AddFalloff(..))
     }
     fn row_menu(&mut self, ui: &mut Ui, key: OpKey, _rename: &mut dyn FnMut()) {
         match key {
+            OpKey::Falloff(item, op, falloff) => {
+                if ui
+                    .button("Remove Falloff")
+                    .on_hover_text("Unlink this falloff; the falloff item stays in the scene")
+                    .clicked()
+                {
+                    self.picked = Some(MenuPick::Unlink(OpRef { item, op }, falloff));
+                    ui.close();
+                }
+            }
+            OpKey::Chain(..) | OpKey::AddFalloff(..) => {
+                ui.weak("Pick (Add Falloff) to add a falloff");
+            }
             OpKey::Op(item, op) => {
                 let r = OpRef { item, op };
                 if ui
@@ -950,7 +979,12 @@ impl Operandi {
                 tip: "On or off".into(),
                 dimmed: false,
             };
+            // MSF-02: its Tool Chain input nested under it.
+            row.disclosure = self.tool_chain_open(item.id, op);
             rows.push(row);
+            if row_open(&rows) {
+                self.tool_chain_rows(item.id, op, &mut rows);
+            }
         }
         let mut base = TreeRow::new(OpKey::Base(item.id), 0, "Base Mesh", 2);
         base.icon = RowIcon::Icon(icons::Icon::Cube);
@@ -1007,16 +1041,51 @@ impl Operandi {
             }
             Some(MenuPick::Delete(r)) => self.run(Command::MeshOpDelete(vec![r])),
             Some(MenuPick::EditBase(id, on)) => self.run(Command::MeshOpEditBase { item: id, on }),
+            Some(MenuPick::Unlink(op, falloff)) => {
+                self.run(Command::MeshOpFalloff(Box::new(
+                    operandi_core::meshop_tool_chain::FalloffEdit::Unlink { op, falloff },
+                )));
+            }
             None => {}
         }
+        self.add_falloff_browser(ui.ctx());
         for event in events {
             match event {
                 TreeEvent::Click { key, how: _ } | TreeEvent::DoubleClick(key) => {
                     let row = match key {
-                        OpKey::Op(item, op) => OpRow { item, op: Some(op) },
+                        OpKey::Op(item, op) | OpKey::Chain(item, op) => {
+                            OpRow { item, op: Some(op) }
+                        }
                         OpKey::Base(item) => OpRow { item, op: None },
+                        OpKey::Falloff(item, op, falloff) => {
+                            self.pick_op_falloff(OpRef { item, op }, falloff);
+                            continue;
+                        }
+                        OpKey::AddFalloff(item, op) => {
+                            let at = ui
+                                .ctx()
+                                .pointer_latest_pos()
+                                .unwrap_or_else(|| ui.max_rect().center());
+                            self.run(Command::MeshOpSelect(Some(OpRow { item, op: Some(op) })));
+                            self.open_add_falloff(
+                                OpRef { item, op },
+                                egui::Rect::from_center_size(at, egui::vec2(1., 1.)),
+                            );
+                            continue;
+                        }
                     };
+                    if matches!(key, OpKey::Op(..)) {
+                        self.mesh_stack_falloff = None;
+                    }
                     self.run(Command::MeshOpSelect(Some(row)));
+                }
+                TreeEvent::Disclosure {
+                    key: OpKey::Op(item, op),
+                    ..
+                } => {
+                    if !self.mesh_stack_toggled.remove(&(item, op)) {
+                        self.mesh_stack_toggled.insert((item, op));
+                    }
                 }
                 TreeEvent::Toggle {
                     key: OpKey::Op(item, op),
@@ -1067,11 +1136,16 @@ impl Operandi {
         Some((item.clone(), row.op?))
     }
 
-    /// The Properties panel body for the selected op.
-    pub(super) fn mesh_op_properties_panel(&mut self, ui: &mut Ui) {
-        let Some((item, _)) = self.selected_mesh_op() else {
+    /// The Properties panel body for the selected op: its own tab, or
+    /// one of its falloffs' tabs (MSF-04).
+    pub(super) fn mesh_op_properties_panel(&mut self, ui: &mut Ui, tab: &str) {
+        let Some((item, op)) = self.selected_mesh_op() else {
             return;
         };
+        if let Some((_, falloff)) = self.op_falloff_tabs().into_iter().find(|(n, _)| n == tab) {
+            self.falloff_item_rows(ui, falloff, Some(OpRef { item: item.id, op }));
+            return;
+        }
         let evaluated = self.editor.mesh_stack.result(&self.editor.scene, &item);
         self.mesh_op_properties(ui, &item, evaluated.as_ref());
     }
@@ -1288,9 +1362,12 @@ impl Operandi {
                     dragged |= response.dragged();
                 }
             });
-            // #15: a primitive op's own copy of a falloff.
-            if def.fields().iter().any(|f| f.key == "falloff") {
-                op_falloff_section(ui, &self.editor, &values, &mut changes);
+            if def.id() == operandi_core::meshop_tool_pipe::FALLOFF_ID {
+                rows::note(
+                    ui,
+                    "Falloff steps are retired: add a falloff with (Add Falloff) under the \
+                     operation it should shape, and delete this step.",
+                );
             }
             if def.id() == operandi_core::meshop_wrap::WRAP_ID
                 && let Some(e) = wrap_section(
@@ -1458,237 +1535,6 @@ fn wrap_section(
         );
     });
     failed
-}
-
-/// A primitive op's Falloff section (#15): which falloff layers the op
-/// keeps, Use Active Falloff and Clear Falloff. The op can't follow the
-/// tool falloff (it isn't scene data), so it keeps a copy.
-fn op_falloff_section(
-    ui: &mut egui::Ui,
-    editor: &operandi_core::Editor,
-    values: &serde_json::Value,
-    changes: &mut serde_json::Map<String, serde_json::Value>,
-) {
-    use crate::form::rows;
-    use crate::unavailable::Gate as _;
-    let kept: Option<operandi_core::ShapeWeights> =
-        serde_json::from_value(values["falloff"].clone())
-            .ok()
-            .flatten();
-    rows::section(ui, "Falloff", false, |ui| {
-        let shown = kept.as_ref().map_or_else(
-            || "None".to_owned(),
-            |w| {
-                let mut names = vec![w.first.label()];
-                names.extend(w.added.iter().map(|a| a.0.label()));
-                names.join(" + ")
-            },
-        );
-        rows::value(ui, "Falloff", &shown);
-        // Steve Hill via Jason (2026-11-25): the op's falloff is its own
-        // and live; every change here re-evaluates the stack at once.
-        if let Some(next) = edit_op_falloff(ui, values, kept.as_ref()) {
-            match next.map(serde_json::to_value) {
-                Some(Ok(v)) => {
-                    changes.insert("falloff".into(), v);
-                }
-                None => {
-                    changes.insert("falloff".into(), serde_json::Value::Null);
-                }
-                Some(Err(_)) => {}
-            }
-        }
-        let active = editor.primitive_weights();
-        let why = if editor.spatial_falloff.is_none() {
-            "Turn on a Linear, Radial, Cylinder or Noise falloff from the Falloff menu first"
-                .to_owned()
-        } else {
-            editor.primitive_falloff_note().unwrap_or_default()
-        };
-        ui.gated_ui(crate::unavailable::unless(active.is_some(), &why), |ui| {
-            if rows::button(ui, "Use Active Falloff")
-                .on_hover_text("Copy the falloff from the Falloff menu into this operation")
-                .clicked()
-                && let Some(w) = &active
-                && let Ok(v) = serde_json::to_value(w)
-            {
-                changes.insert("falloff".into(), v);
-            }
-        });
-        ui.gated_ui(
-            crate::unavailable::unless(kept.is_some(), "This operation has no falloff"),
-            |ui| {
-                if rows::button(ui, "Clear Falloff")
-                    .on_hover_text("Remove this operation's falloff; the shape is plain again")
-                    .clicked()
-                {
-                    changes.insert("falloff".into(), serde_json::Value::Null);
-                }
-            },
-        );
-        rows::note(
-            ui,
-            "Steps above that move points move them only by this falloff; primitives \
-             above are shaped by it through their Falloff Scale rows. Drag its points in \
-             the view while this step is selected.",
-        );
-    });
-}
-
-/// The op's own falloff rows: its type, then that type's values. Returns
-/// the changed falloff (`Some(None)` = turned off), if any.
-fn edit_op_falloff(
-    ui: &mut egui::Ui,
-    values: &serde_json::Value,
-    kept: Option<&operandi_core::ShapeWeights>,
-) -> Option<Option<operandi_core::ShapeWeights>> {
-    use crate::form::{Unit, rows};
-    use operandi_core::{CylinderFalloff, Falloff, FalloffShape, LinearFalloff, RadialFalloff};
-    let kind = |f: &Falloff| match f {
-        Falloff::Linear(_) => 1,
-        Falloff::Radial(_) => 2,
-        Falloff::Cylinder(_) => 3,
-        Falloff::Noise(_) => 4,
-        _ => 5,
-    };
-    let now = kept.map_or(0, |w| kind(&w.first));
-    let mut pick = now;
-    let mut options = vec![
-        (0, "None"),
-        (1, "Linear"),
-        (2, "Radial"),
-        (3, "Cylinder"),
-        (4, "Noise"),
-    ];
-    if now == 5 {
-        options.push((5, "(other)"));
-    }
-    rows::choice_d(
-        ui,
-        "Falloff Type",
-        &mut pick,
-        &0,
-        &options,
-        "This operation's own falloff",
-    );
-    // A new falloff starts fitted to the shape: along its axis, from its
-    // base (none) to its top (full).
-    let f64_of = |k: &str| values.get(k).and_then(|v| v.as_f64()).unwrap_or(0.);
-    let centre = glam::DVec3::new(f64_of("cenX"), f64_of("cenY"), f64_of("cenZ"));
-    let full = values.get("segmentsX").is_some();
-    let size = glam::DVec3::new(f64_of("sizeX"), f64_of("sizeY"), f64_of("sizeZ"))
-        * if full { 0.5 } else { 1. };
-    let size = if size == glam::DVec3::ZERO {
-        glam::DVec3::splat(0.5)
-    } else {
-        size
-    };
-    let axis = values
-        .get("axis")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(1)
-        .min(2) as usize;
-    if pick != now {
-        let mut up = glam::DVec3::ZERO;
-        up[axis] = size[axis];
-        let first = match pick {
-            0 => return Some(None),
-            1 => Falloff::Linear(LinearFalloff {
-                start: centre + up,
-                end: centre - up,
-                ..Default::default()
-            }),
-            2 => Falloff::Radial(RadialFalloff {
-                center: centre,
-                size,
-                ..Default::default()
-            }),
-            3 => Falloff::Cylinder(CylinderFalloff {
-                center: centre,
-                size,
-                axis,
-                ..Default::default()
-            }),
-            4 => Falloff::Noise(Default::default()),
-            _ => return None,
-        };
-        return Some(Some(operandi_core::ShapeWeights {
-            first,
-            added: kept.map(|w| w.added.clone()).unwrap_or_default(),
-        }));
-    }
-    let w = kept?;
-    let mut first = w.first;
-    let shapes = [
-        (FalloffShape::Linear, "Linear"),
-        (FalloffShape::EaseIn, "Ease-In"),
-        (FalloffShape::EaseOut, "Ease-Out"),
-        (FalloffShape::Smooth, "Smooth"),
-    ];
-    let vector = |ui: &mut egui::Ui, label: &str, v: &mut glam::DVec3, tip: &str| {
-        let first = format!("{label} X");
-        for (a, l) in [(0, first.as_str()), (1, "Y"), (2, "Z")] {
-            rows::number_d(ui, l, &mut v[a], 0., Unit::Distance, -1e9..=1e9, tip);
-        }
-    };
-    let shape_row = |ui: &mut egui::Ui, s: &mut FalloffShape| {
-        rows::choice_d(
-            ui,
-            "Shape",
-            s,
-            &FalloffShape::Linear,
-            &shapes,
-            "How the weight fades",
-        );
-    };
-    match &mut first {
-        Falloff::Linear(f) => {
-            vector(ui, "Start", &mut f.start, "Where the weight is full");
-            vector(ui, "End", &mut f.end, "Where the weight is none");
-            shape_row(ui, &mut f.shape);
-        }
-        Falloff::Radial(f) => {
-            vector(ui, "Center", &mut f.center, "Where the weight is full");
-            vector(
-                ui,
-                "Size",
-                &mut f.size,
-                "How far it reaches along X, Y and Z",
-            );
-            shape_row(ui, &mut f.shape);
-        }
-        Falloff::Cylinder(f) => {
-            vector(ui, "Center", &mut f.center, "A point on the tube's axis");
-            vector(ui, "Size", &mut f.size, "The tube's radii");
-            rows::choice_d(
-                ui,
-                "Axis",
-                &mut f.axis,
-                &1,
-                &[(0, "X"), (1, "Y"), (2, "Z")],
-                "The tube's axis",
-            );
-            shape_row(ui, &mut f.shape);
-        }
-        Falloff::Noise(f) => {
-            rows::number_d(
-                ui,
-                "Noise Scale",
-                &mut f.scale,
-                1.,
-                Unit::Distance,
-                -1e9..=1e9,
-                "Size of the noise blobs",
-            );
-        }
-        _ => {}
-    }
-    (first != w.first && first.validate().is_ok()).then(|| {
-        Some(operandi_core::ShapeWeights {
-            first,
-            added: w.added.clone(),
-        })
-    })
 }
 
 #[cfg(test)]

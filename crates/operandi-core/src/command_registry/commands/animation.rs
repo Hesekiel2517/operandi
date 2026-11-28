@@ -18,6 +18,20 @@ pub(super) const COMMANDS: &[Entry] = &[
         .quiet()
         .operandi()
         .example("operandi.anim.query frames:0,12,24"),
+    script("operandi.channel.state", Items, "Reads keyable channels' values and states (static, animated, key, edited, driven, driver; UIC-112), as JSON: an item's, a shader layer's or the listed ones.")
+        .on_editor(
+            "Read channel states as JSON: for each channel its item:name (layer:id:name for a shader layer), value now, whether it can hold keys, and its state: static, animated (keys, none at the key time), key, edited (not keyed yet), driven (a link, constraint or node wire sets it) or driver (it feeds a link).",
+            &[
+            jopt("channels", "string", "These channels, item:name or layer:id:name, comma separated."),
+            jopt("item", "integer", "Every keyable channel of this item (default the selected item)."),
+            jopt("layer", "integer", "Every keyable channel of this shader-tree or environment layer."),
+        ],
+            crate::channel_state::run,
+        )
+        .query()
+        .quiet()
+        .operandi()
+        .example("operandi.channel.state item:3"),
     script("operandi.rig.query", Items, "Reads the rig pieces (all, or one item's) with their channels, inputs, outputs and state, and the item's evaluated world, driven channels and pivot, as JSON (UIC-163).")
         .on_editor(
             "Read rig pieces as JSON: id, kind, label, item, targets, refs, channels (name: value), missing, broken, inputs, outputs; with item, also its evaluated world (position, rotation XYZ radians, scale, axes), driven channels, whether it drives a piece, and its pivot.",
@@ -492,6 +506,19 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.rig.schematicArrange workspace:40"),
+    script("operandi.rig.schematicChannels", Items, "Shows channels on a Schematic workspace as ports of their items, putting items not on it yet at the drop (#54: channels dragged from Properties).")
+        .on_editor(
+            "Show channels as ports on a workspace, one undo step: each channel's item comes onto the page (at at:, else arranged below) and keeps the channel as an input and output port, wired or not.",
+            &[
+            jreq("workspace", "integer", "The workspace id."),
+            jreq("channels", "string", "item:name pairs, comma-separated: 3:pos.X,3:rot.Y."),
+            jopt("at", "string", "x/y on the page for items not on it yet."),
+        ],
+            crate::schematic_pages::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.rig.schematicChannels workspace:40 channels:3:pos.X at:40/60"),
     script("operandi.rig.schematicPlace", Items, "Puts nodes on a Schematic workspace or moves them there (SC-10, SC-91); nodes given without a place arrive arranged.")
         .on_editor(
             "Place nodes on a workspace, one undo step: place puts each key at x/y (moving it if it is there already, marked as moved by hand unless pinned:false); nodes adds keys not on the page yet, arranged together below what is there (SC-60). Never changes the items or pieces.",

@@ -12,7 +12,9 @@
 //! Kits and plugins add commands with [`Registry::register`], under a
 //! namespace of their own (`mykit.doThing`). Built-in names, their old
 //! spellings and every namespace a built-in uses are protected, so a kit
-//! can't take or shadow one.
+//! can't take or shadow one. Kit API 2's commands (`kit_commands`) are
+//! named freely outside those namespaces and come and go with their kit
+//! ([`Registry::register_kit`], [`Registry::unregister_kit`]).
 //!
 //! The app's `execute` looks a line up here and calls the handler; lines
 //! no handler takes yet still go through its older parsers (moved over a
@@ -148,6 +150,59 @@ impl<H> Clone for Registry<H> {
 /// Namespaces no kit may use even before a built-in command takes them.
 pub(crate) const ALWAYS_RESERVED: &[&str] =
     &["operandi", "app", "kit", "plugin", "cmds", "command"];
+
+/// The namespaces the built-in table reserves (lower case): what
+/// [`Registry::built_in`] starts with, without building a registry.
+pub fn built_in_reserved() -> &'static BTreeSet<String> {
+    static RESERVED: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
+    RESERVED.get_or_init(|| {
+        let mut set: BTreeSet<String> = ALWAYS_RESERVED.iter().map(|s| s.to_string()).collect();
+        for entry in COMMANDS.iter().filter(|e| e.kind == Kind::Script) {
+            for name in entry.names() {
+                if let Some((space, _)) = name.split_once('.') {
+                    set.insert(space.to_ascii_lowercase());
+                }
+            }
+        }
+        set
+    })
+}
+
+/// A kit API 2 command name: `space.rest`, with letters, digits and `_`
+/// in `space` (starting with a letter) and any non-empty mix of letters,
+/// digits, `_` and `.` in `rest`. `space` may not be one of `reserved`
+/// (Operandi's namespaces, lower case), and the name may not be a
+/// built-in's or an old built-in spelling.
+pub fn check_kit_command_name(name: &str, reserved: &BTreeSet<String>) -> Result<(), String> {
+    let shaped = name.split_once('.').is_some_and(|(space, rest)| {
+        space.starts_with(|c: char| c.is_ascii_alphabetic())
+            && space.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && !rest.is_empty()
+            && rest
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+    });
+    if !shaped {
+        return Err(format!(
+            "Command name \"{name}\" must be <space>.<name>: letters, digits or _ before the dot (starting with a letter), then letters, digits, _ or ."
+        ));
+    }
+    let space = name.split_once('.').map_or(name, |(s, _)| s);
+    if reserved.contains(&space.to_ascii_lowercase()) {
+        return Err(format!(
+            "{name}: \"{space}\" is one of Operandi's own namespaces; name kit commands in another (your kit's id works)"
+        ));
+    }
+    if command_registry::find(name).is_some()
+        || command_names::renamed_command(name).is_some()
+        || command_names::COMMAND_EXPANSIONS
+            .iter()
+            .any(|(old, _, _)| old.eq_ignore_ascii_case(name))
+    {
+        return Err(format!("{name} is one of Operandi's own command names"));
+    }
+    Ok(())
+}
 
 impl<H> Default for Registry<H> {
     fn default() -> Self {
@@ -335,6 +390,56 @@ impl<H> Registry<H> {
             return Err(format!("{} has nothing to run it", entry.name));
         }
         self.insert(entry, host, Origin::Kit(space.to_owned()))
+    }
+
+    /// Registers a kit API 2 command for kit `kit_id`
+    /// ([`check_kit_command_name`]: any namespace but Operandi's own, the
+    /// host's included). Unlike [`register`](Self::register), the name
+    /// needn't start with the kit's id. [`unregister_kit`](Self::unregister_kit)
+    /// takes it out again.
+    pub fn register_kit(
+        &mut self,
+        kit_id: &str,
+        entry: Entry,
+        host: Option<HostHandler<H>>,
+    ) -> Result<(), String> {
+        if entry.kind != Kind::Script {
+            return Err(format!(
+                "{}: kits register dotted script names, not phrases",
+                entry.name
+            ));
+        }
+        for name in entry.names() {
+            check_kit_command_name(name, &self.reserved)?;
+            if let Some(&i) = self.by_name.get(&name.to_ascii_lowercase()) {
+                return Err(match &self.commands[i].origin {
+                    Origin::Kit(other) => format!("{name} is already kit {other}'s command"),
+                    _ => format!("{name} is already a command"),
+                });
+            }
+        }
+        if host.is_none() && entry.json.is_none() {
+            return Err(format!("{} has nothing to run it", entry.name));
+        }
+        self.insert(entry, host, Origin::Kit(kit_id.to_owned()))
+    }
+
+    /// Takes out every command kit `kit_id` registered, and their names
+    /// (the kit was turned off or is read again). Returns how many.
+    pub fn unregister_kit(&mut self, kit_id: &str) -> usize {
+        let before = self.commands.len();
+        self.commands
+            .retain(|c| !matches!(&c.origin, Origin::Kit(id) if id == kit_id));
+        let removed = before - self.commands.len();
+        if removed > 0 {
+            self.by_name.clear();
+            for (i, c) in self.commands.iter().enumerate() {
+                for name in c.entry.names() {
+                    self.by_name.insert(name.to_ascii_lowercase(), i);
+                }
+            }
+        }
+        removed
     }
 
     /// The command named `name` (any case), by its name, an alias, or an

@@ -3,13 +3,16 @@
 //! helper programs) lives in core: `kit_manifest`, `kit_folder`,
 //! `kit_import`.
 //!
+//! Kit commands (kit API 2) are registered when kits are read:
+//! kit_command_run.rs.
+//!
 //! There is no Kits window yet: kits are listed, installed and turned on
 //! with these commands (typed, or from a script). Turning a kit on is the
 //! user's explicit "I trust this kit" step, since a kit can run programs.
 use super::*;
 use operandi_core::kit_folder::{self, FoundKit, KitState};
 use operandi_core::kit_import;
-use operandi_core::kit_manifest::CommandDecl;
+use operandi_core::kit_manifest::PythonCommandDecl;
 use operandi_python::kit_jobs;
 
 /// Kits whose Python part is started (kit API 2): their names and
@@ -21,14 +24,14 @@ pub(crate) struct KitPythons {
 
 pub(crate) struct RunningKit {
     pub(crate) name: String,
-    pub(crate) commands: Vec<CommandDecl>,
+    pub(crate) commands: Vec<PythonCommandDecl>,
     /// It adds mesh operations.
     pub(crate) meshops: bool,
 }
 
 impl Operandi {
     /// Read the Kits folder and put the importers of the kits that are on
-    /// in the import table. Says so on the status line when one that's on
+    /// in the import table and their commands in the registry. Says so on the status line when one that's on
     /// can't load.
     pub(super) fn load_kits(&mut self) {
         let problems = self.reload_kits();
@@ -50,8 +53,9 @@ impl Operandi {
         let found = kit_folder::discover(&paths.kits());
         let state = KitState::read(&paths.kit_state());
         let report = kit_import::load(&found, &state);
-        kit_import::set_kit_importers(report.importers);
+        kit_import::replace_kit_importers(&paths.kits(), report.importers);
         let mut problems = report.problems;
+        problems.extend(self.load_kit_commands(&found, &state));
         problems.extend(self.sync_kit_pythons(&found, &state, restart));
         problems
     }
@@ -115,7 +119,11 @@ impl Operandi {
                 id,
                 RunningKit {
                     name: m.kit.name.clone(),
-                    commands: m.commands.clone(),
+                    commands: m
+                        .python
+                        .as_ref()
+                        .map(|p| p.commands.clone())
+                        .unwrap_or_default(),
                     meshops: !m.meshops.is_empty(),
                 },
             );
@@ -214,7 +222,10 @@ impl Operandi {
                     ));
                 }
                 let state = KitState::read(&state_path);
-                let lines: Vec<String> = found.iter().map(|k| describe(k, &state)).collect();
+                let lines: Vec<String> = found
+                    .iter()
+                    .map(|k| describe(k, &state, &self.kits.problems))
+                    .collect();
                 Ok(format!("{} kits: {}", found.len(), lines.join("; ")))
             }
             "operandi.kit.install" => {
@@ -245,6 +256,9 @@ impl Operandi {
                     if let Err(e) = &kit.manifest {
                         return Err(format!("Kit {id} can't load: {e}"));
                     }
+                    if kit.reference.as_ref().is_some_and(|r| !r.platform_ok) {
+                        return Err(format!("Kit {id} is not for this platform"));
+                    }
                     state.enabled.insert(id.clone());
                     if let Ok(m) = &kit.manifest
                         && !m.permissions.is_empty()
@@ -257,30 +271,37 @@ impl Operandi {
                 state.write(&state_path)?;
                 let problems = self.reload_kits();
                 let message = if on {
-                    let types: Vec<String> = kit_import::kit_importers()
+                    let types: Vec<String> = kit_import::kit_importers_in(&kits_dir)
                         .iter()
                         .filter(|i| i.kit_id == id)
                         .flat_map(|i| i.extensions.iter().map(|e| format!(".{e}")))
                         .collect();
-                    let commands: Vec<String> = self
-                        .kit_pythons
-                        .running
-                        .get(&id)
-                        .map(|k| {
-                            k.commands
-                                .iter()
-                                .map(|c| format!("{id}.{}", c.name))
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    let mut m = if types.is_empty() {
+                    let commands: Vec<String> =
+                        self.kits
+                            .commands
+                            .iter()
+                            .filter(|c| c.kit_id == id)
+                            .map(|c| c.decl.name.clone())
+                            .chain(self.kit_pythons.running.get(&id).into_iter().flat_map(|k| {
+                                k.commands.iter().map(|c| format!("{id}.{}", c.name))
+                            }))
+                            .collect();
+                    let mut adds = Vec::new();
+                    if !types.is_empty() {
+                        adds.push(format!("File > Import reads {}", types.join(", ")));
+                    }
+                    if !commands.is_empty() {
+                        adds.push(format!("commands {}", commands.join(", ")));
+                    }
+                    // A reference-style kit adds nothing yet (step 2).
+                    if let Some(r) = kit.and_then(|k| k.reference.as_ref()) {
+                        adds.push(format!("{}; it adds nothing yet", r.summary()));
+                    }
+                    let mut m = if adds.is_empty() {
                         format!("Kit {id} is on")
                     } else {
-                        format!("Kit {id} is on: File > Import reads {}", types.join(", "))
+                        format!("Kit {id} is on: {}", adds.join("; "))
                     };
-                    if !commands.is_empty() {
-                        m.push_str(&format!("; commands {}", commands.join(", ")));
-                    }
                     m.push_str(&trust);
                     m
                 } else {
@@ -291,11 +312,12 @@ impl Operandi {
             "operandi.kit.reload" => {
                 let restart: Vec<String> = self.kit_pythons.running.keys().cloned().collect();
                 let problems = self.reload_kits_restarting(&restart);
-                let n = kit_import::kit_importers().len();
-                Ok(with_problems(
-                    format!("Kits read again: {n} file types from kits"),
-                    &problems,
-                ))
+                let n = kit_import::kit_importers_in(&kits_dir).len();
+                let mut message = format!("Kits read again: {n} file types from kits");
+                if !self.kits.commands.is_empty() {
+                    message.push_str(&format!(", {} commands", self.kits.commands.len()));
+                }
+                Ok(with_problems(message, &problems))
             }
             "operandi.kit.openFolder" => {
                 std::fs::create_dir_all(&kits_dir).map_err(|e| e.to_string())?;
@@ -307,11 +329,15 @@ impl Operandi {
     }
 }
 
-/// One kit for `operandi.kit.list`.
-fn describe(kit: &FoundKit, state: &KitState) -> String {
+/// One kit for `operandi.kit.list`: its commands, and the ones another
+/// kit has (`problems`: kit id, problem).
+fn describe(kit: &FoundKit, state: &KitState, problems: &[(String, String)]) -> String {
     let id = kit.id();
     match &kit.manifest {
         Err(e) => format!("{id} (can't load: {e})"),
+        Ok(m) if kit.reference.as_ref().is_some_and(|r| !r.platform_ok) => {
+            format!("{id} {} (not for this platform)", m.kit.version)
+        }
         Ok(m) => {
             let on = if state.enabled.contains(&id) {
                 "on"
@@ -328,16 +354,20 @@ fn describe(kit: &FoundKit, state: &KitState) -> String {
             } else {
                 format!(", imports {}", types.join(" "))
             };
-            if m.python.is_some() {
-                adds.push_str(", Python");
-            }
             if !m.commands.is_empty() {
-                let names: Vec<String> = m
-                    .commands
-                    .iter()
-                    .map(|c| format!("{id}.{}", c.name))
-                    .collect();
+                let names: Vec<&str> = m.commands.iter().map(|c| c.name.as_str()).collect();
                 adds.push_str(&format!(", commands {}", names.join(" ")));
+            }
+            if let Some(py) = &m.python {
+                adds.push_str(", Python");
+                if !py.commands.is_empty() {
+                    let names: Vec<String> = py
+                        .commands
+                        .iter()
+                        .map(|c| format!("{id}.{}", c.name))
+                        .collect();
+                    adds.push_str(&format!(", commands {}", names.join(" ")));
+                }
             }
             if !m.meshops.is_empty() {
                 let labels: Vec<&str> = m.meshops.iter().map(|o| o.label.as_str()).collect();
@@ -345,6 +375,20 @@ fn describe(kit: &FoundKit, state: &KitState) -> String {
             }
             if !m.permissions.is_empty() {
                 adds.push_str(&format!(", {}", m.permissions.describe()));
+            }
+            let left_out: Vec<&str> = problems
+                .iter()
+                .filter(|(kit_id, _)| *kit_id == id)
+                .map(|(_, p)| p.as_str())
+                .collect();
+            if !left_out.is_empty() {
+                adds.push_str(&format!(", {}", left_out.join(", ")));
+            }
+            if let Some(r) = &kit.reference {
+                adds.push_str(&format!(", {}", r.summary()));
+                if r.licence.is_none() {
+                    adds.push_str(", licence not stated");
+                }
             }
             format!("{id} {} ({on}{adds})", m.kit.version)
         }
