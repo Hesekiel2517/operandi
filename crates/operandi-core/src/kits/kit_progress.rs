@@ -110,6 +110,57 @@ pub(crate) fn report(watch: &ImportWatch, lines: &[String]) {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_lines_are_parsed_and_clamped() {
+        let p = parse_progress_line("progress: 0.5 Meshing part 3 of 14").unwrap();
+        assert_eq!(p.fraction, Some(0.5));
+        assert_eq!(p.text, "Meshing part 3 of 14");
+        assert_eq!(parse_progress_line("progress:1").unwrap().text, "");
+        assert_eq!(
+            parse_progress_line("progress: 7 x").unwrap().fraction,
+            Some(1.0)
+        );
+        assert_eq!(
+            parse_progress_line("progress: -1 x").unwrap().fraction,
+            Some(0.0)
+        );
+        assert!(parse_progress_line("progress: soon").is_none());
+        assert!(parse_progress_line("progress: NaN x").is_none());
+        assert!(parse_progress_line("note: progress: 0.5").is_none());
+    }
+
+    #[test]
+    fn the_tail_returns_whole_lines_only_once() {
+        let dir = std::env::temp_dir().join(format!("operandi-tail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("out.txt");
+        std::fs::write(&file, "progress: 0.1 a\nprogress: 0.2 b\nprogr").unwrap();
+        let mut tail = OutputTail::default();
+        assert_eq!(
+            tail.new_lines(&file),
+            ["progress: 0.1 a", "progress: 0.2 b"]
+        );
+        std::fs::write(&file, "progress: 0.1 a\nprogress: 0.2 b\nprogress: 0.3 c\n").unwrap();
+        assert_eq!(tail.new_lines(&file), ["progress: 0.3 c"]);
+        assert!(tail.new_lines(&file).is_empty());
+        let watch = ImportWatch::new();
+        report(
+            &watch,
+            &[
+                "note: x".into(),
+                "progress: 0.4 d".into(),
+                "progress: 0.6 e".into(),
+            ],
+        );
+        assert_eq!(watch.progress().fraction, Some(0.6));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// How long a helper gets to finish after being asked to stop.
 const GRACE: Duration = Duration::from_secs(2);
 
