@@ -4593,6 +4593,9 @@ mod kit_command_run_tests;
 #[path = "kits/kit_commands_tests.rs"]
 mod kit_commands_tests;
 #[cfg(test)]
+#[path = "kits/kit_reference_tests.rs"]
+mod kit_reference_tests;
+#[cfg(test)]
 #[path = "selections/lasso_ui_tests.rs"]
 mod lasso_ui_tests;
 #[cfg(test)]

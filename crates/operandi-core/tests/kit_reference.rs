@@ -123,6 +123,8 @@ fn the_demo_kits_report() {
             ("@nowhere.py", 1, "Configs/forms.cfg:9"),
             ("demo.ask", 1, "scripts/demo_script.py:6"),
             ("demo.unknownThing", 1, "scripts/demo_script.py:5"),
+            // A tool in Operandi, not a registry command.
+            ("poly.bevel", 1, "scripts/demo_script.py:4"),
         ]
     );
     assert!(
@@ -132,8 +134,8 @@ fn the_demo_kits_report() {
     );
     assert!(report.known.contains(&"@demo_script.py".to_owned()));
     assert!(text.contains(&format!(
-        "Commands: {} used, {} known, 4 unknown:",
-        report.known.len() + 4,
+        "Commands: {} used, {} known, 5 unknown:",
+        report.known.len() + 5,
         report.known.len()
     )));
     assert!(

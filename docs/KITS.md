@@ -255,14 +255,19 @@ used first. The same kit gives the same report every time.
 ```
 DemoTools (demotools 1.2), reference-style kit
   works     index.cfg, 3 imports
-  not yet   2 forms (Attributes) ........................ step 4
-  not yet   2 key mappings (InputRemapping) ............. step 3
+  not yet   2 command help entries (CommandHelp) ....... step 3
+  not yet   2 key mappings (InputRemapping) ............ step 3
+  not yet   2 forms (Attributes) ....................... step 4
+  not yet   1 scripts (.py) ............................ step 5
+  never     1 Perl or Lua scripts (scripts/old.pl) ..... Operandi runs Python only
   never     2 compiled plug-ins (Configs/more/keys.cfg:14, bin/demo.lx) ... compiled for the reference app; rewrite as a helper or in Python
-  Commands: 6 used, 2 known, 4 unknown:
+  note      index.cfg:7: import ../outside.cfg is outside the kit folder (refused)
+  Commands: 7 used, 2 known, 5 unknown:
     demo.missing (4, Configs/forms.cfg:7)
+    ...
 ```
 
-(`fixtures/kits/reference_demo` is a hand-written example.) The JSON form
+(Shortened; `fixtures/kits/reference_demo` is the hand-written kit it comes from.) The JSON form
 is `{kit, name, version, platform_ok, parts: [{kind, status, count, files,
 step}], notes, commands: {known, unknown: [{name, count, first_seen}]}}`.
 
