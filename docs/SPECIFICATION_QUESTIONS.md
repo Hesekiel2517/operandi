@@ -10309,3 +10309,13 @@ Built: Item transforms go through the pivot service (`item_pivots.rs`): one fram
 - KC-Q2 **Layer channel names.** A material or texture layer's settings key by their label in snake case (`diffuse_amount`), the same keys the node view wires into; the table channels keep their names (`opacity`). Provisional until the reference name map names material channels.
 
 - **MSF-B1 Per-op falloffs, step 1, provisional** (BEHAVIOR-MESHOP-FALLOFFS, #43; replaces MOQ-67). Falloff items (`Item::falloff`, v69) and a typed Falloffs slot (`MeshOp::falloffs`, a list of `{falloff, blend}` links) on the 50 MSF-07 op types (`FALLOFF_OPS`). One falloff per op for now: Add/Link replace. Weights are read in the falloff item's space; a new falloff copies the mesh item's transform and parent and is fitted to the op's Center/Size/Axis. Old Falloff steps convert on open; new ones are refused. Not yet: the Blend row for a second falloff, Strength, selection/vertex-map falloffs, UV and vertex map steps weighed (their rows say "Not shaped by falloffs yet"). Deformers get the slot too (MSF-08, provisional until Jason's OK): weight times Strength; an old Falloff step under a deformer moves into its slot on open.
+## Render passes (2026-11-28, branch render-passes, provisional)
+
+No spec; behaviour follows Leonard Billeke's PassMonkey kit (render_passes.rs).
+
+- RP-Q1 A pass stores values as `item.channel` text; activating writes them through the channels' own commands, deactivating writes the saved base back. Keyed channels get a static value (a pass doesn't hold curves).
+- RP-Q2 While a pass is active, an edit of a group channel goes into that pass (checked after every undo step); edits of other channels stay in the scene.
+- RP-Q3 Two groups sharing a channel: the group activated last decides it; Shared Channels lists them, nothing stops it.
+- RP-Q4 Batch renders name files `<name>_<pass>.<ext>` (combinations: names joined with " + "), png or exr, in the project's renders folder; the batch leaves no undo step when the scene ends as it started.
+- RP-Q5 The Image Viewer's Pass list narrows the strip to one pass's renders; strip number keys still count every slot.
+- RP-Q6 Rec leaves out selection, lock, label, tooltip, user tag, pick-walk, drop, redirect and target channels, and scene time.
