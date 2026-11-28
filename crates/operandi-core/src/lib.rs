@@ -79,6 +79,18 @@ pub mod sketch;
 pub use clipboard::{Clipboard, PastePlacement};
 #[path = "curve_tools/text.rs"]
 pub mod text;
+#[path = "typeop/typeop_document.rs"]
+pub mod typeop_document;
+#[path = "typeop/typeop_effect.rs"]
+pub mod typeop_effect;
+#[path = "typeop/typeop_fonts.rs"]
+pub mod typeop_fonts;
+#[path = "typeop/typeop_layout.rs"]
+pub mod typeop_layout;
+#[path = "typeop/typeop_op.rs"]
+pub mod typeop_op;
+#[path = "typeop/typeop_tessellate.rs"]
+pub mod typeop_tessellate;
 pub use curve_edit::{AddGeometry, CurveEdit};
 pub use text::{TextJustification, TextLocation, TextParameters};
 #[path = "primitives/unit_insert.rs"]
