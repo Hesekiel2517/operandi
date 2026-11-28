@@ -464,3 +464,41 @@ fn compact_scrolls_by_dragging_the_column_without_a_scroll_bar() {
     assert!(after < before - 50., "scrolled up: {before} -> {after}");
     assert_eq!(a.editor.session.live.as_ref().map(|l| l.tool), live);
 }
+
+#[test]
+fn arrows_show_more_tools_above_or_below_and_scroll_a_page() {
+    // Jason, 2026-11-28: no scroll bar in either mode; a small arrow at
+    // the top or bottom says there is more that way.
+    let (mut a, ctx) = model();
+    a.category = Category::Deform;
+    idle(&mut a, &ctx);
+    assert!(
+        a.toolbox_rects.contains_key("Scroll tools down"),
+        "a long tab"
+    );
+    assert!(
+        !a.toolbox_rects.contains_key("Scroll tools up"),
+        "at the top"
+    );
+    let down = a.toolbox_rects["Scroll tools down"].center();
+    let first = |a: &Operandi| {
+        a.form_rects
+            .values()
+            .map(|r| r.top())
+            .fold(f32::INFINITY, f32::min)
+    };
+    let before = first(&a);
+    a.toolbox_rects.clear();
+    for pressed in [true, false] {
+        draw(
+            &mut a,
+            &ctx,
+            SIZE,
+            vec![crate::tests::pointer(down, pressed, Modifiers::NONE)],
+        );
+    }
+    a.toolbox_rects.clear();
+    idle(&mut a, &ctx);
+    assert!(first(&a) < before - 50., "scrolled a page");
+    assert!(a.toolbox_rects.contains_key("Scroll tools up"));
+}

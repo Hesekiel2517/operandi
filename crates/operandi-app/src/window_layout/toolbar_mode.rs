@@ -114,6 +114,15 @@ pub(crate) fn compact_width() -> f32 {
     toolbox::cell_height() + 2. * toolbox::DOCK_PANEL_INSET
 }
 
+/// A scroll the tool list's arrows asked for last frame: the offset to
+/// show now.
+pub(crate) fn take_scroll_jump(ui: &Ui) -> Option<f32> {
+    ui.data_mut(|d| d.remove_temp::<f32>(Id::new("toolbox-body-jump")))
+}
+
+/// How tall a scroll cue at the top or bottom of the tool list is.
+const CUE_HEIGHT: f32 = 12.;
+
 /// What Compact changed in a dock tree this frame, to put back after
 /// drawing (`lay_compact_column`).
 pub(crate) struct CompactColumn {
@@ -289,6 +298,58 @@ impl Operandi {
                 self.tool_properties_panel(ui, inner, false);
             });
         Some(rect)
+    }
+
+    /// The tool list's scroll cues (Jason, 2026-11-28): with no scroll bar,
+    /// a small arrow at the top or bottom shows there are more tools that
+    /// way; clicking it scrolls most of a page.
+    pub(super) fn tool_scroll_cues<R>(
+        &mut self,
+        ui: &Ui,
+        scrolled: &egui::scroll_area::ScrollAreaOutput<R>,
+    ) {
+        let view = scrolled.inner_rect;
+        let offset = scrolled.state.offset.y;
+        let end = (scrolled.content_size.y - view.height()).max(0.);
+        for (up, key) in [(true, "Scroll tools up"), (false, "Scroll tools down")] {
+            let more = if up { offset > 0.5 } else { offset < end - 0.5 };
+            if !more {
+                continue;
+            }
+            let rect = if up {
+                Rect::from_min_size(view.min, vec2(view.width(), CUE_HEIGHT))
+            } else {
+                Rect::from_min_max(pos2(view.left(), view.bottom() - CUE_HEIGHT), view.max)
+            };
+            // Its own id per copy: the toolbox can draw twice in a frame (a
+            // popover beside the docked one).
+            let response = ui.interact(rect, ui.id().with(key), Sense::click());
+            self.toolbox_rects.insert(key.into(), rect);
+            let fill = if response.hovered() {
+                chrome::hover()
+            } else {
+                chrome::header()
+            };
+            ui.painter().rect_filled(rect, 2., fill.gamma_multiply(0.9));
+            let c = rect.center();
+            let (w, h) = (5., 3.);
+            let points = if up {
+                vec![c + vec2(0., -h), c + vec2(w, h), c + vec2(-w, h)]
+            } else {
+                vec![c + vec2(0., h), c + vec2(-w, -h), c + vec2(w, -h)]
+            };
+            ui.painter().add(egui::Shape::convex_polygon(
+                points,
+                chrome::text(),
+                Stroke::NONE,
+            ));
+            if response.on_hover_text(key).clicked() {
+                let page = (view.height() * 0.8).max(CUE_HEIGHT);
+                let to = if up { offset - page } else { offset + page }.clamp(0., end);
+                ui.data_mut(|d| d.insert_temp(Id::new("toolbox-body-jump"), to));
+                ui.ctx().request_repaint();
+            }
+        }
     }
 
     /// Whether `at` is on the tool bar's strip or pop-out, which float

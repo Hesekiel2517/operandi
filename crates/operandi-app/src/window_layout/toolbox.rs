@@ -981,61 +981,62 @@ impl Operandi {
         list.set_clip_rect(list.clip_rect().intersect(list_rect));
         {
             let ui = &mut list;
-            // Compact (Jason, 2026-11-28): no scroll bar beside the icons;
-            // the wheel, or dragging the column up and down, scrolls it.
-            let bar = if compact {
-                egui::scroll_area::ScrollBarVisibility::AlwaysHidden
-            } else {
-                egui::scroll_area::ScrollBarVisibility::default()
-            };
-            ScrollArea::vertical()
+            // Jason, 2026-11-28: no scroll bar; the wheel, or dragging the
+            // tools up and down, scrolls them, and an arrow at the top or
+            // bottom shows there are more (toolbar_mode.rs).
+            let jump = crate::toolbar_mode::take_scroll_jump(ui);
+            let mut area = ScrollArea::vertical()
                 .id_salt("toolbox-body")
                 .auto_shrink([false, false])
                 .max_height(list_rect.height())
-                .scroll_bar_visibility(bar)
-                .show(ui, |ui| {
-                    // Every tab is a form (layouts stage 3, toolbox_form.rs):
-                    // each form draws its own section headers.
-                    use crate::toolbox_form as forms;
-                    // Every set has at least one tab now.
-                    let Some(shown) = self.shown_category() else {
-                        return;
-                    };
-                    let form = match shown {
-                        Category::Create => forms::CREATE_FORM,
-                        Category::Select => forms::SELECT_FORM,
-                        Category::Deform => forms::DEFORM_FORM,
-                        Category::Sculpt => forms::SCULPT_FORM,
-                        Category::Duplicate => forms::DUPLICATE_FORM,
-                        Category::Edit => forms::EDIT_FORM,
-                        Category::Curve => forms::CURVE_FORM,
-                        Category::Topology => forms::TOPOLOGY_FORM,
-                        Category::Uv => forms::UV_FORM,
-                        Category::Rig => forms::RIG_FORM,
-                        Category::Vertex => forms::VERTEX_FORM,
-                        Category::Edge => forms::EDGE_FORM,
-                        Category::Polygon => forms::POLYGON_FORM,
-                        Category::Workbench => crate::workbench::TOOLBOX_WORKBENCH,
-                        Category::Setup => forms::SETUP_FORM,
-                        Category::Constraints => forms::CONSTRAINTS_FORM,
-                        Category::InverseKinematics => forms::IK_FORM,
-                        Category::Weighting => forms::WEIGHTING_FORM,
-                        Category::GameVertexMap => forms::GAME_VERTEX_MAP_FORM,
-                        Category::Baking => forms::BAKING_FORM,
-                        Category::Animation => forms::ANIMATION_FORM,
-                        #[cfg(feature = "painting")]
-                        Category::Paint => forms::PAINT_FORM,
-                        #[cfg(feature = "painting")]
-                        Category::VertexMaps => forms::VERTEX_MAPS_FORM,
-                        #[cfg(feature = "painting")]
-                        Category::PaintUtilities => forms::PAINT_UTILITIES_FORM,
-                    };
-                    // TMB-03, TMB-04: Compact draws the same form as one
-                    // column of icons (toolbox_form.rs).
-                    self.toolbar.drawing_compact = compact;
-                    self.draw_form(ui, form);
-                    self.toolbar.drawing_compact = false;
-                });
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
+            if let Some(offset) = jump {
+                area = area.vertical_scroll_offset(offset);
+            }
+            let scrolled = area.show(ui, |ui| {
+                // Every tab is a form (layouts stage 3, toolbox_form.rs):
+                // each form draws its own section headers.
+                use crate::toolbox_form as forms;
+                // Every set has at least one tab now.
+                let Some(shown) = self.shown_category() else {
+                    return;
+                };
+                let form = match shown {
+                    Category::Create => forms::CREATE_FORM,
+                    Category::Select => forms::SELECT_FORM,
+                    Category::Deform => forms::DEFORM_FORM,
+                    Category::Sculpt => forms::SCULPT_FORM,
+                    Category::Duplicate => forms::DUPLICATE_FORM,
+                    Category::Edit => forms::EDIT_FORM,
+                    Category::Curve => forms::CURVE_FORM,
+                    Category::Topology => forms::TOPOLOGY_FORM,
+                    Category::Uv => forms::UV_FORM,
+                    Category::Rig => forms::RIG_FORM,
+                    Category::Vertex => forms::VERTEX_FORM,
+                    Category::Edge => forms::EDGE_FORM,
+                    Category::Polygon => forms::POLYGON_FORM,
+                    Category::Workbench => crate::workbench::TOOLBOX_WORKBENCH,
+                    Category::Setup => forms::SETUP_FORM,
+                    Category::Constraints => forms::CONSTRAINTS_FORM,
+                    Category::InverseKinematics => forms::IK_FORM,
+                    Category::Weighting => forms::WEIGHTING_FORM,
+                    Category::GameVertexMap => forms::GAME_VERTEX_MAP_FORM,
+                    Category::Baking => forms::BAKING_FORM,
+                    Category::Animation => forms::ANIMATION_FORM,
+                    #[cfg(feature = "painting")]
+                    Category::Paint => forms::PAINT_FORM,
+                    #[cfg(feature = "painting")]
+                    Category::VertexMaps => forms::VERTEX_MAPS_FORM,
+                    #[cfg(feature = "painting")]
+                    Category::PaintUtilities => forms::PAINT_UTILITIES_FORM,
+                };
+                // TMB-03, TMB-04: Compact draws the same form as one
+                // column of icons (toolbox_form.rs).
+                self.toolbar.drawing_compact = compact;
+                self.draw_form(ui, form);
+                self.toolbar.drawing_compact = false;
+            });
+            self.tool_scroll_cues(ui, &scrolled);
         }
         if combined && !compact_here {
             self.tool_properties_panel(ui, props_rect, !self.is_floating(floating::Panel::Toolbox));
