@@ -168,3 +168,122 @@ fn cable_geometry_with_no_curves_passes_the_mesh_through() {
     add(&mut e, id, "cable.geometry", json!({}));
     assert!(ok(&e, id).faces.is_empty());
 }
+
+fn with_material(m: &Mesh, name: &str) -> usize {
+    m.faces.iter().filter(|f| f.material == name).count()
+}
+
+#[test]
+fn cable_geometry_bundles_cables_and_wraps_the_built_in_tie() {
+    let (mut e, id) = with_base(lines(&[&straight(5, 0.2)], CurveKind::Line));
+    add(
+        &mut e,
+        id,
+        "cable.geometry",
+        json!({ "stripEnds": 0, "bundleCount": 3, "tieSpacing": 0.05, "output": 1 }),
+    );
+    let m = ok(&e, id);
+    let ties = with_material(&m, "ZipTie");
+    assert!(ties > 0, "the built-in tie is stamped");
+    for k in 1..=3 {
+        assert!(
+            with_material(&m, &format!("Default Cable {k}")) > 0,
+            "cable {k} is named"
+        );
+    }
+    // Three cables of 3 mm, packed: wider than one.
+    assert!(reach(&m) > 0.006, "{}", reach(&m));
+    // Ties stay faces when the cables are subdivision surfaces.
+    let reps = &m.attributes.representations;
+    for (f, face) in m.faces.iter().enumerate() {
+        let want = if face.material == "ZipTie" {
+            PolygonRepresentation::Face
+        } else {
+            PolygonRepresentation::Subdivs
+        };
+        assert_eq!(reps[f], want);
+    }
+}
+
+#[test]
+fn cable_geometry_bundles_keep_their_counts_when_the_guide_bends() {
+    // The same 5 cm segments, turned 20° at every point (a cable bending
+    // in a sim keeps its length).
+    let mut bent = vec![DVec3::ZERO];
+    for i in 0..4 {
+        let a = (20. * i as f64).to_radians();
+        let last = bent[bent.len() - 1];
+        bent.push(last + 0.05 * DVec3::new(a.sin(), 0., a.cos()));
+    }
+    let count = |pts: &[DVec3]| {
+        let (mut e, id) = with_base(lines(&[pts], CurveKind::Line));
+        add(
+            &mut e,
+            id,
+            "cable.geometry",
+            json!({
+                "stripEnds": 0, "bundleCount": 7, "tieSpacing": 0.05,
+                "tieOffset": 0.025, "bundleTwist": 180, "subdivide": 4
+            }),
+        );
+        let m = ok(&e, id);
+        (m.vertices.len(), m.faces.len())
+    };
+    assert_eq!(count(&straight(5, 0.2)), count(&bent));
+}
+
+#[test]
+fn cable_geometry_stamps_a_users_tie_and_drops_the_template() {
+    let mut base = lines(&[&straight(5, 0.2)], CurveKind::Line);
+    // A 10 x 10 x 4 mm box round the origin, tagged as the tie.
+    let first = base.vertices.len() as u32;
+    for z in [-0.002, 0.002] {
+        for (x, y) in [
+            (-0.005, -0.005),
+            (0.005, -0.005),
+            (0.005, 0.005),
+            (-0.005, 0.005),
+        ] {
+            base.vertices.push(DVec3::new(x, y, z));
+        }
+    }
+    let quads = [
+        [0, 3, 2, 1],
+        [4, 5, 6, 7],
+        [0, 1, 5, 4],
+        [1, 2, 6, 5],
+        [2, 3, 7, 6],
+        [3, 0, 4, 7],
+    ];
+    let mut faces: Vec<Face> = base.faces.iter().cloned().collect();
+    for q in quads {
+        faces.push(Face {
+            vertices: q.iter().map(|&i| first + i).collect(),
+            material: "MyTie".into(),
+            part: Some("qk_tie".into()),
+            ..faces[0].clone()
+        });
+    }
+    base.faces = faces.into();
+    base.attributes
+        .representations
+        .resize(base.faces.len(), PolygonRepresentation::Face);
+    let (mut e, id) = with_base(base);
+    add(
+        &mut e,
+        id,
+        "cable.geometry",
+        json!({
+            "stripEnds": 0, "bundleCount": 3, "tieSpacing": 0.05,
+            "tieFitDiameter": 0.01, "tieMaterial": "Nylon"
+        }),
+    );
+    let m = ok(&e, id);
+    assert!(
+        m.faces.iter().all(|f| f.part.as_deref() != Some("qk_tie")),
+        "the template goes"
+    );
+    let ties = with_material(&m, "Nylon");
+    assert!(ties > 0 && ties.is_multiple_of(6), "{ties}");
+    assert_eq!(with_material(&m, "MyTie"), 0, "Tie Material wins");
+}

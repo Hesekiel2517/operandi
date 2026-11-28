@@ -35,7 +35,7 @@ at the top of `src/`.
 | `operandi-core/src/` | Holds |
 |---|---|
 | `anim/` | Animation: keys, curves, channels, scene time and the animation graph. |
-| `cable/` | Cable ops' core (from qkCableKit): frames, rings, junctions, profiles, strands, materials. |
+| `cable/` | Cable ops' core (from qkCableKit): frames, rings, junctions, profiles, strands, bundles, cable ties, materials. |
 | `commands/` | Command plumbing: names, arguments, the record and history, undo memory, saving. |
 | `curve_tools/` | Curves, patches, pens, sketches, text and Solid Sketch. |
 | `deformers/` | Deformers, falloffs, Tweak and polygon hauls. |
