@@ -74,6 +74,10 @@ Sets the item's tag of type kind; "" removes it (one undo step).
 
 The evaluated scene for a bridge to an outside renderer, as a dict: render size, render camera, every mesh (id, name, parent, visible, world, revision), materials by tag and the environment. geometry: mesh ids (or "all") whose points, polygons, tags, UVs and normals come too.
 
+### `operandi.view_camera()`
+
+The active 3D view's eye, in the shape scene_snapshot() gives the render camera (world rows, horizontal fov, projection, ortho_width), with the view's aspect, size and name: for a bridge whose renderer follows the viewport. Only the app answers it.
+
 ### `operandi.post(fn, label="Kit", kit=None)`
 
 Runs fn() on Operandi's turn, as its own undo step named label. Any thread may post (a socket thread, a timer); fn itself may call everything in this module. Inside a kit's code kit= is known.

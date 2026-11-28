@@ -616,6 +616,16 @@ so a bridge polling with `operandi.every` asks again only when a
 `revision` changed. `examples/kits/octane_bridge` uses it. Code:
 `operandi-core/src/kits/scene_snapshot.rs`.
 
+**Following the viewport.** `operandi.view.camera`, in Python
+`operandi.view_camera()`, answers the active 3D view's eye in the same
+shape as the snapshot's camera (world rows, horizontal field of view,
+projection, `ortho_width`), with the view's `aspect`, `size` in points,
+`view` name and `through` (true in Camera view, which looks through the
+render camera). Only the app answers it, since it needs the window. The
+Octane bridge renders through it by default, at the render's width and
+the view's aspect, so Octane follows while you navigate. Code:
+`operandi-app/src/kits/view_camera.rs`.
+
 ## Kit UI: `[[menu]]` and `[[panel]]` (API 2)
 
 Kits describe their UI as data and Operandi draws it (KIT-4); both parts

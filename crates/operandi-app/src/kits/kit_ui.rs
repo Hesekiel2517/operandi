@@ -190,17 +190,11 @@ impl Operandi {
             kit_panel::set_kit_panels(&m.kit.id, &m.kit.name, &m.panels);
             kit_panel::set_kit_views(&m.kit.id, &m.kit.name, &m.views);
         }
-        for kit in &self.kit_pythons.panel_kits {
-            if !on.contains(kit) {
-                kit_panel::forget_kit(kit);
-            }
+        for kit in self.kit_pythons.ui_on.difference(&on) {
+            kit_panel::forget_kit(kit);
+            kit_panel::forget_kit_views(kit);
         }
-        self.kit_pythons.panel_kits = on;
-        for v in kit_panel::kit_views() {
-            if !on.contains(&v.kit) {
-                kit_panel::forget_kit_views(&v.kit);
-            }
-        }
+        self.kit_pythons.ui_on = on;
         self.kit_pythons.menus = menus;
         self.sync_kit_palettes();
         self.kit_manager.stale();

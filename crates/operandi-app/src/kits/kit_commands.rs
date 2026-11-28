@@ -25,10 +25,10 @@ pub(crate) struct KitPythons {
     pub(crate) menus: Vec<crate::kit_ui::KitMenu>,
     /// The kit panel table's revision last drawn.
     pub(crate) panel_revision: u64,
-    /// Kits whose panels this app put in the (process-wide) panel table:
-    /// only these are taken out again when they go off, so two apps in
-    /// one process (tests) don't drop each other's panels.
-    pub(crate) panel_kits: std::collections::BTreeSet<String>,
+    /// The kits whose panels and views this app put in the shared tables:
+    /// a kit turned off leaves them. Only this app's own, so one app (a
+    /// test running beside another) never takes another's out.
+    pub(crate) ui_on: std::collections::BTreeSet<String>,
 }
 
 pub(crate) struct RunningKit {

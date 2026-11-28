@@ -191,6 +191,13 @@ def scene_snapshot(geometry=None):
     return query("operandi.scene.snapshot", geometry=geometry)
 
 
+def view_camera():
+    """The active 3D view's eye, in the shape scene_snapshot() gives the
+    render camera (world rows, horizontal fov, projection, ortho_width),
+    with the view's aspect, size and name: for a bridge whose renderer
+    follows the viewport. Only the app answers it."""
+    return query("operandi.view.camera")
+
 # -- kits (kit API 2, docs/KITS.md) ------------------------------------------
 
 import collections as _collections

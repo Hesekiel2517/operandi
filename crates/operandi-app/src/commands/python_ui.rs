@@ -82,6 +82,9 @@ impl Host for AppHost<'_> {
         self.0.share_kit_commands();
         let name = line.split_whitespace().next().unwrap_or("");
         // A query answers and changes nothing (UIC-163).
+        if let Some(answer) = self.0.app_query(line) {
+            return Ok(Some(answer));
+        }
         if let Some(answer) = operandi_python::answer_editor(&self.0.editor, line) {
             return answer.map(Some);
         }
@@ -97,6 +100,12 @@ impl Host for AppHost<'_> {
     }
     fn editor(&mut self) -> &mut operandi_core::Editor {
         &mut self.0.editor
+    }
+    fn query(&mut self, line: &str) -> std::result::Result<String, String> {
+        match self.0.app_query(line) {
+            Some(answer) => Ok(answer),
+            None => operandi_python::query_editor(&self.0.editor, line),
+        }
     }
 }
 
@@ -125,6 +134,7 @@ fn words(rest: &str) -> std::result::Result<Vec<(String, String)>, String> {
 
 /// The app's script commands (UIC-160: every action is a command).
 pub(crate) fn register(r: &mut Commands) {
+    crate::view_camera::register(r);
     r.add_host_command(
         table::script(
             "operandi.python.console",
