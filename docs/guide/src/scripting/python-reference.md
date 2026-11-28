@@ -60,7 +60,7 @@ Keys the named channels of item at the current time.
 
 ### `operandi.items(tag=None, value=None)`
 
-Every item as a dict: id, name, kind, parent, visible, tags. With tag, only items that have a tag of that type (with value, that value).
+Every item as a dict: id, name, kind, parent, visible, selected, tags. With tag, only items that have a tag of that type (with value, that value).
 
 ### `operandi.tag(item, kind)`
 
@@ -91,7 +91,7 @@ These commands answer a question and change nothing. Ask them with `operandi.que
 | `operandi.eval.graph` | Reads the scene's evaluation graph (who reads whom: time, channels, fields, transforms, shown meshes) as JSON nodes and edges (the Schematic's data). | `operandi.eval.graph` |
 | `operandi.ik.jointQuery` | Reads a joint's IK settings and limits as JSON (angles in degrees). | `operandi.ik.jointQuery joint:4` |
 | `operandi.ik.query` | Reads IK solvers as JSON: chain joints' solved positions and rotations at a time, goal, pole, and whether the goal is met. | `operandi.ik.query` |
-| `operandi.item.list` | Reads every item (id, name, kind, parent, visible, tags) as JSON; tag: (and value:) keep only the items with that tag. | `operandi.item.list tag:PLID` |
+| `operandi.item.list` | Reads every item (id, name, kind, parent, visible, selected, tags) as JSON; tag: (and value:) keep only the items with that tag. | `operandi.item.list tag:PLID` |
 | `operandi.kit.check` | Reads a kit written for the reference app (path: folder or .zip) without running anything and reports each part: works, partly, not yet (with the step) or never, where it came from, and the command names it uses that Operandi doesn't have. format:json gives the same report as JSON. | `operandi.kit.check path:/nonexistent/reference_kit` |
 | `operandi.multires.query` | Reads the active mesh's multiresolution levels as JSON. | `operandi.multires.query` |
 | `operandi.rig.query` | Reads the rig pieces (all, or one item's) with their channels, inputs, outputs and state, and the item's evaluated world, driven channels and pivot, as JSON. | `operandi.rig.query` |

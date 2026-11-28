@@ -55,6 +55,35 @@ def _decode_transaction(view, offset):
     return out
 
 
+def refacet_message(message_id, filename, ids, opts):
+    """REFACET_SOME_1 for `ids` with opts' settings (scene.Options)."""
+    v = opts.refacet_values()
+    shape = {"cut": FacetShapeType.CUT, "convex": FacetShapeType.CONVEX,
+             "any": FacetShapeType.ANY}[v["shape"]]
+    msg = _header(MessageType.REFACET_SOME_1, message_id)
+    msg += _padded(filename)
+    msg += struct.pack("<I", len(ids))
+    msg += struct.pack("<{}I".format(len(ids)), *ids)
+    msg += struct.pack("<I", 1)                                  # relative to bbox
+    msg += struct.pack("<ff", v["chord"], v["chord_angle"])      # curve chord
+    msg += struct.pack("<ff", v["surface"], v["surface_angle"])  # surface plane
+    msg += struct.pack("<I", 1)                                  # match topology
+    msg += struct.pack("<I", v["max_sides"])
+    msg += struct.pack("<ffff", v["plane_angle"], v["min_width"],
+                       v["max_width"], v["chord_max"])
+    msg += struct.pack("<I", shape.value)
+    return msg
+
+
+def subscribe_some_message(message_id, filename, ids):
+    """SUBSCRIBE_SOME_1: live updates for `ids` only."""
+    msg = _header(MessageType.SUBSCRIBE_SOME_1, message_id)
+    msg += _padded(filename)
+    msg += struct.pack("<I", len(ids))
+    msg += struct.pack("<{}I".format(len(ids)), *ids)
+    return msg
+
+
 class Session:
     """One connection to Plasticity, used with `with Session(server) as s`."""
 
@@ -122,24 +151,12 @@ class Session:
         self.filename = out["filename"]
         return out
 
-    def refacet(self, filename, ids, max_sides=128, tolerance=0.01,
-                angle=0.35, shape=FacetShapeType.CUT):
-        """Facets ids again (ngons with max_sides > 4). Returns the
-        decoded items: per-loop "faces", "positions", "indices", ..."""
+    def refacet(self, filename, ids, opts):
+        """Facets ids again with opts' settings (scene.Options). Returns
+        the decoded items: per-loop "faces", "positions", "indices", ..."""
         if not ids:
             return []
-        msg = _header(MessageType.REFACET_SOME_1, self._next_id())
-        msg += _padded(filename)
-        msg += struct.pack("<I", len(ids))
-        msg += struct.pack("<{}I".format(len(ids)), *ids)
-        plane_angle = 0.7853981633974483 if max_sides > 4 else 0.0
-        msg += struct.pack("<I", 1)                      # relative to bbox
-        msg += struct.pack("<ff", tolerance, angle)      # curve chord
-        msg += struct.pack("<ff", tolerance, angle)      # surface plane
-        msg += struct.pack("<I", 1)                      # match topology
-        msg += struct.pack("<I", max_sides)
-        msg += struct.pack("<ffff", plane_angle, 0.0, 0.0, 0.0)
-        msg += struct.pack("<I", shape.value)
+        msg = refacet_message(self._next_id(), filename, ids, opts)
         self._send(msg)
         view, offset = self._wait_for(MessageType.REFACET_SOME_1)
         _, offset = codec.read_u32(view, offset)

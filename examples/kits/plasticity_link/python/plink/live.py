@@ -11,14 +11,16 @@
 import asyncio
 import struct
 import threading
+import time
 import traceback
 
 import operandi
 
 from . import codec, scene
-from .codec import FacetShapeType, MessageType
+from .codec import MessageType
 from .libs.websockets import client as ws_client
-from .wire import MAX_SIZE, _decode_transaction, _header, _padded
+from .wire import (MAX_SIZE, _decode_transaction, _header, _padded,
+                   refacet_message, subscribe_some_message)
 
 
 class Link:
@@ -36,6 +38,10 @@ class Link:
         self.filename = None
         self.message_id = 0
         self.pending_refacet = {}  # filename -> material ids by pid
+        self.only = None           # Refresh Selected: the ids to write
+        self.live_only = None      # Live Link Selected: (filename, ids)
+        self.version = None
+        self._last_auto = 0.0
 
     # -- lifecycle (Operandi's turn) ------------------------------------
 
@@ -69,33 +75,37 @@ class Link:
 
     # -- requests --------------------------------------------------------
 
-    def list(self, only_visible=False):
+    def list(self, only_visible=False, only=None):
+        """Asks for the file; the answer is written on Operandi's turn.
+        With `only` (Plasticity ids) just those solids are written and
+        nothing is removed (Refresh Selected)."""
         kind = MessageType.LIST_VISIBLE_1 if only_visible \
             else MessageType.LIST_ALL_1
+        self.only = set(only) if only is not None else None
         self.send(_header(kind, self.next_id()))
 
-    def subscribe(self, on):
-        kind = MessageType.SUBSCRIBE_ALL_1 if on \
-            else MessageType.UNSUBSCRIBE_ALL_1
-        self.send(_header(kind, self.next_id()))
+    def subscribe(self, on, filename=None, ids=None):
+        """Live updates for everything, or (filename, ids) only."""
+        if on and ids:
+            self.send(subscribe_some_message(self.next_id(), filename,
+                                             sorted(ids)))
+            self.live_only = (filename, set(ids))
+        else:
+            kind = MessageType.SUBSCRIBE_ALL_1 if on \
+                else MessageType.UNSUBSCRIBE_ALL_1
+            self.send(_header(kind, self.next_id()))
+            self.live_only = None
         self.live = on
 
-    def refacet(self, filename, ids, materials=None):
-        if not ids or self.opts.max_sides <= 3:
+    def refacet(self, filename, ids, materials=None, force=False):
+        """Facets ids again with the kit's settings. Right after a refresh
+        only when facets isn't tri (tri is what a refresh brings);
+        `force` (the Refacet command) always."""
+        if not ids or (self.opts.max_sides <= 3 and not force):
             return
         self.pending_refacet[filename] = dict(materials or {})
-        o = self.opts
-        msg = _header(MessageType.REFACET_SOME_1, self.next_id())
-        msg += _padded(filename)
-        msg += struct.pack("<I", len(ids))
-        msg += struct.pack("<{}I".format(len(ids)), *ids)
-        plane_angle = 0.7853981633974483 if o.max_sides > 4 else 0.0
-        msg += struct.pack("<I", 1)
-        msg += struct.pack("<ffff", o.tolerance, o.angle, o.tolerance, o.angle)
-        msg += struct.pack("<II", 1, o.max_sides)
-        msg += struct.pack("<ffff", plane_angle, 0.0, 0.0, 0.0)
-        msg += struct.pack("<I", FacetShapeType.CUT.value)
-        self.send(msg)
+        self.send(refacet_message(self.next_id(), filename, sorted(ids),
+                                  self.opts))
 
     def put(self, filename, items):
         msg = _header(MessageType.PUT_SOME_1, self.next_id())
@@ -157,7 +167,9 @@ class Link:
         kind = MessageType(int.from_bytes(view[0:4], "little"))
         offset = 4
         if kind == MessageType.TRANSACTION_1:
-            if not self.live:
+            # Preview rebuilds the whole file: live edits wait for a
+            # Refresh.
+            if not self.live or self.opts.import_mode == "preview":
                 return
             t = _decode_transaction(view, offset)
             self.filename = t["filename"]
@@ -172,7 +184,10 @@ class Link:
                 return
             t = _decode_transaction(view, offset)
             self.filename = t["filename"]
-            self._post(lambda: self._apply(t, full=True), "Plasticity Refresh")
+            self.version = t["version"]
+            only, self.only = self.only, None
+            self._post(lambda: self._apply(t, full=True, only=only),
+                       "Plasticity Refresh")
         elif kind == MessageType.REFACET_SOME_1:
             _, offset = codec.read_u32(view, offset)
             code, offset = codec.read_u32(view, offset)
@@ -214,22 +229,52 @@ class Link:
                         scene.pushed(int(key.split(":", 1)[1]), stable)
                 print("Plasticity: pushed {} mesh(es)".format(len(results)))
             self._post(remember, "Plasticity Push")
+        elif kind == MessageType.NEW_VERSION_1:
+            self.filename, offset = codec.read_string(view, offset)
+            self.version, _ = codec.read_u32(view, offset)
+            self._auto_refresh("new version {}".format(self.version))
         elif kind == MessageType.NEW_FILE_1:
             self.filename, _ = codec.read_string(view, offset)
+            self._auto_refresh("new file")
         elif kind == MessageType.HANDSHAKE_1:
             pass
 
+    def _auto_refresh(self, why):
+        """Auto-Refresh on Save: Plasticity saved or opened a file. Never
+        pushes; two seconds apart at least."""
+        if not self.opts.auto_refresh:
+            return
+        now = time.monotonic()
+        if now - self._last_auto < 2.0:
+            return
+        self._last_auto = now
+        print("Plasticity: auto-refresh ({})".format(why))
+        kind = MessageType.LIST_VISIBLE_1 if self.opts.only_visible \
+            else MessageType.LIST_ALL_1
+        self.message_id += 1
+        asyncio.ensure_future(self.ws.send(_header(kind, self.message_id)))
+
     # -- applying (Operandi's turn) -------------------------------------
 
-    def _apply(self, t, full):
+    def _apply(self, t, full, only=None):
         report = scene.apply(t["filename"], t["add"] + t["update"], self.opts,
-                             deleted=t["delete"], full=full)
+                             deleted=t["delete"], full=full, only=only)
         mats = {d["id"]: d.get("material_id", -1)
                 for d in t["add"] + t["update"]}
-        if report["solids"]:
+        if report["solids"] and self.opts.import_mode != "preview":
             self.refacet(t["filename"], report["solids"], mats)
         for line in report["failed"]:
             print("Plasticity: failed " + line)
         if full:
             print("Plasticity {filename}: {added} added, {updated} updated, "
                   "{removed} removed".format(**report))
+            if only is None:
+                self.push_outbox(t["filename"])
+
+    def push_outbox(self, filename):
+        """Sends every mesh under the file's Outbox (Refresh does too).
+        Returns how many."""
+        meshes = scene.outbox_meshes(filename)
+        if meshes:
+            self.put(filename, [scene.outgoing(self.opts, m) for m in meshes])
+        return len(meshes)

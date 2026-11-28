@@ -40,14 +40,27 @@ pub struct ItemPut {
     pub parent: Option<PutParent>,
     /// A mesh item's points and polygons (a new mesh: replaces it).
     pub mesh: Option<MeshData>,
+    /// Per polygon corner, the shading normal: written as the mesh's
+    /// vertex normal map (with `mesh`).
+    pub normals: Option<Vec<Vec<[f64; 3]>>>,
+    /// Hard edges (lower point first): the mesh's `HardEdges` edge set,
+    /// which Harden, Soften and normal recalculation use (with `mesh`).
+    pub hard_edges: Option<std::collections::BTreeSet<(u32, u32)>>,
     /// The material tag of every polygon, created when new.
     pub material: Option<String>,
     /// Tags set (an empty value removes the tag).
     pub tags: Vec<(String, String)>,
     pub visible: Option<bool>,
+    /// The item's position (its translation), e.g. a welded mesh's centre.
+    pub position: Option<[f64; 3]>,
 }
 
-fn built_mesh(data: MeshData, material: &str) -> Result<Mesh> {
+fn built_mesh(
+    data: MeshData,
+    material: &str,
+    normals: Option<Vec<Vec<[f64; 3]>>>,
+    hard_edges: Option<std::collections::BTreeSet<(u32, u32)>>,
+) -> Result<Mesh> {
     let faces = data
         .polygons
         .into_iter()
@@ -60,9 +73,36 @@ fn built_mesh(data: MeshData, material: &str) -> Result<Mesh> {
             material_label: None,
         })
         .collect::<Vec<_>>();
+    if let Some(rows) = &normals
+        && (rows.len() != faces.len()
+            || rows
+                .iter()
+                .zip(&faces)
+                .any(|(r, f)| r.len() != f.vertices.len()))
+    {
+        return Err("normals need one row per polygon, one normal per corner".into());
+    }
+    let mut attributes = crate::MeshAttributes::default();
+    if let Some(rows) = normals {
+        let name = crate::vertex_normals::DEFAULT_MAP.to_owned();
+        let rows = rows
+            .into_iter()
+            .map(|r| r.into_iter().map(|n| Some(DVec3::from_array(n))).collect())
+            .collect();
+        attributes.corner_normals.insert(name.clone(), rows);
+        attributes.normal_map_order.push(name);
+    }
+    if let Some(hard) = hard_edges
+        && !hard.is_empty()
+    {
+        attributes
+            .edge_sets
+            .insert(crate::vertex_normals::HARD_EDGES.to_owned(), hard);
+    }
     let mesh = Mesh {
         vertices: data.points.into_iter().map(DVec3::from_array).collect(),
         faces: crate::Shared::new(faces),
+        attributes: crate::Shared::new(attributes),
         ..Default::default()
     };
     mesh.validate()?;
@@ -95,7 +135,10 @@ impl PreparedPuts {
                         .material
                         .as_deref()
                         .unwrap_or(crate::material::DEFAULT_MATERIAL);
-                    Some(built_mesh(d, tag).map_err(|e| format!("Entry {n}: {e}"))?)
+                    Some(
+                        built_mesh(d, tag, p.normals.take(), p.hard_edges.take())
+                            .map_err(|e| format!("Entry {n}: {e}"))?,
+                    )
                 }
                 None => None,
             });
@@ -166,6 +209,12 @@ impl Editor {
                 }
                 if let Some(v) = p.visible {
                     item.visible = v;
+                }
+                if let Some(at) = p.position {
+                    if !at.iter().all(|c| c.is_finite()) {
+                        return Err(format!("{}: the position isn't finite", item.name));
+                    }
+                    item.transform.translation = DVec3::from_array(at);
                 }
                 if let Some(mesh) = mesh {
                     if !item.is_mesh() {

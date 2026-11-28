@@ -500,7 +500,7 @@ fn item_put_of(
 ) -> PyResult<operandi_core::item_put::ItemPut> {
     use operandi_core::item_put::{ItemPut, PutKind, PutParent};
     use pyo3::exceptions::PyValueError;
-    const KEYS: [&str; 11] = [
+    const KEYS: [&str; 12] = [
         "item",
         "kind",
         "name",
@@ -512,6 +512,7 @@ fn item_put_of(
         "tags",
         "visible",
         "weld",
+        "position",
     ];
     for k in d.keys() {
         let k: String = k.extract()?;
@@ -549,6 +550,9 @@ fn item_put_of(
         (None, Some(k)) => Some(PutParent::Entry(k.extract()?)),
         (None, None) => None,
     };
+    let mut normals = None;
+    let mut hard_edges = None;
+    let mut position = None;
     let mesh = match get("points")? {
         Some(_) if get("weld")?.is_some() => {
             return Err(PyValueError::new_err(format!(
@@ -589,16 +593,55 @@ fn item_put_of(
                 .map(|v| v.extract())
                 .transpose()?
                 .unwrap_or(false);
-            let data = operandi_core::script_mesh::weld(
-                &f32s("positions")?,
-                &i32s("indices")?,
-                &i32s("faces")?,
+            let center = buf("center")?
+                .map(|v| v.extract())
+                .transpose()?
+                .unwrap_or(false);
+            const WELD_KEYS: [&str; 9] = [
+                "positions",
+                "indices",
+                "faces",
+                "normals",
+                "groups",
+                "hard_angle",
+                "scale",
+                "z_up_to_y_up",
+                "center",
+            ];
+            for k in w.keys() {
+                let k: String = k.extract()?;
+                if !WELD_KEYS.contains(&k.as_str()) {
+                    return Err(PyValueError::new_err(format!(
+                        "entry {n}: unknown weld key {k:?} (use {})",
+                        WELD_KEYS.join(", ")
+                    )));
+                }
+            }
+            let hard_angle = buf("hard_angle")?.map(|v| v.extract()).transpose()?;
+            let (positions, indices, faces) =
+                (f32s("positions")?, i32s("indices")?, i32s("faces")?);
+            let (normal_values, groups) = (f32s("normals")?, i32s("groups")?);
+            let welded = operandi_core::script_mesh::weld(&operandi_core::script_mesh::WeldInput {
+                positions: &positions,
+                indices: &indices,
+                faces: &faces,
+                normals: &normal_values,
+                groups: &groups,
+                hard_angle,
                 scale,
-                z_up,
-            )
+                z_up_to_y_up: z_up,
+                center,
+            })
             .map_err(|e| PyValueError::new_err(format!("entry {n}: {e}")))?;
             // Nothing left to draw: the item stays as it was.
-            (!data.polygons.is_empty()).then_some(data)
+            if welded.mesh.polygons.is_empty() {
+                None
+            } else {
+                normals = welded.corner_normals;
+                hard_edges = Some(welded.hard_edges);
+                position = welded.center;
+                Some(welded.mesh)
+            }
         }
         Some(points) => Some(operandi_core::script_mesh::MeshData {
             points: points_of(py, &points)?,
@@ -631,6 +674,12 @@ fn item_put_of(
         name: get("name")?.map(|v| v.extract()).transpose()?,
         parent,
         mesh,
+        normals,
+        hard_edges,
+        position: match get("position")? {
+            Some(p) => Some(p.extract()?),
+            None => position,
+        },
         material: get("material")?.map(|v| v.extract()).transpose()?,
         tags,
         visible: get("visible")?.map(|v| v.extract()).transpose()?,
@@ -652,7 +701,10 @@ fn put_items(
     // puts them in the scene.
     let prepared = operandi_core::item_put::PreparedPuts::new(puts)
         .map_err(pyo3::exceptions::PyValueError::new_err)?;
-    Ok(text_reply(call_host(py, Request::PutItems(label, prepared))?))
+    Ok(text_reply(call_host(
+        py,
+        Request::PutItems(label, prepared),
+    )?))
 }
 
 /// Computes a kit's mesh operation (kit_meshop.rs) on the calling thread:

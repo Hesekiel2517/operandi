@@ -480,6 +480,23 @@ fn the_plasticity_kit_refreshes_lives_and_pushes_with_a_fake_server() {
         .find(|i| i.name == "Base")
         .expect("Base");
     assert_eq!(base.mesh.faces.len(), 6, "refaceted as quads");
+    // CAD faces meet at 90 degrees: every cube edge is hard.
+    assert_eq!(
+        operandi_core::vertex_normals::hard_edges(&base.mesh).len(),
+        12
+    );
+    // Plasticity > <file> > Inbox > Bracket parts > Base.
+    let parent_name = |e: &Editor, id: u64| {
+        let p = e.scene.item(id).and_then(|i| i.parent).expect("a parent");
+        (p, e.scene.item(p).unwrap().name.clone())
+    };
+    let (group, name) = parent_name(&e, base.id);
+    assert_eq!(name, "Bracket parts");
+    let (inbox, name) = parent_name(&e, group);
+    assert_eq!(name, "Inbox");
+    let (file, name) = parent_name(&e, inbox);
+    assert_eq!(name, "Bracket.plasticity");
+    assert_eq!(parent_name(&e, file).1, "Plasticity");
     assert!(
         !e.scene
             .items
@@ -541,6 +558,76 @@ fn the_plasticity_kit_refreshes_lives_and_pushes_with_a_fake_server() {
                 .any(|t| t.kind == "PLOUT" && t.value == "99")
         })
     });
+    // A mesh dropped in the Outbox is pushed by Push Outbox.
+    let outbox = e
+        .scene
+        .items
+        .iter()
+        .find(|i| i.name == "Outbox")
+        .unwrap()
+        .id;
+    operandi_core::command_line::run_line(&mut e, "mesh.new name:Sketch")
+        .unwrap()
+        .unwrap();
+    let sketch = e.scene.selection.item.unwrap();
+    e.put_items(
+        "Test",
+        vec![operandi_core::item_put::ItemPut {
+            item: Some(sketch),
+            parent: Some(operandi_core::item_put::PutParent::Item(outbox)),
+            mesh: Some(operandi_core::script_mesh::MeshData {
+                points: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+                polygons: vec![vec![0, 1, 2]],
+            }),
+            ..Default::default()
+        }],
+    )
+    .unwrap();
+    kit_jobs::push(command("pushOutbox", &[]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene
+            .item(sketch)
+            .is_some_and(|i| i.common.extras.tags.iter().any(|t| t.kind == "PLOUT"))
+    });
+    // Preview: the whole file as one mesh; back to Full brings the
+    // solids again. The setting is kept in the kit folder.
+    struct Settings(std::path::PathBuf);
+    impl Drop for Settings {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let _settings = Settings(kit.join("plasticity_settings.json"));
+    kit_jobs::push(command(
+        "option",
+        &[("key", "import_mode"), ("value", "preview")],
+    ));
+    kit_jobs::push(command("refresh", &[]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene.items.iter().any(|i| i.name.ends_with("(preview)"))
+            && !e.scene.items.iter().any(|i| i.name == "Base")
+    });
+    kit_jobs::push(command(
+        "option",
+        &[("key", "import_mode"), ("value", "full")],
+    ));
+    kit_jobs::push(command("refresh", &[]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene.items.iter().any(|i| i.name == "Base")
+            && !e.scene.items.iter().any(|i| i.name.ends_with("(preview)"))
+    });
+    kit_jobs::push(command(
+        "option",
+        &[("key", "import_mode"), ("value", "wrong")],
+    ));
+    let refused = run_kit_jobs(&mut e);
+    assert!(
+        refused.iter().any(|o| o
+            .error
+            .as_deref()
+            .is_some_and(|t| t.contains("import_mode is one of"))),
+        "{refused:?}"
+    );
     kit_jobs::push(command("disconnect", &[]));
     kit_jobs::push(kit_jobs::stop_job("plasticity_link", "Plasticity Link"));
     all.extend(run_kit_jobs(&mut e));
@@ -620,4 +707,3 @@ default = 2.0
     assert_eq!(y(&e), 3.0, "lifted by the default 2 m");
     let _ = std::fs::remove_dir_all(&dir);
 }
-
