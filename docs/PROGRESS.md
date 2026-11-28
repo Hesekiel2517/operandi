@@ -42,7 +42,7 @@
   `scripts/check-no-painting.sh` compiles again (painting-only rendered
   icons and PaintSize gated).
 - **TypeOp Rich Text, stages 1-3 (2026-11-28, branch typeop-kit):** the
-  TypeOp kit (Leo's, MIT) ported as Mesh Stack ops `typeop.richtext.item`
+  TypeOp kit (Leonard Billeke, MIT) ported as Mesh Stack ops `typeop.richtext.item`
   and `typeop.modifier.item` (`operandi-core/src/typeop/`). Markdown subset
   and TypeOp JSON, four font slots (names, paths, DejaVu Sans shipped),
   rustybuzz kerning and ligatures, wrap, left/centre/right/justify, frame

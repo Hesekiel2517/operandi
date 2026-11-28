@@ -2,7 +2,7 @@
 //! Markdown subset or from TypeOp JSON (the editor's format).
 //!
 //! Ported from the TypeOp kit for Modo (`typeop_engine/document.py`, MIT,
-//! by Leo and the qk team); see docs/DEPENDENCIES.md.
+//! by Leonard Billeke); see docs/DEPENDENCIES.md.
 //!
 //! - Markdown: `**bold**`, `*italic*`, `***both***`, `#`/`##`/`###`
 //!   headings (2, 1.5 and 1.25 times the size, in the bold font),
