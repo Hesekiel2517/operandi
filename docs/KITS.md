@@ -609,7 +609,9 @@ outside renderer (KIT-2, KIT-3) reads it with the query
 `operandi.scene_snapshot(geometry=None)`: render size, the render camera
 (world rows, horizontal field of view, lens shift, depth of field),
 materials by tag (main values and image files), the first environment
-image and every mesh with id, visible, world matrix and `revision`.
+(its image, else its Environment Material: kind, colours, sun direction),
+every light that renders (kind, world rows, intensity, colour, sizes and
+angles) and every mesh with id, visible, world matrix and `revision`.
 Geometry (points, polygons, tag per polygon, UVs and normals per polygon
 corner, subdivision at its render level) comes only for the meshes named,
 so a bridge polling with `operandi.every` asks again only when a

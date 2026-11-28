@@ -151,8 +151,66 @@ fn snapshot(scene: &crate::Scene, geometry: &Geometry) -> Value {
         "camera": camera_id.and_then(|id| camera(scene, id, size)),
         "materials": materials,
         "environment": environment(scene),
+        "lights": lights(scene),
         "meshes": meshes,
     })
+}
+
+/// Every light that takes part in a render: its kind (lower case, as the
+/// Create Light menu names it), world rows (lights shine down their local
+/// −Z), intensity (dimmed by Dissolve), colour and the sizes its kind
+/// uses; angles in degrees. Mesh and Dome lights are listed with their
+/// kind only so a bridge can say it skips them.
+fn lights(scene: &crate::Scene) -> Value {
+    use crate::camera_light::{AreaShape, LightKind, ShadowType};
+    let mut out = Vec::new();
+    for item in &scene.items {
+        let Some(l) = item.light.as_ref() else {
+            continue;
+        };
+        if !l.renders(scene.shows(item)) {
+            continue;
+        }
+        let Ok(world) = scene.world_matrix(item.id) else {
+            continue;
+        };
+        let kind = match l.kind {
+            LightKind::Directional => "directional",
+            LightKind::Point => "point",
+            LightKind::Spot => "spot",
+            LightKind::Area => "area",
+            LightKind::Portal => "portal",
+            LightKind::Cylinder => "cylinder",
+            LightKind::Mesh => "mesh",
+            LightKind::Photometric => "photometric",
+            LightKind::Dome => "dome",
+        };
+        let mut v = json!({
+            "id": item.id,
+            "name": item.name,
+            "kind": kind,
+            "world": rows(world),
+            "intensity": l.intensity * (1.0 - l.dissolve),
+            "color": l.color,
+            "shadows": l.shadow != ShadowType::None,
+            "visible_to_camera": l.visible_to_camera,
+            "radius": l.radius,
+            "spread_angle": l.spread_angle.to_degrees(),
+            "cone_angle": l.cone_angle.to_degrees(),
+            "soft_edge": l.soft_edge.to_degrees(),
+            "width": l.width,
+            "height": l.height,
+            "ellipse": l.shape == AreaShape::Elliptical,
+            "length": l.length,
+        });
+        if !l.photometry_file.is_empty()
+            && let Value::Object(o) = &mut v
+        {
+            o.insert("ies".into(), json!(l.photometry_file));
+        }
+        out.push(v);
+    }
+    Value::Array(out)
 }
 
 /// The evaluated shape: subdivision at its render level, shading normals
@@ -304,8 +362,10 @@ fn camera(scene: &crate::Scene, id: u64, size: [u32; 2]) -> Option<Value> {
     Some(c)
 }
 
-/// The first shown environment's first image layer, else `null`.
+/// The first shown environment's first image layer; else its Environment
+/// Material (kind, colours, the sun's direction); `null` with none.
 fn environment(scene: &crate::Scene) -> Value {
+    use crate::environment::EnvironmentType;
     use crate::shader_tree::{NodeKind, TextureEffect, TextureSource};
     for item in scene.environments().filter(|i| i.visible) {
         let Some(env) = item.environment.as_ref() else {
@@ -328,7 +388,43 @@ fn environment(scene: &crate::Scene) -> Value {
             }
         }
     }
-    Value::Null
+    // No image: the Environment Material of the first shown environment.
+    let Some(env) = scene
+        .environments()
+        .filter(|i| i.visible)
+        .find_map(|i| i.environment.as_ref())
+    else {
+        return Value::Null;
+    };
+    let m = &env.material.settings;
+    let kind = match m.kind {
+        EnvironmentType::Constant => "constant",
+        EnvironmentType::TwoColor => "two_color",
+        EnvironmentType::FourColor => "four_color",
+        EnvironmentType::Overcast => "overcast",
+        EnvironmentType::Physical => "physical",
+    };
+    // Toward the sun: against the direction its light shines.
+    let sun = m
+        .daylight
+        .sun_light
+        .and_then(|id| crate::camera_light::item_frame(scene, id))
+        .map(|f| {
+            let d = -f.forward;
+            [d.x, d.y, d.z]
+        });
+    json!({
+        "kind": kind,
+        "intensity": env.intensity,
+        "zenith": m.zenith,
+        "sky": m.sky,
+        "ground": m.ground,
+        "nadir": m.nadir,
+        "horizon": m.color_at_height(0.0),
+        "sun": sun,
+        "haze": m.daylight.haze,
+        "visible_to_camera": env.visible_to_camera,
+    })
 }
 
 #[cfg(test)]
@@ -410,5 +506,39 @@ mod tests {
             unreachable!()
         };
         assert!(answer(&e, "operandi.scene.snapshot", &a).unwrap().is_err());
+    }
+
+    #[test]
+    fn lights_come_with_kind_frame_and_values() {
+        use crate::camera_light::{LightKind, LightSettings};
+        let mut e = editor_with_cube();
+        let mut area = LightSettings::new(LightKind::Area);
+        area.intensity = 4.0;
+        area.dissolve = 0.25;
+        area.width = 2.0;
+        let id = e
+            .scene
+            .add_light(area, Default::default())
+            .expect("a light");
+        let s = ask(&e, json!({}));
+        let lights = s["lights"].as_array().expect("lights");
+        let l = lights.iter().find(|l| l["id"] == json!(id)).expect("listed");
+        assert_eq!(l["kind"], "area");
+        assert_eq!(l["intensity"], json!(3.0), "Dissolve dims it");
+        assert_eq!(l["width"], json!(2.0));
+        assert_eq!(l["world"].as_array().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn an_environment_without_an_image_gives_its_material() {
+        let mut e = editor_with_cube();
+        if e.scene.environments().next().is_none() {
+            e.scene.add_environment().expect("an environment");
+        }
+        let s = ask(&e, json!({}));
+        let env = &s["environment"];
+        assert!(env.get("image").is_none());
+        assert!(env["kind"].as_str().is_some());
+        assert_eq!(env["horizon"].as_array().unwrap().len(), 3);
     }
 }

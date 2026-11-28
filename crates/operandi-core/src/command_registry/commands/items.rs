@@ -57,9 +57,9 @@ pub(super) const COMMANDS: &[Entry] = &[
         .quiet()
         .operandi()
         .example("operandi.item.list tag:PLID"),
-    script("operandi.scene.snapshot", Items, "Reads the evaluated scene for a bridge to an outside renderer as JSON: render size, render camera, shown meshes with world matrix and revision, materials by tag, environment; geometry: adds points, polygons, tags, UVs and normals.")
+    script("operandi.scene.snapshot", Items, "Reads the evaluated scene for a bridge to an outside renderer as JSON: render size, render camera, shown meshes with world matrix and revision, materials by tag, environment, lights; geometry: adds points, polygons, tags, UVs and normals.")
         .on_editor(
-            "Read the evaluated scene as JSON (kit API 2, docs/KITS.md): render {width, height, samples}, camera {world rows, fov (horizontal degrees), projection, lens_shift, focus_distance, dof, aperture_radius}, materials {tag: values and image files}, environment {image, intensity} or null, meshes [{id, name, parent, visible, world, revision}]. geometry adds points, polygons, tags, uvs and normals (per polygon corner) for those meshes.",
+            "Read the evaluated scene as JSON (kit API 2, docs/KITS.md): render {width, height, samples}, camera {world rows, fov (horizontal degrees), projection, lens_shift, focus_distance, dof, aperture_radius}, materials {tag: values and image files}, environment {image, intensity} or {kind, zenith, sky, ground, nadir, horizon, sun, haze, intensity} or null, lights [{id, name, kind, world, intensity, color, shadows, sizes and angles}], meshes [{id, name, parent, visible, world, revision}]. geometry adds points, polygons, tags, uvs and normals (per polygon corner) for those meshes.",
             &[jopt("geometry", "string", "Mesh item ids, comma-separated, or all: their evaluated geometry too.")],
             crate::scene_snapshot::run,
         )
