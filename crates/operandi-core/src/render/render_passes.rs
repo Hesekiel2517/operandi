@@ -1259,6 +1259,94 @@ pub fn run(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Option<
                 camera,
             }));
         }
+        "operandi.pass.record" => {
+            let on = bool_arg(a, "enable")?;
+            let on = on.unwrap_or(e.anim.pass_recording.is_none());
+            if on {
+                let gid = group_arg(&e.scene, a)?;
+                e.anim.pass_recording = Some(gid);
+                e.anim.pass_recorded = 0;
+                e.anim.note = Some(format!(
+                    "Rec: every channel you change now joins {}",
+                    e.scene.pass_group(gid).map_or("", |g| g.name.as_str())
+                ));
+            } else {
+                let n = e.anim.pass_recorded;
+                e.anim.pass_recording = None;
+                e.anim.note = Some(format!("Rec stopped: {n} channels added"));
+            }
+        }
+        "operandi.pass.fromItems" => {
+            let items: Vec<u64> = match a.get("items") {
+                Some(Value::String(t)) => split_list(t)
+                    .into_iter()
+                    .map(|x| {
+                        x.parse()
+                            .map_err(|_| format!("items are item ids, not {x}"))
+                    })
+                    .collect::<Result<_>>()?,
+                _ => e.scene.selected_items(),
+            };
+            let shown =
+                visibility_token(a.get("shown").and_then(Value::as_str).unwrap_or("default"))?;
+            let hidden =
+                visibility_token(a.get("hidden").and_then(Value::as_str).unwrap_or("allOff"))?;
+            let group = a.get("group").and_then(Value::as_str).map(str::to_owned);
+            passes_from_items(e, &items, group, shown, hidden)?;
+        }
+        "operandi.pass.snapshot" => {
+            let group = a
+                .get("group")
+                .and_then(Value::as_str)
+                .unwrap_or("Snapshots")
+                .to_owned();
+            let name = check_name(
+                a.get("name").and_then(Value::as_str).unwrap_or("Snapshot"),
+                "pass",
+            )?;
+            let mut list = match a.get("channels") {
+                Some(Value::String(_)) | Some(Value::Array(_)) => channel_list(e, a)?,
+                _ => {
+                    let mut v: Vec<ChannelAddr> = e
+                        .anim
+                        .selected_channels
+                        .iter()
+                        .map(|k| ChannelAddr::item(k.item, &k.channel))
+                        .collect();
+                    // The selected items' transforms.
+                    for id in &e.scene.selected_items() {
+                        for c in crate::animation::TRANSFORM_CHANNELS {
+                            let a = ChannelAddr::item(*id, c);
+                            if carriable(&e.scene, &a) && !v.contains(&a) {
+                                v.push(a);
+                            }
+                        }
+                    }
+                    v
+                }
+            };
+            list.dedup();
+            if list.is_empty() {
+                return Err("Snapshot: select items or channels first".into());
+            }
+            snapshot(e, &group, &name, &list)?;
+        }
+        "operandi.passGroup.exportCsv" => {
+            let gid = group_arg(&e.scene, a)?;
+            let path = req(a, "path")?;
+            let text = csv_export(&e.scene, gid);
+            std::fs::write(path, text).map_err(|err| format!("{path}: {err}"))?;
+            e.anim.note = Some(format!("Exported to {path}"));
+        }
+        "operandi.passGroup.importCsv" => {
+            let gid = group_arg(&e.scene, a)?;
+            let path = req(a, "path")?;
+            let text = std::fs::read_to_string(path).map_err(|err| format!("{path}: {err}"))?;
+            let create = bool_arg(a, "create")?.unwrap_or(false);
+            let dry = bool_arg(a, "dryRun")?.unwrap_or(false);
+            let report = csv_import(e, gid, &text, create, dry)?;
+            e.anim.note = Some(report);
+        }
         "operandi.passCombo.categories" => {
             let ids: Vec<u64> = match a.get("groups") {
                 None | Some(Value::Null) => Vec::new(),
@@ -1683,4 +1771,487 @@ pub fn natural(s: &str) -> Vec<(u8, u64, String)> {
     }
     flush_text(&mut text, &mut out);
     out
+}
+
+// ------------------------------------------------------------ Rec
+
+/// Channels Rec leaves out: selection, locks, labels and other
+/// bookkeeping that never reaches a render.
+fn recordable(name: &str) -> bool {
+    !(name.starts_with("pickWalk")
+        || name.starts_with("drop")
+        || name.starts_with("label")
+        || matches!(
+            name,
+            "select" | "lock" | "showLabel" | "tooltip" | "userTag" | "redirect" | "target"
+        ))
+}
+
+/// Every channel name `target` has (item channels with the transforms,
+/// a layer's fields).
+fn channel_names(scene: &Scene, target: Target) -> Vec<String> {
+    let mut out: Vec<String> = crate::channels::names(scene, target)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    match target {
+        Target::Item(_) => out.extend(
+            crate::animation::TRANSFORM_CHANNELS
+                .iter()
+                .map(|s| (*s).to_owned()),
+        ),
+        Target::Layer(_) => {
+            for f in crate::channels::layer_fields(scene, target) {
+                if !out.contains(&f) {
+                    out.push(f);
+                }
+            }
+        }
+        Target::Scene => {}
+    }
+    out
+}
+
+/// Rec: the channels that differ between `before` and `scene` join group
+/// `gid` (items and shader layers; never scene time). With a pass active,
+/// a channel that just joined keeps its old value as base and the new
+/// one goes into the active pass, as if it had been a member all along.
+/// Returns how many joined.
+pub fn record_changes(before: &Scene, scene: &mut Scene, gid: u64) -> usize {
+    let Some(g) = scene.pass_group(gid) else {
+        return 0;
+    };
+    let mut changed: Vec<(ChannelAddr, Option<String>)> = Vec::new();
+    for item in &scene.items {
+        let Some(old) = before.item(item.id) else {
+            continue;
+        };
+        if old == item {
+            continue;
+        }
+        for name in channel_names(scene, Target::Item(item.id)) {
+            if !recordable(&name) {
+                continue;
+            }
+            let a = ChannelAddr::item(item.id, &name);
+            if g.channels.contains(&a) {
+                continue;
+            }
+            let (was, now) = (read(before, &a), read(scene, &a));
+            if was != now && now.is_some() {
+                changed.push((a, was));
+            }
+        }
+    }
+    let (old_tree, new_tree) = (before.render_shader_tree(), scene.render_shader_tree());
+    for node in &new_tree.nodes {
+        if old_tree.get(node.id).is_none_or(|o| o == node) {
+            continue;
+        }
+        for name in channel_names(scene, Target::Layer(node.id)) {
+            let a = ChannelAddr::layer(node.id, &name);
+            if g.channels.contains(&a) {
+                continue;
+            }
+            let (was, now) = (read(before, &a), read(scene, &a));
+            if was != now && now.is_some() {
+                changed.push((a, was));
+            }
+        }
+    }
+    drop(old_tree);
+    drop(new_tree);
+    if changed.is_empty() {
+        return 0;
+    }
+    let n = changed.len();
+    let live: Vec<Option<String>> = changed.iter().map(|(a, _)| read(scene, a)).collect();
+    let Ok(g) = scene.pass_group_mut(gid) else {
+        return 0;
+    };
+    for ((a, was), now) in changed.into_iter().zip(live) {
+        g.channels.push(a.clone());
+        if let Some(pid) = g.active {
+            if let Some(was) = was {
+                g.base.insert(a.clone(), was);
+            }
+            if let (Some(p), Some(now)) = (g.passes.iter_mut().find(|p| p.id == pid), now) {
+                p.values.insert(a, now);
+            }
+        }
+    }
+    n
+}
+
+// ------------------------------------------------------------ helpers
+
+/// `default`, `on`, `off`, `allOff` (or Operandi's own Default, Yes, No,
+/// No (Hide Children)) as the `visible` channel's choice.
+fn visibility_token(t: &str) -> Result<&'static str> {
+    Ok(match t.trim().to_ascii_lowercase().as_str() {
+        "default" => "Default",
+        "on" | "yes" => "Yes",
+        "off" | "no" => "No",
+        "alloff" | "no (hide children)" => "No (Hide Children)",
+        other => {
+            return Err(format!(
+                "Visibility is default, on, off or allOff, not {other}"
+            ));
+        }
+    })
+}
+
+/// Passes from selected items: one pass per item, named after it, in
+/// which that item shows (`shown`) and the other given items are hidden
+/// (`hidden`). Every pass of the group, old ones too, hides every given
+/// item but its own, so a group grows instead of breaking; a pass that
+/// already has an item's name is reused. One undo step.
+fn passes_from_items(
+    e: &mut Editor,
+    items: &[u64],
+    group: Option<String>,
+    shown: &str,
+    hidden: &str,
+) -> Result<()> {
+    if items.is_empty() {
+        return Err("Select the items to make passes from".into());
+    }
+    let named: Vec<(u64, String)> = items
+        .iter()
+        .map(|id| {
+            e.scene
+                .item(*id)
+                .map(|i| (*id, i.name.clone()))
+                .ok_or_else(|| format!("No item {id}"))
+        })
+        .collect::<Result<_>>()?;
+    for (id, _) in &named {
+        if !carriable(&e.scene, &ChannelAddr::item(*id, "visible")) {
+            return Err(format!("Item {id} has no visibility"));
+        }
+    }
+    let existing = match &group {
+        Some(name) => e
+            .scene
+            .render_passes
+            .groups
+            .iter()
+            .find(|g| g.name == *name || g.id.to_string() == *name)
+            .map(|g| g.id),
+        None => e.scene.current_pass_group().map(|g| g.id),
+    };
+    let name = group.unwrap_or_else(|| "Items".into());
+    as_one_step(e, "Passes From Items", |e| {
+        let gid = match existing {
+            Some(id) => {
+                restore_base(e, id)?;
+                id
+            }
+            None => {
+                let id = new_id(&mut e.scene)?;
+                e.scene.render_passes.groups.push(PassGroup {
+                    id,
+                    name: check_name(&name, "pass group")?,
+                    channels: Vec::new(),
+                    passes: Vec::new(),
+                    active: None,
+                    base: BTreeMap::new(),
+                    output: false,
+                });
+                id
+            }
+        };
+        for (id, item_name) in &named {
+            let found = e
+                .scene
+                .pass_group(gid)
+                .and_then(|g| g.passes.iter().find(|p| p.name == *item_name))
+                .map(|p| p.id);
+            if found.is_none() {
+                let pid = new_id(&mut e.scene)?;
+                e.scene.pass_group_mut(gid)?.passes.push(RenderPass {
+                    id: pid,
+                    name: item_name.clone(),
+                    render: true,
+                    values: BTreeMap::new(),
+                });
+            }
+            let a = ChannelAddr::item(*id, "visible");
+            let g = e.scene.pass_group_mut(gid)?;
+            if !g.channels.contains(&a) {
+                g.channels.push(a);
+            }
+        }
+        let g = e.scene.pass_group_mut(gid)?;
+        for p in &mut g.passes {
+            for (id, item_name) in &named {
+                let v = if p.name == *item_name { shown } else { hidden };
+                p.values
+                    .insert(ChannelAddr::item(*id, "visible"), v.to_owned());
+            }
+        }
+        e.scene.render_passes.current = Some(gid);
+        Ok(())
+    })
+}
+
+/// Snapshot: a new pass in group `group` (made when missing) holding the
+/// current values of `list`, which join the group. One undo step.
+fn snapshot(e: &mut Editor, group: &str, name: &str, list: &[ChannelAddr]) -> Result<()> {
+    let values: BTreeMap<ChannelAddr, String> = list
+        .iter()
+        .filter_map(|a| read(&e.scene, a).map(|v| (a.clone(), v)))
+        .collect();
+    let existing = e
+        .scene
+        .render_passes
+        .groups
+        .iter()
+        .find(|g| g.name == group)
+        .map(|g| g.id);
+    as_one_step(e, "Snapshot Pass", |e| {
+        let gid = match existing {
+            Some(id) => {
+                // The scene as it is now is what the snapshot holds; an
+                // active pass of this group would otherwise hand its own
+                // values in as base.
+                let g = e.scene.pass_group_mut(id)?;
+                g.active = None;
+                g.base.clear();
+                id
+            }
+            None => {
+                let id = new_id(&mut e.scene)?;
+                e.scene.render_passes.groups.push(PassGroup {
+                    id,
+                    name: check_name(group, "pass group")?,
+                    channels: Vec::new(),
+                    passes: Vec::new(),
+                    active: None,
+                    base: BTreeMap::new(),
+                    output: false,
+                });
+                id
+            }
+        };
+        let pid = new_id(&mut e.scene)?;
+        let g = e.scene.pass_group_mut(gid)?;
+        for a in list {
+            if !g.channels.contains(a) {
+                g.channels.push(a.clone());
+            }
+        }
+        let name = free_pass_name(g, name);
+        g.passes.push(RenderPass {
+            id: pid,
+            name,
+            render: true,
+            values,
+        });
+        e.scene.render_passes.current = Some(gid);
+        Ok(())
+    })
+}
+
+// ------------------------------------------------------------ CSV
+
+fn csv_field(s: &str) -> String {
+    if s.contains([',', '"', '\n', '\r']) || s.starts_with(' ') || s.ends_with(' ') {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_owned()
+    }
+}
+
+/// Splits CSV text into rows of fields (quotes as RFC 4180).
+pub fn csv_rows(text: &str) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
+    let mut row = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (quoted, c) {
+            (true, '"') if chars.peek() == Some(&'"') => {
+                chars.next();
+                field.push('"');
+            }
+            (true, '"') => quoted = false,
+            (true, c) => field.push(c),
+            (false, '"') if field.is_empty() => quoted = true,
+            (false, ',') => row.push(std::mem::take(&mut field)),
+            (false, '\r') => {}
+            (false, '\n') => {
+                row.push(std::mem::take(&mut field));
+                rows.push(std::mem::take(&mut row));
+            }
+            (false, c) => field.push(c),
+        }
+    }
+    if !field.is_empty() || !row.is_empty() {
+        row.push(field);
+        rows.push(row);
+    }
+    rows
+}
+
+/// The group as CSV: a `#` line naming it, a header (`channel`,
+/// `label`, then the passes), one row per channel. A cell holds what the
+/// pass stores; empty means it inherits.
+pub fn csv_export(scene: &Scene, gid: u64) -> String {
+    let Some(g) = scene.pass_group(gid) else {
+        return String::new();
+    };
+    let mut out = format!("# Operandi render passes,{}\n", csv_field(&g.name));
+    let mut header = vec!["channel".to_owned(), "label".to_owned()];
+    header.extend(g.passes.iter().map(|p| csv_field(&p.name)));
+    out.push_str(&header.join(","));
+    out.push('\n');
+    for a in &g.channels {
+        let mut row = vec![csv_field(&a.text()), csv_field(&a.label(scene))];
+        for p in &g.passes {
+            row.push(p.values.get(a).map(|v| csv_field(v)).unwrap_or_default());
+        }
+        out.push_str(&row.join(","));
+        out.push('\n');
+    }
+    out
+}
+
+/// Reads CSV back as a patch: an empty cell or `~` leaves a value alone,
+/// `!` clears it (the pass inherits). Unknown pass columns are made when
+/// `create`, else refused. `dry` only reports. One undo step.
+fn csv_import(e: &mut Editor, gid: u64, text: &str, create: bool, dry: bool) -> Result<String> {
+    let rows: Vec<Vec<String>> = csv_rows(text)
+        .into_iter()
+        .filter(|r| !r.first().is_some_and(|f| f.starts_with('#')))
+        .filter(|r| r.iter().any(|f| !f.trim().is_empty()))
+        .collect();
+    let Some(header) = rows.first() else {
+        return Err("The CSV is empty".into());
+    };
+    if header.first().map(|h| h.trim()) != Some("channel") {
+        if header.len() == 1 && header[0].contains(';') {
+            return Err(
+                "The CSV uses semicolons; save it as \"CSV (comma delimited)\" first".into(),
+            );
+        }
+        return Err("The CSV's first column must be \"channel\"".into());
+    }
+    let skip = if header.get(1).map(|h| h.trim()) == Some("label") {
+        2
+    } else {
+        1
+    };
+    let g = e.scene.pass_group(gid).ok_or("pass group gone")?;
+    let mut columns: Vec<(String, Option<u64>)> = Vec::new();
+    for name in &header[skip..] {
+        let name = name.trim().to_owned();
+        let mut hits = g.passes.iter().filter(|p| p.name == name);
+        let id = hits.next().map(|p| p.id);
+        if hits.next().is_some() {
+            return Err(format!("{} has several passes called {name}", g.name));
+        }
+        if id.is_none() && !create {
+            return Err(format!(
+                "{} has no pass called {name} (import with create:true to make it)",
+                g.name
+            ));
+        }
+        columns.push((name, id));
+    }
+    // (column, channel, Some(value) or None to clear)
+    let mut changes: Vec<(usize, ChannelAddr, Option<String>)> = Vec::new();
+    let mut new_channels = Vec::new();
+    for row in &rows[1..] {
+        let a = ChannelAddr::parse(row.first().map_or("", String::as_str))?;
+        if !g.channels.contains(&a) {
+            if !carriable(&e.scene, &a) {
+                return Err(format!("No channel {}", a.text()));
+            }
+            if !new_channels.contains(&a) {
+                new_channels.push(a.clone());
+            }
+        }
+        for (k, cell) in row.iter().skip(skip).enumerate() {
+            if k >= columns.len() {
+                break;
+            }
+            let cell = cell.trim();
+            if cell.is_empty() || cell == "~" {
+                continue;
+            }
+            let value = (cell != "!").then(|| cell.to_owned());
+            let now = columns[k]
+                .1
+                .and_then(|pid| g.pass(pid))
+                .and_then(|p| p.values.get(&a).cloned());
+            if now != value {
+                changes.push((k, a.clone(), value));
+            }
+        }
+    }
+    let made: Vec<&str> = columns
+        .iter()
+        .filter(|c| c.1.is_none())
+        .map(|c| c.0.as_str())
+        .collect();
+    let mut report = format!("{} values change", changes.len());
+    if !made.is_empty() {
+        report.push_str(&format!(", new passes: {}", made.join(", ")));
+    }
+    if !new_channels.is_empty() {
+        report.push_str(&format!(", {} channels join the group", new_channels.len()));
+    }
+    if dry {
+        return Ok(format!("Dry run: {report}"));
+    }
+    // Values go in as the table writes them: checked on a scratch copy.
+    let mut checked = Vec::with_capacity(changes.len());
+    for (k, a, v) in changes {
+        let v = match v {
+            Some(v) => Some(canonical(e, &a, &v)?),
+            None => None,
+        };
+        checked.push((k, a, v));
+    }
+    as_one_step(e, "Import Pass CSV", |e| {
+        let active = e.scene.pass_group(gid).and_then(|g| g.active);
+        restore_base(e, gid)?;
+        let mut ids = Vec::new();
+        for (name, id) in &columns {
+            let id = match id {
+                Some(id) => *id,
+                None => {
+                    let id = new_id(&mut e.scene)?;
+                    e.scene.pass_group_mut(gid)?.passes.push(RenderPass {
+                        id,
+                        name: name.clone(),
+                        render: true,
+                        values: BTreeMap::new(),
+                    });
+                    id
+                }
+            };
+            ids.push(id);
+        }
+        let g = e.scene.pass_group_mut(gid)?;
+        g.channels.extend(new_channels);
+        for (k, a, v) in checked {
+            let p = g.pass_mut(ids[k]).ok_or("pass gone")?;
+            match v {
+                Some(v) => {
+                    p.values.insert(a, v);
+                }
+                None => {
+                    p.values.remove(&a);
+                }
+            }
+        }
+        if let Some(pid) = active {
+            activate_now(e, gid, Some(pid))?;
+        }
+        Ok(())
+    })?;
+    Ok(format!("Imported: {report}"))
 }

@@ -146,7 +146,12 @@ impl Editor {
     }
 
     pub(crate) fn record(&mut self, label: String, before: Scene) {
-        // An edit of an active pass's channel goes into that pass.
+        // Rec adds the channels this step changed to its pass group; an
+        // edit of an active pass's channel goes into that pass.
+        if let Some(group) = self.anim.pass_recording {
+            self.anim.pass_recorded +=
+                crate::render_passes::record_changes(&before, &mut self.scene, group);
+        }
         crate::render_passes::sync(&mut self.scene);
         // ACS-31: guide symmetry, and rigs drop deleted parts.
         crate::character_rig::sync(&mut self.scene, &before);

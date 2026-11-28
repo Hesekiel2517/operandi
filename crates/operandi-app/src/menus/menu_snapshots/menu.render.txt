@@ -3,11 +3,17 @@ Render  [F9]  (greyed: This build has no Cycles renderer)
 Preview  [F8]  (greyed: This build has no Cycles renderer)
 Open Render Window  [Alt+Shift+F9] 
 ---
+Render Passes
+Render Passes of Current Group
+---
 Add Per-Light Render Outputs
 ## mesh: Render
 Render  [F9]  (greyed: This build has no Cycles renderer)
 Preview  [F8]  (greyed: This build has no Cycles renderer)
 Open Render Window  [Alt+Shift+F9] 
+---
+Render Passes
+Render Passes of Current Group
 ---
 Add Per-Light Render Outputs
 ## scenes: Render
@@ -15,11 +21,17 @@ Render  [F9]  (greyed: This build has no Cycles renderer)
 Preview  [F8]  (greyed: This build has no Cycles renderer)
 Open Render Window  [Alt+Shift+F9] 
 ---
+Render Passes
+Render Passes of Current Group
+---
 Add Per-Light Render Outputs
 ## tool: Render
 Render  [F9]  (greyed: This build has no Cycles renderer)
 Preview  [F8]  (greyed: This build has no Cycles renderer)
 Open Render Window  [Alt+Shift+F9] 
+---
+Render Passes
+Render Passes of Current Group
 ---
 Add Per-Light Render Outputs
 ## item: Render
@@ -27,11 +39,17 @@ Render  [F9]  (greyed: This build has no Cycles renderer)
 Preview  [F8]  (greyed: This build has no Cycles renderer)
 Open Render Window  [Alt+Shift+F9] 
 ---
+Render Passes
+Render Passes of Current Group
+---
 Add Per-Light Render Outputs
 ## session: Render
 Render  [F9]  (greyed: This build has no Cycles renderer)
 Preview  [F8]  (greyed: This build has no Cycles renderer)
 Open Render Window  [Alt+Shift+F9] 
+---
+Render Passes
+Render Passes of Current Group
 ---
 Add Per-Light Render Outputs
 ## modal: Render
@@ -39,10 +57,16 @@ Render  [F9]  (greyed: Finish the open dialog, menu or drag first)
 Preview  [F8]  (greyed: Finish the open dialog, menu or drag first)
 Open Render Window  [Alt+Shift+F9]  (greyed: Finish the open dialog, menu or drag first)
 ---
+Render Passes (greyed: Finish the open dialog, menu or drag first)
+Render Passes of Current Group (greyed: Finish the open dialog, menu or drag first)
+---
 Add Per-Light Render Outputs (greyed: Finish the open dialog, menu or drag first)
 ## bound: Render
 Render  [F9]  (greyed: This build has no Cycles renderer)
 Preview  [F8]  (greyed: This build has no Cycles renderer)
 Open Render Window  [Alt+Shift+F9] 
+---
+Render Passes
+Render Passes of Current Group
 ---
 Add Per-Light Render Outputs

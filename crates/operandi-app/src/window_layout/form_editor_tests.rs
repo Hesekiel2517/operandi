@@ -80,6 +80,14 @@ fn uic210_converted_menus_paint_as_the_old_ones() {
                 None,
                 false,
             ),
+            // Render passes (render_passes_ui.rs).
+            ("Render Passes".to_owned(), true, None, false),
+            (
+                "Render Passes of Current Group".to_owned(),
+                true,
+                None,
+                false,
+            ),
             // Render outputs group D (RO-Q27).
             ("Add Per-Light Render Outputs".to_owned(), true, None, false),
         ]

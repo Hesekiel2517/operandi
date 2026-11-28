@@ -41,6 +41,9 @@ pub enum PanelKind {
     /// The Statistics panel (statistics_ui.rs): counts by group, +/− to
     /// select them.
     Statistics,
+    /// Render passes (render_passes_ui.rs): the pass table and
+    /// combinations.
+    RenderPasses,
     /// A tab whose kind a layout file names but this build doesn't have
     /// (LAY-49, UIC-209): an empty panel showing the name its group keeps
     /// at this index (`PanelGroup::missing`). Never offered by "+".
@@ -156,6 +159,12 @@ pub static REGISTRY: &[PanelType] = &[
         name: "Statistics",
         category: Category::Info,
         draw: |a, ui, rect| a.statistics_panel(ui, rect),
+    },
+    PanelType {
+        kind: PanelKind::RenderPasses,
+        name: "Render Passes",
+        category: Category::Editors,
+        draw: |a, ui, rect| a.render_passes_panel(ui, rect),
     },
     PanelType {
         kind: PanelKind::NodeView,
@@ -554,6 +563,7 @@ mod tests {
             PanelKind::NodeView,
             PanelKind::VertexNormalTools,
             PanelKind::Statistics,
+            PanelKind::RenderPasses,
         ] {
             assert_eq!(REGISTRY.iter().filter(|t| t.kind == kind).count(), 1);
         }
