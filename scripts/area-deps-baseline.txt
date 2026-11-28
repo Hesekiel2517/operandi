@@ -392,6 +392,8 @@ core/interchange -> core/command_registry
 core/interchange -> core/geometry
 core/interchange -> core/lxo
 core/interchange -> core/materials
+core/interchange -> core/materialx
+core/interchange -> core/preset
 core/interchange -> core/scene_items
 core/interchange -> core/subdivision
 core/interchange -> core/uv

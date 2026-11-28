@@ -410,6 +410,37 @@ fn sample_files() {
                 for n in &back.notes {
                     println!("    {n}");
                 }
+                // Out again and back in (OPERANDI_GLTF_OUT keeps the files).
+                let out = std::env::var("OPERANDI_GLTF_OUT")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|_| scratch("samples-out"));
+                let again = out.join(path.file_name().unwrap());
+                match export(&again, s, ExportFormat::Glb) {
+                    Ok(report) => {
+                        for n in &report.notes {
+                            println!("    export: {n}");
+                        }
+                        match import(&again) {
+                            Ok(b) => println!(
+                                "    again: {} items, {} polygons, {} image layers",
+                                b.scene.items.len(),
+                                b.scene
+                                    .items
+                                    .iter()
+                                    .map(|i| i.mesh.faces.len())
+                                    .sum::<usize>(),
+                                b.scene
+                                    .shader_tree
+                                    .nodes
+                                    .iter()
+                                    .filter(|n| matches!(n.kind, NodeKind::Texture(_)))
+                                    .count()
+                            ),
+                            Err(e) => println!("    again: refused: {e}"),
+                        }
+                    }
+                    Err(e) => println!("    export failed: {e}"),
+                }
             }
             Err(e) => println!("{}: refused: {e}", path.display()),
         }

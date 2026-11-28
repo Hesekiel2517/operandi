@@ -22,9 +22,13 @@ mod fbx;
 mod fbx_write;
 mod geo;
 mod gltf_io;
+mod gltf_material;
 mod gltf_scene;
 #[cfg(test)]
 mod gltf_scene_tests;
+mod gltf_write;
+#[cfg(test)]
+mod gltf_write_tests;
 mod iges;
 mod obj;
 mod ply;
@@ -633,12 +637,36 @@ pub fn export(path: &Path, scene: &Scene, format: ExportFormat) -> Result<Export
     if matches!(format, ExportFormat::Step | ExportFormat::Iges) {
         return cad::export(path, scene, format);
     }
+    // glTF keeps the hierarchy (gltf_write): items aren't baked.
+    if matches!(format, ExportFormat::Gltf | ExportFormat::Glb) {
+        let mut notes = Vec::new();
+        let data = gltf_write::write(scene, format == ExportFormat::Glb, &mut notes)?;
+        write_atomic(path, &data)?;
+        let hidden = scene
+            .items
+            .iter()
+            .filter(|i| !i.visible && i.is_mesh())
+            .count();
+        if hidden > 0 {
+            notes.push(format!("{hidden} hidden item(s) not exported"));
+        }
+        return Ok(ExportReport {
+            items: scene
+                .items
+                .iter()
+                .filter(|i| i.visible && i.is_mesh() && !i.mesh.faces.is_empty())
+                .count(),
+            polygons: scene
+                .items
+                .iter()
+                .filter(|i| i.visible && i.is_mesh())
+                .map(|i| i.mesh.faces.len())
+                .sum(),
+            notes,
+        });
+    }
     let options = io_options();
-    let mut meshes = if matches!(format, ExportFormat::Gltf | ExportFormat::Glb) {
-        world_meshes_of(scene, options.gltf_export)?
-    } else {
-        world_meshes(scene)?
-    };
+    let mut meshes = world_meshes(scene)?;
     // OBJ and STL numbers in the chosen export unit.
     let unit = match format {
         ExportFormat::Obj => options.obj_export_units,
@@ -697,8 +725,9 @@ pub fn export(path: &Path, scene: &Scene, format: ExportFormat) -> Result<Export
         }
         ExportFormat::StlBinary => stl::write_binary(&meshes, &mut report.notes)?,
         ExportFormat::StlAscii => stl::write_ascii(&meshes, &mut report.notes),
-        ExportFormat::Gltf => gltf_io::write(&meshes, false, &mut report.notes)?,
-        ExportFormat::Glb => gltf_io::write(&meshes, true, &mut report.notes)?,
+        ExportFormat::Gltf | ExportFormat::Glb => {
+            unreachable!("glTF returns through gltf_write above")
+        }
         ExportFormat::Geo => geo::write(&meshes, &mut report.notes)?,
         ExportFormat::Svg => svg::write(&meshes, &mut report.notes),
         ExportFormat::PlyBinary => ply::write_binary(&meshes, &mut report.notes)?,
@@ -1048,42 +1077,6 @@ impl WorldMesh {
     pub fn surface_faces(&self) -> impl Iterator<Item = usize> + '_ {
         (0..self.mesh.faces.len()).filter(|&f| !self.polyline[f])
     }
-}
-
-/// The visible mesh items an export of `kind` writes.
-fn world_meshes_of(scene: &Scene, kind: GltfExportType) -> Result<Vec<WorldMesh>> {
-    if kind == GltfExportType::All {
-        return world_meshes(scene);
-    }
-    let mut chosen: BTreeSet<u64> = scene.selected_items().into_iter().collect();
-    if kind == GltfExportType::SelectedWithHierarchy {
-        loop {
-            let more: Vec<u64> = scene
-                .items
-                .iter()
-                .filter(|i| {
-                    i.parent.is_some_and(|p| chosen.contains(&p)) && !chosen.contains(&i.id)
-                })
-                .map(|i| i.id)
-                .collect();
-            if more.is_empty() {
-                break;
-            }
-            chosen.extend(more);
-        }
-    }
-    let mut out = Vec::new();
-    for item in scene
-        .items
-        .iter()
-        .filter(|i| i.visible && i.is_mesh() && chosen.contains(&i.id))
-    {
-        out.push(world_mesh(scene, item)?);
-    }
-    if out.is_empty() {
-        return Err("Nothing to export: no selected item has polygons".into());
-    }
-    Ok(out)
 }
 
 fn world_meshes(scene: &Scene) -> Result<Vec<WorldMesh>> {
