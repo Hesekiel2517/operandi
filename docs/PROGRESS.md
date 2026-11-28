@@ -10,7 +10,9 @@
   version 69), box for framing. New generic hook for item kinds without a
   mesh (`item_kinds_gpu.rs`: per-kind prepare, opaque and blended passes,
   scene depth readable) for the Gaussian splat item to reuse. Not yet:
-  Cycles render, sequences, cage deform. Provisional: VDB-Q1. GUI check:
+  Cycles render, cage deform. Sequences: Add Item asks for the file at
+  once; numbered files beside it play by frame (Frame Offset, held ends,
+  last file kept on screen while the next reads). Provisional: VDB-Q1. GUI check:
   docs/VDB_VOLUME_GUI_QA.md.
 - **Painting speed, batch 2: 4K and 8K images (2026-11-27, branch painting-speed):**
   painted images are 64 × 64 copy-on-write tiles (`operandi-paint/src/tile.rs`),

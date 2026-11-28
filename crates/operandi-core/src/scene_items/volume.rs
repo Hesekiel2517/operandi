@@ -67,6 +67,10 @@ impl AxisOrder {
 pub struct Volume {
     /// The .vdb file, as typed or picked; empty shows nothing.
     pub file: String,
+    /// The numbered files around `file` it plays, one per frame
+    /// (volume_sequence.rs); None shows `file` at every frame.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<crate::volume_sequence::Sequence>,
     /// The density grid's name; empty picks `density` (or `smoke`, `d`,
     /// then the first float grid).
     pub density_grid: String,
@@ -126,6 +130,7 @@ impl Default for Volume {
     fn default() -> Self {
         Self {
             file: String::new(),
+            sequence: None,
             density_grid: String::new(),
             temperature_grid: String::new(),
             cutoff: 0.001,
@@ -218,6 +223,17 @@ impl Volume {
                 || hi.abs().max_element() > 1e9)
         {
             return Err("A VDB Volume's bounds must be finite, with min ≤ max".into());
+        }
+        if let Some(seq) = &self.sequence
+            && (seq.first > seq.last
+                || seq.padding > 18
+                || seq.offset.abs() > 1_000_000_000
+                || seq.first.abs() > 1_000_000_000_000
+                || seq.last.abs() > 1_000_000_000_000
+                || seq.numbers.len() > 100_000
+                || !seq.numbers.is_sorted())
+        {
+            return Err("A VDB Volume's sequence is out of range".into());
         }
         if self.file.len() > 4096
             || self.density_grid.len() > 256

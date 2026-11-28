@@ -17,16 +17,23 @@ pub(crate) fn volume_draws(
     scene: &operandi_core::Scene,
 ) -> Vec<crate::item_kinds_gpu::KindDraw> {
     let mut out = Vec::new();
+    let frame = scene.time.current_frame();
+    let mut volumes = std::collections::HashSet::new();
     for item in &scene.items {
         let Some(volume) = item.volume.as_deref() else {
             continue;
         };
+        volumes.insert(item.id);
         if !scene.drawn_in_viewport(item.id, true) {
             continue;
         }
-        let Some(VolumeState::Ready(bricks)) = cache.get(&volume.source_key()) else {
+        let Some(bricks) = cache.shown(item.id, &volume.source_key_at(frame)) else {
             continue;
         };
+        // A sequence reads its next file ahead, so playback rarely waits.
+        if volume.sequence.is_some() {
+            cache.get(&volume.source_key_at(frame + 1));
+        }
         let Ok(world) = scene.world_matrix(item.id) else {
             continue;
         };
@@ -41,6 +48,7 @@ pub(crate) fn volume_draws(
             }),
         });
     }
+    cache.keep_shown(&volumes);
     out
 }
 
@@ -102,7 +110,10 @@ impl Operandi {
             return;
         };
         let mut next = current.clone();
-        let state = self.volumes.get(&current.source_key());
+        // A sequence shows (and reports on) the current frame's file.
+        let frame = self.editor.scene.time.current_frame();
+        let shown_source = current.source_key_at(frame);
+        let state = self.volumes.get(&shown_source);
         let grids: Vec<String> = match &state {
             Some(VolumeState::Ready(b)) => b.grids.clone(),
             _ => Vec::new(),
@@ -149,6 +160,7 @@ impl Operandi {
             {
                 reload = true;
             }
+            sequence_rows(ui, &mut next, &shown_source.file);
             let grid_row = |ui: &mut Ui, id: &str, label: &str, value: &mut String, hint: &str| {
                 let shown = if value.is_empty() {
                     "(automatic)".to_owned()
@@ -385,7 +397,7 @@ impl Operandi {
             self.request_volume_file(item.id);
         }
         if reload {
-            self.volumes.reload(&current.source_key());
+            self.volumes.reload(&shown_source);
         }
         if next != current && next.validate().is_ok() {
             self.run(Command::EditVolume {
@@ -418,6 +430,64 @@ fn number(
                     .suffix(suffix),
             )
             .on_hover_text(hint);
+        });
+    });
+}
+
+/// Sequence on or off, and while on, which files it plays and Frame
+/// Offset (volume_sequence.rs).
+fn sequence_rows(ui: &mut Ui, next: &mut Volume, shown_file: &str) {
+    let mut on = next.sequence.is_some();
+    let found = if on {
+        None
+    } else {
+        // Only offered when the file has numbered neighbours. The folder
+        // is listed once per file, not once per frame.
+        let file = next.file.trim().to_owned();
+        let memo = ui.make_persistent_id(("vdb-sequence-found", &file));
+        ui.data(|d| d.get_temp::<Option<operandi_core::volume_sequence::Sequence>>(memo))
+            .unwrap_or_else(|| {
+                let found = operandi_core::volume_sequence::detect(&file);
+                ui.data_mut(|d| d.insert_temp(memo, found.clone()));
+                found
+            })
+    };
+    if !on && found.is_none() {
+        return;
+    }
+    if crate::option_row::check(ui, "Sequence", &mut on)
+        .on_hover_text("Play the numbered files beside this one, one per frame")
+        .changed()
+    {
+        next.sequence = if on { found } else { None };
+    }
+    let Some(seq) = next.sequence.as_mut() else {
+        return;
+    };
+    let name = std::path::Path::new(shown_file)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    crate::form::rows::note(
+        ui,
+        &format!(
+            "Files {} to {} ({} files); showing {name}",
+            seq.first,
+            seq.last,
+            seq.len()
+        ),
+    );
+    ui.horizontal(|ui| {
+        crate::option_row::label(ui, "Frame Offset");
+        crate::option_row::fill(ui, |ui| {
+            ui.add(
+                crate::numeric_tab::DragValue::new(&mut seq.offset)
+                    .range(-1_000_000_000..=1_000_000_000)
+                    .speed(0.2),
+            )
+            .on_hover_text(
+                "Added to the scene's frame to pick the file: 10 shows file 11 at frame 1",
+            );
         });
     });
 }

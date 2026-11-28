@@ -1016,4 +1016,6 @@ pub mod volume;
 pub mod volume_bricks;
 #[path = "scene_items/volume_channels.rs"]
 mod volume_channels;
+#[path = "scene_items/volume_sequence.rs"]
+pub mod volume_sequence;
 pub use sketch_extrude::*;

@@ -409,6 +409,12 @@ impl super::Operandi {
                 AddItemKind::Backdrop => "New Backdrop: choose its Image in Properties".into(),
                 _ => format!("New {}", kind.label()),
             };
+            // A VDB Volume shows nothing without its file: ask for it now.
+            if kind == AddItemKind::Volume
+                && let Some(id) = self.editor.scene.selection.item
+            {
+                self.request_volume_file(id);
+            }
             self.item_list.find.clear();
             self.item_list.prefs.push_recent(kind);
             self.save_item_list_prefs();

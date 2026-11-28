@@ -684,10 +684,12 @@ impl KindRenderer for Renderer {
             }));
         }
         self.prepared.insert(frame.view, Prepared { groups });
-        // Volumes not drawn in any view for a while leave the card.
+        // Volumes not drawn in the last few views' frames leave the card
+        // at once: a playing sequence shows a new file every frame, and
+        // each may take hundreds of MiB.
         let now = self.frame;
         self.resident
-            .retain(|_, (_, r)| now.saturating_sub(r.used) < 120);
+            .retain(|_, (_, r)| now.saturating_sub(r.used) < 8);
     }
 
     fn blends(&self, view: u32) -> bool {

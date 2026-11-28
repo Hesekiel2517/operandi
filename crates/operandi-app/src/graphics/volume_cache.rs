@@ -12,6 +12,11 @@ use std::sync::{Arc, mpsc};
 /// Volumes kept read but unused before the oldest is let go.
 const KEEP_UNUSED: usize = 4;
 
+/// Files read at once. A sequence playing faster than its files read asks
+/// for a new file every frame; the frames past this wait (the item keeps
+/// showing the last file it drew) instead of piling up reads.
+const MAX_READING: usize = 2;
+
 /// Where one source is.
 #[derive(Clone, Debug)]
 pub enum VolumeState {
@@ -31,6 +36,9 @@ struct Entry {
 pub struct VolumeCache {
     entries: BTreeMap<VolumeSource, Entry>,
     frame: u64,
+    /// Per item, the voxels it drew last, shown while its next file (a
+    /// sequence's next frame) is still being read, so it doesn't blink.
+    shown: std::collections::HashMap<u64, Arc<Bricks>>,
 }
 
 impl VolumeCache {
@@ -86,6 +94,16 @@ impl VolumeCache {
             return None;
         }
         let frame = self.frame;
+        if !self.entries.contains_key(source)
+            && self
+                .entries
+                .values()
+                .filter(|e| e.pending.is_some())
+                .count()
+                >= MAX_READING
+        {
+            return Some(VolumeState::Loading);
+        }
         let entry = self.entries.entry(source.clone()).or_insert_with(|| {
             let (tx, rx) = mpsc::channel();
             let path = std::path::PathBuf::from(source.file.trim());
@@ -110,6 +128,28 @@ impl VolumeCache {
         });
         entry.used = frame;
         Some(entry.state.clone())
+    }
+
+    /// What item `item` should draw for `source`: its voxels when read,
+    /// else what the item drew last (while the next file reads; a file
+    /// that failed shows nothing).
+    pub fn shown(&mut self, item: u64, source: &VolumeSource) -> Option<Arc<Bricks>> {
+        match self.get(source) {
+            Some(VolumeState::Ready(b)) => {
+                self.shown.insert(item, b.clone());
+                Some(b)
+            }
+            Some(VolumeState::Loading) => self.shown.get(&item).cloned(),
+            _ => {
+                self.shown.remove(&item);
+                None
+            }
+        }
+    }
+
+    /// Forget what items no longer in the scene drew.
+    pub fn keep_shown(&mut self, items: &std::collections::HashSet<u64>) {
+        self.shown.retain(|id, _| items.contains(id));
     }
 
     /// `source`'s state, without starting to read it.

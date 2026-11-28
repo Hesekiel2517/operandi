@@ -1609,6 +1609,15 @@ impl Editor {
                         // (its header only), so it frames and shows its
                         // box before the viewport has read the voxels.
                         let old = self.scene.item(item).and_then(|i| i.volume.as_deref());
+                        // A new file finds the numbered files beside it
+                        // (volume_sequence.rs), unless the caller set the
+                        // sequence itself.
+                        if let Some(o) = old
+                            && o.file != volume.file
+                            && o.sequence == volume.sequence
+                        {
+                            volume.sequence = crate::volume_sequence::detect(volume.file.trim());
+                        }
                         if old.is_some_and(|o| o.source_key() != volume.source_key()) {
                             volume.bounds = crate::volume::file_space_bounds(&volume)
                                 .map(|b| volume.placed_bounds(b));

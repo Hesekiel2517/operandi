@@ -155,6 +155,51 @@ macro_rules! light_axis {
 /// A VDB Volume's channels, in panel order.
 pub(crate) static ITEM: &[Channel] = &[
     channel!("vdbFile", Text, file),
+    // Sequence on looks for the numbered files beside VDB File again; off
+    // shows that one file at every frame (volume_sequence.rs).
+    Channel {
+        name: "vdbSequence",
+        ty: ChannelType::Bool,
+        applies: is_volume,
+        get: |s, t| volume(s, t).map(|v| ChannelValue::Bool(v.sequence.is_some())),
+        set: |s, t, x| {
+            edit(s, t, |v| {
+                v.sequence = if boolean(x)? {
+                    let offset = v.sequence.as_ref().map_or(0, |q| q.offset);
+                    let mut seq = crate::volume_sequence::detect(v.file.trim())
+                        .ok_or("No numbered files beside this VDB file")?;
+                    seq.offset = offset;
+                    Some(seq)
+                } else {
+                    None
+                };
+                Ok(())
+            })
+        },
+    },
+    Channel {
+        name: "vdbFrameOffset",
+        ty: ChannelType::Int,
+        applies: |s, t| volume(s, t).is_some_and(|v| v.sequence.is_some()),
+        get: |s, t| {
+            volume(s, t)?
+                .sequence
+                .as_ref()
+                .map(|q| ChannelValue::Int(q.offset))
+        },
+        set: |s, t, x| {
+            edit(s, t, |v| {
+                let ChannelValue::Int(i) = x else {
+                    return Err("Expected a whole number".into());
+                };
+                v.sequence
+                    .as_mut()
+                    .ok_or("The VDB Volume plays no sequence")?
+                    .offset = i;
+                Ok(())
+            })
+        },
+    },
     channel!("vdbDensityGrid", Text, density_grid),
     channel!("vdbTemperatureGrid", Text, temperature_grid),
     channel!("vdbCutoff", Float, cutoff),

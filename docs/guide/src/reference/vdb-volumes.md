@@ -8,8 +8,19 @@ The file stays where it is: the scene keeps its path, not a copy. If you move th
 ## Add a volume
 
 1. In the **Items** list, click **Add Item** and choose **Volumes > VDB Volume**.
-2. In the **VDB Volume** tab of the Properties panel, click **Browse...** and pick a `.vdb` file.
+2. A file panel opens: pick a `.vdb` file. (Cancelled it? Click **Browse...** in the **VDB Volume** tab of the Properties panel.)
 3. The volume's box appears straight away; the smoke follows once the file is read (big files take a moment, and the app keeps working meanwhile).
+
+## Play a sequence
+
+A simulation is usually saved as one file per frame, such as `smoke.0001.vdb`, `smoke.0002.vdb` and so on. Pick any one of them and the volume finds the others in the same folder: **Sequence** turns on, and the volume shows the file whose number matches the current frame as you play or scrub the timeline.
+
+- Before the first file and after the last, the volume holds the first or last file.
+- A number with no file of its own shows the file before it.
+- **Frame Offset** shifts which file a frame shows: at 10, frame 1 shows file 11.
+- Turn **Sequence** off to show only the file you picked, at every frame.
+
+While a file is being read, the volume keeps showing the one before, so playback doesn't blink; on a big cache it may lag behind the timeline.
 
 Move, rotate and scale the item like any other. Hide it with its eye in the **Items** list. Select it and press **Shift+A** to frame it.
 
@@ -23,6 +34,8 @@ Meshes in front of the volume hide it, and a mesh inside the smoke shows through
 |---|---|---|
 | **VDB File** | The file to show. | None |
 | **Reload File** | Reads the file again after it changed on disk. | |
+| **Sequence** | Plays the numbered files beside the picked one, one per frame. Shown only when there are such files; the line below it says which file is showing. | On when found |
+| **Frame Offset** | Added to the current frame to choose the file. | 0 |
 | **Density Grid** | The grid that makes the smoke. **(automatic)** takes a grid named density, smoke or d, else the first float grid. | (automatic) |
 | **Temperature Grid** | The grid that makes fire. **(automatic)** takes a grid named temperature, flames, flame, heat, fire or temp; a file without one has no fire. | (automatic) |
 | **Density Cutoff** | Parts of the volume with no voxel denser than this are left out. Higher uses less memory but loses thin wisps. | 0.001 |
