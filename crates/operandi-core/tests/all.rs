@@ -701,6 +701,8 @@ mod render_item;
 mod render_outputs;
 #[path = "render_outputs_d.rs"]
 mod render_outputs_d;
+#[path = "render_passes.rs"]
+mod render_passes;
 #[path = "replicator.rs"]
 mod replicator;
 #[path = "rig_bake.rs"]
