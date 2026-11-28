@@ -12,6 +12,7 @@
   unchanged. Example `examples/kits/command_macro`. Not yet: dialogs for
   kit command arguments (`label` is shown in help only).
 
+- **Action Center rule sheet v6, step 4: Item mode (2026-11-28, branch ac-rewrite-4):** Item transforms go through the pivot service: `Resolved::item_targets` has one frame per item the tool moves (`item_pivots.rs`), and Move, Rotate, Scale and Transform's preview, handle and presses read it. Origin, Parent, Element, Screen and a placed centre turn items round that centre; every other centre is the item's own pivot; Selection, Element, Local and Pivot axes are the item's own, Parent the parent's. The world edit is written into the item's channels (rotation angles nearest the old ones); an edit that would skew an item is refused. Symmetry never applies; locked items and children of selected parents stay out. Visible changes: every Action Center now works in Item mode (they were refused); several items under (none) turn about their own pivots, not their shared middle (MAM-Q08); a child item's handle sits at its world position. Not yet: the menu table and the Item World / Item Local / Item Parent entries (step 5; their pairs already work). Tests: core `ac_rules_step4.rs` (18), app `ac_item_press_tests.rs` (5). Provisional: ACR-Q31..Q36. Guide: interface/action-centers.md, "In Items mode".
 - **Painting speed, batch 2: 4K and 8K images (2026-11-27, branch painting-speed):**
   painted images are 64 × 64 copy-on-write tiles (`operandi-paint/src/tile.rs`),
   so a press copies nothing and undo/redo keep and write back only the

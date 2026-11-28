@@ -121,6 +121,7 @@ impl Editor {
             base: live.base.clone(),
             params: live.params.clone(),
             action_frame: live.action_frame,
+            placed_centre: live.placed_centre,
             identity_base: live.identity_base.clone(),
             applied: live.applied,
             after: self.scene.clone(),
@@ -130,6 +131,21 @@ impl Editor {
             && let Some(frame) = next.action_frame.as_mut()
         {
             frame.center += frame.basis * live.params.delta;
+        }
+        // Item mode: the frame is the Action Center's own answer for the
+        // items where they now are (section 4), so Origin stays the
+        // origin and a placed centre stays where it was put; an item's
+        // own pivot has moved with it.
+        if self.scene.selection.mode == Mode::Item
+            && live.tool.transforms_items()
+            && live.action_frame.is_some()
+            && let Ok(frame) = (crate::pivot_service::PivotRequest {
+                placed: live.placed_centre,
+                ..self.pivot_request(&self.scene, live.tool)
+            })
+            .frame()
+        {
+            next.action_frame = Some(frame);
         }
         next.params.delta = if live.tool == Tool::Scale {
             DVec3::ONE
@@ -322,6 +338,17 @@ impl Editor {
                 // shared pivot, which this doesn't invert.
                 if live.base.item_transform_targets().is_some() {
                     return Err("Select only the Texture Locator to drag its projection".into());
+                }
+                // The inversion below is of the default Action Center's
+                // edit, where the tool's values go straight into the
+                // channels (item_pivots.rs).
+                if self.action_context != crate::ActionContext::default()
+                    || live.placed_centre.is_some()
+                {
+                    return Err(
+                        "Set the Action Center to (none) to drag the Texture Locator's projection"
+                            .into(),
+                    );
                 }
                 let b = crate::planar_texture::base_for_tool(t, live.tool, &live.params)?;
                 base.apply_item_channel(item, &ItemChannelEdit::Transform(b))?;

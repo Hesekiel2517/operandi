@@ -362,8 +362,9 @@ impl Editor {
         {
             return frame;
         }
-        // Item-mode transforms use the item frame; every component tool
-        // resolves its frame against world-space positions.
+        // Item-mode transforms use the primary item's frame
+        // (`item_pivots.rs`); every component tool resolves its frame
+        // against world-space positions.
         let transform = tool.transforms_items();
         if scene.selection.mode == Mode::Item && tool != Tool::Extrude && !tool.is_smooth_shift() {
             // The handle sits where rigged items show (RG-01), not at
@@ -371,19 +372,7 @@ impl Editor {
             let rigged = (!scene.animation.rig.pieces.is_empty())
                 .then(|| crate::rig_eval::apply(scene, &crate::rig_eval::evaluate(scene), false))
                 .flatten();
-            let scene = rigged.as_ref().unwrap_or(scene);
-            let frame = context.resolve(scene)?;
-            // Several items: the handle at their shared pivot.
-            if transform
-                && let Some(targets) = scene.item_transform_targets()
-                && !targets.is_empty()
-            {
-                return Ok(crate::ActionFrame {
-                    center: scene.item_pivots(&targets)?[0],
-                    ..frame
-                });
-            }
-            return Ok(frame);
+            return context.resolve(rigged.as_ref().unwrap_or(scene));
         }
         // Several active meshes: one frame over all their selections.
         if (transform || crate::multi_tools::tool_runs_on_each_mesh(tool))

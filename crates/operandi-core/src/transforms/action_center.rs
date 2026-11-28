@@ -245,19 +245,10 @@ impl ActionContext {
             .active()
             .ok_or("Select a mesh; empty item selection targets nothing")?;
         if scene.selection.mode == Mode::Item {
-            // IT-07: a child item's typed Move changes its own local channels.
-            if self != Self::default() {
-                // Spec: VAC-Q04
-                return Err(
-                    "This action center isn't supported for items yet; use None or World".into(),
-                );
-            }
-            // Preserve the admitted item-local Euler/scale workflow. No mesh
-            // centroid or component center is silently applied to item edits.
-            return Ok(ActionFrame {
-                center: item.transform.translation,
-                basis: DMat3::IDENTITY,
-            });
+            // Item mode takes every Action Center (AC-RULES v6, section
+            // 4): the frame of the primary item, from its own pivot, its
+            // parent or a fixed point (`item_pivots.rs`).
+            return crate::item_pivots::handle_frame(self, scene, None);
         }
         if !scene.shows(item) || scene.world_matrix(item.id)? != glam::DMat4::IDENTITY {
             return Err(
