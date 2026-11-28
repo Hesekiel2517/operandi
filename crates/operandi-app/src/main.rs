@@ -403,6 +403,9 @@ mod os_color;
 mod os_mouse;
 #[path = "graphics/outline.rs"]
 mod outline;
+#[cfg(test)]
+#[path = "window_layout/pane_border_press_tests.rs"]
+mod pane_border_press_tests;
 #[path = "window_layout/panel_close.rs"]
 mod panel_close;
 #[path = "window_layout/panel_dot.rs"]
@@ -939,6 +942,11 @@ struct Operandi {
     in_window_bar: bool,
     modal_owned_input: bool,
     layout_owned_input: bool,
+    /// A dock split's resize line was hovered or dragged last frame (#83):
+    /// a press there resizes, it never reaches a view's tool.
+    resize_line_hot: bool,
+    /// The same, gathered while this frame's dock trees draw.
+    resize_line_hot_now: bool,
     navigation: Option<input::Navigation>,
     /// Free Cursor: the current drag's put-backs.
     cursor_wrap: cursor_wrap::Wrap,
@@ -1833,6 +1841,8 @@ impl Operandi {
             in_window_bar: false,
             modal_owned_input: false,
             layout_owned_input: false,
+            resize_line_hot: false,
+            resize_line_hot_now: false,
             navigation: None,
             cursor_wrap: Default::default(),
             i2_gesture_ticket: None,
@@ -3282,6 +3292,7 @@ impl Operandi {
             ctx.memory_mut(|m|m.surrender_focus(Id::new("scene-list-focus")));
         }
         self.layout_owned_input = self.layout_input(ctx);
+        self.resize_line_hot = std::mem::take(&mut self.resize_line_hot_now);
         self.button_variants.update(ctx);
     }
     /// SDV-02: when no text field has focus and Tab (with its modifiers) is

@@ -51,6 +51,12 @@ impl Operandi {
                 else {
                     return true;
                 };
+                // #83: a dock split's resize line reaches a few points into
+                // the views either side. A press on it resizes the panels;
+                // the active tool never sees it (UIC-71).
+                if self.resize_line_hot && on_resize_line(ui, r, pos) {
+                    return false;
+                }
                 // N03: a popover's title bar must not drive the active tool.
                 if self.overlay_rects.iter().any(|rect| rect.contains(pos)) {
                     return false;
@@ -1838,6 +1844,13 @@ pub(super) fn latest_position_only(kind: &input::GestureKind) -> bool {
 
 /// Whether `pos` is on a window (an egui area that takes the pointer) drawn
 /// above the layer `ui` draws on: what the user clicks there is that window.
+/// Is `pos` on the strip along the view's edge that a dock split's resize
+/// line covers (the gap between panels plus the line's grab reach)?
+fn on_resize_line(ui: &Ui, r: Rect, pos: Pos2) -> bool {
+    let reach = ui.style().interaction.resize_grab_radius_side + operandi_layout::GAP;
+    r.expand(reach).contains(pos) && !r.shrink(reach).contains(pos)
+}
+
 pub(super) fn over_window_above(ui: &Ui, pos: Pos2) -> bool {
     let own = ui.layer_id();
     ui.ctx()
