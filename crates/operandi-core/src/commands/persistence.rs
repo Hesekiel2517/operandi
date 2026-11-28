@@ -19,7 +19,13 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = POST_EFFECTS_VERSION;
+const CURRENT_VERSION: u32 = RENDER_PASSES_VERSION;
+/// Version 69: render pass groups (`Scene::render_passes`,
+/// render_passes.rs). A v68 build would refuse the unknown field.
+const RENDER_PASSES_VERSION: u32 = 69;
+fn has_v69_render_passes(scene: &Scene) -> bool {
+    !scene.render_passes.is_default()
+}
 /// Version 68: Bloom and Glare (`RenderSettings::post`, post_effects.rs).
 /// A v67 build would refuse the unknown field; a scene with both off at
 /// their defaults keeps its older number.
@@ -640,7 +646,9 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v68_post_effects(scene) {
+        version: if has_v69_render_passes(scene) {
+            RENDER_PASSES_VERSION
+        } else if has_v68_post_effects(scene) {
             POST_EFFECTS_VERSION
         } else if has_v67_workspaces(scene) {
             SCHEMATIC_PAGES_VERSION
@@ -816,6 +824,9 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < RENDER_PASSES_VERSION && has_v69_render_passes(&doc.scene) {
+        return Err("Render passes require native version 69".into());
     }
     if doc.version < POST_EFFECTS_VERSION && has_v68_post_effects(&doc.scene) {
         return Err("Bloom and Glare require native version 68".into());

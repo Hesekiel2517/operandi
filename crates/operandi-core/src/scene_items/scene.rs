@@ -365,6 +365,13 @@ pub struct Scene {
     /// Named item groups (item_groups.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<crate::item_groups::ItemGroup>,
+    /// Render pass groups and their passes (render_passes.rs). Saved only
+    /// when there are any; native version 69.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::render_passes::RenderPasses::is_default"
+    )]
+    pub render_passes: crate::render_passes::RenderPasses,
     /// Item Drawing size (Preferences > Display > OpenGL): how large the
     /// views draw cameras and lights, as a multiple of their usual size.
     /// New scenes take the preference's value; 1 is not saved.
@@ -429,6 +436,7 @@ impl Default for Scene {
             render_camera: None,
             shader_tree: Default::default(),
             groups: Vec::new(),
+            render_passes: Default::default(),
             item_draw_size: 1.,
             time: Default::default(),
             animation: Default::default(),

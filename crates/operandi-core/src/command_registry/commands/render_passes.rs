@@ -1,0 +1,306 @@
+//! Render pass groups and passes (render_passes.rs; one section of `COMMANDS`).
+use super::*;
+
+pub(super) const COMMANDS: &[Entry] = &[
+    script("operandi.passGroup.create", Render, "Create Pass Group: a render pass group from the named or selected channels; it becomes current.")
+        .on_editor(
+            "Create a render pass group, one undo step; it becomes the group the pass table shows.",
+            &[
+                jopt("name", "string", "Its name (default Passes)."),
+                jopt("channels", "string", "item:name, layer:id:name or scene:name, comma separated (default the channel selection)."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.passGroup.create name:Looks channels:3:visible,layer:7:diffuse_color"),
+    script("operandi.passGroup.delete", Render, "Delete a pass group (its active pass is deactivated first).")
+        .on_editor(
+            "Delete a pass group, one undo step; the scene gets the base values back.",
+            &[
+                jopt("group", "string", "Group id or name (default the current group)."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.passGroup.delete group:Looks"),
+    script("operandi.passGroup.rename", Render, "Rename a pass group.")
+        .on_editor(
+            "Rename a pass group, one undo step.",
+            &[
+                jopt("group", "string", "Group id or name (default the current group)."),
+                jreq("name", "string", "New name."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.passGroup.rename name:Lighting"),
+    script("operandi.passGroup.current", Render, "Picks the pass group the pass table shows; none shows none.")
+        .on_editor(
+            "Pick the group the pass table shows; view state, not an undo step.",
+            &[
+                jopt("group", "string", "Group id or name, or none."),
+            ],
+            crate::render_passes::run,
+        )
+        .ui()
+        .operandi()
+        .example("operandi.passGroup.current group:Looks"),
+    script("operandi.passGroup.addChannels", Render, "Add channels to a pass group, so its passes can override them.")
+        .on_editor(
+            "Add channels to a pass group, one undo step; ones already in it stay.",
+            &[
+                jopt("group", "string", "Group id or name (default the current group)."),
+                jopt("channels", "string", "item:name, layer:id:name or scene:name (default the channel selection)."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.passGroup.addChannels channels:3:pos.Y"),
+    script("operandi.passGroup.removeChannels", Render, "Remove channels from a pass group; their pass values go too.")
+        .on_editor(
+            "Remove channels from a pass group (all:true empties it), one undo step; their overrides are dropped and the base comes back.",
+            &[
+                jopt("group", "string", "Group id or name (default the current group)."),
+                jopt("channels", "string", "The channels (default the channel selection)."),
+                jopt("all", "boolean", "Remove every channel."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.passGroup.removeChannels channels:3:pos.Y"),
+    script("operandi.pass.create", Render, "Create a render pass in a pass group (activate:true makes it active).")
+        .on_editor(
+            "Create a pass that stores nothing yet (it shows the base), one undo step.",
+            &[
+                jopt("group", "string", "Group id or name (default the current group)."),
+                jopt("name", "string", "Its name (default Pass)."),
+                jopt("activate", "boolean", "Activate it too."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.pass.create name:Red activate:true"),
+    script("operandi.pass.duplicate", Render, "Duplicate a render pass with its values.")
+        .on_editor(
+            "Duplicate a pass after itself, one undo step.",
+            &[
+                jreq("pass", "string", "Pass id, or name with group."),
+                jopt("group", "string", "Group for a pass name."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.pass.duplicate pass:Red"),
+    script("operandi.pass.delete", Render, "Delete a render pass (deactivated first when active).")
+        .on_editor(
+            "Delete a pass, one undo step.",
+            &[
+                jreq("pass", "string", "Pass id, or name with group."),
+                jopt("group", "string", "Group for a pass name."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.pass.delete pass:Red"),
+    script("operandi.pass.rename", Render, "Rename a render pass.")
+        .on_editor(
+            "Rename a pass, one undo step; names are unique in their group.",
+            &[
+                jreq("pass", "string", "Pass id, or name with group."),
+                jopt("group", "string", "Group for a pass name."),
+                jreq("name", "string", "New name."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.pass.rename pass:Red name:Crimson"),
+    script("operandi.pass.uniqueNames", Render, "Make pass names unique in a pass group (combinations go by name).")
+        .on_editor(
+            "Rename passes that share a name, one undo step.",
+            &[
+                jopt("group", "string", "Group id or name (default the current group)."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.pass.uniqueNames"),
+    script("operandi.pass.move", Render, "Move a render pass in its group's order.")
+        .on_editor(
+            "Move a pass to to: (0 is first) or by: places, one undo step.",
+            &[
+                jreq("pass", "string", "Pass id, or name with group."),
+                jopt("group", "string", "Group for a pass name."),
+                jopt("to", "integer", "New place, 0 = first."),
+                jopt("by", "integer", "Places to move, negative = earlier."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.pass.move pass:Red by:-1"),
+    script("operandi.pass.sort", Render, "Sort a pass group's passes by name (numbers in order).")
+        .on_editor(
+            "Sort the passes A to Z, one undo step.",
+            &[
+                jopt("group", "string", "Group id or name (default the current group)."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.pass.sort"),
+    script("operandi.pass.activate", Render, "Activate a render pass (pass:none deactivates the group).")
+        .on_editor(
+            "Activate a pass: its values go into the scene and edits to the group's channels go into it; one undo step.",
+            &[
+                jopt("pass", "string", "Pass id, name with group, or none."),
+                jopt("group", "string", "Group (for a name, or none)."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.pass.activate pass:Red"),
+    script("operandi.pass.setRender", Render, "Turn a render pass on or off for batch renders.")
+        .on_editor(
+            "Set whether batch renders include a pass (no value toggles), one undo step.",
+            &[
+                jreq("pass", "string", "Pass id, or name with group."),
+                jopt("group", "string", "Group for a pass name."),
+                jopt("value", "boolean", "On or off."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.pass.setRender pass:Red value:false"),
+    script("operandi.pass.setValue", Render, "Store a channel value in a render pass (it needn't be active).")
+        .on_editor(
+            "Set what a pass stores for one of its group's channels, one undo step; an active pass's value reaches the scene, an inactive one's is only stored.",
+            &[
+                jreq("pass", "string", "Pass id, or name with group."),
+                jopt("group", "string", "Group for a pass name."),
+                jreq("channel", "string", "item:name, layer:id:name or scene:name."),
+                jreq("value", "string", "The value, as item.channel takes it."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.pass.setValue pass:Red channel:layer:7:diffuse_color value:0.8,0.1,0.1"),
+    script("operandi.pass.clearValue", Render, "Clear a render pass's value for a channel, so it inherits the base.")
+        .on_editor(
+            "Drop what a pass stores for a channel, one undo step.",
+            &[
+                jreq("pass", "string", "Pass id, or name with group."),
+                jopt("group", "string", "Group for a pass name."),
+                jreq("channel", "string", "item:name, layer:id:name or scene:name."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.pass.clearValue pass:Red channel:3:visible"),
+    script("operandi.pass.render", Render, "Batch render: one picture per pass whose Render is on (or the ticked combinations).")
+        .on_editor(
+            "Render passes one after another with Cycles, each to <name>_<pass>.<format>; the passes active before come back at the end. The app runs it; cancel:true stops after the current picture.",
+            &[
+                jopt("group", "string", "Group id or name (default the current group)."),
+                jopt("passes", "string", "Pass ids or names (default every pass whose Render is on)."),
+                jopt("all", "boolean", "Every pass of the group."),
+                jopt("combinations", "boolean", "Render the ticked combinations instead."),
+                jopt("folder", "string", "Folder (default the project's renders folder)."),
+                jopt("name", "string", "File name before the pass (default Render)."),
+                jopt("format", "string", "png or exr (default png)."),
+                jopt("samples", "integer", "Samples per pixel."),
+                jopt("width", "integer", "Picture width (with height)."),
+                jopt("height", "integer", "Picture height (with width)."),
+                jopt("camera", "integer", "Camera item id."),
+                jopt("cancel", "boolean", "Stop the running batch."),
+            ],
+            crate::render_passes::run,
+        )
+        .ui()
+        .side_effect()
+        .operandi()
+        .example("operandi.pass.render group:Looks format:exr"),
+    script("operandi.passCombo.categories", Render, "Pick the pass groups combinations choose from (all: every group that isn't an output).")
+        .on_editor(
+            "Set the combination categories, in order, one undo step.",
+            &[
+                jopt("groups", "string", "Group ids or names, comma separated, or all."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.passCombo.categories groups:Body,Look,Light"),
+    script("operandi.passCombo.add", Render, "Add a combination: one pass from each of several groups.")
+        .on_editor(
+            "Add one combination to the list, one undo step; one already in it isn't added twice.",
+            &[
+                jreq("passes", "string", "Pass ids or names, comma separated, one per group."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.passCombo.add passes:Red,Studio"),
+    script("operandi.passCombo.addCross", Render, "Add every combination of the categories' passes (the cross product).")
+        .on_editor(
+            "Add the cross product of the category groups' passes to the list, one undo step.",
+            &[
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.passCombo.addCross"),
+    script("operandi.passCombo.remove", Render, "Remove a combination from the list (all:true empties it).")
+        .on_editor(
+            "Remove combinations, one undo step.",
+            &[
+                jopt("index", "integer", "Its place in the list, from 0."),
+                jopt("all", "boolean", "Remove every combination."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.passCombo.remove index:0"),
+    script("operandi.passCombo.setRender", Render, "Tick or untick a combination for rendering.")
+        .on_editor(
+            "Set whether a batch render includes a combination (no value toggles; all:true sets every one), one undo step.",
+            &[
+                jopt("index", "integer", "Its place in the list, from 0."),
+                jopt("all", "boolean", "Every combination."),
+                jopt("value", "boolean", "On or off."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.passCombo.setRender index:2 value:false"),
+    script("operandi.passCombo.toGroup", Render, "Write the ticked combinations as passes of an output pass group.")
+        .on_editor(
+            "Make one pass per ticked combination in a pass group (made when missing, kept out of the categories); each holds what its chosen passes hold, else the base. Passes of the same name are replaced. One undo step.",
+            &[
+                jopt("name", "string", "The group (default Combinations)."),
+                jopt("all", "boolean", "Every combination, ticked or not."),
+            ],
+            crate::render_passes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.passCombo.toGroup name:Variants"),
+];

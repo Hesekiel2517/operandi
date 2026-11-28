@@ -146,6 +146,8 @@ impl Editor {
     }
 
     pub(crate) fn record(&mut self, label: String, before: Scene) {
+        // An edit of an active pass's channel goes into that pass.
+        crate::render_passes::sync(&mut self.scene);
         // ACS-31: guide symmetry, and rigs drop deleted parts.
         crate::character_rig::sync(&mut self.scene, &before);
         // TK-30/31: auto key, in the same step as the edit.
