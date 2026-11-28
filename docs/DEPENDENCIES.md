@@ -1060,17 +1060,17 @@ block carries its safety reason.
 A port of plasticity_link (the Plasticity bridge for Modo by Leonard
 Billeke, MIT, github.com/Hesekiel2517/plasticity_link) to Operandi's
 Python scripting. Nothing in Operandi's own build links it; it runs as
-Python scripts (and, from kit API 2, as a Python kit part).
+Python scripts and as a kit API 2 Python part.
 
-- `plink/codec.py` is the bridge's protocol decoder (MIT, Leonard
+- `python/plink/codec.py` is the bridge's protocol decoder (MIT, Leonard
   Billeke), taken unchanged.
-- `plink/libs/websockets/` is websockets 10.4 (BSD-3-Clause, Aymeric
+- `python/plink/libs/websockets/` is websockets 10.4 (BSD-3-Clause, Aymeric
   Augustin and contributors), bundled unmodified; its text is in
-  `plink/libs/websockets/LICENSE` and `licenses/`.
+  `python/plink/libs/websockets/LICENSE` and `licenses/`.
 - The wire protocol is the one Plasticity's connection server speaks, as
   in the Plasticity Blender add-on (MIT, Plastic Software, LLC); its notice
   is in `licenses/plasticity-blender-addon-LICENSE.txt`.
 
 All three are GPL-compatible. No Modo SDK or Foundry code: the Modo glue
 of the original (`handler.py`, `modo_geo.py`, `lxserv/`) was not taken;
-`plink/scene.py` follows its flow against the `operandi` module.
+`python/plink/scene.py` and `live.py` follow its flow against the `operandi` module.

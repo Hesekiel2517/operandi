@@ -54,6 +54,26 @@ Sets an item channel such as pos.Y, rot.X or scl.Z (one undo step; Auto Key keys
 
 Keys the named channels of item at the current time.
 
+### `operandi.items(tag=None, value=None)`
+
+Every item as a dict: id, name, kind, parent, visible, tags. With tag, only items that have a tag of that type (with value, that value).
+
+### `operandi.tag(item, kind)`
+
+The item's tag of type kind ("" when it has none).
+
+### `operandi.set_tag(item, kind, value)`
+
+Sets the item's tag of type kind; "" removes it (one undo step).
+
+### `operandi.post(fn, label="Kit", kit=None)`
+
+Runs fn() on Operandi's turn, as its own undo step named label. Any thread may post (a socket thread, a timer); fn itself may call everything in this module. Inside a kit's code kit= is known.
+
+### `operandi.every(seconds, fn, label="Kit", kit=None)`
+
+Calls fn() every `seconds` (at least 0.05) on Operandi's turn, each call its own undo step named label. Returns a Timer; a kit's timers stop when it is turned off.
+
 ## Queries
 
 These commands answer a question and change nothing. Ask them with `operandi.query(...)`; a JSON answer comes back as Python lists and dictionaries. `item.channel` and `transform.channel` are queries only when `value` is `"?"`.
@@ -66,6 +86,7 @@ These commands answer a question and change nothing. Ask them with `operandi.que
 | `operandi.eval.graph` | Reads the scene's evaluation graph (who reads whom: time, channels, fields, transforms, shown meshes) as JSON nodes and edges (the Schematic's data). | `operandi.eval.graph` |
 | `operandi.ik.jointQuery` | Reads a joint's IK settings and limits as JSON (angles in degrees). | `operandi.ik.jointQuery joint:4` |
 | `operandi.ik.query` | Reads IK solvers as JSON: chain joints' solved positions and rotations at a time, goal, pole, and whether the goal is met. | `operandi.ik.query` |
+| `operandi.item.list` | Reads every item (id, name, kind, parent, visible, tags) as JSON; tag: (and value:) keep only the items with that tag. | `operandi.item.list tag:PLID` |
 | `operandi.multires.query` | Reads the active mesh's multiresolution levels as JSON. | `operandi.multires.query` |
 | `operandi.rig.query` | Reads the rig pieces (all, or one item's) with their channels, inputs, outputs and state, and the item's evaluated world, driven channels and pivot, as JSON. | `operandi.rig.query` |
 | `operandi.rig.schematic` | Reads the Schematic's nodes (items and rig pieces), their ports and wires as JSON. | `operandi.rig.schematic` |

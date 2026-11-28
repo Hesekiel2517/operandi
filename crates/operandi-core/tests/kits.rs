@@ -45,7 +45,8 @@ any = "{helper}"
 fn a_good_manifest_parses() {
     let m = KitManifest::parse(&manifest("toy_import", "toy", "bin/helper")).unwrap();
     assert_eq!(m.kit.id, "toy_import");
-    assert_eq!(m.kit.api_version, KIT_API_VERSION);
+    assert_eq!(m.kit.api_version, 1);
+    assert!(KIT_API_VERSION >= 2);
     assert_eq!(m.importers.len(), 1);
     let imp = &m.importers[0];
     assert_eq!(imp.extensions, ["toy"]);
@@ -354,4 +355,103 @@ fn the_example_kit_imports_its_cube() {
     assert_eq!(imported.scene.items.len(), 1);
     assert_eq!(imported.scene.items[0].mesh.faces.len(), 6);
     assert_eq!(imported.notes[0], "Read 8 points and 6 polygons");
+}
+
+const PYTHON_KIT: &str = r#"
+[kit]
+id = "live_toy"
+name = "Live Toy"
+version = "0.1.0"
+api_version = 2
+licence = "MIT"
+
+[python]
+
+[permissions]
+network = ["localhost:8980"]
+folders = ["{cache}/Toy/exchange"]
+
+[[command]]
+name = "liveLink"
+label = "Live Link"
+args = ["on"]
+"#;
+
+#[test]
+fn an_api_2_kit_declares_python_commands_and_permissions() {
+    let m = KitManifest::parse(PYTHON_KIT).unwrap();
+    assert_eq!(m.python.as_ref().unwrap().path, "python");
+    assert_eq!(m.commands[0].name, "liveLink");
+    assert_eq!(m.commands[0].args, ["on"]);
+    assert_eq!(
+        m.permissions.describe(),
+        "connects to localhost:8980; uses the folders {cache}/Toy/exchange"
+    );
+}
+
+#[test]
+fn api_2_parts_are_checked() {
+    let bad = |from: &str, to: &str, says: &str| {
+        let e = KitManifest::parse(&PYTHON_KIT.replace(from, to)).unwrap_err();
+        assert!(e.contains(says), "{from} -> {to}: {e}");
+    };
+    bad("api_version = 2", "api_version = 1", "need api_version = 2");
+    bad("localhost:8980", "example.com:80", "only this computer");
+    bad("localhost:8980", "localhost:0", "port 1 to 65535");
+    bad("{cache}/Toy/exchange", "/etc", "must start with one of");
+    bad("{cache}/Toy/exchange", "{cache}/../x", "no ..");
+    bad(
+        "name = \"liveLink\"",
+        "name = \"Live-Link\"",
+        "letters and digits",
+    );
+    bad(
+        "args = [\"on\"]",
+        "args = [\"o n\"]",
+        "letters, digits or _",
+    );
+    bad("[python]\n", "", "needs a [python] part");
+}
+
+#[test]
+fn item_tags_are_channels_and_item_list_finds_them() {
+    use operandi_core::command_line::run_line;
+    let mut e = operandi_core::Editor::default();
+    run_line(&mut e, "mesh.new name:Solid").unwrap().unwrap();
+    let id = e.scene.selection.item.unwrap();
+    run_line(
+        &mut e,
+        &format!("item.channel item:{id} name:tag:PLID value:11"),
+    )
+    .unwrap()
+    .unwrap();
+    let read = |e: &operandi_core::Editor, line: &str| {
+        operandi_core::command_exec::answer(
+            e,
+            line.split_whitespace().next().unwrap(),
+            &operandi_core::command_line::json_args(
+                line.split_whitespace().next().unwrap(),
+                &operandi_core::command_line::tokens(line).unwrap()[1..],
+            )
+            .unwrap(),
+        )
+        .unwrap()
+        .unwrap()
+    };
+    assert_eq!(
+        read(&e, &format!("item.channel item:{id} name:tag:PLID value:?")),
+        "11"
+    );
+    let list = read(&e, "operandi.item.list tag:PLID value:11");
+    let v: serde_json::Value = serde_json::from_str(&list).unwrap();
+    assert_eq!(v[0]["id"], id);
+    assert_eq!(v[0]["tags"]["PLID"], "11");
+    assert_eq!(v[0]["kind"], "mesh");
+    assert_eq!(
+        e.history.undo.len(),
+        2,
+        "mesh.new and the tag, one step each"
+    );
+    let none = read(&e, "operandi.item.list tag:PLID value:12");
+    assert_eq!(none, "[]");
 }

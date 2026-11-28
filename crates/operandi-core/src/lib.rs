@@ -113,6 +113,8 @@ pub mod item_extras;
 pub mod item_groups;
 #[path = "scene_items/item_list.rs"]
 pub mod item_list;
+#[path = "scene_items/item_query.rs"]
+pub mod item_query;
 #[path = "scene_items/item_target.rs"]
 pub mod item_target;
 #[path = "scene_items/item_transform_ops.rs"]
@@ -436,6 +438,8 @@ pub mod kit_import;
 pub mod kit_item;
 #[path = "kits/kit_manifest.rs"]
 pub mod kit_manifest;
+#[path = "kits/kit_meshop.rs"]
+pub mod kit_meshop;
 #[path = "meshops/mesh_stack.rs"]
 pub mod mesh_stack;
 #[path = "meshops/mesh_stack_builtin.rs"]
