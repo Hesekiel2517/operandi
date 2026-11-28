@@ -58,6 +58,7 @@ const PLACED: &[&str] = &[
     "prim.ellipsoid.item",
     "prim.sphere.item",
     "prim.teapot.item",
+    crate::typeop_op::RICH_TEXT_ID,
     "prim.text.item",
     "prim.toroid.item",
 ];
@@ -76,6 +77,10 @@ const SHAPED: &[&str] = &[
     "prim.ellipsoid.item",
     "prim.sphere.item",
     "prim.toroid.item",
+    // TypeOp's effector and Text Modifier take the falloff as their
+    // activation, letter by letter.
+    crate::typeop_op::RICH_TEXT_ID,
+    crate::typeop_effect::MODIFIER_ID,
 ];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

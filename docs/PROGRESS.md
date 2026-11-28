@@ -1,5 +1,18 @@
 # Milestone progress ledger
 
+- **TypeOp Rich Text, stages 1-3 (2026-11-28, branch typeop-kit):** the
+  TypeOp kit (Leo's, MIT) ported as Mesh Stack ops `typeop.richtext.item`
+  and `typeop.modifier.item` (`operandi-core/src/typeop/`). Markdown subset
+  and TypeOp JSON, four font slots (names, paths, DejaVu Sans shipped),
+  rustybuzz kerning and ligatures, wrap, left/centre/right/justify, frame
+  flow, Faces/Solid/Curves/Points, run materials, letter/word/line sets,
+  per-letter weight maps, block transforms with rotation override,
+  built-in effector (time type-on, Falloff step below, pivot units), Text
+  Modifier steps (selector, own falloff, randomize), text on a linked
+  curve. Provisional: Text Modifier acts in mesh space after block
+  transforms; random picks use Operandi's own hash. Not yet: variable
+  fonts, morphing, grid/quad caps, hyphenation, docx, the editor window,
+  scatter bake. Guide: modeling/rich-text.md.
 - **Local's axes as the rule sheet has them (2026-11-28, branch ac-rewrite-3b, on step 3):** Jason's report: a cube's opposite X walls under Local leaned opposite ways about the direction they share. A-LOCAL now: Z the cluster's normal at any tilt, X along the surface nearest the item's X and pointed to +X, Y = Z × X (`piece_axes`; AC-Q5's "normal on the nearest item axis" is gone). Opposite walls share their X, so the red ring turns them the same way; typed and dragged tests on X walls, Z walls and top+bottom (`ac_local_opposite_walls.rs`, `ac_local_walls_tests.rs`). Visible change: under Local blue is now the normal everywhere (a floor polygon had Y up). Rulebook: the Local Scale case recorded with Z on the normal passes; the typed Local Rotate Y 30 case is a known gap (ACR-Q29). Provisional: ACR-Q29, ACR-Q30.
 - **Action Center rule sheet v6, step 3: one pivot service (2026-11-27, branch ac-rewrite-3):**
   `PivotRequest::resolve` answers once per drag base with the handle and,

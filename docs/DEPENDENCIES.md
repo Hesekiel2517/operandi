@@ -174,6 +174,7 @@ compatibility warning; the current build passes. Milestone 1 had no authored uns
 | core-graphics | 0.23.2 | MIT OR Apache-2.0 | [source](https://github.com/servo/core-foundation-rs) |
 | core-graphics-types | 0.1.3 | MIT OR Apache-2.0 | [source](https://github.com/servo/core-foundation-rs) |
 | core-graphics-types | 0.2.0 | MIT OR Apache-2.0 | [source](https://github.com/servo/core-foundation-rs) |
+| core_maths | 0.1.1 | MIT | [source](https://github.com/robertbastian/core_maths) |
 | crc32fast | 1.5.3 | MIT OR Apache-2.0 | [source](https://github.com/srijs/rust-crc32fast) |
 | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 | [source](https://github.com/crossbeam-rs/crossbeam) |
 | crunchy | 0.2.4 | MIT | [source](https://github.com/eira-fransham/crunchy) |
@@ -377,6 +378,7 @@ compatibility warning; the current build passes. Milestone 1 had no authored uns
 | rustix | 0.38.44 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [source](https://github.com/bytecodealliance/rustix) |
 | rustix | 1.1.5 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [source](https://github.com/bytecodealliance/rustix) |
 | rustversion | 1.0.23 | MIT OR Apache-2.0 | [source](https://github.com/dtolnay/rustversion) |
+| rustybuzz | 0.20.1 | MIT | [source](https://github.com/harfbuzz/rustybuzz) |
 | same-file | 1.0.6 | Unlicense/MIT | [source](https://github.com/BurntSushi/same-file) |
 | scoped-tls | 1.0.1 | MIT/Apache-2.0 | [source](https://github.com/alexcrichton/scoped-tls) |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 | [source](https://github.com/bluss/scopeguard) |
@@ -424,7 +426,11 @@ compatibility warning; the current build passes. Milestone 1 had no authored uns
 | ttf-parser | 0.25.1 | MIT OR Apache-2.0 | [source](https://github.com/harfbuzz/ttf-parser) |
 | type-map | 0.5.1 | MIT/Apache-2.0 | [source](https://github.com/kardeiz/type-map) |
 | uds_windows | 1.2.1 | MIT | [source](https://github.com/haraldh/rust_uds_windows) |
+| unicode-bidi-mirroring | 0.4.0 | MIT OR Apache-2.0 | [source](https://github.com/RazrFalcon/unicode-bidi-mirroring) |
+| unicode-ccc | 0.4.0 | MIT OR Apache-2.0 | [source](https://github.com/RazrFalcon/unicode-ccc) |
 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | [source](https://github.com/dtolnay/unicode-ident) |
+| unicode-properties | 0.1.5 | (MIT OR Apache-2.0) AND Unicode-3.0 | [source](https://github.com/unicode-rs/unicode-properties) |
+| unicode-script | 0.5.9 | MIT OR Apache-2.0 | [source](https://github.com/unicode-rs/unicode-script) |
 | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 | [source](https://github.com/unicode-rs/unicode-segmentation) |
 | unicode-width | 0.2.2 | MIT OR Apache-2.0 | [source](https://github.com/unicode-rs/unicode-width) |
 | url | 2.5.8 | MIT OR Apache-2.0 | [source](https://github.com/servo/rust-url) |
@@ -1049,4 +1055,26 @@ release; its licence files are copied into the bundle's
 Unsafe Rust: `operandi-python/src/embed.rs` starts the interpreter with an
 isolated `PyConfig` and uses `PyThreadState_SetAsyncExc` for Stop; each
 block carries its safety reason.
+
+## TypeOp Rich Text (2026-11-28, `operandi-core/src/typeop`)
+
+The Rich Text and Text Modifier Mesh Stack ops are ported from the TypeOp
+kit for Modo by Leo and the qk team (MIT; notice in
+`docs/licenses/TypeOp/LICENSE`; each ported file names the kit file it came
+from). The
+document model, layout, tessellation and effector were ported from its
+Python engine (`typeop_engine`); its Modo glue was not copied, only
+rebuilt in the same order on the Mesh Stack. No Foundry or Modo SDK code.
+
+New crates: rustybuzz 0.20.1 (MIT, a Rust port of HarfBuzz; kerning and
+ligatures) and what it brings: core_maths 0.1.1 (MIT), unicode-bidi-mirroring
+0.4.0 and unicode-ccc 0.4.0 (MIT OR Apache-2.0), unicode-properties 0.1.5
+((MIT OR Apache-2.0) AND Unicode-3.0) and unicode-script 0.5.9 (MIT OR
+Apache-2.0). It uses the ttf-parser 0.25.1 and earcut 0.4.12 already in the
+tree.
+
+Fonts: TypeOp's default family, DejaVu Sans in four styles (Book, Bold,
+Oblique, Bold Oblique), ships inside core (`typeop/fonts/`). Bitstream Vera
+licence with DejaVu's public-domain changes, GPL-compatible; text in
+`docs/licenses/DejaVu-fonts/LICENSE`.
 

@@ -667,6 +667,8 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         "prim.ellipsoid.item" => "ellipsoid",
         "prim.toroid.item" => "torus",
         "prim.text.item" => "text",
+        "typeop.richtext.item" => "text",
+        "typeop.modifier.item" => "transform",
         "prim.arc.item" => "arc",
         "poly.bevel.item" => "bevel",
         "poly.smshift.item" => "smooth-shift",
