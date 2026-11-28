@@ -112,8 +112,10 @@ For each import Operandi runs the helper as a separate program:
 <helper> import <input file> <output file>
 ```
 
-- The working folder is the kit's folder. `OPERANDI_KIT_PROTOCOL=1` and
-  `OPERANDI_KIT_DIR=<kit folder>` are set. Check the protocol and exit
+- The working folder is the kit's folder. `OPERANDI_KIT_PROTOCOL=1`,
+  `OPERANDI_KIT_DIR=<kit folder>` and `OPERANDI_KIT_OPTIONS=<file>` are
+  set. The options file is JSON with the import's option values (see
+  "Import options"); it is `{}` for an importer without options. Check the protocol and exit
   with an error if it isn't one you know.
 - `<input file>` is an absolute path. `<output file>` is in a new, empty
   scratch folder, ends in the manifest's `output` extension, and is named
@@ -126,18 +128,62 @@ For each import Operandi runs the helper as a separate program:
 - **Notes for the user**: print lines starting `note:` on stdout
   ("note: 3 faces could not be meshed"). They're shown with the import's
   other notes. Other stdout lines are ignored.
+- **Progress**: while you work, print `progress: <fraction> <stage>` on
+  stdout and flush it ("progress: 0.4 Meshing: 6 of 14 parts"). The
+  fraction runs from 0 to 1 (values outside are clamped); the stage is
+  shown under the bar. A helper that prints none gets a moving bar with
+  no fraction. Older Operandi builds ignore these lines.
 - **Errors**: print a plain message on stderr and exit non-zero. The user
   sees the last few stderr lines, so make the last one say what went
   wrong.
 - A helper that crashes, exits non-zero, writes no file, or runs past
   `timeout_seconds` fails the import; Operandi and the open scene are
   untouched. Stdin is closed: never wait for input.
+- **Cancel**: the helper runs as the leader of its own process group.
+  Cancel (and the timeout) send SIGTERM to the whole group, then SIGKILL
+  two seconds later, so worker processes you start go too. On Windows
+  the helper is killed. Nothing you wrote is read.
 - Don't touch any file except the output folder, and don't reach the
   network.
 
-Today the import runs while the user waits, with no progress bar or Cancel
-(coming in a later slice). Keep the timeout realistic and print progress
-notes only as `note:` lines at the end.
+File > Import (the menu, the file panel) runs the helper off the main
+thread behind a progress window: bar, stage, seconds and **Cancel** (Esc).
+Operandi stays drawn; the scene changes only when the import finishes,
+as one undo step. `scene.importReference` from scripts and the MCP bridge
+waits for the helper instead, so its items are there when the line
+returns.
+
+### Import options
+
+An importer may declare values the Import dialog asks for before the
+helper runs. They're written like `[[meshop.field]]` (Kit API 2), with
+the kinds `distance`, `angle`, `percent`, `number`, `count`, `choice`,
+`check` and `text`:
+
+```toml
+[[importer.option]]
+key = "subd"                 # letters, digits, _; the JSON key
+label = "SubD"               # Title Case, no colon (UIC-86)
+kind = "check"
+default = false              # the kind's own default when left out
+hint = "A Catmull-Clark cage, creased on hard edges."   # the tooltip
+# count: min, max (default 0..1000); choice: choices = ["A", "B"]
+```
+
+- Values arrive in `OPERANDI_KIT_OPTIONS` in Operandi's units, as for mesh
+  operations: distances in metres, angles in radians, percentages as
+  fractions (0.5), counts as whole numbers, choices as the index, checks
+  as true/false. The dialog shows them in the user's units.
+- Operandi keeps each importer's last OK'd values per user, in the dialog
+  memory (`dialog-values.json` in Operandi's data folder) under the key
+  `kit:<kit id>:<importer label>`. Changing the label starts it over; a
+  remembered value that no longer fits its option is dropped.
+- Scripts give them as JSON: `scene.importReference filename:part.step
+  options:{"subd":true}`. Keys left out take their defaults; an unknown key
+  or a value that doesn't fit is refused before the helper runs.
+- An importer without options imports straight away, as before. Older
+  Operandi builds refuse a manifest with `[[importer.option]]` (unknown
+  fields are errors), so put `api_version = 2` on a kit that uses them.
 
 ## Packaging
 
@@ -205,7 +251,9 @@ Modo, nothing copied from it.
 |---|---|
 | `crates/operandi-core/src/kits/kit_manifest.rs` | `kit.toml`, `KIT_API_VERSION`, the checks |
 | `crates/operandi-core/src/kits/kit_folder.rs` | Finding kits, `kits.toml`, installing |
-| `crates/operandi-core/src/kits/kit_import.rs` | The importer table, helper protocol 1 |
+| `crates/operandi-core/src/kits/kit_import.rs` | The importer table, helper protocol 1, options |
+| `crates/operandi-core/src/kits/kit_progress.rs` | `progress:` lines, Cancel |
+| `crates/operandi-app/src/files/kit_import_ui.rs` | The options dialog and progress window |
 | `crates/operandi-core/src/interchange/mod.rs` | `import` hands kit file types to the table |
 | `crates/operandi-app/src/kits/kit_commands.rs` | `operandi.kit.*`, loading kits at start-up |
 | `examples/kits/off_import/` | The example kit |
@@ -347,8 +395,6 @@ evaluated meshes, cameras and materials for bridges, change events,
 Later slices, each a small merge; API 1 kits keep working through all of
 them:
 
-- a progress bar and **Cancel** for imports, and the import off the main
-  thread;
 - a Kits window (list, turn on with a trust prompt, install, remove)
   following the UI bible;
 - exporters through the same helper route;

@@ -23,20 +23,31 @@ use serde_json::{Value as Json, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
+/// Where a kit import's result goes.
+#[derive(Clone, Copy)]
+enum Destination {
+    /// File > Import: joins the current scene (`import_into_current`).
+    Current {
+        kinds: ImportKinds,
+        rest_at: Option<glam::DVec3>,
+    },
+    /// File > Open or a drop on the window: replaces the document, as an
+    /// unsaved scene (`import_interchange`).
+    NewScene,
+}
+
 /// The options dialog of a kit import, open.
 pub(super) struct KitImportAsk {
     path: PathBuf,
     importer: KitImporter,
-    kinds: ImportKinds,
-    rest_at: Option<glam::DVec3>,
+    to: Destination,
     form: form::Dialog,
 }
 
 /// A kit import running on its worker thread.
 pub(super) struct KitImportJob {
     path: PathBuf,
-    kinds: ImportKinds,
-    rest_at: Option<glam::DVec3>,
+    to: Destination,
     watch: Arc<ImportWatch>,
     result: mpsc::Receiver<std::result::Result<Imported, String>>,
     started: std::time::Instant,
@@ -127,8 +138,22 @@ impl Operandi {
         kinds: ImportKinds,
         rest_at: Option<glam::DVec3>,
     ) {
-        let Some(importer) = kit_importer_for_path(path) else {
+        if kit_importer_for_path(path).is_none() {
             self.import_into_current(path, kinds, rest_at);
+            return;
+        }
+        self.ask_kit_import(path, Destination::Current { kinds, rest_at });
+    }
+
+    /// File > Open of a file type a kit adds: its options, then the
+    /// background import, then the result as a new unsaved scene. Callers
+    /// have already passed unsaved-work protection.
+    pub(super) fn open_with_kit(&mut self, path: &Path) {
+        self.ask_kit_import(path, Destination::NewScene);
+    }
+
+    fn ask_kit_import(&mut self, path: &Path, to: Destination) {
+        let Some(importer) = kit_importer_for_path(path) else {
             return;
         };
         if self.kit_import_job.is_some() {
@@ -136,7 +161,7 @@ impl Operandi {
             return;
         }
         if importer.options.is_empty() {
-            self.start_kit_import(path, importer, OptionValues::new(), kinds, rest_at);
+            self.start_kit_import(path, importer, OptionValues::new(), to);
             return;
         }
         let key = memory_key(&importer);
@@ -148,8 +173,7 @@ impl Operandi {
         self.kit_import_ask = Some(KitImportAsk {
             path: path.to_path_buf(),
             importer,
-            kinds,
-            rest_at,
+            to,
             form,
         });
     }
@@ -160,8 +184,7 @@ impl Operandi {
         path: &Path,
         importer: KitImporter,
         options: OptionValues,
-        kinds: ImportKinds,
-        rest_at: Option<glam::DVec3>,
+        to: Destination,
     ) {
         let watch = Arc::new(ImportWatch::new());
         let (send, result) = mpsc::channel();
@@ -180,8 +203,7 @@ impl Operandi {
         });
         self.kit_import_job = Some(KitImportJob {
             path: path.to_path_buf(),
-            kinds,
-            rest_at,
+            to,
             watch,
             result,
             started: std::time::Instant::now(),
@@ -240,7 +262,7 @@ impl Operandi {
             form::Outcome::Ok => {
                 self.remember_form(&ask.form);
                 let options = option_values(&ask.importer.options, &ask.form.values);
-                self.start_kit_import(&ask.path, ask.importer, options, ask.kinds, ask.rest_at);
+                self.start_kit_import(&ask.path, ask.importer, options, ask.to);
                 ctx.request_repaint();
             }
             _ => self.kit_import_ask = Some(ask),
@@ -265,17 +287,12 @@ impl Operandi {
             self.status = format!("Import {name} canceled; nothing changed");
             return;
         }
-        match outcome {
-            Ok(imported) => {
-                self.add_imported_scene(
-                    &name,
-                    imported.scene,
-                    imported.notes,
-                    job.kinds,
-                    job.rest_at,
-                );
+        match (job.to, outcome) {
+            (Destination::NewScene, result) => self.open_imported(job.path, result),
+            (Destination::Current { kinds, rest_at }, Ok(imported)) => {
+                self.add_imported_scene(&name, imported.scene, imported.notes, kinds, rest_at);
             }
-            Err(e) => self.status = format!("Import {name}: {e}"),
+            (Destination::Current { .. }, Err(e)) => self.status = format!("Import {name}: {e}"),
         }
     }
 }

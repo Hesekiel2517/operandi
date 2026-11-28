@@ -2,6 +2,10 @@
 # out (or this whole file) takes qk_cad's default, shown here. Edit the
 # copy in Operandi's Kits folder (operandi.kit.openFolder), then import
 # again; no restart needed.
+#
+# The Import dialog's options (content, tolerance, angle, SubD, instances,
+# repeat tolerance) win over the same settings here: Operandi keeps their
+# last values itself. This file holds the rest.
 
 # Meshing (lod0). Chord deviation in millimetres, and the largest angle
 # between neighbouring normals in degrees (small roundings).
