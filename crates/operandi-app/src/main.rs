@@ -310,6 +310,8 @@ mod item_list_ui;
 mod items_tree;
 #[path = "input_devices/key_toggles.rs"]
 mod key_toggles;
+#[path = "kits/kit_command_run.rs"]
+mod kit_command_run;
 #[path = "kits/kit_commands.rs"]
 mod kit_commands;
 #[path = "selections/lasso.rs"]
@@ -812,6 +814,8 @@ type EdgeCache = std::collections::HashMap<
 struct Operandi {
     /// Every command and its handler (command_handlers.rs).
     commands: std::rc::Rc<command_handlers::Commands>,
+    /// The kit commands registered in `commands` (kit_command_run.rs).
+    kits: kit_command_run::KitsLoaded,
     surface_cache: picking::SurfaceCache,
     /// Decoded Backdrop pictures, by file path (backdrop_ui.rs).
     backdrop_images: backdrop_ui::Images,
@@ -1774,6 +1778,7 @@ impl Operandi {
         operandi_core::interchange::set_usd_importer(operandi_usd::import);
         Self {
             commands: command_handlers::registry(),
+            kits: Default::default(),
             surface_cache: Default::default(),
             backdrop_images: Default::default(),
             sky_cache: Default::default(),
@@ -4594,6 +4599,9 @@ mod item_rollover_tests;
 #[cfg(test)]
 #[path = "input_devices/key_toggles_tests.rs"]
 mod key_toggles_tests;
+#[cfg(test)]
+#[path = "kits/kit_command_run_tests.rs"]
+mod kit_command_run_tests;
 #[cfg(test)]
 #[path = "kits/kit_commands_tests.rs"]
 mod kit_commands_tests;

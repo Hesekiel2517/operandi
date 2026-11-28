@@ -748,6 +748,10 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `channels` (string): Only these channels, item:name,...
   - `item` (integer): Only this item's channels.
   - `frames` (string): Frames to read each curve at, comma separated.
+- **`operandi.channel.state`** — Read channel states as JSON: for each channel its item:name (layer:id:name for a shader layer), value now, whether it can hold keys, and its state: static, animated (keys, none at the key time), key, edited (not keyed yet), driven (a link, constraint or node wire sets it) or driver (it feeds a link).
+  - `channels` (string): These channels, item:name or layer:id:name, comma separated.
+  - `item` (integer): Every keyable channel of this item (default the selected item).
+  - `layer` (integer): Every keyable channel of this shader-tree or environment layer.
 - **`operandi.rig.query`** — Read rig pieces as JSON: id, kind, label, item, targets, refs, channels (name: value), missing, broken, inputs, outputs; with item, also its evaluated world (position, rotation XYZ radians, scale, axes), driven channels, whether it drives a piece, and its pivot.
   - `item` (integer): Only this item's pieces, plus its evaluated world.
 - **`operandi.rig.compensation`** — Turn Compensation on or off (on: toggle, true or false). Rig commands default to it.

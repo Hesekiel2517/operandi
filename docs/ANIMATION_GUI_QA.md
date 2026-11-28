@@ -91,3 +91,9 @@ named "Operandi Animation". Each step also once typed in the command line.
 57. The Model set has no Rig tab; `operandi.toolbox.tab rig` switches to the Setup set at its Rig tab.
 58. Pick order: click Passenger, Cmd-click Car, Parent: Passenger goes under Car (Car is active after the Cmd-click). Same for Constrain (the first pick follows). In the Items list, click one row then Shift-click another: the clicked row is active. Compensation on the Rig tab (and the Setup set) lights while it's on.
 59. Preferences > Defaults > Application > Experimental: clicking Python scripting (preview) ticks and unticks its box (and turns the feature on/off); there is no Animation box (animation is always on, even with an old preferences file that had it off). Start the app with OPERANDI_PYTHON=1: the Python box shows ticked, greyed, and its tooltip says the environment variable forces it.
+
+## Keyable Properties channels (GitHub #41)
+
+60. Select the Default material in the Shading tab: Enable, Invert and Opacity now have status lights, as do Diffuse Amount and the other setting rows. Click Diffuse Amount's light at frame 0 (filled red), go to frame 24, drag the value (light stays red, Auto Key keys it), scrub back: the viewport material changes between the keys.
+61. Select the Environment: Intensity, the Visible to switches and the Environment Material's rows (sky colours, exponents) key the same way; LPE Label has no key click.
+62. Add a channel link (Rig tab > Channel Links): the driver channel's light shows a ring with an orange arrow, the driven one a ring with an orange core.
