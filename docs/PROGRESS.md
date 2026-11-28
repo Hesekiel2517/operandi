@@ -1,5 +1,19 @@
 # Milestone progress ledger
 
+- **Painting speed, batch 2: 4K and 8K images (2026-11-27, branch painting-speed):**
+  painted images are 64 × 64 copy-on-write tiles (`operandi-paint/src/tile.rs`),
+  so a press copies nothing and undo/redo keep and write back only the
+  stroke's tiles; only changed tiles go to the card (3D views, UV view,
+  Image Viewer, Images list; PNT-Q19 and PNT-Q58 closed); texels are placed
+  by screen patch and dabs run on every core. Paint is pixel-identical to
+  main cec83b6e (hash test). Speed probe at 4096 (machine busy): press
+  20-26 ms (was 83-136), drag frames 13-16 ms (was 19-30), release 4-29 ms
+  (was 29-124). Live app via the bridge, old vs new: 4096 click 860 → 230 ms,
+  drag 140 → 55 ms a point; 8192 click 5.0 → 0.8 s, drag 1.4 s → 0.2 s a
+  point. Not yet at the goal (press/release under 20 ms, drags under 10 ms);
+  the live app's frames cost about 4× the probe's, still to find.
+  `scripts/check-no-painting.sh` compiles again (painting-only rendered
+  icons and PaintSize gated).
 - **Kit framework, slice 1 (2026-11-27, branch kits-framework-1):** kit
   API 1 (docs/KITS.md). `kit.toml` manifest with strict checks, a Kits
   folder in the data folder, `kits.toml` for which kits are on (off after
