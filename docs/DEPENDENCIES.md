@@ -1061,7 +1061,7 @@ The playblast's naming (template tokens, next free `_v###`, never
 overwriting) and its ffmpeg encode (encoder ladder per container, bitrate
 rule, ProRes .mov, `.ffmpeg.log`) are adapted from Playblast+ 1.2.1
 (`libs/pbx/naming.py`, `libs/pbx/encode.py`), a Modo kit written by
-Leonard (quadratkollektiv), who contributed it to Operandi under
+Leonard Billeke, who contributed it to Operandi under
 GPL-3.0-or-later. Only the kit's own logic was carried over, rewritten in
 Rust; its Modo glue (the prepare / native macro / finish sequence around
 `gl.capture`) has no counterpart here. ffmpeg stays an outside program
