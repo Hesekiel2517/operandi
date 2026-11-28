@@ -460,15 +460,27 @@ fn item_tags_are_channels_and_item_list_finds_them() {
     assert_eq!(none, "[]");
 }
 
-
 #[test]
 fn put_items_writes_a_file_of_items_as_one_step() {
     use operandi_core::item_put::{ItemPut, PutKind, PutParent};
-    use operandi_core::script_mesh::{MeshData, weld};
+    use operandi_core::script_mesh::{MeshData, WeldInput, weld};
+    let soup = |positions: &[f32], indices: &[i32], faces: &[i32], scale, z_up| {
+        weld(&WeldInput {
+            positions,
+            indices,
+            faces,
+            scale,
+            z_up_to_y_up: z_up,
+            ..Default::default()
+        })
+        .map(|w| w.mesh)
+    };
     let mut e = operandi_core::Editor::default();
     // Two triangles of a quad, points repeated per triangle (CAD style).
-    let quad = weld(
-        &[0., 0., 0., 1., 0., 0., 1., 1., 0., 0., 0., 0., 1., 1., 0., 0., 1., 0.],
+    let quad = soup(
+        &[
+            0., 0., 0., 1., 0., 0., 1., 1., 0., 0., 0., 0., 1., 1., 0., 0., 1., 0.,
+        ],
         &[0, 1, 2, 3, 4, 5],
         &[],
         2.0,
@@ -479,7 +491,7 @@ fn put_items_writes_a_file_of_items_as_one_step() {
     assert_eq!(quad.polygons, [vec![0, 1, 2], vec![0, 2, 3]]);
     assert_eq!(quad.points[2], [2.0, 0.0, -2.0], "scaled, Z up to Y up");
     // One face id for all six loops: one polygon, repeats dropped.
-    let ngon = weld(
+    let ngon = soup(
         &[0., 0., 0., 1., 0., 0., 1., 1., 0., 0., 1., 0.],
         &[0, 1, 2, 0, 2, 3],
         &[7, 7, 7, 7, 7, 7],
@@ -488,7 +500,7 @@ fn put_items_writes_a_file_of_items_as_one_step() {
     )
     .unwrap();
     assert_eq!(ngon.polygons, [vec![0, 1, 2, 3]]);
-    assert!(weld(&[0., 0., 0.], &[0, 1, 2], &[], 1.0, false).is_err());
+    assert!(soup(&[0., 0., 0.], &[0, 1, 2], &[], 1.0, false).is_err());
 
     let undo_before = e.history.undo.len();
     let ids = e
@@ -519,7 +531,12 @@ fn put_items_writes_a_file_of_items_as_one_step() {
     assert_eq!(base.parent, Some(ids[1]));
     assert_eq!(base.mesh.faces.len(), 2);
     assert_eq!(base.mesh.faces[0].material, "Plasticity_Mat_3");
-    assert!(e.scene.shader_tree.material_for_tag("Plasticity_Mat_3").is_some());
+    assert!(
+        e.scene
+            .shader_tree
+            .material_for_tag("Plasticity_Mat_3")
+            .is_some()
+    );
     assert_eq!(base.common.extras.tags[0].value, "11");
     assert!(!e.scene.item(ids[1]).unwrap().visible);
 
@@ -546,7 +563,11 @@ fn put_items_writes_a_file_of_items_as_one_step() {
         .unwrap_err();
     assert!(err.starts_with("Entry 1"), "{err}");
     assert_eq!(e.scene.items.len(), items);
-    assert_eq!(e.scene.item(ids[0]).unwrap().name, "Base", "nothing changed");
+    assert_eq!(
+        e.scene.item(ids[0]).unwrap().name,
+        "Base",
+        "nothing changed"
+    );
     e.put_items(
         "Plasticity",
         vec![ItemPut {
@@ -561,4 +582,78 @@ fn put_items_writes_a_file_of_items_as_one_step() {
     assert_eq!(base.name, "Renamed");
     assert!(base.common.extras.tags.is_empty(), "an empty value removes");
     assert_eq!(base.mesh.faces.len(), 2, "no mesh given: kept");
+}
+
+#[test]
+fn welding_a_cad_mesh_keeps_its_normals_and_finds_its_hard_edges() {
+    use operandi_core::script_mesh::{WeldInput, weld};
+    // Two CAD faces of a box meeting at the edge x = 1: the floor (z = 0)
+    // and a wall (x = 1), each two triangles; the shared edge's points are
+    // sent twice, once per face, with each face's normal.
+    let positions = [
+        0., 0., 0., 1., 0., 0., 1., 1., 0., 0., 1., 0., // floor
+        1., 0., 0., 1., 0., 1., 1., 1., 1., 1., 1., 0., // wall
+    ];
+    let up = [0f32, 0., 1.];
+    let side = [1f32, 0., 0.];
+    let normals: Vec<f32> = [up, up, up, up, side, side, side, side].concat();
+    let indices = [0, 1, 2, 0, 2, 3, 7, 4, 5, 7, 5, 6];
+    let groups = [0, 6, 6, 6];
+    let w = weld(&WeldInput {
+        positions: &positions,
+        indices: &indices,
+        normals: &normals,
+        groups: &groups,
+        scale: 1.0,
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(w.mesh.points.len(), 6, "the shared edge welds");
+    assert_eq!(w.polygon_groups, [0, 0, 1, 1]);
+    let (a, b) = (1u32, 2u32);
+    assert_eq!(
+        w.hard_edges.iter().copied().collect::<Vec<_>>(),
+        [(a, b)],
+        "only the crease is hard"
+    );
+    let rows = w.corner_normals.unwrap();
+    assert_eq!(rows[0][0], [0.0, 0.0, 1.0]);
+    assert_eq!(rows[2][0], [1.0, 0.0, 0.0]);
+    // Without normals the angle between CAD faces finds the same edge;
+    // past 90 degrees it isn't hard.
+    let by_angle = |angle| {
+        weld(&WeldInput {
+            positions: &positions,
+            indices: &indices,
+            groups: &groups,
+            hard_angle: Some(angle),
+            scale: 1.0,
+            ..Default::default()
+        })
+        .unwrap()
+        .hard_edges
+        .len()
+    };
+    assert_eq!(by_angle(25.0), 1);
+    assert_eq!(by_angle(95.0), 0);
+
+    // Written by put_items: the normal map and the HardEdges set.
+    let mut e = operandi_core::Editor::default();
+    let ids = e
+        .put_items(
+            "Plasticity",
+            vec![operandi_core::item_put::ItemPut {
+                mesh: Some(w.mesh),
+                normals: Some(rows),
+                hard_edges: Some(w.hard_edges),
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+    let mesh = &e.scene.item(ids[0]).unwrap().mesh;
+    assert_eq!(
+        operandi_core::vertex_normals::shown_map_name(mesh),
+        Some(operandi_core::vertex_normals::DEFAULT_MAP)
+    );
+    assert_eq!(operandi_core::vertex_normals::hard_edges(mesh).len(), 1);
 }

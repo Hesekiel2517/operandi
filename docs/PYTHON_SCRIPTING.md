@@ -86,7 +86,7 @@ operandi.undo(); operandi.redo()                     # CommandError when there's
 Items and tags, and kits' own Python (kit API 2, docs/KITS.md):
 
 ```python
-operandi.items(tag="PLID")                 # [{"id", "name", "kind", "parent", "visible", "tags"}]
+operandi.items(tag="PLID")                 # [{"id", "name", "kind", "parent", "visible", "selected", "tags"}]
 operandi.set_tag(cube, "PLID", 11); operandi.tag(cube, "PLID")
 operandi.post(fn, "Label", kit="my_kit")   # from a kit's own thread: fn on Operandi's turn
 operandi.every(0.5, fn, "Label", kit="my_kit").stop()

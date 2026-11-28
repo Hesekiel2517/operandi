@@ -155,7 +155,7 @@ def set_key(item, *names):
 # -- items and tags ----------------------------------------------------------
 
 def items(tag=None, value=None):
-    """Every item as a dict: id, name, kind, parent, visible, tags. With
+    """Every item as a dict: id, name, kind, parent, visible, selected, tags. With
     tag, only items that have a tag of that type (with value, that value)."""
     args = {}
     if tag is not None:

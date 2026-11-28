@@ -75,6 +75,9 @@ pub fn answer(
                     "kind": kind(i),
                     "parent": i.parent,
                     "visible": i.visible,
+                    // The active item and the others selected with it.
+                    "selected": e.scene.selection.item == Some(i.id)
+                        || e.scene.selection.also.contains(&i.id),
                     "tags": tags,
                 })
             })

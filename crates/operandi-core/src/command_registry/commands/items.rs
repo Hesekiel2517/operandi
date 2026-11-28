@@ -44,7 +44,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .args(&[opt("color", TEXT, N, None)])
         .undo()
         .query(),
-    script("operandi.item.list", Items, "Reads every item (id, name, kind, parent, visible, tags) as JSON (UIC-163); tag: (and value:) keep only the items with that tag.")
+    script("operandi.item.list", Items, "Reads every item (id, name, kind, parent, visible, selected, tags) as JSON (UIC-163); tag: (and value:) keep only the items with that tag.")
         .on_editor(
             "Read the items as JSON: id, name, kind (mesh, groupLocator, locator, camera, light, backdrop, environment, kit), parent, visible and tags {type: value}, in Items-list order. tag keeps the items that have a tag of that type; value also its value.",
             &[
