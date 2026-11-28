@@ -472,7 +472,10 @@ pub(crate) fn rebuild(
     for set in o.polygon_sets.values_mut() {
         *set = follow(set);
     }
-    o.degenerate_faces.clear();
+    // Zero-area polygons flagged on purpose (Inset 0, a Spin's in-between
+    // state) follow their polygon; the flag is dropped below once the
+    // polygon has area again.
+    o.degenerate_faces = follow(&at.degenerate_faces);
     for &(new, old) in copies {
         for set in o.vertex_sets.values_mut() {
             if set.contains(&old) {
@@ -511,6 +514,11 @@ pub(crate) fn rebuild(
             vertices: f.vertices,
             ..source.faces[f.template].clone()
         })
+        .collect();
+    let flagged = std::mem::take(&mut out.attributes.degenerate_faces);
+    out.attributes.degenerate_faces = flagged
+        .into_iter()
+        .filter(|&f| out.normal(f as usize) == DVec3::ZERO)
         .collect();
     let edges: BTreeSet<(u32, u32)> = out.edges().into_iter().collect();
     out.attributes
@@ -1062,6 +1070,7 @@ fn spin(mesh: &Mesh, edges: &[(u32, u32)]) -> Result<(Mesh, Vec<(u32, u32)>)> {
     let uses = edge_uses(mesh);
     let mut replaced: BTreeMap<usize, OutFace> = BTreeMap::new();
     let mut new_edges = Vec::new();
+    let mut new_faces = Vec::new();
     for &(a, b) in edges {
         let [(f1, x1, _), (f2, _, _)] =
             uses.get(&edge_key(a, b)).map(|u| &u[..]).unwrap_or(&[])[..]
@@ -1128,6 +1137,7 @@ fn spin(mesh: &Mesh, edges: &[(u32, u32)]) -> Result<(Mesh, Vec<(u32, u32)>)> {
             return Err("Spin would duplicate an existing edge".into());
         }
         new_edges.push(e);
+        new_faces.extend([f1 as u32, f2 as u32]);
         replaced.insert(f1, g1);
         replaced.insert(f2, g2);
     }
@@ -1138,8 +1148,25 @@ fn spin(mesh: &Mesh, edges: &[(u32, u32)]) -> Result<(Mesh, Vec<(u32, u32)>)> {
                 .unwrap_or_else(|| OutFace::copy(mesh, f, mesh.faces[f].vertices.clone()))
         })
         .collect();
-    let out = rebuild(mesh, mesh.vertices.clone(), faces, &[], "Spin")?;
+    let mut out = rebuild(mesh, mesh.vertices.clone(), faces, &[], "Spin")?;
+    // A spin across a straight run of points (common on boxy cages) can
+    // leave a polygon with every corner on one line: no area, but sound
+    // topology, and spinning the same edge again gives it area back. Keep
+    // that in-between state as a flagged degenerate polygon instead of
+    // refusing; any other invalid result is still refused by `finish`.
+    for f in out_faces_with_no_area(&out, &new_faces) {
+        out.attributes.degenerate_faces.insert(f);
+    }
     Ok((finish(out, "Spin")?, new_edges))
+}
+
+/// The polygons among `faces` that have no area (every corner on a line).
+fn out_faces_with_no_area(out: &Mesh, faces: &[u32]) -> Vec<u32> {
+    faces
+        .iter()
+        .copied()
+        .filter(|&f| out.normal(f as usize) == DVec3::ZERO)
+        .collect()
 }
 
 fn split(mesh: &Mesh, edges: &[(u32, u32)]) -> Result<(Mesh, Vec<(u32, u32)>)> {
