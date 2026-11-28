@@ -54,7 +54,7 @@ fn load_into_table(root: &Path, on: &[&str]) -> kit_commands::CommandLoad {
         enabled: on.iter().map(|s| s.to_string()).collect(),
     };
     let load = kit_commands::load(&found, &state);
-    let touched: BTreeSet<String> = found.iter().map(|k| k.id()).collect();
+    let touched: BTreeSet<PathBuf> = found.iter().map(|k| k.dir.clone()).collect();
     kit_commands::replace_kit_commands(&touched, load.commands.clone());
     load
 }

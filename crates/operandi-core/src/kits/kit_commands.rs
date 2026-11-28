@@ -342,6 +342,9 @@ fn check_value(command: &str, a: &ArgDecl, value: &str) -> Result<()> {
 #[derive(Clone, Debug)]
 pub struct KitCommand {
     pub kit_id: String,
+    /// The kit's folder: the table is kept per folder, so two apps in one
+    /// process (tests) with the same kit don't take each other's out.
+    pub kit_dir: std::path::PathBuf,
     /// The kit's name, as help shows it ("from kit Bevel Kit").
     pub kit_name: String,
     pub decl: CommandDecl,
@@ -471,6 +474,7 @@ pub fn load(kits: &[FoundKit], state: &KitState) -> CommandLoad {
     let mut load = CommandLoad::default();
     let mut owner: HashMap<String, String> = HashMap::new();
     let mut decls: Vec<(String, String, CommandDecl)> = Vec::new();
+    let mut dirs = Vec::new();
     for found in kits {
         let id = found.id();
         let Ok(manifest) = &found.manifest else {
@@ -492,6 +496,7 @@ pub fn load(kits: &[FoundKit], state: &KitState) -> CommandLoad {
             }
             owner.insert(key, manifest.kit.name.clone());
             decls.push((id.clone(), manifest.kit.name.clone(), decl.clone()));
+            dirs.push(found.dir.clone());
         }
     }
     let headless: Vec<bool> = (0..decls.len())
@@ -500,10 +505,12 @@ pub fn load(kits: &[FoundKit], state: &KitState) -> CommandLoad {
     load.commands = decls
         .into_iter()
         .zip(headless)
-        .map(|((kit_id, kit_name, decl), headless)| {
+        .zip(dirs)
+        .map(|(((kit_id, kit_name, decl), headless), kit_dir)| {
             let entry = entry_for(&decl, headless);
             KitCommand {
                 kit_id,
+                kit_dir,
                 kit_name,
                 decl,
                 entry,
@@ -568,10 +575,11 @@ fn run_entry(
 
 static TABLE: RwLock<Vec<Arc<KitCommand>>> = RwLock::new(Vec::new());
 
-/// Replace the commands of the kits in `kits` with `commands` (those
-/// kits' commands that are on now). Commands of other kits stay: several
-/// apps (tests) may share the process, each with its own Kits folder.
-pub fn replace_kit_commands(kits: &BTreeSet<String>, commands: Vec<KitCommand>) {
+/// Replace the commands of the kit folders in `kits` with `commands`
+/// (those kits' commands that are on now). Commands of other folders stay:
+/// several apps (tests) may share the process, each with its own Kits
+/// folder.
+pub fn replace_kit_commands(kits: &BTreeSet<std::path::PathBuf>, commands: Vec<KitCommand>) {
     crate::command_exec::set_added_commands(crate::command_exec::AddedCommands {
         spec,
         run_json: |e, name, args| {
@@ -589,7 +597,7 @@ pub fn replace_kit_commands(kits: &BTreeSet<String>, commands: Vec<KitCommand>) 
         },
     });
     let mut table = TABLE.write().unwrap_or_else(|e| e.into_inner());
-    table.retain(|c| !kits.contains(&c.kit_id));
+    table.retain(|c| !kits.contains(&c.kit_dir));
     table.extend(commands.into_iter().map(Arc::new));
 }
 
