@@ -1061,7 +1061,7 @@ An example kit, not part of the app: Operandi only runs its helper
 program and reads the `.usda` it writes (docs/KITS.md, "Licences"). The
 kit's own code is GPL-3.0-or-later: the helper, and an excerpt of
 qk_cad 1.66.6 (`helper/qk_cad`: step0, step1's binding layer and frame,
-step2's lod0 meshing and SubD cage), a Modo kit whose author (Leonard)
+step2's lod0 meshing and SubD cage), a Modo kit whose author (Leonard Billeke)
 brings it in under the GPL; it imports nothing of Modo's API
 (docs/CLEAN_ROOM.md, section 2).
 
