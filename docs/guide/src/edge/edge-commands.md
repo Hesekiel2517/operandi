@@ -16,6 +16,13 @@ One-click commands on the selected edges.
 | **Unbevel** |  | Turns a bevel's rows of edges back into a sharp edge. |
 | **Edge Subdivide** | **D** | Adds points along the selected edges. |
 
+## Spinning across a straight row of points
+
+On a boxy model, a spin can line a polygon up with a straight row of
+points, so every corner sits on one line and the polygon has no area.
+Spin keeps that flat polygon rather than refusing; press **V** again and
+the edge turns on to the next corners, giving the polygon its area back.
+
 ## Related
 
 - [Edge tab](index.md)
