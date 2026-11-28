@@ -544,6 +544,100 @@ mod tests {
         assert_eq!(p.picks.counts(), (0, 3));
     }
 
+    /// The whole flow in the app: File > Import of a kit file type with
+    /// `structure = true` reads the tree, the panel comes to the front with
+    /// its rows, and Import brings in the checked parts only.
+    #[cfg(unix)]
+    #[test]
+    fn file_import_reads_the_tree_shows_the_panel_and_imports_the_picks() {
+        use std::os::unix::fs::PermissionsExt;
+        let root =
+            std::env::temp_dir().join(format!("operandi-structure-ui-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (kit, data) = (root.join("pick_test"), root.join("data"));
+        std::fs::create_dir_all(kit.join("bin")).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(
+            kit.join("kit.toml"),
+            "[kit]\nid = \"pick_test\"\nname = \"Pick Test\"\nversion = \"0.1.0\"\napi_version = 2\n\
+             licence = \"GPL-3.0-or-later\"\n\n[[importer]]\nlabel = \"Pick files\"\n\
+             extensions = [\"pickt\"]\noutput = \"ply\"\nstructure = true\n\n[importer.helper]\nany = \"bin/helper\"\n",
+        )
+        .unwrap();
+        let helper = kit.join("bin/helper");
+        std::fs::write(
+            &helper,
+            "#!/bin/sh\nif [ \"$1\" = structure ]; then\necho 'progress: 0.5 Reading the assembly'\n\
+             cat > \"$3\" <<'END'\n{\"version\":1,\"name\":\"rig\",\"nodes\":[\
+             {\"id\":\"a\",\"name\":\"Leg\",\"kind\":\"assembly\"},\
+             {\"id\":\"f\",\"parent\":\"a\",\"name\":\"Foot\",\"kind\":\"part\",\"faces\":6},\
+             {\"id\":\"b\",\"parent\":\"a\",\"name\":\"Bolt\",\"kind\":\"part\",\"copies\":4}]}\nEND\nexit 0\nfi\n\
+             cp \"$OPERANDI_KIT_OPTIONS\" \"$OPERANDI_KIT_DIR/../../seen.json\"\n\
+             cat > \"$3\" <<'END'\nply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\n\
+             property float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n\
+             0 0 0\n1 0 0\n0 1 0\n3 0 1 2\nEND\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut a = Operandi::empty_at(data.clone());
+        a.execute(&format!("operandi.kit.install path:\"{}\"", kit.display()));
+        a.execute("operandi.kit.enable id:pick_test");
+        let input = root.join("rig.pickt");
+        std::fs::write(&input, "x").unwrap();
+        let ctx = Context::default();
+        let size = vec2(1400., 900.);
+        let wait = |a: &mut Operandi, done: &dyn Fn(&Operandi) -> bool| {
+            let started = std::time::Instant::now();
+            while !done(a) && started.elapsed().as_secs() < 20 {
+                let _ = crate::tests::draw(a, &ctx, size, vec![]);
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        };
+        a.import_from_menu(&input, crate::import_into::ImportKinds::default(), None);
+        assert!(
+            a.kit_import_job.is_some(),
+            "reading the tree runs in the background"
+        );
+        wait(&mut a, &|a| a.import_structure.pending.is_some());
+        assert!(a.import_structure.pending.is_some(), "{}", a.status);
+        assert!(a.status.contains("2 parts"), "{}", a.status);
+        for _ in 0..3 {
+            let _ = crate::tests::draw(&mut a, &ctx, size, vec![]);
+        }
+        // Its tab is in front of its group (headless, nothing is laid out
+        // to say "visible"; the rows drawn below show it is).
+        let kind = panel_registry::PanelKind::ImportStructure;
+        assert!(a.registry_panel_open(kind));
+        assert!(
+            [floating::Panel::Items, floating::Panel::Properties]
+                .into_iter()
+                .any(|row| a.sidebar_group(row).front() == Some(kind))
+                || a.registry_dock_pane(kind).is_some()
+        );
+        assert_eq!(
+            a.import_structure.tree.rects.len(),
+            3,
+            "Leg, Foot, Bolt are drawn"
+        );
+        let before = a.editor.scene.items.len();
+        // Uncheck the Bolt, then Import.
+        let pending = a.import_structure.pending.as_mut().unwrap();
+        pending.event(&TreeEvent::Toggle {
+            key: 2,
+            column: CHECK,
+            solo: false,
+        });
+        a.import_picked_parts();
+        assert!(a.import_structure.pending.is_none(), "the panel empties");
+        wait(&mut a, &|a| a.kit_import_job.is_none());
+        assert!(a.editor.scene.items.len() > before, "{}", a.status);
+        let seen: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(data.join("seen.json")).unwrap())
+                .unwrap();
+        assert_eq!(seen[INCLUDE_OPTION], serde_json::json!(["f"]));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn the_tool_row_lists_the_options() {
         let p = pending();
