@@ -50,9 +50,14 @@ fn install_kit(root: &Path) -> PathBuf {
 }
 
 /// The kit's own test assembly (helper/tests/fixtures.py), written with
-/// the kit's Python: three brackets, a post and a leg used twice.
-fn assembly(kit: &Path, dir: &Path) -> PathBuf {
-    let python = kit.join(format!("bin/{}/python/bin/python3", this_platform()));
+/// the Python build-kit.sh put in the source folder (an installed kit's
+/// isn't runnable until its helper first runs, issue #84): three
+/// brackets, a post and a leg used twice.
+fn assembly(dir: &Path) -> PathBuf {
+    let python = repo().join(format!(
+        "examples/kits/step_import/bin/{}/python/bin/python3",
+        this_platform()
+    ));
     let made = Command::new(python)
         .arg("-I")
         .arg(repo().join("examples/kits/step_import/helper/tests/fixtures.py"))
@@ -81,7 +86,7 @@ fn the_step_kit_imports_an_assembly_with_instances_and_creases() {
     interchange::set_usd_importer(crate::import);
     let root = scratch("e2e");
     let kit = install_kit(&root);
-    let step = assembly(&kit, &root);
+    let step = assembly(&root);
 
     // Polygons: six parts, three unique; repeats are Mesh Instances.
     let imported = import(&root.join("Kits"), &step);
