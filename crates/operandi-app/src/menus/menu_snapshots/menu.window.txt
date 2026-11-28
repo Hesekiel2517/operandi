@@ -14,7 +14,7 @@
   Command History
   Vertex Normal Tools
   Statistics
-  Node View  [Ctrl+Shift+N] 
+  Node View	Ctrl+Shift+N
 ---
 Diagnostics…
 Frame Time
@@ -38,7 +38,7 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
-  Node View  [Ctrl+Shift+N] 
+  Node View	Ctrl+Shift+N
 ---
 Diagnostics…
 Frame Time
@@ -62,7 +62,7 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
-  Node View  [Ctrl+Shift+N] 
+  Node View	Ctrl+Shift+N
 ---
 Diagnostics…
 Frame Time
@@ -86,7 +86,7 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
-  Node View  [Ctrl+Shift+N] 
+  Node View	Ctrl+Shift+N
 ---
 Diagnostics…
 Frame Time
@@ -110,7 +110,7 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
-  Node View  [Ctrl+Shift+N] 
+  Node View	Ctrl+Shift+N
 ---
 Diagnostics…
 Frame Time
@@ -134,7 +134,7 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
-  Node View  [Ctrl+Shift+N] 
+  Node View	Ctrl+Shift+N
 ---
 Diagnostics…
 Frame Time
@@ -158,7 +158,7 @@ Standard
   Command History (greyed: Finish the open dialog, menu or drag first)
   Vertex Normal Tools (greyed: Finish the open dialog, menu or drag first)
   Statistics (greyed: Finish the open dialog, menu or drag first)
-  Node View  [Ctrl+Shift+N]  (greyed: Finish the open dialog, menu or drag first)
+  Node View	Ctrl+Shift+N (greyed: Finish the open dialog, menu or drag first)
 ---
 Diagnostics… (greyed: Finish the open dialog, menu or drag first)
 Frame Time (greyed: Finish the open dialog, menu or drag first)
@@ -182,7 +182,7 @@ Standard (greyed: Finish the open dialog, menu or drag first)
   Command History
   Vertex Normal Tools
   Statistics
-  Node View  [Ctrl+Shift+N] 
+  Node View	Ctrl+Shift+N
 ---
 Diagnostics…
 Frame Time

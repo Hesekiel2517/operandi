@@ -429,8 +429,16 @@ fn lathe_part_turn_caps_share_their_axis_edge() {
     let m = mesh(&e);
     assert_eq!(points_near(m, DVec3::Y), 1);
     assert_eq!(points_near(m, DVec3::ZERO), 1);
-    let top = m.vertices.iter().position(|v| v.distance(DVec3::Y) < 1e-9).unwrap() as u32;
-    let bottom = m.vertices.iter().position(|v| v.distance(DVec3::ZERO) < 1e-9).unwrap() as u32;
+    let top = m
+        .vertices
+        .iter()
+        .position(|v| v.distance(DVec3::Y) < 1e-9)
+        .unwrap() as u32;
+    let bottom = m
+        .vertices
+        .iter()
+        .position(|v| v.distance(DVec3::ZERO) < 1e-9)
+        .unwrap() as u32;
     let counts = m.edge_counts();
     assert_eq!(counts[&(top.min(bottom), top.max(bottom))], 2, "both caps");
     assert!(counts.values().all(|&c| c <= 2));

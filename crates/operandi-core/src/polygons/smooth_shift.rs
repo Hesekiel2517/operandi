@@ -740,7 +740,10 @@ fn point_fans(
         let mut lowest: BTreeMap<usize, usize> = BTreeMap::new();
         for (i, &r) in roots.iter().enumerate() {
             let f = around[i].0;
-            lowest.entry(r).and_modify(|m| *m = (*m).min(f)).or_insert(f);
+            lowest
+                .entry(r)
+                .and_modify(|m| *m = (*m).min(f))
+                .or_insert(f);
         }
         for (i, &r) in roots.iter().enumerate() {
             out.insert((around[i].0, v as u32), lowest[&r]);

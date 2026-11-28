@@ -322,7 +322,12 @@ fn grouped_bevel_of_a_whole_closed_box_grows_it() {
     let grow_hi = hi - hi0;
     assert!(grow_lo.min_element() > 1e-3, "{grow_lo:?}");
     assert!((grow_lo - grow_hi).abs().max_element() < 1e-9);
-    assert!((grow_lo - glam::DVec3::splat(grow_lo.x)).abs().max_element() < 1e-9);
+    assert!(
+        (grow_lo - glam::DVec3::splat(grow_lo.x))
+            .abs()
+            .max_element()
+            < 1e-9
+    );
     r.mesh.validate().unwrap();
     // Through the tool, nothing selected, Group on (the default here).
     let mut e = Editor::default();

@@ -191,7 +191,11 @@ impl Editor {
                 note: format!(
                     "{} on every polygon ({} mode)",
                     t.label(),
-                    if from == Mode::Vertex { "Vertex" } else { "Edge" }
+                    if from == Mode::Vertex {
+                        "Vertex"
+                    } else {
+                        "Edge"
+                    }
                 ),
             });
             return Ok(());

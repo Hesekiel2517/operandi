@@ -255,7 +255,11 @@ fn polygon_tools_from_points_or_edges_work_on_every_polygon() {
             let note = format!(
                 "{} on every polygon ({} mode)",
                 tool.label(),
-                if mode == Mode::Vertex { "Vertex" } else { "Edge" }
+                if mode == Mode::Vertex {
+                    "Vertex"
+                } else {
+                    "Edge"
+                }
             );
             assert_eq!(e.inference_note(), Some(note.as_str()));
             e.dispatch(Command::Cancel).unwrap();

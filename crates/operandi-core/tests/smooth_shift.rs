@@ -590,7 +590,10 @@ fn thicken_bow_tie_makes_two_clean_shells() {
     let out = smooth_shift_geometry(&source, &[], p, None).unwrap().mesh;
     out.validate().unwrap();
     assert!(out.attributes.extrude_edge_uses.is_empty());
-    assert!(out.edge_counts().values().all(|&n| n == 2), "closed, manifold edges");
+    assert!(
+        out.edge_counts().values().all(|&n| n == 2),
+        "closed, manifold edges"
+    );
     let mut directed = std::collections::BTreeSet::new();
     for f in out.faces.iter() {
         let n = f.vertices.len();

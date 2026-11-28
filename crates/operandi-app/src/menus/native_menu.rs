@@ -1,7 +1,11 @@
 //! AppKit adapter. Compiled out on Windows/Linux, which retain in-window menus.
 //! Native objects and their unretained target/delegate live on the main thread.
 #[cfg(target_os = "macos")]
+#[path = "native_menu_titles.rs"]
+mod titles;
+#[cfg(target_os = "macos")]
 mod mac {
+    use super::titles;
     use crate::app_menu::{Action, Entry, Item, Menu};
     use objc2::rc::Retained;
     use objc2::runtime::ProtocolObject;
@@ -91,11 +95,33 @@ mod mac {
     pub fn tracking() -> bool {
         TRACKING.load(Ordering::Acquire) > 0
     }
-    fn apply(native: &NSMenuItem, item: &Item) {
+    /// Where `menu`'s shortcut column ends (#88; titles.rs).
+    fn tab_stop(menu: &Menu) -> f64 {
+        titles::tab_stop(menu.entries.iter().filter_map(|e| match e {
+            Entry::Item(item) => Some(crate::menu_shortcut_text::split(&item.title)),
+            Entry::Submenu(sub) => Some((sub.title.as_str(), "")),
+            Entry::Separator => None,
+        }))
+    }
+    /// The model's leaves in `Menu::leaves` order, each with its menu's
+    /// shortcut column.
+    fn leaves_with_tabs<'a>(menu: &'a Menu, out: &mut Vec<(&'a Item, f64)>) {
+        let tab = tab_stop(menu);
+        for entry in &menu.entries {
+            match entry {
+                Entry::Item(item) => out.push((item, tab)),
+                Entry::Submenu(sub) => leaves_with_tabs(sub, out),
+                Entry::Separator => {}
+            }
+        }
+    }
+    fn apply(native: &NSMenuItem, item: &Item, tab: f64) {
         // SAFETY: main-thread retained NSMenuItem, bounded owned NSString and
         // documented BOOL/NSInteger AppKit setters; no borrowed data escapes.
         unsafe {
-            native.setTitle(&NSString::from_str(&item.title));
+            // #88: the shortcut right-aligned and dimmed, no brackets.
+            let (label, shortcut) = crate::menu_shortcut_text::split(&item.title);
+            titles::set_title(native, label, shortcut, tab, item.enabled);
             native.setEnabled(item.enabled);
             // A greyed entry says why on hover (unavailable.rs).
             native.setToolTip(item.why.as_deref().map(NSString::from_str).as_deref());
@@ -119,6 +145,7 @@ mod mac {
             let menu = NSMenu::initWithTitle(mtm.alloc(), &NSString::from_str(&model.title));
             menu.setAutoenablesItems(false);
             menu.setDelegate(Some(ProtocolObject::from_ref(target)));
+            let tab = tab_stop(model);
             for entry in &model.entries {
                 match entry {
                     Entry::Separator => menu.addItem(&NSMenuItem::separatorItem(mtm)),
@@ -141,7 +168,7 @@ mod mac {
                         );
                         item.setTarget(Some(target));
                         item.setTag(leaves.len() as isize);
-                        apply(&item, model);
+                        apply(&item, model, tab);
                         menu.addItem(&item);
                         leaves.push((item, model.action));
                     }
@@ -325,10 +352,13 @@ mod mac {
             // action): only titles, ticks, greying and keys change, so the
             // native items are updated where they are. IDs stay stable.
             if crate::app_menu::same_shape(&state.model, &model) {
-                let items: Vec<_> = model.iter().flat_map(Menu::leaves).collect();
+                let mut items = Vec::new();
+                for menu in &model {
+                    leaves_with_tabs(menu, &mut items);
+                }
                 let offset = state.app_leaves;
-                for ((native, _), item) in state.leaves[offset..].iter().zip(items) {
-                    apply(native, item);
+                for ((native, _), (item, tab)) in state.leaves[offset..].iter().zip(items) {
+                    apply(native, item, tab);
                 }
                 state.model = model;
                 return;
