@@ -613,7 +613,9 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `axes` ([bool, bool, bool]): Which of X, Y, Z to align; default all.
   - `uniform` (boolean): Uniform spacing; default false.
 - **`vert.merge`** — Merge selected vertices closer than a distance.
+  - `range` (string): "fixed" merges within dist; "auto" only coincident points. Left out: dist decides.
   - `dist` (number): Metres; default 0 (coincident only).
+  - `keep` (boolean): Keep 1-point polygons (default false).
 - **`vert.join`** — Join the selected vertices into one.
   - `average` (boolean): At their average position (true) or the first (false, default).
 - **`vert.collapse`** — Collapse the selected vertices. No arguments.

@@ -142,11 +142,15 @@ pub(super) const COMMANDS: &[Entry] = &[
     script("vert.merge", Modeling, "Merges the selected points (auto or by fixed distance).")
         .headless(
             "Merge selected vertices closer than a distance.",
-            &[jopt(
-            "dist",
-            "number",
-            "Metres; default 0 (coincident only).",
-        )],
+            &[
+                jopt(
+                    "range",
+                    "string",
+                    "\"fixed\" merges within dist; \"auto\" only coincident points. Left out: dist decides.",
+                ),
+                jopt("dist", "number", "Metres; default 0 (coincident only)."),
+                jopt("keep", "boolean", "Keep 1-point polygons (default false)."),
+            ],
         )
         .args(&[
             opt("range", ArgType::Choice(&["auto", "fixed"]), N, Some("auto")),
