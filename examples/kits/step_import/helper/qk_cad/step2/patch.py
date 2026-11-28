@@ -259,7 +259,7 @@ def solve(patches, need: Dict[int, int], fixed: Dict[int, int],
     Gegenueberliegende Seiten werden gleich gemacht, indem freie Kanten der
     kleineren Seite mehr Segmente bekommen -- aber hoechstens bis CAP_RATIO
     mal ihren Bedarf (sonst schaukelt sich eine Kette von Flaechen hoch,
-    GEMESSEN Ventilator.stp 10.10.2026: 13 statt 7 Segmente auf einem
+    GEMESSEN Testmodell C 10.10.2026: 13 statt 7 Segmente auf einem
     Fluegel). Geht es nicht, bleibt das Paar UNGLEICH; die Flaeche gleicht
     dann in einer Reihe mit Dreiecken aus (`build`). Nur ein Paar je Flaeche
     darf ungleich sein.
@@ -723,7 +723,7 @@ def pre(cands, groups, bedarf, deflection, angle, ladder,
     """Vor dem Teilen der Kreise: Bedarf freier Kanten und des Inneren;
     liegt einem einzelnen Kreis eine Seite gegenueber, die mehr braucht,
     bekommt die Kreisgruppe mehr Segmente -- hoechstens `max_ratio` mal so
-    viele wie bisher. GEMESSEN (KR600_R2830-4.stp, 10.10.2026): Ohne
+    viele wie bisher. GEMESSEN (Testmodell B, 10.10.2026): Ohne
     Grenze verlangte ein kurzer Bogen gegenueber einer langen Seite
     Zehntausende Segmente je Vollkreis fuer die ganze Kreisgruppe; das
     Teilen allein dauerte 100 s. Darueber gleicht die Flaeche mit einer

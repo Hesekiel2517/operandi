@@ -19,7 +19,7 @@ batch pipelines and command lines of step1/step2.
 
 Changes against 1.66.6: `step1/__init__.py` and `step2/__init__.py` only
 import what is here, and comments that named customer files or part
-numbers say "Kundenmodell", "Teil" or "Lochscheibe" instead (19 files,
-comments only). The code is otherwise unchanged, comments (German)
+numbers say "Kundenmodell", "Teil", "Lochscheibe" or "Testmodell B/C/D"
+instead (comments only). The code is otherwise unchanged, comments (German)
 included, so later qk_cad versions can be compared file by file.
 `helper/operandi_step.py` drives it.

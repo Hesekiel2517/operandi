@@ -923,7 +923,7 @@ def candidate(face, env) -> Optional[dict]:
             vs_all += vs
             du, dv = max(us) - min(us), max(vs) - min(vs)
             # Laengs u oder v, mit Luft fuer ungenaue Daten. GEMESSEN
-            # (Erdanker, Teil -6, 10.10.2026): Die Naht eines Zylinders
+            # (Testmodell D, Teil -6, 10.10.2026): Die Naht eines Zylinders
             # laeuft in (u, v) um 0,000115 rad schraeg ueber 1,6 mm --
             # weit unter jeder Toleranz, aber ueber 1e-6 relativ.
             rad = abs(uv_r(0.5 * (min(vs) + max(vs))))
@@ -1030,7 +1030,7 @@ def _fixed_rulings(k, groups, bedarf) -> None:
               for o in kreise]
     rul = merge_values([u for kette in ketten for u in kette], SNAP * delta)
     # Nur Linien, die JEDER Kreis, der sie ueberspannt, als Knoten hat.
-    # GEMESSEN (KR600_R2830-4.stp, 10.10.2026): Ein Bogen laesst einen
+    # GEMESSEN (Testmodell B, 10.10.2026): Ein Bogen laesst einen
     # gemeinsamen Punkt weg, der seinem Ende naeher als KEEP_OFF kommt
     # (step2.grid.arc_targets); der Kreis gegenueber hat ihn. Als
     # Mantellinie wuerde er den Bogen ohne Knoten kreuzen.
@@ -1531,7 +1531,7 @@ def _cross_cuts(k, loops, uv, xy, points, uvs, lage):
                 continue
             ut = uv[t][0]
             # Wendestelle auch als gerades Stueck laengs v (Langloch mit
-            # geraden Seiten, GEMESSEN am Erdanker 10.10.2026): Nachbarn mit
+            # geraden Seiten, GEMESSEN am Testmodell D 10.10.2026): Nachbarn mit
             # gleichem u ueberspringen, beide Enden des Stuecks bekommen
             # eine Querteilung.
             vor = [abs(uv[l[i - 1]][0] - ut) > rausch,
@@ -1748,7 +1748,7 @@ def build(k, deflection, angle) -> dict:
     if any(n not in benutzt for n in inner):
         raise TrimError("Querteilung ohne Dreieck")
     # Ab 1.47: Abstand von der Flaeche wie in step2.clip. GEMESSEN
-    # (Ventilator.stp, 10.10.2026): Zwei schmale getrimmte Kegel, deren
+    # (Testmodell C, 10.10.2026): Zwei schmale getrimmte Kegel, deren
     # Nachbarn erst mit step2.clip Raster bekamen, hatten Zellen ueber
     # mehrere Mantellinien hinweg, 0,22 mm neben der Flaeche.
     from .clip import abweichung, BUILD_CHECK, ClipError

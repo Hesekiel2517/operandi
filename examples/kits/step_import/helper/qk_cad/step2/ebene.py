@@ -4,8 +4,8 @@ Bis 1.47 vernetzte BRepMesh jede Ebene, und `step2.polys` legte die
 Dreiecke zu konvexen Vierecken zusammen. Um Bohrungen geht das nicht: Von
 einer Ecke aus gesehen ist jeder Bohrungsrand konkav, die Faecher dort
 lassen sich nicht paaren. GEMESSEN (10.10.2026, Modus Quads): Ebenen trugen
-an der Kundenmodell 6 340 von 15 053 Dreiecken, am KR600 21 065 von 44 573. Ohne
-neue Punkte geht kaum etwas (konvexe Stuecke als Leiter: KR600 19 231).
+an der Kundenmodell 6 340 von 15 053 Dreiecken, am Testmodell B 21 065 von 44 573. Ohne
+neue Punkte geht kaum etwas (konvexe Stuecke als Leiter: Testmodell B 19 231).
 
 Hier bekommt die Ebene ein eigenes Netz mit inneren Punkten:
 
@@ -350,7 +350,7 @@ def _cdt(punkte, loops) -> _Netz:
 
 # ------------------------------------------------------------ Groessenfeld
 #: Ab so vielen Randpunkten sucht das Groessenfeld ueber Faecher (exakt,
-#: ringweise nach aussen) statt ueber alle Punkte. GEMESSEN (KR600, Streifen
+#: ringweise nach aussen) statt ueber alle Punkte. GEMESSEN (Testmodell B, Streifen
 #: 10 : 1 mit 20 Bohrungen, 10.10.2026): Eine Naeherung auf einem Gitter
 #: 64 x 64 ueberschaetzte das Feld neben den Bohrungen; Quads ueberspannten
 #: mehrere Lochabschnitte, 242 Dreiecke blieben.
@@ -516,7 +516,7 @@ def _verfeinern(netz: _Netz, h, max_punkte=MAX_PUNKTE) -> int:
             continue
         # Durchmesserkreis fester Kanten in der Naehe: Statt des Umkreis-
         # mittelpunkts die Spitze eines fast gleichseitigen Dreiecks auf der
-        # Randkante (der Rand bleibt ungeteilt). GEMESSEN (KR600, Streifen
+        # Randkante (der Rand bleibt ungeteilt). GEMESSEN (Testmodell B, Streifen
         # mit 20 Bohrungen zu 64 Punkten, 10.10.2026): sonst blieben lange
         # spitze Dreiecke vom Lochrand nach innen, 220 davon ohne Partner.
         schlecht = None

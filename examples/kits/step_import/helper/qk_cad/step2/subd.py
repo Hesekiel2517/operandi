@@ -78,7 +78,7 @@ KANTEN = "crease"
 #: Grenzflaeche weit weg von Kanten, max): Faktor 1 / 2 / 4 -- as1-oc-214
 #: 15 552 / 7 480 / 3 573 Polygone, 0,001 / 0,003 / 0,008 mm;
 #: face_recognition 2 005 / 1 283 / 923, 0,003 / 0,013 / 0,040 mm;
-#: Ventilator 15 061 / 6 334 / 3 525, 0,038 / 0,061 / 0,105 mm. Mit 2 liegt
+#: Testmodell C 15 061 / 6 334 / 3 525, 0,038 / 0,061 / 0,105 mm. Mit 2 liegt
 #: die Flaeche etwa so genau wie die Toleranz, mit halb so vielen Polygonen.
 NETZ_FAKTOR = 2.0
 STUETZ_MM = 0.2

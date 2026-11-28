@@ -98,7 +98,7 @@ RING_DICHTE = 0.5
 #: B-Spline mit Pol) als beschnittenes Raster. Die Polkante muss in (u, v)
 #: auf einer Parameterlinie liegen; sie bekommt einen Knoten an jeder Linie,
 #: die sie kreuzt (alle auf dem Pol, wie die Rechteck-Raster in step2.grid).
-#: GEMESSEN (10.10.2026): KR600_R2830-4.stp 19, RC_Buggy 97 Flaechen mit
+#: GEMESSEN (10.10.2026): Testmodell B 19, RC_Buggy 97 Flaechen mit
 #: Pol blieben deshalb bei BRepMesh; jede entartete Kante lag auf einer
 #: Parameterlinie.
 POLE = True
@@ -200,7 +200,7 @@ def _fange(achse: int, werte: Sequence[float], loops, uv, auf,
     in Fangweite liegt und noch auf keiner Linie dieser Richtung. Wie MoI:
     die Linie trifft den naechsten Randpunkt. Ohne Fang endete sie am
     letzten Rasterknoten davor, und die Randzelle wuerde doppelt so breit
-    (GEMESSEN, Ventilator 10.10.2026: 39 von 67 Flaechen zu weit von der
+    (GEMESSEN, Testmodell C 10.10.2026: 39 von 67 Flaechen zu weit von der
     Flaeche, alle an Randzellen)."""
     auf = dict(auf)
     segs = [(l[i], l[(i + 1) % len(l)]) for l in loops for i in range(len(l))]
@@ -534,7 +534,7 @@ def zerlege(loops: Sequence[Sequence[int]], uv: Dict[int, Tuple[float, float]],
                          if (z[k], z[(k + 1) % m]) not in rand_beide]
                 # nur mit Nachbarn, mit denen die Zelle nicht ueber mehr als
                 # MERGE_SPAN Rasterfelder reicht (siehe dort), und nur, wenn
-                # die neue Zelle ein Faecher bleibt. GEMESSEN (Ventilator.stp,
+                # die neue Zelle ein Faecher bleibt. GEMESSEN (Testmodell C,
                 # 10.10.2026): Drei Zellen wurden zu einer mit 27 Ecken, die
                 # Ohrenschneiden in 21 Polygone (17 Dreiecke) zerlegte; einzeln
                 # waren es 3 Polygone ohne Dreieck.
@@ -1189,7 +1189,7 @@ def _inside_np(xs, ys, k):
 #: Zwischenspeicher fuer die zwei Durchlaeufe von step2.grid.premesh (ab
 #: 1.47.4; dort angelegt und wieder geloescht): Stichproben, Bedarf und
 #: Pruefung je Flaeche haengen nur von der Flaeche und den Linien ab.
-#: GEMESSEN (KR600_R2830-4.stp, 10.10.2026): Ohne ihn kostete der zweite
+#: GEMESSEN (Testmodell B, 10.10.2026): Ohne ihn kostete der zweite
 #: Durchlauf 25 s, davon 25 in diesen drei Schritten (beide Durchlaeufe).
 _MEMO: Optional[dict] = None
 
@@ -2082,8 +2082,8 @@ def _darf(ad, grenze):
     darf eine kleine Zelle auch ueber MERGE_SPAN hinaus zusammengelegt
     werden. GEMESSEN (10.10.2026): Mit der festen Grenze allein blieben am
     Kundenteil Ecken- und Randzellen einzeln, wo die Flaeche flach genug
-    war (Kundenmodell 52SM1113: 72 statt 24 Dreiecke im N-Gon-Modus). Die
-    Pruefung allein (ohne MERGE_SPAN) war zu streng: Ventilator.stp 771
+    war (Kundenmodell: 72 statt 24 Dreiecke im N-Gon-Modus). Die
+    Pruefung allein (ohne MERGE_SPAN) war zu streng: Testmodell C 771
     statt 550 Dreiecke."""
     from .occ import cls
     gp_Pnt, gp_Vec = cls("gp", "gp_Pnt"), cls("gp", "gp_Vec")
@@ -2995,7 +2995,7 @@ def _ring_einbauen(umriss, loch, xy, ad, scale, points, uvs, ps3, rand,
     if not neue and vorher is not None and vorher[1] is not None and \
             (len(vorher[1]) == 1 or _wertung(vorher[1]) <= _wertung(n_r)):
         # ohne neue Knoten: im N-Gon-Modus bleibt die Zelle, wie sie war,
-        # wenn sie dort nicht schlechter ist (GEMESSEN KR600_R2830-4.stp,
+        # wenn sie dort nicht schlechter ist (GEMESSEN Testmodell B,
         # 10.10.2026: sonst 48 Dreiecke mehr im N-Gon-Modus)
         return t_r, vorher[1], l_r
     return t_r, n_r, l_r
@@ -3004,7 +3004,7 @@ def _ring_einbauen(umriss, loch, xy, ad, scale, points, uvs, ps3, rand,
 def _zelle(umriss, loecher, xy):
     """Dreiecke, N-Gon- und Quad-Schleifen einer Zelle. Wie
     step2.trim.mesh_piece, aber das Zerlegen in faechersichere Stuecke nur
-    fuer kleine Zellen: GEMESSEN (Ventilator.stp, 10.10.2026) kostete es an
+    fuer kleine Zellen: GEMESSEN (Testmodell C, 10.10.2026) kostete es an
     Randzellen mit vielen Kantenpunkten 11 von 17 s; dort gleich
     Ohrenschneiden."""
     from . import trim as T
