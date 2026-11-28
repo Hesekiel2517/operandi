@@ -103,6 +103,36 @@ Parts that never work here: compiled plug-ins (`.lx`, `.dll`, `.dylib`,
 `.so` files), which are built for the reference app, and Perl or Lua
 scripts (Operandi runs Python only). Their authors can rewrite them as a
 helper program or in Python.
+## Import STEP files with the STEP kit
+
+The STEP kit (`step_import`) reads `.step` and `.stp` files from CAD
+programs. Install and turn it on as above, then import a STEP file from
+**File > Import**.
+
+- The assembly comes in as it was built: a group for each assembly, named
+  as in the CAD file, and a mesh for each part, with its pivot on the part.
+- A part used several times (screws, brackets) comes in once as a mesh;
+  every other copy is a **Mesh Instance** of it, so editing the first one
+  changes them all.
+- Colours from the file become materials.
+- The status line reports how many parts and unique parts came in, and
+  how long each step took. A large assembly can take minutes; Operandi
+  waits until the kit is done.
+
+To change how the kit meshes, edit `settings.toml` in its folder
+(`operandi.kit.openFolder`, then the `step_import` folder) and import
+again:
+
+- `tolerance_mm` (0.05) and `angle_deg` (11.5) set how closely the mesh
+  follows the curved surfaces. Smaller numbers give more polygons.
+- `subd = true` brings each part in as a subdivision surface
+  (Catmull-Clark) whose smooth surface lies on the CAD surface, with the
+  sharp edges as creases at 100 %.
+- `dedup_tolerance` (0.05 mm) sets how much two parts may differ and
+  still count as the same part.
+
+Installing a newer version of the kit with `replace:true` replaces its
+`settings.toml` too.
 
 ## Put a script on a menu or button
 
