@@ -15,9 +15,10 @@ The user guide's page for people installing kits is
 |---|---|---|
 | 1 | add file types to **File > Import**, read by a helper program the kit ships | [Importers](guide/src/kits/importers.md) |
 | 2 | add commands made of command lines Operandi already runs | [Kit commands](guide/src/kits/commands.md) |
+| 3 | add an outside renderer to the Render item's **Renderer** choice, run by a helper program that reads a render snapshot | [Renderers](guide/src/kits/renderers.md), [The render snapshot](guide/src/kits/ors.md) |
 
 Kits written for an older API keep working unchanged: an
-`api_version = 1` kit loads and behaves exactly as it always did.
+`api_version = 1` or `2` kit loads and behaves exactly as it always did.
 
 ## The guide
 
@@ -40,6 +41,10 @@ Modo "the reference app", as the whole User Guide does.
    what causes it, how to fix it.
 7. **[Porting a Modo kit](guide/src/kits/porting.md)**: `operandi.kit.check` and
    its port report, what works today, porting by hand.
+8. **[Renderers and helper protocol 2](guide/src/kits/renderers.md)**: the
+   `[[renderer]]` table, protocol 2, cancel, outputs and cheap textures.
+9. **[The render snapshot (ORS)](guide/src/kits/ors.md)**: the published
+   scene format a renderer reads.
 
 ## Examples
 
@@ -48,6 +53,7 @@ Modo "the reference app", as the whole User Guide does.
 | [`examples/kits/tri_import`](../examples/kits/tri_import) | The tutorial's kit: a Python helper importer plus a command (API 2). |
 | [`examples/kits/off_import`](../examples/kits/off_import) | An importer with a compiled Rust helper and a `build-kit.sh` (API 1). |
 | [`examples/kits/command_macro`](../examples/kits/command_macro) | Commands only, no helper (API 2). |
+| [`examples/kits/snapshot_preview`](../examples/kits/snapshot_preview) | A renderer: a Rust helper that reads the render snapshot and writes EXR (API 3). |
 | [`fixtures/kits/reference_demo`](../fixtures/kits/reference_demo) | A hand-written Modo-style kit for `operandi.kit.check`. |
 
 ## Where the old sections went
@@ -75,6 +81,11 @@ They now live here:
 | `crates/operandi-core/src/kits/kit_commands.rs` | `[[command]]` tables, their checks, the kit command table (one per editor, `Editor::added_commands`), running them headless |
 | `crates/operandi-core/src/commands/command_runtime.rs` | `Registry::register_kit` / `unregister_kit`, the API 2 name rule |
 | `crates/operandi-core/src/interchange/mod.rs` | `import` hands kit file types to the table |
+| `crates/operandi-core/src/kits/kit_render.rs` | The renderer table (built-ins and kits), helper protocol 2 |
+| `crates/operandi-core/src/render/render_snapshot.rs` | The ORS snapshot format: writer, reader, output names |
+| `crates/operandi-core/src/render/render_renderer.rs` | `operandi.render.renderer`, `renderers`, `snapshot` |
+| `crates/operandi-cycles/src/snapshot.rs` | Building a snapshot from the Cycles hand-off's own data (KIT-2) |
+| `crates/operandi-cycles/src/kit_renderer.rs`, `kit_outputs.rs` | Running a kit renderer, its pictures back into Render Outputs |
 | `crates/operandi-app/src/kits/kit_commands.rs` | `operandi.kit.*`, loading kits at start-up |
 | `crates/operandi-app/src/kits/kit_command_run.rs` | Kit commands in the app's registry, running their lines |
 | `scripts/package-kit.sh` | Packaging |
@@ -83,7 +94,10 @@ Tests: `crates/operandi-core/tests/kits.rs` (manifest, folder, importers),
 `kit_commands.rs` (commands, and the tutorial kit end to end),
 `kit_reference.rs` (Modo-style kits); in the app,
 `kit_command_run_tests.rs` runs `command_macro` typed, from a script and
-over the MCP bridge.
+over the MCP bridge. Renderer kits: `kit_renderers.rs` in core (manifest,
+table, protocol 2 with stand-in helpers), `snapshot_tests.rs` and the
+opt-in `kit_renderer_tests.rs` (the example kit end to end) in
+operandi-cycles, `render_kit_tests.rs` in the app.
 
 ## Rules that don't change (KIT-1..KIT-4, approved 2026-11-17)
 
@@ -99,7 +113,7 @@ Scene files never carry runnable code (D5).
 
 ## What's next
 
-Later steps, each a small merge; API 1 and API 2 kits keep working
+Later steps, each a small merge; API 1, 2 and 3 kits keep working
 through all of them:
 
 - a progress bar and **Cancel** for imports, and the import off the main
@@ -112,6 +126,10 @@ through all of them:
   icons (step 3), forms such as menus, toolbars and pies (step 4), Python
   scripts (step 5), Python commands and user values (step 6), then scene
   access;
+- renderer kits slice B (live, progressive frames in the Preview, a
+  change feed, renderer settings declared as data) and slice C
+  (renderer-owned materials, items, nodes and outputs), then USD
+  snapshots;
 - Python kit parts, then kit forms and panels, kit MeshOps and item kinds.
 
 If your kit needs one of these sooner, say so in an issue: the order
