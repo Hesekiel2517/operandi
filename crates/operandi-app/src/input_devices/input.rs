@@ -604,6 +604,8 @@ pub const ACTIONS: &[(&str, &str)] = &[
     (crate::pie_menu::FALLOFFS_LINE, ""),
     (crate::pie_menu::ACTION_CENTERS_LINE, ""),
     (crate::pie_menu::MODELING_LINE, ""),
+    // Jason, 2026-11-27: its own key; Alt+Space stays for UIC-63.
+    (crate::pie_menu::PANELS_LINE, "Ctrl+3"),
     // Layouts stage 2 (UIC-18, LAY-32): "Ctrl" is the real Control key on
     // macOS (Cmd+Shift+Tab and Cmd+` are the system's).
     (crate::pie_menu::LAYOUTS_LINE, "Ctrl+`"),

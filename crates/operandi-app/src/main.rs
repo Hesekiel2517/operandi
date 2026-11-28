@@ -69,6 +69,9 @@ mod symmetry_ui;
 use crate::prefs_file::PrefsFile;
 use snaps_panel::SnapPreset;
 #[cfg(test)]
+#[path = "view/ac_item_press_tests.rs"]
+mod ac_item_press_tests;
+#[cfg(test)]
 #[path = "view/ac_local_walls_tests.rs"]
 mod ac_local_walls_tests;
 #[cfg(test)]
@@ -412,6 +415,11 @@ mod panel_maximize;
 #[cfg(test)]
 #[path = "window_layout/panel_maximize_tests.rs"]
 mod panel_maximize_tests;
+#[path = "window_layout/panel_popover.rs"]
+mod panel_popover;
+#[cfg(test)]
+#[path = "window_layout/panel_popover_tests.rs"]
+mod panel_popover_tests;
 #[path = "window_layout/panel_registry.rs"]
 mod panel_registry;
 #[path = "window_layout/panels.rs"]
@@ -990,6 +998,8 @@ struct Operandi {
     lower_frame: panel_registry::PanelGroup,
     scene_rect: Rect,
     scene_rows: BTreeMap<u64, Rect>,
+    /// The Items list's rows as last drawn, for drops from the 3D view (#55).
+    items_drawn_rows: Vec<tree_list::TreeRow<items_tree::ItemKey>>,
     collapsed_items: std::collections::BTreeSet<u64>,
     /// Skins opened to their joint influences in the Items list (SK-36):
     /// (mesh, op).
@@ -1132,6 +1142,8 @@ struct Operandi {
     /// Item list row being dragged for parenting.
     /// The Items list's view state (tree_list.rs, items_tree.rs).
     items_tree: Box<tree_list::TreeState<items_tree::ItemKey>>,
+    /// The Items popover's own list state (panel_popover.rs).
+    items_tree_copy: Box<tree_list::TreeState<items_tree::ItemKey>>,
     /// An Alt+click "show only this one" on an Items eye, and what it hid.
     item_solo: Option<(u64, Vec<u64>)>,
     /// The Groups list's view state.
@@ -1245,6 +1257,8 @@ struct Operandi {
     mesh_constraint_entered: bool,
     /// Snapping Options window, open at this position (SN-04).
     snapping_options: Option<Pos2>,
+    /// The Panels pie's panel popover (panel_popover.rs).
+    panel_popover: Option<panel_popover::PanelPopover>,
     /// The Snapping popover is pinned (UIC-64), and the pointer has been
     /// over it since it opened (rolling off closes it only after that).
     snapping_pinned: bool,
@@ -1872,6 +1886,7 @@ impl Operandi {
             ),
             scene_rect: Rect::NOTHING,
             scene_rows: BTreeMap::new(),
+            items_drawn_rows: Vec::new(),
             collapsed_items: Default::default(),
             open_skins: Default::default(),
             rig_row: None,
@@ -1949,6 +1964,7 @@ impl Operandi {
             add_loop_settings: Default::default(),
             add_point_settings: Default::default(),
             items_tree: Default::default(),
+            items_tree_copy: Default::default(),
             item_solo: None,
             groups_tree: Default::default(),
             uv_maps_tree: Default::default(),
@@ -2005,6 +2021,7 @@ impl Operandi {
             drop_drag: None,
             snapping: Default::default(),
             snapping_options: None,
+            panel_popover: None,
             snapping_pinned: false,
             snapping_entered: false,
             snapping_opening: false,
@@ -3957,6 +3974,7 @@ impl Operandi {
         }
         overlay_rects.extend(self.channel_panel(ctx));
         overlay_rects.extend(self.mini_properties_window(ctx));
+        overlay_rects.extend(self.panel_popover_frame(ctx));
         self.overlay_rects = overlay_rects;
         self.workspace_dialogs(ctx);
         self.backdrop_clip_chooser(ctx);

@@ -32,17 +32,25 @@ impl Operandi {
     pub(super) fn choose_screen_center(&mut self) {
         self.preset_center_click = false;
         let scene = &self.editor.scene;
-        let center = scene
-            .active()
-            .zip(operandi_core::transform_vertices(scene).ok())
-            .and_then(|(item, moved)| {
-                let world = scene.world_matrix(item.id).ok()?;
-                let c = operandi_core::box_centre(
-                    moved
-                        .iter()
-                        .map(|&v| world.transform_point3(item.mesh.vertices[v as usize])),
-                );
-                c.is_finite().then_some(c)
+        // Item mode: the primary item's pivot (rule sheet section 4; one
+        // point for every selected item, ACR-Q34).
+        let item_pivot = (scene.selection.mode == Mode::Item)
+            .then(|| scene.active().and_then(|i| scene.item_pivot(i.id).ok()))
+            .flatten();
+        let center = item_pivot
+            .or_else(|| {
+                scene
+                    .active()
+                    .zip(operandi_core::transform_vertices(scene).ok())
+                    .and_then(|(item, moved)| {
+                        let world = scene.world_matrix(item.id).ok()?;
+                        let c = operandi_core::box_centre(
+                            moved
+                                .iter()
+                                .map(|&v| world.transform_point3(item.mesh.vertices[v as usize])),
+                        );
+                        c.is_finite().then_some(c)
+                    })
             })
             .unwrap_or(self.camera.target);
         if self.run_ok(Command::ActionContext(self.screen_context(center))) {

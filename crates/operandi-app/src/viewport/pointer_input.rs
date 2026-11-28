@@ -1360,21 +1360,11 @@ impl Operandi {
                                 // FO-45: a press picks the element under the
                                 // pointer and the drag moves it.
                                 self.begin_element_falloff_drag(l.tool, pos, r)
-                            } else if self.editor.scene.selection.mode == Mode::Item {
-                                // Items keep their presses until the rule
-                                // sheet's Item-mode step (ACR-Q19): beside
-                                // the items the center jumps to the press;
-                                // on a selected item a moved center goes
-                                // back (VAC-Q02); on another it stays.
-                                match self.pick_component(pos, r) {
-                                    None => self.place_center_press(l.tool, pos, r, true),
-                                    Some((id, c)) if self.is_selected_component(id, c) => {
-                                        self.run(Command::ResetActionCenter);
-                                        self.free_transform_drag(l.tool)
-                                    }
-                                    Some(_) => self.free_transform_drag(l.tool),
-                                }
                             } else {
+                                // Item mode follows the same rule (rule
+                                // sheet section 4): a placed centre is one
+                                // centre for every selected item. The
+                                // press then drags the tool (UIC-76).
                                 match self.editor.action_context.press() {
                                     // A Snaps and Precision preset sets its
                                     // own centre with its one click.
@@ -1700,6 +1690,14 @@ impl Operandi {
                         }
                         if matches!(g.kind, input::GestureKind::Select) {
                             self.run(Command::EndSelection { cancel: false });
+                            // #55: an item press let go over the Items list
+                            // drops the selected items there.
+                            if self.editor.scene.selection.mode == Mode::Item
+                                && !r.contains(pos)
+                                && self.editor.session.live.is_none()
+                            {
+                                self.drop_items_from_view(pos);
+                            }
                         }
                         // Each transform drag is its own undo step; the tool
                         // stays active (Jason, 2026-11-03).
