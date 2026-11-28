@@ -167,3 +167,40 @@ fn a_python_kit_starts_when_on_and_its_commands_queue_jobs() {
     a.execute("py_toy.go");
     assert!(a.status.starts_with("Unknown command"), "{}", a.status);
 }
+
+#[test]
+fn a_python_kit_starts_once_scripting_is_turned_on() {
+    use operandi_python::kit_jobs;
+    let root = temp("python_switch");
+    let data = root.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let kit = root.join("py_late");
+    std::fs::create_dir_all(kit.join("python/py_late")).unwrap();
+    std::fs::write(
+        kit.join("python/py_late/__init__.py"),
+        "def go():\n    pass\n",
+    )
+    .unwrap();
+    std::fs::write(
+        kit.join("kit.toml"),
+        "[kit]\nid = \"py_late\"\nname = \"Py Late\"\nversion = \"0.1.0\"\napi_version = 2\nlicence = \"MIT\"\n\n[python]\n\n[[python.command]]\nname = \"go\"\nlabel = \"Go\"\n",
+    )
+    .unwrap();
+    crate::python_switch::set_for_test(false);
+    let mut a = Operandi::empty_at(data.clone());
+    a.execute(&format!("operandi.kit.install path:\"{}\"", kit.display()));
+    a.execute("operandi.kit.enable id:py_late");
+    assert!(a.status.contains("needs Python scripting"), "{}", a.status);
+    a.execute("py_late.go");
+    assert!(a.status.starts_with("Unknown command"), "{}", a.status);
+
+    // Turning scripting on starts it: no restart, no reload.
+    kit_jobs::forget("py_late");
+    crate::python_switch::set_for_test(true);
+    a.execute("pref.value application.python_preview true");
+    a.execute("py_late.go");
+    // Queued as its job: the kit is running (the job queue is shared
+    // with other tests, so it isn't read here).
+    assert_eq!(a.status, "Py Late Go…");
+    kit_jobs::forget("py_late");
+}
