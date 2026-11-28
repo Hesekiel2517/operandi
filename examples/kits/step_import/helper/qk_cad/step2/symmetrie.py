@@ -1,6 +1,6 @@
 """step2.symmetrie -- symmetrische Teile symmetrisch vernetzen (qk_cad 1.51).
 
-Leonard (12.10.2026, nach 1.48.3): "koennten symmetrische Teile symmetrisch
+Rueckmeldung (12.10.2026, nach 1.48.3): "koennten symmetrische Teile symmetrisch
 gemesht werden (auch wenn es erst nach dem seperieren der Details
 symmetrisch wird)?"
 

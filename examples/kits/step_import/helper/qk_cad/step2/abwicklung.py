@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """step2.abwicklung -- gewoelbte Flaechen in die Ebene abwickeln (qk_cad 1.50).
 
-Leonard (12.10.2026, Kuppel von Teil mit Fenster, gruene Linien):
+Rueckmeldung (12.10.2026, Kuppel von Teil mit Fenster, gruene Linien):
 Reihen parallel zu den Raendern und um das Fenster. Die Verfahren fuer
 Ebenen (step2.ebene_raster mit Kreuzraster, Fluss-Layout, Ring, Scheibe;
 step2.ebene frei mit Lagen um Loecher) koennen das -- aber nur in der Ebene.

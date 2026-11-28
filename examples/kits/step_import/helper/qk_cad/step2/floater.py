@@ -73,7 +73,7 @@ MAX_FLAECHEN = 200
 #: Anteil seiner Kastendiagonale vom Aussenrand von F entfernt sein -- ein
 #: Detail SITZT auf der Flaeche. GEMESSEN (11.10.2026): Zapfen, Stege,
 #: Schraubdome, Typenschild, Nocken (Testmodell B) 0,30 bis 2,2; tragende Laschen
-#: und Augen am Ende eines Hebels (RC_Buggy) 0,01 bis 0,06 -- die fuellen
+#: und Augen am Ende eines Hebels (Testmodell E) 0,01 bis 0,06 -- die fuellen
 #: ihre Grundflaeche fast ganz aus und sind keine Details.
 RAND_ANTEIL = 0.15
 #: Hoechstens so viele Details je Teil (sonst keine -- Laufzeit).
@@ -980,7 +980,7 @@ def _pkurve(kante, face):
     """Parameterkurve der Kante auf der Flaeche. Ab 1.54.1 fuer beide
     Bindungen: OCP nimmt (Kante, Flaeche, erster, letzter) und gibt die
     Kurve; pythonOCC 7.9 nimmt (Kante, Flaeche) und gibt (Kurve, erster,
-    letzter). GEMESSEN (Kundenmodell, Leonards Mac mit pythonOCC
+    letzter). GEMESSEN (Kundenmodell, Testrechner mit pythonOCC
     7.9.0, 13.10.2026): mit dem Aufruf fuer OCP scheiterte hier jede
     Verschiebung um eine Periode -- die "70" der Skala auf Kugel 45 blieb
     ohne Brueckenkante (seam_no_bridge 2, in der VM mit OCP 0)."""
@@ -1090,7 +1090,7 @@ def kandidaten_naht(solid, max_mm=None, stats=None, gravur_mm=None,
 
     # Kaesten: unterwegs nur die Ecken (billig, untere Schranke der
     # Groesse), den engen Kasten (AddOptimal, teuer) nur fuer fertige
-    # Kandidaten. GEMESSEN (RC_Buggy, 10 665 Flaechen, 12.10.2026): mit
+    # Kandidaten. GEMESSEN (Testmodell E, 10 665 Flaechen, 12.10.2026): mit
     # engen Kaesten unterwegs 211 536 AddOptimal-Aufrufe, 44 von 53 s.
     TopExp_Explorer = cls("TopExp", "TopExp_Explorer")
     VERTEX = const("TopAbs", "TopAbs_VERTEX", "TopAbs_ShapeEnum")
@@ -1413,7 +1413,7 @@ def _trenne_naht(solid, max_mm, stats, gravur_mm, teil=None):
 def _teil_diag(solid, grenze) -> float:
     """Kastendiagonale des Teils fuer die Grenze MAX_ANTEIL x Teil. Der
     enge Kasten (AddOptimal) ist bei grossen Teilen teuer -- GEMESSEN
-    (RC_Buggy, 211 Solids, 12.10.2026): 33 s. Gebraucht wird er nur, wenn
+    (Testmodell E, 211 Solids, 12.10.2026): 33 s. Gebraucht wird er nur, wenn
     das Teil so klein ist, dass MAX_ANTEIL x Teil unter der Grenze liegt;
     sonst reicht der Kasten der Ecken (untere Schranke, gleiches Ergebnis)."""
     TopExp_Explorer = cls("TopExp", "TopExp_Explorer")

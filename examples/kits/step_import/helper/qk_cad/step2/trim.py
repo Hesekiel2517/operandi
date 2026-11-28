@@ -753,7 +753,7 @@ def mesh_piece(outer: Sequence[int], holes: Sequence[Sequence[int]], xy,
         stuecke = []
         for teil in split_at(outer, list(cuts), xy):
             # Faechersichere Stuecke suchen nur bei kleinen Zellen; sonst
-            # gleich Ohrenschneiden (unten). GEMESSEN (RC_Buggy, 10.10.2026,
+            # gleich Ohrenschneiden (unten). GEMESSEN (Testmodell E, 10.10.2026,
             # mit 1.47): fan_pieces kostete an Zellen mit vielen Kanten-
             # punkten 192 von 227 s.
             f = fan_pieces(teil, xy, 0, uv) if len(teil) <= FAN_MAX or \
@@ -1161,7 +1161,7 @@ def _analyse(o, k) -> None:
 def _reference(rec, tol_d: float, tol_a: float) -> Optional[List[float]]:
     """Kurvenparameter, wie BRepMesh die Kante teilen wuerde.
 
-    GEMESSEN (RC_Buggy_2_front_suspension.stp, 10.10.2026): BRepMesh teilt
+    GEMESSEN (Testmodell E, 10.10.2026): BRepMesh teilt
     eine Kante genau wie GCPnts_TangentialDeflection mit halbem Winkel und
     halber Deflection auf der 3D-Kurve (667 = 667, 351 = 351 Punkte)."""
     from .occ import cls
@@ -1188,7 +1188,7 @@ def _refine(rec, ts: List[float], tol_d: float, tol_a: float,
     Knicke. Bis zum Entwurf wurde der Knick nur zwischen erstem und
     letztem Teilstueck gemessen; an einer Kurve, die sich zwischen zwei
     Mantellinien mehrfach windet, waren das 41 statt 667 Punkte
-    (RC_Buggy, 10.10.2026). Die neuen Punkte folgen der Bezugsteilung
+    (Testmodell E, 10.10.2026). Die neuen Punkte folgen der Bezugsteilung
     (dichter, wo die Kurve staerker gekruemmt ist)."""
     ref = _reference(rec, tol_d, tol_a)
     c = rec["curve"]
@@ -1377,7 +1377,7 @@ def _trim_params(rec, vorkommen, deflection, angle, quer_ok=False) -> List[float
                     continue
                 # Der verbleibende Punkt muss fuer JEDE Flaeche, deren
                 # Kreuzung hier entfaellt, in Fangweite ihrer Linie liegen.
-                # GEMESSEN (RC_Buggy, 10.10.2026): Zwei Kreuzungen
+                # GEMESSEN (Testmodell E, 10.10.2026): Zwei Kreuzungen
                 # verschiedener Flaechen auf einer 0,065 mm kurzen Kante
                 # lagen naeher als 0,05 x Deflection, aber 0,017 rad
                 # auseinander -- zusammengelegt kreuzte die Kante eine

@@ -105,7 +105,7 @@ TRIM_NEIGHBOURS = ("Plane",)
 #: hielten die vier groessten Flaechen auf (2 x 5 465, 2 x 2 468 mm2); die
 #: blieben bei BRepMesh, 44 bis 46 % der inneren Knoten ohne vier Polygone.
 #: Mit der Regel: Raster, 5 %, keine Flaeche abgenommen. Testmodell B
-#: eine Flaeche mehr abgenommen (29 -> 30), RC_Buggy keine.
+#: eine Flaeche mehr abgenommen (29 -> 30), Testmodell E keine.
 NACHBAR_KLEIN = 0.05
 #: Vierseitige Flaechen jeder Art ausser Ebenen (step2.patch, ab 1.46).
 #: Zum Vergleich abschaltbar (`--no-patch`).
@@ -120,17 +120,17 @@ CLIP = True
 #: (Fenster, Ausschnitt), die kein Rechteck-Raster, keine getrimmte und keine
 #: vierseitige Flaeche sind, vor den beschnittenen Rastern als Ebene in ihrer
 #: Abwicklung (step2.ebene.candidate_gewoelbt): Reihen parallel zu Rand und
-#: Loch statt eines UV-Rasters, das der Rand zerschneidet. Leonard
+#: Loch statt eines UV-Rasters, das der Rand zerschneidet. Rueckmeldung
 #: (12.10.2026, Kuppel von Teil, gruene Linien). Scheitert so eine
 #: Flaeche spaeter, geht es einmal von vorn, sie wird wieder beschnittenes
 #: Raster (`premesh`). Nicht fuer Zylinder und Kegel: Die Ebenen-Verfahren
 #: teilen in beide Richtungen gleich fein (Groesse nach der Kruemmung um die
 #: Achse), das Raster laengs der Achse nur nach dem Rand. GEMESSEN
-#: (RC_Buggy, 12.10.2026): fuenf Zylinderbaender mit Loch je 24 Polygone /
+#: (Testmodell E, 12.10.2026): fuenf Zylinderbaender mit Loch je 24 Polygone /
 #: 6 Dreiecke -> 104 / 0 mit 28 Polen, die Nachbarn doppelt so fein.
 GEWOELBT_LOCH = True
 #: Ab 1.50: gewoelbte Flaechen, die sonst kein Verfahren nimmt (bisher
-#: BRepMesh), ebenso. Aus: An der Kundenmodell und an RC_Buggy wurde so keine
+#: BRepMesh), ebenso. Aus: An der Kundenmodell und an Testmodell E wurde so keine
 #: Flaeche eine gewoelbte Ebene -- ungemessen, also nicht eingeschaltet.
 GEWOELBT_REST = False
 #: Ab 1.50: kurze gerade Enden schmaler ebener Streifen (step2.streifen)
@@ -188,8 +188,8 @@ ENDE_3D = 0.1
 MIN_SEGMENTS = 8
 TWO_PI = 2.0 * math.pi
 #: Ab 1.66.4: im SubD-Modus (SUBD_DEFL gesetzt) mindestens so viele
-#: Segmente je Vollkreis (vorher 8). GEMESSEN (Kundenmodell, 24.10.2026, Leonards
-#: Einstellungen, gegen 8): Proto 0 > 3 Grad 474 -> 360 mm2 (+5,8 %
+#: Segmente je Vollkreis (vorher 8). GEMESSEN (Kundenmodell, 24.10.2026,
+#: Einstellungen aus der Rueckmeldung, gegen 8): Proto 0 > 3 Grad 474 -> 360 mm2 (+5,8 %
 #: Polygone), Proto 7 392 -> 328 (+0,7 %), Proto 8 133 -> 105 (+7,6 %),
 #: Proto 13 37 -> 35 (-2,6 %) -- kleine Bohrungen, Zylinder und Kegel mit
 #: 45-Grad-Spalten wichen an den Enden ihrer Spalten bis 6 Grad ab. Die
@@ -225,7 +225,7 @@ SUBD_C = 4.8
 #: Flaechen siehe oben). Ein Bogen, der tangential in eine Ebene laeuft,
 #: weicht dort um etwa SUBD_TEIL_C x R x Winkel^2 ab (Kruemmungssprung,
 #: den die B-Spline glaettet). GEMESSEN: Gehaeuse, Viertelzylinder R3 mit 2
-#: Segmenten (45 Grad) 0,070 mm -> C = 0,038 (11.10.2026). Leonard
+#: Segmenten (45 Grad) 0,070 mm -> C = 0,038 (11.10.2026). Rueckmeldung
 #: (11.10.2026): "warum machst du an den kanten der cutouts so dichte
 #: geometrie? Da wuerde doch viel weniger reichen" -- vorher galt der
 #: Winkel der Stufe (11,5 Grad): Fensterecke R2 8 Segmente, Langlochende
@@ -234,7 +234,7 @@ SUBD_C = 4.8
 #: Knoten in der Bogenmitte, dort setzen die Linien der Ebenen an. Mit den
 #: Stuetzpunkten an den Geraden (STUETZ_TANGENTE) reicht C = 0,02.
 #: GEMESSEN (SubD 0,05, 11.10.2026; Polygone / groesste Abweichung mm):
-#:   C       Bogenplatte   Kappe        Ringband     face_recognition
+#:   C       Bogenplatte   Kappe        Ringband     Testmodell G
 #:   0,04    1503 / 0,063  1064 / 0,015 1793 / 0,027  910 / 0,012
 #:   0,02    1442 / 0,069   933 / 0,025 1226 / 0,045  805 / 0,021
 #:   0,01    1233 / 0,092   597 / 0,053 1116 / 0,125  805 / 0,021
@@ -581,9 +581,9 @@ def _kreuz3(u, v):
 # ------------------------------------------------------------ reine Rechnung
 #: Versuch (1.52): im SubD-Modus ganz kleine Kreise und Boegen (der Winkel
 #: der Stufe reicht fuer 8 je Vollkreis, Radius bis etwa 1,3 mm bei
-#: Leonards Einstellungen) mit 8 statt 16 je Vollkreis -- nur zwischen zwei
+#: Einstellungen aus der Rueckmeldung) mit 8 statt 16 je Vollkreis -- nur zwischen zwei
 #: gewoelbten Flaechen (siehe `_premesh`, `record`). GEMESSEN (12.10.2026,
-#: SubD wie Leonard): RC_Buggy 183 613 -> 162 250 Polygone, cylinder_head
+#: SubD wie in der Rueckmeldung): Testmodell E 183 613 -> 162 250 Polygone, cylinder_head
 #: 25 796 -> 21 690 (Grenzflaeche dort genauer, hoechstens 1,65 -> 1,48 mm;
 #: Motor-c 0,69 -> 0,35 mm); Kundenmodell 33 132 -> 31 266 -- aber an Proto 0
 #: lagen zwei Ebenen neben groeber gewordenen Zylindern 0,51 statt 0,26 mm
@@ -1572,7 +1572,7 @@ def _premesh(shape, deflection: float, angle: float, ohne_patch=(),
         # Trimmkanten nur gegen Ebenen und andere Rasterflaechen. GEMESSEN
         # (10.10.2026): Gegen Flaechen, die BRepMesh vernetzt und die
         # gewoelbt sind (B-Spline, Torus, Kegel, Kugel), haengt das Ergebnis
-        # vom Modell ab. RC_Buggy_2_front_suspension.stp: Dort setzt BRepMesh
+        # vom Modell ab. Testmodell E: Dort setzt BRepMesh
         # auf solchen Kanten viel mehr Punkte (eine 7 mm lange Kante: 667,
         # aus dem Raster 41) und fuellt die Nachbarflaeche mit wenigen
         # Kantenpunkten mit Dreiecken auf (2 634 -> 7 914); in Summe +22 000

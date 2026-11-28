@@ -4,7 +4,7 @@
 fast nur Quads, aber ohne Ordnung -- Edge Loops brechen am Rand jeder Ebene.
 Ein Modeller legt Ebenen dagegen als wenige Felder mit geraden Reihen an.
 Hier die drei haeufigsten Faelle (GEMESSEN 11.10.2026, Umriss ebener
-Flaechen: Testmodell B 801 Rechtecke, 271 mit einem Loch von 2 167; RC_Buggy 925
+Flaechen: Testmodell B 801 Rechtecke, 271 mit einem Loch von 2 167; Testmodell E 925
 Rechtecke, 596 mit einem Loch, 596 nur aus Boegen von 3 194):
 
 * **Viereck** -- vier Ecken (Knick ueber `ECKE_GRAD`), kein Loch: ein
@@ -42,7 +42,7 @@ GROESSE = 0.25
 #: Rand.
 KERN = 0.5
 #: Eine freie Kante darf fuer den Ausgleich hoechstens so viel mal ihren
-#: Bedarf bekommen (patch.solve). GEMESSEN (face_recognition, 11.10.2026):
+#: Bedarf bekommen (patch.solve). GEMESSEN (Testmodell G, 11.10.2026):
 #: mit 50 trugen die Reihen die Dichte fester Kanten (Rundungen, 12 + 12 +
 #: ... nebeneinander) durch ganze Ebenen, 926 -> 1 957 Polygone; dahinter
 #: endet die Reihe in einem frei vernetzten Feld.
@@ -887,7 +887,7 @@ def _kreuz_layout(k, fremd=None, nah_fremd=None, boegen=True) -> Optional[dict]:
 #: (Rechtecke um die Boegen hoechstens dieser Anteil der Flaeche): das
 #: Kreuzraster mit Boegen vor dem Fluss-Layout. Seine Linien laufen ueber
 #: die Kanten in die Nachbarebenen weiter (`_weiterfuehren`), die Seiten
-#: gegenueber haben dieselben Zahlen. GEMESSEN (face_recognition,
+#: gegenueber haben dieselben Zahlen. GEMESSEN (Testmodell G,
 #: 11.10.2026): L-foermige Deckflaeche mit einer Ecke R5 -- im Fluss-Layout
 #: drei Felder, deren Gegenseiten die Nachbarn verschieden geteilt hatten
 #: (4 gegen 14 Abschnitte), frei vernetzt mit Dreiecken; 1.48.0 h hatte dort
@@ -905,7 +905,7 @@ KREUZ_BOGEN_ANTEIL = 0.15
 #: 18 Polygone mit 4 Dreiecken, im Fluss-Layout je 10 Quads; sonst an den 14
 #: Teilen keine Ebene betroffen (die Ecken R der Lasche Teil f0372 drehen
 #: sich um 90 Grad und bleiben im Kreuzraster: 26 Quads statt 42 im
-#: Fluss-Layout). RC_Buggy: Schlitze im Lager im Fluss-Layout mit ebenso
+#: Fluss-Layout). Testmodell E: Schlitze im Lager im Fluss-Layout mit ebenso
 #: vielen Dreiecken -> Kreuzraster wie 1.48.3. 0 = aus.
 FASE_GRAD = 10.0
 
@@ -913,7 +913,7 @@ FASE_GRAD = 10.0
 def _fase_schlecht(k) -> bool:
     """Fluss-Layout wegen einer Fase (statt Kreuzraster) hat im Probelauf
     Dreiecke -- dann lieber das Kreuzraster wie bis 1.48.3. GEMESSEN
-    (12.10.2026, RC_Buggy, Schlitze im Lager f2537 bis f2544): im
+    (12.10.2026, Testmodell E, Schlitze im Lager f2537 bis f2544): im
     Fluss-Layout ebenso viele Dreiecke wie im Kreuzraster (14 je Lager),
     aber die Lagerflaeche daneben 416 -> 526 Polygone."""
     st = k.get("raster_stat")
@@ -960,9 +960,9 @@ def layout(k, fluss=True) -> Optional[dict]:
     # Ab 1.48.1: Ebenen mit einem Fenster (Loch aus Geraden und Boegen)
     # gleich ans Fluss-Layout -- das Kreuzraster baut zwischen dem Fenster und
     # seinem Rechteck ab (Faecher an den Ecken), das Fluss-Layout legt einen
-    # vollen Ring Quads parallel zum Fenster. GESEHEN an face_recognition
+    # vollen Ring Quads parallel zum Fenster. GESEHEN an Testmodell G
     # (Tasche mit R5, 11.10.2026). Der Umriss ist der groesste Rand, nicht
-    # unbedingt der erste (face_recognition: das Fenster kam zuerst).
+    # unbedingt der erste (Testmodell G: das Fenster kam zuerst).
     fenster = False
     if fluss and _fl.FLUSS and _fl.FENSTER_KASTEN and len(k["loops"]) > 1:
         roh = [abs(_flaeche([p for o in occs for p in _stueck_pts(o)[:-1]])) for occs in k["loops"]]
@@ -1475,7 +1475,7 @@ WEITER_NAH = 0.03
 WEITER_VIRTUELL = True
 #: ... und Linien der Fluss-Layouts (ab 1.48.1, aus). GEMESSEN (SubD 0,05,
 #: 11.10.2026; Polygone / Dreiecke aus -> an): Bogenplatte 1442 / 22 ->
-#: 1516 / 44, Kappe 1064 / 2 -> 1068 / 6, face_recognition 953 / 6 ->
+#: 1516 / 44, Kappe 1064 / 2 -> 1068 / 6, Testmodell G 953 / 6 ->
 #: 1022 / 4 -- die zusaetzlichen Linien enden in den Nachbarn in Faechern.
 FLUSS_WEITER = False
 
@@ -1519,7 +1519,7 @@ def _weiterfuehren(lays) -> None:
                 punkte.setdefault(id(rec), {}).setdefault(id(k), set()).add(round(t, 12))
             # Linien eines Fluss-Layouts (step2.ebene_fluss) im Kreuzraster
             # der Nachbarebene weiterfuehren (FLUSS_WEITER, aus: siehe dort).
-            # GESEHEN (face_recognition, 11.10.2026): ohne teilt der Fluss die
+            # GESEHEN (Testmodell G, 11.10.2026): ohne teilt der Fluss die
             # gemeinsame Kante an seinen Linien, das Kreuzraster gegenueber
             # gleichmaessig -- die Reihen der Nachbarebene laufen schraeg.
             if FLUSS_WEITER and lay.get("art") == "fluss":
@@ -2373,7 +2373,7 @@ def _uebergang_bau(B, R, T, L, uv_von, neuer, voll=0, kompakt_ok=True):
     # 1.65: Dichtesprung (gleich lange Gegenseiten, aber z.B. 20 gegen 10
     # Abschnitte) in EINER Abbaureihe abbauen, die 3:1-Muster ueber die
     # Reihe verteilt, darueber reines Raster -- statt Reihe fuer Reihe
-    # (das stapelte die Muster zu einer Polsaeule mit Faecher, Leonard
+    # (das stapelte die Muster zu einer Polsaeule mit Faecher, Rueckmeldung
     # 23.10.2026 an der Kundenmodell-Wand). Echte Verjuengung (Trapez: oben kurz)
     # bleibt schrittweise.
     kompakt = False

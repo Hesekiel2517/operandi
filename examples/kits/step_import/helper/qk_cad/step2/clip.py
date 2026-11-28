@@ -98,7 +98,7 @@ RING_DICHTE = 0.5
 #: B-Spline mit Pol) als beschnittenes Raster. Die Polkante muss in (u, v)
 #: auf einer Parameterlinie liegen; sie bekommt einen Knoten an jeder Linie,
 #: die sie kreuzt (alle auf dem Pol, wie die Rechteck-Raster in step2.grid).
-#: GEMESSEN (10.10.2026): Testmodell B 19, RC_Buggy 97 Flaechen mit
+#: GEMESSEN (10.10.2026): Testmodell B 19, Testmodell E 97 Flaechen mit
 #: Pol blieben deshalb bei BRepMesh; jede entartete Kante lag auf einer
 #: Parameterlinie.
 POLE = True
@@ -1454,7 +1454,7 @@ def _pruefen_rechnen(k, us_, vs_, deflection, angle) -> Tuple[float, float, floa
     # Schmale Raster (eine oder zwei Zellen quer): lange Zellen in schmalen,
     # schraeg liegenden Gebieten haben Mitte und Ecken oft draussen. Dann
     # zaehlt jede Zelle, die das Gebiet an einer von 5 x 5 Stellen trifft.
-    # GEMESSEN (RC_Buggy, 10.10.2026): Kegelstreifen mit 6 x 0 Linien wurden
+    # GEMESSEN (Testmodell E, 10.10.2026): Kegelstreifen mit 6 x 0 Linien wurden
     # sonst nicht geprueft und fielen erst beim Bau durch. Fuer alle Raster
     # (Kundenmodell Flaeche 1044, BSpline): 6 x 18 -> 22 x 51 Linien, weil Zellen
     # mit einem Zipfel im Gebiet ueber die Beschnittkante hinaus gemessen
@@ -1810,7 +1810,7 @@ def _pol_ring(k, deflection) -> None:
     * Gibt es keine, reichen die Faecher bis an den Rand. Sind dort mehr als
       ein Viertel der Paare nicht konvex oder zu weit von der Flaeche, kommt
       eine Linie dazu, hoechstens auf halbem Weg zum naechsten Randpunkt.
-      GEMESSEN (RC_Buggy, 10.10.2026): Kegel mit Spitze, vom Sechskant
+      GEMESSEN (Testmodell E, 10.10.2026): Kegel mit Spitze, vom Sechskant
       beschnitten -- der Rand biegt sich zwischen den Ecken zur Spitze hin,
       42 von 48 Paaren waren nicht konvex. Kegelspitze mit Querbohrung
       (selbst gebaut): kein Paar hielt die Toleranz."""
@@ -3034,7 +3034,7 @@ def build(k, deflection, angle) -> dict:
     wie step2.trim.build). ClipError, wenn es nicht passt.
 
     Scheitert eine Flaeche mit Mittelpunkt auf der Kegelnaht (siehe
-    `params`), noch einmal ohne ihn. GEMESSEN (RC_Buggy, 10.10.2026): Zwei
+    `params`), noch einmal ohne ihn. GEMESSEN (Testmodell E, 10.10.2026): Zwei
     Kegel mit vielen Aussparungen am Rand fielen mit dem Mittelpunkt durch
     (0,118 mm an einer langen Diagonale vom Mittelpunkt aus), ohne ihn nicht.
     """

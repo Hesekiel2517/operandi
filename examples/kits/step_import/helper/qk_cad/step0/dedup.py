@@ -622,7 +622,7 @@ def merge_topology_variants(groups: List[ProtoGroup], tol_confirm: float,
 
     Die Vorgruppierung verlangt gleiche Flaechen-, Punkt- und Kantenzahl
     (`coarse_key`). Exporter teilen aber Flaechen unterschiedlich auf:
-    GEMESSEN an LED_Screw.stp (24.09.2026) trugen 59 gleiche LEDs 23
+    GEMESSEN an Testmodell F (24.09.2026) trugen 59 gleiche LEDs 23
     Prototypen mit 68/69 Flaechen und 114-118 Eckpunkten. Paarweise
     gemessen lagen sie in 7 echten Formen; innerhalb einer Form wichen
     die Eckpunkte hoechstens 0.005 mm ab, zwischen den Formen mindestens
