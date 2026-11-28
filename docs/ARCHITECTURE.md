@@ -135,7 +135,12 @@ Kits are optional add-ons installed into a Kits folder in the data folder
 and turned on by the user. Kit API 1 lets a kit add file types to import:
 a helper program in the kit's own process converts the file into one
 Operandi reads (`kit_manifest`, `kit_folder`, `kit_import` in core;
-`operandi.kit.*` in the app). [KITS.md](KITS.md) is the contract.
+`operandi.kit.*` in the app). Kit API 2 adds kit commands made of command
+lines Operandi already runs (`kit_commands` in core, registered through
+`Registry::register_kit`). Kits written for the reference app (an
+`index.cfg` folder) can be installed and read by `operandi.kit.check`,
+which prints a port report without running anything (`kit_reference` in
+core). [KITS.md](KITS.md) is the contract.
 
 ## Where the specs fit
 

@@ -1159,6 +1159,7 @@ pub fn stand_in_manifest(report: &PortReport) -> crate::kit_manifest::KitManifes
         },
         importers: Vec::new(),
         commands: Vec::new(),
+        renderers: Vec::new(),
     }
 }
 

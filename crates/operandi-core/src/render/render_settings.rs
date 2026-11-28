@@ -149,6 +149,16 @@ pub struct RenderSettings {
     /// left out of files while off at their defaults.
     #[serde(skip_serializing_if = "crate::post_effects::PostEffects::is_default")]
     pub post: crate::post_effects::PostEffects,
+    /// The Renderer choice (renderer kits): the full id of the renderer
+    /// Render uses, `cycles` or `<kit id>.<name>` (`kit_render`). A kit
+    /// renderer that is missing is kept as it is (KIT-1). Native version
+    /// 70; left out of files while Cycles.
+    #[serde(skip_serializing_if = "is_cycles")]
+    pub renderer: String,
+}
+
+fn is_cycles(id: &String) -> bool {
+    id == crate::kit_render::DEFAULT
 }
 
 impl Default for RenderSettings {
@@ -170,6 +180,7 @@ impl Default for RenderSettings {
             preview_convergence: 1.0,
             preview_time_limit: 0.0,
             post: Default::default(),
+            renderer: crate::kit_render::DEFAULT.into(),
         }
     }
 }
@@ -239,7 +250,14 @@ impl RenderSettings {
                 "Max Render Time must be 0 to {MAX_PREVIEW_MINUTES} minutes"
             ));
         }
+        crate::kit_render::check_id(&self.renderer)?;
         self.post.validate()
+    }
+
+    /// Whether the scene renders with a kit's renderer rather than a
+    /// built-in one (the Cycles-only rows then grey out).
+    pub fn uses_kit_renderer(&self) -> bool {
+        !crate::kit_render::is_built_in(&self.renderer)
     }
 
     pub fn is_default(&self) -> bool {
@@ -255,6 +273,7 @@ impl RenderSettings {
             denoise: self.denoise,
             adaptive_threshold: self.adaptive_threshold,
             direct_caustics: self.direct_caustics.clone(),
+            renderer: self.renderer.clone(),
             ..Self::default()
         };
         *self != old_rows

@@ -339,6 +339,8 @@ mod join_symmetry;
 mod kit_commands;
 #[path = "kit_reference.rs"]
 mod kit_reference;
+#[path = "kit_renderers.rs"]
+mod kit_renderers;
 #[path = "kits.rs"]
 mod kits;
 #[path = "last_mesh.rs"]

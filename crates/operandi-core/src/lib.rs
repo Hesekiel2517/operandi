@@ -159,8 +159,12 @@ pub mod multires;
 pub mod polygon;
 #[path = "render/post_effects.rs"]
 pub mod post_effects;
+#[path = "render/render_renderer.rs"]
+pub mod render_renderer;
 #[path = "render/render_settings.rs"]
 pub mod render_settings;
+#[path = "render/render_snapshot.rs"]
+pub mod render_snapshot;
 #[path = "materials/shading.rs"]
 pub mod shading;
 pub mod subdivision;
@@ -442,6 +446,8 @@ pub mod kit_item;
 pub mod kit_manifest;
 #[path = "kits/kit_reference.rs"]
 pub mod kit_reference;
+#[path = "kits/kit_render.rs"]
+pub mod kit_render;
 #[path = "anim/layer_channels.rs"]
 pub mod layer_channels;
 #[path = "meshops/mesh_stack.rs"]
