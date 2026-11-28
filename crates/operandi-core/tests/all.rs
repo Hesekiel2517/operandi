@@ -637,6 +637,8 @@ mod polygon_connected_double_click;
 #[cfg(operandi_specs)]
 #[path = "polygon_extrude_measured.rs"]
 mod polygon_extrude_measured;
+#[path = "polygon_loop_many.rs"]
+mod polygon_loop_many;
 #[path = "polygon_make_basic.rs"]
 mod polygon_make_basic;
 #[path = "polygon_merge.rs"]

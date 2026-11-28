@@ -4,7 +4,7 @@
 //! from the picked side only when Symmetry is on, then add the mirror side.
 //!
 //! With Symmetry on, every click also selects its mirror (SYM-B2-10), so two
-//! adjacent polygons arrive as four seeds: `a, a', b, b'`. Loop needs one or
+//! adjacent polygons arrive as four seeds: `a, a', b, b'`. Loop needed one or
 //! two seeds and gave up. The rule (Jason): only the picks on the side you
 //! clicked count.
 //!
