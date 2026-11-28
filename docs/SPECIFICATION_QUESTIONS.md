@@ -8443,6 +8443,9 @@ readings (numbering continues the spec's PNT-Q list where it named one):
 - **PNT-Q19** Live display re-sends the whole image to the GPU at most
   about 30 times a second during a stroke, not only the changed tiles
   (the stroke tracks the changed rectangle for that later).
+  *Closed 2026-11-27 (painting speed pass):* only changed 64 × 64 tiles go
+  to the card, every frame, in the 3D views, the UV view, the Image Viewer
+  and the Images list; undo and redo write back only the stroke's tiles.
 - **PNT-Q20** Only the paint target's mesh is painted, and only it hides
   texels (other meshes in front don't block the paint); every polygon of
   the mesh takes paint, not only those the target's material group covers.
@@ -8619,6 +8622,8 @@ stage 1's PNT-Q10 (the viewport shows a picked PSD layer).
   rectangle (and the mip pixels over it) into the texture, every frame; a
   UV-view stroke still sends whole pictures ~30 a second, and the Images
   viewer window updates at the release.
+  *Closed 2026-11-27:* the UV view's and viewer's textures take only the
+  changed tiles too (see PNT-Q19).
 - **PNT-Q59** Tool-choice flyouts: Fill / Linear / Radial Gradient, Blur
   / Sharp, Procedural / Sphere, and one Inks flyout (its items add or
   remove that ink). Line, Smudge and Lasso stand alone. Hold or

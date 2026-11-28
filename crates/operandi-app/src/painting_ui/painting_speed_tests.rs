@@ -43,10 +43,8 @@ pub(crate) fn timed_stroke(a: &mut Operandi, ctx: &Context, at: egui::Vec2) -> [
     let c = a.viewport_rect.center() + at;
     let _ = draw(a, ctx, SIZE, vec![Event::PointerMoved(c)]);
     let t = Instant::now();
-    eprintln!("press frame");
     let _ = draw(a, ctx, SIZE, vec![pointer(c, true, Modifiers::NONE)]);
     let press = t.elapsed();
-    eprintln!("press total {:.2}", press.as_secs_f64() * 1e3);
     let mut worst = Duration::ZERO;
     for k in 1..12 {
         let t = Instant::now();
@@ -56,11 +54,9 @@ pub(crate) fn timed_stroke(a: &mut Operandi, ctx: &Context, at: egui::Vec2) -> [
             SIZE,
             vec![Event::PointerMoved(c + vec2(k as f32 * 3., 0.))],
         );
-        eprintln!("drag frame {:.2}", t.elapsed().as_secs_f64() * 1e3);
         worst = worst.max(t.elapsed());
     }
     let t = Instant::now();
-    eprintln!("release frame");
     let _ = draw(
         a,
         ctx,
@@ -68,15 +64,6 @@ pub(crate) fn timed_stroke(a: &mut Operandi, ctx: &Context, at: egui::Vec2) -> [
         vec![pointer(c + vec2(33., 0.), false, Modifiers::NONE)],
     );
     let release = t.elapsed();
-    eprintln!("release total {:.2}", release.as_secs_f64() * 1e3);
-    for k in 0..3 {
-        let t = Instant::now();
-        let _ = draw(a, ctx, SIZE, vec![]);
-        eprintln!(
-            "after-release frame {k} {:.2}",
-            t.elapsed().as_secs_f64() * 1e3
-        );
-    }
     for _ in 0..2 {
         let _ = draw(a, ctx, SIZE, vec![]);
     }

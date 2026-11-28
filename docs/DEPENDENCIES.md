@@ -699,6 +699,10 @@ file. No ArtCraft names or logos are used.
   `bake/curvature.rs` (from `crates/bake/src/map/curvature.rs`),
   `uv_atlas.rs` (from `crates/geom/src/unwrap.rs`) and
   `interchange/threemf.rs` (structure of craft-libs `crates/mesh/src/threemf.rs`).
+- `operandi-paint/src/tile.rs` (copy-on-write 64 × 64 image tiles: the
+  shared tile table, shared tiles, unallocated tiles reading zero), from
+  `parked/texture-painting/texel/src/tile.rs`, made generic over the sample
+  type and channel count (painting speed pass, 2026-11-27).
 - `operandi-core/src/anim/time_tick.rs` (exact time: `Tick`, `FrameRate`), from
   craft-libs `crates/time/src/lib.rs` at 42bb9d35, cut to the Tick and
   FrameRate part (phase 0 doors, 2026-11-17).

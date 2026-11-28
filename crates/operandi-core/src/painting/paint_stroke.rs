@@ -436,22 +436,6 @@ impl PaintView {
     }
 }
 
-/// OPERANDI_PAINT_TIMING set: a stroke's stages print their times.
-pub fn timing() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("OPERANDI_PAINT_TIMING").is_some())
-}
-
-macro_rules! ptime {
-    ($l:expr, $e:expr) => {{
-        let t0 = std::time::Instant::now();
-        let r = $e;
-        if timing() {
-            eprintln!("    {} {:.2} ms", $l, t0.elapsed().as_secs_f64() * 1e3);
-        }
-        r
-    }};
-}
 /// One texel the stroke can reach.
 #[derive(Clone, Copy, Debug)]
 struct Texel {
@@ -552,12 +536,10 @@ impl Mask {
     }
 }
 
-/// One screen cell's part of a dab: the texels the tip reached, those
-/// whose visibility was tested now, and the seen ones' dab strengths and
-/// tip colours.
+/// One screen cell's part of a dab: the texels whose visibility was
+/// tested now, and the seen ones' dab strengths and tip colours.
 #[derive(Default)]
 struct DabCell {
-    reached: usize,
     tested: Vec<(u32, bool)>,
     weighted: Vec<(u32, f32)>,
     colours: Vec<TipColour>,
@@ -790,10 +772,7 @@ impl PaintStroke {
         // places it in this view. A falloff's weights change it, so a
         // stroke with one rasterises afresh.
         let surface = match &falloff {
-            None => ptime!(
-                "cached_surface",
-                cached_surface(item, &map_name, px.width, px.height)
-            ),
+            None => cached_surface(item, &map_name, px.width, px.height),
             Some(f) => Arc::new(surface_texels(
                 item,
                 &map_name,
@@ -811,20 +790,17 @@ impl PaintStroke {
             .collect();
         // Texels are placed in the view a screen tile at a time, as dabs
         // first reach it (`Lazy`): a press only places each polygon's box.
-        let lazy = ptime!(
-            "Lazy::new",
-            Lazy::new(
-                surface.clone(),
-                &view,
-                world,
-                setup
-                    .settings
-                    .use_falloff
-                    .then_some(setup.lasso)
-                    .flatten()
-                    .cloned(),
-                falloff.is_some(),
-            )
+        let lazy = Lazy::new(
+            surface.clone(),
+            &view,
+            world,
+            setup
+                .settings
+                .use_falloff
+                .then_some(setup.lasso)
+                .flatten()
+                .cloned(),
+            falloff.is_some(),
         );
         let bvh = surface.bvh.clone();
         // The image's tiles are shared until painted: no copy here.
@@ -1059,7 +1035,7 @@ impl PaintStroke {
         }
         let reach = radius * self.extra.reach();
         let r2 = reach * reach;
-        ptime!("place_near", self.place_near(center, reach));
+        self.place_near(center, reach);
         let (cx0, cy0) = (
             ((center.x - reach) / CELL).floor() as i32,
             ((center.y - reach) / CELL).floor() as i32,
@@ -1068,7 +1044,6 @@ impl PaintStroke {
             ((center.x + reach) / CELL).floor() as i32,
             ((center.y + reach) / CELL).floor() as i32,
         );
-        let t_hits = std::time::Instant::now();
         let tip = self.settings.tip;
         let travel = self.travel;
         // The image-space stroke (UV view) has one cell: the pixels under
@@ -1113,7 +1088,6 @@ impl PaintStroke {
                 let Some((wt, colour)) = extra.eval(&tip, d, angle, uv, travel) else {
                     continue;
                 };
-                cell.reached += 1;
                 let seen = match this.visible[i as usize] {
                     0 => {
                         let ok = texel_visible(t, &this.view, world, &this.world_inv, &this.bvh);
@@ -1145,29 +1119,18 @@ impl PaintStroke {
         let total: usize = cells.iter().map(|c| c.weighted.len()).sum();
         let mut weighted = Vec::with_capacity(total);
         let mut colours = Vec::with_capacity(total);
-        let mut hits = 0;
         for c in cells {
-            hits += c.reached;
             for (i, ok) in c.tested {
                 self.visible[i as usize] = if ok { 1 } else { 2 };
             }
             weighted.extend(c.weighted);
             colours.extend(c.colours);
         }
-        if timing() {
-            eprintln!(
-                "    hits {hits} gathered in {:.2} ms",
-                t_hits.elapsed().as_secs_f64() * 1e3
-            );
+        match self.tool {
+            PaintTool::Smudge => self.smudge(center, &weighted),
+            PaintTool::Blur | PaintTool::Sharpen => self.blur(&weighted),
+            _ => self.lay(center, &weighted, &colours),
         }
-        ptime!(
-            "lay",
-            match self.tool {
-                PaintTool::Smudge => self.smudge(center, &weighted),
-                PaintTool::Blur | PaintTool::Sharpen => self.blur(&weighted),
-                _ => self.lay(center, &weighted, &colours),
-            }
-        );
         self.last_center = Some(center);
     }
 
