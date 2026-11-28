@@ -1,7 +1,7 @@
 //! The Render Passes panel and pass batch renders (render_passes.rs in
 //! core holds the data and commands).
 //!
-//! The panel follows Leo's PassMonkey kit: a table with one column per
+//! The panel follows Leonard Billeke's PassMonkey kit: a table with one column per
 //! pass and one row per channel. A cell is bright when the pass stores a
 //! value and dim and italic when it inherits the base. Typing into a cell
 //! stores the value in that pass without switching passes. The Active row

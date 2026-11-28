@@ -16,7 +16,7 @@
 //! pass (from the pass table or `operandi.pass.setValue`) never switches
 //! passes.
 //!
-//! Behaviour follows Leo's PassMonkey kit (MIT; see docs/DEPENDENCIES.md),
+//! Behaviour follows Leonard Billeke's PassMonkey kit (MIT; see docs/DEPENDENCIES.md),
 //! rewritten for Operandi's own scene model; no spec yet, so choices here
 //! are provisional (RP-Q* in docs/SPECIFICATION_QUESTIONS.md).
 //!
