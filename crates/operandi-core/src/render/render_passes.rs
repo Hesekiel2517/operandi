@@ -20,7 +20,7 @@
 //! rewritten for Operandi's own scene model; no spec yet, so choices here
 //! are provisional (RP-Q* in docs/SPECIFICATION_QUESTIONS.md).
 //!
-//! Saved with the scene (native version 69). Every change is one undo
+//! Saved with the scene (native version 70). Every change is one undo
 //! step; picking the group the table shows is view state.
 use crate::channels::Target;
 use crate::{Command, Editor, Result, Scene};

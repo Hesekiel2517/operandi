@@ -371,7 +371,7 @@ pub struct Scene {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<crate::item_groups::ItemGroup>,
     /// Render pass groups and their passes (render_passes.rs). Saved only
-    /// when there are any; native version 69.
+    /// when there are any; native version 70.
     #[serde(
         default,
         skip_serializing_if = "crate::render_passes::RenderPasses::is_default"
