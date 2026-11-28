@@ -26,6 +26,13 @@ The environment picture in the 3D view (HDRI, 2026-11-12) names half 2.7.1
 (MIT OR Apache-2.0) directly for its Rgba16Float texture; it was already in
 the tree through exr. No new crate.
 
+Renderer kits (2026-11-28, `operandi-cycles/src/kit_renderer.rs`) name exr
+1.74.2 and png 0.18 directly in operandi-cycles, to read a kit renderer's
+pictures; both were already in the tree (the app and core use them). No
+new crate. The example kit's helper (`examples/kits/snapshot_preview`) is
+its own workspace and uses serde_json only; it doesn't build with
+Operandi.
+
 The dependency inventory below includes platform-conditional dependencies; inclusion
 does not mean that every package is linked into the macOS binary. Cargo.lock pins
 checksums and sources. Upstream license texts remain in the Cargo registry source

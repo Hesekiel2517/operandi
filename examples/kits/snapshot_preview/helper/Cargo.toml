@@ -1,6 +1,6 @@
 # The example renderer kit's helper program. Its own workspace, so it never
 # builds with Operandi itself: a kit's helper is a separate program
-# (docs/kits/renderers.md).
+# (docs/guide/src/kits/renderers.md).
 [package]
 name = "snapshot-preview-helper"
 version = "1.0.0"

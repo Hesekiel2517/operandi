@@ -1,6 +1,6 @@
 # The example renderer kit: renders the scene's render snapshot (ORS,
-# docs/kits/ors.md) with a tiny ray caster. Copy this folder to start an
-# outside renderer of your own; docs/kits/renderers.md explains every
+# docs/guide/src/kits/ors.md) with a tiny ray caster. Copy this folder to start an
+# outside renderer of your own; docs/guide/src/kits/renderers.md explains every
 # field and the helper protocol.
 
 [kit]

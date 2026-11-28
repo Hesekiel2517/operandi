@@ -1,4 +1,4 @@
-//! Renderer kits, slice A (kit API 3; docs/kits/renderers.md): the
+//! Renderer kits, slice A (kit API 3; docs/guide/src/kits/renderers.md): the
 //! `[[renderer]]` manifest table, the renderer table and Renderer choice,
 //! a scene naming a missing renderer, and helper protocol 2 with stand-in
 //! helpers.

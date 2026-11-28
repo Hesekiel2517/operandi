@@ -1,6 +1,6 @@
 //! The Render item's Renderer choice as commands (renderer kits slice A):
 //! `operandi.render.renderer`, `operandi.render.renderers` and
-//! `operandi.render.snapshot` (docs/kits/renderers.md).
+//! `operandi.render.snapshot` (docs/guide/src/kits/renderers.md).
 use crate::kit_render;
 use crate::{Command, Editor, Result};
 use serde_json::{Map, Value};

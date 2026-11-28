@@ -1,5 +1,5 @@
 //! Which Render Outputs a kit renderer can make (renderer kits slice A,
-//! docs/kits/ors.md "Outputs").
+//! docs/guide/src/kits/ors.md "Outputs").
 //!
 //! A kit renderer hands back the raw pictures Render Outputs are made
 //! from, under the published names (`render_snapshot::OUTPUT_NAMES`). Each

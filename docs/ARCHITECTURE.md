@@ -140,7 +140,13 @@ lines Operandi already runs (`kit_commands` in core, registered through
 `Registry::register_kit`). Kits written for the reference app (an
 `index.cfg` folder) can be installed and read by `operandi.kit.check`,
 which prints a port report without running anything (`kit_reference` in
-core). [KITS.md](KITS.md) is the contract.
+core). Kit API 3 adds outside renderers: the Render item's Renderer
+choice comes from one table of built-in and kit renderers (`kit_render` in
+core), and for each frame a helper program reads a render snapshot ("ORS",
+`render_snapshot` in core, built from the Cycles hand-off's own data by
+`snapshot.rs` in operandi-cycles) and writes pictures that go through the
+usual output and save path (`kit_renderer.rs`). [KITS.md](KITS.md) is the
+contract.
 
 ## Where the specs fit
 

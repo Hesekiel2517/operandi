@@ -62,7 +62,10 @@ fn the_example_kit_renders_a_cube() {
         .unwrap()
         .1;
     let d = depth[(15 * 40 + 20) * 4];
-    assert!((d - 5.5).abs() < 0.01, "the 1 m cube's front is 5.5 m away: {d}");
+    assert!(
+        (d - 5.5).abs() < 0.01,
+        "the 1 m cube's front is 5.5 m away: {d}"
+    );
     assert!(control.notes().iter().any(|n| n.contains("triangles")));
     let _ = std::fs::remove_dir_all(&out);
 }

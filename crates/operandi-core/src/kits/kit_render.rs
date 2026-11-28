@@ -1,5 +1,5 @@
 //! Renderers added by kits, and helper protocol 2 that runs them (renderer
-//! kits slice A; KIT-1..KIT-4; docs/kits/renderers.md).
+//! kits slice A; KIT-1..KIT-4; docs/guide/src/kits/renderers.md).
 //!
 //! One table holds every renderer the Render item's Renderer choice
 //! offers: the built-in ones ([`BUILT_IN`]) and those of the kits that are

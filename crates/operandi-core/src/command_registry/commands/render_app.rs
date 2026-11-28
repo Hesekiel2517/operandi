@@ -17,7 +17,7 @@ pub(super) const COMMANDS: &[Entry] = &[
             &[],
             crate::per_light_outputs::run,
         ),
-    // Renderer kits (render_renderer.rs, docs/kits/renderers.md).
+    // Renderer kits (render_renderer.rs, docs/guide/src/kits/renderers.md).
     script(crate::render_renderer::RENDERER, Render, "Sets the Render item's Renderer (name:cycles or name:<kit id>.<renderer>, one undo step), or reads it (name:?). A renderer from a kit that isn't on is kept, and Render then says so.")
         .operandi()
         .undo()
@@ -38,7 +38,7 @@ pub(super) const COMMANDS: &[Entry] = &[
             crate::render_renderer::run,
         )
         .example("operandi.render.renderers"),
-    script(crate::render_renderer::SNAPSHOT, Render, "Writes the render snapshot (ORS) the scene's renderer would read for the current frame (or frame:) into a folder, without rendering; for kit authors (docs/kits/ors.md). Needs a render camera.")
+    script(crate::render_renderer::SNAPSHOT, Render, "Writes the render snapshot (ORS) the scene's renderer would read for the current frame (or frame:) into a folder, without rendering; for kit authors (docs/guide/src/kits/ors.md). Needs a render camera.")
         .operandi()
         .query()
         .quiet()

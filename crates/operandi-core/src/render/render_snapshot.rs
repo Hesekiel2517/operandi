@@ -1,6 +1,6 @@
 //! The render snapshot, "ORS" version 1: the evaluated scene as plain data
 //! for an outside renderer (renderer kits, KIT-2, KIT-3;
-//! docs/kits/ors.md is the published format).
+//! docs/guide/src/kits/ors.md is the published format).
 //!
 //! A snapshot is a folder: `scene.json` (UTF-8 JSON), `scene.bin`
 //! (little-endian arrays the JSON points into) and `materials/<id>.mtlx`
@@ -33,7 +33,7 @@ pub const SCENE_BIN: &str = "scene.bin";
 pub const MATERIALS_DIR: &str = "materials";
 
 /// The outputs a renderer may make, under their published names
-/// (docs/kits/ors.md, "Outputs"). Each is one of the raw pictures Render
+/// (docs/guide/src/kits/ors.md, "Outputs"). Each is one of the raw pictures Render
 /// Outputs are made from, so a kit's pictures go through the same output
 /// processing and saving as Cycles' (`operandi-cycles` maps each name to
 /// its pass). `combined` is the beauty picture with coverage in alpha;
@@ -188,7 +188,7 @@ bin_array!(U32s, u32, "u32");
 // ------------------------------------------------------------ the format
 
 /// A whole snapshot: what `scene.json` holds, with its arrays in memory.
-/// Field meanings are in docs/kits/ors.md.
+/// Field meanings are in docs/guide/src/kits/ors.md.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub format: String,
