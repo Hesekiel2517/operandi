@@ -1474,6 +1474,7 @@ impl Operandi {
                         }
                         self.run(Command::BeginSelection);
                         let hit = self.select_at(pos, r, modifiers);
+                        self.select_press_hit = hit;
                         // A possible first press of a Shift+double-click on
                         // empty space (Expand Selection, empty_expand.rs).
                         self.note_empty_shift_press(hit, modifiers, press_time, pos);
@@ -1697,8 +1698,11 @@ impl Operandi {
                         if matches!(g.kind, input::GestureKind::Select) {
                             self.run(Command::EndSelection { cancel: false });
                             // #55: an item press let go over the Items list
-                            // drops the selected items there.
+                            // drops the selected items there. #82: only a
+                            // press that landed on an item; one on empty
+                            // space (Shift or not) carries nothing.
                             if self.editor.scene.selection.mode == Mode::Item
+                                && std::mem::take(&mut self.select_press_hit)
                                 && !r.contains(pos)
                                 && self.editor.session.live.is_none()
                             {

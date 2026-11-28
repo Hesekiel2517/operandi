@@ -1409,6 +1409,9 @@ struct Operandi {
     /// Edge mode: time and place of the last ordinary select press, so the
     /// next one can make it a double-click (Select Loop).
     last_component_press: Option<(f64, Pos2)>,
+    /// The current selection press landed on something (an item in Item
+    /// mode). Only such a press carries items to the Items list (#82).
+    select_press_hit: bool,
     /// A Shift press that missed every component (empty_expand.rs), so a
     /// second one there makes Expand Selection.
     last_empty_shift_press: Option<(f64, Pos2)>,
@@ -2120,6 +2123,7 @@ impl Operandi {
             selection_context_requested: false,
             modeling_menu_pressed: false,
             last_component_press: None,
+            select_press_hit: false,
             last_empty_shift_press: None,
             modeling_menu_requested: false,
             pie: None,
