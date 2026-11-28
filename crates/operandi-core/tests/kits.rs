@@ -336,8 +336,8 @@ fn the_example_kit_imports_its_cube() {
         .unwrap()
         .filter_map(|e| e.ok())
         .map(|e| e.path())
-        .find(|p| p.extension().is_some_and(|e| e == "zip"))
-        .expect("a kit zip");
+        .find(|p| kit_folder::is_package(p))
+        .expect("a kit package (.opkit)");
     let kits = out.join("Kits");
     assert_eq!(
         kit_folder::install(&zip, &kits, false).unwrap(),
