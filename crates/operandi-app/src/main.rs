@@ -456,6 +456,8 @@ mod plane_handles_tests;
 #[cfg(test)]
 #[path = "create_tools/plane_teapot_tests.rs"]
 mod plane_teapot_tests;
+#[path = "anim/playblast_output.rs"]
+mod playblast_output;
 #[path = "tools/poly_haul_drag.rs"]
 mod poly_haul_drag;
 #[path = "polygons/polygon_align.rs"]
