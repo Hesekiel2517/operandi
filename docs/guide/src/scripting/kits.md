@@ -36,10 +36,20 @@ on; Operandi remembers which kits you turned on for next time.
 - To update a kit, install the new zip with `replace:true` added.
 
 Importing with a kit works like any other import, from **File > Import**
-or by dropping the file on the window. Operandi waits while the kit reads
-the file. If the kit fails, the import stops with the kit's own error
-message and your scene is left as it was. A kit that takes longer than its
-time limit is stopped.
+or by dropping the file on the window. A kit may ask a few options first
+in an **Import** dialog; it opens with the values you last chose. Click
+**OK** (Return) to import or **Cancel** (Esc) to leave things as they are.
+
+While the kit reads the file, a progress window shows a bar, what the kit
+is doing ("Meshing: 6 of 14 parts") and how long it has taken. Operandi
+stays responsive. **Cancel** (or Esc) stops the kit at once; your scene
+is left as it was. The imported items arrive together when the kit
+finishes, as one step you can undo. A kit that reports no progress shows
+a moving bar instead.
+
+If the kit fails, the import stops with the kit's own error message and
+your scene is left as it was. A kit that takes longer than its time limit
+is stopped.
 
 ## Commands from kits
 
@@ -116,23 +126,31 @@ programs. Install and turn it on as above, then import a STEP file from
   changes them all.
 - Colours from the file become materials.
 - The status line reports how many parts and unique parts came in, and
-  how long each step took. A large assembly can take minutes; Operandi
-  waits until the kit is done.
+  how long each step took. A large assembly can take minutes; the
+  progress window shows how far it is, and **Cancel** stops it.
 
-To change how the kit meshes, edit `settings.toml` in its folder
-(`operandi.kit.openFolder`, then the `step_import` folder) and import
-again:
+The **Import STEP files** dialog asks:
 
-- `tolerance_mm` (0.05) and `angle_deg` (11.5) set how closely the mesh
+- **Content**: **Geometry** meshes every part. **Structure Only** brings
+  in the assembly (groups, names, placements and repeated parts as Mesh
+  Instances) without meshing: each part arrives as its bounding box, in
+  seconds, so you can look through a large assembly before meshing it.
+- **Tolerance** (0.05 mm) and **Angle** (11.5°) set how closely the mesh
   follows the curved surfaces. Smaller numbers give more polygons.
-- `subd = true` brings each part in as a subdivision surface
-  (Catmull-Clark) whose smooth surface lies on the CAD surface, with the
-  sharp edges as creases at 100 %.
-- `dedup_tolerance` (0.05 mm) sets how much two parts may differ and
-  still count as the same part.
+- **SubD** brings each part in as a subdivision surface (Catmull-Clark)
+  whose smooth surface lies on the CAD surface, with the sharp edges as
+  creases at 100 %. It takes longer than polygons.
+- **Instances** (on): repeated parts come in once, the others as Mesh
+  Instances. Off: every part gets its own mesh.
+- **Repeat Tolerance** (0.05 mm): how much two parts may differ and still
+  count as the same part.
 
-Installing a newer version of the kit with `replace:true` replaces its
-`settings.toml` too.
+Operandi remembers these values. Rarer settings (the pivot of each part,
+the support edges of the SubD cage, UVs, how many processes mesh at once)
+are in `settings.toml` in the kit's folder (`operandi.kit.openFolder`,
+then the `step_import` folder); the dialog's values win over the same
+settings there. Installing a newer version of the kit with `replace:true`
+replaces its `settings.toml`, but not the dialog's values.
 
 ## Put a script on a menu or button
 
@@ -207,7 +225,6 @@ before you start; it covers licences and how changes get in.
 This version has none of the following:
 
 - a **Kits** window or menu (kits are managed with the commands above);
-- a progress bar or **Cancel** while a kit imports;
 - kits that export, add panels or mesh operations, or draw and edit kit
   items;
 - any part of a kit written for the reference app working (the check

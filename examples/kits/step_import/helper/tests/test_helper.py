@@ -190,6 +190,72 @@ class Settings(Case):
             self.assertIn(word, str(cm.exception), text)
 
 
+class Options(Case):
+    def options(self, values):
+        import json
+        path = self.dir / "options.json"
+        path.write_text(json.dumps(values), encoding="utf-8")
+        return operandi_step.apply_options(operandi_step.DEFAULTS, str(path))
+
+    def test_dialog_options_win_and_come_in_operandis_units(self):
+        s = self.options({"content": 1, "tolerance": 0.0002, "angle": 0.5,
+                          "subd": True, "dedup": False, "dedup_tolerance": 0.0001})
+        self.assertTrue(s["structure_only"])
+        self.assertAlmostEqual(s["tolerance_mm"], 0.2)
+        self.assertAlmostEqual(s["angle_deg"], 28.6478897565, places=6)
+        self.assertTrue(s["subd"])
+        self.assertFalse(s["instances"])
+        self.assertAlmostEqual(s["dedup_tolerance"], 0.1)
+
+    def test_the_kit_toml_defaults_are_qk_cads(self):
+        import tomllib
+        kit = tomllib.loads((HELPER.parent / "kit.toml").read_text(encoding="utf-8"))
+        values = {o["key"]: o["default"] for o in kit["importer"][0]["option"]}
+        self.assertEqual(self.options(values), dict(operandi_step.DEFAULTS))
+
+    def test_bad_options_are_refused(self):
+        for values, word in (({"speed": 1}, "Unknown"), ({"tolerance": 0}, "above 0")):
+            with self.assertRaises(operandi_step.HelperError) as cm:
+                self.options(values)
+            self.assertIn(word, str(cm.exception))
+
+    def test_structure_only_places_boxes_without_meshing(self):
+        settings = dict(operandi_step.DEFAULTS, structure_only=True)
+        step = fixtures.write_assembly(self.dir)
+        out = self.dir / "assembly.usda"
+        result = operandi_step.run(str(step), str(out), settings)
+        prims = parse_stage(out.read_text(encoding="utf-8"))
+        parts = parts_of(prims)
+        self.assertEqual(len(parts), 6)
+        for _path, _m, mesh in parts:
+            self.assertEqual(len(mesh["points"]), 8)
+        self.assertEqual(result["timings"].get("mesh", 0.0), 0.0)
+        # The brackets' boxes sit where the brackets do.
+        brackets = [world_box(m, mesh["points"]) for path, m, mesh in parts
+                    if "Bracket" in path]
+        sizes = sorted(tuple(np.round(np.sort(hi - lo), 1)) for lo, hi in brackets)
+        self.assertEqual(sizes, [(4.0, 12.0, 20.0)] * 3)
+
+    def test_instances_off_gives_every_part_its_own_mesh(self):
+        settings = dict(operandi_step.DEFAULTS, instances=False)
+        out = self.dir / "copies.usda"
+        operandi_step.run(str(fixtures.write_assembly(self.dir)), str(out), settings)
+        prims = parse_stage(out.read_text(encoding="utf-8"))
+        self.assertFalse([p for p in prims if p.startswith("/Prototypes")])
+        self.assertEqual(len(parts_of(prims)), 6)
+
+    def test_progress_lines_climb_to_one(self):
+        step = fixtures.write_assembly(self.dir)
+        r = self.run_helper("import", str(step), str(self.dir / "p.usda"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        steps = [l.split(" ", 2) for l in r.stdout.splitlines() if l.startswith("progress: ")]
+        fractions = [float(s[1]) for s in steps]
+        self.assertGreaterEqual(len(fractions), 4)
+        self.assertEqual(fractions, sorted(fractions))
+        self.assertEqual(fractions[-1], 1.0)
+        self.assertTrue(any("of 3 parts" in s[2] for s in steps), steps)
+
+
 class Protocol(Case):
     def test_an_unknown_protocol_is_refused(self):
         r = self.run_helper("import", "a.step", "a.usda", protocol="2")

@@ -2967,6 +2967,12 @@ impl Operandi {
             self.ask_usd_import(path);
             return;
         }
+        // A kit's file type asks its options and reads in the background
+        // (kit_import_ui.rs).
+        if kit_import_ui::kit_importer_for_path(&path).is_some() {
+            self.open_with_kit(&path);
+            return;
+        }
         if interchange::is_importable(&path) {
             self.import_interchange(path);
             return;

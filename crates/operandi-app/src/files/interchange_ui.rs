@@ -19,7 +19,19 @@ impl Operandi {
         path: PathBuf,
         usd: &interchange::UsdImportOptions,
     ) {
-        match interchange::import_with(&path, usd) {
+        let result = interchange::import_with(&path, usd);
+        self.open_imported(path, result);
+    }
+
+    /// The second half of [`Self::import_interchange_with`]: the read
+    /// file replaces the document (also the end of a kit import that ran
+    /// in the background, kit_import_ui.rs).
+    pub(super) fn open_imported(
+        &mut self,
+        path: PathBuf,
+        result: std::result::Result<interchange::Imported, String>,
+    ) {
+        match result {
             Ok(mut imported) => {
                 // Interchange files carry no camera or light: give the scene
                 // the new-scene ones so Camera view is available.

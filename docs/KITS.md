@@ -102,8 +102,6 @@ Scene files never carry runnable code (D5).
 Later steps, each a small merge; API 1 and API 2 kits keep working
 through all of them:
 
-- a progress bar and **Cancel** for imports, and the import off the main
-  thread;
 - a Kits window (list, turn on with a trust prompt, install, remove)
   following the UI bible;
 - exporters through the same helper route;

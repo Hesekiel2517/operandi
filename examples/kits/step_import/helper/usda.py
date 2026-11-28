@@ -188,15 +188,20 @@ def _colour_key(colour) -> Optional[Tuple[float, float, float]]:
     return c if len(c) == 3 else None
 
 
-def write_stage(path: str, manifest, meshes: Dict[int, Dict], root_name: str) -> Dict:
+def write_stage(path: str, manifest, meshes: Dict[int, Dict], root_name: str,
+                want_instances: bool = True) -> Dict:
     """Writes `path`. `manifest` is step0's Manifest, `meshes` the meshed
-    prototypes by index (from operandi_step.mesh_prototype). Returns counts."""
+    prototypes by index (from operandi_step.mesh_prototype). With
+    `want_instances` off every placed part gets its own copy of the mesh.
+    Returns counts."""
     protos = {p["index"]: p for p in manifest.prototypes}
     instances = [i for i in manifest.instances
                  if i.get("include", True) and i["prototype"] in meshes]
     count: Dict[int, int] = {}
     for inst in instances:
         count[inst["prototype"]] = count.get(inst["prototype"], 0) + 1
+    if not want_instances:
+        count = {k: 1 for k in count}
 
     # Assemblies by occurrence key; world matrices (column-vector, mm).
     asm = {a["key"]: a for a in manifest.assemblies}

@@ -104,11 +104,21 @@ impl Operandi {
                 };
                 // A kit importer's option values as JSON
                 // (options:{"subd":true}); scripts stay synchronous.
+                // Braces quote a value on a command line, so
+                // options:{"subd":true} arrives without them.
                 let options = match bound[6] {
-                    Some(text) => Some(
-                        serde_json::from_str::<operandi_core::kit_import::OptionValues>(text)
-                            .map_err(|e| format!("options must be a JSON object: {e}"))?,
-                    ),
+                    Some(text) => {
+                        let text = text.trim();
+                        let json = if text.starts_with('{') {
+                            text.to_owned()
+                        } else {
+                            format!("{{{text}}}")
+                        };
+                        Some(
+                            serde_json::from_str::<operandi_core::kit_import::OptionValues>(&json)
+                                .map_err(|e| format!("options must be a JSON object: {e}"))?,
+                        )
+                    }
                     None => None,
                 };
                 match bound[0] {

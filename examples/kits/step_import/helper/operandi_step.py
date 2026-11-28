@@ -12,9 +12,12 @@ Runs qk_cad's pipeline on a STEP file and writes a USD stage Operandi reads:
     usda   write the hierarchy; repeated parts are instanceable references
            to one prototype, so Operandi makes them Mesh Instances
 
-Settings come from settings.toml in the kit folder (OPERANDI_KIT_DIR);
-without it qk_cad's defaults apply. Notes for the user are printed as
-`note:` lines; errors go to stderr with a non-zero exit (docs/KITS.md).
+The import dialog's options (kit.toml's [[importer.option]]) arrive as
+JSON in the file OPERANDI_KIT_OPTIONS names and win over settings.toml in
+the kit folder (OPERANDI_KIT_DIR), which holds the rest; without either
+qk_cad's defaults apply. Progress is printed as `progress: <0..1> <stage>`
+lines while it works, notes for the user as `note:` lines at the end;
+errors go to stderr with a non-zero exit (docs/KITS.md).
 Temporary files go next to the output file only (the folder Operandi
 gives the helper and deletes afterwards).
 """
@@ -51,6 +54,8 @@ DEFAULTS: Dict[str, object] = {
     "uvs": "metric",           # qk_mesh_uvs: metric | packed | off
     "jobs": 0,                 # step0_jobs: 0 = cores - 1, 1 = one process
     "reserve_gb": 2.0,         # memory kept free by step0's guard
+    "structure_only": False,   # hierarchy, names, placements, box per part
+    "instances": True,         # repeated parts as instances (else copies)
 }
 
 POLYS = ("triangles", "quads", "ngons", "subd")
@@ -93,6 +98,56 @@ def load_settings(kit_dir: Optional[str]) -> Dict[str, object]:
         if not float(settings[key]) > 0:
             raise HelperError("settings.toml: %s must be above 0" % key)
     return settings
+
+
+def apply_options(settings: Dict[str, object], path: Optional[str]) -> Dict[str, object]:
+    """`settings` with the import dialog's option values over them. Options
+    use Operandi's units (metres, radians); settings use mm and degrees."""
+    if not path:
+        return settings
+    import json
+    try:
+        options = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise HelperError("The import options can't be read: %s" % exc)
+    settings = dict(settings)
+    for key, value in options.items():
+        if key == "content":
+            settings["structure_only"] = int(value) == 1
+        elif key == "tolerance":
+            settings["tolerance_mm"] = float(value) * 1000.0
+        elif key == "angle":
+            settings["angle_deg"] = math.degrees(float(value))
+        elif key == "subd":
+            settings["subd"] = bool(value)
+        elif key == "dedup":
+            settings["instances"] = bool(value)
+        elif key == "dedup_tolerance":
+            settings["dedup_tolerance"] = float(value) * 1000.0
+        else:
+            raise HelperError("Unknown import option %r" % key)
+    for key in ("tolerance_mm", "angle_deg", "dedup_tolerance"):
+        if not float(settings[key]) > 0:
+            raise HelperError("The %s must be above 0" % key.split("_")[0])
+    return settings
+
+
+def progress(fraction: float, stage: str) -> None:
+    """One progress line for Operandi's import window."""
+    print("progress: %.3f %s" % (max(0.0, min(1.0, fraction)), stage), flush=True)
+
+
+def box_mesh(box_mm) -> Dict[str, object]:
+    """A part's bounding box as six quads, for a structure-only import."""
+    (x0, y0, z0), (x1, y1, z1) = box_mm
+    points = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+              (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
+    polygons = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4],
+                [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]
+    return {"points": points, "polygons": polygons, "normals": None, "uvs": None,
+            "creases": [], "corners": [], "scheme": "none", "welded": True,
+            "fitted": None, "open_edges": 0, "problems": [],
+            "seconds": {"load": 0.0, "mesh": 0.0, "subd": 0.0}}
 
 
 def polys_of(settings: Dict[str, object]) -> str:
@@ -188,16 +243,29 @@ def _mesh_task(task):
         return task["index"], None, "%s: %s" % (type(exc).__name__, exc)
 
 
+#: Where meshing starts and ends on the progress bar.
+MESH_FROM, MESH_TO = 0.2, 0.92
+
+
 def mesh_all(tasks: List[Dict], jobs: int) -> Dict[int, tuple]:
     """Meshes the prototypes, in `jobs` processes (0: cores - 1)."""
     if jobs <= 0:
         jobs = max(1, (os.cpu_count() or 2) - 1)
     jobs = min(jobs, len(tasks)) if tasks else 1
     results: Dict[int, tuple] = {}
+    subd = bool(tasks and tasks[0]["settings"]["subd"])
+    what = "Meshing and SubD cage" if subd else "Meshing"
+
+    def done(index, mesh, error):
+        results[index] = (mesh, error)
+        n = len(results)
+        progress(MESH_FROM + (MESH_TO - MESH_FROM) * n / max(len(tasks), 1),
+                 "%s: %d of %d parts" % (what, n, len(tasks)))
+
+    progress(MESH_FROM, "%s: 0 of %d parts" % (what, len(tasks)))
     if jobs <= 1:
         for task in tasks:
-            index, mesh, error = _mesh_task(task)
-            results[index] = (mesh, error)
+            done(*_mesh_task(task))
         return results
     import multiprocessing as mp
     from concurrent.futures import ProcessPoolExecutor
@@ -208,9 +276,10 @@ def mesh_all(tasks: List[Dict], jobs: int) -> Dict[int, tuple]:
     except (OSError, NotImplementedError):
         # No process pool here (a sandbox without semaphores): one process.
         return mesh_all(tasks, 1)
+    from concurrent.futures import as_completed
     with pool:
-        for index, mesh, error in pool.map(_mesh_task, order):
-            results[index] = (mesh, error)
+        for future in as_completed([pool.submit(_mesh_task, t) for t in order]):
+            done(*future.result())
     return results
 
 
@@ -231,6 +300,7 @@ def run(input_path: str, output_path: str, settings: Dict[str, object]) -> Dict:
     work.mkdir(parents=True, exist_ok=True)
 
     t0 = time.perf_counter()
+    progress(0.02, "Reading the STEP file and finding repeated parts")
     try:
         res = analyse(input_path,
                       tol_spectrum=float(settings["dedup_tolerance"]),
@@ -254,6 +324,23 @@ def run(input_path: str, output_path: str, settings: Dict[str, object]) -> Dict:
         raise HelperError("The STEP file holds no solid geometry")
 
     t1 = time.perf_counter()
+    if settings["structure_only"]:
+        res.sf.close()
+        progress(0.9, "Writing USD (structure only)")
+        boxes = {p["index"]: box_mesh(p["box_mm"]) for p in man.prototypes
+                 if p.get("include", True) and p.get("box_mm")}
+        if not boxes:
+            raise HelperError("The STEP file holds no solid geometry")
+        written = usda.write_stage(output_path, man, boxes,
+                                   root_name=Path(input_path).stem,
+                                   want_instances=bool(settings["instances"]))
+        timings["usd"] = time.perf_counter() - t1
+        timings["total"] = time.perf_counter() - t0
+        progress(1.0, "Done")
+        return {"notes": ["%d parts, %d unique, structure only: each part is its "
+                          "bounding box" % (written["placed"], len(boxes))],
+                "timings": timings, "written": written, "manifest": man, "meshes": boxes}
+    progress(0.15, "Writing one file per unique part")
     try:
         split_prototypes(res.sf, res.assembly, res.groups, str(work / "prototypes"))
     finally:
@@ -289,9 +376,12 @@ def run(input_path: str, output_path: str, settings: Dict[str, object]) -> Dict:
         raise HelperError("None of the %d parts could be meshed" % len(meshes))
 
     t3 = time.perf_counter()
+    progress(MESH_TO, "Writing USD")
     written = usda.write_stage(output_path, man, good,
-                               root_name=Path(input_path).stem)
+                               root_name=Path(input_path).stem,
+                               want_instances=bool(settings["instances"]))
     timings["usd"] = time.perf_counter() - t3
+    progress(1.0, "Done")
     timings["total"] = time.perf_counter() - t0
 
     subd = polys_of(settings) == "subd"
@@ -317,7 +407,8 @@ def main(argv: List[str]) -> int:
               % (PROTOCOL, protocol or "none"), file=sys.stderr)
         return 2
     try:
-        settings = load_settings(os.environ.get("OPERANDI_KIT_DIR"))
+        settings = apply_options(load_settings(os.environ.get("OPERANDI_KIT_DIR")),
+                                 os.environ.get("OPERANDI_KIT_OPTIONS"))
         result = run(argv[2], argv[3], settings)
     except HelperError as exc:
         print(str(exc), file=sys.stderr)

@@ -39,22 +39,33 @@ prepared in `build-kit.sh` and `kit.toml` but not tried yet. The helper
 isn't signed: a zip from the internet needs signing and notarizing on
 macOS (docs/KITS.md, "Packaging").
 
+## Import options
+
+File > Import asks these first (`[[importer.option]]` in `kit.toml`,
+kit API 2); Operandi remembers the last values per user and hands them to
+the helper in `OPERANDI_KIT_OPTIONS` (metres and radians):
+
+| Option | Default | |
+|---|---|---|
+| Content | Geometry | Structure Only: hierarchy, names, placements and instances, each part its bounding box, no meshing |
+| Tolerance | 0.05 mm | chord deviation of the mesh |
+| Angle | 11.5° | largest angle between neighbouring normals |
+| SubD | off | Catmull-Clark cage with creases instead of polygons |
+| Instances | on | repeated parts as Mesh Instances; off: a copy each |
+| Repeat Tolerance | 0.05 mm | how far two parts may differ and still be one |
+
+The helper prints `progress:` lines per stage (reading and dedup, one
+file per part, meshing part by part, writing USD), so the import window
+shows a bar and Cancel works.
+
 ## Settings
 
 `settings.toml` in the installed kit folder (`operandi.kit.openFolder`),
-read at every import. Every line is optional; without the file qk_cad's
-defaults apply. The main ones:
-
-| Setting | Default | |
-|---|---|---|
-| `tolerance_mm` | 0.05 | chord deviation of the mesh (mm) |
-| `angle_deg` | 11.5 | largest angle between neighbouring normals |
-| `subd` | false | Catmull-Clark cage with creases instead of polygons |
-| `dedup_tolerance` | 0.05 | how far (mm) two parts may differ and still be one |
-
-The file lists the others (polygon kind, pivot frame, SubD edge style,
-UVs, processes). Installing a new version with `replace:true` replaces
-the folder, settings included.
+read at every import, holds the rarer settings (polygon kind, pivot
+frame, SubD edge style, UVs, processes). Every line is optional; without
+the file qk_cad's defaults apply. The import options win over the same
+keys there. Installing a new version with `replace:true` replaces the
+folder, settings included; the options Operandi remembers stay.
 
 ## Notes the import shows
 
