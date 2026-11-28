@@ -26,6 +26,9 @@ struct Views<'a> {
     window: Option<u32>,
     dock_tabs: bool,
     tab_row: Option<(egui_tiles::TileId, Vec<egui_tiles::TileId>)>,
+    /// A split's resize line was under the pointer or being dragged this
+    /// frame (#83): the next frame's views leave such presses alone.
+    resize_hot: std::cell::Cell<bool>,
 }
 
 impl egui_tiles::Behavior<Pane> for Views<'_> {
@@ -161,6 +164,27 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
             self.app
                 .dock_tree_row(ui, self.window, id, tabs.children.len(), size);
             self.tab_row = Some((id, tabs.children.clone()));
+        }
+    }
+
+    /// The library's own line colours; noting whether a line is hovered
+    /// or dragged, so a press on it never reaches the view beside it
+    /// (#83, UIC-71: the frame's controls take their own presses).
+    fn resize_stroke(
+        &self,
+        style: &egui::Style,
+        resize_state: egui_tiles::ResizeState,
+    ) -> egui::Stroke {
+        use egui_tiles::ResizeState;
+        if resize_state != ResizeState::Idle {
+            self.resize_hot.set(true);
+        }
+        match resize_state {
+            ResizeState::Idle => {
+                egui::Stroke::new(self.gap_width(style), self.tab_bar_color(&style.visuals))
+            }
+            ResizeState::Hovering => style.visuals.widgets.hovered.fg_stroke,
+            ResizeState::Dragging => style.visuals.widgets.active.fg_stroke,
         }
     }
 
@@ -969,17 +993,18 @@ impl Operandi {
         if dock_tabs && tree.dragged_id(ui.ctx()).is_some() {
             ui.ctx().stop_dragging();
         }
-        tree.ui(
-            &mut Views {
-                app: self,
-                requests,
-                count,
-                window,
-                dock_tabs,
-                tab_row: None,
-            },
-            ui,
-        );
+        let mut behavior = Views {
+            app: self,
+            requests,
+            count,
+            window,
+            dock_tabs,
+            tab_row: None,
+            resize_hot: Default::default(),
+        };
+        tree.ui(&mut behavior, ui);
+        let resize_hot = behavior.resize_hot.get();
+        self.resize_line_hot_now |= resize_hot;
         // UIC-155 / D-05: main-window tabs share the app's docking
         // gesture. Stop the library from applying its own drop.
         if dock_tabs && tree.dragged_id(ui.ctx()).is_some() {
@@ -1048,10 +1073,11 @@ impl Operandi {
         // The wheel zooms the view under the pointer, which becomes the
         // active one, as the view keys do: no click first (Jason,
         // 2026-11-08).
+        let scroll = self.view_scroll(ui).y;
         let scrolled_here = view != self.active_view
             && !egui::Popup::is_any_open(ui.ctx())
             && ui.input(|i| {
-                i.smooth_scroll_delta.y != 0.
+                scroll != 0.
                     && i.pointer.hover_pos().is_some_and(|p| {
                         area.contains(p) && !popover.is_some_and(|r| r.contains(p))
                     })

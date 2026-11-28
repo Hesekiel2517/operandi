@@ -471,8 +471,9 @@ Percents are 0–1 at the command boundary.
 The window runs `pref.value` for every row edit on a page that has
 entries in `crates/operandi-app/src/settings/prefs_commands.rs` (`PREFS`): after a
 page draws, each changed value is put back and set again through the
-command. Wired: the Remapping page (14 rows: `input.device`,
+command. Wired: the Remapping page (15 rows: `input.device`,
 `input.tooltipDelay`, `input.wheelAcceleration`, `input.wheelZoomAtCursor`,
+`input.smoothNavigation`,
 `input.invertWheelZoom`, `input.zoomDragAxis`, `input.reversePanWidget`,
 `input.invertWheelScrolling`, `input.keypadEnterAsTab`,
 `input.dialogsUnderMouse`, `input.trackball`, `input.trackballOverride`,

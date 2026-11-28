@@ -405,6 +405,9 @@ mod os_color;
 mod os_mouse;
 #[path = "graphics/outline.rs"]
 mod outline;
+#[cfg(test)]
+#[path = "window_layout/pane_border_press_tests.rs"]
+mod pane_border_press_tests;
 #[path = "window_layout/panel_close.rs"]
 mod panel_close;
 #[path = "window_layout/panel_dot.rs"]
@@ -525,6 +528,9 @@ mod replica_safety_tests;
 mod replicator_ui;
 #[path = "files/report_bug_dialog.rs"]
 mod report_bug_dialog;
+#[cfg(test)]
+#[path = "window_layout/reset_layout_dock_tests.rs"]
+mod reset_layout_dock_tests;
 #[path = "files/resource_write.rs"]
 mod resource_write;
 #[cfg(test)]
@@ -941,6 +947,11 @@ struct Operandi {
     in_window_bar: bool,
     modal_owned_input: bool,
     layout_owned_input: bool,
+    /// A dock split's resize line was hovered or dragged last frame (#83):
+    /// a press there resizes, it never reaches a view's tool.
+    resize_line_hot: bool,
+    /// The same, gathered while this frame's dock trees draw.
+    resize_line_hot_now: bool,
     navigation: Option<input::Navigation>,
     /// Free Cursor: the current drag's put-backs.
     cursor_wrap: cursor_wrap::Wrap,
@@ -1411,6 +1422,9 @@ struct Operandi {
     /// Edge mode: time and place of the last ordinary select press, so the
     /// next one can make it a double-click (Select Loop).
     last_component_press: Option<(f64, Pos2)>,
+    /// The current selection press landed on something (an item in Item
+    /// mode). Only such a press carries items to the Items list (#82).
+    select_press_hit: bool,
     /// A Shift press that missed every component (empty_expand.rs), so a
     /// second one there makes Expand Selection.
     last_empty_shift_press: Option<(f64, Pos2)>,
@@ -1843,6 +1857,8 @@ impl Operandi {
             in_window_bar: false,
             modal_owned_input: false,
             layout_owned_input: false,
+            resize_line_hot: false,
+            resize_line_hot_now: false,
             navigation: None,
             cursor_wrap: Default::default(),
             i2_gesture_ticket: None,
@@ -2123,6 +2139,7 @@ impl Operandi {
             selection_context_requested: false,
             modeling_menu_pressed: false,
             last_component_press: None,
+            select_press_hit: false,
             last_empty_shift_press: None,
             modeling_menu_requested: false,
             pie: None,
@@ -3295,6 +3312,7 @@ impl Operandi {
             ctx.memory_mut(|m|m.surrender_focus(Id::new("scene-list-focus")));
         }
         self.layout_owned_input = self.layout_input(ctx);
+        self.resize_line_hot = std::mem::take(&mut self.resize_line_hot_now);
         self.button_variants.update(ctx);
     }
     /// SDV-02: when no text field has focus and Tab (with its modifiers) is

@@ -1,8 +1,8 @@
 //! Packed mesh storage, stage 2: an item's `MeshSlot` behaves like the
 //! `Shared<Mesh>` it replaces, whether it is packed or open.
 //!
-//! `read_opens` is a process-wide counter and tests run in parallel, so
-//! tests that check it run in one test function.
+//! `read_opens` counts per thread, so tests running beside each other
+//! don't move each other's count.
 use glam::DVec3;
 use operandi_core::mesh_slot::read_opens;
 use operandi_core::*;
