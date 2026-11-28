@@ -145,7 +145,12 @@ zips the folder (leaving out dot files and `target/` folders) as
 `<id>-<version>-<os>-<arch>.zip`, one per platform. The kit can sit at
 the top of the zip or inside one folder; both install. Users install with
 `operandi.kit.install path:{<zip>}`; `replace:true` installs over an older
-version. Operandi marks the declared helpers runnable when it installs.
+version. Operandi marks the declared helpers runnable when it installs,
+and every other file keeps the executable bits it has in the zip or the
+folder (so a helper can start a bundled interpreter). A kit installed from
+a folder keeps its dot folders, such as a Python wheel's `.dylibs/`; only
+version-control folders (`.git`) and Finder files (`.DS_Store`, `._*`) are
+left out.
 
 Shipping kits:
 
