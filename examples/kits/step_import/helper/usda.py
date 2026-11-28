@@ -62,8 +62,14 @@ class Names:
 
 
 def _m4(m34) -> np.ndarray:
+    """A 3x4 column-vector matrix as 4x4. The manifest rounds rotations to
+    8 decimals; a rotation that close to orthonormal is snapped back to
+    the nearest one, so items don't come in scaled by 0.9999999983."""
     m = np.eye(4)
     m[:3, :] = np.asarray(m34, dtype=float)[:3, :4]
+    u, s, vt = np.linalg.svd(m[:3, :3])
+    if np.all(np.abs(s - 1.0) < 1e-6):
+        m[:3, :3] = u @ vt
     return m
 
 
