@@ -16,6 +16,10 @@
 //! non-zero, writes nothing or runs past its time limit fails the import
 //! with its last error lines; Operandi itself is untouched.
 //!
+//! While it works a helper may print `progress: <0..1> <stage>` lines;
+//! [`run_watched`] passes them on and stops the helper on Cancel
+//! (kit_progress.rs).
+//!
 //! A Kits folder's importers are replaced as a whole whenever its kits are
 //! loaded, turned on or off ([`load`], [`replace_kit_importers`]). The
 //! table is one per process, keyed by Kits folder: several apps in one
@@ -25,6 +29,7 @@ use crate::Result;
 use crate::interchange::Imported;
 use crate::kit_folder::{FoundKit, KitState};
 use crate::kit_manifest::this_platform;
+use crate::kit_progress::{self, ImportWatch};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::RwLock;
@@ -190,13 +195,25 @@ const ERROR_LINES: usize = 6;
 /// Import `input` with a kit's helper (helper protocol 1). Nothing is
 /// published on error; the helper's scratch folder is always removed.
 pub fn run(importer: &KitImporter, input: &Path) -> Result<Imported> {
+    run_watched(importer, input, &ImportWatch::new())
+}
+
+/// [`run`], reporting the helper's `progress:` lines to `watch` while it
+/// works and stopping it when `watch` is canceled (kit_progress.rs). Run
+/// it off the main thread; the window showing `watch` stays live.
+pub fn run_watched(importer: &KitImporter, input: &Path, watch: &ImportWatch) -> Result<Imported> {
     let scratch = scratch_dir()?;
-    let result = run_in(importer, input, &scratch);
+    let result = run_in(importer, input, &scratch, watch);
     let _ = std::fs::remove_dir_all(&scratch);
     result
 }
 
-fn run_in(importer: &KitImporter, input: &Path, scratch: &Path) -> Result<Imported> {
+fn run_in(
+    importer: &KitImporter,
+    input: &Path,
+    scratch: &Path,
+    watch: &ImportWatch,
+) -> Result<Imported> {
     let who = &importer.kit_name;
     // Named after the input, so imported items get the file's name.
     let stem = input
@@ -208,7 +225,11 @@ fn run_in(importer: &KitImporter, input: &Path, scratch: &Path) -> Result<Import
     let err_log = scratch.join("helper-stderr.txt");
     let file = |p: &Path| std::fs::File::create(p).map_err(|e| e.to_string());
     let input = std::path::absolute(input).map_err(|e| e.to_string())?;
-    let mut child = Command::new(&importer.helper)
+    let mut command = Command::new(&importer.helper);
+    // Its own process group, so Cancel stops the helper's workers too.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut child = command
         .arg("import")
         .arg(&input)
         .arg(&output)
@@ -221,12 +242,17 @@ fn run_in(importer: &KitImporter, input: &Path, scratch: &Path) -> Result<Import
         .spawn()
         .map_err(|e| format!("{who}: can't start its helper program: {e}"))?;
     let started = Instant::now();
+    let mut tail = kit_progress::OutputTail::default();
     let status = loop {
+        kit_progress::report(watch, &tail.new_lines(&out_log));
         match child.try_wait().map_err(|e| e.to_string())? {
             Some(status) => break status,
+            None if watch.is_canceled() => {
+                kit_progress::stop(&mut child);
+                return Err(format!("{who}: the import was canceled; nothing changed"));
+            }
             None if started.elapsed() >= importer.timeout => {
-                let _ = child.kill();
-                let _ = child.wait();
+                kit_progress::stop(&mut child);
                 return Err(format!(
                     "{who}: the import took longer than {} s and was stopped",
                     importer.timeout.as_secs()
