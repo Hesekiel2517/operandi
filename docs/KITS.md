@@ -322,7 +322,8 @@ How the folder is read:
   leading `@` is a script, known when the kit has that alias
   (ScriptAlias keys) or file. Other names are looked up in the registry:
   built-ins, aliases (`tool.doApply` is `tool.apply`), old spellings and
-  kit commands. For `tool.set <id>` lines the id is checked against
+  kit commands (the kit's own `[[command]]`s, and with
+  `operandi.kit.check` those of the kits the session has on). For `tool.set <id>` lines the id is checked against
   Operandi's tool ids (and old ids it renames); unknown tools get their
   own list.
 
@@ -413,7 +414,7 @@ Modo, nothing copied from it.
 | `crates/operandi-core/src/kits/kit_folder.rs` | Finding kits, `kits.toml`, installing |
 | `crates/operandi-core/src/kits/kit_import.rs` | The importer table, helper protocol 1 |
 | `crates/operandi-core/src/kits/kit_reference.rs` | Reference-style kits: index.cfg, imports, conditions, `PART_RULES`, the port report |
-| `crates/operandi-core/src/kits/kit_commands.rs` | `[[command]]` tables, their checks, the kit command table, running them headless |
+| `crates/operandi-core/src/kits/kit_commands.rs` | `[[command]]` tables, their checks, the kit command table (one per editor, `Editor::added_commands`), running them headless |
 | `crates/operandi-core/src/commands/command_runtime.rs` | `Registry::register_kit` / `unregister_kit`, the API 2 name rule |
 | `crates/operandi-core/src/interchange/mod.rs` | `import` hands kit file types to the table |
 | `crates/operandi-app/src/kits/kit_commands.rs` | `operandi.kit.*`, loading kits at start-up |

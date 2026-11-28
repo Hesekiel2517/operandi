@@ -3751,6 +3751,9 @@ impl Operandi {
     }
     /// Runs one line, unrecorded: `execute_from` records around it.
     fn execute_line(&mut self, text: &str) {
+        // The kit commands this app has on, for the lines that run on the
+        // editor alone (scenes replace the editor).
+        self.share_kit_commands();
         // Deprecated command, tool and argument names become the current
         // ones here, so menus, pie entries, saved bindings and typed lines
         // all reach the parsers below under one name (command_names.rs).
