@@ -304,7 +304,7 @@
       "command": "operandi.acs.rigAdd",
       "label": "New Biped Rig",
       "icon": "biped-rig",
-      "tooltip": "A Biped rig with guides to fit to your character (ACS-10). Auto Rig, based on Auto Character System by Lukasz Pazera (MIT) · operandi.acs.rigAdd"
+      "tooltip": "A Biped rig with guides to fit to your character (ACS-10). Auto Rig, ported from Auto Character System 3 by Lukasz Pazera (MIT) · operandi.acs.rigAdd"
     },
     {
       "command": "operandi.acs.guideFit",
