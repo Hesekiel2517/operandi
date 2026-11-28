@@ -1050,3 +1050,33 @@ Unsafe Rust: `operandi-python/src/embed.rs` starts the interpreter with an
 isolated `PyConfig` and uses `PyThreadState_SetAsyncExc` for Stop; each
 block carries its safety reason.
 
+
+## STEP import kit (2026-11-28, `examples/kits/step_import`)
+
+An example kit, not part of the app: Operandi only runs its helper
+program and reads the `.usda` it writes (docs/KITS.md, "Licences"). The
+kit's own code is GPL-3.0-or-later: the helper, and an excerpt of
+qk_cad 1.66.6 (`helper/qk_cad`: step0, step1's binding layer and frame,
+step2's lod0 meshing and SubD cage), a Modo kit whose author (Leonard)
+brings it in under the GPL; it imports nothing of Modo's API
+(docs/CLEAN_ROOM.md, section 2).
+
+`build-kit.sh` bundles, per platform and pinned there:
+
+- CPython 3.13.18 from python-build-standalone 20261110 (PSF-2.0; see
+  "Python scripting" above for what it links).
+- cadquery-ocp 7.9.3.1.1 (Apache-2.0), the OCP bindings with
+  OpenCascade 7.9.3 (LGPL-2.1 with the OCCT exception) and the libraries
+  its wheel carries (FreeImage under its GPL option, FreeType, OpenEXR,
+  Imath, libtiff, libpng, libjpeg, libwebp, OpenJPEG, LittleCMS, zlib,
+  zstd, lzma, fmt, libraw, Lerc).
+- VTK 9.6.2 (BSD-3-Clause), a dependency of cadquery-ocp; only the 57 of
+  219 libraries the OCP extension links are kept (`tools/prune_runtime.py`).
+- numpy 2.5.5 and scipy 1.18.1 (BSD-3-Clause; on macOS they use the
+  system's Accelerate, and scipy's wheel carries the GCC runtime
+  libgfortran, libgcc_s and libquadmath: GPL-3.0 with the GCC Runtime
+  Library Exception).
+
+The licence texts of the wheels, CPython and OpenCascade go into the
+kit's `licenses/<os>-<arch>/`, with a list of every bundled shared
+library (`BUNDLED.txt`).
