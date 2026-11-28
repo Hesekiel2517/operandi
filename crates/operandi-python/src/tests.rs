@@ -620,3 +620,4 @@ default = 2.0
     assert_eq!(y(&e), 3.0, "lifted by the default 2 m");
     let _ = std::fs::remove_dir_all(&dir);
 }
+

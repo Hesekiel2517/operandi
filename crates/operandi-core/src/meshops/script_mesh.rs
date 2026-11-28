@@ -164,3 +164,70 @@ pub fn to_json(e: &Editor, item: Option<u64>) -> Result<Value> {
     let d = mesh_data(e, Some(id))?;
     Ok(json!({"item": id, "points": d.points, "polygons": d.polygons}))
 }
+
+/// A triangle soup or loop list with points repeated per face (how CAD
+/// programs such as Plasticity send meshes) welded into shared points:
+/// equal positions become one point, a corner repeating a point in its
+/// polygon goes, and polygons left with under three corners are dropped.
+/// `faces` gives each loop's face id (consecutive loops with one id make
+/// one polygon); empty, every three loops are a triangle. Points are
+/// scaled by `scale` and, with `z_up_to_y_up`, turned from Z up to Y up.
+pub fn weld(
+    positions: &[f32],
+    indices: &[i32],
+    faces: &[i32],
+    scale: f64,
+    z_up_to_y_up: bool,
+) -> Result<MeshData> {
+    if !positions.len().is_multiple_of(3) {
+        return Err("positions hold x, y, z for each point".into());
+    }
+    if !faces.is_empty() && faces.len() != indices.len() {
+        return Err(format!(
+            "{} face ids for {} loops: give one per loop",
+            faces.len(),
+            indices.len()
+        ));
+    }
+    let count = positions.len() / 3;
+    let mut seen: std::collections::HashMap<[u32; 3], u32> =
+        std::collections::HashMap::with_capacity(count);
+    let mut points = Vec::new();
+    let mut remap = Vec::with_capacity(count);
+    for p in positions.as_chunks::<3>().0 {
+        // -0.0 and 0.0 are one position.
+        let key = [p[0], p[1], p[2]].map(|c| if c == 0.0 { 0 } else { c.to_bits() });
+        let next = points.len() as u32;
+        let at = *seen.entry(key).or_insert(next);
+        if at == next {
+            let [x, y, z] = [p[0], p[1], p[2]].map(|c| f64::from(c) * scale);
+            points.push(if z_up_to_y_up { [x, z, -y] } else { [x, y, z] });
+        }
+        remap.push(at);
+    }
+    let mut polygons = Vec::new();
+    let mut start = 0;
+    while start < indices.len() {
+        let end = if faces.is_empty() {
+            (start + 3).min(indices.len())
+        } else {
+            let id = faces[start];
+            start + faces[start..].iter().take_while(|&&f| f == id).count()
+        };
+        let mut corners: Vec<u32> = Vec::with_capacity(end - start);
+        for &i in &indices[start..end] {
+            let p = usize::try_from(i)
+                .ok()
+                .and_then(|i| remap.get(i))
+                .ok_or(format!("Index {i} is past the {count} positions"))?;
+            if !corners.contains(p) {
+                corners.push(*p);
+            }
+        }
+        if corners.len() >= 3 {
+            polygons.push(corners);
+        }
+        start = end;
+    }
+    Ok(MeshData { points, polygons })
+}

@@ -459,3 +459,106 @@ fn item_tags_are_channels_and_item_list_finds_them() {
     let none = read(&e, "operandi.item.list tag:PLID value:12");
     assert_eq!(none, "[]");
 }
+
+
+#[test]
+fn put_items_writes_a_file_of_items_as_one_step() {
+    use operandi_core::item_put::{ItemPut, PutKind, PutParent};
+    use operandi_core::script_mesh::{MeshData, weld};
+    let mut e = operandi_core::Editor::default();
+    // Two triangles of a quad, points repeated per triangle (CAD style).
+    let quad = weld(
+        &[0., 0., 0., 1., 0., 0., 1., 1., 0., 0., 0., 0., 1., 1., 0., 0., 1., 0.],
+        &[0, 1, 2, 3, 4, 5],
+        &[],
+        2.0,
+        true,
+    )
+    .unwrap();
+    assert_eq!(quad.points.len(), 4, "welded");
+    assert_eq!(quad.polygons, [vec![0, 1, 2], vec![0, 2, 3]]);
+    assert_eq!(quad.points[2], [2.0, 0.0, -2.0], "scaled, Z up to Y up");
+    // One face id for all six loops: one polygon, repeats dropped.
+    let ngon = weld(
+        &[0., 0., 0., 1., 0., 0., 1., 1., 0., 0., 1., 0.],
+        &[0, 1, 2, 0, 2, 3],
+        &[7, 7, 7, 7, 7, 7],
+        1.0,
+        false,
+    )
+    .unwrap();
+    assert_eq!(ngon.polygons, [vec![0, 1, 2, 3]]);
+    assert!(weld(&[0., 0., 0.], &[0, 1, 2], &[], 1.0, false).is_err());
+
+    let undo_before = e.history.undo.len();
+    let ids = e
+        .put_items(
+            "Plasticity",
+            vec![
+                ItemPut {
+                    kind: PutKind::Mesh,
+                    name: Some("Base".into()),
+                    parent: Some(PutParent::Entry(1)),
+                    mesh: Some(quad),
+                    material: Some("Plasticity_Mat_3".into()),
+                    tags: vec![("PLID".into(), "11".into())],
+                    ..Default::default()
+                },
+                ItemPut {
+                    kind: PutKind::Group,
+                    name: Some("Parts".into()),
+                    visible: Some(false),
+                    ..Default::default()
+                },
+            ],
+        )
+        .unwrap();
+    assert_eq!(e.history.undo.len(), undo_before + 1, "one undo step");
+    let base = e.scene.item(ids[0]).unwrap();
+    assert_eq!(base.name, "Base");
+    assert_eq!(base.parent, Some(ids[1]));
+    assert_eq!(base.mesh.faces.len(), 2);
+    assert_eq!(base.mesh.faces[0].material, "Plasticity_Mat_3");
+    assert!(e.scene.shader_tree.material_for_tag("Plasticity_Mat_3").is_some());
+    assert_eq!(base.common.extras.tags[0].value, "11");
+    assert!(!e.scene.item(ids[1]).unwrap().visible);
+
+    // Changing an item; a bad entry refuses the whole call.
+    let items = e.scene.items.len();
+    let err = e
+        .put_items(
+            "Plasticity",
+            vec![
+                ItemPut {
+                    item: Some(ids[0]),
+                    name: Some("Renamed".into()),
+                    ..Default::default()
+                },
+                ItemPut {
+                    mesh: Some(MeshData {
+                        points: vec![[0.0; 3]],
+                        polygons: vec![vec![0, 1, 2]],
+                    }),
+                    ..Default::default()
+                },
+            ],
+        )
+        .unwrap_err();
+    assert!(err.starts_with("Entry 1"), "{err}");
+    assert_eq!(e.scene.items.len(), items);
+    assert_eq!(e.scene.item(ids[0]).unwrap().name, "Base", "nothing changed");
+    e.put_items(
+        "Plasticity",
+        vec![ItemPut {
+            item: Some(ids[0]),
+            name: Some("Renamed".into()),
+            tags: vec![("PLID".into(), String::new())],
+            ..Default::default()
+        }],
+    )
+    .unwrap();
+    let base = e.scene.item(ids[0]).unwrap();
+    assert_eq!(base.name, "Renamed");
+    assert!(base.common.extras.tags.is_empty(), "an empty value removes");
+    assert_eq!(base.mesh.faces.len(), 2, "no mesh given: kept");
+}
