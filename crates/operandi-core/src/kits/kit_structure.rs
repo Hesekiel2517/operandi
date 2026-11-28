@@ -115,7 +115,10 @@ impl KitStructure {
 
     /// How many placed parts it lists.
     pub fn parts(&self) -> usize {
-        self.nodes.iter().filter(|n| n.kind == NodeKind::Part).count()
+        self.nodes
+            .iter()
+            .filter(|n| n.kind == NodeKind::Part)
+            .count()
     }
 }
 
