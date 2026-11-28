@@ -345,6 +345,11 @@ pub enum Command {
     /// CL-1/CL-2 Item > Create Light: a new light of that kind at the
     /// origin with an identity transform, alone selected (CL-Q03).
     NewLight(crate::camera_light::LightKind),
+    /// A VDB Volume's settings (volume.rs), replaced whole, one undo step.
+    EditVolume {
+        item: u64,
+        volume: Box<crate::volume::Volume>,
+    },
     /// One environment property (its item settings or its Environment
     /// Material), one undo step named after the property (ENV §11).
     EditEnvironment {

@@ -479,6 +479,7 @@ impl Operandi {
             // GL-13: its own tab first, then the shared ones.
             Some(i) if i.is_group_locator() => vec![GROUP_LOCATOR_TAB],
             Some(i) if i.replicator.is_some() => vec![crate::replicator_ui::REPLICATOR_TAB],
+            Some(i) if i.volume.is_some() => vec![crate::volume_ui::VOLUME_TAB],
             // ENVIRONMENT-PLACEMENT §2: only its own tab (Intensity, the
             // Visible to … switches and the LPE label); no Transform and
             // none of the shared item tabs.
@@ -993,6 +994,8 @@ impl Operandi {
             ui.weak("Moves, rotates and scales the items parented under it.");
         } else if item.replicator.is_some() {
             self.replicator_properties(ui, &item);
+        } else if item.volume.is_some() {
+            self.volume_properties(ui, &item);
         } else {
             self.subdivision_properties(ui, &item);
         }

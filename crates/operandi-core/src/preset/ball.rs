@@ -274,6 +274,7 @@ pub(crate) fn mesh_item(id: u64, name: &str, mesh: Mesh) -> Item {
         hides_children: false,
         mesh_stack: None,
         kit: None,
+        volume: None,
         instance_of: None,
         replicator: None,
         multires: None,

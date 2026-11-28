@@ -1,5 +1,17 @@
 # Milestone progress ledger
 
+- **VDB Volumes, step 1 and 2 (2026-11-28, branch vdb-volume):** a VDB
+  Volume item (Add Item > Volumes) reads an OpenVDB file (vendored vdb-rs,
+  patched so damaged files are errors) in the background into an 8³ brick
+  atlas (half floats, density + temperature, stride under a memory cap),
+  and the viewport ray marches it on the graphics card with self-shadowing
+  and blackbody fire, stopping at the meshes' depth (method from Leo's
+  VDBKit, MIT). Channels, one undo step per change, save/reopen (native
+  version 69), box for framing. New generic hook for item kinds without a
+  mesh (`item_kinds_gpu.rs`: per-kind prepare, opaque and blended passes,
+  scene depth readable) for the Gaussian splat item to reuse. Not yet:
+  Cycles render, sequences, cage deform. Provisional: VDB-Q1. GUI check:
+  docs/VDB_VOLUME_GUI_QA.md.
 - **Painting speed, batch 2: 4K and 8K images (2026-11-27, branch painting-speed):**
   painted images are 64 × 64 copy-on-write tiles (`operandi-paint/src/tile.rs`),
   so a press copies nothing and undo/redo keep and write back only the

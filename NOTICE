@@ -8,3 +8,13 @@ lxoxide (https://github.com/rondreas/lxoxide), commit ea7ede6
 Copyright (c) 2026 Andreas Rånman. Licensed MIT OR Apache-2.0; used here
 under the MIT licence (LICENSES/MIT-lxoxide.txt). The PRVW preview header
 layout in crates/operandi-core/src/preset/modo.rs is adapted from it.
+
+VDBKit (https://github.com/Hesekiel2517/VDBKit), commit 6ef2928
+Copyright (c) 2026 Leonard Billeke. MIT licence (LICENSES/MIT-VDBKit.txt).
+The VDB Volume's brick atlas and viewport ray marching
+(crates/operandi-core/src/interchange/volume_bricks.rs,
+crates/operandi-app/src/graphics/volume_gpu.rs) follow its method.
+
+vdb-rs 0.6.0 (https://github.com/Traverse-Research/vdb-rs), vendored with
+changes in vendor/vdb-rs. Copyright (c) 2023 Traverse Research BV. MIT
+licence (LICENSES/MIT-vdb-rs.txt).

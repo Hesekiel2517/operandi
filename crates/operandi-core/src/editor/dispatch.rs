@@ -1525,6 +1525,9 @@ impl Editor {
                             AddItemKind::Environment => {
                                 self.scene.add_environment()?;
                             }
+                            AddItemKind::Volume => {
+                                self.scene.add_volume(Default::default())?;
+                            }
                         }
                         let id = self.scene.items.last().map(|i| i.id);
                         if kind != AddItemKind::Environment {
@@ -1540,6 +1543,7 @@ impl Editor {
                             AddItemKind::Light(_) => "New Light",
                             AddItemKind::GroupLocator => "New Group Locator",
                             AddItemKind::Environment => "New Environment",
+                            AddItemKind::Volume => "New VDB Volume",
                         }
                     }
                     Command::ItemPattern { query, action } => {
@@ -1597,6 +1601,28 @@ impl Editor {
                         next = self.scene.next_id;
                         self.next_item_id = next;
                         label
+                    }
+                    Command::EditVolume { item, volume } => {
+                        self.scene.refuse_locked(&[item])?;
+                        let mut volume = *volume;
+                        // A new file or grid: read where the volume is
+                        // (its header only), so it frames and shows its
+                        // box before the viewport has read the voxels.
+                        let old = self.scene.item(item).and_then(|i| i.volume.as_deref());
+                        if old.is_some_and(|o| o.source_key() != volume.source_key()) {
+                            volume.bounds = crate::volume::file_space_bounds(&volume)
+                                .map(|b| volume.placed_bounds(b));
+                        } else if let Some(o) = old
+                            && o.bounds.is_some()
+                            && (o.unit_scale != volume.unit_scale
+                                || o.center != volume.center
+                                || o.axis_order != volume.axis_order)
+                        {
+                            volume.bounds = crate::volume::file_space_bounds(&volume)
+                                .map(|b| volume.placed_bounds(b));
+                        }
+                        self.scene.set_volume(item, volume)?;
+                        "VDB Volume"
                     }
                     Command::EditEnvironment { item, edit } => {
                         if let crate::environment::EnvironmentEdit::SunLight(Some(sun)) = &edit {

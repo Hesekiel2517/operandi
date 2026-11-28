@@ -508,6 +508,7 @@ impl Scene {
             hides_children: false,
             mesh_stack: None,
             kit: None,
+            volume: None,
             instance_of: None,
             replicator: None,
             multires: None,

@@ -1060,7 +1060,10 @@ impl Operandi {
                     whole_selected: Default::default(),
                     whole_rollover: Default::default(),
                     topology,
+                    kinds: Vec::new(),
                 };
+                // VDB Volumes whose voxels are read (volume_ui.rs).
+                draw.kinds = crate::volume_ui::volume_draws(&mut self.volumes, display_scene);
                 if let Some((env, picture)) = env_light.clone() {
                     for look in &mut draw.looks {
                         look.env = env;

@@ -1010,4 +1010,10 @@ pub mod solid_sketch_symmetry;
 pub mod statistics;
 #[path = "scene_items/statistics_edit.rs"]
 pub mod statistics_edit;
+#[path = "scene_items/volume.rs"]
+pub mod volume;
+#[path = "interchange/volume_bricks.rs"]
+pub mod volume_bricks;
+#[path = "scene_items/volume_channels.rs"]
+mod volume_channels;
 pub use sketch_extrude::*;

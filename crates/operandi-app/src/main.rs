@@ -299,6 +299,8 @@ mod interchange_ui;
 mod item_common_ui;
 #[path = "items/item_extras_ui.rs"]
 mod item_extras_ui;
+#[path = "graphics/item_kinds_gpu.rs"]
+mod item_kinds_gpu;
 #[path = "items/item_list_ui.rs"]
 mod item_list_ui;
 #[path = "items/items_tree.rs"]
@@ -623,6 +625,12 @@ mod usd_import_dialog;
 #[cfg(all(test, feature = "cycles", feature = "usd"))]
 #[path = "render/usd_render_tests.rs"]
 mod usd_render_tests;
+#[path = "graphics/volume_cache.rs"]
+mod volume_cache;
+#[path = "graphics/volume_gpu.rs"]
+mod volume_gpu;
+#[path = "items/volume_ui.rs"]
+mod volume_ui;
 // Pen-tablet input is read only on macOS; elsewhere the code is unused.
 #[path = "render/bake_dialogs.rs"]
 mod bake_dialogs;
@@ -822,6 +830,8 @@ struct Operandi {
     value_presets: value_presets::ValuePresets,
     film_back_naming: Option<String>,
     subdivision_cache: subdivision_view::SubdivisionCache,
+    /// VDB Volumes' voxels, read in the background (volume_cache.rs).
+    volumes: volume_cache::VolumeCache,
     /// Item geometry kept on the graphics card (CPU side).
     resident_cache: gpu_scene::Resident,
     /// Each mesh's edge list for edge picking, by item.
@@ -1767,6 +1777,7 @@ impl Operandi {
             value_presets: Default::default(),
             film_back_naming: None,
             subdivision_cache: Default::default(),
+            volumes: Default::default(),
             resident_cache: Default::default(),
             edge_cache: Default::default(),
             tweak_hover_cache: Default::default(),
@@ -3106,6 +3117,19 @@ impl Operandi {
             {
                 points.extend(corners);
             }
+            // A VDB Volume frames by its box.
+            if (!selection || selected_whole_item(scene, i.id))
+                && let Some(v) = i.volume.as_deref()
+                && let Some([lo, hi]) = volume_ui::volume_box(&self.volumes, v)
+            {
+                points.extend((0..8).map(|k| {
+                    i.transform.point(DVec3::new(
+                        if k & 1 == 0 { lo.x } else { hi.x },
+                        if k & 2 == 0 { lo.y } else { hi.y },
+                        if k & 4 == 0 { lo.z } else { hi.z },
+                    ))
+                }));
+            }
         }
         if points.is_empty() {
             self.status = "Nothing visible to frame".into();
@@ -4124,6 +4148,13 @@ impl eframe::App for Operandi {
         self.serve_mcp(ctx);
         self.poll_render(ctx);
         self.poll_preview(ctx);
+        // VDB Volumes read in the background: draw them once ready.
+        if self.volumes.poll() {
+            ctx.request_repaint();
+        }
+        if self.volumes.loading() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
         self.remember_action_context();
         self.settle_topology_pen();
         self.keep_awake_while_rendering();
@@ -4737,6 +4768,9 @@ mod uv_editing_tests;
 #[cfg(test)]
 #[path = "render/viewport_transparency_capture_tests.rs"]
 mod viewport_transparency_capture_tests;
+#[cfg(test)]
+#[path = "graphics/volume_draw_tests.rs"]
+mod volume_draw_tests;
 #[cfg(test)]
 #[path = "deformers/weights_distortion_tests.rs"]
 mod weights_distortion_tests;

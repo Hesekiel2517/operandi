@@ -229,6 +229,10 @@ pub struct Item {
     /// stays empty. Native version 49.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<Box<crate::kit_item::KitItem>>,
+    /// Set for a VDB Volume item (volume.rs); its mesh stays empty. Native
+    /// version 69.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<Box<crate::volume::Volume>>,
     /// A Mesh Instance (mesh_instance.rs): the mesh item whose mesh this
     /// one shows and shares. Native version 51.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -512,6 +516,7 @@ impl Scene {
             hides_children: false,
             mesh_stack: None,
             kit: None,
+            volume: None,
             instance_of: None,
             replicator: None,
             multires: None,
@@ -657,6 +662,12 @@ impl Scene {
                 rep.validate()?;
                 if !i.mesh.vertices.is_empty() || i.mesh_stack.is_some() {
                     return Err("An Instancer holds no mesh or Mesh Stack".into());
+                }
+            }
+            if let Some(volume) = &i.volume {
+                volume.validate()?;
+                if !i.mesh.vertices.is_empty() || i.mesh_stack.is_some() {
+                    return Err("A VDB Volume holds no mesh or Mesh Stack".into());
                 }
             }
             if let Some(kit) = &i.kit {
