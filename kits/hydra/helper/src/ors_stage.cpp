@@ -131,7 +131,6 @@ void build_lights(const JsObject& json, BuiltScene* out, std::set<size_t>* meshe
     UsdGeomScope::Define(out->stage, root);
     std::set<std::string> left_out_kinds;
     std::vector<std::string> mesh_lights, unshaped_falloff, linked;
-    bool casts_shadows = false;
     for (size_t i = 0; i < lights->size(); ++i) {
         if (!(*lights)[i].IsObject()) continue;
         const JsObject& l = (*lights)[i].GetJsObject();
@@ -235,14 +234,12 @@ void build_lights(const JsObject& json, BuiltScene* out, std::set<size_t>* meshe
         if (!flag_at(l, "shadows", true)) {
             UsdLuxShadowAPI::Apply(light.GetPrim()).CreateShadowEnableAttr().Set(false);
         } else {
-            casts_shadows = true;
+            out->casts_shadows = true;
+            if (kind != "distant") out->shadows_beyond_distant = true;
         }
         const std::string falloff = string_at(l, "falloff", "inverse_square");
         if (falloff != "inverse_square") unshaped_falloff.push_back(name);
         if (has(l, "links")) linked.push_back(name);
-    }
-    if (casts_shadows) {
-        out->notes.push_back("Storm draws no shadows in this version");
     }
     if (!mesh_lights.empty()) {
         out->notes.push_back("Storm doesn't light the scene from glowing surfaces; these mesh "

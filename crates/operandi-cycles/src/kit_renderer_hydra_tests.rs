@@ -99,6 +99,17 @@ fn the_hydra_kit_renders_a_lit_cube_with_storm() {
         .filter(|p| p[0] + p[1] + p[2] > 0.01)
         .count();
     assert!(lit > 200, "only {lit} pixels have any light");
+    // Storm's shadow maps don't draw with Metal: the Mac says so instead
+    // (Windows and Linux turn them on; provisional, not yet run there).
+    #[cfg(target_os = "macos")]
+    assert!(
+        control
+            .notes()
+            .iter()
+            .any(|n| n.contains("can't draw shadows on macOS")),
+        "{:?}",
+        control.notes()
+    );
     let _ = std::fs::remove_dir_all(&out);
 }
 

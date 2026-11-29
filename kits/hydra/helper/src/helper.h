@@ -5,6 +5,7 @@
 // Hydra's Storm renderer, headless, and writes the picture to a file.
 #pragma once
 
+#include <pxr/base/gf/vec3d.h>
 #include <pxr/base/gf/vec4f.h>
 #include <pxr/pxr.h>
 #include <pxr/usd/sdf/path.h>
@@ -39,6 +40,23 @@ void setup_plugins(const std::string& exe);
 // from the helper's own path: <kit>/bin/<platform>/operandi-hydra).
 std::string kit_dir(const std::string& exe);
 
+// shadows.cpp: shadow maps for Storm's distant lights (OpenGL and Vulkan
+// only; see storm.cpp).
+struct ShadowOptions {
+    bool enabled = false;
+    // The sphere every shadow map covers (the stage's bounds).
+    pxr::GfVec3d centre{0, 0, 0};
+    double radius = 1.0;
+    // Shadow map size in pixels, depth bias and edge blur.
+    int resolution = 2048;
+    double bias = -0.001;
+    double blur = 0.0;
+};
+// Register Storm's shadow scene index (once; before the first engine).
+void register_shadow_scene_index();
+// What the next render's distant lights cast.
+void set_shadow_options(const ShadowOptions& options);
+
 struct RenderRequest {
     pxr::UsdStageRefPtr stage;
     // The camera prim to look through; empty frames the whole stage.
@@ -53,6 +71,12 @@ struct RenderRequest {
     bool camera_light_if_unlit = false;
     // The world dome seen directly by the camera.
     bool dome_visible = true;
+    // Some light casts shadows; `shadows_beyond_distant` when one that
+    // isn't a distant light does (Storm's shadow maps only take distant
+    // lights).
+    bool shadows = false;
+    bool shadows_beyond_distant = false;
+    int shadow_resolution = 2048;
     // The Hydra render delegate (renderer plugin id); Storm by default.
     pxr::TfToken plugin;
     // Render settings by key (the snapshot's render.renderer_settings),

@@ -26,6 +26,7 @@
 #include <pxr/imaging/hd/driver.h>
 #include <pxr/imaging/hd/renderBuffer.h>
 #include <pxr/imaging/hd/types.h>
+#include <pxr/imaging/hdx/taskControllerSceneIndex.h>
 #include <pxr/imaging/hdx/tokens.h>
 #include <pxr/imaging/hgi/hgi.h>
 #include <pxr/imaging/hgi/tokens.h>
@@ -172,6 +173,28 @@ TfToken aov_for(const std::string& output) {
     return TfToken();
 }
 
+// UsdImagingGLEngine with its task controller's shadow switch reachable:
+// the engine has no public call for it, but keeps the controller in a
+// protected member for subclasses (OpenUSD 26.08).
+class ShadowEngine : public UsdImagingGLEngine {
+public:
+    using UsdImagingGLEngine::UsdImagingGLEngine;
+    bool enable_shadows(bool on) {
+        if (!_taskControllerSceneIndex) return false;
+        _taskControllerSceneIndex->SetEnableShadows(on);
+        return true;
+    }
+};
+
+// The sphere around everything the stage draws.
+void stage_bounds(const RenderRequest& r, GfVec3d* centre, double* radius) {
+    UsdGeomBBoxCache cache(r.time, {UsdGeomTokens->default_, UsdGeomTokens->render});
+    GfRange3d box = cache.ComputeWorldBound(r.stage->GetPseudoRoot()).ComputeAlignedRange();
+    if (box.IsEmpty()) box = GfRange3d(GfVec3d(-1), GfVec3d(1));
+    *centre = box.GetMidpoint();
+    *radius = std::max(box.GetSize().GetLength() * 0.5, 1e-3);
+}
+
 }  // namespace
 
 bool render_with_hydra(const RenderRequest& r, RenderResult* out, std::string* error) {
@@ -184,12 +207,34 @@ bool render_with_hydra(const RenderRequest& r, RenderResult* out, std::string* e
         *error = "This computer's graphics card can't run Hydra (no supported Hgi backend)";
         return false;
     }
+    const bool storm = plugin == TfToken("HdStormRendererPlugin");
+    // Storm's shadow maps (shadows.cpp) only on OpenGL and Vulkan: with
+    // Metal they don't draw in OpenUSD 26.08, so the Mac keeps them off.
+    // Recheck at the next OpenUSD update. Provisional: the OpenGL/Vulkan
+    // path hasn't been run yet (Storm ships on the Mac only so far).
+    // Path tracers draw shadows themselves.
+    const bool metal = hgi->GetAPIName() == HgiTokens->Metal;
+    bool storm_shadows = storm && r.shadows && !metal;
+    if (storm && r.shadows && metal) {
+        out->notes.push_back("Storm can't draw shadows on macOS yet (an OpenUSD limit); use "
+                             "Cycles for shadows");
+    }
+    if (storm_shadows) {
+        // The scene index joins Storm's chain when the engine makes its
+        // renderer, so it's registered (and told what to cover) first.
+        register_shadow_scene_index();
+        ShadowOptions shadows;
+        shadows.enabled = true;
+        shadows.resolution = r.shadow_resolution;
+        stage_bounds(r, &shadows.centre, &shadows.radius);
+        set_shadow_options(shadows);
+    }
     {
         UsdImagingGLEngine::Parameters params;
         params.driver = HdDriver{HgiTokens->renderDriver, VtValue(hgi.get())};
         params.rendererPluginId = plugin;
         params.gpuEnabled = true;
-        UsdImagingGLEngine engine(params);
+        ShadowEngine engine(params);
         if (engine.GetCurrentRendererId() != plugin) {
             *error = who + " (" + plugin.GetString() +
                      ") didn't load: its plugin description wasn't found, or it can't run here";
@@ -227,6 +272,14 @@ bool render_with_hydra(const RenderRequest& r, RenderResult* out, std::string* e
         engine.SetRenderBufferSize(GfVec2i(r.width, r.height));
         engine.SetFraming(CameraUtilFraming(GfRect2i(GfVec2i(0, 0), r.width, r.height)));
         engine.SetRendererSetting(TfToken("domeLightCameraVisibility"), VtValue(r.dome_visible));
+        if (storm_shadows && !engine.enable_shadows(true)) {
+            storm_shadows = false;
+            set_shadow_options(ShadowOptions{});
+            out->notes.push_back("Storm's shadow task couldn't be turned on; drawn without shadows");
+        }
+        if (storm_shadows && r.shadows_beyond_distant) {
+            out->notes.push_back("Storm draws shadows only from directional lights");
+        }
         // Settings from the Render item, typed as the delegate declares.
         const UsdImagingGLRendererSettingsList declared = engine.GetRendererSettingsList();
         for (const auto& [key, value] : r.settings) {
@@ -284,7 +337,6 @@ bool render_with_hydra(const RenderRequest& r, RenderResult* out, std::string* e
         // Storm usually finishes in one pass; textures and MaterialX
         // shaders can take a few more while they load. Path tracers run
         // until they converge (or the render is cancelled).
-        const bool storm = plugin == TfToken("HdStormRendererPlugin");
         const int max_passes = storm ? 200 : 1000000;
         for (int pass = 0; pass < max_passes; ++pass) {
             engine.Render(r.stage->GetPseudoRoot(), render);

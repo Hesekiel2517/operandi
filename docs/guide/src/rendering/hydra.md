@@ -57,7 +57,7 @@ them from a script.
 |---|---|
 | Meshes, UVs, smoothing | As Cycles gets them. Both sides of every polygon are drawn. |
 | Materials | From each material's OpenPBR values, as MaterialX (with image maps, as USD's preview surface; see below): colours, roughness, metalness, coat, emission, opacity, and image maps with their UV set, repeat, rotation and wrap. |
-| Directional, point, spot, area and cylinder lights | Yes, with the same strength units as Cycles, but without shadows (see below). |
+| Directional, point, spot, area and cylinder lights | Yes, with the same strength units as Cycles, without shadows on the Mac (see below). |
 | Normal maps | Yes, including those of imported USD materials. |
 | Photometric lights | Lit as point lights; Storm doesn't read the IES profile. |
 | The Environment | Its colours and gradients light the scene and show behind it; a lat-long picture is used as it is. |
@@ -75,9 +75,13 @@ render's notes instead of guessing. Things to expect there:
   rather than MaterialX in this version: colour, roughness, metalness,
   coat, emission, opacity and normal maps all show, but OpenPBR's other
   lobes (sheen, subsurface, thin film) don't.
-- **No shadows**: Storm lights every surface a light faces, whatever
-  stands in between. On the Mac, Storm's shadow maps can't be drawn
-  with its Metal graphics, so Operandi leaves them off.
+- **No shadows on the Mac**: Storm lights every surface a light faces,
+  whatever stands in between, and the render's notes say "Storm can't
+  draw shadows on macOS yet". Storm's shadow maps don't draw with the
+  Mac's Metal graphics in this version of OpenUSD; use Cycles for
+  shadows. On Windows and Linux, once Storm ships there, directional
+  lights cast shadows (other lights still don't). We'll check the Mac
+  again when Operandi updates its OpenUSD.
 - **Glass and transmission** are rough: Storm has no refraction.
 - **Mesh lights** glow but don't light other surfaces.
 - **Depth of field, motion blur and panorama cameras** aren't drawn.

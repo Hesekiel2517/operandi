@@ -10,8 +10,8 @@ Mac only.
 2. Pick **Storm (Hydra)** and press F9. Within a few seconds the Render
    window shows the cube lit by the light, the Environment's grey
    gradient behind it, framed exactly as a Cycles render of the same
-   camera. The status line's notes include "Storm draws no shadows in
-   this version".
+   camera. The status line's notes include "Storm can't draw shadows on
+   macOS yet (an OpenUSD limit); use Cycles for shadows".
 3. Give the cube a red material with an image map on its colour (any
    PNG) and render again: the cube is red with the image on it.
 4. Turn on Render Range over 3 frames with the cube keyed moving: three

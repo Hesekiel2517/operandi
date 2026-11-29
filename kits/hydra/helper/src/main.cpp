@@ -197,6 +197,8 @@ int render_snapshot(int argc, char** argv) {
     request.height = scene.height;
     request.clear = scene.clear;
     request.dome_visible = scene.dome_visible;
+    request.shadows = scene.casts_shadows;
+    request.shadows_beyond_distant = scene.shadows_beyond_distant;
     request.cancelled = cancelled;
     request.progress = [](float p) {
         std::ostringstream text;

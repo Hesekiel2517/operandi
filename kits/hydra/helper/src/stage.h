@@ -32,6 +32,9 @@ struct BuiltScene {
     // What's behind everything; alpha 0 for a transparent film.
     pxr::GfVec4f clear{0, 0, 0, 1};
     bool dome_visible = true;
+    // Some light casts shadows (and one that isn't a distant light does).
+    bool casts_shadows = false;
+    bool shadows_beyond_distant = false;
     // Each mesh prim's Segment output colour (the snapshot's
     // segment_color), by the prim that draws it: a mesh, or a copy's
     // instance prim and the prototype's mesh.
