@@ -750,7 +750,12 @@ pub fn embed_of(role: &str) -> Embed {
     match (module, piece) {
         ("root" | "spine" | "neck", _) | ("head", "base") => Embed::Depth,
         ("shoulder" | "arm", _) => Embed::Arm,
-        ("leg", "thigh" | "shin" | "foot") => Embed::Leg,
+        // The thigh guide is the hip joint, inside the pelvis: a ray
+        // across there hits the pelvis, not the leg, so it keeps its
+        // template distance from the centre and is only centred front to
+        // back.
+        ("leg", "thigh") => Embed::Depth,
+        ("leg", "shin" | "foot") => Embed::Leg,
         ("leg", "footToes") => Embed::Across,
         ("leg", "footTip") => Embed::Front,
         // Face, eyes, fingers and the foot's pivots keep their places
