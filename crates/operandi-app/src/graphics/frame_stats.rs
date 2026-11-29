@@ -200,6 +200,7 @@ impl Operandi {
     }
 
     pub(super) fn end_frame(&mut self, ctx: &Context) {
+        log_repaint_causes(ctx);
         let timing = self.frame_stats.end();
         let totals = self.rebuild_totals();
         self.frame_stats.record_rebuilds(totals);
@@ -528,6 +529,43 @@ impl Operandi {
             }
         }
     }
+}
+
+/// `OPERANDI_REPAINT_LOG=1`: every two seconds, prints to stderr which calls
+/// asked for the frames drawn (file:line and how often), to find what keeps
+/// an idle app repainting.
+fn log_repaint_causes(ctx: &Context) {
+    use std::collections::BTreeMap;
+    use std::time::{Duration, Instant};
+    /// Since when, frames drawn, and each cause's count.
+    type Window = (Instant, u32, BTreeMap<String, u32>);
+    thread_local! {
+        static LOG: std::cell::RefCell<Option<Window>> = const { std::cell::RefCell::new(None) };
+    }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("OPERANDI_REPAINT_LOG").is_some_and(|v| v != "0")) {
+        return;
+    }
+    LOG.with_borrow_mut(|log| {
+        let (since, frames, causes) =
+            log.get_or_insert_with(|| (Instant::now(), 0, BTreeMap::new()));
+        *frames += 1;
+        for c in ctx.repaint_causes() {
+            *causes.entry(format!("{c:?}")).or_default() += 1;
+        }
+        if since.elapsed() >= Duration::from_secs(2) {
+            let mut list: Vec<_> = causes.iter().collect();
+            list.sort_by(|a, b| b.1.cmp(a.1));
+            eprintln!(
+                "REPAINT {frames} frames in {:.1} s",
+                since.elapsed().as_secs_f64()
+            );
+            for (cause, n) in list.iter().take(12) {
+                eprintln!("REPAINT   {n:>5}  {cause}");
+            }
+            *log = None;
+        }
+    });
 }
 
 #[cfg(test)]
