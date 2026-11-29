@@ -24,10 +24,11 @@
 //! © 2026 Leonard Billeke, ported to Rust; docs/DEPENDENCIES.md).
 //!
 //! Compressed files (Draco, meshopt, quantized attributes) are made plain
-//! first (gltf_buffers.rs); WebP pictures are unpacked as PNG.
+//! first (gltf_buffers.rs); WebP and KTX2 pictures are unpacked as PNG
+//! (EXR for HDR KTX2).
 //!
 //! Not yet (later glTF stages): skins, morph targets, animation,
-//! KHR_materials_variants, KTX2 pictures, points and lines.
+//! KHR_materials_variants, points and lines.
 use super::{RawFace, RawMesh, UV_MAP, build_mesh, gltf_buffers, gltf_io};
 use crate::camera_light::{FilmFit, LightKind, LightSettings, Projection};
 use crate::materialx::import::{Img, Src, gltf_surface, surface_preset};
@@ -62,6 +63,7 @@ const UNDERSTOOD: &[&str] = &[
     "KHR_materials_volume",
     "KHR_texture_transform",
     "EXT_texture_webp",
+    "KHR_texture_basisu",
 ];
 
 /// The vertex colour map an import makes from COLOR_0.
@@ -1021,20 +1023,10 @@ impl Reader<'_> {
     fn image(&mut self, info: &Value, tag: &str, what: &str, colour: bool) -> Option<Img> {
         let texture = info.get("index").and_then(Value::as_u64)? as usize;
         let tex = self.root.pointer(&format!("/textures/{texture}"))?.clone();
-        // The plain picture when the file has one, or its WebP one
-        // (EXT_texture_webp, made the source on load); a KTX2 picture
-        // (KHR_texture_basisu) isn't read yet.
-        let source = tex.get("source").and_then(Value::as_u64);
-        let ktx2 = tex.pointer("/extensions/KHR_texture_basisu/source");
-        let source = match source {
-            Some(s) if ktx2.and_then(Value::as_u64) != Some(s) => s as usize,
-            _ => {
-                self.notes.insert(format!(
-                    "{tag}: {what} texture left out (KTX2 pictures aren't read yet)"
-                ));
-                return None;
-            }
-        };
+        // The plain picture when the file has one, else its WebP or KTX2
+        // one (EXT_texture_webp, KHR_texture_basisu: made the source on
+        // load); `unpack` turns those into PNG.
+        let source = tex.get("source").and_then(Value::as_u64)? as usize;
         let file = self.picture(source)?;
         let transform = info.pointer("/extensions/KHR_texture_transform");
         let set = transform
@@ -1114,14 +1106,15 @@ impl Reader<'_> {
                     return Err(format!("glTF image '{uri}' is on the web; left out"));
                 }
                 let path = self.folder.join(gltf_io::percent_decode(uri));
-                if !is_webp_path(&path, mime) {
+                if !needs_converting(&path, mime) {
                     return Ok(path);
                 }
-                // A WebP file beside the glTF is converted next to the
-                // unpacked pictures, so the renderer can read it too.
+                // A WebP or KTX2 file beside the glTF is converted next to
+                // the unpacked pictures, so the renderer can read it too.
                 let bytes = std::fs::read(&path)
                     .map_err(|e| format!("Can't read {}: {e}", path.display()))?;
-                return self.write_picture(&label, "png", &webp_to_png(&bytes, &label)?);
+                let (ext, data) = convert_picture(&bytes, &label)?;
+                return self.write_picture(&label, ext, &data);
             }
             gltf_io::load_uri(uri, None)?
         } else if let Some(view) = image.get("bufferView").and_then(Value::as_u64) {
@@ -1140,8 +1133,12 @@ impl Reader<'_> {
         } else {
             return Err(format!("glTF image {index} has no data"));
         };
-        if mime == Some("image/webp") || is_webp(&bytes) {
-            return self.write_picture(&label, "png", &webp_to_png(&bytes, &label)?);
+        if matches!(mime, Some("image/webp" | "image/ktx2"))
+            || is_webp(&bytes)
+            || operandi_basisu::is_ktx2(&bytes)
+        {
+            let (ext, data) = convert_picture(&bytes, &label)?;
+            return self.write_picture(&label, ext, &data);
         }
         let ext = match mime {
             Some("image/png") => "png",
@@ -1184,25 +1181,63 @@ fn is_webp(bytes: &[u8]) -> bool {
     bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP"
 }
 
-/// Whether an external picture is WebP, by its MIME type or extension.
-fn is_webp_path(path: &Path, mime: Option<&str>) -> bool {
-    mime == Some("image/webp")
+/// Whether an external picture is WebP or KTX2, by its MIME type or
+/// extension, and so is converted on import.
+fn needs_converting(path: &Path, mime: Option<&str>) -> bool {
+    matches!(mime, Some("image/webp" | "image/ktx2"))
         || path
             .extension()
             .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("webp"))
+            .is_some_and(|e| e.eq_ignore_ascii_case("webp") || e.eq_ignore_ascii_case("ktx2"))
 }
 
-/// A WebP picture (EXT_texture_webp) as PNG bytes: Operandi's viewport,
-/// renderer and exporter all read PNG.
-fn webp_to_png(bytes: &[u8], label: &str) -> Result<Vec<u8>> {
-    let picture = image::load_from_memory_with_format(bytes, image::ImageFormat::WebP)
-        .map_err(|e| format!("WebP picture {label} can't be read: {e}"))?;
+/// A WebP (EXT_texture_webp) or KTX2 (KHR_texture_basisu) picture as a
+/// file Operandi's viewport, renderer and exporter all read: PNG, or EXR
+/// for an HDR KTX2 picture. Returns the extension and the bytes.
+fn convert_picture(bytes: &[u8], label: &str) -> Result<(&'static str, Vec<u8>)> {
+    let picture = if operandi_basisu::is_ktx2(bytes) {
+        let p = operandi_basisu::decode_ktx2(bytes)
+            .map_err(|e| format!("KTX2 picture {label}: {e}"))?;
+        let bad = || format!("KTX2 picture {label} has the wrong size");
+        match p.pixels {
+            operandi_basisu::Pixels::Rgba8(px) => image::DynamicImage::ImageRgba8(
+                image::RgbaImage::from_raw(p.width, p.height, px).ok_or_else(bad)?,
+            ),
+            operandi_basisu::Pixels::RgbaHalf(px) => image::DynamicImage::ImageRgba32F(
+                image::Rgba32FImage::from_raw(
+                    p.width,
+                    p.height,
+                    px.into_iter().map(half_to_f32).collect(),
+                )
+                .ok_or_else(bad)?,
+            ),
+        }
+    } else {
+        image::load_from_memory_with_format(bytes, image::ImageFormat::WebP)
+            .map_err(|e| format!("WebP picture {label} can't be read: {e}"))?
+    };
+    let (ext, format) = match picture {
+        image::DynamicImage::ImageRgba32F(_) => ("exr", image::ImageFormat::OpenExr),
+        _ => ("png", image::ImageFormat::Png),
+    };
     let mut out = std::io::Cursor::new(Vec::new());
     picture
-        .write_to(&mut out, image::ImageFormat::Png)
-        .map_err(|e| format!("WebP picture {label} can't be converted: {e}"))?;
-    Ok(out.into_inner())
+        .write_to(&mut out, format)
+        .map_err(|e| format!("Picture {label} can't be converted: {e}"))?;
+    Ok((ext, out.into_inner()))
+}
+
+/// An IEEE half float's bits as f32.
+fn half_to_f32(h: u16) -> f32 {
+    let sign = if h & 0x8000 != 0 { -1.0 } else { 1.0 };
+    let exp = i32::from((h >> 10) & 0x1F);
+    let frac = f32::from(h & 0x3FF);
+    sign * match exp {
+        0 => frac * 2f32.powi(-24),
+        31 if frac == 0.0 => f32::INFINITY,
+        31 => f32::NAN,
+        e => (1.0 + frac / 1024.0) * 2f32.powi(e - 15),
+    }
 }
 
 /// A picture's size, or 1 × 1 for a file that is missing (it then shows

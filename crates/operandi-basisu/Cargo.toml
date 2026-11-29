@@ -1,0 +1,12 @@
+[package]
+name = "operandi-basisu"
+version = "0.1.0"
+edition = "2024"
+# Operandi's own shim and Rust code are GPL-3.0-or-later; the vendored
+# Basis Universal transcoder keeps its Apache-2.0 licence and Zstandard's
+# decoder its BSD-3-Clause licence.
+license = "GPL-3.0-or-later AND Apache-2.0 AND BSD-3-Clause"
+links = "operandi_basisu"
+
+[build-dependencies]
+cc = { version = "1.2", features = ["parallel"] }

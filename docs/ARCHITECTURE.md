@@ -17,6 +17,7 @@ older design notes are in [Operandi_Architecture_v0_1.md](Operandi_Architecture_
 | `operandi-uv` | UV unwrapping and packing, a port of Blender's UV parametrizer, packer and SLIM solver (GPL-2.0-or-later / MPL-2.0). | 7k lines |
 | `operandi-usd` | USD export through OpenUSD: the prims are planned in Rust, and a C++ bridge (`bridge/`, built by `scripts/build-usd.sh`, the `usd` feature) writes them. Part of the bridge is Blender-derived. | 1k lines + C++ |
 | `operandi-alembic` | Alembic read and write through a small C shim over the vendored Alembic library (BSD-3-Clause). | <1k lines + C++ |
+| `operandi-basisu` | KTX2 / Basis Universal pictures (glTF's KHR_texture_basisu) as plain pixels, through a small C shim over the vendored Basis Universal transcoder (Apache-2.0) and Zstandard's decoder (BSD-3-Clause). | <1k lines + C++ |
 | `operandi-mcp` | Operandi's own Model Context Protocol bridge, so AI agents and scripts can drive Operandi (a headless sidecar or the running app over a local socket). | 4k lines |
 | `operandi-preset-convert` | A small command-line converter for material presets. | <1k lines |
 

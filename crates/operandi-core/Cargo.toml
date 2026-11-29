@@ -31,6 +31,9 @@ draco-core = { version = "=2.5.1", default-features = false, features = ["decode
 # Alembic import and export (interchange/abc.rs): vendored Alembic and
 # Imath (BSD-3-Clause) behind a small C shim.
 operandi-alembic = { path = "../operandi-alembic" }
+# glTF KTX2 pictures (KHR_texture_basisu): the vendored Basis Universal
+# transcoder (Apache-2.0) behind a small C shim.
+operandi-basisu = { path = "../operandi-basisu" }
 toml = "0.8"
 # Work spread over every core (skinning, heavy-mesh builds); MIT OR
 # Apache-2.0, already in the tree through craft-psd.

@@ -2861,6 +2861,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "operandi-basisu"
+version = "0.1.0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "operandi-core"
 version = "0.1.0"
 dependencies = [
@@ -2876,6 +2883,7 @@ dependencies = [
  "image",
  "manifold-csg",
  "operandi-alembic",
+ "operandi-basisu",
  "operandi-files",
  "operandi-paint",
  "operandi-remesh",

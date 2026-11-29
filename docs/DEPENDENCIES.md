@@ -1147,4 +1147,17 @@ Krzysztof Narkowicz's ACES fit). No new crates.
   crate the app already uses, which adds **image-webp** 0.2.4 (MIT OR
   Apache-2.0, pure Rust). Licence texts in `docs/licenses/image-webp-0.2.4/`.
   WebP pictures are unpacked as PNG.
-- KTX2 / Basis Universal pictures (KHR_texture_basisu) are not read yet.
+- **KTX2 pictures** (KHR_texture_basisu, 2026-11-29, Leo's choice): the new
+  `operandi-basisu` crate vendors the **Basis Universal** transcoder
+  (github.com/BinomialLLC/basis_universal, tag v2_50, commit
+  9bebe16726b3a61c8c213eeee3b7cffb462ef34e; Apache-2.0, Copyright ©
+  2016–2026 Binomial LLC; "Basis Universal" is a trademark of Binomial
+  LLC) and **Zstandard**'s single-file decoder from the same repository
+  (`zstddeclib.c`, BSD-3-Clause, Copyright (c) 2016-present Facebook,
+  Inc.), unchanged, in `crates/operandi-basisu/vendor/basis_universal`
+  with their LICENSE and NOTICE files. Only the transcoder and decoder
+  are built (by `cc`, no CMake); Operandi's C shim transcodes a KTX2
+  file's first image to RGBA, and the import writes it as PNG (EXR for
+  HDR). Two of the library's test pictures (`kodim23.ktx2`,
+  `base_xuastc_zstd.ktx2`, Apache-2.0) are in `crates/operandi-basisu/testdata`.
+  Licence texts and Binomial's NOTICE in `docs/licenses/basis-universal-2.50/`.

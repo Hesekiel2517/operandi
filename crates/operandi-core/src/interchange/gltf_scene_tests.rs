@@ -351,14 +351,14 @@ fn required_extensions_are_checked_by_name() {
     let (back, _) = import_json("required-ok", &g);
     assert_eq!(back.scene.items.len(), 1);
     let g = quad_gltf(json!([{"name": "M"}]), |g| {
-        g["extensionsUsed"] = json!(["KHR_texture_basisu"]);
-        g["extensionsRequired"] = json!(["KHR_texture_basisu"]);
+        g["extensionsUsed"] = json!(["EXT_not_a_real_extension"]);
+        g["extensionsRequired"] = json!(["EXT_not_a_real_extension"]);
     });
     let dir = scratch("required-no");
     let path = dir.join("x.gltf");
     fs::write(&path, serde_json::to_vec(&g).unwrap()).unwrap();
     let e = import(&path).unwrap_err();
-    assert!(e.contains("KHR_texture_basisu"), "{e}");
+    assert!(e.contains("EXT_not_a_real_extension"), "{e}");
 }
 
 #[test]
@@ -713,4 +713,35 @@ fn webp_pictures_come_in_as_png() {
     assert_eq!(unpacked[0].extension().unwrap(), "png");
     let read = image::open(&unpacked[0]).unwrap().to_rgba8();
     assert_eq!(read.get_pixel(1, 1).0, [10, 200, 30, 255]);
+}
+
+/// KHR_texture_basisu: a texture with only a KTX2 picture (Basis
+/// Universal's own test picture) comes in, transcoded to PNG.
+#[test]
+fn ktx2_pictures_come_in_as_png() {
+    let ktx2 = include_bytes!("../../../operandi-basisu/testdata/kodim23.ktx2");
+    let g = quad_gltf(
+        json!([{"name": "K", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}]),
+        |g| {
+            g["extensionsUsed"] = json!(["KHR_texture_basisu"]);
+            g["extensionsRequired"] = json!(["KHR_texture_basisu"]);
+            g["images"] = json!([{"name": "parrots", "mimeType": "image/ktx2",
+                "uri": data_uri("image/ktx2", ktx2)}]);
+            g["textures"] = json!([{"extensions": {"KHR_texture_basisu": {"source": 0}}}]);
+        },
+    );
+    let (back, dir) = import_json("ktx2", &g);
+    let unpacked: Vec<PathBuf> = fs::read_dir(dir.join("ktx2_textures"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(unpacked.len(), 1, "{unpacked:?} {:?}", back.notes);
+    assert_eq!(unpacked[0].extension().unwrap(), "png");
+    let read = image::open(&unpacked[0]).unwrap().to_rgba8();
+    let want = operandi_basisu::decode_ktx2(ktx2).unwrap();
+    assert_eq!((read.width(), read.height()), (want.width, want.height));
+    let operandi_basisu::Pixels::Rgba8(px) = want.pixels else {
+        panic!("LDR expected")
+    };
+    assert_eq!(read.as_raw(), &px);
 }
