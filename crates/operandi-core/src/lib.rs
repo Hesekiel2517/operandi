@@ -957,6 +957,10 @@ pub use correspondence::*;
 pub mod identity;
 pub use identity::*;
 
+#[path = "scene_items/identity_block.rs"]
+pub mod identity_block;
+pub use identity_block::LazyIdentity;
+
 #[path = "scene_items/identity_editor.rs"]
 mod identity_editor;
 
