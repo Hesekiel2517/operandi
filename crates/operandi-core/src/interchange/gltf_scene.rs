@@ -1123,8 +1123,10 @@ impl Reader<'_> {
 
 /// A picture's size, or 1 × 1 for a file that is missing (it then shows
 /// with the missing-file look, as in a USD import).
+/// Read with `image` (from the file's header), so interchange doesn't
+/// reach up into the node graph (area order, docs/AREA_DEPENDENCIES.md).
 fn picture_size(path: &Path) -> Option<(u32, u32)> {
-    crate::node_graph::picture_size(path)
+    image::image_dimensions(path)
         .ok()
         .or_else(|| (!path.is_file()).then_some((1, 1)))
 }
