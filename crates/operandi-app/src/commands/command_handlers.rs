@@ -2372,6 +2372,13 @@ fn tables(r: &mut Commands) {
         CommandState::lit(a.toolbar_mode_lit(c.rest).unwrap_or(false))
     })
     .unwrap_or_else(|e| panic!("{e}"));
+    on_words(r, &["operandi.toolbox.pinTabs"], |a, c| {
+        a.pin_tabs_line(c.rest)
+    });
+    r.answer("operandi.toolbox.pinTabs", |a, _| {
+        CommandState::lit(a.tabs_pinned())
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
     on_words(r, &["operandi.toolbox.tab"], |a, c| {
         a.toolbox_tab_line(c.rest)
     });

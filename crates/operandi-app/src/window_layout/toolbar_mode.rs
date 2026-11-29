@@ -92,6 +92,8 @@ pub(crate) struct ToolbarState {
     /// with Never so the tabs are there to click, and the strip's own
     /// tests set the delay.
     pub(crate) hide_delay: Option<f64>,
+    /// The hide delay to go back to when the tabs are unpinned.
+    pub(crate) unpinned_delay: f64,
     /// The strip's rect this frame while it shows (tests, and presses on
     /// it stay off the view under it).
     pub(crate) strip_rect: Option<Rect>,
@@ -132,6 +134,7 @@ impl Default for ToolbarState {
             } else {
                 Some(STRIP_HIDE_SECONDS)
             },
+            unpinned_delay: STRIP_HIDE_SECONDS,
             strip_rect: None,
             grip_rect: None,
             popout_width: None,
@@ -179,6 +182,9 @@ const POPOUT_HEIGHT: f32 = 560.;
 /// The Tool Properties popover's smallest size, and its corner grip.
 const POPOUT_MIN: Vec2 = vec2(180., 140.);
 const GRIP: f32 = 12.;
+
+/// A strip control's height (the pin dot, the mode arrows).
+const CONTROL: f32 = 16.;
 
 /// How tall a scroll cue at the top or bottom of the tool list is.
 const CUE_HEIGHT: f32 = 12.;
@@ -464,6 +470,129 @@ impl Operandi {
         }
     }
 
+    /// The controls at the head of the tab strip; returns the rest of
+    /// `strip`, for the tabs. `pin`: Jason's pin dot (2026-11-28), lit
+    /// while the tabs are pinned (no auto-hide; TMB-25's Never), in the
+    /// look of the views' corner dot; not in Collapsed, where the strip
+    /// always shows. Then the mode arrows (TMB-13a): the left one steps
+    /// Open, Compact, Collapsed; the right one steps back. Each runs its
+    /// command line (UIC-220).
+    pub(super) fn strip_controls(&mut self, ui: &mut Ui, strip: Rect, pin: bool) -> Rect {
+        let mut top = strip.top();
+        let mode = self.toolbar_mode();
+        if pin {
+            let rect = Rect::from_min_size(pos2(strip.left(), top), vec2(strip.width(), CONTROL));
+            top = rect.bottom();
+            let pinned = self.toolbar.hide_delay.is_none();
+            let response = ui.interact(rect, ui.id().with("tool-tabs-pin"), Sense::click());
+            self.toolbox_rects.insert("Pin tool tabs".into(), rect);
+            let fill = if pinned {
+                theme::panel_dot_active()
+            } else {
+                theme::panel_dot()
+            };
+            let opacity = if pinned || response.hovered() {
+                1.
+            } else {
+                0.6
+            };
+            crate::panel_dot::paint_handle(ui.painter(), rect.center(), fill, opacity);
+            let tip = if pinned {
+                "Tool tabs pinned: they stay showing. Click to let them hide when the pointer leaves the tool bar"
+            } else {
+                "Pin the tool tabs so they stay showing"
+            };
+            if response.on_hover_text(tip).clicked() {
+                self.execute(&format!("operandi.toolbox.pinTabs on:{}", !pinned));
+            }
+        }
+        let row = Rect::from_min_size(pos2(strip.left(), top), vec2(strip.width(), CONTROL));
+        top = row.bottom() + 2.;
+        let (left, right) = row.split_left_right_at_fraction(0.5);
+        for (narrower, rect, key) in [
+            (true, left, "Narrower tool bar"),
+            (false, right, "Wider tool bar"),
+        ] {
+            let to = mode.step(narrower);
+            let enabled = to != mode;
+            let response = ui.interact(
+                rect,
+                ui.id().with(key),
+                if enabled {
+                    Sense::click()
+                } else {
+                    Sense::hover()
+                },
+            );
+            self.toolbox_rects.insert(key.into(), rect);
+            let color = if !enabled {
+                chrome::disabled_text()
+            } else if response.hovered() {
+                chrome::active_text()
+            } else {
+                chrome::text()
+            };
+            let c = rect.center();
+            let (w, h) = (3., 4.);
+            let points = if narrower {
+                vec![c + vec2(-w, 0.), c + vec2(w, -h), c + vec2(w, h)]
+            } else {
+                vec![c + vec2(w, 0.), c + vec2(-w, h), c + vec2(-w, -h)]
+            };
+            ui.painter()
+                .add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
+            let tip = format!("{key}: {}", to.label());
+            if response.on_hover_text(tip).clicked() && enabled {
+                self.execute(&format!(
+                    "operandi.toolbox.mode {}",
+                    to.label().to_lowercase()
+                ));
+            }
+        }
+        Rect::from_min_max(pos2(strip.left(), top.min(strip.bottom())), strip.max)
+    }
+
+    /// `operandi.toolbox.pinTabs on:<bool>` (Jason, 2026-11-28): pin the
+    /// tool tabs so they stay showing (TMB-25), or let them hide again;
+    /// bare toggles.
+    pub(crate) fn pin_tabs_line(&mut self, rest: &str) {
+        let args = command::tokens(rest).unwrap_or_default();
+        let on = operandi_core::command_args::bind("operandi.toolbox.pinTabs", &args, &["on"])
+            .ok()
+            .and_then(|b| b[0].map(str::to_owned));
+        let pinned = self.toolbar.hide_delay.is_none();
+        let pin = match on.as_deref() {
+            None => !pinned,
+            Some(word) => {
+                match operandi_core::command_args::boolean("operandi.toolbox.pinTabs", word) {
+                    Ok(on) => on,
+                    Err(error) => {
+                        self.status = error.to_string();
+                        return;
+                    }
+                }
+            }
+        };
+        if pin {
+            if let Some(delay) = self.toolbar.hide_delay.take() {
+                self.toolbar.unpinned_delay = delay;
+            }
+        } else if pinned {
+            self.toolbar.hide_delay = Some(self.toolbar.unpinned_delay);
+        }
+        self.status = if pin {
+            "Tool tabs pinned"
+        } else {
+            "Tool tabs hide when not in use"
+        }
+        .into();
+    }
+
+    /// Whether the tool tabs are pinned (the command's lit state).
+    pub(crate) fn tabs_pinned(&self) -> bool {
+        self.toolbar.hide_delay.is_none()
+    }
+
     /// Whether `at` is on the tool bar's strip or pop-out, which float
     /// over the view: presses there are theirs (TMB-08).
     pub(crate) fn over_toolbar_float(&self, at: Pos2) -> bool {
@@ -579,6 +708,9 @@ impl Operandi {
                 ui.set_clip_rect(strip);
                 chrome::apply(ui);
                 ui.painter().rect_filled(strip, 0., chrome::header());
+                // The pin dot and the mode arrows head the strip.
+                let full = strip;
+                let strip = self.strip_controls(ui, strip, true);
                 if strip.height() < categories.compact {
                     // A short bar scrolls its tabs (as the docked strip does).
                     let mut child = ui.new_child(UiBuilder::new().max_rect(strip));
@@ -607,7 +739,7 @@ impl Operandi {
                     .copied()
                     .unwrap_or(Rect::from_min_max(strip.min, strip.min));
                 let x = strip.left() + 0.5;
-                for (from, to) in [(strip.top(), open.top()), (open.bottom(), strip.bottom())] {
+                for (from, to) in [(full.top(), open.top()), (open.bottom(), full.bottom())] {
                     if to > from {
                         ui.painter().line_segment(
                             [pos2(x, from), pos2(x, to)],

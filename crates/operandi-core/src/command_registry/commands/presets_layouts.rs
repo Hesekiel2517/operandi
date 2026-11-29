@@ -303,6 +303,12 @@ pub(super) const COMMANDS: &[Entry] = &[
         .args(&[opt("mode", ArgType::Choice(&["open", "compact", "collapsed"]), N, None)])
         .example("operandi.toolbox.mode compact")
         .ui(),
+    // Jason's pin dot on the tool tab strip (2026-11-28).
+    script("operandi.toolbox.pinTabs", Tools, "Pins the tool tabs on:true so they stay showing beside the tool bar, or lets them hide again a moment after the pointer leaves it (on:false); bare toggles. The dot at the top of the tab strip runs it.")
+        .operandi()
+        .args(&[opt("on", BOOL, N, None)])
+        .example("operandi.toolbox.pinTabs on:true")
+        .ui(),
     script("operandi.toolbox.set", Tools, "Shows a toolbox set (Model, UV, Brush, Setup, Animation, Workbench or Game) without switching layouts or changing the views; paint is the old name of Brush.")
         .operandi()
         .args(&[arg("set", ArgType::Choice(&["model", "uv", "brush", "setup", "animation", "workbench", "game", "paint"]), N)])

@@ -288,7 +288,11 @@ fn switching_modes_keeps_the_tool_and_tab_and_puts_open_back_as_it_was() {
     assert!(before.same_as(&a.capture_layout().unwrap()));
     a.execute("operandi.toolbox.mode sideways");
     assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
-    assert!(a.status.contains("open, compact or collapsed"), "{}", a.status);
+    assert!(
+        a.status.contains("open, compact or collapsed"),
+        "{}",
+        a.status
+    );
 }
 
 #[test]

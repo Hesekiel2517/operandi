@@ -39,7 +39,8 @@ impl Operandi {
             return;
         }
         let shown = self.category;
-        self.vertical_tool_tabs(ui, strip, &categories);
+        let tabs = self.strip_controls(ui, strip, false);
+        self.vertical_tool_tabs(ui, tabs, &categories);
         // A click on a tab shows it (TMB-10); a click or a hover opens its
         // pop-out unless one is kept for a tool (TMB-11, TMB-30).
         let clicked = self.category != shown;

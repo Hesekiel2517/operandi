@@ -159,3 +159,61 @@ fn the_mode_steps_and_collapsed_is_saved_with_the_layout() {
     a.apply_layout_doc(&saved).unwrap();
     assert_eq!(a.toolbar_mode(), ToolbarMode::Collapsed);
 }
+
+#[test]
+fn the_strip_arrows_step_the_modes() {
+    // TMB-13a: left steps toward Collapsed, right back toward Open.
+    let (mut a, ctx) = collapsed();
+    a.execute("operandi.toolbox.mode open");
+    idle(&mut a, &ctx);
+    let tools = leaf(&a, Pane::Toolbox);
+    hover(&mut a, &ctx, tools.center());
+    let narrower = a.toolbox_rects["Narrower tool bar"].center();
+    click(&mut a, &ctx, narrower);
+    idle(&mut a, &ctx);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Compact, "{}", a.status);
+    let narrower = a.toolbox_rects["Narrower tool bar"].center();
+    click(&mut a, &ctx, narrower);
+    idle(&mut a, &ctx);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Collapsed);
+    // At the end the left arrow does nothing; the right one goes back.
+    let narrower = a.toolbox_rects["Narrower tool bar"].center();
+    click(&mut a, &ctx, narrower);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Collapsed);
+    let wider = a.toolbox_rects["Wider tool bar"].center();
+    click(&mut a, &ctx, wider);
+    idle(&mut a, &ctx);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Compact);
+}
+
+#[test]
+fn the_pin_dot_keeps_the_tabs_showing() {
+    // Jason, 2026-11-28: a dot at the top of the strip pins it.
+    let (mut a, ctx) = collapsed();
+    a.execute("operandi.toolbox.mode open");
+    a.toolbar.hide_delay = Some(crate::toolbar_mode::STRIP_HIDE_SECONDS);
+    idle(&mut a, &ctx);
+    assert!(!a.line_state("operandi.toolbox.pinTabs").unwrap().on);
+    let tools = leaf(&a, Pane::Toolbox);
+    hover(&mut a, &ctx, tools.center());
+    let pin = a.toolbox_rects["Pin tool tabs"].center();
+    click(&mut a, &ctx, pin);
+    assert!(a.tabs_pinned(), "{}", a.status);
+    assert!(a.line_state("operandi.toolbox.pinTabs").unwrap().on);
+    let far = leaf(&a, Pane::Viewport(a.active_view)).center();
+    for _ in 0..40 {
+        hover(&mut a, &ctx, far);
+    }
+    assert!(a.toolbar.strip_rect.is_some(), "pinned: still showing");
+    a.execute("operandi.toolbox.pinTabs");
+    assert!(!a.tabs_pinned());
+    for _ in 0..40 {
+        hover(&mut a, &ctx, far);
+    }
+    assert!(a.toolbar.strip_rect.is_none(), "unpinned: hidden again");
+    // Collapsed always shows its strip: no pin dot there.
+    a.execute("operandi.toolbox.mode collapsed");
+    a.toolbox_rects.clear();
+    idle(&mut a, &ctx);
+    assert!(!a.toolbox_rects.contains_key("Pin tool tabs"));
+}
