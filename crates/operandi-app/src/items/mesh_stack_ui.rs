@@ -1204,6 +1204,20 @@ impl Operandi {
             .filter(|i| (i.is_mesh() || i.is_group_locator()) && i.kit.is_none() && i.id != item.id)
             .map(|i| (i.id, i.name.clone()))
             .collect();
+        // Items of any kind, for a value that reads an item's place
+        // (Muscle's Start and End, MU-10). Listed only when asked for.
+        let any_items: Vec<(u64, String)> =
+            if def.fields().iter().any(|f| f.kind == FieldKind::AnyItem) {
+                self.editor
+                    .scene
+                    .items
+                    .iter()
+                    .filter(|i| i.kit.is_none() && i.id != item.id)
+                    .map(|i| (i.id, i.name.clone()))
+                    .collect()
+            } else {
+                Vec::new()
+            };
         let mut changes = serde_json::Map::new();
         let mut index_edit = None;
         let mut selop_edit = None;
@@ -1280,6 +1294,15 @@ impl Operandi {
                             FieldKind::Item => {
                                 let mut id = value.as_u64().unwrap_or(0);
                                 let options = item_options(&meshes, id);
+                                let r = rows::choice_d(ui, label, &mut id, &0, &options, &tip);
+                                if r.changed() {
+                                    changes.insert(key.into(), id.into());
+                                }
+                                r
+                            }
+                            FieldKind::AnyItem => {
+                                let mut id = value.as_u64().unwrap_or(0);
+                                let options = item_options(&any_items, id);
                                 let r = rows::choice_d(ui, label, &mut id, &0, &options, &tip);
                                 if r.changed() {
                                     changes.insert(key.into(), id.into());

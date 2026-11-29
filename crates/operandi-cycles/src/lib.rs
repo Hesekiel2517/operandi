@@ -3086,7 +3086,9 @@ fn scene_meshes_of(
         .iter()
         .filter(|i| scene.shows(i) && i.is_mesh() && !prototypes.contains(&i.id))
     {
-        if item.mesh.faces.is_empty() {
+        // MU-41: a muscle stays out of renders unless its step says
+        // Show in Renders.
+        if item.mesh.faces.is_empty() || operandi_core::muscle::hidden_in_render(item) {
             continue;
         }
         let world: DMat4 = scene.world_matrix(item.id)?;
