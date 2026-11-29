@@ -975,6 +975,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 samples,
                 &plain_world_shader(),
                 [&camera_layout, &look_layout, &patch_scene_layout],
+                [&shadow_pass_layout, &shadow_clear_layout],
             )
         });
         Self {
@@ -2502,11 +2503,16 @@ impl ViewportGpu {
                 // lighter by the share they cut away.
                 let lighter = (b.clear && look.glass_on())
                     || (b.cut && look.style == crate::view_display::Style::Advanced);
-                (look.fills() && b.fill_count > 0).then_some((b, lighter))
+                (look.fills() && (b.fill_count > 0 || b.patches.is_some())).then_some((b, lighter))
             })
             .collect();
         let bounds = casters.iter().fold(None, |acc, (b, _)| {
-            union(acc, moved_bounds(b.bounds, b.matrix))
+            // Patches: their controls' bounds, placed as they were built.
+            let patches = b
+                .patches
+                .as_ref()
+                .and_then(|p| moved_bounds(p.bounds(), b.built.as_mat4()));
+            union(acc, moved_bounds(union(b.bounds, patches), b.matrix))
         });
         let (lo, hi) = bounds.unwrap_or(([-1.; 3], [1.; 3]));
         let (matrix, toward) = shadow_matrix(world.key_light, lo, hi);
@@ -2567,7 +2573,10 @@ impl ViewportGpu {
         pass.set_pipeline(&self.shadow_pass);
         pass.set_bind_group(0, &self.shadow.pass_group, &[]);
         let mut runs = Runs::default();
-        for (b, _) in casters.iter().filter(|(_, clear)| !clear) {
+        for (b, _) in casters
+            .iter()
+            .filter(|(b, clear)| !clear && b.fill_count > 0)
+        {
             runs.push(
                 &self.fill_arena,
                 &b.fill,
@@ -2577,6 +2586,23 @@ impl ViewportGpu {
             );
         }
         runs.draw(&mut pass, 2, 1);
+        // Subdivision polygons drawn as patches cast from their patches
+        // (subd_gpu.rs `PATCH_SHADOW_SHADER`).
+        let patched = |clear: bool| {
+            casters
+                .iter()
+                .filter(move |(_, c)| *c == clear)
+                .filter_map(|(b, _)| b.patches.as_ref())
+        };
+        if let Some(pipelines) = &self.patch_pipelines
+            && patched(false).next().is_some()
+        {
+            pass.set_pipeline(&pipelines.shadow);
+            pass.set_bind_group(0, &self.shadow.pass_group, &[]);
+            for p in patched(false) {
+                p.draw_shadow(&mut pass);
+            }
+        }
         // Items with see-through polygons: a dithered depth pass that
         // leaves out a share of texels equal to how much shows through, so
         // the lookup's 3×3 filter sees a lighter shadow. Scenes without
@@ -2591,9 +2617,13 @@ impl ViewportGpu {
                     entries: &[self.materials.shadow_entry(0)],
                 });
             pass.set_pipeline(&self.shadow_clear_pass);
+            pass.set_bind_group(0, &self.shadow.pass_group, &[]);
             pass.set_bind_group(2, &table, &[]);
             let mut runs = Runs::default();
-            for (b, _) in casters.iter().filter(|(_, clear)| *clear) {
+            for (b, _) in casters
+                .iter()
+                .filter(|(b, clear)| *clear && b.fill_count > 0)
+            {
                 runs.push(
                     &self.fill_arena,
                     &b.fill,
@@ -2603,6 +2633,16 @@ impl ViewportGpu {
                 );
             }
             runs.draw(&mut pass, 3, 1);
+            if let Some(pipelines) = &self.patch_pipelines
+                && patched(true).next().is_some()
+            {
+                pass.set_pipeline(&pipelines.shadow_clear);
+                pass.set_bind_group(0, &self.shadow.pass_group, &[]);
+                pass.set_bind_group(2, &table, &[]);
+                for p in patched(true) {
+                    p.draw_shadow(&mut pass);
+                }
+            }
         }
     }
 }
@@ -2889,12 +2929,11 @@ fn merged(ranges: &[std::ops::Range<usize>]) -> Vec<std::ops::Range<usize>> {
 
 /// The look index of a shown group.
 impl WorldDraw {
-    /// The transparency override and the shadow map both read stored fill.
+    /// The transparency override reads stored fill. (The shadow map did
+    /// too until patches got a shadow pass of their own: subd_gpu.rs
+    /// `PATCH_SHADOW_SHADER`.)
     pub fn needs_stored_fill(&self, group: LookGroup) -> bool {
-        shown(group).is_some_and(|index| {
-            let look = &self.looks[index];
-            look.see_through() || (self.shadows && look.fills())
-        })
+        shown(group).is_some_and(|index| self.looks[index].see_through())
     }
 }
 

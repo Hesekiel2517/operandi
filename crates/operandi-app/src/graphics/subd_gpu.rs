@@ -218,6 +218,82 @@ fn p_slope(a: vec3<f32>, m: vec3<f32>, b: vec3<f32>, t: f32) -> vec3<f32> {
 }
 "#;
 
+/// The patches seen from the key light, into Advanced's shadow map (gpu.rs
+/// `shadow_pass`), as `vs_patch_fill` places them. Group 0 is the light;
+/// group 1 is the very patch group the views draw with (a layout doesn't
+/// mind its index). Every cluster is drawn, in order: what the eye's
+/// culling left isn't what the light sees.
+pub const PATCH_SHADOW_SHADER: &str = r#"
+struct Shadow { light: mat4x4<f32>, key: vec4<f32>, params: vec4<f32> };
+@group(0) @binding(0) var<uniform> sh: Shadow;
+struct Placement { m: mat4x4<f32>, n: mat4x4<f32> };
+@group(1) @binding(0) var<uniform> place: Placement;
+struct PatchInfo { model: mat4x4<f32>, normal: mat4x4<f32>, params: vec4<u32>, wire: vec4<f32>, more: vec4<u32> };
+@group(1) @binding(1) var<storage, read> p_controls: array<f32>;
+@group(1) @binding(2) var<storage, read> p_ids: array<u32>;
+@group(1) @binding(3) var<storage, read> p_owner: array<u32>;
+@group(1) @binding(4) var<storage, read> p_looks: array<u32>;
+@group(1) @binding(6) var<uniform> p_info: PatchInfo;
+fn p_ctrl(i: u32) -> vec3<f32> {
+  let k = 3u * i;
+  return vec3<f32>(p_controls[k], p_controls[k + 1u], p_controls[k + 2u]);
+}
+fn p_bern(t: f32) -> vec3<f32> { let s = 1.0 - t; return vec3<f32>(s * s, 2.0 * t * s, t * t); }
+struct Cast { position: vec4<f32>, program: u32 };
+fn p_cast(vi: u32, inst: u32) -> Cast {
+  var out: Cast;
+  out.position = vec4<f32>(0.0, 0.0, 2.0, 1.0);
+  out.program = 0u;
+  let l = p_info.params.x;
+  let side = l + 1u;
+  let per = side * side;
+  let p = inst * p_info.params.y + vi / per;
+  if (p >= p_info.params.z) { return out; }
+  let look = p_owner[p] * 6u;
+  if ((p_looks[look + 2u] & 1u) != 0u) { return out; }
+  let g = vi % per;
+  let u = f32(g / side) / f32(l);
+  let v = f32(g % side) / f32(l);
+  let b = p * 8u;
+  let c00 = p_ctrl(p_ids[b]);
+  let c20 = p_ctrl(p_ids[b + 1u]);
+  let c22 = p_ctrl(p_ids[b + 2u]);
+  let c02 = p_ctrl(p_ids[b + 3u]);
+  let c10 = p_ctrl(p_ids[b + 4u]);
+  let c21 = p_ctrl(p_ids[b + 5u]);
+  let c12 = p_ctrl(p_ids[b + 6u]);
+  let c01 = p_ctrl(p_ids[b + 7u]);
+  let c11 = p_ctrl(p_info.params.w + p);
+  let bu = p_bern(u); let bv = p_bern(v);
+  let r0 = c00 * bv.x + c01 * bv.y + c02 * bv.z;
+  let r1 = c10 * bv.x + c11 * bv.y + c12 * bv.z;
+  let r2 = c20 * bv.x + c21 * bv.y + c22 * bv.z;
+  let local = r0 * bu.x + r1 * bu.y + r2 * bu.z;
+  out.position = sh.light * place.m * p_info.model * vec4<f32>(local, 1.0);
+  out.program = p_looks[look + 3u];
+  return out;
+}
+@vertex fn vs_patch_shadow(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) -> @builtin(position) vec4<f32> {
+  return p_cast(vi, inst).position;
+}
+// See-through casters, as gpu.rs `fs_shadow_clear`: leave out the share of
+// texels that shows through.
+@group(2) @binding(0) var<storage, read> op_clear: array<vec4<f32>>;
+struct ClearOut { @builtin(position) position: vec4<f32>, @location(0) @interpolate(flat) program: u32 };
+@vertex fn vs_patch_shadow_clear(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) -> ClearOut {
+  let k = p_cast(vi, inst);
+  var out: ClearOut;
+  out.position = k.position;
+  out.program = k.program;
+  return out;
+}
+@fragment fn fs_patch_shadow_clear(in: ClearOut) {
+  let through = op_clear[in.program].w;
+  let noise = fract(52.9829189 * fract(dot(floor(in.position.xy), vec2<f32>(0.06711056, 0.00583715))));
+  if (noise < through) { discard; }
+}
+"#;
+
 /// Culling (run before the view's passes): every cluster of patches, and
 /// of wire records, whose normals all face away from the eye is left out
 /// of the draws. The cluster's sphere holds its controls and its cone every
@@ -1245,6 +1321,25 @@ impl PatchGpu {
         }
     }
 
+    /// Every cluster into the shadow map (gpu.rs `shadow_pass`, with a
+    /// patch shadow pipeline set), through the plain placement: what the
+    /// eye's culling left isn't what the light sees.
+    pub fn draw_shadow(&self, pass: &mut wgpu::RenderPass<'_>) {
+        let Some((_, group)) = &self.groups[0] else {
+            return;
+        };
+        pass.set_bind_group(1, group, &[]);
+        pass.set_index_buffer(self.index.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..self.index_count, 0, 0..self.fill_clusters);
+    }
+
+    /// The patches' bounds in the item's own space (their controls',
+    /// which hold the surface); `None` without patches.
+    pub fn bounds(&self) -> Option<([f32; 3], [f32; 3])> {
+        let [lo, hi] = self.net.bounds;
+        (self.fill_clusters > 0 && (0..3).all(|i| lo[i] <= hi[i])).then_some((lo, hi))
+    }
+
     pub fn draw_wire(&self, pass: &mut wgpu::RenderPass<'_>, slot: usize) {
         let Some((_, group)) = &self.groups[slot] else {
             return;
@@ -1341,6 +1436,10 @@ pub struct PatchPipelines {
     /// 0, 1, 2 ... `SMALL_CLUSTERS`: the clusters a small item draws (all
     /// of them), where a culled one binds the list culling left.
     every: wgpu::Buffer,
+    /// The patches into the shadow map (`PATCH_SHADOW_SHADER`), and
+    /// see-through casters' lighter shadows.
+    pub shadow: wgpu::RenderPipeline,
+    pub shadow_clear: wgpu::RenderPipeline,
     /// The small items' net lists on the card, by their net (its
     /// address: the lists keep it alive), for the next item showing it.
     nets: std::sync::Mutex<Nets>,
@@ -1467,8 +1566,10 @@ impl PatchPipelines {
         samples: u32,
         world_shader: &str,
         groups: [&wgpu::BindGroupLayout; 3],
+        shadow: [&wgpu::BindGroupLayout; 2],
     ) -> Self {
         let layout = layout(device);
+        let (shadow, shadow_clear) = shadow_pipelines(device, shadow, &layout);
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Operandi patch shader"),
             source: wgpu::ShaderSource::Wgsl(format!("{world_shader}\n{PATCH_SHADER}").into()),
@@ -1535,10 +1636,76 @@ impl PatchPipelines {
                     .flat_map(u32::to_le_bytes)
                     .collect::<Vec<u8>>(),
             ),
+            shadow,
+            shadow_clear,
             nets: Default::default(),
             net_uploads: Default::default(),
         }
     }
+}
+
+/// The patches' shadow map pipelines, as gpu.rs `shadow_pipeline` and
+/// `shadow_clear_pipeline` are for stored fill. `groups`: the shadow
+/// pass's light uniform layout and the see-through table's.
+fn shadow_pipelines(
+    device: &wgpu::Device,
+    groups: [&wgpu::BindGroupLayout; 2],
+    patches: &wgpu::BindGroupLayout,
+) -> (wgpu::RenderPipeline, wgpu::RenderPipeline) {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("Operandi patch shadows"),
+        source: wgpu::ShaderSource::Wgsl(PATCH_SHADOW_SHADER.into()),
+    });
+    let make = |clear: bool| {
+        let with_table = [groups[0], patches, groups[1]];
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Operandi patch shadows"),
+            bind_group_layouts: if clear { &with_table } else { &with_table[..2] },
+            push_constant_ranges: &[],
+        });
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("Operandi patch shadows"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some(if clear {
+                    "vs_patch_shadow_clear"
+                } else {
+                    "vs_patch_shadow"
+                }),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: clear.then(|| wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_patch_shadow_clear"),
+                compilation_options: Default::default(),
+                targets: &[],
+            }),
+            // As the stored shadow pass: open meshes cast from either
+            // side, and the same push off the surface.
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: true,
+                depth_compare: wgpu::CompareFunction::LessEqual,
+                stencil: Default::default(),
+                bias: wgpu::DepthBiasState {
+                    constant: 2,
+                    slope_scale: 2.,
+                    clamp: 0.,
+                },
+            }),
+            multisample: Default::default(),
+            multiview: None,
+            cache: None,
+        })
+    };
+    (make(false), make(true))
 }
 
 impl PatchPipelines {
@@ -1608,6 +1775,21 @@ mod tests {
         use egui_wgpu::wgpu::naga;
         let module = naga::front::wgsl::parse_str(super::CULL_SHADER).unwrap_or_else(|e| {
             panic!("{}", e.emit_to_string(super::CULL_SHADER));
+        });
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap();
+    }
+
+    #[test]
+    fn patch_shadow_shader_validates() {
+        use egui_wgpu::wgpu::naga;
+        let source = super::PATCH_SHADOW_SHADER;
+        let module = naga::front::wgsl::parse_str(source).unwrap_or_else(|e| {
+            panic!("{}", e.emit_to_string(source));
         });
         naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),
