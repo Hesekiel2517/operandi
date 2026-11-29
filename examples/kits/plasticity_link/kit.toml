@@ -70,12 +70,23 @@ label = "Status"
 [[python.command]]
 name = "selectFaces"
 label = "Select CAD Faces"
-description = "Grows the polygon selection to the whole CAD faces it touches."
+description = "Grows the polygon selection to the whole CAD faces it touches; fillets:true adds the fillets next to them."
+args = ["fillets"]
 
 [[python.command]]
 name = "selectBorders"
 label = "Select CAD Borders"
 description = "Selects the edges between CAD faces of the active mesh."
+
+[[python.command]]
+name = "bevelBorders"
+label = "Bevel CAD Borders"
+description = "Adds a live Edge Bevel on the CAD borders of the active mesh (its stack's Properties set the width)."
+
+[[python.command]]
+name = "autoUV"
+label = "Auto UV"
+description = "Unwraps the active mesh with its CAD borders as seams, then packs the islands."
 
 [[python.command]]
 name = "tagParts"
@@ -136,8 +147,20 @@ command = "plasticity_link.selectFaces"
 separator_before = true
 
 [[menu]]
+path = "Plasticity/Utilities/Select CAD Faces + Fillets"
+command = "plasticity_link.selectFaces fillets:true"
+
+[[menu]]
 path = "Plasticity/Utilities/Select CAD Borders"
 command = "plasticity_link.selectBorders"
+
+[[menu]]
+path = "Plasticity/Utilities/Bevel CAD Borders"
+command = "plasticity_link.bevelBorders"
+
+[[menu]]
+path = "Plasticity/Utilities/Auto UV"
+command = "plasticity_link.autoUV"
 
 [[menu]]
 path = "Plasticity/Utilities/Tag Parts per CAD Face"
@@ -335,8 +358,20 @@ label = "Select CAD Faces"
 command = "plasticity_link.selectFaces"
 
 [[panel.button]]
+label = "Select Faces + Fillets"
+command = "plasticity_link.selectFaces fillets:true"
+
+[[panel.button]]
 label = "Select CAD Borders"
 command = "plasticity_link.selectBorders"
+
+[[panel.button]]
+label = "Bevel CAD Borders"
+command = "plasticity_link.bevelBorders"
+
+[[panel.button]]
+label = "Auto UV"
+command = "plasticity_link.autoUV"
 
 [[panel.button]]
 label = "Tag Parts"

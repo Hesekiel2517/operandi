@@ -539,6 +539,19 @@ fn the_plasticity_kit_refreshes_lives_and_pushes_with_a_fake_server() {
             .is_some_and(|i| i.mesh.faces.iter().all(|f| f.part.is_some()))
     });
     assert_eq!(e.scene.selection.faces, [2], "one CAD face per quad");
+    kit_jobs::push(command("autoUV", &[]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene
+            .item(base_id)
+            .is_some_and(|i| !i.mesh.uv_maps.is_empty())
+    });
+    kit_jobs::push(command("bevelBorders", &[]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene
+            .item(base_id)
+            .and_then(|i| i.mesh_stack.as_ref())
+            .is_some_and(|s| !s.ops.is_empty())
+    });
     assert!(
         !e.scene
             .items
