@@ -2,8 +2,8 @@
 //! selected under Local, Rotate, a drag on the red ring (the ring about
 //! the direction the walls share). Both walls must turn the same way, as
 //! the typed case in core's `ac_local_opposite_walls.rs`.
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 

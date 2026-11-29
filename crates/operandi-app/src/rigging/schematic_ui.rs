@@ -6,8 +6,8 @@
 //! undo, scripts and the bridge agree. Pan and zoom are the view's own,
 //! per page, for the session (SC-68). A floating window (UIC-183),
 //! hidden with the animation switch.
-use super::*;
 use crate::command_handlers::Commands;
+use crate::*;
 use operandi_core::command_registry::{self as table, Area};
 use operandi_core::rig_schematic::{self, Schematic, WORLD};
 use operandi_core::schematic_layout::{ADD, Metrics};
@@ -182,7 +182,7 @@ fn page_name(page: PageId) -> &'static str {
 }
 
 impl Operandi {
-    pub(super) fn schematic_window(&mut self, ctx: &Context) {
+    pub(crate) fn schematic_window(&mut self, ctx: &Context) {
         if !self.schematic.open || !crate::anim_switch::enabled() {
             return;
         }

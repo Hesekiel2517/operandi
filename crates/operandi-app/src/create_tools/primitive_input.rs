@@ -3,7 +3,7 @@
 //! and mesh insertion remain in portable core services. A future primitive adds
 //! its own gesture/parameter generator here without changing shared move/release
 //! ownership or scene transaction logic.
-use super::*;
+use crate::*;
 #[derive(Clone)]
 pub enum Gesture {
     Draw(Parameters, u8, DVec3),
@@ -13,7 +13,7 @@ pub enum Gesture {
     Segments(Parameters, u8),
 }
 impl Operandi {
-    pub(super) fn update_primitive(
+    pub(crate) fn update_primitive(
         &mut self,
         gesture: &Gesture,
         g: &input::Navigation,
@@ -221,7 +221,7 @@ impl Operandi {
     /// Start drawing the armed numeric Cone or Ellipsoid on the construction
     /// plane (Jason, 2026-11-02; EA-Q01 is open for the reference's own
     /// handles, so this drawing is provisional). The press sets the centre.
-    pub(super) fn begin_solid_draw(
+    pub(crate) fn begin_solid_draw(
         &mut self,
         cone: bool,
         pos: Pos2,
@@ -246,7 +246,7 @@ impl Operandi {
     /// Dragging sets the size: the distance on the plane is the radius; the
     /// Ellipsoid is round, the Cone stands on the plane 1.5 radii tall (the
     /// default proportions), both along the plane's normal.
-    pub(super) fn solid_draw(
+    pub(crate) fn solid_draw(
         &mut self,
         cone: bool,
         plane: u8,
@@ -322,7 +322,7 @@ impl Operandi {
         }
         self.clear_fields();
     }
-    pub(super) fn begin_primitive_alternate(
+    pub(crate) fn begin_primitive_alternate(
         &mut self,
         live: Live,
         plane: u8,
@@ -340,7 +340,7 @@ impl Operandi {
     /// it and puts a copy with the same settings (size, segments, sides…)
     /// at the pointer on the work plane; the drag then adjusts the copy as
     /// a drag after drawing does (its nearest side).
-    pub(super) fn begin_primitive_copy(
+    pub(crate) fn begin_primitive_copy(
         &mut self,
         live: Live,
         pos: Pos2,
@@ -388,7 +388,7 @@ impl Operandi {
             .expect("Activate opened the tool");
         self.begin_primitive(next, pos, r, Modifiers::NONE)
     }
-    pub(super) fn begin_primitive(
+    pub(crate) fn begin_primitive(
         &mut self,
         live: Live,
         pos: Pos2,
@@ -565,7 +565,7 @@ impl Operandi {
     /// drag instead: up the screen moves the side toward the viewer, at
     /// the view's own scale there (forum report 2026-11-28; provisional,
     /// PRIM-Q05).
-    pub(super) fn axis_on_screen(
+    pub(crate) fn axis_on_screen(
         &self,
         at: DVec3,
         direction: DVec3,

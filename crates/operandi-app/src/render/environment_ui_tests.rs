@@ -2,9 +2,9 @@
 //! "ENV" §6-§8): rows, selection, Properties tabs, create / duplicate /
 //! delete as one undo step each, and every Properties row drawn for every
 //! Environment Type.
-use super::tests::{box_app, draw};
-use super::*;
 use crate::environment_ui::{ENVIRONMENT_MATERIAL_TAB, ENVIRONMENT_TAB, EnvironmentRow};
+use crate::tests::{box_app, draw};
+use crate::*;
 use operandi_core::environment::{EnvironmentEdit, EnvironmentType};
 
 const SIZE: Vec2 = vec2(1440., 900.);

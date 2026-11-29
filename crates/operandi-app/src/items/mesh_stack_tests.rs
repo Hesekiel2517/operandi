@@ -1,7 +1,7 @@
 //! The Mesh Stack tab through the real panel (Mesh Stack v1, MO-10..28).
-use super::tests::{draw, key, pointer};
-use super::*;
 use crate::mesh_stack_ui::OpKey;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 use operandi_core::mesh_stack_editor::OpRow;
 
 const SIZE: Vec2 = vec2(1440., 900.);

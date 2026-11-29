@@ -8,20 +8,20 @@
 //! Loading reads the project file through the same loader as your own file.
 //! A damaged project file is refused, leaving your setting unchanged, rather
 //! than silently resetting you to the defaults.
-use super::*;
 use crate::prefs_file::PrefsFile;
+use crate::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Preset {
+pub(crate) enum Preset {
     Layout,
     ViewportDisplay,
     InputMap,
 }
 
 impl Preset {
-    pub(super) const ALL: [Preset; 3] = [Preset::Layout, Preset::ViewportDisplay, Preset::InputMap];
+    pub(crate) const ALL: [Preset; 3] = [Preset::Layout, Preset::ViewportDisplay, Preset::InputMap];
 
-    pub(super) fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Preset::Layout => "Layout",
             Preset::ViewportDisplay => "Viewport Display",
@@ -30,7 +30,7 @@ impl Preset {
     }
 
     /// Its name on a command line (`operandi.project.loadPreset`).
-    pub(super) fn script_name(self) -> &'static str {
+    pub(crate) fn script_name(self) -> &'static str {
         match self {
             Preset::Layout => "layout",
             Preset::ViewportDisplay => "viewportDisplay",
@@ -51,20 +51,20 @@ impl Preset {
 
 impl Operandi {
     /// The project's copy of `preset`, if a project is set.
-    pub(super) fn project_preset_path(&self, preset: Preset) -> Option<PathBuf> {
+    pub(crate) fn project_preset_path(&self, preset: Preset) -> Option<PathBuf> {
         let project = self.project.as_ref()?;
         let folder = project.folder("workspaces")?;
         Some(folder.join(preset.file()))
     }
 
     /// True when the active project has its own copy of `preset`.
-    pub(super) fn project_has_preset(&self, preset: Preset) -> bool {
+    pub(crate) fn project_has_preset(&self, preset: Preset) -> bool {
         self.project_preset_path(preset)
             .is_some_and(|p| p.is_file())
     }
 
     /// Write your current `preset` into the project's workspaces folder.
-    pub(super) fn save_project_preset(&mut self, ctx: &Context, preset: Preset) {
+    pub(crate) fn save_project_preset(&mut self, ctx: &Context, preset: Preset) {
         let Some(path) = self.project_preset_path(preset) else {
             self.status = "Set a project first (File > Set Project…)".into();
             return;
@@ -94,7 +94,7 @@ impl Operandi {
     }
 
     /// Replace your `preset` with the project's copy and keep it as yours.
-    pub(super) fn load_project_preset(&mut self, ctx: &Context, preset: Preset) {
+    pub(crate) fn load_project_preset(&mut self, ctx: &Context, preset: Preset) {
         let Some(path) = self.project_preset_path(preset).filter(|p| p.is_file()) else {
             self.status = format!("This project has no {} preset", preset.label());
             return;

@@ -1,14 +1,14 @@
 //! BRI-R18 numeric S1 panel. Deferred families stay visible with scope reasons.
-use super::*;
 use crate::form::Unit;
 use crate::tool_form::{self as tf, ToolFields, ToolForm};
+use crate::*;
 use operandi_core::{BridgeMode, BridgeParameters};
 #[derive(Default)]
-pub(super) struct BridgeUi {
+pub(crate) struct BridgeUi {
     eligibility: Option<(u64, BridgeParameters, Result<()>)>,
 }
 impl Operandi {
-    pub(super) fn execute_bridge_parameter(&mut self, text: &str) -> bool {
+    pub(crate) fn execute_bridge_parameter(&mut self, text: &str) -> bool {
         let lower = text.trim().to_ascii_lowercase();
         let Some(rest) = lower.strip_prefix("bridge ") else {
             return false;
@@ -35,7 +35,7 @@ impl Operandi {
     }
 
     /// Shared Bridge property transport for legacy and canonical commands.
-    pub(super) fn bridge_property(&mut self, name: &str, value: &str, legacy: bool) {
+    pub(crate) fn bridge_property(&mut self, name: &str, value: &str, legacy: bool) {
         let Some(session) = self.editor.session.bridge.as_ref() else {
             self.status = "Activate Bridge first".into();
             return;
@@ -203,7 +203,7 @@ const EDGE_FACING: &str =
     "An edge bridge always faces like the polygons it joins, so this doesn't apply to edges";
 
 /// Bridge's Tool Properties (BRI-R18).
-pub(super) struct BridgeFields;
+pub(crate) struct BridgeFields;
 
 impl ToolFields for BridgeFields {
     type P = BridgeParameters;

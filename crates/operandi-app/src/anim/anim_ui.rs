@@ -7,8 +7,8 @@
 //! Every action runs one of core's `operandi.time.*` / `operandi.key.*`
 //! lines (UIC-160), so a key, a button, a menu entry and a typed line do
 //! the same thing.
-use super::*;
 use crate::command_handlers::Commands;
+use crate::*;
 use operandi_core::animation::{self, AnimRequest, ChannelKey, PlayblastCamera, PlayblastFormat};
 use operandi_core::command_registry::{self as table, Area};
 use operandi_core::command_runtime::Call;
@@ -368,7 +368,7 @@ impl Operandi {
     }
 
     /// Once a frame, before drawing: playback, row-light requests, jobs.
-    pub(super) fn anim_frame(&mut self, ctx: &Context) {
+    pub(crate) fn anim_frame(&mut self, ctx: &Context) {
         for request in crate::form::rows::take_anim_requests() {
             self.execute(&request);
         }

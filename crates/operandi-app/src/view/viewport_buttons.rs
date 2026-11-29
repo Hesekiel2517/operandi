@@ -9,9 +9,9 @@
 //! torn-off window's) alone in the group's frame; the layout tree is left
 //! untouched, so Restore brings back the splits exactly. It is the same
 //! view enlarged: its camera and display settings are never copied.
-use super::*;
 use crate::unavailable::Gate;
 use crate::view_display::TransparencyMode;
+use crate::*;
 
 /// Size of one corner button (points; it was 18 in the header strip).
 const BUTTON: f32 = 16.;
@@ -318,7 +318,7 @@ impl Operandi {
     /// is kept so presses on it don't reach the view (`header_hits`);
     /// presses in the gaps do. Show Viewport Controls and Information off
     /// hides them all.
-    pub(super) fn view_header(&mut self, ui: &mut Ui, r: Rect) {
+    pub(crate) fn view_header(&mut self, ui: &mut Ui, r: Rect) {
         let view = self.drawing_view;
         self.corner.rects.retain(|(v, _), _| *v != view);
         self.corner.header_hits.remove(&view);

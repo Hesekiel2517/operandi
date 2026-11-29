@@ -1,6 +1,6 @@
 //! Drawing and editing primitives (Cube, Sphere, Cylinder) in the viewport and panel.
-use super::tests::{box_app, draw, key, pointer};
-use super::*;
+use crate::tests::{box_app, draw, key, pointer};
+use crate::*;
 
 #[test]
 fn t11_019_plane_drag_world_sizes_and_parallel_refusal() {

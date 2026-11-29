@@ -19,9 +19,9 @@
 //!   `{title:<line>}` too.
 //! - Every entry runs a registry line through `execute`, as a menu line
 //!   (UIC-224), so every menu click shows in the Command History (UIC-160).
-use super::*;
 use crate::app_menu::{Action, Entry, Menu, line_action};
 use crate::form::command_form::{Control, End, Form, FormRef};
+use crate::*;
 use operandi_core::command_runtime::CommandState;
 
 /// The menu bar's form.
@@ -183,7 +183,7 @@ const MAX_DEPTH: usize = 8;
 impl Operandi {
     /// The menu bar from `menu.bar` (menus as forms). A menu the bar names
     /// that has no form is left out.
-    pub(super) fn menus_from_forms(&self, item: Maker<'_>) -> Vec<Menu> {
+    pub(crate) fn menus_from_forms(&self, item: Maker<'_>) -> Vec<Menu> {
         let Some(bar) = self.forms.get(MENU_BAR) else {
             return Vec::new();
         };
@@ -363,7 +363,7 @@ impl Operandi {
     /// `text` with `{title}` (`line`'s answered title, from `state`) and
     /// `{title:<line>}` (another line's) filled. A line that answers no
     /// title shows the line itself.
-    pub(super) fn fill_title(
+    pub(crate) fn fill_title(
         &self,
         text: &str,
         line: &str,

@@ -9,9 +9,9 @@
 //! Fixture: the admitted original positions/faces (face 0 selected) plus one
 //! isolated point, sparse UVs and point weights, and an unrelated tagged box.
 //! The expected scene is authored literally from the fixture's retained faces.
-use super::tests::{draw, key, pointer};
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 use egui::accesskit::{self, Role};
 use glam::DVec2;
 use operandi_core::Mesh;

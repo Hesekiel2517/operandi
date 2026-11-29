@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 /// What to ask the user for.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Choose {
+pub(crate) enum Choose {
     /// An existing scene or LXO file, starting in `folder`.
     Open { folder: PathBuf },
     /// An interchange file (OBJ, STL, glTF/GLB, GEO) to import.
@@ -101,11 +101,11 @@ pub(super) enum Choose {
 }
 
 /// Shows a panel; `None` when cancelled.
-pub(super) type Chooser = fn(Choose) -> Option<PathBuf>;
+pub(crate) type Chooser = fn(Choose) -> Option<PathBuf>;
 
 /// What to do with the chosen path.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Purpose {
+pub(crate) enum Purpose {
     SaveAs,
     Open,
     /// File > Import: into the current scene (`scene.importReference`).
@@ -194,14 +194,14 @@ pub(super) enum Purpose {
 /// panel run from inside the frame update let winit receive events (a window
 /// resize) while it was still handling the frame, which aborted the app.
 /// The app polls this each frame and acts when the user answers.
-pub(super) struct Pending {
+pub(crate) struct Pending {
     pub purpose: Purpose,
     future: std::pin::Pin<Box<dyn std::future::Future<Output = Option<PathBuf>>>>,
 }
 /// Tests: a stand-in native panel that stays open until the test puts an
 /// answer here (`Some(None)` is Cancel).
 #[cfg(test)]
-pub(super) type HeldAnswer = std::rc::Rc<std::cell::RefCell<Option<Option<PathBuf>>>>;
+pub(crate) type HeldAnswer = std::rc::Rc<std::cell::RefCell<Option<Option<PathBuf>>>>;
 
 #[cfg(test)]
 impl Pending {
@@ -250,11 +250,11 @@ fn readable(scene: bool) -> Vec<String> {
 }
 
 /// What Load Image… on an environment offers.
-pub(super) const ENVIRONMENT_IMAGE_EXTENSIONS: &[&str] =
+pub(crate) const ENVIRONMENT_IMAGE_EXTENSIONS: &[&str] =
     &["hdr", "exr", "png", "jpg", "jpeg", "tif", "tiff"];
 
 /// Show the native panel for `request` without blocking.
-pub(super) fn start(request: Choose, purpose: Purpose) -> Pending {
+pub(crate) fn start(request: Choose, purpose: Purpose) -> Pending {
     use rfd::AsyncFileDialog as D;
     let path = |h: Option<rfd::FileHandle>| h.map(|h| h.path().to_path_buf());
     let future: std::pin::Pin<Box<dyn std::future::Future<Output = Option<PathBuf>>>> =
@@ -584,7 +584,7 @@ pub(super) fn start(request: Choose, purpose: Purpose) -> Pending {
 
 /// Split a suggested path into the folder to start in and the file name.
 /// A path ending in a separator (or naming an existing folder) is a folder.
-pub(super) fn split(suggested: &str) -> (PathBuf, String) {
+pub(crate) fn split(suggested: &str) -> (PathBuf, String) {
     let path = Path::new(suggested);
     if suggested.ends_with('/') || path.is_dir() {
         return (path.to_path_buf(), String::new());
@@ -597,11 +597,11 @@ pub(super) fn split(suggested: &str) -> (PathBuf, String) {
     (folder, name)
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// Ask for a path. Returns false when there is no panel (the caller shows
     /// its typed-path dialog instead). The answer arrives through `chosen`,
     /// now for a stand-in, or from `poll_choice` for the native sheet.
-    pub(super) fn choose(&mut self, request: Choose, purpose: Purpose) -> bool {
+    pub(crate) fn choose(&mut self, request: Choose, purpose: Purpose) -> bool {
         #[cfg(test)]
         if let Some(answer) = &self.held_panel {
             if self.choosing.is_none() {
@@ -626,7 +626,7 @@ impl super::Operandi {
     }
 
     /// Called every frame: finish a native panel once it closes.
-    pub(super) fn poll_choice(&mut self, ctx: &eframe::egui::Context) {
+    pub(crate) fn poll_choice(&mut self, ctx: &eframe::egui::Context) {
         let Some(pending) = &mut self.choosing else {
             return;
         };

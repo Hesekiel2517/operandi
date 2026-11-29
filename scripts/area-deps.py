@@ -314,6 +314,12 @@ class Crate:
         for sf in self.files.values():
             if len(sf.modpath) == 1:
                 self.mod_area[sf.modpath[0]] = sf.area
+        # Modules inside an area module (`render/mod.rs` declaring
+        # `mod lights;`): the root re-exports them under their own name, so
+        # `crate::lights` paths name the area as before.
+        for sf in self.files.values():
+            if len(sf.modpath) == 2 and sf.modpath[0] == sf.area:
+                self.mod_area.setdefault(sf.modpath[1], sf.area)
         self.symbols = {}  # crate-root name -> area (filled by resolve_symbols)
         self.glob_crates = []  # extern crates glob-imported at the root
 

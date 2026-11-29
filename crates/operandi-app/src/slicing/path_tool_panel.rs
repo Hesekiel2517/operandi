@@ -3,10 +3,10 @@
 //! Path Steps, then the Sweep or Clone effector (CX-01: path + effector),
 //! as field lists for the shared form (UIC-110..117). The viewport side is
 //! `path_tool_view.rs`.
-use super::*;
 use crate::form::Unit;
 use crate::live_fields::{check, pick};
 use crate::tool_form::{self as tf, ToolForm};
+use crate::*;
 use operandi_core::path_tools::{PathKind, PathTool, ScalePivot};
 
 type Form = ToolForm<Parameters>;
@@ -80,7 +80,7 @@ fn angle(
 }
 
 impl Operandi {
-    pub(super) fn path_tool_form(&self, tool: Tool, p: &Parameters, f: &mut Form) {
+    pub(crate) fn path_tool_form(&self, tool: Tool, p: &Parameters, f: &mut Form) {
         let (get, get_mut) = lens(tool);
         let t = get(p);
         let kind = t.curve.kind;

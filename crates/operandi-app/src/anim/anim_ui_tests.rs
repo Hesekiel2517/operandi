@@ -1,8 +1,8 @@
 //! Animation in the app (BEHAVIOR-TIME-KEYS, BEHAVIOR-TIMELINE): the
 //! Items-mode keys, the status light, playback, the timeline strip, the
 //! Animate layout, and per-document keys and undo.
-use super::*;
 use crate::tests::{box_app, draw, draw_held};
+use crate::*;
 use operandi_core::animation::{self, ChannelKey};
 
 const SIZE: egui::Vec2 = egui::vec2(1400., 900.);

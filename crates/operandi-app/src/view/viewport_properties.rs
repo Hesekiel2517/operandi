@@ -18,10 +18,10 @@
 //! setting, never a copy. Nothing here is an undo step, and the settings
 //! save with the view layout. Settings Operandi doesn't have yet are left
 //! out, not greyed.
-use super::*;
 use crate::form::{Kind, Row, Unit, Value, Values, When, panel};
 use crate::popup_title::{TitleAction, title_bar};
 use crate::unavailable::Gate;
+use crate::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use view_display::{
@@ -212,7 +212,7 @@ impl Operandi {
     /// already open for that view. `pointer`: opened with O at this point
     /// (the panel goes near it); `None` (the gear, the View menu) hangs it
     /// under the view's gear.
-    pub(super) fn toggle_view_properties(&mut self, view: u32, pointer: Option<Pos2>) {
+    pub(crate) fn toggle_view_properties(&mut self, view: u32, pointer: Option<Pos2>) {
         // UIC-181: one unpinned popover at a time.
         if self.snapping_options.is_some() && !self.snapping_pinned {
             self.close_snapping_options();
@@ -243,7 +243,7 @@ impl Operandi {
     }
 
     /// Close the panel (pinned or not).
-    pub(super) fn close_view_properties(&mut self) {
+    pub(crate) fn close_view_properties(&mut self) {
         let p = &mut self.corner.properties;
         p.view = None;
         p.pinned = false;
@@ -254,7 +254,7 @@ impl Operandi {
     }
 
     /// The view type, as the header's menu sets it: `None` is Camera view.
-    pub(super) fn choose_view_type(&mut self, view: Option<View>) {
+    pub(crate) fn choose_view_type(&mut self, view: Option<View>) {
         match view {
             Some(view) => {
                 self.leave_camera_view();
@@ -266,7 +266,7 @@ impl Operandi {
 
     /// The saved panel state at launch: folds, last tab, and a pinned
     /// panel (if its view still exists). Call after `load_views`.
-    pub(super) fn load_view_properties(&mut self) {
+    pub(crate) fn load_view_properties(&mut self) {
         if let Ok(text) = std::fs::read_to_string(self.environment.paths().viewport_properties())
             && let Some(state) = SavedState::parse(&text)
         {
@@ -304,7 +304,7 @@ impl Operandi {
 
     /// After every view drew: close the panel when its target view is gone
     /// (VP-10..19, even pinned), and save its state when that changed.
-    pub(super) fn view_properties_frame_end(&mut self) {
+    pub(crate) fn view_properties_frame_end(&mut self) {
         if let Some(view) = self.corner.properties.view
             && !self.views.viewports().contains(&view)
         {
@@ -321,7 +321,7 @@ impl Operandi {
 
     /// Draw the panel if it is open for the view being drawn (its camera
     /// and display are `camera` and `display` now).
-    pub(super) fn view_properties_popover(&mut self, ui: &Ui, view: u32) {
+    pub(crate) fn view_properties_popover(&mut self, ui: &Ui, view: u32) {
         if self.corner.properties.view != Some(view) {
             return;
         }

@@ -1,8 +1,8 @@
 //! Falloffs in the Mesh Stack panel (MSF-02..04, mesh_stack_falloff_ui.rs):
 //! the Tool Chain rows, the Add browser and the falloff's Properties tab.
-use super::tests::{draw, pointer};
-use super::*;
 use crate::mesh_stack_ui::OpKey;
+use crate::tests::{draw, pointer};
+use crate::*;
 use operandi_core::mesh_stack_editor::OpRef;
 
 const SIZE: Vec2 = vec2(1440., 900.);

@@ -6,7 +6,7 @@ use std::{
 };
 
 #[derive(Clone, Debug)]
-pub(super) struct AppEnvironment {
+pub(crate) struct AppEnvironment {
     paths: AppPaths,
     title: String,
     // Keep native paths as OS strings, including non-Unicode file names.
@@ -15,13 +15,13 @@ pub(super) struct AppEnvironment {
     /// the last app (or copied environment) using it goes away. They used
     /// to pile up by the hundred thousand (test speed, 2026-11-16).
     #[cfg(test)]
-    pub(super) scratch: Option<std::sync::Arc<ScratchRoot>>,
+    pub(crate) scratch: Option<std::sync::Arc<ScratchRoot>>,
 }
 
 /// A test data folder, removed on drop.
 #[cfg(test)]
 #[derive(Debug)]
-pub(super) struct ScratchRoot(pub PathBuf);
+pub(crate) struct ScratchRoot(pub PathBuf);
 #[cfg(test)]
 impl Drop for ScratchRoot {
     fn drop(&mut self) {
@@ -168,7 +168,7 @@ fn default_library() -> PathBuf {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct AppPaths {
+pub(crate) struct AppPaths {
     data_root: PathBuf,
     /// Where the Operandi Library pack is unzipped (F1).
     library: PathBuf,

@@ -110,7 +110,7 @@ pub(crate) struct PreviewState {
     image_pan: Vec2,
     settings_open: bool,
     /// Where the picture went last frame, in points (for tests and picks).
-    pub(super) picture_rect: Rect,
+    pub(crate) picture_rect: Rect,
     /// The picture area's size in device pixels last frame.
     area_pixels: [u32; 2],
     pub(crate) error: Option<String>,

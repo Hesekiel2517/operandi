@@ -2,8 +2,8 @@
 //! point it extends (`Operandi::placement_center`): a Solid Sketch leg
 //! drawn in Front and continued in Left stays off the centre line, and so
 //! does a curve. Perspective and the first point keep the work plane.
-use super::*;
 use crate::draw_tools::{DrawKind, DrawMode};
+use crate::*;
 use operandi_core::CurveEdit;
 use operandi_core::SketchEdit;
 use operandi_core::curves::CurveKind;

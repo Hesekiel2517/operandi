@@ -1,8 +1,8 @@
 //! Drop Action viewport gesture (spec drop-action-2026-11-06, DA-4..9):
 //! in Item mode with no tool and an action chosen, press on an item, drag
 //! and release on another to apply it; one undo step.
-use super::tests::{draw, key, pointer};
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 use operandi_core::DropAction;
 
 struct Rig {

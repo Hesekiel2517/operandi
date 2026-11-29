@@ -1,6 +1,6 @@
 //! Create > Draw curve tools through viewport clicks (DRW-01, DRAW-00).
-use super::*;
 use crate::draw_tools::DrawKind;
+use crate::*;
 use operandi_core::{CurveKind, PolygonRepresentation};
 
 fn frame(a: &mut Operandi, ctx: &Context, events: Vec<Event>) {

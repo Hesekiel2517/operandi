@@ -133,12 +133,12 @@ impl crate::prefs_file::PrefsFile for ViewportPreferences {
     }
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// A view that has no display settings yet starts from these: Grid
     /// Visibility decides its ground grid.
     /// A saved "Default for 3D Viewport" (Viewport Properties > All Tabs)
     /// wins over both.
-    pub(super) fn new_view_display(&self) -> crate::view_display::ViewDisplay {
+    pub(crate) fn new_view_display(&self) -> crate::view_display::ViewDisplay {
         let mut display = crate::view_display::ViewDisplay::default();
         display.settings.drawing.grid = self.viewport_preferences.grid_visibility;
         if let Some(saved) = self.corner.properties.presets.default {
@@ -148,7 +148,7 @@ impl super::Operandi {
     }
     /// Hand what core reads (new names, Backdrop sizing) and the new-view
     /// lens to their owners, at launch and whenever a preference changes.
-    pub(super) fn apply_user_defaults(&self) {
+    pub(crate) fn apply_user_defaults(&self) {
         let d = &self.defaults_preferences;
         let v = &self.viewport_preferences;
         let mut defaults = operandi_core::user_defaults::UserDefaults {
@@ -166,7 +166,7 @@ impl super::Operandi {
     }
     /// Flatness of Perspective changed from `before` percent: every view's
     /// lens follows (see `Camera::reflatten`).
-    pub(super) fn reflatten_views(&mut self, before: u8) {
+    pub(crate) fn reflatten_views(&mut self, before: u8) {
         let ratio = crate::camera::flatness_scale(self.viewport_preferences.flatness)
             / crate::camera::flatness_scale(before);
         self.camera.reflatten(ratio);
@@ -177,7 +177,7 @@ impl super::Operandi {
     }
     /// Bounding Box Threshold: whether `item` draws as its box now (only
     /// while the view is navigated and the scene is over the cap).
-    pub(super) fn draws_as_box(&self, item: u64, over_cap: bool) -> bool {
+    pub(crate) fn draws_as_box(&self, item: u64, over_cap: bool) -> bool {
         use BoxThreshold::*;
         over_cap
             && matches!(
@@ -192,7 +192,7 @@ impl super::Operandi {
     }
 
     /// Preferences > Display > OpenGL (and Work Plane Opacity).
-    pub(super) fn display_page(&mut self, ui: &mut eframe::egui::Ui) {
+    pub(crate) fn display_page(&mut self, ui: &mut eframe::egui::Ui) {
         let before = self.viewport_preferences;
         let draw_size_before = self.editor.scene.item_draw_size;
         let v = &mut self.viewport_preferences;

@@ -2,8 +2,8 @@
 //! menu, disabled entries, Recent, the toggles, the view-only filter and
 //! its layout round trip. Core behaviour is in
 //! operandi-core/tests/item_list_header.rs.
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 use operandi_core::camera_light::LightKind;
 use operandi_core::item_list::AddItemKind;
 

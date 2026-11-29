@@ -206,10 +206,10 @@ pub(crate) const COMMANDS: [(&str, &str); 3] = [
     ),
 ];
 
-impl super::Operandi {
+impl crate::Operandi {
     /// Run an item.create / item.pattern line or its help. False when `text`
     /// isn't one.
-    pub(super) fn item_list_canonical(&mut self, text: &str) -> bool {
+    pub(crate) fn item_list_canonical(&mut self, text: &str) -> bool {
         let Ok(args) = crate::command::tokens(text) else {
             return false;
         };
@@ -256,7 +256,7 @@ impl super::Operandi {
     /// IL-00 tool row (UIC-132, UIC-150): Add Item ▾ on the left; Select,
     /// Filter and the toggles on the right, then the funnel, which opens
     /// the list's search row (IL-07, UIC-40).
-    pub(super) fn item_list_header(&mut self, ui: &mut Ui) {
+    pub(crate) fn item_list_header(&mut self, ui: &mut Ui) {
         let mut state = std::mem::take(&mut self.items_tree);
         let mut rects: Vec<(&'static str, egui::Rect)> = Vec::new();
         crate::tree_list::tool_row(ui, &mut state, true, |ui, side| {
@@ -411,7 +411,7 @@ impl super::Operandi {
     }
     /// IL-03: make one item of `kind`; on success it goes to the top of
     /// Recent (IL-04).
-    pub(super) fn add_item(&mut self, kind: AddItemKind) {
+    pub(crate) fn add_item(&mut self, kind: AddItemKind) {
         if self.run_ok(Command::AddItem(kind)) {
             if kind == AddItemKind::Environment {
                 self.reveal_new_environment();

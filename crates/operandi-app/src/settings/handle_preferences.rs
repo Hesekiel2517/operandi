@@ -149,9 +149,9 @@ impl crate::prefs_file::PrefsFile for HandlePreferences {
     }
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// Preferences > Display > Tool Handles.
-    pub(super) fn tool_handles_page(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn tool_handles_page(&mut self, ui: &mut egui::Ui) {
         let before = self.handle_preferences;
         let h = &mut self.handle_preferences;
         let d = HandlePreferences::default();

@@ -8,11 +8,11 @@
 //! show the full tree; Library, Nodes, Bake Items and FX are empty fixed
 //! rows; Lights mirrors the scene's lights by name only; nothing renders
 //! from the tree yet (ST-4).
-use super::*;
 use crate::tree_list::{
     self, Cell, Column, DropAt, Heading, RowIcon, Selected, TreeEvent, TreeHooks, TreeRow, TreeSpec,
 };
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::scaffold::ChannelValue;
 use operandi_core::shader_layer_menu::ShaderClipboard;
 use operandi_core::shader_tree::{
@@ -48,7 +48,7 @@ const PERCENT: f32 = 40.;
 const EFFECT: f32 = 92.;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum ShadingView {
+pub(crate) enum ShadingView {
     #[default]
     ShaderTree,
     /// Stub: shows the same tree for now (ST-3).
@@ -57,7 +57,7 @@ pub(super) enum ShadingView {
 
 /// The Filter dropdown (§4.1). Filtering only hides rows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum ShadingFilter {
+pub(crate) enum ShadingFilter {
     #[default]
     None,
     Material,
@@ -108,7 +108,7 @@ impl ShadingFilter {
 
 /// A texture layer's Properties sub-tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum LayerTab {
+pub(crate) enum LayerTab {
     #[default]
     Layer,
     TextureLocator,
@@ -116,7 +116,7 @@ pub(super) enum LayerTab {
 
 /// A row of the Shader Tree list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) enum ShaderKey {
+pub(crate) enum ShaderKey {
     /// A fixed top-level row: Render, Library, Nodes, Lights,
     /// Environments, Bake Items, FX.
     Section(&'static str),
@@ -140,7 +140,7 @@ pub(super) enum ShaderKey {
 const COLUMNS: usize = 5;
 
 /// UIC-152: the enable eye, Name, then blend mode, opacity and effect.
-pub(super) fn shading_spec() -> TreeSpec {
+pub(crate) fn shading_spec() -> TreeSpec {
     TreeSpec {
         id: "shader-tree",
         columns: vec![
@@ -221,65 +221,65 @@ impl TreeHooks<ShaderKey> for ShadingHooks<'_> {
 
 /// Panel state that isn't part of the document (not undone, not saved).
 #[derive(Default)]
-pub(super) struct ShadingPanel {
+pub(crate) struct ShadingPanel {
     /// Texture rows whose locator row is shown (the small expander).
-    pub(super) locator_open: BTreeSet<NodeId>,
-    pub(super) layer_tab: LayerTab,
+    pub(crate) locator_open: BTreeSet<NodeId>,
+    pub(crate) layer_tab: LayerTab,
     /// Selected rows, in click order.
-    pub(super) selected: Vec<NodeId>,
+    pub(crate) selected: Vec<NodeId>,
     anchor: Option<NodeId>,
     collapsed: BTreeSet<NodeId>,
     render_collapsed: bool,
     /// The Render row is selected (RI-02); it counts only while no layer
     /// or environment row is (`Operandi::render_item_selected`).
-    pub(super) render_selected: bool,
+    pub(crate) render_selected: bool,
     /// The undo gesture of a Render item field drag (one step per drag).
-    pub(super) render_gesture: Option<u64>,
+    pub(crate) render_gesture: Option<u64>,
     /// Expanded section rows (Lights, Environments).
-    pub(super) open_sections: BTreeSet<&'static str>,
+    pub(crate) open_sections: BTreeSet<&'static str>,
     /// The selected Environment or Environment Material row (ENV §7); a
     /// layer selection clears it and it clears the layer selection.
-    pub(super) environment: Option<crate::environment_ui::EnvironmentRow>,
+    pub(crate) environment: Option<crate::environment_ui::EnvironmentRow>,
     /// Environment rows closed with their triangle (open by default).
     environments_closed: BTreeSet<u64>,
     /// The Shift-click anchor among Environment rows (§3.3).
-    pub(super) environment_anchor: Option<u64>,
+    pub(crate) environment_anchor: Option<u64>,
     /// The list's view state (tree_list.rs): rename, drags, eye sweeps,
     /// search, column widths.
-    pub(super) tree: Box<tree_list::TreeState<ShaderKey>>,
+    pub(crate) tree: Box<tree_list::TreeState<ShaderKey>>,
     /// An Alt+click "only this layer" and the layers it turned off.
     solo: Option<(NodeId, Vec<NodeId>)>,
     /// The layer whose % is being dragged, for one undo step per drag.
     opacity_drag: Option<NodeId>,
     /// The Gradient layer the Edit Gradient window edits (GR-Q03 v2).
-    pub(super) gradient_window: Option<NodeId>,
+    pub(crate) gradient_window: Option<NodeId>,
     /// Curves the Edit Gradient window used before, newest first, for its
     /// Recent group (this session only, GR-Q09).
-    pub(super) gradient_recent: Vec<operandi_core::gradient::Gradient>,
+    pub(crate) gradient_recent: Vec<operandi_core::gradient::Gradient>,
     /// Each layer row's cells from the last frame (tests and drags).
-    pub(super) row_rects: std::collections::BTreeMap<NodeId, [Rect; 5]>,
+    pub(crate) row_rects: std::collections::BTreeMap<NodeId, [Rect; 5]>,
     /// The Properties Name field while it is being typed in.
     name_draft: Option<(NodeId, String)>,
-    pub(super) view: ShadingView,
-    pub(super) filter: ShadingFilter,
+    pub(crate) view: ShadingView,
+    pub(crate) filter: ShadingFilter,
     /// Operandi's own shader clipboard (layer menu §5).
-    pub(super) clipboard: Option<Box<ShaderClipboard>>,
+    pub(crate) clipboard: Option<Box<ShaderClipboard>>,
     /// Layers waiting on the delete confirmation (deleting a source takes
     /// its instances, layer menu §3).
-    pub(super) confirm_delete: Option<Vec<NodeId>>,
+    pub(crate) confirm_delete: Option<Vec<NodeId>>,
     /// The selected graph row under Nodes (NM-04); a layer selection
     /// clears it.
-    pub(super) graph: Option<u64>,
+    pub(crate) graph: Option<u64>,
     /// The graph whose shared default is being dragged (one undo step).
-    pub(super) graph_drag: Option<u64>,
+    pub(crate) graph_drag: Option<u64>,
 }
 
 impl ShadingPanel {
-    pub(super) fn environments_closed_contains(&self, id: u64) -> bool {
+    pub(crate) fn environments_closed_contains(&self, id: u64) -> bool {
         self.environments_closed.contains(&id)
     }
     /// Show environment `id`'s rows (section open, row expanded).
-    pub(super) fn environments_open(&mut self, id: u64) {
+    pub(crate) fn environments_open(&mut self, id: u64) {
         self.open_sections.insert("Environments");
         self.environments_closed.remove(&id);
     }
@@ -289,7 +289,7 @@ impl Operandi {
     /// The Shader Tree panel (UIC-152) on the shared tree list: two tool
     /// rows, then the Render trunk with the layers, then the fixed
     /// top-level sections (§2.1).
-    pub(super) fn shading_section(&mut self, ui: &mut Ui, _area: Rect) {
+    pub(crate) fn shading_section(&mut self, ui: &mut Ui, _area: Rect) {
         self.shading_prune();
         self.shading_header(ui);
         let spec = shading_spec();

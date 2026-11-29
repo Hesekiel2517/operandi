@@ -3,8 +3,8 @@
 //! while the rig's Guide context is on. The Auto Rig buttons are on the
 //! Rig tab (toolbox.rig.json, UIC-190); each runs one `operandi.acs.*`
 //! line (UIC-160), and a guide drag folds into one undo step (UIC-161).
-use super::*;
 use crate::camera_light_ui::Mark;
+use crate::*;
 use operandi_core::character_rig::{self as cr, Side};
 
 /// Screen distance (points) within which a press picks a guide.
@@ -90,7 +90,7 @@ impl Operandi {
     /// ACS-30: with no tool active, a press on a shown guide selects it
     /// and drags it in the plane facing the view; its moves become one
     /// step on release.
-    pub(super) fn rig_guide_press(&mut self, pos: Pos2, r: Rect) -> Option<input::GestureKind> {
+    pub(crate) fn rig_guide_press(&mut self, pos: Pos2, r: Rect) -> Option<input::GestureKind> {
         if self.editor.session.live.is_some() {
             return None;
         }
@@ -139,7 +139,7 @@ impl Operandi {
     /// Phase 2 step 1: in the Animate context, a press on a controller's
     /// shape (no tool active) selects it, and dragging turns it about the
     /// view direction; the turns become one step on release (UIC-161).
-    pub(super) fn rig_controller_press(
+    pub(crate) fn rig_controller_press(
         &mut self,
         pos: Pos2,
         r: Rect,

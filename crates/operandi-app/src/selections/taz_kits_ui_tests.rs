@@ -1,8 +1,8 @@
 //! Taz' kits in the app: the Select > Conditional menu, Heat Weight...,
 //! Auto Part by Distance... and the Smart Inset tool, by their command
 //! lines and dialogs.
-use super::tests::{box_app, draw};
-use super::*;
+use crate::tests::{box_app, draw};
+use crate::*;
 
 #[test]
 fn conditional_selection_runs_from_the_command_line_or_opens_its_dialog() {
