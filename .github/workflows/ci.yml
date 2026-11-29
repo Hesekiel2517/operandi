@@ -15,13 +15,18 @@
 # repo, anyone's pull request could run code on those machines. Switch both
 # jobs back to GitHub's machines before going public (public repos run free).
 #
-# Pushes to other branches don't run CI; start a run by hand from the
-# Actions tab (workflow_dispatch) if needed.
+# Pushes to other branches don't run CI, except merge trains
+# (`merge-train/...`, scripts/merge-train.sh) so a train has a cloud result
+# too; start a run by hand from the Actions tab (workflow_dispatch) if needed.
+#
+# The Mac merge check (scripts/merge-check.sh) runs only what needs
+# Jason's Mac: Cycles, USD, the private spec tests and his GPU. This file
+# is the rest of the merge check, so a merge needs both green (2026-11-29).
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "merge-train/**"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -112,3 +117,43 @@ jobs:
         env:
           OPERANDI_TEST_GPU: ${{ runner.os == 'Linux' && runner.environment == 'self-hosted' && 'off' || '' }}
         run: cargo test --locked --workspace
+
+  # Python scripting, which used to be the Mac merge check's second test
+  # run (2026-11-29). The same pinned CPython the app bundles
+  # (scripts/fetch-python.sh), on GitHub's Mac, so it's macOS and the same
+  # interpreter. Not with USD: the merge check never ran Python with USD on
+  # either (all three extras in one build stop Python starting, see
+  # merge-check.sh), and USD's libraries are only built on Jason's Mac.
+  python:
+    name: macOS + Python
+    # Always GitHub's Mac: the repo is public, so it's free, and a
+    # self-hosted runner would run anyone's pull request on Jason's Mac.
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust from rust-toolchain.toml
+        run: rustup toolchain install && rustup show active-toolchain
+
+      - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          key: python
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Fetch the bundled Python
+        run: scripts/fetch-python.sh
+
+      - name: Python settings
+        run: |
+          echo "PYO3_CONFIG_FILE=$PWD/development/python/pyo3-config.txt" >> "$GITHUB_ENV"
+          echo "OPERANDI_PYTHON_BUILD_HOME=$PWD/development/python/python" >> "$GITHUB_ENV"
+
+      - name: Clippy (python)
+        run: cargo clippy --locked --workspace --all-targets --features operandi-app/python -- -D warnings
+
+      - name: Test (python)
+        env:
+          OPERANDI_TEST_FEATURES: operandi-app/python
+        run: scripts/test-all.sh

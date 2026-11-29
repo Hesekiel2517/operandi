@@ -6,6 +6,11 @@
 //! can run programs, so the user turns it on themselves
 //! (`operandi.kit.enable`), and that choice is kept in `kits.toml` beside
 //! the Kits folder.
+//!
+//! **Bundled kits** ship inside the app (Hydra, 2026-11-29): the app vouches
+//! for them, so they are on until the user turns one off, and `kits.toml`
+//! keeps that choice in `disabled`. A kit the user installs with a bundled
+//! kit's id replaces the bundled one (a newer version, say).
 use crate::Result;
 use crate::kit_manifest::{self, KitManifest, MANIFEST_FILE};
 use serde::{Deserialize, Serialize};
@@ -22,6 +27,8 @@ pub struct FoundKit {
     pub manifest: std::result::Result<KitManifest, String>,
     /// The port report of a folder with an index.cfg (kits phase 2).
     pub reference: Option<crate::kit_reference::PortReport>,
+    /// Shipped inside the app ([`discover_all`]): on unless turned off.
+    pub bundled: bool,
 }
 
 impl FoundKit {
@@ -100,9 +107,30 @@ pub fn discover(kits_dir: &Path) -> Vec<FoundKit> {
                 dir,
                 manifest,
                 reference,
+                bundled: false,
             }
         })
         .collect()
+}
+
+/// The user's kits in `kits_dir`, then the app's bundled kits in
+/// `bundled_dir` whose id no user kit has (an installed kit replaces the
+/// bundled one with its id). A bundled folder that can't load is listed
+/// with its reason, as a user kit is.
+pub fn discover_all(kits_dir: &Path, bundled_dir: Option<&Path>) -> Vec<FoundKit> {
+    let mut found = discover(kits_dir);
+    let Some(bundled_dir) = bundled_dir else {
+        return found;
+    };
+    let taken: BTreeSet<String> = found.iter().map(FoundKit::id).collect();
+    for mut kit in discover(bundled_dir) {
+        if taken.contains(&kit.id()) {
+            continue;
+        }
+        kit.bundled = true;
+        found.push(kit);
+    }
+    found
 }
 
 /// Which kits are on: `kits.toml` in the app's data folder.
@@ -110,9 +138,34 @@ pub fn discover(kits_dir: &Path) -> Vec<FoundKit> {
 pub struct KitState {
     #[serde(default)]
     pub enabled: BTreeSet<String>,
+    /// Bundled kits the user turned off (they are on otherwise).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub disabled: BTreeSet<String>,
 }
 
 impl KitState {
+    /// Whether `kit` is on: a bundled kit unless turned off, any other
+    /// kit only once turned on.
+    pub fn is_on(&self, kit: &FoundKit) -> bool {
+        let id = kit.id();
+        if kit.bundled {
+            !self.disabled.contains(&id)
+        } else {
+            self.enabled.contains(&id)
+        }
+    }
+
+    /// Turn `kit` on or off; false when it already was.
+    pub fn set_on(&mut self, kit: &FoundKit, on: bool) -> bool {
+        let id = kit.id();
+        match (kit.bundled, on) {
+            (true, true) => self.disabled.remove(&id),
+            (true, false) => self.disabled.insert(id),
+            (false, true) => self.enabled.insert(id),
+            (false, false) => self.enabled.remove(&id),
+        }
+    }
+
     /// Read `path`; a missing or unreadable file means no kit is on (the
     /// safe answer for a file that says which programs may run).
     pub fn read(path: &Path) -> Self {

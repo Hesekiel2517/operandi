@@ -68,13 +68,13 @@ fn settings(scene: &Scene, samples: u32) -> Settings {
     s
 }
 
+/// What `render_outputs` returns: each output picture (name, RGBA floats),
+/// the notes preparing the outputs gave, and the settings it rendered with.
+type RenderedOutputs = (Vec<(String, Vec<f32>)>, Vec<String>, Settings);
+
 /// Renders the outputs the way a final render does: the main render, the
 /// helper when needed, then the pictures.
-fn render_outputs(
-    scene: &Scene,
-    mut s: Settings,
-    outputs: &[RenderOutput],
-) -> (Vec<(String, Vec<f32>)>, Vec<String>, Settings) {
+fn render_outputs(scene: &Scene, mut s: Settings, outputs: &[RenderOutput]) -> RenderedOutputs {
     let mut meshes = scene_meshes(scene).unwrap();
     s.passes = output_passes(outputs);
     let context = OutputContext::of(scene, &s);
