@@ -124,9 +124,12 @@ fn cancel_and_refusals_leave_the_scene_unchanged() {
         e.dispatch(Command::Cancel).unwrap();
         assert!(mesh(&e) == before);
         assert!(e.session.live.is_none());
-        // Polygon mode only.
+        // Edge mode works on every polygon (GitHub #86) and stays Edge.
         e.scene.selection.mode = Mode::Edge;
-        assert!(e.dispatch(Command::Activate(tool)).is_err());
+        e.dispatch(Command::Activate(tool)).unwrap();
+        assert_eq!(e.scene.selection.mode, Mode::Edge);
+        e.dispatch(Command::Cancel).unwrap();
+        assert!(mesh(&e) == before);
         // A non-finite amount is refused and the preview stays.
         e.scene.selection.mode = Mode::Polygon;
         run(&mut e, tool, 0.2);

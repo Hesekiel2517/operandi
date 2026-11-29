@@ -145,9 +145,13 @@ impl Editor {
             } else if t.is_bevel() && self.scene.selection.faces.is_empty() {
                 // PB-O-01: with nothing selected Bevel works on every polygon.
                 // Checked per polygon here; a closed mesh grouped as one
-                // region is refused by the preview, where Group is known.
+                // region only shifts (GitHub #85).
                 let all: Vec<u32> = (0..item.mesh.faces.len() as u32).collect();
                 item.mesh.validate_polygon_selection(&all, false)?;
+            } else if t == Tool::Bevel {
+                // A whole closed mesh grouped as one region shifts (#85).
+                item.mesh
+                    .validate_bevel_selection(&self.scene.selection.faces, true)?;
             } else if !t.is_smooth_shift() {
                 item.mesh
                     .validate_polygon_selection(&self.scene.selection.faces, true)?;
@@ -250,9 +254,10 @@ impl Editor {
         }
         if t.card().family == crate::tool_card::Family::Vertex {
             // Vertex Extrude with nothing selected acts on every point
-            // (extrude-2026-11-05, VE08).
+            // (extrude-2026-11-05, VE08), and so does Vertex Bevel (GitHub
+            // #93; replaces SI-12's refusal).
             let all_points: Vec<u32>;
-            let points = if t == Tool::VertexExtrude
+            let points = if matches!(t, Tool::VertexExtrude | Tool::VertexBevel)
                 && self.scene.selection.mode == Mode::Vertex
                 && self.scene.selection.vertices.is_empty()
             {

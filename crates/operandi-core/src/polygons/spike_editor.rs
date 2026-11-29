@@ -5,8 +5,9 @@ use crate::*;
 impl Editor {
     fn spike_target(&self, target: u64) -> Result<()> {
         self.scene.validate()?;
-        if self.scene.selection.mode != Mode::Polygon || self.scene.selection.item != Some(target) {
-            return Err("Spike requires one identified mesh in Polygon mode".into());
+        // GitHub #86: Vertex and Edge mode spike every polygon.
+        if self.scene.selection.mode == Mode::Item || self.scene.selection.item != Some(target) {
+            return Err("Spike requires one identified mesh in a component mode".into());
         }
         let item = self
             .scene
@@ -115,7 +116,13 @@ impl Editor {
     fn spiked_from(&self, scene: &Scene, strength: f64) -> Result<Scene> {
         let target = self.session.spike.as_ref().ok_or("Arm Spike first")?.target;
         let source = &scene.active().ok_or("Missing Spike target")?.mesh;
-        let selected = &scene.selection.faces;
+        // GitHub #86: in Vertex or Edge mode every polygon, whatever
+        // polygons were selected before.
+        let selected: &[u32] = if scene.selection.mode == Mode::Polygon {
+            &scene.selection.faces
+        } else {
+            &[]
+        };
         let weights = self.falloff_weights(scene, target)?;
         let result =
             crate::spike::spike_geometry_weighted(source, selected, strength, weights.as_deref())?;

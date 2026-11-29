@@ -166,7 +166,7 @@ fn menus_list_lock_hide_and_navigate() {
     assert!(
         titles
             .iter()
-            .any(|t| t.starts_with("Lock Selected") && t.contains("[J]"))
+            .any(|t| t.starts_with("Lock Selected") && t.ends_with("\tJ"))
     );
     a.menu_action(&ctx, app_menu::line_action("Hide Selected"));
     assert_eq!(

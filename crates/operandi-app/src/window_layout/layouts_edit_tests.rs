@@ -843,3 +843,51 @@ fn a_collapsed_side_bars_tab_reopens_it_with_one_click() {
         assert!((panel_rect(&ctx, id).width() - old).abs() < 1.);
     }
 }
+
+#[test]
+fn lay73_the_content_arrow_menu_stays_open_after_the_click() {
+    // #80: the menu flashed open and closed again at once.
+    let root = data_root();
+    let (mut a, ctx) = app(&root);
+    let key = a.active_view;
+    let area = a.corner.areas[&key];
+    let arrow = *a.corner.header_hits[&key]
+        .iter()
+        .find(|r| (area.right() - r.right()) < 8.)
+        .expect("the arrow");
+    let at = arrow.center();
+    draw(&mut a, &ctx, SIZE, vec![egui::Event::PointerMoved(at)]);
+    draw(&mut a, &ctx, SIZE, vec![pointer(at, true, Modifiers::NONE)]);
+    draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![pointer(at, false, Modifiers::NONE)],
+    );
+    assert!(egui::Popup::is_any_open(&ctx), "the click opens the menu");
+    frames(&mut a, &ctx, 3);
+    assert!(egui::Popup::is_any_open(&ctx), "the menu stays open");
+    // A second click closes it; a right-click opens it too.
+    draw(&mut a, &ctx, SIZE, vec![pointer(at, true, Modifiers::NONE)]);
+    draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![pointer(at, false, Modifiers::NONE)],
+    );
+    frames(&mut a, &ctx, 2);
+    assert!(
+        !egui::Popup::is_any_open(&ctx),
+        "the second click closes it"
+    );
+    let right = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    draw(&mut a, &ctx, SIZE, vec![right(true)]);
+    draw(&mut a, &ctx, SIZE, vec![right(false)]);
+    frames(&mut a, &ctx, 2);
+    assert!(egui::Popup::is_any_open(&ctx), "a right-click opens it");
+}

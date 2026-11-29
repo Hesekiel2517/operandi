@@ -11,7 +11,7 @@
 //! 5. Edge Loop from two picked points and Ring from one edge, Symmetry X:
 //!    both sides.
 //! 6. Loop under Symmetry is one undo step; undo restores the picks.
-//! 7. Symmetry off: Loop from four seeds still refuses as before.
+//! 7. Symmetry off: Loop from four seeds (two strips) loops each strip.
 use glam::{DVec3, dvec3};
 use operandi_core::*;
 use std::collections::BTreeSet;
@@ -223,7 +223,9 @@ fn loop_with_symmetry_is_one_undo_step() {
 }
 
 #[test]
-fn symmetry_off_four_seeds_still_refuse() {
+fn symmetry_off_four_seeds_loop_each_strip() {
+    // Two separate two-polygon strips, one each side: Loop runs both
+    // (polygon_loop_many.rs), without needing Symmetry.
     let m = slab();
     let faces = [
         face_at(&m, dvec3(1.5, 0.5, -1.5)),
@@ -236,11 +238,9 @@ fn symmetry_off_four_seeds_still_refuse() {
     for f in faces {
         pick(&mut e, id, Component::Polygon(f));
     }
-    let err = e
-        .dispatch(Command::Selection(SelectionOperation::Loop))
-        .unwrap_err();
-    assert!(
-        err.to_string().contains("two adjacent ordered seeds"),
-        "{err}"
-    );
+    e.dispatch(Command::Selection(SelectionOperation::Loop))
+        .unwrap();
+    let centres = selected_centres(&e);
+    assert_eq!(centres.len(), 20, "a 10-polygon loop on each side");
+    assert_eq!(e.scene.selection.faces[..4], faces[..]);
 }

@@ -409,6 +409,52 @@ fn lathe_part_turn_open_or_capped() {
 }
 
 #[test]
+fn lathe_part_turn_caps_share_their_axis_edge() {
+    // GitHub #91: a profile that doesn't reach the axis, swept part way
+    // round and capped. Both caps close against the axis on the same two
+    // points, so there is one edge there, not two on top of each other,
+    // and the top and bottom rims are separate loops.
+    let profile = [
+        DVec3::new(1., 1., 0.),
+        DVec3::new(1.5, 0.5, 0.),
+        DVec3::new(1., 0., 0.),
+    ];
+    let mut e = editor(polyline(&profile), Mode::Polygon);
+    run(&mut e, Tool::Lathe, |d| {
+        d.lathe.circle.count = 6;
+        d.lathe.circle.end = 270.;
+        d.lathe.sweep.cap_start = true;
+        d.lathe.sweep.cap_end = true;
+    });
+    let m = mesh(&e);
+    assert_eq!(points_near(m, DVec3::Y), 1);
+    assert_eq!(points_near(m, DVec3::ZERO), 1);
+    let top = m
+        .vertices
+        .iter()
+        .position(|v| v.distance(DVec3::Y) < 1e-9)
+        .unwrap() as u32;
+    let bottom = m
+        .vertices
+        .iter()
+        .position(|v| v.distance(DVec3::ZERO) < 1e-9)
+        .unwrap() as u32;
+    let counts = m.edge_counts();
+    assert_eq!(counts[&(top.min(bottom), top.max(bottom))], 2, "both caps");
+    assert!(counts.values().all(|&c| c <= 2));
+    // The open top and bottom stay open: two border loops, one through
+    // each axis point, not one loop joined down the axis.
+    let border: Vec<(u32, u32)> = counts
+        .iter()
+        .filter(|(_, c)| **c == 1)
+        .map(|(e, _)| *e)
+        .collect();
+    let at = |p: u32| border.iter().filter(|e| e.0 == p || e.1 == p).count();
+    assert_eq!((at(top), at(bottom)), (2, 2));
+    m.validate().unwrap();
+}
+
+#[test]
 fn lathe_single_edge_makes_a_tube() {
     // LT-43, in Edge mode on a line's edge.
     let mut e = editor(
