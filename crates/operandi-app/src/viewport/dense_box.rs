@@ -109,6 +109,25 @@ pub(super) fn box_strokes(
     }
 }
 
+/// A muscle's wire colour: its own Draw Options colour whether or not
+/// it is selected (the view's "active" look also covers the last mesh
+/// touched, and its wire can be near black), lifted halfway to white
+/// while it is selected. Without a colour of its own, the view's wire.
+pub(super) fn muscle_wire_color(
+    own: Option<Color32>,
+    selected: bool,
+    plain: impl FnOnce() -> Color32,
+) -> Color32 {
+    match own {
+        Some(c) if selected => {
+            let lift = |v: u8| v + (255 - v) / 2;
+            Color32::from_rgb(lift(c.r()), lift(c.g()), lift(c.b()))
+        }
+        Some(c) => c,
+        None => plain(),
+    }
+}
+
 /// Every edge of `mesh` as a plain stroke: an item shown as wire only
 /// (a muscle, MU-41).
 pub(super) fn wire_strokes(
@@ -132,6 +151,18 @@ pub(super) fn wire_strokes(
 #[cfg(test)]
 mod dense_mesh_box_tests {
     use super::*;
+
+    /// A muscle keeps its own colour, selected or not, and never falls
+    /// back to the view's active wire while it has one.
+    #[test]
+    fn a_muscle_keeps_its_wire_colour_and_brightens_when_selected() {
+        let red = Color32::from_rgb(219, 68, 61);
+        let black = || Color32::BLACK;
+        assert_eq!(muscle_wire_color(Some(red), false, black), red);
+        let picked = muscle_wire_color(Some(red), true, black);
+        assert_eq!(picked, Color32::from_rgb(237, 161, 158));
+        assert_eq!(muscle_wire_color(None, true, black), Color32::BLACK);
+    }
 
     /// MU-41: a wire-only item is one stroke per edge and nothing else.
     #[test]
