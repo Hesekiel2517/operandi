@@ -1469,8 +1469,8 @@ fn legacy_envelopes(raw: &Raw<'_>, bad: &mut BTreeMap<u32, Vec<String>>) {
 /// What a format 4.x mesh's xfrmCore stack places it by (LXO-LEG-Q02).
 struct LegacyPlacement {
     transform: Transform,
-    /// The part of the stack no Operandi transform holds (shear), baked
-    /// into the mesh points before `transform` applies.
+    /// The part of the stack no Operandi transform holds (one squashed
+    /// flat), baked into the mesh points before `transform` applies.
     baked: Option<glam::DMat4>,
     /// Per-mesh notes, without the "Mesh 'name': " prefix.
     notes: Vec<String>,
@@ -1678,15 +1678,27 @@ fn legacy_local(
             omissions,
         });
     }
-    // Shear: keep the position as the transform, bake the rest.
+    // The stack leans: the mesh takes a shear (item_shear.rs).
+    if let Some(transform) = crate::item_shear::from_matrix(m, &fresh) {
+        notes.push("transform stack leans; placed with a shear".into());
+        omissions.push("meshes with leaning transform stacks (placed with a shear)".into());
+        return Ok(LegacyPlacement {
+            transform,
+            baked: None,
+            notes,
+            omissions,
+        });
+    }
+    // Squashed flat: keep the position as the transform, bake the rest.
     let mut transform = fresh;
     transform.translation = m.w_axis.truncate();
     let mut rest = m;
     rest.w_axis = glam::DVec4::W;
     notes.push(
-        "transform stack has shear; its rotation and scale were baked into the mesh points".into(),
+        "transform stack squashes the mesh flat; its rotation and scale were baked into the mesh points"
+            .into(),
     );
-    omissions.push("meshes with sheared transform stacks (baked into points)".into());
+    omissions.push("meshes with flat transform stacks (baked into points)".into());
     Ok(LegacyPlacement {
         transform,
         baked: Some(rest),
@@ -2136,7 +2148,7 @@ mod legacy_relax_tests {
     }
 
     #[test]
-    fn a_sheared_stack_bakes_the_rest_into_the_points() {
+    fn a_leaning_stack_places_the_mesh_with_a_shear() {
         let shear = DVec3::new(3.0, 1.0, 1.0);
         let base = convert_with(LG03, |raw| {
             let mesh = mesh_id(raw, "Tail74");
@@ -2157,6 +2169,9 @@ mod legacy_relax_tests {
             * glam::DMat4::from_scale(S);
         let item = &c.scene.items[0];
         let before = &base.scene.items[0].mesh.vertices;
+        // The points are as the file has them; the item leans.
+        assert_eq!(before, &item.mesh.vertices);
+        assert!(item.transform.shear != DVec3::ZERO);
         for (a, b) in before.iter().zip(&item.mesh.vertices) {
             let want = m.transform_point3(*a);
             let got = item.transform.point(*b);

@@ -166,6 +166,49 @@ pub fn placed(linear: DMat3, position: DVec3) -> DMat4 {
     )
 }
 
+/// `scene` with every lean baked into the mesh points, for a file format
+/// that can't say a shear: each leaning item's points take its lean (as a
+/// Freeze of just the shear would) and its children's channels are
+/// rewritten so nothing moves; a child that leans in turn is baked the
+/// same way, parents first. Also the names of the items it changed.
+pub fn baked_into_points(scene: &crate::Scene) -> (crate::Scene, Vec<String>) {
+    let mut out = scene.clone();
+    let mut names = Vec::new();
+    for id in scene.tree_order() {
+        let Some(item) = out.item(id) else { continue };
+        let t = item.transform.clone();
+        if is_none(&t.shear) {
+            continue;
+        }
+        // move · turn · shear · scale = (move · turn · scale) · B, with
+        // B = scale⁻¹ · shear · scale.
+        let b = DMat4::from_mat3(
+            DMat3::from_diagonal(t.scale.recip()) * matrix(t.shear) * DMat3::from_diagonal(t.scale),
+        );
+        if !b.is_finite() {
+            continue;
+        }
+        let baked = crate::item_transform_ops::bake_mesh(&item.mesh, b);
+        names.push(item.name.clone());
+        let children: Vec<(u64, Transform)> = out
+            .items
+            .iter()
+            .filter(|c| c.parent == Some(id))
+            .filter_map(|c| Some((c.id, from_matrix(b * c.transform.matrix(), &c.transform)?)))
+            .collect();
+        if let Some(item) = out.item_mut(id) {
+            item.mesh = baked.into();
+            item.transform.shear = DVec3::ZERO;
+        }
+        for (child, next) in children {
+            if let Some(c) = out.item_mut(child) {
+                c.transform = next;
+            }
+        }
+    }
+    (out, names)
+}
+
 /// Which shear channel `name` is (0 = XY), any case.
 pub fn channel(name: &str) -> Option<usize> {
     CHANNELS
@@ -306,6 +349,65 @@ mod tests {
         let t = crate::duplicate_items::local_transform(DMat4::IDENTITY, world).unwrap();
         assert!(close(t.matrix(), world));
         assert_eq!(t.shear, DVec3::ZERO);
+    }
+
+    #[test]
+    fn baking_leans_into_points_moves_nothing_and_leaves_no_shear() {
+        let mut scene = crate::Scene::default();
+        let mut add = |t: Transform, parent: Option<u64>| {
+            scene.new_mesh().unwrap();
+            let item = scene.items.last_mut().unwrap();
+            item.mesh = crate::Mesh::box_mesh(DVec3::new(0.2, 0.5, 0.), DVec3::ONE, 0)
+                .unwrap()
+                .into();
+            item.transform = t;
+            item.parent = parent;
+            item.id
+        };
+        let parent = add(
+            Transform {
+                translation: DVec3::new(1., 2., 3.),
+                rotation: DVec3::new(0.3, -0.7, 1.1),
+                scale: DVec3::new(2., 0.5, 1.5),
+                shear: DVec3::new(0.5, -0.25, 0.75),
+                ..Transform::default()
+            },
+            None,
+        );
+        // Turned under a leaning parent, the child leans once the
+        // parent's lean is in its points; the grandchild follows.
+        let turned = Transform {
+            translation: DVec3::new(0., 1., 0.),
+            rotation: DVec3::new(0., 0.4, 0.9),
+            ..Transform::default()
+        };
+        let child = add(turned.clone(), Some(parent));
+        let grandchild = add(turned, Some(child));
+        let world_points = |s: &crate::Scene, id: u64| -> Vec<DVec3> {
+            let w = s.world_matrix(id).unwrap();
+            let item = s.item(id).unwrap();
+            item.mesh
+                .vertices
+                .iter()
+                .map(|p| w.transform_point3(*p))
+                .collect()
+        };
+        let (baked, names) = baked_into_points(&scene);
+        assert_eq!(names.len(), 3, "{names:?}");
+        for id in [parent, child, grandchild] {
+            assert_eq!(baked.item(id).unwrap().transform.shear, DVec3::ZERO);
+            for (a, b) in world_points(&scene, id)
+                .iter()
+                .zip(world_points(&baked, id))
+            {
+                assert!(a.abs_diff_eq(b, 1e-9), "{a} vs {b}");
+            }
+        }
+        baked.validate().unwrap();
+        // Nothing leans: the scene comes back as it is.
+        let (again, names) = baked_into_points(&baked);
+        assert!(names.is_empty());
+        assert!(again == baked);
     }
 
     #[test]
