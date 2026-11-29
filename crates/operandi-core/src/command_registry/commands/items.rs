@@ -69,12 +69,15 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.groups.parts tag:PLFG"),
-    script("operandi.groups.select", Selection, "Grows the polygon selection to the whole polygon groups it touches (tag: the item tag that holds them): Select CAD Faces.")
+    script("operandi.groups.select", Selection, "Grows the polygon selection to the whole polygon groups it touches (tag: the item tag that holds them; fillets:true also the fillets next to them): Select CAD Faces.")
         .on_editor(
-            "Select every polygon of the groups the selected polygons belong to.",
+            "Select every polygon of the groups the selected polygons belong to; fillets:true adds the fillets next to them (a bent group between two or more others, angle: degrees of bend at least, default 5; ratio: its area at most this share of its largest neighbour's, default 0.06), again until none is left.",
             &[
             jreq("tag", "string", "The item tag holding the groups."),
             jopt("item", "integer", "The mesh item (default the active item)."),
+            jopt("fillets", "boolean", "Add the fillets next to the faces."),
+            jopt("angle", "number", "With fillets: the least bend, degrees (default 5)."),
+            jopt("ratio", "number", "With fillets: the largest area share of a neighbour (default 0.06)."),
         ],
             crate::polygon_groups::run,
         )

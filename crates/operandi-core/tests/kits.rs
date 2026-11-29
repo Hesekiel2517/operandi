@@ -822,3 +822,68 @@ fn polygon_groups_select_whole_cad_faces_and_their_borders() {
     assert!(refused.contains("has changed"), "{refused}");
     assert!(run(&mut e, "operandi.groups.select tag:NOPE").is_err());
 }
+
+/// With fillets, a face selection takes the small bent faces between it
+/// and its neighbours, but not the neighbours.
+#[test]
+fn polygon_groups_select_faces_with_their_fillets() {
+    use operandi_core::command_line::run_line;
+    use operandi_core::item_put::ItemPut;
+    use operandi_core::script_mesh::MeshData;
+    // A wide floor, a two-strip fillet, a wall.
+    let points = vec![
+        [-20., 0., 0.],
+        [10., 0., 0.],
+        [10., 10., 0.],
+        [-20., 10., 0.],
+        [10.3, 0., 0.05],
+        [10.3, 10., 0.05],
+        [10.5, 0., 0.3],
+        [10.5, 10., 0.3],
+        [10.5, 0., 20.],
+        [10.5, 10., 20.],
+    ];
+    let polygons = vec![
+        vec![0, 1, 2, 3],
+        vec![1, 4, 5, 2],
+        vec![4, 6, 7, 5],
+        vec![6, 8, 9, 7],
+    ];
+    let mut e = operandi_core::Editor::default();
+    let ids = e
+        .put_items(
+            "Fillet",
+            vec![ItemPut {
+                mesh: Some(MeshData { points, polygons }),
+                tags: vec![(
+                    "PLFG".into(),
+                    operandi_core::polygon_groups::encode(&[0, 1, 1, 2]),
+                )],
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+    e.scene.selection.item = Some(ids[0]);
+    e.scene.selection.faces = vec![0];
+    run_line(&mut e, "operandi.groups.select tag:PLFG")
+        .unwrap()
+        .unwrap();
+    assert_eq!(e.scene.selection.faces, [0], "the floor alone");
+    run_line(&mut e, "operandi.groups.select tag:PLFG fillets:true")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        e.scene.selection.faces,
+        [0, 1, 2],
+        "the floor and its fillet"
+    );
+    // A stricter bend leaves the fillet out.
+    e.scene.selection.faces = vec![0];
+    run_line(
+        &mut e,
+        "operandi.groups.select tag:PLFG fillets:true angle:60",
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(e.scene.selection.faces, [0]);
+}

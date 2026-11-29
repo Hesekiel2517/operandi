@@ -324,9 +324,13 @@ def _groups(command, label, **args):
         raise operandi.CommandError("{}: {}".format(label, e))
 
 
-def selectFaces():
-    """Grows the polygon selection to the whole CAD faces it touches."""
-    _groups("operandi.groups.select", "Select CAD Faces")
+def selectFaces(fillets="false"):
+    """Grows the polygon selection to the whole CAD faces it touches;
+    fillets:true adds the fillets next to them."""
+    if _flag(fillets):
+        _groups("operandi.groups.select", "Select CAD Faces", fillets="true")
+    else:
+        _groups("operandi.groups.select", "Select CAD Faces")
 
 
 def selectBorders():
@@ -342,3 +346,18 @@ def tagParts():
 def selectionSets():
     """A polygon selection set per CAD face."""
     _groups("operandi.groups.sets", "Selection Sets")
+
+
+def bevelBorders():
+    """A live Edge Bevel on the CAD borders: the borders are selected and
+    an Edge Bevel goes on the mesh's stack (its Properties set the width)."""
+    _groups("operandi.groups.borders", "Bevel CAD Borders")
+    operandi.run("meshop.create", type="edge.bevel.item")
+
+
+def autoUV():
+    """UVs from the CAD borders: they are the seams of an Unwrap of the
+    active mesh, then the islands are packed."""
+    _groups("operandi.groups.borders", "Auto UV")
+    operandi.run("uv.unwrap", seam=0)
+    operandi.run("uv.pack")

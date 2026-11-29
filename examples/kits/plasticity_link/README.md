@@ -31,7 +31,10 @@ plasticity_link.pushOutbox               every mesh under Outbox goes to Plastic
 plasticity_link.refacet facets:quad preset:fine shape:convex
                                          the selected meshes (or all) faceted again
 plasticity_link.selectFaces              the selected polygons grow to whole CAD faces
+plasticity_link.selectFaces fillets:true    and the fillets next to them
 plasticity_link.selectBorders            the edges between CAD faces
+plasticity_link.bevelBorders             a live Edge Bevel on the CAD borders (Mesh Stack)
+plasticity_link.autoUV                   an Unwrap with the CAD borders as seams, packed
 plasticity_link.tagParts                 a Part tag per CAD face (Face 0, Face 1 ...)
 plasticity_link.selectionSets            a polygon selection set per CAD face
 plasticity_link.option key:import_mode value:fast
@@ -112,8 +115,7 @@ in `plasticity_settings.json` in this folder (`python/plink/config.py`):
 ## Not ported yet
 
 - Replicators for copies, bake pairs, and the other CAD utilities
-  (fillet-aware face selection, live mirror, bevel on CAD borders, auto
-  UV, QR guides, merge coplanar, cleanup).
+  (live mirror, QR guides, merge coplanar, cleanup).
 - A push sends the item's position, not its rotation or scale.
 
 ## Test without Plasticity

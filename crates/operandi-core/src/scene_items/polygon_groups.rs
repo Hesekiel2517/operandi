@@ -2,8 +2,9 @@
 //! program writes which CAD face each polygon came from, and these
 //! commands work with whole faces:
 //!
-//! - `operandi.groups.select tag:<T>`: the polygon selection grows to the
-//!   whole groups it touches;
+//! - `operandi.groups.select tag:<T> [fillets:true]`: the polygon
+//!   selection grows to the whole groups it touches (with `fillets`, also
+//!   the fillets next to them, again and again);
 //! - `operandi.groups.borders tag:<T>`: the edges between groups are
 //!   selected (the CAD borders);
 //! - `operandi.groups.parts tag:<T> [prefix:]`: each group becomes a Part
@@ -102,6 +103,83 @@ fn target(e: &Editor, a: &Args) -> Result<(u64, Vec<u32>), String> {
     Ok((id, groups))
 }
 
+/// Per group: its area and how far (degrees) its polygons turn from the
+/// group's mean normal; and each group's neighbours.
+struct GroupShape {
+    area: Vec<f64>,
+    bend: Vec<f64>,
+    neighbours: Vec<BTreeSet<u32>>,
+}
+
+fn group_shape(mesh: &crate::Mesh, groups: &[u32]) -> GroupShape {
+    let n = groups.iter().max().map_or(0, |g| *g as usize + 1);
+    let mut area = vec![0.0; n];
+    let mut sum = vec![glam::DVec3::ZERO; n];
+    let mut normals = Vec::with_capacity(groups.len());
+    let mut sides: BTreeMap<(u32, u32), BTreeSet<u32>> = BTreeMap::new();
+    for (face, &g) in mesh.faces.iter().zip(groups) {
+        // Newell's vector: along the normal, twice the area long.
+        let mut v = glam::DVec3::ZERO;
+        let k = face.vertices.len();
+        for c in 0..k {
+            let (p, q) = (face.vertices[c], face.vertices[(c + 1) % k]);
+            let (a, b) = (mesh.vertices[p as usize], mesh.vertices[q as usize]);
+            v += glam::DVec3::new(
+                (a.y - b.y) * (a.z + b.z),
+                (a.z - b.z) * (a.x + b.x),
+                (a.x - b.x) * (a.y + b.y),
+            );
+            sides.entry((p.min(q), p.max(q))).or_default().insert(g);
+        }
+        let normal = v.normalize_or_zero();
+        area[g as usize] += v.length() * 0.5;
+        sum[g as usize] += normal;
+        normals.push(normal);
+    }
+    let mut bend = vec![0.0f64; n];
+    for (normal, &g) in normals.iter().zip(groups) {
+        let mean = sum[g as usize].normalize_or_zero();
+        let angle = normal.dot(mean).clamp(-1.0, 1.0).acos().to_degrees();
+        bend[g as usize] = bend[g as usize].max(angle);
+    }
+    let mut neighbours = vec![BTreeSet::new(); n];
+    for gs in sides.values().filter(|gs| gs.len() > 1) {
+        for &g in gs {
+            neighbours[g as usize].extend(gs.iter().filter(|&&o| o != g));
+        }
+    }
+    GroupShape {
+        area,
+        bend,
+        neighbours,
+    }
+}
+
+/// A fillet: a bent group between two or more others, small next to its
+/// largest neighbour (`ratio` of its area at most).
+fn is_fillet(s: &GroupShape, g: u32, min_bend: f64, ratio: f64) -> bool {
+    let g = g as usize;
+    if s.bend[g] < min_bend || s.neighbours[g].len() < 2 {
+        return false;
+    }
+    let largest = s.neighbours[g]
+        .iter()
+        .map(|&o| s.area[o as usize])
+        .fold(0.0, f64::max);
+    largest > 0.0 && s.area[g] <= largest * ratio
+}
+
+fn number(a: &Args, key: &str, default: f64) -> Result<f64, String> {
+    match a.get(key) {
+        None => Ok(default),
+        Some(v) => v
+            .as_f64()
+            .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+            .filter(|x| x.is_finite() && *x >= 0.0)
+            .ok_or(format!("{key}: is a number, 0 or more")),
+    }
+}
+
 fn prefix(a: &Args) -> String {
     a.get("prefix")
         .and_then(Value::as_str)
@@ -122,10 +200,36 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Out {
             if selected.is_empty() {
                 return Err("Select a polygon of each CAD face to select".into());
             }
-            let wanted: BTreeSet<u32> = selected
+            let mut wanted: BTreeSet<u32> = selected
                 .iter()
                 .filter_map(|&f| groups.get(f as usize).copied())
                 .collect();
+            let fillets = match a.get("fillets") {
+                None => false,
+                Some(Value::Bool(b)) => *b,
+                Some(v) => crate::command_args::boolean(
+                    "fillets",
+                    v.as_str().ok_or("fillets: is true or false")?,
+                )?,
+            };
+            if fillets {
+                // Fillets next to the faces, and next to those, until none
+                // is left (a fillet chain around a part).
+                let min_bend = number(a, "angle", 5.0)?;
+                let ratio = number(a, "ratio", 0.06)?;
+                let shape = group_shape(e.scene.item(id).expect("checked").mesh.open(), &groups);
+                loop {
+                    let more: Vec<u32> = wanted
+                        .iter()
+                        .flat_map(|&g| shape.neighbours[g as usize].iter().copied())
+                        .filter(|o| !wanted.contains(o) && is_fillet(&shape, *o, min_bend, ratio))
+                        .collect();
+                    if more.is_empty() {
+                        break;
+                    }
+                    wanted.extend(more);
+                }
+            }
             let faces: Vec<u32> = (0..groups.len() as u32)
                 .filter(|&f| wanted.contains(&groups[f as usize]))
                 .collect();
