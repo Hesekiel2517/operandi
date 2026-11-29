@@ -1059,6 +1059,10 @@ impl Operandi {
                 let form = form_for(shown);
                 // TMB-03, TMB-04: Compact draws the same form as one
                 // column of icons (toolbox_form.rs).
+                // TMB-15: a Compact tool shows its name sooner.
+                if compact {
+                    ui.style_mut().interaction.tooltip_delay = crate::toolbar_mode::tooltip_delay();
+                }
                 self.toolbar.drawing_compact = compact;
                 self.draw_form(ui, form);
                 self.toolbar.drawing_compact = false;

@@ -69,6 +69,55 @@ impl ToolbarMode {
     }
 }
 
+/// The tool bar's timings (TMB-15, TMB-32; Preferences > Defaults > UI).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Timing {
+    /// How long the tabs stay after the pointer leaves; `None` keeps them
+    /// (Never, or pinned).
+    pub hide: Option<f64>,
+    /// Compact's tool name delay, s.
+    pub tooltip: f32,
+    /// A stacked button's hold time, s.
+    pub hold: f64,
+}
+
+thread_local! {
+    /// Per thread like the toolbox icon scale, so parallel tests don't see
+    /// each other's. Until preferences apply: the defaults, pinned in tests.
+    static TIMING: std::cell::Cell<Timing> = const {
+        std::cell::Cell::new(Timing {
+            hide: if cfg!(test) { None } else { Some(STRIP_HIDE_SECONDS) },
+            tooltip: 0.25,
+            hold: 0.35,
+        })
+    };
+}
+
+pub(crate) fn set_timing(timing: Timing) {
+    TIMING.with(|t| t.set(timing));
+}
+
+/// The tabs' hide delay; `None`: they stay.
+pub(crate) fn hide_delay() -> Option<f64> {
+    TIMING.with(|t| t.get().hide)
+}
+
+/// How soon a Compact tool shows its name (TMB-15).
+pub(crate) fn tooltip_delay() -> f32 {
+    TIMING.with(|t| t.get().tooltip)
+}
+
+/// How long a stacked button is held before its list opens (TMB-14, 32).
+pub(crate) fn hold_seconds() -> f64 {
+    TIMING.with(|t| t.get().hold)
+}
+
+/// Tests: set the tabs' hide delay alone.
+#[cfg(test)]
+pub(crate) fn set_hide_delay(hide: Option<f64>) {
+    TIMING.with(|t| t.set(Timing { hide, ..t.get() }));
+}
+
 /// How long the strip stays after the pointer leaves the tool bar and the
 /// strip (TMB-06, TMB-32's default).
 pub(crate) const STRIP_HIDE_SECONDS: f64 = 0.35;
@@ -87,13 +136,6 @@ pub(crate) struct ToolbarState {
     last_inside: f64,
     /// A tap on the bar's edge shows the strip until then (TMB-07).
     touch_until: f64,
-    /// The strip hide delay (TMB-32); `None` is Never: the tabs always
-    /// show (TMB-25). The preference arrives with step 2; tests start
-    /// with Never so the tabs are there to click, and the strip's own
-    /// tests set the delay.
-    pub(crate) hide_delay: Option<f64>,
-    /// The hide delay to go back to when the tabs are unpinned.
-    pub(crate) unpinned_delay: f64,
     /// The strip's rect this frame while it shows (tests, and presses on
     /// it stay off the view under it).
     pub(crate) strip_rect: Option<Rect>,
@@ -129,12 +171,6 @@ impl Default for ToolbarState {
         Self {
             last_inside: f64::NEG_INFINITY,
             touch_until: f64::NEG_INFINITY,
-            hide_delay: if cfg!(test) {
-                None
-            } else {
-                Some(STRIP_HIDE_SECONDS)
-            },
-            unpinned_delay: STRIP_HIDE_SECONDS,
             strip_rect: None,
             grip_rect: None,
             popout_width: None,
@@ -351,6 +387,13 @@ impl Operandi {
         }
         let ctx = ui.ctx().clone();
         let screen = ctx.content_rect();
+        // Where and how big it was left, kept across restarts.
+        if self.toolbar.popout_size.is_none()
+            && let Some([x, y, w, h]) = self.ui_preferences.tool_properties_popover
+        {
+            self.toolbar.popout_at = Some(pos2(x as f32, y as f32));
+            self.toolbar.popout_size = Some(vec2(w as f32, h as f32).max(POPOUT_MIN));
+        }
         // Its own size (Jason, 2026-11-28): set the first time it shows,
         // then only its corner grip changes it, never the window.
         let size = *self
@@ -414,6 +457,21 @@ impl Operandi {
             && let Some(size) = &mut self.toolbar.popout_size
         {
             *size = (*size + resized).max(POPOUT_MIN);
+        }
+        // Saved once a move or resize is let go.
+        if let (Some(at), Some(size)) = (self.toolbar.popout_at, self.toolbar.popout_size) {
+            let place = [
+                at.x.round() as i32,
+                at.y.round() as i32,
+                size.x.round() as i32,
+                size.y.round() as i32,
+            ];
+            if self.ui_preferences.tool_properties_popover != Some(place)
+                && !ctx.input(|i| i.pointer.any_down())
+            {
+                self.ui_preferences.tool_properties_popover = Some(place);
+                self.save_ui_preferences();
+            }
         }
         Some(rect)
     }
@@ -483,7 +541,7 @@ impl Operandi {
         if pin {
             let rect = Rect::from_min_size(pos2(strip.left(), top), vec2(strip.width(), CONTROL));
             top = rect.bottom();
-            let pinned = self.toolbar.hide_delay.is_none();
+            let pinned = self.ui_preferences.tool_tabs_pinned;
             let response = ui.interact(rect, ui.id().with("tool-tabs-pin"), Sense::click());
             self.toolbox_rects.insert("Pin tool tabs".into(), rect);
             let fill = if pinned {
@@ -560,7 +618,7 @@ impl Operandi {
         let on = operandi_core::command_args::bind("operandi.toolbox.pinTabs", &args, &["on"])
             .ok()
             .and_then(|b| b[0].map(str::to_owned));
-        let pinned = self.toolbar.hide_delay.is_none();
+        let pinned = self.ui_preferences.tool_tabs_pinned;
         let pin = match on.as_deref() {
             None => !pinned,
             Some(word) => {
@@ -573,13 +631,9 @@ impl Operandi {
                 }
             }
         };
-        if pin {
-            if let Some(delay) = self.toolbar.hide_delay.take() {
-                self.toolbar.unpinned_delay = delay;
-            }
-        } else if pinned {
-            self.toolbar.hide_delay = Some(self.toolbar.unpinned_delay);
-        }
+        self.ui_preferences.tool_tabs_pinned = pin;
+        self.ui_preferences.apply();
+        self.save_ui_preferences();
         self.status = if pin {
             "Tool tabs pinned"
         } else {
@@ -590,7 +644,7 @@ impl Operandi {
 
     /// Whether the tool tabs are pinned (the command's lit state).
     pub(crate) fn tabs_pinned(&self) -> bool {
-        self.toolbar.hide_delay.is_none()
+        self.ui_preferences.tool_tabs_pinned
     }
 
     /// Whether `at` is on the tool bar's strip or pop-out, which float
@@ -659,7 +713,7 @@ impl Operandi {
         let dragging = self.dots.drag.is_some();
         // UI build mode shows every panel's drag pad, the strip's too.
         let shown = self.dots.build_mode
-            || match self.toolbar.hide_delay {
+            || match hide_delay() {
                 None => true,
                 Some(delay) => {
                     let until = (self.toolbar.last_inside + delay).max(self.toolbar.touch_until);

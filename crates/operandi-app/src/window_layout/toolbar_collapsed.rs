@@ -148,6 +148,7 @@ impl Operandi {
                     scroll = scroll.vertical_scroll_offset(offset);
                 }
                 let scrolled = scroll.show(&mut child, |ui| {
+                    ui.style_mut().interaction.tooltip_delay = crate::toolbar_mode::tooltip_delay();
                     self.toolbar.drawing_compact = true;
                     self.draw_form(ui, form);
                     self.toolbar.drawing_compact = false;

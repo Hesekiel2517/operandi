@@ -11,6 +11,14 @@ fn collapsed() -> (Operandi, Context) {
     let root = crate::layouts_tests::data_root();
     let ctx = Context::default();
     let mut a = crate::layouts_tests::launch(&root, &ctx);
+    with_box(&mut a);
+    a.execute("operandi.toolbox.mode collapsed");
+    idle(&mut a, &ctx);
+    (a, ctx)
+}
+
+/// A box to work on (as tests::box_app makes).
+fn with_box(a: &mut Operandi) {
     a.activate(Tool::Box);
     a.run(Command::Preview(Parameters {
         size: DVec3::splat(2.),
@@ -18,9 +26,6 @@ fn collapsed() -> (Operandi, Context) {
     }));
     a.run(Command::Apply);
     a.run(Command::Drop);
-    a.execute("operandi.toolbox.mode collapsed");
-    idle(&mut a, &ctx);
-    (a, ctx)
 }
 
 fn idle(a: &mut Operandi, ctx: &Context) {
@@ -191,7 +196,8 @@ fn the_pin_dot_keeps_the_tabs_showing() {
     // Jason, 2026-11-28: a dot at the top of the strip pins it.
     let (mut a, ctx) = collapsed();
     a.execute("operandi.toolbox.mode open");
-    a.toolbar.hide_delay = Some(crate::toolbar_mode::STRIP_HIDE_SECONDS);
+    a.ui_preferences.tool_tabs_pinned = false;
+    a.ui_preferences.apply();
     idle(&mut a, &ctx);
     assert!(!a.line_state("operandi.toolbox.pinTabs").unwrap().on);
     let tools = leaf(&a, Pane::Toolbox);
@@ -216,4 +222,67 @@ fn the_pin_dot_keeps_the_tabs_showing() {
     a.toolbox_rects.clear();
     idle(&mut a, &ctx);
     assert!(!a.toolbox_rects.contains_key("Pin tool tabs"));
+}
+
+#[test]
+fn timing_preferences_drive_the_strip_tooltips_and_holds() {
+    // TMB-15, TMB-32, TMB-25.
+    use crate::ui_preferences::{NEVER, UiPreferences};
+    let mut p = UiPreferences::default();
+    p.tool_tabs_pinned = false;
+    p.tool_tab_hide_ms = 1000;
+    p.compact_tooltip_ms = 100;
+    p.stack_hold_ms = 600;
+    p.apply();
+    assert_eq!(crate::toolbar_mode::hide_delay(), Some(1.));
+    assert_eq!(crate::toolbar_mode::tooltip_delay(), 0.1);
+    assert_eq!(crate::toolbar_mode::hold_seconds(), 0.6);
+    let mut never = p;
+    never.tool_tab_hide_ms = NEVER;
+    never.apply();
+    assert_eq!(crate::toolbar_mode::hide_delay(), None, "Never keeps them");
+    let mut pinned = p;
+    pinned.tool_tabs_pinned = true;
+    pinned.apply();
+    assert_eq!(crate::toolbar_mode::hide_delay(), None, "pinned keeps them");
+    // Shipped defaults (outside tests the tabs start unpinned).
+    let d = UiPreferences::default();
+    assert_eq!(
+        (d.tool_tab_hide_ms, d.compact_tooltip_ms, d.stack_hold_ms),
+        (350, 250, 350)
+    );
+    let mut odd = d;
+    odd.tool_tab_hide_ms = 300;
+    assert!(!crate::prefs_file::PrefsFile::valid(&odd));
+    // Older files without the fields read the defaults.
+    let old: UiPreferences = serde_json::from_str(r#"{"version":1}"#).unwrap();
+    assert_eq!(old.tool_tab_hide_ms, 350);
+}
+
+#[test]
+fn the_popover_comes_back_where_it_was_after_a_restart() {
+    let root = crate::layouts_tests::data_root();
+    let ctx = Context::default();
+    let mut a = crate::layouts_tests::launch(&root, &ctx);
+    with_box(&mut a);
+    a.execute("operandi.toolbox.mode compact");
+    a.activate(Tool::Move);
+    idle(&mut a, &ctx);
+    let first = a.toolbar.popout_rect.expect("shown");
+    a.toolbar.popout_at = Some(first.min + vec2(200., 50.));
+    a.toolbar.popout_size = Some(first.size() + vec2(40., 0.));
+    idle(&mut a, &ctx);
+    let left = a.toolbar.popout_rect.unwrap();
+    let saved = a.ui_preferences.tool_properties_popover.expect("saved");
+    assert_eq!(saved[0], left.min.x.round() as i32);
+    let ctx2 = Context::default();
+    let mut b = crate::layouts_tests::launch(&root, &ctx2);
+    b.ui_preferences = a.ui_preferences;
+    with_box(&mut b);
+    b.execute("operandi.toolbox.mode compact");
+    b.activate(Tool::Move);
+    idle(&mut b, &ctx2);
+    let back = b.toolbar.popout_rect.expect("shown");
+    assert!((back.min - left.min).length() < 1.5, "{back:?} vs {left:?}");
+    assert!((back.size() - left.size()).length() < 1.5);
 }

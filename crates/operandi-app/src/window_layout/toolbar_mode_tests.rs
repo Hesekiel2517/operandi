@@ -341,7 +341,7 @@ fn the_mode_is_saved_with_the_layout_and_old_files_open_in_open() {
 fn the_strip_shows_while_the_pointer_is_over_the_bar_and_hides_after_the_delay() {
     // TMB-06..08.
     let (mut a, ctx) = model();
-    a.toolbar.hide_delay = Some(STRIP_HIDE_SECONDS);
+    crate::toolbar_mode::set_hide_delay(Some(STRIP_HIDE_SECONDS));
     let tools = leaf(&a, Pane::Toolbox);
     let view = leaf(&a, Pane::Viewport(a.active_view));
     let far = view.center();
@@ -400,7 +400,7 @@ fn the_strip_shows_while_the_pointer_is_over_the_bar_and_hides_after_the_delay()
 fn never_keeps_the_tabs_showing() {
     // TMB-25, TMB-32: a hide delay of Never.
     let (mut a, ctx) = model();
-    a.toolbar.hide_delay = None;
+    crate::toolbar_mode::set_hide_delay(None);
     let far = leaf(&a, Pane::Viewport(a.active_view)).center();
     for _ in 0..40 {
         hover(&mut a, &ctx, far);
@@ -412,7 +412,7 @@ fn never_keeps_the_tabs_showing() {
 fn a_tap_on_the_bar_edge_shows_the_strip_for_a_few_seconds() {
     // TMB-07: touch and pen.
     let (mut a, ctx) = model();
-    a.toolbar.hide_delay = Some(STRIP_HIDE_SECONDS);
+    crate::toolbar_mode::set_hide_delay(Some(STRIP_HIDE_SECONDS));
     let tools = leaf(&a, Pane::Toolbox);
     let far = leaf(&a, Pane::Viewport(a.active_view)).center();
     for _ in 0..40 {
