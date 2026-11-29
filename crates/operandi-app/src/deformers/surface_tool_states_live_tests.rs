@@ -21,8 +21,8 @@
 //! store is session-only in the current core, so nothing is written to user or
 //! global preset storage. No native input, focus, display-scale, restart
 //! persistence or name-collision claim is made in this module.
-use super::tests::{draw, key, pointer};
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 use egui::accesskit::{self, Role, Toggled};
 use operandi_core::SmoothShiftParameters;
 
