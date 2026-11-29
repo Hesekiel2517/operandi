@@ -12,6 +12,8 @@
 3. Drag in the **3D view**. The drag draws the cube's base flat on the
    **Work Plane**, from where you press to where you let go.
 4. Drag the handle on top of the flat base up or down to give it its height.
+   In a Top, Front or Right view, where you look straight down on the base,
+   drag anywhere up the screen: the Cube grows toward you.
 5. Fine-tune it: drag its handles, or type values in **Tool Properties**.
 6. Press **Q** (or **Esc**), or click **Cube** again, to drop the tool
    and keep the cube.

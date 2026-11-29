@@ -489,6 +489,9 @@ mod prefs_checkbox_tests;
 mod prefs_commands;
 #[path = "settings/prefs_file.rs"]
 mod prefs_file;
+#[cfg(test)]
+#[path = "create_tools/primitive_depth_drag_tests.rs"]
+mod primitive_depth_drag_tests;
 #[path = "create_tools/primitive_input.rs"]
 mod primitive_input;
 #[path = "presets/profile_browser.rs"]
