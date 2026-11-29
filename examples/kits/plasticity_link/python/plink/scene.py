@@ -87,6 +87,15 @@ class Options:
             raise ValueError("facet_shape is one of " + ", ".join(FACET_SHAPES))
         if self.facets not in ("ngon", "quad", "tri"):
             raise ValueError("facets is ngon, quad or tri")
+        if not self.unit_scale > 0:
+            raise ValueError("unit_scale must be above 0")
+        if not 0 <= self.hard_edge_angle <= 180:
+            raise ValueError("hard_edge_angle is 0 to 180 degrees")
+        for k in ("tolerance", "angle", "edge_tolerance", "edge_angle",
+                  "surface_tolerance", "surface_angle", "min_width",
+                  "max_width"):
+            if getattr(self, k, 0) < 0:
+                raise ValueError(k + " can't be below 0")
 
     @property
     def max_sides(self):

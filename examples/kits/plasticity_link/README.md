@@ -64,6 +64,12 @@ in `PLOUT`, so pushing again updates the same object.
 edges still shade), `preview` (the whole file as one mesh, live edits
 paused until the next Refresh).
 
+**Menu and panel:** Kits > Plasticity has every command, and
+Kits > Plasticity > Plasticity Panel opens the panel: every setting below
+(except `tolerance` and `angle`, which `preset` sets) and a button per
+command. A button runs with what the panel shows, and the kit keeps it
+(the `option` command and the panel always show the same settings).
+
 ## The scripts
 
 Copy this folder into Operandi's `Scripts` folder and run
@@ -98,7 +104,6 @@ in `plasticity_settings.json` in this folder (`python/plink/config.py`):
 
 ## Not ported yet
 
-- The panel and menu (kit panels come with the Kit Manager work).
 - Instance and replicator detection, bake pairs, and the CAD utilities
   (select CAD faces and borders, part tags, live mirror, bevel on CAD
   borders, auto UV, QR guides, selection sets, merge coplanar, cleanup).
@@ -106,7 +111,8 @@ in `plasticity_settings.json` in this folder (`python/plink/config.py`):
 
 ## Test without Plasticity
 
-`tests/fake_plasticity.py [port]` plays Plasticity's server with a group
+`python3 -I tests/test_panel.py` checks that the panel and the settings
+stay one. `tests/fake_plasticity.py [port]` plays Plasticity's server with a group
 and two cubes, and one live edit after the live link turns on. Point
 `server` at it (`127.0.0.1:<port>`). Operandi's test
 `the_plasticity_kit_refreshes_lives_and_pushes_with_a_fake_server`
