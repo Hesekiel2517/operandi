@@ -1271,13 +1271,17 @@ impl Operandi {
                 Button::selectable(current == ActionContext::default(), "None"),
                 ActionContext::default(),
             );
+            // #144: the shortcuts at the entries' right end (UIC-22).
+            let automatic_key = self.menu_shortcut("Action Center Automatic");
+            let selection_key = self.menu_shortcut("Action Center Selection");
             let automatic = ActionContext {
                 center: CenterMode::Automatic,
                 axis: AxisOrientation::World,
             };
             self.action_context_choice(
                 ui,
-                Button::selectable(current == automatic, "Automatic"),
+                Button::selectable(current == automatic, "Automatic")
+                    .shortcut_text(automatic_key.trim_start()),
                 automatic,
             )
             .on_hover_text("Centre of the bounding box of what the tool moves (the whole mesh with nothing selected)");
@@ -1339,7 +1343,9 @@ impl Operandi {
             };
             self.action_context_choice(
                 ui,
-                Button::new("Selection").selected(current == selection),
+                Button::new("Selection")
+                    .selected(current == selection)
+                    .shortcut_text(selection_key.trim_start()),
                 selection,
             )
             .on_hover_text(
@@ -1350,7 +1356,12 @@ impl Operandi {
                 center: CenterMode::Origin,
                 axis: AxisOrientation::World,
             };
-            self.action_context_choice(ui, Button::selectable(current == origin, "Origin"), origin);
+            let origin_key = self.menu_shortcut("Action Center Origin");
+            self.action_context_choice(
+                ui,
+                Button::selectable(current == origin, "Origin").shortcut_text(origin_key.trim_start()),
+                origin,
+            );
             // C-LOCAL with A-LOCAL: each cluster's own centre and axes.
             self.action_context_choice(
                 ui,

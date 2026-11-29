@@ -10281,6 +10281,7 @@ Built: what a press off the handle does under each Action Center (`ActionContext
 - ACR-Q18 Gone with VAC-Q02: a press on the selected element no longer puts a moved centre back (under None and Automatic every press places; under the others nothing moves).
 - ACR-Q19 Item mode is unchanged; its presses come with the Item-mode step. *Done in step 4: Item mode follows the same press rule.*
 - ACR-Q20 In a UV view with a UV tool on, Element picks the UV point or edge under every click (UVT-133 was one click).
+- ACR-Q37 Automatic, a drag off the handle (#145, Leo 2026-11-29): the sheet has the same press drag the tool. Built for Automatic only: the press places the centre and dragging on moves only the centre, snapped live, with nothing in the scene moving; the handle then works the tool. None and Screen keep the sheet's press. *Provisional, a departure pending the maintainer's OK.*
 
 ## Solid Sketch handles (#45, 2026-11-27)
 

@@ -39,6 +39,11 @@ pub enum GestureKind {
     Haul(Box<crate::haul_view::HaulDrag>),
     SketchStroke(SketchStroke),
     Primitive(crate::primitive_input::Gesture),
+    /// #145: dragging only the Automatic Action Center's centre, at the
+    /// press-time centre's height above the work plane (center_drag.rs).
+    CenterDrag {
+        height_from: glam::DVec3,
+    },
     /// Dragging a camera or light handle (CL-14).
     ItemHandle(crate::camera_light_handles::Grab),
     /// Dragging falloff handle `handle` from the falloff as it was at the press.
@@ -613,6 +618,12 @@ pub const ACTIONS: &[(&str, &str)] = &[
     (crate::pie_menu::TOGGLES_LINE, "Ctrl+1"),
     (crate::pie_menu::FALLOFFS_LINE, ""),
     (crate::pie_menu::ACTION_CENTERS_LINE, ""),
+    // #144 (Leo, 2026-11-29): Option+A / W / S choose Automatic, Origin
+    // (the world origin) and Selection, as the mode bar's Action Center
+    // menu does. Free in the factory map; remappable.
+    ("Action Center Automatic", "Alt+A"),
+    ("Action Center Origin", "Alt+W"),
+    ("Action Center Selection", "Alt+S"),
     (crate::pie_menu::MODELING_LINE, ""),
     // Jason, 2026-11-27: its own key; Alt+Space stays for UIC-63.
     (crate::pie_menu::PANELS_LINE, "Ctrl+3"),
@@ -841,6 +852,9 @@ pub fn load_bindings(path: &std::path::Path) -> std::collections::BTreeMap<Strin
         crate::pie_menu::SELECTION_LINE,
         crate::pie_menu::SHADING_LINE,
         crate::pie_menu::TOGGLES_LINE,
+        "Action Center Automatic",
+        "Action Center Origin",
+        "Action Center Selection",
         crate::tool_tab_cycle::NEXT,
         crate::tool_tab_cycle::PREVIOUS,
     ]

@@ -87,6 +87,9 @@ mod ac_rules_step1_tests;
 mod ac_rules_step3_tests;
 #[path = "view/action_center_click.rs"]
 mod action_center_click;
+#[cfg(test)]
+#[path = "view/action_center_keys_tests.rs"]
+mod action_center_keys_tests;
 #[path = "files/app_environment.rs"]
 mod app_environment;
 #[path = "menus/app_menu.rs"]

@@ -1103,6 +1103,18 @@ impl super::Operandi {
         self.snap_session = Default::default();
         target
     }
+    /// The target under the pointer at `at` for an Action Center centre
+    /// being dragged (#145, `center_drag.rs`): as `snap_placed_center`,
+    /// but the search is built once for the drag (nothing in the scene
+    /// moves while only the centre does) and kept until the release.
+    pub(crate) fn snap_dragged_center(
+        &mut self,
+        point: DVec3,
+        at: egui::Pos2,
+        r: egui::Rect,
+    ) -> Option<DVec3> {
+        self.snap_point_at(point, Some(at), Some(Default::default()), r)
+    }
     /// `snap_point` with the search at screen point `at` (none: `handle`
     /// is out of view).
     fn snap_point_at(
