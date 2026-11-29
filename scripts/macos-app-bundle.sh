@@ -12,7 +12,9 @@
 # Contents/Resources/cycles. With USD_INSTALL set (scripts/build-usd.sh's
 # development/usd/install), the USD bridge, OpenUSD and its libraries go
 # into Contents/Frameworks too, and OpenUSD's plugin descriptions into
-# Contents/Resources/usd. With PYTHON_INSTALL set (scripts/fetch-python.sh's
+# Contents/Resources/usd. With HYDRA_KIT set too (scripts/
+# build-hydra-helper.sh's development/hydra/kit/hydra), the bundled Hydra
+# renderer kit goes into Contents/Resources/kits/hydra. With PYTHON_INSTALL set (scripts/fetch-python.sh's
 # development/python/python), libpython goes into Contents/Frameworks and
 # the standard library into Contents/Resources/python (Python scripting;
 # embed.rs finds it there). Nothing here signs: each caller signs the way
@@ -110,6 +112,15 @@ PLIST
         # Not in Frameworks: code signing allows only code there. The app
         # registers this folder itself (operandi-usd ffi::plugin_folder).
         cp -R "$USD_INSTALL/lib/usd" "$app/Contents/Resources/usd"
+    fi
+
+    # The bundled Hydra renderer kit (scripts/build-hydra-helper.sh's
+    # development/hydra/kit/hydra), on by default. Its helper uses the
+    # OpenUSD above (Contents/Frameworks), so it comes only with USD; the
+    # kit's lib link to the development libraries stays out.
+    if [ -n "${HYDRA_KIT:-}" ] && [ -n "${USD_INSTALL:-}" ]; then
+        mkdir -p "$app/Contents/Resources/kits"
+        rsync -a --exclude lib "$HYDRA_KIT/" "$app/Contents/Resources/kits/hydra/"
     fi
 
     if [ -n "${PYTHON_INSTALL:-}" ]; then
