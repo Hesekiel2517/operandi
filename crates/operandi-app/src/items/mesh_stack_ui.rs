@@ -305,12 +305,15 @@ fn position_rows(
     }
 }
 
-/// The op's selection ops (MO-50..53) under its Select by Index: each
-/// with its eye, Invert, Blend Mode and own values, a Remove button, and
-/// an Add Selection menu. Returns the one change made this frame.
+/// The op's selection rows (MO-50..53, MSS-02/10), bottom first: each
+/// with its eye, Invert, Blend Mode (the row's own, MSS-14) and its
+/// selection item's values, a Remove button, and an Add Selection menu.
+/// `sel_rows` are the op's rows resolved (`None` for a gone item). Returns the
+/// one change made this frame.
 fn selection_ops(
     ui: &mut Ui,
     op: &operandi_core::mesh_stack::MeshOp,
+    sel_rows: &[Option<SelOp>],
     below: &[operandi_core::mesh_stack::MeshOp],
     active_falloff: Option<&operandi_core::ShapeWeights>,
 ) -> (Option<SelOpEdit>, Option<egui::Rect>) {
@@ -320,9 +323,20 @@ fn selection_ops(
         .kind
         .def()
         .map_or("polygons", |d| d.selection_element().plural());
-    let count = op.selops.len();
+    let count = sel_rows.len();
     let mut edit = None;
-    for (n, s) in op.selops.iter().enumerate() {
+    for (n, s) in sel_rows.iter().enumerate() {
+        let Some(s) = s else {
+            // A link to a selection item that is gone (a file or script
+            // can leave one): only Remove makes sense.
+            ui.push_id(("selop", n), |ui| {
+                rows::value(ui, &format!("{}. (missing selection item)", n + 1), "");
+                if rows::button(ui, "Remove").clicked() {
+                    edit = Some(SelOpEdit::Remove(n));
+                }
+            });
+            continue;
+        };
         let mut next = s.clone();
         let mut remove = false;
         let mut moved = None;
@@ -352,7 +366,7 @@ fn selection_ops(
                 "How it combines with the selection ops below it",
             );
             match &mut next.kind {
-                SelKind::Index { index } => {
+                SelKind::Index { index, .. } => {
                     let tip = format!("Numbers of the {what} it picks, like 0-9,12");
                     rows::text_d(ui, "Index", index, "", &tip);
                 }
@@ -981,7 +995,7 @@ impl Operandi {
                         .collect::<Vec<_>>()
                         .join("\n"),
                 );
-            } else if op.kind.takes_selection() && op.selection.is_some() {
+            } else if op.kind.takes_selection() && !op.selection.is_empty() {
                 row.tip = Some("Works on its Select by Index".into());
             }
             row.cells[0] = Cell::Toggle {
@@ -1535,10 +1549,19 @@ impl Operandi {
             }
             if op.kind.takes_selection() {
                 rows::section(ui, "Selection", false, |ui| {
-                    let text = op
-                        .selection
-                        .as_ref()
-                        .map_or_else(|| "Whole mesh".to_string(), |s| s.text());
+                    let sel_rows = op.selection_rows(&self.editor.scene.selection_items);
+                    // Its bottom-most Select by Index row, which the
+                    // buttons below edit (MSS-43).
+                    let text = sel_rows
+                        .iter()
+                        .flatten()
+                        .find_map(|r| match &r.kind {
+                            SelKind::Index { index, .. } if !index.is_empty() => {
+                                Some(index.clone())
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| "Whole mesh".to_string());
                     rows::value(ui, "Select by Index", &text);
                     for (label, edit, tip) in [
                         (
@@ -1568,7 +1591,8 @@ impl Operandi {
                          the topology. Select polygons in Edit Base Mesh to set them.",
                     );
                     let active = self.editor.primitive_weights();
-                    let (edit, open) = selection_ops(ui, op, &stack.ops[..index], active.as_ref());
+                    let (edit, open) =
+                        selection_ops(ui, op, &sel_rows, &stack.ops[..index], active.as_ref());
                     selop_edit = edit;
                     selop_open = open;
                 });

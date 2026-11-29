@@ -270,8 +270,7 @@ fn an_old_falloff_step_opens_as_a_linked_falloff_item() {
                 type_id: "falloff.meshop.item".into(),
                 values: json!({ "falloff": layers }),
             },
-            selection: None,
-            selops: Vec::new(),
+            selection: Vec::new(),
             falloffs: Vec::new(),
         },
     );
