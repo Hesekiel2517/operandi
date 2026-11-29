@@ -4686,6 +4686,9 @@ mod light_view_tests;
 #[path = "tools/link_button_tests.rs"]
 mod link_button_tests;
 #[cfg(test)]
+#[path = "graphics/list_release_tests.rs"]
+mod list_release_tests;
+#[cfg(test)]
 #[path = "tools/mini_properties_tests.rs"]
 mod mini_properties_tests;
 #[cfg(test)]
@@ -4899,6 +4902,9 @@ mod smooth_shift_picking_freshness_tests;
 #[path = "tools/performance_tests.rs"]
 mod performance_tests;
 
+#[cfg(test)]
+#[path = "tools/perf_big_scenes_tests.rs"]
+mod perf_big_scenes_tests;
 #[cfg(test)]
 #[path = "tools/perf_snapshot_tests.rs"]
 mod perf_snapshot_tests;

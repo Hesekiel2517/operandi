@@ -15,6 +15,12 @@ impl Operandi {
             theme::viewport::ViewScheme::Orthographic
         });
         self.sync_layer_locator();
+        // Graphics memory (gpu_memory.rs) is read before the view builds
+        // geometry, not only after the frame: a scene just opened then has
+        // its heaviest items planned as stand-ins instead of every item
+        // built first (big-scene-perf: ALab ran past 150 GB on its first
+        // frame). The watch asks at most every quarter second.
+        self.watch_gpu_memory();
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
         {
@@ -1134,6 +1140,9 @@ impl Operandi {
                     shows_selections && self.display.settings.drawing.selected_filling;
                 let item_picked: std::collections::HashSet<u64> =
                     self.editor.scene.selected_items().into_iter().collect();
+                // How many of `draw.items` the graphics card already has
+                // (a big scene uploads as it builds, below).
+                let mut sent = 0;
                 for item in display_scene
                     .items
                     .iter()
@@ -1225,6 +1234,17 @@ impl Operandi {
                     if whole {
                         draw.whole_selected.insert(item.id);
                     }
+                    // Lists given back (gpu_scene.rs `release`) leave the
+                    // card's copy the only one: if the card doesn't hold it
+                    // (it was made anew), the item is built again.
+                    if let Some(generation) = self.resident_cache.released(item.id)
+                        && !self
+                            .viewport_gpu
+                            .as_ref()
+                            .is_some_and(|gpu| gpu.holds(item.id, generation))
+                    {
+                        self.resident_cache.forget(item.id);
+                    }
                     let (geometry, generation, patch, placement) =
                         self.resident_cache.item_patched(
                             item,
@@ -1268,6 +1288,27 @@ impl Operandi {
                     }
                     draw.items
                         .push((item.id, generation, geometry, patch, group, placement));
+                    // A big scene's first frame (or a rebuild of everything:
+                    // a material or colour change) uploads as it goes and
+                    // gives the built lists back, instead of holding every
+                    // item's until the frame is drawn (big-scene-perf,
+                    // 2026-11-29: the lists were over half its memory).
+                    if self.resident_cache.pending_bytes() > crate::gpu_scene::RELEASE_BYTES
+                        && let Some(gpu) = self.viewport_gpu.as_mut()
+                    {
+                        gpu.upload(&draw.items[sent..]);
+                        self.resident_cache.release(
+                            |id, generation| gpu.holds(id, generation),
+                            &active_ids,
+                            crate::gpu_memory::list_budget(),
+                        );
+                        for (id, _, geometry, ..) in &mut draw.items[sent..] {
+                            if let Some(now) = self.resident_cache.geometry(*id) {
+                                *geometry = now;
+                            }
+                        }
+                        sent = draw.items.len();
+                    }
                     if self.display.settings.drawing.uv_seams
                         && group != crate::gpu::LookGroup::Hidden
                     {
@@ -1564,6 +1605,23 @@ impl Operandi {
                     sky.as_ref(),
                     world.as_ref(),
                 );
+                // The card holds the geometry now: its lists go back
+                // (gpu_scene.rs `release`), but for the meshes being edited.
+                // The frame's own references first.
+                drop(world);
+                if resident_on && self.resident_cache.lists_held() {
+                    let active: std::collections::HashSet<u64> = self
+                        .editor
+                        .scene
+                        .shown_active_meshes()
+                        .into_iter()
+                        .collect();
+                    self.resident_cache.release(
+                        |id, generation| gpu.holds(id, generation),
+                        &active,
+                        crate::gpu_memory::list_budget(),
+                    );
+                }
                 gpu.retain_backdrops(&self.backdrop_images.keys());
                 gpu.retain_skies(&self.sky_cache.keys());
                 painter.image(
