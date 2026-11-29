@@ -152,7 +152,7 @@ fn drop_undo_redo_and_save_reopen_agree() {
 }
 
 #[test]
-fn other_corner_data_is_still_refused() {
+fn other_corner_data_is_carried_too() {
     let (mut t, rim, _) = hardened_tunnel();
     let rows: Vec<Vec<Option<f64>>> = t
         .faces
@@ -167,6 +167,8 @@ fn other_corner_data_is_still_refused() {
         chamfer: false,
         options: Default::default(),
     };
-    let err = edge_bevel_with(&t, &rim, &s, None).unwrap_err();
-    assert!(err.contains("cannot yet remap corner weights"), "{err}");
+    let out = edge_bevel_with(&t, &rim, &s, None).unwrap().mesh;
+    let rows = &out.attributes.corner_weights["w"];
+    assert_eq!(rows.len(), out.faces.len());
+    assert!(rows.iter().flatten().all(|w| *w == Some(0.5)));
 }
