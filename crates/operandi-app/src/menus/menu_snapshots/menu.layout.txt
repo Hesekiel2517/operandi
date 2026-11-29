@@ -15,6 +15,9 @@ Recent Layouts…
 ---
 Lock Divider Dragging
 UI Build Mode	Ctrl+Shift+L
+> Tool Bar
+  [x] Open
+  Compact
 ---
 > Windows/Palettes
   Toolbox
@@ -54,6 +57,9 @@ Recent Layouts…
 ---
 Lock Divider Dragging
 UI Build Mode	Ctrl+Shift+L
+> Tool Bar
+  [x] Open
+  Compact
 ---
 > Windows/Palettes
   Toolbox
@@ -93,6 +99,9 @@ Recent Layouts…
 ---
 Lock Divider Dragging
 UI Build Mode	Ctrl+Shift+L
+> Tool Bar
+  [x] Open
+  Compact
 ---
 > Windows/Palettes
   Toolbox
@@ -132,6 +141,9 @@ Recent Layouts…
 ---
 Lock Divider Dragging
 UI Build Mode	Ctrl+Shift+L
+> Tool Bar
+  [x] Open
+  Compact
 ---
 > Windows/Palettes
   Toolbox
@@ -171,6 +183,9 @@ Recent Layouts…
 ---
 Lock Divider Dragging
 UI Build Mode	Ctrl+Shift+L
+> Tool Bar
+  [x] Open
+  Compact
 ---
 > Windows/Palettes
   Toolbox
@@ -210,6 +225,9 @@ Recent Layouts…
 ---
 Lock Divider Dragging
 UI Build Mode	Ctrl+Shift+L
+> Tool Bar
+  [x] Open
+  Compact
 ---
 > Windows/Palettes
   Toolbox
@@ -249,6 +267,9 @@ Recent Layouts… (greyed: Finish the open dialog, menu or drag first)
 ---
 Lock Divider Dragging (greyed: Finish the open dialog, menu or drag first)
 UI Build Mode	Ctrl+Shift+L (greyed: Finish the open dialog, menu or drag first)
+> Tool Bar
+  [x] Open (greyed: Finish the open dialog, menu or drag first)
+  Compact (greyed: Finish the open dialog, menu or drag first)
 ---
 > Windows/Palettes
   Toolbox (greyed: Finish the open dialog, menu or drag first)
@@ -288,6 +309,9 @@ Recent Layouts…
 ---
 Lock Divider Dragging
 UI Build Mode	Ctrl+Shift+L
+> Tool Bar
+  [x] Open
+  Compact
 ---
 > Windows/Palettes
   Toolbox

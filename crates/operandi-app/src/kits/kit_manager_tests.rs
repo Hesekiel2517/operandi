@@ -115,7 +115,7 @@ fn opening_a_package_asks_then_install_and_turn_on_trusts_it() {
     assert!(s.enabled.contains("toy_open"), "{}", a.status);
     assert!(s.known.contains("toy_open"));
     // Its UI is there at once, no restart: the menu and the panel palette.
-    assert_eq!(a.kit_pythons.menus.len(), 2);
+    assert_eq!(a.kit_ui.menus.len(), 2);
     assert!(a.palettes.find("kit.toy_open.tools").is_some());
 }
 
@@ -127,7 +127,7 @@ fn install_only_leaves_it_off_and_a_second_version_says_it_replaces() {
     a.answer_install_kit(false);
     let s = state(&data);
     assert!(!s.enabled.contains("toy_only") && s.known.contains("toy_only"));
-    assert!(a.kit_pythons.menus.is_empty(), "off: no menu");
+    assert!(a.kit_ui.menus.is_empty(), "off: no menu");
     assert!(a.palettes.find("kit.toy_only.tools").is_none());
     a.ask_install_kit(&package(&root, "toy_only", "1.1.0"));
     let message = a.kit_manager.install_message().unwrap().to_owned();
@@ -253,14 +253,6 @@ fn a_panel_button_runs_its_line_and_the_panel_shows_the_new_status() {
     let (rows, values) = crate::kit_ui::panel_form(&p);
     assert_eq!(rows[0].label, "Status: Idle");
     assert_eq!(values.text("note"), "hello");
-    // A status of several lines: a row per line.
-    let mut lines = p.clone();
-    lines.status = Some("Two comps\n  1 Beauty".into());
-    let (rows, _) = crate::kit_ui::panel_form(&lines);
-    assert_eq!(
-        (rows[0].label.as_str(), rows[1].label.as_str()),
-        ("Status: Two comps", "  1 Beauty")
-    );
     a.press_kit_panel_button(id, 0);
     assert_eq!(
         operandi_core::kit_panel::get(id, "status").unwrap(),
@@ -302,7 +294,7 @@ fn remove_stops_the_kit_deletes_its_folder_and_forgets_it() {
     assert!(a.status.contains("Removed kit toy_remove"), "{}", a.status);
     assert!(!data.join("Kits/toy_remove").exists());
     assert!(state(&data).is_new("toy_remove"), "forgotten");
-    assert!(a.kit_pythons.menus.is_empty());
+    assert!(a.kit_ui.menus.is_empty());
     assert!(operandi_core::kit_panel::panel("toy_remove.tools").is_none());
     a.execute("operandi.kit.remove id:toy_remove");
     assert!(a.status.contains("No kit toy_remove"), "{}", a.status);
@@ -475,6 +467,78 @@ fn kit_view_places_the_picture_and_reads_its_values() {
     assert_eq!(region_line("kit.region", None), "kit.region");
 }
 
+/// A view's tool row: switch states from the info file, drop-down entries
+/// fixed or from the kit's file, and a pick button's line.
+#[test]
+fn kit_view_tool_row_reads_states_and_choices() {
+    use super::kit_view::{choice_items, info_true, pick_line};
+    use operandi_core::kit_manifest::ViewChoice;
+    let doc = serde_json::json!({"live": true, "paused": 0, "mode": "clay", "scale": 0.5});
+    assert!(info_true(Some(&doc), "live"));
+    assert!(!info_true(Some(&doc), "paused"));
+    assert!(info_true(Some(&doc), "mode"));
+    assert!(!info_true(Some(&doc), "nothing"));
+    assert!(!info_true(None, "live"));
+    let fixed = ViewChoice {
+        label: "Size".into(),
+        command: "kit.size".into(),
+        items: vec![["Half".into(), "0.5".into()], ["Full".into(), "1".into()]],
+        file: None,
+        current: Some("scale".into()),
+    };
+    let (items, current) = choice_items(&fixed, Some(&doc));
+    assert_eq!(items[0], ("Half".to_string(), "0.5".to_string()));
+    assert_eq!(current.as_deref(), Some("0.50"));
+    let dir = std::env::temp_dir().join("operandi-kit-choice-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("passes.json");
+    std::fs::write(
+        &file,
+        r#"{"items": [{"label": "Beauty", "value": 0}, {"value": 1003}], "current": 1003}"#,
+    )
+    .unwrap();
+    let from_file = ViewChoice {
+        label: "Pass".into(),
+        command: "kit.pass".into(),
+        items: Vec::new(),
+        file: Some("{temp}/operandi-kit-choice-test/passes.json".into()),
+        current: None,
+    };
+    let (items, current) = choice_items(&from_file, None);
+    assert_eq!(
+        items,
+        vec![
+            ("Beauty".to_string(), "0".to_string()),
+            ("1003".to_string(), "1003".to_string())
+        ]
+    );
+    assert_eq!(current.as_deref(), Some("1003"));
+    assert_eq!(
+        pick_line("kit.pick ", egui::pos2(0.25, 0.5)),
+        "kit.pick x:0.2500 y:0.5000"
+    );
+}
+
+/// A panel's fields in their sections, the status rows first.
+#[test]
+fn kit_panel_fields_sit_in_their_sections() {
+    let text = manifest("sec_toy", "1.0.0")
+        + "\n[[panel]]\nid = \"p\"\nlabel = \"P\"\nstatus = \"Idle\"\n\n[[panel.field]]\nkey = \"a\"\nlabel = \"A\"\nkind = \"check\"\n\n[[panel.field]]\nkey = \"b\"\nlabel = \"B\"\nkind = \"check\"\nsection = \"Colour\"\n\n[[panel.field]]\nkey = \"c\"\nlabel = \"C\"\nkind = \"text\"\nsection = \"Colour\"\n";
+    let m = operandi_core::kit_manifest::KitManifest::parse(&text).unwrap();
+    let p = operandi_core::kit_panel::KitPanel {
+        kit: "sec_toy".into(),
+        kit_name: "Sec Toy".into(),
+        decl: m.panels.iter().find(|p| p.id == "p").unwrap().clone(),
+        values: Default::default(),
+        status: Some("Idle".into()),
+    };
+    let (rows, _) = super::kit_ui::panel_form(&p);
+    let sections = super::kit_ui::panel_sections(&p.decl.fields, rows, 1);
+    let names: Vec<Option<String>> = sections.iter().map(|s| s.name.clone()).collect();
+    assert_eq!(names, vec![None, None, Some("Colour".to_string())]);
+    assert_eq!(sections[2].rows.len(), 2);
+}
+
 /// The content arrow's command puts a kit view in a view-area slot; the
 /// layout keeps its kind.
 #[test]
@@ -499,4 +563,54 @@ fn a_view_area_slot_shows_a_kit_view() {
     assert_eq!(a.views.title_of(pane), "Kit View kv_toy.pic");
     assert!(a.set_panel_kind("Kit View kv_toy.nope", None).is_err());
     operandi_core::kit_panel::forget_kit_views("kv_toy");
+}
+
+/// The example kit's panel button runs its own `[[command]]` with the
+/// panel's values as arguments: two meshes named from the fields.
+#[test]
+fn the_example_kits_panel_runs_its_kit_command_with_the_values() {
+    let root = temp("example");
+    let (mut a, _data) = app(&root);
+    let src =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/kits/command_macro");
+    let pkg = root.join("command_macro.opkit");
+    kit_folder::write_package(&src, &pkg).unwrap();
+    a.ask_install_kit(&pkg);
+    a.answer_install_kit(true);
+    assert!(
+        a.palettes.find("kit.command_macro.pair").is_some(),
+        "{}",
+        a.status
+    );
+    let id = "command_macro.pair";
+    a.execute(&format!(
+        "operandi.kit.panelSet panel:{id} key:first value:Wheel"
+    ));
+    let before = a.editor.scene.items.len();
+    a.press_kit_panel_button(id, 0);
+    let names: Vec<&str> = a.editor.scene.items[before..]
+        .iter()
+        .map(|i| i.name.as_str())
+        .collect();
+    assert_eq!(names, ["Wheel", "Right"], "{}", a.status);
+}
+
+/// A status of several lines shows one row per line (a compositor's
+/// layer list), the first with "Status:".
+#[test]
+fn a_multi_line_status_is_a_row_per_line() {
+    let root = temp("lines");
+    let (mut a, _data) = app(&root);
+    a.ask_install_kit(&package(&root, "toy_lines", "1.0.0"));
+    a.answer_install_kit(true);
+    let id = "toy_lines.tools";
+    a.execute(&format!(
+        "operandi.kit.panelSet panel:{id} key:status value:{{Two layers}}"
+    ));
+    operandi_core::kit_panel::set(id, "status", &serde_json::json!("Two layers\nBeauty\nGlow"))
+        .unwrap();
+    let p = operandi_core::kit_panel::panel(id).unwrap();
+    let (rows, _) = crate::kit_ui::panel_form(&p);
+    let labels: Vec<&str> = rows.iter().take(3).map(|r| r.label.as_str()).collect();
+    assert_eq!(labels, ["Status: Two layers", "Beauty", "Glow"]);
 }

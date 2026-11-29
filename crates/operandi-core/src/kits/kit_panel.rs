@@ -3,13 +3,12 @@
 //!
 //! One table for every panel of every kit that is on, keyed
 //! `<kit id>.<panel id>`. The app draws a panel from it and writes the
-//! person's edits back; a kit's Python reads and sets it with
-//! `operandi.panel_get` / `operandi.panel_set`, which run
-//! `operandi.kit.panelGet` (a query, answered here) and
+//! person's edits back; scripts and kit commands read it with the query
+//! `operandi.kit.panelGet` (answered here) and set it with
 //! `operandi.kit.panelSet`. The key `status` is the panel's status line
 //! ("Connected"). Values live while the kit is on; they aren't saved.
 use crate::Result;
-use crate::kit_manifest::{MeshOpField, PANEL_STATUS, PanelDecl};
+use crate::kit_manifest::{PANEL_STATUS, PanelDecl, PanelField};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -74,10 +73,10 @@ pub fn set_kit_panels(kit: &str, kit_name: &str, decls: &[PanelDecl]) {
             let kept = old
                 .get(&id)
                 .and_then(|p| p.values.get(&f.key))
-                .filter(|v| crate::kit_meshop::check_value(f, v).is_ok())
+                .filter(|v| check_value(f, v).is_ok())
                 .cloned();
             let v = kept
-                .or_else(|| crate::kit_meshop::default_value(f).ok())
+                .or_else(|| default_value(f).ok())
                 .unwrap_or(Value::Null);
             values.insert(f.key.clone(), v);
         }
@@ -196,7 +195,7 @@ pub fn set(panel: &str, key: &str, value: &Value) -> Result<()> {
 
 /// `value` as field `f`'s kind: JSON of the right kind passes; text is
 /// read the way a command line gives it.
-pub fn coerce(f: &MeshOpField, value: &Value) -> Result<Value> {
+pub fn coerce(f: &PanelField, value: &Value) -> Result<Value> {
     let v = match (f.kind.as_str(), value) {
         (_, Value::String(s)) if f.kind != "text" => {
             let s = s.trim();
@@ -229,8 +228,61 @@ pub fn coerce(f: &MeshOpField, value: &Value) -> Result<Value> {
         }
         _ => value.clone(),
     };
-    crate::kit_meshop::check_value(f, &v)?;
+    check_value(f, &v)?;
     Ok(v)
+}
+
+/// Field `f`'s default as JSON: the manifest's, else the kind's own
+/// (0, the lowest count, the first choice, false, empty text).
+pub fn default_value(f: &PanelField) -> Result<Value> {
+    let given = f.default.as_ref().map(|v| match v {
+        toml::Value::String(s) => json!(s),
+        toml::Value::Integer(i) => json!(i),
+        toml::Value::Float(x) => json!(x),
+        toml::Value::Boolean(b) => json!(b),
+        _ => Value::Null,
+    });
+    let v = match f.kind.as_str() {
+        "count" => given.unwrap_or(json!(f.min.unwrap_or(0))),
+        "choice" => given.unwrap_or(json!(0)),
+        "check" => given.unwrap_or(json!(false)),
+        "text" => given.unwrap_or(json!("")),
+        _ => match given {
+            Some(Value::Number(n)) => json!(n.as_f64().unwrap_or(f64::NAN)),
+            Some(other) => other,
+            None => json!(0.0),
+        },
+    };
+    check_value(f, &v).map(|()| v)
+}
+
+/// Whether `v` fits field `f` (its kind, range and choices).
+pub fn check_value(f: &PanelField, v: &Value) -> Result<()> {
+    let ok = match f.kind.as_str() {
+        "count" => v.as_u64().is_some_and(|n| {
+            n >= u64::from(f.min.unwrap_or(0)) && n <= u64::from(f.max.unwrap_or(1000))
+        }),
+        "choice" => v.as_u64().is_some_and(|n| (n as usize) < f.choices.len()),
+        "check" => v.is_boolean(),
+        "text" => v.is_string(),
+        _ => v.as_f64().is_some_and(f64::is_finite),
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(match f.kind.as_str() {
+            "count" => format!(
+                "{} must be a whole number {} to {}",
+                f.key,
+                f.min.unwrap_or(0),
+                f.max.unwrap_or(1000)
+            ),
+            "choice" => format!("{} must be one of {}", f.key, f.choices.join(", ")),
+            "check" => format!("{} must be true or false", f.key),
+            "text" => format!("{} must be a text", f.key),
+            _ => format!("{} must be a number", f.key),
+        })
+    }
 }
 
 /// The registry handler of `operandi.kit.panelGet`: a query changes

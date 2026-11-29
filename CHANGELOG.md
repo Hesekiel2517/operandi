@@ -5,6 +5,10 @@ Notable changes, newest first. The day-to-day build log is
 
 ## Unreleased
 
+- Muscles (first slice): a Muscle is a capsule between two items that
+  bulges as they come together, with Tension and Jiggle; Attach Muscles
+  makes it push a skinned mesh out. Add Arm Muscles gives a bound Biped
+  a bicep and tricep on each arm.
 - Tools aren't modal (UIC-307, GitHub #36): with a tool on, Properties,
   the Items list, the Mesh Stack and N work. The tool's change so far is
   kept as its own step, the command runs, and the tool starts again.

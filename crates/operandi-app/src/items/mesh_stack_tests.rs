@@ -635,3 +635,28 @@ fn merge_meshes_switches_toggle_from_the_panel() {
         assert_eq!(value(&a, key), !before, "{label}: {}", a.status);
     }
 }
+
+/// MU-16 (Jason, 2026-11-29): selecting a muscle item shows its Muscle
+/// step in Properties with the Items list in front; no trip to the Mesh
+/// Stack tab.
+#[test]
+fn a_selected_muscle_shows_its_muscle_step_in_item_properties() {
+    let mut a = Operandi::empty();
+    a.run(Command::AddItem(
+        operandi_core::item_list::AddItemKind::Muscle,
+    ));
+    let ctx = Context::default();
+    theme::install(&ctx);
+    for _ in 0..3 {
+        draw(&mut a, &ctx, SIZE, vec![]);
+    }
+    assert_ne!(a.property_tabs(), [crate::mesh_stack_ui::MESH_OP_TAB]);
+    crate::ui_inventory::take_rects();
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let rects = crate::ui_inventory::take_rects();
+    for row in ["Radius", "Tension", "Jiggle", "Set Rest"] {
+        assert!(rects.contains_key(row), "{row}: {:?}", rects.keys());
+    }
+    // A plain mesh keeps Subdivision; a muscle has no use for it.
+    assert!(!rects.contains_key("Subdivision Level"));
+}

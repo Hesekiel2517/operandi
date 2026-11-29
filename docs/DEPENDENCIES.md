@@ -26,6 +26,13 @@ The environment picture in the 3D view (HDRI, 2026-11-12) names half 2.7.1
 (MIT OR Apache-2.0) directly for its Rgba16Float texture; it was already in
 the tree through exr. No new crate.
 
+Renderer kits (2026-11-28, `operandi-cycles/src/kit_renderer.rs`) name exr
+1.74.2 and png 0.18 directly in operandi-cycles, to read a kit renderer's
+pictures; both were already in the tree (the app and core use them). No
+new crate. The example kit's helper (`examples/kits/snapshot_preview`) is
+its own workspace and uses serde_json only; it doesn't build with
+Operandi.
+
 The dependency inventory below includes platform-conditional dependencies; inclusion
 does not mean that every package is linked into the macOS binary. Cargo.lock pins
 checksums and sources. Upstream license texts remain in the Cargo registry source
@@ -1099,7 +1106,7 @@ Leonard Billeke; text in the kit's `LICENSE`).
 The Octane-side Lua service (`octane/`) is taken over unchanged; the
 Operandi side (`python/octane_bridge`) is rewritten from the kit's own
 engine against `operandi.scene.snapshot` (kit API 2,
-`operandi-core/src/kits/scene_snapshot.rs`). Pure Python standard
+`operandi-core/src/command_registry/scene_snapshot.rs`). Pure Python standard
 library, no new crate. The kit drives Octane Standalone only through Octane's Lua
 scripting API in Octane's own process (KIT-3) and contains no OTOY SDK
 code; users need their own Octane licence. Left out: data read from OTOY's

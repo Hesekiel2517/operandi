@@ -122,8 +122,22 @@ impl TypedOp for ExtrudeOp {
 pub struct MergePolygonsOp {}
 impl TypedOp for MergePolygonsOp {
     fn run(&self, ctx: &OpContext) -> Result<Mesh> {
-        let r = crate::polygon_merge::merge_faces(ctx.input, &ctx.chosen_or_all()?)?;
-        Ok(r.mesh)
+        // A region with holes merges into hole-free pieces (no keyholes).
+        let chosen = ctx.chosen_or_all()?;
+        let pieces = crate::polygon_merge::hole_free_pieces(ctx.input, &chosen);
+        if pieces.len() == 1 {
+            return Ok(crate::polygon_merge::merge_faces(ctx.input, &chosen)?.mesh);
+        }
+        let mut mesh = ctx.input.clone();
+        // Source face index -> current face index, updated after each merge.
+        let mut current: Vec<u32> = (0..mesh.faces.len() as u32).collect();
+        for piece in pieces.iter().filter(|p| p.len() >= 2) {
+            let faces: Vec<u32> = piece.iter().map(|&f| current[f as usize]).collect();
+            let outcome = crate::polygon_merge::merge_faces(&mesh, &faces)?;
+            crate::polygon_merge::follow_merge(&mut current, mesh.faces.len(), &outcome.origins);
+            mesh = outcome.mesh;
+        }
+        Ok(mesh)
     }
 }
 

@@ -26,11 +26,14 @@ pub enum AddItemKind {
     /// Shader Tree's Environments section (ENVIRONMENT-PLACEMENT §3.5).
     /// It never shows in the Item List (§1).
     Environment,
+    /// MU-16: a mesh item with a Muscle step (muscle.rs), between the
+    /// first two items picked or two new locators.
+    Muscle,
 }
 
 impl AddItemKind {
     /// Every kind, for scripts and tests.
-    pub const ALL: [AddItemKind; 14] = [
+    pub const ALL: [AddItemKind; 15] = [
         AddItemKind::Backdrop,
         AddItemKind::Camera,
         AddItemKind::Environment,
@@ -45,6 +48,7 @@ impl AddItemKind {
         AddItemKind::Light(LightKind::Point),
         AddItemKind::Light(LightKind::Portal),
         AddItemKind::Light(LightKind::Spot),
+        AddItemKind::Muscle,
     ];
     /// The menu entry, which is also the new item's name (IL-03 point 2).
     pub fn label(self) -> &'static str {
@@ -55,6 +59,7 @@ impl AddItemKind {
             AddItemKind::Light(kind) => kind.item_name(),
             AddItemKind::GroupLocator => crate::locator::GROUP_LOCATOR_NAME,
             AddItemKind::Environment => crate::environment::ENVIRONMENT_NAME,
+            AddItemKind::Muscle => "Muscle",
         }
     }
     /// Script key (provisional, IL-CMD), e.g. "mesh", "light.spot".
@@ -75,6 +80,7 @@ impl AddItemKind {
             // Provisional (GL-Q2).
             AddItemKind::GroupLocator => "locator.group",
             AddItemKind::Environment => "environment",
+            AddItemKind::Muscle => "muscle",
         }
     }
     pub fn from_key(key: &str) -> Option<Self> {

@@ -153,11 +153,11 @@ fn hover_grip_reserves_no_toolbox_or_tool_tab_space() {
     let transforms = a.toolbox_rects[Tool::Transform.label()];
     assert_eq!(transforms.top(), toolbox.top() + toolbox::DOCK_PANEL_INSET);
 
+    // TMB-06: the toolbox's own strip floats beside it, its grip on the
+    // strip itself.
     let tabs = a.dot_panel_rect(Dot::ToolTabs).unwrap();
-    assert_eq!(
-        a.toolbox_rects["Category Create"].left(),
-        tabs.left() + toolbox::DOCK_PANEL_INSET
-    );
+    assert!((a.toolbox_rects["Category Create"].left() - tabs.left()).abs() < 0.01);
+    assert!(tabs.left() > toolbox.right());
 }
 
 fn dot_fill(out: &egui::FullOutput, center: Pos2) -> Option<Color32> {
@@ -2029,12 +2029,9 @@ fn docking_tool_tabs_legacy_layouts_keep_the_vertical_strip_and_tool_positions()
         let select = a.toolbox_rects["Category Select"];
         assert_eq!(create.right(), select.right(), "{name}");
         assert!(create.bottom() < select.top(), "{name}");
+        // TMB-06: beside the bar, on the viewport side.
         assert!(
-            (create.right() - a.toolbox_rects["New Mesh"].right()).abs() <= 1.,
-            "{name}"
-        );
-        assert!(
-            create.top() >= a.toolbox_rects["New Mesh"].bottom(),
+            create.left() > a.toolbox_rects["New Mesh"].right(),
             "{name}"
         );
         assert!(
@@ -2064,7 +2061,15 @@ fn docking_tool_tabs_follow_each_work_area_side_and_reopen() {
         assert!(matches!(target, DockTarget::Edge(_, hit) if hit == side));
         assert_eq!(a.dock_hit(source, to), Some(target));
         release_dot(&mut a, &ctx, to);
-        let horizontal = matches!(side, Side::Top | Side::Bottom);
+        // TMB-02: never a row along the top or bottom; the drop is refused
+        // and the toolbox keeps its own strip.
+        if matches!(side, Side::Top | Side::Bottom) {
+            assert_eq!(a.layouts.tool_tabs_horizontal, None, "{side:?}");
+            assert!(!a.views.panes().contains(&Pane::ToolTabs), "{side:?}");
+            assert!(a.status.contains("not above or below"), "{}", a.status);
+            continue;
+        }
+        let horizontal = false;
         assert_eq!(
             a.layouts.tool_tabs_horizontal,
             Some(horizontal),
@@ -2085,91 +2090,25 @@ fn docking_tool_tabs_follow_each_work_area_side_and_reopen() {
         assert_eq!(create.top() == select.top(), horizontal);
         assert_eq!(create.left() == select.left(), !horizontal);
         assert!(panel.contains_rect(create));
-        if horizontal {
-            assert!((panel.height() - toolbox::HORIZONTAL_TOOL_TABS_HEIGHT).abs() < 0.01);
-            let divider = pos2(
-                panel.center().x,
-                if side == Side::Top {
-                    panel.bottom() + operandi_layout::GAP / 2.
-                } else {
-                    panel.top() - operandi_layout::GAP / 2.
-                },
-            );
-            drag(
-                &mut a,
-                &ctx,
-                divider,
-                divider + vec2(0., 120.),
-                Modifiers::NONE,
-            );
-            assert_eq!(dock_leaf(&a, Pane::ToolTabs), panel);
-        } else {
-            // Jason, 2026-11-19: a vertical strip is exactly as wide as its
-            // tabs, with no empty band beside it.
-            assert!(
-                (panel.width() - toolbox::VERTICAL_TOOL_TABS_WIDTH).abs() < 0.01,
-                "{side:?}: strip width {}",
-                panel.width()
-            );
-        }
+        // Jason, 2026-11-19: a vertical strip is exactly as wide as its
+        // tabs, with no empty band beside it.
+        assert!(
+            (panel.width() - toolbox::VERTICAL_TOOL_TABS_WIDTH).abs() < 0.01,
+            "{side:?}: strip width {}",
+            panel.width()
+        );
 
         let saved = WindowLayout::from_json(&a.capture_layout().unwrap().to_json()).unwrap();
         let mut reopened = box_app();
         reopened.apply_layout_doc(&saved).unwrap();
         idle(&mut reopened, &Context::default());
         assert_eq!(reopened.layouts.tool_tabs_horizontal, Some(horizontal));
-        if horizontal {
-            assert!((dock_leaf(&reopened, Pane::ToolTabs).height() - panel.height()).abs() < 0.01);
-        }
         assert!(saved.same_as(&reopened.capture_layout().unwrap()));
         assert_eq!(
             reopened.toolbox_rects["Category Create"].size(),
             create.size()
         );
     }
-}
-
-#[test]
-fn docking_tool_tabs_narrow_horizontal_row_scrolls_without_wrapping() {
-    let (mut a, ctx) = two_views();
-    let source = Dot::ToolTabs;
-    // Dock atop the narrow toolbox for overflow without a different window size.
-    let to = a.compass_point(Dot::Side(Panel::Toolbox), Zone::Edge(Side::Top));
-    drag_dot(&mut a, &ctx, source, to, Modifiers::NONE);
-    let area = dock_leaf(&a, Pane::ToolTabs);
-    let first = a.toolbox_rects["Category Create"];
-    assert!(!a.toolbox_rects.contains_key("Category Curve"));
-    let scene = a.editor.scene.clone();
-    let undo_steps = a.editor.history.undo.len();
-    let right = a.toolbox_rects["Scroll tool tabs right"].center();
-    for _ in 0..12 {
-        if a.toolbox_rects.contains_key("Category Curve") {
-            break;
-        }
-        click(&mut a, &ctx, right);
-    }
-    assert_eq!(a.category, toolbox::Category::Create);
-    let curve = a.toolbox_rects["Category Curve"];
-    assert_eq!(first.y_range(), curve.y_range());
-    assert!(area.contains_rect(curve));
-    for (name, rect) in &a.toolbox_rects {
-        if name.starts_with("Category ") && !name.ends_with(" ink") && !name.ends_with(" surface") {
-            assert_eq!(rect.y_range(), first.y_range(), "{name} wrapped");
-            assert!(area.contains_rect(*rect), "{name} was not clipped");
-        }
-    }
-    click(&mut a, &ctx, curve.center());
-    assert_eq!(a.category, toolbox::Category::Curve);
-    let left = a.toolbox_rects["Scroll tool tabs left"].center();
-    for _ in 0..12 {
-        if a.toolbox_rects.get("Category Create") == Some(&first) {
-            break;
-        }
-        click(&mut a, &ctx, left);
-    }
-    assert_eq!(a.toolbox_rects["Category Create"], first);
-    assert_eq!(a.editor.scene, scene);
-    assert_eq!(a.editor.history.undo.len(), undo_steps);
 }
 
 #[test]
@@ -2202,11 +2141,11 @@ fn docking_tool_tabs_float_reopen_and_redock_by_title() {
     assert_eq!(a.views.window_of(Pane::ToolTabs), Some(id));
     // The floating window still has its title strip to dock it by.
     assert!(crate::floating::dock_title_rect(&ctx, DockWindow::Tree(id)).is_positive());
-    let target = DockTarget::Compass(Dot::View(1), Zone::Edge(Side::Bottom));
+    let target = DockTarget::Compass(Dot::View(1), Zone::Edge(Side::Right));
     a.drop_for_test(Dot::ToolTabs, Over::Dock(target));
     idle(&mut a, &ctx);
     assert!(a.views.windows.is_empty(), "{}", a.status);
-    assert_eq!(a.layouts.tool_tabs_horizontal, Some(true));
+    assert_eq!(a.layouts.tool_tabs_horizontal, Some(false));
     check_reopen(&a);
 }
 
@@ -2230,8 +2169,8 @@ fn docking_tool_tabs_guide_drop_changes_side_and_cancel_keeps_stock() {
     let source = Dot::ToolTabs;
     let hold = a.compass_point(Dot::View(0), Zone::Center);
     hold_dot(&mut a, &ctx, source, hold);
-    let target = DockTarget::Compass(Dot::ToolProperties, Zone::Edge(Side::Top));
-    let to = a.compass_point(Dot::ToolProperties, Zone::Edge(Side::Top));
+    let target = DockTarget::Compass(Dot::ToolProperties, Zone::Edge(Side::Right));
+    let to = a.compass_point(Dot::ToolProperties, Zone::Edge(Side::Right));
     frame(&mut a, &ctx, vec![Event::PointerMoved(to)], Modifiers::NONE);
     assert_eq!(a.dock_hit(source, to), Some(target));
     frame(
@@ -2246,10 +2185,9 @@ fn docking_tool_tabs_guide_drop_changes_side_and_cancel_keeps_stock() {
 
     hold_dot(&mut a, &ctx, source, hold);
     release_dot(&mut a, &ctx, to);
-    assert_eq!(a.layouts.tool_tabs_horizontal, Some(true));
+    assert_eq!(a.layouts.tool_tabs_horizontal, Some(false));
     let tabs = dock_leaf(&a, Pane::ToolTabs);
-    assert!(tabs.top() > dock_leaf(&a, Pane::Toolbox).bottom());
-    assert!(tabs.bottom() < dock_leaf(&a, Pane::ToolProperties).top());
+    assert!(tabs.left() > dock_leaf(&a, Pane::ToolProperties).right());
     check_reopen(&a);
 }
 
@@ -2596,10 +2534,11 @@ fn top_bar_collapses_to_a_thin_line() {
         strip.height() <= crate::collapse_line::TOP_AREA + 0.5 && strip.top() <= menu + 1.,
         "a thin line at the top, under the menu row ({menu}): {strip:?}"
     );
-    let tabs = dock_leaf(&a, Pane::ToolTabs);
+    // TMB-02: no Tool Tabs row; the side column starts under the line.
+    let tools = dock_leaf(&a, Pane::Toolbox);
     assert!(
-        tabs.top() <= strip.bottom() + 2.,
-        "the Tool Tabs row sits right under the line: {tabs:?}"
+        tools.top() <= strip.bottom() + 2.,
+        "the toolbox sits right under the line: {tools:?}"
     );
     a.execute("operandi.bar.collapse bar:top on:false");
     idle(&mut a, &ctx);

@@ -13,6 +13,14 @@
 use super::*;
 use operandi_core::kit_folder::{self, FoundKit, KitState};
 use operandi_core::kit_import;
+use operandi_core::kit_render;
+
+/// Where kits keep their caches between renders (`OPERANDI_KIT_CACHE`):
+/// beside the Kits folder, so installing or removing a kit leaves it.
+fn kit_cache_root(kits: &std::path::Path) -> std::path::PathBuf {
+    kits.parent().unwrap_or(kits).join("Kit Caches")
+}
+
 use operandi_core::kit_manifest::PythonCommandDecl;
 use operandi_python::kit_jobs;
 
@@ -21,14 +29,6 @@ use operandi_python::kit_jobs;
 #[derive(Default)]
 pub(crate) struct KitPythons {
     pub(crate) running: BTreeMap<String, RunningKit>,
-    /// The `[[menu]]` entries of the kits that are on (kit_ui.rs).
-    pub(crate) menus: Vec<crate::kit_ui::KitMenu>,
-    /// The kit panel table's revision last drawn.
-    pub(crate) panel_revision: u64,
-    /// The kits whose panels and views this app put in the shared tables:
-    /// a kit turned off leaves them. Only this app's own, so one app (a
-    /// test running beside another) never takes another's out.
-    pub(crate) ui_on: std::collections::BTreeSet<String>,
 }
 
 pub(crate) struct RunningKit {
@@ -75,7 +75,14 @@ impl Operandi {
         let report = kit_import::load(&found, &state);
         kit_import::replace_kit_importers(&paths.kits(), report.importers);
         let mut problems = report.problems;
+        // Renderer kits (kit API 3): the Renderer choice's kit entries,
+        // and the snapshot builder `operandi.render.snapshot` uses.
+        operandi_cycles::kit_renderer::install();
+        let renderers = kit_render::load(&found, &state, &kit_cache_root(&paths.kits()));
+        kit_render::set_kit_renderers(renderers.renderers);
+        problems.extend(renderers.problems);
         problems.extend(self.load_kit_commands(&found, &state));
+        self.sync_kit_ui(&found, &state);
         problems.extend(self.sync_kit_pythons(&found, &state, restart));
         self.sync_kit_ui(&found, &state);
         problems
@@ -329,6 +336,17 @@ impl Operandi {
                     if !commands.is_empty() {
                         adds.push(format!("commands {}", commands.join(", ")));
                     }
+                    let renderers: Vec<String> = kit_render::kit_renderers()
+                        .iter()
+                        .filter(|r| r.kit_id == id)
+                        .map(|r| r.choice_label())
+                        .collect();
+                    if !renderers.is_empty() {
+                        adds.push(format!(
+                            "the Render item's Renderer offers {}",
+                            renderers.join(", ")
+                        ));
+                    }
                     // A reference-style kit adds nothing yet (step 2).
                     if let Some(r) = kit.and_then(|k| k.reference.as_ref()) {
                         adds.push(format!("{}; it adds nothing yet", r.summary()));
@@ -430,6 +448,14 @@ fn describe(kit: &FoundKit, state: &KitState, problems: &[(String, String)]) -> 
             if !m.commands.is_empty() {
                 let names: Vec<&str> = m.commands.iter().map(|c| c.name.as_str()).collect();
                 adds.push_str(&format!(", commands {}", names.join(" ")));
+            }
+            if !m.renderers.is_empty() {
+                let names: Vec<String> = m
+                    .renderers
+                    .iter()
+                    .map(|r| format!("{id}.{}", r.name))
+                    .collect();
+                adds.push_str(&format!(", renderers {}", names.join(" ")));
             }
             if let Some(py) = &m.python {
                 adds.push_str(", Python");

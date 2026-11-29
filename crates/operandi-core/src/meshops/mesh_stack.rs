@@ -245,6 +245,20 @@ impl OpKind {
             _ => Vec::new(),
         }
     }
+    /// Whether the op's result depends on the scene time.
+    pub fn uses_time(&self) -> bool {
+        match (self, self.def()) {
+            (Self::Op { values, .. }, Some(d)) => d.uses_time_with(values),
+            _ => false,
+        }
+    }
+    /// What the op measures in `scene` ([`OpDef::scene_reads`]).
+    pub fn scene_reads(&self, scene: &crate::Scene, item: u64) -> Vec<f64> {
+        match (self, self.def()) {
+            (Self::Op { values, .. }, Some(d)) => d.scene_reads(values, scene, item),
+            _ => Vec::new(),
+        }
+    }
     /// Rebuilds an op from its saved form. Never fails: an unknown type, a
     /// newer version or values that don't fit load as a placeholder.
     pub fn from_raw(type_id: &str, version: u32, values: serde_json::Value) -> Self {
@@ -526,6 +540,7 @@ pub enum OpStatus {
 fn run_op(
     op: &MeshOp,
     links: &[Linked],
+    reads: &[f64],
     time: Tick,
     input: &Mesh,
     pipe: &crate::meshop_tool_pipe::Pipe,
@@ -588,6 +603,7 @@ fn run_op(
         time,
         notes: Default::default(),
         falloff: (!chain.is_empty()).then_some(chain),
+        reads,
     };
     chain.validate()?;
     if chain.missing > 0 {
@@ -616,17 +632,20 @@ fn run_op(
 /// SAFE-04: the op inside a guard. A panic, an error, an invalid result or
 /// one over the limits is a failure with a short reason; nothing escapes.
 /// `links` are the op's resolved item links (see [`OpDef::links`]).
+// One more than the lint likes: each is a separate cached input.
+#[allow(clippy::too_many_arguments)]
 pub fn guarded_op(
     input: &Mesh,
     op: &MeshOp,
     links: &[Linked],
+    reads: &[f64],
     time: Tick,
     limits: Limits,
     pipe: &crate::meshop_tool_pipe::Pipe,
     chain: &crate::meshop_tool_chain::ToolChain,
 ) -> std::result::Result<(Mesh, Vec<crate::meshop_types::OpNote>), String> {
     let (out, notes) = match catch_unwind(AssertUnwindSafe(|| {
-        run_op(op, links, time, input, pipe, chain)
+        run_op(op, links, reads, time, input, pipe, chain)
     })) {
         Ok(Ok(done)) => done,
         Ok(Err(e)) => return Err(e),
@@ -757,10 +776,19 @@ struct OpInputs {
     falloffs: crate::meshop_tool_chain::ToolChain,
     /// The scene time, only for ops whose result depends on it.
     time: Option<Tick>,
+    /// What the op measured in the scene ([`OpDef::scene_reads`]).
+    reads: Vec<f64>,
 }
 impl OpInputs {
     fn same(&self, other: &Self) -> bool {
         self.time == other.time
+            && self.reads.len() == other.reads.len()
+            // By bits: a NaN that stays a NaN is the same input.
+            && self
+                .reads
+                .iter()
+                .zip(&other.reads)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
             && self.falloffs == other.falloffs
             && Linked::same(&self.links, &other.links)
     }
@@ -847,6 +875,7 @@ fn run_chain(
                 &input,
                 op,
                 &op_inputs.links,
+                &op_inputs.reads,
                 op_inputs.time(),
                 limits,
                 &pipe,
@@ -910,6 +939,7 @@ pub fn evaluate_stack_within(base: &Shared<Mesh>, stack: &MeshStack, limits: Lim
                 .collect(),
             time: None,
             falloffs: Default::default(),
+            reads: op.kind.revived().scene_reads(&no_scene, 0),
         })
         .collect();
     let chain = run_chain(
@@ -1103,10 +1133,7 @@ impl Runtime {
                 continue;
             }
             let kind = op.kind.revived();
-            let time = kind
-                .def()
-                .filter(|d| d.uses_time())
-                .map(|_| scene.time.current);
+            let time = kind.uses_time().then_some(scene.time.current);
             let mut links = Vec::new();
             for id in kind.links(scene) {
                 links.push(self.resolve(scene, item.id, id, want, visiting)?);
@@ -1120,6 +1147,7 @@ impl Runtime {
                 links,
                 time,
                 falloffs,
+                reads: kind.scene_reads(scene, item.id),
             });
         }
         Some(out)

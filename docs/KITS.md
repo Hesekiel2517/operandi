@@ -18,10 +18,11 @@ The user guide's page for people installing kits is
 | 1 | add file types to **File > Import**, read by a helper program the kit ships | [Importers](guide/src/kits/importers.md) |
 | 2 | add commands made of command lines Operandi already runs | [Kit commands](guide/src/kits/commands.md) |
 | 2 | run a Python part: commands, timers, mesh operations, permissions (`[python]`, `[[python.command]]`) | [Kit API 2: a Python part](#kit-api-2-a-python-part) |
-| 2 | add entries to a Kits menu, panels with values, buttons and pictures, and views (`[[menu]]`, `[[panel]]`, `[[view]]`) | [Kit UI](#kit-ui-menu-and-panel-api-2) |
+| 2 | add entries to a Kits menu, panels with values, buttons and pictures, and views (`[[menu]]`, `[[panel]]`, `[[view]]`) | [Kit menus and panels](guide/src/kits/ui.md), [Kit UI](#kit-ui-menu-and-panel-api-2) |
+| 3 | add an outside renderer to the Render item's **Renderer** choice, run by a helper program that reads a render snapshot | [Renderers](guide/src/kits/renderers.md), [The render snapshot](guide/src/kits/ors.md) |
 
 Kits written for an older API keep working unchanged: an
-`api_version = 1` kit loads and behaves exactly as it always did.
+`api_version = 1` or `2` kit loads and behaves exactly as it always did.
 
 ## The guide
 
@@ -38,12 +39,18 @@ Modo "the reference app", as the whole User Guide does.
    Operandi runs a helper, output formats, writing and testing helpers.
 4. **[Kit commands](guide/src/kits/commands.md)**: arguments, undo, queries, names,
    and the `operandi.kit.*` commands that manage kits.
-5. **[Packaging, licences and shipping](guide/src/kits/packaging.md)**: the `.opkit` package and the install dialog,
+5. **[Kit menus and panels](guide/src/kits/ui.md)**: `[[menu]]`, `[[panel]]`,
+   and reading and setting panel values.
+6. **[Packaging, licences and shipping](guide/src/kits/packaging.md)**: the `.opkit` package and the install dialog,
    signing, licences, a checklist before you publish.
-6. **[Troubleshooting](guide/src/kits/troubleshooting.md)**: every error message,
+7. **[Troubleshooting](guide/src/kits/troubleshooting.md)**: every error message,
    what causes it, how to fix it.
-7. **[Porting a Modo kit](guide/src/kits/porting.md)**: `operandi.kit.check` and
+8. **[Porting a Modo kit](guide/src/kits/porting.md)**: `operandi.kit.check` and
    its port report, what works today, porting by hand.
+8. **[Renderers and helper protocol 2](guide/src/kits/renderers.md)**: the
+   `[[renderer]]` table, protocol 2, cancel, outputs and cheap textures.
+9. **[The render snapshot (ORS)](guide/src/kits/ors.md)**: the published
+   scene format a renderer reads.
 
 ## Examples
 
@@ -52,6 +59,7 @@ Modo "the reference app", as the whole User Guide does.
 | [`examples/kits/tri_import`](../examples/kits/tri_import) | The tutorial's kit: a Python helper importer plus a command (API 2). |
 | [`examples/kits/off_import`](../examples/kits/off_import) | An importer with a compiled Rust helper and a `build-kit.sh` (API 1). |
 | [`examples/kits/command_macro`](../examples/kits/command_macro) | Commands only, no helper (API 2). |
+| [`examples/kits/snapshot_preview`](../examples/kits/snapshot_preview) | A renderer: a Rust helper that reads the render snapshot and writes EXR (API 3). |
 | [`fixtures/kits/reference_demo`](../fixtures/kits/reference_demo) | A hand-written Modo-style kit for `operandi.kit.check`. |
 
 ## Where the old sections went
@@ -80,6 +88,11 @@ They now live here:
 | `crates/operandi-core/src/kits/kit_commands.rs` | `[[command]]` tables, their checks, the kit command table (one per editor, `Editor::added_commands`), running them headless |
 | `crates/operandi-core/src/commands/command_runtime.rs` | `Registry::register_kit` / `unregister_kit`, the API 2 name rule |
 | `crates/operandi-core/src/interchange/mod.rs` | `import` hands kit file types to the table |
+| `crates/operandi-core/src/kits/kit_render.rs` | The renderer table (built-ins and kits), helper protocol 2 |
+| `crates/operandi-core/src/kits/render_snapshot.rs` | The ORS snapshot format: writer, reader, output names |
+| `crates/operandi-core/src/kits/render_renderer.rs` | `operandi.render.renderer`, `renderers`, `snapshot` |
+| `crates/operandi-cycles/src/snapshot.rs` | Building a snapshot from the Cycles hand-off's own data (KIT-2) |
+| `crates/operandi-cycles/src/kit_renderer.rs`, `kit_outputs.rs` | Running a kit renderer, its pictures back into Render Outputs |
 | `crates/operandi-app/src/kits/kit_commands.rs` | `operandi.kit.*`, loading kits at start-up |
 | `crates/operandi-app/src/kits/kit_command_run.rs` | Kit commands in the app's registry, running their lines |
 | `crates/operandi-app/src/kits/kit_manager.rs` | The install dialog, the Kit Manager, new kits |
@@ -96,7 +109,10 @@ Tests: `crates/operandi-core/tests/kits.rs` (manifest, folder, importers),
 `kit_command_run_tests.rs` runs `command_macro` typed, from a script and
 over the MCP bridge; `kit_packages.rs` (core) and `kit_manager_tests.rs`
 (app) cover packages, the install dialog, the Kit Manager, menus and
-panels.
+panels. Renderer kits: `kit_renderers.rs` in core (manifest, table,
+protocol 2 with stand-in helpers), `snapshot_tests.rs` and the opt-in
+`kit_renderer_tests.rs` (the example kit end to end) in operandi-cycles,
+`render_kit_tests.rs` in the app.
 
 ## Rules that don't change (KIT-1..KIT-4, approved 2026-11-17)
 
@@ -257,7 +273,7 @@ so a bridge polling with `operandi.every` asks again only when a
 `revision` changed. `time:<seconds>` (Python `time=`) reads the scene
 at another moment, posed and evaluated, without moving the document's
 time; the answer's `time` gives current, fps, start and end. `examples/kits/octane_bridge` uses it. Code:
-`operandi-core/src/kits/scene_snapshot.rs`.
+`operandi-core/src/command_registry/scene_snapshot.rs`.
 
 **Following the viewport.** `operandi.view.camera`, in Python
 `operandi.view_camera()`, answers the active 3D view's eye in the same
@@ -291,10 +307,13 @@ key = "server"
 label = "Server"
 kind = "text"
 default = "localhost:8980"
+section = "Connection"            # optional: fields with one section share a box
 
 [[panel.button]]
 label = "Connect"
 command = "plasticity_link.connect"
+icon = "icons/plug_on.svg"        # optional, an .svg or .png in the kit's folder
+section = "Link"                  # optional: buttons with one section share a row
 
 [[panel.image]]                   # a picture from a file (a renderer's frame)
 label = "Octane render"
@@ -333,7 +352,14 @@ path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"   # inside [permissions
   `x0 y0 x1 y1` (0..1 from the picture's top left), Clear Region without
   them. "To Render Window" keeps the frame in the Render window, to save
   or compare it. `[[view.button]]`s run their lines from the view's top
-  row.
+  row; one with an `icon` shows only the icon (its label is the tooltip),
+  `on = "dotted.key"` draws it pressed while that key of `info` is true,
+  and `pick = true` makes it a picking tool: while it is pressed a click
+  on the picture runs its line with `x y` (0..1). A `[[view.choice]]` is
+  a drop-down in the same row: `items` (`[label, value]`) or `file`, a
+  JSON list of such pairs the kit writes into its folders; choosing runs
+  `command value:<value>`, and `current` (a key of `info`) shows the one
+  in use.
 
     ```toml
     [[view]]
@@ -343,6 +369,18 @@ path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"   # inside [permissions
     info = "{cache}/OctaneRender/qkLiveBridge/out/status.json"
     info_keys = [["Samples", "spp"], ["Time", "stats.renderTime"]]
     region = "octane_bridge.region"
+
+    [[view.button]]
+    label = "Live"
+    command = "octane_bridge.live"
+    icon = "icons/live.svg"
+    on = "live"
+
+    [[view.choice]]
+    label = "Pass"
+    command = "octane_bridge.pass"
+    file = "{cache}/OctaneRender/qkLiveBridge/out/passes.json"
+    current = "pass"
     ```
 - **Pictures.** A `[[panel.image]]` shows the PNG (or JPEG, EXR, TIFF)
   at `path`, as wide as the panel, under the buttons, and loads it again
@@ -364,10 +402,17 @@ path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"   # inside [permissions
 Not in API 2 yet: docked kit panels, lights and instances in the
 snapshot, change events, `mesh_set` with normals and hard edges.
 
+Kit panels' values from Python: `operandi.panel_set(panel, key, value)` and
+`operandi.panel_get(panel, key=None)` (`"status"` is the status line;
+inside the kit's own code `panel` may be just the panel's id). Menu entries
+and panel buttons may run the kit's `[[python.command]]`s, passing the
+panel's values for the command's `args`; an entry for one is greyed,
+saying why, while the kit's Python isn't running.
+
 ## What's next
 
-Later slices, each a small merge; API 1 kits keep working through all of
-them:
+Later steps, each a small merge; API 1, 2 and 3 kits keep working
+through all of them:
 
 - a progress bar and **Cancel** for imports, and the import off the main
   thread;
@@ -375,6 +420,15 @@ them:
 - kit panels docked into layouts, kit entries in Operandi's own menus
   where the UI bible allows them, keys kits bind themselves, kit item
   kinds;
+- Modo-style kits, step by step, each step flipping rows of `PART_RULES`
+  (and the port report) to works: help, script aliases, key mappings and
+  icons (step 3), forms such as menus, toolbars and pies (step 4), Python
+  scripts (step 5), Python commands and user values (step 6), then scene
+  access;
+- renderer kits slice B (live, progressive frames in the Preview, a
+  change feed, renderer settings declared as data) and slice C
+  (renderer-owned materials, items, nodes and outputs), then USD
+  snapshots;
 - an in-app list of kits to download.
 
 If your kit needs one of these sooner, say so in an issue: the order

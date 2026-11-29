@@ -14,7 +14,8 @@ written for. A newer Operandi keeps loading older kits unchanged.
 | API | Adds | Operandi |
 |---|---|---|
 | 1 | `[kit]`, `[[importer]]`, helper protocol 1 | first kit release |
-| 2 | `[[command]]` and `[[command.arg]]` | kit commands |
+| 2 | `[[command]]` and `[[command.arg]]`; `[[menu]]`, `[[panel]]`, `[[panel.field]]`, `[[panel.button]]` | kit commands; the Kits menu and kit panels |
+| 3 | `[[renderer]]`, helper protocol 2 | renderer kits |
 
 - A kit for a **newer** API than the running Operandi is refused with
   "This kit needs kit API N; this Operandi has API M. Update Operandi to
@@ -114,6 +115,48 @@ queries, names) is in [kit commands](commands.md).
 | `default` | text | no | Written as the user would type it (`"0.1mm"`, `"true"`). Checked against the type when the kit loads. No default means the argument is required. A default of `?` makes the bare command a query. |
 | `label` | text | no | Shown in help. |
 | `choices` | list of text | only for `choice` | The allowed values; any case when typed. Refused on other types. |
+
+## [[menu]]
+
+API 2. One entry in the Kits menu. Details: [kit menus and panels](ui.md).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `path` | text | yes | Submenus and the label, split by `/` (`Kits/Toy/Add Pair`; `Kits/` may be left out). At most 3 submenus; not one of Operandi's own menus. |
+| `command` | text | yes | The line it runs: one of the kit's `[[command]]`s or an Operandi command. |
+| `separator_before` | boolean | no | A separator above the entry. |
+| `key` | text | no | Checked and kept, not used yet. |
+
+## [[panel]]
+
+API 2. A panel, a window listed under Layout > Windows/Palettes.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | text | yes | Letters and digits, starting lower case; unique in the kit. |
+| `label` | text | yes | The window's title. |
+| `status` | text | no | A status line with this text until `operandi.kit.panelSet ... key:status` sets another. |
+| `[[panel.field]]` | tables | no | `key`, `label`, `kind` (`distance`, `angle`, `percent`, `number`, `count`, `choice`, `check`, `text`), `default`, `min`/`max` (count), `choices` (choice). |
+| `[[panel.button]]` | tables | no | `label` and `command` (as for `[[menu]]`); the panel's values fill the command's arguments of the same names. |
+
+A panel needs a field, a button or a status.
+
+## [[renderer]]
+
+API 3. One table per renderer, its fields first and `[renderer.helper]`
+last. The full behaviour (helper protocol 2, cancel, outputs, textures)
+is in [renderers](renderers.md); the scene format the helper reads is
+[the render snapshot](ors.md).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `name` | text | yes | Shaped like a kit id; the full id is `<kit id>.<name>`. |
+| `label` | text | yes | Shown in the Renderer choice. |
+| `snapshot` | text | no | `"ors"` (the default and only value; `"usd"` is reserved and refused). |
+| `outputs` | list of text | no | From the [output names](ors.md#outputs); `combined` is always implied. |
+| `timeout_seconds` | integer | no | Per frame; default 86400, at most 7 days. |
+| `cancel_grace_seconds` | integer | no | Default 5, at most 60. |
+| `[renderer.helper]` | table | yes | Platform keys and paths as for `[importer.helper]`. |
 
 ## A full example
 

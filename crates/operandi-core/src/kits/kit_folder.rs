@@ -239,8 +239,10 @@ impl Package {
             }
             // ZIP entries carry no Unix permissions here: mark the declared
             // helpers runnable.
-            for imp in &self.manifest.importers {
-                for helper in imp.helper.values() {
+            let helpers = self.manifest.importers.iter().map(|i| &i.helper);
+            let renderers = self.manifest.renderers.iter().map(|r| &r.helper);
+            for table in helpers.chain(renderers) {
+                for helper in table.values() {
                     make_runnable(&staging.join(helper))?;
                 }
             }
@@ -474,5 +476,21 @@ mod tests {
         let e = Package::read(&junk).err().unwrap();
         assert!(e.contains("neither a kit package"), "{e}");
         assert!(!root.join("Kits").exists());
+    }
+
+    #[test]
+    fn a_folder_packs_into_a_package_that_installs() {
+        let root = temp("pack");
+        let src = root.join("packed");
+        std::fs::create_dir_all(src.join("data")).unwrap();
+        std::fs::write(src.join("kit.toml"), OPKIT).unwrap();
+        std::fs::write(src.join("data/a.txt"), "a").unwrap();
+        std::fs::write(src.join(".hidden"), "x").unwrap();
+        let out = root.join("packed.opkit");
+        write_package(&src, &out).unwrap();
+        let kits = root.join("Kits");
+        install(&out, &kits, false).unwrap();
+        assert!(kits.join("packed/data/a.txt").is_file());
+        assert!(!kits.join("packed/.hidden").exists());
     }
 }

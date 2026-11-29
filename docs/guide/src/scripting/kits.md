@@ -60,9 +60,17 @@ it starts with new kits there, the status line says so.
 A kit that is on can add entries to a **Kits** menu (next to **Help**)
 and panels of its own, listed under **Layout > Windows/Palettes**. A
 panel shows the kit's values, buttons and a status line the kit keeps up
-to date, such as "Connected". The **Plasticity Link** and **Octane Live
-Bridge** examples have both. Turn the kit off and its menu entries and
-panels go away.
+to date, such as "Connected". Buttons can carry the kit's own icons, and
+buttons and values come in titled groups. The **Plasticity Link** and
+**Octane Live Bridge** examples have both. Turn the kit off and its menu
+entries and panels go away.
+
+A kit can also add a kind of view, such as **Octane Render**: pick it
+from any view area's content arrow. Its top row holds the kit's tools.
+A tool drawn pressed is on (Live, say); a picking tool stays pressed
+until you click it again, and each click on the picture meanwhile picks
+there (an object, a focus point). Drop-down lists choose a value, such
+as the preview size or the pass shown.
 
 ## Commands for kits
 
@@ -119,6 +127,25 @@ command, and `operandi.kit.list` says so.
 To try it, install the example kit from the source,
 `operandi.kit.install path:{<source folder>/examples/kits/command_macro}`,
 and turn it on with `operandi.kit.enable id:command_macro`.
+
+## Renderers from kits
+
+A kit can add an outside renderer. Once the kit is on, pick it in the
+Render item's **Settings** tab, in the **Renderer** choice at the top
+(or with `operandi.render.renderer name:<kit>.<renderer>`). **Render**
+(F9), **Render Range** and the bridge then render through it, and its
+pictures land in the Render window and save as Cycles renders do. The
+rows only Cycles uses grey out but keep their values; Render Outputs the
+renderer can't make are skipped, and the status line names them. The
+**Preview** still uses Cycles for now.
+
+A scene saved with a kit's renderer opens on a computer without the kit:
+the Renderer choice shows the renderer's name in red, the scene saves it
+back unchanged, and Render tells you to turn the kit on or pick another
+renderer. To try it, install the example kit from the source,
+`operandi.kit.install path:{<source folder>/examples/kits/snapshot_preview}`
+(run its `build-kit.sh` first), and turn it on with
+`operandi.kit.enable id:snapshot_preview`.
 
 ## Kits written for the reference app
 
@@ -223,6 +250,7 @@ This version has none of the following:
 - a list of kits to download from inside Operandi;
 - a progress bar or **Cancel** while a kit imports;
 - kit panels docked into a layout (they open as their own windows);
+- live previews from a kit's renderer in the Preview pane;
 - kits that export, or draw and edit kit items;
 - any part of a kit written for the reference app working (the check
   report lists what will);

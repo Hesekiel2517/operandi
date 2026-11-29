@@ -172,6 +172,7 @@ fn an_old_primitive_ops_own_falloff_copy_is_read_and_ignored() {
             time: Default::default(),
             notes: Default::default(),
             falloff: None,
+            reads: &[],
         };
         def.run(&ctx, values).unwrap()
     };

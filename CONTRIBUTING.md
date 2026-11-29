@@ -175,13 +175,17 @@ contribute.
    file with a one-line description and what connects to what, and
    [docs/DATA_MODEL.md](docs/DATA_MODEL.md) shows what a scene is made of
    (items, meshes, channels, materials, undo and the `.opscene` file).
-4. Interface work follows the project's UI conventions,
+4. Operandi has no keyhole polygons (polygons that repeat points to fake
+   a hole with doubled "bridge" edges). Tools must never make one: split a
+   polygon with a hole into ordinary polygons instead. Importers convert
+   them. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+5. Interface work follows the project's UI conventions,
    [docs/UI_BIBLE.md](docs/UI_BIBLE.md). Read the section for what you're
    changing before you start, and mention the rule numbers (UIC-nn) when
    your change makes or breaks one. Departures need the maintainer's OK.
    Anything a user can see or do needs its User Guide page in the same
    pull request (UIC-300; [docs/guide/RULES.md](docs/guide/RULES.md)).
-5. Run the checks with the pinned toolchain:
+6. Run the checks with the pinned toolchain:
 
    ```bash
    cargo fmt --check
@@ -212,7 +216,7 @@ contribute.
    `python3 scripts/area-deps.py --write-baseline` and commit the shorter
    baseline (its diff should only remove lines).
 
-6. New icons come only from the icon studio in
+7. New icons come only from the icon studio in
    [`tools/icon-studio`](tools/icon-studio): small 3D scenes rendered with
    Cycles, so the set keeps one look (same camera, lights and materials).
    Final icons are never hand-drawn, hand-edited or imported. The old flat generator in
@@ -223,7 +227,7 @@ contribute.
    so your feature has a button, but say so in the pull request ("placeholder
    icon: <name>"). It will be replaced with a studio icon so the whole set
    keeps one consistent look.
-7. Add new dependencies with their licences to
+8. Add new dependencies with their licences to
    [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
    Put each new tool or command in its own new file. Each shared list that
    has to know about it (module lists, `tests/all.rs`, the command name
@@ -233,11 +237,11 @@ contribute.
    their changes don't clash. Tests check the sorted lists and name any
    entry that's out of place; [AGENTS.md](AGENTS.md) ("Code") lists which
    lists are sorted and which keep a user-visible order.
-8. If an AI coding tool helped, end each commit message with a
+9. If an AI coding tool helped, end each commit message with a
    `Co-Authored-By` line for it (for example
    `Co-Authored-By: Claude <noreply@anthropic.com>`) and name the tool in
    the pull request.
-9. Open a pull request and fill in its checklist. Jason reviews and merges;
+10. Open a pull request and fill in its checklist. Jason reviews and merges;
    `main` only changes through reviewed pull requests.
 
 **Making a kit** (an optional add-on, such as an importer for a new file
