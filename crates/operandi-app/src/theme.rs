@@ -612,6 +612,22 @@ pub mod viewport {
     pub fn selection_fill() -> Color32 {
         color(ColorId::SelectionFill)
     }
+    /// How much of the selection fill covers a selected polygon, 0-1
+    /// (Preferences > Selection > Highlight): 1 is the plain fill, less
+    /// mixes it with the polygon's own colour, 0 draws no fill at all.
+    pub fn selection_fill_strength() -> f32 {
+        f32::from(SELECTION_FILL.with(|c| c.get())) / 100.
+    }
+    /// A selected polygon's fill colour `fill` over its own colour
+    /// `under`, at the selection fill's strength.
+    pub fn selection_fill_over(fill: Color32, under: Color32) -> Color32 {
+        let a = selection_fill_strength();
+        if a >= 1. {
+            fill
+        } else {
+            under.lerp_to_gamma(fill, a)
+        }
+    }
     /// The lasso / drag-select outline.
     pub fn lasso() -> Color32 {
         color(ColorId::Lasso)
@@ -1027,6 +1043,21 @@ thread_local! {
         const { [const { std::cell::Cell::new(None) }; COUNT] };
     static GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static INSTALLED: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX) };
+    /// How strongly the selection fill covers selected polygons, in
+    /// percent (Preferences > Selection > Highlight); 0 draws no fill.
+    static SELECTION_FILL: std::cell::Cell<u8> = const { std::cell::Cell::new(100) };
+}
+
+/// Sets the selection fill's strength in percent (Selection Fill Opacity,
+/// 0 for Wires Only). A change moves the colour generation, so geometry
+/// with the fill baked in is built again.
+pub fn set_selection_fill(percent: u8) {
+    let percent = percent.min(100);
+    SELECTION_FILL.with(|c| {
+        if c.replace(percent) != percent {
+            GENERATION.with(|g| g.set(g.get() + 1));
+        }
+    });
 }
 
 /// An item editor colour as the theme draws it (note 10).
@@ -1060,11 +1091,13 @@ pub fn editor_color(c: operandi_core::EditorColor) -> Color32 {
 pub struct Colours {
     overrides: [Option<Color32>; COUNT],
     scheme: viewport::ViewScheme,
+    selection_fill: u8,
 }
 pub fn colours() -> Colours {
     Colours {
         overrides: OVERRIDES.with(|o| std::array::from_fn(|i| o[i].get())),
         scheme: viewport::scheme(),
+        selection_fill: SELECTION_FILL.with(|c| c.get()),
     }
 }
 impl Colours {
@@ -1077,6 +1110,7 @@ impl Colours {
             }
         });
         viewport::set_scheme(self.scheme);
+        SELECTION_FILL.with(|c| c.set(self.selection_fill));
     }
 }
 
@@ -1111,6 +1145,39 @@ pub fn generation() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    /// Selection Fill Opacity: a change invalidates baked colours, worker
+    /// threads take it along, and the fill mixes over the polygon colour.
+    #[test]
+    fn selection_fill_strength_moves_the_generation_and_mixes() {
+        use super::viewport::{selection_fill_over, selection_fill_strength};
+        use eframe::egui::Color32;
+        let (fill, under) = (
+            Color32::from_rgb(255, 200, 100),
+            Color32::from_rgb(0, 0, 200),
+        );
+        assert_eq!(selection_fill_strength(), 1.);
+        assert_eq!(selection_fill_over(fill, under), fill);
+        let g = super::generation();
+        super::set_selection_fill(25);
+        assert_ne!(super::generation(), g, "a change rebuilds baked fills");
+        let g = super::generation();
+        super::set_selection_fill(25);
+        assert_eq!(super::generation(), g, "the same value changes nothing");
+        assert_eq!(
+            selection_fill_over(fill, under),
+            under.lerp_to_gamma(fill, 0.25)
+        );
+        let carried = super::colours();
+        std::thread::spawn(move || {
+            carried.apply();
+            assert_eq!(super::viewport::selection_fill_strength(), 0.25);
+        })
+        .join()
+        .unwrap();
+        super::set_selection_fill(0);
+        assert_eq!(selection_fill_over(fill, under), under);
+        super::set_selection_fill(100);
+    }
     /// #68: a ten-entry dropdown (the viewport's view menu) opens without a
     /// scrollbar.
     #[test]

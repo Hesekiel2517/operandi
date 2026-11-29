@@ -4260,6 +4260,8 @@ impl eframe::App for Operandi {
         let zoom = ctx.zoom_factor();
         ctx.input(|i| self.main_window.observe_zoomed(i.viewport(), zoom));
         colour_field::begin_frame();
+        // Selection Fill Opacity / Selection Style for every view's drawing.
+        theme::set_selection_fill(self.selection_preferences.fill_percent());
         self.sync_tag_shader_selection();
         self.take_picker_color_units();
         self.poll_import();

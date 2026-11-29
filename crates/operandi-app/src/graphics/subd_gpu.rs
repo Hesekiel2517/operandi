@@ -116,7 +116,7 @@ fn p_unpack(c: u32) -> vec4<f32> { return unpack4x8unorm(c); }
     let q3 = (prev + here) * 0.5;
     out.uv = here * (1.0 - u) * (1.0 - v) + q1 * u * (1.0 - v) + middle * u * v + q3 * (1.0 - u) * v;
   }
-  if (place.sel.x > 0.5) { out.color = place.sel_fill; out.map = vec4<f32>(out.map.rgb, 0.0); out.program = 0u; }
+  if (place.sel.x > 0.5) { out.color = mix(out.color, place.sel_fill, place.sel.w); out.map = vec4<f32>(out.map.rgb, 0.0); out.program = 0u; }
   return out;
 }
 fn p_curve(a: vec3<f32>, m: vec3<f32>, b: vec3<f32>, t: f32) -> vec3<f32> {
