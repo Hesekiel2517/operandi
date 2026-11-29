@@ -148,7 +148,7 @@ fn as_cell(style: ButtonStyle) -> ButtonStyle {
 const COMPACT_GROUP_GAP: f32 = 8.;
 
 /// A control's icon: its own, or its tool's for a tool's line.
-fn control_icon(control: &Control, line: &str) -> Option<icons::Icon> {
+pub(super) fn control_icon(control: &Control, line: &str) -> Option<icons::Icon> {
     control
         .icon
         .as_deref()
