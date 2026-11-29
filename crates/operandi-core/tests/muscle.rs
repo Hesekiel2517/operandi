@@ -995,16 +995,16 @@ fn mu40_mu41_add_arm_muscles_on_a_bound_acs3_biped() {
     let mut best = (0, 0., straight);
     for axis in 0..3 {
         for angle in [2.2, -2.2] {
-            e.scene.item_mut(fore).unwrap().transform.rotation[axis] = angle;
+            e.scene.item_mut(fore).unwrap().transform.rotation[axis] += angle;
             let z = hand_z(&e);
             if z > best.2 {
                 best = (axis, angle, z);
             }
-            e.scene.item_mut(fore).unwrap().transform.rotation[axis] = 0.;
+            e.scene.item_mut(fore).unwrap().transform.rotation[axis] -= angle;
         }
     }
     assert!(best.2 > straight + 0.05, "the elbow folds forward");
-    e.scene.item_mut(fore).unwrap().transform.rotation[best.0] = best.1;
+    e.scene.item_mut(fore).unwrap().transform.rotation[best.0] += best.1;
     let q = query(&e);
     let fat = |name: &str| {
         q["muscles"]
@@ -1020,7 +1020,7 @@ fn mu40_mu41_add_arm_muscles_on_a_bound_acs3_biped() {
     assert!(fat("Tricep_L") < 0.99, "tricep {}", fat("Tricep_L"));
     near(fat("Bicep_R"), 1.);
     // Undo takes the muscles, their anchors and the push step away.
-    e.scene.item_mut(fore).unwrap().transform.rotation[best.0] = 0.;
+    e.scene.item_mut(fore).unwrap().transform.rotation[best.0] -= best.1;
     e.dispatch(Command::Undo).unwrap();
     assert_eq!(e.scene.items.len(), items);
     assert!(muscle::push_op(&e.scene, mesh).is_none());
@@ -1144,7 +1144,7 @@ fn mu72_add_arm_muscles_in_use() {
         (2, 2.2),
         (2, -2.2),
     ] {
-        e.scene.item_mut(fore).unwrap().transform.rotation[axis] = angle;
+        e.scene.item_mut(fore).unwrap().transform.rotation[axis] += angle;
         let pushed = shown(&e, sleeve);
         off(&mut e, false);
         let plain = shown(&e, sleeve);
@@ -1156,45 +1156,21 @@ fn mu72_add_arm_muscles_in_use() {
             .map(|(a, b)| a.distance(*b))
             .fold(0., f64::max);
         moved = f64::max(moved, most);
-        e.scene.item_mut(fore).unwrap().transform.rotation[axis] = 0.;
+        e.scene.item_mut(fore).unwrap().transform.rotation[axis] -= angle;
     }
     assert!(moved > 1e-3, "the push moved the skin by {moved}");
-    // Twisting the forearm about its own length (the turn that leaves the
-    // hand where it is) changes neither arm muscle (Mac QA, B step 6).
+    // The arm muscles' forearm ends sit on the forearm bone itself, so
+    // twisting the forearm about its own length can't move them (Mac QA,
+    // B step 6).
     let hand = rig.joint("arm.L.hand").unwrap();
-    let hand_at = |e: &Editor| {
-        e.evaluated(evaluate::Purpose::Final)
-            .world_matrix(hand)
-            .unwrap()
-            .w_axis
-            .truncate()
-    };
-    let rest = hand_at(&e);
-    let twist = (0..3)
-        .min_by(|a, b| {
-            let moved = |e: &mut Editor, axis: usize| {
-                let was = e.scene.item(fore).unwrap().transform.rotation[axis];
-                e.scene.item_mut(fore).unwrap().transform.rotation[axis] = was + 1.2;
-                let d = hand_at(e).distance(rest);
-                e.scene.item_mut(fore).unwrap().transform.rotation[axis] = was;
-                d
-            };
-            moved(&mut e, *a).total_cmp(&moved(&mut e, *b))
-        })
-        .unwrap();
-    let fat = |e: &Editor| -> Vec<f64> {
-        query(e)["muscles"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|m| m["fatness"].as_f64().unwrap())
-            .collect()
-    };
-    let before = fat(&e);
-    e.scene.item_mut(fore).unwrap().transform.rotation[twist] += 1.2;
-    assert!(hand_at(&e).distance(rest) < 1e-6, "a pure twist");
-    for (now, was) in fat(&e).iter().zip(&before) {
-        near(*now, *was);
+    let world = |e: &Editor, id: u64| e.scene.world_matrix(id).unwrap().w_axis.truncate();
+    let (f, h) = (world(&e, fore), world(&e, hand));
+    for name in ["Bicep_L End", "Tricep_L End"] {
+        let end = e.scene.items.iter().find(|i| i.name == name).unwrap();
+        assert_eq!(end.parent, Some(fore));
+        let p = world(&e, end.id);
+        let off = (p - f).cross((h - f).normalize()).length();
+        assert!(off < 1e-9, "{name} is {off} off the bone");
     }
 }
 
@@ -1463,12 +1439,12 @@ fn mu80_add_body_muscles_on_a_bound_acs3_biped() {
         let mut best = (0., 0, 0.);
         for axis in 0..3 {
             for angle in [0.9, -0.9] {
-                e.scene.item_mut(joint).unwrap().transform.rotation[axis] = angle;
+                e.scene.item_mut(joint).unwrap().transform.rotation[axis] += angle;
                 let fat = fatness_of(e, name);
                 if fat > best.0 {
                     best = (fat, axis, angle);
                 }
-                e.scene.item_mut(joint).unwrap().transform.rotation[axis] = 0.;
+                e.scene.item_mut(joint).unwrap().transform.rotation[axis] -= angle;
             }
         }
         best
@@ -1491,11 +1467,11 @@ fn mu80_add_body_muscles_on_a_bound_acs3_biped() {
     ] {
         let (_, axis, angle) = most(&mut e, role, a);
         let joint = rig.joint(role).unwrap();
-        e.scene.item_mut(joint).unwrap().transform.rotation[axis] = angle;
+        e.scene.item_mut(joint).unwrap().transform.rotation[axis] += angle;
         assert!(fatness_of(&e, b) < 0.995, "{b} with {a} flexed");
         // The other side of the body doesn't notice.
         near(fatness_of(&e, &a.replace("_L", "_R")), 1.);
-        e.scene.item_mut(joint).unwrap().transform.rotation[axis] = 0.;
+        e.scene.item_mut(joint).unwrap().transform.rotation[axis] -= angle;
     }
     // Undo takes all of it away.
     e.dispatch(Command::Undo).unwrap();
@@ -1844,25 +1820,33 @@ fn mu83_build_the_body_demo_scene() {
         );
     }
     ok(&mut e, "operandi.acs.context context:animate");
-    // The flex: each joint turns the way that fattens the muscle that
-    // folds it, straight at frame 0 and folded one second later.
+    // The flex: elbows fold the hands forward and knees fold the feet
+    // back, from the rest pose at frame 0 to folded one second later.
     let second = e.scene.time.rate.as_f64().round() as i64;
-    for (role, name, angle) in [
-        ("arm.L.forearm", "Bicep_L", 2.0f64),
-        ("arm.R.forearm", "Bicep_R", 2.0),
-        ("leg.L.shin", "Thigh_Back_L", 1.1),
-        ("leg.R.shin", "Thigh_Back_R", 1.1),
+    let forward = e.scene.world_matrix(root).unwrap().z_axis.truncate();
+    for (role, tip, name, angle, way) in [
+        ("arm.L.forearm", "arm.L.hand", "Bicep_L", 2.0f64, 1.),
+        ("arm.R.forearm", "arm.R.hand", "Bicep_R", 2.0, 1.),
+        ("leg.L.shin", "leg.L.foot", "Thigh_Back_L", 1.1, -1.),
+        ("leg.R.shin", "leg.R.foot", "Thigh_Back_R", 1.1, -1.),
     ] {
         let joint = rig.joint(role).unwrap();
-        let mut best = (0., 0, 0.);
+        let tip = rig.joint(tip).unwrap();
+        let reach = |e: &Editor| {
+            let s = e.evaluated(evaluate::Purpose::Final);
+            s.world_matrix(tip).unwrap().w_axis.truncate().dot(forward) * way
+        };
+        // A joint's rest rotation isn't zero: turn from where it is.
+        let rest = e.scene.item(joint).unwrap().transform.rotation;
+        let mut best = (f64::MIN, 0, 0.);
         for axis in 0..3 {
             for turn in [angle, -angle] {
-                e.scene.item_mut(joint).unwrap().transform.rotation[axis] = turn;
-                let fat = fatness_of(&e, name);
-                if fat > best.0 {
-                    best = (fat, axis, turn);
+                e.scene.item_mut(joint).unwrap().transform.rotation[axis] = rest[axis] + turn;
+                let far = reach(&e);
+                if far > best.0 {
+                    best = (far, axis, rest[axis] + turn);
                 }
-                e.scene.item_mut(joint).unwrap().transform.rotation[axis] = 0.;
+                e.scene.item_mut(joint).unwrap().transform.rotation[axis] = rest[axis];
             }
         }
         let channel = format!("{joint}:rot.{}", ["X", "Y", "Z"][best.1]);
@@ -1887,11 +1871,15 @@ fn mu83_build_the_body_demo_scene() {
             &mut e,
             &format!(
                 "operandi.key.handle side:in slope:{}",
-                2. * best.2 / second as f64
+                2. * (best.2 - rest[best.1]) / second as f64
             ),
         );
         ok(&mut e, "operandi.key.select mode:clear");
-        println!("{role}: {name} reaches {:.3}", best.0);
+        println!("{role}: {name} reaches {:.3}", fatness_of(&e, name));
+        assert!(
+            fatness_of(&e, name) > 1.02,
+            "{name} fattens as {role} folds"
+        );
     }
     for frame in (0..=second + 12).step_by(4) {
         ok(&mut e, &format!("operandi.time.set frame:{frame}"));
