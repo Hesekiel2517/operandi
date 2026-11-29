@@ -101,6 +101,9 @@ pub struct Params {
     /// Dispersion Scale / Abbe Number; 0 = none): the see-through part
     /// bends blue more than red by about (IOR − 1) × this.
     pub dispersion: f32,
+    /// Anisotropic (0..1): the key light's highlight stretches along the
+    /// surface's tangent (+U, from its UVs; the fill shader works it out).
+    pub anisotropy: f32,
 }
 
 /// How far (in N·L) light wraps past the terminator on a surface with
@@ -133,6 +136,7 @@ impl Default for Params {
             thin_film_thickness: 0.,
             thin_film_ior: THIN_FILM_IOR,
             dispersion: 0.,
+            anisotropy: 0.,
         }
     }
 }
@@ -189,6 +193,7 @@ impl Params {
                     0.
                 }
             },
+            anisotropy: one(Input::Anisotropic, 0.).clamp(0., 1.),
         }
     }
     /// The parameter rows the shader's `op_surface` reads.
@@ -211,7 +216,7 @@ impl Params {
             [c[0], c[1], c[2], self.coat_ior],
             [r[0], r[1], r[2], self.sheen_roughness],
             [st[0], st[1], st[2], self.thin_film_thickness],
-            [self.thin_film_ior, self.dispersion, 0., 0.],
+            [self.thin_film_ior, self.dispersion, self.anisotropy, 0.],
         ]
     }
 }
@@ -684,7 +689,7 @@ pub fn wgsl() -> String {
     let d = Params::default();
     let lit = |v: f32| format!("{v:?}");
     let surface = format!(
-        "OpSurface(vec3<f32>({}, {}, {}), {}, {}, {}, {}, {}, {}, {}, {}, vec3<f32>({}, {}, {}), 0.0, 0.0, vec3<f32>(1.0), vec3<f32>(1.0), vec3<f32>(0.0), {}, vec3<f32>(1.0), {}, 0.0, {}, 0.0)",
+        "OpSurface(vec3<f32>({}, {}, {}), {}, {}, {}, {}, {}, {}, {}, {}, vec3<f32>({}, {}, {}), 0.0, 0.0, vec3<f32>(1.0), vec3<f32>(1.0), vec3<f32>(0.0), {}, vec3<f32>(1.0), {}, 0.0, {}, 0.0, 0.0, vec3<f32>(0.0))",
         lit(d.tint[0]),
         lit(d.tint[1]),
         lit(d.tint[2]),
@@ -725,6 +730,10 @@ struct OpSurface {
   coat_n: vec3<f32>,
   coat_ior: f32, sheen_tint: vec3<f32>, sheen_roughness: f32,
   film_thickness: f32, film_ior: f32, dispersion: f32,
+  anisotropy: f32,
+  // The tangent (+U) the anisotropic highlight stretches along, set by
+  // the fill shader when Anisotropic is above 0, else zero.
+  aniso_t: vec3<f32>,
 };
 fn op_default_surface() -> OpSurface { return {default_surface}; }
 fn op_surface(row: u32) -> OpSurface {
@@ -733,7 +742,7 @@ fn op_surface(row: u32) -> OpSurface {
   let e = op_params[row + 4u]; let f = op_params[row + 5u];
   let g = op_params[row + 6u]; let h = op_params[row + 7u];
   return OpSurface(a.xyz, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, d.xyz, c.w, d.w, e.xyz, f.xyz, vec3<f32>(0.0),
-    e.w, g.xyz, f.w, g.w, h.x, h.y);
+    e.w, g.xyz, f.w, g.w, h.x, h.y, h.z, vec3<f32>(0.0));
 }
 // blender_principled.rs `film_reflectance` and `film_tint`.
 fn op_film_r(cos1: f32, nm: f32, film: f32, base: f32, lambda: f32) -> f32 {
@@ -798,6 +807,44 @@ fn op_lobe(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, roughness: f32, ess: f32) -
   let ll = (sqrt(1.0 + a2 * (1.0 - nl * nl) / max(nl * nl, 1e-8)) - 1.0) * 0.5;
   let g = 1.0 / (1.0 + lv + ll);
   return d * g / (4.0 * nv) * 3.14159265 / ess;
+}
+// The anisotropic GGX lobe toward the key light (op_lobe's scaling), its
+// highlight stretched along tangent t by Anisotropic (Blender's aspect
+// sqrt(1 - 0.9 a)); the shadowing uses the mean roughness (provisional,
+// GLV-Q04).
+fn op_lobe_aniso(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, t: vec3<f32>, roughness: f32, aniso: f32, ess: f32) -> f32 {
+  let nl = dot(n, l);
+  let nv = max(dot(n, v), 1e-4);
+  if (nl <= 0.0 || ess <= 0.0) { return 0.0; }
+  let hv = v + l;
+  if (length(hv) < 1e-6) { return 0.0; }
+  let h = normalize(hv);
+  let tt = normalize(t - n * dot(n, t));
+  let bb = cross(n, tt);
+  let r = max(roughness, {min_rough});
+  let a = r * r;
+  let aspect = sqrt(1.0 - 0.9 * clamp(aniso, 0.0, 1.0));
+  let ax = max(a / aspect, 1e-4);
+  let ay = max(a * aspect, 1e-4);
+  let x = dot(h, tt) / ax; let y = dot(h, bb) / ay; let z = dot(h, n);
+  let q = x * x + y * y + z * z;
+  let d = 1.0 / (3.14159265 * ax * ay * q * q);
+  let a2 = a * a;
+  let lv = (sqrt(1.0 + a2 * (1.0 - nv * nv) / max(nv * nv, 1e-8)) - 1.0) * 0.5;
+  let ll = (sqrt(1.0 + a2 * (1.0 - nl * nl) / max(nl * nl, 1e-8)) - 1.0) * 0.5;
+  let g = 1.0 / (1.0 + lv + ll);
+  return d * g / (4.0 * nv) * 3.14159265 / ess;
+}
+// The surface's +U direction from how the position and UVs change across
+// the pixel (op_normal_map's frame), or zero without UVs.
+fn op_uv_tangent(n: vec3<f32>, dpdx: vec3<f32>, dpdy: vec3<f32>, duvx: vec2<f32>, duvy: vec2<f32>) -> vec3<f32> {
+  let p2 = cross(dpdy, n);
+  let p1 = cross(n, dpdx);
+  let k = select(1.0, -1.0, dot(dpdx, p2) < 0.0);
+  let t0 = k * (p2 * duvx.x + p1 * duvy.x);
+  let t1 = t0 - n * dot(n, t0);
+  if (dot(t1, t1) < 1e-24) { return vec3<f32>(0.0); }
+  return normalize(t1);
 }
 // A surface with the inputs a list function evaluated per pixel
 // (blender_principled.rs `list`).
@@ -909,7 +956,10 @@ fn op_principled_lit(base: vec3<f32>, s: OpSurface, n: vec3<f32>, v: vec3<f32>, 
   let k = {sss_wrap} * s.subsurface * s.radius;
   let wrapped = select(vec3<f32>(nl), max((vec3<f32>(nl_raw) + k) / (vec3<f32>(1.0) + k), vec3<f32>(0.0)), k > vec3<f32>(0.0));
   let key = key_strength * lit;
-  let spec_lobe = op_lobe(n, v, l, s.roughness, ess) * key;
+  var spec_lobe = op_lobe(n, v, l, s.roughness, ess) * key;
+  if (s.anisotropy > 0.0 && dot(s.aniso_t, s.aniso_t) > 0.25) {
+    spec_lobe = op_lobe_aniso(n, v, l, s.aniso_t, s.roughness, s.anisotropy, ess) * key;
+  }
   var coat_lobe = 0.0;
   var cn = n;
   if (dot(s.coat_n, s.coat_n) > 0.25) { cn = s.coat_n; }
@@ -1107,6 +1157,7 @@ mod tests {
             thin_film_thickness: 400.,
             thin_film_ior: 1.4,
             dispersion: 0.05,
+            anisotropy: 0.6,
         };
         let r = p.rows();
         assert_eq!(r[0], [0.1, 0.2, 0.3, 0.4]);
@@ -1116,7 +1167,7 @@ mod tests {
         assert_eq!(r[4], [0.7, 0.6, 0.5, 1.6]);
         assert_eq!(r[5], [1., 0.5, 0.25, 0.7]);
         assert_eq!(r[6], [0.3, 0.2, 0.1, 400.]);
-        assert_eq!(r[7], [1.4, 0.05, 0., 0.]);
+        assert_eq!(r[7], [1.4, 0.05, 0.6, 0.]);
         let w = wgsl();
         assert!(!w.contains("{lut_n}") && !w.contains("{default_surface}"));
         assert!(!w.contains("{sss_wrap}"));

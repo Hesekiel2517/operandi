@@ -3113,6 +3113,8 @@ fn fill_rgb(in: FillOut, solid: bool) -> vec3<f32> {
       if (length(cn) > 0.0) { surface.coat_n = normalize(cn); }
     }
   }
+  // Anisotropic: the highlight stretches along the UVs' +U (GLV-Q04).
+  if (surface.anisotropy > 0.0) { surface.aniso_t = op_uv_tangent(n, dwx, dwy, dux, duy); }
   var lit = 1.0;
   if (style == 9) { lit = visibility(in.world, n); }
   // Highlighted polygons (selection, locked, rollover) carry map alpha 0
