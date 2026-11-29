@@ -19,7 +19,14 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = SPLATS_VERSION;
+const CURRENT_VERSION: u32 = RENDER_PASSES_VERSION;
+/// Version 73: render pass groups (`Scene::render_passes`,
+/// render_passes.rs). A v72 build would refuse the unknown field.
+/// (70-72 are the kit renderer, VDB Volumes and Gaussian Splats.)
+const RENDER_PASSES_VERSION: u32 = 73;
+fn has_v73_render_passes(scene: &Scene) -> bool {
+    !scene.render_passes.is_default()
+}
 /// Version 72: Gaussian Splats items (`Item::splats`, splat_item.rs). A
 /// v71 build would refuse the unknown field; a scene without one keeps its
 /// older number.
@@ -675,7 +682,9 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v72_splats(scene) {
+        version: if has_v73_render_passes(scene) {
+            RENDER_PASSES_VERSION
+        } else if has_v72_splats(scene) {
             SPLATS_VERSION
         } else if has_v71_volumes(scene) {
             VOLUME_VERSION
@@ -859,6 +868,9 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < RENDER_PASSES_VERSION && has_v73_render_passes(&doc.scene) {
+        return Err("Render passes require native version 73".into());
     }
     if doc.version < SPLATS_VERSION && has_v72_splats(&doc.scene) {
         return Err("Gaussian Splats require native version 72".into());

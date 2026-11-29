@@ -1181,6 +1181,14 @@ pub struct AnimSession {
     /// them (they need Cycles and the viewport), a headless bridge
     /// refuses them.
     pub requests: Vec<AnimRequest>,
+    /// Pass batch renders asked for (render_passes.rs); the app runs them.
+    pub pass_requests: Vec<crate::render_passes::PassRequest>,
+    /// Rec (render_passes.rs): the pass group every changed channel joins.
+    /// Not saved and not undone: a recorder left on by accident would be
+    /// worse than one that has to be started again.
+    pub pass_recording: Option<u64>,
+    /// Channels Rec added this session, for its button.
+    pub pass_recorded: usize,
     /// The running frame render or playblast: frames done, frames in all,
     /// the folder it writes to. The app keeps it current.
     pub progress: Option<(usize, usize, String)>,

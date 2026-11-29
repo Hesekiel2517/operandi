@@ -386,6 +386,8 @@ impl Operandi {
             self.start_job(r);
         }
         self.run_job(ctx);
+        // Pass batch renders (render_passes_ui.rs).
+        self.pass_frame();
         self.poll_encoding();
         self.anim_dialog(ctx);
         // The timeline's and graph editor's one-value dialogs.
@@ -791,6 +793,7 @@ impl Operandi {
             samples: job.samples,
             path: Some(frame_path(&job.folder, &job.name, frame)),
             camera: job.camera,
+            pass: None,
         });
         let before = self.render.finished;
         self.begin_render(self.render.pixels_per_point, false);

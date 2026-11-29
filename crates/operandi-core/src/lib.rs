@@ -241,6 +241,8 @@ pub mod procedural;
 pub mod process_occlusion;
 #[path = "render/render_outputs.rs"]
 pub mod render_outputs;
+#[path = "render/render_passes.rs"]
+pub mod render_passes;
 #[path = "materials/shader_eval.rs"]
 pub mod shader_eval;
 #[path = "materials/shader_func.rs"]
