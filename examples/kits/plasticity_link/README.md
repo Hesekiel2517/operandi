@@ -8,7 +8,10 @@ A port of [plasticity_link](https://github.com/Hesekiel2517/plasticity_link)
 Two ways to use it:
 
 - **The kit** (kit API 2): a lasting connection with a live link, as in
-  Modo. Needs an Operandi with kit API 2.
+  Modo. Needs an Operandi with kit API 2 and the parts the kit uses there
+  (`operandi.put_items` with instances, `operandi.groups.*`, panel
+  sections and icons); until those are in Operandi's main branch, use the
+  Operandi branch this kit was last tested with (`plasticity-perf`).
 - **Two scripts** (`plasticity_refresh.py`, `plasticity_push.py`) for any
   Operandi with Python scripting: one refresh or push per run.
 
