@@ -15,6 +15,12 @@ impl Operandi {
             theme::viewport::ViewScheme::Orthographic
         });
         self.sync_layer_locator();
+        // Graphics memory (gpu_memory.rs) is read before the view builds
+        // geometry, not only after the frame: a scene just opened then has
+        // its heaviest items planned as stand-ins instead of every item
+        // built first (big-scene-perf: ALab ran past 150 GB on its first
+        // frame). The watch asks at most every quarter second.
+        self.watch_gpu_memory();
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
         {

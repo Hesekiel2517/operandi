@@ -254,6 +254,31 @@ pub struct ItemGeometry {
     pub cut: bool,
 }
 
+impl ItemGeometry {
+    /// The bytes its lists hold (reserved, not just used).
+    pub fn bytes(&self) -> u64 {
+        use std::mem::size_of;
+        let ranges = self.fill_ranges.capacity()
+            + self.edge_ranges.capacity()
+            + self.highlight_ranges.capacity();
+        (self.fill.capacity() * size_of::<WorldVertex>()
+            + (self.edges.capacity() + self.highlight.capacity()) * size_of::<EdgeVertex>()
+            + ranges * size_of::<std::ops::Range<usize>>()) as u64
+    }
+
+    /// Gives back the room the lists grew into while being built: up to
+    /// half again of a big scene's viewport copy (big-scene-perf: 0.9 of
+    /// 3.3 GB on 1,000 items of 2,000 quads).
+    fn shrink(&mut self) {
+        self.fill.shrink_to_fit();
+        self.edges.shrink_to_fit();
+        self.highlight.shrink_to_fit();
+        self.fill_ranges.shrink_to_fit();
+        self.edge_ranges.shrink_to_fit();
+        self.highlight_ranges.shrink_to_fit();
+    }
+}
+
 /// An item's Subdivision polygons as patches (docs/SUBD_GPU_DESIGN.md):
 /// the controls, each cage polygon's look, and the placement the patches
 /// are drawn at (they stay in the item's own space).
@@ -2242,6 +2267,60 @@ impl Resident {
         self.full_builds
     }
 
+    /// Bytes the cached geometry takes in all (each shared copy once): the
+    /// memory watch counts it with the card's (gpu_memory.rs), since on
+    /// Apple silicon both come out of the same memory. One pass over the
+    /// items, read every quarter second.
+    pub fn bytes(&self) -> u64 {
+        let mut seen = std::collections::HashSet::new();
+        self.items
+            .values()
+            .filter(|e| seen.insert(Arc::as_ptr(&e.geometry)))
+            .map(|e| e.geometry.bytes())
+            .sum()
+    }
+
+    /// Bytes the cached geometry holds, as (name, used, reserved) per list,
+    /// over every item (perf_big_scenes_tests.rs).
+    #[cfg(test)]
+    pub fn cache_bytes(&self) -> Vec<(&'static str, usize, usize)> {
+        use std::mem::size_of;
+        let mut out = vec![
+            ("fill", 0, 0),
+            ("edges", 0, 0),
+            ("highlight", 0, 0),
+            ("ranges", 0, 0),
+        ];
+        let mut seen = std::collections::HashSet::new();
+        for e in self.items.values() {
+            if !seen.insert(Arc::as_ptr(&e.geometry)) {
+                continue;
+            }
+            let g = &e.geometry;
+            let w = size_of::<WorldVertex>();
+            let s = size_of::<EdgeVertex>();
+            let r = size_of::<std::ops::Range<usize>>();
+            for (k, used, cap) in [
+                (0, g.fill.len() * w, g.fill.capacity() * w),
+                (1, g.edges.len() * s, g.edges.capacity() * s),
+                (2, g.highlight.len() * s, g.highlight.capacity() * s),
+                (
+                    3,
+                    (g.fill_ranges.len() + g.edge_ranges.len() + g.highlight_ranges.len()) * r,
+                    (g.fill_ranges.capacity()
+                        + g.edge_ranges.capacity()
+                        + g.highlight_ranges.capacity())
+                        * r,
+                ),
+            ] {
+                out[k].1 += used;
+                out[k].2 += cap;
+            }
+        }
+        out.push(("items", self.items.len(), seen.len()));
+        out
+    }
+
     /// Triangles in `item`'s cached fill: what the views draw for it
     /// (subdivision included). `None` when the item isn't held here, or the
     /// fill was built for another mesh, subdivision level or hidden
@@ -3774,6 +3853,7 @@ fn build(
             wire: palette::wireframe(),
         }));
     }
+    out.shrink();
     out
 }
 
