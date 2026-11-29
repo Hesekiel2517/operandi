@@ -226,7 +226,24 @@ pub fn item_get(e: &Editor, args: &Map<String, Value>) -> Result<Value> {
                         "label": op.kind.label(),
                         "enabled": op.enabled,
                         "values": op.kind.values(),
-                        "selection": op.selection.as_ref().map(|s| s.polygons.clone()),
+                        // MSS-02: its selection rows, bottom first: the
+                        // item's values with the row's own settings.
+                        "selection": op
+                            .selection
+                            .iter()
+                            .map(|l| {
+                                let mut row = l
+                                    .view(&scene.selection_items)
+                                    .and_then(|v| serde_json::to_value(v).ok())
+                                    .unwrap_or_else(|| json!({ "missing": true }));
+                                row["item"] = json!(l.item);
+                                row["name"] = json!(scene
+                                    .selection_items
+                                    .get(l.item)
+                                    .map(|i| i.name.clone()));
+                                row
+                            })
+                            .collect::<Vec<_>>(),
                         "status": statuses.get(n).map(crate::bridge::op_status),
                     }))
                     .collect::<Vec<_>>()

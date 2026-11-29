@@ -67,8 +67,7 @@ fn new_op(stack: &mut MeshStack, at: usize, type_id: &str, values: Value) -> u64
                 type_id: type_id.into(),
                 values,
             },
-            selection: None,
-            selops: Vec::new(),
+            selection: Vec::new(),
             falloffs: Vec::new(),
         },
     );

@@ -230,9 +230,9 @@ pub fn font_names() -> Vec<String> {
 }
 
 /// Font file bytes and the face index inside the file.
-type FontFile = (Arc<Vec<u8>>, u32);
+pub(crate) type FontFile = (Arc<Vec<u8>>, u32);
 
-fn font_data(name: &str) -> Result<FontFile> {
+pub(crate) fn font_data(name: &str) -> Result<FontFile> {
     static CACHE: OnceLock<Mutex<HashMap<String, FontFile>>> = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
     if let Some(hit) = cache.lock().ok().and_then(|c| c.get(name).cloned()) {

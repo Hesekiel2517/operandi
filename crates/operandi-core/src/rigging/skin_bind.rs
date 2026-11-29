@@ -857,8 +857,7 @@ pub fn insert_skin(scene: &mut Scene, m: u64, values: &SkinValues) -> Result<()>
                 type_id: SKIN_OP.into(),
                 values: serde_json::to_value(values).map_err(|e| e.to_string())?,
             },
-            selection: None,
-            selops: Vec::new(),
+            selection: Vec::new(),
             falloffs: Vec::new(),
         },
     );

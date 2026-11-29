@@ -51,6 +51,36 @@ pub(super) const COMMANDS: &[Entry] = &[
         .aliases(&["Diagonal..."])
         .args(&[opt("flatness", FLOAT, N, Some("20")), opt("max_angle", FLOAT, N, Some("170"))])
         .undo(),
+    // Taz' conditional selection kits (select_conditional.rs). Bare, each
+    // opens its dialog; with arguments it runs at once.
+    script("operandi.select.edgeLength", Selection, "Adds the edges shorter than, between or longer than a length; bare, opens the dialog.")
+        .aliases(&["Edges by Length..."])
+        .args(&[opt("compare", ArgType::Choice(&["less", "range", "greater"]), N, Some("range")), opt("value", FLOAT, N, Some("0.1")), opt("min", FLOAT, N, Some("0")), opt("max", FLOAT, N, Some("1")), opt("deselect", BOOL, N, Some("false"))])
+        .operandi().undo(),
+    script("operandi.select.edgeNormal", Selection, "Adds the edges facing like the last selected edge, within tolerance degrees; bare, opens the dialog.")
+        .aliases(&["Edges by Normal..."])
+        .args(&[opt("tolerance", FLOAT, N, Some("0")), opt("open_edges", ArgType::Choice(&["polygon", "outward"]), N, Some("outward")), opt("deselect", BOOL, N, Some("false"))])
+        .operandi().undo(),
+    script("operandi.select.edgeDirection", Selection, "Adds the edges running like the last selected edge, within tolerance degrees; bare, opens the dialog.")
+        .aliases(&["Edges by Direction..."])
+        .args(&[opt("tolerance", FLOAT, N, Some("0")), opt("deselect", BOOL, N, Some("false"))])
+        .operandi().undo(),
+    script("operandi.select.polygonArea", Selection, "Adds the polygons smaller than, between or larger than an area; bare, opens the dialog.")
+        .aliases(&["Polygons by Area..."])
+        .args(&[opt("compare", ArgType::Choice(&["less", "range", "greater"]), N, Some("range")), opt("value", FLOAT, N, Some("0.01")), opt("min", FLOAT, N, Some("0")), opt("max", FLOAT, N, Some("1")), opt("deselect", BOOL, N, Some("false"))])
+        .operandi().undo(),
+    script("operandi.select.random", Selection, "Adds a seeded random share of the current mode's elements; bare, opens the dialog.")
+        .aliases(&["Random Selection..."])
+        .args(&[opt("seed", INT, N, Some("0")), opt("percentage", FLOAT, N, Some("50")), opt("deselect", BOOL, N, Some("false"))])
+        .operandi().undo(),
+    script("operandi.select.edgePolygonAngle", Selection, "Adds the convex or concave edges whose polygons meet at an angle in range; bare, opens the dialog.")
+        .aliases(&["Edges by Polygon Angle..."])
+        .args(&[opt("convex", BOOL, N, Some("true")), opt("concave", BOOL, N, Some("false")), opt("compare", ArgType::Choice(&["less", "range", "greater"]), N, Some("greater")), opt("value", FLOAT, N, Some("30")), opt("min", FLOAT, N, Some("30")), opt("max", FLOAT, N, Some("180")), opt("deselect", BOOL, N, Some("false"))])
+        .operandi().undo(),
+    script("operandi.select.vertexColinearAngle", Selection, "Adds the points whose two edges bend by at most angle degrees; bare, opens the dialog.")
+        .aliases(&["Colinear by Angle..."])
+        .args(&[opt("angle", FLOAT, N, Some("1")), opt("deselect", BOOL, N, Some("false"))])
+        .operandi().undo(),
     action("Coplanar Polygons Tool", Selection, "Opens the Coplanar Polygons Tool: grows the selected polygons to neighbours facing the same way.")
         .modo("tool.set select.polygonCoplanar on").ui(),
     script("select.conditionalLoop", Selection, "Grows the last selected edge into a loop until a stop rule ends it.")
@@ -91,7 +121,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("select set Front").undo(),
     action("Falloff", Tools, "Sets the spatial falloff.")
         .operandi()
-        .args(&[arg("type", ArgType::Choice(&["none", "linear", "cylinder", "radial", "airbrush", "screen", "element", "noise", "curvature", "vertex map", "selection", "soft selection", "lasso", "path", "image", "coplanar"]), N)])
+        .args(&[arg("type", ArgType::Choice(&["none", "linear", "cylinder", "radial", "airbrush", "screen", "element", "noise", "curvature", "vertex map", "selection", "soft selection", "lasso", "path", "image", "coplanar", "random"]), N)])
         .example("falloff none").ui(),
     script("falloff.vertexMap", Tools, "Adds a Vertex Map falloff (tool.set falloff.vertexMap on).")
         .args(&[
@@ -193,6 +223,15 @@ pub(super) const COMMANDS: &[Entry] = &[
         .args(&[
             opt("size", FLOAT, N, Some("1")),
             opt("world", ArgType::Choice(&["true", "false"]), N, Some("false")),
+            opt("mix", ArgType::Choice(&["multiply", "add", "subtract", "max", "min"]), N, Some("multiply")),
+        ])
+        .tool(),
+    script("falloff.random", Tools, "Adds a Random falloff (beyond Modo, after Taz's RandomFalloff kit): a random weight per element, connected piece or Part tag, from Seed; Bipolar gives -1 to 1 (tool.set falloff.random on).")
+        .operandi()
+        .args(&[
+            opt("source", ArgType::Choice(&["element", "island", "part"]), N, Some("element")),
+            opt("seed", INT, N, Some("1074")),
+            opt("bipolar", ArgType::Choice(&["true", "false"]), N, Some("false")),
             opt("mix", ArgType::Choice(&["multiply", "add", "subtract", "max", "min"]), N, Some("multiply")),
         ])
         .tool(),

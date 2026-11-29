@@ -655,11 +655,21 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `mode` (integer): Accepted, not used yet.
   - `category` (string): Accepted, not used yet.
   - `applyDefaultPreset` (boolean): Accepted, not used yet.
-- **`meshop.falloffAdd`** — Add a new falloff item (Linear, Radial, Cylinder or Noise) placed where the mesh is and fitted to the operation's shape, and link it into the operation's Falloffs, replacing the falloff there (one per operation for now). The falloff shapes only the operations it is linked to.
+- **`meshop.falloffAdd`** — Add a new falloff item (Linear, Radial, Cylinder or Noise) placed where the mesh is and fitted to the operation's shape, and link it into the operation's Falloffs as a new row on top. The falloff shapes only the operations it is linked to.
   - `type` (string, required): linear, radial, cylinder or noise.
   - `op` (string): The op, op:<item>:<op>; default the selected one.
-- **`meshop.falloffLink`** — Link an existing falloff item into a mesh operation's Falloffs, replacing the falloff there (one per operation for now). One falloff can feed several operations.
+- **`meshop.falloffLink`** — Link an existing falloff item into a mesh operation's Falloffs as a new row on top. One falloff can feed several operations, but not the same one twice.
   - `falloff` (integer, required): The falloff item's id.
+  - `op` (string): The op, op:<item>:<op>; default the selected one.
+- **`meshop.falloffLinkSet`** — Set one falloff row of a mesh operation: Enable, Invert and Blend belong to the row, not the falloff item, so a shared falloff can blend differently on each operation. Rows are evaluated bottom first; the bottom row that's on starts the weight, so its Blend changes nothing. Settings not given keep their value.
+  - `falloff` (integer, required): The falloff item's id.
+  - `op` (string): The op, op:<item>:<op>; default the selected one.
+  - `enable` (boolean): The row is used (true) or skipped.
+  - `invert` (boolean): Use 1 minus the falloff's weight.
+  - `blend` (string): override, add, subtract, multiply, min or max: how the row combines with the rows below it.
+- **`meshop.falloffMove`** — Move a falloff row of a mesh operation to a new place among its rows. position counts from the bottom row (0), which is evaluated first.
+  - `falloff` (integer, required): The falloff item's id.
+  - `position` (integer, required): The row's new place, 0 = bottom.
   - `op` (string): The op, op:<item>:<op>; default the selected one.
 - **`meshop.falloffSet`** — Set a falloff item's layers: {"first": <falloff>, "added": [[<falloff>, <mix>], ...]}, as scene files save them. Only Linear, Radial, Cylinder and Noise layers (and Invert) are taken.
   - `falloff` (integer, required): The falloff item's id.
@@ -1132,6 +1142,11 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.acs.context`** — Switch the rig's context: guide shows only its guides, the others its skeleton; every context but animate is Setup mode. A view state saved with the scene: not an undo step.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
   - `context` (string, required): assembly, guide, meshes, form or animate.
+- **`operandi.acs.controllerTurn`** — Turn one of the rig's controllers by angle (radians) about axis (a world direction, default 0,0,1) through its own centre, one undo step. The joint it drives, and the joints under that one, follow. Controllers show and pick in the Animate context.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string, required): The controller's id, or the role of the joint it drives (arm.L.forearm).
+  - `axis` (string): The world axis x,y,z to turn about (default 0,0,1).
+  - `angle` (number, required): How far to turn, in radians.
 - **`operandi.acs.guideFit`** — Fit the rig's guides to a character mesh (mesh, default the selected mesh), one undo step: the rig stands on the mesh's floor at its centre, its reference size becomes the mesh's height and the guides go to their places; with embed (default true) each guide moves into the middle of the mesh where it is (limb centres, head top, finger and toe tips). Best on a T-pose character facing +Z.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
   - `mesh` (integer): The character's mesh item (default the selected mesh).
@@ -1243,15 +1258,19 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `height` (integer): Height in pixels (with width).
   - `camera` (integer): Camera item (default the render camera).
 - **`operandi.render.cancelRange`** — Stop the running frame range render or playblast. No arguments.
-- **`operandi.view.playblast`** — Record the active 3D view for frames start..end (default the current range) at scale 1, 0.5 or 0.25 to an image sequence in folder (default the project's renders/), then open it unless open is false; needs the running app.
+- **`operandi.view.playblast`** — Record frames start..end (default the current range) of the active 3D view, or through camera (render or an id) at its render size, times scale, to folder (default the project's renders/) as name (tokens <scene> <camera> <date> <time> <v>; never overwrites), then open it unless open is false; needs the running app.
   - `start` (number): First frame.
   - `end` (number): Last frame.
   - `range` (string): current (default) or scene.
-  - `scale` (number): 1, 0.5 or 0.25 of the view's size (default 1).
+  - `camera` (string): view (default: the view as it is), render (the render camera) or a camera's id: the movie is that camera's render picture.
+  - `width` (number): Picture width in pixels (with height; default the camera's render size, or the view's).
+  - `height` (number): Picture height in pixels (with width).
+  - `scale` (number): Multiplier on the picture size, 0.05 to 4 (default 1).
   - `folder` (string): Folder to write to.
-  - `name` (string): File name before the frame number (default Playblast).
+  - `name` (string): Name template (default <scene>_<camera>_v<v>; <v> is the next free version).
   - `open` (boolean): Open the result in the system player after (default true).
-  - `format` (string): movie (default: an .mp4, through ffmpeg when it is installed; else the images) or images (a PNG sequence).
+  - `format` (string): mp4 (default; also movie), mov (ProRes) or images (a PNG sequence). A movie needs ffmpeg; without it the images are kept.
+  - `keep` (boolean): Keep the frames in <name>_frames beside the movie (default false).
 - **`operandi.key.offset`** — Move the selected keys by frames in time and by value, one undo step (GE-40/45).
   - `frames` (number): Frames to move by (default 0).
   - `value` (number): Value to add (default 0).
@@ -1585,6 +1604,110 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.render.snapshot`** — Write the render snapshot (scene.json, scene.bin, materials/) for the current frame or frame into the folder path, without rendering. Needs a render camera.
   - `path` (string, required): The folder to write (made if needed).
   - `frame` (number): The frame (default the current one).
+- **`operandi.passGroup.create`** — Create a render pass group, one undo step; it becomes the group the pass table shows.
+  - `name` (string): Its name (default Passes).
+  - `channels` (string): item:name, layer:id:name or scene:name, comma separated (default the channel selection).
+- **`operandi.passGroup.delete`** — Delete a pass group, one undo step; the scene gets the base values back.
+  - `group` (string): Group id or name (default the current group).
+- **`operandi.passGroup.rename`** — Rename a pass group, one undo step.
+  - `group` (string): Group id or name (default the current group).
+  - `name` (string, required): New name.
+- **`operandi.passGroup.current`** — Pick the group the pass table shows; view state, not an undo step.
+  - `group` (string): Group id or name, or none.
+- **`operandi.passGroup.addChannels`** — Add channels to a pass group, one undo step; ones already in it stay.
+  - `group` (string): Group id or name (default the current group).
+  - `channels` (string): item:name, layer:id:name or scene:name (default the channel selection).
+- **`operandi.passGroup.removeChannels`** — Remove channels from a pass group (all:true empties it), one undo step; their overrides are dropped and the base comes back.
+  - `group` (string): Group id or name (default the current group).
+  - `channels` (string): The channels (default the channel selection).
+  - `all` (boolean): Remove every channel.
+- **`operandi.pass.create`** — Create a pass that stores nothing yet (it shows the base), one undo step.
+  - `group` (string): Group id or name (default the current group).
+  - `name` (string): Its name (default Pass).
+  - `activate` (boolean): Activate it too.
+- **`operandi.pass.duplicate`** — Duplicate a pass after itself, one undo step.
+  - `pass` (string, required): Pass id, or name with group.
+  - `group` (string): Group for a pass name.
+- **`operandi.pass.delete`** — Delete a pass, one undo step.
+  - `pass` (string, required): Pass id, or name with group.
+  - `group` (string): Group for a pass name.
+- **`operandi.pass.rename`** — Rename a pass, one undo step; names are unique in their group.
+  - `pass` (string, required): Pass id, or name with group.
+  - `group` (string): Group for a pass name.
+  - `name` (string, required): New name.
+- **`operandi.pass.uniqueNames`** — Rename passes that share a name, one undo step.
+  - `group` (string): Group id or name (default the current group).
+- **`operandi.pass.move`** — Move a pass to to: (0 is first) or by: places, one undo step.
+  - `pass` (string, required): Pass id, or name with group.
+  - `group` (string): Group for a pass name.
+  - `to` (integer): New place, 0 = first.
+  - `by` (integer): Places to move, negative = earlier.
+- **`operandi.pass.sort`** — Sort the passes A to Z, one undo step.
+  - `group` (string): Group id or name (default the current group).
+- **`operandi.pass.activate`** — Activate a pass: its values go into the scene and edits to the group's channels go into it; one undo step.
+  - `pass` (string): Pass id, name with group, or none.
+  - `group` (string): Group (for a name, or none).
+- **`operandi.pass.setRender`** — Set whether batch renders include a pass (no value toggles), one undo step.
+  - `pass` (string, required): Pass id, or name with group.
+  - `group` (string): Group for a pass name.
+  - `value` (boolean): On or off.
+- **`operandi.pass.setValue`** — Set what a pass stores for one of its group's channels, one undo step; an active pass's value reaches the scene, an inactive one's is only stored.
+  - `pass` (string, required): Pass id, or name with group.
+  - `group` (string): Group for a pass name.
+  - `channel` (string, required): item:name, layer:id:name or scene:name.
+  - `value` (string, required): The value, as item.channel takes it.
+- **`operandi.pass.clearValue`** — Drop what a pass stores for a channel, one undo step.
+  - `pass` (string, required): Pass id, or name with group.
+  - `group` (string): Group for a pass name.
+  - `channel` (string, required): item:name, layer:id:name or scene:name.
+- **`operandi.pass.render`** — Render passes one after another with Cycles, each to <name>_<pass>.<format>; the passes active before come back at the end. The app runs it; cancel:true stops after the current picture.
+  - `group` (string): Group id or name (default the current group).
+  - `passes` (string): Pass ids or names (default every pass whose Render is on).
+  - `all` (boolean): Every pass of the group.
+  - `combinations` (boolean): Render the ticked combinations instead.
+  - `folder` (string): Folder (default the project's renders folder).
+  - `name` (string): File name before the pass (default Render).
+  - `format` (string): png or exr (default png).
+  - `samples` (integer): Samples per pixel.
+  - `width` (integer): Picture width (with height).
+  - `height` (integer): Picture height (with width).
+  - `camera` (integer): Camera item id.
+  - `cancel` (boolean): Stop the running batch.
+- **`operandi.passCombo.categories`** — Set the combination categories, in order, one undo step.
+  - `groups` (string): Group ids or names, comma separated, or all.
+- **`operandi.passCombo.add`** — Add one combination to the list, one undo step; one already in it isn't added twice.
+  - `passes` (string, required): Pass ids or names, comma separated, one per group.
+- **`operandi.passCombo.addCross`** — Add the cross product of the category groups' passes to the list, one undo step. No arguments.
+- **`operandi.passCombo.remove`** — Remove combinations, one undo step.
+  - `index` (integer): Its place in the list, from 0.
+  - `all` (boolean): Remove every combination.
+- **`operandi.passCombo.setRender`** — Set whether a batch render includes a combination (no value toggles; all:true sets every one), one undo step.
+  - `index` (integer): Its place in the list, from 0.
+  - `all` (boolean): Every combination.
+  - `value` (boolean): On or off.
+- **`operandi.passCombo.toGroup`** — Make one pass per ticked combination in a pass group (made when missing, kept out of the categories); each holds what its chosen passes hold, else the base. Passes of the same name are replaced. One undo step.
+  - `name` (string): The group (default Combinations).
+  - `all` (boolean): Every combination, ticked or not.
+- **`operandi.pass.record`** — Start or stop recording channels into a pass group: while on, every item or layer channel an undo step changes becomes a member (with a pass active, its old value stays the base and the new one goes into the pass). Session state, not saved, not an undo step.
+  - `group` (string): Group id or name (default the current group).
+  - `enable` (boolean): On or off (default toggles).
+- **`operandi.pass.fromItems`** — Make one pass per item, named after it, in which that item shows and the other given items are hidden; existing passes of the group hide them too, and a pass with an item's name is reused. One undo step.
+  - `group` (string): Group name or id (default the current group; a new name makes one).
+  - `items` (string): Item ids, comma separated (default the selected items).
+  - `shown` (string): The pass's own item: default or on.
+  - `hidden` (string): The other items: allOff (with children) or off.
+- **`operandi.pass.snapshot`** — Make a pass holding the current values of the selected channels and the selected items' transforms (or channels:), in a group (default Snapshots, made when missing). One undo step.
+  - `group` (string): Group name (default Snapshots).
+  - `name` (string): Pass name (default Snapshot).
+  - `channels` (string): The channels (default the channel and item selection).
+- **`operandi.passGroup.exportCsv`** — Write the group's stored values as CSV; an empty cell means the pass inherits the base.
+  - `group` (string): Group id or name (default the current group).
+  - `path` (string, required): The .csv file.
+- **`operandi.passGroup.importCsv`** — Read a CSV written by Export CSV (or a spreadsheet) back into the group, one undo step; dryRun:true only reports what would change, create:true makes missing passes.
+  - `group` (string): Group id or name (default the current group).
+  - `path` (string, required): The .csv file.
+  - `create` (boolean): Make passes the file names but the group lacks.
+  - `dryRun` (boolean): Only report the changes.
 <!-- /command-args -->
 
 ### Commands made headless on 2026-11-11 (branch mcp-gaps)

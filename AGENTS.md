@@ -69,6 +69,7 @@ specifications/         only the command-name map (command-names/). The behavior
                         specs and their oracle data live in the private
                         ../Operandi-specs checkout (moved 2026-11-23); tests that
                         read them build only when it's found (cfg `operandi_specs`)
+kits/hydra/             the bundled Hydra renderer kit (C++ helper, Apache-2.0)
 tools/icon-studio/      icon studio: rendered icon scenes (all new icons)
 tools/operandi-icons/   old flat icon generator (deprecated; keeps existing SVGs)
 docs/                   status (PROGRESS.md), open questions
@@ -125,12 +126,22 @@ and `scripts/merge-check.sh` refuses to run.
 
 Run the full tier once before calling a tool done, and again only if you
 change shared code after that. At merge time it runs on the branch with
-main merged in, and main moves only when it passes: `scripts/merge-check.sh`
-does that run (and the strict area dependency check, as CI does; see
-CONTRIBUTING.md step 6), plus the Cycles, USD and Python extras (they only build
-with `--features cycles` / `usd` / `python`, so plain `cargo test` skips
-them): each is compiled on its own, then the tests run twice, with Cycles
-and USD on and then with Python on. 3D
+main merged in, and main moves only when both halves pass (2026-11-29):
+- **Cloud CI** (`.github/workflows/ci.yml`, on the pull request): fmt, the
+  strict area dependency check, clippy and every test of the plain build
+  on GitHub's Mac and Linux, and the Python extra (clippy and every test
+  with `--features operandi-app/python`, the bundled CPython) on GitHub's Mac.
+- **The Mac half**, `scripts/merge-check.sh` on the maintainer's Mac: only
+  what the cloud can't run. That's the Cycles and USD extras (they only
+  build with `--features cycles` / `usd`, and their libraries are only
+  built there), the private spec tests and the real Apple GPU: one clippy
+  build and one test run with Cycles and USD on. Its last line says
+  whether cloud CI is green for the same commit.
+Each extra on its own (Cycles alone, USD alone) is the nightly's job
+(`scripts/nightly.sh`). A docs-only branch (Markdown, `docs/guide/`,
+`.github/`) needs only green cloud CI; `merge-check.sh` says so and stops.
+Several approved branches can be checked as one merge train with
+`scripts/merge-train.sh <branch> ...`. 3D
 painting is a default feature (the maintainer, 2026-11-19), so every
 build and test run includes it; `scripts/check-no-painting.sh` checks the
 `--no-default-features` build. `merge-check.sh` builds in one shared merge
@@ -174,6 +185,14 @@ starting state, actions, what's unclear), build the most conservative reading
 marked *provisional*, and keep going. The maintainer takes the question to Research.
 Ask the maintainer directly only when no reasonable reading exists or the choice is
 hard to undo.
+
+**Contributors' agents:** you usually have no spec, only an issue or a
+brief. Treat its gaps the same way: make the sensible call, record it (as
+a `docs/SPECIFICATION_QUESTIONS.md` entry or under "Decisions I made" in
+the pull request) and keep building. Don't stop to wait for the
+maintainer on design questions, UI bible departures (flag them in the
+pull request), a missing issue (open one yourself) or icons (use a
+placeholder and say so). The maintainer answers in review.
 
 ### Time box
 
@@ -377,17 +396,22 @@ language.
   `fixtures/`), anything from Modo, or secrets.
 - Commit with a sign-off (`git commit -s`), as every contributor must
   (DCO; see "Signing off your work" in CONTRIBUTING.md). The sign-off is
-  the human's name, never the AI tool's.
+  the human's name, never the AI tool's. This includes the maintainer's own
+  commits and small fix-ups made while merging (for example a PROGRESS.md
+  touch-up): an unsigned commit on `main` can't be fixed later without
+  rewriting history.
 - AI-assisted commits end the commit message with a `Co-Authored-By` line
   for the AI tool used, for example
   `Co-Authored-By: Claude <noreply@anthropic.com>`. Say which tool you used
   in the pull request too.
-- Don't push, merge into `main`, rebase, reset, stash, force-delete or rewrite
-  history without the maintainer's OK. Propose a merge and wait.
+- Don't push to `main`, merge into `main`, rebase, reset, stash,
+  force-delete or rewrite history without the maintainer's OK. Propose a
+  merge and wait. (A contributor pushing a branch to their own fork and
+  opening a pull request needs only their own OK, not the maintainer's.)
 - Merging: one merge at a time (one merge slot; wait for the one in progress
   to land). Bring the branch up to date by merging `main` into it, never by
-  rebasing. Then `scripts/merge-check.sh` runs the full tier on the result,
-  and `main` moves by fast-forward only. The maintainer does the merge into
+  rebasing. Then cloud CI and `scripts/merge-check.sh` (the Mac half) check
+  the result, and `main` moves by fast-forward only. The maintainer does the merge into
   `main` and every push.
 - After the maintainer merges a branch, remove its worktree (`git worktree remove`,
   never `--force`) and delete the branch with `git branch -d`.
