@@ -983,6 +983,13 @@ impl Operandi {
                 .iter()
                 .map(|&id| (id, self.plain_wire_as(active_now.contains(&id))))
                 .collect();
+            // MU-41: muscles draw as wire only, in the same colours.
+            let muscle_wire: std::collections::BTreeMap<u64, Color32> = display_scene
+                .items
+                .iter()
+                .filter(|i| operandi_core::muscle::is_muscle(i))
+                .map(|i| (i.id, self.plain_wire_as(active_now.contains(&i.id))))
+                .collect();
             let radii = self.point_radii();
             // Show Selections as drawn now (off while a brush hides it).
             let selections_drawn = self.shows_selections();
@@ -1131,6 +1138,12 @@ impl Operandi {
                             box_wire[&item.id],
                             &mut draw.overlay.edges,
                         );
+                        continue;
+                    }
+                    // MU-41: a muscle shows as wire, so the skin over it is
+                    // what you see.
+                    if let Some(&color) = muscle_wire.get(&item.id) {
+                        wire_strokes(&item.mesh, matrix, color, &mut draw.overlay.edges);
                         continue;
                     }
                     let (item, matrix) = placed(item, matrix);

@@ -173,9 +173,20 @@ fn mu16_add_muscle_with_nothing_picked_makes_two_locators_30cm_apart() {
     assert!(start.is_group_locator() && end.is_group_locator());
     near(v.rest_length, 0.3);
     assert_eq!(shown(&e, m).vertices.len(), 2 + 11 * 12);
-    // One picked item is neither none nor two.
-    pick(&mut e, &[v.start]);
-    assert!(err(&mut e, "operandi.muscle.add").contains("two items"));
+    // The Add Item list's Muscle entry does the same, as one undo step.
+    let before = e.scene.items.len();
+    e.dispatch(Command::AddItem(item_list::AddItemKind::Muscle))
+        .unwrap();
+    assert_eq!(e.scene.items.len(), before + 3);
+    assert!(e.scene.active().is_some_and(muscle::is_muscle));
+    e.dispatch(Command::Undo).unwrap();
+    assert_eq!(e.scene.items.len(), before);
+    // With two items picked it runs between them.
+    pick(&mut e, &[v.end, v.start]);
+    e.dispatch(Command::AddItem(item_list::AddItemKind::Muscle))
+        .unwrap();
+    let flipped = values(&e, last(&e));
+    assert_eq!((flipped.start, flipped.end), (v.end, v.start));
 }
 
 #[test]
@@ -239,6 +250,29 @@ fn mu14_tension_adds_fatness_with_no_joint_moving() {
     let (mut a, m) = arm_with_muscle();
     set(&mut a.e, m, MUSCLE_OP, json!({"tension": 0.5}));
     near(ring_radius(&shown(&a.e, m), 12, 6), 0.035 * 1.5);
+}
+
+#[test]
+fn mu14_tension_holds_keys() {
+    let (mut a, m) = arm_with_muscle();
+    let key = format!("operandi.key.set channels:{m}:muscleTension");
+    ok(&mut a.e, &key);
+    ok(&mut a.e, "operandi.time.set frame:4");
+    set(&mut a.e, m, MUSCLE_OP, json!({"tension": 1.0}));
+    ok(&mut a.e, &key);
+    // Halfway there the muscle is part tensed; at each key it's exact.
+    ok(&mut a.e, "operandi.time.set frame:2");
+    let mid = values(&a.e, m).tension;
+    assert!(mid > 0.05 && mid < 0.95, "{mid}");
+    near(ring_radius(&shown(&a.e, m), 12, 6), 0.035 * (1. + mid));
+    ok(&mut a.e, "operandi.time.set frame:0");
+    near(values(&a.e, m).tension, 0.);
+    ok(&mut a.e, "operandi.time.set frame:4");
+    near(values(&a.e, m).tension, 1.);
+    // Undo takes the second key away again.
+    a.e.dispatch(Command::Undo).unwrap();
+    ok(&mut a.e, "operandi.time.set frame:2");
+    near(values(&a.e, m).tension, 0.);
 }
 
 #[test]
@@ -572,8 +606,10 @@ fn mu24_save_and_reopen_keeps_the_muscles_and_the_query_reads_them() {
     let bytes = persistence::encode(&a.e.scene).unwrap();
     let back = persistence::decode(&bytes).unwrap();
     assert_eq!(persistence::encode(&back).unwrap(), bytes);
-    let mut reopened = Editor::default();
-    reopened.scene = back;
+    let reopened = Editor {
+        scene: back,
+        ..Default::default()
+    };
     assert_eq!(values(&reopened, m), values(&a.e, m));
     assert_eq!(shown(&reopened, m), shown(&a.e, m));
     assert_eq!(shown(&reopened, skin_id), shown(&a.e, skin_id));
@@ -651,8 +687,10 @@ fn mu31_a_frame_looks_the_same_however_you_get_there() {
     }
     // Jumped to, out of order, in a fresh document from the saved file.
     let bytes = persistence::encode(&a.e.scene).unwrap();
-    let mut fresh = Editor::default();
-    fresh.scene = persistence::decode(&bytes).unwrap();
+    let mut fresh = Editor {
+        scene: persistence::decode(&bytes).unwrap(),
+        ..Default::default()
+    };
     for f in [12, 3, 9, 6, 7, 0] {
         ok(&mut fresh, &format!("operandi.time.set frame:{f}"));
         assert_eq!(shown(&fresh, m), played[f as usize], "frame {f}");
@@ -841,4 +879,138 @@ fn mu41_show_in_renders_brings_a_muscle_back() {
     a.e.scene.new_mesh().unwrap();
     let plain = last(&a.e);
     assert!(!muscle::hidden_in_render(a.e.scene.item(plain).unwrap()));
+}
+
+// ------------------------------------------------------------ demo scene
+
+/// MU-50: builds the demo scene and saves it where
+/// `OPERANDI_MUSCLE_DEMO` says (an `.opscene` path). An arm along X with
+/// a bicep and a tricep, the elbow keyed from straight to 140 degrees
+/// over one second with a hard stop, and Jiggle on.
+/// Run: `OPERANDI_MUSCLE_DEMO=/path/Muscle-Demo.opscene cargo test --locked
+/// --workspace -- muscle::mu50 --ignored --nocapture`
+#[test]
+#[ignore = "writes the demo scene; needs OPERANDI_MUSCLE_DEMO"]
+fn mu50_build_the_demo_scene() {
+    use operandi_core::character_rig::add_locator;
+    use operandi_core::locator::LocatorKind;
+    let path = std::env::var("OPERANDI_MUSCLE_DEMO").expect("OPERANDI_MUSCLE_DEMO=<file.opscene>");
+    let mut e = Editor::default();
+    let y = 1.4;
+    let joint = |e: &mut Editor, x: f64, parent: Option<u64>| {
+        let parent = parent.map_or(String::new(), |p| format!(" parent:{p}"));
+        ok(
+            e,
+            &format!("operandi.skel.add position:{x},{y},0{parent} preserveAlignment:true"),
+        );
+        last(e)
+    };
+    let shoulder = joint(&mut e, -0.3, None);
+    let elbow = joint(&mut e, 0., Some(shoulder));
+    let _wrist = joint(&mut e, 0.27, Some(elbow));
+    // The arm: a capsule along X, dense enough to show the bulge.
+    e.scene.new_mesh_named(Some("Arm".into())).unwrap();
+    let arm = last(&e);
+    let body = shapes::capsule_geometry(&shapes::CapsuleParameters {
+        position: DVec3::new(-0.015, y, 0.),
+        radius: DVec3::new(0.33, 0.045, 0.045),
+        sides: 32,
+        segments: 48,
+        end_segments: 6,
+        end_size: 0.045,
+        axis: 0,
+        ..Default::default()
+    })
+    .unwrap();
+    e.scene.item_mut(arm).unwrap().mesh = body.into();
+    ok(&mut e, "operandi.anim.setup on:true");
+    ok(
+        &mut e,
+        &format!("operandi.skin.bind items:{arm} root:{shoulder} type:distance"),
+    );
+    // Bicep on the side the forearm folds towards (+Y), tricep behind.
+    let mut muscles = Vec::new();
+    for (name, side, start_x, end_x, radius) in [
+        ("Bicep", 1., -0.26, 0.07, 0.03),
+        ("Tricep", -1., -0.26, -0.03, 0.026),
+    ] {
+        // Both start on the upper arm; the bicep ends on the forearm, the
+        // tricep on the point of the elbow (which rides the forearm too).
+        let (from, to) = (shoulder, elbow);
+        let s = add_locator(
+            &mut e.scene,
+            LocatorKind::Group,
+            &format!("{name} Start"),
+            Some(from),
+            DVec3::new(start_x, y + side * 0.02, 0.),
+        )
+        .unwrap();
+        let t = add_locator(
+            &mut e.scene,
+            LocatorKind::Group,
+            &format!("{name} End"),
+            Some(to),
+            DVec3::new(end_x, y + side * 0.012, 0.),
+        )
+        .unwrap();
+        ok(&mut e, &format!("operandi.muscle.add start:{s} end:{t}"));
+        let m = last(&e);
+        e.scene.item_mut(m).unwrap().name = name.into();
+        set(
+            &mut e,
+            m,
+            MUSCLE_OP,
+            json!({"radius": radius, "jiggle": 1.0, "stiffness": 0.0, "damping": 0.1}),
+        );
+        muscles.push(m);
+    }
+    let list = muscles
+        .iter()
+        .map(u64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    ok(
+        &mut e,
+        &format!("operandi.muscle.attach item:{arm} muscles:{list}"),
+    );
+    ok(&mut e, "operandi.anim.setup on:false");
+    // The bend: straight at frame 0, 140 degrees one second later.
+    let second = e.scene.time.rate.as_f64().round() as i64;
+    ok(&mut e, "operandi.time.set frame:0");
+    ok(&mut e, &format!("operandi.key.set channels:{elbow}:rot.Z"));
+    ok(&mut e, &format!("operandi.time.set frame:{second}"));
+    let mut transform = e.scene.item(elbow).unwrap().transform.clone();
+    transform.rotation.z = 140f64.to_radians();
+    e.dispatch(Command::ItemTransform {
+        item: elbow,
+        transform,
+    })
+    .unwrap();
+    ok(&mut e, &format!("operandi.key.set channels:{elbow}:rot.Z"));
+    // The hard stop: the bend is still speeding up when it ends.
+    ok(
+        &mut e,
+        &format!("operandi.key.select keys:{elbow}:rot.Z@{second}"),
+    );
+    let slope = 2. * 140f64.to_radians() / second as f64;
+    ok(&mut e, "operandi.key.break");
+    ok(
+        &mut e,
+        &format!("operandi.key.handle side:in slope:{slope}"),
+    );
+    ok(&mut e, "operandi.key.select mode:clear");
+    // What the demo shows, frame by frame.
+    for frame in (0..=second + 12).step_by(2) {
+        ok(&mut e, &format!("operandi.time.set frame:{frame}"));
+        let q = query(&e);
+        println!(
+            "frame {frame:3}: bicep {:.3}  tricep {:.3}",
+            q["muscles"][0]["fatness"].as_f64().unwrap(),
+            q["muscles"][1]["fatness"].as_f64().unwrap()
+        );
+    }
+    ok(&mut e, "operandi.time.set frame:0");
+    assert!(statuses(&e, arm).iter().all(|s| *s == OpStatus::Ok));
+    persistence::save(std::path::Path::new(&path), &e.scene).unwrap();
+    println!("saved {path}");
 }

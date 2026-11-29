@@ -473,6 +473,34 @@
         ]
       },
       "id": "rig-auto-rig-options"
+    },
+    {
+      "divider": "Muscles",
+      "id": "rig-muscles"
+    },
+    {
+      "command": "operandi.muscle.add",
+      "label": "Add Muscle",
+      "icon": "capsule",
+      "tooltip": "A muscle between the first two selected items, or between two new locators (MU-16) · operandi.muscle.add"
+    },
+    {
+      "command": "operandi.muscle.attach",
+      "label": "Attach Muscles",
+      "icon": "skin-mesh",
+      "tooltip": "Select the muscles, then the mesh: its skin rides them (MU-23) · operandi.muscle.attach"
+    },
+    {
+      "command": "operandi.muscle.setRest",
+      "label": "Set Rest",
+      "icon": "update-rest-pose",
+      "tooltip": "Measure the selected muscles' Rest Length again from where their ends are now (MU-12) · operandi.muscle.setRest"
+    },
+    {
+      "command": "operandi.muscle.addArmMuscles",
+      "label": "Add Arm Muscles",
+      "icon": "biped-rig",
+      "tooltip": "A bicep and a tricep on each arm of the ACS3 Biped, attached to every mesh bound to it (MU-40) · operandi.muscle.addArmMuscles"
     }
   ]
 }

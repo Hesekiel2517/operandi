@@ -632,6 +632,8 @@ fn run_op(
 /// SAFE-04: the op inside a guard. A panic, an error, an invalid result or
 /// one over the limits is a failure with a short reason; nothing escapes.
 /// `links` are the op's resolved item links (see [`OpDef::links`]).
+// One more than the lint likes: each is a separate cached input.
+#[allow(clippy::too_many_arguments)]
 pub fn guarded_op(
     input: &Mesh,
     op: &MeshOp,

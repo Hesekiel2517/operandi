@@ -358,7 +358,7 @@ fn jiggled(scene: &Scene, v: &MuscleValues, now: f64) -> f64 {
     }
     let rate = doc.time.rate;
     let fps = rate.as_f64();
-    if !rate.is_valid() || !(fps > 0.) {
+    if !rate.is_valid() || fps.is_nan() || fps <= 0. {
         return now;
     }
     let frame = rate.frame_duration();
@@ -744,7 +744,9 @@ impl OpDef for PushDef {
         }
         let back = world.inverse();
         let shapes: Vec<Shape> = r[16..]
-            .chunks_exact(PER_MUSCLE)
+            .as_chunks::<PER_MUSCLE>()
+            .0
+            .iter()
             .filter(|m| m[0] == 1.)
             .map(|m| Shape {
                 a: DVec3::new(m[1], m[2], m[3]),
@@ -828,4 +830,56 @@ pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
             ],
         }),
     ]
+}
+
+// ------------------------------------------------------------ channels
+
+/// MU-14: Tension as an item channel of the muscle, so it can hold keys
+/// like any other number (`item.channel muscleTension 0.5`). It reads and
+/// writes the Muscle step's own value; there is no second copy.
+pub static CHANNELS: &[crate::channels::Channel] = &[crate::channels::Channel {
+    name: "muscleTension",
+    ty: crate::channels::ChannelType::Float,
+    applies: |s, t| match t {
+        crate::channels::Target::Item(id) => muscle_op(s, id).is_some(),
+        _ => false,
+    },
+    get: |s, t| match t {
+        crate::channels::Target::Item(id) => {
+            muscle_op(s, id).map(|(_, v)| crate::channels::ChannelValue::Float(v.tension))
+        }
+        _ => None,
+    },
+    set: |s, t, v| {
+        let crate::channels::Target::Item(item) = t else {
+            return Err("Not a muscle".into());
+        };
+        let (op, _) = muscle_op(s, item).ok_or("Not a muscle")?;
+        let crate::channels::ChannelValue::Float(tension) = v else {
+            return Err("Expected a number".into());
+        };
+        let mut values = serde_json::Map::new();
+        values.insert("tension".into(), tension.into());
+        Ok(crate::Command::MeshOpSet {
+            op: crate::mesh_stack_editor::OpRef { item, op },
+            values,
+        })
+    },
+}];
+
+/// Posing's write of [`CHANNELS`]: the Muscle step's values, straight
+/// into the scene (no undo).
+pub(crate) fn pose_values(
+    scene: &mut Scene,
+    r: crate::mesh_stack_editor::OpRef,
+    values: &serde_json::Map<String, serde_json::Value>,
+) -> Result<()> {
+    let op = scene
+        .item_mut(r.item)
+        .and_then(|i| i.mesh_stack.as_mut())
+        .and_then(|s| s.ops.iter_mut().find(|o| o.id == r.op))
+        .filter(|o| o.kind.type_id() == MUSCLE_OP)
+        .ok_or("Not a muscle")?;
+    op.kind = op.kind.with_values(values)?;
+    Ok(())
 }

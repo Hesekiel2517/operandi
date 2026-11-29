@@ -357,6 +357,38 @@ pub fn add_arm_muscles(scene: &mut Scene, root: u64) -> Result<(usize, usize)> {
     Ok((made.len(), attached))
 }
 
+/// MU-16 Add > Muscle: a muscle between the first two items picked; with
+/// fewer than two, between two new locators 30 cm apart. Returns the
+/// muscle's id (the last item).
+pub fn add_from_picked(scene: &mut Scene) -> Result<u64> {
+    let (start, end) = match scene.picked_items().as_slice() {
+        [start, end, ..] => (*start, *end),
+        _ => {
+            let name = scene.free_name("Muscle Start");
+            let start = cr::add_locator(scene, LocatorKind::Group, &name, None, DVec3::ZERO)?;
+            let name = scene.free_name("Muscle End");
+            let end = cr::add_locator(
+                scene,
+                LocatorKind::Group,
+                &name,
+                None,
+                DVec3::new(0.3, 0., 0.),
+            )?;
+            (start, end)
+        }
+    };
+    let name = scene.free_name("Muscle");
+    add_muscle(
+        scene,
+        &name,
+        MuscleValues {
+            start,
+            end,
+            ..Default::default()
+        },
+    )
+}
+
 fn selected_muscles(scene: &Scene) -> Vec<u64> {
     scene
         .picked_items()
@@ -369,20 +401,9 @@ fn selected_muscles(scene: &Scene) -> Vec<u64> {
 pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
     match name {
         "operandi.muscle.add" => {
-            // MU-16: the first two items picked are Start and End; with
-            // none, two new locators 30 cm apart.
-            let picked = e.scene.picked_items();
             let ends = match (id_arg(a, "start")?, id_arg(a, "end")?) {
                 (Some(s), Some(n)) => Some((s, n)),
-                (None, None) => match picked.as_slice() {
-                    [] => None,
-                    [s, n, ..] => Some((*s, *n)),
-                    [_] => {
-                        return Err(
-                            "Select two items, the muscle's Start then its End, or none".into()
-                        );
-                    }
-                },
+                (None, None) => None,
                 _ => return Err("Give both start and end, or neither".into()),
             };
             if let Some((s, n)) = ends {
@@ -397,33 +418,21 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
             }
             e.anim_step("Add Muscle", |e| {
                 let scene = &mut e.scene;
-                let (start, end) = match ends {
-                    Some(ends) => ends,
-                    None => {
-                        let name = scene.free_name("Muscle Start");
-                        let start =
-                            cr::add_locator(scene, LocatorKind::Group, &name, None, DVec3::ZERO)?;
-                        let name = scene.free_name("Muscle End");
-                        let end = cr::add_locator(
+                let id = match ends {
+                    Some((start, end)) => {
+                        let name = scene.free_name("Muscle");
+                        add_muscle(
                             scene,
-                            LocatorKind::Group,
                             &name,
-                            None,
-                            DVec3::new(0.3, 0., 0.),
-                        )?;
-                        (start, end)
+                            MuscleValues {
+                                start,
+                                end,
+                                ..Default::default()
+                            },
+                        )?
                     }
+                    None => add_from_picked(scene)?,
                 };
-                let name = scene.free_name("Muscle");
-                let id = add_muscle(
-                    scene,
-                    &name,
-                    MuscleValues {
-                        start,
-                        end,
-                        ..Default::default()
-                    },
-                )?;
                 scene.select_item(Some(id));
                 Ok(true)
             })?;

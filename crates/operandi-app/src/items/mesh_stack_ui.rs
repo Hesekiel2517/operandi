@@ -670,6 +670,10 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
     let slug = match id {
         "prim.cube.item" => "cube",
         "operandi.skin.item" => "skin-mesh",
+        // Placeholders until the studio's Muscle and Attach Muscles icons
+        // are rendered (MU-Q12).
+        "operandi.muscle.item" => "capsule",
+        "operandi.musclePush.item" => "skin-mesh",
         "prim.sphere.item" => "sphere",
         "prim.cylinder.item" => "cylinder",
         "prim.cone.item" => "cone",
@@ -1404,6 +1408,12 @@ impl Operandi {
             {
                 self.status = e;
             }
+            if def.id() == operandi_core::muscle::MUSCLE_OP
+                && let Some(e) =
+                    muscle_section(ui, &self.editor.scene, item.id, op_id, &mut changes)
+            {
+                self.status = e;
+            }
             if def.id() == operandi_core::meshblend::MESHBLEND_OP {
                 let status = evaluated.and_then(|e| e.statuses.get(index));
                 (blend_commands, blend_dragged) =
@@ -1508,6 +1518,55 @@ impl Operandi {
         });
         self.editor.history.undo_fold = previous;
     }
+}
+
+/// Muscle's rest rows (MU-12): how long it is now, and Set Rest, which
+/// measures Rest Length again from where Start and End are (the same
+/// pattern as Wrap's Rebind). Returns why Set Rest failed.
+fn muscle_section(
+    ui: &mut egui::Ui,
+    scene: &operandi_core::Scene,
+    item: u64,
+    op: u64,
+    changes: &mut serde_json::Map<String, serde_json::Value>,
+) -> Option<String> {
+    use crate::form::rows;
+    use crate::unavailable::Gate as _;
+    let now = operandi_core::muscle_commands::rest_length(scene, item, op);
+    let mut failed = None;
+    rows::section(ui, "Rest", false, |ui| {
+        let shown = match &now {
+            Ok(v) => operandi_core::units::format_distance(v.as_f64().unwrap_or(0.)),
+            Err(_) => "No muscle yet".to_owned(),
+        };
+        rows::value(ui, "Length Now", &shown);
+        ui.gated_ui(
+            crate::unavailable::unless(now.is_ok(), "Pick a Start and an End first"),
+            |ui| {
+                if rows::button(ui, "Set Rest")
+                    .on_hover_text(
+                        "Measure Rest Length again from where Start and End are now: the \
+                         muscle has its rest shape at this length",
+                    )
+                    .clicked()
+                {
+                    match &now {
+                        Ok(v) => {
+                            changes.insert("restLength".into(), v.clone());
+                        }
+                        Err(e) => failed = Some(e.to_string()),
+                    }
+                }
+            },
+        );
+        rows::note(
+            ui,
+            "Shorter than its Rest Length the muscle gets fatter, longer it gets thinner. \
+             Select the muscles, then a mesh, and run Attach Muscles to make the mesh's \
+             skin ride them.",
+        );
+    });
+    failed
 }
 
 /// Wrap's binding rows: how many points are stuck to the Target, and
