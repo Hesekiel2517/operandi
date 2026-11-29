@@ -153,6 +153,18 @@
       "tooltip": "Rebind: the selected joints join the skin with empty weight maps (SK-25) · operandi.skin.rebind"
     },
     {
+      "command": "operandi.skin.addInfluence",
+      "label": "Add Influence",
+      "icon": "add-influence",
+      "tooltip": "Select any items, then the bound mesh: they join its skin with empty weight maps (needs Setup, MU-61) · operandi.skin.addInfluence"
+    },
+    {
+      "command": "operandi.skin.fillByDistanceDialog",
+      "label": "Fill by Distance",
+      "icon": "smooth-weights",
+      "tooltip": "Select influences, then the bound mesh: weights from how near each point is (MU-62) · operandi.skin.fillByDistance"
+    },
+    {
       "command": "operandi.weight.smooth",
       "label": "Smooth Selected",
       "icon": "smooth-weights",
@@ -501,6 +513,18 @@
       "label": "Add Arm Muscles",
       "icon": "biped-rig",
       "tooltip": "A bicep and a tricep on each arm of the ACS3 Biped, attached to every mesh bound to it (MU-40) · operandi.muscle.addArmMuscles"
+    },
+    {
+      "command": "operandi.muscle.addBodyMuscles",
+      "label": "Add Body Muscles",
+      "icon": "add-body-muscles",
+      "tooltip": "Arm, forearm, thigh, calf and chest muscles on each side of the ACS3 Biped, attached to every mesh bound to it. Adds only the ones that are missing (MU-80) · operandi.muscle.addBodyMuscles"
+    },
+    {
+      "command": "operandi.muscle.mirror",
+      "label": "Mirror Muscle",
+      "icon": "mirror-muscle",
+      "tooltip": "Make the selected muscle's twin on the other side, or bring the twin up to date (MU-82) · operandi.muscle.mirror"
     }
   ]
 }

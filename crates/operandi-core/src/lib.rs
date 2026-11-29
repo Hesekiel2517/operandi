@@ -593,6 +593,8 @@ pub mod meshop_wrap;
 pub mod muscle;
 #[path = "rigging/muscle_commands.rs"]
 pub mod muscle_commands;
+#[path = "rigging/muscle_rig.rs"]
+pub mod muscle_rig;
 #[path = "rigging/pose_tool.rs"]
 pub mod pose_tool;
 #[path = "kits/render_renderer.rs"]
@@ -629,6 +631,8 @@ pub mod skin;
 pub mod skin_bind;
 #[path = "rigging/skin_commands.rs"]
 pub mod skin_commands;
+#[path = "rigging/skin_influence.rs"]
+pub mod skin_influence;
 #[path = "rigging/skin_weights.rs"]
 pub mod skin_weights;
 #[path = "anim/time_tick.rs"]
@@ -959,6 +963,10 @@ pub use correspondence::*;
 #[path = "scene_items/identity.rs"]
 pub mod identity;
 pub use identity::*;
+
+#[path = "scene_items/identity_block.rs"]
+pub mod identity_block;
+pub use identity_block::LazyIdentity;
 
 #[path = "scene_items/identity_editor.rs"]
 mod identity_editor;

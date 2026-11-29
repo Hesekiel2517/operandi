@@ -207,8 +207,10 @@ fn headless_entries_carry_their_arguments() {
     }
     // Main's 362, operandi.kit.check (kits step 2), the three
     // renderer-kit commands (operandi.render.renderer/renderers/snapshot)
-    // and the five operandi.muscle.* commands.
-    assert_eq!(crate::command_exec::specs().count(), 371);
+    // the five operandi.muscle.* commands, the three skin influence
+    // commands (MU-61, MU-62, MU-64), and operandi.muscle.addBodyMuscles
+    // and .mirror (MU-80, MU-82).
+    assert_eq!(crate::command_exec::specs().count(), 376);
 }
 
 #[test]

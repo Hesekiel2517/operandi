@@ -1269,6 +1269,16 @@ impl Operandi {
                     let default = defaults.get(key).cloned().unwrap_or_default();
                     let tip = format!("{label} ({key})");
                     let why = def.field_unavailable(key, &values);
+                    // MU-70, UIC-112: Tension and Bulge hold keys, so their
+                    // rows get the status light, the key click and menu.
+                    if def.id() == operandi_core::muscle::MUSCLE_OP
+                        && let Some(channel) = operandi_core::muscle::key_channel(key)
+                    {
+                        self.anim_row_keys(
+                            &[operandi_core::animation::ChannelKey::new(item.id, channel)],
+                            value != default,
+                        );
+                    }
                     let response = ui
                         .gated_ui(why.as_deref(), |ui| match &f.kind {
                             FieldKind::Check => {
