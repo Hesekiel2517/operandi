@@ -16,6 +16,38 @@ fn ms(t: Instant) -> f64 {
     t.elapsed().as_secs_f64() * 1000.
 }
 
+/// Physical footprint of this process in MB, from `top` (as the
+/// watchdog reads it; includes compressed memory).
+fn footprint_mb() -> f64 {
+    let out = std::process::Command::new("top")
+        .args([
+            "-l",
+            "1",
+            "-pid",
+            &std::process::id().to_string(),
+            "-stats",
+            "mem",
+        ])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .unwrap_or_default();
+    let last = out
+        .lines()
+        .last()
+        .unwrap_or("")
+        .trim()
+        .trim_end_matches(['+', '-']);
+    let (num, unit) = last.split_at(last.len().saturating_sub(1));
+    let v: f64 = num.parse().unwrap_or(-1.);
+    match unit {
+        "G" => v * 1024.,
+        "M" => v,
+        "K" => v / 1024.,
+        _ => -1.,
+    }
+}
+
 /// Resident memory of this process in MB, from `ps` (no libc here).
 fn rss_mb() -> f64 {
     std::process::Command::new("ps")
@@ -132,6 +164,18 @@ fn perf_big_scene() {
         );
     }
     println!("PERF {name}/rss_after_import_mb {:.0}", rss_mb());
+    // OPERANDI_PERF_NO_SUBD: every polygon drawn plain (no subdivision).
+    if std::env::var_os("OPERANDI_PERF_NO_SUBD").is_some() {
+        let mut cleared = 0;
+        for item in &mut a.editor.scene.items {
+            if !item.mesh.attributes.representations.is_empty() {
+                item.mesh.attributes.representations.clear();
+                cleared += 1;
+            }
+            item.subdivision = None;
+        }
+        println!("PERF {name}/no_subd cleared_meshes={cleared}");
+    }
     if std::env::var_os("OPERANDI_PERF_PLAN_ONLY").is_some() {
         a.watch_gpu_memory();
         let planned: u64 = a
@@ -185,6 +229,49 @@ fn perf_big_scene() {
         scene.items.len()
     );
 
+    let smooth_items = a
+        .editor
+        .scene
+        .items
+        .iter()
+        .filter(|i| !i.mesh.attributes.representations.is_empty())
+        .count();
+    let drawn: u64 = a.item_triangles().iter().map(|&(_, t, _)| t).sum();
+    println!(
+        "PERF {name}/drawn smooth_items={smooth_items} triangles_drawn={drawn} subd_cpu_full_builds={}",
+        a.subdivision_cache.full_builds()
+    );
+    // OPERANDI_PERF_PICK: the picking surface a pointer hover builds, on a
+    // settled scene (a few frames first), its time and memory.
+    if std::env::var_os("OPERANDI_PERF_PICK").is_some() {
+        for _ in 0..3 {
+            b.frame(&mut a, vec![]);
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let before = footprint_mb();
+        let builds = a.surface_cache.builds();
+        let t = Instant::now();
+        let surface = a.pick_surface();
+        let took = ms(t);
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let after = footprint_mb();
+        println!(
+            "PERF {name}/pick_surface_build_ms {took:.0} builds {builds}->{} footprint_mb {before:.0}->{after:.0} delta_mb={:.0}",
+            a.surface_cache.builds(),
+            after - before
+        );
+        let c = a.viewport_rect.center();
+        let t = Instant::now();
+        let hover = b.frame(&mut a, vec![Event::PointerMoved(c)]);
+        println!(
+            "PERF {name}/hover_after_surface_ms {hover:.0} (total {:.0}) builds={} footprint_mb={:.0}",
+            ms(t),
+            a.surface_cache.builds(),
+            footprint_mb()
+        );
+        drop(surface);
+        return;
+    }
     // The first command after an import builds edit identities for every
     // mesh (a cost of its own, timed here); OPERANDI_PERF_SKIP_COMMAND
     // leaves it out to see the viewport alone (an import is in Item mode).

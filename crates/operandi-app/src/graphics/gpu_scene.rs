@@ -2330,6 +2330,16 @@ impl Resident {
             }
         }
         out.push(("items", self.items.len(), seen.len()));
+        // Items drawn through GPU patches (subd_gpu.rs), and their triangles.
+        let patched = self
+            .items
+            .values()
+            .filter_map(|e| e.geometry.patches.as_ref());
+        out.push((
+            "patched_items/triangles",
+            patched.clone().count(),
+            patched.map(|p| p.net.triangles() as usize).sum(),
+        ));
         out
     }
 
