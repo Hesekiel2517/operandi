@@ -97,6 +97,10 @@ pub struct Params {
     /// the reflections by interference (iridescence).
     pub thin_film_thickness: f32,
     pub thin_film_ior: f32,
+    /// Dispersion as 1 / the effective Abbe number (Transmission
+    /// Dispersion Scale / Abbe Number; 0 = none): the see-through part
+    /// bends blue more than red by about (IOR − 1) × this.
+    pub dispersion: f32,
 }
 
 /// How far (in N·L) light wraps past the terminator on a surface with
@@ -128,6 +132,7 @@ impl Default for Params {
             sheen_roughness: SHEEN_ROUGHNESS,
             thin_film_thickness: 0.,
             thin_film_ior: THIN_FILM_IOR,
+            dispersion: 0.,
         }
     }
 }
@@ -175,6 +180,15 @@ impl Params {
             sheen_roughness: one(Input::SheenRoughness, d.sheen_roughness).clamp(0., 1.),
             thin_film_thickness: one(Input::ThinFilmThickness, 0.).clamp(0., 100_000.),
             thin_film_ior: one(Input::ThinFilmIor, d.thin_film_ior).max(1.),
+            dispersion: {
+                let scale = one(Input::DispersionScale, 0.).max(0.);
+                let abbe = one(Input::DispersionAbbe, 20.);
+                if abbe > 0. {
+                    (scale / abbe).min(1.)
+                } else {
+                    0.
+                }
+            },
         }
     }
     /// The parameter rows the shader's `op_surface` reads.
@@ -197,7 +211,7 @@ impl Params {
             [c[0], c[1], c[2], self.coat_ior],
             [r[0], r[1], r[2], self.sheen_roughness],
             [st[0], st[1], st[2], self.thin_film_thickness],
-            [self.thin_film_ior, 0., 0., 0.],
+            [self.thin_film_ior, self.dispersion, 0., 0.],
         ]
     }
 }
@@ -670,7 +684,7 @@ pub fn wgsl() -> String {
     let d = Params::default();
     let lit = |v: f32| format!("{v:?}");
     let surface = format!(
-        "OpSurface(vec3<f32>({}, {}, {}), {}, {}, {}, {}, {}, {}, {}, {}, vec3<f32>({}, {}, {}), 0.0, 0.0, vec3<f32>(1.0), vec3<f32>(1.0), vec3<f32>(0.0), {}, vec3<f32>(1.0), {}, 0.0, {})",
+        "OpSurface(vec3<f32>({}, {}, {}), {}, {}, {}, {}, {}, {}, {}, {}, vec3<f32>({}, {}, {}), 0.0, 0.0, vec3<f32>(1.0), vec3<f32>(1.0), vec3<f32>(0.0), {}, vec3<f32>(1.0), {}, 0.0, {}, 0.0)",
         lit(d.tint[0]),
         lit(d.tint[1]),
         lit(d.tint[2]),
@@ -710,7 +724,7 @@ struct OpSurface {
   // set by the fill shader), else zero.
   coat_n: vec3<f32>,
   coat_ior: f32, sheen_tint: vec3<f32>, sheen_roughness: f32,
-  film_thickness: f32, film_ior: f32,
+  film_thickness: f32, film_ior: f32, dispersion: f32,
 };
 fn op_default_surface() -> OpSurface { return {default_surface}; }
 fn op_surface(row: u32) -> OpSurface {
@@ -719,7 +733,7 @@ fn op_surface(row: u32) -> OpSurface {
   let e = op_params[row + 4u]; let f = op_params[row + 5u];
   let g = op_params[row + 6u]; let h = op_params[row + 7u];
   return OpSurface(a.xyz, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, d.xyz, c.w, d.w, e.xyz, f.xyz, vec3<f32>(0.0),
-    e.w, g.xyz, f.w, g.w, h.x);
+    e.w, g.xyz, f.w, g.w, h.x, h.y);
 }
 // blender_principled.rs `film_reflectance` and `film_tint`.
 fn op_film_r(cos1: f32, nm: f32, film: f32, base: f32, lambda: f32) -> f32 {
@@ -1092,6 +1106,7 @@ mod tests {
             sheen_roughness: 0.7,
             thin_film_thickness: 400.,
             thin_film_ior: 1.4,
+            dispersion: 0.05,
         };
         let r = p.rows();
         assert_eq!(r[0], [0.1, 0.2, 0.3, 0.4]);
@@ -1101,7 +1116,7 @@ mod tests {
         assert_eq!(r[4], [0.7, 0.6, 0.5, 1.6]);
         assert_eq!(r[5], [1., 0.5, 0.25, 0.7]);
         assert_eq!(r[6], [0.3, 0.2, 0.1, 400.]);
-        assert_eq!(r[7], [1.4, 0., 0., 0.]);
+        assert_eq!(r[7], [1.4, 0.05, 0., 0.]);
         let w = wgsl();
         assert!(!w.contains("{lut_n}") && !w.contains("{default_surface}"));
         assert!(!w.contains("{sss_wrap}"));

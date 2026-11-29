@@ -2839,6 +2839,7 @@ fn world_shader(materials: &str) -> String {
         ("{glass_shine}", GLASS_SHINE),
         ("{glass_spec}", GLASS_SPEC),
         ("{refraction}", REFRACTION),
+        ("{glass_blur}", GLASS_BLUR),
     ]
     .iter()
     .fold(fill, |s, (k, v)| s.replace(k, &format!("{v:?}")));
@@ -2866,6 +2867,9 @@ pub const GLASS_PASSES: usize = 6;
 /// Refraction's shift of what shows through glass, as a share of the
 /// view's height per unit of (IOR − 1) (VM-Q09, provisional, by eye).
 pub const REFRACTION: f32 = 0.06;
+/// How far a rough see-through surface blurs what is behind it at
+/// Roughness 100 %, as a share of the view's height (GLV-Q03, by eye).
+pub const GLASS_BLUR: f32 = 0.03;
 /// Viewport transparency's look, by eye (provisional, VT-Q02): a
 /// see-through surface reflects `GLASS_FACE` of the light facing the eye,
 /// rising to `GLASS_RIM` at its silhouette, in grey `GLASS_RIM_GREY`, with a
@@ -3171,16 +3175,43 @@ fn glass_refracted(in: FillOut) -> vec3<f32> {
     n = s;
   }
   var ior = 1.5;
+  var rough = 0.0;
+  var spread = 0.0;
   let ins = op_instances[in.program];
-  if ((ins.w & 1u) != 0u) { ior = op_surface(ins.z).ior; }
+  if ((ins.w & 1u) != 0u) {
+    let s = op_surface(ins.z);
+    ior = s.ior;
+    rough = clamp(s.roughness, 0.0, 1.0);
+    spread = s.dispersion;
+  }
   let size = vec2<f32>(textureDimensions(op_behind));
   // Screen y runs down.
-  let shift = vec2<f32>(-dot(n, cam.right.xyz), dot(n, cam.up.xyz)) * (ior - 1.0) * {refraction} * size.y;
+  let dir = vec2<f32>(-dot(n, cam.right.xyz), dot(n, cam.up.xyz)) * {refraction} * size.y;
   let here = in.position.xy / size;
-  let there = clamp((in.position.xy + shift) / size, vec2<f32>(0.0), vec2<f32>(1.0));
   let through = c.rgb * c.w * (1.0 - glass_terms(in).x);
   let a = textureSampleLevel(op_behind, op_smp_l_c, here, 0.0).rgb;
-  let b = textureSampleLevel(op_behind, op_smp_l_c, there, 0.0).rgb;
+  // Dispersion: red bends less and blue more than the IOR says, by
+  // about (IOR - 1) / Abbe number (GLV-Q02, provisional).
+  let d = (ior - 1.0) * spread;
+  let iors = vec3<f32>(ior - d, ior, ior + d);
+  // A rough see-through surface blurs what is behind it: a ring of taps
+  // round each channel's shifted point, wider with the roughness squared.
+  let radius = rough * rough * {glass_blur} * size.y;
+  var b = vec3<f32>(0.0);
+  for (var ch = 0u; ch < 3u; ch++) {
+    let centre = in.position.xy + dir * (iors[ch] - 1.0);
+    var sum = textureSampleLevel(op_behind, op_smp_l_c, clamp(centre / size, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0)[ch];
+    var weight = 1.0;
+    if (radius > 0.5) {
+      for (var k = 0u; k < 8u; k++) {
+        let t = f32(k) * 0.785398;
+        let o = vec2<f32>(cos(t), sin(t)) * radius * select(0.5, 1.0, (k & 1u) == 1u);
+        sum += textureSampleLevel(op_behind, op_smp_l_c, clamp((centre + o) / size, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0)[ch];
+        weight += 1.0;
+      }
+    }
+    b[ch] = sum / weight;
+  }
   return (b - a) * through;
 }
 @fragment fn fs_glass_refract_add(in: FillOut) -> @location(0) vec4<f32> {
