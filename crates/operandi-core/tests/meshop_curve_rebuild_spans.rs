@@ -163,6 +163,7 @@ fn rebuild_spans_follows_an_edge_selection() {
         op,
         edit: mesh_stack_editor::SelOpEdit::Add(SelOp::new(SelKind::Index {
             index: middle.to_string(),
+            made_on: None,
         })),
     })
     .unwrap();

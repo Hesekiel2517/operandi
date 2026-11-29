@@ -168,3 +168,94 @@ fn a_falloff_item_has_its_own_tab_and_the_old_step_is_gone() {
             .any(|e| e.id == "falloff.meshop.item")
     );
 }
+
+/// Hover, press, move in a few steps and release, as a hand would.
+fn drag(a: &mut Operandi, ctx: &Context, from: Pos2, to: Pos2) {
+    draw(a, ctx, SIZE, vec![Event::PointerMoved(from)]);
+    draw(a, ctx, SIZE, vec![pointer(from, true, Modifiers::NONE)]);
+    for k in 1..=4 {
+        let p = from + (to - from) * (k as f32 / 4.);
+        draw(a, ctx, SIZE, vec![Event::PointerMoved(p)]);
+    }
+    draw(a, ctx, SIZE, vec![pointer(to, false, Modifiers::NONE)]);
+    draw(a, ctx, SIZE, vec![]);
+}
+/// The op's falloff rows, bottom first, as (falloff, enable).
+fn rows(a: &Operandi, op: OpRef) -> Vec<(u64, bool)> {
+    let s = a
+        .editor
+        .scene
+        .item(op.item)
+        .unwrap()
+        .mesh_stack
+        .as_ref()
+        .unwrap();
+    s.ops[s.index_of(op.op).unwrap()]
+        .falloffs
+        .iter()
+        .map(|l| (l.falloff, l.enable))
+        .collect()
+}
+
+/// #118: stacked falloffs list top to bottom (the newest on top), the eye
+/// turns a row off as one undo step, and rows drag to reorder (F-1, F-2,
+/// F-8).
+#[test]
+fn stacked_falloffs_list_top_down_toggle_and_drag() {
+    let (mut a, ctx, op) = stacked();
+    a.run_command_line("meshop.falloffAdd type:linear");
+    a.run_command_line("meshop.falloffAdd type:radial");
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let ids: Vec<u64> = rows(&a, op).iter().map(|r| r.0).collect();
+    let (bottom, top) = (ids[0], ids[1]);
+    let key = |f| OpKey::Falloff(op.item, op.op, f);
+    assert!(
+        rect_of(&a, key(top)).top() < rect_of(&a, key(bottom)).top(),
+        "the newest row is on top"
+    );
+    // The eye turns the row off, one undo step.
+    let undo = a.editor.history.undo.len();
+    let eye = a.mesh_stack_tree.cells[&(key(top), 0)].center();
+    click(&mut a, &ctx, eye);
+    assert_eq!(rows(&a, op), [(bottom, true), (top, false)]);
+    assert_eq!(a.editor.history.undo.len(), undo + 1);
+    a.run(Command::Undo);
+    assert_eq!(rows(&a, op), [(bottom, true), (top, true)]);
+    // Drag the top row onto the bottom one: it lands below it.
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let (from, to) = (
+        rect_of(&a, key(top)).center(),
+        rect_of(&a, key(bottom)).center(),
+    );
+    drag(&mut a, &ctx, from, to);
+    assert_eq!(rows(&a, op), [(top, true), (bottom, true)]);
+    // Onto the Falloffs row above them: back to the top.
+    let header = rect_of(&a, OpKey::Chain(op.item, op.op)).center();
+    let from = rect_of(&a, key(top)).center();
+    drag(&mut a, &ctx, from, header);
+    assert_eq!(rows(&a, op), [(bottom, true), (top, true)]);
+}
+
+/// #118 F-2: a falloff's tab, shown for an op, has the row's own Enable,
+/// Invert and Blend above the falloff's settings.
+#[test]
+fn a_falloff_tab_shows_its_row_settings() {
+    let (mut a, ctx, op) = stacked();
+    a.run_command_line("meshop.falloffAdd type:linear");
+    a.run_command_line("meshop.falloffAdd type:radial");
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let top = rows(&a, op)[1].0;
+    let row = rect_of(&a, OpKey::Falloff(op.item, op.op, top)).center();
+    click(&mut a, &ctx, row);
+    assert_eq!(a.properties_tab, "Radial Falloff");
+    crate::ui_inventory::take_rects();
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let rects = crate::ui_inventory::take_rects();
+    for label in ["Enable", "Invert", "Blend", "Falloff Type"] {
+        assert!(rects.contains_key(label), "{label}: {:?}", rects.keys());
+    }
+    assert!(
+        rects["Blend"].top() < rects["Falloff Type"].top(),
+        "the row's settings come first"
+    );
+}

@@ -56,8 +56,14 @@ pub struct Note {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Origin {
     pub item: u64,
-    /// The polygon of that source's smooth surface.
+    /// The polygon of that source's smooth surface; `u32::MAX` for strip
+    /// and corner polygons.
     pub polygon: u32,
+    /// The strip this polygon belongs to, as an index into
+    /// [`Blend::strips`] (whose entry has the strip's stable id). `None`
+    /// for surface polygons and corner patches, and with sharp joins. Lets
+    /// the app turn a picked polygon into a strip.
+    pub strip: Option<u32>,
 }
 
 /// The evaluator's result.
@@ -457,6 +463,7 @@ fn rebuild(
                 origin.push(Origin {
                     item: prepared[s].item,
                     polygon,
+                    strip: None,
                 });
             }
         }
@@ -629,6 +636,7 @@ fn strip_polygons(
             Origin {
                 item: p.item,
                 polygon,
+                strip: built.strip[i],
             },
             built.kind[i] == 0,
         ));

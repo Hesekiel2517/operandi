@@ -699,20 +699,15 @@ pub fn edge_subdivide_geometry(
             (1..n).map(|i| i as f64 / n as f64).collect()
         }
     };
-    let mut out = mesh.clone();
-    let mut pieces = Vec::new();
-    // Appending keeps earlier point ids, so every source edge stays valid.
-    for &(a, b) in edges {
+    // Every edge in one pass (split_edges explains why).
+    let (out, points) = crate::edge_insert::split_edges(mesh, edges, &cuts)?;
+    let mut pieces = Vec::with_capacity(edges.len() * (cuts.len() + 1));
+    for (&(a, b), mids) in edges.iter().zip(&points) {
         let (a, b) = (a.min(b), a.max(b));
         let mut from = a;
-        let mut done = 0.;
-        for &t in &cuts {
-            // Split what is left of the edge, from `from` to `b`.
-            let (next, mid) = crate::add_point(&out, from, b, (t - done) / (1. - done))?;
-            out = next;
+        for &mid in mids {
             pieces.push(edge_key(from, mid));
             from = mid;
-            done = t;
         }
         pieces.push(edge_key(from, b));
     }

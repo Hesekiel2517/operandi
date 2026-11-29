@@ -116,6 +116,18 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi().ui(),
     action("Relax Mesh", Modeling, "Opens Relax Mesh: evens out the selected points (whole mesh with nothing selected); open borders stay put.")
         .operandi().aliases(&["Relax Mesh..."]).ui(),
+    // Taz' kits (heat_weight.rs, auto_part.rs). Bare, each opens its
+    // dialog; with arguments it runs at once.
+    script("operandi.heatWeight", Modeling, "Writes a weight map falling off with the distance across the surface from the selection (heat method); bare, opens the dialog.")
+        .aliases(&["Heat Weight..."])
+        .args(&[opt("map", TEXT, N, Some("Weight")), opt("distance", FLOAT, N, Some("0")), opt("shape", ArgType::Choice(&["linear", "easein", "easeout", "smooth", "constant"]), N, Some("linear")), opt("value", FLOAT, N, Some("100")), opt("invert", BOOL, N, Some("false"))])
+        .example("operandi.heatWeight map:Weight distance:0.5 shape:smooth")
+        .operandi().undo(),
+    script("operandi.autoPart", Modeling, "Groups the polygon pieces lying close together and writes each group's name into their Part tag; bare, opens the dialog.")
+        .aliases(&["Auto Part by Distance..."])
+        .args(&[opt("distance", FLOAT, N, Some("0")), opt("space", ArgType::Choice(&["xz", "xy", "yz", "xyz"]), N, Some("xz")), opt("prefix", TEXT, N, Some("")), opt("random", BOOL, N, Some("true")), opt("seed", INT, N, Some("0"))])
+        .example("operandi.autoPart distance:0.1 space:xyz random:false prefix:Part_")
+        .operandi().undo(),
     script("sculpt.relaxMesh", Modeling, "Relax Mesh with these values and no dialog; bare, opens the dialog.")
         .args(&[
             opt("iter", INT, N, Some("5")),

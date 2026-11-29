@@ -3,7 +3,7 @@ members = ["crates/operandi-core", "crates/operandi-uv", "crates/operandi-remesh
 resolver = "2"
 # Vendored third-party crates used as path dependencies, not ours to lint
 # or test (vendor/craft-psd/OPERANDI.md).
-exclude = ["vendor/craft-psd"]
+exclude = ["vendor/craft-psd", "vendor/vdb-rs"]
 
 [workspace.dependencies]
 glam = { version = "0.30", features = ["serde"] }

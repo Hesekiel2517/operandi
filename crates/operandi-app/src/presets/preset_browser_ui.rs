@@ -1547,7 +1547,12 @@ impl Operandi {
         let mut picked = None;
         let mut cancel = false;
         let meshes = self.selection_is_meshes();
-        let show = |ctx: &Context, picked: &mut Option<PresetSource>, cancel: &mut bool| {
+        let curve = self.can_save_profile();
+        let mut profile = false;
+        let show = |ctx: &Context,
+                    picked: &mut Option<PresetSource>,
+                    cancel: &mut bool,
+                    profile: &mut bool| {
             let r = egui::Area::new(Id::new("preset-browser-save-menu"))
                 .order(egui::Order::Foreground)
                 .fixed_pos(menu.at)
@@ -1579,6 +1584,10 @@ impl Operandi {
                                 *picked = Some(source);
                             }
                         }
+                        // PR-51: the dropped item's curve as a profile.
+                        if curve && ui.button("Save Profile Preset…").clicked() {
+                            *profile = true;
+                        }
                         ui.separator();
                         if ui.button("Cancel").clicked() {
                             *cancel = true;
@@ -1595,8 +1604,13 @@ impl Operandi {
                 *cancel = true;
             }
         };
-        show(ctx, &mut picked, &mut cancel);
-        if let Some(source) = picked {
+        show(ctx, &mut picked, &mut cancel, &mut profile);
+        if profile {
+            self.preset_browser.save_menu = None;
+            if !self.refuse_read_only(&menu.folder) {
+                self.request_save_profile(Some(menu.folder.clone()));
+            }
+        } else if let Some(source) = picked {
             self.preset_browser.save_menu = None;
             self.ask_save_here(menu.folder, source);
         } else if cancel {

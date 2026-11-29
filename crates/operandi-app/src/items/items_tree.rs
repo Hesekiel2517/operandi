@@ -982,6 +982,24 @@ impl Operandi {
                     ui.close();
                 }
             }
+            // PR-51: a curve in this item becomes a user profile.
+            let has_curve = item.is_mesh() && item.mesh.has_polylines();
+            if ui
+                .gated(
+                    crate::unavailable::unless(has_curve, "This item holds no curve to save"),
+                    Button::new("Save Profile Preset…"),
+                )
+                .on_hover_text(
+                    "Save this item's curve as a profile for Bevel, Edge Bevel and Loop Slice",
+                )
+                .clicked()
+            {
+                if self.editor.scene.active().map(|i| i.id) != Some(item.id) {
+                    self.run(Command::SelectItem(Some(item.id)));
+                }
+                self.request_save_profile(None);
+                ui.close();
+            }
         });
     }
 }

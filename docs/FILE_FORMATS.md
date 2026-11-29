@@ -35,11 +35,54 @@ Each mesh holds at most 100 million points and 100 million polygons
   change the scene; writes go through a temporary, so failures leave no file.
 - Export bakes each visible item's world transform into its points; mirrored
   items are re-wound so normals stay outward. Hidden items are skipped and
-  the status line says so.
+  the status line says so. glTF is the exception (below): it keeps the
+  hierarchy.
+- glTF export (stage 1, 2026-11-28, `interchange/gltf_write.rs`) writes
+  every visible mesh item, Group Locator, camera and light the File I/O
+  choice covers as a node with its local transform, under the nearest
+  written item above it (only the top nodes turn from the scene's up axis).
+  Mesh Instances share their source's glTF mesh. Directional, point and
+  spot lights go out as KHR_lights_punctual (the import's units
+  backwards); other light kinds are left out with a note. Each mesh writes
+  one primitive per surface (the shader tree evaluated per polygon context,
+  as the renderer does), with every UV map (TEXCOORD_0 = Texture) and the
+  `Color` corner colours as COLOR_0. Materials (`gltf_material.rs`) read
+  the renderer's Principled inputs: base colour, alpha (Blend), metallic,
+  roughness, normal map, an occlusion picture multiplied over the base
+  colour (to occlusionTexture), emission (with
+  KHR_materials_emissive_strength above 1), IOR, specular level and tint
+  (KHR_materials_specular), transmission and a see-through glass's
+  absorption (transmission, volume), clear coat, sheen, thin film
+  (iridescence) and anisotropy. A picture that fits glTF's channels is
+  stored as it is (PNG and JPEG; other formats converted to PNG); one that
+  doesn't (roughness from red, a picture with an offset, alpha from another
+  picture) is baked into a new PNG. Pictures live inside the file. Files
+  checked with the Khronos glTF Validator: no errors on the Khronos
+  samples DamagedHelmet, BoomBox, Lantern, ClearCoatTest and
+  SimpleInstancing after import and export (warnings: no tangents unless
+  Save Tangent Basis is on).
 - OBJ keeps n-gons, objects (or groups, if a file has no objects), `usemtl`
   names, `s` smoothing and the Texture UV map; polylines export as `l` lines.
-- glTF import walks the default scene, bakes node transforms, welds points
-  with identical positions and keeps per-corner UVs and material names.
+- glTF import (stage 1, 2026-11-28, `interchange/gltf_scene.rs`) keeps the
+  default scene's node tree: mesh nodes become mesh items with their own
+  local transforms (points in the mesh's space), cameras become cameras,
+  KHR_lights_punctual lights become lights (candela and lux to Cycles'
+  watts by 683 lm/W), other nodes Group Locators; a mesh several nodes
+  show comes in once and the rest are Mesh Instances, and
+  EXT_mesh_gpu_instancing copies are Mesh Instances under their node (at
+  most 10 000). Points with identical positions are welded; every texture
+  coordinate set comes in (`Texture`, `Texture 2`, ...) and COLOR_0 as the
+  `Color` corner map. Materials become shader tree groups through the
+  MaterialX `gltf_pbr` table: base colour, alpha (Blend and Mask as
+  opacity), metallic-roughness, normal, occlusion and emissive pictures,
+  KHR_texture_transform (Repeat, Rotation, Tile Offset; the texture's set
+  as the locator's UV map), unlit, ior, emissive strength, transmission,
+  volume, specular, clearcoat, sheen, iridescence and anisotropy factors,
+  and specular-glossiness read as metallic-roughness. Pictures inside the
+  file are unpacked to `<name>_textures` beside it. A material Operandi
+  wrote still comes back exactly from its `extras`. Required extensions
+  are checked by name; Draco, meshopt and quantized files are refused with
+  the extension's name until stage 2.
 - PLY reads ASCII and both binary byte orders: positions, per-vertex
   (`s`/`t`, `u`/`v`) or per-corner (`texcoord`) UVs and n-gon faces; other
   elements are skipped with a note. It writes every visible item as one mesh
@@ -64,9 +107,10 @@ Each mesh holds at most 100 million points and 100 million polygons
   mesh per visible item with UVs. Alembic's clockwise winding is reversed
   both ways.
 - Materials (Set Material dialog): native scenes and glTF keep the settings.
-  glTF writes Color × Diffuse as the base color, Specular as
-  KHR_materials_ior, and Operandi's exact settings in `extras`; a glTF
-  material from elsewhere imports with its base color at 100 % Diffuse.
+  glTF writes what the renderer shades with (since stage 1 the Color as
+  the base colour and Specular as KHR_materials_specular, no longer
+  Color × Diffuse and an IOR) and Operandi's exact settings in `extras`; a
+  glTF material from elsewhere imports as a shader tree group (above).
   LXO and OBJ keep only the tag names for now (MAT-Q06, MAT-Q07).
 - Non-manifold or mismatched-winding edges import as protected exceptions
   (tools refuse to edit them) and zero-area polygons as recorded degenerate
@@ -79,9 +123,16 @@ Each mesh holds at most 100 million points and 100 million polygons
 - Imported scenes are new documents; Import doesn't merge into the open scene.
 - Import runs on the main thread (no progress bar or Cancel, unlike LXO).
 - glTF smooth flags come from whether a triangle's stored normals differ.
+- glTF import, left out with a note: skins, morph targets, animation and
+  material variants (stage 3), clearcoat normal, clearcoat roughness,
+  sheen and thickness pictures, occlusion strength, normal map scale,
+  sampler wrap modes other than Repeat, light range, WebP/KTX2 pictures.
+  Vertex colours are kept as a map but not yet multiplied into the
+  material; the Tile Offset is stored but not drawn yet.
 - SVG is a fixed front view, not the current viewport camera.
-- Not carried: OBJ normals and lines/points on import, textures, vertex
-  colors, skins, morphs, animation, glTF lines/points, FBX cameras/lights/
+- Not carried: OBJ normals and lines/points on import, textures (except
+  glTF import), vertex colors (except glTF import), skins, morphs,
+  animation, glTF lines/points, FBX cameras/lights/
   deformers, Alembic animation/curves/points/cameras/materials, PLY
   colours and normals. PDB not started.
 - PLY and Alembic carry no unit, so numbers are metres; FBX units come
@@ -198,6 +249,14 @@ Samples are in `~/Developer/Operandi-builds/file-formats-qa-samples/`.
    scratch folder. Reopen each file (except SVG): the cube sits where it was.
 5. Open the exported .glb or .gltf in macOS Quick Look or a web glTF viewer:
    shaded cube, no inside-out faces.
+5a. glTF stage 1: File > Import… a textured sample (DamagedHelmet.glb from
+   the Khronos glTF sample assets). The helmet shows its pictures in an
+   Advanced view; Shader Tree has a group "Material_MR" with Image Map
+   layers; a `DamagedHelmet_textures` folder sits beside the file. Export ▸
+   glTF Binary and drag the new file into a web glTF viewer: same look,
+   pictures included. Then import a file with a parent and children: the
+   Items list shows the same tree, and moving the parent moves the
+   children.
 6. Open the exported .svg in a browser: a gray front view of the cube.
 7. Hide an item and export: the status line says the hidden item was skipped.
 8. Export a scene with a parent, a child and a hidden item as Modo Scene
