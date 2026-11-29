@@ -419,14 +419,9 @@ impl super::Operandi {
             .items
             .iter()
             .filter(|i| i.visible && !display_hidden.contains(&i.id) && count(i.id))
-            .map(|i| {
-                self.resident_cache.drawn_triangles(i).unwrap_or_else(|| {
-                    operandi_core::subdivision::drawn_triangles(
-                        &i.mesh,
-                        &i.subdivision.clone().unwrap_or_default(),
-                    )
-                })
-            })
+            // Items not on the card are counted once per mesh change
+            // (gpu_scene.rs `triangles`), not every frame.
+            .map(|i| self.resident_cache.triangles(i).0)
             .sum()
     }
     /// The readout lines the 3D views show, top to bottom.

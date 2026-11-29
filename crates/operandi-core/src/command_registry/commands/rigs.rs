@@ -155,6 +155,15 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.muscle.addArmMuscles"),
+    script("operandi.muscle.addBodyMuscles", Items, "Add Body Muscles (MU-80): arm, forearm, thigh, calf and chest muscles on each side of an ACS3 Biped, attached to every mesh bound to the rig.")
+        .on_editor(
+            "Add a bicep, tricep, forearm top and underside, front and back thigh, calf and pectoral to each side of an ACS3 Biped whose skeleton is built, in a Muscles group under the rig, sized to the rig, mirrored left and right, and attach them to every mesh bound to the rig. Muscles that are already there are left alone, so it never makes doubles. One undo step.",
+            &[jopt("rig", "integer", "The rig's root (default the selected rig, else the newest).")],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.addBodyMuscles"),
     script("operandi.muscle.attach", Items, "Attach Muscles (MU-23): the mesh's skin is pushed by the muscles, through a Muscle Push step after its skin step.")
         .on_editor(
             "Make a mesh ride muscles: adds them to the mesh's Muscle Push step, made right after its skin step the first time. Muscles it already has are left alone. One undo step.",
@@ -167,6 +176,18 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.muscle.attach item:3 muscles:7,8"),
+    script("operandi.muscle.mirror", Items, "Mirror Muscle (MU-82): makes the selected muscle's twin on the other side, or brings the twin up to date.")
+        .on_editor(
+            "Make each muscle's twin on the other side of its rig (the world's X = 0 without a rig): the same values between the mirrored Start and End. A twin that already exists (the same name with _L and _R swapped) is updated instead, and its anchors moved. A new twin is attached to the meshes the muscle pushes. One undo step.",
+            &[
+            jopt("item", "integer", "One muscle item (default the selected muscles)."),
+            jopt("muscles", "string", "Muscle item ids, comma separated (default the selected muscles)."),
+        ],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.mirror item:7"),
     script("operandi.muscle.query", Items, "Reads the scene's muscles and the meshes that ride them as JSON (UIC-163): values, length, fatness and radius now.")
         .on_editor(
             "Read muscles as JSON: muscles (item, name, op, values, length, start and end in world space, fatness, restRadius and radius at the middle, points; or problem) and skins (item, name, op, muscles, reach, strength, weightMap, afterSkin). item limits it to one.",

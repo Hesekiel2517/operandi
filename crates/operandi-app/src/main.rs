@@ -294,6 +294,8 @@ mod image_viewer_ui;
 mod import;
 #[path = "files/import_into.rs"]
 mod import_into;
+#[path = "rigging/influence_dialog_ui.rs"]
+mod influence_dialog_ui;
 #[path = "input_devices/input.rs"]
 mod input;
 #[path = "settings/input_map_editor.rs"]
@@ -385,6 +387,8 @@ mod multires_ui;
 #[cfg(test)]
 #[path = "sculpting/multires_ui_tests.rs"]
 mod multires_ui_tests;
+#[path = "rigging/muscle_live_ui.rs"]
+mod muscle_live_ui;
 #[path = "input_devices/native.rs"]
 mod native;
 #[path = "menus/native_menu.rs"]
@@ -842,6 +846,8 @@ struct Operandi {
     /// The Kits menu's entries and kit panels (kit_ui.rs).
     kit_ui: kit_ui::KitUi,
     surface_cache: picking::SurfaceCache,
+    /// MU-71: the muscles' live wobble in the 3D view (muscle_live_ui.rs).
+    muscle_live: muscle_live_ui::MuscleLive,
     /// Decoded Backdrop pictures, by file path (backdrop_ui.rs).
     backdrop_images: backdrop_ui::Images,
     /// Environment pictures decoded for the view's sky and lighting.
@@ -1824,6 +1830,7 @@ impl Operandi {
             kit_manager: Default::default(),
             kit_ui: Default::default(),
             surface_cache: Default::default(),
+            muscle_live: Default::default(),
             backdrop_images: Default::default(),
             sky_cache: Default::default(),
             locator_draft: None,
@@ -4702,6 +4709,9 @@ mod light_view_tests;
 #[path = "tools/link_button_tests.rs"]
 mod link_button_tests;
 #[cfg(test)]
+#[path = "graphics/list_release_tests.rs"]
+mod list_release_tests;
+#[cfg(test)]
 #[path = "tools/mini_properties_tests.rs"]
 mod mini_properties_tests;
 #[cfg(test)]
@@ -4915,6 +4925,9 @@ mod smooth_shift_picking_freshness_tests;
 #[path = "tools/performance_tests.rs"]
 mod performance_tests;
 
+#[cfg(test)]
+#[path = "tools/perf_big_scenes_tests.rs"]
+mod perf_big_scenes_tests;
 #[cfg(test)]
 #[path = "tools/perf_snapshot_tests.rs"]
 mod perf_snapshot_tests;
