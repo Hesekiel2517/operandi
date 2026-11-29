@@ -254,3 +254,61 @@ fn the_hydra_helper_carries_copies_every_light_kind_and_an_image_map() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_hydra_kit_renders_an_imported_usdz_material_s_maps() {
+    // Apple's toy biplane rendered grey with Storm: its imported maps (a
+    // colour map under an occlusion layer, one-channel metalness and
+    // roughness) reached the helper as mid-grey constants.
+    let Some(kits) = built_kit() else { return };
+    let dir = temp("usdz-maps");
+    let mut e = lit_cube();
+    let [colour, _ao, metal, rough] = super::snapshot_tests::usdz_style_maps(
+        &mut e,
+        &dir.join("toy_biplane_textures"),
+        [255, 0, 0],
+    );
+    let scene = e.evaluated(operandi_core::evaluate::Purpose::Final);
+    let meshes = scene_meshes(&scene).unwrap();
+    // The stage reads every map from its unpacked file.
+    let settings = final_settings(&scene, 64, 48, view(), &[]);
+    let names = vec!["combined".to_owned()];
+    let snap = snapshot::snapshot(&scene, &meshes, &settings, &names);
+    let (stdout, usda) = render_with_dump(&kits, &snap, &dir);
+    for file in [&colour, &metal, &rough] {
+        assert!(
+            usda.contains(&format!("@{}@", file.display())),
+            "no {} in the stage:\n{usda}",
+            file.display()
+        );
+    }
+    for wanted in ["ND_image_color3", "ND_extract_color4", "UsdUVTexture"] {
+        assert!(usda.contains(wanted), "no {wanted} in the stage:\n{usda}");
+    }
+    // Storm's MaterialX image reads draw black, so a textured material
+    // offers Storm only its UsdPreviewSurface (provisional).
+    assert!(!usda.contains("outputs:mtlx:surface"), "{usda}");
+    assert!(
+        stdout.contains("Materials with image maps drawn through UsdPreviewSurface"),
+        "{stdout}"
+    );
+    // The picture: the cube is the colour map's red.
+    let renderer = storm(&kits, &dir.join("caches"));
+    let prepared = snapshot::prepare(&scene, &meshes, &settings, &names);
+    let image = kit_renderer::render(
+        &renderer,
+        prepared,
+        &meshes,
+        &settings,
+        None,
+        &RenderControl::default(),
+    )
+    .unwrap();
+    let centre = &image.rgba[(24 * 64 + 32) * 4..(24 * 64 + 32) * 4 + 4];
+    assert!(centre[3] > 0.99, "the cube covers the centre: {centre:?}");
+    assert!(
+        centre[0] > 0.05 && centre[0] > 4. * centre[1] && centre[0] > 4. * centre[2],
+        "the cube is red, not grey: {centre:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

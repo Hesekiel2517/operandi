@@ -455,6 +455,19 @@ public:
 
     UsdShadeMaterial material() const { return material_; }
 
+    // Whether any parameter reads an image.
+    bool textured() const { return textured_; }
+
+    // Leave the MaterialX network out of Storm's choice, so Storm draws
+    // the UsdPreviewSurface twin. Storm prefers a material's MaterialX
+    // output, but in this OpenUSD build its MaterialX image reads sample
+    // black on Metal (constant OpenPBR materials draw fine), while
+    // UsdUVTexture reads the same files correctly. Provisional: drop
+    // this once Storm's MaterialX textures draw.
+    void prefer_preview_surface() {
+        material_.GetPrim().RemoveProperty(TfToken("outputs:mtlx:surface"));
+    }
+
     // OpenPBR parameter `param` (a colour or a float) from the flat
     // value `v`; `preview` names the UsdPreviewSurface input it also
     // feeds (empty for none), `preview_scale` multiplies it there.
@@ -500,6 +513,7 @@ public:
     void normal_map(const JsObject& read) {
         const std::string file = string_at(read, "image");
         if (file.empty()) return;
+        textured_ = true;
         UsdShadeShader img = shader("normal_image", "ND_image_vector3");
         img.CreateInput(TfToken("file"), SdfValueTypeNames->Asset).Set(SdfAssetPath(file));
         connect_uv(img, read, "normal");
@@ -597,6 +611,7 @@ private:
                UsdShadeInput& prev, double preview_scale) {
         const std::string file = string_at(read, "image");
         if (file.empty()) return;
+        textured_ = true;
         const std::string channel = string_at(read, "channel", colour ? "rgb" : "r");
         const std::string space = string_at(read, "colour_space", colour ? "srgb" : "raw");
         const double scale = number_at(read, "scale", 1.0);
@@ -611,7 +626,15 @@ private:
                                                                                : "ND_image_float"));
         UsdShadeInput file_in = img.CreateInput(TfToken("file"), SdfValueTypeNames->Asset);
         file_in.Set(SdfAssetPath(file));
-        file_in.GetAttr().SetColorSpace(TfToken(space == "srgb" ? "srgb_texture" : "raw"));
+        // MaterialX has no "raw" colour space: Storm's shader generator
+        // fails on it ("Unsupported color space transform") and the whole
+        // material draws black. Data maps (metalness, roughness...) are
+        // read in the working space, which leaves them as they are.
+        if (space == "srgb") {
+            file_in.GetAttr().SetColorSpace(TfToken("srgb_texture"));
+        } else if (space == "linear") {
+            file_in.GetAttr().SetColorSpace(TfToken("lin_rec709"));
+        }
         connect_uv(img, read, param);
         UsdShadeOutput value = img.CreateOutput(
             TfToken("out"), wants_channel ? SdfValueTypeNames->Color4f
@@ -667,6 +690,7 @@ private:
     UsdShadeMaterial material_;
     UsdShadeShader openpbr_;
     UsdShadeShader preview_;
+    bool textured_ = false;
 
 public:
     static std::string primvar_for_uv(const std::string& uv) {
@@ -680,7 +704,7 @@ std::vector<UsdShadeMaterial> build_materials(const JsObject& json, BuiltScene* 
     if (!list) return materials;
     const SdfPath root("/World/Looks");
     UsdGeomScope::Define(out->stage, root);
-    std::vector<std::string> transmissive, approximate;
+    std::vector<std::string> transmissive, approximate, textured;
     for (size_t i = 0; i < list->size(); ++i) {
         const JsObject empty;
         const JsObject& m = (*list)[i].IsObject() ? (*list)[i].GetJsObject() : empty;
@@ -766,12 +790,21 @@ std::vector<UsdShadeMaterial> build_materials(const JsObject& json, BuiltScene* 
             transmissive.push_back(name);
         }
         if (flag_at(m, "approximate", false)) approximate.push_back(name);
+        if (b.textured()) {
+            b.prefer_preview_surface();
+            textured.push_back(name);
+        }
         materials.push_back(b.material());
     }
     if (!approximate.empty()) {
         out->notes.push_back("Materials drawn from their flat OpenPBR form (their Shader Tree "
                              "has layers with no MaterialX form yet): " +
                              TfStringJoin(approximate, ", "));
+    }
+    if (!textured.empty()) {
+        out->notes.push_back("Materials with image maps drawn through UsdPreviewSurface (Storm's "
+                             "MaterialX image reads don't draw yet): " +
+                             TfStringJoin(textured, ", "));
     }
     if (!transmissive.empty()) {
         out->notes.push_back("Storm draws transmission (glass) only roughly: " +

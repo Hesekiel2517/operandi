@@ -30,7 +30,7 @@ The scene keeps the choice, so it opens with Storm next time. Set
 | Part of the scene | In Storm |
 |---|---|
 | Meshes, UVs, smoothing | As Cycles gets them. Both sides of every polygon are drawn. |
-| Materials | From each material's OpenPBR values, as MaterialX: colours, roughness, metalness, coat, emission, opacity, and image maps with their UV set, repeat, rotation and wrap. |
+| Materials | From each material's OpenPBR values, as MaterialX (with image maps, as USD's preview surface; see below): colours, roughness, metalness, coat, emission, opacity, and image maps with their UV set, repeat, rotation and wrap. |
 | Directional, point, spot, area and cylinder lights | Yes, with the same strength units as Cycles, but without shadows (see below). |
 | Photometric lights | Lit as point lights; Storm doesn't read the IES profile. |
 | The Environment | Its colours and gradients light the scene and show behind it; a lat-long picture is used as it is. |
@@ -40,7 +40,14 @@ When something can't be carried over, the Render window lists it in the
 render's notes instead of guessing. Things to expect there:
 
 - **Shader Tree layers with no MaterialX form yet** (procedurals, layered
-  blends, bump): the material is drawn from its nearest flat values.
+  blends, bump): the material is drawn from its nearest flat values. An
+  image layer that only changes the one below it, such as an ambient
+  occlusion map multiplied over the colour (imported USD materials have
+  these), is left out, and the image under it is drawn.
+- **Materials with image maps** are drawn through USD's preview surface
+  rather than MaterialX in this version: colour, roughness, metalness,
+  coat, emission, opacity and normal maps all show, but OpenPBR's other
+  lobes (sheen, subsurface, thin film) don't.
 - **No shadows**: in this version Storm lights every surface a light
   faces, whatever stands in between.
 - **Glass and transmission** are rough: Storm has no refraction.
