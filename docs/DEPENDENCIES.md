@@ -66,6 +66,11 @@ Apache-2.0), zune-inflate 0.2.54 (MIT OR Apache-2.0 OR Zlib), and pulp
 0.22.3, pulp-wasm-simd-flag 0.1.1, raw-cpuid 11.6.0 and reborrow 0.5.5
 (MIT); tiff 0.11.3 was already in the tree.
 
+glTF export (2026-11-28) makes operandi-core depend directly on image
+0.25.10 with the same `png`, `jpeg`, `exr`, `tiff`, `hdr`, `bmp` and `tga`
+features, to convert pictures that glTF cannot hold as they are and to bake
+packed metal/roughness and occlusion maps. No new crates enter the tree.
+
 Cycles built-in Render Outputs (2026-11-20, branch cycles-render-outputs)
 make operandi-app depend directly on exr 1.74.2 (BSD-3-Clause), already in
 the tree through image, pinned `=1.74.2` with default features off (no
@@ -1078,3 +1083,38 @@ Unsafe Rust: `operandi-python/src/embed.rs` starts the interpreter with an
 isolated `PyConfig` and uses `PyThreadState_SetAsyncExc` for Stop; each
 block carries its safety reason.
 
+
+## glTF stage 1 import (2026-11-28, `operandi-core/src/interchange/gltf_scene.rs`)
+
+No new crates: the `gltf` crate (above) reads geometry and the node tree;
+materials, lights, cameras and extensions are read from the JSON with
+`serde_json`, already in core. The order of decisions and the mapping
+tables follow glTFKit, Leonard Billeke's glTF kit for another DCC
+(github.com/Hesekiel2517/glTFKit, MIT, © 2026 Leonard Billeke), ported from
+its Python (`libs/qkgltf/imp_materials.py`, `importer.py`) to Rust; its
+glue to the host application was not used. The
+material maths is the public glTF 2.0 specification and its Khronos
+extensions, through Operandi's own MaterialX `gltf_pbr` table.
+
+MIT licence of glTFKit (kept here as its notice requires):
+
+> Copyright (c) 2026 Leonard Billeke
+>
+> Permission is hereby granted, free of charge, to any person obtaining a
+> copy of this software and associated documentation files (the
+> "Software"), to deal in the Software without restriction, including
+> without limitation the rights to use, copy, modify, merge, publish,
+> distribute, sublicense, and/or sell copies of the Software, and to permit
+> persons to whom the Software is furnished to do so, subject to the
+> following conditions:
+>
+> The above copyright notice and this permission notice shall be included
+> in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+> OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+> MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN
+> NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+> DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+> OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+> USE OR OTHER DEALINGS IN THE SOFTWARE.

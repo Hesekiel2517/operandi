@@ -2852,6 +2852,7 @@ dependencies = [
  "flate2",
  "glam 0.30.10",
  "gltf",
+ "image",
  "manifold-csg",
  "operandi-alembic",
  "operandi-files",
