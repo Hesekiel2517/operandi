@@ -19,7 +19,21 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = RENDER_PASSES_VERSION;
+const CURRENT_VERSION: u32 = FALLOFF_ROWS_VERSION;
+/// Version 74: Mesh Stack falloff rows' own settings (GitHub #118,
+/// `ChainLink::enable`, `invert` and the Override blend). A v73 build would
+/// refuse the unknown fields or blend; a scene whose rows are all on, not
+/// inverted and not Override keeps its older number.
+const FALLOFF_ROWS_VERSION: u32 = 74;
+fn has_v74_falloff_rows(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| {
+        i.mesh_stack
+            .iter()
+            .flat_map(|s| &s.ops)
+            .flat_map(|o| &o.falloffs)
+            .any(|l| l.uses_row_settings())
+    })
+}
 /// Version 73: render pass groups (`Scene::render_passes`,
 /// render_passes.rs). A v72 build would refuse the unknown field.
 /// (70-72 are the kit renderer, VDB Volumes and Gaussian Splats.)
@@ -682,7 +696,9 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v73_render_passes(scene) {
+        version: if has_v74_falloff_rows(scene) {
+            FALLOFF_ROWS_VERSION
+        } else if has_v73_render_passes(scene) {
             RENDER_PASSES_VERSION
         } else if has_v72_splats(scene) {
             SPLATS_VERSION
@@ -868,6 +884,9 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < FALLOFF_ROWS_VERSION && has_v74_falloff_rows(&doc.scene) {
+        return Err("These Mesh Stack falloff row settings require native version 74".into());
     }
     if doc.version < RENDER_PASSES_VERSION && has_v73_render_passes(&doc.scene) {
         return Err("Render passes require native version 73".into());
