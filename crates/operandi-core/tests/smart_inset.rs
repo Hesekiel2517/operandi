@@ -268,7 +268,7 @@ fn the_tool_previews_drops_and_undoes_in_one_step() {
     e.scene.selection.faces = vec![2];
     let before = editor_mesh(&e);
     e.dispatch(Command::Activate(Tool::SmartInset)).unwrap();
-    let mut p = e.live.as_ref().unwrap().params.clone();
+    let mut p = e.session.live.as_ref().unwrap().params.clone();
     p.smart_inset.mode = SmartInsetMode::Padding;
     p.smart_inset.offset = 0.5;
     e.dispatch(Command::Preview(p.clone())).unwrap();
@@ -284,14 +284,18 @@ fn the_tool_previews_drops_and_undoes_in_one_step() {
 }
 
 #[test]
-fn the_tool_needs_polygon_mode_and_cancel_keeps_the_mesh() {
+fn edge_mode_works_on_every_polygon_and_cancel_keeps_the_mesh() {
     let mut e = cube_editor();
-    e.scene.selection.mode = Mode::Edge;
-    assert!(e.dispatch(Command::Activate(Tool::SmartInset)).is_err());
-    e.scene.selection.mode = Mode::Polygon;
     let before = editor_mesh(&e);
+    // Edge mode works on every polygon and stays Edge, as Inset (GitHub #86).
+    e.scene.selection.mode = Mode::Edge;
     e.dispatch(Command::Activate(Tool::SmartInset)).unwrap();
-    let mut p = e.live.as_ref().unwrap().params.clone();
+    assert_eq!(e.scene.selection.mode, Mode::Edge);
+    e.dispatch(Command::Cancel).unwrap();
+    assert!(editor_mesh(&e) == before);
+    e.scene.selection.mode = Mode::Polygon;
+    e.dispatch(Command::Activate(Tool::SmartInset)).unwrap();
+    let mut p = e.session.live.as_ref().unwrap().params.clone();
     p.smart_inset.offset = 0.3;
     e.dispatch(Command::Preview(p)).unwrap();
     e.dispatch(Command::Cancel).unwrap();

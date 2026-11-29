@@ -73,7 +73,7 @@ fn smart_inset_starts_from_its_name() {
     a.editor.scene.selection.faces = vec![0];
     a.execute("tool.set poly.smartInset on");
     assert_eq!(
-        a.editor.live.as_ref().map(|l| l.tool),
+        a.editor.session.live.as_ref().map(|l| l.tool),
         Some(Tool::SmartInset),
         "{}",
         a.status

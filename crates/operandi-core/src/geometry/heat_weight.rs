@@ -118,7 +118,7 @@ impl crate::Editor {
     /// One undo step writing the Heat Weight map on the active mesh.
     pub(crate) fn heat_weight(&mut self, options: HeatWeightOptions) -> Result<()> {
         options.validate()?;
-        if self.live.is_some() {
+        if self.session.live.is_some() {
             return Err("Drop the active tool before Heat Weight".into());
         }
         let item = self

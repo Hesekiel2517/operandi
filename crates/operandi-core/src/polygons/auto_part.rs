@@ -226,7 +226,7 @@ pub fn auto_part_geometry(
 impl crate::Editor {
     /// One undo step: Auto Part by Distance on the active mesh.
     pub(crate) fn auto_part(&mut self, options: AutoPartOptions) -> Result<usize> {
-        if self.live.is_some() {
+        if self.session.live.is_some() {
             return Err("Drop the active tool before Auto Part".into());
         }
         let item = self
