@@ -107,10 +107,11 @@ fn adding_a_falloff_makes_a_fitted_item_and_undoes_in_one_step() {
     assert_eq!(chain(&e, op).len(), 1);
 }
 
-/// MSF-21: one falloff item feeds two ops; MSF-22: one per op for now, so
-/// adding another replaces it.
+/// MSF-21: one falloff item feeds two ops; #118 F-1: adding another puts
+/// a new row on top of the op's Falloffs (meshop_falloff_stack.rs has the
+/// rest of stacking).
 #[test]
-fn one_falloff_feeds_two_ops_and_adding_replaces() {
+fn one_falloff_feeds_two_ops_and_adding_stacks() {
     let c = cube();
     let (mut e, id) = with_base(c.clone());
     let a = add(&mut e, id, "xfrm.push.item", grow());
@@ -135,8 +136,9 @@ fn one_falloff_feeds_two_ops_and_adding_replaces() {
         },
     )
     .unwrap();
-    assert_eq!(chain(&e, b).len(), 1);
-    assert_ne!(chain(&e, b), [f]);
+    let rows = chain(&e, b);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0], f, "the shared falloff stays the bottom row");
     assert_eq!(chain(&e, a), [f]);
 }
 
@@ -301,10 +303,7 @@ fn later_falloffs_blend_with_the_weight_so_far() {
         serde_json::to_value(ChainLink::new(3)).unwrap(),
         json!({ "falloff": 3 })
     );
-    let min = ChainLink {
-        falloff: 3,
-        blend: FalloffBlend::Min,
-    };
+    let min = ChainLink::with_blend(3, FalloffBlend::Min);
     assert_eq!(
         serde_json::to_value(min).unwrap(),
         json!({ "falloff": 3, "blend": "min" })

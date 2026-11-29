@@ -1,4 +1,4 @@
-<!-- help-ids: meshop.falloffAdd, meshop.falloffLink, meshop.falloffUnlink, meshop.falloffSet, Falloffs, Add Falloff ; template: concept ; since: 0.1.2 -->
+<!-- help-ids: meshop.falloffAdd, meshop.falloffLink, meshop.falloffLinkSet, meshop.falloffMove, meshop.falloffUnlink, meshop.falloffSet, Falloffs, Add Falloff, Falloff Row ; template: concept ; since: 0.1.2 -->
 # Falloffs in the Mesh Stack
 
 A falloff fades a Mesh Stack step in and out across the mesh: full
@@ -18,8 +18,48 @@ a primitive's axis, from full at its top to nothing at its base. It also
 shows in the **Items** list as an item of its own, named after its type
 (**Linear Falloff**).
 
-A step takes one falloff for now. Adding another replaces the one that's
-there (the old falloff item stays in the scene).
+## Stack several falloffs on one step
+
+Click **(Add Falloff)** again to add another falloff. Each new falloff
+goes on top of the ones already there, and the **Falloffs** row lists
+them top to bottom.
+
+The step's strength at each point comes from the stack, bottom first:
+
+1. The bottom falloff gives the starting strength.
+2. Each falloff above it is combined with the strength so far, using its
+   **Blend**.
+3. After every falloff the strength is kept between 0% and 100%.
+
+So a Linear falloff with a Noise falloff above it set to **Multiply**
+gives a fade that's broken up by the noise.
+
+## A falloff row's settings
+
+Click a falloff's row (or its tab in **Properties**). The **Falloff Row**
+section at the top holds the settings for this falloff in this step:
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Enable** | Uses the falloff, or skips it. The eye on the row does the same. | On |
+| **Invert** | Uses 100% minus the falloff's strength. | Off |
+| **Blend** | How the falloff combines with the ones below it: **Override** uses only this falloff; **Add**, **Subtract**, **Multiply**, **Min** and **Max** combine the two. | **Override** for the bottom falloff, **Add** for the ones above |
+
+The bottom falloff that's on starts the strength, so its **Blend** changes
+nothing and is greyed out.
+
+These settings belong to the row, not to the falloff item. A falloff
+shared by two steps can **Add** in one and be inverted in the other.
+
+With every falloff in the stack turned off, the step works as if it had no
+falloff at all, at full strength everywhere.
+
+## Reorder falloffs
+
+Drag a falloff's row onto another falloff's row to put it just below that
+one. Drag it onto the **Falloffs** row to put it on top. With **Add** the
+order doesn't matter; with **Subtract**, **Override** and the others it
+does.
 
 ## Change a falloff
 
@@ -74,11 +114,19 @@ Scenes saved with a **Falloff** step open with that step turned into a
 falloff item, plugged into each step above it that has a **Falloffs** row,
 so they look as they did.
 
+Scenes saved before falloffs could be stacked open with each falloff
+turned on, not inverted, and blending as it did, so they look the same.
+
 ## Scripts
 
 - `meshop.falloffAdd type:linear` adds a new falloff to the selected step
   (or the one named with `op:op:<item>:<op>`).
-- `meshop.falloffLink falloff:<id>` plugs an existing falloff item in.
+- `meshop.falloffLink falloff:<id>` plugs an existing falloff item in, on
+  top.
+- `meshop.falloffLinkSet falloff:<id> enable:false invert:true
+  blend:multiply` sets that falloff's row in the step.
+- `meshop.falloffMove falloff:<id> position:0` moves its row; 0 is the
+  bottom.
 - `meshop.falloffUnlink falloff:<id>` takes it out.
 - `meshop.falloffSet falloff:<id> layers:<json>` sets its values.
 
