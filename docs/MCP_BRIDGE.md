@@ -1243,15 +1243,19 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `height` (integer): Height in pixels (with width).
   - `camera` (integer): Camera item (default the render camera).
 - **`operandi.render.cancelRange`** — Stop the running frame range render or playblast. No arguments.
-- **`operandi.view.playblast`** — Record the active 3D view for frames start..end (default the current range) at scale 1, 0.5 or 0.25 to an image sequence in folder (default the project's renders/), then open it unless open is false; needs the running app.
+- **`operandi.view.playblast`** — Record frames start..end (default the current range) of the active 3D view, or through camera (render or an id) at its render size, times scale, to folder (default the project's renders/) as name (tokens <scene> <camera> <date> <time> <v>; never overwrites), then open it unless open is false; needs the running app.
   - `start` (number): First frame.
   - `end` (number): Last frame.
   - `range` (string): current (default) or scene.
-  - `scale` (number): 1, 0.5 or 0.25 of the view's size (default 1).
+  - `camera` (string): view (default: the view as it is), render (the render camera) or a camera's id: the movie is that camera's render picture.
+  - `width` (number): Picture width in pixels (with height; default the camera's render size, or the view's).
+  - `height` (number): Picture height in pixels (with width).
+  - `scale` (number): Multiplier on the picture size, 0.05 to 4 (default 1).
   - `folder` (string): Folder to write to.
-  - `name` (string): File name before the frame number (default Playblast).
+  - `name` (string): Name template (default <scene>_<camera>_v<v>; <v> is the next free version).
   - `open` (boolean): Open the result in the system player after (default true).
-  - `format` (string): movie (default: an .mp4, through ffmpeg when it is installed; else the images) or images (a PNG sequence).
+  - `format` (string): mp4 (default; also movie), mov (ProRes) or images (a PNG sequence). A movie needs ffmpeg; without it the images are kept.
+  - `keep` (boolean): Keep the frames in <name>_frames beside the movie (default false).
 - **`operandi.key.offset`** — Move the selected keys by frames in time and by value, one undo step (GE-40/45).
   - `frames` (number): Frames to move by (default 0).
   - `value` (number): Value to add (default 0).
@@ -1582,6 +1586,110 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.render.snapshot`** — Write the render snapshot (scene.json, scene.bin, materials/) for the current frame or frame into the folder path, without rendering. Needs a render camera.
   - `path` (string, required): The folder to write (made if needed).
   - `frame` (number): The frame (default the current one).
+- **`operandi.passGroup.create`** — Create a render pass group, one undo step; it becomes the group the pass table shows.
+  - `name` (string): Its name (default Passes).
+  - `channels` (string): item:name, layer:id:name or scene:name, comma separated (default the channel selection).
+- **`operandi.passGroup.delete`** — Delete a pass group, one undo step; the scene gets the base values back.
+  - `group` (string): Group id or name (default the current group).
+- **`operandi.passGroup.rename`** — Rename a pass group, one undo step.
+  - `group` (string): Group id or name (default the current group).
+  - `name` (string, required): New name.
+- **`operandi.passGroup.current`** — Pick the group the pass table shows; view state, not an undo step.
+  - `group` (string): Group id or name, or none.
+- **`operandi.passGroup.addChannels`** — Add channels to a pass group, one undo step; ones already in it stay.
+  - `group` (string): Group id or name (default the current group).
+  - `channels` (string): item:name, layer:id:name or scene:name (default the channel selection).
+- **`operandi.passGroup.removeChannels`** — Remove channels from a pass group (all:true empties it), one undo step; their overrides are dropped and the base comes back.
+  - `group` (string): Group id or name (default the current group).
+  - `channels` (string): The channels (default the channel selection).
+  - `all` (boolean): Remove every channel.
+- **`operandi.pass.create`** — Create a pass that stores nothing yet (it shows the base), one undo step.
+  - `group` (string): Group id or name (default the current group).
+  - `name` (string): Its name (default Pass).
+  - `activate` (boolean): Activate it too.
+- **`operandi.pass.duplicate`** — Duplicate a pass after itself, one undo step.
+  - `pass` (string, required): Pass id, or name with group.
+  - `group` (string): Group for a pass name.
+- **`operandi.pass.delete`** — Delete a pass, one undo step.
+  - `pass` (string, required): Pass id, or name with group.
+  - `group` (string): Group for a pass name.
+- **`operandi.pass.rename`** — Rename a pass, one undo step; names are unique in their group.
+  - `pass` (string, required): Pass id, or name with group.
+  - `group` (string): Group for a pass name.
+  - `name` (string, required): New name.
+- **`operandi.pass.uniqueNames`** — Rename passes that share a name, one undo step.
+  - `group` (string): Group id or name (default the current group).
+- **`operandi.pass.move`** — Move a pass to to: (0 is first) or by: places, one undo step.
+  - `pass` (string, required): Pass id, or name with group.
+  - `group` (string): Group for a pass name.
+  - `to` (integer): New place, 0 = first.
+  - `by` (integer): Places to move, negative = earlier.
+- **`operandi.pass.sort`** — Sort the passes A to Z, one undo step.
+  - `group` (string): Group id or name (default the current group).
+- **`operandi.pass.activate`** — Activate a pass: its values go into the scene and edits to the group's channels go into it; one undo step.
+  - `pass` (string): Pass id, name with group, or none.
+  - `group` (string): Group (for a name, or none).
+- **`operandi.pass.setRender`** — Set whether batch renders include a pass (no value toggles), one undo step.
+  - `pass` (string, required): Pass id, or name with group.
+  - `group` (string): Group for a pass name.
+  - `value` (boolean): On or off.
+- **`operandi.pass.setValue`** — Set what a pass stores for one of its group's channels, one undo step; an active pass's value reaches the scene, an inactive one's is only stored.
+  - `pass` (string, required): Pass id, or name with group.
+  - `group` (string): Group for a pass name.
+  - `channel` (string, required): item:name, layer:id:name or scene:name.
+  - `value` (string, required): The value, as item.channel takes it.
+- **`operandi.pass.clearValue`** — Drop what a pass stores for a channel, one undo step.
+  - `pass` (string, required): Pass id, or name with group.
+  - `group` (string): Group for a pass name.
+  - `channel` (string, required): item:name, layer:id:name or scene:name.
+- **`operandi.pass.render`** — Render passes one after another with Cycles, each to <name>_<pass>.<format>; the passes active before come back at the end. The app runs it; cancel:true stops after the current picture.
+  - `group` (string): Group id or name (default the current group).
+  - `passes` (string): Pass ids or names (default every pass whose Render is on).
+  - `all` (boolean): Every pass of the group.
+  - `combinations` (boolean): Render the ticked combinations instead.
+  - `folder` (string): Folder (default the project's renders folder).
+  - `name` (string): File name before the pass (default Render).
+  - `format` (string): png or exr (default png).
+  - `samples` (integer): Samples per pixel.
+  - `width` (integer): Picture width (with height).
+  - `height` (integer): Picture height (with width).
+  - `camera` (integer): Camera item id.
+  - `cancel` (boolean): Stop the running batch.
+- **`operandi.passCombo.categories`** — Set the combination categories, in order, one undo step.
+  - `groups` (string): Group ids or names, comma separated, or all.
+- **`operandi.passCombo.add`** — Add one combination to the list, one undo step; one already in it isn't added twice.
+  - `passes` (string, required): Pass ids or names, comma separated, one per group.
+- **`operandi.passCombo.addCross`** — Add the cross product of the category groups' passes to the list, one undo step. No arguments.
+- **`operandi.passCombo.remove`** — Remove combinations, one undo step.
+  - `index` (integer): Its place in the list, from 0.
+  - `all` (boolean): Remove every combination.
+- **`operandi.passCombo.setRender`** — Set whether a batch render includes a combination (no value toggles; all:true sets every one), one undo step.
+  - `index` (integer): Its place in the list, from 0.
+  - `all` (boolean): Every combination.
+  - `value` (boolean): On or off.
+- **`operandi.passCombo.toGroup`** — Make one pass per ticked combination in a pass group (made when missing, kept out of the categories); each holds what its chosen passes hold, else the base. Passes of the same name are replaced. One undo step.
+  - `name` (string): The group (default Combinations).
+  - `all` (boolean): Every combination, ticked or not.
+- **`operandi.pass.record`** — Start or stop recording channels into a pass group: while on, every item or layer channel an undo step changes becomes a member (with a pass active, its old value stays the base and the new one goes into the pass). Session state, not saved, not an undo step.
+  - `group` (string): Group id or name (default the current group).
+  - `enable` (boolean): On or off (default toggles).
+- **`operandi.pass.fromItems`** — Make one pass per item, named after it, in which that item shows and the other given items are hidden; existing passes of the group hide them too, and a pass with an item's name is reused. One undo step.
+  - `group` (string): Group name or id (default the current group; a new name makes one).
+  - `items` (string): Item ids, comma separated (default the selected items).
+  - `shown` (string): The pass's own item: default or on.
+  - `hidden` (string): The other items: allOff (with children) or off.
+- **`operandi.pass.snapshot`** — Make a pass holding the current values of the selected channels and the selected items' transforms (or channels:), in a group (default Snapshots, made when missing). One undo step.
+  - `group` (string): Group name (default Snapshots).
+  - `name` (string): Pass name (default Snapshot).
+  - `channels` (string): The channels (default the channel and item selection).
+- **`operandi.passGroup.exportCsv`** — Write the group's stored values as CSV; an empty cell means the pass inherits the base.
+  - `group` (string): Group id or name (default the current group).
+  - `path` (string, required): The .csv file.
+- **`operandi.passGroup.importCsv`** — Read a CSV written by Export CSV (or a spreadsheet) back into the group, one undo step; dryRun:true only reports what would change, create:true makes missing passes.
+  - `group` (string): Group id or name (default the current group).
+  - `path` (string, required): The .csv file.
+  - `create` (boolean): Make passes the file names but the group lacks.
+  - `dryRun` (boolean): Only report the changes.
 <!-- /command-args -->
 
 ### Commands made headless on 2026-11-11 (branch mcp-gaps)

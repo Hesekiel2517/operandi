@@ -207,19 +207,31 @@ fn mix<T: Copy + std::ops::Mul<f64, Output = T> + std::ops::Add<Output = T>>(
     Some(x? * (1. - t) + y? * t)
 }
 
-/// Apply `cuts` (distinct edges), then cut each polygon listed in `splits`
-/// between the two new points on its edges. Returns the mesh and the new
-/// point index per cut.
+/// Apply `cuts`, then cut each polygon listed in `splits` between the two
+/// new points on its edges. Returns the mesh and the new point index per
+/// cut. An edge may take several cuts (Edge Subdivide), all oriented the
+/// same way with rising `t`; the polygon loop then runs once for all of
+/// them instead of once per cut.
 fn apply(mesh: &Mesh, cuts: &[Cut], splits: &[(usize, [usize; 2])]) -> Result<(Mesh, Vec<u32>)> {
     let mut out = mesh.clone();
-    let mut new_point: BTreeMap<(u32, u32), (u32, Cut)> = BTreeMap::new();
+    // Per cut edge, its new points in order from the cuts' `a` end.
+    let mut new_point: BTreeMap<(u32, u32), Vec<(u32, Cut)>> = BTreeMap::new();
+    let mut point_of_cut = Vec::with_capacity(cuts.len());
     for cut in cuts {
         let p = cut.at.unwrap_or_else(|| {
             mesh.vertices[cut.a as usize].lerp(mesh.vertices[cut.b as usize], cut.t)
         });
         let index = u32::try_from(out.vertices.len()).map_err(|_| "Mesh point budget exceeded")?;
         out.vertices.push(p);
-        new_point.insert(edge_key(cut.a, cut.b), (index, *cut));
+        let chain = new_point.entry(edge_key(cut.a, cut.b)).or_default();
+        if chain
+            .last()
+            .is_some_and(|&(_, last): &(u32, Cut)| last.a != cut.a || last.t >= cut.t)
+        {
+            return Err("Cuts on one edge must run one way, in order".into());
+        }
+        chain.push((index, *cut));
+        point_of_cut.push(index);
     }
     // Insert new points into every face using a cut edge; remember where.
     // inserted[f] = corner positions (in the new cycle) of inserted points.
@@ -236,14 +248,22 @@ fn apply(mesh: &Mesh, cuts: &[Cut], splits: &[(usize, [usize; 2])]) -> Result<(M
         for i in 0..n {
             let (x, y) = (face.vertices[i], face.vertices[(i + 1) % n]);
             corners.push((i, None, x));
-            if let Some(&(np, cut)) = new_point.get(&edge_key(x, y)) {
-                // Weight toward corner i+1, measured from x.
-                let w = if cut.a == x { cut.t } else { 1. - cut.t };
-                corners.push((i, Some(((i + 1) % n, w)), np));
-                inserted
-                    .entry(fi)
-                    .or_default()
-                    .push((np, corners.len() - 1));
+            if let Some(chain) = new_point.get(&edge_key(x, y)) {
+                // Walk from x to y; weight toward corner i+1, measured from x.
+                let forward = chain[0].1.a == x;
+                let mut push = |&(np, cut): &(u32, Cut)| {
+                    let w = if forward { cut.t } else { 1. - cut.t };
+                    corners.push((i, Some(((i + 1) % n, w)), np));
+                    inserted
+                        .entry(fi)
+                        .or_default()
+                        .push((np, corners.len() - 1));
+                };
+                if forward {
+                    chain.iter().for_each(&mut push);
+                } else {
+                    chain.iter().rev().for_each(&mut push);
+                }
             }
         }
         let out_face = &mut out.faces[fi];
@@ -324,8 +344,8 @@ fn apply(mesh: &Mesh, cuts: &[Cut], splits: &[(usize, [usize; 2])]) -> Result<(M
     for &(fi, [first, second]) in splits {
         let points = &inserted[&fi];
         let (pa, pb) = (
-            new_point_of(cuts, first, &new_point)?,
-            new_point_of(cuts, second, &new_point)?,
+            new_point_of(cuts, first, &point_of_cut)?,
+            new_point_of(cuts, second, &point_of_cut)?,
         );
         let ia = points
             .iter()
@@ -342,17 +362,21 @@ fn apply(mesh: &Mesh, cuts: &[Cut], splits: &[(usize, [usize; 2])]) -> Result<(M
     // Creases on split edges carry to both halves.
     let mut creases: Vec<MeshCrease> = Vec::new();
     for c in &mesh.attributes.creases {
-        if let Some(&(np, _)) = new_point.get(&edge_key(c.a, c.b)) {
-            creases.push(MeshCrease {
-                a: c.a.min(np),
-                b: c.a.max(np),
-                weight: c.weight,
-            });
-            creases.push(MeshCrease {
-                a: c.b.min(np),
-                b: c.b.max(np),
-                weight: c.weight,
-            });
+        if let Some(chain) = new_point.get(&edge_key(c.a, c.b)) {
+            // The crease's points from its `a` end: c.a, new points, c.b.
+            let mut run: Vec<u32> = chain.iter().map(|&(np, _)| np).collect();
+            if chain[0].1.a != c.a {
+                run.reverse();
+            }
+            let mut from = c.a;
+            for to in run.into_iter().chain([c.b]) {
+                creases.push(MeshCrease {
+                    a: from.min(to),
+                    b: from.max(to),
+                    weight: c.weight,
+                });
+                from = to;
+            }
         } else {
             creases.push(c.clone());
         }
@@ -360,20 +384,12 @@ fn apply(mesh: &Mesh, cuts: &[Cut], splits: &[(usize, [usize; 2])]) -> Result<(M
     out.attributes.creases = creases;
     out.validate()
         .map_err(|e| format!("The cut produced an invalid mesh ({e}); nothing changed"))?;
-    let points = cuts
-        .iter()
-        .map(|c| new_point[&edge_key(c.a, c.b)].0)
-        .collect();
-    Ok((out, points))
+    Ok((out, point_of_cut))
 }
 
-fn new_point_of(
-    cuts: &[Cut],
-    index: usize,
-    new_point: &BTreeMap<(u32, u32), (u32, Cut)>,
-) -> Result<u32> {
-    let c = cuts.get(index).ok_or("Missing loop cut")?;
-    Ok(new_point[&edge_key(c.a, c.b)].0)
+fn new_point_of(cuts: &[Cut], index: usize, point_of_cut: &[u32]) -> Result<u32> {
+    cuts.get(index).ok_or("Missing loop cut")?;
+    Ok(point_of_cut[index])
 }
 
 /// Split face `fi` of `mesh` along the chord between corner positions
@@ -447,6 +463,44 @@ fn split_face(mesh: &mut Mesh, fi: usize, i: usize, j: usize) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Split every edge in `edges` at each of `cuts` (rising, strictly between
+/// 0 and 1, measured from the edge's lower point) in one pass: Edge
+/// Subdivide. New points are numbered edge by edge, cut by cut, as adding
+/// them one at a time would. Returns the mesh and each edge's new points
+/// in order from its lower point.
+///
+/// One pass over the polygons for all edges, not one copy and check of the
+/// whole mesh per point: subdividing every edge of a 20k-polygon mesh took
+/// hours one point at a time (mesh_stack_stress, 2026-11-29).
+pub fn split_edges(
+    mesh: &Mesh,
+    edges: &[(u32, u32)],
+    cuts: &[f64],
+) -> Result<(Mesh, Vec<Vec<u32>>)> {
+    mesh.validate()?;
+    let mut seen = BTreeSet::new();
+    let mut all = Vec::with_capacity(edges.len() * cuts.len());
+    for &(a, b) in edges {
+        let (a, b) = (a.min(b), a.max(b));
+        // Split once already: one at a time, a repeat named an edge that
+        // no longer existed.
+        if !seen.insert((a, b)) {
+            return Err("The target edge does not exist".into());
+        }
+        require_edge(mesh, a, b)?;
+        for &t in cuts {
+            check_position(t)?;
+            all.push(Cut { a, b, t, at: None });
+        }
+    }
+    let (out, points) = apply(mesh, &all, &[])?;
+    let per_edge = points
+        .chunks(cuts.len().max(1))
+        .map(<[u32]>::to_vec)
+        .collect();
+    Ok((out, per_edge))
 }
 
 /// Add one point on edge `a`–`b` at `t` (0..1 from `a`). Returns the mesh and

@@ -8,6 +8,9 @@
     { "command": "Preview", "label": "Preview", "shortcut": "Preview" },
     { "command": "Open Render Window", "label": "Open Render Window", "shortcut": "Open Render Window" },
     { "divider": "" },
+    { "command": "operandi.panel.show kind:{Render Passes}", "label": "Render Passes" },
+    { "command": "operandi.pass.render", "label": "Render Passes of Current Group" },
+    { "divider": "" },
     { "command": "operandi.render.addPerLightOutputs", "label": "Add Per-Light Render Outputs" }
   ]
 }

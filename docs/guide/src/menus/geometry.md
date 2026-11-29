@@ -19,8 +19,10 @@ The entries of the **Geometry** menu, in order. A **▸** opens a submenu. Keys 
   - **Thicken** · `Thicken`
   - **Shift** · `Shift`
   - **Inset** · `Inset`
+  - **Smart Inset** · `Smart Inset`
   - **Bridge** · `Bridge`
   - **Set Part...** · `Set Part`
+  - **Auto Part by Distance...** · `Auto Part by Distance...`
   - **Detriangulate...** · `Detriangulate`
   - **Boolean...** · `Boolean`
   - **Solid Drill...** · `Solid Drill`

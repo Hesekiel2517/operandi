@@ -842,6 +842,7 @@ impl Operandi {
                 f.field(dist("inset", "Inset", |p| p.inset, |p, v| p.inset = v))
                     .note("Each polygon gets a smaller copy inside it; negative grows. Nothing selected insets every polygon.");
             }
+            Tool::SmartInset => smart_inset_form(p, &mut f),
             Tool::Shift => {
                 f.field(dist("shift", "Shift", |p| p.shift, |p, v| p.shift = v))
                     .note("Each polygon moves along its own normal on new points, joined by side polygons. Nothing selected shifts every polygon.");
@@ -1988,6 +1989,87 @@ fn tweak_form(p: &Parameters, f: &mut Form) {
 /// spec's order with a half-row between its groups (UIC-107): size, twist,
 /// shape, ring spacing, bend. Values are kept in range as they're entered.
 /// Settings with no effect grey out in place (UIC-92, UIC-117).
+/// Smart Inset (Taz' Smart Inset kit): Mode, Offset, and each mode's own
+/// options.
+fn smart_inset_form(p: &Parameters, f: &mut Form) {
+    use operandi_core::SmartInsetMode;
+    let options: Vec<(SmartInsetMode, &str)> = SmartInsetMode::ALL
+        .iter()
+        .map(|&m| (m, m.label()))
+        .collect();
+    f.field(
+        pick(
+            "smart_inset_mode",
+            "Mode",
+            &options,
+            |p| p.smart_inset.mode,
+            |p, m| p.smart_inset.mode = m,
+        )
+        .tip("Safe: corners stop before they collide. Padding: edges move in parallel; concave polygons can split into islands"),
+    )
+    .field(
+        dist(
+            "smart_inset_offset",
+            "Offset",
+            |p| p.smart_inset.offset,
+            |p, v| p.smart_inset.offset = v.max(0.),
+        )
+        .tip("How far the edges move inward; Smart Inset never grows"),
+    );
+    match p.smart_inset.mode {
+        SmartInsetMode::Safe => {
+            f.field(
+                dist(
+                    "smart_inset_threshold",
+                    "Threshold",
+                    |p| p.smart_inset.threshold,
+                    |p, v| p.smart_inset.threshold = v.max(0.),
+                )
+                .tip("How far short of a collision a corner stops"),
+            )
+            .field(
+                check(
+                    "smart_inset_merge",
+                    "Merge",
+                    |p| p.smart_inset.merge,
+                    |p, on| p.smart_inset.merge = on,
+                )
+                .tip("Merge neighbouring inner corners that end up close together"),
+            )
+            .field(
+                dist(
+                    "smart_inset_merge_distance",
+                    "Merge Distance",
+                    |p| p.smart_inset.merge_distance,
+                    |p, v| p.smart_inset.merge_distance = v.max(0.),
+                )
+                .enabled_if(p.smart_inset.merge, "Turn on Merge first"),
+            );
+        }
+        SmartInsetMode::Padding => {
+            f.field(
+                check(
+                    "smart_inset_connect",
+                    "Connect",
+                    |p| p.smart_inset.connect,
+                    |p, on| p.smart_inset.connect = on,
+                )
+                .tip("Join each island to the outline with side polygons"),
+            )
+            .field(
+                check(
+                    "smart_inset_flat",
+                    "Flat",
+                    |p| p.smart_inset.flat,
+                    |p, on| p.smart_inset.flat = on,
+                )
+                .tip("Concave corners move straight in from their edge instead of along the corner's bisector"),
+            );
+        }
+    }
+    f.note("From Taz' Smart Inset kit. Nothing selected insets every polygon.");
+}
+
 fn twist_bevel_form(p: &Parameters, f: &mut Form) {
     use operandi_core::{TwistAxis, TwistBevelOptions};
     fn tb(p: &mut Parameters, edit: impl FnOnce(&mut TwistBevelOptions)) {

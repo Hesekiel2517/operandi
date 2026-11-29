@@ -103,7 +103,7 @@ impl Editor {
     fn stack_item(&self, item: u64) -> Result<&crate::Item> {
         self.scene
             .item(item)
-            .filter(|i| i.is_mesh())
+            .filter(|i| i.takes_mesh_stack())
             .ok_or_else(|| "That mesh item doesn't exist".to_string())
     }
     fn op_index(&self, r: OpRef) -> Result<usize> {
@@ -150,8 +150,12 @@ impl Editor {
         let item = self
             .scene
             .active()
-            .filter(|i| i.is_mesh())
+            .filter(|i| i.takes_mesh_stack())
             .ok_or("Select a mesh item to add a mesh operation to")?;
+        // GS-Q2: a splat stack takes deformers only (splat_stack.rs).
+        if item.is_splats() && !crate::splat_stack::takes_op(type_id) {
+            return Err(crate::splat_stack::NOT_A_DEFORMER.into());
+        }
         let id = item.id;
         let len = item.mesh_stack.as_ref().map_or(0, |s| s.ops.len());
         let at = match self.meshop_row.filter(|r| r.item == id) {
@@ -675,7 +679,7 @@ impl Editor {
         if let Some(row) = self.meshop_row {
             let fits = self.scene.items.iter().any(|i| {
                 i.id == row.item
-                    && i.is_mesh()
+                    && i.takes_mesh_stack()
                     && row.op.is_none_or(|op| {
                         i.mesh_stack
                             .as_ref()

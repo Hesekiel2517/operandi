@@ -1,0 +1,485 @@
+//! glTF stage 1 import: node tree, instances, cameras, lights, PBR
+//! materials with pictures, texture sets, colours and required extensions.
+use super::gltf_scene::{COLOR_MAP, uv_map_name, uv_transform};
+use super::*;
+use crate::camera_light::{LightKind, Projection};
+use crate::shader_tree::{NodeKind, Swizzle, TextureEffect, TextureSource};
+use base64::Engine;
+use serde_json::{Value, json};
+use std::fs;
+use std::path::PathBuf;
+
+fn scratch(name: &str) -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "operandi-gltf-scene-{name}-{}-{n}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn data_uri(mime: &str, bytes: &[u8]) -> String {
+    format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    )
+}
+
+/// A 2 × 2 PNG.
+fn png() -> Vec<u8> {
+    let mut out = Vec::new();
+    {
+        let mut e = png::Encoder::new(&mut out, 2, 2);
+        e.set_color(png::ColorType::Rgba);
+        e.set_depth(png::BitDepth::Eight);
+        let mut w = e.write_header().unwrap();
+        w.write_image_data(&[200u8; 16]).unwrap();
+    }
+    out
+}
+
+/// A unit quad (two triangles) with two texture sets and a colour set,
+/// as one buffer: positions, uv0, uv1, colours, indices.
+fn quad_buffer() -> (Vec<u8>, Value) {
+    let mut b = Vec::new();
+    let f = |b: &mut Vec<u8>, v: &[f32]| v.iter().for_each(|x| b.extend(x.to_le_bytes()));
+    f(&mut b, &[0., 0., 0., 1., 0., 0., 1., 1., 0., 0., 1., 0.]);
+    f(&mut b, &[0., 1., 1., 1., 1., 0., 0., 0.]);
+    f(&mut b, &[0., 0., 0.5, 0., 0.5, 0.5, 0., 0.5]);
+    f(
+        &mut b,
+        &[
+            1., 0., 0., 1., 0., 1., 0., 1., 0., 0., 1., 1., 1., 1., 1., 1.,
+        ],
+    );
+    for i in [0u16, 1, 2, 0, 2, 3] {
+        b.extend(i.to_le_bytes());
+    }
+    let views = json!([
+        {"buffer": 0, "byteOffset": 0, "byteLength": 48},
+        {"buffer": 0, "byteOffset": 48, "byteLength": 32},
+        {"buffer": 0, "byteOffset": 80, "byteLength": 32},
+        {"buffer": 0, "byteOffset": 112, "byteLength": 64},
+        {"buffer": 0, "byteOffset": 176, "byteLength": 12}
+    ]);
+    (b, views)
+}
+
+fn quad_gltf(materials: Value, extra: impl FnOnce(&mut Value)) -> Value {
+    let (buffer, views) = quad_buffer();
+    let mut g = json!({
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": buffer.len(), "uri": data_uri("application/octet-stream", &buffer)}],
+        "bufferViews": views,
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3",
+             "min": [0, 0, 0], "max": [1, 1, 0]},
+            {"bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC2"},
+            {"bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2"},
+            {"bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC4"},
+            {"bufferView": 4, "componentType": 5123, "count": 6, "type": "SCALAR"}
+        ],
+        "meshes": [{"name": "Quad", "primitives": [{
+            "attributes": {"POSITION": 0, "TEXCOORD_0": 1, "TEXCOORD_1": 2, "COLOR_0": 3},
+            "indices": 4, "material": 0
+        }]}],
+        "materials": materials,
+        "nodes": [{"name": "Quad", "mesh": 0}],
+        "scenes": [{"nodes": [0]}],
+        "scene": 0
+    });
+    extra(&mut g);
+    g
+}
+
+fn import_json(name: &str, g: &Value) -> (Imported, PathBuf) {
+    let dir = scratch(name);
+    let path = dir.join(format!("{name}.gltf"));
+    fs::write(&path, serde_json::to_vec(g).unwrap()).unwrap();
+    (import(&path).unwrap(), dir)
+}
+
+/// The Material layer and the image layers of the group for `tag`.
+fn group_of<'a>(
+    scene: &'a Scene,
+    tag: &str,
+) -> (
+    &'a crate::shader_tree::MaterialChannels,
+    Vec<&'a crate::shader_tree::TextureLayer>,
+) {
+    let tree = &scene.shader_tree;
+    let group = tree
+        .nodes
+        .iter()
+        .find(|n| matches!(&n.kind, NodeKind::Group(_)) && n.name == tag)
+        .unwrap_or_else(|| {
+            panic!(
+                "no group {tag}: {:?}",
+                tree.nodes.iter().map(|n| &n.name).collect::<Vec<_>>()
+            )
+        });
+    let material = tree
+        .nodes
+        .iter()
+        .filter(|n| n.parent == Some(group.id))
+        .find_map(|n| match &n.kind {
+            NodeKind::Material(m) => Some(&**m),
+            _ => None,
+        })
+        .expect("a Material layer");
+    let layers = tree
+        .nodes
+        .iter()
+        .filter(|n| n.parent == Some(group.id))
+        .filter_map(|n| match &n.kind {
+            NodeKind::Texture(t) => Some(t),
+            _ => None,
+        })
+        .collect();
+    (material, layers)
+}
+
+#[test]
+fn a_foreign_material_becomes_a_shader_tree_group() {
+    let g = quad_gltf(
+        json!([{"name": "Paint", "pbrMetallicRoughness": {
+            "baseColorFactor": [0.2, 0.4, 0.6, 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.25
+        }}]),
+        |_| {},
+    );
+    let (back, _) = import_json("foreign", &g);
+    let mesh = &back.scene.items[0].mesh;
+    assert!(mesh.faces.iter().all(|f| f.material == "Paint"));
+    let (m, layers) = group_of(&back.scene, "Paint");
+    assert!(
+        (m.diffuse_color[1] - 0.4).abs() < 1e-6,
+        "{:?}",
+        m.diffuse_color
+    );
+    assert!(m.metallic.abs() < 1e-9);
+    assert!((m.roughness - 0.25).abs() < 1e-6, "{}", m.roughness);
+    assert!(layers.is_empty());
+    assert!(back.scene.material("Paint").is_none(), "no flat copy");
+}
+
+#[test]
+fn texture_sets_and_colours_come_in_per_corner() {
+    let (back, _) = import_json("sets", &quad_gltf(json!([{"name": "M"}]), |_| {}));
+    let mesh = &back.scene.items[0].mesh;
+    assert_eq!(mesh.vertices.len(), 4);
+    assert_eq!(mesh.faces.len(), 2);
+    let second = &mesh.uv_maps[&uv_map_name(1)];
+    assert_eq!(second.len(), 2);
+    // Set 1 point 2 is (0.5, 0.5): V turned over, 0.5 stays.
+    assert!(second.iter().flatten().all(Option::is_some));
+    let first = &mesh.uv_maps[UV_MAP];
+    // Point 0 has uv (0, 1) in glTF, (0, 0) in Operandi.
+    assert_eq!(first[0][0], Some(DVec2::new(0., 0.)));
+    let colours = &mesh.attributes.corner_colors[COLOR_MAP];
+    assert_eq!(colours[0][0], Some(glam::DVec4::new(1., 0., 0., 1.)));
+    assert!(back.notes.iter().any(|n| n.contains("vertex colours")));
+}
+
+#[test]
+fn the_node_tree_comes_in_with_instances_cameras_and_lights() {
+    let g = quad_gltf(json!([{"name": "M"}]), |g| {
+        g["nodes"] = json!([
+            {"name": "Rig", "translation": [1, 2, 3], "children": [1, 2, 3, 4]},
+            {"name": "A", "mesh": 0, "rotation": [0, std::f64::consts::FRAC_1_SQRT_2, 0, std::f64::consts::FRAC_1_SQRT_2]},
+            {"name": "B", "mesh": 0, "scale": [2, 2, 2]},
+            {"name": "Cam", "camera": 0},
+            {"name": "Lamp", "extensions": {"KHR_lights_punctual": {"light": 0}}}
+        ]);
+        g["cameras"] = json!([{"type": "perspective", "perspective": {"yfov": 0.5, "znear": 0.1, "zfar": 50}}]);
+        g["extensionsUsed"] = json!(["KHR_lights_punctual"]);
+        g["extensions"] = json!({"KHR_lights_punctual": {"lights": [
+            {"type": "spot", "intensity": 683, "color": [1, 0.5, 0.25],
+             "spot": {"innerConeAngle": 0.2, "outerConeAngle": 0.5}}
+        ]}});
+    });
+    let (back, _) = import_json("tree", &g);
+    let s = &back.scene;
+    let by = |name: &str| s.items.iter().find(|i| i.name == name).unwrap();
+    let rig = by("Rig");
+    assert!(rig.parent.is_none());
+    assert!((rig.transform.translation - DVec3::new(1., 2., 3.)).length() < 1e-9);
+    let (a, b) = (by("A"), by("B"));
+    assert_eq!(a.parent, Some(rig.id));
+    assert!((a.transform.rotation.y - std::f64::consts::FRAC_PI_2).abs() < 1e-5);
+    assert_eq!(b.instance_of, Some(a.id));
+    assert!((b.transform.scale - DVec3::splat(2.)).length() < 1e-9);
+    // Points stay in the mesh's own space.
+    assert!(a.mesh.vertices.contains(&DVec3::new(1., 1., 0.)));
+    let cam = by("Cam");
+    assert_eq!(cam.parent, Some(rig.id));
+    let c = cam.camera.as_ref().unwrap();
+    assert_eq!(c.projection, Projection::Perspective);
+    let fov = 2. * (c.film_height / 2. / c.focal_length).atan();
+    assert!((fov - 0.5).abs() < 1e-9);
+    assert!(c.clipping && (c.clip_far - 50.).abs() < 1e-9);
+    let lamp = by("Lamp").light.as_ref().unwrap();
+    assert_eq!(lamp.kind, LightKind::Spot);
+    // 683 cd is 1 W/sr: Cycles gets 4π W.
+    assert!((lamp.intensity - 1.).abs() < 1e-9);
+    assert!((lamp.cone_angle - 1.0).abs() < 1e-9);
+    assert!((lamp.soft_edge - 0.3).abs() < 1e-9);
+    assert_eq!(lamp.color, [1., 0.5, 0.25]);
+}
+
+#[test]
+fn pictures_are_unpacked_and_drive_image_layers() {
+    let picture = png();
+    let g = quad_gltf(
+        json!([{"name": "Wood", "pbrMetallicRoughness": {
+            "baseColorTexture": {"index": 0},
+            "metallicRoughnessTexture": {"index": 1, "texCoord": 1},
+            "roughnessFactor": 0.5
+        }, "normalTexture": {"index": 0}}]),
+        |g| {
+            g["images"] = json!([
+                {"name": "wood_albedo", "uri": data_uri("image/png", &picture)},
+                {"uri": data_uri("image/png", &picture), "mimeType": "image/png"}
+            ]);
+            g["textures"] = json!([{"source": 0}, {"source": 1}]);
+        },
+    );
+    let (back, dir) = import_json("pictures", &g);
+    let folder = dir.join("pictures_textures");
+    assert!(folder.join("wood_albedo.png").is_file());
+    assert!(folder.join("image_1.png").is_file());
+    let (_, layers) = group_of(&back.scene, "Wood");
+    let effects: Vec<TextureEffect> = layers.iter().map(|l| l.effect).collect();
+    for e in [
+        TextureEffect::DiffuseColor,
+        TextureEffect::Metallic,
+        TextureEffect::Roughness,
+        TextureEffect::Normal,
+    ] {
+        assert!(effects.contains(&e), "{e:?} in {effects:?}");
+    }
+    let settings = |e: TextureEffect| {
+        layers
+            .iter()
+            .find(|l| l.effect == e)
+            .and_then(|l| match &l.source {
+                TextureSource::ImageMap { settings, .. } => Some((**settings).clone()),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert_eq!(settings(TextureEffect::Metallic).swizzle, Swizzle::Blue);
+    let rough = settings(TextureEffect::Roughness);
+    assert_eq!(rough.swizzle, Swizzle::Green);
+    assert!((rough.brightness - 0.5).abs() < 1e-9, "factor × texel");
+    // The metallic-roughness picture reads the second texture set.
+    let metal = layers
+        .iter()
+        .find(|l| l.effect == TextureEffect::Metallic)
+        .unwrap();
+    let locator = back
+        .scene
+        .items
+        .iter()
+        .find(|i| Some(i.id) == metal.locator)
+        .and_then(|i| match &i.texture {
+            Some(crate::texture_locator::TextureItem::Locator(l)) => Some(l.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(locator.uv_map.as_deref(), Some(uv_map_name(1).as_str()));
+    assert!(back.notes.iter().any(|n| n.contains("unpacked")));
+}
+
+#[test]
+fn texture_transform_becomes_repeat_rotation_and_offset() {
+    // Scale only: repeat, and a whole-tile shift from turning V over.
+    let (repeat, rotate, offset) = uv_transform(&json!({"scale": [4, 2]}));
+    assert_eq!(repeat, [4., 2.]);
+    assert_eq!(rotate, 0.);
+    assert_eq!(offset, [0., -1.]);
+    // A glTF rotation turns the other way in Operandi's V-up UVs.
+    let (_, rotate, _) = uv_transform(&json!({"rotation": std::f64::consts::FRAC_PI_2}));
+    assert!((rotate + 90.).abs() < 1e-9);
+    // Check against the matrix: F·T·R·S·F maps (0, 0) to the offset and
+    // (1, 0) to offset + R(−θ)·S·(1, 0).
+    let t = json!({"offset": [0.25, 0.1], "rotation": 0.3, "scale": [2, 3]});
+    let (repeat, rotate, offset) = uv_transform(&t);
+    let gl = |u: f64, v: f64| {
+        let (s, c) = 0.3f64.sin_cos();
+        let (u, v) = (u * 2., v * 3.);
+        (c * u - s * v + 0.25, s * u + c * v + 0.1)
+    };
+    for (u, v) in [(0., 0.), (1., 0.), (0.3, 0.7)] {
+        let (gu, gv) = gl(u, 1. - v);
+        let want = (gu, 1. - gv);
+        let [ru, rv] = crate::texture_locator::uv_transform([u, v], repeat, rotate);
+        let got = (ru + offset[0], rv + offset[1]);
+        assert!(
+            (got.0 - want.0).abs() < 1e-9 && (got.1 - want.1).abs() < 1e-9,
+            "{got:?} vs {want:?}"
+        );
+    }
+}
+
+#[test]
+fn required_extensions_are_checked_by_name() {
+    let g = quad_gltf(json!([{"name": "M"}]), |g| {
+        g["extensionsUsed"] = json!(["KHR_texture_transform"]);
+        g["extensionsRequired"] = json!(["KHR_texture_transform"]);
+    });
+    let (back, _) = import_json("required-ok", &g);
+    assert_eq!(back.scene.items.len(), 1);
+    let g = quad_gltf(json!([{"name": "M"}]), |g| {
+        g["extensionsUsed"] = json!(["KHR_draco_mesh_compression"]);
+        g["extensionsRequired"] = json!(["KHR_draco_mesh_compression"]);
+    });
+    let dir = scratch("required-no");
+    let path = dir.join("x.gltf");
+    fs::write(&path, serde_json::to_vec(&g).unwrap()).unwrap();
+    let e = import(&path).unwrap_err();
+    assert!(e.contains("KHR_draco_mesh_compression"), "{e}");
+}
+
+#[test]
+fn unlit_alpha_and_extensions_reach_the_material() {
+    let g = quad_gltf(
+        json!([
+            {"name": "Glow", "extensions": {"KHR_materials_unlit": {}},
+             "pbrMetallicRoughness": {"baseColorFactor": [1, 0.5, 0, 1]}},
+            {"name": "Coat", "alphaMode": "BLEND",
+             "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 0.25]},
+             "extensions": {"KHR_materials_clearcoat": {"clearcoatFactor": 0.8}}}
+        ]),
+        |g| {
+            g["meshes"][0]["primitives"][0]["material"] = json!(0);
+            let second = g["meshes"][0]["primitives"][0].clone();
+            let mut second = second;
+            second["material"] = json!(1);
+            g["meshes"][0]["primitives"]
+                .as_array_mut()
+                .unwrap()
+                .push(second);
+        },
+    );
+    let (back, _) = import_json("unlit", &g);
+    let (glow, _) = group_of(&back.scene, "Glow");
+    assert!(glow.luminous_intensity > 0., "unlit glows");
+    assert!(glow.diffuse_color.iter().all(|c| *c == 0.));
+    let (coat, _) = group_of(&back.scene, "Coat");
+    assert!((coat.clearcoat_amount - 0.8).abs() < 1e-9);
+    assert!((coat.dissolve - 0.75).abs() < 1e-9, "{}", coat.dissolve);
+}
+
+/// Imports every .glb/.gltf in `OPERANDI_GLTF_SAMPLES` (for example the
+/// Khronos glTF-Sample-Assets) and prints what came in:
+/// `OPERANDI_GLTF_SAMPLES=<folder> cargo test --locked --workspace -- gltf_scene_tests::sample_files --ignored --nocapture`
+#[test]
+#[ignore = "needs OPERANDI_GLTF_SAMPLES"]
+fn sample_files() {
+    let Ok(dir) = std::env::var("OPERANDI_GLTF_SAMPLES") else {
+        return;
+    };
+    let mut files: Vec<PathBuf> = fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("glb" | "gltf")))
+        .collect();
+    files.sort();
+    for path in files {
+        match import(&path) {
+            Ok(back) => {
+                let s = &back.scene;
+                let layers = s
+                    .shader_tree
+                    .nodes
+                    .iter()
+                    .filter(|n| matches!(n.kind, NodeKind::Texture(_)))
+                    .count();
+                println!(
+                    "{}: {} items ({} meshes, {} instances), {} polygons, {} image layers",
+                    path.display(),
+                    s.items.len(),
+                    s.items.iter().filter(|i| i.is_mesh()).count(),
+                    s.items.iter().filter(|i| i.instance_of.is_some()).count(),
+                    s.items.iter().map(|i| i.mesh.faces.len()).sum::<usize>(),
+                    layers
+                );
+                for n in &back.notes {
+                    println!("    {n}");
+                }
+                // Out again and back in (OPERANDI_GLTF_OUT keeps the files).
+                let out = std::env::var("OPERANDI_GLTF_OUT")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|_| scratch("samples-out"));
+                let again = out.join(path.file_name().unwrap());
+                match export(&again, s, ExportFormat::Glb) {
+                    Ok(report) => {
+                        for n in &report.notes {
+                            println!("    export: {n}");
+                        }
+                        match import(&again) {
+                            Ok(b) => println!(
+                                "    again: {} items, {} polygons, {} image layers",
+                                b.scene.items.len(),
+                                b.scene
+                                    .items
+                                    .iter()
+                                    .map(|i| i.mesh.faces.len())
+                                    .sum::<usize>(),
+                                b.scene
+                                    .shader_tree
+                                    .nodes
+                                    .iter()
+                                    .filter(|n| matches!(n.kind, NodeKind::Texture(_)))
+                                    .count()
+                            ),
+                            Err(e) => println!("    again: refused: {e}"),
+                        }
+                    }
+                    Err(e) => println!("    export failed: {e}"),
+                }
+            }
+            Err(e) => println!("{}: refused: {e}", path.display()),
+        }
+    }
+}
+
+#[test]
+fn gpu_instances_become_mesh_instances_under_their_node() {
+    let mut extra = Vec::new();
+    for v in [0f32, 0., 0., 5., 0., 0., 0., 5., 0.] {
+        extra.extend(v.to_le_bytes());
+    }
+    let g = quad_gltf(json!([{"name": "M"}]), |g| {
+        g["buffers"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"byteLength": 36, "uri": data_uri("application/octet-stream", &extra)}));
+        g["bufferViews"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"buffer": 1, "byteLength": 36}));
+        g["accessors"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"bufferView": 5, "componentType": 5126, "count": 3, "type": "VEC3"}));
+        g["extensionsUsed"] = json!(["EXT_mesh_gpu_instancing"]);
+        g["nodes"][0]["extensions"] =
+            json!({"EXT_mesh_gpu_instancing": {"attributes": {"TRANSLATION": 5}}});
+    });
+    let (back, _) = import_json("instancing", &g);
+    let s = &back.scene;
+    let holder = s.items.iter().find(|i| i.name == "Quad").unwrap();
+    assert!(holder.is_group_locator());
+    let copies: Vec<_> = s
+        .items
+        .iter()
+        .filter(|i| i.parent == Some(holder.id))
+        .collect();
+    assert_eq!(copies.len(), 3);
+    assert_eq!(copies.iter().filter(|i| i.instance_of.is_some()).count(), 2);
+    assert!((copies[2].transform.translation - DVec3::new(0., 5., 0.)).length() < 1e-9);
+}
