@@ -10,6 +10,7 @@ action-world ActionWorld
 add-color-texture AddColorTexture
 add-displacement-texture AddDisplacementTexture
 add-fur-texture AddFurTexture
+add-influence AddInfluence
 add-joints-to-bind AddJointsToBind
 add-mask-texture AddMaskTexture
 add-orientation-task AddOrientationTask
