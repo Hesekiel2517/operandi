@@ -49,6 +49,22 @@ pub fn freeze_split(t: &Transform, part: TransformReset) -> (Transform, DMat4) {
     // P' = T R S with one factor dropped; B = P'^-1 P, written out per part
     // so it stays exact instead of going through a 4x4 inverse.
     let rotation = t.rotation_quat();
+    if t.shear != DVec3::ZERO {
+        // With a lean (item_shear.rs) the shape K = shear · scale stands
+        // where S does below.
+        let k = crate::item_shear::shape(t.shear, t.scale);
+        let b = match part {
+            TransformReset::Position => {
+                DMat4::from_translation(k.inverse() * (rotation.inverse() * t.translation))
+            }
+            TransformReset::Rotation => {
+                DMat4::from_mat3(k.inverse() * DMat3::from_quat(rotation) * k)
+            }
+            TransformReset::Scale => DMat4::from_scale(t.scale),
+            TransformReset::All => t.matrix(),
+        };
+        return (kept, b);
+    }
     let b = match part {
         // B = (R S)^-1 T R S: a move by the position in the item's own axes.
         TransformReset::Position => {

@@ -330,6 +330,8 @@ mod item_groups;
 mod item_list_header;
 #[path = "item_reorder.rs"]
 mod item_reorder;
+#[path = "item_shear.rs"]
+mod item_shear;
 #[path = "item_tabs_tier3.rs"]
 mod item_tabs_tier3;
 #[cfg(operandi_specs)]

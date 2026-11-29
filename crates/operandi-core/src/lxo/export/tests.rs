@@ -196,6 +196,7 @@ fn lxe_o_05_transforms_reopen_with_oracle_world_points() {
         scale: DVec3::new(1., 2., 0.5),
         zxy: true,
         order: None,
+        shear: glam::DVec3::ZERO,
     };
     assert_round_trip(&scene);
     let back = reopen(&write_ok(&scene));
@@ -226,6 +227,7 @@ fn xyz_rotations_are_written_as_the_same_zxy_rotation() {
         scale: DVec3::ONE,
         zxy: false,
         order: None,
+        shear: glam::DVec3::ZERO,
     };
     let zxy = Transform {
         rotation: zxy_angles(&t),
@@ -557,6 +559,7 @@ fn combined_scene_round_trips_byte_identically() {
             scale: s,
             zxy,
             order: None,
+            shear: glam::DVec3::ZERO,
         };
     }
     scene.items[0].common.editor_color = Some(crate::EditorColor::Purple);

@@ -19,7 +19,17 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = RENDERER_VERSION;
+const CURRENT_VERSION: u32 = ITEM_SHEAR_VERSION;
+/// Version 71: item shear (`Transform::shear`, item_shear.rs). A v70 build
+/// would refuse the unknown field; a scene with no skewed item keeps its
+/// older number.
+const ITEM_SHEAR_VERSION: u32 = 71;
+fn has_v71_shear(scene: &Scene) -> bool {
+    scene
+        .items
+        .iter()
+        .any(|i| !crate::item_shear::is_none(&i.transform.shear))
+}
 /// Version 70: the Render item's Renderer choice (`RenderSettings::
 /// renderer`, renderer kits). A v69 build would refuse the unknown field;
 /// a scene rendering with Cycles keeps its older number.
@@ -661,7 +671,9 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v70_renderer(scene) {
+        version: if has_v71_shear(scene) {
+            ITEM_SHEAR_VERSION
+        } else if has_v70_renderer(scene) {
             RENDERER_VERSION
         } else if has_v69_falloffs(scene) {
             FALLOFF_ITEMS_VERSION
@@ -841,6 +853,9 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < ITEM_SHEAR_VERSION && has_v71_shear(&doc.scene) {
+        return Err("Item shear requires native version 71".into());
     }
     if doc.version < RENDERER_VERSION && has_v70_renderer(&doc.scene) {
         return Err("A kit renderer requires native version 70".into());

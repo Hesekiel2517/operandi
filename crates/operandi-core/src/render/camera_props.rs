@@ -413,6 +413,11 @@ impl TransformReset {
         if matches!(self, TransformReset::Scale | TransformReset::All) {
             t.scale = DVec3::ONE;
         }
+        // All is the whole transform; a part leaves the lean alone
+        // (item_shear.rs).
+        if self == TransformReset::All {
+            t.shear = DVec3::ZERO;
+        }
         t
     }
 }
@@ -613,6 +618,7 @@ mod tests {
             scale: DVec3::splat(2.0),
             zxy: true,
             order: None,
+            shear: glam::DVec3::ZERO,
         };
         let p = TransformReset::Position.apply(&t);
         assert_eq!(p.translation, DVec3::ZERO);

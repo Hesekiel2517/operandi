@@ -742,6 +742,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `translation` ([x, y, z]): Position relative to the parent, metres, absolute.
   - `rotation` ([x, y, z]): Euler angles, radians, absolute (X then Y then Z, as scene_info reports).
   - `scale` ([x, y, z]): Scale factors, absolute (1 = unscaled).
+  - `shear` ([x, y, z]): The lean as [XY, XZ, YZ], absolute (0 = none): XY is how far the item's Y axis leans toward X per unit of Y, XZ Z toward X, YZ Z toward Y.
 - **`symmetry.set`** — Set modelling symmetry.
   - `axis` (string): "off" (default), "x", "y" or "z".
   - `offset` (number): Symmetry plane offset along the axis, metres; default 0.
@@ -1410,7 +1411,7 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.marker.delete`** — Deletes markers (TL-52).
   - `ids` (string): Marker ids; default the selected markers.
 - **`transform.channel`** — Set one transform channel of an item (default the active item); value "?" answers the current value. One undo step; on the Texture Locator a live Move/Rotate/Scale/Transform holds, one step inside that tool, as a drag of its handle (PD-Q12).
-  - `name` (string, required): pos.X/Y/Z (metres), rot.X/Y/Z (radians, or with deg) or scl.X/Y/Z (a Texture Locator's Size, at least 0.001).
+  - `name` (string, required): pos.X/Y/Z (metres), rot.X/Y/Z (radians, or with deg), scl.X/Y/Z (a Texture Locator's Size, at least 0.001) or shearXY/XZ/YZ (the lean: XY is how far the item's Y axis leans toward X per unit of Y; 0 is none).
   - `value` (any, required): The new value; "?" reads it.
   - `mode` (integer): Not supported yet (the map's mode); leave it out.
   - `item` (integer): Item id; default the active item.

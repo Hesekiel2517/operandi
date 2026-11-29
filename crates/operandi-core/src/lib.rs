@@ -113,6 +113,8 @@ pub mod item_extras;
 pub mod item_groups;
 #[path = "scene_items/item_list.rs"]
 pub mod item_list;
+#[path = "scene_items/item_shear.rs"]
+pub mod item_shear;
 #[path = "scene_items/item_target.rs"]
 pub mod item_target;
 #[path = "scene_items/item_transform_ops.rs"]

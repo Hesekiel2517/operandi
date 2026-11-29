@@ -17,6 +17,12 @@ pub struct Transform {
     /// [`Transform::set_rotation_order`]. Native version 43.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<RotationOrder>,
+    /// The item's lean (item_shear.rs): XY, XZ and YZ, where XY is how far
+    /// the item's Y axis leans toward its X per unit of Y. Zero for an item
+    /// that isn't skewed. The matrix is move · turn · shear · scale.
+    /// Native version 71.
+    #[serde(default, skip_serializing_if = "crate::item_shear::is_none")]
+    pub shear: DVec3,
 }
 impl Default for Transform {
     fn default() -> Self {
@@ -26,6 +32,7 @@ impl Default for Transform {
             scale: DVec3::ONE,
             zxy: false,
             order: None,
+            shear: DVec3::ZERO,
         }
     }
 }
@@ -133,7 +140,17 @@ impl Transform {
         self.rotation_order().angles(q)
     }
     pub fn matrix(&self) -> DMat4 {
-        DMat4::from_scale_rotation_translation(self.scale, self.rotation_quat(), self.translation)
+        self.matrix_turned(self.rotation_quat())
+    }
+    /// The matrix with `rotation` in place of the item's own (a target or
+    /// a Physical Sun turns it): move · `rotation` · shear · scale.
+    pub fn matrix_turned(&self, rotation: glam::DQuat) -> DMat4 {
+        if self.shear == DVec3::ZERO {
+            return DMat4::from_scale_rotation_translation(self.scale, rotation, self.translation);
+        }
+        DMat4::from_translation(self.translation)
+            * DMat4::from_quat(rotation)
+            * DMat4::from_mat3(crate::item_shear::shape(self.shear, self.scale))
     }
     /// The rotation the angles make in this transform's order.
     pub fn rotation_quat(&self) -> glam::DQuat {
@@ -674,6 +691,8 @@ impl Scene {
             if !i.transform.translation.is_finite()
                 || !i.transform.rotation.is_finite()
                 || !i.transform.scale.is_finite()
+                || !i.transform.shear.is_finite()
+                || i.transform.shear.abs().max_element() > 1e8
                 || i.transform.scale.abs().min_element() <= 1e-8
                 || i.transform.scale.abs().max_element() > 1e8
                 || i.transform.translation.abs().max_element() > 1e9
@@ -681,7 +700,8 @@ impl Scene {
             {
                 *finite_transform_range = i.transform.translation.is_finite()
                     && i.transform.rotation.is_finite()
-                    && i.transform.scale.is_finite();
+                    && i.transform.scale.is_finite()
+                    && i.transform.shear.is_finite();
                 return Err("Invalid item transform".into());
             }
             i.mesh.validate()?;
@@ -979,11 +999,11 @@ impl Scene {
             // (LP-04, LP-SUN-01); its children follow.
             if let Some(rotation) = self.driven_rotation(item, matrix, aim_depth) {
                 let position = matrix.w_axis.truncate();
-                matrix = DMat4::from_scale_rotation_translation(
-                    item.transform.scale,
-                    rotation,
-                    position,
-                );
+                matrix = Transform {
+                    translation: position,
+                    ..item.transform.clone()
+                }
+                .matrix_turned(rotation);
             }
         }
         if !matrix.is_finite() {

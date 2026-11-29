@@ -4,7 +4,7 @@ use super::*;
 pub(super) const COMMANDS: &[Entry] = &[
     // The map's Transform Channel (PD-Q12): on a live item tool's Texture
     // Locator it is one step inside the tool.
-    script("transform.channel", Items, "Sets (or with ? reads) one transform channel: pos.X/Y/Z, rot.X/Y/Z, scl.X/Y/Z; one undo step.")
+    script("transform.channel", Items, "Sets (or with ? reads) one transform channel: pos.X/Y/Z, rot.X/Y/Z, scl.X/Y/Z, shearXY/XZ/YZ; one undo step.")
         .during_transform_tool()
         .undo()
         .query()
@@ -14,7 +14,7 @@ pub(super) const COMMANDS: &[Entry] = &[
             jreq(
                 "name",
                 "string",
-                "pos.X/Y/Z (metres), rot.X/Y/Z (radians, or with deg) or scl.X/Y/Z (a Texture Locator's Size, at least 0.001).",
+                "pos.X/Y/Z (metres), rot.X/Y/Z (radians, or with deg), scl.X/Y/Z (a Texture Locator's Size, at least 0.001) or shearXY/XZ/YZ (the lean: XY is how far the item's Y axis leans toward X per unit of Y; 0 is none).",
             ),
             jreq("value", "any", "The new value; \"?\" reads it."),
             jopt(

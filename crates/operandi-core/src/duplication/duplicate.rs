@@ -1202,6 +1202,7 @@ pub(crate) fn item_placement(
             scale,
             zxy: false,
             order: None,
+            shear: glam::DVec3::ZERO,
         },
         mesh,
     ))

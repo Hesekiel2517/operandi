@@ -130,6 +130,7 @@ pub(crate) fn local_transform(parent_world: DMat4, world: DMat4) -> Result<crate
         scale,
         zxy: false,
         order: None,
+        shear: glam::DVec3::ZERO,
     })
 }
 

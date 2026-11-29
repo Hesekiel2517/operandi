@@ -285,7 +285,8 @@ fn about(
     // edit goes in front of that, so R'·S' = Rpᵀ·P⁻¹·edit·P·Rp·(R·S).
     let outer = DMat3::from_mat4(parent) * pivot_turn;
     let own = DMat3::from_quat(before.rotation_quat());
-    let linear = outer.inverse() * edit * outer * own * DMat3::from_diagonal(before.scale);
+    let linear =
+        outer.inverse() * edit * outer * own * crate::item_shear::shape(before.shear, before.scale);
     let columns = [linear.x_axis, linear.y_axis, linear.z_axis];
     let lengths = columns.map(DVec3::length);
     if lengths.iter().any(|l| !l.is_finite() || *l <= 1e-12) {

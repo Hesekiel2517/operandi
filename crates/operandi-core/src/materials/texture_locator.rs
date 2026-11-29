@@ -752,6 +752,7 @@ mod tests {
             scale: DVec3::new(2., 4., 8.),
             zxy: false,
             order: None,
+            shear: glam::DVec3::ZERO,
         };
         let to = t.matrix().inverse();
         // A point one Size along the locator's own X (world +Y after the

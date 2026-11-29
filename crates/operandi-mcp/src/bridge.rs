@@ -144,7 +144,7 @@ impl Bridge {
         vec![
             def(
                 "scene_info",
-                "Items (id, name, kind: mesh, camera, light, backdrop or groupLocator; parent, visibility, transform, element counts), the selection, the active tool, symmetry, and undo/redo history labels. Transforms: translation metres, rotation radians (Euler X, Y, Z), scale factors. item_get gives one item's camera, light or backdrop properties.",
+                "Items (id, name, kind: mesh, camera, light, backdrop or groupLocator; parent, visibility, transform, element counts), the selection, the active tool, symmetry, and undo/redo history labels. Transforms: translation metres, rotation radians (Euler X, Y, Z), scale factors, shear (the lean XY, XZ, YZ; 0 = none). item_get gives one item's camera, light or backdrop properties.",
                 json!({"type": "object", "properties": {}}),
             ),
             def(
@@ -751,6 +751,7 @@ impl Bridge {
                         "translation": v3(i.transform.translation),
                         "rotation": v3(i.transform.rotation),
                         "scale": v3(i.transform.scale),
+                        "shear": v3(i.transform.shear),
                     },
                     "vertices": i.mesh.vertices.len(),
                     "edges": i.mesh.edges().len(),

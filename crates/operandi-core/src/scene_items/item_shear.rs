@@ -1,0 +1,254 @@
+//! Item shear: an item's lean (docs/ITEM_SHEAR.md).
+//!
+//! An item's matrix is move · turn · shear · scale. Shear is three
+//! numbers, in the item's own space:
+//!
+//! - **XY**: how far the Y axis leans toward X, per unit of Y;
+//! - **XZ**: how far the Z axis leans toward X, per unit of Z;
+//! - **YZ**: how far the Z axis leans toward Y, per unit of Z.
+//!
+//! The X axis never leans, and the rotation stays a square set of axes: X
+//! along the item's X, Y its Y made square to that, Z = X × Y (the frame
+//! `item_pivots::own_axes` gives). Shear sits outside the scale, so the
+//! lean is the same whatever the scale.
+//!
+//! Every matrix that isn't squashed flat is exactly one position,
+//! rotation, shear and scale ([`from_matrix`]), so an edit never has to be
+//! refused because the channels can't hold it.
+//!
+//! Provisional (SHEAR-Q01): the meaning and the channel names are our own
+//! until the spec side says what a file's shear item holds.
+use crate::scene::Transform;
+use glam::{DMat3, DMat4, DQuat, DVec3};
+
+/// The shear channel names, XY first (`transform.channel`).
+pub const CHANNELS: [&str; 3] = ["shearXY", "shearXZ", "shearYZ"];
+
+/// A lean smaller than this is none: what's left over when a matrix made
+/// without shear is taken apart again.
+pub const NONE_BELOW: f64 = 1e-9;
+
+/// No shear (serde: the field is left out of the file).
+pub fn is_none(shear: &DVec3) -> bool {
+    *shear == DVec3::ZERO
+}
+
+/// The shear matrix alone: X stays, Y leans toward X by `shear.x`, Z
+/// toward X by `shear.y` and toward Y by `shear.z`.
+pub fn matrix(shear: DVec3) -> DMat3 {
+    DMat3::from_cols(
+        DVec3::X,
+        DVec3::new(shear.x, 1., 0.),
+        DVec3::new(shear.y, shear.z, 1.),
+    )
+}
+
+/// Shear · scale: an item's shape before it is turned and moved.
+pub fn shape(shear: DVec3, scale: DVec3) -> DMat3 {
+    matrix(shear) * DMat3::from_diagonal(scale)
+}
+
+/// A linear part taken apart: `rotation · shape(shear, scale)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Parts {
+    pub rotation: DMat3,
+    pub shear: DVec3,
+    pub scale: DVec3,
+}
+
+/// `linear` as a rotation, a shear and a scale, or `None` when it is
+/// squashed flat or not finite. A mirrored matrix needs an odd number of
+/// negative scales: the signs follow `like` (the scale it had), changing
+/// one axis when the count is wrong, the first negative one or else X.
+pub fn split(linear: DMat3, like: DVec3) -> Option<Parts> {
+    if !linear.is_finite() {
+        return None;
+    }
+    // Gram-Schmidt: X as it is, Y made square to it, Z to both.
+    let l0 = linear.x_axis.length();
+    let q0 = linear.x_axis / l0;
+    let u01 = q0.dot(linear.y_axis);
+    let r1 = linear.y_axis - q0 * u01;
+    let l1 = r1.length();
+    let q1 = r1 / l1;
+    let u02 = q0.dot(linear.z_axis);
+    let u12 = q1.dot(linear.z_axis);
+    let r2 = linear.z_axis - q0 * u02 - q1 * u12;
+    let l2 = r2.length();
+    let q2 = r2 / l2;
+    let lengths = [l0, l1, l2];
+    let largest = l0.max(linear.y_axis.length()).max(linear.z_axis.length());
+    if lengths
+        .iter()
+        .any(|l| !l.is_finite() || *l <= 1e-12 * largest || *l <= 1e-300)
+    {
+        return None;
+    }
+    let mirrored = q0.cross(q1).dot(q2) < 0.;
+    let mut sign = like.to_array().map(|s| if s < 0. { -1. } else { 1. });
+    if (sign[0] * sign[1] * sign[2] < 0.) != mirrored {
+        let axis = (0..3).find(|&i| sign[i] < 0.).unwrap_or(0);
+        sign[axis] = -sign[axis];
+    }
+    let rotation = DMat3::from_cols(q0 * sign[0], q1 * sign[1], q2 * sign[2]);
+    let scale = DVec3::new(l0 * sign[0], l1 * sign[1], l2 * sign[2]);
+    // Row i of the upper triangle takes sign i; each lean is its entry
+    // over its column's scale.
+    let lean = |row: usize, upper: f64, column: usize| {
+        let v = sign[row] * upper / scale[column];
+        if v.abs() < NONE_BELOW { 0. } else { v }
+    };
+    Some(Parts {
+        rotation,
+        shear: DVec3::new(lean(0, u01, 1), lean(0, u02, 2), lean(1, u12, 2)),
+        scale,
+    })
+}
+
+/// `m` as channels: the position, rotation (in `like`'s rotation order),
+/// shear and scale that make it. `like` is the transform it replaces: its
+/// rotation order and scale signs are kept, and its angles when the turn
+/// is the same. `None` for a matrix squashed flat.
+pub fn from_matrix(m: DMat4, like: &Transform) -> Option<Transform> {
+    if !m.is_finite() {
+        return None;
+    }
+    let parts = split(DMat3::from_mat4(m), like.scale)?;
+    let mut out = like.clone();
+    out.translation = m.w_axis.truncate();
+    out.scale = parts.scale;
+    out.shear = parts.shear;
+    out.rotation = like.angles_for(DQuat::from_mat3(&parts.rotation).normalize());
+    // Keep the old angles when the turn is the same (no 180-degree
+    // relabelling of an unchanged rotation).
+    if like.rotation_quat().dot(out.rotation_quat()).abs() > 1. - 1e-15 {
+        out.rotation = like.rotation;
+    }
+    Some(out)
+}
+
+/// Which shear channel `name` is (0 = XY), any case.
+pub fn channel(name: &str) -> Option<usize> {
+    CHANNELS
+        .iter()
+        .position(|c| c.eq_ignore_ascii_case(name.trim()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: DMat4, b: DMat4) -> bool {
+        a.abs_diff_eq(b, 1e-12)
+    }
+
+    #[test]
+    fn shear_leans_y_toward_x_and_z_toward_x_and_y() {
+        let t = Transform {
+            shear: DVec3::new(0.5, 0.25, 2.),
+            ..Transform::default()
+        };
+        assert_eq!(t.point(DVec3::X), DVec3::X);
+        assert_eq!(t.point(DVec3::Y), DVec3::new(0.5, 1., 0.));
+        assert_eq!(t.point(DVec3::Z), DVec3::new(0.25, 2., 1.));
+    }
+
+    #[test]
+    fn the_lean_is_the_same_whatever_the_scale() {
+        let t = Transform {
+            shear: DVec3::new(0.5, 0., 0.),
+            scale: DVec3::new(3., 2., 1.),
+            ..Transform::default()
+        };
+        // Y is 2 long before the lean; it leans half of that toward X.
+        assert_eq!(t.point(DVec3::Y), DVec3::new(1., 2., 0.));
+        assert_eq!(t.point(DVec3::X), DVec3::new(3., 0., 0.));
+    }
+
+    #[test]
+    fn any_matrix_comes_apart_and_goes_back_together() {
+        let mut like = Transform::default();
+        like.set_rotation_order(crate::scene::RotationOrder::Yzx);
+        for (shear, scale) in [
+            (DVec3::new(0.5, -0.25, 2.), DVec3::new(1., 2., 3.)),
+            (DVec3::new(0., 0., 0.), DVec3::new(2., 2., 0.5)),
+            (DVec3::new(-3., 0.1, 0.), DVec3::new(-1., 2., 3.)),
+            (DVec3::new(0.3, 0.2, 0.1), DVec3::new(1., -2., -3.)),
+        ] {
+            let mut t = like.clone();
+            t.translation = DVec3::new(1., -2., 3.);
+            t.rotation = DVec3::new(0.3, -1.1, 2.);
+            t.shear = shear;
+            t.scale = scale;
+            let mut hint = like.clone();
+            hint.scale = scale;
+            let back = from_matrix(t.matrix(), &hint).unwrap();
+            assert!(close(back.matrix(), t.matrix()), "{t:?} -> {back:?}");
+            assert!(back.shear.abs_diff_eq(shear, 1e-12), "{back:?}");
+            assert!(back.scale.abs_diff_eq(scale, 1e-12), "{back:?}");
+        }
+    }
+
+    #[test]
+    fn a_matrix_without_shear_gives_exactly_none() {
+        let t = Transform {
+            translation: DVec3::new(4., 5., 6.),
+            rotation: DVec3::new(0.7, 0.2, -1.3),
+            scale: DVec3::new(2., 0.5, 3.),
+            ..Transform::default()
+        };
+        let parent = Transform {
+            rotation: DVec3::new(-0.4, 1.9, 0.6),
+            scale: DVec3::splat(2.5),
+            ..Transform::default()
+        };
+        let back = from_matrix(
+            parent.matrix().inverse() * (parent.matrix() * t.matrix()),
+            &t,
+        )
+        .unwrap();
+        assert_eq!(back.shear, DVec3::ZERO);
+        assert_eq!(back.rotation, t.rotation);
+        assert!(back.scale.abs_diff_eq(t.scale, 1e-12));
+    }
+
+    #[test]
+    fn a_world_stretch_of_a_turned_item_reads_as_the_note_says() {
+        // A cube turned 45 degrees about Y, made twice as wide along world X.
+        let t = Transform {
+            rotation: DVec3::new(0., 45f64.to_radians(), 0.),
+            ..Transform::default()
+        };
+        let stretched = DMat4::from_scale(DVec3::new(2., 1., 1.)) * t.matrix();
+        let back = from_matrix(stretched, &t).unwrap();
+        assert!(close(back.matrix(), stretched));
+        assert!((back.rotation.y.to_degrees() - 26.565).abs() < 1e-3);
+        assert!(back.scale.abs_diff_eq(DVec3::new(1.5811, 1., 1.2649), 1e-4));
+        assert!(back.shear.abs_diff_eq(DVec3::new(0., 0.75, 0.), 1e-9));
+    }
+
+    #[test]
+    fn a_mirrored_matrix_keeps_the_negative_axis_it_had() {
+        let t = Transform {
+            rotation: DVec3::new(0.2, 0.4, 0.6),
+            shear: DVec3::new(0.5, 0., 0.25),
+            scale: DVec3::new(1., 1., -2.),
+            ..Transform::default()
+        };
+        let back = from_matrix(t.matrix(), &t).unwrap();
+        assert!(back.scale.abs_diff_eq(t.scale, 1e-12), "{back:?}");
+        assert_eq!(back.rotation, t.rotation);
+        // With no negative axis to follow, the mirror goes on X.
+        let plain = from_matrix(t.matrix(), &Transform::default()).unwrap();
+        assert!(plain.scale.x < 0. && plain.scale.y > 0. && plain.scale.z > 0.);
+        assert!(close(plain.matrix(), t.matrix()));
+    }
+
+    #[test]
+    fn a_flat_matrix_has_no_channels() {
+        let flat = DMat4::from_scale(DVec3::new(1., 0., 1.));
+        assert!(from_matrix(flat, &Transform::default()).is_none());
+        let nan = DMat4::from_scale(DVec3::new(f64::NAN, 1., 1.));
+        assert!(from_matrix(nan, &Transform::default()).is_none());
+    }
+}

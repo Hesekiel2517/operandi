@@ -259,6 +259,7 @@ pub fn point_transforms(mesh: &Mesh) -> Vec<DMat4> {
                 scale: read(SCALE_MAP, v).unwrap_or(DVec3::ONE),
                 zxy: false,
                 order: None,
+                shear: glam::DVec3::ZERO,
             }
             .matrix()
         })
@@ -412,6 +413,7 @@ pub fn copies(scene: &Scene, id: u64, display: bool) -> Vec<Copy> {
             scale,
             zxy: false,
             order: None,
+            shear: glam::DVec3::ZERO,
         }
         .matrix();
         let own = if rep.use_source_transforms {
@@ -924,6 +926,7 @@ mod tests {
             scale: DVec3::new(-1., 1., 1.),
             zxy: false,
             order: None,
+            shear: glam::DVec3::ZERO,
         };
         let m = cloud(&[Transform::default(), t.clone()]);
         m.validate().unwrap();
