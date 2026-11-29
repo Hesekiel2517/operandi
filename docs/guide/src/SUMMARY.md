@@ -184,6 +184,8 @@
         - [kit.toml reference](kits/manifest.md)
         - [Importers](kits/importers.md)
         - [Kit commands](kits/commands.md)
+        - [Renderers](kits/renderers.md)
+        - [The render snapshot (ORS)](kits/ors.md)
         - [Packaging and shipping](kits/packaging.md)
         - [Troubleshooting](kits/troubleshooting.md)
         - [Porting from the reference app](kits/porting.md)

@@ -444,6 +444,8 @@ pub mod kit_item;
 pub mod kit_manifest;
 #[path = "kits/kit_reference.rs"]
 pub mod kit_reference;
+#[path = "kits/kit_render.rs"]
+pub mod kit_render;
 #[path = "anim/layer_channels.rs"]
 pub mod layer_channels;
 #[path = "meshops/mesh_stack.rs"]
@@ -590,6 +592,10 @@ pub mod muscle;
 pub mod muscle_commands;
 #[path = "rigging/pose_tool.rs"]
 pub mod pose_tool;
+#[path = "kits/render_renderer.rs"]
+pub mod render_renderer;
+#[path = "kits/render_snapshot.rs"]
+pub mod render_snapshot;
 #[path = "rigging/rig.rs"]
 pub mod rig;
 #[path = "rigging/rig_commands.rs"]
