@@ -18,6 +18,7 @@ UI Build Mode	Ctrl+Shift+L
 > Tool Bar
   [x] Open
   Compact
+  Collapsed
 ---
 > Windows/Palettes
   Toolbox
@@ -59,6 +60,7 @@ UI Build Mode	Ctrl+Shift+L
 > Tool Bar
   [x] Open
   Compact
+  Collapsed
 ---
 > Windows/Palettes
   Toolbox
@@ -100,6 +102,7 @@ UI Build Mode	Ctrl+Shift+L
 > Tool Bar
   [x] Open
   Compact
+  Collapsed
 ---
 > Windows/Palettes
   Toolbox
@@ -141,6 +144,7 @@ UI Build Mode	Ctrl+Shift+L
 > Tool Bar
   [x] Open
   Compact
+  Collapsed
 ---
 > Windows/Palettes
   Toolbox
@@ -182,6 +186,7 @@ UI Build Mode	Ctrl+Shift+L
 > Tool Bar
   [x] Open
   Compact
+  Collapsed
 ---
 > Windows/Palettes
   Toolbox
@@ -223,6 +228,7 @@ UI Build Mode	Ctrl+Shift+L
 > Tool Bar
   [x] Open
   Compact
+  Collapsed
 ---
 > Windows/Palettes
   Toolbox
@@ -264,6 +270,7 @@ UI Build Mode	Ctrl+Shift+L (greyed: Finish the open dialog, menu or drag first)
 > Tool Bar
   [x] Open (greyed: Finish the open dialog, menu or drag first)
   Compact (greyed: Finish the open dialog, menu or drag first)
+  Collapsed (greyed: Finish the open dialog, menu or drag first)
 ---
 > Windows/Palettes
   Toolbox (greyed: Finish the open dialog, menu or drag first)
@@ -305,6 +312,7 @@ UI Build Mode	Ctrl+Shift+L
 > Tool Bar
   [x] Open
   Compact
+  Collapsed
 ---
 > Windows/Palettes
   Toolbox

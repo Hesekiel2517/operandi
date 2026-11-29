@@ -28,8 +28,11 @@
 | **Inset** (or **Width**) | How far the bevel reaches from the edge. | 0 m |
 | **Mitering Offset** | Edge Bevel: adds an edge this far beyond the bevel on each side, to hold its shape when smoothed. 0 adds none. | 0 m |
 | **Segments** | How many rows of polygons run across the bevel; 1 is a flat strip. Edge Bevel and Edge Chamfer count the same way. | 1 |
-| **Edge Shape** | **Round**, or **Square** and **Sharp** (two flat strips meeting at the original edge). | Round |
-| **Depth** | 100% is the full round profile; lower values flatten it toward a chamfer. Needs **Segments** 2 or more. | 100% |
+| **Edge Shape** | **Round**, or **Square** and **Sharp** (two flat strips meeting at the original edge). Greyed while a **Profile** is picked. | Round |
+| **Profile** | Shapes the strip with one of the [profiles](../modeling/profiles.md) instead of **Edge Shape**. With **Segments** 1 the strip follows the profile's own points. | None |
+| **Reverse Direction** | Reads the profile from the other side of the strip. Needs a **Profile**. | Off |
+| **Reverse Depth** | Flips the profile's bulge: a round becomes a cove. Needs a **Profile**. | Off |
+| **Depth** | 100% is the full round (or the full **Profile**); lower values flatten it toward a chamfer. Needs **Segments** 2 or more, or a **Profile**. | 100% |
 | **Loop Slide** | Edge Bevel. Off: points of the polygons around the bevel move out of its way, so it keeps its full width. On: nothing around it moves, and the bevel slides along the edges beside it and narrows where it has to, as at a corner that isn't square. | On |
 | **Mitering Style** | Edge Bevel: how strips meet where three or more come together. **Default**: a rounded corner, its rows wrapping around in an even grid. **Neutral**: a rounded corner whose lines run straight up into it. **Uniform**: rows nest as smooth arches under a pointed arch. **Pinch**: rows meet in V seams under an arch pinched to a point. Needs **Segments** 2 or more. | Default |
 | **Parallel** | Edge Chamfer: keeps each new edge the offset away from the original edge. | — |
@@ -50,4 +53,5 @@ The greyed rows (**Sharp**, **Coplanar** and the others below them) aren't avail
 - [Edge tab](index.md)
 - [Selection: loops and rings](../selection/loops.md)
 - [Bevel (polygons)](../modeling/polygon-bevel.md)
+- [Profiles](../modeling/profiles.md)
 - [Vertex Bevel](../vertex/vertex-bevel.md)

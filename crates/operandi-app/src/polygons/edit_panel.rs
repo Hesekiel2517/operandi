@@ -17,22 +17,19 @@ const PICK_PROFILE: &str = "Pick a profile first";
 const USED_WITH_SPLIT: &str = "Used with Split on";
 const PROFILE_SETS_LOOPS: &str = "The profile sets the loops; pick None to place slices";
 
-/// The Profile list: none, then the shared Profile layer's shapes.
-pub(crate) fn profile_options() -> Vec<(Option<operandi_core::ProfileShape>, &'static str)> {
-    let mut options = vec![(None, "None")];
-    options.extend(
-        operandi_core::ProfileShape::ALL
-            .into_iter()
-            .map(|s| (Some(s), s.label())),
-    );
-    options
+/// The Profile list: none, then the shared profile library (PR-10, PR-22):
+/// the built-in shapes, then the user's 1D profiles.
+pub(crate) fn profile_options(
+    user: &[std::sync::Arc<operandi_core::CustomProfile>],
+) -> Vec<(Option<operandi_core::Profile>, String)> {
+    crate::profile_library::profile_choices(user)
 }
 
 impl Operandi {
     /// Tool Properties of a Slice tool.
     pub(super) fn slice_form(&self, tool: Tool, p: &Parameters, f: &mut ToolForm<Parameters>) {
         match tool {
-            Tool::LoopSlice => loop_slice_form(p, f),
+            Tool::LoopSlice => loop_slice_form(p, f, &self.profile_library.user),
             Tool::EdgeSlice => edge_slice_form(p, f),
             Tool::PolygonSlice => polygon_slice_form(p, f, self.slice_workplane_normal()),
             _ => self.path_slice_form(tool, p, f),
@@ -54,7 +51,11 @@ pub(super) fn slice_num(
     })
 }
 
-fn loop_slice_form(p: &Parameters, f: &mut ToolForm<Parameters>) {
+fn loop_slice_form(
+    p: &Parameters,
+    f: &mut ToolForm<Parameters>,
+    user: &[std::sync::Arc<operandi_core::CustomProfile>],
+) {
     use crate::live_fields::{check, pick};
     use path_slice_panel::whole;
     let o = &p.slice.loop_slice;
@@ -341,13 +342,16 @@ fn loop_slice_form(p: &Parameters, f: &mut ToolForm<Parameters>) {
             .enabled_if(o.split, USED_WITH_SPLIT),
         )
         .field(
-            // LS-40/LS-44 and DRAG-LAYER section 3: Operandi's own profile
-            // shapes from the shared Profile layer. Never greyed.
+            // LS-40/LS-44 and DRAG-LAYER section 3: the shared profile
+            // library (PR-10). Never greyed.
             pick(
                 "loop-slice-profile",
                 "Profile",
-                &profile_options(),
-                |p| p.slice.loop_slice.profile.shape,
+                &profile_options(user)
+                    .iter()
+                    .map(|(shape, name)| (shape.clone(), name.as_str()))
+                    .collect::<Vec<_>>(),
+                |p| p.slice.loop_slice.profile.shape.clone(),
                 |p, shape| p.slice.loop_slice.profile.shape = shape,
             )
             .tip("Cut the ring with a profile shape (a router cut): the profile sets how many loops there are and how deep each goes"),
