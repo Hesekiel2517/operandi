@@ -72,7 +72,8 @@ Each mesh holds at most 100 million points and 100 million polygons
   EXT_mesh_gpu_instancing copies are Mesh Instances under their node (at
   most 10 000). Points with identical positions are welded; every texture
   coordinate set comes in (`Texture`, `Texture 2`, ...) and COLOR_0 as the
-  `Color` corner map. Materials become shader tree groups through the
+  `Color` corner map, with a Vertex Colors layer (Multiply, Diffuse Color)
+  in the material so it tints the base colour. Materials become shader tree groups through the
   MaterialX `gltf_pbr` table: base colour, alpha (Blend and Mask as
   opacity), metallic-roughness, normal, occlusion and emissive pictures,
   KHR_texture_transform (Repeat, Rotation, Tile Offset; the texture's set
@@ -127,8 +128,6 @@ Each mesh holds at most 100 million points and 100 million polygons
   material variants (stage 3), clearcoat normal, clearcoat roughness,
   sheen and thickness pictures, occlusion strength, normal map scale,
   sampler wrap modes other than Repeat, light range, WebP/KTX2 pictures.
-  Vertex colours are kept as a map but not yet multiplied into the
-  material.
 - SVG is a fixed front view, not the current viewport camera.
 - Not carried: OBJ normals and lines/points on import, textures (except
   glTF import), vertex colors (except glTF import), skins, morphs,
