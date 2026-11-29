@@ -244,8 +244,13 @@ fn the_memory_watch_counts_patches_lighter_than_their_triangles() {
     // 3,600 quads: 16 pieces of two triangles each stored, or four
     // patches each, a quarter of a triangle's weight a patch.
     assert_eq!(resident.triangles(it), (3_600 * 16 * 2, false));
-    assert_eq!(resident.weight(it, false), (3_600 * 16 * 2, false));
-    assert_eq!(resident.weight(it, true), (3_600, false));
+    assert_eq!(resident.weight(it, false, 1), (3_600 * 16 * 2, false));
+    assert_eq!(resident.weight(it, true, 1), (3_600, false));
+    // Nine items showing it: a ninth of the patches each, and the looks
+    // and placement each adds of its own.
+    assert_eq!(resident.weight(it, true, 9), (400 + 3_600 / 12 + 2, false));
+    // Outside a big scene nothing is shared.
+    assert_eq!(resident.weight(it, false, 9), (3_600 * 16 * 2, false));
 }
 
 /// The whole frame on a real (headless) card: nine small sheets of one
@@ -299,4 +304,103 @@ fn a_big_scene_draws_through_patches_and_makes_no_stored_surfaces() {
         differ * 100 < drawn,
         "{differ} of {drawn} pixels differ by more than 24/255"
     );
+}
+
+/// The sheets on a graphics card, looked at from above one corner.
+fn staged() -> Option<(Operandi, Context, Vec<u64>)> {
+    let state = super::performance_tests::headless_gpu()?;
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let mut a = Operandi::empty();
+    a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
+    a.selection_preferences.selection_xray = 0;
+    let ids = sheets(&mut a);
+    a.camera.view = crate::camera::View::Perspective;
+    a.frame(false);
+    a.camera.yaw += 0.4;
+    a.camera.pitch -= 0.3;
+    Some((a, ctx, ids))
+}
+
+fn drawn(a: &mut Operandi, ctx: &Context) -> Vec<u8> {
+    for _ in 0..3 {
+        super::tests::draw(a, ctx, vec2(900., 600.), vec![]);
+    }
+    let gpu = a.viewport_gpu.as_ref().unwrap();
+    let (_, _, rgba) = gpu.read_views().into_iter().next().unwrap();
+    rgba
+}
+
+/// A bump raised in the middle of `id`'s mesh (the same polygons, moved,
+/// as a drag leaves them).
+fn bumped(a: &Operandi, id: u64, by: f64) -> operandi_core::Mesh {
+    let mut mesh = (*item(a, id).mesh).clone();
+    for j in 25..=35 {
+        for i in 25..=35 {
+            mesh.vertices[j * 61 + i].z += by;
+        }
+    }
+    mesh
+}
+
+/// One item moved alone, then two moved together to one new mesh.
+fn edit(a: &mut Operandi, ids: &[u64]) {
+    let set = |a: &mut Operandi, id: u64, mesh: &Shared<operandi_core::Mesh>| {
+        let entry = a.editor.scene.items.iter_mut().find(|i| i.id == id);
+        entry.unwrap().mesh = mesh.clone().into();
+    };
+    let alone = Shared::new(bumped(a, ids[3], 0.3));
+    set(a, ids[3], &alone);
+    let together = Shared::new(bumped(a, ids[5], -0.3));
+    set(a, ids[5], &together);
+    set(a, ids[6], &together);
+}
+
+/// On the card too, items showing one mesh share its patches: they are
+/// sent once. An item whose mesh moves away gets lists of its own and
+/// leaves the others' alone; items moved together share the new ones. The
+/// picture is the one the same scene draws when made that way from
+/// nothing.
+#[test]
+fn items_showing_one_mesh_send_its_patches_to_the_card_once() {
+    let Some((mut a, ctx, ids)) = staged() else {
+        println!("no graphics device");
+        return;
+    };
+    let before = drawn(&mut a, &ctx);
+    let uploads = |a: &Operandi| a.viewport_gpu.as_ref().unwrap().patch_net_uploads();
+    assert_eq!(a.viewport_gpu.as_ref().unwrap().patched_items(), SHEETS);
+    assert_eq!(uploads(&a), 1, "nine items, one mesh");
+
+    edit(&mut a, &ids);
+    let after = drawn(&mut a, &ctx);
+    assert_eq!(
+        uploads(&a),
+        3,
+        "one more for the lone item, one for the pair"
+    );
+    assert!(after != before, "the bumps show");
+
+    let (mut b, ctx, ids) = staged().unwrap();
+    edit(&mut b, &ids);
+    let fresh = drawn(&mut b, &ctx);
+    assert_eq!(uploads(&b), 3);
+    let differ = after
+        .chunks(4)
+        .zip(fresh.chunks(4))
+        .filter(|(p, q)| p != q)
+        .count();
+    assert_eq!(
+        differ, 0,
+        "{differ} pixels differ from a scene made that way"
+    );
+
+    // The lone item dragged on: nobody else draws from its lists, so they
+    // are rewritten where they changed, not sent again.
+    let mesh = Shared::new(bumped(&a, ids[3], 0.2));
+    let entry = a.editor.scene.items.iter_mut().find(|i| i.id == ids[3]);
+    entry.unwrap().mesh = mesh.into();
+    let dragged = drawn(&mut a, &ctx);
+    assert_eq!(uploads(&a), 3);
+    assert!(dragged != after);
 }

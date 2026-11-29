@@ -320,6 +320,14 @@ pub const PATCH_HIDDEN: u32 = 1;
 pub const PATCH_LOOK: usize = 6;
 pub const PATCH_FACETED: u32 = 2;
 
+/// What an item drawing shared patches adds of its own, in the memory
+/// watch's triangles (`Resident::weight`): a look per cage polygon here
+/// and on the card (about 50 bytes of a stored triangle's 600), and its
+/// placement and bindings.
+fn own_weight(item: &Item) -> u64 {
+    item.mesh.faces.len() as u64 / 12 + 2
+}
+
 /// What changed since the last upload: the item's blocks to rewrite on the
 /// graphics card, if it still holds generation `from`.
 #[derive(Debug, Clone)]
@@ -2551,14 +2559,33 @@ impl Resident {
     /// triangles the card samples from it (a patch is about 140 bytes, a
     /// stored triangle about 600). `lean`: the scene is a big one, where
     /// a mesh not built yet will draw as patches if it can
-    /// (subdivision_view.rs `plan`).
-    pub fn weight(&self, item: &Item, lean: bool) -> (u64, bool) {
+    /// (subdivision_view.rs `plan`). `sharers`: how many shown items show
+    /// this item's mesh, itself included; a small mesh's patches are on
+    /// the card once for all of them (subd_gpu.rs `NetLists`), so each
+    /// counts its share of them and what it adds of its own (`own_weight`).
+    pub fn weight(&self, item: &Item, lean: bool, sharers: u64) -> (u64, bool) {
+        let level = item.subdivision.as_ref().map_or_else(
+            || operandi_core::subdivision::SubdivisionSettings::default().subdivision_level,
+            |s| s.subdivision_level,
+        );
+        let patched = |triangles: u64, sampled: u64, patches: u64| {
+            let whole = patches / 4;
+            let small = patches
+                <= u64::from(crate::subd_gpu::SMALL_CLUSTERS)
+                    * u64::from(operandi_core::subdivision::patches::fill_per_cluster(level));
+            let patches = if sharers > 1 && small {
+                (whole.div_ceil(sharers) + own_weight(item)).min(whole)
+            } else {
+                whole
+            };
+            triangles.saturating_sub(sampled) + patches
+        };
         if let Some(e) = self.items.get(&item.id)
             && let Some(triangles) = self.drawn_triangles(item)
         {
             return match &e.geometry.patches {
                 Some(p) => (
-                    triangles - p.net.triangles() + p.net.patches.len() as u64 / 4,
+                    patched(triangles, p.net.triangles(), p.net.patches.len() as u64),
                     true,
                 ),
                 None => (triangles, true),
@@ -2568,10 +2595,6 @@ impl Resident {
         if !lean || !item.elements.locked.is_empty() {
             return (triangles, false);
         }
-        let level = item.subdivision.as_ref().map_or_else(
-            || operandi_core::subdivision::SubdivisionSettings::default().subdivision_level,
-            |s| s.subdivision_level,
-        );
         let stamp = item.mesh.stamp();
         let mut patches = self.patch_counts.lock().unwrap_or_else(|e| e.into_inner());
         let count = match patches.get(&item.id) {
@@ -2589,7 +2612,7 @@ impl Resident {
         };
         // Each patch is L² quads of the count.
         let sampled = count * 2 * u64::from(level).pow(2);
-        (triangles.saturating_sub(sampled) + count / 4, false)
+        (patched(triangles, sampled, count), false)
     }
 
     /// Cage polygons rewritten by patches so far (Frame Time).

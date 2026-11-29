@@ -249,12 +249,23 @@ impl Operandi {
         let scene = shown.as_ref().unwrap_or(&self.editor.scene);
         let hidden = scene.display_hidden();
         let lean = self.subdivision_cache.lean();
-        scene
-            .items
-            .iter()
-            .filter(|i| i.visible && !hidden.contains(&i.id))
+        let shown = || {
+            scene
+                .items
+                .iter()
+                .filter(|i| i.visible && !hidden.contains(&i.id))
+        };
+        // How many shown items show each mesh: they share its patches.
+        let mut sharers: operandi_core::fxhash::FxHashMap<usize, u64> = Default::default();
+        if lean {
+            for i in shown() {
+                *sharers.entry(i.mesh.shared().addr()).or_default() += 1;
+            }
+        }
+        shown()
             .map(|i| {
-                let (triangles, built) = self.resident_cache.weight(i, lean);
+                let sharers = sharers.get(&i.mesh.shared().addr()).copied().unwrap_or(1);
+                let (triangles, built) = self.resident_cache.weight(i, lean, sharers);
                 (i.id, triangles, built)
             })
             .collect()

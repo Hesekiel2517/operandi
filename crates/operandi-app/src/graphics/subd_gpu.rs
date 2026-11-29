@@ -569,9 +569,73 @@ struct Culling {
     wire_clusters: wgpu::Buffer,
 }
 
+/// What a small item's net puts on the card, in one buffer: every item
+/// showing that very net binds it (big-scene-perf, 2026-11-29: a film set
+/// shows one mesh hundreds of times, and its patches were sent and kept
+/// once per item). What an item adds, its looks, UVs and placement, stays
+/// its own.
+struct NetLists {
+    /// The net the buffer holds.
+    net: Arc<PatchNet>,
+    /// Controls, patches, owners, wire, wire sides, blocks.
+    parts: [Part; 6],
+}
+
+impl NetLists {
+    /// Upload `net`'s lists. Returns the bytes sent too.
+    fn new(device: &wgpu::Device, net: &Arc<PatchNet>) -> (Arc<Self>, u64) {
+        let lists = net_bytes(net);
+        let sent = lists.iter().map(|l| l.len() as u64).sum();
+        let parts = packed(
+            device,
+            "Operandi patches (small)",
+            &lists.each_ref().map(|l| l.as_slice()),
+        )
+        .try_into()
+        .unwrap_or_else(|_| unreachable!("six lists were packed"));
+        let lists = Self {
+            net: net.clone(),
+            parts,
+        };
+        (Arc::new(lists), sent)
+    }
+}
+
+/// `net`'s lists as the patch shader reads them: controls, patches,
+/// owners, wire, wire sides, blocks.
+fn net_bytes(net: &PatchNet) -> [Vec<u8>; 6] {
+    // Chunk by chunk, so no list of references to every control is made.
+    let controls = net
+        .controls
+        .chunks()
+        .iter()
+        .flat_map(|c| flat(c.iter(), f32::to_le_bytes))
+        .collect();
+    let sides = net
+        .wire_sides
+        .chunks()
+        .iter()
+        .flat_map(|c| flat(c.iter(), u32::to_le_bytes))
+        .collect();
+    let ids = flat(net.patches.iter(), u32::to_le_bytes);
+    let owner = net.owner.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let wire = flat(net.wire.iter(), u32::to_le_bytes);
+    let blocks = net
+        .blocks
+        .iter()
+        .flat_map(|r| [r.start, r.end])
+        .flat_map(u32::to_le_bytes)
+        .collect();
+    [controls, ids, owner, wire, sides, blocks]
+}
+
 /// One item's patches on the graphics card.
 pub struct PatchGpu {
     net: Arc<PatchNet>,
+    /// A small item's net lists (`controls`, `ids`, `owner`, `wire`,
+    /// `sides` and `blocks` below are its parts), shared with every item
+    /// showing the same net; `None` for a culled item, which owns its.
+    shared: Option<Arc<NetLists>>,
     controls: Part,
     ids: Part,
     owner: Part,
@@ -688,6 +752,23 @@ fn send_chunks<T: Clone>(
         sent += b.len() as u64;
     }
     sent
+}
+
+/// What a drag changes in a net's lists (its controls and wire sides):
+/// the chunks of `now` the card, holding `was`, doesn't have. Returns the
+/// bytes sent.
+fn send_net_chunks(
+    queue: &wgpu::Queue,
+    controls: &Part,
+    sides: &Part,
+    was: &PatchNet,
+    now: &PatchNet,
+) -> u64 {
+    send_chunks(queue, controls, &was.controls, &now.controls, 12, |c| {
+        flat(c.iter(), f32::to_le_bytes)
+    }) + send_chunks(queue, sides, &was.wire_sides, &now.wire_sides, 8, |c| {
+        flat(c.iter(), u32::to_le_bytes)
+    })
 }
 
 /// The storage and info buffers of one item's patches.
@@ -852,38 +933,15 @@ impl PatchGpu {
     ) -> (Self, u64) {
         let net = &draw.net;
         let flip = model.determinant() < 0.;
-        // Chunk by chunk, so no list of references to every control is made.
-        let chunked = |parts: &[Arc<Vec<_>>], each: &dyn Fn(&Vec<_>) -> Vec<u8>| -> Vec<u8> {
-            parts.iter().flat_map(|c| each(c)).collect()
-        };
-        let controls = chunked(net.controls.chunks(), &|c: &Vec<[f32; 3]>| {
-            flat(c.iter(), f32::to_le_bytes)
-        });
-        let sides: Vec<u8> = net
-            .wire_sides
-            .chunks()
-            .iter()
-            .flat_map(|c| flat(c.iter(), u32::to_le_bytes))
-            .collect();
-        let ids = flat(net.patches.iter(), u32::to_le_bytes);
-        let owner: Vec<u8> = net.owner.iter().flat_map(|v| v.to_le_bytes()).collect();
         let looks = flat(draw.looks.iter(), u32::to_le_bytes);
-        let wire = flat(net.wire.iter(), u32::to_le_bytes);
         let uvs = draw
             .uvs
             .as_ref()
             .map(|u| flat(u.iter(), f32::to_le_bytes))
             .unwrap_or_default();
-        let blocks: Vec<u8> = net
-            .blocks
-            .iter()
-            .flat_map(|r| [r.start, r.end])
-            .flat_map(u32::to_le_bytes)
-            .collect();
         let (index, index_count) = pipelines.index(device, net.level, flip);
         let (wire_index, wire_index_count) = pipelines.wire_index(device, net.level);
         let info = info_bytes(draw, model, flip);
-        let sent = (controls.len() + ids.len() + owner.len() + looks.len() + wire.len()) as u64;
         let info_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Operandi patch info"),
             contents: &info,
@@ -892,33 +950,37 @@ impl PatchGpu {
         let fill_clusters = net.fill_clusters.len() as u32;
         let wire_clusters = net.wire_clusters.len() as u32;
         let small = fill_clusters.max(wire_clusters) <= SMALL.with(std::cell::Cell::get);
-        // A small item: what the mesh gives in one buffer, what the item
-        // adds (its looks and UVs) in another.
-        let [controls, ids, owner, wire, sides, blocks, looks, uvs] = if small {
-            let mut mesh = packed(
-                device,
-                "Operandi patches (small)",
-                &[&controls, &ids, &owner, &wire, &sides, &blocks],
-            );
-            mesh.extend(packed(
-                device,
-                "Operandi patch looks (small)",
-                &[&looks, &uvs],
-            ));
-            mesh.try_into()
-                .unwrap_or_else(|_| unreachable!("eight lists were packed"))
+        let mut sent = looks.len() as u64;
+        // A small item: what the net gives in one buffer, shared with the
+        // other items showing it; what the item adds (its looks and UVs)
+        // in another.
+        let (shared, [controls, ids, owner, wire, sides, blocks], [looks, uvs]) = if small {
+            let (lists, bytes) = pipelines.net_lists(device, net);
+            sent += bytes;
+            let own = packed(device, "Operandi patch looks (small)", &[&looks, &uvs])
+                .try_into()
+                .unwrap_or_else(|_| unreachable!("two lists were packed"));
+            let parts = lists.parts.clone();
+            (Some(lists), parts, own)
         } else {
             let own = |label, bytes: &[u8]| Part::whole(storage(device, label, bytes));
-            [
-                own("Operandi patch controls", &controls),
-                own("Operandi patch ids", &ids),
-                own("Operandi patch owners", &owner),
-                own("Operandi patch wire", &wire),
-                own("Operandi patch wire sides", &sides),
-                own("Operandi patch blocks", &blocks),
-                own("Operandi patch looks", &looks),
-                own("Operandi patch UVs", &uvs),
-            ]
+            let [controls, ids, owner, wire, sides, blocks] = net_bytes(net);
+            sent += (controls.len() + ids.len() + owner.len() + wire.len()) as u64;
+            (
+                None,
+                [
+                    own("Operandi patch controls", &controls),
+                    own("Operandi patch ids", &ids),
+                    own("Operandi patch owners", &owner),
+                    own("Operandi patch wire", &wire),
+                    own("Operandi patch wire sides", &sides),
+                    own("Operandi patch blocks", &blocks),
+                ],
+                [
+                    own("Operandi patch looks", &looks),
+                    own("Operandi patch UVs", &uvs),
+                ],
+            )
         };
         let culling = (!small).then(|| Culling::new(device, pipelines, net));
         let (fill_shown, wire_shown) = match &culling {
@@ -927,6 +989,7 @@ impl PatchGpu {
         };
         let b = Self {
             net: net.clone(),
+            shared,
             controls,
             ids,
             owner,
@@ -961,7 +1024,9 @@ impl PatchGpu {
     /// `None` when it needs a new upload.
     pub fn update(
         &mut self,
+        device: &wgpu::Device,
         queue: &wgpu::Queue,
+        pipelines: &PatchPipelines,
         draw: &PatchDraw,
         model: glam::DMat4,
     ) -> Option<u64> {
@@ -981,14 +1046,24 @@ impl PatchGpu {
             _ => return None,
         }
         let mut sent = 0;
-        sent += send_chunks(
-            queue,
-            &self.controls,
-            &self.net.controls,
-            &draw.net.controls,
-            12,
-            |c| flat(c.iter(), f32::to_le_bytes),
-        );
+        if let Some(lists) = &mut self.shared {
+            // Shared lists follow the net as one (`follow`); a new buffer
+            // needs binding again.
+            let was = lists.parts[0].buffer.clone();
+            sent += pipelines.follow(device, queue, lists, &draw.net);
+            if lists.parts[0].buffer != was {
+                let [controls, ids, owner, wire, sides, blocks] = lists.parts.clone();
+                self.controls = controls;
+                self.ids = ids;
+                self.owner = owner;
+                self.wire = wire;
+                self.sides = sides;
+                self.blocks = blocks;
+                self.groups = [None, None, None];
+            }
+        } else {
+            sent += send_net_chunks(queue, &self.controls, &self.sides, &self.net, &draw.net);
+        }
         if let Some(c) = &self.culling {
             for (buffer, was, now) in [
                 (
@@ -1007,14 +1082,6 @@ impl PatchGpu {
                 });
             }
         }
-        sent += send_chunks(
-            queue,
-            &self.sides,
-            &self.net.wire_sides,
-            &draw.net.wire_sides,
-            8,
-            |c| flat(c.iter(), u32::to_le_bytes),
-        );
         self.net = draw.net.clone();
         if self.looks_data != draw.looks {
             // Only the rows that changed (a selection changes a few).
@@ -1274,6 +1341,11 @@ pub struct PatchPipelines {
     /// 0, 1, 2 ... `SMALL_CLUSTERS`: the clusters a small item draws (all
     /// of them), where a culled one binds the list culling left.
     every: wgpu::Buffer,
+    /// The small items' net lists on the card, by their net (its
+    /// address: the lists keep it alive), for the next item showing it.
+    nets: std::sync::Mutex<Nets>,
+    /// Net lists uploaded so far.
+    net_uploads: std::sync::atomic::AtomicU64,
 }
 #[derive(Default)]
 struct IndexLists {
@@ -1288,6 +1360,77 @@ fn index_buffer(device: &wgpu::Device, label: &str, indices: &[u32]) -> (wgpu::B
         usage: wgpu::BufferUsages::INDEX,
     });
     (buffer, indices.len() as u32)
+}
+type Nets = operandi_core::fxhash::FxHashMap<usize, std::sync::Weak<NetLists>>;
+fn net_key(net: &Arc<PatchNet>) -> usize {
+    Arc::as_ptr(net) as usize
+}
+impl PatchPipelines {
+    fn made(
+        &self,
+        nets: &mut Nets,
+        device: &wgpu::Device,
+        net: &Arc<PatchNet>,
+    ) -> (Arc<NetLists>, u64) {
+        // Drags leave one dead entry a frame behind.
+        if nets.len() >= 64 && nets.len().is_power_of_two() {
+            nets.retain(|_, weak| weak.strong_count() > 0);
+        }
+        let (lists, sent) = NetLists::new(device, net);
+        nets.insert(net_key(net), Arc::downgrade(&lists));
+        self.net_uploads
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        (lists, sent)
+    }
+    /// `net`'s lists on the card: the ones an item showing the very net
+    /// made, or new ones (then the bytes sent are returned too).
+    fn net_lists(&self, device: &wgpu::Device, net: &Arc<PatchNet>) -> (Arc<NetLists>, u64) {
+        let mut nets = self.nets.lock().unwrap_or_else(|e| e.into_inner());
+        match nets.get(&net_key(net)).and_then(std::sync::Weak::upgrade) {
+            Some(lists) => (lists, 0),
+            None => self.made(&mut nets, device, net),
+        }
+    }
+    /// Bring an item's `lists` to `net`, the same patches moved (a drag).
+    /// The lists another item of that net already made are taken; lists
+    /// no other item draws from are rewritten where they changed; and
+    /// lists other items still draw from are left to them, and new ones
+    /// made (the others take those as they follow). Returns the bytes
+    /// sent.
+    fn follow(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        lists: &mut Arc<NetLists>,
+        net: &Arc<PatchNet>,
+    ) -> u64 {
+        if Arc::ptr_eq(&lists.net, net) {
+            return 0;
+        }
+        let mut nets = self.nets.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(held) = nets.get(&net_key(net)).and_then(std::sync::Weak::upgrade) {
+            *lists = held;
+            return 0;
+        }
+        if Arc::strong_count(lists) == 1 {
+            // Its entry is the one other reference `get_mut` would mind.
+            nets.remove(&net_key(&lists.net));
+            if let Some(own) = Arc::get_mut(lists) {
+                let sent = send_net_chunks(queue, &own.parts[0], &own.parts[4], &own.net, net);
+                own.net = net.clone();
+                nets.insert(net_key(net), Arc::downgrade(lists));
+                return sent;
+            }
+        }
+        let (made, sent) = self.made(&mut nets, device, net);
+        *lists = made;
+        sent
+    }
+    /// Net lists uploaded so far: one per net, however many items show it.
+    #[cfg(test)]
+    pub fn net_uploads(&self) -> u64 {
+        self.net_uploads.load(std::sync::atomic::Ordering::Relaxed)
+    }
 }
 impl PatchPipelines {
     /// The fill's index list for one instance at `level` (`index_pattern`).
@@ -1392,6 +1535,8 @@ impl PatchPipelines {
                     .flat_map(u32::to_le_bytes)
                     .collect::<Vec<u8>>(),
             ),
+            nets: Default::default(),
+            net_uploads: Default::default(),
         }
     }
 }

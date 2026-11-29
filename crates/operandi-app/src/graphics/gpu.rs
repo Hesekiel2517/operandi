@@ -1068,6 +1068,14 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             .filter(|b| b.patches.is_some())
             .count()
     }
+    /// Small items' net lists sent to the card so far (tests): one per
+    /// net, however many items show it.
+    #[cfg(test)]
+    pub fn patch_net_uploads(&self) -> u64 {
+        self.patch_pipelines
+            .as_ref()
+            .map_or(0, crate::subd_gpu::PatchPipelines::net_uploads)
+    }
     /// Whether `net`'s patches fit this device's buffer limits.
     pub fn patches_fit(&self, net: &operandi_core::subdivision::patches::PatchNet) -> bool {
         self.patch_pipelines.is_some() && crate::subd_gpu::fits(&self.state.device, net)
@@ -1209,25 +1217,25 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 // topology, UVs appeared) are made again before the new
                 // generation counts as uploaded (Astra P6-001: they stayed
                 // stale while marked current).
+                let pipelines = self.patch_pipelines.as_ref();
+                let pipelines =
+                    || pipelines.expect("patches are only made where their pipelines exist");
                 match (&mut b.patches, &geometry.patches) {
-                    (Some(p), Some(draw)) => match p.update(queue, draw, b.built) {
-                        Some(sent) => uploaded.set(uploaded.get() + sent),
-                        None => {
-                            let pipelines = self
-                                .patch_pipelines
-                                .as_ref()
-                                .expect("patches are only made where their pipelines exist");
-                            let (gpu, sent) =
-                                crate::subd_gpu::PatchGpu::new(device, pipelines, draw, b.built);
-                            uploaded.set(uploaded.get() + sent);
-                            b.patches = Some(gpu);
+                    (Some(p), Some(draw)) => {
+                        let pipelines = pipelines();
+                        match p.update(device, queue, pipelines, draw, b.built) {
+                            Some(sent) => uploaded.set(uploaded.get() + sent),
+                            None => {
+                                let (gpu, sent) = crate::subd_gpu::PatchGpu::new(
+                                    device, pipelines, draw, b.built,
+                                );
+                                uploaded.set(uploaded.get() + sent);
+                                b.patches = Some(gpu);
+                            }
                         }
-                    },
+                    }
                     (None, Some(draw)) => {
-                        let pipelines = self
-                            .patch_pipelines
-                            .as_ref()
-                            .expect("patches are only made where their pipelines exist");
+                        let pipelines = pipelines();
                         let (gpu, sent) =
                             crate::subd_gpu::PatchGpu::new(device, pipelines, draw, b.built);
                         uploaded.set(uploaded.get() + sent);
@@ -1255,7 +1263,8 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             // Patches: the same net only rewrites its looks and placement.
             let patches = geometry.patches.as_ref().map(|draw| {
                 if let Some(mut old) = old_patches
-                    && let Some(sent) = old.update(queue, draw, geometry.built)
+                    && let Some(sent) =
+                        old.update(device, queue, self.patch_pipelines(), draw, geometry.built)
                 {
                     uploaded.set(uploaded.get() + sent);
                     return old;
