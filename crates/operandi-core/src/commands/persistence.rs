@@ -19,7 +19,15 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = RENDER_PASSES_VERSION;
+const CURRENT_VERSION: u32 = RENDERER_SETTINGS_VERSION;
+/// Version 76: kit renderers' own settings (`RenderSettings::
+/// renderer_settings`, Hydra step H2). 74 and 75 are taken on main
+/// (renumber at merge if needed). A v75 build would refuse the unknown
+/// field.
+const RENDERER_SETTINGS_VERSION: u32 = 76;
+fn has_v76_renderer_settings(scene: &Scene) -> bool {
+    !scene.render.renderer_settings.is_empty()
+}
 /// Version 73: render pass groups (`Scene::render_passes`,
 /// render_passes.rs). A v72 build would refuse the unknown field.
 /// (70-72 are the kit renderer, VDB Volumes and Gaussian Splats.)
@@ -682,7 +690,9 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v73_render_passes(scene) {
+        version: if has_v76_renderer_settings(scene) {
+            RENDERER_SETTINGS_VERSION
+        } else if has_v73_render_passes(scene) {
             RENDER_PASSES_VERSION
         } else if has_v72_splats(scene) {
             SPLATS_VERSION
@@ -868,6 +878,9 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < RENDERER_SETTINGS_VERSION && has_v76_renderer_settings(&doc.scene) {
+        return Err("Renderer settings require native version 76".into());
     }
     if doc.version < RENDER_PASSES_VERSION && has_v73_render_passes(&doc.scene) {
         return Err("Render passes require native version 73".into());

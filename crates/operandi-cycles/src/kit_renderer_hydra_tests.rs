@@ -411,3 +411,129 @@ fn the_hydra_kit_draws_a_normal_map_through_usd_preview_surface() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_hydra_kit_lists_storm_with_its_settings_and_outputs() {
+    // Step H2: the helper lists the installed Hydra delegates; Storm is
+    // always one, with the settings it declares (settings as data) and
+    // the outputs its AOVs feed.
+    let Some(kits) = built_kit() else { return };
+    let dir = temp("list");
+    let r = storm(&kits, &dir.join("caches"));
+    assert_eq!(r.name, "storm");
+    assert!(r.unavailable.is_none());
+    assert_eq!(r.outputs, ["combined", "depth", "normal", "segment"]);
+    let max = r
+        .setting("maxLights")
+        .expect("Storm's Maximum number of lights");
+    assert_eq!(max.kind, operandi_core::kit_render::SettingKind::Int);
+    assert_eq!(
+        max.default,
+        operandi_core::kit_render::SettingValue::Int(16)
+    );
+    assert!(r.setting("enableTinyPrimCulling").is_some());
+    // The scene decides these itself, so they aren't offered.
+    assert!(r.setting("domeLightCameraVisibility").is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn storm_writes_depth_normal_and_segment_outputs() {
+    use crate::kit_outputs::name_pass;
+    let Some(kits) = built_kit() else { return };
+    let dir = temp("aovs");
+    let renderer = storm(&kits, &dir.join("caches"));
+    let e = lit_cube();
+    let meshes = scene_meshes(&e.scene).unwrap();
+    let settings = final_settings(&e.scene, 64, 48, view(), &[]);
+    let names: Vec<String> = ["combined", "depth", "normal", "segment", "uv"]
+        .map(str::to_owned)
+        .to_vec();
+    let prepared = snapshot::prepare(&e.scene, &meshes, &settings, &names);
+    let control = RenderControl::default();
+    let image =
+        kit_renderer::render(&renderer, prepared, &meshes, &settings, None, &control).unwrap();
+    let pass = |name: &str| {
+        let p = name_pass(name).unwrap();
+        image
+            .passes
+            .iter()
+            .find(|(q, _)| *q == p)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_else(|| panic!("no {name} picture"))
+    };
+    let at = |v: &[f32], x: usize, y: usize| {
+        [
+            v[(y * 64 + x) * 4],
+            v[(y * 64 + x) * 4 + 1],
+            v[(y * 64 + x) * 4 + 2],
+        ]
+    };
+    // The camera is 4 m from the origin looking down -Z; the cube's front
+    // face is at z = 0.5, so 3.5 m away along the view axis.
+    let depth = pass("depth");
+    let d = at(&depth, 32, 24)[0];
+    assert!((d - 3.5).abs() < 0.02, "depth at the centre: {d}");
+    assert!(at(&depth, 1, 1)[0] > 1e9, "the background is far away");
+    // The front face's world-space normal faces the camera (+Z).
+    let n = at(&pass("normal"), 32, 24);
+    assert!(
+        n[2] > 0.99 && n[0].abs() < 0.05 && n[1].abs() < 0.05,
+        "{n:?}"
+    );
+    // Segment: the cube's own segment colour.
+    let seg = at(&pass("segment"), 32, 24);
+    let want = meshes[0].segment_color;
+    assert!(
+        seg.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-4),
+        "{seg:?} vs {want:?}"
+    );
+    // Storm makes no UV picture: left out with a note, kept empty.
+    let notes = control.notes();
+    assert!(
+        notes.iter().any(|n| n.contains("doesn't make: uv")),
+        "{notes:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_renderer_setting_reaches_storm() {
+    use operandi_core::kit_render::SettingValue;
+    // Maximum number of lights 0: Storm lights nothing, so the lit cube
+    // goes black. A key Storm doesn't have is left out with a note.
+    let Some(kits) = built_kit() else { return };
+    let dir = temp("setting");
+    let renderer = storm(&kits, &dir.join("caches"));
+    let centre = |e: &Editor| {
+        let meshes = scene_meshes(&e.scene).unwrap();
+        let settings = final_settings(&e.scene, 64, 48, view(), &[]);
+        let names = vec!["combined".to_owned()];
+        let prepared = snapshot::prepare(&e.scene, &meshes, &settings, &names);
+        let control = RenderControl::default();
+        let image =
+            kit_renderer::render(&renderer, prepared, &meshes, &settings, None, &control).unwrap();
+        let c = &image.rgba[(24 * 64 + 32) * 4..(24 * 64 + 32) * 4 + 4];
+        ([c[0], c[1], c[2], c[3]], control.notes())
+    };
+    let mut e = lit_cube();
+    let (lit, _) = centre(&e);
+    assert!(lit[0] + lit[1] + lit[2] > 0.05, "{lit:?}");
+    let values = e
+        .scene
+        .render
+        .renderer_settings
+        .entry("hydra.storm".into())
+        .or_default();
+    values.insert("maxLights".into(), SettingValue::Int(0));
+    values.insert("noSuchSetting".into(), SettingValue::Bool(true));
+    e.scene.render.renderer = "hydra.storm".into();
+    let (dark, notes) = centre(&e);
+    assert!(dark[3] > 0.99, "the cube is still drawn: {dark:?}");
+    assert!(dark[0] + dark[1] + dark[2] < 0.01, "no lights: {dark:?}");
+    assert!(
+        notes.iter().any(|n| n.contains("no setting noSuchSetting")),
+        "{notes:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

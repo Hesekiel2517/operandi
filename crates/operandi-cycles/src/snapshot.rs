@@ -287,6 +287,11 @@ fn render_section(scene: &Scene, settings: &Settings, outputs: &[String]) -> ors
         denoise: settings.denoise,
         adaptive_threshold: f64::from(settings.adaptive_threshold),
         max_radiance: r.max_radiance,
+        renderer_settings: r
+            .renderer_settings
+            .get(&r.renderer)
+            .cloned()
+            .unwrap_or_default(),
     }
 }
 

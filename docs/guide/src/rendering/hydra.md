@@ -25,6 +25,32 @@ frame range and Render Outputs stay live.
 The scene keeps the choice, so it opens with Storm next time. Set
 **Renderer** back to **Cycles** for a final render.
 
+## Other Hydra renderers
+
+The **Renderer** choice lists every Hydra renderer installed beside the
+kit, each with "(Hydra)" after its name. Storm is always there. A
+renderer that is installed but can't run on this computer shows as
+"(not available on this computer)".
+
+## Storm's settings
+
+With a Hydra renderer chosen, a **Renderer Settings** section appears
+right under **Renderer**. Its rows are the settings the renderer itself
+declares, so they differ from renderer to renderer. For Storm:
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Enable Tiny Prim Culling** | Skips objects too small to see in the frame. | Off |
+| **Maximum Number of Lights** | The most lights Storm uses; the rest are left out. | 16 |
+| **Step Size when Raymarching Volume** and **… for Lighting Computation** | How finely Storm steps through volumes. | 1, 10 |
+| **Maximum Memory for a Volume Field Texture in Mb …** | Memory per volume field. | 128 |
+| **Maximum Memory Target, in MB, of Calculated Cubemap Texture for Dome Light** | Memory for the Environment's lighting picture; 0 lets Storm choose. | 0 |
+| **Enable Exposure Compensation** | Storm's own exposure compensation. | On |
+
+The scene keeps each renderer's own values, so switching to Cycles and
+back finds them again. `operandi.render.rendererSetting` sets and lists
+them from a script.
+
 ## What Storm shows
 
 | Part of the scene | In Storm |
@@ -32,6 +58,7 @@ The scene keeps the choice, so it opens with Storm next time. Set
 | Meshes, UVs, smoothing | As Cycles gets them. Both sides of every polygon are drawn. |
 | Materials | From each material's OpenPBR values, as MaterialX (with image maps, as USD's preview surface; see below): colours, roughness, metalness, coat, emission, opacity, and image maps with their UV set, repeat, rotation and wrap. |
 | Directional, point, spot, area and cylinder lights | Yes, with the same strength units as Cycles, but without shadows (see below). |
+| Normal maps | Yes, including those of imported USD materials. |
 | Photometric lights | Lit as point lights; Storm doesn't read the IES profile. |
 | The Environment | Its colours and gradients light the scene and show behind it; a lat-long picture is used as it is. |
 | Cameras | Perspective and orthographic, with film shift and clipping. |
@@ -48,8 +75,9 @@ render's notes instead of guessing. Things to expect there:
   rather than MaterialX in this version: colour, roughness, metalness,
   coat, emission, opacity and normal maps all show, but OpenPBR's other
   lobes (sheen, subsurface, thin film) don't.
-- **No shadows**: in this version Storm lights every surface a light
-  faces, whatever stands in between.
+- **No shadows**: Storm lights every surface a light faces, whatever
+  stands in between. On the Mac, Storm's shadow maps can't be drawn
+  with its Metal graphics, so Operandi leaves them off.
 - **Glass and transmission** are rough: Storm has no refraction.
 - **Mesh lights** glow but don't light other surfaces.
 - **Depth of field, motion blur and panorama cameras** aren't drawn.
@@ -57,9 +85,19 @@ render's notes instead of guessing. Things to expect there:
 - **Physical Sky** is drawn from its four-colour approximation, without
   the sun disc.
 
-Storm makes only the **Final Color** picture for now; other Render
-Outputs are left out, with a note naming them. The Render Preview
-keeps using Cycles.
+## Render Outputs
+
+Besides **Final Color** (and **Alpha**), Storm makes these Render
+Outputs:
+
+| Render Output | From Storm |
+|---|---|
+| **Depth** | Distance from the camera along its view axis; the background is far away. |
+| **Shading Normal**, **Geometric Normal** | The world-space normal of the surface Storm drew. |
+| **Segment ID** | Each item's segment colour. |
+
+Other Render Outputs are left out, with a note naming them. The Render
+Preview keeps using Cycles.
 
 ## Turning it off
 

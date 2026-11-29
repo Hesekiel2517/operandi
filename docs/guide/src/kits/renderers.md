@@ -56,6 +56,7 @@ A table's plain fields come before its sub-tables (a TOML rule):
 | `outputs` | `["combined"]` | The pictures it can make, from the [output names](ors.md#outputs). `combined` is always implied. |
 | `timeout_seconds` | 86400 | How long one frame may take before the helper is stopped; at most 7 days. |
 | `cancel_grace_seconds` | 5 | How long a cancelled helper gets to write what it has; at most 60. |
+| `discover` | `false` | The helper lists its renderers itself (see [Listing renderers](#listing-renderers)). Each one it lists becomes its own Renderer entry; this entry's `name`, `label` and `outputs` stand in when the list can't be read. |
 | `helper` | required | The helper per platform, with the same keys and path rules as an importer's (`any` for a script with a `#!` line). |
 
 The checks, each naming the field: `[[renderer]]` in an API 1 or 2
@@ -66,9 +67,10 @@ the kit id. `cycles` is built in and no kit can take it.
 
 **Bundled kits** ship inside the app and are on until the user turns
 them off (`operandi.kit.disable id:<id>`); `operandi.kit.list` shows them
-as "on, bundled". Operandi bundles one, **hydra**, whose renderer
-`hydra.storm` ("Storm (Hydra)") renders with OpenUSD's Storm: see
-[Rendering with Storm (Hydra)](../rendering/hydra.md). Installing a kit
+as "on, bundled". Operandi bundles one, **hydra**, which lists the Hydra
+renderers installed beside its helper: always `hydra.storm` ("Storm
+(Hydra)"), OpenUSD's Storm. See [Rendering with Storm
+(Hydra)](../rendering/hydra.md). Installing a kit
 with a bundled kit's id replaces the bundled one.
 
 A kit with no helper for this computer still loads. Its renderer shows in
@@ -85,8 +87,10 @@ For each frame Operandi runs:
 
 - **Environment.** The working folder is the kit's folder. Set:
   `OPERANDI_KIT_PROTOCOL=2`, `OPERANDI_KIT_DIR=<kit folder>`,
-  `OPERANDI_RENDER_FRAME=<frame number>` and `OPERANDI_KIT_CACHE=<a
-  folder the kit keeps between renders>`. Stdin is closed.
+  `OPERANDI_RENDER_FRAME=<frame number>`, `OPERANDI_KIT_CACHE=<a
+  folder the kit keeps between renders>` and
+  `OPERANDI_KIT_RENDERER=<the renderer's name>` (the `name` from the
+  manifest, or from the helper's list). Stdin is closed.
 - **Input.** `<snapshot folder>` holds `scene.json`, `scene.bin` and
   `materials/*.mtlx` ([ORS](ors.md)). Image files are named by absolute
   path, not copied: read them where they are.
@@ -128,6 +132,71 @@ The render runs off Operandi's main thread, so the window stays live.
 The snapshot and output folders are deleted afterwards; set
 `OPERANDI_KEEP_RENDER_SNAPSHOT=1` in Operandi's environment to keep them
 while you debug (the render's notes say where they are).
+
+### Listing renderers
+
+A kit whose `[[renderer]]` says `discover = true` lets its helper say
+which renderers it has, for kits that wrap a family of renderers (the
+Hydra kit lists the Hydra render delegates it finds). When the kit loads,
+Operandi runs:
+
+```
+<helper> list
+```
+
+in the kit's folder, with `OPERANDI_KIT_PROTOCOL=2`, `OPERANDI_KIT_DIR`
+and `OPERANDI_KIT_CACHE` set, and reads one JSON document from stdout:
+
+```json
+{
+  "protocol": 2,
+  "renderers": [
+    {
+      "name": "storm",
+      "label": "Storm (Hydra)",
+      "supported": true,
+      "outputs": ["combined", "depth", "normal", "segment"],
+      "settings": [
+        { "key": "maxLights", "label": "Maximum number of lights", "type": "int", "default": 16 },
+        { "key": "enableTinyPrimCulling", "label": "Enable tiny prim culling", "type": "bool", "default": false }
+      ]
+    }
+  ]
+}
+```
+
+| Key | | Meaning |
+|---|---|---|
+| `name` | required | The renderer's name, shaped like a manifest `name`. Its full id is `<kit id>.<name>`. |
+| `label` | required | What the Renderer choice shows. |
+| `supported` | `true` | `false` lists it as "(not available on this computer)"; Render then refuses with `reason`. |
+| `reason` | | Why it can't run here. |
+| `outputs` | `["combined"]` | As the manifest's `outputs`. Unknown names are left out. |
+| `settings` | `[]` | The renderer's own settings (below). |
+
+Each setting has a `key` (what the helper gets back), a `label` (shown
+in Title Case), a `type` (`bool`, `int`, `float` or `string`) and a
+`default` of that type. A setting of another type is left out.
+
+The list is kept in the kit's cache folder and asked for again only
+when the helper or its `usd-plugins` or `plugins` folder changes, so
+Operandi doesn't wait for it at every start. If the helper fails or
+prints something unreadable, the manifest's own entry stands in and the
+kit's problems say why.
+
+### Renderer settings
+
+The settings a renderer declares appear in the Render item's
+**Settings** tab, in a **Renderer Settings** section right under the
+**Renderer** choice: a check box for `bool`, a number field for `int`
+and `float`, a text field for `string`. Changing one is a **Render
+Settings** undo step like any other row. The scene keeps only the values
+the user changed, per renderer, so switching renderers and back finds
+them again.
+
+The snapshot sends the chosen renderer's changed values in
+`render.renderer_settings` ([ORS](ors.md#render)), by key. Read each as
+its declared type and ignore keys you don't know.
 
 ### Textures stay cheap
 
@@ -173,8 +242,9 @@ or is turned off. Turn the kit on, or pick another renderer."
 | Command | Does |
 |---|---|
 | `operandi.render.renderer name:<id>` | Sets the renderer (one undo step); `name:?` reads it. Any well-formed id is kept, installed or not. |
-| `operandi.render.renderers` | Lists the Renderer choice as JSON: id, label, kit, available, missing, outputs. |
+| `operandi.render.renderers` | Lists the Renderer choice as JSON: id, label, kit, available, missing, outputs, settings. |
 | `operandi.render.snapshot path:<folder> [frame:<n>]` | Writes the snapshot the scene's renderer would read, without rendering. Needs a render camera. Works headless and over the MCP bridge. |
+| `operandi.render.rendererSetting key:<key> value:<value>` | Sets one of the scene renderer's own settings (one undo step). Without `value` it lists them as JSON (key, label, type, default, value), or with `key` reads that one. |
 
 `operandi.render.snapshot` is the kit author's best friend: write
 snapshots of real scenes and develop your reader against them without
@@ -195,8 +265,8 @@ going through Render each time.
 ## Coming later
 
 Live, progressive frames into the Preview, a change feed instead of a
-whole snapshot per frame, renderer settings declared as data,
-renderer-owned materials, items and nodes, and USD snapshots.
+whole snapshot per frame, renderer-owned materials, items and nodes, and
+USD snapshots.
 
 ## Related
 

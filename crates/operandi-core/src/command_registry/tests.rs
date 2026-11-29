@@ -209,8 +209,9 @@ fn headless_entries_carry_their_arguments() {
     // commands (operandi.render.renderer/renderers/snapshot), the five
     // operandi.muscle.* commands, the three skin influence commands (MU-61,
     // MU-62, MU-64), operandi.muscle.addBodyMuscles and .mirror (MU-80,
-    // MU-82) and the 29 render pass commands (#102).
-    assert_eq!(crate::command_exec::specs().count(), 405);
+    // MU-82), the 29 render pass commands (#102) and
+    // operandi.render.rendererSetting (Hydra H2).
+    assert_eq!(crate::command_exec::specs().count(), 406);
 }
 
 #[test]

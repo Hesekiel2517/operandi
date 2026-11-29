@@ -7,10 +7,12 @@
 
 #include "ors.h"
 
+#include <pxr/base/gf/vec3f.h>
 #include <pxr/base/gf/vec4f.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/stage.h>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -30,6 +32,10 @@ struct BuiltScene {
     // What's behind everything; alpha 0 for a transparent film.
     pxr::GfVec4f clear{0, 0, 0, 1};
     bool dome_visible = true;
+    // Each mesh prim's Segment output colour (the snapshot's
+    // segment_color), by the prim that draws it: a mesh, or a copy's
+    // instance prim and the prototype's mesh.
+    std::map<pxr::SdfPath, pxr::GfVec3f> segment_colours;
     // What the stage couldn't carry over, for `note:` lines.
     std::vector<std::string> notes;
 };

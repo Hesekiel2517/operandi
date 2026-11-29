@@ -21,6 +21,7 @@ find_library(USD_LIBRARY NAMES usd_ms PATHS ${USD_ROOT}/lib NO_DEFAULT_PATH REQU
 file(GLOB PYTHON_INCLUDE_DIR LIST_DIRECTORIES true ${LIBRARY_PACK}/python/include/python3*)
 
 add_executable(operandi-hydra
+  src/delegates.cpp
   src/main.cpp
   src/image_out.cpp
   src/ors_reader.cpp

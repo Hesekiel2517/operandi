@@ -918,6 +918,7 @@ bool build_meshes(const Snapshot& s, const std::vector<UsdShadeMaterial>& materi
             camera_visible = flag_at(*vis, "camera", true);
         }
         if (!camera_visible) hidden.push_back(name);
+        const GfVec3f segment = vec3_at(m, "segment_color", GfVec3f(0.0f));
         auto copies_it = copies.find(i);
         if (copies_it == copies.end()) {
             UsdGeomMesh mesh = UsdGeomMesh::Define(out->stage, path);
@@ -928,6 +929,7 @@ bool build_meshes(const Snapshot& s, const std::vector<UsdShadeMaterial>& materi
             set_transform(mesh, transform_at(m, "transform"));
             if (bound) UsdShadeMaterialBindingAPI::Apply(mesh.GetPrim()).Bind(*bound);
             if (!camera_visible) mesh.MakeInvisible();
+            out->segment_colours[path] = segment;
             continue;
         }
         // A class prim isn't drawn; its instances are.
@@ -940,7 +942,9 @@ bool build_meshes(const Snapshot& s, const std::vector<UsdShadeMaterial>& materi
             return false;
         }
         if (bound) UsdShadeMaterialBindingAPI::Apply(mesh.GetPrim()).Bind(*bound);
+        out->segment_colours[mesh.GetPath()] = segment;
         auto instance = [&](const SdfPath& at, const GfMatrix4d& transform) {
+            out->segment_colours[at] = segment;
             UsdGeomXform x = UsdGeomXform::Define(out->stage, at);
             x.GetPrim().GetReferences().AddInternalReference(proto_path);
             x.GetPrim().SetInstanceable(true);

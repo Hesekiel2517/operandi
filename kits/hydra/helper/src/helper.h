@@ -12,7 +12,12 @@
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usd/timeCode.h>
 
+#include <pxr/base/gf/vec3f.h>
+#include <pxr/base/tf/token.h>
+#include <pxr/base/vt/value.h>
+
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -48,15 +53,49 @@ struct RenderRequest {
     bool camera_light_if_unlit = false;
     // The world dome seen directly by the camera.
     bool dome_visible = true;
+    // The Hydra render delegate (renderer plugin id); Storm by default.
+    pxr::TfToken plugin;
+    // Render settings by key (the snapshot's render.renderer_settings),
+    // converted to each setting's own type before they're set.
+    std::map<std::string, pxr::VtValue> settings;
+    // Outputs besides `combined` (ORS output names: depth, normal, uv,
+    // segment); those the delegate can't make are left out with a note.
+    std::vector<std::string> outputs;
+    // The Segment output's colour of each drawn prim (and its ancestors'
+    // paths for instances), from the snapshot's meshes.
+    std::map<pxr::SdfPath, pxr::GfVec3f> segment_colours;
     // Polled between passes; true stops with what is there.
     std::function<bool()> cancelled;
     // 0..1 as passes are drawn.
     std::function<void(float)> progress;
 };
 
-// storm.cpp: render `request` with Storm. Returns false with `error` set
-// when Storm can't start or draws nothing.
-bool render_with_storm(const RenderRequest& request, Picture* out, std::string* error);
+// What a render made: `combined` and the other outputs asked for, by ORS
+// output name.
+struct RenderResult {
+    Picture combined;
+    std::map<std::string, Picture> outputs;
+    std::vector<std::string> notes;
+};
+
+// storm.cpp: render `request` with its Hydra render delegate (Storm
+// unless it names another). Returns false with `error` set when the
+// delegate can't start or draws nothing.
+bool render_with_hydra(const RenderRequest& request, RenderResult* out, std::string* error);
+
+// delegates.cpp: the installed Hydra render delegates.
+struct Delegate {
+    pxr::TfToken plugin;      // HdStormRendererPlugin
+    std::string name;         // storm: the renderer's name in the kit
+    std::string label;        // Storm (Hydra)
+};
+std::vector<Delegate> installed_delegates();
+// The delegate a renderer name stands for; Storm for "" (and for "storm").
+// False when no installed delegate has that name.
+bool delegate_named(const std::string& name, Delegate* out);
+// `operandi-hydra list`: print the delegates, their settings and outputs
+// as JSON (docs/guide/src/kits/renderers.md, "Listing renderers").
+int list_delegates();
 
 // image_out.cpp: write a picture. `.exr` keeps linear floats; `.png` is
 // 8-bit sRGB.
