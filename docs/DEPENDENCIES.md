@@ -1092,7 +1092,7 @@ its source and keeps its notice.
   b99d7e4, MPL-2.0.
 - Random falloff (`deformers/falloff_random.rs`): RandomFalloff at 25cc815,
   MPL-2.0.
-- Heat Weight (`geometry/heat_weight.rs`) and the Geodesic Weight Advanced
+- Heat Weight (`deformers/heat_weight.rs`) and the Geodesic Weight Advanced
   Solver (`geometry/heat_geodesic.rs`): only the idea of the heat_weight kit
   (weights from geodesic distance); the solver is written from the paper
   K. Crane, C. Weischedel, M. Wardetzky, "Geodesics in Heat", ACM TOG 32(5),

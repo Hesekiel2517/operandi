@@ -147,7 +147,7 @@ pub mod freeze;
 pub mod fxhash;
 #[path = "geometry/heat_geodesic.rs"]
 pub mod heat_geodesic;
-#[path = "geometry/heat_weight.rs"]
+#[path = "deformers/heat_weight.rs"]
 pub mod heat_weight;
 pub mod interchange;
 pub mod lxo;
