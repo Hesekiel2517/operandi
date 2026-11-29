@@ -102,7 +102,7 @@ fn context() -> Context {
 }
 
 fn empty_viewport(a: &Operandi) -> Pos2 {
-    a.viewport_rect.left_top() + vec2(20., 60.)
+    a.viewport_rect.left_top() + vec2(60., 60.)
 }
 
 fn click(a: &mut Operandi, ctx: &Context, at: Pos2) {

@@ -262,7 +262,7 @@ mod tests {
             theme::install(&ctx);
             draw(&mut a, &ctx, vec2(1440., 900.), vec![]);
             let source = a.editor.scene.clone();
-            let empty = a.viewport_rect.left_top() + vec2(20., 60.);
+            let empty = a.viewport_rect.left_top() + vec2(60., 60.);
             draw(
                 &mut a,
                 &ctx,

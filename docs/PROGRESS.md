@@ -1,6 +1,24 @@
 # Milestone progress ledger
 
 - **Muscles, demo slice (2026-11-29, branch muscle-deformer-demo):** a muscle is a mesh item with a **Muscle** step (`operandi.muscle.item`): a capsule between any two items that gets fatter as they come together (Bulge), with Tension (keyable as the item's `muscleTension` channel), a saved Rest Length with Set Rest, and a deterministic Jiggle (Stiffness, Damping). **Muscle Push** (`operandi.musclePush.item`) goes after a skin and pushes its points out by each muscle's gain in radius, fading over Reach; nothing is bound. Commands: `operandi.muscle.add` (Add Item ▸ Deformers ▸ Muscle, Rig tab), `.attach`, `.setRest`, `.addArmMuscles` (bicep and tricep per arm on a bound ACS3 Biped, under a "Muscles" group), `.query` (MCP reads). Muscles draw as wire and stay out of renders. New Mesh Stack hooks: `OpDef::scene_reads` (numbers a step reads from other items, cached with its inputs), `created_in`, `uses_time_with`; field kind `AnyItem`. Code: `rigging/muscle.rs`, `rigging/muscle_commands.rs`. Tests: core `muscle.rs` (22). Not yet: studio icons (placeholders), status light on the Tension row, jiggle while dragging by hand, muscles for legs and torso, collisions, any item as a skin influence (MU-02). Provisional: MU-Q1..Q12. Guide: rigging/muscles.md. GUI check: docs/MUSCLES_GUI_QA.md.
+- **Three-mode tool bar, step 1: Open and Compact (2026-11-28, branch claude/project-thread-40a6p6):**
+  TMB-01..08, 21, 22, 24..26, 28, 29. `operandi.toolbox.mode open|compact`
+  (bare toggles; Layout > Tool Bar), saved per layout (`toolbar_mode` in
+  the layout file, Open when absent). The top row of tool tabs is gone
+  (shipped Model and Animate, and old files on load; a strip of its own
+  docks only at a side). The toolbox's own strip floats over the view's
+  edge, below its header row, showing while the pointer is over the bar
+  and 0.35 s after (tests use Never); grip line while hidden, edge tap
+  shows it 4 s. Compact: one icon column, groups split by a gap, Transform
+  row hidden; the docked column narrows to the icons and Tool Properties
+  hides; it is a draggable popover while a tool is active, remembered
+  where it was left this session (Jason's change to TMB-29; the tree
+  changes for the frame only, `toolbar_mode.rs`). No scroll bar in the
+  tool list in either mode: wheel or drag, arrows when more is off screen. Provisional:
+  text-only buttons show initials; form fields (widgets) hide in Compact;
+  strip hide delay not a preference yet (step 2). Guide:
+  interface/tool-bar.md.
+
 - **Kits phase 2, step 2: reference-style kits and the port report (2026-11-28, branch kits-phase2-step2-check):**
   a kit folder may have kit.toml, index.cfg or both. index.cfg is read
   without running anything: `kit` id and version, `and`/`or` load

@@ -6,6 +6,7 @@
 - [Interface](interface/window.md)
     - [Panels and docking]()
     - [Items list](panels/items-list.md)
+    - [The tool bar](interface/tool-bar.md)
     - [Tool Properties](panels/tool-properties.md)
     - [Action Centers](interface/action-centers.md)
     - [Properties panel](panels/properties.md)
