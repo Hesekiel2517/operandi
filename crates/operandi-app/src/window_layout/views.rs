@@ -725,12 +725,10 @@ impl Operandi {
                 let hide = match pane {
                     // Collapsed (Jason, 2026-11-29): the view takes the
                     // whole width; the strip floats over its edge.
-                    Pane::Toolbox => toolbox || collapsed_bar,
+                    Pane::Toolbox => toolbox,
                     // TMB-44: a Tool Properties panel elsewhere is the
                     // only one.
-                    Pane::ToolProperties => {
-                        left || collapsed_bar || self.tool_properties_elsewhere()
-                    }
+                    Pane::ToolProperties => left || self.tool_properties_elsewhere(),
                     Pane::ToolTabs => strip_in_left,
                     Pane::Items => items,
                     Pane::Properties => properties,
@@ -858,7 +856,6 @@ impl Operandi {
         // Compact and Collapsed narrow the docked column to the icons or
         // the tab strip for this frame only (toolbar_mode.rs).
         let compact = crate::toolbar_mode::narrow_width(self.toolbar_mode())
-            .filter(|_| !collapsed_bar)
             .filter(|_| {
                 !matches!(
                     self.panel_maximized,
@@ -870,12 +867,16 @@ impl Operandi {
         if tree.tiles.find_pane(&Pane::Toolbox).is_some() {
             self.toolbar.popout_width = compact.as_ref().map(|(_, width)| *width);
         }
+        let laid = compact.is_some();
         self.draw_tree(ui, tree, requests, count, None, true);
         if let Some((column, _)) = compact {
-            crate::toolbar_mode::restore_compact_column(tree, column);
+            let edge_drag = self.toolbar.edge_drag;
+            crate::toolbar_mode::restore_compact_column(tree, column, edge_drag);
         }
         // Collapsed: the strip floats over the views' left edge.
-        if collapsed_bar {
+        // (When the column couldn't be hidden, the bar's own pane shows
+        // the strip instead.)
+        if collapsed_bar && laid {
             self.collapsed_float(ui);
         } else if tree.tiles.find_pane(&Pane::Toolbox).is_some()
             && self.toolbar_mode() != crate::toolbar_mode::ToolbarMode::Collapsed

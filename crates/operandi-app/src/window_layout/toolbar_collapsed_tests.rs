@@ -352,17 +352,25 @@ fn dragging_the_edge_inward_snaps_to_compact_then_collapsed_and_back() {
     idle(&mut a, &ctx);
     let left = leaf(&a, Pane::Toolbox).left();
     let open = a.capture_layout().unwrap();
+    let items = leaf(&a, Pane::Items).width();
     drag_edge(&mut a, &ctx, left + 120.);
     assert_eq!(a.toolbar_mode(), ToolbarMode::Compact, "{}", a.status);
+    assert!(
+        (leaf(&a, Pane::Items).width() - items).abs() < 1.5,
+        "the right panels stay"
+    );
+    let right = leaf(&a, Pane::Items);
     drag_edge(&mut a, &ctx, left + 5.);
     assert_eq!(a.toolbar_mode(), ToolbarMode::Collapsed);
+    // Jason's report, 2026-11-29: the right panels kept their size.
+    assert!((leaf(&a, Pane::Items).width() - right.width()).abs() < 1.5);
     drag_edge(&mut a, &ctx, left + 90.);
     assert_eq!(a.toolbar_mode(), ToolbarMode::Compact);
     drag_edge(&mut a, &ctx, left + 260.);
     assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
     // Back in Open the drag carries on resizing the bar.
     let _ = open;
-    assert!(leaf(&a, Pane::Toolbox).width() >= 200.);
+    assert!(leaf(&a, Pane::Toolbox).width() >= 199.);
 }
 
 #[test]

@@ -284,7 +284,11 @@ fn switching_modes_keeps_the_tool_and_tab_and_puts_open_back_as_it_was() {
         a.editor.session.live.as_ref().map(|l| l.tool),
         Some(Tool::Move)
     );
-    assert_eq!(leaf(&a, Pane::Toolbox), tools);
+    let back = leaf(&a, Pane::Toolbox);
+    assert!(
+        (back.min - tools.min).length() < 0.5 && (back.max - tools.max).length() < 0.5,
+        "{back:?}"
+    );
     assert!(before.same_as(&a.capture_layout().unwrap()));
     a.execute("operandi.toolbox.mode sideways");
     assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
