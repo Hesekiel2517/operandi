@@ -11,7 +11,7 @@ Two ways to use it:
   Modo. Needs an Operandi with kit API 2 and the parts the kit uses there
   (`operandi.put_items` with instances, `operandi.groups.*`, panel
   sections and icons); until those are in Operandi's main branch, use the
-  Operandi branch this kit was last tested with (`plasticity-perf`).
+  Operandi branch this kit was last tested with (`plasticity-on-km`).
 - **Two scripts** (`plasticity_refresh.py`, `plasticity_push.py`) for any
   Operandi with Python scripting: one refresh or push per run.
 

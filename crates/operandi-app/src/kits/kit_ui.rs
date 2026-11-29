@@ -123,6 +123,18 @@ fn form_value(f: &PanelField, v: &Value) -> form::Value {
     }
 }
 
+/// A panel's JSON value from a form value.
+fn json_value(f: &PanelField, v: &form::Value) -> Value {
+    match (f.kind.as_str(), v) {
+        (_, form::Value::Bool(b)) => Value::Bool(*b),
+        (_, form::Value::Choice(i)) => serde_json::json!(i),
+        (_, form::Value::Text(t)) => Value::String(t.clone()),
+        ("count", form::Value::Number(x)) => serde_json::json!(x.round().max(0.) as u64),
+        (_, form::Value::Number(x)) => serde_json::json!(x),
+        _ => Value::Null,
+    }
+}
+
 /// A built-in icon by the name the icon grid shows (its studio slug,
 /// UIC-314), or by its older flat icon's name.
 pub(crate) fn built_in_icon(slug: &str) -> Option<crate::icons::Icon> {

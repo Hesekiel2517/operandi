@@ -667,50 +667,55 @@ def push_active(session, opts, filename=None):
 AXES = ("x", "y", "z")
 
 
-def _world(item_id):
-    """The mesh's world rows (axes, then position), or None when hidden."""
-    snap = operandi.scene_snapshot()
-    for m in snap.get("meshes", []):
-        if m.get("id") == item_id:
-            return m["world"]
-    return None
+_CHANNEL_VALUE = re.compile(r"=\s*(-?[0-9.eE+-]+)\s*$")
+
+
+def _channel(item_id, name):
+    """One transform channel (pos.X, rot.Y, scl.Z ...) of an item."""
+    answer = str(operandi.query("transform.channel", name=name, value="?",
+                                item=item_id))
+    m = _CHANNEL_VALUE.search(answer.strip())
+    if not m:
+        raise operandi.CommandError("can't read {}: {}".format(name, answer))
+    return float(m.group(1))
 
 
 def mirror(item_ids, axis):
-    """Each mesh gets a Mesh Instance mirrored across the world plane
-    through the origin normal to `axis`: it shows the source's mesh, so
-    Plasticity's later changes reach it too. The mirror carries no
-    Plasticity tags, so a Refresh leaves it alone. A source turned or
-    scaled is refused (only its position is mirrored). Returns the new
-    items' ids."""
+    """Each mesh gets a Mesh Instance mirrored across the plane through
+    its parent's origin normal to `axis` (the world plane for Plasticity's
+    meshes, whose groups don't move): it shows the source's mesh, so
+    Plasticity's later changes reach it too. The mirror sits beside its
+    source and carries no Plasticity tags, so a Refresh leaves it alone.
+    A source turned or scaled is refused (only its position is mirrored).
+    Returns the new items' ids."""
     k = AXES.index(axis)
-    names = {i["id"]: i["name"] for i in operandi.items()}
+    every = {i["id"]: i for i in operandi.items()}
     entries = []
     for item_id in item_ids:
-        world = _world(item_id)
-        if world is None:
-            raise operandi.CommandError(
-                "{} is hidden: show it to mirror it".format(
-                    names.get(item_id, item_id)))
-        axes = [row[:3] for row in world[:3]]
-        plain = all(abs(axes[r][c] - (1.0 if r == c else 0.0)) < 1e-6
-                    for r in range(3) for c in range(3))
-        if not plain:
+        name = every.get(item_id, {}).get("name", "Mesh")
+        turned = any(abs(_channel(item_id, "rot." + a.upper())) > 1e-9
+                     for a in AXES)
+        scaled = any(abs(_channel(item_id, "scl." + a.upper()) - 1.0) > 1e-9
+                     for a in AXES)
+        if turned or scaled:
             raise operandi.CommandError(
                 "{} is turned or scaled: only an unturned mesh is "
-                "mirrored".format(names.get(item_id, item_id)))
-        position = list(world[3][:3])
+                "mirrored".format(name))
+        position = [_channel(item_id, "pos." + a.upper()) for a in AXES]
         position[k] = -position[k]
         scale = [1.0, 1.0, 1.0]
         scale[k] = -1.0
-        entries.append({
+        entry = {
             "kind": "mesh",
-            "name": "{} Mirror {}".format(names.get(item_id, "Mesh"),
-                                          axis.upper()),
+            "name": "{} Mirror {}".format(name, axis.upper()),
             "instance_of": item_id,
             "position": position,
             "scale": scale,
-        })
+        }
+        parent = every.get(item_id, {}).get("parent")
+        if parent is not None:
+            entry["parent"] = parent
+        entries.append(entry)
     return operandi.put_items(entries, label="Plasticity Mirror")
 
 
