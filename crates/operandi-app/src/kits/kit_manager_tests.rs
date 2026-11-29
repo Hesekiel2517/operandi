@@ -389,3 +389,23 @@ fn the_example_kits_panel_runs_its_kit_command_with_the_values() {
         .collect();
     assert_eq!(names, ["Wheel", "Right"], "{}", a.status);
 }
+
+/// A status of several lines shows one row per line (a compositor's
+/// layer list), the first with "Status:".
+#[test]
+fn a_multi_line_status_is_a_row_per_line() {
+    let root = temp("lines");
+    let (mut a, _data) = app(&root);
+    a.ask_install_kit(&package(&root, "toy_lines", "1.0.0"));
+    a.answer_install_kit(true);
+    let id = "toy_lines.tools";
+    a.execute(&format!(
+        "operandi.kit.panelSet panel:{id} key:status value:{{Two layers}}"
+    ));
+    operandi_core::kit_panel::set(id, "status", &serde_json::json!("Two layers\nBeauty\nGlow"))
+        .unwrap();
+    let p = operandi_core::kit_panel::panel(id).unwrap();
+    let (rows, _) = crate::kit_ui::panel_form(&p);
+    let labels: Vec<&str> = rows.iter().take(3).map(|r| r.label.as_str()).collect();
+    assert_eq!(labels, ["Status: Two layers", "Beauty", "Glow"]);
+}

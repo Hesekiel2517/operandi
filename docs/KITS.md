@@ -17,6 +17,7 @@ The user guide's page for people installing kits is
 |---|---|---|
 | 1 | add file types to **File > Import**, read by a helper program the kit ships | [Importers](guide/src/kits/importers.md) |
 | 2 | add commands made of command lines Operandi already runs | [Kit commands](guide/src/kits/commands.md) |
+| 2 | run a Python part with its own commands, timers, mesh operations and declared permissions | "Kit API 2: a Python part" below |
 | 2 | add entries to a Kits menu and panels with values and buttons (`[[menu]]`, `[[panel]]`) | [Kit menus and panels](guide/src/kits/ui.md) |
 | 3 | add an outside renderer to the Render item's **Renderer** choice, run by a helper program that reads a render snapshot | [Renderers](guide/src/kits/renderers.md), [The render snapshot](guide/src/kits/ors.md) |
 
@@ -122,6 +123,134 @@ operandi-cycles, `render_kit_tests.rs` in the app.
 - **KIT-4**: kits don't draw their own UI pixels; they describe forms.
 
 Scene files never carry runnable code (D5).
+
+## Kit API 2: a Python part
+
+`api_version = 2` lets a kit carry Python that Operandi runs while the
+kit is on. It needs Python scripting (Preferences > Defaults >
+Application > Experimental); without it the kit reports that.
+
+```toml
+[kit]
+id = "plasticity_link"
+api_version = 2
+...
+
+[python]
+path = "python"            # default; holds the module named like the id
+
+[permissions]              # shown when the kit is turned on
+network = ["localhost:8980"]
+folders = ["{cache}/OctaneRender/bridge"]
+
+[[python.command]]         # plasticity_link.liveLink on:true
+name = "liveLink"
+label = "Live Link"
+description = "Streams every change made in Plasticity."
+args = ["on"]
+
+[[meshop]]                 # type id plasticity_link.cable.item
+name = "cable"
+label = "Cable"
+folder = "Create"          # Add Operator folder (default Kits)
+function = "cable"         # default: the name
+selection = false          # a Selection input (polygons)
+time = false               # the result depends on the scene time
+
+[[meshop.field]]
+key = "radius"
+label = "Radius"
+kind = "distance"          # distance angle percent number count choice
+default = 0.01             #   check text item items
+```
+
+**Starting.** When the kit is turned on (or Operandi starts with it on),
+Operandi puts `<kit>/<path>` on `sys.path`, imports the module named like
+the kit's id and calls its `start(kit)` (`kit.id`, `kit.name`,
+`kit.folder`). Turning it off calls `stop()` and ends its timers.
+`operandi.kit.reload` and `operandi.kit.install replace:true` start it
+again.
+
+**Commands.** Each `[[python.command]]` is the line `<id>.<name> arg:value...`
+(typed, or `operandi.run` from a script, where it runs once the script ends). It calls
+the module's function of that name with the arguments as text, on
+Operandi's turn, as one undo step named "<kit name> <label>". Unknown
+arguments are refused before anything runs. (`[[command]]` tables are the
+command-line commands above; a kit may have both, as long as the names
+differ.)
+
+**Jobs: the kit's own threads.** A kit may run threads (a socket, a
+watcher). Only Operandi's turn may call Operandi, so a thread hands work
+over:
+
+```python
+operandi.post(fn, "Plasticity Live Link", kit="plasticity_link")
+t = operandi.every(0.1, tick, "Octane Sync", kit="octane_bridge")
+t.stop()
+```
+
+`post` runs `fn()` when no script runs, as its own undo step with that
+label, so the person's own steps in between stay theirs. `every` posts
+`fn` every so many seconds (at least 0.05), skipping a tick while the last
+one still waits. Inside the kit's own functions `kit=` can be left out.
+What its threads print goes to the Script Console.
+
+**Item tags.** Kits find their items by tags, which save with the scene
+and follow undo: `item.channel item:<id> name:tag:PLID value:11` (an empty
+value removes it; `value:?` reads it) and the query
+`operandi.item.list [tag:<type>] [value:<v>]` (id, name, kind, parent,
+visible, tags). In Python: `operandi.items(tag=, value=)`,
+`operandi.tag(item, kind)`, `operandi.set_tag(item, kind, value)`.
+
+**Mesh operations.** Each `[[meshop]]` is an op type in the same table as
+the built-ins (KIT-1): Add Operator lists it, Properties shows its fields,
+it saves its values, links items through `item`/`items` fields and runs
+again when its input, values, links or (with `time`) the scene time
+change. It is computed by the module's function:
+
+```python
+def cable(mesh, values, time):
+    # mesh: {"points": [(x, y, z)], "polygons": [[i, ...]],
+    #        "selection": [polygon, ...] or None,
+    #        "links": [{"item", "name", "points", "polygons"}]}  (item space)
+    # values: the fields by key; time: seconds
+    return {"points": [...], "polygons": [...]}
+```
+
+The function must be pure: it gets data and returns data, and must not
+call Operandi (evaluation runs in the background and at any time). A
+failure makes the op pass its input through with the message, as any op
+does. A scene with the op opens without the kit: the op loads as a
+placeholder that keeps its values and runs once the kit is on.
+
+**Permissions.** `network` names programs on this computer
+(`localhost`, `127.0.0.1` or `[::1]` with a port); kit API 2 allows no
+other host. `folders` start with `{cache}`, `{data}`, `{documents}`,
+`{home}` or `{temp}`. Both are shown when the kit is turned on and in
+`operandi.kit.list`. Python isn't sandboxed: this is the kit's promise,
+which the person weighs when trusting it; a kit that reaches further
+breaks the contract.
+
+**Licences.** The Python part runs inside Operandi, so it must be
+GPL-compatible (MIT, BSD, Apache-2.0, LGPL, GPL).
+
+Where it lives: `kit_manifest.rs` (the fields), `kit_meshop.rs` (ops),
+`item_query.rs` and `channels.rs` (`tag:`), `operandi-python/src/kit_jobs.rs`
+and `operandi.py` (jobs, `post`, `every`), `operandi-app/src/kits/kit_commands.rs`
+(starting, commands). Tests: `operandi-python/src/tests.rs`
+(`a_kit_starts...`, `a_kit_mesh_operation...`, and the ignored
+`the_plasticity_kit...` against `tests/fake_plasticity.py`).
+
+Not in API 2 yet: kit panels (forms, KIT-4), a scene snapshot with
+evaluated meshes, cameras and materials for bridges, change events,
+`mesh_set` with normals and hard edges.
+
+Kit panels' values from Python: `operandi.panel_set(panel, key, value)` and
+`operandi.panel_get(panel, key=None)` (`"status"` is the status line;
+inside the kit's own code `panel` may be just the panel's id). Menu entries
+and panel buttons may run the kit's `[[python.command]]`s, passing the
+panel's values for the command's `args`; an entry for one is greyed,
+saying why, while the kit's Python isn't running.
 
 ## What's next
 

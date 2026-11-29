@@ -252,3 +252,50 @@ fn the_example_kit_describes_its_ui() {
     assert_eq!(m.panels[0].id, "pair");
     assert_eq!(m.panels[0].buttons[0].command, "command_macro.pair");
 }
+
+/// Menu entries and panel buttons may run the kit's `[[python.command]]`s
+/// (`<kit id>.<name>`); a name the kit doesn't declare is refused.
+#[test]
+fn menus_and_buttons_may_run_python_commands() {
+    let text = r#"
+[kit]
+id = "py_ui"
+name = "Python UI"
+version = "1"
+api_version = 2
+licence = "MIT"
+
+[python]
+
+[[python.command]]
+name = "connect"
+label = "Connect"
+args = ["server"]
+
+[[menu]]
+path = "Python UI/Connect"
+command = "py_ui.connect"
+
+[[panel]]
+id = "link"
+label = "Link"
+status = "Not connected"
+
+[[panel.field]]
+key = "server"
+label = "Server"
+kind = "text"
+default = "localhost:8980"
+
+[[panel.button]]
+label = "Connect"
+command = "py_ui.connect"
+"#;
+    let m = KitManifest::parse(text).unwrap();
+    assert_eq!(m.panels[0].buttons[0].command, "py_ui.connect");
+    let e = KitManifest::parse(
+        &text.replace("command = \"py_ui.connect\"", "command = \"py_ui.nope\""),
+    )
+    .unwrap_err();
+    assert!(e.contains("neither one of this kit's"), "{e}");
+}

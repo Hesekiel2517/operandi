@@ -4,11 +4,14 @@
 //! the kit is (its id, which is also its command namespace), which kit
 //! contract it was written for ([`KIT_API_VERSION`]) and what it adds.
 //! Contract version 1 adds file importers run by a helper program
-//! ([`ImporterDecl`]); version 2 adds commands made of command lines
-//! (`kit_commands::CommandDecl`) and UI described as data: entries in the
-//! Kits menu ([`MenuDecl`]) and panels ([`PanelDecl`]); version 3 adds
-//! outside renderers run by a helper program ([`RendererDecl`],
-//! `kit_render`); later versions add more kinds of parts.
+//! ([`ImporterDecl`]). Version 2 adds commands made of command lines
+//! (`kit_commands::CommandDecl`), a Python part ([`PythonDecl`]) with its
+//! own commands ([`PythonCommandDecl`]) and mesh operations
+//! ([`MeshOpDecl`]), UI described as data (Kits menu entries,
+//! [`MenuDecl`], and panels, [`PanelDecl`]), and declares what the kit
+//! reaches outside its folder ([`Permissions`]); version 3 adds outside
+//! renderers run by a helper program ([`RendererDecl`], `kit_render`);
+//! later versions add more kinds of parts.
 //!
 //! The manifest is strict: an unknown field is refused, so a typo shows
 //! up when the kit is loaded rather than as a part that silently does
@@ -25,7 +28,8 @@ use std::path::{Component, Path};
 /// Bump it only when a manifest field or the helper protocol changes
 /// meaning (adding an optional field doesn't). Version 1: `[kit]` and
 /// `[[importer]]`, helper protocol 1 (docs/KITS.md). Version 2 adds
-/// `[[command]]` (`kit_commands`), `[[menu]]` and `[[panel]]`; version 3
+/// `[[command]]` (`kit_commands`), `[python]` with `[[python.command]]`,
+/// `[[meshop]]`, `[permissions]`, `[[menu]]` and `[[panel]]`; version 3
 /// adds `[[renderer]]` and helper protocol 2 (`kit_render`,
 /// docs/RENDER_SNAPSHOT.md). API 1 and 2 kits load as before.
 pub const KIT_API_VERSION: u32 = 3;
@@ -82,6 +86,175 @@ pub struct KitManifest {
     /// Outside renderers the kit adds (`[[renderer]]` tables, kit API 3).
     #[serde(default, rename = "renderer")]
     pub renderers: Vec<RendererDecl>,
+    /// The kit's Python part (API 2).
+    #[serde(default)]
+    pub python: Option<PythonDecl>,
+    /// What the kit reaches outside its folder (API 2).
+    #[serde(default)]
+    pub permissions: Permissions,
+    /// Mesh operations the Python part computes (`[[meshop]]`, API 2).
+    #[serde(default, rename = "meshop")]
+    pub meshops: Vec<MeshOpDecl>,
+}
+
+/// One `[[meshop]]`: an op type in the Mesh Stack, type id
+/// `<kit id>.<name>.item`, computed by the Python part's function
+/// `function(mesh, values, time)` (kit_meshop.rs).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeshOpDecl {
+    /// lowerCamelCase letters and digits (`cable`).
+    pub name: String,
+    pub label: String,
+    /// The Add Operator folder, subfolders split by `/` (default `Kits`).
+    #[serde(default = "default_meshop_folder")]
+    pub folder: String,
+    /// The module's function (default: the name).
+    #[serde(default)]
+    pub function: Option<String>,
+    /// It has a Selection input (polygons).
+    #[serde(default)]
+    pub selection: bool,
+    /// Its result depends on the scene time.
+    #[serde(default)]
+    pub time: bool,
+    /// Its values, in Properties order.
+    #[serde(default, rename = "field")]
+    pub fields: Vec<MeshOpField>,
+}
+
+fn default_meshop_folder() -> String {
+    "Kits".into()
+}
+
+/// One `[[meshop.field]]`: a value and how the Properties panel shows it.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeshOpField {
+    /// The saved name (`radius`).
+    pub key: String,
+    pub label: String,
+    /// One of [`FIELD_KINDS`].
+    pub kind: String,
+    /// The default; a kind's own default when left out.
+    #[serde(default)]
+    pub default: Option<toml::Value>,
+    /// `count`: the range (default 0 to 1000).
+    #[serde(default)]
+    pub min: Option<u32>,
+    #[serde(default)]
+    pub max: Option<u32>,
+    /// `choice`: the names (the value is the index).
+    #[serde(default)]
+    pub choices: Vec<String>,
+}
+
+/// What a `[[meshop.field]]` kind may be.
+pub const FIELD_KINDS: [&str; 10] = [
+    "distance", "angle", "percent", "number", "count", "choice", "check", "text", "item", "items",
+];
+
+/// `[python]`: the kit's Python part, run on Operandi's Python thread
+/// once the kit is on. Operandi puts `<kit>/<path>` on `sys.path`, imports
+/// the module named like the kit's id and calls its `start(kit)`.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PythonDecl {
+    /// The folder inside the kit that holds the module (`python`).
+    #[serde(default = "default_python_path")]
+    pub path: String,
+    /// Commands the module answers (`[[python.command]]`).
+    #[serde(default, rename = "command")]
+    pub commands: Vec<PythonCommandDecl>,
+}
+
+fn default_python_path() -> String {
+    "python".into()
+}
+
+/// One `[[python.command]]`: `<kit id>.<name>`, answered by the Python
+/// part's function of that name.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PythonCommandDecl {
+    /// lowerCamelCase letters and digits (`liveLink`).
+    pub name: String,
+    /// What menus and the kit's panel show (`Live Link`).
+    pub label: String,
+    #[serde(default)]
+    pub description: String,
+    /// The arguments it takes, as `name:value` words (`["mode"]`).
+    #[serde(default)]
+    pub args: Vec<String>,
+}
+
+/// `[permissions]`: what the kit says it reaches outside its folder.
+/// Shown when it is turned on (the user's trust step). Python isn't
+/// sandboxed: this is the kit's promise, which the user weighs.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Permissions {
+    /// Programs on this computer it talks to, as `localhost:<port>`.
+    /// Kit API 2 allows only this machine.
+    pub network: Vec<String>,
+    /// Folders outside the kit it reads and writes, starting with one of
+    /// [`FOLDER_ROOTS`] (`{cache}/OctaneRender/bridge`).
+    pub folders: Vec<String>,
+}
+
+/// Where a `[permissions] folders` entry may start.
+pub const FOLDER_ROOTS: [&str; 5] = ["{cache}", "{data}", "{documents}", "{home}", "{temp}"];
+
+/// Local hosts a `[permissions] network` entry may name.
+const LOCAL_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
+
+impl Permissions {
+    pub fn is_empty(&self) -> bool {
+        self.network.is_empty() && self.folders.is_empty()
+    }
+    /// One line for the trust step and the kit list.
+    pub fn describe(&self) -> String {
+        let mut parts = Vec::new();
+        if !self.network.is_empty() {
+            parts.push(format!("connects to {}", self.network.join(", ")));
+        }
+        if !self.folders.is_empty() {
+            parts.push(format!("uses the folders {}", self.folders.join(", ")));
+        }
+        parts.join("; ")
+    }
+    fn check(&self) -> Result<()> {
+        for entry in &self.network {
+            let (host, port) = entry
+                .rsplit_once(':')
+                .ok_or(format!("Network \"{entry}\" must be host:port"))?;
+            if !LOCAL_HOSTS.contains(&host) {
+                return Err(format!(
+                    "Network \"{entry}\": kit API 2 allows only this computer ({})",
+                    LOCAL_HOSTS.join(", ")
+                ));
+            }
+            if port.parse::<u16>().map_or(true, |p| p == 0) {
+                return Err(format!("Network \"{entry}\" needs a port 1 to 65535"));
+            }
+        }
+        for entry in &self.folders {
+            let rest = FOLDER_ROOTS
+                .iter()
+                .find_map(|r| entry.strip_prefix(r))
+                .ok_or(format!(
+                    "Folder \"{entry}\" must start with one of {}",
+                    FOLDER_ROOTS.join(", ")
+                ))?;
+            let rest = rest.strip_prefix('/').unwrap_or(rest);
+            if !rest.is_empty() {
+                check_inside(rest).map_err(|_| {
+                    format!("Folder \"{entry}\" must use / between folders and no ..")
+                })?;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// The top-level menu kit entries go in. A `[[menu]]` path starting with
@@ -415,6 +588,117 @@ impl KitManifest {
                 return Err(format!("[kit] needs a {field}"));
             }
         }
+        let api2 =
+            self.python.is_some() || !self.meshops.is_empty() || !self.permissions.is_empty();
+        if api2 && k.api_version < 2 {
+            return Err("[python], [[meshop]] and [permissions] need api_version = 2".into());
+        }
+        if let Some(py) = &self.python {
+            check_inside(&py.path)?;
+        }
+        let py_commands = self.python.as_ref().map_or(&[][..], |p| &p.commands[..]);
+        let mut names = std::collections::BTreeSet::new();
+        for c in py_commands {
+            let shaped = !c.name.is_empty()
+                && c.name.len() <= MAX_ID_LEN
+                && c.name.starts_with(|ch: char| ch.is_ascii_lowercase())
+                && c.name.chars().all(|ch| ch.is_ascii_alphanumeric());
+            if !shaped {
+                return Err(format!(
+                    "Command \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case (liveLink)",
+                    c.name
+                ));
+            }
+            if !names.insert(c.name.as_str()) {
+                return Err(format!("Command {} is listed twice", c.name));
+            }
+            if c.label.trim().is_empty() {
+                return Err(format!("Command {} needs a label", c.name));
+            }
+            for a in &c.args {
+                if a.is_empty() || !a.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
+                    return Err(format!(
+                        "Command {}: argument \"{a}\" must be letters, digits or _",
+                        c.name
+                    ));
+                }
+            }
+        }
+        self.permissions.check()?;
+        if !self.meshops.is_empty() && self.python.is_none() {
+            return Err("[[meshop]] needs a [python] part to compute it".into());
+        }
+        let mut op_names = std::collections::BTreeSet::new();
+        for op in &self.meshops {
+            let shaped = !op.name.is_empty()
+                && op.name.len() <= MAX_ID_LEN
+                && op.name.starts_with(|ch: char| ch.is_ascii_lowercase())
+                && op.name.chars().all(|ch| ch.is_ascii_alphanumeric());
+            if !shaped {
+                return Err(format!(
+                    "Mesh operation \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case",
+                    op.name
+                ));
+            }
+            if !op_names.insert(op.name.as_str()) {
+                return Err(format!("Mesh operation {} is listed twice", op.name));
+            }
+            if op.label.trim().is_empty() || op.folder.trim().is_empty() {
+                return Err(format!(
+                    "Mesh operation {} needs a label and a folder",
+                    op.name
+                ));
+            }
+            if let Some(f) = &op.function
+                && (f.is_empty() || !f.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+            {
+                return Err(format!(
+                    "Mesh operation {}: function \"{f}\" isn't a Python name",
+                    op.name
+                ));
+            }
+            let mut keys = std::collections::BTreeSet::new();
+            for field in &op.fields {
+                if field.key.is_empty()
+                    || !field
+                        .key
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '_')
+                {
+                    return Err(format!(
+                        "Mesh operation {}: value \"{}\" must be letters, digits or _",
+                        op.name, field.key
+                    ));
+                }
+                if !keys.insert(field.key.as_str()) {
+                    return Err(format!(
+                        "Mesh operation {}: value {} is listed twice",
+                        op.name, field.key
+                    ));
+                }
+                if !FIELD_KINDS.contains(&field.kind.as_str()) {
+                    return Err(format!(
+                        "Mesh operation {}: {} has kind \"{}\"; use one of {}",
+                        op.name,
+                        field.key,
+                        field.kind,
+                        FIELD_KINDS.join(", ")
+                    ));
+                }
+                if field.kind == "choice" && field.choices.is_empty() {
+                    return Err(format!(
+                        "Mesh operation {}: choice {} lists no choices",
+                        op.name, field.key
+                    ));
+                }
+                if crate::kit_meshop::default_value(field).is_err() {
+                    return Err(format!(
+                        "Mesh operation {}: the default of {} doesn't fit a {}",
+                        op.name, field.key, field.kind
+                    ));
+                }
+            }
+        }
         let mut seen = std::collections::BTreeSet::new();
         for imp in &self.importers {
             if imp.label.trim().is_empty() {
@@ -466,16 +750,25 @@ impl KitManifest {
     }
 
     /// A `[[menu]]` command or `[[panel.button]]` line: one of the kit's
-    /// own `[[command]]`s or an Operandi command.
+    /// own `[[command]]`s or `[[python.command]]`s, or an Operandi command.
     fn check_line(&self, line: &str, what: &str) -> Result<()> {
         let head = line
             .split_whitespace()
             .next()
             .ok_or(format!("{what} needs a command"))?;
-        if self
-            .commands
-            .iter()
-            .any(|c| c.name.eq_ignore_ascii_case(head))
+        // A `[[python.command]]` is `<kit id>.<name>`.
+        let python_command = head.split_once('.').is_some_and(|(ns, name)| {
+            ns == self.kit.id
+                && self
+                    .python
+                    .as_ref()
+                    .is_some_and(|p| p.commands.iter().any(|c| c.name == name))
+        });
+        if python_command
+            || self
+                .commands
+                .iter()
+                .any(|c| c.name.eq_ignore_ascii_case(head))
             || crate::command_registry::find(head).is_some()
         {
             return Ok(());

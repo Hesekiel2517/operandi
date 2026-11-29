@@ -21,6 +21,23 @@ fn kit_cache_root(kits: &std::path::Path) -> std::path::PathBuf {
     kits.parent().unwrap_or(kits).join("Kit Caches")
 }
 
+use operandi_core::kit_manifest::PythonCommandDecl;
+use operandi_python::kit_jobs;
+
+/// Kits whose Python part is started (kit API 2): their names and
+/// commands, by id.
+#[derive(Default)]
+pub(crate) struct KitPythons {
+    pub(crate) running: BTreeMap<String, RunningKit>,
+}
+
+pub(crate) struct RunningKit {
+    pub(crate) name: String,
+    pub(crate) commands: Vec<PythonCommandDecl>,
+    /// It adds mesh operations.
+    pub(crate) meshops: bool,
+}
+
 impl Operandi {
     /// Read the Kits folder and put the importers of the kits that are on
     /// in the import table and their commands in the registry. Says so on the status line when one that's on
@@ -45,6 +62,13 @@ impl Operandi {
 
     /// Read the Kits folder again; returns the problems found.
     fn reload_kits(&mut self) -> Vec<String> {
+        self.reload_kits_restarting(&[])
+    }
+
+    /// Read the Kits folder again, starting the Python parts of kits that
+    /// are on and stopping those of kits that went off; the kits in
+    /// `restart` start again (a new version, `operandi.kit.reload`).
+    fn reload_kits_restarting(&mut self, restart: &[String]) -> Vec<String> {
         let paths = self.environment.paths();
         let found = kit_folder::discover(&paths.kits());
         let state = KitState::read(&paths.kit_state());
@@ -59,7 +83,144 @@ impl Operandi {
         problems.extend(renderers.problems);
         problems.extend(self.load_kit_commands(&found, &state));
         self.sync_kit_ui(&found, &state);
+        problems.extend(self.sync_kit_pythons(&found, &state, restart));
         problems
+    }
+
+    /// Starts and stops kits' Python parts to match what is on.
+    fn sync_kit_pythons(
+        &mut self,
+        found: &[FoundKit],
+        state: &KitState,
+        restart: &[String],
+    ) -> Vec<String> {
+        let mut problems = Vec::new();
+        let wanted: BTreeMap<String, (&FoundKit, &operandi_core::kit_manifest::KitManifest)> =
+            found
+                .iter()
+                .filter_map(|k| {
+                    let m = k.manifest.as_ref().ok()?;
+                    (state.enabled.contains(&m.kit.id) && m.python.is_some())
+                        .then(|| (m.kit.id.clone(), (k, m)))
+                })
+                .collect();
+        let stale: Vec<String> = self
+            .kit_pythons
+            .running
+            .keys()
+            .filter(|id| !wanted.contains_key(*id) || restart.contains(id))
+            .cloned()
+            .collect();
+        let mut changed_ops = false;
+        for id in stale {
+            if let Some(kit) = self.kit_pythons.running.remove(&id) {
+                kit_jobs::forget(&id);
+                kit_jobs::push(kit_jobs::stop_job(&id, &kit.name));
+                operandi_core::kit_meshop::set_kit_on(&id, false);
+                changed_ops |= kit.meshops;
+            }
+        }
+        for (id, (kit, m)) in wanted {
+            if self.kit_pythons.running.contains_key(&id) {
+                continue;
+            }
+            if !crate::python_switch::enabled() {
+                problems.push(format!(
+                    "Kit {id} needs Python scripting (Preferences > Defaults > Application > Experimental)"
+                ));
+                continue;
+            }
+            let py = m.python.as_ref().map_or("python", |p| p.path.as_str());
+            let dir = kit.dir.to_string_lossy().into_owned();
+            let py_dir = kit.dir.join(py).to_string_lossy().into_owned();
+            kit_jobs::push(kit_jobs::start_job(&id, &m.kit.name, &dir, &py_dir));
+            if !m.meshops.is_empty() {
+                kit_jobs::install_meshop_runner();
+                problems.extend(operandi_core::kit_meshop::register_kit_ops(
+                    &id,
+                    &m.kit.name,
+                    &m.meshops,
+                ));
+            }
+            self.kit_pythons.running.insert(
+                id,
+                RunningKit {
+                    name: m.kit.name.clone(),
+                    commands: m
+                        .python
+                        .as_ref()
+                        .map(|p| p.commands.clone())
+                        .unwrap_or_default(),
+                    meshops: !m.meshops.is_empty(),
+                },
+            );
+        }
+        if changed_ops {
+            self.editor.mesh_stack.forget_results();
+        }
+        problems
+    }
+
+    /// A kit's start job ended: its mesh operations may run now, and
+    /// every stack runs again (results from before it ran said "isn't
+    /// running").
+    pub(super) fn kit_started(&mut self, kit: &str) {
+        if self.kit_pythons.running.get(kit).is_some_and(|k| k.meshops) {
+            operandi_core::kit_meshop::set_kit_on(kit, true);
+            self.editor.mesh_stack.forget_results();
+        }
+    }
+
+    /// `<kit>.<command> name:value...` of a kit whose Python part runs:
+    /// queued as the kit's job (one undo step, named after the command).
+    /// `false` when the line isn't a kit command.
+    pub(super) fn kit_python_command(&mut self, text: &str) -> bool {
+        let line = text.trim();
+        let (head, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+        let Some((kit, name)) = head.split_once('.') else {
+            return false;
+        };
+        let Some(running) = self.kit_pythons.running.get(kit) else {
+            return false;
+        };
+        let Some(decl) = running.commands.iter().find(|c| c.name == name) else {
+            let m = format!("Kit {kit} has no command {name}");
+            self.status = m.clone();
+            self.last_failure = Some(m);
+            return true;
+        };
+        let words = match command::tokens(rest) {
+            Ok(w) => w,
+            Err(e) => {
+                self.status = e.to_string();
+                self.last_failure = Some(e.to_string());
+                return true;
+            }
+        };
+        let mut args = serde_json::Map::new();
+        for w in words {
+            let Some((k, v)) = w.split_once(':') else {
+                let m = format!("{head}: give arguments as name:value ({w})");
+                self.status = m.clone();
+                self.last_failure = Some(m);
+                return true;
+            };
+            if !decl.args.iter().any(|a| a == k) {
+                let m = if decl.args.is_empty() {
+                    format!("{head} takes no arguments")
+                } else {
+                    format!("{head} takes {}, not {k}", decl.args.join(", "))
+                };
+                self.status = m.clone();
+                self.last_failure = Some(m);
+                return true;
+            }
+            args.insert(k.to_owned(), serde_json::Value::String(v.to_owned()));
+        }
+        let label = format!("{} {}", running.name, decl.label);
+        kit_jobs::push(kit_jobs::command_job(kit, name, &label, &args));
+        self.status = format!("{label}…");
+        true
     }
 
     /// `operandi.kit.list|install|enable|disable|reload|openFolder`.
@@ -109,7 +270,7 @@ impl Operandi {
                 self.kit_manager.stale();
                 if state.enabled.contains(&id) {
                     // Replacing a kit that's on: pick up its new parts.
-                    let problems = self.reload_kits();
+                    let problems = self.reload_kits_restarting(std::slice::from_ref(&id));
                     return Ok(with_problems(format!("Kit {id} updated"), &problems));
                 }
                 Ok(format!(
@@ -123,6 +284,7 @@ impl Operandi {
                 let found = kit_folder::discover(&kits_dir);
                 let kit = found.iter().find(|k| k.id() == id);
                 let mut state = KitState::read(&state_path);
+                let mut trust = String::new();
                 if on {
                     let kit = kit.ok_or(format!("No kit {id} in the Kits folder"))?;
                     if let Err(e) = &kit.manifest {
@@ -133,6 +295,11 @@ impl Operandi {
                     }
                     state.enabled.insert(id.clone());
                     state.known.insert(id.clone());
+                    if let Ok(m) = &kit.manifest
+                        && !m.permissions.is_empty()
+                    {
+                        trust = format!(". It {}", m.permissions.describe());
+                    }
                 } else if !state.enabled.remove(&id) {
                     if kit.is_some() && state.known.insert(id.clone()) {
                         // Leaving a new kit off is a choice too: no longer new.
@@ -151,13 +318,16 @@ impl Operandi {
                         .filter(|i| i.kit_id == id)
                         .flat_map(|i| i.extensions.iter().map(|e| format!(".{e}")))
                         .collect();
-                    let commands: Vec<String> = self
-                        .kits
-                        .commands
-                        .iter()
-                        .filter(|c| c.kit_id == id)
-                        .map(|c| c.decl.name.clone())
-                        .collect();
+                    let commands: Vec<String> =
+                        self.kits
+                            .commands
+                            .iter()
+                            .filter(|c| c.kit_id == id)
+                            .map(|c| c.decl.name.clone())
+                            .chain(self.kit_pythons.running.get(&id).into_iter().flat_map(|k| {
+                                k.commands.iter().map(|c| format!("{id}.{}", c.name))
+                            }))
+                            .collect();
                     let mut adds = Vec::new();
                     if !types.is_empty() {
                         adds.push(format!("File > Import reads {}", types.join(", ")));
@@ -180,18 +350,21 @@ impl Operandi {
                     if let Some(r) = kit.and_then(|k| k.reference.as_ref()) {
                         adds.push(format!("{}; it adds nothing yet", r.summary()));
                     }
-                    if adds.is_empty() {
+                    let mut m = if adds.is_empty() {
                         format!("Kit {id} is on")
                     } else {
                         format!("Kit {id} is on: {}", adds.join("; "))
-                    }
+                    };
+                    m.push_str(&trust);
+                    m
                 } else {
                     format!("Kit {id} is off")
                 };
                 Ok(with_problems(message, &problems))
             }
             "operandi.kit.reload" => {
-                let problems = self.reload_kits();
+                let restart: Vec<String> = self.kit_pythons.running.keys().cloned().collect();
+                let problems = self.reload_kits_restarting(&restart);
                 let n = kit_import::kit_importers_in(&kits_dir).len();
                 let mut message = format!("Kits read again: {n} file types from kits");
                 if !self.kits.commands.is_empty() {
@@ -273,6 +446,24 @@ fn describe(kit: &FoundKit, state: &KitState, problems: &[(String, String)]) -> 
                     .map(|r| format!("{id}.{}", r.name))
                     .collect();
                 adds.push_str(&format!(", renderers {}", names.join(" ")));
+            }
+            if let Some(py) = &m.python {
+                adds.push_str(", Python");
+                if !py.commands.is_empty() {
+                    let names: Vec<String> = py
+                        .commands
+                        .iter()
+                        .map(|c| format!("{id}.{}", c.name))
+                        .collect();
+                    adds.push_str(&format!(", commands {}", names.join(" ")));
+                }
+            }
+            if !m.meshops.is_empty() {
+                let labels: Vec<&str> = m.meshops.iter().map(|o| o.label.as_str()).collect();
+                adds.push_str(&format!(", mesh operations {}", labels.join(", ")));
+            }
+            if !m.permissions.is_empty() {
+                adds.push_str(&format!(", {}", m.permissions.describe()));
             }
             let left_out: Vec<&str> = problems
                 .iter()

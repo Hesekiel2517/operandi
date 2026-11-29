@@ -1413,6 +1413,8 @@ struct Operandi {
     pose: pose_tool_ui::PoseTool,
     /// The Script Console and the running script (python_ui.rs).
     python: python_ui::PythonConsole,
+    /// Kits whose Python part is started (kit API 2).
+    kit_pythons: kit_commands::KitPythons,
     anim_ui: anim_ui::AnimUi,
     /// The Form Editor (layouts stage 7, form_editor.rs).
     form_editor: form_editor::State,
@@ -1662,7 +1664,6 @@ impl Operandi {
             app.set_mcp(&cc.egui_ctx, true);
         }
         let _ = std::fs::create_dir_all(app.environment.paths().data_root());
-        app.load_kits();
         app.first_run_tip();
         app.viewport_preferences = viewport_preferences::ViewportPreferences::load(
             &app.environment.paths().viewport_display(),
@@ -1748,6 +1749,9 @@ impl Operandi {
             undo_autosave::UndoAutosavePreferences::load(&app.environment.paths().undo_autosave());
         app.editor.rig_compensation = app.undo_autosave.rig_compensation;
         python_switch::set_preference(app.undo_autosave.python_preview);
+        // After the Python switch: kits with a Python part start only when
+        // scripting is on (kit_commands.rs).
+        app.load_kits();
         app.update_check.prefs =
             update_check::UpdatePreferences::load(&app.environment.paths().update_preferences());
         app.online.prefs =
@@ -2147,6 +2151,7 @@ impl Operandi {
             skeleton: Default::default(),
             pose: Default::default(),
             python: Default::default(),
+            kit_pythons: Default::default(),
             anim_ui: Default::default(),
             form_editor: Default::default(),
             field_rects: BTreeMap::new(),
@@ -3823,6 +3828,9 @@ impl Operandi {
         // A registry command with a handler (command_handlers.rs). Lines no
         // handler takes yet go through the older parsers below.
         if self.run_registered(text) {
+            return;
+        }
+        if self.kit_python_command(text) {
             return;
         }
         if self.sculpt_execute(text) {

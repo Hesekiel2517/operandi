@@ -47,7 +47,7 @@ fn a_good_manifest_parses() {
     assert_eq!(m.kit.id, "toy_import");
     // An API 1 manifest stays API 1 (KIT_API_VERSION is 2 since kit commands).
     assert_eq!(m.kit.api_version, 1);
-    assert!(KIT_API_VERSION >= m.kit.api_version);
+    const { assert!(KIT_API_VERSION >= 2) };
     assert_eq!(m.importers.len(), 1);
     let imp = &m.importers[0];
     assert_eq!(imp.extensions, ["toy"]);
@@ -356,4 +356,304 @@ fn the_example_kit_imports_its_cube() {
     assert_eq!(imported.scene.items.len(), 1);
     assert_eq!(imported.scene.items[0].mesh.faces.len(), 6);
     assert_eq!(imported.notes[0], "Read 8 points and 6 polygons");
+}
+
+const PYTHON_KIT: &str = r#"
+[kit]
+id = "live_toy"
+name = "Live Toy"
+version = "0.1.0"
+api_version = 2
+licence = "MIT"
+
+[python]
+
+[permissions]
+network = ["localhost:8980"]
+folders = ["{cache}/Toy/exchange"]
+
+[[python.command]]
+name = "liveLink"
+label = "Live Link"
+args = ["on"]
+"#;
+
+#[test]
+fn an_api_2_kit_declares_python_commands_and_permissions() {
+    let m = KitManifest::parse(PYTHON_KIT).unwrap();
+    assert_eq!(m.python.as_ref().unwrap().path, "python");
+    let py = m.python.as_ref().unwrap();
+    assert_eq!(py.commands[0].name, "liveLink");
+    assert_eq!(py.commands[0].args, ["on"]);
+    assert!(m.commands.is_empty(), "[[command]] is kit_commands' table");
+    assert_eq!(
+        m.permissions.describe(),
+        "connects to localhost:8980; uses the folders {cache}/Toy/exchange"
+    );
+}
+
+#[test]
+fn api_2_parts_are_checked() {
+    let bad = |from: &str, to: &str, says: &str| {
+        let e = KitManifest::parse(&PYTHON_KIT.replace(from, to)).unwrap_err();
+        assert!(e.contains(says), "{from} -> {to}: {e}");
+    };
+    bad("api_version = 2", "api_version = 1", "need api_version = 2");
+    bad("localhost:8980", "example.com:80", "only this computer");
+    bad("localhost:8980", "localhost:0", "port 1 to 65535");
+    bad("{cache}/Toy/exchange", "/etc", "must start with one of");
+    bad("{cache}/Toy/exchange", "{cache}/../x", "no ..");
+    bad(
+        "name = \"liveLink\"",
+        "name = \"Live-Link\"",
+        "letters and digits",
+    );
+    bad(
+        "args = [\"on\"]",
+        "args = [\"o n\"]",
+        "letters, digits or _",
+    );
+    // A Python command under [[command]] reads as a command-line command.
+    bad("[[python.command]]", "[[command]]", "unknown field");
+}
+
+#[test]
+fn item_tags_are_channels_and_item_list_finds_them() {
+    use operandi_core::command_line::run_line;
+    let mut e = operandi_core::Editor::default();
+    run_line(&mut e, "mesh.new name:Solid").unwrap().unwrap();
+    let id = e.scene.selection.item.unwrap();
+    run_line(
+        &mut e,
+        &format!("item.channel item:{id} name:tag:PLID value:11"),
+    )
+    .unwrap()
+    .unwrap();
+    let read = |e: &operandi_core::Editor, line: &str| {
+        operandi_core::command_exec::answer(
+            e,
+            line.split_whitespace().next().unwrap(),
+            &operandi_core::command_line::json_args(
+                line.split_whitespace().next().unwrap(),
+                &operandi_core::command_line::tokens(line).unwrap()[1..],
+            )
+            .unwrap(),
+        )
+        .unwrap()
+        .unwrap()
+    };
+    assert_eq!(
+        read(&e, &format!("item.channel item:{id} name:tag:PLID value:?")),
+        "11"
+    );
+    let list = read(&e, "operandi.item.list tag:PLID value:11");
+    let v: serde_json::Value = serde_json::from_str(&list).unwrap();
+    assert_eq!(v[0]["id"], id);
+    assert_eq!(v[0]["tags"]["PLID"], "11");
+    assert_eq!(v[0]["kind"], "mesh");
+    assert_eq!(
+        e.history.undo.len(),
+        2,
+        "mesh.new and the tag, one step each"
+    );
+    let none = read(&e, "operandi.item.list tag:PLID value:12");
+    assert_eq!(none, "[]");
+}
+
+#[test]
+fn put_items_writes_a_file_of_items_as_one_step() {
+    use operandi_core::item_put::{ItemPut, PutKind, PutParent};
+    use operandi_core::script_mesh::{MeshData, WeldInput, weld};
+    let soup = |positions: &[f32], indices: &[i32], faces: &[i32], scale, z_up| {
+        weld(&WeldInput {
+            positions,
+            indices,
+            faces,
+            scale,
+            z_up_to_y_up: z_up,
+            ..Default::default()
+        })
+        .map(|w| w.mesh)
+    };
+    let mut e = operandi_core::Editor::default();
+    // Two triangles of a quad, points repeated per triangle (CAD style).
+    let quad = soup(
+        &[
+            0., 0., 0., 1., 0., 0., 1., 1., 0., 0., 0., 0., 1., 1., 0., 0., 1., 0.,
+        ],
+        &[0, 1, 2, 3, 4, 5],
+        &[],
+        2.0,
+        true,
+    )
+    .unwrap();
+    assert_eq!(quad.points.len(), 4, "welded");
+    assert_eq!(quad.polygons, [vec![0, 1, 2], vec![0, 2, 3]]);
+    assert_eq!(quad.points[2], [2.0, 0.0, -2.0], "scaled, Z up to Y up");
+    // One face id for all six loops: one polygon, repeats dropped.
+    let ngon = soup(
+        &[0., 0., 0., 1., 0., 0., 1., 1., 0., 0., 1., 0.],
+        &[0, 1, 2, 0, 2, 3],
+        &[7, 7, 7, 7, 7, 7],
+        1.0,
+        false,
+    )
+    .unwrap();
+    assert_eq!(ngon.polygons, [vec![0, 1, 2, 3]]);
+    assert!(soup(&[0., 0., 0.], &[0, 1, 2], &[], 1.0, false).is_err());
+
+    let undo_before = e.history.undo.len();
+    let ids = e
+        .put_items(
+            "Plasticity",
+            vec![
+                ItemPut {
+                    kind: PutKind::Mesh,
+                    name: Some("Base".into()),
+                    parent: Some(PutParent::Entry(1)),
+                    mesh: Some(quad),
+                    material: Some("Plasticity_Mat_3".into()),
+                    tags: vec![("PLID".into(), "11".into())],
+                    ..Default::default()
+                },
+                ItemPut {
+                    kind: PutKind::Group,
+                    name: Some("Parts".into()),
+                    visible: Some(false),
+                    ..Default::default()
+                },
+            ],
+        )
+        .unwrap();
+    assert_eq!(e.history.undo.len(), undo_before + 1, "one undo step");
+    let base = e.scene.item(ids[0]).unwrap();
+    assert_eq!(base.name, "Base");
+    assert_eq!(base.parent, Some(ids[1]));
+    assert_eq!(base.mesh.faces.len(), 2);
+    assert_eq!(base.mesh.faces[0].material, "Plasticity_Mat_3");
+    assert!(
+        e.scene
+            .shader_tree
+            .material_for_tag("Plasticity_Mat_3")
+            .is_some()
+    );
+    assert_eq!(base.common.extras.tags[0].value, "11");
+    assert!(!e.scene.item(ids[1]).unwrap().visible);
+
+    // Changing an item; a bad entry refuses the whole call.
+    let items = e.scene.items.len();
+    let err = e
+        .put_items(
+            "Plasticity",
+            vec![
+                ItemPut {
+                    item: Some(ids[0]),
+                    name: Some("Renamed".into()),
+                    ..Default::default()
+                },
+                ItemPut {
+                    mesh: Some(MeshData {
+                        points: vec![[0.0; 3]],
+                        polygons: vec![vec![0, 1, 2]],
+                    }),
+                    ..Default::default()
+                },
+            ],
+        )
+        .unwrap_err();
+    assert!(err.starts_with("Entry 1"), "{err}");
+    assert_eq!(e.scene.items.len(), items);
+    assert_eq!(
+        e.scene.item(ids[0]).unwrap().name,
+        "Base",
+        "nothing changed"
+    );
+    e.put_items(
+        "Plasticity",
+        vec![ItemPut {
+            item: Some(ids[0]),
+            name: Some("Renamed".into()),
+            tags: vec![("PLID".into(), String::new())],
+            ..Default::default()
+        }],
+    )
+    .unwrap();
+    let base = e.scene.item(ids[0]).unwrap();
+    assert_eq!(base.name, "Renamed");
+    assert!(base.common.extras.tags.is_empty(), "an empty value removes");
+    assert_eq!(base.mesh.faces.len(), 2, "no mesh given: kept");
+}
+
+#[test]
+fn welding_a_cad_mesh_keeps_its_normals_and_finds_its_hard_edges() {
+    use operandi_core::script_mesh::{WeldInput, weld};
+    // Two CAD faces of a box meeting at the edge x = 1: the floor (z = 0)
+    // and a wall (x = 1), each two triangles; the shared edge's points are
+    // sent twice, once per face, with each face's normal.
+    let positions = [
+        0., 0., 0., 1., 0., 0., 1., 1., 0., 0., 1., 0., // floor
+        1., 0., 0., 1., 0., 1., 1., 1., 1., 1., 1., 0., // wall
+    ];
+    let up = [0f32, 0., 1.];
+    let side = [1f32, 0., 0.];
+    let normals: Vec<f32> = [up, up, up, up, side, side, side, side].concat();
+    let indices = [0, 1, 2, 0, 2, 3, 7, 4, 5, 7, 5, 6];
+    let groups = [0, 6, 6, 6];
+    let w = weld(&WeldInput {
+        positions: &positions,
+        indices: &indices,
+        normals: &normals,
+        groups: &groups,
+        scale: 1.0,
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(w.mesh.points.len(), 6, "the shared edge welds");
+    assert_eq!(w.polygon_groups, [0, 0, 1, 1]);
+    let (a, b) = (1u32, 2u32);
+    assert_eq!(
+        w.hard_edges.iter().copied().collect::<Vec<_>>(),
+        [(a, b)],
+        "only the crease is hard"
+    );
+    let rows = w.corner_normals.unwrap();
+    assert_eq!(rows[0][0], [0.0, 0.0, 1.0]);
+    assert_eq!(rows[2][0], [1.0, 0.0, 0.0]);
+    // Without normals the angle between CAD faces finds the same edge;
+    // past 90 degrees it isn't hard.
+    let by_angle = |angle| {
+        weld(&WeldInput {
+            positions: &positions,
+            indices: &indices,
+            groups: &groups,
+            hard_angle: Some(angle),
+            scale: 1.0,
+            ..Default::default()
+        })
+        .unwrap()
+        .hard_edges
+        .len()
+    };
+    assert_eq!(by_angle(25.0), 1);
+    assert_eq!(by_angle(95.0), 0);
+
+    // Written by put_items: the normal map and the HardEdges set.
+    let mut e = operandi_core::Editor::default();
+    let ids = e
+        .put_items(
+            "Plasticity",
+            vec![operandi_core::item_put::ItemPut {
+                mesh: Some(w.mesh),
+                normals: Some(rows),
+                hard_edges: Some(w.hard_edges),
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+    let mesh = &e.scene.item(ids[0]).unwrap().mesh;
+    assert_eq!(
+        operandi_core::vertex_normals::shown_map_name(mesh),
+        Some(operandi_core::vertex_normals::DEFAULT_MAP)
+    );
+    assert_eq!(operandi_core::vertex_normals::hard_edges(mesh).len(), 1);
 }

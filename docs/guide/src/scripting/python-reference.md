@@ -34,6 +34,10 @@ A mesh item's points and polygons (item space, metres) as {"item", "points", "po
 
 Sets a mesh item's points, and its polygons when given, as one undo step. points: a list of (x, y, z), or any buffer of doubles (array("d"), a memoryview) holding x0, y0, z0, x1, ... polygons: lists of point indices. Points alone must keep the point count.
 
+### `operandi.put_items(entries, label="Put Items")`
+
+Creates and changes many items as one undo step and returns their ids, in order. Much faster than one command per item for a bridge bringing a whole file in. Each entry is a dict: item (an id to change; left out makes a new item), kind ("mesh" or "group"), name, parent (an id, or "root"), parent_entry (the index of an earlier or later entry in this list), points and polygons (as for mesh_set), or weld instead of them: {"positions": x, y, z per loop corner as array("f"), "indices": array("i"), "faces": array("i") face id per loop (left out: triangles), "scale": 1.0, "z_up_to_y_up": False}, welded into shared points by Operandi; material (every polygon's material tag), tags ({type: value}; "" removes), visible. Any problem refuses the whole call.
+
 ### `operandi.undo(steps=1)`
 
 Undoes the last step (or `steps` steps), as Edit > Undo does. Returns True; raises CommandError when there is nothing to undo.
@@ -54,6 +58,34 @@ Sets an item channel such as pos.Y, rot.X or scl.Z (one undo step; Auto Key keys
 
 Keys the named channels of item at the current time.
 
+### `operandi.items(tag=None, value=None)`
+
+Every item as a dict: id, name, kind, parent, visible, selected, tags. With tag, only items that have a tag of that type (with value, that value).
+
+### `operandi.tag(item, kind)`
+
+The item's tag of type kind ("" when it has none).
+
+### `operandi.set_tag(item, kind, value)`
+
+Sets the item's tag of type kind; "" removes it (one undo step).
+
+### `operandi.post(fn, label="Kit", kit=None)`
+
+Runs fn() on Operandi's turn, as its own undo step named label. Any thread may post (a socket thread, a timer); fn itself may call everything in this module. Inside a kit's code kit= is known.
+
+### `operandi.every(seconds, fn, label="Kit", kit=None)`
+
+Calls fn() every `seconds` (at least 0.05) on Operandi's turn, each call its own undo step named label. Returns a Timer; a kit's timers stop when it is turned off.
+
+### `operandi.panel_set(panel, key, value)`
+
+Sets a value of a kit's panel ([[panel]] in kit.toml); key "status" sets its status line ("Connected"). panel is "<kit>.<panel>", or just the panel's id inside the kit's own code.
+
+### `operandi.panel_get(panel, key=None)`
+
+A value of a kit's panel (a number, True/False, a choice's index or text); "status" is its status line. Without key, every value as a dict.
+
 ## Queries
 
 These commands answer a question and change nothing. Ask them with `operandi.query(...)`; a JSON answer comes back as Python lists and dictionaries. `item.channel` and `transform.channel` are queries only when `value` is `"?"`.
@@ -67,6 +99,7 @@ These commands answer a question and change nothing. Ask them with `operandi.que
 | `operandi.eval.graph` | Reads the scene's evaluation graph (who reads whom: time, channels, fields, transforms, shown meshes) as JSON nodes and edges (the Schematic's data). | `operandi.eval.graph` |
 | `operandi.ik.jointQuery` | Reads a joint's IK settings and limits as JSON (angles in degrees). | `operandi.ik.jointQuery joint:4` |
 | `operandi.ik.query` | Reads IK solvers as JSON: chain joints' solved positions and rotations at a time, goal, pole, and whether the goal is met. | `operandi.ik.query` |
+| `operandi.item.list` | Reads every item (id, name, kind, parent, visible, selected, tags) as JSON; tag: (and value:) keep only the items with that tag. | `operandi.item.list tag:PLID` |
 | `operandi.kit.check` | Reads a kit written for the reference app (path: folder or .zip) without running anything and reports each part: works, partly, not yet (with the step) or never, where it came from, and the command names it uses that Operandi doesn't have. format:json gives the same report as JSON. | `operandi.kit.check path:/nonexistent/reference_kit` |
 | `operandi.kit.panelGet` | Reads a kit panel's values as JSON (panel:&lt;kit>.&lt;panel>, key: for one value; status is its status line). | `operandi.kit.panelGet panel:command_macro.pair key:status` |
 | `operandi.multires.query` | Reads the active mesh's multiresolution levels as JSON. | `operandi.multires.query` |

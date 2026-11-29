@@ -44,6 +44,19 @@ pub(super) const COMMANDS: &[Entry] = &[
         .args(&[opt("color", TEXT, N, None)])
         .undo()
         .query(),
+    script("operandi.item.list", Items, "Reads every item (id, name, kind, parent, visible, selected, tags) as JSON (UIC-163); tag: (and value:) keep only the items with that tag.")
+        .on_editor(
+            "Read the items as JSON: id, name, kind (mesh, groupLocator, locator, camera, light, backdrop, environment, kit), parent, visible and tags {type: value}, in Items-list order. tag keeps the items that have a tag of that type; value also its value.",
+            &[
+            jopt("tag", "string", "Only items with a tag of this type."),
+            jopt("value", "string", "With tag: only items whose tag has this value."),
+        ],
+            crate::item_query::run,
+        )
+        .query()
+        .quiet()
+        .operandi()
+        .example("operandi.item.list tag:PLID"),
     // The MCP bridge's commands that had no typed form (extensibility
     // stage 2): their arguments are the bridge's JSON ones.
     script("mesh.new", Items, "Adds an empty mesh item and makes it active.")

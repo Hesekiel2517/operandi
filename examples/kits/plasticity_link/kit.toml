@@ -1,0 +1,68 @@
+[kit]
+id = "plasticity_link"
+name = "Plasticity Link"
+version = "0.3.0"
+api_version = 2
+licence = "MIT"
+authors = ["Leonard Billeke"]
+description = "Live link to Plasticity's connection server: groups, solids with CAD normals and hard edges, materials, live updates, refacet and push back."
+homepage = "https://github.com/Hesekiel2517/plasticity_link"
+
+[python]
+path = "python"
+
+[permissions]
+network = ["localhost:8980"]
+
+[[python.command]]
+name = "connect"
+label = "Connect"
+description = "Connects to Plasticity (File > Run connection server there)."
+args = ["server"]
+
+[[python.command]]
+name = "disconnect"
+label = "Disconnect"
+
+[[python.command]]
+name = "refresh"
+label = "Refresh"
+description = "Brings the open Plasticity file in (and pushes the Outbox); selected:true only the selected meshes, removing nothing."
+args = ["visible", "selected"]
+
+[[python.command]]
+name = "liveLink"
+label = "Live Link"
+description = "on:true streams every change made in Plasticity, selected:true only those of the selected meshes; on:false stops."
+args = ["on", "selected"]
+
+[[python.command]]
+name = "push"
+label = "Push"
+description = "Sends the active mesh to Plasticity; again, it updates the same object."
+
+[[python.command]]
+name = "pushOutbox"
+label = "Push Outbox"
+description = "Sends every mesh under the file's Outbox group to Plasticity."
+
+[[python.command]]
+name = "refacet"
+label = "Refacet"
+description = "Facets the selected Plasticity meshes again (all when none is selected): facets:ngon, quad or tri, preset:draft, standard, fine or ultra, shape:cut, convex or any."
+args = ["facets", "preset", "shape"]
+
+[[python.command]]
+name = "option"
+label = "Set Option"
+description = "Changes a setting and keeps it: key:import_mode value:fast (plasticity_link.options lists them)."
+args = ["key", "value"]
+
+[[python.command]]
+name = "options"
+label = "Options"
+description = "Prints every setting."
+
+[[python.command]]
+name = "status"
+label = "Status"

@@ -1013,6 +1013,16 @@ impl Runtime {
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
+    /// Drops every cached result, so each stack runs again: a kit's
+    /// mesh operations became runnable or stopped (kit_meshop.rs).
+    pub fn forget_results(&self) {
+        let mut s = self.lock();
+        s.chains.clear();
+        for job in s.jobs.values() {
+            job.cancel.store(true, Ordering::SeqCst);
+        }
+        s.jobs.clear();
+    }
     /// Background mode: `result` never blocks; evaluations run on worker
     /// threads and `waker` asks for a repaint when one lands.
     pub fn set_background(&self, on: bool, waker: Option<Arc<dyn Fn() + Send + Sync>>) {

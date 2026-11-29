@@ -42,6 +42,9 @@ pub(crate) struct PythonConsole {
     history: Vec<String>,
     recall: Option<usize>,
     running: Option<(Script, String)>,
+    /// The running script is a kit's job (kit API 2): no console notes,
+    /// the status line only on failure.
+    kit_job: Option<String>,
     /// The last finished script, for tests and the bridge.
     pub(crate) last: Option<Outcome>,
 }
@@ -295,6 +298,16 @@ impl Operandi {
     /// Once a frame: answer the running script's calls (up to
     /// [`FRAME_BUDGET`]), show what it printed, and the console window.
     pub(super) fn python_frame(&mut self, ctx: &Context) {
+        static WAKER: std::sync::Once = std::sync::Once::new();
+        WAKER.call_once(|| {
+            let ctx = ctx.clone();
+            operandi_python::kit_jobs::set_waker(move || ctx.request_repaint());
+        });
+        let kit_printed = operandi_python::kit_jobs::take_printed();
+        self.python.printed(kit_printed);
+        if self.python.running.is_none() && crate::python_switch::enabled() {
+            self.python_next_kit_job();
+        }
         if let Some((mut script, label)) = self.python.running.take() {
             let outcome = script.pump(&mut AppHost(self), FRAME_BUDGET);
             let printed = script.take_output();
@@ -310,7 +323,43 @@ impl Operandi {
         self.python_console_window(ctx);
     }
 
+    /// Starts the next waiting kit job (kit_jobs.rs) as a script of its
+    /// own: its undo step carries the kit's label.
+    fn python_next_kit_job(&mut self) {
+        let Some(job) = operandi_python::kit_jobs::next() else {
+            return;
+        };
+        let source = Source::kit(job.code, &job.kit, job.label.clone());
+        match Script::start(source) {
+            Ok(script) => {
+                self.python.running = Some((script, job.label));
+                self.python.kit_job = Some(job.kit);
+            }
+            Err(e) => {
+                let line = format!("Kit {}: {e}", job.kit);
+                self.python.push(Line::Error(line.clone()));
+                self.status = line;
+            }
+        }
+    }
+
     fn python_finished(&mut self, outcome: Outcome, label: &str) {
+        if let Some(kit) = self.python.kit_job.take() {
+            if outcome.ok && label.starts_with("Start ") {
+                self.kit_started(&kit);
+            }
+            if let Some(tb) = &outcome.error {
+                self.python
+                    .push(Line::Error(format!("Kit {kit} ({label}):")));
+                for line in tb.trim_end().lines() {
+                    self.python.push(Line::Error(line.to_owned()));
+                }
+                let last = tb.trim_end().lines().last().unwrap_or("failed");
+                self.status = format!("Kit {kit}: {last}");
+            }
+            self.python.last = Some(outcome);
+            return;
+        }
         match &outcome.error {
             Some(tb) => {
                 for line in tb.trim_end().lines() {

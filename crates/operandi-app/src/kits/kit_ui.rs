@@ -138,8 +138,17 @@ fn json_value(f: &PanelField, v: &form::Value) -> Value {
 /// The rows and values a kit panel shows now.
 pub(crate) fn panel_form(p: &KitPanel) -> (Vec<form::Row>, form::Values) {
     let mut rows = Vec::new();
+    // A status of several lines (a compositor's layer list) shows one row
+    // per line.
     if let Some(status) = &p.status {
-        rows.push(form::Row::message(&format!("Status: {status}")));
+        for (i, line) in status.lines().enumerate() {
+            let text = if i == 0 {
+                format!("Status: {line}")
+            } else {
+                line.to_owned()
+            };
+            rows.push(form::Row::message(&text));
+        }
     }
     for f in &p.decl.fields {
         rows.push(field_row(f));
@@ -252,11 +261,25 @@ impl Operandi {
     pub(super) fn kit_menus(&self, menus: &mut Vec<Menu>, item: Maker<'_>) {
         let make = |e: &KitMenu, label: &str| {
             // Kit commands are in the app's registry while their kit is on
-            // (kit_command_run.rs), so one answer covers both kinds.
+            // (kit_command_run.rs), so one answer covers both kinds. A
+            // `[[python.command]]` runs only while the kit's Python does.
             let line = e.decl.command.trim();
-            let why = match self.line_state(line) {
-                Some(s) => s.unavailable,
-                None => Some(format!("{line} isn't a command")),
+            let head = line.split_whitespace().next().unwrap_or("");
+            let python = head
+                .split_once('.')
+                .is_some_and(|(ns, _)| ns == e.kit && self.kit_python_declares(&e.kit, head));
+            let why = if python {
+                (!self.kit_pythons.running.contains_key(&e.kit)).then(|| {
+                    format!(
+                        "Kit {} isn't running (it needs Python scripting: Preferences > Defaults > Application > Experimental)",
+                        e.kit
+                    )
+                })
+            } else {
+                match self.line_state(line) {
+                    Some(s) => s.unavailable,
+                    None => Some(format!("{line} isn't a command")),
+                }
             };
             item(
                 line_action(line),
@@ -313,6 +336,15 @@ impl Operandi {
         }
     }
 
+    /// Whether kit `kit`'s manifest declares the `[[python.command]]`
+    /// `head` (`<kit id>.<name>`).
+    fn kit_python_declares(&self, kit: &str, head: &str) -> bool {
+        let name = head.split_once('.').map_or(head, |(_, n)| n);
+        operandi_core::kit_folder::installed(&self.environment.paths().kits(), kit)
+            .and_then(|m| m.python)
+            .is_some_and(|p| p.commands.iter().any(|c| c.name == name))
+    }
+
     /// Panel button `index` of `panel_id` runs its line.
     pub(super) fn press_kit_panel_button(&mut self, panel_id: &str, index: usize) {
         let Some(p) = kit_panel::panel(panel_id) else {
@@ -326,7 +358,14 @@ impl Operandi {
             .unwrap_or("")
             .to_owned();
         // The arguments it takes: a kit `[[command]]`'s `[[command.arg]]`s,
-        // else the Operandi command's own.
+        // a `[[python.command]]`'s `args`, else the Operandi command's own.
+        let python_args = head.split_once('.').and_then(|(ns, name)| {
+            self.kit_pythons
+                .running
+                .get(ns)
+                .and_then(|k| k.commands.iter().find(|c| c.name == name))
+                .map(|c| c.args.clone())
+        });
         let takes: Vec<String> = match self
             .kits
             .commands
@@ -334,9 +373,11 @@ impl Operandi {
             .find(|c| c.decl.name.eq_ignore_ascii_case(&head))
         {
             Some(c) => c.decl.args.iter().map(|a| a.name.clone()).collect(),
-            None => operandi_core::command_registry::find(&head)
-                .map(|e| e.args.iter().map(|a| a.name.to_owned()).collect())
-                .unwrap_or_default(),
+            None => python_args.unwrap_or_else(|| {
+                operandi_core::command_registry::find(&head)
+                    .map(|e| e.args.iter().map(|a| a.name.to_owned()).collect())
+                    .unwrap_or_default()
+            }),
         };
         if let Some(line) = button_line(&p, index, &takes) {
             self.execute(&line);

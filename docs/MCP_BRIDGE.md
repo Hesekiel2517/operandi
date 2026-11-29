@@ -631,6 +631,9 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `action` (string, required): "select", "unselect" or "hide".
   - `pattern` (string): Name pattern with * and ? wildcards; default "*".
   - `limit_to_children` (boolean): Only descendants of the selected items; default false.
+- **`operandi.item.list`** — Read the items as JSON: id, name, kind (mesh, groupLocator, locator, camera, light, backdrop, environment, kit), parent, visible and tags {type: value}, in Items-list order. tag keeps the items that have a tag of that type; value also its value.
+  - `tag` (string): Only items with a tag of this type.
+  - `value` (string): With tag: only items whose tag has this value.
 - **`mesh.new`** — Add an empty mesh item and make it active.
   - `name` (string): Name for the new mesh; default "Mesh" (numbered when taken).
 - **`select.item`** — Make an item the active (selected) item (the map's Select Item; was item.select, still accepted). Doesn't change the component mode; the select tool's item argument does the same in any mode.

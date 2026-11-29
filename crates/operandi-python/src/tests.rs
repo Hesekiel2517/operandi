@@ -307,3 +307,403 @@ fn undo_and_redo_report_truthfully() {
     );
     assert_eq!(out, "False\nNothing to redo\n");
 }
+
+/// Runs the waiting kit jobs on `e`, as the app does between scripts.
+fn run_kit_jobs(e: &mut Editor) -> Vec<Outcome> {
+    let mut out = Vec::new();
+    while let Some(job) = kit_jobs::next() {
+        let _turn = TURN.lock().unwrap_or_else(|p| p.into_inner());
+        out.push(run_blocking(
+            &mut EditorHost(e),
+            Source::kit(job.code, &job.kit, job.label),
+        ));
+    }
+    out
+}
+
+#[test]
+fn a_kit_starts_answers_commands_and_posts_its_own_undo_steps() {
+    let _kits = KITS.lock().unwrap_or_else(|p| p.into_inner());
+    let dir = std::env::temp_dir().join(format!("operandi-kit-py-{}", std::process::id()));
+    let pkg = dir.join("python").join("toy_kit");
+    std::fs::create_dir_all(&pkg).unwrap();
+    std::fs::write(
+        pkg.join("__init__.py"),
+        "import threading, operandi
+started = []
+def start(kit):
+    started.append(kit.id)
+def grow(name='Grown'):
+    # a command: may call Operandi directly
+    operandi.run('mesh.new', name=name)
+def later():
+    # a thread of the kit's own can't call Operandi; it posts
+    def work():
+        operandi.run('mesh.new', name='Posted')
+    t = threading.Thread(target=lambda: operandi.post(work, 'Toy Post', kit='toy_kit'))
+    t.start(); t.join()
+",
+    )
+    .unwrap();
+    let mut e = Editor::default();
+    kit_jobs::push(kit_jobs::start_job(
+        "toy_kit",
+        "Toy",
+        &dir.to_string_lossy(),
+        &dir.join("python").to_string_lossy(),
+    ));
+    let mut args = serde_json::Map::new();
+    args.insert("name".into(), "From command".into());
+    kit_jobs::push(kit_jobs::command_job("toy_kit", "grow", "Toy Grow", &args));
+    kit_jobs::push(kit_jobs::command_job(
+        "toy_kit",
+        "later",
+        "Toy Later",
+        &serde_json::Map::new(),
+    ));
+    let outs = run_kit_jobs(&mut e);
+    // start, grow, later, and the posted job later queued
+    assert_eq!(outs.len(), 4, "{outs:?}");
+    assert!(outs.iter().all(|o| o.ok), "{outs:?}");
+    let names: Vec<&str> = e.scene.items.iter().map(|i| i.name.as_str()).collect();
+    assert!(
+        names.contains(&"From command") && names.contains(&"Posted"),
+        "{names:?}"
+    );
+    let labels: Vec<&str> = e.history.undo.iter().map(|s| s.label.as_str()).collect();
+    assert!(labels.ends_with(&["Toy Grow", "Toy Post"]), "{labels:?}");
+    // Stopping forgets its functions; a command of a stopped kit fails.
+    kit_jobs::push(kit_jobs::stop_job("toy_kit", "Toy"));
+    assert!(run_kit_jobs(&mut e).iter().all(|o| o.ok));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Kit tests share the one job queue.
+static KITS: Mutex<()> = Mutex::new(());
+
+#[test]
+fn items_and_tags_from_python() {
+    let (mut e, id) = triangle();
+    let out = ok(
+        &mut e,
+        &format!(
+            "import operandi
+operandi.set_tag({id}, 'PLID', 11)
+print(operandi.tag({id}, 'PLID'), repr(operandi.tag({id}, 'NONE')))
+print([i['id'] for i in operandi.items(tag='PLID', value='11')])
+print(operandi.items(tag='PLID')[0]['tags'])
+operandi.set_tag({id}, 'PLID', '')
+print(operandi.items(tag='PLID'))"
+        ),
+    );
+    assert_eq!(out, format!("11 ''\n[{id}]\n{{'PLID': '11'}}\n[]\n"));
+}
+
+/// The Plasticity Link example kit end to end against
+/// `tests/fake_plasticity.py` (needs `python3` on PATH):
+/// `cargo test -p operandi-python --features python -- plasticity --ignored`.
+#[test]
+#[ignore]
+fn the_plasticity_kit_refreshes_lives_and_pushes_with_a_fake_server() {
+    let _kits = KITS.lock().unwrap_or_else(|p| p.into_inner());
+    let kit = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/kits/plasticity_link")
+        .canonicalize()
+        .unwrap();
+    let port = 18_000 + (std::process::id() % 1000) as u16;
+    struct Server(std::process::Child);
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+        }
+    }
+    let _server = Server(
+        std::process::Command::new("python3")
+            .arg("-I")
+            .arg(kit.join("tests/fake_plasticity.py"))
+            .arg(port.to_string())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("python3"),
+    );
+    std::thread::sleep(Duration::from_millis(800));
+    let mut e = Editor::default();
+    let command = |name: &str, args: &[(&str, &str)]| {
+        let mut m = serde_json::Map::new();
+        for (k, v) in args {
+            m.insert((*k).into(), (*v).into());
+        }
+        kit_jobs::command_job("plasticity_link", name, name, &m)
+    };
+    kit_jobs::push(kit_jobs::start_job(
+        "plasticity_link",
+        "Plasticity Link",
+        &kit.to_string_lossy(),
+        &kit.join("python").to_string_lossy(),
+    ));
+    let server_arg = format!("127.0.0.1:{port}");
+    kit_jobs::push(command("connect", &[("server", &server_arg)]));
+    let mut all = run_kit_jobs(&mut e);
+    // Wait for the connection, then refresh; answers arrive as posted jobs.
+    let wait = |e: &mut Editor, all: &mut Vec<Outcome>, until: &dyn Fn(&Editor) -> bool| {
+        for _ in 0..100 {
+            all.extend(run_kit_jobs(e));
+            if until(e) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("timed out: {all:?}");
+    };
+    std::thread::sleep(Duration::from_millis(500));
+    kit_jobs::push(command("refresh", &[]));
+    let tagged = |e: &Editor, n: usize| {
+        e.scene
+            .items
+            .iter()
+            .filter(|i| i.common.extras.tags.iter().any(|t| t.kind == "PLKD"))
+            .count()
+            >= n
+    };
+    wait(&mut e, &mut all, &|e| {
+        tagged(e, 4)
+            && e.history
+                .undo
+                .iter()
+                .any(|s| s.label == "Plasticity Refacet")
+    });
+    let base = e
+        .scene
+        .items
+        .iter()
+        .find(|i| i.name == "Base")
+        .expect("Base");
+    assert_eq!(base.mesh.faces.len(), 6, "refaceted as quads");
+    // CAD faces meet at 90 degrees: every cube edge is hard.
+    assert_eq!(
+        operandi_core::vertex_normals::hard_edges(&base.mesh).len(),
+        12
+    );
+    // Plasticity > <file> > Inbox > Bracket parts > Base.
+    let parent_name = |e: &Editor, id: u64| {
+        let p = e.scene.item(id).and_then(|i| i.parent).expect("a parent");
+        (p, e.scene.item(p).unwrap().name.clone())
+    };
+    let (group, name) = parent_name(&e, base.id);
+    assert_eq!(name, "Bracket parts");
+    let (inbox, name) = parent_name(&e, group);
+    assert_eq!(name, "Inbox");
+    let (file, name) = parent_name(&e, inbox);
+    assert_eq!(name, "Bracket.plasticity");
+    assert_eq!(parent_name(&e, file).1, "Plasticity");
+    assert!(
+        !e.scene
+            .items
+            .iter()
+            .find(|i| i.name == "Hidden cap")
+            .unwrap()
+            .visible
+    );
+    // Refresh again: the same items, found by their tags.
+    let count = e.scene.items.len();
+    kit_jobs::push(command("refresh", &[]));
+    std::thread::sleep(Duration::from_millis(300));
+    wait(&mut e, &mut all, &|e| {
+        e.history
+            .undo
+            .iter()
+            .filter(|s| s.label == "Plasticity Refresh")
+            .count()
+            >= 2
+    });
+    assert_eq!(
+        e.scene.items.len(),
+        count,
+        "no new items on the second refresh"
+    );
+    // Live link: the edit comes in as its own undo step.
+    kit_jobs::push(command("liveLink", &[("on", "true")]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene.items.iter().any(|i| i.name == "Base edited")
+    });
+    assert!(
+        e.history
+            .undo
+            .iter()
+            .any(|s| s.label == "Plasticity Live Link")
+    );
+    assert!(
+        !e.scene.items.iter().any(|i| i.name == "Hidden cap"),
+        "deleted live"
+    );
+    // Push the active mesh back; the stable id lands in a tag.
+    let base = e
+        .scene
+        .items
+        .iter()
+        .find(|i| i.name == "Base edited")
+        .unwrap()
+        .id;
+    operandi_core::command_line::run_line(&mut e, &format!("select.item item:{base}"))
+        .unwrap()
+        .unwrap();
+    kit_jobs::push(command("push", &[]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene.items.iter().any(|i| {
+            i.common
+                .extras
+                .tags
+                .iter()
+                .any(|t| t.kind == "PLOUT" && t.value == "99")
+        })
+    });
+    // A mesh dropped in the Outbox is pushed by Push Outbox.
+    let outbox = e
+        .scene
+        .items
+        .iter()
+        .find(|i| i.name == "Outbox")
+        .unwrap()
+        .id;
+    operandi_core::command_line::run_line(&mut e, "mesh.new name:Sketch")
+        .unwrap()
+        .unwrap();
+    let sketch = e.scene.selection.item.unwrap();
+    e.put_items(
+        "Test",
+        vec![operandi_core::item_put::ItemPut {
+            item: Some(sketch),
+            parent: Some(operandi_core::item_put::PutParent::Item(outbox)),
+            mesh: Some(operandi_core::script_mesh::MeshData {
+                points: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+                polygons: vec![vec![0, 1, 2]],
+            }),
+            ..Default::default()
+        }],
+    )
+    .unwrap();
+    kit_jobs::push(command("pushOutbox", &[]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene
+            .item(sketch)
+            .is_some_and(|i| i.common.extras.tags.iter().any(|t| t.kind == "PLOUT"))
+    });
+    // Preview: the whole file as one mesh; back to Full brings the
+    // solids again. The setting is kept in the kit folder.
+    struct Settings(std::path::PathBuf);
+    impl Drop for Settings {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let _settings = Settings(kit.join("plasticity_settings.json"));
+    kit_jobs::push(command(
+        "option",
+        &[("key", "import_mode"), ("value", "preview")],
+    ));
+    kit_jobs::push(command("refresh", &[]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene.items.iter().any(|i| i.name.ends_with("(preview)"))
+            && !e.scene.items.iter().any(|i| i.name == "Base")
+    });
+    kit_jobs::push(command(
+        "option",
+        &[("key", "import_mode"), ("value", "full")],
+    ));
+    kit_jobs::push(command("refresh", &[]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene.items.iter().any(|i| i.name == "Base")
+            && !e.scene.items.iter().any(|i| i.name.ends_with("(preview)"))
+    });
+    kit_jobs::push(command(
+        "option",
+        &[("key", "import_mode"), ("value", "wrong")],
+    ));
+    let refused = run_kit_jobs(&mut e);
+    assert!(
+        refused.iter().any(|o| o
+            .error
+            .as_deref()
+            .is_some_and(|t| t.contains("import_mode is one of"))),
+        "{refused:?}"
+    );
+    kit_jobs::push(command("disconnect", &[]));
+    kit_jobs::push(kit_jobs::stop_job("plasticity_link", "Plasticity Link"));
+    all.extend(run_kit_jobs(&mut e));
+    let failed: Vec<_> = all.iter().filter(|o| !o.ok).collect();
+    assert!(failed.is_empty(), "{failed:?}");
+}
+
+#[test]
+fn a_kit_mesh_operation_runs_in_the_stack_through_python() {
+    use operandi_core::command_line::run_line;
+    use operandi_core::evaluate::Purpose;
+    let _kits = KITS.lock().unwrap_or_else(|p| p.into_inner());
+    let manifest = operandi_core::kit_manifest::KitManifest::parse(
+        r#"
+[kit]
+id = "toy_ops"
+name = "Toy Ops"
+version = "0.1.0"
+api_version = 2
+licence = "MIT"
+[python]
+[[meshop]]
+name = "lift"
+label = "Lift"
+folder = "Deform"
+[[meshop.field]]
+key = "height"
+label = "Height"
+kind = "distance"
+default = 2.0
+"#,
+    )
+    .unwrap();
+    let dir = std::env::temp_dir().join(format!("operandi-kit-ops-{}", std::process::id()));
+    let pkg = dir.join("python").join("toy_ops");
+    std::fs::create_dir_all(&pkg).unwrap();
+    std::fs::write(
+        pkg.join("__init__.py"),
+        "def lift(mesh, values, time):
+    h = values['height']
+    return {'points': [(x, y + h, z) for (x, y, z) in mesh['points']],
+            'polygons': mesh['polygons']}
+",
+    )
+    .unwrap();
+    let (mut e, id) = triangle();
+    kit_jobs::push(kit_jobs::start_job(
+        "toy_ops",
+        "Toy Ops",
+        &dir.to_string_lossy(),
+        &dir.join("python").to_string_lossy(),
+    ));
+    assert!(run_kit_jobs(&mut e).iter().all(|o| o.ok));
+    kit_jobs::install_meshop_runner();
+    assert!(
+        operandi_core::kit_meshop::register_kit_ops("toy_ops", "Toy Ops", &manifest.meshops)
+            .is_empty()
+    );
+    // Registering again (the kit turned on again) is fine.
+    assert!(
+        operandi_core::kit_meshop::register_kit_ops("toy_ops", "Toy Ops", &manifest.meshops)
+            .is_empty()
+    );
+    run_line(&mut e, "meshop.create type:toy_ops.lift.item")
+        .unwrap()
+        .unwrap();
+    let y = |e: &Editor| {
+        let shown = e.evaluated(Purpose::Final);
+        shown.item(id).unwrap().mesh.open().vertices[2].y
+    };
+    // Off: the op fails and passes its input through.
+    operandi_core::kit_meshop::set_kit_on("toy_ops", false);
+    e.mesh_stack.forget_results();
+    assert_eq!(y(&e), 1.0);
+    operandi_core::kit_meshop::set_kit_on("toy_ops", true);
+    e.mesh_stack.forget_results();
+    assert_eq!(y(&e), 3.0, "lifted by the default 2 m");
+    let _ = std::fs::remove_dir_all(&dir);
+}

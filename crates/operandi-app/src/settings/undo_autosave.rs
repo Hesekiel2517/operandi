@@ -580,6 +580,10 @@ impl super::Operandi {
         });
         if self.undo_autosave != before {
             crate::python_switch::set_preference(self.undo_autosave.python_preview);
+            if self.undo_autosave.python_preview != before.python_preview {
+                // Kits' Python parts start or stop with the switch.
+                self.load_kits();
+            }
             self.save_undo_autosave();
         }
         ui.add_space(8.);
