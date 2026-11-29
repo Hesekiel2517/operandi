@@ -399,6 +399,24 @@ print(operandi.items(tag='PLID'))"
     assert_eq!(out, format!("11 ''\n[{id}]\n{{'PLID': '11'}}\n[]\n"));
 }
 
+/// The Plasticity panel and the kit's settings stay one
+/// (`examples/kits/plasticity_link/tests/test_panel.py`, needs `python3`).
+#[test]
+fn the_plasticity_panel_keeps_its_settings() {
+    let kit = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/kits/plasticity_link");
+    let out = std::process::Command::new("python3")
+        .args(["-I", "-B"])
+        .arg(kit.join("tests/test_panel.py"))
+        .output()
+        .expect("python3");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 /// The Plasticity Link example kit end to end against
 /// `tests/fake_plasticity.py` (needs `python3` on PATH):
 /// `cargo test -p operandi-python --features python -- plasticity --ignored`.

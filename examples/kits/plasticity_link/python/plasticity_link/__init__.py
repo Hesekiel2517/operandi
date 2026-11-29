@@ -24,6 +24,9 @@ def start(kit):
     _kit = kit
     _settings = config.load(kit.folder)
     _link = Link(kit.id, _options())
+    _link.on_change = _show_status
+    _fill_panel()
+    _show_status()
 
 
 def stop():
@@ -44,6 +47,124 @@ def _need_link():
     return _link
 
 
+def _status_text():
+    if _link is None or not _link.connected:
+        return "Not connected"
+    return "Connected to {}{}{}".format(
+        _link.server,
+        ", file " + _link.filename if _link.filename else "",
+        ", live link on" if _link.live else "")
+
+
+def _show_status():
+    """The kit panel's status line ([[panel]] link in kit.toml). Older
+    Operandi builds have no kit panels; the kit works without it."""
+    panel_set = getattr(operandi, "panel_set", None)
+    if panel_set is None:
+        return
+    try:
+        panel_set("link", "status", _status_text())
+    except Exception:   # a status line must never break the kit
+        pass
+
+
+# -- the panel ([[panel]] link): its fields are named like the settings -----
+
+CHOICES = {
+    "import_mode": ["full", "fast", "preview"],
+    "facets": ["ngon", "quad", "tri"],
+    "preset": ["draft", "standard", "fine", "ultra"],
+    "facet_shape": ["cut", "convex", "any"],
+}
+PANEL_KEYS = [
+    "server", "import_mode", "only_visible", "auto_refresh", "hard_edges",
+    "hard_edge_angle", "materials", "center_pivots", "z_up_to_y_up",
+    "unit_scale", "facets", "preset", "facet_shape", "advanced",
+    "edge_tolerance", "edge_angle", "surface_tolerance", "surface_angle",
+    "min_width", "max_width",
+]
+_panel_filled = False
+
+
+def _choice(key, value):
+    """A choice's name; the panel gives its index ("1" or 1)."""
+    names = CHOICES.get(key)
+    text = str(value).strip()
+    if names and text.isdigit() and int(text) < len(names):
+        return names[int(text)]
+    return text
+
+
+def _fill_panel():
+    """Shows the settings in the panel (the settings win over what the
+    panel had)."""
+    global _panel_filled
+    panel_set = getattr(operandi, "panel_set", None)
+    if panel_set is None:
+        return
+    try:
+        for k in PANEL_KEYS:
+            v = _settings.get(k, config.DEFAULTS[k])
+            if k in CHOICES:
+                v = CHOICES[k].index(v) if v in CHOICES[k] else 0
+            panel_set("link", k, v)
+        _panel_filled = True
+    except Exception:   # no panel (yet): the commands work without it
+        pass
+
+
+def _read_panel():
+    """Takes the panel's values as settings and keeps them, before every
+    command, so a button runs with what the panel shows."""
+    if not _panel_filled:
+        _fill_panel()
+        return
+    panel_get = getattr(operandi, "panel_get", None)
+    if panel_get is None:
+        return
+    try:
+        vals = panel_get("link")
+    except Exception:
+        return
+    if not isinstance(vals, dict):
+        return
+    trial = dict(_settings)
+    for k in PANEL_KEYS:
+        if k not in vals or vals[k] is None:
+            continue
+        v = vals[k]
+        d = config.DEFAULTS[k]
+        if k in CHOICES:
+            v = _choice(k, v)
+        elif isinstance(d, bool):
+            v = bool(v)
+        elif isinstance(d, float):
+            v = float(v)
+        else:
+            v = str(v)
+        trial[k] = v
+    if trial.get("preset") != _settings.get("preset") and \
+            trial["preset"] in scene.PRESETS:
+        trial["tolerance"], trial["angle"] = scene.PRESETS[trial["preset"]]
+    if trial != _settings:
+        _keep(trial)
+
+
+def _keep(trial):
+    """Checks settings, then makes them the kit's and saves them."""
+    o = dict(trial)
+    o.pop("server", None)
+    try:
+        scene.Options(**o)
+    except ValueError as e:
+        raise operandi.CommandError(str(e))
+    _settings.clear()
+    _settings.update(trial)
+    config.save(_kit.folder, _settings)
+    if _link is not None:
+        _link.opts = _options()
+
+
 def _flag(value):
     return str(value).lower() in ("1", "true", "on", "yes")
 
@@ -51,17 +172,21 @@ def _flag(value):
 # -- commands (kit.toml [[python.command]]) ---------------------------------
 
 def connect(server=None):
+    _read_panel()
     _link.opts = _options()
     _link.connect(server or _settings.get("server", "localhost:8980"))
 
 
 def disconnect():
+    _read_panel()
     _link.disconnect()
+    _show_status()
 
 
 def refresh(visible=None, selected="false"):
     """Brings the open Plasticity file in. selected:true refreshes only
     the selected Plasticity meshes and removes nothing."""
+    _read_panel()
     link = _need_link()
     link.opts = _options()
     only = _settings.get("only_visible", False) if visible is None \
@@ -74,11 +199,13 @@ def refresh(visible=None, selected="false"):
         link.list(only_visible=only, only=ids)
     else:
         link.list(only_visible=only)
+    _show_status()
 
 
 def liveLink(on="true", selected="false"):
     """on:true streams Plasticity's changes; selected:true only those of
     the selected meshes."""
+    _read_panel()
     link = _need_link()
     link.opts = _options()
     if _flag(on) and _flag(selected):
@@ -92,10 +219,12 @@ def liveLink(on="true", selected="false"):
         return
     link.subscribe(_flag(on))
     print("Plasticity: live link {}".format("on" if link.live else "off"))
+    _show_status()
 
 
 def push():
     """Sends the active mesh to Plasticity."""
+    _read_panel()
     link = _need_link()
     if not link.filename:
         raise operandi.CommandError("Refresh once first, so the kit knows "
@@ -105,6 +234,7 @@ def push():
 
 def pushOutbox():
     """Sends every mesh under the file's Outbox group."""
+    _read_panel()
     link = _need_link()
     if not link.filename:
         raise operandi.CommandError("Refresh once first")
@@ -117,8 +247,12 @@ def refacet(facets=None, preset=None, shape=None):
     """Facets the selected Plasticity meshes again (all of the file's when
     none is selected): facets:ngon, quad or tri; preset:draft, standard,
     fine or ultra; shape:cut, convex or any."""
+    _read_panel()
     link = _need_link()
     s = dict(_settings)
+    facets = facets and _choice("facets", facets)
+    preset = preset and _choice("preset", preset)
+    shape = shape and _choice("facet_shape", shape)
     if facets:
         s["facets"] = facets
     if preset:
@@ -144,34 +278,28 @@ def refacet(facets=None, preset=None, shape=None):
 def option(key, value):
     """Changes a setting (plink/config.py) and keeps it for next time."""
     try:
-        v = config.parse(key, value)
+        v = config.parse(key, _choice(key, value))
     except (KeyError, ValueError) as e:
         raise operandi.CommandError(str(e))
     trial = dict(_settings)
     trial[key] = v
     if key == "preset" and v in scene.PRESETS:
         trial["tolerance"], trial["angle"] = scene.PRESETS[v]
-    o = dict(trial)
-    o.pop("server", None)
-    try:
-        scene.Options(**o)
-    except ValueError as e:
-        raise operandi.CommandError(str(e))
-    _settings.clear()
-    _settings.update(trial)
-    config.save(_kit.folder, _settings)
-    if _link is not None:
-        _link.opts = _options()
+    _keep(trial)
+    _fill_panel()
     print("Plasticity: {} = {}".format(key, v))
 
 
 def options():
     """Prints every setting."""
+    _read_panel()
     for k in sorted(_settings):
         print("  {} = {}".format(k, _settings[k]))
 
 
 def status():
+    _read_panel()
+    _show_status()
     if _link is None or not _link.connected:
         print("Plasticity: not connected")
     else:
