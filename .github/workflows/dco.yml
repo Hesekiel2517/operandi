@@ -1,4 +1,4 @@
-# Checks that every commit in a pull request ends with a "Signed-off-by:"
+# Checks that every new commit in a pull request ends with a "Signed-off-by:"
 # line (git commit -s), as CONTRIBUTING.md asks. Separate from ci.yml so a
 # missing sign-off shows up as its own check. Runs on GitHub's Linux machine
 # (a few seconds) and uses only git, no third-party actions.
@@ -19,21 +19,26 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
-      - name: Every commit has a Signed-off-by line
+      - name: Every new commit has a Signed-off-by line
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
+          # Check only the commits this pull request adds: the ones not yet on
+          # the target branch as it is now. Comparing with the PR's old base
+          # would also flag commits that were already on main and came in
+          # when main was merged into the branch.
+          git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
           missing=0
           # Merge commits are left out: they carry no new work of their own.
-          for sha in $(git rev-list --no-merges "$BASE..$HEAD"); do
+          for sha in $(git rev-list --no-merges "$HEAD" "^origin/$BASE_REF"); do
             if ! git log -1 --format=%B "$sha" | grep -q '^Signed-off-by: .\+ <.\+>'; then
               echo "::error::Commit $(git log -1 --format='%h %s' "$sha") has no Signed-off-by line."
               missing=1
             fi
           done
           if [ "$missing" = 1 ]; then
-            echo "Add a sign-off to each commit: git commit -s (or git rebase --signoff $BASE). See CONTRIBUTING.md."
+            echo "Add a sign-off to each commit listed above (git commit -s for new ones, git commit --amend -s for the last one). See CONTRIBUTING.md."
             exit 1
           fi
-          echo "All commits are signed off."
+          echo "All new commits are signed off."
