@@ -207,9 +207,9 @@ fn headless_entries_carry_their_arguments() {
     }
     // Main's 362, operandi.kit.check (kits step 2), the three
     // renderer-kit commands (operandi.render.renderer/renderers/snapshot),
-    // the five operandi.muscle.* commands, operandi.kit.panelGet and
-    // operandi.item.list (kit Python parts).
-    assert_eq!(crate::command_exec::specs().count(), 373);
+    // the five operandi.muscle.* commands, operandi.kit.panelGet,
+    // operandi.item.list (kit Python parts) and operandi.groups.* (4).
+    assert_eq!(crate::command_exec::specs().count(), 377);
 }
 
 #[test]

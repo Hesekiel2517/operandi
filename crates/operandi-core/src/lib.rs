@@ -127,6 +127,8 @@ pub mod locator;
 pub mod photometry;
 #[path = "render/physical_sun.rs"]
 pub mod physical_sun;
+#[path = "scene_items/polygon_groups.rs"]
+pub mod polygon_groups;
 pub use drop_action::DropAction;
 #[path = "commands/command_record.rs"]
 pub mod command_record;

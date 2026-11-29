@@ -202,6 +202,14 @@ value removes it; `value:?` reads it) and the query
 visible, tags). In Python: `operandi.items(tag=, value=)`,
 `operandi.tag(item, kind)`, `operandi.set_tag(item, kind, value)`.
 
+**Polygon groups.** A bridge can keep which source face each polygon is
+in an item tag (`put_items` weld `groups_tag`, runs `group:count`), and
+`operandi.groups.select`, `.borders`, `.parts` and `.sets tag:<type>`
+work with whole faces: grow the polygon selection to them, select the
+edges between them, a Part tag or a selection set per face
+(`polygon_groups.rs`). A mesh whose polygon count changed since is
+refused.
+
 **Mesh operations.** Each `[[meshop]]` is an op type in the same table as
 the built-ins (KIT-1): Add Operator lists it, Properties shows its fields,
 it saves its values, links items through `item`/`items` fields and runs

@@ -557,6 +557,7 @@ fn item_put_of(
     let mut normals = None;
     let mut hard_edges = None;
     let mut position = None;
+    let mut group_tag = None;
     let mesh = match get("points")? {
         Some(_) if get("weld")?.is_some() => {
             return Err(PyValueError::new_err(format!(
@@ -601,7 +602,8 @@ fn item_put_of(
                 .map(|v| v.extract())
                 .transpose()?
                 .unwrap_or(false);
-            const WELD_KEYS: [&str; 9] = [
+            const WELD_KEYS: [&str; 10] = [
+                "groups_tag",
                 "positions",
                 "indices",
                 "faces",
@@ -622,6 +624,7 @@ fn item_put_of(
                 }
             }
             let hard_angle = buf("hard_angle")?.map(|v| v.extract()).transpose()?;
+            let groups_tag: Option<String> = buf("groups_tag")?.map(|v| v.extract()).transpose()?;
             let (positions, indices, faces) =
                 (f32s("positions")?, i32s("indices")?, i32s("faces")?);
             let (normal_values, groups) = (f32s("normals")?, i32s("groups")?);
@@ -644,6 +647,15 @@ fn item_put_of(
                 normals = welded.corner_normals;
                 hard_edges = Some(welded.hard_edges);
                 position = welded.center;
+                if let Some(tag) = groups_tag {
+                    // No CAD faces given: an old tag would be wrong now.
+                    let text = if groups.is_empty() {
+                        String::new()
+                    } else {
+                        operandi_core::polygon_groups::encode(&welded.polygon_groups)
+                    };
+                    group_tag = Some((tag, text));
+                }
                 Some(welded.mesh)
             }
         }
@@ -672,6 +684,11 @@ fn item_put_of(
         }
         None => Vec::new(),
     };
+    let mut tags = tags;
+    if let Some((kind, value)) = group_tag {
+        tags.retain(|(k, _)| *k != kind);
+        tags.push((kind, value));
+    }
     Ok(ItemPut {
         item: get("item")?.map(|v| v.extract()).transpose()?,
         kind,

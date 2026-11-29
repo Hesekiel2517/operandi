@@ -38,6 +38,8 @@ if not hasattr(operandi, "put_items"):
     raise ImportError("Plasticity Link needs an Operandi with "
                       "operandi.put_items (kit API 2)")
 
+# Per polygon, its CAD face (runs "face:count"; polygon_groups.rs).
+TAG_FACES = "PLFG"
 _ITEM_IN_ANSWER = re.compile(r"\(item (\d+)\)")
 
 # Refacet quality presets: chord tolerance (m), angle (radians).
@@ -294,6 +296,8 @@ def _weld(positions, indices, faces, normals, groups, opts):
         w["normals"] = normals
     if opts.hard_edges:
         w["hard_angle"] = opts.hard_edge_angle
+    # Which CAD face each polygon is (operandi.groups.* use it).
+    w["groups_tag"] = TAG_FACES
     return w
 
 

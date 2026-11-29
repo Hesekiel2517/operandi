@@ -730,3 +730,95 @@ fn copies_of_a_part_become_instances_placed_like_the_copies() {
         }
     }
 }
+
+/// A CAD mesh's faces, kept as polygon groups in an item tag: select whole
+/// faces, their borders, Part tags and selection sets.
+#[test]
+fn polygon_groups_select_whole_cad_faces_and_their_borders() {
+    use operandi_core::command_line::run_line;
+    use operandi_core::item_put::ItemPut;
+    use operandi_core::script_mesh::MeshData;
+    let run =
+        |e: &mut operandi_core::Editor, line: &str| run_line(e, line).expect("a headless command");
+    // A cube: two CAD faces, the bottom (polygon 0) and the rest.
+    let points = vec![
+        [0., 0., 0.],
+        [1., 0., 0.],
+        [1., 1., 0.],
+        [0., 1., 0.],
+        [0., 0., 1.],
+        [1., 0., 1.],
+        [1., 1., 1.],
+        [0., 1., 1.],
+    ];
+    let polygons = vec![
+        vec![0, 3, 2, 1],
+        vec![4, 5, 6, 7],
+        vec![0, 1, 5, 4],
+        vec![1, 2, 6, 5],
+        vec![2, 3, 7, 6],
+        vec![3, 0, 4, 7],
+    ];
+    let groups = [3, 8, 8, 8, 8, 8];
+    let mut e = operandi_core::Editor::default();
+    let ids = e
+        .put_items(
+            "Cube",
+            vec![ItemPut {
+                mesh: Some(MeshData { points, polygons }),
+                tags: vec![(
+                    "PLFG".into(),
+                    operandi_core::polygon_groups::encode(&groups),
+                )],
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+    let cube = ids[0];
+    e.scene.selection.item = Some(cube);
+    // Nothing selected: nothing to grow.
+    assert!(run(&mut e, "operandi.groups.select tag:PLFG").is_err());
+    e.scene.selection.faces = vec![3];
+    run(&mut e, "operandi.groups.select tag:PLFG").unwrap();
+    assert_eq!(e.scene.selection.faces, [1, 2, 3, 4, 5]);
+    run(&mut e, "operandi.groups.borders tag:PLFG").unwrap();
+    let mut borders = e.scene.selection.edges.clone();
+    borders.sort();
+    assert_eq!(
+        borders,
+        [(0, 1), (0, 3), (1, 2), (2, 3)],
+        "the bottom's rim"
+    );
+    run(&mut e, "operandi.groups.parts tag:PLFG").unwrap();
+    let parts: Vec<_> = e
+        .scene
+        .item(cube)
+        .unwrap()
+        .mesh
+        .faces
+        .iter()
+        .map(|f| f.part.clone())
+        .collect();
+    assert_eq!(parts[0].as_deref(), Some("Face 3"));
+    assert_eq!(parts[5].as_deref(), Some("Face 8"));
+    run(&mut e, "operandi.groups.sets tag:PLFG prefix:CAD").unwrap();
+    let sets = &e.scene.item(cube).unwrap().mesh.attributes.polygon_sets;
+    assert_eq!(sets["CAD3"].len(), 1);
+    assert_eq!(sets["CAD8"].len(), 5);
+    // Undo takes the sets away again.
+    e.dispatch(operandi_core::Command::Undo).unwrap();
+    assert!(
+        e.scene
+            .item(cube)
+            .unwrap()
+            .mesh
+            .attributes
+            .polygon_sets
+            .is_empty()
+    );
+    // A mesh that changed since is refused.
+    e.scene.item_mut(cube).unwrap().common.extras.tags[0].value = "3:1".into();
+    let refused = run(&mut e, "operandi.groups.select tag:PLFG").unwrap_err();
+    assert!(refused.contains("has changed"), "{refused}");
+    assert!(run(&mut e, "operandi.groups.select tag:NOPE").is_err());
+}
