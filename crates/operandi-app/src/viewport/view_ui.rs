@@ -256,13 +256,7 @@ impl Operandi {
             // Only primitive tools draw their item specially (new polygons in
             // the handle color, flat previews); transform tools like Move use
             // the cached path, rebuilt when the mesh changes during a drag.
-            let live_item = self
-                .editor
-                .session
-                .live
-                .as_ref()
-                .filter(|l| l.tool.is_primitive())
-                .and_then(|l| l.base.active().map(|b| b.id));
+            let live_item = self.primitive_live_item(display_scene);
             // CP-D01: items whose Display Visible is No (or under No (Hide
             // Children)) leave the view; empty in the common case.
             let display_hidden = display_scene.display_hidden();
@@ -329,6 +323,7 @@ impl Operandi {
                     let center = world.iter().copied().sum::<DVec3>() / world.len() as f64;
                     let flat_preview = self.editor.session.live.as_ref().is_some_and(|live| {
                         live.tool == Tool::Box
+                            && live_item == Some(item.id)
                             && live
                                 .params
                                 .size
@@ -548,12 +543,13 @@ impl Operandi {
                     &style_colors,
                     mirror || selected || pre,
                 );
-                let color = if self.editor.session.live.as_ref().is_some_and(|l| {
-                    l.tool.is_primitive()
-                        && l.base
-                            .active()
-                            .is_some_and(|i| i.id == *id && *fi >= i.mesh.faces.len())
-                }) {
+                let color = if live_item == Some(*id)
+                    && self.editor.session.live.as_ref().is_some_and(|l| {
+                        l.tool.is_primitive()
+                            && l.base
+                                .active()
+                                .is_some_and(|i| i.id == *id && *fi >= i.mesh.faces.len())
+                    }) {
                     palette::handles()[1]
                 } else if selected {
                     palette::selection()
@@ -2696,6 +2692,26 @@ impl Operandi {
     /// at the action centre's depth), it draws at this opacity. Not while
     /// a drag changes the scene: the picking surface is stale then and
     /// rebuilding it every frame costs too much on large meshes.
+    /// The item a primitive tool draws itself (new polygons in the handle
+    /// colour, flat previews) instead of from the graphics card: the
+    /// tool's item, only while the view shows that item's own mesh. A
+    /// Mesh Stack item shows its stack's result, whose polygons aren't the
+    /// tool's, so it stays on the graphics card with no new-polygon
+    /// colour. Drawn here instead, a 1.5M-polygon stack result was
+    /// projected on the CPU every frame and coloured all new (Steve's
+    /// ToroidalDwarrowdelf with the Cube tool, 2026-11-29).
+    pub(crate) fn primitive_live_item(&self, display_scene: &operandi_core::Scene) -> Option<u64> {
+        let id = self
+            .editor
+            .session
+            .live
+            .as_ref()
+            .filter(|l| l.tool.is_primitive())
+            .and_then(|l| l.base.active().map(|b| b.id))?;
+        let shown = display_scene.item(id)?;
+        let own = self.editor.scene.item(id)?;
+        operandi_core::MeshSlot::same(&shown.mesh, &own.mesh).then_some(id)
+    }
     pub(crate) fn handle_fade(&self, a: Pos2, b: Pos2, r: Rect) -> f32 {
         let xray = self.handle_preferences.xray_opacity();
         let Some(center) = self

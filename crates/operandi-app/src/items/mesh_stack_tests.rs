@@ -664,3 +664,28 @@ fn a_selected_muscle_shows_its_muscle_step_in_item_properties() {
     // A plain mesh keeps Subdivision; a muscle has no use for it.
     assert!(!rects.contains_key("Subdivision Level"));
 }
+
+/// A primitive tool on a Mesh Stack item leaves the stack's result on the
+/// graphics card: the result's polygons aren't the tool's, so none take
+/// the new-polygon colour and nothing is projected on the CPU each frame
+/// (Steve's 1.5M-polygon Array with the Cube tool, 2026-11-29). A plain
+/// mesh still draws the tool's polygons itself.
+#[test]
+fn a_primitive_tool_on_a_stacked_mesh_leaves_its_result_on_the_graphics_card() {
+    let (mut a, ctx, _) = stacked();
+    a.activate(Tool::Box);
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let shown = a
+        .editor
+        .shown_display()
+        .expect("the stack's result is shown");
+    assert_eq!(a.primitive_live_item(&shown), None);
+
+    let mut plain = Operandi::empty();
+    plain.run(Command::NewMesh);
+    plain.activate(Tool::Box);
+    draw(&mut plain, &ctx, SIZE, vec![]);
+    let plain_id = plain.editor.scene.items[0].id;
+    let scene = plain.editor.scene.clone();
+    assert_eq!(plain.primitive_live_item(&scene), Some(plain_id));
+}
