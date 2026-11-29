@@ -9,7 +9,7 @@ A loop is a line of edges or polygons that runs straight on across the mesh; a r
 
 | Button | Key | What it does |
 |---|---|---|
-| **Loop** | **L** | From one edge, one polygon or two neighbouring points, selects the whole loop it lies in. |
+| **Loop** | **L** | From one edge or two neighbouring points, selects the whole loop it lies in. In Polygon mode it works from any polygons: see below. |
 | **Next Loop** | **Right Arrow** | Replaces the loop with the parallel loop beside it. |
 | **Previous Loop** | **Left Arrow** | The parallel loop on the other side. |
 | **Ring** | **Alt+L** | From one or more edges, selects the ring of edges across their strip. |
@@ -18,6 +18,13 @@ A loop is a line of edges or polygons that runs straight on across the mesh; a r
 | **Conditional Loop Tool** |  | Opens the stop rules, then runs **Conditional Loop**. |
 
 In Edge mode a double-click selects a loop too.
+
+## Polygon loops from several polygons
+
+- A line of selected polygons side by side runs on into its whole loop. Several lines (a cross, an L, a T, or separate strips) each give their own loop.
+- A selected polygon with no selected neighbour gives the loop across its first and third edges, as a single polygon does.
+- A solid block of polygons (two or more wide both ways) gives loops one way only: the way of the first two neighbouring polygons you picked in it, or else the way its lines are longer. A strip that crosses the block and sticks out of it still gives its loop.
+- A loop stops at a triangle or n-gon (which it selects), at an open border, or where it comes back round to its start.
 
 ## Conditional Loop stop rules
 

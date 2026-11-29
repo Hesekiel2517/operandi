@@ -355,8 +355,12 @@ mod mcp_pointer;
 #[cfg(test)]
 #[path = "commands/mcp_pointer_tests.rs"]
 mod mcp_pointer_tests;
+#[path = "input_devices/menu_chord_text.rs"]
+mod menu_chord_text;
 #[path = "menus/menu_forms.rs"]
 mod menu_forms;
+#[path = "menus/menu_shortcut_text.rs"]
+mod menu_shortcut_text;
 #[path = "polygons/mesh_cleanup_dialog.rs"]
 mod mesh_cleanup_dialog;
 #[path = "settings/mesh_items_preferences.rs"]
@@ -511,6 +515,8 @@ mod python_ui_tests;
 mod qa;
 #[path = "controls/range_labels.rs"]
 mod range_labels;
+#[path = "files/recent_scenes.rs"]
+mod recent_scenes;
 #[path = "polygons/reduction_panel.rs"]
 mod reduction_panel;
 #[path = "polygons/relax_mesh_dialog.rs"]
@@ -1231,6 +1237,8 @@ struct Operandi {
     /// Active project (docs/PROJECT_SYSTEM.md); None works exactly as before.
     project: Option<operandi_core::Project>,
     recent_projects: Vec<PathBuf>,
+    /// File > Open Recent, newest first (recent_scenes.rs).
+    recent_scenes: Vec<PathBuf>,
     project_dialog: Option<project_ui::ProjectDialog>,
     /// Status notes from copying added files into the project this frame
     /// (`project_files.rs`), put after the action's own status line.
@@ -1763,6 +1771,7 @@ impl Operandi {
             profile_browser::ProfileBrowser::load(&app.environment.paths().profile_browser());
         app.finish_layout_migration(&cc.egui_ctx);
         app.load_projects();
+        app.load_recent_scenes();
         app.read_recovery();
         app.queue_startup_documents();
         native_menu::install(cc.egui_ctx.clone(), app.menu_model(&cc.egui_ctx));
@@ -2037,6 +2046,7 @@ impl Operandi {
             file_dialog: None,
             project: None,
             recent_projects: Vec::new(),
+            recent_scenes: Vec::new(),
             project_dialog: None,
             copy_notes: Vec::new(),
             chooser: None,
@@ -3016,6 +3026,7 @@ impl Operandi {
             ..Default::default()
         };
         self.saved = scene;
+        self.remember_scene(&path);
         self.path = Some(path);
         self.clear_fields();
         self.name = self
@@ -3064,6 +3075,7 @@ impl Operandi {
             Ok(()) => {
                 self.clear_fields();
                 self.saved = self.editor.scene.clone();
+                self.remember_scene(&path);
                 self.path = Some(path);
                 self.status = "Scene saved".into();
                 #[cfg(feature = "painting")]
@@ -3419,6 +3431,11 @@ impl Operandi {
                         self.save_current();
                     }
                 }
+                // #88: the Mac's standard File chords; File > New, Open… and
+                // Save As… run the same lines.
+                input::FileShortcut::New => self.execute("scene.new"),
+                input::FileShortcut::Open => self.execute("scene.open"),
+                input::FileShortcut::SaveAs => self.execute("scene.saveAs"),
                 input::FileShortcut::Close => self.request_file(FileAction::CloseScene),
                 input::FileShortcut::CloseAll => self.request_close_all(),
             }
