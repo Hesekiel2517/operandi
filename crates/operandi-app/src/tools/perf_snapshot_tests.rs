@@ -109,6 +109,12 @@ fn undo_redo(b: &Bench, a: &mut Operandi, name: &str) {
 }
 
 fn orbit(b: &Bench, a: &mut Operandi, name: &str, frames: usize) {
+    // OPERANDI_PERF_ORBIT_FRAMES: longer orbits, to attach a sampling
+    // profiler.
+    let frames = std::env::var("OPERANDI_PERF_ORBIT_FRAMES")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(frames);
     b.frame(a, vec![]);
     let mut times: Vec<f64> = (0..frames)
         .map(|_| {
