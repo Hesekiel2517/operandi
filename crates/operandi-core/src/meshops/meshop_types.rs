@@ -52,6 +52,9 @@ pub enum FieldKind {
     Item,
     /// Links to several mesh items, as a list of ids.
     Items,
+    /// An item of any kind, by its id; 0 = none. Its place is read, not
+    /// its mesh, so it is not an item link (muscle.rs).
+    AnyItem,
     /// Saved and loaded as it is, never shown (a value only files use).
     Hidden,
 }
@@ -197,6 +200,9 @@ pub struct OpContext<'a> {
     /// The falloffs in the op's Tool Chain (meshop_tool_chain.rs); `None`
     /// when it has none. The primitives build their shape with them.
     pub falloff: Option<&'a crate::meshop_tool_chain::ToolChain>,
+    /// What [`OpDef::scene_reads`] measured in the scene; empty for most
+    /// ops.
+    pub reads: &'a [f64],
 }
 impl OpContext<'_> {
     /// The Tool Chain's weight at each input point, for ops whose tool
@@ -291,6 +297,28 @@ pub trait OpDef: Send + Sync {
     fn created(&self, values: &mut serde_json::Value, picked: &[u64]) {
         let _ = (values, picked);
     }
+    /// [`OpDef::created`] with the scene and the item the op goes on, for
+    /// a type that measures something when it is made (Muscle's Rest
+    /// Length, MU-12).
+    fn created_in(
+        &self,
+        values: &mut serde_json::Value,
+        picked: &[u64],
+        scene: &crate::Scene,
+        item: u64,
+    ) {
+        let _ = (scene, item);
+        self.created(values, picked);
+    }
+    /// Numbers the op reads from the scene besides its links' meshes:
+    /// where items of any kind sit, at this or other times (muscle.rs).
+    /// They reach [`OpDef::run`] as `ctx.reads`, and the op re-runs when
+    /// they change. `item` is the item whose stack holds the op. Read
+    /// positions and values only, never another stack's result.
+    fn scene_reads(&self, values: &serde_json::Value, scene: &crate::Scene, item: u64) -> Vec<f64> {
+        let _ = (values, scene, item);
+        Vec::new()
+    }
     /// The groups its result offers Select by Previous Operation, as
     /// (short id, label) (PG-03: the id is saved, the label shown).
     fn groups(&self) -> Vec<(String, String)> {
@@ -299,6 +327,12 @@ pub trait OpDef: Send + Sync {
     /// Whether the result depends on the scene time.
     fn uses_time(&self) -> bool {
         false
+    }
+    /// [`OpDef::uses_time`] for a type where it depends on the values
+    /// (Muscle reads time only while its Jiggle is above 0, MU-32).
+    fn uses_time_with(&self, values: &serde_json::Value) -> bool {
+        let _ = values;
+        self.uses_time()
     }
     /// Why the value `key` doesn't apply with these values, if it doesn't;
     /// it is then drawn greyed with that reason (UIC-117: greyed, never
@@ -468,11 +502,26 @@ impl OpDef for WithElement {
     fn created(&self, values: &mut serde_json::Value, picked: &[u64]) {
         self.inner.created(values, picked)
     }
+    fn created_in(
+        &self,
+        values: &mut serde_json::Value,
+        picked: &[u64],
+        scene: &crate::Scene,
+        item: u64,
+    ) {
+        self.inner.created_in(values, picked, scene, item)
+    }
+    fn scene_reads(&self, values: &serde_json::Value, scene: &crate::Scene, item: u64) -> Vec<f64> {
+        self.inner.scene_reads(values, scene, item)
+    }
     fn groups(&self) -> Vec<(String, String)> {
         self.inner.groups()
     }
     fn uses_time(&self) -> bool {
         self.inner.uses_time()
+    }
+    fn uses_time_with(&self, values: &serde_json::Value) -> bool {
+        self.inner.uses_time_with(values)
     }
     fn run(&self, ctx: &OpContext, values: &serde_json::Value) -> Result<Mesh> {
         self.inner.run(ctx, values)

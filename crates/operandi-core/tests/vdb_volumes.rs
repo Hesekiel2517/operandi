@@ -1,6 +1,6 @@
 //! VDB Volume items (volume.rs) and reading their voxels into bricks
 //! (volume_bricks.rs): Add Item, one undo step per change, channels,
-//! save/reopen at native version 70 and refused by a version 69 reader,
+//! save/reopen at native version 71 and refused by a version 70 reader,
 //! files read whole, in halves and at a coarser stride, and damaged files
 //! refused with an error instead of a crash.
 use glam::DVec3;
@@ -292,7 +292,7 @@ fn channels_read_and_set_one_undo_step_each() {
 fn volumes_save_at_version_70_and_a_version_69_reader_refuses_them() {
     let mut e = Editor::default();
     let plain = persistence::encode(&e.scene).unwrap();
-    assert!(version(&plain) < 70, "no volume, older number");
+    assert!(version(&plain) < 71, "no volume, older number");
     let id = new_volume(&mut e);
     channels::set(
         &mut e,
@@ -303,18 +303,18 @@ fn volumes_save_at_version_70_and_a_version_69_reader_refuses_them() {
     .unwrap();
     channels::set(&mut e, Target::Item(id), "vdbEmission", "2").unwrap();
     let bytes = persistence::encode(&e.scene).unwrap();
-    assert_eq!(version(&bytes), 70);
+    assert_eq!(version(&bytes), 71);
     let back = persistence::decode(&bytes).unwrap();
     assert_eq!(
         back.item(id).unwrap().volume,
         e.scene.item(id).unwrap().volume
     );
     let mut doc: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    doc["version"] = 69.into();
+    doc["version"] = 70.into();
     let old = serde_json::to_vec(&doc).unwrap();
     let err = persistence::decode(&old).unwrap_err();
     assert!(
-        err.contains("VDB Volumes require native version 70"),
+        err.contains("VDB Volumes require native version 71"),
         "{err}"
     );
 }

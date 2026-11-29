@@ -2,7 +2,7 @@
 //! the viewport as real Gaussians (the app's `splat_gpu.rs`). The item holds
 //! only the file name and how to show and clean it up; the splats are read
 //! from the file (`splat_cloud.rs`) and never saved in the scene. Native
-//! version 70.
+//! version 72.
 //!
 //! The controls follow Leonard Billeke's GSplatKit for Modo (MIT, his own
 //! code, brought here by him): Size and Softness of the Gaussians, view-

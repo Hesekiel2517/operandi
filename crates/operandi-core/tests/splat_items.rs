@@ -1,6 +1,6 @@
 //! Gaussian Splats items (splat_item.rs): Add Item, one undo step per
 //! change, channels, File > Import of a 3DGS `.ply`, save/reopen at native
-//! version 71 and refused by a version 70 reader, and Bake Cleanup writing
+//! version 72 and refused by a version 71 reader, and Bake Cleanup writing
 //! exactly the shown records.
 use crate::gaussian_splats::{ply, rec};
 use glam::{DVec3, Vec3};
@@ -156,22 +156,22 @@ fn splats_save_at_version_71_and_a_version_70_reader_refuses_them() {
     let path = capture(&dir);
     let mut e = Editor::default();
     let plain = persistence::encode(&e.scene).unwrap();
-    assert!(version(&plain) < 71, "no splats, older number");
+    assert!(version(&plain) < 72, "no splats, older number");
     let id = new_splats(&mut e);
     channels::set(&mut e, Target::Item(id), "gsFile", path.to_str().unwrap()).unwrap();
     channels::set(&mut e, Target::Item(id), "gsScaleMax", "0.5").unwrap();
     let bytes = persistence::encode(&e.scene).unwrap();
-    assert_eq!(version(&bytes), 71);
+    assert_eq!(version(&bytes), 72);
     let back = persistence::decode(&bytes).unwrap();
     assert_eq!(
         back.item(id).unwrap().splats,
         e.scene.item(id).unwrap().splats
     );
     let mut doc: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    doc["version"] = 70.into();
+    doc["version"] = 71.into();
     let err = persistence::decode(&serde_json::to_vec(&doc).unwrap()).unwrap_err();
     assert!(
-        err.contains("Gaussian Splats require native version 71"),
+        err.contains("Gaussian Splats require native version 72"),
         "{err}"
     );
 }

@@ -343,6 +343,8 @@ mod join_symmetry;
 mod kit_commands;
 #[path = "kit_reference.rs"]
 mod kit_reference;
+#[path = "kit_renderers.rs"]
+mod kit_renderers;
 #[path = "kits.rs"]
 mod kits;
 #[path = "last_mesh.rs"]
@@ -541,6 +543,8 @@ mod multi_active_transforms;
 mod multi_mesh_undo_trim;
 #[path = "multires.rs"]
 mod multires;
+#[path = "muscle.rs"]
+mod muscle;
 #[path = "native_wire_contract.rs"]
 mod native_wire_contract;
 #[cfg(operandi_specs)]
@@ -562,6 +566,8 @@ mod nits_batch_3;
 mod nits_batch_4;
 #[path = "nits_batch_5.rs"]
 mod nits_batch_5;
+#[path = "no_keyholes.rs"]
+mod no_keyholes;
 #[path = "numeric_session_guard.rs"]
 mod numeric_session_guard;
 #[cfg(operandi_specs)]
@@ -641,6 +647,8 @@ mod polygon_connected_double_click;
 #[cfg(operandi_specs)]
 #[path = "polygon_extrude_measured.rs"]
 mod polygon_extrude_measured;
+#[path = "polygon_loop_many.rs"]
+mod polygon_loop_many;
 #[path = "polygon_make_basic.rs"]
 mod polygon_make_basic;
 #[path = "polygon_merge.rs"]

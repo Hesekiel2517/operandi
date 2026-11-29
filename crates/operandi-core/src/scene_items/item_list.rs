@@ -30,11 +30,14 @@ pub enum AddItemKind {
     Volume,
     /// A Gaussian Splats item (splat_item.rs), with no file yet.
     Splats,
+    /// MU-16: a mesh item with a Muscle step (muscle.rs), between the
+    /// first two items picked or two new locators.
+    Muscle,
 }
 
 impl AddItemKind {
     /// Every kind, for scripts and tests.
-    pub const ALL: [AddItemKind; 16] = [
+    pub const ALL: [AddItemKind; 17] = [
         AddItemKind::Backdrop,
         AddItemKind::Camera,
         AddItemKind::Environment,
@@ -51,6 +54,7 @@ impl AddItemKind {
         AddItemKind::Light(LightKind::Spot),
         AddItemKind::Splats,
         AddItemKind::Volume,
+        AddItemKind::Muscle,
     ];
     /// The menu entry, which is also the new item's name (IL-03 point 2).
     pub fn label(self) -> &'static str {
@@ -63,6 +67,7 @@ impl AddItemKind {
             AddItemKind::Environment => crate::environment::ENVIRONMENT_NAME,
             AddItemKind::Volume => crate::volume::VOLUME_NAME,
             AddItemKind::Splats => crate::splat_item::SPLATS_NAME,
+            AddItemKind::Muscle => "Muscle",
         }
     }
     /// Script key (provisional, IL-CMD), e.g. "mesh", "light.spot".
@@ -87,6 +92,7 @@ impl AddItemKind {
             AddItemKind::Volume => "volume.vdb",
             // Provisional (GS-Q1).
             AddItemKind::Splats => "splats.gaussian",
+            AddItemKind::Muscle => "muscle",
         }
     }
     pub fn from_key(key: &str) -> Option<Self> {

@@ -1260,7 +1260,8 @@ From the spec-side replay of 2026-11-03 (behaviour note), rerun in
   or self-intersecting inner polygon when Bevel's Inset passes the centre
   (PB-C-01/04: PB-O-B4-square-inset0.5/0.6, rect-inset0.6, B5-L-inset0.6),
   a keyhole polygon that repeats two points when merging a ring with a
-  hole (CMD-P-05), and two coincident zero-area triangles at a chamfered
+  hole (CMD-P-05; since 2026-11-29 two ordinary polygons, CMD-Q-HOLE),
+  and two coincident zero-area triangles at a chamfered
   edge's interior end (EBC-B3-06). Operandi refuses all three because its
   meshes don't allow self-intersecting polygons, repeated corners or
   duplicate faces. Allowing them touches validation, triangulation and
@@ -8782,14 +8783,20 @@ stage 1's PNT-Q10 (the viewport shows a picked PSD layer).
   undo, save/reopen, every export, subdivision and every command (tests
   `one_point_polygon`). Unclear: whether the reference draws it (Operandi
   draws only the point), and what tools such as Extrude do with it.
-- **CMD-Q-HOLE Merge with holes (provisional bridge choice).** Spec:
-  mesh-commands-2026-11-02 CMD-P-05. *Built:* a selected region with holes
-  merges into one keyhole polygon: the outer border, then each hole joined
-  by a doubled bridge along one removed interior edge (its two points
-  repeat). Of the candidate edges the highest-numbered is the bridge,
-  which gives the measured 10–14. Unclear: the reference's rule for the
-  bridge and for several holes (only one hole measured). The viewport
-  fills the keyhole and leaves the hole open.
+- **CMD-Q-HOLE Merge with holes. Decided (Jason, 2026-11-29): no keyhole
+  polygons, a deliberate difference from the reference.** Spec:
+  mesh-commands-2026-11-02 CMD-P-05. The reference merges a ring into one
+  keyhole polygon (the outer border, then the hole, joined by a doubled
+  bridge whose two points repeat). Operandi has no keyhole polygons, as a
+  former developer of the reference suggested on the forum: every tool
+  would otherwise have to allow for them. *Built:* a region with holes is
+  cut along two interior edge paths per hole (the second starting as far
+  round the hole as one reaches, through interior points only) into
+  ordinary polygons, the way Path Slice (PS-13) and Drill already split
+  holes, so a ring merges into two polygons and each extra hole adds one.
+  A region whose holes can't be cut that way is refused. Oracle replay
+  pins CMD-O-merge-ring-with-hole as a known departure (16/2 instead of
+  16/1).
 - **M17-Q04 reversed for plain Bevel (needs Jason's OK).** Spec:
   polygon-bevel-2026-11-02 PB-C-01/04. Jason chose earlier to refuse
   insets past the centre; this batch's brief asked for the reference's
@@ -10319,9 +10326,28 @@ Built: Item transforms go through the pivot service (`item_pivots.rs`): one fram
 - KC-Q2 **Layer channel names.** A material or texture layer's settings key by their label in snake case (`diffuse_amount`), the same keys the node view wires into; the table channels keep their names (`opacity`). Provisional until the reference name map names material channels.
 
 - **MSF-B1 Per-op falloffs, step 1, provisional** (BEHAVIOR-MESHOP-FALLOFFS, #43; replaces MOQ-67). Falloff items (`Item::falloff`, v69) and a typed Falloffs slot (`MeshOp::falloffs`, a list of `{falloff, blend}` links) on the 50 MSF-07 op types (`FALLOFF_OPS`). One falloff per op for now: Add/Link replace. Weights are read in the falloff item's space; a new falloff copies the mesh item's transform and parent and is fitted to the op's Center/Size/Axis. Old Falloff steps convert on open; new ones are refused. Not yet: the Blend row for a second falloff, Strength, selection/vertex-map falloffs, UV and vertex map steps weighed (their rows say "Not shaped by falloffs yet"). Deformers get the slot too (MSF-08, provisional until Jason's OK): weight times Strength; an old Falloff step under a deformer moves into its slot on open.
+- **PRIM-Q05 Depth of a flat base seen end-on, provisional** (forum report 2026-11-28). Cube/Cylinder/Sphere: draw the base in a Top, Front or Right view, then drag again. The depth axis points at the viewer, so its handle has no screen length. Built: a drag anywhere (or on the end-on handle) moves the depth side by the vertical drag, up the screen toward the viewer, at the view's scale. Was a refusal ("Can't tell which Cube side..." / "viewed end-on"). Does the reference give depth in these views, and which way?
 
 ## Steve's bug batch (GitHub #85 #86 #90-#93, 2026-11-28)
 
 - SBB-Q1 **Polygon tools from Vertex or Edge mode (#86) replaces SI-03.** A contributor reports the reference treats a polygon tool started in Vertex or Edge mode as working on every polygon, even with polygons selected earlier. Built: every polygon (as Polygon mode with nothing selected); the mode and its selection stay; Spike too. Sketch Extrude and Curve Extrude still refuse (SI-03). Research to confirm, and whether the path tools follow.
 - SBB-Q2 **Vertex Bevel with nothing selected (#93) replaces SI-12's refusal.** Built: every point, as Vertex Extrude (VE08). Research to confirm.
 - SBB-Q3 **Grouped Polygon Bevel on a whole closed mesh (#85).** Reported as growing in every direction. Built: no border, so no walls; the points shift along their normals and Inset does nothing. Research to confirm what Inset does there.
+
+## Muscles, demo slice (MUSCLES spec MU-01..51, 2026-11-29, branch muscle-deformer-demo, provisional)
+
+Built: the Muscle and Muscle Push Mesh Stack steps, Add Muscle, Attach Muscles, Set Rest, Add Arm Muscles and `operandi.muscle.query`. Where the spec left room:
+
+- MU-Q1 **Capsule profile.** MU-11 gives the values, not the curve. Built: the radius runs from Radius × End Radius at each end to Radius in the middle along a half sine wave, with a point at each tip; the bulge (MU-13) scales the middle fully and the ends not at all, along the same wave. Offset Start / Offset End move that end along the Start-End line toward the other end, as a percentage of the distance between them (0% or more; together at most 95%). End Radius is a fraction of Radius (default 35%).
+- MU-Q2 **Fatness limits.** The middle never gets thinner than 0.2 × or fatter than 5 × its rest radius, so a muscle whose ends nearly meet doesn't blow up. Tension adds its value to the factor (0.5 = half as fat again).
+- MU-Q3 **Rest Length when made.** Read with the scene in its setup pose when it has one (Setup mode's values), otherwise as it stands. Set Rest reads it as it stands now (MU-12), like Wrap's Rebind.
+- MU-Q4 **Tension keys (MU-14).** Mesh Stack values hold no keys yet (KC, "not yet keyable"). Built: the muscle item has a `muscleTension` channel that is the step's Tension; it keys through `operandi.key.set channels:<muscle>:muscleTension` and the channel list. The Tension row in Properties has no status light yet.
+- MU-Q5 **Add Muscle with one item picked.** MU-16 covers two and none. Built: with fewer than two items picked, two new locators are made as if nothing were picked; more than two use the first two. The command form (`operandi.muscle.add start: end:`) wants both or neither.
+- MU-Q6 **Push direction and fade.** MU-21 says "outward" and "fading smoothly". Built: straight away from the muscle's Start-End line; full at the muscle's surface and inside it, fading with a smoothstep to nothing at Reach beyond the surface; nothing past the tips. Weight Map scales it per point; Strength scales it all.
+- MU-Q7 **Jiggle numbers (MU-30).** Built: a damped spring on the fatness, run over the half second before the frame at eight sub-steps a frame, so any frame gives the same answer however you reach it (MU-31). Stiffness 0-100% maps to 2-12 Hz; Damping 0-100% to a damping ratio of 0.05-1; Jiggle scales how much of the spring's lag and overshoot is shown. The spring reads keyed motion only: dragging a joint by hand shows no jiggle.
+- MU-Q8 **Arm muscle placement (MU-40).** Sizes come from the rig's height. Each muscle's ends are new locators parented to the upper arm and forearm joints ("Bicep Start L" ...), so they can be moved by hand; placement is by proportion (bicep in front, tricep behind, ending on the point of the elbow), not fitted to the mesh. Running it again leaves arms that already have their muscles alone.
+- MU-Q9 **Out of renders (MU-41).** There was no per-item "wire only" or "not in renders" state for meshes. Built: a muscle draws as wireframe in the 3D view and is left out of Cycles renders; a Show in Renders checkbox on the Muscle step brings it back. The Items list eye still hides it everywhere.
+- MU-Q10 **Start and End pickers.** A new field kind lists every item (MU-10), where other steps' pickers list meshes or locators only.
+- MU-Q11 **Add Item.** Muscle sits in the Add Item browser's "Deformers" category (an IL-02 category that was hidden while it had nothing Operandi makes); Muscle is the only entry.
+- MU-Q12 **Icons.** Add Muscle, Attach Muscles, Set Rest and Add Arm Muscles use existing icons as placeholders (capsule, skin-mesh, update-rest-pose, biped-rig) until the studio icons Muscle and Attach Muscles are rendered and approved. *Update 2026-11-28:* studio icons `muscle` and `attach-muscles` rendered and wired (Add Muscle / Muscle step, Attach Muscles / Muscle Push step), awaiting Jason's visual approval; Set Rest and Add Arm Muscles keep their existing icons.
+- MU-Q13 **On the item (Jason, 2026-11-29).** A selected muscle shows its Muscle step in the item's Properties (in place of Subdivision), has the muscle icon in the Items list, and a new muscle gets a red wireframe colour through Draw Options (CP-D07), which the user can change; a selected muscle draws in the view's active wire colour. *Built.*

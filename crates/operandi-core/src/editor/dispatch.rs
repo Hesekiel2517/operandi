@@ -1534,9 +1534,14 @@ impl Editor {
                             AddItemKind::Splats => {
                                 self.scene.add_splats(Default::default())?;
                             }
+                            AddItemKind::Muscle => {
+                                crate::muscle_commands::add_from_picked(&mut self.scene)?;
+                            }
                         }
                         let id = self.scene.items.last().map(|i| i.id);
-                        if kind != AddItemKind::Environment {
+                        // A muscle stays at the end, after the locators it
+                        // may have made.
+                        if kind != AddItemKind::Environment && kind != AddItemKind::Muscle {
                             self.scene.place_new_item(anchor, render_camera);
                         }
                         self.scene.select_item(id);
@@ -1551,6 +1556,7 @@ impl Editor {
                             AddItemKind::Environment => "New Environment",
                             AddItemKind::Volume => "New VDB Volume",
                             AddItemKind::Splats => "New Gaussian Splats",
+                            AddItemKind::Muscle => "Add Muscle",
                         }
                     }
                     Command::ItemPattern { query, action } => {

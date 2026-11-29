@@ -180,7 +180,7 @@ fn run(tool: Tool) {
         assert_eq!(a.status, "Ready", "{tool:?} {name}");
     }
     draw(&mut a, &ctx, SIZE, vec![]);
-    let empty = a.viewport_rect.left_top() + vec2(20., 60.);
+    let empty = a.viewport_rect.left_top() + vec2(60., 60.);
 
     // The probe: 0.15 m along the source normal on the camera-facing wall.
     let (world, out) = probe(&a, &source, 0.15);

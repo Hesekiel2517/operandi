@@ -72,10 +72,16 @@ impl Operandi {
         ui.gated_ui(
             crate::unavailable::unless(idle, crate::unavailable::TOOL_ACTIVE),
             |ui| {
+                // Renderer kits: with a kit's renderer the Cycles-only rows
+                // stay where they are, kept, greyed (UIC-92).
+                let cycles_only = crate::unavailable::unless(!s.uses_kit_renderer(), CYCLES_ONLY);
                 if tab == SETTINGS_TAB {
-                    settings_tab(ui, &mut s, &defaults, &mut note);
+                    renderer_row(ui, &mut s, &mut note);
+                    settings_tab(ui, &mut s, &defaults, cycles_only, &mut note);
                 } else if tab == GI_TAB {
-                    global_illumination_tab(ui, &mut s, &defaults, &mut note);
+                    ui.gated_ui(cycles_only, |ui| {
+                        global_illumination_tab(ui, &mut s, &defaults, &mut note)
+                    });
                 } else if tab == PREVIEW_TAB {
                     preview_tab(ui, &mut s, &defaults, &mut note);
                 } else {
@@ -186,11 +192,63 @@ impl Operandi {
     }
 }
 
-/// The Settings tab (RI-S03, S04, S06..S08, S10, S11).
+/// Why a row only Cycles reads is greyed with a kit's renderer.
+pub(crate) const CYCLES_ONLY: &str = "Used by Cycles";
+
+/// Renderer kits: the Renderer choice, first in the Settings tab (a
+/// dropdown, UIC-88/UIC-113). Its entries come from the one renderer
+/// table built-ins and kits share (KIT-1); a renderer whose kit is
+/// missing or off stays chosen, shown red like an unknown command line
+/// (UIC-221), and saves back unchanged.
+fn renderer_row(ui: &mut Ui, s: &mut RenderSettings, note: &mut impl FnMut(Response)) {
+    use operandi_core::kit_render;
+    crate::form::rows::section(ui, "Renderer", false, |ui| {
+        let choices = kit_render::choices(&s.renderer);
+        let missing = choices.iter().any(|c| c.missing && c.id == s.renderer);
+        let options: Vec<(String, &str)> = choices
+            .iter()
+            .map(|c| (c.id.clone(), c.label.as_str()))
+            .collect();
+        let mut chosen = s.renderer.clone();
+        crate::form::rows::status(s.renderer != kit_render::DEFAULT);
+        let r = ui.scope(|ui| {
+            if missing {
+                ui.visuals_mut().override_text_color = Some(ui.visuals().error_fg_color);
+            }
+            crate::option_row::choice(
+                ui,
+                "render-item-renderer",
+                "Renderer",
+                &mut chosen,
+                &options,
+            )
+        });
+        let r = r.inner;
+        let tip = if missing {
+            format!(
+                "This scene renders with {}, from a kit that isn't installed or is turned off.                  Turn the kit on, or pick another renderer",
+                s.renderer
+            )
+        } else {
+            "What renders the scene for Render (F9) and Render Range. Kits can add renderers;              the Preview always uses Cycles"
+                .to_owned()
+        };
+        let mut response = r.response.on_hover_text(tip);
+        if r.inner && chosen != s.renderer {
+            s.renderer = chosen;
+            response.mark_changed();
+        }
+        note(response);
+    });
+}
+
+/// The Settings tab (RI-S03, S04, S06..S08, S10, S11). `cycles_only`
+/// greys the rows a kit's renderer doesn't read.
 fn settings_tab(
     ui: &mut Ui,
     s: &mut RenderSettings,
     defaults: &RenderSettings,
+    cycles_only: Option<&str>,
     note: &mut impl FnMut(Response),
 ) {
     crate::form::rows::section(ui, "Sampling", false, |ui| {
@@ -205,22 +263,34 @@ fn settings_tab(
             1..=most,
             "Most samples each pixel gets. Low is fast and noisy, high is clean and slow",
         ));
-        let mut percent = s.adaptive_threshold * 100.;
-        let r = number_d(
-            ui,
-            "Noise Threshold",
-            &mut percent,
-            defaults.adaptive_threshold * 100.,
-            Unit::Percent,
-            0.0..=100.0,
-            "A pixel stops sampling once its noise is below this. Higher is faster and \
-             noisier; 0 % samples every pixel to Maximum Quality",
-        );
-        if r.changed() {
-            s.adaptive_threshold = (percent / 100.).clamp(0., 1.);
-        }
-        note(r);
+        ui.gated_ui(cycles_only, |ui| {
+            let mut percent = s.adaptive_threshold * 100.;
+            let r = number_d(
+                ui,
+                "Noise Threshold",
+                &mut percent,
+                defaults.adaptive_threshold * 100.,
+                Unit::Percent,
+                0.0..=100.0,
+                "A pixel stops sampling once its noise is below this. Higher is faster and \
+                 noisier; 0 % samples every pixel to Maximum Quality",
+            );
+            if r.changed() {
+                s.adaptive_threshold = (percent / 100.).clamp(0., 1.);
+            }
+            note(r);
+        });
     });
+    ui.gated_ui(cycles_only, |ui| cycles_rows(ui, s, defaults, note));
+}
+
+/// The Settings tab's rows only Cycles reads.
+fn cycles_rows(
+    ui: &mut Ui,
+    s: &mut RenderSettings,
+    defaults: &RenderSettings,
+    note: &mut impl FnMut(Response),
+) {
     crate::form::rows::section(ui, "Ray Depth", false, |ui| {
         note(number_d(
             ui,

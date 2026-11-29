@@ -109,9 +109,38 @@ pub(super) fn box_strokes(
     }
 }
 
+/// Every edge of `mesh` as a plain stroke: an item shown as wire only
+/// (a muscle, MU-41).
+pub(super) fn wire_strokes(
+    mesh: &operandi_core::Mesh,
+    matrix: glam::DMat4,
+    color: Color32,
+    out: &mut Vec<crate::gpu_scene::EdgeVertex>,
+) {
+    let at = |v: u32| {
+        mesh.vertices
+            .get(v as usize)
+            .map(|p| matrix.transform_point3(*p))
+    };
+    for &(a, b) in mesh.edges().iter() {
+        if let (Some(a), Some(b)) = (at(a), at(b)) {
+            crate::gpu_scene::stroke(out, a, b, false, color);
+        }
+    }
+}
+
 #[cfg(test)]
 mod dense_mesh_box_tests {
     use super::*;
+
+    /// MU-41: a wire-only item is one stroke per edge and nothing else.
+    #[test]
+    fn wire_strokes_draw_each_edge_once() {
+        let mesh = operandi_core::primitive::cube_geometry(DVec3::ZERO, DVec3::ONE).unwrap();
+        let mut out = Vec::new();
+        wire_strokes(&mesh, glam::DMat4::IDENTITY, Color32::WHITE, &mut out);
+        assert_eq!(out.len(), 12 * 6);
+    }
 
     /// A box's 8 corners, each with its 3 edges' first fifths: 24 strokes
     /// of 6 corners, in the given colour, none longer than a fifth.

@@ -20,19 +20,26 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
 const CURRENT_VERSION: u32 = SPLATS_VERSION;
-/// Version 71: Gaussian Splats items (`Item::splats`, splat_item.rs). A
-/// v70 build would refuse the unknown field; a scene without one keeps its
+/// Version 72: Gaussian Splats items (`Item::splats`, splat_item.rs). A
+/// v71 build would refuse the unknown field; a scene without one keeps its
 /// older number.
-const SPLATS_VERSION: u32 = 71;
-fn has_v71_splats(scene: &Scene) -> bool {
+const SPLATS_VERSION: u32 = 72;
+fn has_v72_splats(scene: &Scene) -> bool {
     scene.items.iter().any(|i| i.splats.is_some())
 }
-/// Version 70: VDB Volume items (`Item::volume`, volume.rs). A v69 build
+/// Version 71: VDB Volume items (`Item::volume`, volume.rs). A v70 build
 /// would refuse the unknown field; a scene without one keeps its older
 /// number.
-const VOLUME_VERSION: u32 = 70;
-fn has_v70_volumes(scene: &Scene) -> bool {
+const VOLUME_VERSION: u32 = 71;
+fn has_v71_volumes(scene: &Scene) -> bool {
     scene.items.iter().any(|i| i.volume.is_some())
+}
+/// Version 70: the Render item's Renderer choice (`RenderSettings::
+/// renderer`, renderer kits). A v69 build would refuse the unknown field;
+/// a scene rendering with Cycles keeps its older number.
+const RENDERER_VERSION: u32 = 70;
+fn has_v70_renderer(scene: &Scene) -> bool {
+    scene.render.uses_kit_renderer()
 }
 /// Version 69: falloff items and the Mesh Stack ops' Tool Chain links
 /// (`Item::falloff`, `MeshOp::falloffs`, meshop_tool_chain.rs). A v68
@@ -668,10 +675,12 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v71_splats(scene) {
+        version: if has_v72_splats(scene) {
             SPLATS_VERSION
-        } else if has_v70_volumes(scene) {
+        } else if has_v71_volumes(scene) {
             VOLUME_VERSION
+        } else if has_v70_renderer(scene) {
+            RENDERER_VERSION
         } else if has_v69_falloffs(scene) {
             FALLOFF_ITEMS_VERSION
         } else if has_v68_post_effects(scene) {
@@ -851,11 +860,14 @@ fn decode_document(
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
     }
-    if doc.version < SPLATS_VERSION && has_v71_splats(&doc.scene) {
-        return Err("Gaussian Splats require native version 71".into());
+    if doc.version < SPLATS_VERSION && has_v72_splats(&doc.scene) {
+        return Err("Gaussian Splats require native version 72".into());
     }
-    if doc.version < VOLUME_VERSION && has_v70_volumes(&doc.scene) {
-        return Err("VDB Volumes require native version 70".into());
+    if doc.version < VOLUME_VERSION && has_v71_volumes(&doc.scene) {
+        return Err("VDB Volumes require native version 71".into());
+    }
+    if doc.version < RENDERER_VERSION && has_v70_renderer(&doc.scene) {
+        return Err("A kit renderer requires native version 70".into());
     }
     if doc.version < FALLOFF_ITEMS_VERSION && has_v69_falloffs(&doc.scene) {
         return Err("Falloff items require native version 69".into());
