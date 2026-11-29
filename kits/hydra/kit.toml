@@ -1,0 +1,25 @@
+# The Hydra renderer kit, bundled with Operandi and on by default: renders
+# the scene's render snapshot (ORS) with Hydra, OpenUSD's renderer
+# interface. Step H1 ships Storm, OpenUSD's own fast renderer.
+# docs/guide/src/kits/hydra.md is its guide page; kits/hydra/README.md
+# says how it is built.
+
+[kit]
+id = "hydra"
+name = "Hydra"
+version = "0.1.0"
+api_version = 3
+licence = "Apache-2.0"
+authors = ["The Operandi contributors"]
+description = "Renders with Hydra, OpenUSD's renderer interface: Storm, OpenUSD's own fast preview renderer. Reads only the render snapshot and the files it names; no network."
+homepage = "https://github.com/operandi3d/operandi/tree/main/kits/hydra"
+
+[[renderer]]
+name = "storm"
+label = "Storm (Hydra)"
+timeout_seconds = 3600
+cancel_grace_seconds = 5
+
+# Mac only for now; Windows and Linux come with step H5.
+[renderer.helper]
+macos-aarch64 = "bin/macos-aarch64/operandi-hydra"
