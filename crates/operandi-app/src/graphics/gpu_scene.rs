@@ -2438,8 +2438,9 @@ impl Resident {
         // Topology Mode: a point whose polygons all face away is hidden.
         let back = topology.and_then(|t| t.hide_back).map(|(at, perspective)| {
             let mut normal = vec![DVec3::ZERO; mesh.vertices.len()];
+            let to_world = operandi_core::item_shear::normal_matrix(matrix);
             for f in 0..mesh.faces.len() {
-                let n = matrix.transform_vector3(mesh.normal(f));
+                let n = to_world * mesh.normal(f);
                 for &v in &mesh.faces[f].vertices {
                     if let Some(s) = normal.get_mut(v as usize) {
                         *s += n;

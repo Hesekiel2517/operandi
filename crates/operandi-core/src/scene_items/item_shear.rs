@@ -209,6 +209,23 @@ pub fn baked_into_points(scene: &crate::Scene) -> (crate::Scene, Vec<String>) {
     (out, names)
 }
 
+/// The matrix that takes a surface normal from an item's own space into
+/// the world, for world matrix `world`: the inverse transpose of its
+/// linear part. Under a lean or an uneven scale the plain matrix would tip
+/// a normal off its surface. The result isn't unit length, and stays on
+/// the side the plain matrix sends it to (a mirrored item included). The
+/// plain matrix for one squashed flat.
+pub fn normal_matrix(world: DMat4) -> DMat3 {
+    let linear = DMat3::from_mat4(world);
+    let turned = linear.inverse().transpose();
+    if turned.is_finite() { turned } else { linear }
+}
+
+/// `normal` (in an item's own space) in the world ([`normal_matrix`]).
+pub fn normal_in_world(world: DMat4, normal: DVec3) -> DVec3 {
+    normal_matrix(world) * normal
+}
+
 /// Which shear channel `name` is (0 = XY), any case.
 pub fn channel(name: &str) -> Option<usize> {
     CHANNELS
@@ -408,6 +425,29 @@ mod tests {
         let (again, names) = baked_into_points(&baked);
         assert!(names.is_empty());
         assert!(again == baked);
+    }
+
+    #[test]
+    fn a_normal_stays_square_to_its_surface_under_a_lean() {
+        let world = Transform {
+            rotation: DVec3::new(0.3, 0.2, 0.1),
+            scale: DVec3::new(2., 1., -0.5),
+            shear: DVec3::new(0.5, 0.25, 0.75),
+            ..Transform::default()
+        }
+        .matrix();
+        // The local XZ plane, normal +Y.
+        let n = normal_in_world(world, DVec3::Y);
+        for along in [DVec3::X, DVec3::Z] {
+            assert!(n.dot(world.transform_vector3(along)).abs() < 1e-12);
+        }
+        // On the side the plain matrix sends +Y to, as for a square item.
+        assert!(n.dot(world.transform_vector3(DVec3::Y)) > 0.);
+        let square = DMat4::from_rotation_z(0.4);
+        assert!(
+            normal_in_world(square, DVec3::Y)
+                .abs_diff_eq(square.transform_vector3(DVec3::Y), 1e-12)
+        );
     }
 
     #[test]

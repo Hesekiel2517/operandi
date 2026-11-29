@@ -95,10 +95,11 @@ the default Scale still scales a turned item along its own axes.
 
 ## 4. Risks
 
-- **Normals:** eight places use the plain matrix for a normal instead of
-  the inverse transpose (hide-back in Topology, Tack, a snap, Align, two
-  handle normals). They are already wrong under uneven scale; skew makes
-  it show more. Fixed in step 6. The viewport's and Cycles' main paths are
+- **Normals:** four places used the plain matrix for a normal instead of
+  the inverse transpose (hide-back in Topology, Tack, a snap, Align). They
+  were already wrong under uneven scale; skew makes it show more. Fixed in
+  step 6. (Four handle arrows also use the plain matrix, rightly: they
+  show where geometry travels.) The viewport's and Cycles' main paths are
   right.
 - **Lights and cameras:** their view and shape are squared up already, so
   a skew on one (or its parent) changes nothing visible. Kept.
@@ -147,5 +148,5 @@ Steps 1 and 2 need none of these. Step 3 needs 1 and 2; step 6 needs 3.
 | 3 | **Properties and keys.** Shear rows, status lights, Reset / Freeze Shear, Channels list, timeline, graph editor, Auto Key. Guide page. | 2 h |
 | 4 | **USD.** Matrix op out (still and animated), channels in. | 1.5 h |
 | 5 | **LXO and other formats.** Skewed stacks in as channels; export bakes with a note; glTF and the rest checked. | 1 h |
-| 6 | **Display check.** The eight normal sites, gizmo frames, a Cycles render test, QA build and GUI checklist. | 1.5 h |
+| 6 | **Display check.** The four normal sites, gizmo frames, a Cycles render test, QA build and GUI checklist. | 1.5 h |
 | 7 | *(optional)* Rig tools keep or refuse a skew instead of dropping it. | 2 h |

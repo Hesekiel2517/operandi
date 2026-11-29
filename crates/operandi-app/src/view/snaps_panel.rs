@@ -234,10 +234,12 @@ impl Operandi {
             .sum::<DVec3>()
             / points.len().max(1) as f64;
         let at = if at.is_finite() { at } else { pick.at };
-        let normal = matrix
-            .transform_vector3(element_normal(&item.mesh, pick.grab.element))
-            .try_normalize()
-            .unwrap_or(DVec3::Y);
+        let normal = operandi_core::item_shear::normal_in_world(
+            matrix,
+            element_normal(&item.mesh, pick.grab.element),
+        )
+        .try_normalize()
+        .unwrap_or(DVec3::Y);
         let axis = operandi_core::PickedFrame::from_z(normal)
             .map_or(AxisOrientation::World, AxisOrientation::Element);
         let context = ActionContext {

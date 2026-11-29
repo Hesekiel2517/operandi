@@ -10,6 +10,9 @@
 //! keeps its lean through Match, Insert and Place. (Item-mode edits are in
 //! `ac_rules_step4.rs`, Freeze's children in `freeze_transforms.rs`,
 //! Delete and Group Locators in `group_locators.rs`.)
+//!
+//! Step 6: a leaning item's handle shows square axes (X as it is, Y made
+//! square to it), in Item mode and for the Pivot and Parent centres.
 use glam::{DMat3, DMat4, DVec3};
 use operandi_core::camera_props::TransformReset;
 use operandi_core::*;
@@ -508,4 +511,75 @@ fn place_moves_a_leaning_item_without_changing_its_shape() {
     let (turn, _) = item_shear::turn_and_shape(now).unwrap();
     assert!((turn * DVec3::Y).abs_diff_eq(DVec3::Y, 1e-9));
     assert!(shape_of(now).abs_diff_eq(shape_of(before), 1e-9));
+}
+
+#[test]
+fn a_leaning_items_handle_axes_are_square() {
+    let mut e = editor();
+    let id = add_cube(&mut e, leaning(), None);
+    select(&mut e, &[id]);
+    let world = DMat3::from_mat4(e.scene.world_matrix(id).unwrap());
+    let square = |b: DMat3| {
+        assert!(
+            (b.transpose() * b).abs_diff_eq(DMat3::IDENTITY, 1e-12),
+            "{b}"
+        );
+        // X is the item's own X; Y is in the plane of its X and Y.
+        assert!(b.x_axis.abs_diff_eq(world.x_axis.normalize(), 1e-12));
+        assert!(b.z_axis.dot(world.y_axis).abs() < 1e-12);
+    };
+    // Item mode, the item's own axes.
+    let own = ActionContext {
+        center: CenterMode::Pivot,
+        axis: AxisOrientation::Item,
+    };
+    square(
+        item_pivots::item_frame(own, &e.scene, id, None)
+            .unwrap()
+            .basis,
+    );
+    // Component modes, Pivot centre with the item's axes.
+    e.scene.selection.mode = Mode::Polygon;
+    let frame = pivot_service::item_pivot_frame(own, &e.scene)
+        .unwrap()
+        .unwrap();
+    square(frame.basis);
+    assert!(
+        frame
+            .center
+            .abs_diff_eq(e.scene.item_pivot(id).unwrap(), 1e-12)
+    );
+}
+
+#[test]
+fn scaling_a_leaning_item_along_its_own_axes_stretches_it_as_its_polygons_would() {
+    let mut e = editor();
+    let id = add_cube(&mut e, leaning(), None);
+    select(&mut e, &[id]);
+    e.dispatch(Command::ActionContext(ActionContext {
+        center: CenterMode::Pivot,
+        axis: AxisOrientation::Item,
+    }))
+    .unwrap();
+    let before = e.scene.world_matrix(id).unwrap();
+    let basis = item_pivots::own_axes(before);
+    e.dispatch(Command::Activate(Tool::Scale)).unwrap();
+    let mut p = e.session.live.as_ref().unwrap().params.clone();
+    p.delta = DVec3::new(1., 3., 1.);
+    e.dispatch(Command::Preview(p)).unwrap();
+    e.dispatch(Command::Drop).unwrap();
+    let pivot = before.w_axis.truncate();
+    let stretch = DMat4::from_translation(pivot)
+        * DMat4::from_mat3(
+            basis * DMat3::from_diagonal(DVec3::new(1., 3., 1.)) * basis.transpose(),
+        )
+        * DMat4::from_translation(-pivot);
+    let after = e.scene.world_matrix(id).unwrap();
+    assert!(after.abs_diff_eq(stretch * before, 1e-9));
+    // Stretched along its square Y, the item leans a third as far per unit.
+    let t = &e.scene.item(id).unwrap().transform;
+    assert!((t.shear.x - leaning().shear.x / 3.).abs() < 1e-9, "{t:?}");
+    assert_eq!(t.rotation, leaning().rotation);
+    e.dispatch(Command::Undo).unwrap();
+    assert_eq!(e.scene.item(id).unwrap().transform, leaning());
 }

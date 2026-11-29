@@ -135,8 +135,7 @@ impl Operandi {
             self.status = "Tack Tool: click a polygon, not a curve".into();
             return;
         }
-        let normal = world
-            .transform_vector3(mesh.normal(face as usize))
+        let normal = operandi_core::item_shear::normal_in_world(world, mesh.normal(face as usize))
             .normalize_or_zero();
         let (_, dir) = self.camera.ray(pos, r);
         if normal.dot(dir) >= 0. {
