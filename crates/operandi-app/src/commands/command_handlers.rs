@@ -1114,6 +1114,9 @@ fn menu_commands(r: &mut Commands) {
         a.close_view(a.active_view)
     });
     on(r, &["viewport.split"], |a, _| a.split_view());
+    on(r, &["operandi.workPlane.alignToSelection"], |a, _| {
+        a.align_workplane_to_selection()
+    });
     on(r, &["viewport.detach"], |a, _| {
         a.tear_off_view(a.active_view)
     });

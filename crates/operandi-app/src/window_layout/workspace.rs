@@ -1499,7 +1499,7 @@ impl Operandi {
             "Click: align the work plane to the selection (nothing selected: back to automatic). Right-click: Work Plane Settings",
         );
         if workplane.clicked() {
-            self.align_workplane_to_selection();
+            self.execute(crate::viewport::work_plane::ALIGN_TO_SELECTION);
         }
         if workplane.secondary_clicked() {
             self.show_plane = !self.show_plane;
@@ -1763,18 +1763,11 @@ impl Operandi {
                             plane.plane = axis;
                             plane.fixed = true;
                         }
-                        if rows::button(ui, "Align to Selection")
-                            .on_hover_text("Fix the work plane through the selection, in the major plane that faces it")
-                            .clicked()
-                        {
-                            if let Some(fitted) =
-                                operandi_core::workplane_fit::fit_workplane(&app.editor.scene)
-                            {
-                                plane = fitted;
-                            } else {
-                                app.status = "Nothing selected to align the work plane to".into();
-                            }
-                        }
+                        // Runs after this frame's edits below, so the
+                        // fitted plane isn't overwritten by `plane`.
+                        let align = rows::button(ui, "Align to Selection")
+                            .on_hover_text("Fix the work plane through the selection, in the major plane that faces it; nothing selected: back to automatic")
+                            .clicked();
                         if rows::button(ui, "Reset / Automatic")
                             .on_hover_text("Back to the automatic plane through the origin")
                             .clicked()
@@ -1784,6 +1777,9 @@ impl Operandi {
                         }
                         if plane != app.editor.scene.workplane {
                             app.run(Command::Workplane(plane));
+                        }
+                        if align {
+                            app.execute(crate::viewport::work_plane::ALIGN_TO_SELECTION);
                         }
                         rows::section(ui, "Display", false, |ui| {
                             rows::check(ui, "Ground Grid", &mut app.display.settings.drawing.grid)

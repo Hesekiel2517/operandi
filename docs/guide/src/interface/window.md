@@ -71,7 +71,8 @@ numbers match the list below.
     back to the automatic plane. The work plane can't yet tilt to a
     slanted selection; it takes the nearest of the three. Right-click
     **Work Plane** for its settings (**Align to Selection** and
-    **Reset / Automatic** are there too). The work plane shows only while
+    **Reset / Automatic** are there too). In scripts and the Input Map
+    the same action is `operandi.workPlane.alignToSelection`. The work plane shows only while
     **Show Work Plane** is on (in those settings, or **Preferences >
     Display**), which is off in a new install.
 16. **Axis marker**: shows which way X, Y and Z point. The line under it
