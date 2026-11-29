@@ -124,9 +124,10 @@ fn import(a: &mut Operandi, path: &std::path::Path) {
     }
 }
 
-/// Instancing statistics for fix 2b: meshes shared between items, by
-/// content stamp (equal stamps mean equal contents; instances and copies
-/// that share a mesh share one).
+/// Instancing statistics for fix 2b: meshes shared between items, by the
+/// address of the open mesh they show (instances and copies sharing a mesh
+/// share one allocation; content stamps differ per item, so they can't
+/// tell).
 fn instancing_stats(a: &Operandi, name: &str) {
     use std::collections::HashMap;
     let scene = &a.editor.scene;
@@ -144,7 +145,8 @@ fn instancing_stats(a: &Operandi, name: &str) {
             mirrored += 1;
         }
         let smooth = !i.mesh.attributes.representations.is_empty() || i.subdivision.is_some();
-        let g = groups.entry(i.mesh.stamp()).or_insert((0, polygons, false));
+        let key = std::ptr::from_ref::<operandi_core::Mesh>(&*i.mesh) as usize as u64;
+        let g = groups.entry(key).or_insert((0, polygons, false));
         g.0 += 1;
         g.2 |= smooth;
     }
@@ -212,6 +214,11 @@ fn perf_big_scene() {
             item.subdivision = None;
         }
         println!("PERF {name}/no_subd cleared_meshes={cleared}");
+    }
+    // OPERANDI_PERF_STATS_ONLY: the instancing statistics, then stop.
+    if std::env::var_os("OPERANDI_PERF_STATS_ONLY").is_some() {
+        instancing_stats(&a, &name);
+        return;
     }
     if std::env::var_os("OPERANDI_PERF_PLAN_ONLY").is_some() {
         a.watch_gpu_memory();
