@@ -1706,6 +1706,18 @@ pub struct Resident {
     /// Whether an item kept its old geometry through a matrix this frame
     /// because the budget ran out (the viewport asks for another frame).
     deferred: bool,
+    /// Triangle counts of items not held here (`triangles`), by item: the
+    /// mesh's content stamp and subdivision settings they were counted
+    /// for. Counting a subdivided mesh is a pass over its polygons, and the
+    /// GL readout and the memory watch ask for every item's each frame
+    /// (big-scene-perf: over half of ALab's orbit frame, its stand-ins
+    /// being subdivided).
+    counted: std::sync::Mutex<
+        operandi_core::fxhash::FxHashMap<
+            u64,
+            (u64, operandi_core::subdivision::SubdivisionSettings, u64),
+        >,
+    >,
 }
 
 /// Polygons a frame rebuilds, at most, for items that only moved
@@ -2339,6 +2351,27 @@ impl Resident {
             (e.geometry.fill.len() / 3) as u64
                 + e.geometry.patches.as_ref().map_or(0, |p| p.net.triangles()),
         )
+    }
+
+    /// The triangles the views draw for `item` and whether they are held
+    /// here (`drawn_triangles`); otherwise counted from its polygons,
+    /// remembered until its mesh or subdivision settings change.
+    pub fn triangles(&self, item: &Item) -> (u64, bool) {
+        if let Some(t) = self.drawn_triangles(item) {
+            return (t, true);
+        }
+        let settings = item.subdivision.clone().unwrap_or_default();
+        let stamp = item.mesh.stamp();
+        let mut counted = self.counted.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((s, k, t)) = counted.get(&item.id)
+            && *s == stamp
+            && *k == settings
+        {
+            return (*t, false);
+        }
+        let t = operandi_core::subdivision::drawn_triangles(&item.mesh, &settings);
+        counted.insert(item.id, (stamp, settings, t));
+        (t, false)
     }
 
     /// Cage polygons rewritten by patches so far (Frame Time).

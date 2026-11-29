@@ -241,16 +241,9 @@ impl Operandi {
             .items
             .iter()
             .filter(|i| i.visible && !hidden.contains(&i.id))
-            .map(|i| match self.resident_cache.drawn_triangles(i) {
-                Some(triangles) => (i.id, triangles, true),
-                None => (
-                    i.id,
-                    operandi_core::subdivision::drawn_triangles(
-                        &i.mesh,
-                        &i.subdivision.clone().unwrap_or_default(),
-                    ),
-                    false,
-                ),
+            .map(|i| {
+                let (triangles, built) = self.resident_cache.triangles(i);
+                (i.id, triangles, built)
             })
             .collect()
     }
