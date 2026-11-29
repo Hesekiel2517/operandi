@@ -298,10 +298,16 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.panel.show kind:{Shader Tree}")
         .ui(),
     // The three-mode tool bar (TMB-13d, TMB-27): bindable, no default keys.
-    script("operandi.toolbox.mode", Tools, "Shows the tool bar in mode: open (icon and name per button, group labels, the Transform row; Tool Properties below) or compact (one column of icons, Tool Properties beside it); bare steps to the next mode. The active tool and the shown tab stay; each layout remembers its mode.")
+    script("operandi.toolbox.mode", Tools, "Shows the tool bar in mode: open (icon and name per button, group labels, the Transform row; Tool Properties below), compact (one column of icons; Tool Properties as a popover while a tool is active) or collapsed (only the tab strip; a tab opens its tools beside it); bare steps to the next mode, from collapsed back to open. The active tool and the shown tab stay; each layout remembers its mode.")
         .operandi()
-        .args(&[opt("mode", ArgType::Choice(&["open", "compact"]), N, None)])
+        .args(&[opt("mode", ArgType::Choice(&["open", "compact", "collapsed"]), N, None)])
         .example("operandi.toolbox.mode compact")
+        .ui(),
+    // Jason's pin dot on the tool tab strip (2026-11-28).
+    script("operandi.toolbox.pinTabs", Tools, "Pins the tool tabs on:true so they stay showing beside the tool bar, or lets them hide again a moment after the pointer leaves it (on:false); bare toggles. Preferences > Defaults > UI > Auto-Hide Tool Tabs is the same switch.")
+        .operandi()
+        .args(&[opt("on", BOOL, N, None)])
+        .example("operandi.toolbox.pinTabs on:true")
         .ui(),
     script("operandi.toolbox.set", Tools, "Shows a toolbox set (Model, UV, Brush, Setup, Animation, Workbench or Game) without switching layouts or changing the views; paint is the old name of Brush.")
         .operandi()

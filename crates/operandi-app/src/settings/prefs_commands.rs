@@ -638,6 +638,8 @@ pub(crate) fn ranges() -> Vec<(&'static str, &'static str, f64, f64)> {
         r!("application", "interval_minutes", u::INTERVAL_RANGE),
         r!("application", "revisions", u::REVISION_RANGE),
         r!("ui", "popup_transparency", 0..=90),
+        r!("ui", "compact_tooltip_ms", 0..=2000),
+        r!("ui", "stack_hold_ms", 50..=2000),
         r!(
             "renderWindow",
             "max_render_slots",

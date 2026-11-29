@@ -9,10 +9,13 @@ use operandi_core::meshop_types::SelElement;
 use serde_json::json;
 
 fn pick(ops: &[SelOp], mesh: &Mesh, element: SelElement) -> Vec<u32> {
-    resolve(None, ops, mesh, element).unwrap().unwrap()
+    resolve(ops, mesh, element).unwrap().unwrap()
 }
 fn index(i: &str) -> SelOp {
-    SelOp::new(SelKind::Index { index: i.into() })
+    SelOp::new(SelKind::Index {
+        index: i.into(),
+        made_on: None,
+    })
 }
 /// Two cubes side by side (two parts), made by an Array op.
 fn two_cubes() -> Mesh {
@@ -63,7 +66,7 @@ fn select_by_polygon_tag_reads_material_or_part() {
     assert_eq!(pick(&[tag(0, "Glass")], &m, SelElement::Polygon), [2]);
     assert_eq!(pick(&[tag(1, "Lid")], &m, SelElement::Polygon), [4]);
     assert!(pick(&[tag(1, "Glass")], &m, SelElement::Polygon).is_empty());
-    assert!(resolve(None, &[tag(5, "x")], &m, SelElement::Polygon).is_err());
+    assert!(resolve(&[tag(5, "x")], &m, SelElement::Polygon).is_err());
 }
 
 #[test]

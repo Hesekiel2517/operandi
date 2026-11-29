@@ -146,6 +146,13 @@ impl Editor {
     }
 
     pub(crate) fn record(&mut self, label: String, before: Scene) {
+        // Rec adds the channels this step changed to its pass group; an
+        // edit of an active pass's channel goes into that pass.
+        if let Some(group) = self.anim.pass_recording {
+            self.anim.pass_recorded +=
+                crate::render_passes::record_changes(&before, &mut self.scene, group);
+        }
+        crate::render_passes::sync(&mut self.scene);
         // ACS-31: guide symmetry, and rigs drop deleted parts.
         crate::character_rig::sync(&mut self.scene, &before);
         // TK-30/31: auto key, in the same step as the edit.
@@ -155,6 +162,8 @@ impl Editor {
         self.scene.sync_instances(Some(&before));
         // An edit that removed edges takes them out of saved edge sets.
         crate::selection_sets::prune_edge_sets(&mut self.scene);
+        // MSS-22: Mesh Stack selection items follow their ops and meshes.
+        crate::meshop_selection_items::settle(&mut self.scene, &before);
         // Other active meshes keep components only while selected and
         // unedited (multi_active.rs), or as a tool that ran on them left
         // them (multi_tools.rs).

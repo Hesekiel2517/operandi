@@ -19,7 +19,73 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = RENDERER_VERSION;
+const CURRENT_VERSION: u32 = RIG_CONTROLLERS_VERSION;
+/// Version 76: Auto Rig controllers (`CharacterRig::controllers` and
+/// Controller locators, acs3_controllers.rs). A v75 build would refuse the
+/// unknown field and locator kind.
+const RIG_CONTROLLERS_VERSION: u32 = 76;
+fn has_v76_controllers(scene: &Scene) -> bool {
+    scene
+        .animation
+        .rig
+        .characters
+        .iter()
+        .any(|c| !c.controllers.is_empty())
+        || scene
+            .items
+            .iter()
+            .any(|i| i.locator == Some(crate::locator::LocatorKind::Controller))
+}
+/// Version 75: Mesh Stack selection items and links (`Scene::
+/// selection_items`, `MeshOp::selection`, meshop_selection_items.rs). An
+/// op's own Select by Index and selection ops (older versions) are read
+/// and become items. A v74 build would refuse the unknown fields; a scene
+/// with no selection rows keeps its older number.
+const SELECTION_ITEMS_VERSION: u32 = 75;
+fn has_v75_selection_items(scene: &Scene) -> bool {
+    !scene.selection_items.is_empty()
+        || scene.items.iter().any(|i| {
+            i.mesh_stack
+                .iter()
+                .flat_map(|s| &s.ops)
+                .any(|o| !o.selection.is_empty())
+        })
+}
+/// Version 74: Mesh Stack falloff rows' own settings (GitHub #118,
+/// `ChainLink::enable`, `invert` and the Override blend). A v73 build would
+/// refuse the unknown fields or blend; a scene whose rows are all on, not
+/// inverted and not Override keeps its older number.
+const FALLOFF_ROWS_VERSION: u32 = 74;
+fn has_v74_falloff_rows(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| {
+        i.mesh_stack
+            .iter()
+            .flat_map(|s| &s.ops)
+            .flat_map(|o| &o.falloffs)
+            .any(|l| l.uses_row_settings())
+    })
+}
+/// Version 73: render pass groups (`Scene::render_passes`,
+/// render_passes.rs). A v72 build would refuse the unknown field.
+/// (70-72 are the kit renderer, VDB Volumes and Gaussian Splats.)
+const RENDER_PASSES_VERSION: u32 = 73;
+fn has_v73_render_passes(scene: &Scene) -> bool {
+    !scene.render_passes.is_default()
+}
+/// Version 72: Gaussian Splats items (`Item::splats`, splat_item.rs). A
+/// v71 build would refuse the unknown field; a scene without one keeps its
+/// older number.
+const SPLATS_VERSION: u32 = 72;
+fn has_v72_splats(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| i.splats.is_some())
+}
+/// Version 71: VDB Volume items (`Item::volume`, volume.rs). A v70 build
+/// would refuse the unknown field; a scene without one keeps its older
+/// number.
+const VOLUME_VERSION: u32 = 71;
+fn has_v71_volumes(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| i.volume.is_some())
+}
 /// Version 70: the Render item's Renderer choice (`RenderSettings::
 /// renderer`, renderer kits). A v69 build would refuse the unknown field;
 /// a scene rendering with Cycles keeps its older number.
@@ -197,15 +263,19 @@ const MESH_INSTANCE_VERSION: u32 = 51;
 fn has_v51_instances(scene: &Scene) -> bool {
     scene.items.iter().any(|i| i.instance_of.is_some())
 }
-/// Version 50: Mesh Stack selection ops (`MeshOp::selops`,
-/// meshop_selection.rs). Older builds refuse the unknown field, a clean
-/// refusal; a scene without any keeps its older number.
+/// Version 50: Mesh Stack selection ops inside an op (until version 75
+/// made them items). Read back as inline rows: before 50 an op could hold
+/// only its own Select by Index, the first row.
 const SELECTION_OPS_VERSION: u32 = 50;
 fn has_v50_selops(scene: &Scene) -> bool {
     scene.items.iter().any(|i| {
-        i.mesh_stack
-            .as_ref()
-            .is_some_and(|s| s.ops.iter().any(|o| !o.selops.is_empty()))
+        i.mesh_stack.iter().flat_map(|s| &s.ops).any(|o| {
+            o.selection.iter().enumerate().any(|(n, l)| {
+                l.legacy.as_deref().is_some_and(|k| {
+                    n > 0 || !matches!(k, crate::meshop_selection::SelKind::Index { .. })
+                })
+            })
+        })
     })
 }
 /// Version 49 (master plan phase 0 doors): items of a kind a kit adds
@@ -661,7 +731,19 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v70_renderer(scene) {
+        version: if has_v76_controllers(scene) {
+            RIG_CONTROLLERS_VERSION
+        } else if has_v75_selection_items(scene) {
+            SELECTION_ITEMS_VERSION
+        } else if has_v74_falloff_rows(scene) {
+            FALLOFF_ROWS_VERSION
+        } else if has_v73_render_passes(scene) {
+            RENDER_PASSES_VERSION
+        } else if has_v72_splats(scene) {
+            SPLATS_VERSION
+        } else if has_v71_volumes(scene) {
+            VOLUME_VERSION
+        } else if has_v70_renderer(scene) {
             RENDERER_VERSION
         } else if has_v69_falloffs(scene) {
             FALLOFF_ITEMS_VERSION
@@ -841,6 +923,24 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < RIG_CONTROLLERS_VERSION && has_v76_controllers(&doc.scene) {
+        return Err("Auto Rig controllers require native version 76".into());
+    }
+    if doc.version < SELECTION_ITEMS_VERSION && !doc.scene.selection_items.is_empty() {
+        return Err("Mesh Stack selection items require native version 75".into());
+    }
+    if doc.version < FALLOFF_ROWS_VERSION && has_v74_falloff_rows(&doc.scene) {
+        return Err("These Mesh Stack falloff row settings require native version 74".into());
+    }
+    if doc.version < RENDER_PASSES_VERSION && has_v73_render_passes(&doc.scene) {
+        return Err("Render passes require native version 73".into());
+    }
+    if doc.version < SPLATS_VERSION && has_v72_splats(&doc.scene) {
+        return Err("Gaussian Splats require native version 72".into());
+    }
+    if doc.version < VOLUME_VERSION && has_v71_volumes(&doc.scene) {
+        return Err("VDB Volumes require native version 71".into());
     }
     if doc.version < RENDERER_VERSION && has_v70_renderer(&doc.scene) {
         return Err("A kit renderer requires native version 70".into());
@@ -1105,6 +1205,8 @@ fn decode_document(
     // MSF-01: Falloff steps become falloff items in their ops' Tool Chains.
     crate::meshop_tool_chain::retire_falloff_steps(&mut scene)?;
     scene.drop_falloff_links();
+    // MSS-01: an op's own selection rows (older versions) become items.
+    crate::meshop_selection_items::adopt_legacy(&mut scene);
     scene.validate()?;
     // TK-42: a reopened scene shows its curves at the saved time; edits
     // that were never keyed don't survive closing it.

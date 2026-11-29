@@ -227,7 +227,10 @@ fn range_pattern_invert_and_blend_modes() {
     selop(&mut e, tri, sub).unwrap();
     assert_eq!(faces(&e, id), 5 + 2);
     // Inverted Index 1, multiplied: nothing left, the op does nothing.
-    let mut mul = SelOp::new(SelKind::Index { index: "1".into() });
+    let mut mul = SelOp::new(SelKind::Index {
+        index: "1".into(),
+        made_on: None,
+    });
     mul.invert = true;
     mul.blend = Blend::Multiply;
     selop(&mut e, tri, mul).unwrap();
@@ -237,7 +240,10 @@ fn range_pattern_invert_and_blend_modes() {
     e.dispatch(Command::MeshOpSelOp {
         op: tri,
         edit: SelOpEdit::Set(3, {
-            let mut m = SelOp::new(SelKind::Index { index: "1".into() });
+            let mut m = SelOp::new(SelKind::Index {
+                index: "1".into(),
+                made_on: None,
+            });
             m.enable = false;
             m
         }),
@@ -299,14 +305,15 @@ fn scripts_add_edit_and_remove_selection_ops() {
 }
 
 #[test]
-fn selection_ops_save_as_version_50_and_reopen_identical() {
+fn selection_items_save_as_version_75_and_reopen_identical() {
     let (mut e, id) = editor();
     let cube = add(&mut e, id, "prim.cube.item", json!({}));
     let bevel = add(&mut e, id, BEVEL, json!({ "inset": 0.1 }));
     selop(&mut e, bevel, previous(cube, "capA")).unwrap();
     let bytes = persistence::encode(&e.scene).unwrap();
     let doc: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(doc["version"], 50);
+    // Selection items and links (meshop_selection_items.rs).
+    assert_eq!(doc["version"], 75);
     let back = persistence::decode(&bytes).unwrap();
     assert_eq!(back, e.scene);
     let theirs = Runtime::default()
@@ -359,7 +366,6 @@ fn select_randomly_same_seed_same_polygons() {
     // same polygons on every version. Update this only on purpose.
     let mesh = Mesh::box_mesh(Default::default(), glam::DVec3::ONE, 0).unwrap();
     let picks = operandi_core::meshop_selection::resolve(
-        None,
         &[SelOp::new(SelKind::Random {
             seed: 42,
             probability: 50.0,
@@ -397,7 +403,10 @@ fn the_first_op_can_be_a_previous_operation_source() {
     selop(&mut e, tri, previous(cube, "caps")).unwrap();
     let stack = e.scene.item(id).unwrap().mesh_stack.clone().unwrap();
     assert_eq!(
-        stack.ops[1].selops[0].kind,
+        stack.ops[1].selection_rows(&e.scene.selection_items)[0]
+            .clone()
+            .unwrap()
+            .kind,
         SelKind::Previous {
             source: cube.op,
             name: "caps".into()
@@ -408,7 +417,12 @@ fn the_first_op_can_be_a_previous_operation_source() {
     let mut saved = serde_json::to_value(&stack).unwrap();
     saved["ops"][0]["id"] = json!(0);
     saved["ops"][1]["id"] = json!(1);
-    saved["ops"][1]["selops"][0]["source"] = json!(0);
+    // Saves that old kept the selection op inside the op.
+    saved["ops"][1].as_object_mut().unwrap().remove("selection");
+    saved["ops"][1]["selops"] = json!([{
+        "enable": true, "invert": false, "blendmode": "override",
+        "type": "previous.selop", "source": 0, "name": "caps"
+    }]);
     saved["next_id"] = json!(2);
     let read: operandi_core::mesh_stack::MeshStack = serde_json::from_value(saved).unwrap();
     assert_eq!(read.ops[0].id, 2);
@@ -416,7 +430,7 @@ fn the_first_op_can_be_a_previous_operation_source() {
     assert_eq!(read.next_id, 3);
     // It picked the cube's groups before, and still does.
     assert_eq!(
-        read.ops[1].selops[0].kind,
+        **read.ops[1].selection[0].legacy.as_ref().unwrap(),
         SelKind::Previous {
             source: 2,
             name: "caps".into()

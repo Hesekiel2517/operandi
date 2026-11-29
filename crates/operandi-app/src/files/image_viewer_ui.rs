@@ -107,6 +107,8 @@ pub(crate) struct ViewerState {
     texture_options: TextureOptions,
     /// A slot whose cache file couldn't be read: not tried every frame.
     load_failed: Option<u64>,
+    /// IV-05 Pass: the strip shows only this pass's renders (`None`: all).
+    pub pass: Option<String>,
 }
 
 impl Default for ViewerState {
@@ -128,6 +130,7 @@ impl Default for ViewerState {
             drag: None,
             texture_options: TextureOptions::LINEAR,
             load_failed: None,
+            pass: None,
         }
     }
 }
@@ -1160,15 +1163,44 @@ impl Operandi {
                 self.render.shown = shown;
                 self.render.texture_stale = true;
             }
-            // Pass and Stereo come in later stages: shown greyed.
+            // Pass: the render passes the strip holds (render passes,
+            // render_passes_ui.rs); picking one shows its newest render
+            // and narrows the strip to it.
+            let passes = self.render.history.pass_names();
+            let mut pick = self.render.viewer.pass.clone();
             ui.gated_ui(
-                Some("Pass: picks a render pass (comes in a later stage)"),
+                crate::unavailable::unless(
+                    !passes.is_empty(),
+                    "Pass: no render in the strip comes from a pass render",
+                ),
                 |ui| {
                     egui::ComboBox::from_id_salt("iv-pass")
-                        .selected_text("Pass: All")
-                        .show_ui(ui, |_| {})
+                        .selected_text(format!("Pass: {}", pick.as_deref().unwrap_or("All")))
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut pick, None, "All");
+                            for n in &passes {
+                                ui.selectable_value(&mut pick, Some(n.clone()), n);
+                            }
+                        })
+                        .response
+                        .on_hover_text("Pass: show the renders of one render pass")
                 },
             );
+            if pick != self.render.viewer.pass {
+                self.render.viewer.pass = pick.clone();
+                if let Some(p) = pick
+                    && let Some(id) = self
+                        .render
+                        .history
+                        .slots
+                        .iter()
+                        .find(|s| s.pass.as_deref() == Some(p.as_str()))
+                        .map(|s| s.id)
+                {
+                    self.click_slot(id, false);
+                }
+            }
+            // Stereo comes in a later stage: shown greyed.
             ui.gated_ui(
                 Some("Stereo: picks an eye (comes in a later stage)"),
                 |ui| {
@@ -1306,7 +1338,15 @@ impl Operandi {
                 if self.render.history.slots.is_empty() && !self.render.busy() {
                     ui.weak("Renders appear here");
                 }
-                let ids: Vec<u64> = self.render.history.slots.iter().map(|s| s.id).collect();
+                let pass = self.render.viewer.pass.clone();
+                let ids: Vec<u64> = self
+                    .render
+                    .history
+                    .slots
+                    .iter()
+                    .filter(|s| pass.is_none() || s.pass == pass)
+                    .map(|s| s.id)
+                    .collect();
                 for (i, id) in ids.into_iter().enumerate() {
                     self.slot_tile(ui, i + 1, id);
                 }

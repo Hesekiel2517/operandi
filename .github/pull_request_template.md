@@ -2,6 +2,10 @@
 
 <!-- The tool or fix, and the spec it follows (for example its rule IDs). -->
 
+## Decisions I made
+
+<!-- Design calls the issue or spec didn't settle, and UI bible departures (rule numbers and why). The reviewer can change any of them. Write "none" if there were none. -->
+
 ## How it was tested
 
 <!-- Tests added, and anything checked by hand in the app. -->

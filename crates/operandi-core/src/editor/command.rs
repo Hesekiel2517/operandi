@@ -116,6 +116,10 @@ pub enum Command {
     /// Relax Mesh... (`sculpt.relaxMesh`, DP-20..22): relax the selected
     /// points (whole mesh when none), one step.
     RelaxMesh(crate::RelaxMeshOptions),
+    /// Heat Weight (`operandi.heatWeight`, heat_weight.rs): one step.
+    HeatWeight(crate::heat_weight::HeatWeightOptions),
+    /// Auto Part by Distance (`operandi.autoPart`, auto_part.rs): one step.
+    AutoPart(crate::auto_part::AutoPartOptions),
     /// Select tab tools (select_tools.rs, SL-xx): one undo step that
     /// changes only the selection.
     SelectTool(crate::select_tools::SelectRequest),
@@ -345,6 +349,23 @@ pub enum Command {
     /// CL-1/CL-2 Item > Create Light: a new light of that kind at the
     /// origin with an identity transform, alone selected (CL-Q03).
     NewLight(crate::camera_light::LightKind),
+    /// A Gaussian Splats item's settings (splat_item.rs), replaced whole,
+    /// one undo step.
+    EditSplats {
+        item: u64,
+        splats: Box<crate::splat_item::SplatItem>,
+    },
+    /// A proxy mesh for Gaussian Splats `item`: a child mesh item of these
+    /// points (in the item's space), set as its Proxy, one undo step.
+    MakeSplatProxy {
+        item: u64,
+        points: Vec<glam::DVec3>,
+    },
+    /// A VDB Volume's settings (volume.rs), replaced whole, one undo step.
+    EditVolume {
+        item: u64,
+        volume: Box<crate::volume::Volume>,
+    },
     /// One environment property (its item settings or its Environment
     /// Material), one undo step named after the property (ENV §11).
     EditEnvironment {
@@ -846,7 +867,8 @@ pub enum Command {
     },
     /// A Tool Chain falloff edit (meshop_tool_chain.rs, MSF-02..23):
     /// `meshop.falloffAdd`, `meshop.falloffLink`, `meshop.falloffUnlink`,
-    /// `meshop.falloffSet`.
+    /// `meshop.falloffSet`, and the rows' `meshop.falloffLinkSet` and
+    /// `meshop.falloffMove` (#118).
     MeshOpFalloff(Box<crate::meshop_tool_chain::FalloffEdit>),
     /// DRILL-01..27 Solid Drill (`poly.solidDrill`) of the active mesh.
     SolidDrill(crate::DrillOptions),

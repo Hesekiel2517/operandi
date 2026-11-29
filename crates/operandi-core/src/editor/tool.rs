@@ -81,6 +81,9 @@ pub enum Tool {
     Inset,
     /// Polygon Shift (tool audit Tier 1, provisional): distance in `shift`.
     Shift,
+    /// Smart Inset (Taz' Smart Inset kit, beyond Modo): `smart_inset`
+    /// (smart_inset.rs).
+    SmartInset,
     /// Edit tab wave 2 path slicing (WAVE2-PATH-SLICE): paths and the
     /// shared cutter in `slice` (`path_slice.rs`).
     CurveSlice,
@@ -183,7 +186,7 @@ impl Tool {
     }
     /// Every tool, in toolbox order. `all_lists_every_tool` fails to compile
     /// when a new variant is not added here too.
-    pub const ALL: [Tool; 63] = [
+    pub const ALL: [Tool; 64] = [
         Tool::Box,
         Tool::Sphere,
         Tool::Cylinder,
@@ -225,6 +228,7 @@ impl Tool {
         Tool::PolygonSlice,
         Tool::Inset,
         Tool::Shift,
+        Tool::SmartInset,
         Tool::CurveSlice,
         Tool::PenSlice,
         Tool::PrimitiveSlice,
@@ -295,6 +299,7 @@ impl Tool {
             Self::PolygonSlice => "Polygon Slice",
             Self::Inset => "Inset",
             Self::Shift => "Shift",
+            Self::SmartInset => "Smart Inset",
             Self::CurveSlice => "Curve Slice",
             Self::PenSlice => "Pen Slice",
             Self::PrimitiveSlice => "Primitive Slice",

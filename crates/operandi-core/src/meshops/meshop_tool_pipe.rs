@@ -50,6 +50,7 @@ const PLACED: &[&str] = &[
     "prim.ellipsoid.item",
     "prim.sphere.item",
     "prim.teapot.item",
+    crate::typeop_op::RICH_TEXT_ID,
     "prim.text.item",
     "prim.toroid.item",
 ];

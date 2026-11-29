@@ -102,6 +102,7 @@ fn every_registry_tool_id_is_a_tool() {
         "falloff.image",
         "falloff.path",
         "falloff.curvature",
+        "falloff.random",
     ] {
         expected.insert(id.to_ascii_lowercase());
     }
