@@ -124,6 +124,10 @@ impl Operandi {
             // Same feel as Bevel's Inset handle: dragging out, away from the
             // polygon's middle, makes the inner copy bigger (less Inset).
             Tool::Inset => params.inset -= amount,
+            // Smart Inset only works inward: out stops at 0.
+            Tool::SmartInset => {
+                params.smart_inset.offset = (params.smart_inset.offset - amount).max(0.)
+            }
             Tool::Shift => params.shift += amount,
             // Twist Bevel's handles have their own drags (twist_bevel_handles.rs).
             Tool::TwistBevel => return,
@@ -618,6 +622,9 @@ impl Operandi {
             // As Bevel's: right enlarges the inner copy (less Inset); Shift
             // follows up/down like a move arrow.
             Tool::Inset => params.inset -= horizontal,
+            Tool::SmartInset => {
+                params.smart_inset.offset = (params.smart_inset.offset - horizontal).max(0.)
+            }
             Tool::Shift => params.shift += vertical,
             // TB-Q08 (provisional): a drag off the handles changes Shift,
             // like Bevel's plain drag.

@@ -255,6 +255,8 @@ mod falloff_batch3;
 mod falloff_path;
 #[path = "falloff_pattern.rs"]
 mod falloff_pattern;
+#[path = "falloff_random.rs"]
+mod falloff_random;
 #[path = "falloff_reach.rs"]
 mod falloff_reach;
 #[path = "falloff_screen.rs"]
@@ -281,6 +283,8 @@ mod group_material_extras;
 mod grow_shrink_keeps_tool;
 #[path = "haul.rs"]
 mod haul;
+#[path = "heat_geodesic.rs"]
+mod heat_geodesic;
 #[path = "heavy_mesh_bench.rs"]
 mod heavy_mesh_bench;
 #[path = "heavy_mesh_parallel.rs"]
@@ -802,6 +806,8 @@ mod skin_bind;
 mod skin_weights;
 #[path = "slice_tools.rs"]
 mod slice_tools;
+#[path = "smart_inset.rs"]
+mod smart_inset;
 #[path = "smooth_shading.rs"]
 mod smooth_shading;
 #[path = "smooth_shift.rs"]
@@ -841,6 +847,8 @@ mod symmetry_phase2;
 mod symmetry_phase3;
 #[path = "symmetry_selection.rs"]
 mod symmetry_selection;
+#[path = "taz_kits.rs"]
+mod taz_kits;
 #[path = "teapot_spec.rs"]
 mod teapot_spec;
 #[cfg(operandi_specs)]

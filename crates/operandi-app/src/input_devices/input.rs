@@ -345,6 +345,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("Poly Haul", ""),
     ("Inset", ""),
     ("Shift", ""),
+    ("Smart Inset", ""),
     ("Sketch Extrude", "Alt+B"),
     ("Extrude", "Shift+X"),
     // M2 Edge tools. Shift+X is shared with polygon
@@ -1113,7 +1114,7 @@ pub fn available(action: &str, mode: operandi_core::Mode, live: bool) -> bool {
         "Sync Index Order" => mode == operandi_core::Mode::Polygon,
         // KEY-02: B is Polygon Bevel only in Polygon mode.
         "Bevel" => mode == operandi_core::Mode::Polygon,
-        "Inset" | "Shift" | "Twist Bevel" => mode == operandi_core::Mode::Polygon,
+        "Inset" | "Shift" | "Smart Inset" | "Twist Bevel" => mode == operandi_core::Mode::Polygon,
         "Edge Extrude" | "Extend" | "Slide" | "Edge Weight" | "Edge Bevel" | "Edge Chamfer"
         | "Edge Relax" => mode == operandi_core::Mode::Edge,
         "Grow Quads" | "Fill Quads" | "Edge Split" | "Split Normals" | "Edge Spin" | "Join"

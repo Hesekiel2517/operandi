@@ -2858,6 +2858,7 @@ dependencies = [
  "crc32fast",
  "earcut",
  "epaint_default_fonts",
+ "faer",
  "flate2",
  "glam 0.30.10",
  "gltf",

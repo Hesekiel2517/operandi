@@ -116,6 +116,10 @@ pub enum Command {
     /// Relax Mesh... (`sculpt.relaxMesh`, DP-20..22): relax the selected
     /// points (whole mesh when none), one step.
     RelaxMesh(crate::RelaxMeshOptions),
+    /// Heat Weight (`operandi.heatWeight`, heat_weight.rs): one step.
+    HeatWeight(crate::heat_weight::HeatWeightOptions),
+    /// Auto Part by Distance (`operandi.autoPart`, auto_part.rs): one step.
+    AutoPart(crate::auto_part::AutoPartOptions),
     /// Select tab tools (select_tools.rs, SL-xx): one undo step that
     /// changes only the selection.
     SelectTool(crate::select_tools::SelectRequest),

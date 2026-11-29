@@ -1159,3 +1159,35 @@ Oblique, Bold Oblique), ships inside core (`typeop/fonts/`). Bitstream Vera
 licence with DejaVu's public-domain changes, GPL-compatible; text in
 `docs/licenses/DejaVu-fonts/LICENSE`.
 
+## Yoshiaki Tazaki's kits (2026-11-28, branch taz-kits)
+
+Ported with the author's agreement from https://github.com/tazee. Only the
+SDK-free algorithm logic was carried over and rewritten in Rust; none of the
+kits' plug-in glue or any Foundry SDK code is used. Each ported file names
+its source and keeps its notice.
+
+- Smart Inset (`polygons/smart_inset.rs`): SmartInset at 11d38fe
+  (`safe_inset.cpp`, `padding_inset.cpp`, `inset_math.hpp`), Copyright (C)
+  2026 Yoshiaki Tazaki, GPL-2.0-or-later (the repository is GPL-3.0). The
+  kit's algorithms follow Kushiro's Blender add-ons Safe Inset and Padding
+  Inset (GPL); no add-on code was read or copied. The file is
+  GPL-2.0-or-later, compatible with Operandi's GPL-3.0-or-later.
+- Conditional selection (`selections/select_conditional.rs`): SelectConditional
+  at 92b6699, SelectEdgesByPolyAngle at 92b2833 and SelectColinearVerts at
+  0d8c4dc, MPL-2.0.
+- Auto Part by Distance (`polygons/auto_part.rs`): AutoPartByDistance at
+  b99d7e4, MPL-2.0.
+- Random falloff (`deformers/falloff_random.rs`): RandomFalloff at 25cc815,
+  MPL-2.0.
+- Heat Weight (`deformers/heat_weight.rs`) and the Geodesic Weight Advanced
+  Solver (`geometry/heat_geodesic.rs`): only the idea of the heat_weight kit
+  (weights from geodesic distance); the solver is written from the paper
+  K. Crane, C. Weischedel, M. Wardetzky, "Geodesics in Heat", ACM TOG 32(5),
+  2013. No libigl code is used.
+
+The MPL-2.0 files carry the MPL header; the licence text is in
+`LICENSES/MPL-2.0.txt`. MPL-2.0 is file-level copyleft and compatible with
+GPL-3.0 (section 3.3). The heat solver adds faer 0.24.4 (MIT, see the
+operandi-uv entry above) as a direct dependency of `operandi-core`, with the
+same `default-features = false, features = ["std"]`; Cargo.lock gains no
+new package.

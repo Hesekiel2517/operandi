@@ -469,6 +469,7 @@ pub(crate) enum ReachKey {
     Element(ElementFalloff, Option<TweakGrab>, Symmetry),
     Path(crate::falloff_path::PathFalloff, Vec<DVec3>),
     Curvature(crate::falloff_path::CurvatureFalloff),
+    Random(crate::falloff_random::RandomFalloff),
 }
 
 struct ReachMemo {
@@ -521,6 +522,7 @@ pub(crate) fn reach_weights(
         ReachKey::Element(f, pick, symmetry) => element_weights(mesh, world, pick, f, symmetry),
         ReachKey::Path(f, controls) => crate::falloff_path::path_weights(mesh, world, f, &controls),
         ReachKey::Curvature(f) => crate::falloff_path::curvature_weights(mesh, f),
+        ReachKey::Random(f) => crate::falloff_random::random_weights(mesh, selection, f),
     });
     MEMO.with_borrow_mut(|memo| {
         if memo.len() >= MEMO_SIZE {
