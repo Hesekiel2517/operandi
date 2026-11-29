@@ -284,10 +284,14 @@ fn the_tool_previews_drops_and_undoes_in_one_step() {
 }
 
 #[test]
-fn the_tool_needs_polygon_mode_and_cancel_keeps_the_mesh() {
+fn the_tool_runs_from_edge_mode_and_cancel_keeps_the_mesh() {
     let mut e = cube_editor();
+    // SBB-Q1 (#86): a polygon tool started in Vertex or Edge mode works on
+    // every polygon, as main's other polygon tools do.
     e.scene.selection.mode = Mode::Edge;
-    assert!(e.dispatch(Command::Activate(Tool::SmartInset)).is_err());
+    e.dispatch(Command::Activate(Tool::SmartInset)).unwrap();
+    e.dispatch(Command::Cancel).unwrap();
+    assert_eq!(e.scene.selection.mode, Mode::Edge);
     e.scene.selection.mode = Mode::Polygon;
     let before = editor_mesh(&e);
     e.dispatch(Command::Activate(Tool::SmartInset)).unwrap();
