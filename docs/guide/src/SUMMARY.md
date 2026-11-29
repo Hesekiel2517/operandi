@@ -139,6 +139,7 @@
         - [Split and Split Normals](edge/split.md)
         - [Edge commands](edge/edge-commands.md)
     - [Bevel (polygons)](modeling/polygon-bevel.md)
+        - [Profiles](modeling/profiles.md)
     - [Curve tab](curve/index.md)
         - [Curve commands](curve/curve-commands.md)
         - [Offsets, conversions and Bezier Tangent](curve/offset-convert.md)

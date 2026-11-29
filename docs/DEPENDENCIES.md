@@ -1036,7 +1036,9 @@ credited by name), from commit 6805cdf6. Phase 1, `acs3_biped.rs`: the
 Biped preset's guides, proportions and names, its bind skeleton and joint
 counts, and its guide symmetry, from `Presets/Rigs/Biped.lxp`,
 `modules/spine.py`, `modules/base_twist.py`, `rs/guide_symmetry.py` and
-`rs/naming_schemes/standard.py`; the file carries the MIT notice. Its
+`rs/naming_schemes/standard.py`; the file carries the MIT notice.
+Phase 2 step 1, `acs3_controllers.rs` (also with the notice): the Biped
+preset's FK controllers (which joints, names, chains, shape kinds). Its
 compiled plug-ins are not used, and nothing from the Modo SDK it builds
 against. Not a crate dependency. Credited in About, the Auto Rig tooltip,
 AUTHORS.md and the guide's Auto Rig page.

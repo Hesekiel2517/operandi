@@ -41,6 +41,8 @@ mod ac_rules_step4;
 mod ac_symmetry_rulebook;
 #[path = "acs3_biped.rs"]
 mod acs3_biped;
+#[path = "acs3_controllers.rs"]
+mod acs3_controllers;
 #[path = "action_center_islands.rs"]
 mod action_center_islands;
 #[path = "action_center_local_axes.rs"]
@@ -501,6 +503,8 @@ mod meshop_edges_to_curves;
 mod meshop_element_selection;
 #[path = "meshop_falloff_batch7.rs"]
 mod meshop_falloff_batch7;
+#[path = "meshop_falloff_stack.rs"]
+mod meshop_falloff_stack;
 #[path = "meshop_hard_edge.rs"]
 mod meshop_hard_edge;
 #[path = "meshop_lace.rs"]
@@ -515,6 +519,8 @@ mod meshop_part_tag;
 mod meshop_polygon_type;
 #[path = "meshop_radial_sweep.rs"]
 mod meshop_radial_sweep;
+#[path = "meshop_selection_items.rs"]
+mod meshop_selection_items;
 #[path = "meshop_selops_batch2.rs"]
 mod meshop_selops_batch2;
 #[path = "meshop_set_edge_weight.rs"]
@@ -706,6 +712,8 @@ mod primitives_m16;
 mod primitives_measured;
 #[path = "process_occlusion.rs"]
 mod process_occlusion;
+#[path = "profile_library.rs"]
+mod profile_library;
 #[path = "project.rs"]
 mod project;
 #[path = "project_paths.rs"]

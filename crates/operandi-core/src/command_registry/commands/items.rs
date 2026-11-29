@@ -169,7 +169,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi()
         .undo()
         .headless(
-            "Add a new falloff item (Linear, Radial, Cylinder or Noise) placed where the mesh is and fitted to the operation's shape, and link it into the operation's Falloffs, replacing the falloff there (one per operation for now). The falloff shapes only the operations it is linked to.",
+            "Add a new falloff item (Linear, Radial, Cylinder or Noise) placed where the mesh is and fitted to the operation's shape, and link it into the operation's Falloffs as a new row on top. The falloff shapes only the operations it is linked to.",
             &[
             jreq("type", "string", "linear, radial, cylinder or noise."),
             jopt("op", "string", "The op, op:<item>:<op>; default the selected one."),
@@ -180,13 +180,39 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi()
         .undo()
         .headless(
-            "Link an existing falloff item into a mesh operation's Falloffs, replacing the falloff there (one per operation for now). One falloff can feed several operations.",
+            "Link an existing falloff item into a mesh operation's Falloffs as a new row on top. One falloff can feed several operations, but not the same one twice.",
             &[
             jreq("falloff", "integer", "The falloff item's id."),
             jopt("op", "string", "The op, op:<item>:<op>; default the selected one."),
         ],
         )
         .example("meshop.falloffLink falloff:7 op:op:2:5"),
+    script("meshop.falloffLinkSet", Modeling, "Sets one falloff row's Enable, Invert and Blend in a mesh operation's Falloffs.")
+        .operandi()
+        .undo()
+        .headless(
+            "Set one falloff row of a mesh operation: Enable, Invert and Blend belong to the row, not the falloff item, so a shared falloff can blend differently on each operation. Rows are evaluated bottom first; the bottom row that's on starts the weight, so its Blend changes nothing. Settings not given keep their value.",
+            &[
+            jreq("falloff", "integer", "The falloff item's id."),
+            jopt("op", "string", "The op, op:<item>:<op>; default the selected one."),
+            jopt("enable", "boolean", "The row is used (true) or skipped."),
+            jopt("invert", "boolean", "Use 1 minus the falloff's weight."),
+            jopt("blend", "string", "override, add, subtract, multiply, min or max: how the row combines with the rows below it."),
+        ],
+        )
+        .example("meshop.falloffLinkSet falloff:7 blend:subtract"),
+    script("meshop.falloffMove", Modeling, "Moves a falloff row up or down in a mesh operation's Falloffs.")
+        .operandi()
+        .undo()
+        .headless(
+            "Move a falloff row of a mesh operation to a new place among its rows. position counts from the bottom row (0), which is evaluated first.",
+            &[
+            jreq("falloff", "integer", "The falloff item's id."),
+            jreq("position", "integer", "The row's new place, 0 = bottom."),
+            jopt("op", "string", "The op, op:<item>:<op>; default the selected one."),
+        ],
+        )
+        .example("meshop.falloffMove falloff:7 position:0"),
     script("meshop.falloffSet", Modeling, "Sets a falloff item's layers.")
         .operandi()
         .undo()

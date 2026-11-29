@@ -10,7 +10,11 @@ use operandi_core::{Command, Editor};
 fn ramp_png() -> String {
     let dir = std::env::temp_dir().join("operandi-locator-tests");
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("ramp.png");
+    // One file per call: tests run in parallel, and a shared name let one
+    // test's write truncate the file while Cycles was reading it in another.
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = dir.join(format!("ramp-{}-{n}.png", std::process::id()));
     let px: Vec<u8> = (0..16u32)
         .flat_map(|x| [(x * 17) as u8, 0, 0, 255])
         .collect();
