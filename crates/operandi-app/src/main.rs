@@ -4893,6 +4893,9 @@ mod smooth_shift_picking_freshness_tests;
 mod performance_tests;
 
 #[cfg(test)]
+#[path = "tools/perf_big_scenes_tests.rs"]
+mod perf_big_scenes_tests;
+#[cfg(test)]
 #[path = "tools/perf_snapshot_tests.rs"]
 mod perf_snapshot_tests;
 

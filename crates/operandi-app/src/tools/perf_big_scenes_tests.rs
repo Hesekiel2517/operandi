@@ -1,0 +1,313 @@
+//! Big-scene measurement (Jason, 2026-11-28, branch big-scene-perf):
+//! whole-frame timings on one large file (USD, LXO or .opscene) on a real
+//! headless GPU, the same frame and GPU wait as `perf_snapshot_tests.rs`.
+//! Measures import, memory, orbit, click-select and one-item move. Each
+//! phase has a time budget so a slow scene still finishes.
+//!
+//! `OPERANDI_PERF_FILE=<file> OPERANDI_PERF_NAME=<label> cargo test
+//! --release -p operandi-app --features usd perf_big_scene -- --ignored
+//! --nocapture` (one file per run, so peak memory is that file's).
+//! `OPERANDI_PERF_PHASE_SECS` (default 20) is each phase's budget;
+//! `OPERANDI_PERF_ONLY=orbit` repeats only the orbit, for a profiler.
+use super::*;
+use std::time::Instant;
+
+fn ms(t: Instant) -> f64 {
+    t.elapsed().as_secs_f64() * 1000.
+}
+
+/// Resident memory of this process in MB, from `ps` (no libc here).
+fn rss_mb() -> f64 {
+    std::process::Command::new("ps")
+        .args(["-o", "rss=", "-p", &std::process::id().to_string()])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .map_or(-1., |kb| kb / 1024.)
+}
+
+fn report(name: &str, times: &mut [f64]) {
+    if times.is_empty() {
+        println!("PERF {name} frames=0");
+        return;
+    }
+    times.sort_by(f64::total_cmp);
+    let n = times.len();
+    let avg = times.iter().sum::<f64>() / n as f64;
+    let p95 = times[((n as f64 * 0.95).ceil() as usize).clamp(1, n) - 1];
+    println!(
+        "PERF {name} avg_ms={avg:.1} p95_ms={p95:.1} max_ms={:.1} fps={:.1} frames={n}",
+        times[n - 1],
+        1000. / avg.max(1e-3)
+    );
+}
+
+struct Bench {
+    ctx: Context,
+    device: egui_wgpu::wgpu::Device,
+    size: Vec2,
+    budget: f64,
+}
+
+impl Bench {
+    fn frame(&self, a: &mut Operandi, events: Vec<Event>) -> f64 {
+        let t = Instant::now();
+        std::hint::black_box(super::tests::draw(a, &self.ctx, self.size, events));
+        let _ = self
+            .device
+            .poll(egui_wgpu::wgpu::PollType::wait_indefinitely());
+        ms(t)
+    }
+    /// Up to `frames` frames of `step`, stopping once the phase budget is spent.
+    fn run(
+        &self,
+        a: &mut Operandi,
+        frames: usize,
+        mut step: impl FnMut(&mut Operandi, usize) -> Vec<Event>,
+    ) -> Vec<f64> {
+        let t = Instant::now();
+        let mut out = Vec::new();
+        for k in 0..frames {
+            let ev = step(a, k);
+            out.push(self.frame(a, ev));
+            if t.elapsed().as_secs_f64() > self.budget && out.len() >= 3 {
+                break;
+            }
+        }
+        out
+    }
+}
+
+fn import(a: &mut Operandi, path: &std::path::Path) {
+    if operandi_core::interchange::is_usd(path) {
+        let values =
+            form::Dialog::with_defaults(usd_import_dialog::TITLE, usd_import_dialog::rows()).values;
+        a.import_interchange_with(
+            path.to_path_buf(),
+            &usd_import_dialog::options(&values, None),
+        );
+    } else {
+        a.open(path.to_path_buf());
+    }
+}
+
+#[test]
+#[ignore = "opt-in big-scene measurement (OPERANDI_PERF_FILE)"]
+fn perf_big_scene() {
+    let Some(path) = std::env::var_os("OPERANDI_PERF_FILE").map(PathBuf::from) else {
+        println!("OPERANDI_PERF_FILE not set");
+        return;
+    };
+    let name = std::env::var("OPERANDI_PERF_NAME").unwrap_or_else(|_| "scene".into());
+    let only = std::env::var("OPERANDI_PERF_ONLY").unwrap_or_default();
+    let state = super::performance_tests::headless_gpu().expect("graphics device");
+    let ctx = Context::default();
+    theme::install(&ctx);
+    ctx.data_mut(|d| d.insert_temp(Id::new("simulation-scale"), 2f32));
+    let b = Bench {
+        ctx,
+        device: state.device.clone(),
+        size: vec2(1440., 900.),
+        budget: std::env::var("OPERANDI_PERF_PHASE_SECS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(20.),
+    };
+    println!("PERF adapter {:?}", state.adapter.get_info().name);
+    let mut a = Operandi::empty();
+    a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
+    a.camera.view = crate::camera::View::Perspective;
+    b.frame(&mut a, vec![]);
+    println!("PERF {name}/rss_before_mb {:.0}", rss_mb());
+
+    let t = Instant::now();
+    import(&mut a, &path);
+    let opened = ms(t);
+    println!("PERF {name}/import_ms {opened:.0} status={:?}", a.status);
+    if let Some(m) = &a.import_message {
+        println!(
+            "PERF {name}/import_message {:?}",
+            m.chars().take(600).collect::<String>()
+        );
+    }
+    println!("PERF {name}/rss_after_import_mb {:.0}", rss_mb());
+    if std::env::var_os("OPERANDI_PERF_PLAN_ONLY").is_some() {
+        a.watch_gpu_memory();
+        let planned: u64 = a
+            .item_triangles()
+            .iter()
+            .filter(|(id, _, _)| !a.gpu_memory.stand_ins.contains(id))
+            .map(|&(_, t, _)| t)
+            .sum();
+        println!(
+            "PERF {name}/plan stand_ins={} last={:?} triangles_kept={planned} free={}",
+            a.gpu_memory.stand_ins.len(),
+            a.gpu_memory.last,
+            crate::free_memory::free_bytes()
+        );
+        return;
+    }
+    let first = b.frame(&mut a, vec![]);
+    println!("PERF {name}/first_frame_ms {first:.0}");
+    let second = b.frame(&mut a, vec![]);
+    println!("PERF {name}/second_frame_ms {second:.0}");
+    println!("PERF {name}/rss_after_first_frame_mb {:.0}", rss_mb());
+    println!(
+        "PERF {name}/memory_watch stand_ins={} last={:?}",
+        a.gpu_memory.stand_ins.len(),
+        a.gpu_memory.last
+    );
+    for (list, used, reserved) in a.resident_cache.cache_bytes() {
+        println!("PERF {name}/cache {list} used={used} reserved={reserved}");
+    }
+
+    let scene = &a.editor.scene;
+    let by_id: std::collections::HashMap<u64, usize> = scene
+        .items
+        .iter()
+        .map(|i| (i.id, i.mesh.faces.len()))
+        .collect();
+    let (mut meshes, mut instances, mut own, mut drawn) = (0usize, 0usize, 0usize, 0usize);
+    for i in &scene.items {
+        let f = i.mesh.faces.len();
+        own += f;
+        if let Some(src) = i.instance_of {
+            instances += 1;
+            drawn += by_id.get(&src).copied().unwrap_or(0);
+        } else if f > 0 {
+            meshes += 1;
+            drawn += f;
+        }
+    }
+    println!(
+        "PERF {name}/info items={} meshes={meshes} instances={instances} polygons_stored={own} polygons_drawn={drawn}",
+        scene.items.len()
+    );
+
+    // The first command after an import builds edit identities for every
+    // mesh (a cost of its own, timed here); OPERANDI_PERF_SKIP_COMMAND
+    // leaves it out to see the viewport alone (an import is in Item mode).
+    if std::env::var_os("OPERANDI_PERF_SKIP_COMMAND").is_none() {
+        let t = Instant::now();
+        a.run(Command::Mode(Mode::Item));
+        println!("PERF {name}/first_command_ms {:.0}", ms(t));
+        println!("PERF {name}/rss_after_first_command_mb {:.0}", rss_mb());
+    }
+    a.frame(false);
+    b.frame(&mut a, vec![]);
+    let orbit_frames = if only == "orbit" { 100_000 } else { 120 };
+    let mut times = b.run(&mut a, orbit_frames, |a, _| {
+        a.camera.yaw += std::f64::consts::TAU / 120.;
+        vec![]
+    });
+    report(&format!("{name}/orbit_item_mode"), &mut times);
+    println!("PERF {name}/rss_after_orbit_mb {:.0}", rss_mb());
+    if only == "orbit" {
+        return;
+    }
+
+    // Click the middle of the view: press, release, then the frame that
+    // shows the highlight.
+    let c = a.viewport_rect.center();
+    let hover = b.frame(&mut a, vec![Event::PointerMoved(c)]);
+    println!("PERF {name}/first_hover_ms {hover:.0}");
+    let t = Instant::now();
+    b.frame(
+        &mut a,
+        vec![super::tests::pointer(c, true, Modifiers::NONE)],
+    );
+    b.frame(
+        &mut a,
+        vec![super::tests::pointer(c, false, Modifiers::NONE)],
+    );
+    b.frame(&mut a, vec![]);
+    println!(
+        "PERF {name}/click_select_ms {:.0} selected={:?}",
+        ms(t),
+        a.editor.scene.selection.item
+    );
+    let t = Instant::now();
+    b.frame(
+        &mut a,
+        vec![super::tests::pointer(
+            c + vec2(30., 20.),
+            true,
+            Modifiers::NONE,
+        )],
+    );
+    b.frame(
+        &mut a,
+        vec![super::tests::pointer(
+            c + vec2(30., 20.),
+            false,
+            Modifiers::NONE,
+        )],
+    );
+    b.frame(&mut a, vec![]);
+    println!("PERF {name}/second_click_select_ms {:.0}", ms(t));
+
+    // Make sure one mesh item is selected, then Move it.
+    if a.editor.scene.selection.item.is_none() {
+        let id = a
+            .editor
+            .scene
+            .items
+            .iter()
+            .find(|i| !i.mesh.faces.is_empty())
+            .map(|i| i.id);
+        let t = Instant::now();
+        a.editor.scene.select_item(id);
+        b.frame(&mut a, vec![]);
+        println!("PERF {name}/select_one_ms {:.0}", ms(t));
+    }
+    let t = Instant::now();
+    a.activate(Tool::Move);
+    b.frame(&mut a, vec![]);
+    println!("PERF {name}/activate_move_ms {:.0}", ms(t));
+    let r = a.viewport_rect;
+    let start = (0..120)
+        .flat_map(|y| (0..180).map(move |x| (x, y)))
+        .map(|(x, y)| r.left_top() + vec2(x as f32 * 8. + 10., y as f32 * 8. + 10.))
+        .find(|&p| a.handle_hit(p, r).is_some())
+        .unwrap_or(r.center() + vec2(-r.width() * 0.4, r.height() * 0.4));
+    let t = Instant::now();
+    b.frame(
+        &mut a,
+        vec![
+            Event::PointerMoved(start),
+            super::tests::pointer(start, true, Modifiers::NONE),
+        ],
+    );
+    println!("PERF {name}/drag_press_ms {:.0}", ms(t));
+    let mut end = start;
+    let mut times = b.run(&mut a, 60, |_, k| {
+        let s = (k % 40) as f32;
+        end = start + vec2(s * 0.7, s * -0.5);
+        vec![Event::PointerMoved(end)]
+    });
+    report(&format!("{name}/drag_1_item"), &mut times);
+    let t = Instant::now();
+    b.frame(
+        &mut a,
+        vec![super::tests::pointer(end, false, Modifiers::NONE)],
+    );
+    println!("PERF {name}/drag_release_ms {:.0}", ms(t));
+    let t = Instant::now();
+    a.run(Command::Undo);
+    b.frame(&mut a, vec![]);
+    println!("PERF {name}/undo_ms {:.0}", ms(t));
+    a.run(Command::Drop);
+    b.frame(&mut a, vec![]);
+
+    // Polygon mode switch, the cost earlier snapshots found largest.
+    let t = Instant::now();
+    a.run(Command::Mode(Mode::Polygon));
+    b.frame(&mut a, vec![]);
+    println!("PERF {name}/mode_switch_polygon_ms {:.0}", ms(t));
+    let t = Instant::now();
+    a.run(Command::Mode(Mode::Item));
+    b.frame(&mut a, vec![]);
+    println!("PERF {name}/mode_switch_item_ms {:.0}", ms(t));
+    println!("PERF {name}/rss_end_mb {:.0}", rss_mb());
+}
