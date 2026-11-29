@@ -225,8 +225,31 @@ fn snapshot(scene: &crate::Scene, geometry: &Geometry) -> Value {
         "environment": environment(scene),
         "lights": lights(scene),
         "scatters": scatters(scene),
+        "outputs": outputs(&tree),
         "meshes": meshes,
     })
+}
+
+/// The enabled Render Outputs in panel order: the type as the Shader
+/// Tree names it and the settings a renderer's passes take.
+fn outputs(tree: &crate::shader_tree::ShaderTree) -> Value {
+    Value::Array(
+        tree.render_outputs()
+            .into_iter()
+            .map(|o| {
+                json!({
+                    "id": o.id,
+                    "name": o.name,
+                    "effect": o.effect.label(),
+                    "max_depth": o.settings.max_depth,
+                    "occlusion_range": o.settings.occlusion_range,
+                    "cryptomatte": o.settings.cryptomatte_type.label(),
+                    "filename": o.settings.filename,
+                    "format": o.settings.format,
+                })
+            })
+            .collect(),
+    )
 }
 
 /// Every shown Replicator's copies, by source mesh: `id` is
@@ -607,6 +630,18 @@ mod tests {
             unreachable!()
         };
         assert!(answer(&e, "operandi.scene.snapshot", &a).unwrap().is_err());
+    }
+
+    #[test]
+    fn render_outputs_are_listed() {
+        let e = editor_with_cube();
+        let s = ask(&e, json!({}));
+        let outputs = s["outputs"].as_array().expect("outputs");
+        let tree = e.scene.shading_tree();
+        assert_eq!(outputs.len(), tree.render_outputs().len());
+        if let Some(o) = outputs.first() {
+            assert!(o["effect"].as_str().is_some());
+        }
     }
 
     #[test]

@@ -611,7 +611,8 @@ outside renderer (KIT-2, KIT-3) reads it with the query
 materials by tag (main values and image files), the first environment
 (its image, else its Environment Material: kind, colours, sun direction),
 every light that renders (kind, world rows, intensity, colour, sizes and
-angles), every shown Replicator's copies as scatters (one per source
+angles), the enabled Render Outputs (type, depth range,
+Cryptomatte kind, file), every shown Replicator's copies as scatters (one per source
 mesh: its id and a world matrix per copy) and every mesh with id, visible, world matrix and `revision`.
 It reads the scene renders read: mesh stacks, deformers and animation
 at the current time. A Mesh Instance names its source (`instance_of`)
