@@ -23,7 +23,7 @@ use operandi_core::render_snapshot::{
     Material, Mesh, Param, Snapshot, U32s, WorldLayer, WorldTexture,
 };
 use operandi_core::scene::Scene;
-use operandi_core::shader_eval::{Expr, Input, Principled};
+use operandi_core::shader_eval::{Expr, ImageLookup, Input, Mix, Principled};
 use operandi_core::texture_locator::Tiling;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -708,16 +708,17 @@ fn flatten(
         return (constant(c), true);
     }
     // An image layer over the surface's colour: the image blended over a
-    // constant by its own alpha.
+    // constant by its own alpha. A data map layer (metalness, roughness)
+    // reads one channel of its picture, blended by that picture's alpha.
     let mut under = None;
     let e = match e {
         Expr::Mix {
-            mode: operandi_core::shader_eval::Mix::Blend,
+            mode: Mix::Blend,
             fac,
             a,
             b,
-        } => match (fac.as_ref(), a.constant(), b.as_ref()) {
-            (Expr::ImageAlpha(fl), Some(c), Expr::ImageColor(l)) if fl == l => {
+        } => match (fac.as_ref(), a.constant()) {
+            (Expr::ImageAlpha(fl), Some(c)) if picture_of(b) == Some(&**fl) => {
                 under = Some(c.map(|v| v * factor));
                 b.as_ref()
             }
@@ -725,15 +726,21 @@ fn flatten(
         },
         _ => e,
     };
+    let rgb = |k: u8| ["r", "g", "b"][usize::from(k).min(2)];
     let (lookup, channel) = match e {
         Expr::ImageColor(l) => (Some(l), if colour { "rgb" } else { "luma" }),
         Expr::ImageAlpha(l) => (Some(l), "alpha"),
         Expr::Luma(inner) => match inner.as_ref() {
             Expr::ImageColor(l) => (Some(l), "luma"),
+            // One channel is already a grey: its luminance is itself.
+            Expr::Channel(c, k) => match c.as_ref() {
+                Expr::ImageColor(l) => (Some(l), rgb(*k)),
+                _ => (None, ""),
+            },
             _ => (None, ""),
         },
         Expr::Channel(inner, k) => match inner.as_ref() {
-            Expr::ImageColor(l) => (Some(l), ["r", "g", "b"][usize::from(*k).min(2)]),
+            Expr::ImageColor(l) => (Some(l), rgb(*k)),
             _ => (None, ""),
         },
         _ => (None, ""),
@@ -764,9 +771,29 @@ fn flatten(
             true,
         );
     }
+    // A layer that changes the one below it rather than covering it (an
+    // ambient occlusion map multiplied over the colour, as imported USD
+    // materials have) has no flat form: the image read below is nearer
+    // than a grey.
+    if let Expr::Mix { mode, a, .. } = e
+        && *mode != Mix::Blend
+        && let (below @ Param::Image(_), _) = flatten(a, colour, factor, space, scene, images)
+    {
+        return (below, false);
+    }
     // The nearest a flat value can give: images read as mid grey.
     let v = e.eval(&|_, _| [0.5, 0.5, 0.5, 1.0]);
     (constant(v), false)
+}
+
+/// The picture an image read (whole, one channel, or its luminance)
+/// looks up.
+fn picture_of(e: &Expr) -> Option<&ImageLookup> {
+    match e {
+        Expr::ImageColor(l) => Some(l),
+        Expr::Channel(inner, _) | Expr::Luma(inner) => picture_of(inner),
+        _ => None,
+    }
 }
 
 /// The UV set and (repeat u, repeat v, rotation) of a plain mesh-UV
