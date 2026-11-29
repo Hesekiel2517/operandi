@@ -124,6 +124,12 @@ pub struct SelectionPreferences {
     /// Shortest Path Mode (SL-03): Shift+click adds the element and the
     /// path to it from the last selected one. Off by default.
     pub shortest_path_mode: bool,
+    /// Selecting a Curve Opens Its Tool (#150, Leo 2026-11-29): a plain
+    /// click on a Curve, B-Spline or Bezier in Polygons mode turns on that
+    /// Draw tool in Edit mode with the curve's control points. Goes beyond
+    /// the reference (there the tool opens on the selection only when you
+    /// switch it on, CV-20); provisional default on, pending Jason.
+    pub curve_tool_on_select: bool,
 }
 impl Default for SelectionPreferences {
     fn default() -> Self {
@@ -143,6 +149,7 @@ impl Default for SelectionPreferences {
             pick_other_meshes: false,
             lazy_selection: false,
             shortest_path_mode: false,
+            curve_tool_on_select: true,
         }
     }
 }
@@ -237,6 +244,14 @@ impl super::Operandi {
                 d.pick_other_meshes,
                 "In Vertex, Edge and Polygon modes, a click on another mesh makes it \
                  active. Off: clicks pick only the active mesh, through other meshes",
+            );
+            rows::check_d(
+                ui,
+                "Selecting a Curve Opens Its Tool",
+                &mut s.curve_tool_on_select,
+                d.curve_tool_on_select,
+                "In Polygons mode, a click on a Curve, B-Spline or Bezier turns on that \
+                 tool with the curve's points ready to drag",
             );
             rows::number_d(
                 ui,

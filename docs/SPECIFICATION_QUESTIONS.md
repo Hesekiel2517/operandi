@@ -6322,6 +6322,7 @@ Built to the most conservative reading; each is provisional.
 - **DSN-Q6** (DSN-Q2) No hysteresis: leaving Inner Range lets the point go.
 - **DSN-Q7** (DSN-Q4) Pen has no Straight Line / Right Angle / World Axis targets in Operandi yet, so DSN-11 has nothing to act on.
 - **DSN-Q8** With snapping off, a dragged or placed Curve/B-Spline/Bezier point still joins another mesh point within 8 px (the existing join for Draw Patch). Should it, given DSN-T03/T06?
+- **DRW-Q150** (#150, Leo 2026-11-29; beyond CV-20, needs Jason's OK) A plain click on a Curve, B-Spline or Bezier in Polygons mode, with no tool on, turns on that Draw tool in Edit mode on it (Preferences > Selection: Selecting a Curve Opens Its Tool, default on). In Edit mode a plain click past its points leaves the tool and selects as usual. Shift/Ctrl clicks, the lasso and clicks under a modeling tool never open it. *Provisional.*
 ## Direct Caustics and Absorption Distance — 2026-11-13 (branch whiskey-caustics), provisional
 
 - **DC-Q01 Light kinds.** Spot, point, area and directional lights all cast
