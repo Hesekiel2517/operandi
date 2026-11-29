@@ -41,6 +41,9 @@ pub enum PanelKind {
     /// The Statistics panel (statistics_ui.rs): counts by group, +/− to
     /// select them.
     Statistics,
+    /// Render passes (render_passes_ui.rs): the pass table and
+    /// combinations.
+    RenderPasses,
     /// Tool Properties as a panel of its own (TMB-43): a tab in any panel
     /// group, torn off, docked or floated. While one is anywhere in the
     /// layout, the tool bar shows no Tool Properties (TMB-44).
@@ -160,6 +163,12 @@ pub static REGISTRY: &[PanelType] = &[
         name: "Statistics",
         category: Category::Info,
         draw: |a, ui, rect| a.statistics_panel(ui, rect),
+    },
+    PanelType {
+        kind: PanelKind::RenderPasses,
+        name: "Render Passes",
+        category: Category::Editors,
+        draw: |a, ui, rect| a.render_passes_panel(ui, rect),
     },
     PanelType {
         kind: PanelKind::ToolProperties,
@@ -564,6 +573,7 @@ mod tests {
             PanelKind::NodeView,
             PanelKind::VertexNormalTools,
             PanelKind::Statistics,
+            PanelKind::RenderPasses,
             PanelKind::ToolProperties,
         ] {
             assert_eq!(REGISTRY.iter().filter(|t| t.kind == kind).count(), 1);

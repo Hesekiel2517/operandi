@@ -25,6 +25,8 @@ pub struct Parameters {
     pub size: DVec3,
     pub inset: f64,
     pub shift: f64,
+    /// Smart Inset's options; its distance is `smart_inset.offset`.
+    pub smart_inset: crate::SmartInsetParameters,
     pub extent: DVec3,
     pub group_polygons: bool,
     pub extrude_sides: u32,
@@ -146,6 +148,7 @@ impl Default for Parameters {
             size: DVec3::ONE,
             inset: 0.,
             shift: 0.,
+            smart_inset: Default::default(),
             extent: DVec3::ZERO,
             group_polygons: true,
             extrude_sides: 1,

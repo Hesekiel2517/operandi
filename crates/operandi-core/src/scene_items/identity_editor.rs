@@ -235,6 +235,7 @@ impl Editor {
                     | Tool::PolyHaul
                     | Tool::Inset
                     | Tool::Shift
+                    | Tool::SmartInset
                     | Tool::SketchExtrude
                     | Tool::SmoothShift
                     | Tool::Thicken

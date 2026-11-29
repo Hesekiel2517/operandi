@@ -15,7 +15,7 @@ pub(super) struct ToolInfo {
     pub names: &'static [&'static str],
 }
 
-pub(super) const TOOLS: [ToolInfo; 63] = [
+pub(super) const TOOLS: [ToolInfo; 64] = [
     ToolInfo {
         tool: Tool::Box,
         icon: icons::Icon::Cube,
@@ -78,6 +78,14 @@ pub(super) const TOOLS: [ToolInfo; 63] = [
         tooltip: "Move each selected polygon along its own normal on new points (all when none are selected)",
         command_id: "poly.shift",
         names: &["shift"],
+    },
+    // Taz' Smart Inset kit. Placeholder icon: ScaleOffset (no studio icon yet).
+    ToolInfo {
+        tool: Tool::SmartInset,
+        icon: icons::Icon::ScaleOffset,
+        tooltip: "Inset that never crosses itself (Safe) or splits concave polygons into islands (Padding); from Taz' Smart Inset kit",
+        command_id: "poly.smartInset",
+        names: &["smart inset"],
     },
     ToolInfo {
         tool: Tool::SketchExtrude,

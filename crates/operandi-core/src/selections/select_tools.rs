@@ -37,6 +37,8 @@ pub enum SelectRequest {
     },
     /// SL-60..62: each selected edge grown into a loop with stop rules.
     ConditionalLoop(ConditionalLoopOptions),
+    /// Taz' conditional selection kits (select_conditional.rs).
+    Conditional(crate::select_conditional::ConditionalSelect),
 }
 impl SelectRequest {
     pub fn label(&self) -> &'static str {
@@ -48,6 +50,7 @@ impl SelectRequest {
             Self::Diagonal(_) => "Select Diagonal Edges",
             Self::CoplanarPolygons { .. } => "Coplanar Polygons",
             Self::ConditionalLoop(_) => "Conditional Loop",
+            Self::Conditional(c) => c.label(),
         }
     }
 }
@@ -671,6 +674,7 @@ pub fn picked_for(scene: &Scene, request: &SelectRequest) -> Result<Picked> {
         ));
     }
     Ok(match request {
+        SelectRequest::Conditional(c) => crate::select_conditional::picked(scene, c)?,
         SelectRequest::ShortestPath => shortest_path(mesh, s)?,
         SelectRequest::PathToLast => {
             let mut probe = s.clone();
