@@ -21,6 +21,7 @@ The entries of the **Layout** menu, in order. A **▸** opens a submenu. Keys in
 - **Tool Bar ▸**
   - **Open** · `operandi.toolbox.mode open`
   - **Compact** · `operandi.toolbox.mode compact`
+  - **Collapsed** · `operandi.toolbox.mode collapsed`
 - **Windows/Palettes ▸**
   - **Toolbox** · `layout.window hash:toolbox`
   - **Items** (**5**) · `layout.window hash:items`

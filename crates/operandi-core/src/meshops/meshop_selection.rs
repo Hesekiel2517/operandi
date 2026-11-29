@@ -138,9 +138,17 @@ impl Blend {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum SelKind {
-    /// Stored polygon numbers, `0-9,12` form.
+    /// Stored element numbers, `0-9,12` form (MSS-04: polygons, points,
+    /// or one number per edge of `Mesh::edges`). No numbers, or text that
+    /// doesn't read, acts as if the row weren't there (MSS-13).
     #[serde(rename = "index.selop.item")]
-    Index { index: String },
+    Index {
+        index: String,
+        /// How many of that kind the mesh had when they were captured; a
+        /// different count below means the numbers may have shifted (#19).
+        #[serde(default, rename = "madeOn", skip_serializing_if = "Option::is_none")]
+        made_on: Option<u32>,
+    },
     /// Every `step`th polygon from `start` to `end` (inclusive; 0 = the
     /// last polygon).
     #[serde(rename = "selbyrange.selop.item")]
@@ -289,6 +297,17 @@ fn yes() -> bool {
     true
 }
 impl SelKind {
+    /// A new row's Blend Mode (MSS-10 v1.1): Add, so a second row adds to
+    /// the first. Provisional, Operandi's own: the ops that answer with a
+    /// new selection made from the one below (Symmetric's mirror image,
+    /// Conditional Loop's loops) keep Override, so they still mean what
+    /// their labels say; Add would keep the selection below as well.
+    pub fn default_blend(&self) -> Blend {
+        match self {
+            Self::Symmetric { .. } | Self::ConditionalLoop(_) => Blend::Override,
+            _ => Blend::Add,
+        }
+    }
     /// The kinds Add Selection offers, with their labels.
     pub fn menu() -> [(&'static str, SelKind); 29] {
         [
@@ -296,6 +315,7 @@ impl SelKind {
                 "Select by Index",
                 SelKind::Index {
                     index: String::new(),
+                    made_on: None,
                 },
             ),
             (
@@ -501,11 +521,13 @@ pub struct SelOp {
     pub kind: SelKind,
 }
 impl SelOp {
+    /// A new row of `kind` with the default settings (MSS-10 v1.1: on,
+    /// not inverted, [`SelKind::default_blend`]).
     pub fn new(kind: SelKind) -> Self {
         Self {
             enable: true,
             invert: false,
-            blend: Blend::Override,
+            blend: kind.default_blend(),
             kind,
         }
     }
@@ -744,7 +766,7 @@ impl SelOp {
         let what = el.element.plural();
         let mut out = vec![false; n];
         match &self.kind {
-            SelKind::Index { index } => {
+            SelKind::Index { index, .. } => {
                 let s = crate::mesh_stack::SelectByIndex::parse(index)?;
                 if let Some(&bad) = s.polygons.iter().find(|&&f| f as usize >= n) {
                     return Err(format!(
@@ -1219,35 +1241,36 @@ impl SelOp {
     }
 }
 
-/// An op's Selection input on `mesh`, as `element`s: `None` when it has
-/// none (the op works on the whole mesh, PG-05), otherwise the picked
-/// elements, which may be none at all (PG-04).
-pub fn resolve(
-    index: Option<&crate::mesh_stack::SelectByIndex>,
-    selops: &[SelOp],
-    mesh: &Mesh,
-    element: SelElement,
-) -> Result<Option<Vec<u32>>> {
-    let index = index.filter(|s| !s.polygons.is_empty());
-    // Turned-off selection ops act as if they weren't there.
-    if index.is_none() && !selops.iter().any(|s| s.enable) {
+impl SelOp {
+    /// MSS-13: a Select by Index with no numbers (after Clear, or text
+    /// that doesn't read) acts as if it weren't there.
+    fn is_empty_index(&self) -> bool {
+        matches!(&self.kind, SelKind::Index { index, .. }
+            if crate::mesh_stack::SelectByIndex::parse(index).map_or(true, |s| s.polygons.is_empty()))
+    }
+    /// Whether this row takes part: on, and not an empty Select by Index.
+    pub fn counts(&self) -> bool {
+        self.enable && !self.is_empty_index()
+    }
+}
+
+/// An op's Selection input, resolved on `mesh` (MSS-10..15): `rows` are
+/// its selection rows bottom first, each an item's kind with the row's
+/// own Enable / Invert / Blend Mode (MSS-14).
+///
+/// - No row that counts (none, all off, or only empty Select by Index):
+///   `None`, the whole mesh (MSS-12, MSS-13).
+/// - Otherwise the rows fold from an empty set, bottom first: each row's
+///   picks, then Invert, then its Blend Mode with the result so far
+///   (MSS-11). A result with nothing in it is nothing (MSS-15), never the
+///   whole mesh.
+pub fn resolve(rows: &[SelOp], mesh: &Mesh, element: SelElement) -> Result<Option<Vec<u32>>> {
+    if !rows.iter().any(SelOp::counts) {
         return Ok(None);
     }
     let el = Elements::new(mesh, element);
-    let n = el.count();
-    let mut sel = vec![false; n];
-    if let Some(s) = index {
-        if let Some(&bad) = s.polygons.iter().find(|&&f| f as usize >= n) {
-            return Err(format!(
-                "Select by Index names number {bad}, but the mesh below has {n} {}",
-                element.plural()
-            ));
-        }
-        for &f in &s.polygons {
-            sel[f as usize] = true;
-        }
-    }
-    for s in selops.iter().filter(|s| s.enable) {
+    let mut sel = vec![false; el.count()];
+    for s in rows.iter().filter(|s| s.counts()) {
         let mut mine = s.picks(&el, &sel)?;
         if s.invert {
             mine.iter_mut().for_each(|b| *b = !*b);

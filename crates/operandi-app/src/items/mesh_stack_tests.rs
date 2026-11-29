@@ -549,7 +549,11 @@ fn select_by_plane_position_and_normal_fields_are_separate() {
     let values = |a: &Operandi| {
         let stack = a.editor.scene.items[0].mesh_stack.as_ref().unwrap();
         let o = stack.ops.iter().find(|o| o.id == op).unwrap();
-        match o.selops[0].kind {
+        match o.selection_rows(&a.editor.scene.selection_items)[0]
+            .clone()
+            .unwrap()
+            .kind
+        {
             SelKind::Plane {
                 x,
                 y,
@@ -559,7 +563,7 @@ fn select_by_plane_position_and_normal_fields_are_separate() {
                 nz,
                 ..
             } => [x, y, z, nx, ny, nz],
-            ref k => panic!("{k:?}"),
+            k => panic!("{k:?}"),
         }
     };
     let field = |a: &mut Operandi, name: &str| {

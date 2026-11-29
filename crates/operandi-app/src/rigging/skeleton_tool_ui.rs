@@ -87,6 +87,10 @@ pub(crate) struct SkelDrag {
     pub(crate) normal: DVec3,
     /// A character rig's guide (character_rig_ui.rs) rather than a joint.
     pub(crate) guide: bool,
+    /// An Auto Rig controller (character_rig_ui.rs): the drag turns it
+    /// about the view direction, by the angle the pointer sweeps around
+    /// its centre on screen; the radians applied so far.
+    pub(crate) turn: Option<std::cell::Cell<f64>>,
 }
 
 pub(crate) fn register(r: &mut Commands) {
@@ -208,6 +212,7 @@ impl Operandi {
             anchor: self.joint_world(joint)?,
             normal: self.camera.ray(pos, r).1,
             guide: false,
+            turn: None,
         })
     }
 
@@ -308,6 +313,35 @@ impl Operandi {
     /// plane facing the view at its depth.
     pub(super) fn skeleton_drag(&mut self, d: &SkelDrag, start: Pos2, pos: Pos2, r: Rect) {
         if pos.distance(start) < 2. || self.editor.scene.item(d.joint).is_none() {
+            return;
+        }
+        if let Some(done) = &d.turn {
+            let Some((c, _)) = self.camera.projector(r).project(d.anchor) else {
+                return;
+            };
+            let (a, b) = (start - c, pos - c);
+            if a.length() < 1. || b.length() < 1. {
+                return;
+            }
+            // Screen y points down: a clockwise sweep on screen turns the
+            // controller clockwise as seen, about the ray away from the eye.
+            let swept = f64::from(a.angle()) - f64::from(b.angle());
+            let swept = (swept + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
+                - std::f64::consts::PI;
+            let step = swept - done.get();
+            if step.abs() < 1e-6 {
+                return;
+            }
+            let line = format!(
+                "operandi.acs.controllerTurn controller:{} axis:{} angle:{}",
+                d.joint,
+                xyz(d.normal),
+                step
+            );
+            match operandi_core::command_line::run_line(&mut self.editor, &line) {
+                Some(Err(e)) => self.status = e,
+                _ => done.set(done.get() + step),
+            }
             return;
         }
         let Some(to) = self.drag_point(d, pos, r) else {

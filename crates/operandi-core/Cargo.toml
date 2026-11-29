@@ -20,8 +20,15 @@ ufbx = "0.11.5"
 # 3MF packages (interchange/zip.rs): deflate and CRC-32; MIT OR Apache-2.0.
 flate2 = "1"
 crc32fast = "1"
+# VDB Volume items (volume_bricks.rs): OpenVDB files through our copy of
+# vdb-rs (MIT, vendor/vdb-rs/OPERANDI.md); half floats for the atlas.
+vdb-rs = { path = "../../vendor/vdb-rs" }
+half = "2"
 # Bake output and UV padding of textures (bake/); MIT OR Apache-2.0.
 png = "0.18"
+# glTF export reads pictures to pack them into glTF's channels
+# (interchange/gltf_write.rs); the version and formats the app already uses.
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "exr", "tiff", "hdr", "bmp", "tga"] }
 # Alembic import and export (interchange/abc.rs): vendored Alembic and
 # Imath (BSD-3-Clause) behind a small C shim.
 operandi-alembic = { path = "../operandi-alembic" }
@@ -32,10 +39,14 @@ rayon = "1.12"
 # MaterialX reading (materialx/doc.rs); MIT OR Apache-2.0.
 roxmltree = "0.21"
 ttf-parser = "0.25"
+rustybuzz = "0.20"
 epaint_default_fonts = "0.33"
 earcut = "0.4"
 # UV unwrap and pack maths, adapted from Blender (GPL-2.0-or-later / MPL-2.0).
 operandi-uv = { path = "../operandi-uv" }
+# Sparse Cholesky for the heat-method geodesics (heat_geodesic.rs); MIT,
+# already in the tree through operandi-uv.
+faer = { version = "0.24", default-features = false, features = ["std"] }
 # Automatic Retopology: QuadriFlow, C++ built by cc (GPL-2.0-or-later
 # glue from Blender; see crates/operandi-remesh/README.md).
 operandi-remesh = { path = "../operandi-remesh" }

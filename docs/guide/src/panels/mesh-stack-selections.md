@@ -8,11 +8,32 @@ pick edges, the **Vertex** steps pick points, and every other step picks
 polygons. **Select Randomly** on an **Edge Bevel**, for example, bevels
 random edges.
 
+## Selections are their own items
+
+Each selection step is an item of the scene, linked into the step that
+uses it. A step's **Selection** section lists its selection steps in
+the order they apply, its **Select by Index** among them. **Enable**,
+**Invert** and **Blend Mode** belong to the row under that step, not to
+the selection itself. A new row starts on, not inverted, with **Blend
+Mode** **Add** (Select Symmetric and Select Conditional Loop start on
+**Override**, so they still mean what their names say).
+
+Removing a row takes out only the link. Deleting the step, or the mesh,
+deletes the selections nothing else uses. A copy of a mesh gets its own
+copies of its selections.
+
+A row with every selection step off, or with only an empty **Select by
+Index**, works on the whole mesh. A rule that picks nothing (a tag no
+polygon has, say) picks nothing, and the step then leaves the mesh as it
+is.
+
 ## Picking by number
 
 - With the mesh's elements selected in the matching mode (edges in
   **Edges** mode for an Edge step), adding the step captures them as its
-  **Select by Index**. **Set**, **Add** and **Remove** change it later.
+  **Select by Index**. **Set**, **Add** and **Remove** change it later
+  (the lowest Select by Index row, or a new one at the bottom when the
+  step has none), and **Clear** empties it.
 - **Select by Index**, **Select by Range**, **Select by Pattern** and
   **Select Randomly** count the step's own kind.
 
@@ -70,7 +91,8 @@ that picks nothing leaves the mesh as it is.
 
 ## Order
 
-Selection steps are listed in the order they apply, first at the top, each
+Selection steps are listed in the order they apply, first at the top
+(starting from nothing), each
 combining by its **Blend Mode**. For **Subtract** and **Multiply** the order
 changes the result. The ⏶ and ⏷ arrows on a step move it earlier (up the
 list) or later (down the list). Scripts use

@@ -26,6 +26,13 @@ pub(super) enum Choose {
     /// A latitude-longitude picture for an environment (HDR, EXR, PNG,
     /// JPEG or TIFF).
     EnvironmentImage { folder: PathBuf },
+    /// An OpenVDB file for a VDB Volume.
+    VolumeFile { folder: PathBuf },
+    /// A 3D Gaussian Splatting `.ply` for a Gaussian Splats item.
+    SplatFile { folder: PathBuf },
+    /// Where to bake a Gaussian Splats item's shown splats, `name`
+    /// suggested.
+    SaveSplats { folder: PathBuf, name: String },
     /// A node graph file (JSON) to import as Node Materials (NM-05).
     NodeGraph { folder: PathBuf },
     /// A Python script to run (Run Script…).
@@ -117,6 +124,12 @@ pub(super) enum Purpose {
     ShaderImage(u64),
     /// Load Image… on environment item `0`: its image layer's picture.
     EnvironmentImage(u64),
+    /// VDB File > Browse… on VDB Volume item `0`.
+    VolumeFile(u64),
+    /// Splat File > Browse… on Gaussian Splats item `0`.
+    SplatFile(u64),
+    /// Bake Cleanup to PLY… on Gaussian Splats item `0`.
+    BakeSplats(u64),
     /// Preview > Options > Save Image.
     PreviewImage,
     /// Render window Save Image... (IV-36).
@@ -313,6 +326,31 @@ pub(super) fn start(request: Choose, purpose: Purpose) -> Pending {
                     .set_directory(folder)
                     .add_filter("HDR, OpenEXR, PNG, JPEG or TIFF picture", &types)
                     .pick_file();
+                Box::pin(async move { path(f.await) })
+            }
+            Choose::VolumeFile { folder } => {
+                let f = D::new()
+                    .set_title("Choose VDB File")
+                    .set_directory(folder)
+                    .add_filter("OpenVDB volume", &["vdb", "VDB"])
+                    .pick_file();
+                Box::pin(async move { path(f.await) })
+            }
+            Choose::SplatFile { folder } => {
+                let f = D::new()
+                    .set_title("Choose Gaussian Splat File")
+                    .set_directory(folder)
+                    .add_filter("3D Gaussian Splatting PLY", &["ply", "PLY"])
+                    .pick_file();
+                Box::pin(async move { path(f.await) })
+            }
+            Choose::SaveSplats { folder, name } => {
+                let f = D::new()
+                    .set_title("Bake Cleanup to PLY")
+                    .set_directory(folder)
+                    .set_file_name(name)
+                    .add_filter("3D Gaussian Splatting PLY", &["ply"])
+                    .save_file();
                 Box::pin(async move { path(f.await) })
             }
             Choose::Photometry { folder } => {
@@ -669,6 +707,11 @@ impl super::Operandi {
                 let path = self.adopt_file(SOURCE_IMAGES, &path);
                 self.environment_image_chosen(Some(item), &path);
             }
+            // Not copied into the project: caches are often gigabytes.
+            Purpose::VolumeFile(item) => self.volume_file_chosen(item, path),
+            // Not copied either: captures are often gigabytes.
+            Purpose::SplatFile(item) => self.splat_file_chosen(item, path),
+            Purpose::BakeSplats(item) => self.bake_splats_to(item, path),
             Purpose::PreviewImage => self.preview_save_to(path),
             Purpose::ViewerSave(d) => self.viewer_save_to(&path, d),
             Purpose::ViewerLoad => self.viewer_load(&path),

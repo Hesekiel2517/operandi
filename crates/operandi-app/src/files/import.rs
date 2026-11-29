@@ -148,7 +148,7 @@ impl Operandi {
         self.editor = Editor {
             bevel_states: self.editor.bevel_states.clone(),
             bevel_state: self.editor.bevel_state.clone(),
-            bevel_profile: self.editor.bevel_profile,
+            bevel_profile: self.editor.bevel_profile.clone(),
             scene: ready.candidate.scene,
             ..Default::default()
         };

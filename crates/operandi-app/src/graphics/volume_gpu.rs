@@ -1,0 +1,740 @@
+//! Ray-marched VDB Volumes in the viewport (volume.rs, volume_bricks.rs in
+//! the core), drawn through the item-kind hook (item_kinds_gpu.rs) in the
+//! blended pass after every surface.
+//!
+//! The method is Leonard Billeke's VDBKit for Modo (MIT, his own code),
+//! moved from GLSL 1.20 to WGSL: each volume's box is drawn (its far
+//! faces, so the camera may be inside), and every pixel marches its ray
+//! front to back through the brick atlas, two lookups per sample, skipping
+//! a whole brick where the indirection is empty. Each sample with density
+//! sends a short shadow ray toward the light (self-shadowing, the biggest
+//! visual gain per cost), and fire adds blackbody light from the
+//! temperature grid. Steps are measured in voxels, so a volume looks the
+//! same at any size in the scene.
+//!
+//! Unlike the Modo kit, the ray stops at the scene's depth, so meshes in
+//! front of or inside the smoke cover the right part of it.
+use crate::item_kinds_gpu::{Frame, KindRenderer, Targets};
+use egui_wgpu::wgpu::{self, util::DeviceExt};
+use operandi_core::volume::Volume;
+use operandi_core::volume_bricks::{BRICK, Bricks};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// The item kind name for [`crate::item_kinds_gpu::KindDraw::kind`].
+pub const KIND: &str = "volume.vdb";
+
+/// What a VDB Volume item draws: its settings and its read voxels.
+pub struct Payload {
+    pub volume: Volume,
+    pub bricks: Arc<Bricks>,
+}
+
+/// One volume's textures on the graphics card, kept while it is drawn.
+struct Resident {
+    atlas: wgpu::TextureView,
+    indirection: wgpu::TextureView,
+    /// The frame it was last drawn in.
+    used: u64,
+}
+
+struct Prepared {
+    groups: Vec<wgpu::BindGroup>,
+}
+
+pub struct Renderer {
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    sampler: wgpu::Sampler,
+    ramp: wgpu::TextureView,
+    /// By the bricks' address: one upload per read volume.
+    resident: HashMap<usize, (Arc<Bricks>, Resident)>,
+    prepared: HashMap<u32, Prepared>,
+    frame: u64,
+}
+
+const SHADER: &str = r#"
+struct Camera { eye: vec4<f32>, right: vec4<f32>, up: vec4<f32>, forward: vec4<f32>, params: vec4<f32>, view: vec4<f32> };
+struct Volume {
+  box_to_world: mat4x4<f32>,
+  world_to_box: mat4x4<f32>,
+  // Texels per axis; w unused.
+  dims: vec4<f32>,
+  // The atlas's size in bricks; w unused.
+  atlas: vec4<f32>,
+  // (target width, height in pixels, jitter on, most steps)
+  target_size: vec4<f32>,
+  // (step in voxels, density scale, opacity, exposure)
+  march: vec4<f32>,
+  // (strength, steps, reach in voxels, ambient)
+  shadow: vec4<f32>,
+  // Toward the light, in box space (normalised).
+  light_dir: vec4<f32>,
+  light_color: vec4<f32>,
+  smoke: vec4<f32>,
+  // (emission, temperature low, high, blackbody mix)
+  fire: vec4<f32>,
+};
+@group(0) @binding(0) var<uniform> cam: Camera;
+@group(0) @binding(1) var<uniform> vol: Volume;
+@group(0) @binding(2) var atlas: texture_3d<f32>;
+@group(0) @binding(3) var indirection: texture_3d<u32>;
+@group(0) @binding(4) var ramp: texture_2d<f32>;
+@group(0) @binding(5) var smooth_sampler: sampler;
+//{depth_binding}
+
+const BRICK: f32 = 8.0;
+const EMPTY: u32 = 0xffffffffu;
+
+fn project(p: vec3<f32>) -> vec4<f32> {
+  let d = p - cam.eye.xyz;
+  let z = dot(d, cam.forward.xyz);
+  let x = dot(d, cam.right.xyz) * cam.params.x;
+  let y = dot(d, cam.up.xyz) * cam.params.y;
+  if (cam.params.z > 0.5) { return vec4<f32>(x, y, z - cam.params.w, z); }
+  return vec4<f32>(x, y, clamp((z + cam.eye.w) / cam.params.w, 0.0, 1.0), 1.0);
+}
+
+struct Out { @builtin(position) position: vec4<f32>, @location(0) box_pos: vec3<f32> };
+
+// The box's 36 corners (12 triangles), from the vertex index alone.
+@vertex fn vs(@builtin(vertex_index) i: u32) -> Out {
+  var corners = array<u32, 36>(
+    0u, 2u, 1u, 1u, 2u, 3u,   4u, 5u, 6u, 5u, 7u, 6u,
+    0u, 1u, 4u, 1u, 5u, 4u,   2u, 6u, 3u, 3u, 6u, 7u,
+    0u, 4u, 2u, 2u, 4u, 6u,   1u, 3u, 5u, 3u, 7u, 5u);
+  let c = corners[i];
+  let unit = vec3<f32>(f32(c & 1u), f32((c >> 1u) & 1u), f32((c >> 2u) & 1u));
+  let p = vol.box_to_world * vec4<f32>(unit * vol.dims.xyz, 1.0);
+  var out: Out;
+  out.position = project(p.xyz);
+  out.box_pos = unit * vol.dims.xyz;
+  return out;
+}
+
+// Per-pixel ray offset: hides the slice banding fixed steps make.
+fn hash12(p: vec2<f32>) -> f32 {
+  var p3 = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031);
+  p3 = p3 + dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+// (density, temperature) at box-space point `p` (in texels); density -1
+// is an empty brick.
+fn sample_volume(p: vec3<f32>) -> vec2<f32> {
+  let slots = vec3<i32>(vol.dims.xyz / BRICK);
+  let b = vec3<i32>(floor(p / BRICK));
+  if (any(b < vec3<i32>(0)) || any(b >= slots)) { return vec2<f32>(-1.0, 0.0); }
+  let slot = textureLoad(indirection, b, 0).r;
+  if (slot == EMPTY) { return vec2<f32>(-1.0, 0.0); }
+  let ab = vec3<u32>(vol.atlas.xyz);
+  let at = vec3<f32>(f32(slot % ab.x), f32((slot / ab.x) % ab.y), f32(slot / (ab.x * ab.y)));
+  // Half a voxel in from the brick's faces: the neighbour in the atlas is
+  // unrelated data, so linear filtering must not reach it.
+  let local = clamp(p - vec3<f32>(b) * BRICK, vec3<f32>(0.5), vec3<f32>(BRICK - 0.5));
+  let uvw = (at * BRICK + local) / (vol.atlas.xyz * BRICK);
+  return textureSampleLevel(atlas, smooth_sampler, uvw, 0.0).rg;
+}
+
+fn inside(p: vec3<f32>) -> bool {
+  return all(p >= vec3<f32>(0.0)) && all(p <= vol.dims.xyz);
+}
+
+// Light reaching box-space point `p` through the volume toward the light.
+fn shadow_at(p: vec3<f32>) -> f32 {
+  if (vol.shadow.x <= 0.001) { return 1.0; }
+  let n = max(i32(vol.shadow.y), 1);
+  let dv = vol.shadow.z / f32(n);
+  let step = vol.light_dir.xyz * dv;
+  var q = p + step * 0.5;
+  var tau = 0.0;
+  for (var i = 0; i < 32; i = i + 1) {
+    if (i >= n || !inside(q)) { break; }
+    let s = sample_volume(q);
+    if (s.x > 0.0) { tau = tau + s.x * vol.march.y * dv; }
+    q = q + step;
+  }
+  return exp(-tau * vol.shadow.x);
+}
+
+fn srgb(c: vec3<f32>) -> vec3<f32> {
+  let x = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
+  return select(1.055 * pow(x, vec3<f32>(1.0 / 2.4)) - 0.055, x * 12.92, x <= vec3<f32>(0.0031308));
+}
+
+// How far along the pixel's ray (world units) the nearest surface is.
+fn scene_distance(pixel: vec2<i32>, dir: vec3<f32>) -> f32 {
+  let d = scene_depth(pixel);
+  if (d >= 1.0) { return 1e30; }
+  if (cam.params.z > 0.5) {
+    let z = cam.params.w / max(1.0 - d, 1e-7);
+    return z / max(dot(dir, cam.forward.xyz), 1e-6);
+  }
+  return d * cam.params.w;
+}
+
+@fragment fn fs(in: Out) -> @location(0) vec4<f32> {
+  let frag = in.position;
+  let ndc = vec2<f32>(frag.x / vol.target_size.x * 2.0 - 1.0, 1.0 - frag.y / vol.target_size.y * 2.0);
+  var origin = cam.eye.xyz;
+  var dir = cam.forward.xyz;
+  let side = cam.right.xyz * (ndc.x / cam.params.x) + cam.up.xyz * (ndc.y / cam.params.y);
+  if (cam.params.z > 0.5) {
+    dir = normalize(cam.forward.xyz + side);
+  } else {
+    // From the orthographic view's nearest depth.
+    origin = cam.eye.xyz + side - cam.forward.xyz * cam.eye.w;
+  }
+  let t_scene = scene_distance(vec2<i32>(frag.xy), dir);
+  // The ray in box space (texels); `t` stays world units along `dir`.
+  let ro = (vol.world_to_box * vec4<f32>(origin, 1.0)).xyz;
+  let rd = (vol.world_to_box * vec4<f32>(dir, 0.0)).xyz;
+  let per_unit = max(length(rd), 1e-12);
+  let inv = 1.0 / rd;
+  let t0 = (vec3<f32>(0.0) - ro) * inv;
+  let t1 = (vol.dims.xyz - ro) * inv;
+  let tn = min(t0, t1);
+  let tf = max(t0, t1);
+  let t_enter = max(max(tn.x, tn.y), tn.z);
+  let t_exit = min(min(tf.x, tf.y), tf.z);
+  // Both the near and the far faces reach here (the box may be mirrored,
+  // so culling by winding isn't safe): only the far one shades, so each
+  // pixel marches once.
+  let t_face = dot(in.box_pos - ro, rd) / max(dot(rd, rd), 1e-30);
+  if (t_face < (t_enter + t_exit) * 0.5) { discard; }
+  let t_min = max(t_enter, 0.0);
+  let t_max = min(t_exit, t_scene);
+  if (t_max <= t_min) { discard; }
+  let steps = i32(vol.target_size.w);
+  var step_vox = vol.march.x;
+  var step = step_vox / per_unit;
+  let span = t_max - t_min;
+  if (span / step > f32(steps)) {
+    step = span / f32(steps);
+    step_vox = step * per_unit;
+  }
+  // A whole brick, for skipping empty ones.
+  let brick_step = BRICK / per_unit;
+  var t = t_min;
+  if (vol.target_size.z > 0.5) { t = t + hash12(frag.xy) * step; }
+  var acc = vec3<f32>(0.0);
+  var trans = 1.0;
+  for (var i = 0; i < 1024; i = i + 1) {
+    if (i >= steps || t > t_max || trans < 0.004) { break; }
+    let p = ro + rd * t;
+    let s = sample_volume(p);
+    if (s.x < 0.0) {
+      // Empty brick: jump to the next one along the ray.
+      t = t + max(brick_step * 0.5, step);
+      continue;
+    }
+    // Raw density times the artist's scale, not divided by the frame's
+    // maximum: caches clamp density into narrow bands, and normalising
+    // would flatten the smoke's inner structure (VDBKit).
+    let sigma = s.x * vol.march.y;
+    if (sigma > 1e-7) {
+      let a = 1.0 - exp(-sigma * step_vox);
+      let sh = shadow_at(p);
+      let lit = vol.smoke.rgb * (vol.shadow.w + (1.0 - vol.shadow.w) * sh) * vol.light_color.rgb;
+      acc = acc + trans * lit * a;
+      trans = trans * (1.0 - a);
+    }
+    // Fire adds light whatever the smoke's opacity here, so flames stay
+    // bright behind smoke.
+    if (vol.fire.x > 0.0 && s.y > 0.0) {
+      let k = clamp((s.y - vol.fire.y) / max(1e-5, vol.fire.z - vol.fire.y), 0.0, 1.0);
+      if (k > 0.002) {
+        let bb = textureSampleLevel(ramp, smooth_sampler, vec2<f32>(k, 0.5), 0.0).rgb;
+        let flat_flame = vec3<f32>(1.0, 0.45, 0.12);
+        // Squared falloff keeps the core hot and the fringes dim.
+        let fire = mix(flat_flame, bb, vol.fire.w) * k * k;
+        acc = acc + trans * fire * vol.fire.x * step_vox;
+      }
+    }
+    t = t + step;
+  }
+  let alpha = (1.0 - trans) * vol.march.z;
+  let light = acc * vol.march.w * vol.march.z;
+  if (alpha < 0.002 && max(light.r, max(light.g, light.b)) < 0.002) { discard; }
+  // The target holds gamma-encoded colour; premultiplied alpha.
+  return vec4<f32>(srgb(light), clamp(alpha, 0.0, 1.0));
+}
+"#;
+
+const DEPTH_SINGLE: &str = r#"
+@group(0) @binding(6) var depth_texture: texture_depth_2d;
+fn scene_depth(p: vec2<i32>) -> f32 { return textureLoad(depth_texture, p, 0); }
+"#;
+const DEPTH_MULTI: &str = r#"
+@group(0) @binding(6) var depth_texture: texture_depth_multisampled_2d;
+fn scene_depth(p: vec2<i32>) -> f32 { return textureLoad(depth_texture, p, 0); }
+"#;
+
+/// Uniform bytes for one volume.
+fn uniform(frame: &Frame<'_>, draw: &crate::item_kinds_gpu::KindDraw, p: &Payload) -> Vec<u8> {
+    let b = &p.bricks;
+    let v = &p.volume;
+    let dims = glam::DVec3::new(
+        f64::from(b.slots[0]),
+        f64::from(b.slots[1]),
+        f64::from(b.slots[2]),
+    ) * f64::from(BRICK);
+    // Texel space (texel i's centre at i + 0.5) to index space.
+    let stride = f64::from(b.stride);
+    let texel_to_index = glam::DMat4::from_translation(b.origin.as_dvec3())
+        * glam::DMat4::from_scale(glam::DVec3::splat(stride))
+        * glam::DMat4::from_translation(glam::DVec3::splat(-0.5));
+    let box_to_item = v.placement(b.file_bounds) * b.index_to_world * texel_to_index;
+    let box_to_world = draw.world * box_to_item;
+    let world_to_box = if box_to_world.determinant().abs() > 1e-300 {
+        box_to_world.inverse()
+    } else {
+        glam::DMat4::IDENTITY
+    };
+    let item_to_box = if box_to_item.determinant().abs() > 1e-300 {
+        box_to_item.inverse()
+    } else {
+        glam::DMat4::IDENTITY
+    };
+    let light = item_to_box
+        .transform_vector3(glam::DVec3::from_array(v.light_dir))
+        .normalize_or(glam::DVec3::Y);
+    let [t_lo, t_hi] = b.temperature_range;
+    let span = (t_hi - t_lo).max(1e-5);
+    let rows: Vec<f32> = [
+        box_to_world.as_mat4().to_cols_array().to_vec(),
+        world_to_box.as_mat4().to_cols_array().to_vec(),
+        vec![dims.x as f32, dims.y as f32, dims.z as f32, 0.0],
+        vec![
+            b.atlas_bricks[0] as f32,
+            b.atlas_bricks[1] as f32,
+            b.atlas_bricks[2] as f32,
+            0.0,
+        ],
+        vec![
+            frame.size[0] as f32,
+            frame.size[1] as f32,
+            if v.jitter { 1.0 } else { 0.0 },
+            v.steps as f32,
+        ],
+        vec![
+            v.step_scale.max(0.05) as f32,
+            // K = 4, VDBKit's calibration: a smoke column ~80 voxels deep at
+            // EmberGen's typical density reads about alpha 0.6 at Density 1.
+            (v.density * 4.0) as f32,
+            v.opacity.clamp(0.0, 1.0) as f32,
+            v.exposure as f32,
+        ],
+        vec![
+            v.shadow as f32,
+            v.shadow_steps as f32,
+            (v.shadow_reach / stride).max(1.0) as f32,
+            v.ambient.clamp(0.0, 1.0) as f32,
+        ],
+        vec![light.x as f32, light.y as f32, light.z as f32, 0.0],
+        vec![
+            v.light_color[0] as f32,
+            v.light_color[1] as f32,
+            v.light_color[2] as f32,
+            1.0,
+        ],
+        vec![
+            v.smoke_color[0] as f32,
+            v.smoke_color[1] as f32,
+            v.smoke_color[2] as f32,
+            1.0,
+        ],
+        vec![
+            v.emission as f32,
+            t_lo + v.temp_min as f32 * span,
+            t_lo + v.temp_max as f32 * span,
+            v.blackbody.clamp(0.0, 1.0) as f32,
+        ],
+    ]
+    .concat();
+    rows.iter().flat_map(|f| f.to_le_bytes()).collect()
+}
+
+/// Planck's law through CIE XYZ to linear sRGB, 800 K to 6500 K, each
+/// entry scaled to unit luminance and then by how hot it is (VDBKit's
+/// ramp). RGBA8, `n` entries.
+pub fn blackbody_ramp(n: usize) -> Vec<u8> {
+    let gauss = |x: f64, a: f64, mu: f64, s1: f64, s2: f64| {
+        let t = (x - mu) / if x < mu { s1 } else { s2 };
+        a * (-0.5 * t * t).exp()
+    };
+    // CIE 1931 colour matching, multi-lobe Gaussian fit (Wyman et al.).
+    let x_bar = |w| {
+        gauss(w, 1.056, 599.8, 37.9, 31.0)
+            + gauss(w, 0.362, 442.0, 16.0, 26.7)
+            + gauss(w, -0.065, 501.1, 20.4, 26.2)
+    };
+    let y_bar = |w| gauss(w, 0.821, 568.8, 46.9, 40.5) + gauss(w, 0.286, 530.9, 16.3, 31.1);
+    let z_bar = |w| gauss(w, 1.217, 437.0, 11.8, 36.0) + gauss(w, 0.681, 459.0, 26.0, 13.8);
+    let mut out = Vec::with_capacity(n * 4);
+    for i in 0..n {
+        let t = if n > 1 {
+            i as f64 / (n - 1) as f64
+        } else {
+            0.0
+        };
+        let kelvin = 800.0 + t * (6500.0 - 800.0);
+        let (mut x, mut y, mut z) = (0.0, 0.0, 0.0);
+        let mut w = 380.0;
+        while w <= 780.0 {
+            let l = w * 1e-9;
+            let e = (1.4388e-2 / (l * kelvin)).exp() - 1.0;
+            let radiance = if e > 0.0 {
+                3.7418e-16 / (l.powi(5) * e)
+            } else {
+                0.0
+            };
+            x += radiance * x_bar(w);
+            y += radiance * y_bar(w);
+            z += radiance * z_bar(w);
+            w += 5.0;
+        }
+        let y = if y > 0.0 { y } else { 1e-9 };
+        let (x, z) = (x / y, z / y);
+        let rgb = [
+            3.2406 * x - 1.5372 - 0.4986 * z,
+            -0.9689 * x + 1.8758 + 0.0415 * z,
+            0.0557 * x - 0.2040 + 1.0570 * z,
+        ]
+        .map(|c: f64| c.max(0.0) * t.powf(0.65));
+        let m = rgb.iter().copied().fold(1.0, f64::max);
+        out.extend(rgb.map(|c| ((c / m).min(1.0) * 255.0) as u8));
+        out.push(255);
+    }
+    out
+}
+
+impl Renderer {
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, targets: Targets) -> Self {
+        let multi = targets.samples > 1;
+        let source = SHADER.replace(
+            "//{depth_binding}",
+            if multi { DEPTH_MULTI } else { DEPTH_SINGLE },
+        );
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("Operandi VDB volume shader"),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
+        });
+        let fragment = wgpu::ShaderStages::FRAGMENT;
+        let uniform = |binding, visibility| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
+        let texture =
+            |binding, sample_type, view_dimension, multisampled| wgpu::BindGroupLayoutEntry {
+                binding,
+                visibility: fragment,
+                ty: wgpu::BindingType::Texture {
+                    sample_type,
+                    view_dimension,
+                    multisampled,
+                },
+                count: None,
+            };
+        let both = wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT;
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Operandi VDB volume"),
+            entries: &[
+                uniform(0, both),
+                uniform(1, both),
+                texture(
+                    2,
+                    wgpu::TextureSampleType::Float { filterable: true },
+                    wgpu::TextureViewDimension::D3,
+                    false,
+                ),
+                texture(
+                    3,
+                    wgpu::TextureSampleType::Uint,
+                    wgpu::TextureViewDimension::D3,
+                    false,
+                ),
+                texture(
+                    4,
+                    wgpu::TextureSampleType::Float { filterable: true },
+                    wgpu::TextureViewDimension::D2,
+                    false,
+                ),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: fragment,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                texture(
+                    6,
+                    wgpu::TextureSampleType::Depth,
+                    wgpu::TextureViewDimension::D2,
+                    multi,
+                ),
+            ],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Operandi VDB volume"),
+            bind_group_layouts: &[&layout],
+            push_constant_ranges: &[],
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("Operandi VDB volume"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs"),
+                buffers: &[],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: targets.color,
+                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: Default::default(),
+            }),
+            // Every face: the shader keeps the far ones (see `fs`).
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState {
+                count: targets.samples,
+                ..Default::default()
+            },
+            multiview: None,
+            cache: None,
+        });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("Operandi VDB volume"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            address_mode_w: wgpu::AddressMode::ClampToEdge,
+            ..Default::default()
+        });
+        const RAMP: usize = 256;
+        let ramp = device
+            .create_texture_with_data(
+                queue,
+                &wgpu::TextureDescriptor {
+                    label: Some("Operandi blackbody ramp"),
+                    size: wgpu::Extent3d {
+                        width: RAMP as u32,
+                        height: 1,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                },
+                wgpu::util::TextureDataOrder::LayerMajor,
+                &blackbody_ramp(RAMP),
+            )
+            .create_view(&Default::default());
+        Self {
+            pipeline,
+            layout,
+            sampler,
+            ramp,
+            resident: HashMap::new(),
+            prepared: HashMap::new(),
+            frame: 0,
+        }
+    }
+
+    fn upload(device: &wgpu::Device, queue: &wgpu::Queue, b: &Bricks) -> Resident {
+        let size3 = |d: [u32; 3]| wgpu::Extent3d {
+            width: d[0],
+            height: d[1],
+            depth_or_array_layers: d[2],
+        };
+        let texture = |label, size, format, bytes: &[u8]| {
+            device
+                .create_texture_with_data(
+                    queue,
+                    &wgpu::TextureDescriptor {
+                        label: Some(label),
+                        size,
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D3,
+                        format,
+                        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                        view_formats: &[],
+                    },
+                    wgpu::util::TextureDataOrder::LayerMajor,
+                    bytes,
+                )
+                .create_view(&Default::default())
+        };
+        let atlas_bytes: Vec<u8> = b
+            .atlas
+            .iter()
+            .flat_map(|[d, t]| [d.to_le_bytes(), t.to_le_bytes()].concat())
+            .collect();
+        let indirection_bytes: Vec<u8> =
+            b.indirection.iter().flat_map(|s| s.to_le_bytes()).collect();
+        Resident {
+            atlas: texture(
+                "Operandi VDB brick atlas",
+                size3(b.atlas_bricks.map(|n| n * BRICK as u32)),
+                wgpu::TextureFormat::Rg16Float,
+                &atlas_bytes,
+            ),
+            indirection: texture(
+                "Operandi VDB indirection",
+                size3(b.slots),
+                wgpu::TextureFormat::R32Uint,
+                &indirection_bytes,
+            ),
+            used: 0,
+        }
+    }
+}
+
+impl KindRenderer for Renderer {
+    fn kind(&self) -> &'static str {
+        KIND
+    }
+
+    fn prepare(&mut self, frame: &Frame<'_>, _encoder: &mut wgpu::CommandEncoder) {
+        self.frame += 1;
+        let camera = frame
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Operandi VDB camera"),
+                contents: &frame
+                    .camera
+                    .iter()
+                    .flat_map(|f| f.to_le_bytes())
+                    .collect::<Vec<u8>>(),
+                usage: wgpu::BufferUsages::UNIFORM,
+            });
+        let mut groups = Vec::new();
+        for draw in frame.items {
+            let Some(p) = draw.payload.downcast_ref::<Payload>() else {
+                continue;
+            };
+            let key = Arc::as_ptr(&p.bricks) as usize;
+            let resident = &mut self
+                .resident
+                .entry(key)
+                .or_insert_with(|| {
+                    (
+                        p.bricks.clone(),
+                        Self::upload(frame.device, frame.queue, &p.bricks),
+                    )
+                })
+                .1;
+            resident.used = self.frame;
+            let settings = frame
+                .device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("Operandi VDB volume settings"),
+                    contents: &uniform(frame, draw, p),
+                    usage: wgpu::BufferUsages::UNIFORM,
+                });
+            groups.push(frame.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Operandi VDB volume"),
+                layout: &self.layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: camera.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: settings.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(&resident.atlas),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(&resident.indirection),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(&self.ramp),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 6,
+                        resource: wgpu::BindingResource::TextureView(frame.depth),
+                    },
+                ],
+            }));
+        }
+        self.prepared.insert(frame.view, Prepared { groups });
+        // Volumes not drawn in any view for a while leave the card.
+        let now = self.frame;
+        self.resident
+            .retain(|_, (_, r)| now.saturating_sub(r.used) < 120);
+    }
+
+    fn blends(&self, view: u32) -> bool {
+        self.prepared
+            .get(&view)
+            .is_some_and(|p| !p.groups.is_empty())
+    }
+
+    fn draw_blended(&self, pass: &mut wgpu::RenderPass<'_>, view: u32) {
+        let Some(p) = self.prepared.get(&view) else {
+            return;
+        };
+        pass.set_pipeline(&self.pipeline);
+        for group in &p.groups {
+            pass.set_bind_group(0, group, &[]);
+            pass.draw(0..36, 0..1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_blackbody_ramp_runs_from_dark_red_to_white() {
+        let ramp = blackbody_ramp(256);
+        assert_eq!(ramp.len(), 256 * 4);
+        let at = |i: usize| [ramp[i * 4], ramp[i * 4 + 1], ramp[i * 4 + 2]];
+        assert_eq!(at(0), [0, 0, 0], "the coldest entry is black");
+        let warm = at(64);
+        assert!(
+            warm[0] > warm[1] && warm[1] > warm[2],
+            "warm is red-orange: {warm:?}"
+        );
+        let hot = at(255);
+        assert!(
+            hot.iter().all(|&c| c > 150),
+            "the hottest is near white: {hot:?}"
+        );
+    }
+
+    #[test]
+    fn the_shader_compiles_for_single_and_multisampled_depth() {
+        for depth in [DEPTH_SINGLE, DEPTH_MULTI] {
+            let source = SHADER.replace("//{depth_binding}", depth);
+            crate::material_gpu::valid(&source).expect("the volume shader validates");
+        }
+    }
+}
