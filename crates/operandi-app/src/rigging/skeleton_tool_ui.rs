@@ -89,7 +89,7 @@ pub(crate) struct SkelDrag {
     pub(crate) guide: bool,
     /// An Auto Rig controller (character_rig_ui.rs): the drag turns it
     /// about the view direction, by the angle the pointer sweeps around
-    /// its centre on screen; the degrees applied so far.
+    /// its centre on screen; the radians applied so far.
     pub(crate) turn: Option<std::cell::Cell<f64>>,
 }
 
@@ -328,12 +328,12 @@ impl Operandi {
             let swept = f64::from(a.angle()) - f64::from(b.angle());
             let swept = (swept + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
                 - std::f64::consts::PI;
-            let step = swept.to_degrees() - done.get();
+            let step = swept - done.get();
             if step.abs() < 1e-6 {
                 return;
             }
             let line = format!(
-                "operandi.acs.controllerTurn controller:{} axis:{} degrees:{}",
+                "operandi.acs.controllerTurn controller:{} axis:{} angle:{}",
                 d.joint,
                 xyz(d.normal),
                 step

@@ -299,11 +299,11 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
             if axis.length_squared() < 1e-18 {
                 return Err("axis can't be zero".into());
             }
-            let degrees = num(a, "degrees")?.ok_or("Give degrees")?;
+            let angle = num(a, "angle")?.ok_or("Give angle (radians)")?;
             e.anim_step("Turn Controller", |e| {
                 let world = e.scene.world_matrix(ctrl)?;
                 let (s, q, t) = world.to_scale_rotation_translation();
-                let q = glam::DQuat::from_axis_angle(axis.normalize(), degrees.to_radians()) * q;
+                let q = glam::DQuat::from_axis_angle(axis.normalize(), angle) * q;
                 let parent = e
                     .scene
                     .item(ctrl)
@@ -318,7 +318,7 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
                     .transform
                     .angles_for(lq.normalize())
                     .map(crate::rig::clean);
-                Ok(degrees != 0.)
+                Ok(angle != 0.)
             })?;
             Ok(None)
         }

@@ -58,18 +58,18 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.acs.context context:form"),
     script("operandi.acs.controllerTurn", Items, "Turn Controller (ACS3 port phase 2): an Auto Rig FK controller turns about a world axis through its centre; its joints follow.")
         .on_editor(
-            "Turn one of the rig's controllers by degrees about axis (a world direction, default 0,0,1) through its own centre, one undo step. The joint it drives, and the joints under that one, follow. Controllers show and pick in the Animate context.",
+            "Turn one of the rig's controllers by angle (radians) about axis (a world direction, default 0,0,1) through its own centre, one undo step. The joint it drives, and the joints under that one, follow. Controllers show and pick in the Animate context.",
             &[
             jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
             jreq("controller", "string", "The controller's id, or the role of the joint it drives (arm.L.forearm)."),
             jopt("axis", "string", "The world axis x,y,z to turn about (default 0,0,1)."),
-            jreq("degrees", "number", "How far to turn, in degrees."),
+            jreq("angle", "number", "How far to turn, in radians."),
         ],
             crate::character_rig_commands::run,
         )
         .undo()
         .operandi()
-        .example("operandi.acs.controllerTurn controller:arm.L.forearm axis:0,0,1 degrees:30"),
+        .example("operandi.acs.controllerTurn controller:arm.L.forearm axis:0,0,1 angle:0.5"),
     script("operandi.acs.guideFit", Items, "Fit Guides to Mesh (ACS-34): the rig takes the mesh's height and place, and each guide moves into the middle of its limb.")
         .on_editor(
             "Fit the rig's guides to a character mesh (mesh, default the selected mesh), one undo step: the rig stands on the mesh's floor at its centre, its reference size becomes the mesh's height and the guides go to their places; with embed (default true) each guide moves into the middle of the mesh where it is (limb centres, head top, finger and toe tips). Best on a T-pose character facing +Z.",

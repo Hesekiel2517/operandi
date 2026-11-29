@@ -120,7 +120,7 @@ fn turning_a_controller_bends_its_chain_and_undoes() {
     let before = posed(&e, hand).w_axis.truncate();
     ok(
         &mut e,
-        "operandi.acs.controllerTurn controller:arm.L.forearm axis:0,0,1 degrees:90",
+        "operandi.acs.controllerTurn controller:arm.L.forearm axis:0,0,1 angle:1.5707963267948966",
     );
     let after = posed(&e, hand).w_axis.truncate();
     // The hand swings 90 degrees about the elbow's Z axis.
@@ -141,20 +141,20 @@ fn turning_a_controller_bends_its_chain_and_undoes() {
     let id = r.controller("leg.R.foot").unwrap();
     ok(
         &mut e,
-        &format!("operandi.acs.controllerTurn controller:{id} degrees:10"),
+        &format!("operandi.acs.controllerTurn controller:{id} angle:0.2"),
     );
     let g = r.guide("leg.R.foot").unwrap();
     assert!(
         err(
             &mut e,
-            &format!("operandi.acs.controllerTurn controller:{g} degrees:10")
+            &format!("operandi.acs.controllerTurn controller:{g} angle:0.2")
         )
         .contains("isn't one of the rig's controllers")
     );
     assert!(
         err(
             &mut e,
-            "operandi.acs.controllerTurn controller:arm.L.armTwist1 degrees:10"
+            "operandi.acs.controllerTurn controller:arm.L.armTwist1 angle:0.2"
         )
         .contains("No controller for")
     );

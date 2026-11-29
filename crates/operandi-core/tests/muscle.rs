@@ -74,6 +74,14 @@ fn bend(a: &mut Arm, angle: f64) {
     a.e.scene.item_mut(a.elbow).unwrap().transform.rotation.z = angle;
 }
 
+/// What poses joint `role` in the Animate context: its Auto Rig
+/// controller (ACS3 port phase 2) where it has one, else the joint.
+fn drive(rig: &operandi_core::character_rig::CharacterRig, role: &str) -> u64 {
+    rig.controller(role)
+        .or_else(|| rig.joint(role))
+        .unwrap_or_else(|| panic!("no joint {role}"))
+}
+
 fn values(e: &Editor, item: u64) -> MuscleValues {
     muscle::muscle_op(&e.scene, item).expect("a muscle").1
 }
@@ -983,7 +991,7 @@ fn mu40_mu41_add_arm_muscles_on_a_bound_acs3_biped() {
     ok(&mut e, "operandi.acs.context context:animate");
     let rig = e.scene.character_rigs().last().unwrap().clone();
     let (fore, hand) = (
-        rig.joint("arm.L.forearm").unwrap(),
+        drive(&rig, "arm.L.forearm"),
         rig.joint("arm.L.hand").unwrap(),
     );
     let hand_z = |e: &Editor| {
@@ -1126,7 +1134,7 @@ fn mu72_add_arm_muscles_in_use() {
     ok(&mut e, "operandi.acs.context context:animate");
     // Folding an elbow moves the skin that covers the arm.
     let rig = e.scene.character_rigs().last().unwrap().clone();
-    let fore = rig.joint("arm.L.forearm").unwrap();
+    let fore = drive(&rig, "arm.L.forearm");
     let off = |e: &mut Editor, on: bool| {
         let item = e.scene.item_mut(sleeve).unwrap();
         for op in &mut item.mesh_stack.as_mut().unwrap().ops {
@@ -1163,6 +1171,7 @@ fn mu72_add_arm_muscles_in_use() {
     // twisting the forearm about its own length can't move them (Mac QA,
     // B step 6).
     let hand = rig.joint("arm.L.hand").unwrap();
+    let fore = rig.joint("arm.L.forearm").unwrap();
     let world = |e: &Editor, id: u64| e.scene.world_matrix(id).unwrap().w_axis.truncate();
     let (f, h) = (world(&e, fore), world(&e, hand));
     for name in ["Bicep_L End", "Tricep_L End"] {
@@ -1435,7 +1444,7 @@ fn mu80_add_body_muscles_on_a_bound_acs3_biped() {
     ok(&mut e, "operandi.acs.context context:animate");
     let rig = e.scene.character_rigs().last().unwrap().clone();
     let most = |e: &mut Editor, role: &str, name: &str| {
-        let joint = rig.joint(role).unwrap();
+        let joint = drive(&rig, role);
         let mut best = (0., 0, 0.);
         for axis in 0..3 {
             for angle in [0.9, -0.9] {
@@ -1466,7 +1475,7 @@ fn mu80_add_body_muscles_on_a_bound_acs3_biped() {
         ("leg.L.shin", "Thigh_Back_L", "Thigh_Front_L"),
     ] {
         let (_, axis, angle) = most(&mut e, role, a);
-        let joint = rig.joint(role).unwrap();
+        let joint = drive(&rig, role);
         e.scene.item_mut(joint).unwrap().transform.rotation[axis] += angle;
         assert!(fatness_of(&e, b) < 0.995, "{b} with {a} flexed");
         // The other side of the body doesn't notice.
@@ -1703,7 +1712,7 @@ fn mu80_mu82_keyed_poses_dont_move_where_muscles_go() {
     let (mut posed, root, _) = bound_biped();
     let (mut plain, plain_root, _) = bound_biped();
     let rig = posed.scene.character_rigs().last().unwrap().clone();
-    let fore = rig.joint("arm.L.forearm").unwrap();
+    let fore = drive(&rig, "arm.L.forearm");
     ok(&mut posed, "operandi.acs.context context:animate");
     ok(
         &mut posed,
