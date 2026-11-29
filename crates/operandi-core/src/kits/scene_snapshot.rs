@@ -72,7 +72,31 @@ pub fn answer(
     }
     // What renders read: mesh stacks, deformers and animation at the
     // current time, Replicators with their copies.
-    let scene = e.evaluated(crate::evaluate::Purpose::Final);
+    // `time:<seconds>` reads another moment (motion blur samples, an
+    // animation export) without touching the document.
+    let time = match a.get("time") {
+        None | Some(Value::Null) => None,
+        Some(v) => match v
+            .as_f64()
+            .or_else(|| v.as_str().and_then(|t| t.trim().parse().ok()))
+        {
+            Some(t) if t.is_finite() => Some(crate::time_tick::Tick::from_seconds(t)),
+            _ => return Some(Err(format!("time: {v} isn't a number of seconds"))),
+        },
+    };
+    let posed = time
+        .filter(|t| *t != e.scene.time.current)
+        .map(|t| (t, crate::animation::evaluate_at(&e.scene, t)));
+    let scene = match &posed {
+        Some((t, p)) => crate::evaluate::evaluate(
+            p,
+            &e.mesh_stack,
+            &e.eval,
+            *t,
+            crate::evaluate::Purpose::Final,
+        ),
+        None => e.evaluated(crate::evaluate::Purpose::Final),
+    };
     Some(geometry_arg(a).map(|g| snapshot(&scene, &g).to_string()))
 }
 
@@ -187,7 +211,14 @@ fn snapshot(scene: &crate::Scene, geometry: &Geometry) -> Value {
         }
         meshes.push(m);
     }
+    let t = &scene.time;
     json!({
+        "time": {
+            "current": t.current.seconds(),
+            "fps": t.rate.as_f64(),
+            "start": t.start.seconds(),
+            "end": t.end.seconds(),
+        },
         "render": {"width": size[0], "height": size[1], "samples": scene.render.samples},
         "camera": camera_id.and_then(|id| camera(scene, id, size)),
         "materials": materials,

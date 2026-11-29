@@ -620,7 +620,9 @@ flags (`render`: camera, shadows, reflection, refraction).
 Geometry (points, polygons, tag per polygon, UVs and normals per polygon
 corner, subdivision at its render level) comes only for the meshes named,
 so a bridge polling with `operandi.every` asks again only when a
-`revision` changed. `examples/kits/octane_bridge` uses it. Code:
+`revision` changed. `time:<seconds>` (Python `time=`) reads the scene
+at another moment, posed and evaluated, without moving the document's
+time; the answer's `time` gives current, fps, start and end. `examples/kits/octane_bridge` uses it. Code:
 `operandi-core/src/kits/scene_snapshot.rs`.
 
 **Following the viewport.** `operandi.view.camera`, in Python

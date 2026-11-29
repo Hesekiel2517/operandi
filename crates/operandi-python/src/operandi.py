@@ -179,16 +179,21 @@ def set_tag(item, kind, value):
     run("item.channel", item=item, name="tag:" + kind, value=value)
 
 
-def scene_snapshot(geometry=None):
+def scene_snapshot(geometry=None, time=None):
     """The evaluated scene for a bridge to an outside renderer, as a dict:
-    render size, render camera, every mesh (id, name, parent, visible, world,
-    revision), materials by tag and the environment. geometry: mesh ids (or
-    "all") whose points, polygons, tags, UVs and normals come too."""
-    if geometry is None:
-        return query("operandi.scene.snapshot")
-    if not isinstance(geometry, str):
-        geometry = ",".join(str(int(g)) for g in geometry)
-    return query("operandi.scene.snapshot", geometry=geometry)
+    time, render size, render camera, every mesh (id, name, parent, visible,
+    world, revision), materials by tag, lights, Replicators as scatters and
+    the environment. geometry: mesh ids (or "all") whose points, polygons,
+    tags, UVs and normals come too. time: seconds, the scene at that moment
+    (the document doesn't move)."""
+    args = {}
+    if geometry is not None:
+        if not isinstance(geometry, str):
+            geometry = ",".join(str(int(g)) for g in geometry)
+        args["geometry"] = geometry
+    if time is not None:
+        args["time"] = float(time)
+    return query("operandi.scene.snapshot", **args)
 
 
 def view_camera():
