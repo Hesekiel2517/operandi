@@ -7,6 +7,7 @@ absolute-scaling AbsoluteScaling
 action-center ActionCenter
 action-local ActionLocal
 action-world ActionWorld
+add-body-muscles AddBodyMuscles
 add-color-texture AddColorTexture
 add-displacement-texture AddDisplacementTexture
 add-fur-texture AddFurTexture
@@ -207,6 +208,7 @@ match-goal MatchGoal
 mesh-paint MeshPaint
 mesh-paint-instance MeshPaintInstance
 mesh-paint-replica MeshPaintReplica
+mirror-muscle MirrorMuscle
 mirror-operation MirrorOperation
 mirror-weights MirrorWeights
 more-joints MoreJoints

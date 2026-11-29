@@ -505,13 +505,13 @@
     {
       "command": "operandi.muscle.addBodyMuscles",
       "label": "Add Body Muscles",
-      "icon": "biped-rig",
+      "icon": "add-body-muscles",
       "tooltip": "Arm, forearm, thigh, calf and chest muscles on each side of the ACS3 Biped, attached to every mesh bound to it. Adds only the ones that are missing (MU-80) · operandi.muscle.addBodyMuscles"
     },
     {
       "command": "operandi.muscle.mirror",
       "label": "Mirror Muscle",
-      "icon": "muscle",
+      "icon": "mirror-muscle",
       "tooltip": "Make the selected muscle's twin on the other side, or bring the twin up to date (MU-82) · operandi.muscle.mirror"
     }
   ]
