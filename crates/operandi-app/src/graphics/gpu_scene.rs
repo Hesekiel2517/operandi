@@ -365,8 +365,8 @@ struct Key {
     subdivision: Option<operandi_core::subdivision::SubdivisionSettings>,
     /// The default material's smoothing (SS-01): corner normals depend on it.
     smoothing: SmoothingSettings,
-    /// The colour theme (theme::generation): a Preferences colour change
-    /// rebuilds the colours baked into the geometry.
+    /// The viewport colours (theme::viewport_generation): a Preferences
+    /// change of one rebuilds the colours baked into the geometry.
     palette: u64,
     /// The scene's material colors and flat materials.
     materials: LooksRef,
@@ -2149,7 +2149,7 @@ impl Resident {
             selected: selection,
             subdivision: (smooth.is_some() || patches.is_some())
                 .then(|| item.subdivision.clone().unwrap_or_default()),
-            palette: crate::theme::generation(),
+            palette: crate::theme::viewport_generation(),
             materials: self.materials.clone(),
             elements: item.elements.clone(),
             show_locked: show_locked(),
@@ -2610,7 +2610,7 @@ impl Resident {
     ) -> (Arc<Vec<EdgeVertex>>, u64, glam::Mat4) {
         let key = SeamKey {
             mesh: MeshRef(item.mesh.shared().clone()),
-            palette: crate::theme::generation(),
+            palette: crate::theme::viewport_generation(),
         };
         if let Some(entry) = self.seams.get(&item.id)
             && entry.key == key
@@ -2675,7 +2675,7 @@ impl Resident {
             all,
             selected: selected.to_vec(),
             mirror: mirror.clone(),
-            palette: crate::theme::generation(),
+            palette: crate::theme::viewport_generation(),
             radii: radii.map(f32::to_bits),
             elements: item.elements.clone(),
             locked: locked_points && show_locked(),
