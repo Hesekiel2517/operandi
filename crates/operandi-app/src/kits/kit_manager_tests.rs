@@ -475,6 +475,78 @@ fn kit_view_places_the_picture_and_reads_its_values() {
     assert_eq!(region_line("kit.region", None), "kit.region");
 }
 
+/// A view's tool row: switch states from the info file, drop-down entries
+/// fixed or from the kit's file, and a pick button's line.
+#[test]
+fn kit_view_tool_row_reads_states_and_choices() {
+    use super::kit_view::{choice_items, info_true, pick_line};
+    use operandi_core::kit_manifest::ViewChoice;
+    let doc = serde_json::json!({"live": true, "paused": 0, "mode": "clay", "scale": 0.5});
+    assert!(info_true(Some(&doc), "live"));
+    assert!(!info_true(Some(&doc), "paused"));
+    assert!(info_true(Some(&doc), "mode"));
+    assert!(!info_true(Some(&doc), "nothing"));
+    assert!(!info_true(None, "live"));
+    let fixed = ViewChoice {
+        label: "Size".into(),
+        command: "kit.size".into(),
+        items: vec![["Half".into(), "0.5".into()], ["Full".into(), "1".into()]],
+        file: None,
+        current: Some("scale".into()),
+    };
+    let (items, current) = choice_items(&fixed, Some(&doc));
+    assert_eq!(items[0], ("Half".to_string(), "0.5".to_string()));
+    assert_eq!(current.as_deref(), Some("0.50"));
+    let dir = std::env::temp_dir().join("operandi-kit-choice-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("passes.json");
+    std::fs::write(
+        &file,
+        r#"{"items": [{"label": "Beauty", "value": 0}, {"value": 1003}], "current": 1003}"#,
+    )
+    .unwrap();
+    let from_file = ViewChoice {
+        label: "Pass".into(),
+        command: "kit.pass".into(),
+        items: Vec::new(),
+        file: Some("{temp}/operandi-kit-choice-test/passes.json".into()),
+        current: None,
+    };
+    let (items, current) = choice_items(&from_file, None);
+    assert_eq!(
+        items,
+        vec![
+            ("Beauty".to_string(), "0".to_string()),
+            ("1003".to_string(), "1003".to_string())
+        ]
+    );
+    assert_eq!(current.as_deref(), Some("1003"));
+    assert_eq!(
+        pick_line("kit.pick ", egui::pos2(0.25, 0.5)),
+        "kit.pick x:0.2500 y:0.5000"
+    );
+}
+
+/// A panel's fields in their sections, the status rows first.
+#[test]
+fn kit_panel_fields_sit_in_their_sections() {
+    let text = manifest("sec_toy", "1.0.0")
+        + "\n[[panel]]\nid = \"p\"\nlabel = \"P\"\nstatus = \"Idle\"\n\n[[panel.field]]\nkey = \"a\"\nlabel = \"A\"\nkind = \"check\"\n\n[[panel.field]]\nkey = \"b\"\nlabel = \"B\"\nkind = \"check\"\nsection = \"Colour\"\n\n[[panel.field]]\nkey = \"c\"\nlabel = \"C\"\nkind = \"text\"\nsection = \"Colour\"\n";
+    let m = operandi_core::kit_manifest::KitManifest::parse(&text).unwrap();
+    let p = operandi_core::kit_panel::KitPanel {
+        kit: "sec_toy".into(),
+        kit_name: "Sec Toy".into(),
+        decl: m.panels.iter().find(|p| p.id == "p").unwrap().clone(),
+        values: Default::default(),
+        status: Some("Idle".into()),
+    };
+    let (rows, _) = super::kit_ui::panel_form(&p);
+    let sections = super::kit_ui::panel_sections(&p.decl.fields, rows, 1);
+    let names: Vec<Option<String>> = sections.iter().map(|s| s.name.clone()).collect();
+    assert_eq!(names, vec![None, None, Some("Colour".to_string())]);
+    assert_eq!(sections[2].rows.len(), 2);
+}
+
 /// The content arrow's command puts a kit view in a view-area slot; the
 /// layout keeps its kind.
 #[test]

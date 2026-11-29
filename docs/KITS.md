@@ -283,10 +283,13 @@ key = "server"
 label = "Server"
 kind = "text"
 default = "localhost:8980"
+section = "Connection"            # optional: fields with one section share a box
 
 [[panel.button]]
 label = "Connect"
 command = "plasticity_link.connect"
+icon = "icons/plug_on.svg"        # optional, an .svg or .png in the kit's folder
+section = "Link"                  # optional: buttons with one section share a row
 
 [[panel.image]]                   # a picture from a file (a renderer's frame)
 label = "Octane render"
@@ -325,7 +328,14 @@ path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"   # inside [permissions
   `x0 y0 x1 y1` (0..1 from the picture's top left), Clear Region without
   them. "To Render Window" keeps the frame in the Render window, to save
   or compare it. `[[view.button]]`s run their lines from the view's top
-  row.
+  row; one with an `icon` shows only the icon (its label is the tooltip),
+  `on = "dotted.key"` draws it pressed while that key of `info` is true,
+  and `pick = true` makes it a picking tool: while it is pressed a click
+  on the picture runs its line with `x y` (0..1). A `[[view.choice]]` is
+  a drop-down in the same row: `items` (`[label, value]`) or `file`, a
+  JSON list of such pairs the kit writes into its folders; choosing runs
+  `command value:<value>`, and `current` (a key of `info`) shows the one
+  in use.
 
     ```toml
     [[view]]
@@ -335,6 +345,18 @@ path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"   # inside [permissions
     info = "{cache}/OctaneRender/qkLiveBridge/out/status.json"
     info_keys = [["Samples", "spp"], ["Time", "stats.renderTime"]]
     region = "octane_bridge.region"
+
+    [[view.button]]
+    label = "Live"
+    command = "octane_bridge.live"
+    icon = "icons/live.svg"
+    on = "live"
+
+    [[view.choice]]
+    label = "Pass"
+    command = "octane_bridge.pass"
+    file = "{cache}/OctaneRender/qkLiveBridge/out/passes.json"
+    current = "pass"
     ```
 - **Pictures.** A `[[panel.image]]` shows the PNG (or JPEG, EXR, TIFF)
   at `path`, as wide as the panel, under the buttons, and loads it again

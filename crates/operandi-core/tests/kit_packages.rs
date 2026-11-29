@@ -364,6 +364,42 @@ command = "ui_toy.push"
         "",
         "info_keys needs an info file",
     );
+    // Icons, pick buttons, switch states and drop-downs.
+    let toolbar = format!(
+        "{text}icon = \"icons/push.svg\"\n\n[[view.button]]\nlabel = \"Pick\"\ncommand = \"ui_toy.push\"\npick = true\non = \"live\"\n\n[[view.choice]]\nlabel = \"Pass\"\ncommand = \"ui_toy.push\"\nfile = \"{{cache}}/Bridge/passes.json\"\n\n[[view.choice]]\nlabel = \"Size\"\ncommand = \"ui_toy.push\"\nitems = [[\"Half\", \"0.5\"], [\"Full\", \"1\"]]\ncurrent = \"scale\"\n"
+    );
+    let t = KitManifest::parse(&toolbar).unwrap();
+    let v = &t.views[0];
+    assert_eq!(v.buttons[0].icon.as_deref(), Some("icons/push.svg"));
+    assert!(v.buttons[1].pick);
+    assert_eq!(v.choices.len(), 2);
+    let bad_t = |from: &str, to: &str, says: &str| {
+        let e = KitManifest::parse(&toolbar.replacen(from, to, 1)).unwrap_err();
+        assert!(e.contains(says), "{from} -> {to}: {e}");
+    };
+    bad_t("icons/push.svg", "../push.svg", "inside the kit folder");
+    bad_t("icons/push.svg", "icons/push.exe", ".svg or .png");
+    bad_t(
+        "{cache}/Bridge/passes.json",
+        "/etc/passes.json",
+        "[permissions] folders",
+    );
+    bad_t(
+        "current = \"scale\"\n",
+        "file = \"{cache}/Bridge/x.json\"\n",
+        "either items or a file",
+    );
+    // Pick and on belong to views; panel buttons have icons and sections.
+    let panel = UI_KIT.replacen(
+        "[[panel.button]]\nlabel = \"Push\"",
+        "[[panel.button]]\nlabel = \"Push\"\nicon = \"icons/push.svg\"\nsection = \"Link\"",
+        1,
+    );
+    let pm = KitManifest::parse(&panel).unwrap();
+    assert_eq!(pm.panels[0].buttons[0].section.as_deref(), Some("Link"));
+    let e =
+        KitManifest::parse(&panel.replacen("section = \"Link\"", "pick = true", 1)).unwrap_err();
+    assert!(e.contains("for [[view.button]]s"), "{e}");
     let id = "ui_toy.render";
     kit_panel::set_kit_views("ui_toy", "UI Toy", &m.views);
     assert_eq!(kit_panel::kit_view(id).unwrap().decl.label, "Toy Render");

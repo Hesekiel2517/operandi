@@ -26,6 +26,8 @@ pub(crate) struct ViewState {
     pub drag_from: Option<egui::Pos2>,
     /// The region last sent, in picture fractions (for drawing it).
     pub region: Option<egui::Rect>,
+    /// The pick button held down: a click on the picture runs its command.
+    pub pick: Option<usize>,
 }
 
 impl Default for ViewState {
@@ -36,6 +38,7 @@ impl Default for ViewState {
             region_mode: false,
             drag_from: None,
             region: None,
+            pick: None,
         }
     }
 }
@@ -98,6 +101,84 @@ pub(crate) fn info_line(view: &KitView) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("   "))
 }
 
+/// The view's info file as JSON, if it has one that reads.
+fn info_doc(view: &KitView) -> Option<Value> {
+    let path = operandi_core::kit_manifest::expand_folder(view.decl.info.as_deref()?)?;
+    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+/// Whether the info file's value at a dotted key is true (true, a number
+/// other than 0, a string other than "" and "false").
+pub(crate) fn info_true(doc: Option<&Value>, key: &str) -> bool {
+    let mut v = match doc {
+        Some(d) => d,
+        None => return false,
+    };
+    for part in key.split('.') {
+        match v.get(part) {
+            Some(x) => v = x,
+            None => return false,
+        }
+    }
+    match v {
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+        Value::String(s) => !s.is_empty() && s != "false",
+        Value::Null => false,
+        _ => true,
+    }
+}
+
+/// A choice's entries `(label, value)` and its current value: fixed items
+/// with the info file's `current`, or the kit's file.
+pub(crate) fn choice_items(
+    c: &operandi_core::kit_manifest::ViewChoice,
+    info: Option<&Value>,
+) -> (Vec<(String, String)>, Option<String>) {
+    let text = |v: &Value| match v {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    };
+    if let Some(file) = &c.file {
+        let doc: Option<Value> = operandi_core::kit_manifest::expand_folder(file)
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|t| serde_json::from_str(&t).ok());
+        let Some(doc) = doc else {
+            return (Vec::new(), None);
+        };
+        let items = doc
+            .get("items")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|e| {
+                        let value = e.get("value")?;
+                        let label = e.get("label").map_or_else(|| text(value), text);
+                        Some((label, text(value)))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        return (items, doc.get("current").map(text));
+    }
+    let current = c
+        .current
+        .as_deref()
+        .and_then(|k| info.and_then(|d| info_value(d, k)));
+    (
+        c.items
+            .iter()
+            .map(|[l, v]| (l.clone(), v.clone()))
+            .collect(),
+        current,
+    )
+}
+
+/// The line a pick button runs at `f` (fractions of the picture).
+pub(crate) fn pick_line(command: &str, f: egui::Pos2) -> String {
+    format!("{} x:{:.4} y:{:.4}", command.trim(), f.x, f.y)
+}
+
 /// The line the region command runs for `r` (fractions of the picture
 /// from its top left), or with no rectangle to clear it.
 pub(crate) fn region_line(command: &str, r: Option<egui::Rect>) -> String {
@@ -155,10 +236,41 @@ impl Operandi {
                 .max_rect(row.shrink2(egui::vec2(6., 2.)))
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
-        for b in &view.decl.buttons {
-            if child.button(&b.label).on_hover_text(&b.command).clicked() {
-                run.push(b.command.clone());
+        let info_doc = info_doc(view);
+        for (i, b) in view.decl.buttons.iter().enumerate() {
+            let on = b.pick && state.pick == Some(i)
+                || b.on
+                    .as_deref()
+                    .is_some_and(|k| info_true(info_doc.as_ref(), k));
+            if crate::kit_ui::kit_button(&mut child, b, b.icon.is_some(), on).clicked() {
+                if b.pick {
+                    state.pick = (state.pick != Some(i)).then_some(i);
+                    state.region_mode = false;
+                } else {
+                    run.push(b.command.clone());
+                }
             }
+        }
+        for (i, c) in view.decl.choices.iter().enumerate() {
+            let (items, current) = choice_items(c, info_doc.as_ref());
+            let shown = items
+                .iter()
+                .find(|(_, v)| Some(v) == current.as_ref())
+                .map_or_else(|| c.label.clone(), |(l, _)| l.clone());
+            egui::ComboBox::from_id_salt(("kit-view-choice", key, i))
+                .selected_text(shown)
+                .show_ui(&mut child, |ui| {
+                    for (label, value) in &items {
+                        if ui
+                            .selectable_label(Some(value) == current.as_ref(), label)
+                            .clicked()
+                        {
+                            run.push(format!("{} value:{{{value}}}", c.command.trim()));
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(&c.label);
         }
         child.separator();
         if child
@@ -195,6 +307,7 @@ impl Operandi {
                 .clicked()
             {
                 state.region_mode = !state.region_mode;
+                state.pick = None;
             }
             if state.region.is_some() && child.button("Clear Region").clicked() {
                 state.region = None;
@@ -280,6 +393,16 @@ impl Operandi {
             )
         };
         let region_drag = state.region_mode && view.decl.region.is_some();
+        // A pick button held down: a click on the picture runs it there.
+        if let Some(b) = state.pick.and_then(|i| view.decl.buttons.get(i))
+            && response.clicked()
+            && let Some(p) = response.interact_pointer_pos()
+        {
+            let f = to_fraction(p);
+            if (0.0..=1.0).contains(&f.x) && (0.0..=1.0).contains(&f.y) {
+                run.push(pick_line(&b.command, f));
+            }
+        }
         if response.dragged_by(egui::PointerButton::Middle)
             || (!region_drag && response.dragged_by(egui::PointerButton::Primary))
         {

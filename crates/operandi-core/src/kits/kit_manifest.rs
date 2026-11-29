@@ -120,6 +120,9 @@ pub struct ViewDecl {
     /// Buttons over the picture.
     #[serde(default, rename = "button")]
     pub buttons: Vec<PanelButton>,
+    /// Drop-downs in the tool row, after the buttons.
+    #[serde(default, rename = "choice")]
+    pub choices: Vec<ViewChoice>,
 }
 
 /// The top-level menu kit entries go in. A `[[menu]]` path starting with
@@ -253,6 +256,46 @@ pub fn expand_folder(entry: &str) -> Option<std::path::PathBuf> {
 pub struct PanelButton {
     pub label: String,
     pub command: String,
+    /// A picture for the button, a `.svg` or `.png` file inside the kit
+    /// folder (`icons/live.svg`); in a view's tool row the button then
+    /// shows only the picture, with the label as its tooltip.
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// The group the button sits in: buttons of one section share a row
+    /// under its title.
+    #[serde(default)]
+    pub section: Option<String>,
+    /// Views only: a pick button. Pressed, it stays down, and a click on
+    /// the picture runs `command` with `x:` and `y:` (0..1 of the picture
+    /// from its top left) instead of panning.
+    #[serde(default)]
+    pub pick: bool,
+    /// Views only: a dotted key of the view's info file; the button shows
+    /// pressed while that value is true (Live on, render paused).
+    #[serde(default)]
+    pub on: Option<String>,
+}
+
+/// One `[[view.choice]]`: a drop-down in a view's tool row. Picking an
+/// entry runs `command` with `value:` and the entry's value.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViewChoice {
+    /// Its tooltip.
+    pub label: String,
+    pub command: String,
+    /// Fixed entries, `[label, value]` each.
+    #[serde(default)]
+    pub items: Vec<[String; 2]>,
+    /// Or entries the kit writes: a JSON file `{"items": [{"label",
+    /// "value"}], "current": value}` in the declared folders, read again
+    /// when it changes (a renderer's list of passes).
+    #[serde(default)]
+    pub file: Option<String>,
+    /// With fixed items: a dotted key of the view's info file holding the
+    /// current value.
+    #[serde(default)]
+    pub current: Option<String>,
 }
 
 /// The panel value key the status line answers to.
@@ -311,6 +354,10 @@ pub struct MeshOpField {
     /// `choice`: the names (the value is the index).
     #[serde(default)]
     pub choices: Vec<String>,
+    /// Panels: the titled group the field sits in (consecutive fields of
+    /// one section share it).
+    #[serde(default)]
+    pub section: Option<String>,
 }
 
 /// What a `[[meshop.field]]` kind may be.
@@ -603,6 +650,22 @@ impl KitManifest {
             })
     }
 
+    /// A button's icon: a `.svg` or `.png` file inside the kit folder.
+    fn check_icon(icon: Option<&String>, owner: &str) -> Result<()> {
+        let Some(icon) = icon else { return Ok(()) };
+        let lower = icon.to_ascii_lowercase();
+        let inside = !icon.is_empty()
+            && !icon.starts_with('/')
+            && !icon.contains('\\')
+            && !icon.split('/').any(|p| p == ".." || p.is_empty());
+        if !inside || !(lower.ends_with(".svg") || lower.ends_with(".png")) {
+            return Err(format!(
+                "{owner}: icon \"{icon}\" must be a .svg or .png file inside the kit folder (a relative path, no ..)"
+            ));
+        }
+        Ok(())
+    }
+
     fn check_views(&self) -> Result<()> {
         let mut ids = std::collections::BTreeSet::new();
         for v in &self.views {
@@ -652,6 +715,38 @@ impl KitManifest {
                     return Err(format!("{owner}: a button needs a label"));
                 }
                 self.check_line(&b.command, &format!("{owner} button {}", b.label))?;
+                Self::check_icon(b.icon.as_ref(), &format!("{owner} button {}", b.label))?;
+                if let Some(key) = &b.on
+                    && v.info.is_none()
+                {
+                    return Err(format!(
+                        "{owner} button {}: on = \"{key}\" needs an info file",
+                        b.label
+                    ));
+                }
+            }
+            for c in &v.choices {
+                let what = format!("{owner} choice {}", c.label);
+                if c.label.trim().is_empty() {
+                    return Err(format!("{owner}: a choice needs a label"));
+                }
+                self.check_line(&c.command, &what)?;
+                match (&c.file, c.items.is_empty()) {
+                    (Some(f), true) => {
+                        if !self.in_declared_folder(f) {
+                            return Err(format!(
+                                "{what}: file \"{f}\" must lie in a [permissions] folders entry, with / between folders and no .."
+                            ));
+                        }
+                    }
+                    (None, false) => {}
+                    _ => {
+                        return Err(format!("{what}: give either items or a file"));
+                    }
+                }
+                if c.current.is_some() && v.info.is_none() {
+                    return Err(format!("{what}: current needs an info file"));
+                }
             }
         }
         Ok(())
@@ -713,6 +808,13 @@ impl KitManifest {
                     return Err(format!("{owner}: a button needs a label"));
                 }
                 self.check_line(&b.command, &format!("{owner} button {}", b.label))?;
+                Self::check_icon(b.icon.as_ref(), &format!("{owner} button {}", b.label))?;
+                if b.pick || b.on.is_some() {
+                    return Err(format!(
+                        "{owner} button {}: pick and on are for [[view.button]]s",
+                        b.label
+                    ));
+                }
             }
         }
         Ok(())

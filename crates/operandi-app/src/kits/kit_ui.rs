@@ -14,9 +14,10 @@ use super::*;
 use crate::app_menu::{Entry, Menu, line_action};
 use crate::menu_forms::Maker;
 use operandi_core::kit_folder::{FoundKit, KitState};
-use operandi_core::kit_manifest::{KITS_MENU, MenuDecl, MeshOpField, PANEL_STATUS};
+use operandi_core::kit_manifest::{KITS_MENU, MenuDecl, MeshOpField, PANEL_STATUS, PanelButton};
 use operandi_core::kit_panel::{self, KitPanel};
 use serde_json::Value;
+use std::collections::HashMap;
 
 /// The Kits menu's id.
 pub(crate) const KITS_MENU_ID: &str = "menu.kits";
@@ -142,9 +143,6 @@ pub(crate) fn panel_form(p: &KitPanel) -> (Vec<form::Row>, form::Values) {
     for f in &p.decl.fields {
         rows.push(field_row(f));
     }
-    for (i, b) in p.decl.buttons.iter().enumerate() {
-        rows.push(form::Row::button(&format!("button{i}"), &b.label).tip(b.command.clone()));
-    }
     let mut values = form::Values::defaults(&rows);
     for f in &p.decl.fields {
         if let Some(v) = p.values.get(&f.key) {
@@ -196,8 +194,18 @@ impl Operandi {
                 kit: m.kit.id.clone(),
                 decl: d.clone(),
             }));
-            kit_panel::set_kit_panels(&m.kit.id, &m.kit.name, &m.panels);
-            kit_panel::set_kit_views(&m.kit.id, &m.kit.name, &m.views);
+            // Button icons as files on this computer (the manifest holds
+            // them relative to the kit folder).
+            let mut panels = m.panels.clone();
+            for p in &mut panels {
+                resolve_icons(&kit.dir, &mut p.buttons);
+            }
+            let mut views = m.views.clone();
+            for v in &mut views {
+                resolve_icons(&kit.dir, &mut v.buttons);
+            }
+            kit_panel::set_kit_panels(&m.kit.id, &m.kit.name, &panels);
+            kit_panel::set_kit_views(&m.kit.id, &m.kit.name, &views);
         }
         for kit in self.kit_pythons.ui_on.difference(&on) {
             kit_panel::forget_kit(kit);
@@ -290,9 +298,13 @@ impl Operandi {
             ui.ctx().request_repaint();
         }
         let (rows, mut values) = panel_form(&p);
+        // The status line, then the buttons in their groups, then the
+        // values in their sections.
+        let status_rows = rows.iter().take_while(|r| r.key == "message").count();
+        let pressed = panel_buttons(ui, &p.decl.buttons);
         let tabs = vec![form::panel::Tab::new(
             &p.decl.label,
-            vec![form::panel::Section::plain(rows)],
+            panel_sections(&p.decl.fields, rows, status_rows),
         )];
         let mut state = form::panel::State::default();
         let changes = form::panel::show(
@@ -306,6 +318,9 @@ impl Operandi {
         self.text_editors.extend(changes.text_ids.iter().copied());
         for img in &p.decl.images {
             panel_image(ui, img);
+        }
+        if let Some(i) = pressed {
+            self.press_kit_panel_button(panel_id, i);
         }
         for key in changes.keys {
             if let Some(i) = key.strip_prefix("button").and_then(|i| i.parse().ok()) {
@@ -469,4 +484,136 @@ pub(crate) fn panel_image_size(path: &std::path::Path) -> Option<[usize; 2]> {
             .and_then(|e| e.texture.as_ref())
             .map(|t| t.size())
     })
+}
+
+/// The kit folder's icon paths of `buttons` as absolute paths.
+pub(crate) fn resolve_icons(dir: &std::path::Path, buttons: &mut [PanelButton]) {
+    for b in buttons {
+        if let Some(icon) = &b.icon {
+            b.icon = Some(dir.join(icon).to_string_lossy().into_owned());
+        }
+    }
+}
+
+thread_local! {
+    static ICONS: std::cell::RefCell<HashMap<String, Option<egui::TextureHandle>>> =
+        std::cell::RefCell::default();
+}
+
+/// A kit button's icon (an absolute `.svg` or `.png` path), drawn once.
+pub(crate) fn kit_icon(ctx: &egui::Context, path: &str) -> Option<egui::TextureHandle> {
+    ICONS.with(|cell| {
+        cell.borrow_mut()
+            .entry(path.to_owned())
+            .or_insert_with(|| {
+                let picture = crate::workbench::custom_icon_picture(std::path::Path::new(path))?;
+                Some(ctx.load_texture(
+                    format!("kit-icon:{path}"),
+                    picture,
+                    egui::TextureOptions::LINEAR,
+                ))
+            })
+            .clone()
+    })
+}
+
+/// A kit button: its icon and label (or with `icon_only`, the icon with
+/// the label as tooltip); `selected` draws it pressed.
+pub(crate) fn kit_button(
+    ui: &mut egui::Ui,
+    b: &PanelButton,
+    icon_only: bool,
+    selected: bool,
+) -> egui::Response {
+    let icon = b.icon.as_deref().and_then(|p| kit_icon(ui.ctx(), p));
+    match icon {
+        Some(tex) => {
+            let image = egui::Image::new(egui::load::SizedTexture::new(
+                tex.id(),
+                egui::vec2(18., 18.),
+            ));
+            let button = if icon_only {
+                egui::Button::image(image)
+            } else {
+                egui::Button::image_and_text(image, &b.label)
+            };
+            let r = ui.add(button.selected(selected));
+            if icon_only {
+                r.on_hover_text(&b.label)
+            } else {
+                r.on_hover_text(&b.command)
+            }
+        }
+        None => ui
+            .add(egui::Button::new(&b.label).selected(selected))
+            .on_hover_text(&b.command),
+    }
+}
+
+/// A panel's buttons, each section's under its title, wrapped across the
+/// panel's width; the index of the one pressed.
+fn panel_buttons(ui: &mut egui::Ui, buttons: &[PanelButton]) -> Option<usize> {
+    let mut pressed = None;
+    let mut i = 0;
+    while i < buttons.len() {
+        let section = buttons[i].section.clone();
+        let end = buttons[i..]
+            .iter()
+            .position(|b| b.section != section)
+            .map_or(buttons.len(), |n| i + n);
+        if let Some(title) = &section {
+            ui.add_space(4.);
+            ui.label(egui::RichText::new(title).color(theme::disabled_text()));
+        }
+        ui.horizontal_wrapped(|ui| {
+            for (k, b) in buttons[i..end].iter().enumerate() {
+                if kit_button(ui, b, false, false).clicked() {
+                    pressed = Some(i + k);
+                }
+            }
+        });
+        i = end;
+    }
+    if !buttons.is_empty() {
+        ui.add_space(6.);
+    }
+    pressed
+}
+
+/// The panel's rows as form sections: the status rows plain, then each run
+/// of fields with one `section` under its title.
+pub(crate) fn panel_sections(
+    fields: &[MeshOpField],
+    rows: Vec<form::Row>,
+    status_rows: usize,
+) -> Vec<form::panel::Section> {
+    let mut rows = rows.into_iter();
+    let mut out = Vec::new();
+    let status: Vec<form::Row> = rows.by_ref().take(status_rows).collect();
+    if !status.is_empty() {
+        out.push(form::panel::Section::plain(status));
+    }
+    let mut current: Option<(Option<String>, Vec<form::Row>)> = None;
+    for (f, row) in fields.iter().zip(rows) {
+        match &mut current {
+            Some((name, list)) if *name == f.section => list.push(row),
+            _ => {
+                if let Some((name, list)) = current.take() {
+                    out.push(section(name, list));
+                }
+                current = Some((f.section.clone(), vec![row]));
+            }
+        }
+    }
+    if let Some((name, list)) = current {
+        out.push(section(name, list));
+    }
+    out
+}
+
+fn section(name: Option<String>, rows: Vec<form::Row>) -> form::panel::Section {
+    match name {
+        Some(n) => form::panel::Section::new(&n, rows),
+        None => form::panel::Section::plain(rows),
+    }
 }
