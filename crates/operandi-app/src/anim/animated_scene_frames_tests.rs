@@ -214,6 +214,22 @@ fn moving_items_reuse_their_geometry_then_settle_at_their_places() {
         let fresh = crate::gpu_scene::Resident::default()
             .item(item, matrix, None, None, &shown.smoothing)
             .0;
+        // Nobody is editing these, so their lists went back once the card
+        // held them (gpu_scene.rs `release`): what says where they were
+        // built is the placement.
+        if cached.released {
+            assert_eq!(
+                cached.built.to_cols_array(),
+                matrix.to_cols_array(),
+                "item {} settled at its place",
+                item.id
+            );
+            assert_eq!(
+                a.resident_cache.drawn_triangles(item),
+                Some((fresh.fill.len() / 3) as u64)
+            );
+            continue;
+        }
         assert!(
             cached.fill == fresh.fill,
             "item {} settled at its place",

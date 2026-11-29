@@ -4679,6 +4679,9 @@ mod light_view_tests;
 #[path = "tools/link_button_tests.rs"]
 mod link_button_tests;
 #[cfg(test)]
+#[path = "graphics/list_release_tests.rs"]
+mod list_release_tests;
+#[cfg(test)]
 #[path = "tools/mini_properties_tests.rs"]
 mod mini_properties_tests;
 #[cfg(test)]

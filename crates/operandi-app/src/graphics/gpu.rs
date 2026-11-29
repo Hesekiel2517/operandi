@@ -778,6 +778,8 @@ pub struct ViewportGpu {
     /// Bytes of cached mesh geometry sent to the graphics card so far
     /// (Window > Frame Time).
     uploaded: u64,
+    /// `take_unfilled`.
+    unfilled: Vec<u64>,
     /// Subdivision patches' pipelines (subd_gpu.rs).
     /// `None` on a device below what patches need (`subd_gpu::supported`):
     /// subdivision then draws the ordinary way.
@@ -985,6 +987,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             samples,
             targets: Default::default(),
             uploaded: 0,
+            unfilled: Vec::new(),
         }
     }
     /// Writes a stroke's changed rectangle into painted picture `key`'s
@@ -1081,78 +1084,26 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
     pub fn uploaded_bytes(&self) -> u64 {
         self.uploaded
     }
-    /// Upload items whose geometry changed and drop ones no longer drawn.
-    fn sync_resident(&mut self, world: &WorldDraw) {
-        self.sync_materials(world);
-        for look in &world.looks {
-            self.matcaps.ensure(&self.state.queue, look.matcap);
-        }
+    /// Uploads the items whose geometry changed (a new generation), whole
+    /// or only a drag's changed blocks. Returns the bytes sent.
+    fn sync_items(&mut self, items: &[WorldItem]) -> u64 {
         let device = &self.state.device;
         let queue = &self.state.queue;
-        let layout = &self.placement_layout;
         let uploaded = std::cell::Cell::new(0u64);
-        // Upload strokes on a new generation; set their placement always.
-        let strokes = |map: &mut operandi_core::fxhash::FxHashMap<u64, Strokes>,
-                       id: u64,
-                       generation: u64,
-                       count: usize,
-                       matrix: glam::Mat4,
-                       stride: u64,
-                       bytes: &dyn Fn() -> Vec<u8>,
-                       label: &str| {
-            if map.get(&id).is_none_or(|b| b.generation != generation) {
-                let bytes = bytes();
-                uploaded.set(uploaded.get() + bytes.len() as u64);
-                let buffer =
-                    VertexChunks::new(device, label, &bytes, stride, wgpu::BufferUsages::VERTEX);
-                let placement = map
-                    .remove(&id)
-                    .map(|b| b.placement)
-                    .unwrap_or_else(|| Placement::new(device, queue, layout));
-                map.insert(
-                    id,
-                    Strokes {
-                        generation,
-                        buffer,
-                        count: count as u32,
-                        placement,
-                    },
-                );
-            }
-            if let Some(b) = map.get_mut(&id) {
-                b.placement.set(queue, matrix, glam::DMat4::IDENTITY);
-            }
-        };
-        for (id, generation, dots, matrix, _) in &world.dots {
-            strokes(
-                &mut self.dot_buffers,
-                *id,
-                *generation,
-                dots.len(),
-                *matrix,
-                DOT_STRIDE,
-                &|| dot_bytes(dots),
-                "Operandi resident points",
-            );
-        }
-        for (id, generation, seams, matrix) in &world.seams {
-            strokes(
-                &mut self.seam_buffers,
-                *id,
-                *generation,
-                seams.len(),
-                *matrix,
-                EDGE_STRIDE,
-                &|| edge_bytes(seams),
-                "Operandi resident UV seams",
-            );
-        }
-        for (id, generation, geometry, patch, _, matrix) in &world.items {
+        for (id, generation, geometry, patch, _, matrix) in items {
             let current = self.resident.get(id).map(|b| b.generation);
             if current == Some(*generation) {
                 if let Some(b) = self.resident.get_mut(id) {
                     b.matrix = *matrix;
                 }
+                continue;
+            }
+            // Its lists were given back after an upload (gpu_scene.rs
+            // `Resident::release`) this card no longer holds: nothing to
+            // send. The viewport forgets it and builds it again
+            // (`take_unfilled`).
+            if geometry.released {
+                self.unfilled.push(*id);
                 continue;
             }
             let new_highlight = || {
@@ -1311,6 +1262,100 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                     built: geometry.built,
                     patches,
                 },
+            );
+        }
+        uploaded.get()
+    }
+    /// Uploads `items` now, ahead of `draw`, and sends the writes on their
+    /// way: the viewport does it every few hundred megabytes of a big
+    /// scene's first frame, then gives the lists back
+    /// (gpu_scene.rs `Resident::release`), so the frame never holds the
+    /// whole scene three times over (its lists, the queue's staging copies
+    /// and the card's buffers; big-scene-perf, 2026-11-29).
+    pub fn upload(&mut self, items: &[WorldItem]) {
+        let sent = self.sync_items(items);
+        self.uploaded += sent;
+        // The queue keeps each write's staging copy until the next
+        // submission: an empty one lets them go.
+        self.state.queue.submit(std::iter::empty());
+    }
+    /// Whether the card holds `item`'s geometry at `generation`.
+    pub fn holds(&self, item: u64, generation: u64) -> bool {
+        self.resident
+            .get(&item)
+            .is_some_and(|b| b.generation == generation)
+    }
+    /// Items asked for whose lists had been given back while this card
+    /// doesn't hold them (a card made anew): the viewport forgets them
+    /// (`Resident::forget`) and draws again.
+    pub fn take_unfilled(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.unfilled)
+    }
+    /// Upload items whose geometry changed and drop ones no longer drawn.
+    fn sync_resident(&mut self, world: &WorldDraw) {
+        self.sync_materials(world);
+        for look in &world.looks {
+            self.matcaps.ensure(&self.state.queue, look.matcap);
+        }
+        let sent = self.sync_items(&world.items);
+        let device = &self.state.device;
+        let queue = &self.state.queue;
+        let layout = &self.placement_layout;
+        let uploaded = std::cell::Cell::new(sent);
+        // Upload strokes on a new generation; set their placement always.
+        let strokes = |map: &mut operandi_core::fxhash::FxHashMap<u64, Strokes>,
+                       id: u64,
+                       generation: u64,
+                       count: usize,
+                       matrix: glam::Mat4,
+                       stride: u64,
+                       bytes: &dyn Fn() -> Vec<u8>,
+                       label: &str| {
+            if map.get(&id).is_none_or(|b| b.generation != generation) {
+                let bytes = bytes();
+                uploaded.set(uploaded.get() + bytes.len() as u64);
+                let buffer =
+                    VertexChunks::new(device, label, &bytes, stride, wgpu::BufferUsages::VERTEX);
+                let placement = map
+                    .remove(&id)
+                    .map(|b| b.placement)
+                    .unwrap_or_else(|| Placement::new(device, queue, layout));
+                map.insert(
+                    id,
+                    Strokes {
+                        generation,
+                        buffer,
+                        count: count as u32,
+                        placement,
+                    },
+                );
+            }
+            if let Some(b) = map.get_mut(&id) {
+                b.placement.set(queue, matrix, glam::DMat4::IDENTITY);
+            }
+        };
+        for (id, generation, dots, matrix, _) in &world.dots {
+            strokes(
+                &mut self.dot_buffers,
+                *id,
+                *generation,
+                dots.len(),
+                *matrix,
+                DOT_STRIDE,
+                &|| dot_bytes(dots),
+                "Operandi resident points",
+            );
+        }
+        for (id, generation, seams, matrix) in &world.seams {
+            strokes(
+                &mut self.seam_buffers,
+                *id,
+                *generation,
+                seams.len(),
+                *matrix,
+                EDGE_STRIDE,
+                &|| edge_bytes(seams),
+                "Operandi resident UV seams",
             );
         }
         // Whole selected items: the selection is a uniform, not geometry.

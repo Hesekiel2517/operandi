@@ -22,13 +22,15 @@ const RETURN: f64 = 0.75;
 /// How often the card is asked (cheap, but not every frame).
 const EVERY: Duration = Duration::from_millis(250);
 /// Bytes one drawn triangle is expected to take before any are held to
-/// measure from: the viewport's own copy of the fill and wire (gpu_scene.rs
-/// `ItemGeometry`) plus the card's, measured on plain quads
-/// (big-scene-perf, 2026-11-28: about 2.2 KB per quad once built lists
-/// are trimmed). Opening a big scene plans its stand-ins with it, so the
-/// first frame no longer builds every item before the first reading (it
-/// ran past 150 GB on a 17,000-item scene).
-const PRIOR_PER_TRIANGLE: f64 = 1_200.;
+/// measure from: the card's copy of the fill and wire, about 1 KB a plain
+/// quad (three 52-byte fill corners a triangle, and a 360-byte stroke for
+/// each side two quads share). The viewport's own lists no longer count:
+/// they go back once uploaded (gpu_scene.rs `Resident::release`; with
+/// them it was about 2.2 KB a quad, big-scene-perf 2026-11-28). Opening a
+/// big scene plans its stand-ins with it, so the first frame no longer
+/// builds every item before the first reading (it ran past 150 GB on a
+/// 17,000-item scene).
+const PRIOR_PER_TRIANGLE: f64 = 600.;
 
 /// The card's memory now, in bytes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -177,6 +179,14 @@ fn half_the_memory() -> u64 {
         });
         if total == 0 { u64::MAX } else { total / 2 }
     })
+}
+
+/// Bytes of built lists the viewport keeps for edits to patch
+/// (gpu_scene.rs `Resident::release`): an eighth of the computer's memory,
+/// 2 GB at least. The meshes being edited rarely come near it; a scene
+/// with thousands of meshes selected would.
+pub fn list_budget() -> u64 {
+    (half_the_memory() / 4).max(2 << 30)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -357,7 +367,7 @@ mod tests {
     #[test]
     fn items_not_built_yet_are_planned_before_they_are_built() {
         // A scene just opened: nothing on the card, 40M triangles to build
-        // against a 10 GB budget at the prior's ~1.2 KB a triangle.
+        // against a 10 GB budget at the prior's 0.6 KB a triangle.
         let mut w = MemoryWatch::default();
         let items = [
             (1, 20_000_000, false),
