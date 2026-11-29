@@ -40,7 +40,7 @@ pub const LUT_N: usize = 16;
 /// Rows of the table at the start of the viewport's parameter buffer.
 pub const LUT_ROWS: usize = LUT_N * LUT_N;
 /// Rows one surface takes in the parameter buffer ([`Params::rows`]).
-pub const SURFACE_ROWS: usize = 6;
+pub const SURFACE_ROWS: usize = 8;
 /// Samples per table cell.
 const LUT_SAMPLES: u32 = 1024;
 /// Roughness the key light's highlight is drawn with at least: a mirror
@@ -48,10 +48,14 @@ const LUT_SAMPLES: u32 = 1024;
 /// stands in for the light having some size
 /// (provisional, VM-Q02).
 pub const LIGHT_MIN_ROUGHNESS: f32 = 0.1;
-/// Cycles' defaults for inputs Operandi doesn't set: Coat IOR, Sheen
-/// Roughness.
-const COAT_IOR: f32 = 1.5;
+/// The default material's Coat IOR (OpenPBR's 1.6, which it hands
+/// Cycles), and Cycles' Sheen Roughness and Thin Film IOR.
+const COAT_IOR: f32 = 1.6;
 const SHEEN_ROUGHNESS: f32 = 0.5;
+const THIN_FILM_IOR: f32 = 1.33;
+/// The wavelengths (nm) the thin film is worked out at for red, green
+/// and blue.
+const FILM_WAVELENGTHS: [f32; 3] = [610., 550., 465.];
 
 /// One surface's principled values for the viewport, linear light.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -84,6 +88,15 @@ pub struct Params {
     pub subsurface: f32,
     /// Subsurface Radius, largest channel 1.
     pub subsurface_radius: [f32; 3],
+    /// Coat IOR.
+    pub coat_ior: f32,
+    /// Sheen Tint and Sheen Roughness.
+    pub sheen_tint: [f32; 3],
+    pub sheen_roughness: f32,
+    /// Thin Film Thickness (nm, 0 = no film) and IOR: the film colours
+    /// the reflections by interference (iridescence).
+    pub thin_film_thickness: f32,
+    pub thin_film_ior: f32,
 }
 
 /// How far (in N·L) light wraps past the terminator on a surface with
@@ -110,6 +123,11 @@ impl Default for Params {
             coat_bump: 1.,
             subsurface: 0.,
             subsurface_radius: [1.; 3],
+            coat_ior: COAT_IOR,
+            sheen_tint: [1.; 3],
+            sheen_roughness: SHEEN_ROUGHNESS,
+            thin_film_thickness: 0.,
+            thin_film_ior: THIN_FILM_IOR,
         }
     }
 }
@@ -152,6 +170,11 @@ impl Params {
             } else {
                 [0.; 3]
             },
+            coat_ior: one(Input::CoatIor, d.coat_ior).max(1.),
+            sheen_tint: three(Input::SheenTint, d.sheen_tint),
+            sheen_roughness: one(Input::SheenRoughness, d.sheen_roughness).clamp(0., 1.),
+            thin_film_thickness: one(Input::ThinFilmThickness, 0.).clamp(0., 100_000.),
+            thin_film_ior: one(Input::ThinFilmIor, d.thin_film_ior).max(1.),
         }
     }
     /// The parameter rows the shader's `op_surface` reads.
@@ -160,6 +183,7 @@ impl Params {
         let e = self.emission;
         let c = self.coat_tint;
         let r = self.subsurface_radius;
+        let st = self.sheen_tint;
         [
             [t[0], t[1], t[2], self.metallic],
             [self.roughness, self.level, self.ior, self.coat],
@@ -170,8 +194,10 @@ impl Params {
                 self.subsurface,
             ],
             [e[0], e[1], e[2], self.coat_bump],
-            [c[0], c[1], c[2], 0.],
-            [r[0], r[1], r[2], 0.],
+            [c[0], c[1], c[2], self.coat_ior],
+            [r[0], r[1], r[2], self.sheen_roughness],
+            [st[0], st[1], st[2], self.thin_film_thickness],
+            [self.thin_film_ior, 0., 0., 0.],
         ]
     }
 }
@@ -313,6 +339,43 @@ fn fuzz(nv: f32, rough: f32) -> f32 {
         - 0.2246;
     (den / num).clamp(0., 1.)
 }
+/// The reflectance of a thin film (thickness `nm`, index `film`) on a
+/// base of index `base`, seen at cosine `cos1` from air, at wavelength
+/// `lambda` (nm): the two-interface Airy sum, s and p averaged.
+fn film_reflectance(cos1: f32, nm: f32, film: f32, base: f32, lambda: f32) -> f32 {
+    let sin1 = 1. - cos1 * cos1;
+    let cos2_sq = 1. - sin1 / (film * film);
+    let cos3_sq = 1. - sin1 / (base * base);
+    if cos2_sq <= 0. || cos3_sq <= 0. {
+        return 1.;
+    }
+    let (cos2, cos3) = (cos2_sq.sqrt(), cos3_sq.sqrt());
+    let delta = 4. * std::f32::consts::PI * film * nm * cos2 / lambda;
+    let airy = |r12: f32, r23: f32| {
+        let k = 2. * r12 * r23 * delta.cos();
+        (r12 * r12 + r23 * r23 + k) / (1. + r12 * r12 * r23 * r23 + k)
+    };
+    let s = airy(
+        (cos1 - film * cos2) / (cos1 + film * cos2),
+        (film * cos2 - base * cos3) / (film * cos2 + base * cos3),
+    );
+    let p = airy(
+        (film * cos1 - cos2) / (film * cos1 + cos2),
+        (base * cos2 - film * cos3) / (base * cos2 + film * cos3),
+    );
+    ((s + p) * 0.5).clamp(0., 1.)
+}
+
+/// How a thin film recolours a reflection of a base of index `base` seen
+/// at `nv`: per channel, the film's reflectance over the bare base's.
+fn film_tint(nv: f32, nm: f32, film: f32, base: f32) -> [f32; 3] {
+    if nm <= 0. {
+        return [1.; 3];
+    }
+    let bare = film_reflectance(nv, 0., base, base, 550.).max(1e-4);
+    FILM_WAVELENGTHS.map(|l| film_reflectance(nv, nm, film, base, l) / bare)
+}
+
 /// The GGX lobe toward the key light, scaled to reflect all it takes
 /// (`ess`: its albedo from the table), times π so it matches the key
 /// light's Lambert strength; N·L is in it.
@@ -431,19 +494,21 @@ pub fn shade(
     let mut coat = [0f32; 3];
     let mut coat_ess = 1.;
     let scale = |w: &mut [f32; 3], k: [f32; 3]| (0..3).for_each(|c| w[c] *= k[c]);
-    // Sheen (white tint), taken as diffuse as EEVEE does.
+    // Sheen, taken as diffuse as EEVEE does.
     if s.sheen > 0. {
-        let fz = s.sheen.max(0.) * fuzz(nv, SHEEN_ROUGHNESS);
-        (0..3).for_each(|c| diffuse[c] += w[c] * fz);
-        scale(&mut w, [(1. - fz).max(0.); 3]);
+        let fz = s.sheen.max(0.) * fuzz(nv, s.sheen_roughness);
+        let tint = s.sheen_tint.map(|t| t.max(0.));
+        (0..3).for_each(|c| diffuse[c] += w[c] * fz * tint[c]);
+        let most = tint[0].max(tint[1]).max(tint[2]);
+        scale(&mut w, [(1. - fz * most).max(0.); 3]);
     }
-    // Coat (white tint, IOR 1.5).
+    // Coat (white).
     let coat_w = s.coat.clamp(0., 1.);
     if coat_w > 0. {
         let t = lut_at(table, s.coat_roughness.clamp(0., 1.), nv);
         coat_ess = t[0] + t[1];
-        let f90 = (2.33 / 0.33 * f0_amplitude(COAT_IOR)).clamp(0., 1.);
-        let r = f0_from_ior(COAT_IOR) * t[0] + f90 * t[1];
+        let f90 = (2.33 / 0.33 * f0_amplitude(s.coat_ior)).clamp(0., 1.);
+        let r = f0_from_ior(s.coat_ior) * t[0] + f90 * t[1];
         (0..3).for_each(|c| coat[c] = w[c] * coat_w * r);
         scale(&mut w, [(1. - r * coat_w).clamp(0., 1.); 3]);
         // Coat Tint colours everything under the coat.
@@ -454,7 +519,10 @@ pub fn shade(
     // Metal: F82-tint Fresnel, multiple-scattering compensated.
     let metallic = s.metallic.clamp(0., 1.);
     let tint = s.tint.map(|c| c.max(0.));
+    let film = |base_ior: f32| film_tint(nv, s.thin_film_thickness, s.thin_film_ior, base_ior);
     if metallic > 0. {
+        let base_ior = ior_from_f0(base[0].max(base[1]).max(base[2]).clamp(0., 0.99)).max(1.01);
+        let f = film(base_ior);
         const F: f32 = 6. / 7.;
         let f5 = F.powi(5);
         let f6 = F.powi(6);
@@ -466,7 +534,7 @@ pub fn shade(
             let schlick = f0 + (1. - f0) * f5;
             let b = schlick * (7. / f6) * (1. - tint[c].min(1.));
             r -= b * spec[2];
-            refl[c] += w[c] * metallic * r.max(0.);
+            refl[c] += w[c] * metallic * (r * f[c]).clamp(0., 1.);
         }
         scale(&mut w, [1. - metallic; 3]);
     }
@@ -474,11 +542,12 @@ pub fn shade(
     let ior = modulate_ior((s.level * 2.).max(0.), s.ior.max(1e-5));
     if ior != 1. {
         let f90 = (2.33 / 0.33 * f0_amplitude(ior)).clamp(0., 1.);
+        let f = film(ior);
         let mut r = [0f32; 3];
         for c in 0..3 {
             let f0 = (f0_from_ior(ior) * tint[c]).clamp(0., 1.);
             let favg = f0 + (f90 - f0) / 21.;
-            r[c] = (f0 * spec[0] + f90 * spec[1]) / (1. - (1. - ess) * favg);
+            r[c] = ((f0 * spec[0] + f90 * spec[1]) / (1. - (1. - ess) * favg) * f[c]).clamp(0., 1.);
             refl[c] += w[c] * r[c];
         }
         let most = r[0].max(r[1]).max(r[2]);
@@ -601,7 +670,7 @@ pub fn wgsl() -> String {
     let d = Params::default();
     let lit = |v: f32| format!("{v:?}");
     let surface = format!(
-        "OpSurface(vec3<f32>({}, {}, {}), {}, {}, {}, {}, {}, {}, {}, {}, vec3<f32>({}, {}, {}), 0.0, 0.0, vec3<f32>(1.0), vec3<f32>(1.0), vec3<f32>(0.0))",
+        "OpSurface(vec3<f32>({}, {}, {}), {}, {}, {}, {}, {}, {}, {}, {}, vec3<f32>({}, {}, {}), 0.0, 0.0, vec3<f32>(1.0), vec3<f32>(1.0), vec3<f32>(0.0), {}, vec3<f32>(1.0), {}, 0.0, {})",
         lit(d.tint[0]),
         lit(d.tint[1]),
         lit(d.tint[2]),
@@ -616,16 +685,16 @@ pub fn wgsl() -> String {
         lit(d.emission[0]),
         lit(d.emission[1]),
         lit(d.emission[2]),
+        lit(d.coat_ior),
+        lit(d.sheen_roughness),
+        lit(d.thin_film_ior),
     );
     WGSL.replace("{lut_n}", &format!("{LUT_N}u"))
         .replace("{list_len}", &crate::shader_wgsl::LIST_LEN.to_string())
         .replace("{min_rough}", &lit(LIGHT_MIN_ROUGHNESS))
-        .replace("{coat_f0}", &lit(f0_from_ior(COAT_IOR)))
-        .replace(
-            "{coat_f90}",
-            &lit((2.33 / 0.33 * f0_amplitude(COAT_IOR)).clamp(0., 1.)),
-        )
-        .replace("{sheen_rough}", &lit(SHEEN_ROUGHNESS))
+        .replace("{film_r}", &lit(FILM_WAVELENGTHS[0]))
+        .replace("{film_g}", &lit(FILM_WAVELENGTHS[1]))
+        .replace("{film_b}", &lit(FILM_WAVELENGTHS[2]))
         .replace("{sss_wrap}", &lit(SUBSURFACE_WRAP))
         .replace("{default_surface}", &surface)
 }
@@ -640,13 +709,39 @@ struct OpSurface {
   // The coat's normal when it differs from the surface's (Clearcoat Bump,
   // set by the fill shader), else zero.
   coat_n: vec3<f32>,
+  coat_ior: f32, sheen_tint: vec3<f32>, sheen_roughness: f32,
+  film_thickness: f32, film_ior: f32,
 };
 fn op_default_surface() -> OpSurface { return {default_surface}; }
 fn op_surface(row: u32) -> OpSurface {
   let a = op_params[row]; let b = op_params[row + 1u];
   let c = op_params[row + 2u]; let d = op_params[row + 3u];
   let e = op_params[row + 4u]; let f = op_params[row + 5u];
-  return OpSurface(a.xyz, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, d.xyz, c.w, d.w, e.xyz, f.xyz, vec3<f32>(0.0));
+  let g = op_params[row + 6u]; let h = op_params[row + 7u];
+  return OpSurface(a.xyz, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, d.xyz, c.w, d.w, e.xyz, f.xyz, vec3<f32>(0.0),
+    e.w, g.xyz, f.w, g.w, h.x);
+}
+// blender_principled.rs `film_reflectance` and `film_tint`.
+fn op_film_r(cos1: f32, nm: f32, film: f32, base: f32, lambda: f32) -> f32 {
+  let sin1 = 1.0 - cos1 * cos1;
+  let c2 = 1.0 - sin1 / (film * film);
+  let c3 = 1.0 - sin1 / (base * base);
+  if (c2 <= 0.0 || c3 <= 0.0) { return 1.0; }
+  let cos2 = sqrt(c2); let cos3 = sqrt(c3);
+  let cd = cos(4.0 * 3.14159265 * film * nm * cos2 / lambda);
+  let s12 = (cos1 - film * cos2) / (cos1 + film * cos2);
+  let s23 = (film * cos2 - base * cos3) / (film * cos2 + base * cos3);
+  let p12 = (film * cos1 - cos2) / (film * cos1 + cos2);
+  let p23 = (base * cos2 - film * cos3) / (base * cos2 + film * cos3);
+  let ks = 2.0 * s12 * s23 * cd; let kp = 2.0 * p12 * p23 * cd;
+  let rs = (s12 * s12 + s23 * s23 + ks) / (1.0 + s12 * s12 * s23 * s23 + ks);
+  let rp = (p12 * p12 + p23 * p23 + kp) / (1.0 + p12 * p12 * p23 * p23 + kp);
+  return clamp((rs + rp) * 0.5, 0.0, 1.0);
+}
+fn op_film_tint(nv: f32, nm: f32, film: f32, base: f32) -> vec3<f32> {
+  if (nm <= 0.0) { return vec3<f32>(1.0); }
+  let bare = max(op_film_r(nv, 0.0, base, base, 550.0), 1e-4);
+  return vec3<f32>(op_film_r(nv, nm, film, base, {film_r}), op_film_r(nv, nm, film, base, {film_g}), op_film_r(nv, nm, film, base, {film_b})) / bare;
 }
 fn op_lut(roughness: f32, nv: f32) -> vec4<f32> {
   let n = f32({lut_n} - 1u);
@@ -750,15 +845,16 @@ fn op_principled_lit(base: vec3<f32>, s: OpSurface, n: vec3<f32>, v: vec3<f32>, 
   var coat = vec3<f32>(0.0);
   var coat_ess = 1.0;
   if (s.sheen > 0.0) {
-    let fz = max(s.sheen, 0.0) * op_fuzz(nv, {sheen_rough});
-    diffuse += w * fz;
-    w *= max(1.0 - fz, 0.0);
+    let fz = max(s.sheen, 0.0) * op_fuzz(nv, s.sheen_roughness);
+    let st = max(s.sheen_tint, vec3<f32>(0.0));
+    diffuse += w * fz * st;
+    w *= max(1.0 - fz * max(st.x, max(st.y, st.z)), 0.0);
   }
   let coat_w = clamp(s.coat, 0.0, 1.0);
   if (coat_w > 0.0) {
     let t = op_lut(clamp(s.coat_roughness, 0.0, 1.0), nv);
     coat_ess = t.x + t.y;
-    let r = {coat_f0} * t.x + {coat_f90} * t.y;
+    let r = op_f0_from_ior(s.coat_ior) * t.x + clamp(2.33 / 0.33 * op_f0_amp(s.coat_ior), 0.0, 1.0) * t.y;
     coat = w * coat_w * r;
     w *= clamp(1.0 - r * coat_w, 0.0, 1.0);
     w *= vec3<f32>(1.0) + (max(s.coat_tint, vec3<f32>(0.0)) - vec3<f32>(1.0)) * coat_w;
@@ -767,6 +863,7 @@ fn op_principled_lit(base: vec3<f32>, s: OpSurface, n: vec3<f32>, v: vec3<f32>, 
   let metallic = clamp(s.metallic, 0.0, 1.0);
   let tint = max(s.tint, vec3<f32>(0.0));
   if (metallic > 0.0) {
+    let film = op_film_tint(nv, s.film_thickness, s.film_ior, max(op_ior_from_f0(clamp(max(base.x, max(base.y, base.z)), 0.0, 0.99)), 1.01));
     let f = 6.0 / 7.0;
     let f2 = f * f;
     let f5 = f2 * f2 * f;
@@ -778,7 +875,7 @@ fn op_principled_lit(base: vec3<f32>, s: OpSurface, n: vec3<f32>, v: vec3<f32>, 
     let schlick = f0 + (1.0 - f0) * f5;
     let b = schlick * (7.0 / f6) * (1.0 - min(tint, vec3<f32>(1.0)));
     r -= b * spec.z;
-    refl += w * metallic * max(r, vec3<f32>(0.0));
+    refl += w * metallic * clamp(r * film, vec3<f32>(0.0), vec3<f32>(1.0));
     w *= 1.0 - metallic;
   }
   let ior = op_modulate_ior(max(s.level * 2.0, 0.0), max(s.ior, 1e-5));
@@ -786,7 +883,8 @@ fn op_principled_lit(base: vec3<f32>, s: OpSurface, n: vec3<f32>, v: vec3<f32>, 
     let f90 = clamp(2.33 / 0.33 * op_f0_amp(ior), 0.0, 1.0);
     let f0 = clamp(vec3<f32>(op_f0_from_ior(ior)) * tint, vec3<f32>(0.0), vec3<f32>(1.0));
     let favg = f0 + (f90 - f0) / 21.0;
-    let r = (f0 * spec.x + f90 * spec.y) / (1.0 - (1.0 - ess) * favg);
+    let film = op_film_tint(nv, s.film_thickness, s.film_ior, ior);
+    let r = clamp((f0 * spec.x + f90 * spec.y) / (1.0 - (1.0 - ess) * favg) * film, vec3<f32>(0.0), vec3<f32>(1.0));
     refl += w * r;
     w *= max(1.0 - max(r.x, max(r.y, r.z)), 0.0);
   }
@@ -989,14 +1087,21 @@ mod tests {
             coat_bump: 0.35,
             subsurface: 0.45,
             subsurface_radius: [1., 0.5, 0.25],
+            coat_ior: 1.6,
+            sheen_tint: [0.3, 0.2, 0.1],
+            sheen_roughness: 0.7,
+            thin_film_thickness: 400.,
+            thin_film_ior: 1.4,
         };
         let r = p.rows();
         assert_eq!(r[0], [0.1, 0.2, 0.3, 0.4]);
         assert_eq!(r[1], [0.5, 0.6, 1.7, 0.8]);
         assert_eq!(r[2], [0.9, 0.25, 1.25, 0.45]);
         assert_eq!(r[3], [2., 3., 4., 0.35]);
-        assert_eq!(r[4], [0.7, 0.6, 0.5, 0.]);
-        assert_eq!(r[5], [1., 0.5, 0.25, 0.]);
+        assert_eq!(r[4], [0.7, 0.6, 0.5, 1.6]);
+        assert_eq!(r[5], [1., 0.5, 0.25, 0.7]);
+        assert_eq!(r[6], [0.3, 0.2, 0.1, 400.]);
+        assert_eq!(r[7], [1.4, 0., 0., 0.]);
         let w = wgsl();
         assert!(!w.contains("{lut_n}") && !w.contains("{default_surface}"));
         assert!(!w.contains("{sss_wrap}"));
@@ -1038,6 +1143,47 @@ mod tests {
         };
         let c = shade([1.; 3], &coated, n, v, l, 1., &lights);
         assert!(c[0] > 3. * c[1], "{c:?}");
+    }
+
+    /// A thin film colours the reflection by interference, and changes
+    /// the colour as the view tilts; no film leaves the reflection as it
+    /// was. Sheen takes its tint.
+    #[test]
+    fn thin_film_and_sheen_tint_colour_the_surface() {
+        let lights = Lights {
+            key: 0.,
+            ambient: [1.; 3],
+        };
+        let black = [0.; 3];
+        let plain = Params::default();
+        let filmed = Params {
+            thin_film_thickness: 300.,
+            ..plain
+        };
+        let tilt = [0.8f32.sin(), 0., 0.8f32.cos()];
+        let a = shade(black, &plain, UP, UP, UP, 0., &lights);
+        near(a[0], a[2], 1e-5);
+        let b = shade(black, &filmed, UP, UP, UP, 0., &lights);
+        let c = shade(black, &filmed, UP, tilt, UP, 0., &lights);
+        let spread = |v: [f32; 3]| v[0].max(v[1]).max(v[2]) - v[0].min(v[1]).min(v[2]);
+        assert!(spread(b) > 0.01, "{b:?}");
+        assert!(
+            (0..3).any(|k| (b[k] / b[0] - c[k] / c[0]).abs() > 0.02),
+            "{b:?} {c:?}"
+        );
+        // A zero-thickness film is the bare surface.
+        assert_eq!(film_tint(0.7, 0., 1.33, 1.5), [1.; 3]);
+        // The film's reflectance with no thickness and the base's own
+        // index is plain Fresnel: 4 % for glass straight on.
+        near(film_reflectance(1., 0., 1.5, 1.5, 550.), 0.04, 1e-4);
+        let red_sheen = Params {
+            sheen: 1.,
+            sheen_tint: [1., 0., 0.],
+            level: 0.,
+            ..plain
+        };
+        let s = shade(black, &red_sheen, UP, tilt, UP, 0., &lights);
+        assert!(s[0] > 0.01 && s[1] < 1e-6, "{s:?}");
     }
 
     /// The default parameters are the default material's.
