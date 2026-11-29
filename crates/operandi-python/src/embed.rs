@@ -498,10 +498,16 @@ fn item_put_of(
     n: usize,
     d: &Bound<'_, pyo3::types::PyDict>,
 ) -> PyResult<operandi_core::item_put::ItemPut> {
-    use operandi_core::item_put::{ItemPut, PutKind, PutParent};
+    use operandi_core::item_put::{ItemPut, PutKind, PutParent, PutRef};
     use pyo3::exceptions::PyValueError;
-    const KEYS: [&str; 12] = [
+    const KEYS: [&str; 18] = [
         "item",
+        "instance_of",
+        "instance_of_entry",
+        "mesh_from",
+        "mesh_from_entry",
+        "rotation",
+        "scale",
         "kind",
         "name",
         "parent",
@@ -553,6 +559,7 @@ fn item_put_of(
     let mut normals = None;
     let mut hard_edges = None;
     let mut position = None;
+    let mut group_tag = None;
     let mesh = match get("points")? {
         Some(_) if get("weld")?.is_some() => {
             return Err(PyValueError::new_err(format!(
@@ -597,7 +604,8 @@ fn item_put_of(
                 .map(|v| v.extract())
                 .transpose()?
                 .unwrap_or(false);
-            const WELD_KEYS: [&str; 9] = [
+            const WELD_KEYS: [&str; 10] = [
+                "groups_tag",
                 "positions",
                 "indices",
                 "faces",
@@ -618,6 +626,7 @@ fn item_put_of(
                 }
             }
             let hard_angle = buf("hard_angle")?.map(|v| v.extract()).transpose()?;
+            let groups_tag: Option<String> = buf("groups_tag")?.map(|v| v.extract()).transpose()?;
             let (positions, indices, faces) =
                 (f32s("positions")?, i32s("indices")?, i32s("faces")?);
             let (normal_values, groups) = (f32s("normals")?, i32s("groups")?);
@@ -640,6 +649,15 @@ fn item_put_of(
                 normals = welded.corner_normals;
                 hard_edges = Some(welded.hard_edges);
                 position = welded.center;
+                if let Some(tag) = groups_tag {
+                    // No CAD faces given: an old tag would be wrong now.
+                    let text = if groups.is_empty() {
+                        String::new()
+                    } else {
+                        operandi_core::polygon_groups::encode(&welded.polygon_groups)
+                    };
+                    group_tag = Some((tag, text));
+                }
                 Some(welded.mesh)
             }
         }
@@ -668,6 +686,11 @@ fn item_put_of(
         }
         None => Vec::new(),
     };
+    let mut tags = tags;
+    if let Some((kind, value)) = group_tag {
+        tags.retain(|(k, _)| *k != kind);
+        tags.push((kind, value));
+    }
     Ok(ItemPut {
         item: get("item")?.map(|v| v.extract()).transpose()?,
         kind,
@@ -683,20 +706,47 @@ fn item_put_of(
         material: get("material")?.map(|v| v.extract()).transpose()?,
         tags,
         visible: get("visible")?.map(|v| v.extract()).transpose()?,
+        rotation: get("rotation")?.map(|v| v.extract()).transpose()?,
+        scale: get("scale")?.map(|v| v.extract()).transpose()?,
+        instance_of: match (get("instance_of")?, get("instance_of_entry")?) {
+            (Some(_), Some(_)) => {
+                return Err(PyValueError::new_err(format!(
+                    "entry {n}: give instance_of or instance_of_entry, not both"
+                )));
+            }
+            (Some(i), None) => Some(PutRef::Item(i.extract()?)),
+            (None, Some(k)) => Some(PutRef::Entry(k.extract()?)),
+            (None, None) => None,
+        },
+        mesh_from: match (get("mesh_from")?, get("mesh_from_entry")?) {
+            (Some(_), Some(_)) => {
+                return Err(PyValueError::new_err(format!(
+                    "entry {n}: give mesh_from or mesh_from_entry, not both"
+                )));
+            }
+            (Some(i), None) => Some(PutRef::Item(i.extract()?)),
+            (None, Some(k)) => Some(PutRef::Entry(k.extract()?)),
+            (None, None) => None,
+        },
     })
 }
 
 #[pyfunction]
+#[pyo3(signature = (label, entries, instances=false))]
 fn put_items(
     py: Python<'_>,
     label: String,
     entries: Vec<Bound<'_, pyo3::types::PyDict>>,
+    instances: bool,
 ) -> PyResult<(bool, Option<String>)> {
-    let puts = entries
+    let mut puts = entries
         .iter()
         .enumerate()
         .map(|(n, d)| item_put_of(py, n, d))
         .collect::<PyResult<Vec<_>>>()?;
+    if instances {
+        operandi_core::item_put::find_instances(&mut puts);
+    }
     // Built and checked here, on the script's thread: the app's turn only
     // puts them in the scene.
     let prepared = operandi_core::item_put::PreparedPuts::new(puts)

@@ -209,9 +209,9 @@ fn headless_entries_carry_their_arguments() {
     // renderer-kit commands (operandi.render.renderer/renderers/snapshot),
     // the five operandi.muscle.* commands, the three skin influence
     // commands (MU-61, MU-62, MU-64), operandi.muscle.addBodyMuscles and
-    // .mirror (MU-80, MU-82), operandi.kit.panelGet and operandi.item.list
-    // (kit Python parts).
-    assert_eq!(crate::command_exec::specs().count(), 378);
+    // .mirror (MU-80, MU-82), operandi.kit.panelGet, operandi.item.list
+    // (kit Python parts), operandi.groups.* (4) and operandi.scene.snapshot.
+    assert_eq!(crate::command_exec::specs().count(), 383);
 }
 
 #[test]

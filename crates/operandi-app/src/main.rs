@@ -320,6 +320,8 @@ mod kit_commands;
 mod kit_manager;
 #[path = "kits/kit_ui.rs"]
 mod kit_ui;
+#[path = "kits/kit_view.rs"]
+mod kit_view;
 #[path = "selections/lasso.rs"]
 mod lasso;
 #[path = "window_layout/layout.rs"]
@@ -653,6 +655,8 @@ mod usd_import_dialog;
 #[cfg(all(test, feature = "cycles", feature = "usd"))]
 #[path = "render/usd_render_tests.rs"]
 mod usd_render_tests;
+#[path = "commands/view_camera.rs"]
+mod view_camera;
 // Pen-tablet input is read only on macOS; elsewhere the code is unused.
 #[path = "render/bake_dialogs.rs"]
 mod bake_dialogs;

@@ -79,6 +79,17 @@
   refused live switch restores the placed-centre marker. Behaviour is
   otherwise unchanged. Not yet: Item mode, the menu table, falloff side
   sampling, S-09's mirrored frame. Provisional: ACR-Q21..Q27.
+- **Kit core for outside-program kits (2026-11-29, branch kit-core):**
+  what the Octane and Plasticity kits need from Operandi, without the kits
+  (they move to their own repos). `[[panel.image]]` (a picture from a
+  declared folder, reloaded when it changes), `[[view]]` (a view-area kind
+  showing a kit-written picture with zoom, pan, info line, render region,
+  buttons with icons, on-states, pick tools and drop-downs), panel button
+  icons and sections, `[permissions] programs`, `operandi.scene.snapshot`
+  (render, camera, materials with OSL texture shaders, environment,
+  lights, scatters, outputs, meshes, time), `operandi.view.camera`
+  (Python), `shader_osl` (shader expressions as OSL). Provisional: kit
+  views can't draw overlays; picking is the kit's job.
 - **Kit developer guide (2026-11-28, branch claude/project-thread-rdt0tn):**
   "Making kits" section of the User Guide (docs/guide/src/kits/: getting
   started, kit.toml reference by API version, importers, kit commands and

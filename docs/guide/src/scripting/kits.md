@@ -60,6 +60,17 @@ commands with those values. The **Command Macro** example has **Kits >
 Command Macro > Add Pair** and a **Mesh Pair** panel. Turn the kit off and
 they go away.
 
+A panel's buttons can carry the kit's own icons, and its buttons and
+values can come in titled groups. A panel can also show a picture the
+kit's outside program writes, such as a renderer's current frame.
+
+A kit can also add a kind of view, such as a renderer's live picture:
+pick it from any view area's content arrow. Its top row holds the kit's
+tools. A tool drawn pressed is on; a picking tool stays pressed until you
+click it again, and each click on the picture meanwhile picks there (an
+object, a focus point). Drop-down lists choose a value, such as the
+preview size or the pass shown.
+
 ## Commands for managing kits
 
 Everything above is a command too, for scripts:

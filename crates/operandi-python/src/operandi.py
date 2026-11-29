@@ -101,7 +101,7 @@ def mesh_set(points, polygons=None, item=None):
         raise CommandError(text)
 
 
-def put_items(entries, label="Put Items"):
+def put_items(entries, label="Put Items", instances=False):
     """Creates and changes many items as one undo step and returns their
     ids, in order. Much faster than one command per item for a bridge
     bringing a whole file in. Each entry is a dict:
@@ -112,9 +112,17 @@ def put_items(entries, label="Put Items"):
     corner as array("f"), "indices": array("i"), "faces": array("i") face
     id per loop (left out: triangles), "scale": 1.0, "z_up_to_y_up":
     False}, welded into shared points by Operandi; material (every
-    polygon's material tag), tags ({type: value}; "" removes), visible.
+    polygon's material tag), tags ({type: value}; "" removes), visible,
+    position, rotation (radians, XYZ order) and scale ([x, y, z] each),
+    instance_of (a mesh item's id) or instance_of_entry (an entry's
+    index): the item becomes a Mesh Instance showing that mesh;
+    mesh_from or mesh_from_entry instead: it gets its own copy of that
+    mesh (normals, hard edges, UVs), which later edits don't share.
+    instances=True finds copies among the entries' meshes (the same
+    polygons, the points turned, moved, scaled or mirrored) and makes them
+    instances of the first, placed by position, rotation and scale.
     Any problem refuses the whole call."""
-    ok, text = _operandi.put_items(label, list(entries))
+    ok, text = _operandi.put_items(label, list(entries), instances)
     if not ok:
         raise CommandError(text)
     return [int(i) for i in text.split()] if text else []
@@ -178,6 +186,30 @@ def set_tag(item, kind, value):
         return
     run("item.channel", item=item, name="tag:" + kind, value=value)
 
+
+def scene_snapshot(geometry=None, time=None):
+    """The evaluated scene for a bridge to an outside renderer, as a dict:
+    time, render size, render camera, every mesh (id, name, parent, visible,
+    world, revision), materials by tag, lights, Replicators as scatters and
+    the environment. geometry: mesh ids (or "all") whose points, polygons,
+    tags, UVs and normals come too. time: seconds, the scene at that moment
+    (the document doesn't move)."""
+    args = {}
+    if geometry is not None:
+        if not isinstance(geometry, str):
+            geometry = ",".join(str(int(g)) for g in geometry)
+        args["geometry"] = geometry
+    if time is not None:
+        args["time"] = float(time)
+    return query("operandi.scene.snapshot", **args)
+
+
+def view_camera():
+    """The active 3D view's eye, in the shape scene_snapshot() gives the
+    render camera (world rows, horizontal fov, projection, ortho_width),
+    with the view's aspect, size and name: for a bridge whose renderer
+    follows the viewport. Only the app answers it."""
+    return query("operandi.view.camera")
 
 # -- kits (kit API 2, docs/KITS.md) ------------------------------------------
 

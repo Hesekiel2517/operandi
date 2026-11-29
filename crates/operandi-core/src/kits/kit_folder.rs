@@ -239,9 +239,9 @@ impl Package {
             }
             // ZIP entries carry no Unix permissions here: mark the declared
             // helpers runnable.
-            let m = &self.manifest;
-            let helpers = m.importers.iter().map(|i| &i.helper);
-            for table in helpers.chain(m.renderers.iter().map(|r| &r.helper)) {
+            let helpers = self.manifest.importers.iter().map(|i| &i.helper);
+            let renderers = self.manifest.renderers.iter().map(|r| &r.helper);
+            for table in helpers.chain(renderers) {
                 for helper in table.values() {
                     make_runnable(&staging.join(helper))?;
                 }

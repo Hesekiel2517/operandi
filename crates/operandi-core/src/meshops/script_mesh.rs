@@ -199,8 +199,8 @@ pub struct Welded {
     pub corner_normals: Option<Vec<Vec<[f64; 3]>>>,
     /// Edges (lower point first) where the CAD surface has a crease.
     pub hard_edges: std::collections::BTreeSet<(u32, u32)>,
-    /// Per polygon, the index of its CAD face (into `groups`, or the
-    /// order face ids appear in `faces`).
+    /// Per polygon, the index of its CAD face (into `groups`; without
+    /// groups, the order face ids appear in `faces`).
     pub polygon_groups: Vec<u32>,
     /// With [`WeldInput::center`]: where the points' centre was.
     pub center: Option<[f64; 3]>,
@@ -305,17 +305,19 @@ pub fn weld(input: &WeldInput) -> Result<Welded> {
             }
         }
         // Which CAD face: the group range holding this polygon's first
-        // loop, or its face id.
-        let g = if !faces.is_empty() {
-            let next = face_order.len() as u32;
-            *face_order.entry(faces[start]).or_insert(next)
-        } else {
+        // loop, else its face id (a refacet's ngons each have their own).
+        let g = if !groups.is_empty() {
             while group * 2 + 3 < groups.len()
                 && start as i64 >= i64::from(groups[group * 2]) + i64::from(groups[group * 2 + 1])
             {
                 group += 1;
             }
             group as u32
+        } else if !faces.is_empty() {
+            let next = face_order.len() as u32;
+            *face_order.entry(faces[start]).or_insert(next)
+        } else {
+            0
         };
         if corners.len() >= 3 {
             polygons.push(corners);

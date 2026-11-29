@@ -657,3 +657,283 @@ fn welding_a_cad_mesh_keeps_its_normals_and_finds_its_hard_edges() {
     );
     assert_eq!(operandi_core::vertex_normals::hard_edges(mesh).len(), 1);
 }
+
+/// Copies of one part (turned, moved, scaled, mirrored) come in as Mesh
+/// Instances of the first, each where its own points were.
+#[test]
+fn copies_of_a_part_become_instances_placed_like_the_copies() {
+    use glam::{DMat3, DQuat, DVec3};
+    use operandi_core::item_put::{ItemPut, find_instances};
+    use operandi_core::script_mesh::MeshData;
+    // An uneven wedge, so no turn maps it onto itself.
+    let base: Vec<DVec3> = [
+        [0., 0., 0.],
+        [2., 0., 0.],
+        [0., 1., 0.],
+        [0., 0., 3.],
+        [0.5, 0.2, 0.1],
+    ]
+    .iter()
+    .map(|p| DVec3::from_array(*p))
+    .collect();
+    let polygons = vec![vec![0, 2, 1], vec![0, 1, 3], vec![0, 3, 2], vec![1, 2, 3]];
+    let put = |m: DMat3, t: DVec3, centre: Option<DVec3>| {
+        let world: Vec<DVec3> = base.iter().map(|p| m * *p + t).collect();
+        let c = centre.unwrap_or(DVec3::ZERO);
+        ItemPut {
+            mesh: Some(MeshData {
+                points: world.iter().map(|p| (*p - c).to_array()).collect(),
+                polygons: polygons.clone(),
+            }),
+            position: centre.map(|c| c.to_array()),
+            ..Default::default()
+        }
+    };
+    let turn = DMat3::from_quat(DQuat::from_euler(glam::EulerRot::XYZ, 0.3, -1.1, 2.0));
+    let mirror = DMat3::from_diagonal(DVec3::new(-1., 1., 1.));
+    let copies = [
+        (
+            DMat3::IDENTITY,
+            DVec3::ZERO,
+            Some(DVec3::new(0.5, 0.25, 0.75)),
+        ),
+        (DMat3::IDENTITY, DVec3::new(5., 0., 0.), None),
+        (turn, DVec3::new(0., 4., -2.), None),
+        (turn * 2.5, DVec3::new(1., 1., 1.), None),
+        (turn * mirror, DVec3::new(-3., 0., 0.), None),
+    ];
+    let mut puts: Vec<ItemPut> = copies.iter().map(|(m, t, c)| put(*m, *t, *c)).collect();
+    // A different part with the same polygons stays its own mesh.
+    let mut other = put(
+        DMat3::from_diagonal(DVec3::new(1., 2., 1.)),
+        DVec3::ZERO,
+        None,
+    );
+    other.name = Some("Stretched".into());
+    puts.push(other);
+    let want: Vec<Vec<DVec3>> = copies
+        .iter()
+        .map(|(m, t, _)| base.iter().map(|p| *m * *p + *t).collect())
+        .collect();
+    assert_eq!(find_instances(&mut puts), 4);
+    assert!(puts[5].instance_of.is_none() && puts[5].mesh.is_some());
+    let mut e = operandi_core::Editor::default();
+    let ids = e.put_items("Copies", puts).unwrap();
+    let source = e.scene.item(ids[0]).unwrap().clone();
+    for (k, id) in ids.iter().enumerate().take(5).skip(1) {
+        let item = e.scene.item(*id).unwrap();
+        assert_eq!(item.instance_of, Some(ids[0]), "copy {k}");
+        let world = e.scene.world_matrix(*id).unwrap();
+        for (p, w) in source.mesh.vertices.iter().zip(&want[k]) {
+            let got = world.transform_point3(*p);
+            assert!((got - *w).length() < 1e-6, "copy {k}: {got} for {w}");
+        }
+    }
+}
+
+/// A CAD mesh's faces, kept as polygon groups in an item tag: select whole
+/// faces, their borders, Part tags and selection sets.
+#[test]
+fn polygon_groups_select_whole_cad_faces_and_their_borders() {
+    use operandi_core::command_line::run_line;
+    use operandi_core::item_put::ItemPut;
+    use operandi_core::script_mesh::MeshData;
+    let run =
+        |e: &mut operandi_core::Editor, line: &str| run_line(e, line).expect("a headless command");
+    // A cube: two CAD faces, the bottom (polygon 0) and the rest.
+    let points = vec![
+        [0., 0., 0.],
+        [1., 0., 0.],
+        [1., 1., 0.],
+        [0., 1., 0.],
+        [0., 0., 1.],
+        [1., 0., 1.],
+        [1., 1., 1.],
+        [0., 1., 1.],
+    ];
+    let polygons = vec![
+        vec![0, 3, 2, 1],
+        vec![4, 5, 6, 7],
+        vec![0, 1, 5, 4],
+        vec![1, 2, 6, 5],
+        vec![2, 3, 7, 6],
+        vec![3, 0, 4, 7],
+    ];
+    let groups = [3, 8, 8, 8, 8, 8];
+    let mut e = operandi_core::Editor::default();
+    let ids = e
+        .put_items(
+            "Cube",
+            vec![ItemPut {
+                mesh: Some(MeshData { points, polygons }),
+                tags: vec![(
+                    "PLFG".into(),
+                    operandi_core::polygon_groups::encode(&groups),
+                )],
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+    let cube = ids[0];
+    e.scene.selection.item = Some(cube);
+    // Nothing selected: nothing to grow.
+    assert!(run(&mut e, "operandi.groups.select tag:PLFG").is_err());
+    e.scene.selection.faces = vec![3];
+    run(&mut e, "operandi.groups.select tag:PLFG").unwrap();
+    assert_eq!(e.scene.selection.faces, [1, 2, 3, 4, 5]);
+    run(&mut e, "operandi.groups.borders tag:PLFG").unwrap();
+    let mut borders = e.scene.selection.edges.clone();
+    borders.sort();
+    assert_eq!(
+        borders,
+        [(0, 1), (0, 3), (1, 2), (2, 3)],
+        "the bottom's rim"
+    );
+    run(&mut e, "operandi.groups.parts tag:PLFG").unwrap();
+    let parts: Vec<_> = e
+        .scene
+        .item(cube)
+        .unwrap()
+        .mesh
+        .faces
+        .iter()
+        .map(|f| f.part.clone())
+        .collect();
+    assert_eq!(parts[0].as_deref(), Some("Face 3"));
+    assert_eq!(parts[5].as_deref(), Some("Face 8"));
+    run(&mut e, "operandi.groups.sets tag:PLFG prefix:CAD").unwrap();
+    let sets = &e.scene.item(cube).unwrap().mesh.attributes.polygon_sets;
+    assert_eq!(sets["CAD3"].len(), 1);
+    assert_eq!(sets["CAD8"].len(), 5);
+    // Undo takes the sets away again.
+    e.dispatch(operandi_core::Command::Undo).unwrap();
+    assert!(
+        e.scene
+            .item(cube)
+            .unwrap()
+            .mesh
+            .attributes
+            .polygon_sets
+            .is_empty()
+    );
+    // A mesh that changed since is refused.
+    e.scene.item_mut(cube).unwrap().common.extras.tags[0].value = "3:1".into();
+    let refused = run(&mut e, "operandi.groups.select tag:PLFG").unwrap_err();
+    assert!(refused.contains("has changed"), "{refused}");
+    assert!(run(&mut e, "operandi.groups.select tag:NOPE").is_err());
+}
+
+/// With fillets, a face selection takes the small bent faces between it
+/// and its neighbours, but not the neighbours.
+#[test]
+fn polygon_groups_select_faces_with_their_fillets() {
+    use operandi_core::command_line::run_line;
+    use operandi_core::item_put::ItemPut;
+    use operandi_core::script_mesh::MeshData;
+    // A wide floor, a two-strip fillet, a wall.
+    let points = vec![
+        [-20., 0., 0.],
+        [10., 0., 0.],
+        [10., 10., 0.],
+        [-20., 10., 0.],
+        [10.3, 0., 0.05],
+        [10.3, 10., 0.05],
+        [10.5, 0., 0.3],
+        [10.5, 10., 0.3],
+        [10.5, 0., 20.],
+        [10.5, 10., 20.],
+    ];
+    let polygons = vec![
+        vec![0, 1, 2, 3],
+        vec![1, 4, 5, 2],
+        vec![4, 6, 7, 5],
+        vec![6, 8, 9, 7],
+    ];
+    let mut e = operandi_core::Editor::default();
+    let ids = e
+        .put_items(
+            "Fillet",
+            vec![ItemPut {
+                mesh: Some(MeshData { points, polygons }),
+                tags: vec![(
+                    "PLFG".into(),
+                    operandi_core::polygon_groups::encode(&[0, 1, 1, 2]),
+                )],
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+    e.scene.selection.item = Some(ids[0]);
+    e.scene.selection.faces = vec![0];
+    run_line(&mut e, "operandi.groups.select tag:PLFG")
+        .unwrap()
+        .unwrap();
+    assert_eq!(e.scene.selection.faces, [0], "the floor alone");
+    run_line(&mut e, "operandi.groups.select tag:PLFG fillets:true")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        e.scene.selection.faces,
+        [0, 1, 2],
+        "the floor and its fillet"
+    );
+    // A stricter bend leaves the fillet out.
+    e.scene.selection.faces = vec![0];
+    run_line(
+        &mut e,
+        "operandi.groups.select tag:PLFG fillets:true angle:60",
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(e.scene.selection.faces, [0]);
+}
+
+#[test]
+fn polygon_group_borders_can_keep_only_the_sharp_ones() {
+    use operandi_core::command_line::run_line;
+    use operandi_core::item_put::ItemPut;
+    use operandi_core::script_mesh::MeshData;
+    // A flat strip of three quads, the last bent up 90°: groups 0 | 1 | 2.
+    // 0 and 1 meet flat (a seam angle drops that border), 1 and 2 at 90°.
+    let points = vec![
+        [0., 0., 0.],
+        [0., 0., 1.],
+        [1., 0., 0.],
+        [1., 0., 1.],
+        [2., 0., 0.],
+        [2., 0., 1.],
+        [2., 1., 0.],
+        [2., 1., 1.],
+    ];
+    let polygons = vec![vec![0, 1, 3, 2], vec![2, 3, 5, 4], vec![4, 5, 7, 6]];
+    let mut e = operandi_core::Editor::default();
+    let ids = e
+        .put_items(
+            "Strip",
+            vec![ItemPut {
+                mesh: Some(MeshData { points, polygons }),
+                tags: vec![(
+                    "PLFG".into(),
+                    operandi_core::polygon_groups::encode(&[0, 1, 2]),
+                )],
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+    e.scene.selection.item = Some(ids[0]);
+    run_line(&mut e, "operandi.groups.borders tag:PLFG")
+        .unwrap()
+        .unwrap();
+    assert_eq!(e.scene.selection.edges, vec![(2, 3), (4, 5)]);
+    run_line(&mut e, "operandi.groups.borders tag:PLFG angle:45")
+        .unwrap()
+        .unwrap();
+    assert_eq!(e.scene.selection.edges, vec![(4, 5)]);
+    // Past every bend: nothing to select, and the selection stays.
+    assert!(
+        run_line(&mut e, "operandi.groups.borders tag:PLFG angle:120")
+            .unwrap()
+            .is_err()
+    );
+    assert_eq!(e.scene.selection.edges, vec![(4, 5)]);
+}
