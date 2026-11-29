@@ -48,6 +48,14 @@ fn picture_with_representation(
     let state = super::performance_tests::headless_gpu()?;
     crate::subd_gpu::set_off(!patches);
     crate::subd_gpu::set_min_pieces(0);
+    // These meshes are small ones (subd_gpu.rs `SMALL_CLUSTERS`), which
+    // skip the culling pass: unless a test says otherwise they are drawn
+    // as a big mesh is, culling included.
+    crate::subd_gpu::set_small_clusters(if SMALL_PATH.get() {
+        crate::subd_gpu::SMALL_CLUSTERS
+    } else {
+        0
+    });
     let ctx = Context::default();
     theme::install(&ctx);
     let mut a = Operandi::empty();
@@ -81,6 +89,44 @@ fn picture_with_representation(
         .into_iter()
         .next()
         .map(|(_, size, rgba)| (rgba, size, triangles))
+}
+
+thread_local! {
+    /// `picture` draws its mesh the way a small one draws (no culling
+    /// pass, shared buffers) instead of the way a big one does.
+    static SMALL_PATH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A small mesh draws without the culling pass, from shared buffers
+/// (subd_gpu.rs `SMALL_CLUSTERS`; big-scene-perf, 2026-11-29): the picture
+/// is the one the big-mesh way gives, plain and with polygons selected
+/// (the looks live in the small item's second buffer).
+#[test]
+fn a_small_mesh_draws_as_a_big_one_does() {
+    type Setup = Box<dyn Fn(&mut Operandi)>;
+    let select: Setup = Box::new(|a| {
+        a.editor.scene.selection.mode = Mode::Polygon;
+        a.editor.scene.selection.faces = vec![100, 101, 117, 5];
+    });
+    let cases: Vec<(&str, operandi_core::Mesh, Setup)> = vec![
+        ("globe", globe(48, 24), Box::new(|_| {})),
+        ("sheet", wavy(16), Box::new(|_| {})),
+        ("selected", wavy(16), select),
+    ];
+    for (name, mesh, setup) in &cases {
+        SMALL_PATH.set(true);
+        let small = picture(mesh.clone(), setup.as_ref(), true);
+        SMALL_PATH.set(false);
+        let big = picture(mesh.clone(), setup.as_ref(), true);
+        let (Some((small, size, _)), Some((big, _, _))) = (small, big) else {
+            println!("no graphics device");
+            return;
+        };
+        keep(&format!("small {name}"), &small, size);
+        let most = small.iter().zip(&big).map(|(p, q)| p.abs_diff(*q)).max();
+        assert!(most <= Some(2), "{name}: pictures differ by {most:?}/255");
+        assert!(small.chunks(4).any(|p| p[3] > 0), "{name}: nothing drawn");
+    }
 }
 
 /// Culling the clusters that face away leaves the picture as it was: on a

@@ -304,6 +304,15 @@ pub fn min_pieces() -> u64 {
     MIN_PIECES.with(std::cell::Cell::get)
 }
 
+thread_local! {
+    /// Tests: cull even a small item's clusters (0), as a big one's are.
+    static SMALL: std::cell::Cell<u32> = const { std::cell::Cell::new(SMALL_CLUSTERS) };
+}
+#[cfg(test)]
+pub fn set_small_clusters(n: u32) {
+    SMALL.with(|c| c.set(n));
+}
+
 /// Patches drawn per instance: one cluster, about 192 grid samples, so
 /// the vertex cache reuses each shared sample.
 fn per_instance(level: u8) -> u32 {
@@ -482,38 +491,113 @@ pub fn fits(device: &wgpu::Device, net: &PatchNet) -> bool {
     .all(|&b| b <= limit)
 }
 
-/// One item's patches on the graphics card.
-pub struct PatchGpu {
-    net: Arc<PatchNet>,
-    controls: wgpu::Buffer,
-    ids: wgpu::Buffer,
-    owner: wgpu::Buffer,
-    looks: wgpu::Buffer,
-    looks_data: Vec<[u32; crate::gpu_scene::PATCH_LOOK]>,
-    wire: wgpu::Buffer,
-    info: wgpu::Buffer,
-    info_bytes: Vec<u8>,
-    index: wgpu::Buffer,
-    wire_index: wgpu::Buffer,
-    pub wire_index_count: u32,
-    flip: bool,
-    pub index_count: u32,
-    /// Culling: the clusters, the ones left this frame, the indirect draw
-    /// arguments, the eye uniform and their bind group.
-    fill_clusters: u32,
-    wire_clusters: u32,
+/// Clusters up to which an item's patches are drawn without the culling
+/// pass, from a few shared buffers and two of its own (big-scene-perf,
+/// 2026-11-29: a film set has thousands of small smooth meshes, and a
+/// culling pass and twenty buffers for each cost more than they saved).
+/// About 20,000 quads at level 2; the fill pipeline still culls back faces.
+pub const SMALL_CLUSTERS: u32 = 4096;
+
+/// A stretch of a buffer bound as one of the patch group's lists.
+#[derive(Clone)]
+struct Part {
+    buffer: wgpu::Buffer,
+    offset: u64,
+    size: u64,
+}
+impl Part {
+    fn whole(buffer: wgpu::Buffer) -> Self {
+        Self {
+            offset: 0,
+            size: buffer.size(),
+            buffer,
+        }
+    }
+    fn binding(&self) -> wgpu::BindingResource<'_> {
+        wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+            buffer: &self.buffer,
+            offset: self.offset,
+            size: std::num::NonZeroU64::new(self.size),
+        })
+    }
+    fn write(&self, queue: &wgpu::Queue, at: u64, bytes: &[u8]) {
+        queue.write_buffer(&self.buffer, self.offset + at, bytes);
+    }
+}
+
+/// `lists` in one buffer, each starting where a storage binding may
+/// (`align`) and at least 16 bytes long (a zero-length binding isn't
+/// allowed).
+fn packed(device: &wgpu::Device, label: &str, lists: &[&[u8]]) -> Vec<Part> {
+    let align = u64::from(device.limits().min_storage_buffer_offset_alignment).max(4);
+    let mut bytes: Vec<u8> = Vec::new();
+    let mut ranges = Vec::with_capacity(lists.len());
+    for list in lists {
+        let start = (bytes.len() as u64).next_multiple_of(align);
+        bytes.resize(start as usize, 0);
+        bytes.extend_from_slice(list);
+        let size = (list.len() as u64).max(16);
+        bytes.resize((start + size) as usize, 0);
+        ranges.push((start, size));
+    }
+    let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some(label),
+        contents: &bytes,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+    });
+    ranges
+        .into_iter()
+        .map(|(offset, size)| Part {
+            buffer: buffer.clone(),
+            offset,
+            size,
+        })
+        .collect()
+}
+
+/// What culling one item's clusters needs (`PatchGpu::cull`): the
+/// clusters, the ones left this frame, the indirect draw arguments, the
+/// eye uniform and their bind group.
+struct Culling {
     fill_shown: wgpu::Buffer,
     wire_shown: wgpu::Buffer,
     fill_args: wgpu::Buffer,
     wire_args: wgpu::Buffer,
     cull: wgpu::Buffer,
-    cull_group: wgpu::BindGroup,
-    fill_cluster_buffer: wgpu::Buffer,
-    wire_cluster_buffer: wgpu::Buffer,
-    sides: wgpu::Buffer,
-    uvs: wgpu::Buffer,
+    group: wgpu::BindGroup,
+    fill_clusters: wgpu::Buffer,
+    wire_clusters: wgpu::Buffer,
+}
+
+/// One item's patches on the graphics card.
+pub struct PatchGpu {
+    net: Arc<PatchNet>,
+    controls: Part,
+    ids: Part,
+    owner: Part,
+    looks: Part,
+    looks_data: Vec<[u32; crate::gpu_scene::PATCH_LOOK]>,
+    wire: Part,
+    info: wgpu::Buffer,
+    info_bytes: Vec<u8>,
+    /// The index lists every item of this level shares (`PatchPipelines`).
+    index: wgpu::Buffer,
+    wire_index: wgpu::Buffer,
+    pub wire_index_count: u32,
+    flip: bool,
+    pub index_count: u32,
+    fill_clusters: u32,
+    wire_clusters: u32,
+    /// `None` for a small item (`SMALL_CLUSTERS`): every cluster draws.
+    culling: Option<Culling>,
+    /// The clusters to draw, one per instance: culling's, or for a small
+    /// item the shared list of every number in order.
+    fill_shown: wgpu::Buffer,
+    wire_shown: wgpu::Buffer,
+    sides: Part,
+    uvs: Part,
     uvs_data: Option<Arc<Vec<[f32; 2]>>>,
-    blocks: wgpu::Buffer,
+    blocks: Part,
     /// One bind group per placement uniform the item draws through this
     /// frame (gpu.rs `Shared`: plain, whole selected fill, whole selected
     /// outline), with the buffer it was made for.
@@ -583,11 +667,11 @@ fn info_bytes(draw: &PatchDraw, model: glam::DMat4, flip: bool) -> Vec<u8> {
 }
 
 /// Write the chunks of `now` that aren't the very ones of `was` (what the
-/// card holds) into `buffer`, `stride` bytes per element. Returns the bytes
+/// card holds) into `part`, `stride` bytes per element. Returns the bytes
 /// sent.
 fn send_chunks<T: Clone>(
     queue: &wgpu::Queue,
-    buffer: &wgpu::Buffer,
+    part: &Part,
     was: &operandi_core::subdivision::patches::Chunks<T>,
     now: &operandi_core::subdivision::patches::Chunks<T>,
     stride: u64,
@@ -600,7 +684,7 @@ fn send_chunks<T: Clone>(
         }
         let b = bytes(chunk);
         let at = (k * operandi_core::subdivision::patches::CHUNK) as u64 * stride;
-        queue.write_buffer(buffer, at, &b);
+        part.write(queue, at, &b);
         sent += b.len() as u64;
     }
     sent
@@ -608,17 +692,17 @@ fn send_chunks<T: Clone>(
 
 /// The storage and info buffers of one item's patches.
 struct Parts<'a> {
-    controls: &'a wgpu::Buffer,
-    ids: &'a wgpu::Buffer,
-    owner: &'a wgpu::Buffer,
-    looks: &'a wgpu::Buffer,
-    wire: &'a wgpu::Buffer,
+    controls: &'a Part,
+    ids: &'a Part,
+    owner: &'a Part,
+    looks: &'a Part,
+    wire: &'a Part,
     info: &'a wgpu::Buffer,
     fill_shown: &'a wgpu::Buffer,
     wire_shown: &'a wgpu::Buffer,
-    sides: &'a wgpu::Buffer,
-    uvs: &'a wgpu::Buffer,
-    blocks: &'a wgpu::Buffer,
+    sides: &'a Part,
+    uvs: &'a Part,
+    blocks: &'a Part,
 }
 
 fn bind(
@@ -633,22 +717,28 @@ fn bind(
             resource: buffer.as_entire_binding(),
         }
     }
+    fn part(binding: u32, part: &Part) -> wgpu::BindGroupEntry<'_> {
+        wgpu::BindGroupEntry {
+            binding,
+            resource: part.binding(),
+        }
+    }
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("Operandi patches"),
         layout,
         entries: &[
             entry(0, placement),
-            entry(1, b.controls),
-            entry(2, b.ids),
-            entry(3, b.owner),
-            entry(4, b.looks),
-            entry(5, b.wire),
+            part(1, b.controls),
+            part(2, b.ids),
+            part(3, b.owner),
+            part(4, b.looks),
+            part(5, b.wire),
             entry(6, b.info),
             entry(7, b.fill_shown),
             entry(8, b.wire_shown),
-            entry(9, b.sides),
-            entry(10, b.uvs),
-            entry(11, b.blocks),
+            part(9, b.sides),
+            part(10, b.uvs),
+            part(11, b.blocks),
         ],
     })
 }
@@ -671,68 +761,8 @@ fn clusters_bytes<'a>(
     out
 }
 
-impl PatchGpu {
-    /// Upload `draw`, built at `model`. Returns the bytes sent too. Bind
-    /// it to its placements with `bind_placement` before drawing.
-    pub fn new(
-        device: &wgpu::Device,
-        pipelines: &PatchPipelines,
-        draw: &PatchDraw,
-        model: glam::DMat4,
-    ) -> (Self, u64) {
-        let net = &draw.net;
-        let flip = model.determinant() < 0.;
-        // Chunk by chunk, so no list of references to every control is made.
-        let chunked = |parts: &[Arc<Vec<_>>], each: &dyn Fn(&Vec<_>) -> Vec<u8>| -> Vec<u8> {
-            parts.iter().flat_map(|c| each(c)).collect()
-        };
-        let controls = chunked(net.controls.chunks(), &|c: &Vec<[f32; 3]>| {
-            flat(c.iter(), f32::to_le_bytes)
-        });
-        let sides: Vec<u8> = net
-            .wire_sides
-            .chunks()
-            .iter()
-            .flat_map(|c| flat(c.iter(), u32::to_le_bytes))
-            .collect();
-        let ids = flat(net.patches.iter(), u32::to_le_bytes);
-        let owner: Vec<u8> = net.owner.iter().flat_map(|v| v.to_le_bytes()).collect();
-        let looks = flat(draw.looks.iter(), u32::to_le_bytes);
-        let wire = flat(net.wire.iter(), u32::to_le_bytes);
-        let indices = index_pattern(net.level, flip);
-        let wire_indices = wire_pattern(net.level);
-        let info = info_bytes(draw, model, flip);
-        let sent = (controls.len() + ids.len() + owner.len() + looks.len() + wire.len()) as u64;
-        let index_bytes: Vec<u8> = indices.iter().flat_map(|v| v.to_le_bytes()).collect();
-        let info_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("Operandi patch info"),
-            contents: &info,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        });
-        let controls = storage(device, "Operandi patch controls", &controls);
-        let ids = storage(device, "Operandi patch ids", &ids);
-        let owner = storage(device, "Operandi patch owners", &owner);
-        let looks = storage(device, "Operandi patch looks", &looks);
-        let wire = storage(device, "Operandi patch wire", &wire);
-        let sides = storage(device, "Operandi patch wire sides", &sides);
-        let uvs = storage(
-            device,
-            "Operandi patch UVs",
-            &draw
-                .uvs
-                .as_ref()
-                .map(|u| flat(u.iter(), f32::to_le_bytes))
-                .unwrap_or_default(),
-        );
-        let blocks = storage(
-            device,
-            "Operandi patch blocks",
-            &net.blocks
-                .iter()
-                .flat_map(|r| [r.start, r.end])
-                .flat_map(u32::to_le_bytes)
-                .collect::<Vec<u8>>(),
-        );
+impl Culling {
+    fn new(device: &wgpu::Device, pipelines: &PatchPipelines, net: &PatchNet) -> Self {
         let fill_clusters = storage(
             device,
             "Operandi patch clusters",
@@ -779,40 +809,122 @@ impl PatchGpu {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let cull_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        fn entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
+            wgpu::BindGroupEntry {
+                binding,
+                resource: buffer.as_entire_binding(),
+            }
+        }
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Operandi patch culling"),
             layout: &pipelines.cull_layout,
             entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: cull.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: fill_clusters.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wire_clusters.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: fill_shown.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wire_shown.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: fill_args.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 6,
-                    resource: wire_args.as_entire_binding(),
-                },
+                entry(0, &cull),
+                entry(1, &fill_clusters),
+                entry(2, &wire_clusters),
+                entry(3, &fill_shown),
+                entry(4, &wire_shown),
+                entry(5, &fill_args),
+                entry(6, &wire_args),
             ],
         });
+        Self {
+            fill_shown,
+            wire_shown,
+            fill_args,
+            wire_args,
+            cull,
+            group,
+            fill_clusters,
+            wire_clusters,
+        }
+    }
+}
+
+impl PatchGpu {
+    /// Upload `draw`, built at `model`. Returns the bytes sent too. Bind
+    /// it to its placements with `bind_placement` before drawing.
+    pub fn new(
+        device: &wgpu::Device,
+        pipelines: &PatchPipelines,
+        draw: &PatchDraw,
+        model: glam::DMat4,
+    ) -> (Self, u64) {
+        let net = &draw.net;
+        let flip = model.determinant() < 0.;
+        // Chunk by chunk, so no list of references to every control is made.
+        let chunked = |parts: &[Arc<Vec<_>>], each: &dyn Fn(&Vec<_>) -> Vec<u8>| -> Vec<u8> {
+            parts.iter().flat_map(|c| each(c)).collect()
+        };
+        let controls = chunked(net.controls.chunks(), &|c: &Vec<[f32; 3]>| {
+            flat(c.iter(), f32::to_le_bytes)
+        });
+        let sides: Vec<u8> = net
+            .wire_sides
+            .chunks()
+            .iter()
+            .flat_map(|c| flat(c.iter(), u32::to_le_bytes))
+            .collect();
+        let ids = flat(net.patches.iter(), u32::to_le_bytes);
+        let owner: Vec<u8> = net.owner.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let looks = flat(draw.looks.iter(), u32::to_le_bytes);
+        let wire = flat(net.wire.iter(), u32::to_le_bytes);
+        let uvs = draw
+            .uvs
+            .as_ref()
+            .map(|u| flat(u.iter(), f32::to_le_bytes))
+            .unwrap_or_default();
+        let blocks: Vec<u8> = net
+            .blocks
+            .iter()
+            .flat_map(|r| [r.start, r.end])
+            .flat_map(u32::to_le_bytes)
+            .collect();
+        let (index, index_count) = pipelines.index(device, net.level, flip);
+        let (wire_index, wire_index_count) = pipelines.wire_index(device, net.level);
+        let info = info_bytes(draw, model, flip);
+        let sent = (controls.len() + ids.len() + owner.len() + looks.len() + wire.len()) as u64;
+        let info_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Operandi patch info"),
+            contents: &info,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        let fill_clusters = net.fill_clusters.len() as u32;
+        let wire_clusters = net.wire_clusters.len() as u32;
+        let small = fill_clusters.max(wire_clusters) <= SMALL.with(std::cell::Cell::get);
+        // A small item: what the mesh gives in one buffer, what the item
+        // adds (its looks and UVs) in another.
+        let [controls, ids, owner, wire, sides, blocks, looks, uvs] = if small {
+            let mut mesh = packed(
+                device,
+                "Operandi patches (small)",
+                &[&controls, &ids, &owner, &wire, &sides, &blocks],
+            );
+            mesh.extend(packed(
+                device,
+                "Operandi patch looks (small)",
+                &[&looks, &uvs],
+            ));
+            mesh.try_into()
+                .unwrap_or_else(|_| unreachable!("eight lists were packed"))
+        } else {
+            let own = |label, bytes: &[u8]| Part::whole(storage(device, label, bytes));
+            [
+                own("Operandi patch controls", &controls),
+                own("Operandi patch ids", &ids),
+                own("Operandi patch owners", &owner),
+                own("Operandi patch wire", &wire),
+                own("Operandi patch wire sides", &sides),
+                own("Operandi patch blocks", &blocks),
+                own("Operandi patch looks", &looks),
+                own("Operandi patch UVs", &uvs),
+            ]
+        };
+        let culling = (!small).then(|| Culling::new(device, pipelines, net));
+        let (fill_shown, wire_shown) = match &culling {
+            Some(c) => (c.fill_shown.clone(), c.wire_shown.clone()),
+            None => (pipelines.every.clone(), pipelines.every.clone()),
+        };
         let b = Self {
             net: net.clone(),
             controls,
@@ -823,32 +935,16 @@ impl PatchGpu {
             wire,
             info: info_buffer,
             info_bytes: info,
-            index: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("Operandi patch indices"),
-                contents: &index_bytes,
-                usage: wgpu::BufferUsages::INDEX,
-            }),
-            wire_index: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("Operandi patch wire indices"),
-                contents: &wire_indices
-                    .iter()
-                    .flat_map(|v| v.to_le_bytes())
-                    .collect::<Vec<u8>>(),
-                usage: wgpu::BufferUsages::INDEX,
-            }),
-            wire_index_count: wire_indices.len() as u32,
+            index,
+            wire_index,
+            wire_index_count,
             flip,
-            index_count: indices.len() as u32,
-            fill_clusters: net.fill_clusters.len() as u32,
-            wire_clusters: net.wire_clusters.len() as u32,
+            index_count,
+            fill_clusters,
+            wire_clusters,
+            culling,
             fill_shown,
             wire_shown,
-            fill_args,
-            wire_args,
-            cull,
-            cull_group,
-            fill_cluster_buffer: fill_clusters,
-            wire_cluster_buffer: wire_clusters,
             sides,
             uvs,
             uvs_data: draw.uvs.clone(),
@@ -879,7 +975,7 @@ impl PatchGpu {
             (None, None) => {}
             (Some(a), Some(b)) if Arc::ptr_eq(a, b) => {}
             (Some(a), Some(b)) if a.len() == b.len() => {
-                queue.write_buffer(&self.uvs, 0, &flat(b.iter(), f32::to_le_bytes));
+                self.uvs.write(queue, 0, &flat(b.iter(), f32::to_le_bytes));
                 self.uvs_data = Some(b.clone());
             }
             _ => return None,
@@ -893,22 +989,24 @@ impl PatchGpu {
             12,
             |c| flat(c.iter(), f32::to_le_bytes),
         );
-        sent += send_chunks(
-            queue,
-            &self.fill_cluster_buffer,
-            &self.net.fill_clusters,
-            &draw.net.fill_clusters,
-            32,
-            |c| clusters_bytes(c.iter()),
-        );
-        sent += send_chunks(
-            queue,
-            &self.wire_cluster_buffer,
-            &self.net.wire_clusters,
-            &draw.net.wire_clusters,
-            32,
-            |c| clusters_bytes(c.iter()),
-        );
+        if let Some(c) = &self.culling {
+            for (buffer, was, now) in [
+                (
+                    &c.fill_clusters,
+                    &self.net.fill_clusters,
+                    &draw.net.fill_clusters,
+                ),
+                (
+                    &c.wire_clusters,
+                    &self.net.wire_clusters,
+                    &draw.net.wire_clusters,
+                ),
+            ] {
+                sent += send_chunks(queue, &Part::whole(buffer.clone()), was, now, 32, |c| {
+                    clusters_bytes(c.iter())
+                });
+            }
+        }
         sent += send_chunks(
             queue,
             &self.sides,
@@ -931,8 +1029,8 @@ impl PatchGpu {
                     f += 1;
                 }
                 let bytes = flat(draw.looks[start..f].iter(), u32::to_le_bytes);
-                queue.write_buffer(
-                    &self.looks,
+                self.looks.write(
+                    queue,
                     (start * crate::gpu_scene::PATCH_LOOK * 4) as u64,
                     &bytes,
                 );
@@ -946,6 +1044,12 @@ impl PatchGpu {
             self.info_bytes = info;
         }
         Some(sent)
+    }
+
+    /// Whether this item's clusters are culled before its views draw (a
+    /// small one's aren't: `SMALL_CLUSTERS`).
+    pub fn culls(&self) -> bool {
+        self.culling.is_some()
     }
 
     /// Make sure placement slot `slot` (0 plain, 1 whole selected fill,
@@ -992,6 +1096,9 @@ impl PatchGpu {
         to_item: glam::DMat4,
         camera: &[f32; 24],
     ) {
+        let Some(c) = &self.culling else {
+            return;
+        };
         let perspective = camera[18] > 0.5;
         let eye = if perspective {
             to_item
@@ -1033,16 +1140,16 @@ impl PatchGpu {
         ] {
             bytes.extend_from_slice(&u.to_le_bytes());
         }
-        queue.write_buffer(&self.cull, 0, &bytes);
+        queue.write_buffer(&c.cull, 0, &bytes);
         let args = |count: u32| -> Vec<u8> {
             [count, 0, 0, 0, 0]
                 .iter()
                 .flat_map(|v: &u32| v.to_le_bytes())
                 .collect()
         };
-        queue.write_buffer(&self.fill_args, 0, &args(self.index_count));
-        queue.write_buffer(&self.wire_args, 0, &args(self.wire_index_count));
-        pass.set_bind_group(0, &self.cull_group, &[]);
+        queue.write_buffer(&c.fill_args, 0, &args(self.index_count));
+        queue.write_buffer(&c.wire_args, 0, &args(self.wire_index_count));
+        pass.set_bind_group(0, &c.group, &[]);
         for (pipeline, n) in [
             (&pipelines.cull_fill, self.fill_clusters),
             (&pipelines.cull_wire, self.wire_clusters),
@@ -1065,7 +1172,10 @@ impl PatchGpu {
         };
         pass.set_bind_group(3, group, &[]);
         pass.set_index_buffer(self.index.slice(..), wgpu::IndexFormat::Uint32);
-        pass.draw_indexed_indirect(&self.fill_args, 0);
+        match &self.culling {
+            Some(c) => pass.draw_indexed_indirect(&c.fill_args, 0),
+            None => pass.draw_indexed(0..self.index_count, 0, 0..self.fill_clusters),
+        }
     }
 
     pub fn draw_wire(&self, pass: &mut wgpu::RenderPass<'_>, slot: usize) {
@@ -1074,7 +1184,10 @@ impl PatchGpu {
         };
         pass.set_bind_group(3, group, &[]);
         pass.set_index_buffer(self.wire_index.slice(..), wgpu::IndexFormat::Uint32);
-        pass.draw_indexed_indirect(&self.wire_args, 0);
+        match &self.culling {
+            Some(c) => pass.draw_indexed_indirect(&c.wire_args, 0),
+            None => pass.draw_indexed(0..self.wire_index_count, 0, 0..self.wire_clusters),
+        }
     }
 }
 
@@ -1155,6 +1268,54 @@ pub struct PatchPipelines {
     cull_layout: wgpu::BindGroupLayout,
     cull_fill: wgpu::ComputePipeline,
     cull_wire: wgpu::ComputePipeline,
+    /// The fill's index list per (level, flip) and the wire's per level,
+    /// with their lengths: the same for every item, so made once.
+    indices: std::sync::Mutex<IndexLists>,
+    /// 0, 1, 2 ... `SMALL_CLUSTERS`: the clusters a small item draws (all
+    /// of them), where a culled one binds the list culling left.
+    every: wgpu::Buffer,
+}
+#[derive(Default)]
+struct IndexLists {
+    fill: operandi_core::fxhash::FxHashMap<(u8, bool), (wgpu::Buffer, u32)>,
+    wire: operandi_core::fxhash::FxHashMap<u8, (wgpu::Buffer, u32)>,
+}
+fn index_buffer(device: &wgpu::Device, label: &str, indices: &[u32]) -> (wgpu::Buffer, u32) {
+    let bytes: Vec<u8> = indices.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some(label),
+        contents: &bytes,
+        usage: wgpu::BufferUsages::INDEX,
+    });
+    (buffer, indices.len() as u32)
+}
+impl PatchPipelines {
+    /// The fill's index list for one instance at `level` (`index_pattern`).
+    fn index(&self, device: &wgpu::Device, level: u8, flip: bool) -> (wgpu::Buffer, u32) {
+        let mut lists = self.indices.lock().unwrap_or_else(|e| e.into_inner());
+        lists
+            .fill
+            .entry((level, flip))
+            .or_insert_with(|| {
+                index_buffer(
+                    device,
+                    "Operandi patch indices",
+                    &index_pattern(level, flip),
+                )
+            })
+            .clone()
+    }
+    /// The wire's index list for one instance at `level` (`wire_pattern`).
+    fn wire_index(&self, device: &wgpu::Device, level: u8) -> (wgpu::Buffer, u32) {
+        let mut lists = self.indices.lock().unwrap_or_else(|e| e.into_inner());
+        lists
+            .wire
+            .entry(level)
+            .or_insert_with(|| {
+                index_buffer(device, "Operandi patch wire indices", &wire_pattern(level))
+            })
+            .clone()
+    }
 }
 
 impl PatchPipelines {
@@ -1223,6 +1384,14 @@ impl PatchPipelines {
             cull_fill: compute("cull_fill"),
             cull_wire: compute("cull_wire"),
             cull_layout,
+            indices: Default::default(),
+            every: storage(
+                device,
+                "Operandi patch clusters, every one",
+                &(0..SMALL_CLUSTERS)
+                    .flat_map(u32::to_le_bytes)
+                    .collect::<Vec<u8>>(),
+            ),
         }
     }
 }

@@ -1750,6 +1750,10 @@ pub struct Resident {
             (u64, operandi_core::subdivision::SubdivisionSettings, u64),
         >,
     >,
+    /// Patches of items not held here that would draw as patches
+    /// (`weight`), by item: the mesh's stamp and level they were counted
+    /// for.
+    patch_counts: std::sync::Mutex<operandi_core::fxhash::FxHashMap<u64, (u64, u8, u64)>>,
     /// Items whose lists are held here (`release` gives them back).
     listed: operandi_core::fxhash::FxHashSet<u64>,
     /// Bytes of lists built since the last `release`.
@@ -2539,6 +2543,53 @@ impl Resident {
         let t = operandi_core::subdivision::drawn_triangles(&item.mesh, &settings);
         counted.insert(item.id, (stamp, settings, t));
         (t, false)
+    }
+
+    /// What the graphics memory watch counts for `item` (gpu_memory.rs):
+    /// its drawn triangles, except that Subdivision polygons drawn as
+    /// patches count a quarter of a triangle a patch instead of the
+    /// triangles the card samples from it (a patch is about 140 bytes, a
+    /// stored triangle about 600). `lean`: the scene is a big one, where
+    /// a mesh not built yet will draw as patches if it can
+    /// (subdivision_view.rs `plan`).
+    pub fn weight(&self, item: &Item, lean: bool) -> (u64, bool) {
+        if let Some(e) = self.items.get(&item.id)
+            && let Some(triangles) = self.drawn_triangles(item)
+        {
+            return match &e.geometry.patches {
+                Some(p) => (
+                    triangles - p.net.triangles() + p.net.patches.len() as u64 / 4,
+                    true,
+                ),
+                None => (triangles, true),
+            };
+        }
+        let (triangles, _) = self.triangles(item);
+        if !lean || !item.elements.locked.is_empty() {
+            return (triangles, false);
+        }
+        let level = item.subdivision.as_ref().map_or_else(
+            || operandi_core::subdivision::SubdivisionSettings::default().subdivision_level,
+            |s| s.subdivision_level,
+        );
+        let stamp = item.mesh.stamp();
+        let mut patches = self.patch_counts.lock().unwrap_or_else(|e| e.into_inner());
+        let count = match patches.get(&item.id) {
+            Some((s, l, n)) if *s == stamp && *l == level => *n,
+            _ => {
+                use operandi_core::subdivision::patches;
+                let n = if patches::eligible(&item.mesh, level) {
+                    patches::patch_count(&item.mesh)
+                } else {
+                    0
+                };
+                patches.insert(item.id, (stamp, level, n));
+                n
+            }
+        };
+        // Each patch is L² quads of the count.
+        let sampled = count * 2 * u64::from(level).pow(2);
+        (triangles.saturating_sub(sampled) + count / 4, false)
     }
 
     /// Cage polygons rewritten by patches so far (Frame Time).

@@ -233,9 +233,10 @@ impl Operandi {
         self.gpu_memory.plan(sample, &items, &keep);
     }
 
-    /// Each drawn item's triangles, counted as `drawn_triangles` counts
-    /// them (a lookup per item for those on the card), and whether it is
-    /// built (on the card) yet.
+    /// Each drawn item's weight for the watch (gpu_scene.rs `weight`: its
+    /// triangles as `drawn_triangles` counts them, a lookup per item for
+    /// those on the card, with patches counted far lighter), and whether
+    /// it is built (on the card) yet.
     pub(crate) fn item_triangles(&self) -> Vec<(u64, u64, bool)> {
         let shown = self
             .editor
@@ -247,12 +248,13 @@ impl Operandi {
             .flatten();
         let scene = shown.as_ref().unwrap_or(&self.editor.scene);
         let hidden = scene.display_hidden();
+        let lean = self.subdivision_cache.lean();
         scene
             .items
             .iter()
             .filter(|i| i.visible && !hidden.contains(&i.id))
             .map(|i| {
-                let (triangles, built) = self.resident_cache.triangles(i);
+                let (triangles, built) = self.resident_cache.weight(i, lean);
                 (i.id, triangles, built)
             })
             .collect()

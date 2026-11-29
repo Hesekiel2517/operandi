@@ -1173,6 +1173,24 @@ impl Operandi {
                     .into_iter()
                     .collect();
                 let remembered = self.editor.scene.remembered_mesh();
+                // A big scene draws every smooth mesh that can as patches
+                // and keeps evaluated surfaces only for the meshes being
+                // edited (subdivision_view.rs `plan`).
+                self.subdivision_cache.plan(
+                    ctx.cumulative_pass_nr(),
+                    display_scene
+                        .items
+                        .iter()
+                        .filter(|i| resident.contains(&i.id)),
+                    active_ids.iter().copied(),
+                    display_scene.shader_tree.nodes.iter().any(|n| {
+                        matches!(&n.kind, operandi_core::shader_tree::NodeKind::Texture(t)
+                        if matches!(
+                            t.source,
+                            operandi_core::shader_tree::TextureSource::Procedural(_)
+                        ))
+                    }),
+                );
                 // Show Selections (Viewport Properties > Visibility).
                 let shows_selections = selections_drawn;
                 let shows_filling =
@@ -1218,7 +1236,8 @@ impl Operandi {
                     };
                     // Subdivision polygons draw as patches on the graphics
                     // card when they can (subd_gpu.rs); the CPU surface is
-                    // then only for the rollover, picking and overlays.
+                    // then only for the rollover, picking and overlays,
+                    // which ask for it when they need it.
                     let patches = self
                         .viewport_gpu
                         .as_ref()
@@ -1228,9 +1247,10 @@ impl Operandi {
                                 .patches(item)
                                 .filter(|net| gpu.patches_fit(net))
                         });
-                    let smooth = operandi_core::subdivision::has_smooth(&item.mesh)
-                        .then(|| self.subdivision_cache.get(item))
-                        .flatten();
+                    let smooth = (patches.is_none()
+                        && operandi_core::subdivision::has_smooth(&item.mesh))
+                    .then(|| self.subdivision_cache.get(item))
+                    .flatten();
                     // Only Item and Polygon selections color the mesh; in other
                     // modes the key stays the same, so selecting points or
                     // edges never rebuilds the mesh geometry.
@@ -1301,11 +1321,7 @@ impl Operandi {
                             item,
                             matrix,
                             picked,
-                            if patches.is_some() {
-                                None
-                            } else {
-                                smooth.as_deref()
-                            },
+                            smooth.as_deref(),
                             patches.as_ref(),
                             &display_scene.smoothing,
                             live,
@@ -1375,6 +1391,15 @@ impl Operandi {
                             draw.outlined_rollover.insert(item.id);
                         }
                     }
+                    // The rollover lies on the smooth surface: a patch
+                    // item's is made when the pointer first rests on it.
+                    let on_surface = |cache: &crate::subdivision_view::SubdivisionCache| {
+                        smooth.clone().or_else(|| {
+                            operandi_core::subdivision::has_smooth(&item.mesh)
+                                .then(|| cache.get(item))
+                                .flatten()
+                        })
+                    };
                     if let Some((id, f, _)) = hover
                         && id == item.id
                         && self.editor.session.live.is_none()
@@ -1385,7 +1410,7 @@ impl Operandi {
                             item,
                             matrix,
                             f as usize,
-                            smooth.as_deref(),
+                            on_surface(&self.subdivision_cache).as_deref(),
                             &mut draw.overlay,
                         );
                     }
@@ -1395,6 +1420,7 @@ impl Operandi {
                         && drop.item == item.id
                     {
                         draw.overlay_look = group;
+                        let smooth = on_surface(&self.subdivision_cache);
                         for &f in &drop.faces {
                             crate::gpu_scene::rollover(
                                 item,

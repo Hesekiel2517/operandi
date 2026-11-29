@@ -1788,6 +1788,8 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 .iter()
                 .filter_map(|(id, ..)| self.resident.get(id))
                 .filter_map(|b| b.patches.as_ref().map(|p| (b, p)))
+                // A small item's clusters all draw (`SMALL_CLUSTERS`).
+                .filter(|(_, p)| p.culls())
                 .collect();
             if !patched.is_empty() {
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {

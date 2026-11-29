@@ -4934,6 +4934,9 @@ mod shading_panel_tests;
 #[path = "slicing/slice_tools_tests.rs"]
 mod slice_tools_tests;
 #[cfg(test)]
+#[path = "graphics/small_patches_tests.rs"]
+mod small_patches_tests;
+#[cfg(test)]
 #[path = "view/snaps_panel_tests.rs"]
 mod snaps_panel_tests;
 #[cfg(test)]

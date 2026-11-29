@@ -324,6 +324,14 @@ fn parallel_fill<T: Send>(out: &mut [T], work: impl Fn(usize, &mut T) + Sync) {
 fn parallel_fill_from<T: Send>(least: usize, out: &mut [T], work: impl Fn(usize, &mut T) + Sync) {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     let chunk = out.len().div_ceil(threads).max(least.max(1));
+    // One part: here, without a thread for it (a big scene builds the
+    // patches of thousands of small meshes; big-scene-perf, 2026-11-29).
+    if out.len() <= chunk {
+        for (i, slot) in out.iter_mut().enumerate() {
+            work(i, slot);
+        }
+        return;
+    }
     std::thread::scope(|s| {
         for (k, part) in out.chunks_mut(chunk).enumerate() {
             let work = &work;
