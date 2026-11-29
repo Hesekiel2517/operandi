@@ -25,6 +25,9 @@
 # 2026-11-29). OPERANDI_MERGE_CHECK_FORCE=1 runs it anyway. To check
 # several branches as one merge, see scripts/merge-train.sh.
 #
+# OPERANDI_MERGE_CHECK_COMMIT=<commit> checks that commit instead of this
+# checkout's HEAD (and no uncommitted changes); merge-train.sh uses it.
+#
 # Exits non-zero on the first failing step. It changes nothing in this
 # checkout or its branch: if main isn't merged in yet, it says so and stops.
 #
@@ -51,21 +54,28 @@ set -eu
 cd "$(dirname "$0")/.."
 CARGO_BIN="${CARGO_BIN:-cargo}"
 SRC=$(pwd -P)
+REV="${OPERANDI_MERGE_CHECK_COMMIT:-HEAD}"
+CHECK_SHA=$(git rev-parse --verify "$REV^{commit}")
+if [ "$REV" = HEAD ]; then
+    CHECK_NAME=$(git rev-parse --abbrev-ref HEAD)
+else
+    CHECK_NAME=$REV
+fi
 
 if [ -z "${OPERANDI_MERGE_CHECK_LOCKED:-}" ]; then
-    if ! git merge-base --is-ancestor main HEAD; then
+    if ! git merge-base --is-ancestor main "$CHECK_SHA"; then
         echo "merge-check: main has commits this branch lacks; merge main in first (git merge main)." >&2
         exit 1
     fi
-    if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    if [ "$REV" = HEAD ] && [ -n "$(git status --porcelain --untracked-files=no)" ]; then
         echo "merge-check: note, uncommitted changes to tracked files are included in this check."
     fi
     # Docs only? Then nothing here can catch what cloud CI doesn't. The
     # guide's tests (guide_*_tests.rs) compare its pages with the code; they
     # need no Mac and run in CI.
     CHANGED=$({
-        git diff --name-only "$(git merge-base main HEAD)" HEAD
-        git diff --name-only HEAD
+        git diff --name-only "$(git merge-base main "$CHECK_SHA")" "$CHECK_SHA"
+        if [ "$REV" = HEAD ]; then git diff --name-only HEAD; fi
     } | sort -u)
     NOT_DOCS=$(printf '%s\n' "$CHANGED" | grep -v -E '(\.md$|^docs/guide/|^\.github/)' | grep -v '^$' || true)
     if [ -n "$CHANGED" ] && [ -z "$NOT_DOCS" ] && [ -z "${OPERANDI_MERGE_CHECK_FORCE:-}" ]; then
@@ -87,6 +97,10 @@ fi
 # The main checkout is the first entry `git worktree list` prints.
 MAIN=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 MC="${OPERANDI_MERGE_CHECK_DIR:-$(dirname "$MAIN")/Operandi-merge-check}"
+if [ "$REV" != HEAD ] && [ "$MC" = here ]; then
+    echo "merge-check: OPERANDI_MERGE_CHECK_COMMIT needs the merge checkout, not OPERANDI_MERGE_CHECK_DIR=here." >&2
+    exit 1
+fi
 
 if [ "$MC" != here ] && [ "$SRC" != "$(cd "$MC" 2>/dev/null && pwd -P)" ]; then
     if [ -z "${OPERANDI_MERGE_CHECK_LOCKED:-}" ]; then
@@ -110,11 +124,13 @@ if [ "$MC" != here ] && [ "$SRC" != "$(cd "$MC" 2>/dev/null && pwd -P)" ]; then
         ' "$MC/.git/merge-check.lock" sh "$0"
     fi
 
-    COMMIT=$(git rev-parse HEAD)
+    COMMIT=$CHECK_SHA
     PATCH=$(mktemp)
     trap 'rm -f "$PATCH"' EXIT
-    git diff --binary HEAD >"$PATCH"
-    echo "merge-check: checking $(git rev-parse --abbrev-ref HEAD) ($(git rev-parse --short HEAD)) in $MC"
+    if [ "$REV" = HEAD ]; then
+        git diff --binary HEAD >"$PATCH"
+    fi
+    echo "merge-check: checking $CHECK_NAME ($(git rev-parse --short "$CHECK_SHA")) in $MC"
     # -f also undoes the last run's uncommitted changes; clean removes
     # untracked files left from other branches (ignored ones, like the
     # build output and development/, stay).
@@ -177,7 +193,6 @@ step() {
     echo "== $*"
 }
 RUN_START=$(date +%s)
-COMMIT=$(git rev-parse HEAD)
 
 # The extras whose libraries are built here. The Mac half is meant to have
 # both; without them it's only a plain build, which CI already covers.
@@ -225,11 +240,11 @@ ORIGIN=$(git -C "${MAIN:-.}" remote get-url origin 2>/dev/null || true)
 REPO=$(printf '%s' "$ORIGIN" | sed -n 's#^.*github\.com[:/]\([^/]*/[^/.]*\)\(\.git\)*$#\1#p')
 CI=""
 if command -v gh >/dev/null 2>&1 && [ -n "$REPO" ]; then
-    CI=$(gh api "repos/$REPO/commits/$COMMIT/check-runs?per_page=100" \
+    CI=$(gh api "repos/$REPO/commits/$CHECK_SHA/check-runs?per_page=100" \
         --jq '.check_runs[] | "\(.name)\t\(.status)\t\(.conclusion)"' 2>/dev/null) || CI=""
 fi
 if [ -z "$CI" ]; then
-    echo "merge-check: cloud CI: no result found for $(git rev-parse --short HEAD) (not pushed yet, or no gh). Check it on GitHub before merging."
+    echo "merge-check: cloud CI: no result found for $(git rev-parse --short "$CHECK_SHA") (not pushed yet, or no gh). Check it on GitHub before merging."
 else
     FAILS=$(printf '%s\n' "$CI" | awk -F'\t' '$2 == "completed" && $3 != "success" && $3 != "skipped" && $3 != "neutral" { print $1 }' | sort -u | tr '\n' ' ')
     WAITING=$(printf '%s\n' "$CI" | awk -F'\t' '$2 != "completed" { print $1 }' | sort -u | tr '\n' ' ')
