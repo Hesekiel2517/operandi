@@ -114,7 +114,7 @@ fn objects_scene(count: usize) -> Scene {
 fn cad_solid(sides: u32, rings: u32) -> (Vec<f32>, Vec<i32>, Vec<f32>, Vec<i32>) {
     use std::f64::consts::TAU;
     let (mut pos, mut idx, mut nor, mut groups) = (vec![], vec![], vec![], vec![]);
-    let mut point = |p: [f64; 3], n: [f64; 3], pos: &mut Vec<f32>, nor: &mut Vec<f32>| {
+    let point = |p: [f64; 3], n: [f64; 3], pos: &mut Vec<f32>, nor: &mut Vec<f32>| {
         pos.extend(p.iter().map(|&c| c as f32));
         nor.extend(n.iter().map(|&c| c as f32));
         (pos.len() / 3 - 1) as i32
