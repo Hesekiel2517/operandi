@@ -124,6 +124,50 @@ fn import(a: &mut Operandi, path: &std::path::Path) {
     }
 }
 
+/// Orbit frames split by whether the frame built geometry, with the
+/// stand-in count and build counter at the start and end.
+fn orbit_split(b: &Bench, a: &mut Operandi, label: &str, frames: usize) {
+    let (boxes0, builds0) = (a.gpu_memory.stand_ins.len(), a.resident_cache.builds());
+    let t = Instant::now();
+    let (mut with, mut without) = (Vec::new(), Vec::new());
+    for _ in 0..frames {
+        a.camera.yaw += std::f64::consts::TAU / 120.;
+        let before = a.resident_cache.builds();
+        let ms = b.frame(a, vec![]);
+        if a.resident_cache.builds() > before {
+            with.push(ms);
+        } else {
+            without.push(ms);
+        }
+        if t.elapsed().as_secs_f64() > b.budget && with.len() + without.len() >= 3 {
+            break;
+        }
+    }
+    let stats = |v: &mut Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        if v.is_empty() {
+            return "n=0".to_string();
+        }
+        let n = v.len();
+        format!(
+            "n={n} min={:.1} median={:.1} p95={:.1} max={:.1}",
+            v[0],
+            v[n / 2],
+            v[((n as f64 * 0.95).ceil() as usize).clamp(1, n) - 1],
+            v[n - 1]
+        )
+    };
+    let mut all: Vec<f64> = with.iter().chain(&without).copied().collect();
+    report(label, &mut all);
+    println!(
+        "PERF {label}/split stand_ins {boxes0}->{} builds {builds0}->{} with_build[{}] without_build[{}]",
+        a.gpu_memory.stand_ins.len(),
+        a.resident_cache.builds(),
+        stats(&mut with),
+        stats(&mut without)
+    );
+}
+
 /// Instancing statistics for fix 2b: meshes shared between items, by the
 /// address of the open mesh they show (instances and copies sharing a mesh
 /// share one allocation; content stamps differ per item, so they can't
@@ -257,6 +301,11 @@ fn perf_big_scene() {
         .filter(|&&(id, _, built)| built && !a.gpu_memory.stand_ins.contains(&id))
         .map(|&(_, t, _)| t)
         .sum();
+    println!(
+        "PERF {name}/after_first_frame builds={} held_triangles={held} stand_ins={}",
+        a.resident_cache.builds(),
+        a.gpu_memory.stand_ins.len()
+    );
     if let Some(s) = a.gpu_memory.last {
         println!(
             "PERF {name}/per_held_triangle bytes={:.0} used={} held_triangles={held} budget={}",
@@ -345,12 +394,33 @@ fn perf_big_scene() {
     a.frame(false);
     b.frame(&mut a, vec![]);
     let orbit_frames = if only == "orbit" { 100_000 } else { 120 };
-    let mut times = b.run(&mut a, orbit_frames, |a, _| {
-        a.camera.yaw += std::f64::consts::TAU / 120.;
-        vec![]
-    });
-    report(&format!("{name}/orbit_item_mode"), &mut times);
+    orbit_split(&b, &mut a, &format!("{name}/orbit_item_mode"), orbit_frames);
     println!("PERF {name}/rss_after_orbit_mb {:.0}", rss_mb());
+    // OPERANDI_PERF_SETTLE: let the memory watch give stand-ins back until
+    // their count holds still (5 s, at most 3 minutes), then orbit again.
+    if std::env::var_os("OPERANDI_PERF_SETTLE").is_some() {
+        let t = Instant::now();
+        let start = a.gpu_memory.stand_ins.len();
+        let mut last = (start, Instant::now());
+        let mut frames = 0;
+        while t.elapsed().as_secs() < 180 && last.1.elapsed().as_secs() < 5 {
+            b.frame(&mut a, vec![]);
+            frames += 1;
+            let n = a.gpu_memory.stand_ins.len();
+            if n != last.0 {
+                last = (n, Instant::now());
+            }
+        }
+        println!(
+            "PERF {name}/settle seconds={:.1} frames={frames} stand_ins {start}->{} came_back={} builds={} footprint_mb={:.0}",
+            t.elapsed().as_secs_f64(),
+            a.gpu_memory.stand_ins.len(),
+            start as i64 - a.gpu_memory.stand_ins.len() as i64,
+            a.resident_cache.builds(),
+            footprint_mb()
+        );
+        orbit_split(&b, &mut a, &format!("{name}/orbit_after_settle"), 120);
+    }
     if only == "orbit" {
         return;
     }
