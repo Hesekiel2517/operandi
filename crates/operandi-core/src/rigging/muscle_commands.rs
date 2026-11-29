@@ -236,7 +236,9 @@ const ARM_MUSCLES: [ArmMuscle; 2] = [
         start_along: 0.12,
         start_front: 0.014,
         end_along: 0.22,
-        end_front: 0.006,
+        // On the bone itself, so twisting the forearm about its own
+        // length leaves the bicep alone (Mac QA, part B step 6).
+        end_front: 0.,
         radius: 0.018,
     },
     ArmMuscle {
@@ -246,7 +248,7 @@ const ARM_MUSCLES: [ArmMuscle; 2] = [
         // The point of the elbow: it sticks out past the joint, so it
         // swings away from the shoulder as the elbow folds.
         end_along: -0.12,
-        end_front: -0.008,
+        end_front: 0.,
         radius: 0.016,
     },
 ];
