@@ -670,10 +670,8 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
     let slug = match id {
         "prim.cube.item" => "cube",
         "operandi.skin.item" => "skin-mesh",
-        // Placeholders until the studio's Muscle and Attach Muscles icons
-        // are rendered (MU-Q12).
-        "operandi.muscle.item" => "capsule",
-        "operandi.musclePush.item" => "skin-mesh",
+        "operandi.muscle.item" => "muscle",
+        "operandi.musclePush.item" => "attach-muscles",
         "prim.sphere.item" => "sphere",
         "prim.cylinder.item" => "cylinder",
         "prim.cone.item" => "cone",

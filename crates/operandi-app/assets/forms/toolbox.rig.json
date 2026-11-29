@@ -481,13 +481,13 @@
     {
       "command": "operandi.muscle.add",
       "label": "Add Muscle",
-      "icon": "capsule",
+      "icon": "muscle",
       "tooltip": "A muscle between the first two selected items, or between two new locators (MU-16) · operandi.muscle.add"
     },
     {
       "command": "operandi.muscle.attach",
       "label": "Attach Muscles",
-      "icon": "skin-mesh",
+      "icon": "attach-muscles",
       "tooltip": "Select the muscles, then the mesh: its skin rides them (MU-23) · operandi.muscle.attach"
     },
     {
