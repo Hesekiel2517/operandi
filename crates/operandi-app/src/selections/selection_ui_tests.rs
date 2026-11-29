@@ -268,7 +268,7 @@ fn m15_lasso_selects_unobstructed_polygons_whichever_way_they_face() {
             draw(&mut a, &ctx, vec2(1440., 900.), vec![]);
         }
         let r = a.viewport_rect;
-        let start = r.left_top() + vec2(10., 10. + crate::viewport_buttons::HEADER_CLEARANCE);
+        let start = r.left_top() + vec2(40., 10. + crate::viewport_buttons::HEADER_CLEARANCE);
         let end = r.right_bottom() - vec2(10., 10.);
         let button = if middle {
             PointerButton::Middle
@@ -335,7 +335,7 @@ fn m15_lasso_skips_polygons_hidden_behind_a_surface() {
         draw(&mut a, &ctx, vec2(1440., 900.), vec![]);
     }
     let r = a.viewport_rect;
-    let start = r.left_top() + vec2(10., 10. + crate::viewport_buttons::HEADER_CLEARANCE);
+    let start = r.left_top() + vec2(40., 10. + crate::viewport_buttons::HEADER_CLEARANCE);
     let end = r.right_bottom() - vec2(10., 10.);
     let event = |pos, pressed| Event::PointerButton {
         pos,
@@ -548,7 +548,7 @@ fn lasso_skips_hidden_cube_edges_and_middle_drag_selects_through() {
     }
     let r = a.viewport_rect;
     let (start, end) = (
-        r.left_top() + vec2(10., 10. + crate::viewport_buttons::HEADER_CLEARANCE),
+        r.left_top() + vec2(40., 10. + crate::viewport_buttons::HEADER_CLEARANCE),
         r.right_bottom() - vec2(10., 10.),
     );
     let lasso = |a: &mut Operandi, button| {

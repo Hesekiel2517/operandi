@@ -198,7 +198,7 @@ fn live(ctx: &Context) -> (Operandi, Scene, Vec<String>) {
     let source = a.editor.scene.clone();
     let history = labels(&a.editor.history.undo);
     assert_eq!(displayed(&mut a, ctx), shown(explicit(true, false)));
-    let at = a.viewport_rect.left_top() + vec2(20., 60.);
+    let at = a.viewport_rect.left_top() + vec2(60., 60.);
     click_at(&mut a, ctx, at);
     assert!(
         a.editor.session.live.as_ref().unwrap().applied,

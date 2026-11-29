@@ -148,6 +148,9 @@ pub mod fxhash;
 pub mod interchange;
 pub mod lxo;
 pub use component_modes::{Mode, SetKind, SetRef};
+#[path = "polygons/keyholes.rs"]
+pub mod keyholes;
+pub use keyholes::{KeyholeSplit, repeats_a_point, split_keyholes};
 #[path = "geometry/mesh.rs"]
 pub mod mesh;
 #[path = "geometry/polygon_kind.rs"]
@@ -444,6 +447,8 @@ pub mod kit_item;
 pub mod kit_manifest;
 #[path = "kits/kit_reference.rs"]
 pub mod kit_reference;
+#[path = "kits/kit_render.rs"]
+pub mod kit_render;
 #[path = "anim/layer_channels.rs"]
 pub mod layer_channels;
 #[path = "meshops/mesh_stack.rs"]
@@ -584,8 +589,18 @@ mod meshop_vortex;
 mod meshop_weight_influence;
 #[path = "meshops/meshop_wrap.rs"]
 pub mod meshop_wrap;
+#[path = "rigging/muscle.rs"]
+pub mod muscle;
+#[path = "rigging/muscle_commands.rs"]
+pub mod muscle_commands;
+#[path = "rigging/muscle_rig.rs"]
+pub mod muscle_rig;
 #[path = "rigging/pose_tool.rs"]
 pub mod pose_tool;
+#[path = "kits/render_renderer.rs"]
+pub mod render_renderer;
+#[path = "kits/render_snapshot.rs"]
+pub mod render_snapshot;
 #[path = "rigging/rig.rs"]
 pub mod rig;
 #[path = "rigging/rig_commands.rs"]
@@ -616,6 +631,8 @@ pub mod skin;
 pub mod skin_bind;
 #[path = "rigging/skin_commands.rs"]
 pub mod skin_commands;
+#[path = "rigging/skin_influence.rs"]
+pub mod skin_influence;
 #[path = "rigging/skin_weights.rs"]
 pub mod skin_weights;
 #[path = "anim/time_tick.rs"]
@@ -946,6 +963,10 @@ pub use correspondence::*;
 #[path = "scene_items/identity.rs"]
 pub mod identity;
 pub use identity::*;
+
+#[path = "scene_items/identity_block.rs"]
+pub mod identity_block;
+pub use identity_block::LazyIdentity;
 
 #[path = "scene_items/identity_editor.rs"]
 mod identity_editor;

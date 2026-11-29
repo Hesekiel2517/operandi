@@ -294,6 +294,8 @@ mod image_viewer_ui;
 mod import;
 #[path = "files/import_into.rs"]
 mod import_into;
+#[path = "rigging/influence_dialog_ui.rs"]
+mod influence_dialog_ui;
 #[path = "input_devices/input.rs"]
 mod input;
 #[path = "settings/input_map_editor.rs"]
@@ -381,6 +383,8 @@ mod multires_ui;
 #[cfg(test)]
 #[path = "sculpting/multires_ui_tests.rs"]
 mod multires_ui_tests;
+#[path = "rigging/muscle_live_ui.rs"]
+mod muscle_live_ui;
 #[path = "input_devices/native.rs"]
 mod native;
 #[path = "menus/native_menu.rs"]
@@ -489,6 +493,9 @@ mod prefs_checkbox_tests;
 mod prefs_commands;
 #[path = "settings/prefs_file.rs"]
 mod prefs_file;
+#[cfg(test)]
+#[path = "create_tools/primitive_depth_drag_tests.rs"]
+mod primitive_depth_drag_tests;
 #[path = "create_tools/primitive_input.rs"]
 mod primitive_input;
 #[path = "presets/profile_browser.rs"]
@@ -733,6 +740,8 @@ mod tool_framing;
 mod tool_split;
 #[path = "window_layout/tool_tab_cycle.rs"]
 mod tool_tab_cycle;
+#[path = "window_layout/toolbar_mode.rs"]
+mod toolbar_mode;
 #[path = "window_layout/toolbox.rs"]
 mod toolbox;
 #[path = "controls/tree_list.rs"]
@@ -829,6 +838,8 @@ struct Operandi {
     /// The kit commands registered in `commands` (kit_command_run.rs).
     kits: kit_command_run::KitsLoaded,
     surface_cache: picking::SurfaceCache,
+    /// MU-71: the muscles' live wobble in the 3D view (muscle_live_ui.rs).
+    muscle_live: muscle_live_ui::MuscleLive,
     /// Decoded Backdrop pictures, by file path (backdrop_ui.rs).
     backdrop_images: backdrop_ui::Images,
     /// Environment pictures decoded for the view's sky and lighting.
@@ -1078,6 +1089,8 @@ struct Operandi {
     tool_split_total: f32,
     /// The shortest the tool drawer may be: what its tab strip needs.
     tool_list_min: f32,
+    /// The three-mode tool bar's hover strip (toolbar_mode.rs).
+    toolbar: toolbar_mode::ToolbarState,
     /// The tool list / Tool Properties divider's grab rect and layer.
     tool_divider_rect: Rect,
     tool_divider_layer: Option<egui::LayerId>,
@@ -1803,6 +1816,7 @@ impl Operandi {
             commands: command_handlers::registry(),
             kits: Default::default(),
             surface_cache: Default::default(),
+            muscle_live: Default::default(),
             backdrop_images: Default::default(),
             sky_cache: Default::default(),
             locator_draft: None,
@@ -1954,6 +1968,7 @@ impl Operandi {
             tool_split_seen: None,
             tool_split_total: 1.,
             tool_list_min: tool_split::LIST_MIN_HEIGHT,
+            toolbar: Default::default(),
             tool_divider_rect: Rect::NOTHING,
             tool_divider_layer: None,
             bevel_ui: Default::default(),
@@ -4671,6 +4686,9 @@ mod light_view_tests;
 #[path = "tools/link_button_tests.rs"]
 mod link_button_tests;
 #[cfg(test)]
+#[path = "graphics/list_release_tests.rs"]
+mod list_release_tests;
+#[cfg(test)]
 #[path = "tools/mini_properties_tests.rs"]
 mod mini_properties_tests;
 #[cfg(test)]
@@ -4724,6 +4742,9 @@ mod primitive_ui_tests;
 #[cfg(test)]
 #[path = "render/render_item_ui_tests.rs"]
 mod render_item_ui_tests;
+#[cfg(test)]
+#[path = "render/render_kit_tests.rs"]
+mod render_kit_tests;
 #[cfg(test)]
 #[path = "render/render_outputs_save_tests.rs"]
 mod render_outputs_save_tests;
@@ -4779,6 +4800,9 @@ mod tool_speed_guard_tests;
 #[cfg(test)]
 #[path = "window_layout/tool_tab_cycle_tests.rs"]
 mod tool_tab_cycle_tests;
+#[cfg(test)]
+#[path = "window_layout/toolbar_mode_tests.rs"]
+mod toolbar_mode_tests;
 #[path = "window_layout/toolbox_form.rs"]
 mod toolbox_form;
 #[cfg(test)]
@@ -4878,6 +4902,9 @@ mod smooth_shift_picking_freshness_tests;
 #[path = "tools/performance_tests.rs"]
 mod performance_tests;
 
+#[cfg(test)]
+#[path = "tools/perf_big_scenes_tests.rs"]
+mod perf_big_scenes_tests;
 #[cfg(test)]
 #[path = "tools/perf_snapshot_tests.rs"]
 mod perf_snapshot_tests;

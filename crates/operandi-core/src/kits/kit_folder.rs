@@ -206,9 +206,11 @@ pub fn install(source: &Path, kits_dir: &Path, replace: bool) -> Result<String> 
             }
         }
         // Entries made on Windows, or zipped without modes, carry none:
-        // the declared helpers are always runnable.
-        for imp in &manifest.importers {
-            for helper in imp.helper.values() {
+        // the declared helpers (importers' and renderers') are always
+        // runnable.
+        let helpers = manifest.importers.iter().map(|i| &i.helper);
+        for table in helpers.chain(manifest.renderers.iter().map(|r| &r.helper)) {
+            for helper in table.values() {
                 make_runnable(&staging.join(helper))?;
             }
         }

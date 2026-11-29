@@ -585,6 +585,14 @@ fn posable(c: &crate::Command) -> bool {
             | Command::EditCamera { .. }
             | Command::EditItemCommon { .. }
     ) || crate::layer_channels::posable(c)
+        || muscle_values(c)
+}
+
+/// MU-14, MU-70: one keyable value of a Muscle step (Tension or Bulge).
+fn muscle_values(c: &crate::Command) -> bool {
+    matches!(c, crate::Command::MeshOpSet { values, .. }
+        if values.len() == 1
+            && values.keys().all(|k| crate::muscle::key_channel(k).is_some()))
 }
 
 /// The keyable channel a property row's edit `command` sets (UIC-112):
@@ -864,6 +872,7 @@ fn apply_quietly(scene: &mut Scene, command: crate::Command) -> Result<()> {
             .ok_or("Not a camera")?
             .apply(edit),
         Command::EditItemCommon { items, edit } => scene.apply_item_common(&items, &edit),
+        Command::MeshOpSet { op, values } => crate::muscle::pose_values(scene, op, &values),
         other => crate::layer_channels::apply_quietly(scene, other),
     }
 }
