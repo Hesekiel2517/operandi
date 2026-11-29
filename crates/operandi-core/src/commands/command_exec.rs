@@ -1696,6 +1696,10 @@ pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Optio
     if let Some(answer) = crate::kit_panel::answer(e, &name, &a) {
         return Some(answer);
     }
+    // The renderer choice and render snapshots (render_renderer.rs).
+    if let Some(answer) = crate::render_renderer::answer(e, &name, &a) {
+        return Some(answer);
+    }
     // Grab Size reads the selection's size and changes nothing (A6).
     if name == "scale.absolute"
         && a.get("mode")
@@ -1741,6 +1745,9 @@ pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Optio
         return Some(answer);
     }
     if let Some(answer) = crate::skin_commands::answer(e, &name, &a) {
+        return Some(answer);
+    }
+    if let Some(answer) = crate::muscle_commands::answer(e, &name, &a) {
         return Some(answer);
     }
     if let Some(answer) = crate::skin_weights::answer(e, &name, &a) {

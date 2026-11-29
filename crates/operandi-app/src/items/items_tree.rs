@@ -1008,6 +1008,9 @@ fn item_type_icon(item: &operandi_core::Item) -> icons::Icon {
     } else if item.is_falloff() {
         // MSF-03: falloff items are listed like any other item.
         icons::Icon::Falloff
+    } else if operandi_core::muscle::is_muscle(item) {
+        // MU-01: a muscle is a mesh, but it reads as a muscle in the list.
+        icons::Icon::Muscle
     } else {
         icons::Icon::Cube
     }
@@ -1320,6 +1323,16 @@ mod tests {
             .find(|i| camera_light_ui::LocatorGlyph::of(i).is_none())
             .expect("a mesh item");
         assert_eq!(item_type_icon(mesh), icons::Icon::Cube);
+    }
+
+    #[test]
+    fn muscle_rows_use_the_muscle_icon() {
+        let mut scene = operandi_core::Scene::default();
+        let muscle = operandi_core::muscle_commands::add_from_picked(&mut scene).unwrap();
+        assert_eq!(
+            item_type_icon(scene.item(muscle).unwrap()),
+            icons::Icon::Muscle
+        );
     }
 }
 

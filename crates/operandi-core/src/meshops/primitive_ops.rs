@@ -1317,6 +1317,7 @@ mod tests {
             time: Default::default(),
             notes: Default::default(),
             falloff: None,
+            reads: &[],
         };
         def.run(&ctx, &values)
     }

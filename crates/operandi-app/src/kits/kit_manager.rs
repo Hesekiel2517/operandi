@@ -92,6 +92,13 @@ pub(crate) fn kit_adds(m: &KitManifest) -> Vec<String> {
         let names: Vec<String> = m.commands.iter().map(|c| c.name.clone()).collect();
         adds.push(format!("commands {}", names.join(", ")));
     }
+    if !m.renderers.is_empty() {
+        let labels: Vec<&str> = m.renderers.iter().map(|r| r.label.as_str()).collect();
+        adds.push(format!(
+            "renderers {} (Render item > Renderer)",
+            labels.join(", ")
+        ));
+    }
     if !m.menus.is_empty() {
         let paths: Vec<String> = m
             .menus

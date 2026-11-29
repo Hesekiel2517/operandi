@@ -174,7 +174,8 @@ fn a_fresh_install_opens_model_and_writes_no_copy_until_it_changes() {
     frames(&mut a, &ctx, 3);
     assert_eq!(a.layouts.current, "Model");
     assert_eq!(a.views.viewports(), [0]);
-    assert_eq!(a.layouts.tool_tabs_horizontal, Some(true));
+    // TMB-02: no row of tabs along the top; the toolbox has its own strip.
+    assert_eq!(a.layouts.tool_tabs_horizontal, None);
     assert_eq!(
         a.upper_frame.tabs,
         [
@@ -192,19 +193,21 @@ fn a_fresh_install_opens_model_and_writes_no_copy_until_it_changes() {
     let items = a.dots.rects[&panel_dot::Dot::Side(floating::Panel::Items)];
     let properties = a.dots.rects[&panel_dot::Dot::Side(floating::Panel::Properties)];
     let viewport = a.view_rects[&0];
-    assert!(tabs.bottom() < toolbox.top().min(viewport.top()).min(items.top()));
+    // TMB-02, TMB-06: the strip floats beside the toolbox, over the view.
+    assert!(tabs.left() > toolbox.right() && viewport.contains_rect(tabs));
     assert!(toolbox.bottom() < tool_properties.top());
     assert!(toolbox.right() < viewport.left());
     assert!(viewport.right() < items.left());
     assert!(items.bottom() < properties.top());
     let create = a.toolbox_rects["Category Create"];
     let select = a.toolbox_rects["Category Select"];
-    assert_eq!(create.top(), select.top());
-    assert!(create.right() < select.left());
+    // One vertical strip (TMB-02).
+    assert_eq!(create.left(), select.left());
+    assert!(create.bottom() < select.top());
     let default = a.capture_layout().unwrap();
     assert_eq!(
         default.frame.slots().len(),
-        9,
+        8,
         "all dock leaves, no timeline"
     );
     // LAY-41: no user copy while it matches the shipped one.
@@ -1079,7 +1082,8 @@ fn docking_layout_save_reopens_the_full_arrangement() {
     frames(&mut reopened, &new_ctx, 3);
     assert_eq!(reopened.layouts.current, "Docked and Floating");
     assert_eq!(reopened.category, toolbox::Category::Uv);
-    assert_eq!(reopened.layouts.tool_tabs_horizontal, Some(true));
+    // A floated strip is always vertical (TMB-02).
+    assert_eq!(reopened.layouts.tool_tabs_horizontal, Some(false));
     assert_eq!(reopened.upper_frame.tabs[0], PanelKind::Groups);
     assert_eq!(reopened.upper_frame.front(), Some(PanelKind::Groups));
     assert!(saved.same_as(&reopened.capture_layout().unwrap()));

@@ -1528,9 +1528,14 @@ impl Editor {
                             AddItemKind::Environment => {
                                 self.scene.add_environment()?;
                             }
+                            AddItemKind::Muscle => {
+                                crate::muscle_commands::add_from_picked(&mut self.scene)?;
+                            }
                         }
                         let id = self.scene.items.last().map(|i| i.id);
-                        if kind != AddItemKind::Environment {
+                        // A muscle stays at the end, after the locators it
+                        // may have made.
+                        if kind != AddItemKind::Environment && kind != AddItemKind::Muscle {
                             self.scene.place_new_item(anchor, render_camera);
                         }
                         self.scene.select_item(id);
@@ -1543,6 +1548,7 @@ impl Editor {
                             AddItemKind::Light(_) => "New Light",
                             AddItemKind::GroupLocator => "New Group Locator",
                             AddItemKind::Environment => "New Environment",
+                            AddItemKind::Muscle => "Add Muscle",
                         }
                     }
                     Command::ItemPattern { query, action } => {
