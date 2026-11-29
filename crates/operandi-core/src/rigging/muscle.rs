@@ -1,0 +1,885 @@
+//! Muscles, demo slice (spec muscles-2026-11-28, MU-01..51): Operandi's
+//! own design.
+//!
+//! A muscle is an ordinary mesh item whose Mesh Stack has a **Muscle**
+//! step (MU-01): a capsule from a Start item to an End item, fat in the
+//! middle (MU-10, MU-11), that gets fatter when the two come closer than
+//! its Rest Length and thinner when they move apart (MU-13). A skin mesh
+//! rides its muscles with a **Muscle Push** step after its skin step
+//! (MU-20..22).
+//!
+//! Both steps read where items sit, not their meshes, so Start and End
+//! can be any item (a joint, a locator, a mesh): they measure the scene
+//! through [`OpDef::scene_reads`] instead of item links. Muscle Push
+//! works out each muscle's shape from the same numbers the Muscle step
+//! does ([`shape`]), so nothing is bound and the skin mesh can change
+//! freely (MU-22).
+//!
+//! Jiggle (MU-30..32): the fatness follows a damped spring. It is worked
+//! out afresh for every time from the half second before it
+//! ([`WINDOW`]), so a frame looks the same however you got there
+//! (MU-31).
+use crate::meshop_types::{Field, FieldKind, OpContext, OpDef, OpNote};
+use crate::time_tick::Tick;
+use crate::{Face, Mesh, Result, Scene};
+use glam::{DMat4, DVec3};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+/// The saved type ids (Operandi's own).
+pub const MUSCLE_OP: &str = "operandi.muscle.item";
+pub const PUSH_OP: &str = "operandi.musclePush.item";
+
+/// MU-31: how far back the jiggle spring is run, in seconds.
+pub const WINDOW: f64 = 0.5;
+
+/// The Muscle step's values (MU-10..14, MU-30).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct MuscleValues {
+    /// The items the capsule runs between (0 = none).
+    pub start: u64,
+    pub end: u64,
+    /// The middle's radius at rest, metres.
+    pub radius: f64,
+    /// The ends' radius as a fraction of Radius.
+    pub end_radius: f64,
+    pub sides: u32,
+    pub segments: u32,
+    /// How far in from Start and from End the capsule's ends sit, as
+    /// fractions of the line.
+    pub offset_start: f64,
+    pub offset_end: f64,
+    /// The Start to End distance the muscle has its rest shape at
+    /// (MU-12); 0 until measured.
+    pub rest_length: f64,
+    /// MU-13: 1 keeps the volume, 0 never changes thickness.
+    pub bulge: f64,
+    /// MU-14: extra fatness on top.
+    pub tension: f64,
+    /// MU-30.
+    pub jiggle: f64,
+    pub stiffness: f64,
+    pub damping: f64,
+    /// MU-41: muscles stay out of renders unless this is on.
+    pub render: bool,
+}
+
+impl Default for MuscleValues {
+    /// A plausible bicep on a 1.8 m character (MU-11).
+    fn default() -> Self {
+        MuscleValues {
+            start: 0,
+            end: 0,
+            radius: 0.035,
+            end_radius: 0.35,
+            sides: 12,
+            segments: 12,
+            offset_start: 0.,
+            offset_end: 0.,
+            rest_length: 0.,
+            bulge: 1.,
+            tension: 0.,
+            jiggle: 0.,
+            stiffness: 0.5,
+            damping: 0.3,
+            render: false,
+        }
+    }
+}
+
+impl MuscleValues {
+    fn check(&self) -> Result<()> {
+        let numbers = [
+            self.radius,
+            self.end_radius,
+            self.offset_start,
+            self.offset_end,
+            self.rest_length,
+            self.bulge,
+            self.tension,
+            self.jiggle,
+            self.stiffness,
+            self.damping,
+        ];
+        if numbers.iter().any(|n| !n.is_finite()) {
+            return Err("Not a number".into());
+        }
+        if !(self.radius > 0. && self.radius <= 1000.) {
+            return Err("Radius must be above 0".into());
+        }
+        if !(0. ..=1.).contains(&self.end_radius) {
+            return Err("End Radius is 0 to 100%".into());
+        }
+        if !(3..=128).contains(&self.sides) {
+            return Err("Sides is 3 to 128".into());
+        }
+        if !(2..=128).contains(&self.segments) {
+            return Err("Segments is 2 to 128".into());
+        }
+        if self.offset_start < 0.
+            || self.offset_end < 0.
+            || self.offset_start + self.offset_end > 0.95
+        {
+            return Err("Offset Start and Offset End are 0% or more and leave some muscle".into());
+        }
+        if self.rest_length < 0. {
+            return Err("Rest Length can't be below 0".into());
+        }
+        if !(0. ..=4.).contains(&self.bulge) {
+            return Err("Bulge is 0 to 400%".into());
+        }
+        if !(-0.9..=4.).contains(&self.tension) {
+            return Err("Tension is -90% to 400%".into());
+        }
+        for (v, what) in [
+            (self.jiggle, "Jiggle"),
+            (self.stiffness, "Stiffness"),
+            (self.damping, "Damping"),
+        ] {
+            if !(0. ..=1.).contains(&v) {
+                return Err(format!("{what} is 0 to 100%"));
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn parse_muscle(values: &serde_json::Value) -> Result<MuscleValues> {
+    let v: MuscleValues = serde_json::from_value(values.clone()).map_err(|e| e.to_string())?;
+    v.check()?;
+    Ok(v)
+}
+
+/// How far the middle's fatness goes either way, as a factor of Radius.
+const FAT_RANGE: (f64, f64) = (0.2, 5.);
+
+/// MU-13, MU-14: the middle's radius as a factor of its rest radius when
+/// Start and End are `length` apart.
+pub fn fatness(v: &MuscleValues, length: f64) -> f64 {
+    let ratio = if v.rest_length > 1e-9 && length > 1e-9 {
+        v.rest_length / length
+    } else {
+        1.
+    };
+    (ratio.powf(v.bulge * 0.5) * (1. + v.tension)).clamp(FAT_RANGE.0, FAT_RANGE.1)
+}
+
+/// A muscle's shape in world space: its centre line and how fat it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shape {
+    /// The capsule's ends (after the offsets).
+    pub a: DVec3,
+    pub b: DVec3,
+    pub radius: f64,
+    pub end_radius: f64,
+    /// The middle's radius now, as a factor of `radius`.
+    pub fat: f64,
+}
+
+impl Shape {
+    /// The rest radius at `u` along the line (0 Start, 1 End): the ends'
+    /// radius, rising to Radius in the middle.
+    pub fn rest_radius(&self, u: f64) -> f64 {
+        let belly = (std::f64::consts::PI * u.clamp(0., 1.)).sin();
+        self.radius * (self.end_radius + (1. - self.end_radius) * belly)
+    }
+    /// The radius now: the middle scales by `fat`, the ends hardly at all,
+    /// so the muscle bulges rather than swelling like a tube (MU-13).
+    pub fn radius(&self, u: f64) -> f64 {
+        let belly = (std::f64::consts::PI * u.clamp(0., 1.)).sin();
+        self.rest_radius(u) * (1. + (self.fat - 1.) * belly)
+    }
+}
+
+/// Why a muscle has no shape (MU-15).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoShape {
+    /// Start or End isn't set, or its item is gone.
+    Missing,
+    /// Start and End are in the same place.
+    SamePlace,
+}
+
+impl NoShape {
+    fn code(self) -> f64 {
+        match self {
+            NoShape::Missing => 0.,
+            NoShape::SamePlace => 2.,
+        }
+    }
+    pub fn text(self) -> &'static str {
+        match self {
+            NoShape::Missing => "Pick a Start and an End item: the muscle runs between them",
+            NoShape::SamePlace => "Start and End are in the same place, so there is no muscle",
+        }
+    }
+}
+
+fn position(scene: &Scene, id: u64) -> Option<DVec3> {
+    if id == 0 {
+        return None;
+    }
+    scene.item(id)?;
+    let m = scene.world_matrix(id).ok()?;
+    let p = m.w_axis.truncate();
+    p.is_finite().then_some(p)
+}
+
+/// The world places of `v`'s Start and End items now.
+pub fn ends(scene: &Scene, v: &MuscleValues) -> std::result::Result<(DVec3, DVec3), NoShape> {
+    let a = position(scene, v.start).ok_or(NoShape::Missing)?;
+    let b = position(scene, v.end).ok_or(NoShape::Missing)?;
+    if v.start == v.end || (b - a).length() < 1e-9 {
+        return Err(NoShape::SamePlace);
+    }
+    Ok((a, b))
+}
+
+/// The muscle's shape in `scene` at its current time (MU-10..14, MU-30).
+pub fn shape(scene: &Scene, v: &MuscleValues) -> std::result::Result<Shape, NoShape> {
+    let (a, b) = ends(scene, v)?;
+    let line = b - a;
+    let now = fatness(v, line.length());
+    let fat = if v.jiggle > 0. {
+        jiggled(scene, v, now)
+    } else {
+        now
+    };
+    Ok(Shape {
+        a: a + line * v.offset_start,
+        b: b - line * v.offset_end,
+        radius: v.radius,
+        end_radius: v.end_radius,
+        fat,
+    })
+}
+
+// ------------------------------------------------------------ jiggle
+
+/// The document scene posed at other times, kept while what moves it
+/// stays the same: playing forward reads one new time a frame instead of
+/// the whole window again.
+#[derive(Default)]
+struct Posed {
+    stamp: Option<Stamp>,
+    at: std::collections::HashMap<Tick, Arc<Scene>>,
+}
+
+/// Everything a pose at another time depends on: the curves, the rig,
+/// Setup mode, and every value no curve drives.
+struct Stamp {
+    channels:
+        std::collections::BTreeMap<crate::animation::ChannelKey, crate::animation::AnimChannel>,
+    rig: crate::rig::Rig,
+    setup: bool,
+    still: Vec<(u64, Option<u64>, [f64; 9])>,
+}
+
+static POSED: std::sync::LazyLock<std::sync::Mutex<Posed>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// The values of `doc` no curve drives (a keyed value's current number
+/// is only this frame's pose).
+fn still(doc: &Scene) -> Vec<(u64, Option<u64>, [f64; 9])> {
+    let keyed: std::collections::HashSet<(u64, usize)> = doc
+        .animation
+        .channels
+        .iter()
+        .filter(|(_, c)| !c.curve.is_empty())
+        .filter_map(|(k, _)| {
+            crate::animation::TRANSFORM_CHANNELS
+                .iter()
+                .position(|n| *n == k.channel)
+                .map(|i| (k.item, i))
+        })
+        .collect();
+    doc.items
+        .iter()
+        .map(|i| {
+            let t = &i.transform;
+            let mut values = [0.; 9];
+            for (k, value) in values.iter_mut().enumerate() {
+                if !keyed.contains(&(i.id, k)) {
+                    *value = match k / 3 {
+                        0 => t.translation[k % 3],
+                        1 => t.rotation[k % 3],
+                        _ => t.scale[k % 3],
+                    };
+                }
+            }
+            (i.id, i.parent, values)
+        })
+        .collect()
+}
+
+/// `doc` as it stands at `time`, rig applied.
+fn posed_at(doc: &Scene, time: Tick) -> Arc<Scene> {
+    let still = still(doc);
+    let mut memo = POSED.lock().unwrap_or_else(|e| e.into_inner());
+    let same = memo.stamp.as_ref().is_some_and(|s| {
+        s.setup == doc.animation.setup
+            && s.still == still
+            && s.channels == doc.animation.channels
+            && s.rig == doc.animation.rig
+    });
+    if !same || memo.at.len() > 256 {
+        memo.at.clear();
+        memo.stamp = Some(Stamp {
+            channels: doc.animation.channels.clone(),
+            rig: doc.animation.rig.clone(),
+            setup: doc.animation.setup,
+            still,
+        });
+    }
+    if let Some(hit) = memo.at.get(&time) {
+        return hit.clone();
+    }
+    let posed = crate::animation::evaluate_at(doc, time);
+    let made = Arc::new(if posed.animation.rig.pieces.is_empty() {
+        posed.into_owned()
+    } else {
+        crate::rig_eval::baked_scene(&posed)
+    });
+    memo.at.insert(time, made.clone());
+    made
+}
+
+/// MU-30, MU-31: the fatness at the scene's time with the spring run
+/// over the window before it. `now` is the fatness the muscle's length
+/// gives at the scene's time.
+fn jiggled(scene: &Scene, v: &MuscleValues, now: f64) -> f64 {
+    // The evaluated scene remembers the document it came from when a rig
+    // moved things (evaluate.rs); other times are posed from that.
+    let doc = scene.animation.rig.source.as_deref().unwrap_or(scene);
+    // MU-32: nothing animated, nothing to lag behind.
+    if doc.animation.channels.values().all(|c| c.curve.is_empty()) || doc.animation.setup {
+        return now;
+    }
+    let rate = doc.time.rate;
+    let fps = rate.as_f64();
+    if !rate.is_valid() || fps.is_nan() || fps <= 0. {
+        return now;
+    }
+    let frame = rate.frame_duration();
+    let steps = (WINDOW * fps).ceil().clamp(1., 240.) as i64;
+    let current = doc.time.current;
+    // The fatness the length alone gives at each frame of the window,
+    // oldest first, ending with now.
+    let mut targets = Vec::with_capacity(steps as usize + 1);
+    for back in (1..=steps).rev() {
+        let at = posed_at(
+            doc,
+            Tick(current.0.saturating_sub(frame.0.saturating_mul(back))),
+        );
+        targets.push(match ends(&at, v) {
+            Ok((a, b)) => fatness(v, (b - a).length()),
+            Err(_) => now,
+        });
+    }
+    targets.push(now);
+    // A damped spring chasing the target: Stiffness sets how fast it
+    // wobbles (2 to 12 a second), Damping how soon it settles.
+    let omega = std::f64::consts::TAU * (2. + 10. * v.stiffness);
+    let zeta = 0.05 + 0.95 * v.damping;
+    const SUBSTEPS: usize = 8;
+    let h = 1. / fps / SUBSTEPS as f64;
+    let (mut x, mut speed) = (targets[0], 0.);
+    for pair in targets.windows(2) {
+        for s in 1..=SUBSTEPS {
+            let target = pair[0] + (pair[1] - pair[0]) * (s as f64 / SUBSTEPS as f64);
+            speed += (-omega * omega * (x - target) - 2. * zeta * omega * speed) * h;
+            x += speed * h;
+        }
+    }
+    let out = now + (x - now) * v.jiggle;
+    if out.is_finite() {
+        out.clamp(FAT_RANGE.0, FAT_RANGE.1)
+    } else {
+        now
+    }
+}
+
+/// Whether any enabled Muscle step in `scene` jiggles: the evaluated
+/// scene then keeps its document so other times can be posed.
+pub fn any_jiggle(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| {
+        i.mesh_stack.as_ref().is_some_and(|s| {
+            s.ops.iter().any(|o| {
+                o.enabled
+                    && o.kind.type_id() == MUSCLE_OP
+                    && o.kind.values()["jiggle"].as_f64().is_some_and(|j| j > 0.)
+            })
+        })
+    })
+}
+
+// ------------------------------------------------------------ the Muscle step
+
+/// The Muscle step of `item`, if it has one: (op id, values).
+pub fn muscle_op(scene: &Scene, item: u64) -> Option<(u64, MuscleValues)> {
+    let stack = scene.item(item)?.mesh_stack.as_ref()?;
+    let op = stack.ops.iter().find(|o| o.kind.type_id() == MUSCLE_OP)?;
+    Some((op.id, parse_muscle(&op.kind.values()).ok()?))
+}
+
+/// Whether `item` is a muscle (MU-01).
+pub fn is_muscle(item: &crate::Item) -> bool {
+    item.mesh_stack
+        .as_ref()
+        .is_some_and(|s| s.ops.iter().any(|o| o.kind.type_id() == MUSCLE_OP))
+}
+
+/// MU-41: whether `item` is a muscle that stays out of renders (the skin
+/// is what you see).
+pub fn hidden_in_render(item: &crate::Item) -> bool {
+    item.mesh_stack.as_ref().is_some_and(|s| {
+        s.ops.iter().any(|o| {
+            o.enabled && o.kind.type_id() == MUSCLE_OP && o.kind.values()["render"] != true
+        })
+    })
+}
+
+/// The capsule of `shape`, in the space `into` maps world to: a point at
+/// each end and `segments - 1` rings of `sides` points between them.
+pub fn capsule(shape: &Shape, sides: u32, segments: u32, into: DMat4) -> Mesh {
+    let axis = (shape.b - shape.a).normalize_or_zero();
+    // Two directions across the line.
+    let side = if axis.x.abs() < 0.9 {
+        DVec3::X
+    } else {
+        DVec3::Y
+    };
+    let u_dir = axis.cross(side).normalize_or_zero();
+    let v_dir = axis.cross(u_dir);
+    let mut mesh = Mesh::default();
+    let place = |p: DVec3| into.transform_point3(p);
+    mesh.vertices.push(place(shape.a));
+    for ring in 1..segments {
+        let u = ring as f64 / segments as f64;
+        let centre = shape.a + (shape.b - shape.a) * u;
+        let r = shape.radius(u);
+        for s in 0..sides {
+            let angle = std::f64::consts::TAU * s as f64 / sides as f64;
+            mesh.vertices.push(place(
+                centre + (u_dir * angle.cos() + v_dir * angle.sin()) * r,
+            ));
+        }
+    }
+    mesh.vertices.push(place(shape.b));
+    let last = mesh.vertices.len() as u32 - 1;
+    let ring_start = |ring: u32| 1 + (ring - 1) * sides;
+    let face = |vertices: Vec<u32>| Face {
+        vertices,
+        uv: None,
+        material: String::new(),
+        smooth: true,
+        part: None,
+        material_label: None,
+    };
+    for s in 0..sides {
+        let next = (s + 1) % sides;
+        mesh.faces
+            .push(face(vec![0, ring_start(1) + next, ring_start(1) + s]));
+        for ring in 1..segments - 1 {
+            let (lo, hi) = (ring_start(ring), ring_start(ring + 1));
+            mesh.faces
+                .push(face(vec![lo + s, lo + next, hi + next, hi + s]));
+        }
+        let top = ring_start(segments - 1);
+        mesh.faces.push(face(vec![top + s, top + next, last]));
+    }
+    mesh
+}
+
+struct MuscleDef {
+    fields: Vec<Field>,
+}
+
+impl OpDef for MuscleDef {
+    fn id(&self) -> &str {
+        MUSCLE_OP
+    }
+    fn label(&self) -> &str {
+        "Muscle"
+    }
+    fn folder(&self) -> &str {
+        crate::meshop_deformer_common::FOLDER
+    }
+    fn takes_selection(&self) -> bool {
+        false
+    }
+    fn fields(&self) -> &[Field] {
+        &self.fields
+    }
+    fn defaults(&self) -> serde_json::Value {
+        serde_json::to_value(MuscleValues::default()).unwrap_or_default()
+    }
+    fn read(&self, version: u32, values: &serde_json::Value) -> Result<serde_json::Value> {
+        if version != self.version() {
+            return Err(format!(
+                "Saved by a newer Operandi (version {version} of this operation)"
+            ));
+        }
+        serde_json::to_value(parse_muscle(values)?).map_err(|e| e.to_string())
+    }
+    /// Start and End are read by position ([`OpDef::scene_reads`]), not
+    /// as mesh links: they can be joints or locators.
+    fn links(&self, _: &serde_json::Value, _: &Scene) -> Vec<u64> {
+        Vec::new()
+    }
+    /// MU-16: the first two items picked are Start and End. MU-12: the
+    /// Rest Length is measured as they are now (in Setup mode that is
+    /// their setup pose).
+    fn created_in(&self, values: &mut serde_json::Value, picked: &[u64], scene: &Scene, _: u64) {
+        if let [start, end, ..] = picked {
+            values["start"] = (*start).into();
+            values["end"] = (*end).into();
+        }
+        if let Ok(v) = parse_muscle(values)
+            && let Ok((a, b)) = ends(scene, &v)
+        {
+            values["restLength"] = (b - a).length().into();
+        }
+    }
+    /// MU-32: only a jiggling muscle depends on the time.
+    fn uses_time_with(&self, values: &serde_json::Value) -> bool {
+        values["jiggle"].as_f64().is_some_and(|j| j > 0.)
+    }
+    /// Status (1 a shape, else [`NoShape::code`]), the shape's ends and
+    /// fatness in world space, then world to the muscle item's space.
+    fn scene_reads(&self, values: &serde_json::Value, scene: &Scene, item: u64) -> Vec<f64> {
+        let Ok(v) = parse_muscle(values) else {
+            return Vec::new();
+        };
+        let into = scene.world_to_local(item).unwrap_or(DMat4::IDENTITY);
+        let mut out = match shape(scene, &v) {
+            Ok(s) => vec![1., s.a.x, s.a.y, s.a.z, s.b.x, s.b.y, s.b.z, s.fat],
+            Err(why) => vec![why.code(), 0., 0., 0., 0., 0., 0., 1.],
+        };
+        out.extend(into.to_cols_array());
+        out
+    }
+    fn run(&self, ctx: &OpContext, values: &serde_json::Value) -> Result<Mesh> {
+        let v = parse_muscle(values)?;
+        let r = ctx.reads;
+        let why = match r.first() {
+            Some(&code) if code == 1. && r.len() == 24 => None,
+            Some(&code) if code == NoShape::SamePlace.code() => Some(NoShape::SamePlace),
+            _ => Some(NoShape::Missing),
+        };
+        // MU-15: no shape, and a note on the row.
+        if let Some(why) = why {
+            ctx.note(OpNote {
+                item: 0,
+                text: why.text().into(),
+                problem: true,
+            });
+            return Ok(ctx.input.clone());
+        }
+        let shape = Shape {
+            a: DVec3::new(r[1], r[2], r[3]),
+            b: DVec3::new(r[4], r[5], r[6]),
+            radius: v.radius,
+            end_radius: v.end_radius,
+            fat: r[7],
+        };
+        let into = DMat4::from_cols_array(&<[f64; 16]>::try_from(&r[8..24]).expect("16"));
+        let made = capsule(&shape, v.sides, v.segments, into);
+        if ctx.input.vertices.is_empty() {
+            return Ok(made);
+        }
+        let mut out = ctx.input.clone();
+        crate::mesh_attributes::append_mesh(&mut out, made)?;
+        Ok(out)
+    }
+}
+
+// ------------------------------------------------------------ Muscle Push
+
+/// The Muscle Push step's values (MU-20).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct PushValues {
+    pub muscles: Vec<u64>,
+    /// How far past a muscle's surface its push fades out, metres.
+    pub reach: f64,
+    pub strength: f64,
+    /// A weight map that scales the push per point; empty = every point.
+    pub weight_map: String,
+}
+
+impl Default for PushValues {
+    fn default() -> Self {
+        PushValues {
+            muscles: Vec::new(),
+            reach: 0.03,
+            strength: 1.,
+            weight_map: String::new(),
+        }
+    }
+}
+
+pub fn parse_push(values: &serde_json::Value) -> Result<PushValues> {
+    let v: PushValues = serde_json::from_value(values.clone()).map_err(|e| e.to_string())?;
+    if !v.reach.is_finite() || v.reach < 0. {
+        return Err("Reach can't be below 0".into());
+    }
+    if !v.strength.is_finite() {
+        return Err("Strength must be a number".into());
+    }
+    Ok(v)
+}
+
+/// The Muscle Push step of `item`, if it has one: (op id, values).
+pub fn push_op(scene: &Scene, item: u64) -> Option<(u64, PushValues)> {
+    let stack = scene.item(item)?.mesh_stack.as_ref()?;
+    let op = stack.ops.iter().find(|o| o.kind.type_id() == PUSH_OP)?;
+    Some((op.id, parse_push(&op.kind.values()).ok()?))
+}
+
+/// MU-21: how far and which way `shape` pushes world point `p`: outward
+/// from its centre line by how much fatter it is there than at rest
+/// (inward when thinner), fading smoothly to nothing `reach` past its
+/// rest surface.
+pub fn push(shape: &Shape, reach: f64, p: DVec3) -> DVec3 {
+    let line = shape.b - shape.a;
+    let len2 = line.length_squared();
+    if len2 < 1e-18 {
+        return DVec3::ZERO;
+    }
+    let u = ((p - shape.a).dot(line) / len2).clamp(0., 1.);
+    let out = p - (shape.a + line * u);
+    let d = out.length();
+    let rest = shape.rest_radius(u);
+    if d < 1e-9 || d >= rest + reach {
+        return DVec3::ZERO;
+    }
+    let fade = if d <= rest || reach <= 0. {
+        1.
+    } else {
+        let t = 1. - (d - rest) / reach;
+        t * t * (3. - 2. * t)
+    };
+    out / d * ((shape.radius(u) - rest) * fade)
+}
+
+struct PushDef {
+    fields: Vec<Field>,
+}
+
+/// How many numbers [`PushDef::scene_reads`] gives per muscle.
+const PER_MUSCLE: usize = 10;
+
+impl OpDef for PushDef {
+    fn id(&self) -> &str {
+        PUSH_OP
+    }
+    fn label(&self) -> &str {
+        "Muscle Push"
+    }
+    fn folder(&self) -> &str {
+        crate::meshop_deformer_common::FOLDER
+    }
+    fn takes_selection(&self) -> bool {
+        false
+    }
+    fn fields(&self) -> &[Field] {
+        &self.fields
+    }
+    fn defaults(&self) -> serde_json::Value {
+        serde_json::to_value(PushValues::default()).unwrap_or_default()
+    }
+    fn read(&self, version: u32, values: &serde_json::Value) -> Result<serde_json::Value> {
+        if version != self.version() {
+            return Err(format!(
+                "Saved by a newer Operandi (version {version} of this operation)"
+            ));
+        }
+        serde_json::to_value(parse_push(values)?).map_err(|e| e.to_string())
+    }
+    /// MU-22: the muscles' shapes are worked out from the scene, so their
+    /// meshes aren't inputs.
+    fn links(&self, _: &serde_json::Value, _: &Scene) -> Vec<u64> {
+        Vec::new()
+    }
+    /// The skin item's world matrix, then per muscle: whether it has a
+    /// shape, the shape's ends, Radius, End Radius and fatness.
+    fn scene_reads(&self, values: &serde_json::Value, scene: &Scene, item: u64) -> Vec<f64> {
+        let Ok(v) = parse_push(values) else {
+            return Vec::new();
+        };
+        let world = scene.world_matrix(item).unwrap_or(DMat4::IDENTITY);
+        let mut out = world.to_cols_array().to_vec();
+        for &m in &v.muscles {
+            match muscle_op(scene, m).map(|(_, mv)| shape(scene, &mv)) {
+                Some(Ok(s)) => out.extend([
+                    1.,
+                    s.a.x,
+                    s.a.y,
+                    s.a.z,
+                    s.b.x,
+                    s.b.y,
+                    s.b.z,
+                    s.radius,
+                    s.end_radius,
+                    s.fat,
+                ]),
+                _ => out.extend([0.; PER_MUSCLE]),
+            }
+        }
+        out
+    }
+    fn run(&self, ctx: &OpContext, values: &serde_json::Value) -> Result<Mesh> {
+        use rayon::prelude::*;
+        let v = parse_push(values)?;
+        let r = ctx.reads;
+        if r.len() != 16 + PER_MUSCLE * v.muscles.len() {
+            // No scene to measure (a stack evaluated on its own).
+            return Ok(ctx.input.clone());
+        }
+        let world = DMat4::from_cols_array(&<[f64; 16]>::try_from(&r[..16]).expect("16"));
+        if world.determinant().abs() < 1e-18 {
+            return Ok(ctx.input.clone());
+        }
+        let back = world.inverse();
+        let shapes: Vec<Shape> = r[16..]
+            .as_chunks::<PER_MUSCLE>()
+            .0
+            .iter()
+            .filter(|m| m[0] == 1.)
+            .map(|m| Shape {
+                a: DVec3::new(m[1], m[2], m[3]),
+                b: DVec3::new(m[4], m[5], m[6]),
+                radius: m[7],
+                end_radius: m[8],
+                fat: m[9],
+            })
+            .collect();
+        let gone = v.muscles.len() - shapes.len();
+        if gone > 0 {
+            ctx.note(OpNote {
+                item: 0,
+                text: if gone == 1 {
+                    "One of its muscles is gone or has no shape".into()
+                } else {
+                    format!("{gone} of its muscles are gone or have no shape")
+                },
+                problem: true,
+            });
+        }
+        let weights =
+            crate::meshop_deformer_common::weights(ctx.input, &v.weight_map, "Muscle Push")?;
+        let mut out = ctx.input.clone();
+        if shapes.is_empty() || v.strength == 0. {
+            return Ok(out);
+        }
+        out.vertices.par_iter_mut().enumerate().for_each(|(i, p)| {
+            let weight = match weights {
+                Some(map) => map.get(&(i as u32)).copied().unwrap_or(0.),
+                None => 1.,
+            } * v.strength;
+            if weight == 0. {
+                return;
+            }
+            let at = world.transform_point3(*p);
+            // MU-21: several muscles' pushes add up.
+            let total: DVec3 = shapes.iter().map(|s| push(s, v.reach, at)).sum();
+            if total != DVec3::ZERO {
+                let moved = back.transform_point3(at + total * weight);
+                if moved.is_finite() {
+                    *p = moved;
+                }
+            }
+        });
+        Ok(out)
+    }
+}
+
+pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
+    vec![
+        Arc::new(MuscleDef {
+            fields: vec![
+                Field::new("start", "Start", FieldKind::AnyItem),
+                Field::new("end", "End", FieldKind::AnyItem),
+                Field::new("radius", "Radius", FieldKind::Distance),
+                Field::new("endRadius", "End Radius", FieldKind::Percent),
+                Field::new("sides", "Sides", FieldKind::Count { min: 3, max: 128 }),
+                Field::new(
+                    "segments",
+                    "Segments",
+                    FieldKind::Count { min: 2, max: 128 },
+                ),
+                Field::new("offsetStart", "Offset Start", FieldKind::Percent),
+                Field::new("offsetEnd", "Offset End", FieldKind::Percent),
+                Field::new("restLength", "Rest Length", FieldKind::Distance),
+                Field::new("bulge", "Bulge", FieldKind::Percent),
+                Field::new("tension", "Tension", FieldKind::Percent),
+                Field::new("jiggle", "Jiggle", FieldKind::Percent),
+                Field::new("stiffness", "Stiffness", FieldKind::Percent),
+                Field::new("damping", "Damping", FieldKind::Percent),
+                Field::new("render", "Show in Renders", FieldKind::Check),
+            ],
+        }),
+        Arc::new(PushDef {
+            fields: vec![
+                Field::new("muscles", "Muscles", FieldKind::Items),
+                Field::new("reach", "Reach", FieldKind::Distance),
+                crate::meshop_deformer_common::strength(),
+                Field::new("weightMap", "Weight Map", FieldKind::Text),
+            ],
+        }),
+    ]
+}
+
+// ------------------------------------------------------------ channels
+
+/// MU-14: Tension as an item channel of the muscle, so it can hold keys
+/// like any other number (`item.channel muscleTension 0.5`). It reads and
+/// writes the Muscle step's own value; there is no second copy.
+pub static CHANNELS: &[crate::channels::Channel] = &[crate::channels::Channel {
+    name: "muscleTension",
+    ty: crate::channels::ChannelType::Float,
+    applies: |s, t| match t {
+        crate::channels::Target::Item(id) => muscle_op(s, id).is_some(),
+        _ => false,
+    },
+    get: |s, t| match t {
+        crate::channels::Target::Item(id) => {
+            muscle_op(s, id).map(|(_, v)| crate::channels::ChannelValue::Float(v.tension))
+        }
+        _ => None,
+    },
+    set: |s, t, v| {
+        let crate::channels::Target::Item(item) = t else {
+            return Err("Not a muscle".into());
+        };
+        let (op, _) = muscle_op(s, item).ok_or("Not a muscle")?;
+        let crate::channels::ChannelValue::Float(tension) = v else {
+            return Err("Expected a number".into());
+        };
+        let mut values = serde_json::Map::new();
+        values.insert("tension".into(), tension.into());
+        Ok(crate::Command::MeshOpSet {
+            op: crate::mesh_stack_editor::OpRef { item, op },
+            values,
+        })
+    },
+}];
+
+/// Posing's write of [`CHANNELS`]: the Muscle step's values, straight
+/// into the scene (no undo).
+pub(crate) fn pose_values(
+    scene: &mut Scene,
+    r: crate::mesh_stack_editor::OpRef,
+    values: &serde_json::Map<String, serde_json::Value>,
+) -> Result<()> {
+    let op = scene
+        .item_mut(r.item)
+        .and_then(|i| i.mesh_stack.as_mut())
+        .and_then(|s| s.ops.iter_mut().find(|o| o.id == r.op))
+        .filter(|o| o.kind.type_id() == MUSCLE_OP)
+        .ok_or("Not a muscle")?;
+    op.kind = op.kind.with_values(values)?;
+    Ok(())
+}

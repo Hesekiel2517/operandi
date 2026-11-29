@@ -12,6 +12,8 @@
 3. Drag in the **3D view**. The drag draws the cylinder's base flat on the
    **Work Plane**, from where you press to where you let go.
 4. Drag a side handle to give the flat draft its height, or type its **Radius**.
+   In a Top, Front or Right view, where you look straight down on the draft,
+   drag anywhere up the screen: the Cylinder grows toward you.
 5. Fine-tune it: drag its handles, or type values in **Tool Properties**.
 6. Press **Q** (or **Esc**), or click **Cylinder** again, to drop the tool
    and keep the cylinder.

@@ -1122,7 +1122,9 @@ impl Operandi {
 
     fn orient_tool_tabs(&mut self, moved: bool, target: DockTarget) {
         if moved && let Some(side) = target.side() {
-            self.layouts.tool_tabs_horizontal = Some(matches!(side, Side::Top | Side::Bottom));
+            // TMB-02: always a vertical strip.
+            let _ = side;
+            self.layouts.tool_tabs_horizontal = Some(false);
         }
     }
 
@@ -1137,6 +1139,11 @@ impl Operandi {
 
     pub(crate) fn apply_dock_target(&mut self, from: Dot, target: DockTarget) -> Result<()> {
         let target = self.flatten_group_target(target);
+        // TMB-02: the tool tabs never run as a row along the top or bottom;
+        // a strip of its own docks at a side (TMB-20).
+        if from == Dot::ToolTabs && matches!(target.side(), Some(Side::Top | Side::Bottom)) {
+            return Err("The tool tabs dock beside a panel, not above or below it".into());
+        }
         // D-04 / UIC-155: return a detached registry tab to the sidebar
         // row itself, using its insertion index and preserving its other tabs.
         if let Dot::Tab(key) = from

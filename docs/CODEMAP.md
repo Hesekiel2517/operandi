@@ -49,7 +49,7 @@ at the top of `src/`.
 | `polygons/` | Polygon and vertex tools: bevels, extrudes, cleanups, reductions. |
 | `primitives/` | Primitives: cones, ellipsoids, shapes, the teapot and plane items. |
 | `render/` | Render items: cameras, lights, environments, backdrops and outputs. |
-| `rigging/` | Rigs, skeletons, skins, IK and the pose tool. |
+| `rigging/` | Rigs, skeletons, skins, muscles, IK and the pose tool. |
 | `scene_items/` | The scene, its items, identities, projects, presets and statistics. |
 | `sculpting/` | Sculpting, multires, remeshing and the shared brush engine. |
 | `selections/` | Selection, selection sets, inference, locks and hides. |

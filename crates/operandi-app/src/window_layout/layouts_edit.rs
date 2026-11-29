@@ -1359,8 +1359,19 @@ impl Operandi {
         if response.clicked() || response.secondary_clicked() {
             self.menu_owned_input = true;
         }
-        egui::Popup::menu(&response).show(|ui| self.content_menu(ui, key));
-        response.context_menu(|ui| self.content_menu(ui, key));
+        // One pop-up for both buttons. A separate `context_menu` on the same
+        // response shares its id and closes it on every left click, so the
+        // menu flashed open and shut (#80).
+        let open = if response.secondary_clicked() {
+            Some(egui::SetOpenCommand::Bool(true))
+        } else if response.clicked() {
+            Some(egui::SetOpenCommand::Toggle)
+        } else {
+            None
+        };
+        egui::Popup::menu(&response)
+            .open_memory(open)
+            .show(|ui| self.content_menu(ui, key));
     }
 
     /// The content arrow's menu. Every entry queues a command line, run

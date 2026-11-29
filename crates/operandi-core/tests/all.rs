@@ -303,6 +303,8 @@ mod i2_live_history;
 mod i2_origin_active_save_confirmation;
 #[path = "i2_review_fixes.rs"]
 mod i2_review_fixes;
+#[path = "identity_blocks.rs"]
+mod identity_blocks;
 #[path = "identity_positions.rs"]
 mod identity_positions;
 #[path = "ik_body.rs"]
@@ -343,6 +345,8 @@ mod kit_commands;
 mod kit_packages;
 #[path = "kit_reference.rs"]
 mod kit_reference;
+#[path = "kit_renderers.rs"]
+mod kit_renderers;
 #[path = "kits.rs"]
 mod kits;
 #[path = "last_mesh.rs"]
@@ -541,6 +545,8 @@ mod multi_active_transforms;
 mod multi_mesh_undo_trim;
 #[path = "multires.rs"]
 mod multires;
+#[path = "muscle.rs"]
+mod muscle;
 #[path = "native_wire_contract.rs"]
 mod native_wire_contract;
 #[cfg(operandi_specs)]
@@ -562,6 +568,8 @@ mod nits_batch_3;
 mod nits_batch_4;
 #[path = "nits_batch_5.rs"]
 mod nits_batch_5;
+#[path = "no_keyholes.rs"]
+mod no_keyholes;
 #[path = "numeric_session_guard.rs"]
 mod numeric_session_guard;
 #[cfg(operandi_specs)]

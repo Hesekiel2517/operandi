@@ -34,7 +34,8 @@ pub struct MeshIdentity {
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct IdentityScene {
-    pub meshes: BTreeMap<u64, crate::Shared<MeshIdentity>>,
+    /// Unread meshes stay numbered blocks (identity_block.rs).
+    pub meshes: BTreeMap<u64, crate::LazyIdentity>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct IdentityTicket {
@@ -104,91 +105,6 @@ fn key(a: VertexId, b: VertexId) -> (VertexId, VertexId) {
     if a < b { (a, b) } else { (b, a) }
 }
 impl MeshIdentity {
-    /// Exactly what `bootstrap` returns for a mesh with this identity's
-    /// layout, when this identity is itself an unedited bootstrap (one
-    /// contiguous block of IDs in bootstrap order): the same structure with
-    /// every ID moved to the new block. Lets a preview that only moves
-    /// points (a drag) skip re-deriving and re-checking edges each frame.
-    /// `None` when the layout differs or the IDs aren't such a block.
-    fn rebootstrap(&self, mesh: &Mesh, scope: IdentityScope, next: &mut u64) -> Option<Self> {
-        if self.layout.len() != mesh.faces.len()
-            || self.vertices.len() != mesh.vertices.len()
-            || self.logical_faces != self.faces
-            || self
-                .layout
-                .iter()
-                .zip(&mesh.faces)
-                .any(|(l, f)| *l != f.vertices)
-        {
-            return None;
-        }
-        let first = self
-            .vertices
-            .first()
-            .map(|v| v.0)
-            .or(self.faces.first().map(|f| f.0))?;
-        let mut expect = first;
-        let mut follows = |id: u64| {
-            let ok = id == expect;
-            expect += 1;
-            ok
-        };
-        if !self.vertices.iter().all(|v| follows(v.0))
-            || !self.faces.iter().all(|f| follows(f.0))
-            || !self.corners.iter().flatten().all(|c| follows(c.0))
-        {
-            return None;
-        }
-        // Bootstrap numbers edges in `Mesh::edges` order (by point index);
-        // check that against this identity's edge IDs.
-        // Point IDs are the block's start, so a point's index is its offset.
-        let index = |v: VertexId| (v.0 - first) as u32;
-        let mut by_points: Vec<((u32, u32), u64)> = self
-            .edges
-            .iter()
-            .map(|(&(a, b), e)| {
-                let (a, b) = (index(a), index(b));
-                ((a.min(b), a.max(b)), e.0)
-            })
-            .collect();
-        by_points.sort_unstable();
-        if !by_points.iter().all(|&(_, e)| follows(e)) {
-            return None;
-        }
-        // The same polygons can have different edges (a polygon turned into
-        // an open line drops its closing span): the edge set must match too.
-        if !by_points.iter().map(|&(k, _)| k).eq(mesh.edges()) {
-            return None;
-        }
-        let count = expect - first;
-        let start = *next;
-        *next = next.checked_add(count)?;
-        let shift = |id: u64| id - first + start;
-        Some(Self {
-            scope,
-            vertices: self.vertices.iter().map(|v| VertexId(shift(v.0))).collect(),
-            faces: self.faces.iter().map(|f| FaceId(shift(f.0))).collect(),
-            logical_faces: self.faces.iter().map(|f| FaceId(shift(f.0))).collect(),
-            corners: self
-                .corners
-                .iter()
-                .map(|cs| cs.iter().map(|c| CornerId(shift(c.0))).collect())
-                .collect(),
-            // A common shift keeps the key order, so the map rebuilds in
-            // order.
-            edges: self
-                .edges
-                .iter()
-                .map(|(&(a, b), e)| {
-                    (
-                        (VertexId(shift(a.0)), VertexId(shift(b.0))),
-                        EdgeId(shift(e.0)),
-                    )
-                })
-                .collect(),
-            layout: self.layout.clone(),
-        })
-    }
     pub fn bootstrap(mesh: &Mesh, scope: IdentityScope, next: &mut u64) -> Result<Self> {
         mesh.validate()?;
         let vertices = mesh
@@ -852,7 +768,7 @@ impl IdentityScene {
                 .meshes
                 .get(&item.id)
                 .ok_or("Missing mesh identity owner")?;
-            if ids.scope.item != item.id {
+            if ids.scope().item != item.id {
                 return Err("Wrong identity item scope".into());
             }
             ids.validate_shared(item.mesh.shared())?;
@@ -895,12 +811,7 @@ impl IdentityRuntime {
         // even when validation/allocation returns Err. No unsafe delegation.
         f(&mut m.next)
     }
-    fn allocate_mesh(
-        &self,
-        mesh: &crate::Shared<Mesh>,
-        item: u64,
-        template: Option<&MeshIdentity>,
-    ) -> Result<crate::Shared<MeshIdentity>> {
+    fn allocate_mesh(&self, mesh: &crate::Shared<Mesh>, item: u64) -> Result<crate::LazyIdentity> {
         let mut m = self
             .allocation
             .0
@@ -916,25 +827,17 @@ impl IdentityRuntime {
             item,
             generation: m.generation,
         };
-        // A mesh whose polygons are unchanged from the item's current
-        // bootstrap identity (points moved): same result, without re-deriving
-        // and re-checking it. The scene's meshes were validated by the caller.
-        // The same for a new item whose mesh shares another item's polygons
-        // (an Instance, a Duplicate): its own block of new IDs, laid out as
-        // that item's are, instead of building and checking them from the
-        // polygons again (seconds on a big mesh).
-        if let Some(previous) = self.current.meshes.get(&item).map(|p| &**p).or(template)
-            && let Some(ids) = previous.rebootstrap(mesh, scope, &mut m.next)
-        {
-            // `rebootstrap` proved the same layout and edges as a previous
-            // identity that passed against its mesh, with IDs shifted as one
-            // block (still unique and nonzero): equivalent to
-            // `validate_layout`, so the next validation skips it.
-            let ids = crate::Shared::from(ids);
-            ids.record_checked_against(mesh);
-            return Ok(ids);
-        }
-        MeshIdentity::bootstrap(mesh, scope, &mut m.next).map(Into::into)
+        // A fresh identity is always a bootstrap: kept as its numbered block
+        // until something reads it (identity_block.rs), so a command on a
+        // scene of 100,000 meshes doesn't build lists for every one of them.
+        // Validation fails exactly where `bootstrap` would.
+        mesh.validate()?;
+        let first = m.next;
+        m.next = m
+            .next
+            .checked_add(crate::identity_block::id_count(mesh))
+            .ok_or("Session identity budget exhausted")?;
+        Ok(crate::LazyIdentity::block(mesh, scope, first))
     }
     pub fn synchronize(&mut self, scene: &Scene) -> Result<()> {
         scene.validate()?;
@@ -967,23 +870,12 @@ impl IdentityRuntime {
                     // which has the same polygons and edges as this one:
                     // equivalent to `validate_layout`, so a drag doesn't
                     // re-check every ID each frame.
-                    ids.record_checked_against(item.mesh.shared());
+                    ids.moved_to(item.mesh.shared())
+                } else {
+                    ids
                 }
-                ids
             } else {
-                // An item already known whose mesh has these very polygons
-                // (the same shared list), to lay the new IDs out from.
-                let template = (!self.current.meshes.contains_key(&item.id))
-                    .then(|| {
-                        self.observed.as_ref()?.items.iter().find_map(|other| {
-                            (other.id != item.id
-                                && crate::Shared::same(&other.mesh.faces, &item.mesh.faces))
-                            .then(|| self.current.meshes.get(&other.id))
-                            .flatten()
-                        })
-                    })
-                    .flatten();
-                self.allocate_mesh(item.mesh.shared(), item.id, template.map(|t| &**t))?
+                self.allocate_mesh(item.mesh.shared(), item.id)?
             };
             meshes.insert(item.id, ids);
         }
@@ -998,26 +890,17 @@ impl IdentityRuntime {
         self.current.validate(scene)?;
         let (next, generation) = self.marks()?;
         for ids in self.current.meshes.values() {
-            if ids.scope.process != std::process::id()
-                || ids.scope.epoch != self.epoch
-                || ids.scope.generation == 0
-                || ids.scope.generation > generation
+            let scope = ids.scope();
+            if scope.process != std::process::id()
+                || scope.epoch != self.epoch
+                || scope.generation == 0
+                || scope.generation > generation
             {
                 return Err("Expired identity owner scope".into());
             }
-            // Remembered per identity allocation: a drag keeps the same
-            // identities every frame, and this read every ID.
-            let max = *ids.derived(|ids| {
-                ids.vertices
-                    .iter()
-                    .map(|x| x.0)
-                    .chain(ids.faces.iter().map(|x| x.0))
-                    .chain(ids.corners.iter().flatten().map(|x| x.0))
-                    .chain(ids.edges.values().map(|x| x.0))
-                    .max()
-                    .unwrap_or(0)
-            });
-            if next <= max {
+            // Answered from the block, or remembered per identity allocation:
+            // a drag keeps the same identities every frame.
+            if next <= ids.max_id() {
                 return Err("Identity allocation mark precedes live IDs".into());
             }
         }
@@ -1030,7 +913,7 @@ impl IdentityRuntime {
     }
     pub(crate) fn invalidate_mesh(&mut self, scene: &Scene, item: u64) -> Result<()> {
         if let Some(target) = scene.item(item) {
-            let ids = self.allocate_mesh(target.mesh.shared(), item, None)?;
+            let ids = self.allocate_mesh(target.mesh.shared(), item)?;
             self.current.meshes.insert(item, ids);
             self.observe(scene)?;
         }
@@ -1040,10 +923,7 @@ impl IdentityRuntime {
         scene.validate()?;
         let mut meshes = BTreeMap::new();
         for item in &scene.items {
-            meshes.insert(
-                item.id,
-                self.allocate_mesh(item.mesh.shared(), item.id, None)?,
-            );
+            meshes.insert(item.id, self.allocate_mesh(item.mesh.shared(), item.id)?);
         }
         Ok(IdentityScene { meshes })
     }
@@ -1169,83 +1049,6 @@ mod cleanup_noop_tests {
                 "scene, history and runtime must remain exact"
             );
             assert_eq!(editor.identities.marks().unwrap(), marks);
-        }
-    }
-}
-
-#[cfg(test)]
-mod rebootstrap_tests {
-    use super::*;
-    use glam::DVec3;
-
-    fn scope(generation: u64) -> IdentityScope {
-        IdentityScope {
-            process: 1,
-            epoch: 1,
-            item: 1,
-            generation,
-        }
-    }
-
-    #[test]
-    fn moved_points_give_exactly_a_fresh_bootstrap() {
-        let mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 1).unwrap();
-        let mut next = 7;
-        let first = MeshIdentity::bootstrap(&mesh, scope(1), &mut next).unwrap();
-        let mut moved = mesh.clone();
-        moved.vertices[3] += DVec3::new(0.1, 0.2, 0.3);
-        let (mut a, mut b) = (next + 5, next + 5);
-        let fast = first.rebootstrap(&moved, scope(2), &mut a).unwrap();
-        let fresh = MeshIdentity::bootstrap(&moved, scope(2), &mut b).unwrap();
-        assert_eq!(fast, fresh);
-        assert_eq!(a, b);
-        // And again from the fast result.
-        let again = fast.rebootstrap(&moved, scope(3), &mut a).unwrap();
-        assert_eq!(
-            again,
-            MeshIdentity::bootstrap(&moved, scope(3), &mut b).unwrap()
-        );
-    }
-
-    #[test]
-    fn changed_polygons_or_edited_ids_take_the_full_path() {
-        let mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 1).unwrap();
-        let mut next = 1;
-        let ids = MeshIdentity::bootstrap(&mesh, scope(1), &mut next).unwrap();
-        let mut fewer = mesh.clone();
-        fewer.faces[0].vertices.reverse();
-        assert!(ids.rebootstrap(&fewer, scope(2), &mut next).is_none());
-        let mut edited = ids.clone();
-        edited.faces.swap(0, 1);
-        edited.logical_faces.swap(0, 1);
-        assert!(edited.rebootstrap(&mesh, scope(2), &mut next).is_none());
-    }
-}
-
-#[cfg(test)]
-mod rebootstrap_edge_tests {
-    use super::*;
-    use glam::DVec3;
-
-    #[test]
-    fn same_polygons_with_different_edges_take_the_full_path() {
-        let mut mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 1).unwrap();
-        let scope = IdentityScope {
-            process: 1,
-            epoch: 1,
-            item: 1,
-            generation: 1,
-        };
-        let mut next = 1;
-        let ids = MeshIdentity::bootstrap(&mesh, scope, &mut next).unwrap();
-        // Same layout, but polygon 0 as an open line: one span fewer.
-        mesh.attributes.representations = vec![crate::PolygonRepresentation::Face; 6];
-        mesh.attributes.representations[0] = crate::PolygonRepresentation::Polyline {
-            closed: false,
-            curve: Default::default(),
-        };
-        if mesh.edges().len() != ids.edges.len() {
-            assert!(ids.rebootstrap(&mesh, scope, &mut next).is_none());
         }
     }
 }

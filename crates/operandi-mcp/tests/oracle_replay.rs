@@ -545,6 +545,12 @@ fn grade(got: &State, want: &State, tolerance: f64) -> String {
 /// grade "exact" or "numbered". See docs/SPECIFICATION_QUESTIONS.md
 /// ("Oracle replay fixes — 2026-11-04").
 const EXPECTED: &[(&str, &str)] = &[
+    // No keyhole polygons (Jason 2026-11-29, CMD-Q-HOLE): a ring merges
+    // into two ordinary polygons, not the reference's one keyhole.
+    (
+        "CMD-O-merge-ring-with-hole",
+        "geometry: 16/2 points/polygons, expected 16/1",
+    ),
     // Q-MS-02: two separate edges make nothing; Operandi says so instead
     // of staying silent.
     (

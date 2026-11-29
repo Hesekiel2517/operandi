@@ -54,8 +54,8 @@ fn untouched_mesh_and_identities_stay_shared_through_i2_and_history() {
             "{label}"
         );
     }
-    assert!(Shared::same(&e.identities.current.meshes[&2], &ids));
-    assert!(Shared::same(
+    assert!(LazyIdentity::same(&e.identities.current.meshes[&2], &ids));
+    assert!(LazyIdentity::same(
         &stage.movement.as_ref().unwrap().identities.meshes[&2],
         &ids
     ));
