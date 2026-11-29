@@ -1273,7 +1273,7 @@ impl Operandi {
     }
 
     /// Refuse a write inside the read-only Basics (UIC-117's note).
-    fn refuse_read_only(&mut self, path: &Path) -> bool {
+    pub(super) fn refuse_read_only(&mut self, path: &Path) -> bool {
         if self.preset_browser.read_only(path) {
             self.status = READ_ONLY_NOTE.into();
             true

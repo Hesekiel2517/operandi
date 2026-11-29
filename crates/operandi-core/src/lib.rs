@@ -700,7 +700,12 @@ pub mod path_slice;
 pub use axis_slice::{AxisSlice, AxisSliceMode, axis_slice_bounds, axis_slice_planes};
 #[path = "scene_items/profile.rs"]
 pub mod profile;
-pub use profile::{ProfilePick, ProfilePoint, ProfileShape};
+pub use profile::{
+    CustomProfile, Profile, ProfileAxis, ProfileDimension, ProfileGroup, ProfilePick, ProfilePoint,
+    ProfileShape, ProfileSource,
+};
+#[path = "scene_items/profile_preset.rs"]
+pub mod profile_preset;
 #[path = "slicing/slice.rs"]
 pub mod slice;
 #[path = "geometry/slice_cut.rs"]

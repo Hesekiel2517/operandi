@@ -706,6 +706,8 @@ mod primitives_m16;
 mod primitives_measured;
 #[path = "process_occlusion.rs"]
 mod process_occlusion;
+#[path = "profile_library.rs"]
+mod profile_library;
 #[path = "project.rs"]
 mod project;
 #[path = "project_paths.rs"]

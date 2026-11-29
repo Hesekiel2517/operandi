@@ -1,5 +1,22 @@
 # Milestone progress ledger
 
+- **Three-mode tool bar, step 2 (2026-11-29, branch claude/project-thread-40a6p6):**
+  TMB-09..11, 13, 15, 30, 32. Collapsed (`toolbar_collapsed.rs`): the
+  strip alone in a narrowed column; a hovered or clicked tab pops its
+  tools out beside it (icons and names), closing when the pointer leaves,
+  kept with Tool Properties beside the list while a tool picked there is
+  active. Modes switch by dragging the bar's edge (Jason, 2026-11-29: no side
+  tab, arrows, pin dot or double-click); Auto-Hide Tool Tabs is a
+  preference. Edge drag snaps modes (Open's narrowest is the toolbox's
+  200 pt minimum); double-clicking the left edge toggles Collapsed (it
+  used to fold the column to a line; provisional). Preferences > Defaults
+  > UI: Auto-Hide Tool Tabs, Tool Tab Hide Delay, Compact Tool Name Delay, Button Stack
+  Hold Time; the pin and the popover's place are saved there too.
+  TMB-43..45: Tool Properties is a panel kind (`PanelKind::ToolProperties`,
+  "+" > Properties); while one is in a group or a dock tab the tool bar
+  shows none. Provisional: the docked Tool Properties pane moved away from
+  the toolbox doesn't count yet. Guide: interface/tool-bar.md.
+
 - **Muscles stage 2, part C (2026-11-29, branch muscles-stage2-c-body-muscles, on top of part B):** `operandi.muscle.addBodyMuscles` (MU-80, MU-81): per side Bicep, Tricep, Forearm_Top, Forearm_Under, Thigh_Front, Thigh_Back, Calf, Pectoral on a bound ACS3 Biped, from one table (`BODY_MUSCLES` in new `rigging/muscle_rig.rs`; Add Arm Muscles is its first two rows and moved there), anchors offset from the bones in character heights, attached to every bound mesh, only missing ones added, one undo. `operandi.muscle.mirror` (MU-82): makes or updates a muscle's twin (`_L`/`_R` swapped, else " Mirror"), across the rig root's X = 0 or the world's, using the other side's rig joints or mirrored anchor locators, from the setup pose. Rig tab buttons with placeholder icons (biped-rig, muscle) until the studio ones are rendered. MU-83: `mu83_build_the_body_demo_scene` (ignored test) writes the second demo scene, a biped with a capsule stand-in body, the full set and a keyed flex; the GIF is Mac work. Tests: core `muscle.rs` mu80 (2), mu81, mu82 (3). Provisional: MU-Q40..Q44. GUI check: docs/MUSCLES_BODY_GUI_QA.md.
 - **Muscles stage 2, part B (2026-11-29, branch muscles-stage2-b-leftovers):** MU-70 Tension and Bulge on the Muscle step show the channel status light (UIC-112) in Properties; Bulge is a new channel, `muscleBulge`, next to `muscleTension`, and both key through `operandi.meshop.set` like any posed value. MU-71 live jiggle on hand moves: `muscle::LiveJiggle` is a view-only spring per muscle on the wall clock; only the 3D view's drawing evaluates inside `LiveJiggle::frame` (app `rigging/muscle_live_ui.rs`), with playback stopped and out of Setup, and it redraws until still (fades out 0.5 s after the last move). Playing, scrubbing, renders, exports and the bridge are untouched (MU-31). MU-72: scripted hand test `mu72_add_arm_muscles_in_use` found nothing; the eyes-and-mouse list is docs/MUSCLES_ARM_GUI_QA.md, still to be run on the Mac. Tests: core `muscle.rs` mu70, mu71 (3), mu72. Provisional: MU-Q30..Q33.
 - **Muscles stage 2, part A: any item drives the skin (2026-11-29, branch muscles-stage2-a-item-influences):** a skin's influences can be any item with a place (locator, group, mesh, muscle), moving their points by the item's move from its setup pose, never by its shape (MU-60, MU-63). Joints still come in as links; other items are read as two matrices each through `OpDef::scene_reads`, so an influence never waits on that item's own stack. Commands: `operandi.skin.addInfluence` (Setup mode, empty map named after the item), `.fillByDistance` (smooth fade to Radius, taken out of the other influences), `.removeInfluence` (share goes back; joints too). Rig tab ▸ Skin: Add Influence, Fill by Distance (dialog). Items list: Skin row influences show the item's own icon; their menu gains Fill by Distance… and Remove Influence. `operandi.skin.query` says joint or item per influence. Code: `rigging/skin_influence.rs`, `skin.rs`. Tests: core `skin_influence.rs` (12), app (2). Not yet: studio icon for Add Influence (placeholder). Provisional: MU-Q20..Q26. Guide: rigging/skin-influences.md. GUI check: docs/SKIN_INFLUENCES_GUI_QA.md.
@@ -5059,6 +5076,13 @@ Design: docs/MATERIALX_GRAPHS.md (stages 1-5).
 - Render window ▸ Image Processing tab: Bloom (Threshold, Intensity, Radius as a share of the width, Tint) and Glare (Threshold, Intensity, Streaks 2/4/6/8, Angle, Length, Tint), on the linear picture before the view transform (`operandi_core::post_effects`, multi-threaded: Gaussian pyramid for Bloom, four-tap streak passes for Glare). Off by default; saved with the scene as `RenderSettings::post` (native v68). Each change is one "Render Settings" undo step and re-applies at once: the Recent Frames cache keeps the picture as rendered.
 - Final Color only; Save Image... in picture formats (PNG, JPEG, TIFF, Targa, BMP) and renders saved to Pictures / an MCP path include them; float files (EXR, Multilayer, HDR) stay as rendered (Jason, BG-Q4). `render_settings_get/set` take `bloom_*` / `glare_*`. Live renders show them while applying costs under 60 ms.
 - Jason 2026-11-27: BG-Q1 approved as built; Q3, Q5..Q8 kept as built (Q8 later); BG-Q2: the Final Color output's own Bloom rows are removed; an old scene's output Bloom becomes the tab's Bloom on open (`Scene::move_old_output_bloom`). GUI check: docs/BLOOM_GLARE_GUI_QA.md. Guide: rendering/image-processing.md.
+
+## 2026-11-29 — Shared profile library, Slice 1 (branch profile-library)
+
+- One library (`scene_items/profile.rs`, PR-10/PR-43): Bevel's two shapes and Loop Slice's five, plus Operandi's own starter shapes (PR-41, Jason OK'd 2026-11-29): 16 1D profiles in Basic and Grooves. Linear and Smooth keep their exact Bevel numbers and counts 1/2/3/4/8. Bevel, Edge Bevel, Edge Chamfer and Loop Slice pick from it; Bevel's Content Browse shows Basic / Grooves / My Profiles with thumbnails, Ctrl/Cmd-click un-picks (PR-11).
+- Edge Bevel / Edge Chamfer: Profile, Reverse Direction, Reverse Depth rows (PR-21); Edge Shape greys while a profile is picked; `tool.attr edge.bevel profile <slug|user:name|none>`, `reversedirection`, `reversedepth`.
+- Save Profile Preset… (PR-50..PR-54): Items list > Presets, or drop an item on a Preset Browser folder. Dialog: Name, Axis, Dimension, Label, Caption, Centering (guessed from the curve). Writes `<name>.opprofile` (Presets/Profiles by default); every picker lists it at once. 2D profiles save but no tool reads them yet (Slice 2).
+- Provisional: PR-Q05, PR-Q06, PR-Q08, EBC-Q-PRF1 (docs/SPECIFICATION_QUESTIONS.md). Guide: modeling/profiles.md (+ Bevel, Edge Bevel rows). GUI check: docs/PROFILES_GUI_QA.md.
 ## 2026-11-28 — Taz's kits (branch taz-kits)
 
 Beyond Modo, ported with the author's agreement (licences in docs/DEPENDENCIES.md).
