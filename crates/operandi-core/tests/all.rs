@@ -547,6 +547,8 @@ mod multi_active_transforms;
 mod multi_mesh_undo_trim;
 #[path = "multires.rs"]
 mod multires;
+#[path = "muscle.rs"]
+mod muscle;
 #[path = "native_wire_contract.rs"]
 mod native_wire_contract;
 #[cfg(operandi_specs)]

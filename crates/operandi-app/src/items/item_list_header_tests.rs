@@ -111,7 +111,9 @@ fn only_types_operandi_makes_are_listed() {
     open_add_item(&mut a, &ctx);
     rect(&a, "Add Item menu: Lights");
     rect(&a, "Add Item menu: Locators");
-    for gone in ["Forces", "Deformers", "Particles", "Other"] {
+    // Deformers has Muscle (MU-16).
+    rect(&a, "Add Item menu: Deformers");
+    for gone in ["Forces", "Particles", "Other"] {
         assert!(
             !a.toolbox_rects
                 .contains_key(&format!("Add Item menu: {gone}")),

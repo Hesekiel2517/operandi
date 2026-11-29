@@ -206,9 +206,9 @@ fn headless_entries_carry_their_arguments() {
         }
     }
     // Main's 362, operandi.kit.check (kits step 2), the three renderer-kit
-    // commands (operandi.render.renderer/renderers/snapshot) and the 29
-    // render pass commands (#102).
-    assert_eq!(crate::command_exec::specs().count(), 395);
+    // commands (operandi.render.renderer/renderers/snapshot), the five
+    // operandi.muscle.* commands and the 29 render pass commands (#102).
+    assert_eq!(crate::command_exec::specs().count(), 400);
 }
 
 #[test]

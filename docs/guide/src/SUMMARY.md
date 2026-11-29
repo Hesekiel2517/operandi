@@ -182,6 +182,7 @@
     - [Playblast](animation/playblast.md)
 - [Rigging]()
     - [Auto Rig](rigging/auto-rig.md)
+    - [Muscles](rigging/muscles.md)
     - [Schematic](rigging/schematic.md)
 - [Scripting and the test bridge](scripting/README.md)
     - [Python scripting](scripting/python.md)

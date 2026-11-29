@@ -622,6 +622,10 @@ mod meshop_vortex;
 mod meshop_weight_influence;
 #[path = "meshops/meshop_wrap.rs"]
 pub mod meshop_wrap;
+#[path = "rigging/muscle.rs"]
+pub mod muscle;
+#[path = "rigging/muscle_commands.rs"]
+pub mod muscle_commands;
 #[path = "rigging/pose_tool.rs"]
 pub mod pose_tool;
 #[path = "kits/render_renderer.rs"]

@@ -18,6 +18,7 @@ add-position-task AddPositionTask
 advanced-handles AdvancedHandles
 animation-editors AnimationEditors
 apply-keys ApplyKeys
+attach-muscles AttachMuscles
 auto-key AutoKey
 auto-key-all AutoKeyAll
 auto-key-animated AutoKeyAnimated
@@ -216,6 +217,7 @@ multires-apply ApplyMultires
 multires-delete-higher DeleteHigher
 multires-level-down LevelDown
 multires-level-up LevelUp
+muscle Muscle
 next-frame NextFrame
 next-key NextKey
 normalised Normalised

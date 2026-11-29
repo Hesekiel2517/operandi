@@ -132,6 +132,60 @@ pub(super) const COMMANDS: &[Entry] = &[
         .quiet()
         .operandi()
         .example("operandi.acs.query"),
+    // Muscles (muscle.rs, muscle_commands.rs; spec muscles-2026-11-28).
+    // Operandi's own names. MU-24: each is reachable over MCP.
+    script("operandi.muscle.add", Items, "Add Muscle (MU-16): a new mesh item whose Mesh Stack is a Muscle step, a capsule between two items that bulges as they come together.")
+        .on_editor(
+            "Add a muscle: a mesh item with a Muscle step running from start to end (any two items; default the first two selected, or two new locators 30 cm apart when nothing is selected). Its Rest Length is their distance now. One undo step; the muscle is selected.",
+            &[
+            jopt("start", "integer", "The item the muscle starts at (default the first selected item)."),
+            jopt("end", "integer", "The item it ends at (default the second selected item)."),
+        ],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.add start:4 end:5"),
+    script("operandi.muscle.addArmMuscles", Items, "Add Arm Muscles (MU-40): a bicep and a tricep on each arm of an ACS3 Biped, attached to every mesh bound to the rig.")
+        .on_editor(
+            "Add a bicep and a tricep to each arm of an ACS3 Biped whose skeleton is built, in a Muscles group under the rig, mirrored left and right, and attach them to every mesh bound to the rig. Arms that already have theirs are left alone. One undo step.",
+            &[jopt("rig", "integer", "The rig's root (default the selected rig, else the newest).")],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.addArmMuscles"),
+    script("operandi.muscle.attach", Items, "Attach Muscles (MU-23): the mesh's skin is pushed by the muscles, through a Muscle Push step after its skin step.")
+        .on_editor(
+            "Make a mesh ride muscles: adds them to the mesh's Muscle Push step, made right after its skin step the first time. Muscles it already has are left alone. One undo step.",
+            &[
+            jopt("item", "integer", "The mesh to push (default the last selected mesh that isn't a muscle)."),
+            jopt("muscles", "string", "Muscle item ids, comma separated (default the selected muscles)."),
+        ],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.attach item:3 muscles:7,8"),
+    script("operandi.muscle.query", Items, "Reads the scene's muscles and the meshes that ride them as JSON (UIC-163): values, length, fatness and radius now.")
+        .on_editor(
+            "Read muscles as JSON: muscles (item, name, op, values, length, start and end in world space, fatness, restRadius and radius at the middle, points; or problem) and skins (item, name, op, muscles, reach, strength, weightMap, afterSkin). item limits it to one.",
+            &[jopt("item", "integer", "Only this item.")],
+            crate::muscle_commands::run,
+        )
+        .query()
+        .quiet()
+        .operandi()
+        .example("operandi.muscle.query"),
+    script("operandi.muscle.setRest", Items, "Set Rest (MU-12): measures a muscle's Rest Length again from where its Start and End are now.")
+        .on_editor(
+            "Set the Rest Length of the muscles (items, default the selected muscles) to the distance between their Start and End now. One undo step.",
+            &[jopt("items", "string", "Muscle item ids, comma separated (default the selected muscles).")],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.setRest"),
     script("operandi.weight.adjust", Sculpt, "Adjust Weights (SK-42): adds Weight to a map over the selected points (or all), or sets it.")
         .on_editor(
             "Change a weight map over the points, one undo step: additive (default) adds weight (negative lowers), off sets it; normalize lowers the other maps so totals stay at most 100%.",
