@@ -542,3 +542,53 @@ fn arrows_show_more_tools_above_or_below_and_scroll_a_page() {
     assert!(first(&a) < before - 50., "scrolled a page");
     assert!(a.toolbox_rects.contains_key("Scroll tools up"));
 }
+
+#[test]
+fn the_popover_keeps_its_own_size_and_its_grip_resizes_it() {
+    // Jason, 2026-11-28: resizable on its own, never with the window.
+    let (mut a, ctx) = model();
+    a.execute("operandi.toolbox.mode compact");
+    a.activate(Tool::Move);
+    idle(&mut a, &ctx);
+    let size = a.toolbar.popout_rect.expect("shown").size();
+    for _ in 0..3 {
+        draw(&mut a, &ctx, vec2(1200., 760.), vec![]);
+    }
+    assert_eq!(
+        a.toolbar.popout_rect.unwrap().size(),
+        size,
+        "the window doesn't resize it"
+    );
+    let grip = a.toolbox_rects["Tool Properties popover grip"].center();
+    let to = grip + vec2(60., 40.);
+    let at = |p| vec![crate::tests::pointer(p, true, Modifiers::NONE)];
+    draw(
+        &mut a,
+        &ctx,
+        vec2(1200., 760.),
+        vec![Event::PointerMoved(grip)],
+    );
+    draw(&mut a, &ctx, vec2(1200., 760.), at(grip));
+    for step in 1..=6 {
+        draw(
+            &mut a,
+            &ctx,
+            vec2(1200., 760.),
+            vec![Event::PointerMoved(grip.lerp(to, step as f32 / 6.))],
+        );
+    }
+    draw(
+        &mut a,
+        &ctx,
+        vec2(1200., 760.),
+        vec![crate::tests::pointer(to, false, Modifiers::NONE)],
+    );
+    for _ in 0..2 {
+        draw(&mut a, &ctx, vec2(1200., 760.), vec![]);
+    }
+    let now = a.toolbar.popout_rect.unwrap().size();
+    assert!(
+        (now - (size + vec2(60., 40.))).length() < 2.,
+        "{size:?} -> {now:?}"
+    );
+}

@@ -88,6 +88,9 @@ pub(crate) struct ToolbarState {
     /// Where the popover was left: it comes back there (Jason,
     /// 2026-11-28). `None` until first shown.
     pub(crate) popout_at: Option<Pos2>,
+    /// The popover's own size: set the first time it shows, then changed
+    /// only by its corner grip (Jason, 2026-11-28).
+    pub(crate) popout_size: Option<Vec2>,
     /// The form being drawn is the tool bar's, in Compact (toolbox_form.rs).
     pub(crate) drawing_compact: bool,
 }
@@ -107,6 +110,7 @@ impl Default for ToolbarState {
             popout_width: None,
             popout_rect: None,
             popout_at: None,
+            popout_size: None,
             drawing_compact: false,
         }
     }
@@ -126,6 +130,10 @@ pub(crate) fn take_scroll_jump(ui: &Ui) -> Option<f32> {
 
 /// The Tool Properties popover's height at most (Compact).
 const POPOUT_HEIGHT: f32 = 560.;
+
+/// The Tool Properties popover's smallest size, and its corner grip.
+const POPOUT_MIN: Vec2 = vec2(180., 140.);
+const GRIP: f32 = 12.;
 
 /// How tall a scroll cue at the top or bottom of the tool list is.
 const CUE_HEIGHT: f32 = 12.;
@@ -285,13 +293,19 @@ impl Operandi {
         }
         let ctx = ui.ctx().clone();
         let screen = ctx.content_rect();
-        let size =
-            vec2(width, column.height().min(POPOUT_HEIGHT)).min(screen.size() - vec2(16., 16.));
+        // Its own size (Jason, 2026-11-28): set the first time it shows,
+        // then only its corner grip changes it, never the window.
+        let size = *self
+            .toolbar
+            .popout_size
+            .get_or_insert(vec2(width, column.height().min(POPOUT_HEIGHT)));
+        let size = size.min(screen.size() - vec2(16., 16.));
         let at = self
             .toolbar
             .popout_at
             .unwrap_or(pos2(column.right() + 8., column.top() + 8.));
         let mut action = crate::popup_title::TitleAction::None;
+        let mut resized = Vec2::ZERO;
         let shown = egui::Area::new(Id::new("tool-properties-popout"))
             .order(egui::Order::Foreground)
             .constrain_to(screen)
@@ -308,6 +322,25 @@ impl Operandi {
                     let body = ui.available_rect_before_wrap();
                     self.tool_properties_panel(ui, body, false);
                 });
+                // The corner grip resizes it.
+                let outer = ui.min_rect();
+                let grip = Rect::from_min_max(outer.max - Vec2::splat(GRIP), outer.max);
+                let response =
+                    ui.interact(grip, Id::new("tool-properties-popout-grip"), Sense::drag());
+                if response.dragged() {
+                    resized = response.drag_delta();
+                }
+                if response.hovered() || response.dragged() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe);
+                }
+                self.toolbox_rects
+                    .insert("Tool Properties popover grip".into(), grip);
+                let stroke = Stroke::new(1.0f32, chrome::disabled_text());
+                for i in 1..=3 {
+                    let d = i as f32 * 3.;
+                    ui.painter()
+                        .line_segment([outer.max - vec2(d, 2.), outer.max - vec2(2., d)], stroke);
+                }
             });
         let rect = shown.response.rect;
         self.toolbar.popout_rect = Some(rect);
@@ -318,6 +351,11 @@ impl Operandi {
             }
             crate::popup_title::TitleAction::Circle => self.run(Command::Drop),
             crate::popup_title::TitleAction::None => {}
+        }
+        if resized != Vec2::ZERO
+            && let Some(size) = &mut self.toolbar.popout_size
+        {
+            *size = (*size + resized).max(POPOUT_MIN);
         }
         Some(rect)
     }

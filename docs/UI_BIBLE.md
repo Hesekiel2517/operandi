@@ -1049,7 +1049,8 @@ Step 1 (landed): TMB-01..08, TMB-21, TMB-22, TMB-24..26, TMB-28, TMB-29.
   bar is its icon column only and the view gets the room. Tool Properties
   is a popover (UIC-181's look) as wide as the bar is in Open, shown while
   a tool is active and gone when the tool is dropped (no roll-off). Its
-  title strip drags it and it comes back where it was left; its circle
+  title strip drags it, its corner grip resizes it (never the window's
+  size), and it comes back where and how big it was left; its circle
   drops the tool. It never moves the strip or the view.
 - TMB-41 (step 3) replaces the 2026-11-23 rule that tool tabs keep a fixed
   order.
