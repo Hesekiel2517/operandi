@@ -910,6 +910,36 @@ impl Expr {
             rotation,
         }
     }
+    /// UV coordinates moved by a Texture Locator's U / V Tile Offset (in
+    /// tiles, after the repeat and rotation), as an Add every evaluator
+    /// already runs; no offset leaves `uv` as it is.
+    pub fn offset_uv(uv: Expr, offset: [f64; 2]) -> Expr {
+        if offset == [0.; 2] {
+            return uv;
+        }
+        Expr::mix(
+            Mix::Add,
+            Expr::scalar(1.),
+            uv,
+            Expr::Const([offset[0], offset[1], 0.]),
+        )
+    }
+    /// A UV lookup's parts: the mesh UVs it reads and its tile offset.
+    pub fn uv_parts(&self) -> Option<(&Expr, [f64; 2])> {
+        match self {
+            Expr::MeshUv { .. } => Some((self, [0.; 2])),
+            Expr::Mix {
+                mode: Mix::Add,
+                fac,
+                a,
+                b,
+            } if fac.constant() == Some([1.; 3]) && matches!(**a, Expr::MeshUv { .. }) => {
+                let o = b.constant()?;
+                Some((a, [o[0], o[1]]))
+            }
+            _ => None,
+        }
+    }
     pub fn scalar(v: f64) -> Expr {
         Expr::Const([v; 3])
     }
@@ -1602,14 +1632,20 @@ impl Placement {
             P::ImplicitUv => {
                 let map = Some(crate::texture_locator::IMPLICIT_UV_MAP.to_owned());
                 Placement::Coords {
-                    image: Expr::mesh_uv(map.clone(), l.repeat, l.uv_rotation),
+                    image: Expr::offset_uv(
+                        Expr::mesh_uv(map.clone(), l.repeat, l.uv_rotation),
+                        l.tile_offset,
+                    ),
                     procedural: Expr::mesh_uv(map, l.repeat, 0.),
                     tiling: l.tiling,
                 }
             }
             // UV Map, and Front without a usable camera.
             _ => Placement::Coords {
-                image: Expr::mesh_uv(l.uv_map.clone(), l.repeat, l.uv_rotation),
+                image: Expr::offset_uv(
+                    Expr::mesh_uv(l.uv_map.clone(), l.repeat, l.uv_rotation),
+                    l.tile_offset,
+                ),
                 procedural: Expr::mesh_uv(l.uv_map.clone(), l.repeat, 0.),
                 tiling: l.tiling,
             },

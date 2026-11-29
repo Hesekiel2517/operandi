@@ -28,6 +28,8 @@ pub(super) struct Read {
     pub repeat: [f64; 2],
     /// Degrees, as the locator stores it.
     pub rotation: f64,
+    /// U / V Tile Offset, in tiles after repeat and rotation.
+    pub offset: [f64; 2],
     pub wrap: Tiling,
     /// The alpha channel.
     pub alpha: bool,
@@ -42,6 +44,7 @@ impl Read {
         self.uv == other.uv
             && self.repeat == other.repeat
             && self.rotation == other.rotation
+            && self.offset == other.offset
             && self.wrap == other.wrap
     }
     /// The channel a one-value read takes (0..3 = R, G, B, A).
@@ -84,11 +87,14 @@ fn read_of(l: &ImageLookup, alpha: bool) -> Option<Read> {
         Expr::Tile(inner, _) => &**inner,
         other => other,
     };
-    let Expr::MeshUv {
-        map,
-        repeat,
-        rotation,
-    } = inner
+    let (
+        Expr::MeshUv {
+            map,
+            repeat,
+            rotation,
+        },
+        offset,
+    ) = inner.uv_parts()?
     else {
         return None;
     };
@@ -97,6 +103,7 @@ fn read_of(l: &ImageLookup, alpha: bool) -> Option<Read> {
         uv: map.clone(),
         repeat: *repeat,
         rotation: *rotation,
+        offset,
         wrap: l.extension,
         alpha,
         component: None,
@@ -295,7 +302,7 @@ fn info(t: usize, place: &Read, textures: &dyn Textures) -> Value {
     if set > 0 {
         i["texCoord"] = json!(set);
     }
-    if let Some(tt) = texture_transform(place.repeat, place.rotation) {
+    if let Some(tt) = texture_transform(place.repeat, place.rotation, place.offset) {
         i["extensions"] = json!({ "KHR_texture_transform": tt });
     }
     i
@@ -303,14 +310,14 @@ fn info(t: usize, place: &Read, textures: &dyn Textures) -> Value {
 
 /// Repeat and Rotation (degrees) as KHR_texture_transform, the inverse of
 /// the import's reading (`gltf_scene::uv_transform`) with no Tile Offset.
-pub(super) fn texture_transform(repeat: [f64; 2], degrees: f64) -> Option<Value> {
-    if repeat == [1., 1.] && degrees == 0. {
+pub(super) fn texture_transform(repeat: [f64; 2], degrees: f64, tile: [f64; 2]) -> Option<Value> {
+    if repeat == [1., 1.] && degrees == 0. && tile == [0., 0.] {
         return None;
     }
     let rotation = -degrees.to_radians();
     let (s, c) = rotation.sin_cos();
-    // Import: u = ou − s·sv, v = 1 − (ov + c·sv); both 0 here.
-    let offset = [s * repeat[1], 1. - c * repeat[1]];
+    // The import's u = ou − s·sv, v = 1 − (ov + c·sv), solved for ou, ov.
+    let offset = [tile[0] + s * repeat[1], 1. - tile[1] - c * repeat[1]];
     let clean = |x: f64| if x.abs() < 1e-12 { 0. } else { x };
     let mut t = json!({"scale": repeat});
     if rotation != 0. {

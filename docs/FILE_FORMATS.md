@@ -128,7 +128,7 @@ Each mesh holds at most 100 million points and 100 million polygons
   sheen and thickness pictures, occlusion strength, normal map scale,
   sampler wrap modes other than Repeat, light range, WebP/KTX2 pictures.
   Vertex colours are kept as a map but not yet multiplied into the
-  material; the Tile Offset is stored but not drawn yet.
+  material.
 - SVG is a fixed front view, not the current viewport camera.
 - Not carried: OBJ normals and lines/points on import, textures (except
   glTF import), vertex colors (except glTF import), skins, morphs,

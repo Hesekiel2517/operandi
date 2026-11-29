@@ -320,3 +320,46 @@ fn scale_and_bias_are_read_from_blends() {
     assert_eq!((read.scale, read.bias), ([0.5, 1.0, 0.25], [0.; 3]));
     assert!(flat(&Expr::one_minus(picture(3))).is_some());
 }
+
+/// A texture transform with an offset comes in as the locator's Tile
+/// Offset, draws there (the folded value adds it to the UVs) and goes
+/// out as the same KHR_texture_transform.
+#[test]
+fn texture_offsets_round_trip_and_draw() {
+    let dir = scratch("offset");
+    let t = json!({"offset": [0.25, 0.125], "rotation": 0.5, "scale": [2.0, 3.0]});
+    let g = quad(
+        json!([{"name": "Tiles", "pbrMetallicRoughness": {
+            "baseColorTexture": {"index": 0, "extensions": {"KHR_texture_transform": t}}
+        }}]),
+        |g| {
+            g["images"] = json!([{"uri": data_uri("image/png", &png([200, 100, 50, 255]))}]);
+            g["textures"] = json!([{"source": 0}]);
+        },
+    );
+    let first = import_json(&dir, &g);
+    assert!(
+        !first.notes.iter().any(|n| n.contains("not shown")),
+        "{:?}",
+        first.notes
+    );
+    let locator = first
+        .scene
+        .items
+        .iter()
+        .find_map(|i| i.texture_locator())
+        .expect("a texture locator");
+    assert!(locator.tile_offset != [0.; 2]);
+    // The export folds the tree, so the offset it writes is the one
+    // the folded value (and so the viewport and the render) reads.
+    let (json, _) = export_json(&dir, &first.scene);
+    let out = &json["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["extensions"]["KHR_texture_transform"];
+    let rotation = out["rotation"].as_f64().unwrap();
+    assert!((rotation - 0.5).abs() < 1e-9, "{out}");
+    for k in ["offset", "scale"] {
+        for c in 0..2 {
+            let (a, b) = (out[k][c].as_f64().unwrap(), t[k][c].as_f64().unwrap());
+            assert!((a - b).abs() < 1e-9, "{k}: {out} vs {t}");
+        }
+    }
+}

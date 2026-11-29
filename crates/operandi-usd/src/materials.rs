@@ -259,6 +259,8 @@ fn uv_of(vector: &Expr) -> Option<(String, Option<UvTransform>)> {
         Expr::Tile(inner, _) => inner,
         other => other,
     };
+    // A Tile Offset isn't written to USD yet (the lookup keeps its map).
+    let (inner, _offset) = inner.uv_parts()?;
     let Expr::MeshUv {
         map,
         repeat,

@@ -1016,11 +1016,6 @@ impl Reader<'_> {
             if let Some(set) = t.get("texCoord").and_then(Value::as_u64) {
                 img.uv_map = (set > 0).then(|| uv_map_name(set as usize));
             }
-            if offset.iter().any(|o| (o - o.round()).abs() > 1e-6) {
-                self.notes.insert(format!(
-                    "{tag}: {what} UV offset kept as Tile Offset (not shown yet)"
-                ));
-            }
         }
         if let Some(s) = tex.get("sampler").and_then(Value::as_u64)
             && let Some(sampler) = self.root.pointer(&format!("/samplers/{s}"))

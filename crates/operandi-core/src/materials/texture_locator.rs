@@ -145,7 +145,9 @@ pub struct TextureLocator {
     /// Front projection's Projection Camera (`None`: the render camera).
     #[serde(default)]
     pub projection_camera: Option<u64>,
-    /// U / V Tile Offset, in tiles (stored only; native version 43).
+    /// U / V Tile Offset, in tiles (native version 43): added to UV Map
+    /// and Implicit UV lookups after the repeat and rotation; stored only
+    /// for the other projections.
     #[serde(default, skip_serializing_if = "is_zero_pair")]
     pub tile_offset: [f64; 2],
 }
