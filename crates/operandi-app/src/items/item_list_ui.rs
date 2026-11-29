@@ -31,8 +31,8 @@ pub(crate) fn item_catalog() -> crate::add_browser::Catalog {
             AddItemKind::Environment => "tree-environment",
             AddItemKind::Backdrop => "tree-texture",
             AddItemKind::Camera => "render",
-            // Until the icon studio has a muscle icon.
-            AddItemKind::Mesh | AddItemKind::Muscle => "tree-mesh",
+            AddItemKind::Muscle => "muscle",
+            AddItemKind::Mesh => "tree-mesh",
         }),
     };
     let items = vec!["Items".to_string()];

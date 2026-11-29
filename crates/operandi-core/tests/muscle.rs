@@ -163,6 +163,23 @@ fn mu01_mu16_add_muscle_runs_between_the_two_picked_items() {
 }
 
 #[test]
+fn a_new_muscle_has_its_own_wireframe_colour() {
+    let (a, m) = arm_with_muscle();
+    let draw =
+        a.e.scene
+            .item(m)
+            .unwrap()
+            .common
+            .extras
+            .draw_options
+            .clone();
+    let draw = draw.expect("draw options");
+    assert!(draw.enable);
+    assert_eq!(draw.wireframe, item_extras::WireColor::User);
+    assert_eq!(draw.wire_color, muscle_commands::MUSCLE_WIRE);
+}
+
+#[test]
 fn mu16_add_muscle_with_nothing_picked_makes_two_locators_30cm_apart() {
     let mut e = Editor::default();
     e.scene.select_item(None);

@@ -11,7 +11,7 @@ A muscle is an ordinary mesh item. Its shape comes from a **Muscle** step in its
 
 1. Select the item the muscle starts at, then the item it ends at. Any two items work: joints, locators, meshes. For a bicep, pick something on the upper arm, then something on the forearm, so the two come together when the elbow bends.
 2. Open the **Setup** toolset's **Rig** tab and click **Add Muscle** (or choose **Muscle** under **Deformers** in the Items list's **Add Item**).
-3. A new **Muscle** item appears between the two. In the 3D view it draws as wire, so it never hides the skin.
+3. A new **Muscle** item appears between the two. In the 3D view it draws as wire, so it never hides the skin. New muscles get a red wire so they stand out; change it under **Display ▸ Draw Options ▸ Wireframe Color**.
 4. Select the muscle, then the skinned mesh, and click **Attach Muscles**. The mesh gets a **Muscle Push** step right after its skin step.
 5. Pose the joints. The muscle fattens as its ends come together, and the skin near it rides out with it.
 
@@ -26,6 +26,8 @@ With nothing selected, **Add Muscle** makes two locators 30 cm apart and puts th
 It is one undo step. Clicking it again adds nothing, but attaches any mesh you have bound since.
 
 ## Properties
+
+Select a muscle and its settings are in Properties. They are the same settings you see when you pick its Muscle step in the Mesh Stack.
 
 ### Muscle
 

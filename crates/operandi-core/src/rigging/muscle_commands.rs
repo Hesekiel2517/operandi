@@ -19,6 +19,8 @@ type Args = Map<String, Value>;
 
 /// The group under a rig's root that holds its muscles (MU-41).
 pub const MUSCLES_GROUP: &str = "Muscles";
+/// A new muscle's wireframe colour (display RGB): a muscle red.
+pub const MUSCLE_WIRE: [f64; 3] = [0.86, 0.27, 0.24];
 
 fn id_arg(a: &Args, name: &str) -> Result<Option<u64>> {
     match a.get(name) {
@@ -107,6 +109,14 @@ pub fn add_muscle(scene: &mut Scene, name: &str, mut values: MuscleValues) -> Re
     let values = to_value(&values)?;
     muscle::parse_muscle(&values)?;
     let item = scene.item_mut(id).expect("made");
+    // A muscle is easy to pick out in the view: its wire has its own
+    // colour, an ordinary Draw Options colour the user can change
+    // (Display tab, CP-D07).
+    item.common.extras.draw_options = Some(crate::item_extras::DrawOptions {
+        enable: true,
+        wireframe: crate::item_extras::WireColor::User,
+        wire_color: MUSCLE_WIRE,
+    });
     let mut stack = MeshStack::default();
     new_op(&mut stack, 0, MUSCLE_OP, values);
     item.mesh_stack = Some(stack);

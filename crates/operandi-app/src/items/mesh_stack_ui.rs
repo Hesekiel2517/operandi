@@ -1159,7 +1159,7 @@ impl Operandi {
         item: &operandi_core::scene::Item,
         evaluated: Option<&operandi_core::mesh_stack::Evaluated>,
     ) {
-        use crate::form::{Unit, rows};
+        use crate::form::rows;
         let Some(OpRow {
             op: Some(op_id), ..
         }) = self.editor.meshop_row.filter(|r| r.item == item.id)
@@ -1173,6 +1173,33 @@ impl Operandi {
             }
             return;
         };
+        self.op_properties(ui, item, op_id, evaluated);
+    }
+
+    /// MU-16: a muscle item's Properties show its Muscle step, so its
+    /// settings are there when the item is selected, not only when the
+    /// step is picked in the Mesh Stack.
+    pub(crate) fn muscle_item_properties(
+        &mut self,
+        ui: &mut Ui,
+        item: &operandi_core::scene::Item,
+    ) {
+        let Some((op, _)) = operandi_core::muscle::muscle_op(&self.editor.scene, item.id) else {
+            return;
+        };
+        let evaluated = self.editor.mesh_stack.result(&self.editor.scene, item);
+        self.op_properties(ui, item, op, evaluated.as_ref());
+    }
+
+    /// Op `op_id` of `item`'s stack as Properties rows.
+    fn op_properties(
+        &mut self,
+        ui: &mut Ui,
+        item: &operandi_core::scene::Item,
+        op_id: u64,
+        evaluated: Option<&operandi_core::mesh_stack::Evaluated>,
+    ) {
+        use crate::form::{Unit, rows};
         let Some(stack) = item.mesh_stack.as_ref() else {
             return;
         };

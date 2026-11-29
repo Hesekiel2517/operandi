@@ -8,7 +8,9 @@ Use the QA build with its own data folder. Animate layout, Rig tab.
 2. Move one locator toward the other: the capsule gets shorter and
    fatter live during the drag. Move it away: longer and thinner. Cmd+Z
    undoes the move.
-3. Select the muscle. In Properties its Muscle step shows Start, End,
+3. Select the muscle in the Items list (it has the muscle icon, and a
+   red wire when not selected). In Properties, under Item Transform, its
+   Muscle step shows Start, End,
    Radius, End Radius, Sides, Segments, Offset Start, Offset End, Bulge,
    Tension, Jiggle, Stiffness, Damping, Show in Renders, and a **Rest**
    section with Length Now and **Set Rest**. Drag Tension up: the capsule

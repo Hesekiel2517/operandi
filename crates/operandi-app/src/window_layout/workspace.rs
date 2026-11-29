@@ -1005,6 +1005,9 @@ impl Operandi {
             self.replicator_properties(ui, &item);
         } else if item.is_falloff() {
             self.falloff_item_rows(ui, item.id, None);
+        } else if operandi_core::muscle::is_muscle(&item) {
+            // A muscle's shape is its Muscle step; subdivision isn't for it.
+            self.muscle_item_properties(ui, &item);
         } else {
             self.subdivision_properties(ui, &item);
         }
