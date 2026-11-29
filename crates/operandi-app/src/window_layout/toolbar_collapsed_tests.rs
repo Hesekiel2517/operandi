@@ -359,6 +359,19 @@ fn dragging_the_edge_inward_snaps_to_compact_then_collapsed_and_back() {
         (leaf(&a, Pane::Items).width() - items).abs() < 1.5,
         "the right panels stay"
     );
+    let bar = leaf(&a, Pane::Toolbox).width();
+    assert!(
+        (bar - crate::toolbar_mode::compact_width()).abs() < 1.5,
+        "the icon column after the drag: {bar}"
+    );
+    for _ in 0..30 {
+        draw(&mut a, &ctx, SIZE, vec![]);
+    }
+    let bar = leaf(&a, Pane::Toolbox).width();
+    assert!(
+        (bar - crate::toolbar_mode::compact_width()).abs() < 1.5,
+        "and it stays: {bar}"
+    );
     let right = leaf(&a, Pane::Items);
     drag_edge(&mut a, &ctx, left + 5.);
     assert_eq!(a.toolbar_mode(), ToolbarMode::Collapsed);
@@ -573,4 +586,74 @@ fn only_an_open_tool_properties_tab_counts_as_elsewhere() {
     a.apply_layout_doc(&saved).unwrap();
     idle(&mut a, &ctx);
     assert!(!a.tool_properties_elsewhere());
+}
+
+#[test]
+fn the_panels_hold_still_frame_after_frame_in_every_mode() {
+    // Jason's report, 2026-11-29: the sizes drifted while the bar was
+    // narrow; and Open comes back exactly as it was.
+    let (mut a, ctx) = collapsed();
+    a.execute("operandi.toolbox.mode open");
+    idle(&mut a, &ctx);
+    let tools = leaf(&a, Pane::Toolbox);
+    let items = leaf(&a, Pane::Items);
+    for mode in ["compact", "collapsed"] {
+        a.execute(&format!("operandi.toolbox.mode {mode}"));
+        idle(&mut a, &ctx);
+        let view = leaf(&a, Pane::Viewport(a.active_view));
+        for _ in 0..60 {
+            draw(&mut a, &ctx, SIZE, vec![]);
+        }
+        let now = leaf(&a, Pane::Items);
+        assert!(
+            (now.width() - items.width()).abs() < 1.,
+            "{mode}: {items:?} -> {now:?}"
+        );
+        let later = leaf(&a, Pane::Viewport(a.active_view));
+        assert!(
+            (later.right() - view.right()).abs() < 1.,
+            "{mode}: {view:?} -> {later:?}"
+        );
+    }
+    a.execute("operandi.toolbox.mode open");
+    idle(&mut a, &ctx);
+    assert!((leaf(&a, Pane::Toolbox).width() - tools.width()).abs() < 1.);
+    assert!((leaf(&a, Pane::Items).width() - items.width()).abs() < 1.);
+}
+
+#[test]
+fn compact_is_the_icon_column_wide_however_it_is_reached() {
+    // Jason's report, 2026-11-29: the icon column squeezed thin.
+    let want = crate::toolbar_mode::compact_width();
+    let check = |a: &Operandi, how: &str| {
+        let bar = leaf(a, Pane::Toolbox).width();
+        assert!((bar - want).abs() < 1.5, "{how}: {bar}");
+    };
+    // From Collapsed by the side tab's out arrow.
+    let (mut a, ctx) = collapsed();
+    let wider = a.toolbox_rects["Wider tool bar"].center();
+    click(&mut a, &ctx, wider);
+    idle(&mut a, &ctx);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Compact, "{}", a.status);
+    check(&a, "out arrow");
+    // From Collapsed by dragging the strip's edge outward.
+    a.execute("operandi.toolbox.mode collapsed");
+    idle(&mut a, &ctx);
+    let x = edge(&a).x;
+    drag_edge(&mut a, &ctx, x + 60.);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Compact, "{}", a.status);
+    check(&a, "edge drag out");
+    // With Tool Properties as a panel elsewhere.
+    a.execute("operandi.panel.show kind:{Tool Properties}");
+    idle(&mut a, &ctx);
+    check(&a, "panel elsewhere");
+    // After a few round trips.
+    for mode in ["open", "collapsed", "compact", "open", "compact"] {
+        a.execute(&format!("operandi.toolbox.mode {mode}"));
+        idle(&mut a, &ctx);
+    }
+    for _ in 0..30 {
+        draw(&mut a, &ctx, SIZE, vec![]);
+    }
+    check(&a, "round trips");
 }

@@ -269,6 +269,15 @@ pub(crate) struct CompactColumn {
     open_width: f32,
 }
 
+/// Whether `id` is, or holds, a view-area pane (a view or empty panel).
+fn holds_a_view(tree: &egui_tiles::Tree<operandi_layout::Pane>, id: egui_tiles::TileId) -> bool {
+    match tree.tiles.get(id) {
+        Some(egui_tiles::Tile::Pane(p)) => p.key().is_some(),
+        Some(egui_tiles::Tile::Container(c)) => c.children().any(|&t| holds_a_view(tree, t)),
+        None => false,
+    }
+}
+
 /// The visible children of a container.
 fn visible_children(
     tree: &egui_tiles::Tree<operandi_layout::Pane>,
@@ -289,10 +298,17 @@ fn visible_children(
 fn shares_as_widths(
     tree: &mut egui_tiles::Tree<operandi_layout::Pane>,
     id: egui_tiles::TileId,
+    width: Option<f32>,
     saved: &mut Vec<(egui_tiles::TileId, egui_tiles::Shares)>,
 ) -> Option<Vec<(egui_tiles::TileId, f32)>> {
     use egui_tiles::{Container, LinearDir, Tile};
-    let rect = tree.tiles.rect(id)?;
+    // Its width in Open: given for a split inside the views (last
+    // frame's rect is already widened there and would make the sizes
+    // drift frame after frame); the row's own rect for the row.
+    let width = match width {
+        Some(w) => w,
+        None => tree.tiles.rect(id)?.width(),
+    };
     let kids = visible_children(tree, id);
     let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(id) else {
         return None;
@@ -304,7 +320,7 @@ fn shares_as_widths(
     if total <= 0. {
         return None;
     }
-    let available = rect.width() - operandi_layout::GAP * (kids.len() - 1) as f32;
+    let available = width - operandi_layout::GAP * (kids.len() - 1) as f32;
     saved.push((id, linear.shares.clone()));
     let widths: Vec<_> = kids
         .iter()
@@ -323,13 +339,14 @@ fn shares_as_widths(
 fn widen_near_edge(
     tree: &mut egui_tiles::Tree<operandi_layout::Pane>,
     tile: egui_tiles::TileId,
+    width: f32,
     delta: f32,
     first: bool,
     saved: &mut Vec<(egui_tiles::TileId, egui_tiles::Shares)>,
     added: &mut Vec<(egui_tiles::TileId, egui_tiles::TileId, f32)>,
 ) {
     use egui_tiles::{Container, Tile};
-    let Some(widths) = shares_as_widths(tree, tile, saved) else {
+    let Some(widths) = shares_as_widths(tree, tile, Some(width), saved) else {
         return;
     };
     let near = if first { widths.first() } else { widths.last() };
@@ -340,7 +357,7 @@ fn widen_near_edge(
         linear.shares.set_share(child, width + delta);
     }
     added.push((tile, child, delta));
-    widen_near_edge(tree, child, delta, first, saved, added);
+    widen_near_edge(tree, child, width, delta, first, saved, added);
 }
 
 /// Compact for one frame of a dock tree (Jason, 2026-11-28, replacing
@@ -381,13 +398,19 @@ pub(crate) fn lay_compact_column(
     let row = tree.tiles.parent_of(split)?;
     let kids = visible_children(tree, row);
     let at = kids.iter().position(|&c| c == split)?;
-    let (neighbour, first) = match kids.get(at + 1) {
-        Some(&n) => (n, true),
-        None => (*kids.get(at.checked_sub(1)?)?, false),
+    // The room goes to the nearest child holding a view, past anything
+    // narrow docked beside the bar (a Tool Tabs strip of its own).
+    let holds_view = |id| holds_a_view(tree, id);
+    let right = kids[at + 1..].iter().copied().find(|&c| holds_view(c));
+    let left = kids[..at].iter().rev().copied().find(|&c| holds_view(c));
+    let (neighbour, first) = match (right, left) {
+        (Some(n), _) => (n, true),
+        (None, Some(n)) => (n, false),
+        (None, None) => return None,
     };
     let mut saved = Vec::new();
     let mut added = Vec::new();
-    let widths = shares_as_widths(tree, row, &mut saved)?;
+    let widths = shares_as_widths(tree, row, None, &mut saved)?;
     let open_width = widths.iter().find(|(c, _)| *c == split)?.1;
     if open_width <= icons {
         // Already as narrow: put it back as it was.
@@ -403,7 +426,15 @@ pub(crate) fn lay_compact_column(
         linear.shares.set_share(neighbour, neighbour_width + delta);
     }
     added.push((row, neighbour, delta));
-    widen_near_edge(tree, neighbour, delta, first, &mut saved, &mut added);
+    widen_near_edge(
+        tree,
+        neighbour,
+        neighbour_width,
+        delta,
+        first,
+        &mut saved,
+        &mut added,
+    );
     tree.tiles.set_visible(props, false);
     // Collapsed (width 0): the column hides; the strip floats instead.
     if icons <= 0. {
