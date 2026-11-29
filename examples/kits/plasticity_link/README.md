@@ -35,6 +35,7 @@ plasticity_link.selectFaces fillets:true    and the fillets next to them
 plasticity_link.selectBorders            the edges between CAD faces
 plasticity_link.bevelBorders             a live Edge Bevel on the CAD borders (Mesh Stack)
 plasticity_link.autoUV                   an Unwrap with the CAD borders as seams, packed
+plasticity_link.bakePair                 <name>_high frozen in Bake, <name>_low live, low-poly, unwrapped
 plasticity_link.tagParts                 a Part tag per CAD face (Face 0, Face 1 ...)
 plasticity_link.selectionSets            a polygon selection set per CAD face
 plasticity_link.option key:import_mode value:fast
@@ -52,7 +53,7 @@ Plasticity
 └── <file>
     ├── Inbox      everything from Plasticity: its groups, a mesh per solid
     ├── Outbox     drop meshes here; Refresh and Push Outbox send them
-    └── Bake       for bake pairs (coming)
+    └── Bake       bake pairs' frozen <name>_high copies
 ```
 
 Solids keep Plasticity's exact normals (a vertex normal map, in Full
@@ -111,10 +112,11 @@ in `plasticity_settings.json` in this folder (`python/plink/config.py`):
 | `edge_tolerance`, `edge_angle` | `0.005`, `0.35` | Edge chord |
 | `surface_tolerance`, `surface_angle` | `0.005`, `0.35` | Surface plane |
 | `min_width`, `max_width` | `0`, `0` | Facet width limits (0: none) |
+| `lp_tolerance`, `lp_angle` | `0.02`, `0.6` | Bake pairs: the low-poly's facet tolerance and angle |
 
 ## Not ported yet
 
-- Replicators for copies, bake pairs, and the other CAD utilities
+- Replicators for copies, and the other CAD utilities
   (live mirror, QR guides, merge coplanar, cleanup).
 - A push sends the item's position, not its rotation or scale.
 

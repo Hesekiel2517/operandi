@@ -32,6 +32,9 @@ DEFAULTS = {
     "surface_angle": 0.35,
     "min_width": 0.0,
     "max_width": 0.0,
+    # Bake pairs: the low-poly's facet chord tolerance and angle
+    "lp_tolerance": 0.02,
+    "lp_angle": 0.6,
 }
 
 FILE = "plasticity_settings.json"

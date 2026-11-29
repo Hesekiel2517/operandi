@@ -696,6 +696,29 @@ fn the_plasticity_kit_refreshes_lives_and_pushes_with_a_fake_server() {
         (shift.x - 3.0).abs() + shift.y.abs() + shift.z.abs() < 1e-5,
         "{shift}"
     );
+    // Bake pair: Base_high, a frozen copy in Bake; Base_low, still live.
+    let base_id = e.scene.items.iter().find(|i| i.name == "Base").unwrap().id;
+    e.scene.selection.item = Some(base_id);
+    kit_jobs::push(command("bakePair", &[]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene.items.iter().any(|i| i.name == "Base_high")
+            && e.scene.item(base_id).is_some_and(|i| i.name == "Base_low")
+    });
+    // Faceted again as the low-poly, then unwrapped from its CAD borders.
+    wait(&mut e, &mut all, &|e| {
+        e.scene
+            .item(base_id)
+            .is_some_and(|i| !i.mesh.uv_maps.is_empty())
+    });
+    let high = e
+        .scene
+        .items
+        .iter()
+        .find(|i| i.name == "Base_high")
+        .unwrap();
+    assert_eq!(high.mesh.faces.len(), 6);
+    assert!(!high.common.extras.tags.iter().any(|t| t.kind == "PLID"));
+    assert_eq!(parent_name(&e, high.id).1, "Bake");
     kit_jobs::push(command(
         "option",
         &[("key", "import_mode"), ("value", "wrong")],
