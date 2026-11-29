@@ -69,6 +69,12 @@ fn collapsed_is_only_the_strip_and_the_view_starts_after_it() {
     // The strip shows without hovering, in the column (TMB-09).
     let create = a.toolbox_rects["Category Create"];
     assert!(tools.contains_rect(create), "{create:?} in {tools:?}");
+    // Under the view's header row, as in Open and Compact.
+    let header = view.top() + crate::viewport_buttons::HEADER_CLEARANCE;
+    assert!(
+        (create.top() - header).abs() < 1.5,
+        "{create:?} vs {header}"
+    );
     assert!(
         a.toolbar.flyout_rect.is_none(),
         "no pop-out until a tab is hovered"
@@ -111,13 +117,14 @@ fn hovering_a_tab_opens_its_tools_beside_the_strip_and_leaving_closes_it() {
 }
 
 #[test]
-fn picking_a_tool_keeps_the_pop_out_with_its_properties_until_dropped() {
-    // TMB-30.
+fn picking_a_tool_closes_the_pop_out_and_opens_the_properties_popover() {
+    // Jason, 2026-11-29 (replacing TMB-30's Tool Properties beside the
+    // list): Collapsed brings up the same Tool Properties popover as
+    // Compact, until the tool is dropped.
     let (mut a, ctx) = collapsed();
     let deform = a.toolbox_rects["Category Deform"].center();
     hover(&mut a, &ctx, deform);
     idle(&mut a, &ctx);
-    let narrow = a.toolbar.flyout_rect.expect("open").width();
     let list = a.toolbox_rects["Collapsed flyout tools"].expand(1.);
     let (line, button) = a
         .form_rects
@@ -131,35 +138,18 @@ fn picking_a_tool_keeps_the_pop_out_with_its_properties_until_dropped() {
     idle(&mut a, &ctx);
     assert!(a.tool_is_active(), "{line} started a tool: {}", a.status);
     assert_eq!(a.editor.scene, scene, "the click reached no view");
-    let kept = a.toolbar.flyout_rect.expect("kept");
-    assert!(
-        kept.width() > narrow + 100.,
-        "Tool Properties beside the icons"
-    );
-    assert!(a.toolbar.flyout_locked);
-    // Away and over other tabs: it stays, on the same tab.
+    assert!(a.toolbar.flyout.is_none(), "the pop-out closed");
+    let popover = a.toolbar.popout_rect.expect("Tool Properties pops over");
     let far = leaf(&a, Pane::Viewport(a.active_view)).right_center() - vec2(60., 0.);
     for _ in 0..40 {
         hover(&mut a, &ctx, far);
     }
-    let polygon = a.toolbox_rects["Category Polygon"].center();
-    hover(&mut a, &ctx, polygon);
-    assert_eq!(a.toolbar.flyout, Some(Category::Deform));
-    // Dropping the tool (Q) lets it go.
+    assert_eq!(a.toolbar.popout_rect, Some(popover), "stays until dropped");
     hover(&mut a, &ctx, far);
     draw(&mut a, &ctx, SIZE, vec![crate::tests::key(Key::Q)]);
+    idle(&mut a, &ctx);
     assert!(!a.tool_is_active(), "{line} dropped: {}", a.status);
-    for _ in 0..40 {
-        hover(&mut a, &ctx, far);
-    }
-    assert!(
-        a.toolbar.flyout.is_none(),
-        "{line}: active {} {:?} far {far:?} rect {:?}",
-        a.tool_is_active(),
-        a.tool_properties_title(),
-        a.toolbar.flyout_rect
-    );
-    assert!(!a.toolbar.flyout_locked);
+    assert!(a.toolbar.popout_rect.is_none());
 }
 
 #[test]
@@ -461,7 +451,7 @@ fn a_tool_properties_panel_elsewhere_is_the_only_one() {
     idle(&mut a, &ctx);
     assert!(a.tool_is_active());
     assert!(a.toolbar.flyout.is_none(), "closed once a tool was picked");
-    assert!(!a.toolbar.flyout_locked);
+    assert!(a.toolbar.popout_rect.is_none(), "the panel is the only one");
 }
 
 #[test]
@@ -530,4 +520,27 @@ fn the_right_panels_resize_in_every_mode() {
             items.width()
         );
     }
+}
+
+#[test]
+fn only_an_open_tool_properties_tab_counts_as_elsewhere() {
+    // TMB-44: the tool bar's own Tool Properties isn't a panel elsewhere,
+    // and neither is a tab that was opened and closed again.
+    let (mut a, ctx) = collapsed();
+    a.execute("operandi.toolbox.mode open");
+    idle(&mut a, &ctx);
+    assert!(a.views.panes().contains(&Pane::ToolProperties));
+    assert!(!a.tool_properties_elsewhere(), "the built-in one");
+    a.execute("operandi.panel.show kind:{Tool Properties}");
+    idle(&mut a, &ctx);
+    assert!(a.tool_properties_elsewhere());
+    a.upper_frame
+        .remove(crate::panel_registry::PanelKind::ToolProperties);
+    idle(&mut a, &ctx);
+    assert!(!a.tool_properties_elsewhere(), "closed again");
+    // And a saved layout reopened without it.
+    let saved = a.capture_layout().unwrap();
+    a.apply_layout_doc(&saved).unwrap();
+    idle(&mut a, &ctx);
+    assert!(!a.tool_properties_elsewhere());
 }

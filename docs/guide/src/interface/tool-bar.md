@@ -38,8 +38,8 @@ tabs; a tab opens its tools beside it.
    under the tools. In **Compact** they open as a popover when you pick a
    tool and stay until you drop the tool. Drag its title strip to move it
    and its bottom-right corner to resize it; it comes back where and how
-   big you left it, even after a restart. Its circle drops the tool. In
-   **Collapsed** they sit beside the tool list in the tab's pop-out.
+   big you left it, even after a restart. Its circle drops the tool.
+   **Collapsed** uses the same popover.
 
 Stacked buttons (the ones with a small corner mark) work the same in every
 mode: click to use the tool shown, hold the button or right-click it to
@@ -67,9 +67,8 @@ command on its own steps to the next mode.
 
 1. Point at a tab (or click it). Its tools open beside the strip, one per
    row with icon and name, under the same group headers as in **Open**.
-2. Click a tool. Its **Tool Properties** appear beside the tools, and the
-   pop-out stays open, even when you point at other tabs, until you drop
-   the tool.
+2. Click a tool. The pop-out closes and the tool's **Tool Properties**
+   open in their popover, which stays until you drop the tool.
 
 If you move away without picking a tool, the pop-out closes.
 

@@ -24,7 +24,15 @@ impl Operandi {
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
         let area = ui.max_rect();
-        let strip = Rect::from_min_size(area.min, vec2(toolbox::CATEGORY_HIT_WIDTH, area.height()));
+        // The tabs start under the views' header row, as Open's and
+        // Compact's strip does (Jason, 2026-11-29; TMB-08).
+        let top = (area.top() + crate::viewport_buttons::HEADER_CLEARANCE
+            - toolbox::DOCK_PANEL_INSET)
+            .min(area.bottom());
+        let strip = Rect::from_min_max(
+            pos2(area.left(), top),
+            pos2(area.left() + toolbox::CATEGORY_HIT_WIDTH, area.bottom()),
+        );
         self.panel_dot(
             ui,
             crate::panel_dot::Dot::Side(floating::Panel::Toolbox),
@@ -58,19 +66,19 @@ impl Operandi {
         });
         let tool = self.tool_is_active();
         let props_away = self.tool_properties_elsewhere();
+        // Picking a tool closes the pop-out (Jason, 2026-11-29, replacing
+        // TMB-30's Tool Properties beside the list): its properties come
+        // up in Compact's popover instead, or in the Tool Properties panel
+        // when one is elsewhere (TMB-44).
         if !tool {
-            self.toolbar.flyout_locked = false;
             self.toolbar.flyout_tool = false;
-        } else if props_away {
-            // TMB-44: tools only; picking one closes the pop-out.
+        } else {
             if self.toolbar.flyout.is_some() && !self.toolbar.flyout_tool {
                 self.toolbar.flyout = None;
             }
             self.toolbar.flyout_tool = true;
-            self.toolbar.flyout_locked = false;
-        } else if self.toolbar.flyout.is_some() {
-            self.toolbar.flyout_locked = true;
         }
+        self.toolbar.flyout_locked = false;
         if !self.toolbar.flyout_locked
             && let Some(tab) = hovered.or(clicked.then_some(self.category))
         {
@@ -96,6 +104,17 @@ impl Operandi {
             self.toolbar.flyout = None;
         } else if !inside && self.toolbar.flyout.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(STRIP_HIDE_SECONDS));
+        }
+        // The Tool Properties popover, beside the strip the first time.
+        if props_away {
+            self.toolbar.popout_rect = None;
+        } else {
+            let column = Rect::from_min_max(
+                area.min - Vec2::splat(toolbox::DOCK_PANEL_INSET),
+                area.max + Vec2::splat(toolbox::DOCK_PANEL_INSET),
+            );
+            let width = self.toolbar.popout_width.unwrap_or(PROPERTIES_WIDTH);
+            self.tool_properties_popout(ui, column, width);
         }
         let Some(tab) = self.toolbar.flyout else {
             self.toolbar.flyout_rect = None;
