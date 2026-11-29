@@ -339,8 +339,9 @@ impl Editor {
                 let mut points = scene.selection.vertices.clone();
                 let item = scene.active().ok_or("Select a mesh")?;
                 // Vertex Extrude with nothing selected processes every point
-                // (extrude-2026-11-05, VE08).
-                if points.is_empty() && live.tool == Tool::VertexExtrude {
+                // (extrude-2026-11-05, VE08); so does Vertex Bevel (GitHub #93).
+                if points.is_empty() && matches!(live.tool, Tool::VertexExtrude | Tool::VertexBevel)
+                {
                     points = (0..item.mesh.vertices.len() as u32).collect();
                 }
                 let world = scene.world_matrix(item.id)?;

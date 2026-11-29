@@ -1,6 +1,21 @@
 # Auto Rig, milestone 1: GUI check
 
-Auto Rig is based on Auto Character System by Lukasz Pazera (MIT).
+Auto Rig is ported from Auto Character System 3 by Lukasz Pazera (MIT).
+
+**ACS3 port, phase 1 (2026-11-28):** New Biped Rig now makes ACS3's Biped.
+Read the steps below with these changes, then do steps 11-13.
+
+- Step 1: 84 guides in ACS3's relaxed pose (arms angled down), with
+  fingers, jaw, eyes, shoulders and foot pivots; names like
+  `Left.Leg_Thigh (Guide)`.
+- Step 3: drag the left **Shin** guide (there is no knee guide).
+- Step 5: joints are ACS3's: Root_Main, Spine_Root, Spine_Vertebra1-3,
+  Spine_Chest, neck, head, jaw, eyes, shoulders, arms, five fingers a
+  hand, legs to the foot tip, and two twist joints along the upper arm,
+  forearm and thigh, one along the shin.
+- Step 7: More Vertebrae adds a vertebra guide too; the vertebra guides
+  spread evenly between Vertebra 1 and the Chest.
+
 
 For Jason or Codex (Claude's screen control can't click in Operandi). Use
 the QA build from `scripts/bundle-dev.sh` with its own data folder. Each
@@ -45,3 +60,11 @@ stack of boxes (body, two arms, two legs, head) is fine.
    with the joints.
 10. **No rig yet.** In a scene with no rig, Build Skeleton says "Add a
     Biped rig first (Rig tab ▸ New Biped Rig)".
+11. **Right side leads (ACS3).** Rotate the right Hand guide about Y with
+    the Rotate tool: the left hand turns the mirrored way. Move the hand:
+    the finger guides come along.
+12. **Twist joints.** After Build, select Left.Leg_Thigh in the Items
+    list: its children are Left.Leg_Shin (the bone, drawn to the knee) and
+    two twist joints a third and two thirds down the thigh, turned like it.
+13. **Old scenes.** Open a scene saved with an Auto Rig before this build:
+    its 15-guide rig still works (Build, Fit, options) as before.

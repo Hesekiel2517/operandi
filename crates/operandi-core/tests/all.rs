@@ -39,6 +39,8 @@ mod ac_rules_step3;
 mod ac_rules_step4;
 #[path = "ac_symmetry_rulebook.rs"]
 mod ac_symmetry_rulebook;
+#[path = "acs3_biped.rs"]
+mod acs3_biped;
 #[path = "action_center_islands.rs"]
 mod action_center_islands;
 #[path = "action_center_local_axes.rs"]
@@ -641,6 +643,8 @@ mod polygon_connected_double_click;
 #[cfg(operandi_specs)]
 #[path = "polygon_extrude_measured.rs"]
 mod polygon_extrude_measured;
+#[path = "polygon_loop_many.rs"]
+mod polygon_loop_many;
 #[path = "polygon_make_basic.rs"]
 mod polygon_make_basic;
 #[path = "polygon_merge.rs"]

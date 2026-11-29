@@ -338,10 +338,18 @@ pub(super) const COMMANDS: &[Entry] = &[
     // every menu entry that had none, so every menu is a form and every
     // menu click is a Command History line (UIC-160). Placeholders until
     // the name map names them (NAMES-NEEDED.md).
+    script("operandi.scene.clearRecent", Files, "Empties File > Open Recent.")
+        .operandi()
+        .ui(),
     script("operandi.scene.current", Files, "Makes the open scene at index: (from 0, the File > Current list's order) the current one.")
         .operandi()
         .args(&[arg("index", INT, N)])
         .example("operandi.scene.current index:0")
+        .ui(),
+    script("operandi.scene.openRecent", Files, "Opens File > Open Recent's scene index: (from 0, newest first).")
+        .operandi()
+        .args(&[opt("index", INT, N, None)])
+        .example("operandi.scene.openRecent index:0")
         .ui(),
     script("operandi.project.new", Files, "Makes a project folder at path: called name: and sets it; without path: opens the New Project dialog.")
         .operandi()
