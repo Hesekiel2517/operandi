@@ -296,6 +296,7 @@ pub(crate) fn profile(
     rows: u32,
     depth: f64,
     square: bool,
+    shaped: Option<&[glam::DVec2]>,
 ) -> Vec<DVec3> {
     let toward = |round: DVec3| {
         let chord = q2 - q1;
@@ -306,6 +307,16 @@ pub(crate) fn profile(
     if square {
         // EBS-03: Depth doesn't flatten Square or Sharp.
         return vec![corner];
+    }
+    if let Some(graph) = shaped {
+        // PR-21: the picked profile in the frame of the two sides, (1, 0)
+        // being the far corner of their parallelogram; Depth blends it
+        // with the flat chord as it does the round.
+        let (a, b) = (q1 - corner, q2 - corner);
+        return graph[1..graph.len() - 1]
+            .iter()
+            .map(|g| toward(q1 + b * g.x - a * g.y))
+            .collect();
     }
     let (u, w) = (
         (q1 - corner).normalize_or_zero(),
@@ -371,7 +382,7 @@ mod profile_tests {
             let (u, w) = (DVec3::X, DVec3::new(th.cos(), th.sin(), 0.));
             let (a, b) = (0.3, 0.1);
             let rows = 6;
-            let pts = profile(DVec3::ZERO, u * a, w * b, rows, 100., false);
+            let pts = profile(DVec3::ZERO, u * a, w * b, rows, 100., false, None);
             let alpha = std::f64::consts::FRAC_PI_2 - th / 2.;
             for (k, p) in pts.iter().enumerate() {
                 // Coordinates along the two sides.
@@ -730,8 +741,15 @@ fn general_with(
     // EBC-P-02 / EBC-B3-08 / EBS-03: Square and Sharp keep one row at the
     // original edge whatever the Level or Segments, Level 0 / Segments 1
     // included (EBC-Q12 v1).
-    let square = options.shape != EdgeBevelShape::Round;
-    let rows = if square { 2 } else { settings.rows };
+    // PR-21: a picked profile replaces the shape across the strip and
+    // sets the rows (its own points at Segments 1).
+    let shaped = crate::edge_bevel::strip_profile(&options.profile, settings.rows);
+    let square = shaped.is_none() && options.shape != EdgeBevelShape::Round;
+    let rows = match &shaped {
+        Some(graph) => graph.len() as u32 - 1,
+        None if square => 2,
+        None => settings.rows,
+    };
     // EBC-P-02: Edge Chamfer's Square closes each end with its own triangle
     // instead of putting the profile into the end polygon.
     let profile_in_ends = !(chamfer && square);
@@ -1728,7 +1746,15 @@ fn general_with(
                         Some(tp + e * (s - tp).dot(e))
                     })
                     .flatten();
-                let points = profile(upright.unwrap_or(corner), a, b, rows, depth, square);
+                let points = profile(
+                    upright.unwrap_or(corner),
+                    a,
+                    b,
+                    rows,
+                    depth,
+                    square,
+                    shaped.as_deref(),
+                );
                 for (k, q) in points.into_iter().enumerate() {
                     let id = push(&mut out, q)?;
                     defs.insert(

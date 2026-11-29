@@ -500,6 +500,8 @@ mod primitive_depth_drag_tests;
 mod primitive_input;
 #[path = "presets/profile_browser.rs"]
 mod profile_browser;
+#[path = "presets/profile_library.rs"]
+mod profile_library;
 #[path = "files/project_files.rs"]
 mod project_files;
 #[path = "presets/project_presets.rs"]
@@ -882,6 +884,7 @@ struct Operandi {
     environment: app_environment::AppEnvironment,
     bevel_ui: bevel_panel::BevelUi,
     profile_browser: profile_browser::ProfileBrowser,
+    profile_library: profile_library::ProfileLibrary,
     import_job: Option<import::ImportJob>,
     import_ready: Option<import::PreparedImport>,
     import_message: Option<String>,
@@ -1771,6 +1774,7 @@ impl Operandi {
         app.load_bevel_recipes();
         app.profile_browser =
             profile_browser::ProfileBrowser::load(&app.environment.paths().profile_browser());
+        app.reload_profiles();
         app.finish_layout_migration(&cc.egui_ctx);
         app.load_projects();
         app.load_recent_scenes();
@@ -1973,6 +1977,7 @@ impl Operandi {
             tool_divider_layer: None,
             bevel_ui: Default::default(),
             profile_browser: Default::default(),
+            profile_library: Default::default(),
             category: Default::default(),
             utility: None,
             sculpt: Default::default(),
@@ -2862,7 +2867,7 @@ impl Operandi {
         self.editor = Editor {
             bevel_states: self.editor.bevel_states.clone(),
             bevel_state: self.editor.bevel_state.clone(),
-            bevel_profile: self.editor.bevel_profile,
+            bevel_profile: self.editor.bevel_profile.clone(),
             ..Default::default()
         };
         self.editor
@@ -3016,7 +3021,7 @@ impl Operandi {
         self.editor = Editor {
             bevel_states: self.editor.bevel_states.clone(),
             bevel_state: self.editor.bevel_state.clone(),
-            bevel_profile: self.editor.bevel_profile,
+            bevel_profile: self.editor.bevel_profile.clone(),
             scene: scene.clone(),
             ..Default::default()
         };
@@ -3261,6 +3266,7 @@ impl Operandi {
             ),
             (self.mesh_cleanup.is_some(), "Mesh Cleanup dialog"),
             (self.set_part.is_some(), "Set Part dialog"),
+            (self.saving_profile(), "Save Profile Preset dialog"),
             (self.selection_set.is_some(), "Selection Set dialog"),
             (self.set_position.is_some(), "Set Position dialog"),
             (self.vertex_dialog.is_some(), "vertex dialog"),
@@ -4050,6 +4056,7 @@ impl Operandi {
         self.dialogs(ctx);
         self.mesh_cleanup_dialog(ctx);
         self.set_part_dialog(ctx);
+        self.save_profile_dialog(ctx);
         self.selection_set_dialog(ctx);
         self.preset_dialog_window(ctx);
         self.set_position_dialog(ctx);

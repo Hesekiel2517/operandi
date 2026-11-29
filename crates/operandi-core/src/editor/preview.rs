@@ -1023,7 +1023,7 @@ impl Editor {
                     p.group_polygons,
                     &p.bevel,
                     weights.as_deref(),
-                    self.bevel_profile,
+                    self.bevel_profile.as_ref(),
                 )
                 .map_err(|e| format!("Bevel Shift/Inset: {e}"))?;
                 let topology_changed = result.mesh != *item.mesh;
