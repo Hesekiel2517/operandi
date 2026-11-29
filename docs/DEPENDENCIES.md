@@ -910,6 +910,25 @@ Imath, OpenEXR, OpenImageIO, OpenColorIO, OpenJPH) are the same files.
 | OpenVDB | 13.0.0 | Apache-2.0 | libopenvdb | [source](https://github.com/AcademySoftwareFoundation/openvdb) |
 | CPython | 3.13.13 | PSF-2.0 | inside liboperandi_usd (symbols only) | [source](https://github.com/python/cpython) |
 
+## Hydra renderer kit (2026-11-29, `kits/hydra`)
+
+The bundled Hydra kit's helper, **operandi-hydra** (`kits/hydra/helper`),
+is a separate program under **Apache-2.0** (`kits/hydra/LICENSE`), not part
+of Operandi's GPL code: Operandi only runs it, as it runs any renderer
+kit's helper. It is new code written for Operandi and contains nothing
+from `crates/operandi-usd/bridge` (Blender-derived, GPL). It renders with
+**Storm**, OpenUSD's own Hydra renderer, and links only the same OpenUSD
+26.08 (TOST-1.0) listed under USD export above, plus the same CPython
+symbols for the same reason. No new library: inside the app the helper
+uses `Contents/Frameworks/libusd_ms.dylib`, the copy USD import and export
+use.
+
+The kit folder also carries, unchanged from Blender's library pack:
+OpenUSD's plugin descriptions for Storm and its image readers and writers
+(`usd-plugins/`, TOST-1.0) and **MaterialX** 1.39.4's standard node
+library (`materialx/libraries/`, Apache-2.0, text in
+`docs/licenses/native/materialx-1.39.4/`).
+
 ## Booleans (2026-11-11, `operandi-core/src/slicing/boolean.rs`)
 
 | Crate | Version | Licence | Use |
