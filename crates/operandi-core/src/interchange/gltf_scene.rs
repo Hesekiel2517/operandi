@@ -30,6 +30,9 @@
 //! Not yet (later glTF stages): skins, morph targets, animation,
 //! KHR_materials_variants, points and lines.
 use super::{RawFace, RawMesh, UV_MAP, build_mesh, gltf_buffers, gltf_io};
+
+#[path = "gltf_motion.rs"]
+mod motion;
 use crate::camera_light::{FilmFit, LightKind, LightSettings, Projection};
 use crate::materialx::import::{Img, Src, gltf_surface, surface_preset};
 use crate::shader_tree::BlendMode;
@@ -65,6 +68,9 @@ const UNDERSTOOD: &[&str] = &[
     "EXT_texture_webp",
     "KHR_texture_basisu",
 ];
+
+/// The Mesh Stack step that dials in a morph target.
+const MORPH_INFLUENCE: &str = "deform.morphInfluence.item";
 
 /// The vertex colour map an import makes from COLOR_0.
 pub const COLOR_MAP: &str = "Color";
@@ -175,6 +181,9 @@ pub(super) fn import(
         uv_bake: HashMap::new(),
         baking: BTreeMap::new(),
         quantized,
+        node_items: HashMap::new(),
+        skin_points: HashMap::new(),
+        morph_names: HashMap::new(),
     };
     reader.read(turn)?;
     let Reader {
@@ -197,25 +206,6 @@ pub(super) fn import(
         ));
     }
     notes.extend(more);
-    let left_out = [
-        ("skins", "skins not imported yet"),
-        ("animations", "animation not imported yet"),
-    ];
-    for (key, note) in left_out {
-        if root
-            .get(key)
-            .and_then(Value::as_array)
-            .is_some_and(|a| !a.is_empty())
-        {
-            notes.push(format!("glTF {note}"));
-        }
-    }
-    if document
-        .meshes()
-        .any(|m| m.primitives().any(|p| p.morph_targets().next().is_some()))
-    {
-        notes.push("glTF morph targets not imported yet".into());
-    }
     if root.pointer("/extensions/KHR_materials_variants").is_some() {
         notes.push("glTF material variants not imported yet; the default materials came in".into());
     }
@@ -270,6 +260,13 @@ struct Reader<'a> {
     baking: BTreeMap<usize, UvAffine>,
     /// (material, texture set) pairs some primitive stores as integers.
     quantized: BTreeSet<(usize, usize)>,
+    /// Node index → the item it became.
+    node_items: HashMap<usize, u64>,
+    /// Mesh index → each built point's skin influences (joint slot in the
+    /// node's skin, weight), for meshes with JOINTS_0 / WEIGHTS_0.
+    skin_points: HashMap<usize, Vec<Vec<(u16, f64)>>>,
+    /// Mesh index → its morph targets' map names, in target order.
+    morph_names: HashMap<usize, Vec<String>>,
 }
 
 impl Reader<'_> {
@@ -298,6 +295,7 @@ impl Reader<'_> {
                     return Err("glTF node tree is too large or cyclic".into());
                 }
                 let id = self.node_item(&node)?;
+                self.node_items.insert(node.index(), id);
                 let local = node_matrix(&node);
                 let m = if parent.is_none() {
                     turn * local
@@ -314,6 +312,10 @@ impl Reader<'_> {
                 );
             }
         }
+        // Skins need every node placed; animation keys need the skins'
+        // setup values.
+        self.skins()?;
+        self.animations(turn)?;
         self.scene.select_item(self.first_mesh);
         Ok(())
     }
@@ -351,6 +353,12 @@ impl Reader<'_> {
             id
         } else if let Some(mesh) = node.mesh() {
             let id = self.mesh_item(&mesh, name.clone())?;
+            // A node's own morph weights win over its mesh's.
+            if let Some(w) = node.weights()
+                && self.built.get(&mesh.index()) == Some(&id)
+            {
+                self.set_morph_weights(id, &w.iter().map(|&w| f64::from(w)).collect::<Vec<_>>());
+            }
             // A camera or light on a mesh node goes under the mesh item.
             if let Some(lens) = self.lens(node)? {
                 self.place(lens, Some(id), DMat4::IDENTITY);
@@ -502,6 +510,15 @@ impl Reader<'_> {
                 } else {
                     self.first_mesh.get_or_insert(id);
                 }
+                if let Some(names) = self.morph_names.get(&mesh.index()).cloned() {
+                    let weights: Vec<f64> = mesh
+                        .weights()
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|&w| f64::from(w))
+                        .collect();
+                    self.morph_steps(id, &names, &weights);
+                }
             }
         }
         Ok(id)
@@ -518,7 +535,15 @@ impl Reader<'_> {
             name: name.clone(),
             ..Default::default()
         };
-        let mut weld: HashMap<[u64; 3], u32> = HashMap::new();
+        // Points weld by position, and by morph offsets and skin weights
+        // too, so a seam that moves apart in a morph or a skin stays two
+        // points.
+        let mut weld: HashMap<Vec<u64>, u32> = HashMap::new();
+        let target_names = self.target_names(mesh);
+        // Per raw point: each target's offset; its skin influences.
+        let mut morphs: Vec<Vec<DVec3>> = vec![Vec::new(); target_names.len()];
+        let mut skin: Vec<Vec<(u16, f64)>> = Vec::new();
+        let mut skinned = false;
         // Per face: texture sets 1.. and the colour, kept beside `raw`
         // (build_mesh keeps every face whose three corners differ).
         let mut more_uvs: BTreeMap<usize, Vec<Option<[DVec2; 3]>>> = BTreeMap::new();
@@ -537,16 +562,58 @@ impl Reader<'_> {
             let Some(positions) = reader.read_positions() else {
                 continue;
             };
+            let positions: Vec<DVec3> = positions
+                .map(|p| DVec3::from_array(p.map(f64::from)))
+                .collect();
+            // Morph targets: position offsets per vertex (normals and
+            // tangents follow from the moved points).
+            let offsets: Vec<Vec<DVec3>> = reader
+                .read_morph_targets()
+                .take(target_names.len())
+                .map(|(p, _, _)| {
+                    let mut v: Vec<DVec3> = p
+                        .map(|p| p.map(|o| DVec3::from_array(o.map(f64::from))).collect())
+                        .unwrap_or_default();
+                    v.resize(positions.len(), DVec3::ZERO);
+                    v
+                })
+                .collect();
+            // Skin influences from JOINTS_n / WEIGHTS_n.
+            let mut influences: Vec<Vec<(u16, f64)>> = vec![Vec::new(); positions.len()];
+            for set in 0..4 {
+                let (Some(j), Some(w)) = (reader.read_joints(set), reader.read_weights(set)) else {
+                    break;
+                };
+                skinned = true;
+                for ((slot, j), w) in influences.iter_mut().zip(j.into_u16()).zip(w.into_f32()) {
+                    for (j, w) in j.into_iter().zip(w) {
+                        if w > 0.0 {
+                            slot.push((j, f64::from(w)));
+                        }
+                    }
+                }
+            }
             let points: Vec<u32> = positions
-                .map(|p| {
-                    let w = DVec3::from_array(p.map(f64::from));
+                .iter()
+                .enumerate()
+                .map(|(i, w)| {
+                    let mut key: Vec<u64> = w.to_array().map(f64::to_bits).to_vec();
+                    for o in &offsets {
+                        key.extend(o[i].to_array().map(f64::to_bits));
+                    }
+                    for (j, wt) in &influences[i] {
+                        key.push(u64::from(*j));
+                        key.push(wt.to_bits());
+                    }
                     let next = raw.points.len() as u32;
-                    *weld
-                        .entry(w.to_array().map(f64::to_bits))
-                        .or_insert_with(|| {
-                            raw.points.push(w);
-                            next
-                        })
+                    *weld.entry(key).or_insert_with(|| {
+                        raw.points.push(*w);
+                        for (t, list) in morphs.iter_mut().enumerate() {
+                            list.push(offsets.get(t).map_or(DVec3::ZERO, |o| o[i]));
+                        }
+                        skin.push(influences[i].clone());
+                        next
+                    })
                 })
                 .collect();
             let normals: Option<Vec<[f32; 3]>> = reader.read_normals().map(Iterator::collect);
@@ -645,6 +712,15 @@ impl Reader<'_> {
             }
         }
         let faces = raw.faces.len();
+        // build_mesh keeps only points some polygon uses, in order: the
+        // same renumbering for the morph offsets and skin weights.
+        let mut used = vec![false; raw.points.len()];
+        for f in &raw.faces {
+            for &v in &f.vertices {
+                used[v as usize] = true;
+            }
+        }
+        let kept: Vec<usize> = (0..used.len()).filter(|&i| used[i]).collect();
         let mut notes = Vec::new();
         let built = build_mesh(raw, &mut notes)?;
         self.notes.extend(notes);
@@ -685,8 +761,109 @@ impl Reader<'_> {
                     .collect(),
             );
         }
+        if built.vertices.len() == kept.len() {
+            for (t, name) in target_names.iter().enumerate() {
+                let map: BTreeMap<u32, DVec3> = kept
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(new, &old)| {
+                        let o = morphs[t][old];
+                        (o != DVec3::ZERO).then_some((new as u32, o))
+                    })
+                    .collect();
+                built.attributes.relative_morphs.insert(name.clone(), map);
+            }
+            if skinned {
+                self.skin_points.insert(
+                    mesh.index(),
+                    kept.iter().map(|&old| skin[old].clone()).collect(),
+                );
+            }
+            if !target_names.is_empty() {
+                self.morph_names.insert(mesh.index(), target_names);
+            }
+        } else if skinned || !target_names.is_empty() {
+            self.notes
+                .insert(format!("{name}: morph targets and skin weights left out"));
+        }
         built.validate().map_err(|e| format!("{name}: {e}"))?;
         Ok(Some(built))
+    }
+
+    /// Sets the strengths of mesh item `id`'s Morph Influence steps, in
+    /// target order.
+    fn set_morph_weights(&mut self, id: u64, weights: &[f64]) {
+        use crate::mesh_stack::OpKind;
+        let Some(stack) = self.scene.item_mut(id).and_then(|i| i.mesh_stack.as_mut()) else {
+            return;
+        };
+        let steps = stack.ops.iter_mut().filter_map(|o| match &mut o.kind {
+            OpKind::Op { type_id, values } if type_id == MORPH_INFLUENCE => Some(values),
+            _ => None,
+        });
+        for (values, w) in steps.zip(weights) {
+            values["strength"] = serde_json::json!(w);
+        }
+    }
+
+    /// A mesh's morph target names: its `extras.targetNames` where given,
+    /// else "Morph 1", "Morph 2"..., made unique.
+    fn target_names(&self, mesh: &gltf::Mesh) -> Vec<String> {
+        let count = mesh
+            .primitives()
+            .map(|p| p.morph_targets().count())
+            .max()
+            .unwrap_or(0);
+        let given = self
+            .root
+            .pointer(&format!("/meshes/{}/extras/targetNames", mesh.index()))
+            .and_then(Value::as_array);
+        let mut out: Vec<String> = Vec::with_capacity(count);
+        for t in 0..count {
+            let base = given
+                .and_then(|g| g.get(t))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+                .map_or_else(|| format!("Morph {}", t + 1), str::to_owned);
+            let mut name = base.clone();
+            let mut n = 2;
+            while out.contains(&name) {
+                name = format!("{base} {n}");
+                n += 1;
+            }
+            out.push(name);
+        }
+        out
+    }
+
+    /// One Morph Influence step per morph target at the bottom of mesh
+    /// item `id`'s stack, at the glTF default weights (node weights over
+    /// mesh weights), so each target can be dialled in.
+    fn morph_steps(&mut self, id: u64, names: &[String], weights: &[f64]) {
+        use crate::mesh_stack::{MeshOp, MeshStack, OpKind};
+        let Some(item) = self.scene.item_mut(id) else {
+            return;
+        };
+        let stack = item.mesh_stack.get_or_insert_with(MeshStack::default);
+        for (t, name) in names.iter().enumerate() {
+            let id = stack.next_id;
+            stack.next_id += 1;
+            stack.ops.push(MeshOp {
+                id,
+                enabled: true,
+                kind: OpKind::Op {
+                    type_id: MORPH_INFLUENCE.into(),
+                    values: serde_json::json!({
+                        "mapName": name,
+                        "strength": weights.get(t).copied().unwrap_or(0.0),
+                    }),
+                },
+                selection: None,
+                selops: Vec::new(),
+                falloffs: Vec::new(),
+            });
+        }
     }
 
     /// glTF multiplies the base colour by COLOR_0: a Vertex Map Texture of

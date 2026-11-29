@@ -89,6 +89,28 @@ Each mesh holds at most 100 million points and 100 million polygons
   (KHR_mesh_quantization); quantized UVs whose pictures share one texture
   transform get it baked into the UV map. Required extensions are checked
   by name.
+- glTF import stage 3 (2026-11-29, `interchange/gltf_motion.rs`): morph
+  targets become relative morph maps (names from `extras.targetNames`,
+  else Morph N) with one Morph Influence step each at the node's or mesh's
+  weights; points weld only where position, morph offsets and skin
+  weights all match. Skins: joint nodes become Joint locators whose setup
+  values (the transform channels' rest, empty curves) are the bind pose,
+  mesh world × inverse(inverse bind matrix), parents first; the items keep
+  the node pose. JOINTS_n/WEIGHTS_n become one weight map per joint (named
+  after it) and a Skin step (Linear) after the morph steps. Node
+  animation: translation/rotation/scale tracks (LINEAR with slerp, STEP,
+  CUBICSPLINE Hermite) are sampled on every frame and every file key and
+  keyed with linear slopes (stepped when all of a node's tracks are STEP),
+  Euler angles kept continuous. Several animations are laid out one after
+  another 1 s apart (the next on a whole frame), each a range marker with
+  its name; a node an animation doesn't animate gets its rest pose keyed
+  at that clip's ends. The frame rate is the common rate (24, 25, 30, 48,
+  50, 60, 120) nearest the median key spacing when 60% of the tracks'
+  keys land on its frames. The approach follows the author's glTFKit
+  (MIT) importer. Checked against glTF's own skinning on the Khronos
+  samples RiggedSimple, RiggedFigure, CesiumMan, Fox and BrainStem
+  (half way through the first animation, points within 4e-6 of the
+  file's; `gltf_motion_tests::sample_skins_match_gltf_skinning`).
 - PLY reads ASCII and both binary byte orders: positions, per-vertex
   (`s`/`t`, `u`/`v`) or per-corner (`texcoord`) UVs and n-gon faces; other
   elements are skipped with a note. It writes every visible item as one mesh
@@ -129,8 +151,9 @@ Each mesh holds at most 100 million points and 100 million polygons
 - Imported scenes are new documents; Import doesn't merge into the open scene.
 - Import runs on the main thread (no progress bar or Cancel, unlike LXO).
 - glTF smooth flags come from whether a triangle's stored normals differ.
-- glTF import, left out with a note: skins, morph targets, animation and
-  material variants (stage 3), clearcoat normal, clearcoat roughness,
+- glTF import, left out with a note: animated morph weights (no keyable
+  Mesh Stack values yet, GLA-Q01) and material variants (GLA-Q02),
+  KHR_animation_pointer, clearcoat normal, clearcoat roughness,
   sheen and thickness pictures, occlusion strength, normal map scale,
   sampler wrap modes other than Repeat, light range; of a KTX2 picture
   only the first image (no mipmaps, layers or cube faces).

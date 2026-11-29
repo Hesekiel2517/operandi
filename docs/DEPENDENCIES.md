@@ -1072,6 +1072,13 @@ glue to the host application was not used. The
 material maths is the public glTF 2.0 specification and its Khronos
 extensions, through Operandi's own MaterialX `gltf_pbr` table.
 
+Stage 3 (2026-11-29, `gltf_motion.rs`: morph targets, skins, node
+animation) takes its clip layout (1 s apart, a node holding its rest pose
+in clips that don't move it) and the frame-rate match from glTFKit's
+`libs/qkgltf/imp_animation.py`, and the bind pose from inverse bind
+matrices as in its `imp_skin.py`; the samplers' maths is the glTF 2.0
+specification's. No new crates.
+
 MIT licence of glTFKit (kept here as its notice requires):
 
 > Copyright (c) 2026 Leonard Billeke

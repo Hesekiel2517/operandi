@@ -25,6 +25,8 @@ mod gltf_buffers;
 mod gltf_io;
 mod gltf_material;
 mod gltf_meshopt;
+#[cfg(test)]
+mod gltf_motion_tests;
 mod gltf_scene;
 #[cfg(test)]
 mod gltf_scene_tests;
