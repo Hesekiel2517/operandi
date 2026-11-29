@@ -409,7 +409,19 @@ fn image_of(scene: &crate::Scene, e: &Expr) -> Option<String> {
         .find(|p| !p.is_empty())
 }
 
-/// A surface's main values; an input that reads an image gives its file.
+/// An input that changes across a surface (a procedural pattern, a blend,
+/// an image through a Texture Locator) as an OSL texture shader
+/// (`shader_osl`), for renderers that compile OSL.
+fn osl_of(scene: &crate::Scene, e: &Expr) -> Option<String> {
+    if !crate::shader_osl::worth_a_shader(e) {
+        return None;
+    }
+    let image = |id: u64| scene.image(id).map(|i| i.path.clone());
+    crate::shader_osl::translate(e, &image).map(|s| s.code)
+}
+
+/// A surface's main values; an input that reads an image gives its file,
+/// one that changes across the surface also an OSL shader (`*_osl`).
 fn material(scene: &crate::Scene, p: &Principled) -> Value {
     let input = |which: Input| p.inputs.iter().find(|(i, _)| *i == which).map(|(_, e)| e);
     let mut m = Map::new();
@@ -421,6 +433,9 @@ fn material(scene: &crate::Scene, p: &Principled) -> Value {
         if let Some(path) = image_of(scene, e) {
             m.insert("albedo_tex".into(), json!(path));
         }
+        if let Some(code) = osl_of(scene, e) {
+            m.insert("albedo_osl".into(), json!(code));
+        }
     }
     if let Some(e) = input(Input::Roughness) {
         if let Some(v) = scalar(e) {
@@ -428,6 +443,9 @@ fn material(scene: &crate::Scene, p: &Principled) -> Value {
         }
         if let Some(path) = image_of(scene, e) {
             m.insert("roughness_tex".into(), json!(path));
+        }
+        if let Some(code) = osl_of(scene, e) {
+            m.insert("roughness_osl".into(), json!(code));
         }
     }
     for (which, key) in [
@@ -593,6 +611,39 @@ mod tests {
         assert!(meshes[0]["revision"].as_str().is_some());
         assert_eq!(s["render"]["width"], json!(e.scene.render.frame[0]));
         assert!(s["materials"].as_object().is_some_and(|m| !m.is_empty()));
+    }
+
+    /// A procedural base colour comes as an OSL shader beside the plain
+    /// values; a constant one doesn't.
+    #[test]
+    fn a_procedural_input_comes_as_osl() {
+        let e = editor_with_cube();
+        let item = &e.scene.items[0];
+        let face = item.mesh.faces.iter().next().expect("a face");
+        let ancestors = e.scene.item_ancestors(item.id);
+        let locators = e.scene.locator_frames(item.id);
+        let ctx = Context {
+            item: item.id,
+            ancestors: &ancestors,
+            material: &face.material,
+            part: face.part.as_deref(),
+            sets: &[],
+            locators: &locators,
+        };
+        let tree = e.scene.shading_tree();
+        let mut p = tree.evaluate(&ctx).principled();
+        assert!(material(&e.scene, &p).get("albedo_osl").is_none());
+        let checker = Expr::Pattern(Box::new(crate::shader_eval::PatternLookup {
+            pattern: crate::procedural::Procedural::new(crate::procedural::ProceduralKind::Checker)
+                .pattern,
+            axis: 1,
+            vector: Expr::mesh_uv(None, [4., 4.], 0.),
+        }));
+        p.inputs.retain(|(i, _)| *i != Input::BaseColor);
+        p.inputs.push((Input::BaseColor, checker));
+        let m = material(&e.scene, &p);
+        let code = m["albedo_osl"].as_str().expect("osl");
+        assert!(code.contains("shader OperandiTexture(") && code.contains("op_pat(0,"));
     }
 
     #[test]

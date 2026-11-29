@@ -127,8 +127,17 @@ fn json_value(f: &MeshOpField, v: &form::Value) -> Value {
 /// The rows and values a kit panel shows now.
 pub(crate) fn panel_form(p: &KitPanel) -> (Vec<form::Row>, form::Values) {
     let mut rows = Vec::new();
+    // A status of several lines (a compositor's layer list) shows one row
+    // per line.
     if let Some(status) = &p.status {
-        rows.push(form::Row::message(&format!("Status: {status}")));
+        for (i, line) in status.lines().enumerate() {
+            let text = if i == 0 {
+                format!("Status: {line}")
+            } else {
+                line.to_owned()
+            };
+            rows.push(form::Row::message(&text));
+        }
     }
     for f in &p.decl.fields {
         rows.push(field_row(f));

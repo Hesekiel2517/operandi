@@ -267,7 +267,7 @@ projection, `ortho_width`), with the view's `aspect`, `size` in points,
 render camera). Only the app answers it, since it needs the window. The
 Octane bridge renders through it by default, at the render's width and
 the view's aspect, so Octane follows while you navigate. Code:
-`operandi-app/src/kits/view_camera.rs`.
+`operandi-app/src/commands/view_camera.rs`.
 
 ## Kit UI: `[[menu]]` and `[[panel]]` (API 2)
 
@@ -312,7 +312,8 @@ path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"   # inside [permissions
   Input Map, and kits can't bind keys there yet).
 - **Panels.** Each panel is a palette listed under Layout >
   Windows/Palettes while its kit is on (it opens as its own window; it
-  can't be docked into a layout yet). It shows the status line, the fields
+  can't be docked into a layout yet). It shows the status line (a status
+  of several lines shows a row per line: a list the kit keeps), the fields
   and the buttons, drawn by the shared form panel. A button runs its line,
   adding `key:value` for each panel value whose key is an argument of that
   command (the kit's `[[python.command]] args`, or an Operandi command's own

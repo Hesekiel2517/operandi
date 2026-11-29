@@ -223,6 +223,8 @@ pub mod shader_instances;
 pub mod shader_layer_menu;
 #[path = "materials/shader_library.rs"]
 pub mod shader_library;
+#[path = "materials/shader_osl.rs"]
+pub mod shader_osl;
 #[path = "materials/shader_tree.rs"]
 pub mod shader_tree;
 #[path = "materials/shader_wgsl.rs"]

@@ -253,6 +253,14 @@ fn a_panel_button_runs_its_line_and_the_panel_shows_the_new_status() {
     let (rows, values) = crate::kit_ui::panel_form(&p);
     assert_eq!(rows[0].label, "Status: Idle");
     assert_eq!(values.text("note"), "hello");
+    // A status of several lines: a row per line.
+    let mut lines = p.clone();
+    lines.status = Some("Two comps\n  1 Beauty".into());
+    let (rows, _) = crate::kit_ui::panel_form(&lines);
+    assert_eq!(
+        (rows[0].label.as_str(), rows[1].label.as_str()),
+        ("Status: Two comps", "  1 Beauty")
+    );
     a.press_kit_panel_button(id, 0);
     assert_eq!(
         operandi_core::kit_panel::get(id, "status").unwrap(),

@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.11"
+SVC.VERSION = "0.8.13"
 
 local PFX = "qkLB "
 local TICK = 0.025                 -- seconds between timer callbacks
@@ -602,7 +602,7 @@ end
 QUIET_OPS = { xform = true, time = true, render = true, region = true, saveimage = true, selftest = true,
               export = true, nodetest = true, clay = true, hello = true, passsnap = true, passclear = true,
               visibility = true, display = true, abview = true, comppin = true,
-              thumbs = true }
+              thumbs = true, complayertypes = true }
 
 -- The registry on disk (node id -> internal name), for a service that starts
 -- in a fresh Lua state while the renamed nodes are still in the scene.
@@ -1036,6 +1036,31 @@ local function imageNode(path, linear)
     if linear then pcall(setPin, t, "gamma", 1.0) end
   end
   return t
+end
+
+-- An OSL texture node with Operandi's shader for one material input
+-- (scene snapshot `albedo_osl`...): compiled again only when the code changes.
+local function oslNode(tag, slot, code)
+  local name = PFX .. "osl " .. tag .. " " .. slot
+  local t = find(name)
+  if t and t:getProperties().type ~= octane.NT_TEX_OSL then t:destroy(); t = nil end
+  t = t or ensure(octane.NT_TEX_OSL, name)
+  local okC, cur = pcall(t.getAttribute, t, "shaderCode")
+  if not (okC and cur == code) then
+    local ok, err = pcall(t.setAttribute, t, "shaderCode", code, true)
+    if not ok then logError("OSL " .. tag .. " " .. slot .. ": " .. tostring(err)) end
+  end
+  local okE, errs = pcall(t.getAttribute, t, "errors")
+  if okE and errs and errs ~= "" then
+    logError("OSL " .. tag .. " " .. slot .. ": " .. tostring(errs):sub(1, 300))
+  end
+  return t
+end
+
+-- The OSL node of an input that no longer has one goes.
+local function dropOsl(tag, slot)
+  local t = find(PFX .. "osl " .. tag .. " " .. slot)
+  if t then t:destroy() end
 end
 
 -- Names of all items directly in the scene graph.
@@ -1981,10 +2006,14 @@ function OPS.material(op)
     m = find(name)
     if m and m:getProperties().type ~= octane.NT_MAT_UNIVERSAL then m:destroy(); m = nil end
     m = m or ensure(octane.NT_MAT_UNIVERSAL, name)
-    if op.albedoTex then connect(m, "albedo", imageNode(op.albedoTex))
+    if op.albedoOsl then connect(m, "albedo", oslNode(op.tag, "albedo", op.albedoOsl))
+    elseif op.albedoTex then connect(m, "albedo", imageNode(op.albedoTex))
     elseif op.albedo then setPin(m, "albedo", op.albedo) end
-    if op.roughnessTex then connect(m, "roughness", imageNode(op.roughnessTex, true))
+    if not op.albedoOsl then dropOsl(op.tag, "albedo") end
+    if op.roughnessOsl then connect(m, "roughness", oslNode(op.tag, "roughness", op.roughnessOsl))
+    elseif op.roughnessTex then connect(m, "roughness", imageNode(op.roughnessTex, true))
     elseif op.roughness then setPin(m, "roughness", op.roughness) end
+    if not op.roughnessOsl then dropOsl(op.tag, "roughness") end
     if op.metallic then setPin(m, "metallic", op.metallic) end
     if op.specular then setPin(m, "specular", op.specular) end
     if op.opacity then setPin(m, "opacity", op.opacity) end
@@ -4032,15 +4061,34 @@ function COMP.count(node, attr, n)
 end
 
 function COMP.stack(container, list, used)
-  COMP.count(container, octane.A_LAYER_COUNT, #list)
-  for i, e in ipairs(list) do
+  -- a layer whose node this Octane doesn't have is left out (COMP.node)
+  local nodes = {}
+  for _, e in ipairs(list) do
     local n = COMP.node(e, used)
-    COMP.link(container, "Layer " .. i, n)
+    if n then nodes[#nodes + 1] = n end
   end
+  COMP.count(container, octane.A_LAYER_COUNT, #nodes)
+  for i, n in ipairs(nodes) do COMP.link(container, "Layer " .. i, n) end
+end
+
+-- A blend mode by name (Operandi's compositor sends names): Octane's
+-- constant when this build has one, else nil.
+function COMP.blendMode(name)
+  if not name then return nil end
+  local key = tostring(name):upper():gsub("[^%w]", "_")
+  for _, pre in ipairs({ "BLEND_MODE_", "BLENDMODE_", "BLEND_" }) do
+    local v = octane[pre .. key]
+    if type(v) == "number" then return v end
+  end
+  return nil
 end
 
 function COMP.node(e, used)
   local name = PFX .. "cl " .. e.id
+  if type(octane[e.nt or ""]) ~= "number" then
+    logError("comp layer " .. tostring(e.name) .. ": this Octane has no " .. tostring(e.nt))
+    return nil
+  end
   local n = ensure(octane[e.nt], name)
   used[name] = true
   S.comps.names[e.id] = e.name
@@ -4083,7 +4131,7 @@ function COMP.node(e, used)
     local bname = PFX .. "cb " .. e.id
     local b = ensure(octane.NT_BLENDING_SETTINGS, bname)
     used[bname] = true
-    setPin(b, "blendMode", e.blend or 16)
+    setPin(b, "blendMode", e.blend or COMP.blendMode(e.blendName) or 16)
     COMP.link(n, "blendingSettings", b)
   end
   local kids = e.children or {}
@@ -4179,6 +4227,35 @@ end
 function OPS.comps(op)
   S.comps.list = op.comps or {}
   COMP.apply()
+end
+
+-- The output AOV layer nodes and blend modes this Octane has, with each
+-- node's pins, as out/comp_layers.json (for compositors that build comps
+-- by name, and to check their names).
+function OPS.complayertypes(op)
+  local nodes, blends = {}, {}
+  local g = octane.nodegraph.createRootGraph("qkLiveBridge comp layers")
+  for k, v in pairs(octane) do
+    if type(k) == "string" and type(v) == "number" then
+      if k:sub(1, 20) == "NT_OUTPUT_AOV_LAYER_" then
+        local pins = {}
+        local ok, n = pcall(octane.node.create, { type = v, name = k, graphOwner = g })
+        if ok and n then
+          for i = 1, n:getPinCount() do
+            local okP, info = pcall(n.getPinInfoIx, n, i)
+            if okP and info then pins[#pins + 1] = info.name end
+          end
+        end
+        nodes[#nodes + 1] = { nt = k, pins = pins }
+      elseif k:match("^BLEND_MODE_") or k:match("^BLENDMODE_") then
+        blends[#blends + 1] = { name = k, value = v }
+      end
+    end
+  end
+  g:destroy()
+  table.sort(nodes, function(a, b) return a.nt < b.nt end)
+  table.sort(blends, function(a, b) return a.value < b.value end)
+  writeAtomic(OUT .. "/comp_layers.json", octane.json.encode({ nodes = nodes, blends = blends }))
 end
 
 -- Before / after in the Render View: Modo shows the pass op.id left of a

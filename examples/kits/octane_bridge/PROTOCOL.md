@@ -38,7 +38,7 @@ and send the newest state afterwards.
 | `hello` | | the host is live again |
 | `settings` | `res` [w, h], `maxSamples` | film resolution, kernel sample limit |
 | `camera` | `pos`, `target`, `up` (world, metres), `fov` (horizontal, degrees), `orthographic`, `lensShift` [x, y] (fraction of the film), `aperture` (radius, cm; 0 = no depth of field), `focalDepth`, `autofocus` | thin lens camera |
-| `material` | `tag`, `kind: "universal"`, `albedo` [r, g, b], `roughness`, `metallic`, `specular`, `opacity`, `albedoTex`, `roughnessTex`, `bumpTex`, `normalTex` (absolute image paths) | Universal material, wired to every mesh pin named `tag` |
+| `material` | `tag`, `kind: "universal"`, `albedo` [r, g, b], `roughness`, `metallic`, `specular`, `opacity`, `albedoTex`, `roughnessTex`, `bumpTex`, `normalTex` (absolute image paths), `albedoOsl`, `roughnessOsl` (OSL texture shader code, before the image; service 0.8.12) | Universal material, wired to every mesh pin named `tag` |
 | `environment` | `kind: "texture"`, `file`, `power`; `kind: "color"`, `color` [r, g, b], `power` (service 0.8.11); or `kind: "daylight"`, `sundir`, `power`, `turbidity` | environment |
 | `lights` | `items`: [{`id`, `kind`, `matrix`, `emission` {`power`, `castShadows`}, `color`, `layer`, and per kind `size`, `radius`, `length`, `sundir`, `spot`, `cone`, `ies`, `pins`}] | the **full** list of lights; lights not listed are removed. Kinds the kit sends: `QUAD`, `DISK`, `SPHERE`, `TUBE` (analytic), `DIRLIGHT`, `VOLSPOT`, `PORTAL` |
 | `objects` | `items`: [{`id`, `key`, `file`, `matrix`, `subd`, `layer`}] | the **full** list of placed objects; objects not listed are removed. `file` is relative to the bridge folder, `key` names the mesh node (same key, one node), `matrix` is 3x4 column-vector (translation in column 4) |
@@ -50,6 +50,8 @@ and send the newest state afterwards.
 | `motionblur` | `shutter` (frames, 0 = off), `alignment` (1 before, 2 centred, 3 after), `fps` | Octane's animation settings on the render target |
 | `aovs` | `on`, `values` {`renderPass<Name>`: true, `Z_depth_max`, `aodist`} | Octane render AOVs (`renderPassZDepth` is `NT_AOV_Z_DEPTH`, and so on); the service lists them in `out/aovs.json` |
 | `display` | `id` (0 = beauty) | the pass shown and saved as `out/frame.png` |
+| `comps` | `comps` [{`id`, `name`, `on`, `layers` [{`id`, `name`, `nt` (an `NT_OUTPUT_AOV_LAYER_*` node), `on`, `pins` {pin: value; a render pass layer's `input` is the pass id}, `blendName`, `opacity`}]}], layer 1 at the bottom | the compositor: an output AOV per comp on the render target; the n-th comp is pass 10000 + n − 1 for `display`; a layer whose node this Octane lacks is left out (service 0.8.13) |
+| `complayertypes` | | writes `out/comp_layers.json` {`nodes` [{`nt`, `pins`}], `blends` [{`name`, `value`}]}: the output AOV layers and blend modes this Octane has (service 0.8.13) |
 | `ocio` | `view` ("Display: View"), `look`, `force` | Octane's imager OCIO view and look |
 | `lut` | `file` (empty: none), `strength` | a custom LUT on the imager |
 | `saveimage` | `path`, `fmt` (png8, png16, exr16, exr32, tiff8, tiff16, jpeg), `id`, `when: "done"` (once the frame has all its samples) | saves the shown picture; writes `out/saved.json` {`id`, `path`, `ok`, `error`} |
