@@ -294,6 +294,8 @@ mod image_viewer_ui;
 mod import;
 #[path = "files/import_into.rs"]
 mod import_into;
+#[path = "rigging/influence_dialog_ui.rs"]
+mod influence_dialog_ui;
 #[path = "input_devices/input.rs"]
 mod input;
 #[path = "settings/input_map_editor.rs"]
