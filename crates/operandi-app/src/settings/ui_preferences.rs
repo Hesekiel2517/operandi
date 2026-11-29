@@ -107,10 +107,10 @@ pub struct UiPreferences {
     /// Interface Scale, percent of the system scale ([`INTERFACE_SCALES`]).
     pub interface_scale: u16,
     /// Tool Tab Hide Delay, ms (TMB-32): how long the tool tabs stay after
-    /// the pointer leaves the tool bar; [`NEVER`] keeps them (TMB-25).
+    /// the pointer leaves the tool bar (TMB-32).
     pub tool_tab_hide_ms: u16,
-    /// The tool tabs are pinned by the dot at the top of their strip
-    /// (Jason, 2026-11-28): they stay showing whatever the delay.
+    /// Auto-Hide Tool Tabs off (TMB-25; the field keeps its first name):
+    /// the tabs stay showing whatever the delay.
     /// Pinned in tests, so the tabs are there to click.
     pub tool_tabs_pinned: bool,
     /// Compact Tool Name Delay, ms (TMB-15): how soon a Compact tool
@@ -124,10 +124,12 @@ pub struct UiPreferences {
     pub tool_properties_popover: Option<[i32; 4]>,
 }
 
-/// [`UiPreferences::tool_tab_hide_ms`]'s Never.
+/// A Never delay saved by test builds before Auto-Hide Tool Tabs: read as
+/// auto-hide off.
 pub const NEVER: u16 = u16::MAX;
-/// The Tool Tab Hide Delay choices, ms.
-pub const TAB_HIDE_CHOICES: [u16; 6] = [200, 350, 500, 1000, 2000, NEVER];
+/// The Tool Tab Hide Delay choices, ms (TMB-32; no Never: Auto-Hide Tool
+/// Tabs turns hiding off, TMB-25).
+pub const TAB_HIDE_CHOICES: [u16; 5] = [200, 350, 500, 1000, 2000];
 impl Default for UiPreferences {
     fn default() -> Self {
         Self {
@@ -182,7 +184,7 @@ impl crate::prefs_file::PrefsFile for UiPreferences {
         self.version == 1
             && self.popup_transparency <= 90
             && INTERFACE_SCALES.contains(&self.interface_scale)
-            && TAB_HIDE_CHOICES.contains(&self.tool_tab_hide_ms)
+            && (TAB_HIDE_CHOICES.contains(&self.tool_tab_hide_ms) || self.tool_tab_hide_ms == NEVER)
             && self.compact_tooltip_ms <= 2000
             && (50..=2000).contains(&self.stack_hold_ms)
     }
@@ -242,26 +244,27 @@ impl super::Operandi {
             // The three-mode tool bar's timings (TMB-15, TMB-32).
             let hides: Vec<_> = TAB_HIDE_CHOICES
                 .iter()
-                .map(|&ms| {
-                    (
-                        ms,
-                        if ms == NEVER {
-                            "Never".to_owned()
-                        } else {
-                            format!("{} s", f32::from(ms) / 1000.)
-                        },
-                    )
-                })
+                .map(|&ms| (ms, format!("{} s", f32::from(ms) / 1000.)))
                 .collect();
             let hides: Vec<_> = hides.iter().map(|(ms, l)| (*ms, l.as_str())).collect();
+            // Jason, 2026-11-29: the auto-hide switch lives here.
+            let mut auto_hide = !p.tool_tabs_pinned;
+            rows::check_d(
+                ui,
+                "Auto-Hide Tool Tabs",
+                &mut auto_hide,
+                !d.tool_tabs_pinned,
+                "The tool tabs show while the pointer is over the tool bar and hide \
+                 again a moment after it leaves. Off keeps them showing",
+            );
+            p.tool_tabs_pinned = !auto_hide;
             rows::choice_d(
                 ui,
                 "Tool Tab Hide Delay",
                 &mut p.tool_tab_hide_ms,
                 &d.tool_tab_hide_ms,
                 &hides,
-                "How long the tool tabs stay after the pointer leaves the tool bar. \
-                 Never keeps them showing, as the pin dot at the top of the tabs does",
+                "How long the tool tabs stay after the pointer leaves the tool bar",
             );
             rows::number_d(
                 ui,

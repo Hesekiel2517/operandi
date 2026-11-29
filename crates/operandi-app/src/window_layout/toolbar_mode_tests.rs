@@ -367,21 +367,16 @@ fn the_strip_shows_while_the_pointer_is_over_the_bar_and_hides_after_the_delay()
         hover(&mut a, &ctx, far);
     }
     assert!(a.toolbar.strip_rect.is_none(), "hidden away from the bar");
-    // TMB-07, TMB-13a: the side tab sticks out of the bar's edge at
-    // mid-height, small, always shown.
-    let side = a.toolbar.side_tab_rect.expect("the side tab");
-    assert!((side.left() - tools.right()).abs() < 1.5, "{side:?}");
-    assert!((side.center().y - tools.center().y).abs() < 1.5);
-    assert!(side.height() < 90. && side.width() < 24.);
+    let grip = a
+        .toolbar
+        .grip_rect
+        .expect("TMB-07: a grip line marks the edge");
+    assert!((grip.right() - tools.right()).abs() < 1.5);
     assert!(a.toolbox_rects.keys().all(|k| !k.starts_with("Category C")));
     hover(&mut a, &ctx, tools.center());
     let strip = a.toolbar.strip_rect.expect("shown over the bar");
     assert!(strip.left() > tools.right() && view.contains_rect(strip));
-    let moved = a.toolbar.side_tab_rect.expect("still shown");
-    assert!(
-        (moved.left() - strip.right()).abs() < 1.5,
-        "rides on the strip"
-    );
+    assert!(a.toolbar.grip_rect.is_none());
     // TMB-08: showing it never moves the view.
     assert_eq!(leaf(&a, Pane::Viewport(a.active_view)), view);
     // Moving onto the strip keeps it; a tab click there changes the tab

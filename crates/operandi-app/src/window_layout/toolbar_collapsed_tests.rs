@@ -187,65 +187,6 @@ fn the_mode_steps_and_collapsed_is_saved_with_the_layout() {
 }
 
 #[test]
-fn the_strip_arrows_step_the_modes() {
-    // TMB-13a: left steps toward Collapsed, right back toward Open.
-    let (mut a, ctx) = collapsed();
-    a.execute("operandi.toolbox.mode open");
-    idle(&mut a, &ctx);
-    let tools = leaf(&a, Pane::Toolbox);
-    hover(&mut a, &ctx, tools.center());
-    let narrower = a.toolbox_rects["Narrower tool bar"].center();
-    click(&mut a, &ctx, narrower);
-    idle(&mut a, &ctx);
-    assert_eq!(a.toolbar_mode(), ToolbarMode::Compact, "{}", a.status);
-    let narrower = a.toolbox_rects["Narrower tool bar"].center();
-    click(&mut a, &ctx, narrower);
-    idle(&mut a, &ctx);
-    assert_eq!(a.toolbar_mode(), ToolbarMode::Collapsed);
-    // At the end the left arrow does nothing; the right one goes back.
-    let narrower = a.toolbox_rects["Narrower tool bar"].center();
-    click(&mut a, &ctx, narrower);
-    assert_eq!(a.toolbar_mode(), ToolbarMode::Collapsed);
-    let wider = a.toolbox_rects["Wider tool bar"].center();
-    click(&mut a, &ctx, wider);
-    idle(&mut a, &ctx);
-    assert_eq!(a.toolbar_mode(), ToolbarMode::Compact);
-}
-
-#[test]
-fn the_pin_dot_keeps_the_tabs_showing() {
-    // Jason, 2026-11-28: a dot at the top of the strip pins it.
-    let (mut a, ctx) = collapsed();
-    a.execute("operandi.toolbox.mode open");
-    a.ui_preferences.tool_tabs_pinned = false;
-    a.ui_preferences.apply();
-    idle(&mut a, &ctx);
-    assert!(!a.line_state("operandi.toolbox.pinTabs").unwrap().on);
-    let tools = leaf(&a, Pane::Toolbox);
-    hover(&mut a, &ctx, tools.center());
-    let pin = a.toolbox_rects["Pin tool tabs"].center();
-    click(&mut a, &ctx, pin);
-    assert!(a.tabs_pinned(), "{}", a.status);
-    assert!(a.line_state("operandi.toolbox.pinTabs").unwrap().on);
-    let far = leaf(&a, Pane::Viewport(a.active_view)).right_center() - vec2(60., 0.);
-    for _ in 0..40 {
-        hover(&mut a, &ctx, far);
-    }
-    assert!(a.toolbar.strip_rect.is_some(), "pinned: still showing");
-    a.execute("operandi.toolbox.pinTabs");
-    assert!(!a.tabs_pinned());
-    for _ in 0..40 {
-        hover(&mut a, &ctx, far);
-    }
-    assert!(a.toolbar.strip_rect.is_none(), "unpinned: hidden again");
-    // Collapsed always shows its strip: no pin dot there.
-    a.execute("operandi.toolbox.mode collapsed");
-    a.toolbox_rects.clear();
-    idle(&mut a, &ctx);
-    assert!(!a.toolbox_rects.contains_key("Pin tool tabs"));
-}
-
-#[test]
 fn timing_preferences_drive_the_strip_tooltips_and_holds() {
     // TMB-15, TMB-32, TMB-25.
     use crate::ui_preferences::{NEVER, UiPreferences};
@@ -258,14 +199,24 @@ fn timing_preferences_drive_the_strip_tooltips_and_holds() {
     assert_eq!(crate::toolbar_mode::hide_delay(), Some(1.));
     assert_eq!(crate::toolbar_mode::tooltip_delay(), 0.1);
     assert_eq!(crate::toolbar_mode::hold_seconds(), 0.6);
+    // A Never saved by an earlier test build reads as auto-hide off.
     let mut never = p;
     never.tool_tab_hide_ms = NEVER;
+    assert!(crate::prefs_file::PrefsFile::valid(&never));
     never.apply();
-    assert_eq!(crate::toolbar_mode::hide_delay(), None, "Never keeps them");
+    assert_eq!(crate::toolbar_mode::hide_delay(), None);
+    assert!(
+        !crate::ui_preferences::TAB_HIDE_CHOICES.contains(&NEVER),
+        "not offered"
+    );
     let mut pinned = p;
     pinned.tool_tabs_pinned = true;
     pinned.apply();
-    assert_eq!(crate::toolbar_mode::hide_delay(), None, "pinned keeps them");
+    assert_eq!(
+        crate::toolbar_mode::hide_delay(),
+        None,
+        "auto-hide off keeps them"
+    );
     // Shipped defaults (outside tests the tabs start unpinned).
     let d = UiPreferences::default();
     assert_eq!(
@@ -384,55 +335,6 @@ fn dragging_the_edge_inward_snaps_to_compact_then_collapsed_and_back() {
     // Back in Open the drag carries on resizing the bar.
     let _ = open;
     assert!(leaf(&a, Pane::Toolbox).width() >= 199.);
-}
-
-#[test]
-fn double_clicking_the_edge_toggles_collapsed_and_the_mode_before() {
-    // TMB-13c.
-    let (mut a, ctx) = collapsed();
-    a.execute("operandi.toolbox.mode compact");
-    idle(&mut a, &ctx);
-    let at = edge(&a);
-    let double = |a: &mut Operandi| {
-        hover(a, &ctx, at);
-        for _ in 0..2 {
-            for pressed in [true, false] {
-                draw(
-                    a,
-                    &ctx,
-                    SIZE,
-                    vec![crate::tests::pointer(at, pressed, Modifiers::NONE)],
-                );
-            }
-        }
-        idle(a, &ctx);
-    };
-    double(&mut a);
-    assert_eq!(a.toolbar_mode(), ToolbarMode::Collapsed, "{}", a.status);
-    assert!(!a.layouts.left_collapsed, "the bar didn't fold to a line");
-    // Past the double-click time before the next one.
-    for _ in 0..40 {
-        draw(&mut a, &ctx, SIZE, vec![]);
-    }
-    let at2 = edge(&a);
-    let mut a2 = a;
-    hover(&mut a2, &ctx, at2);
-    for _ in 0..2 {
-        for pressed in [true, false] {
-            draw(
-                &mut a2,
-                &ctx,
-                SIZE,
-                vec![crate::tests::pointer(at2, pressed, Modifiers::NONE)],
-            );
-        }
-    }
-    idle(&mut a2, &ctx);
-    assert_eq!(
-        a2.toolbar_mode(),
-        ToolbarMode::Compact,
-        "back to the mode before"
-    );
 }
 
 #[test]
@@ -629,13 +531,7 @@ fn compact_is_the_icon_column_wide_however_it_is_reached() {
         let bar = leaf(a, Pane::Toolbox).width();
         assert!((bar - want).abs() < 1.5, "{how}: {bar}");
     };
-    // From Collapsed by the side tab's out arrow.
     let (mut a, ctx) = collapsed();
-    let wider = a.toolbox_rects["Wider tool bar"].center();
-    click(&mut a, &ctx, wider);
-    idle(&mut a, &ctx);
-    assert_eq!(a.toolbar_mode(), ToolbarMode::Compact, "{}", a.status);
-    check(&a, "out arrow");
     // From Collapsed by dragging the strip's edge outward.
     a.execute("operandi.toolbox.mode collapsed");
     idle(&mut a, &ctx);
@@ -699,16 +595,19 @@ fn the_bar_opens_and_closes_cleanly_again_and_again() {
             idle(&mut a, &ctx);
             check(&a, round);
         }
-        // The side tab's arrows.
-        for narrower in [true, true, false, false] {
-            let key = if narrower {
-                "Narrower tool bar"
-            } else {
-                "Wider tool bar"
-            };
-            let at = a.toolbox_rects[key].center();
-            click(&mut a, &ctx, at);
-            idle(&mut a, &ctx);
+        // And by dragging the edge: in to Compact, in to Collapsed, out
+        // to Compact, out to Open.
+        let left = leaf(&a, Pane::Viewport(a.active_view))
+            .left()
+            .min(leaf(&a, Pane::Toolbox).left());
+        for (x, want) in [
+            (120., ToolbarMode::Compact),
+            (5., ToolbarMode::Collapsed),
+            (90., ToolbarMode::Compact),
+            (300., ToolbarMode::Open),
+        ] {
+            drag_edge(&mut a, &ctx, left + x);
+            assert_eq!(a.toolbar_mode(), want, "round {round}");
             check(&a, round);
         }
     }

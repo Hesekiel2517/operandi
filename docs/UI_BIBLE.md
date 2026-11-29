@@ -1027,8 +1027,9 @@ until then the current behaviour stays. 1: UIC-190, 191, 195, 196, 198,
 
 ### The three-mode tool bar (TMB rules)
 Added 2026-11-28, the maintainer's OK (Sylvain's proposal). The full rule
-set is TMB-01..42 in the build spec; rules bind as each build step lands.
-Step 1 (landed): TMB-01..08, TMB-21, TMB-22, TMB-24..26, TMB-28, TMB-29.
+set is TMB-01..45 in the build spec; rules bind as each build step lands.
+Steps 1 and 2: TMB-01..11, TMB-13, TMB-15, TMB-21..26, TMB-28..30,
+TMB-32, TMB-43..45.
 - **TMB-01** The tool bar has modes: **Open** (default; icon and name per
   button, group labels, Tool Properties below), **Compact** (one column
   of icons, Tool Properties as a popover) and **Collapsed** (the tabs
@@ -1043,56 +1044,47 @@ Step 1 (landed): TMB-01..08, TMB-21, TMB-22, TMB-24..26, TMB-28, TMB-29.
 - **TMB-05** Changing mode never changes the active tool or the shown tab.
 - **TMB-06..08** The strip sits on the viewport side and shows while the
   pointer is over the tool bar or the strip, hiding 0.35 s after it leaves
-  both. While hidden the side tab (TMB-13) marks the bar's edge; a tap on
-  the edge on a touch screen shows it for 4 s. It floats over the view's edge, below
+  both. While hidden a thin grip line marks the bar's edge; a tap there on
+  a touch screen shows it for 4 s. It floats over the view's edge, below
   the view's header row, and never moves the view; presses on it never
   reach the view.
+- **TMB-09..11** Collapsed: only the tab strip, always shown, floating
+  over the view's left edge under its header row; the view slides all the
+  way over (revised 2026-11-29). Hovering or clicking a tab opens its
+  tools beside the strip, one tool per row with icon and name under the
+  group headers, never two to a row; moving away closes it.
+- **TMB-13** Modes switch only by dragging the tool bar's edge: inward
+  past Open's narrowest width snaps to Compact, further to Collapsed,
+  outward reverses. No side tab, arrows, pin dot or double-click toggle
+  (removed 2026-11-29, the maintainer). Mode commands stay for scripts
+  and keys.
+- **TMB-15 / TMB-32** Preferences > Defaults > UI: Tool Tab Hide Delay
+  (0.35 s), Compact Tool Name Delay (0.25 s), Button Stack Hold Time
+  (0.35 s).
 - **TMB-21 / TMB-22 / TMB-24** The mode is saved per layout; files without
   one open in Open.
 - **TMB-23 / TMB-26** No "tool bar style" preference and no second code
   path for an old style.
-- **TMB-25** Tabs always visible = a strip hide delay of Never (the
-  preference arrives with step 2).
+- **TMB-25** Preferences has an "Auto-hide tool tabs" switch, on by
+  default; off keeps the tabs always visible (revised 2026-11-29, the
+  maintainer).
 - **TMB-28** The Transform row, Mesh Cleanup and New Mesh show only in
   Open; their keys work in every mode.
-- **TMB-29** (amended by the maintainer, 2026-11-28) In Compact the tool
-  bar is its icon column only and the view gets the room. Tool Properties
-  is a popover (UIC-181's look) as wide as the bar is in Open, shown while
-  a tool is active and gone when the tool is dropped (no roll-off). Its
-  title strip drags it, its corner grip resizes it (never the window's
-  size), and it comes back where and how big it was left; its circle
-  drops the tool. It never moves the strip or the view.
-- Step 2 (landed): TMB-09..11, TMB-13, TMB-15, TMB-30, TMB-32.
-- **TMB-09..11 / TMB-30** Collapsed: only the tab strip, always shown,
-  floating over the view's left edge under its header row; the view
-  takes the whole width (revised by the maintainer 2026-11-29). Picking a
-  tool closes the pop-out and opens Compact's Tool Properties popover. Hovering or clicking a tab opens its
-  tools beside the strip, one tool per row with icon and name under the
-  group headers, never two to a row (revised 2026-11-29); the bar is
-  only as wide as what it shows; moving away closes it while
-  no tool was picked. Picking a tool adds its Tool Properties beside the
-  icons and keeps the pop-out until the tool is dropped; meanwhile other
-  tabs don't switch it.
-- **TMB-13** Switching: a small rounded side tab at the bar's (or the
-  shown strip's) edge, mid-height, always visible, just big enough for
-  the in/out arrows and the pin dot below them (revised 2026-11-28),
-  steps Open, Compact, Collapsed and back; dragging the bar's edge inward past Open's narrowest snaps to
-  Compact, further to Collapsed, outward back; double-clicking the edge
-  toggles Collapsed and the mode before (it no longer folds the left
-  column to a line; the right column's edge still does); commands per
-  mode, no default keys.
-- **Pin dot** (the maintainer, 2026-11-28): the views' corner-dot look,
-  on the side tab under the arrows in Open and Compact; lit = pinned, the
-  tabs stay (TMB-25). `operandi.toolbox.pinTabs`.
-- **TMB-15 / TMB-32** Preferences > Defaults > UI: Tool Tab Hide Delay
-  (0.35 s, or Never), Compact Tool Name Delay (0.25 s), Button Stack Hold
-  Time (0.35 s).
+- **TMB-29 / TMB-30** In Compact the tool bar is its icon column only and
+  the view gets the room; only the views beside the bar take or give
+  width, the other panels keep theirs and stay resizable. In Compact and
+  Collapsed, picking a tool opens Tool Properties in a popover (UIC-181's
+  look) as wide as the bar is in Open, shown while a tool is active and
+  gone when it is dropped (no roll-off); Collapsed's pop-out closes. Its
+  title strip drags it, its corner grip resizes it, and it comes back
+  where and how big it was left; its circle drops the tool (revised
+  2026-11-28/29, the maintainer).
 - **TMB-43..45** (added 2026-11-29) Tool Properties is also a panel
   kind: a tab in any panel group (beside Items), torn off, docked or
   floated; one at a time. While it is anywhere in the layout it is the
-  only place properties show: the tool bar shows none in any mode (the
-  Collapsed pop-out lists tools only and closes when one is picked).
-  Picking a tool never switches tabs to bring it forward.
+  only place properties show: the tool bar shows none in any mode, and
+  the popover is skipped. Picking a tool never switches tabs to bring it
+  forward.
 - TMB-41 (step 3) replaces the 2026-11-23 rule that tool tabs keep a fixed
   order.
 

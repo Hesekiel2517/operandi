@@ -5,12 +5,12 @@
   strip alone in a narrowed column; a hovered or clicked tab pops its
   tools out beside it (icons and names), closing when the pointer leaves,
   kept with Tool Properties beside the list while a tool picked there is
-  active. A small side tab at the bar's edge, mid-height, holds the in/out
-  arrows and the pin dot (Jason; `operandi.toolbox.pinTabs`), replacing
-  the grip line. Edge drag snaps modes (Open's narrowest is the toolbox's
+  active. Modes switch by dragging the bar's edge (Jason, 2026-11-29: no side
+  tab, arrows, pin dot or double-click); Auto-Hide Tool Tabs is a
+  preference. Edge drag snaps modes (Open's narrowest is the toolbox's
   200 pt minimum); double-clicking the left edge toggles Collapsed (it
   used to fold the column to a line; provisional). Preferences > Defaults
-  > UI: Tool Tab Hide Delay (Never), Compact Tool Name Delay, Button Stack
+  > UI: Auto-Hide Tool Tabs, Tool Tab Hide Delay, Compact Tool Name Delay, Button Stack
   Hold Time; the pin and the popover's place are saved there too.
   TMB-43..45: Tool Properties is a panel kind (`PanelKind::ToolProperties`,
   "+" > Properties); while one is in a group or a dock tab the tool bar

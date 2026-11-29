@@ -63,10 +63,7 @@ impl Operandi {
                     }
                     self.toolbox_rects
                         .insert("Collapsed strip edge".into(), edge);
-                    if response.double_clicked() {
-                        let line = self.toggle_collapsed_line();
-                        self.execute(&line);
-                    } else if response.dragged()
+                    if response.dragged()
                         && ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| {
                             p.x > column.left() + crate::toolbar_mode::collapsed_width() + 30.
                         })
@@ -125,9 +122,6 @@ impl Operandi {
         }
         let shown = self.category;
         self.vertical_tool_tabs(ui, strip, &categories);
-        // TMB-13a: the side tab sticks out of the strip's edge.
-        let edge = area.right() + toolbox::DOCK_PANEL_INSET;
-        self.side_tab(&ctx, edge, area.center().y, false);
         // A click on a tab shows it (TMB-10); a click or a hover opens its
         // pop-out unless one is kept for a tool (TMB-11, TMB-30).
         let clicked = self.category != shown;

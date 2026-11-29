@@ -922,13 +922,7 @@ impl Operandi {
             if let Some(shares) = self.layouts.shares_at_press.take() {
                 set_linear_shares(tree, &shares);
             }
-            // TMB-13c: on the tool bar's edge it toggles Collapsed.
-            if bar == "left" && tree.tiles.find_pane(&Pane::Toolbox).is_some() {
-                let line = self.toggle_collapsed_line();
-                self.execute(&line);
-            } else {
-                self.execute(&format!("operandi.bar.collapse bar:{bar} on:true"));
-            }
+            self.execute(&format!("operandi.bar.collapse bar:{bar} on:true"));
         } else if collapsed_before {
             // While a column is collapsed its hidden tiles keep their
             // shares, so it reopens exactly as wide as it was; the other
