@@ -9,12 +9,12 @@
 //!   Windows/Palettes while their kit is on, drawn with the shared form
 //!   panel (UIC-100..125). A button runs its line with the panel's values
 //!   for the arguments that command takes. Values live in core's
-//!   `kit_panel` table, which the kit's Python reads and sets.
+//!   `kit_panel` table (`operandi.kit.panelGet` / `panelSet`).
 use super::*;
 use crate::app_menu::{Entry, Menu, line_action};
 use crate::menu_forms::Maker;
 use operandi_core::kit_folder::{FoundKit, KitState};
-use operandi_core::kit_manifest::{KITS_MENU, MenuDecl, MeshOpField, PANEL_STATUS, PanelButton};
+use operandi_core::kit_manifest::{KITS_MENU, MenuDecl, PANEL_STATUS, PanelButton, PanelField};
 use operandi_core::kit_panel::{self, KitPanel};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -25,6 +25,17 @@ pub(crate) const KITS_MENU_ID: &str = "menu.kits";
 /// A kit panel palette's hash: `kit.<kit id>.<panel id>`.
 pub(crate) fn palette_hash(panel_id: &str) -> String {
     format!("kit.{panel_id}")
+}
+
+/// The kits' UI this app shows: the Kits menu's entries and the panel
+/// table's revision last drawn.
+#[derive(Default)]
+pub(crate) struct KitUi {
+    pub(crate) menus: Vec<KitMenu>,
+    pub(crate) panel_revision: u64,
+    /// The kits whose panels this app put in the (process-wide) panel
+    /// table, so it takes out only its own.
+    panel_kits: std::collections::BTreeSet<String>,
 }
 
 /// One `[[menu]]` entry of a kit that is on.
@@ -81,7 +92,7 @@ pub(crate) fn kits_menu(
 }
 
 /// A panel row for field `f` at JSON value `v`.
-fn field_row(f: &MeshOpField) -> form::Row {
+fn field_row(f: &PanelField) -> form::Row {
     use form::{Row, Unit};
     let number = |unit| Row::number(&f.key, &f.label, unit, 0.);
     let row = match f.kind.as_str() {
@@ -104,7 +115,7 @@ fn field_row(f: &MeshOpField) -> form::Row {
 }
 
 /// A form value from a panel's JSON value.
-fn form_value(f: &MeshOpField, v: &Value) -> form::Value {
+fn form_value(f: &PanelField, v: &Value) -> form::Value {
     match f.kind.as_str() {
         "check" => form::Value::Bool(v.as_bool().unwrap_or(false)),
         "choice" => form::Value::Choice(v.as_u64().unwrap_or(0) as usize),
@@ -114,7 +125,7 @@ fn form_value(f: &MeshOpField, v: &Value) -> form::Value {
 }
 
 /// A panel's JSON value from a form value.
-fn json_value(f: &MeshOpField, v: &form::Value) -> Value {
+fn json_value(f: &PanelField, v: &form::Value) -> Value {
     match (f.kind.as_str(), v) {
         (_, form::Value::Bool(b)) => Value::Bool(*b),
         (_, form::Value::Choice(i)) => serde_json::json!(i),
@@ -207,12 +218,12 @@ impl Operandi {
             kit_panel::set_kit_panels(&m.kit.id, &m.kit.name, &panels);
             kit_panel::set_kit_views(&m.kit.id, &m.kit.name, &views);
         }
-        for kit in self.kit_pythons.ui_on.difference(&on) {
+        for kit in self.kit_ui.panel_kits.difference(&on) {
             kit_panel::forget_kit(kit);
             kit_panel::forget_kit_views(kit);
         }
-        self.kit_pythons.ui_on = on;
-        self.kit_pythons.menus = menus;
+        self.kit_ui.panel_kits = on;
+        self.kit_ui.menus = menus;
         self.sync_kit_palettes();
         self.kit_manager.stale();
     }
@@ -220,7 +231,12 @@ impl Operandi {
     /// The palettes of kit panels match the panels shown: new ones are
     /// listed, those of kits that went off close and leave the list.
     pub(super) fn sync_kit_palettes(&mut self) {
-        let panels = kit_panel::panels();
+        // Only this app's kits: the table is one per process (tests run
+        // several apps at once).
+        let panels: Vec<KitPanel> = kit_panel::panels()
+            .into_iter()
+            .filter(|p| self.kit_ui.panel_kits.contains(&p.kit))
+            .collect();
         let wanted: Vec<crate::palettes::Palette> = panels
             .iter()
             .map(|p| crate::palettes::Palette {
@@ -254,20 +270,26 @@ impl Operandi {
     /// Adds the Kits menu before Help when kits that are on add entries.
     pub(super) fn kit_menus(&self, menus: &mut Vec<Menu>, item: Maker<'_>) {
         let make = |e: &KitMenu, label: &str| {
+            // Kit commands are in the app's registry while their kit is on
+            // (kit_command_run.rs), so one answer covers both kinds. A
+            // `[[python.command]]` runs only while the kit's Python does.
             let line = e.decl.command.trim();
             let head = line.split_whitespace().next().unwrap_or("");
-            let why = match head.split_once('.') {
-                Some((ns, _)) if ns == e.kit => (!self.kit_pythons.running.contains_key(&e.kit))
-                    .then(|| {
-                        format!(
-                            "Kit {} isn't running (it needs Python scripting: Preferences > Defaults > Application > Experimental)",
-                            e.kit
-                        )
-                    }),
-                _ => match self.line_state(line) {
+            let python = head
+                .split_once('.')
+                .is_some_and(|(ns, _)| ns == e.kit && self.kit_python_declares(&e.kit, head));
+            let why = if python {
+                (!self.kit_pythons.running.contains_key(&e.kit)).then(|| {
+                    format!(
+                        "Kit {} isn't running (it needs Python scripting: Preferences > Defaults > Application > Experimental)",
+                        e.kit
+                    )
+                })
+            } else {
+                match self.line_state(line) {
                     Some(s) => s.unavailable,
                     None => Some(format!("{line} isn't a command")),
-                },
+                }
             };
             item(
                 line_action(line),
@@ -277,7 +299,7 @@ impl Operandi {
                 String::new(),
             )
         };
-        if let Some(menu) = kits_menu(&self.kit_pythons.menus, &make) {
+        if let Some(menu) = kits_menu(&self.kit_ui.menus, &make) {
             let at = menus
                 .iter()
                 .position(|m| m.id == "menu.help")
@@ -292,9 +314,9 @@ impl Operandi {
             crate::form::rows::note(ui, "This kit is off.");
             return;
         };
-        if kit_panel::revision() != self.kit_pythons.panel_revision {
+        if kit_panel::revision() != self.kit_ui.panel_revision {
             // The kit set a value: show it without waiting for the pointer.
-            self.kit_pythons.panel_revision = kit_panel::revision();
+            self.kit_ui.panel_revision = kit_panel::revision();
             ui.ctx().request_repaint();
         }
         let (rows, mut values) = panel_form(&p);
@@ -323,15 +345,22 @@ impl Operandi {
             self.press_kit_panel_button(panel_id, i);
         }
         for key in changes.keys {
-            if let Some(i) = key.strip_prefix("button").and_then(|i| i.parse().ok()) {
-                self.press_kit_panel_button(panel_id, i);
-            } else if let Some(f) = p.decl.fields.iter().find(|f| f.key == key)
+            if let Some(f) = p.decl.fields.iter().find(|f| f.key == key)
                 && let Some(v) = values.get(&key)
                 && let Err(e) = kit_panel::set(panel_id, &key, &json_value(f, v))
             {
                 self.status = e;
             }
         }
+    }
+
+    /// Whether kit `kit`'s manifest declares the `[[python.command]]`
+    /// `head` (`<kit id>.<name>`).
+    fn kit_python_declares(&self, kit: &str, head: &str) -> bool {
+        let name = head.split_once('.').map_or(head, |(_, n)| n);
+        operandi_core::kit_folder::installed(&self.environment.paths().kits(), kit)
+            .and_then(|m| m.python)
+            .is_some_and(|p| p.commands.iter().any(|c| c.name == name))
     }
 
     /// Panel button `index` of `panel_id` runs its line.
@@ -346,17 +375,27 @@ impl Operandi {
             .and_then(|b| b.command.split_whitespace().next())
             .unwrap_or("")
             .to_owned();
-        let takes: Vec<String> = match head.split_once('.') {
-            Some((ns, name)) if ns == p.kit => self
-                .kit_pythons
+        // The arguments it takes: a kit `[[command]]`'s `[[command.arg]]`s,
+        // a `[[python.command]]`'s `args`, else the Operandi command's own.
+        let python_args = head.split_once('.').and_then(|(ns, name)| {
+            self.kit_pythons
                 .running
                 .get(ns)
                 .and_then(|k| k.commands.iter().find(|c| c.name == name))
                 .map(|c| c.args.clone())
-                .unwrap_or_default(),
-            _ => operandi_core::command_registry::find(&head)
-                .map(|e| e.args.iter().map(|a| a.name.to_owned()).collect())
-                .unwrap_or_default(),
+        });
+        let takes: Vec<String> = match self
+            .kits
+            .commands
+            .iter()
+            .find(|c| c.decl.name.eq_ignore_ascii_case(&head))
+        {
+            Some(c) => c.decl.args.iter().map(|a| a.name.clone()).collect(),
+            None => python_args.unwrap_or_else(|| {
+                operandi_core::command_registry::find(&head)
+                    .map(|e| e.args.iter().map(|a| a.name.to_owned()).collect())
+                    .unwrap_or_default()
+            }),
         };
         if let Some(line) = button_line(&p, index, &takes) {
             self.execute(&line);
@@ -583,7 +622,7 @@ fn panel_buttons(ui: &mut egui::Ui, buttons: &[PanelButton]) -> Option<usize> {
 /// The panel's rows as form sections: the status rows plain, then each run
 /// of fields with one `section` under its title.
 pub(crate) fn panel_sections(
-    fields: &[MeshOpField],
+    fields: &[PanelField],
     rows: Vec<form::Row>,
     status_rows: usize,
 ) -> Vec<form::panel::Section> {

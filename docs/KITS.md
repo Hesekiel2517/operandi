@@ -18,7 +18,7 @@ The user guide's page for people installing kits is
 | 1 | add file types to **File > Import**, read by a helper program the kit ships | [Importers](guide/src/kits/importers.md) |
 | 2 | add commands made of command lines Operandi already runs | [Kit commands](guide/src/kits/commands.md) |
 | 2 | run a Python part: commands, timers, mesh operations, permissions (`[python]`, `[[python.command]]`) | [Kit API 2: a Python part](#kit-api-2-a-python-part) |
-| 2 | add entries to a Kits menu, panels with values, buttons and pictures, and views (`[[menu]]`, `[[panel]]`, `[[view]]`) | [Kit UI](#kit-ui-menu-and-panel-api-2) |
+| 2 | add entries to a Kits menu, panels with values, buttons and pictures, and views (`[[menu]]`, `[[panel]]`, `[[view]]`) | [Kit menus and panels](guide/src/kits/ui.md), [Kit UI](#kit-ui-menu-and-panel-api-2) |
 | 3 | add an outside renderer to the Render item's **Renderer** choice, run by a helper program that reads a render snapshot | [Renderers](guide/src/kits/renderers.md), [The render snapshot](guide/src/kits/ors.md) |
 
 Kits written for an older API keep working unchanged: an
@@ -39,11 +39,13 @@ Modo "the reference app", as the whole User Guide does.
    Operandi runs a helper, output formats, writing and testing helpers.
 4. **[Kit commands](guide/src/kits/commands.md)**: arguments, undo, queries, names,
    and the `operandi.kit.*` commands that manage kits.
-5. **[Packaging, licences and shipping](guide/src/kits/packaging.md)**: the `.opkit` package and the install dialog,
+5. **[Kit menus and panels](guide/src/kits/ui.md)**: `[[menu]]`, `[[panel]]`,
+   and reading and setting panel values.
+6. **[Packaging, licences and shipping](guide/src/kits/packaging.md)**: the `.opkit` package and the install dialog,
    signing, licences, a checklist before you publish.
-6. **[Troubleshooting](guide/src/kits/troubleshooting.md)**: every error message,
+7. **[Troubleshooting](guide/src/kits/troubleshooting.md)**: every error message,
    what causes it, how to fix it.
-7. **[Porting a Modo kit](guide/src/kits/porting.md)**: `operandi.kit.check` and
+8. **[Porting a Modo kit](guide/src/kits/porting.md)**: `operandi.kit.check` and
    its port report, what works today, porting by hand.
 8. **[Renderers and helper protocol 2](guide/src/kits/renderers.md)**: the
    `[[renderer]]` table, protocol 2, cancel, outputs and cheap textures.
@@ -391,6 +393,13 @@ path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"   # inside [permissions
 
 Not in API 2 yet: docked kit panels, lights and instances in the
 snapshot, change events, `mesh_set` with normals and hard edges.
+
+Kit panels' values from Python: `operandi.panel_set(panel, key, value)` and
+`operandi.panel_get(panel, key=None)` (`"status"` is the status line;
+inside the kit's own code `panel` may be just the panel's id). Menu entries
+and panel buttons may run the kit's `[[python.command]]`s, passing the
+panel's values for the command's `args`; an entry for one is greyed,
+saying why, while the kit's Python isn't running.
 
 ## What's next
 

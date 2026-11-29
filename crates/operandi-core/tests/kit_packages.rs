@@ -101,7 +101,7 @@ fn bad_menus_and_panels_are_refused_with_a_reason() {
         "unknown field",
     );
     bad("id = \"link\"", "id = \"Link\"", "letters and digits");
-    bad("kind = \"number\"", "kind = \"item\"", "can't pick items");
+    bad("kind = \"number\"", "kind = \"item\"", "use one of");
     bad("kind = \"number\"", "kind = \"colour\"", "use one of");
     bad("key = \"scale\"", "key = \"status\"", "status line");
     bad(

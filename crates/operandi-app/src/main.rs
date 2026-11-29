@@ -841,6 +841,10 @@ struct Operandi {
     commands: std::rc::Rc<command_handlers::Commands>,
     /// The kit commands registered in `commands` (kit_command_run.rs).
     kits: kit_command_run::KitsLoaded,
+    /// The install dialog and the Kit Manager (kit_manager.rs).
+    kit_manager: kit_manager::KitManager,
+    /// The Kits menu's entries and kit panels (kit_ui.rs).
+    kit_ui: kit_ui::KitUi,
     surface_cache: picking::SurfaceCache,
     /// Decoded Backdrop pictures, by file path (backdrop_ui.rs).
     backdrop_images: backdrop_ui::Images,
@@ -1415,8 +1419,6 @@ struct Operandi {
     python: python_ui::PythonConsole,
     /// Kits whose Python part is started (kit API 2).
     kit_pythons: kit_commands::KitPythons,
-    /// The install dialog and the Kit Manager (kit_manager.rs).
-    kit_manager: kit_manager::KitManager,
     anim_ui: anim_ui::AnimUi,
     /// The Form Editor (layouts stage 7, form_editor.rs).
     form_editor: form_editor::State,
@@ -1823,6 +1825,8 @@ impl Operandi {
         Self {
             commands: command_handlers::registry(),
             kits: Default::default(),
+            kit_manager: Default::default(),
+            kit_ui: Default::default(),
             surface_cache: Default::default(),
             backdrop_images: Default::default(),
             sky_cache: Default::default(),
@@ -2152,7 +2156,6 @@ impl Operandi {
             pose: Default::default(),
             python: Default::default(),
             kit_pythons: Default::default(),
-            kit_manager: Default::default(),
             anim_ui: Default::default(),
             form_editor: Default::default(),
             field_rects: BTreeMap::new(),

@@ -42,7 +42,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .quiet()
         .operandi()
         .example("operandi.kit.check path:/nonexistent/reference_kit"),
-    script("operandi.kit.remove", Files, "Removes a kit (id:): stops it, deletes its folder from the Kits folder and forgets it in kits.toml. Not undoable.")
+    script("operandi.kit.remove", Files, "Removes a kit (id:): turns it off, deletes its folder from the Kits folder and forgets it in kits.toml. Not undoable.")
         .operandi()
         .args(&[arg("id", TEXT, N)])
         .example("operandi.kit.remove id:off_import")
@@ -66,10 +66,11 @@ pub(super) const COMMANDS: &[Entry] = &[
             &[jreq("panel", "string", "The panel, <kit id>.<panel id>."), jopt("key", "string", "One value's key, or status.")],
             crate::kit_panel::run,
         )
+        .args(&[arg("panel", TEXT, N), opt("key", TEXT, N, None)])
         .query()
         .quiet()
         .operandi()
-        .example("operandi.kit.panelGet panel:plasticity_link.link key:status"),
+        .example("operandi.kit.panelGet panel:command_macro.pair key:status"),
     script("operandi.kit.openFolder", Files, "Shows the Kits folder in the file browser (making it if needed). Not undoable.")
         .operandi()
         .ui(),

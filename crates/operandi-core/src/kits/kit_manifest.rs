@@ -7,10 +7,12 @@
 //! ([`ImporterDecl`]). Version 2 adds commands made of command lines
 //! (`kit_commands::CommandDecl`), a Python part ([`PythonDecl`]) with its
 //! own commands ([`PythonCommandDecl`]) and mesh operations
-//! ([`MeshOpDecl`]), and declares what the kit reaches outside its folder
-//! ([`Permissions`]); version 3 adds outside renderers run by a helper
-//! program ([`RendererDecl`], `kit_render`); later versions add more kinds
-//! of parts.
+//! ([`MeshOpDecl`]), UI described as data (Kits menu entries,
+//! [`MenuDecl`], panels, [`PanelDecl`], and views, [`ViewDecl`]), and
+//! declares what the kit reaches outside its folder ([`Permissions`]);
+//! version 3 adds outside renderers run by a helper program
+//! ([`RendererDecl`], `kit_render`); later versions add more kinds of
+//! parts.
 //!
 //! The manifest is strict: an unknown field is refused, so a typo shows
 //! up when the kit is loaded rather than as a part that silently does
@@ -192,10 +194,9 @@ pub struct PanelDecl {
     /// another (`operandi.panel_set(panel, "status", text)`).
     #[serde(default)]
     pub status: Option<String>,
-    /// Its values, top to bottom (the kinds of `[[meshop.field]]` except
-    /// `item` and `items`).
+    /// Its values, top to bottom.
     #[serde(default, rename = "field")]
-    pub fields: Vec<MeshOpField>,
+    pub fields: Vec<PanelField>,
     /// Buttons under the values.
     #[serde(default, rename = "button")]
     pub buttons: Vec<PanelButton>,
@@ -311,9 +312,6 @@ pub struct ViewChoice {
 /// The panel value key the status line answers to.
 pub const PANEL_STATUS: &str = "status";
 
-/// Field kinds a panel can't show (they pick items in a Mesh Stack).
-const NOT_IN_PANELS: [&str; 2] = ["item", "items"];
-
 /// One `[[meshop]]`: an op type in the Mesh Stack, type id
 /// `<kit id>.<name>.item`, computed by the Python part's function
 /// `function(mesh, values, time)` (kit_meshop.rs).
@@ -364,10 +362,6 @@ pub struct MeshOpField {
     /// `choice`: the names (the value is the index).
     #[serde(default)]
     pub choices: Vec<String>,
-    /// Panels: the titled group the field sits in (consecutive fields of
-    /// one section share it).
-    #[serde(default)]
-    pub section: Option<String>,
 }
 
 /// What a `[[meshop.field]]` kind may be.
@@ -488,6 +482,40 @@ impl Permissions {
         Ok(())
     }
 }
+
+/// One `[[panel.field]]`: a value and how the panel shows it.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PanelField {
+    /// Its name, also the argument it fills on a button's command (`first`).
+    pub key: String,
+    pub label: String,
+    /// One of [`PANEL_FIELD_KINDS`].
+    pub kind: String,
+    /// The default; the kind's own default when left out.
+    #[serde(default)]
+    pub default: Option<toml::Value>,
+    /// `count`: the range (default 0 to 1000).
+    #[serde(default)]
+    pub min: Option<u32>,
+    #[serde(default)]
+    pub max: Option<u32>,
+    /// `choice`: the names (the value is the index).
+    #[serde(default)]
+    pub choices: Vec<String>,
+    /// The titled group the field sits in (consecutive fields of one
+    /// section share it).
+    #[serde(default)]
+    pub section: Option<String>,
+}
+
+/// What a `[[panel.field]]` kind may be.
+pub const PANEL_FIELD_KINDS: [&str; 8] = [
+    "distance", "angle", "percent", "number", "count", "choice", "check", "text",
+];
+
+/// Longest panel id.
+const MAX_PANEL_ID: usize = 32;
 
 /// The `[kit]` table.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -739,13 +767,13 @@ impl KitManifest {
             let parts = m.segments();
             if parts.iter().any(|p| p.is_empty()) {
                 return Err(format!(
-                    "Menu \"{}\": every part of the path needs a name (Kits/Plasticity/Live Link)",
+                    "Menu \"{}\": every part of the path needs a name (Kits/Toy/Add Pair)",
                     m.path
                 ));
             }
             if BUILT_IN_MENUS.contains(&parts[0]) && parts[0] != KITS_MENU {
                 return Err(format!(
-                    "Menu \"{}\": kit API 2 adds entries to the {KITS_MENU} menu only",
+                    "Menu \"{}\": kits add entries to the {KITS_MENU} menu only",
                     m.path
                 ));
             }
@@ -874,74 +902,6 @@ impl KitManifest {
                 }
                 if c.current.is_some() && v.info.is_none() {
                     return Err(format!("{what}: current needs an info file"));
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn check_panels(&self) -> Result<()> {
-        let mut ids = std::collections::BTreeSet::new();
-        for p in &self.panels {
-            let shaped = !p.id.is_empty()
-                && p.id.len() <= MAX_ID_LEN
-                && p.id.starts_with(|ch: char| ch.is_ascii_lowercase())
-                && p.id.chars().all(|ch| ch.is_ascii_alphanumeric());
-            if !shaped {
-                return Err(format!(
-                    "Panel \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case",
-                    p.id
-                ));
-            }
-            if !ids.insert(p.id.as_str()) {
-                return Err(format!("Panel {} is listed twice", p.id));
-            }
-            if p.label.trim().is_empty() {
-                return Err(format!("Panel {} needs a label", p.id));
-            }
-            let owner = format!("Panel {}", p.id);
-            for f in &p.fields {
-                if NOT_IN_PANELS.contains(&f.kind.as_str()) {
-                    return Err(format!(
-                        "{owner}: {} is a {}; panels can't pick items",
-                        f.key, f.kind
-                    ));
-                }
-                if f.key == PANEL_STATUS {
-                    return Err(format!(
-                        "{owner}: \"{PANEL_STATUS}\" is the status line's name; call the value something else"
-                    ));
-                }
-            }
-            check_fields(&owner, &p.fields)?;
-            if p.fields.is_empty()
-                && p.buttons.is_empty()
-                && p.images.is_empty()
-                && p.status.is_none()
-            {
-                return Err(format!(
-                    "{owner} shows nothing: give it a field, a button, an image or a status"
-                ));
-            }
-            for img in &p.images {
-                if !self.in_declared_folder(&img.path) {
-                    return Err(format!(
-                        "{owner}: image \"{}\" must lie in a [permissions] folders entry, with / between folders and no ..",
-                        img.path
-                    ));
-                }
-            }
-            for b in &p.buttons {
-                if b.label.trim().is_empty() {
-                    return Err(format!("{owner}: a button needs a label"));
-                }
-                self.check_line(&b.command, &format!("{owner} button {}", b.label))?;
-                Self::check_icon(b.icon.as_ref(), &format!("{owner} button {}", b.label))?;
-                if b.pick || b.on.is_some() {
-                    return Err(format!(
-                        "{owner} button {}: pick and on are for [[view.button]]s",
-                        b.label
-                    ));
                 }
             }
         }
@@ -1083,11 +1043,102 @@ impl KitManifest {
                 return Err(format!("Two renderers are named \"{}\"", r.name));
             }
         }
-        crate::kit_commands::check_decls(k.api_version, &self.commands)
+        crate::kit_commands::check_decls(k.api_version, &self.commands)?;
+        Ok(())
+    }
+
+    fn check_panels(&self) -> Result<()> {
+        let mut ids = std::collections::BTreeSet::new();
+        for p in &self.panels {
+            let shaped = !p.id.is_empty()
+                && p.id.len() <= MAX_PANEL_ID
+                && p.id.starts_with(|ch: char| ch.is_ascii_lowercase())
+                && p.id.chars().all(|ch| ch.is_ascii_alphanumeric());
+            if !shaped {
+                return Err(format!(
+                    "Panel \"{}\" must be 1 to {MAX_PANEL_ID} letters and digits, starting lower case",
+                    p.id
+                ));
+            }
+            if !ids.insert(p.id.as_str()) {
+                return Err(format!("Panel {} is listed twice", p.id));
+            }
+            if p.label.trim().is_empty() {
+                return Err(format!("Panel {} needs a label", p.id));
+            }
+            let owner = format!("Panel {}", p.id);
+            let mut keys = std::collections::BTreeSet::new();
+            for f in &p.fields {
+                let named = f.key.starts_with(|c: char| c.is_ascii_alphabetic())
+                    && f.key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+                if !named {
+                    return Err(format!(
+                        "{owner}: value \"{}\" must be letters, digits or _, starting with a letter",
+                        f.key
+                    ));
+                }
+                if f.key == PANEL_STATUS {
+                    return Err(format!(
+                        "{owner}: \"{PANEL_STATUS}\" is the status line's name; call the value something else"
+                    ));
+                }
+                if !keys.insert(f.key.as_str()) {
+                    return Err(format!("{owner}: value {} is listed twice", f.key));
+                }
+                if !PANEL_FIELD_KINDS.contains(&f.kind.as_str()) {
+                    return Err(format!(
+                        "{owner}: {} has kind \"{}\"; use one of {}",
+                        f.key,
+                        f.kind,
+                        PANEL_FIELD_KINDS.join(", ")
+                    ));
+                }
+                if f.kind == "choice" && f.choices.is_empty() {
+                    return Err(format!("{owner}: choice {} lists no choices", f.key));
+                }
+                if crate::kit_panel::default_value(f).is_err() {
+                    return Err(format!(
+                        "{owner}: the default of {} doesn't fit a {}",
+                        f.key, f.kind
+                    ));
+                }
+            }
+            if p.fields.is_empty()
+                && p.buttons.is_empty()
+                && p.images.is_empty()
+                && p.status.is_none()
+            {
+                return Err(format!(
+                    "{owner} shows nothing: give it a field, a button, an image or a status"
+                ));
+            }
+            for img in &p.images {
+                if !self.in_declared_folder(&img.path) {
+                    return Err(format!(
+                        "{owner}: image \"{}\" must lie in a [permissions] folders entry, with / between folders and no ..",
+                        img.path
+                    ));
+                }
+            }
+            for b in &p.buttons {
+                if b.label.trim().is_empty() {
+                    return Err(format!("{owner}: a button needs a label"));
+                }
+                self.check_line(&b.command, &format!("{owner} button {}", b.label))?;
+                Self::check_icon(b.icon.as_ref(), &format!("{owner} button {}", b.label))?;
+                if b.pick || b.on.is_some() {
+                    return Err(format!(
+                        "{owner} button {}: pick and on are for [[view.button]]s",
+                        b.label
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
 }
 
-/// The values of a `[[meshop]]` or `[[panel]]`: keys unique and named
+/// The values of a `[[meshop]]`: keys unique and named
 /// like Python arguments, kinds known, defaults that fit. `owner` starts
 /// each message ("Mesh operation cable").
 fn check_fields(owner: &str, fields: &[MeshOpField]) -> Result<()> {

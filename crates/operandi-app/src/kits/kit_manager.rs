@@ -79,7 +79,6 @@ impl KitManager {
 
 /// What kit `m` adds, one phrase each ("imports .step .stp").
 pub(crate) fn kit_adds(m: &KitManifest) -> Vec<String> {
-    let id = &m.kit.id;
     let mut adds = Vec::new();
     let types: Vec<String> = m
         .importers
@@ -89,19 +88,27 @@ pub(crate) fn kit_adds(m: &KitManifest) -> Vec<String> {
     if !types.is_empty() {
         adds.push(format!("File > Import reads {}", types.join(" ")));
     }
-    // Command-line commands carry their whole name; Python ones the kit's.
-    let names: Vec<String> = m
-        .commands
-        .iter()
-        .map(|c| c.name.clone())
-        .chain(
-            m.python
-                .iter()
-                .flat_map(|p| p.commands.iter().map(|c| format!("{id}.{}", c.name))),
-        )
-        .collect();
-    if !names.is_empty() {
+    if !m.commands.is_empty() {
+        let names: Vec<String> = m.commands.iter().map(|c| c.name.clone()).collect();
         adds.push(format!("commands {}", names.join(", ")));
+    }
+    if !m.renderers.is_empty() {
+        let labels: Vec<&str> = m.renderers.iter().map(|r| r.label.as_str()).collect();
+        adds.push(format!(
+            "renderers {} (Render item > Renderer)",
+            labels.join(", ")
+        ));
+    }
+    if let Some(py) = &m.python
+        && !py.commands.is_empty()
+    {
+        let id = &m.kit.id;
+        let names: Vec<String> = py
+            .commands
+            .iter()
+            .map(|c| format!("{id}.{}", c.name))
+            .collect();
+        adds.push(format!("Python commands {}", names.join(", ")));
     }
     if !m.meshops.is_empty() {
         let labels: Vec<&str> = m.meshops.iter().map(|o| o.label.as_str()).collect();
@@ -401,6 +408,12 @@ impl Operandi {
                         rows.push(Row::message(
                             "Problem: needs Python scripting (Preferences > Defaults > Application > Experimental)",
                         ));
+                    }
+                    if let Some(r) = &kit.reference {
+                        rows.push(Row::message(&r.summary()));
+                    }
+                    for (_, problem) in self.kits.problems.iter().filter(|(k, _)| *k == id) {
+                        rows.push(Row::message(&format!("Problem: {problem}")));
                     }
                     if !m.importers.is_empty() {
                         rows.push(

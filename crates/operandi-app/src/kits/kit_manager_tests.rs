@@ -115,7 +115,7 @@ fn opening_a_package_asks_then_install_and_turn_on_trusts_it() {
     assert!(s.enabled.contains("toy_open"), "{}", a.status);
     assert!(s.known.contains("toy_open"));
     // Its UI is there at once, no restart: the menu and the panel palette.
-    assert_eq!(a.kit_pythons.menus.len(), 2);
+    assert_eq!(a.kit_ui.menus.len(), 2);
     assert!(a.palettes.find("kit.toy_open.tools").is_some());
 }
 
@@ -127,7 +127,7 @@ fn install_only_leaves_it_off_and_a_second_version_says_it_replaces() {
     a.answer_install_kit(false);
     let s = state(&data);
     assert!(!s.enabled.contains("toy_only") && s.known.contains("toy_only"));
-    assert!(a.kit_pythons.menus.is_empty(), "off: no menu");
+    assert!(a.kit_ui.menus.is_empty(), "off: no menu");
     assert!(a.palettes.find("kit.toy_only.tools").is_none());
     a.ask_install_kit(&package(&root, "toy_only", "1.1.0"));
     let message = a.kit_manager.install_message().unwrap().to_owned();
@@ -253,14 +253,6 @@ fn a_panel_button_runs_its_line_and_the_panel_shows_the_new_status() {
     let (rows, values) = crate::kit_ui::panel_form(&p);
     assert_eq!(rows[0].label, "Status: Idle");
     assert_eq!(values.text("note"), "hello");
-    // A status of several lines: a row per line.
-    let mut lines = p.clone();
-    lines.status = Some("Two comps\n  1 Beauty".into());
-    let (rows, _) = crate::kit_ui::panel_form(&lines);
-    assert_eq!(
-        (rows[0].label.as_str(), rows[1].label.as_str()),
-        ("Status: Two comps", "  1 Beauty")
-    );
     a.press_kit_panel_button(id, 0);
     assert_eq!(
         operandi_core::kit_panel::get(id, "status").unwrap(),
@@ -302,7 +294,7 @@ fn remove_stops_the_kit_deletes_its_folder_and_forgets_it() {
     assert!(a.status.contains("Removed kit toy_remove"), "{}", a.status);
     assert!(!data.join("Kits/toy_remove").exists());
     assert!(state(&data).is_new("toy_remove"), "forgotten");
-    assert!(a.kit_pythons.menus.is_empty());
+    assert!(a.kit_ui.menus.is_empty());
     assert!(operandi_core::kit_panel::panel("toy_remove.tools").is_none());
     a.execute("operandi.kit.remove id:toy_remove");
     assert!(a.status.contains("No kit toy_remove"), "{}", a.status);
@@ -571,4 +563,54 @@ fn a_view_area_slot_shows_a_kit_view() {
     assert_eq!(a.views.title_of(pane), "Kit View kv_toy.pic");
     assert!(a.set_panel_kind("Kit View kv_toy.nope", None).is_err());
     operandi_core::kit_panel::forget_kit_views("kv_toy");
+}
+
+/// The example kit's panel button runs its own `[[command]]` with the
+/// panel's values as arguments: two meshes named from the fields.
+#[test]
+fn the_example_kits_panel_runs_its_kit_command_with_the_values() {
+    let root = temp("example");
+    let (mut a, _data) = app(&root);
+    let src =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/kits/command_macro");
+    let pkg = root.join("command_macro.opkit");
+    kit_folder::write_package(&src, &pkg).unwrap();
+    a.ask_install_kit(&pkg);
+    a.answer_install_kit(true);
+    assert!(
+        a.palettes.find("kit.command_macro.pair").is_some(),
+        "{}",
+        a.status
+    );
+    let id = "command_macro.pair";
+    a.execute(&format!(
+        "operandi.kit.panelSet panel:{id} key:first value:Wheel"
+    ));
+    let before = a.editor.scene.items.len();
+    a.press_kit_panel_button(id, 0);
+    let names: Vec<&str> = a.editor.scene.items[before..]
+        .iter()
+        .map(|i| i.name.as_str())
+        .collect();
+    assert_eq!(names, ["Wheel", "Right"], "{}", a.status);
+}
+
+/// A status of several lines shows one row per line (a compositor's
+/// layer list), the first with "Status:".
+#[test]
+fn a_multi_line_status_is_a_row_per_line() {
+    let root = temp("lines");
+    let (mut a, _data) = app(&root);
+    a.ask_install_kit(&package(&root, "toy_lines", "1.0.0"));
+    a.answer_install_kit(true);
+    let id = "toy_lines.tools";
+    a.execute(&format!(
+        "operandi.kit.panelSet panel:{id} key:status value:{{Two layers}}"
+    ));
+    operandi_core::kit_panel::set(id, "status", &serde_json::json!("Two layers\nBeauty\nGlow"))
+        .unwrap();
+    let p = operandi_core::kit_panel::panel(id).unwrap();
+    let (rows, _) = crate::kit_ui::panel_form(&p);
+    let labels: Vec<&str> = rows.iter().take(3).map(|r| r.label.as_str()).collect();
+    assert_eq!(labels, ["Status: Two layers", "Beauty", "Glow"]);
 }
