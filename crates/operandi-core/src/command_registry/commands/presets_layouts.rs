@@ -298,9 +298,9 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.panel.show kind:{Shader Tree}")
         .ui(),
     // The three-mode tool bar (TMB-13d, TMB-27): bindable, no default keys.
-    script("operandi.toolbox.mode", Tools, "Shows the tool bar in mode: open (icon and name per button, group labels, the Transform row; Tool Properties below) or compact (one column of icons, Tool Properties beside it); bare steps to the next mode. The active tool and the shown tab stay; each layout remembers its mode.")
+    script("operandi.toolbox.mode", Tools, "Shows the tool bar in mode: open (icon and name per button, group labels, the Transform row; Tool Properties below), compact (one column of icons; Tool Properties as a popover while a tool is active) or collapsed (only the tab strip; a tab opens its tools beside it); bare steps to the next mode, from collapsed back to open. The active tool and the shown tab stay; each layout remembers its mode.")
         .operandi()
-        .args(&[opt("mode", ArgType::Choice(&["open", "compact"]), N, None)])
+        .args(&[opt("mode", ArgType::Choice(&["open", "compact", "collapsed"]), N, None)])
         .example("operandi.toolbox.mode compact")
         .ui(),
     script("operandi.toolbox.set", Tools, "Shows a toolbox set (Model, UV, Brush, Setup, Animation, Workbench or Game) without switching layouts or changing the views; paint is the old name of Brush.")

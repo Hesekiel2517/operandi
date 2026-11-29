@@ -267,9 +267,18 @@ fn switching_modes_keeps_the_tool_and_tab_and_puts_open_back_as_it_was() {
         a.editor.session.live.as_ref().map(|l| l.tool),
         Some(Tool::Move)
     );
+    // Bare steps on: Compact, Collapsed, then back to Open.
     a.execute("operandi.toolbox.mode");
     idle(&mut a, &ctx);
-    assert_eq!(a.toolbar_mode(), ToolbarMode::Open, "bare steps back");
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Collapsed);
+    assert_eq!(a.category, Category::Polygon);
+    assert_eq!(
+        a.editor.session.live.as_ref().map(|l| l.tool),
+        Some(Tool::Move)
+    );
+    a.execute("operandi.toolbox.mode");
+    idle(&mut a, &ctx);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Open, "bare wraps to Open");
     assert_eq!(a.category, Category::Polygon);
     assert_eq!(
         a.editor.session.live.as_ref().map(|l| l.tool),
@@ -279,7 +288,7 @@ fn switching_modes_keeps_the_tool_and_tab_and_puts_open_back_as_it_was() {
     assert!(before.same_as(&a.capture_layout().unwrap()));
     a.execute("operandi.toolbox.mode sideways");
     assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
-    assert!(a.status.contains("open or compact"), "{}", a.status);
+    assert!(a.status.contains("open, compact or collapsed"), "{}", a.status);
 }
 
 #[test]

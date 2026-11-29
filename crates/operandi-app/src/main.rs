@@ -736,6 +736,8 @@ mod tool_framing;
 mod tool_split;
 #[path = "window_layout/tool_tab_cycle.rs"]
 mod tool_tab_cycle;
+#[path = "window_layout/toolbar_collapsed.rs"]
+mod toolbar_collapsed;
 #[path = "window_layout/toolbar_mode.rs"]
 mod toolbar_mode;
 #[path = "window_layout/toolbox.rs"]
@@ -4790,6 +4792,9 @@ mod tool_speed_guard_tests;
 #[cfg(test)]
 #[path = "window_layout/tool_tab_cycle_tests.rs"]
 mod tool_tab_cycle_tests;
+#[cfg(test)]
+#[path = "window_layout/toolbar_collapsed_tests.rs"]
+mod toolbar_collapsed_tests;
 #[cfg(test)]
 #[path = "window_layout/toolbar_mode_tests.rs"]
 mod toolbar_mode_tests;

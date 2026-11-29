@@ -165,6 +165,40 @@ impl Operandi {
     }
 }
 
+/// The form a toolbox tab draws.
+pub(super) fn form_for(shown: Category) -> &'static str {
+    use crate::toolbox_form as forms;
+    match shown {
+        Category::Create => forms::CREATE_FORM,
+        Category::Select => forms::SELECT_FORM,
+        Category::Deform => forms::DEFORM_FORM,
+        Category::Sculpt => forms::SCULPT_FORM,
+        Category::Duplicate => forms::DUPLICATE_FORM,
+        Category::Edit => forms::EDIT_FORM,
+        Category::Curve => forms::CURVE_FORM,
+        Category::Topology => forms::TOPOLOGY_FORM,
+        Category::Uv => forms::UV_FORM,
+        Category::Rig => forms::RIG_FORM,
+        Category::Vertex => forms::VERTEX_FORM,
+        Category::Edge => forms::EDGE_FORM,
+        Category::Polygon => forms::POLYGON_FORM,
+        Category::Workbench => crate::workbench::TOOLBOX_WORKBENCH,
+        Category::Setup => forms::SETUP_FORM,
+        Category::Constraints => forms::CONSTRAINTS_FORM,
+        Category::InverseKinematics => forms::IK_FORM,
+        Category::Weighting => forms::WEIGHTING_FORM,
+        Category::GameVertexMap => forms::GAME_VERTEX_MAP_FORM,
+        Category::Baking => forms::BAKING_FORM,
+        Category::Animation => forms::ANIMATION_FORM,
+        #[cfg(feature = "painting")]
+        Category::Paint => forms::PAINT_FORM,
+        #[cfg(feature = "painting")]
+        Category::VertexMaps => forms::VERTEX_MAPS_FORM,
+        #[cfg(feature = "painting")]
+        Category::PaintUtilities => forms::PAINT_UTILITIES_FORM,
+    }
+}
+
 /// Toolbox sizes (Jason, 2026-11-01: icons were far too small next to the
 /// reference). Rows are tall enough for a near-full-height icon; grid cells
 /// keep their height and draw the icon larger.
@@ -363,6 +397,17 @@ pub(super) struct CategoryTabs {
     /// The strip's length with each tab just its label plus a little room.
     pub(super) compact: f32,
     natural: f32,
+}
+
+impl CategoryTabs {
+    pub(super) fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// The tabs, in strip order.
+    pub(super) fn entries(&self) -> impl Iterator<Item = Category> + '_ {
+        self.entries.iter().map(|&(c, _)| c)
+    }
 }
 
 fn category_color(active: bool) -> Color32 {
@@ -780,6 +825,15 @@ impl Operandi {
         chrome::apply(ui);
         self.help_region(ui.max_rect(), crate::help_mode::TOOLBOX);
         self.follow_tab_set();
+        // TMB-09: Collapsed is only the tab strip (toolbar_collapsed.rs).
+        if self.toolbar_mode() == crate::toolbar_mode::ToolbarMode::Collapsed {
+            self.toolbar.strip_rect = None;
+            self.toolbar.grip_rect = None;
+            self.toolbar.popout_rect = None;
+            return self.collapsed_toolbar(ui);
+        }
+        self.toolbar.flyout = None;
+        self.toolbar.flyout_rect = None;
         let mut panel = ui.max_rect().expand(4.);
         let combined = !self.layouts.mixed_dock;
         let area = ui.available_rect_before_wrap();
@@ -998,40 +1052,11 @@ impl Operandi {
             let scrolled = area.show(ui, |ui| {
                 // Every tab is a form (layouts stage 3, toolbox_form.rs):
                 // each form draws its own section headers.
-                use crate::toolbox_form as forms;
                 // Every set has at least one tab now.
                 let Some(shown) = self.shown_category() else {
                     return;
                 };
-                let form = match shown {
-                    Category::Create => forms::CREATE_FORM,
-                    Category::Select => forms::SELECT_FORM,
-                    Category::Deform => forms::DEFORM_FORM,
-                    Category::Sculpt => forms::SCULPT_FORM,
-                    Category::Duplicate => forms::DUPLICATE_FORM,
-                    Category::Edit => forms::EDIT_FORM,
-                    Category::Curve => forms::CURVE_FORM,
-                    Category::Topology => forms::TOPOLOGY_FORM,
-                    Category::Uv => forms::UV_FORM,
-                    Category::Rig => forms::RIG_FORM,
-                    Category::Vertex => forms::VERTEX_FORM,
-                    Category::Edge => forms::EDGE_FORM,
-                    Category::Polygon => forms::POLYGON_FORM,
-                    Category::Workbench => crate::workbench::TOOLBOX_WORKBENCH,
-                    Category::Setup => forms::SETUP_FORM,
-                    Category::Constraints => forms::CONSTRAINTS_FORM,
-                    Category::InverseKinematics => forms::IK_FORM,
-                    Category::Weighting => forms::WEIGHTING_FORM,
-                    Category::GameVertexMap => forms::GAME_VERTEX_MAP_FORM,
-                    Category::Baking => forms::BAKING_FORM,
-                    Category::Animation => forms::ANIMATION_FORM,
-                    #[cfg(feature = "painting")]
-                    Category::Paint => forms::PAINT_FORM,
-                    #[cfg(feature = "painting")]
-                    Category::VertexMaps => forms::VERTEX_MAPS_FORM,
-                    #[cfg(feature = "painting")]
-                    Category::PaintUtilities => forms::PAINT_UTILITIES_FORM,
-                };
+                let form = form_for(shown);
                 // TMB-03, TMB-04: Compact draws the same form as one
                 // column of icons (toolbox_form.rs).
                 self.toolbar.drawing_compact = compact;
@@ -1045,7 +1070,7 @@ impl Operandi {
         }
     }
 
-    fn tool_categories(&self, ui: &Ui) -> CategoryTabs {
+    pub(super) fn tool_categories(&self, ui: &Ui) -> CategoryTabs {
         // The set decides the tabs (Jason, 2026-11-23).
         let categories = self.layouts.tool_set.tabs();
         let entries: Vec<_> = categories

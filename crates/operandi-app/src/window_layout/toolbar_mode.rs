@@ -18,19 +18,37 @@ pub(crate) enum ToolbarMode {
     /// Cleanup / New Mesh; Tool Properties below the tools (TMB-01, TMB-28).
     #[default]
     Open,
-    /// One column of icons, groups split by a space; Tool Properties
-    /// beside it, the panel's full height (TMB-03, TMB-04, TMB-29).
+    /// One column of icons, groups split by a space; Tool Properties as
+    /// a popover while a tool is active (TMB-03, TMB-04, TMB-29).
     Compact,
+    /// Only the tab strip, always shown in its own column; a tab opens its
+    /// tools in a pop-out beside it (TMB-09, TMB-11, TMB-30;
+    /// toolbar_collapsed.rs).
+    Collapsed,
 }
 
 impl ToolbarMode {
-    pub(crate) const ALL: [Self; 2] = [Self::Open, Self::Compact];
+    /// In the order the edge arrows step through them (TMB-13a).
+    pub(crate) const ALL: [Self; 3] = [Self::Open, Self::Compact, Self::Collapsed];
 
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Open => "Open",
             Self::Compact => "Compact",
+            Self::Collapsed => "Collapsed",
         }
+    }
+
+    /// The next mode toward Collapsed (`narrower`) or back toward Open,
+    /// stopping at the ends (TMB-13a).
+    pub(crate) fn step(self, narrower: bool) -> Self {
+        let at = Self::ALL.iter().position(|&m| m == self).unwrap_or(0);
+        let to = if narrower {
+            (at + 1).min(Self::ALL.len() - 1)
+        } else {
+            at.saturating_sub(1)
+        };
+        Self::ALL[to]
     }
 
     pub(crate) fn named(name: &str) -> Option<Self> {
@@ -93,6 +111,15 @@ pub(crate) struct ToolbarState {
     pub(crate) popout_size: Option<Vec2>,
     /// The form being drawn is the tool bar's, in Compact (toolbox_form.rs).
     pub(crate) drawing_compact: bool,
+    /// Collapsed: the tab whose tools pop out beside the strip (TMB-11).
+    pub(crate) flyout: Option<toolbox::Category>,
+    /// The pop-out's rect this frame, while it shows.
+    pub(crate) flyout_rect: Option<Rect>,
+    /// A tool was picked from the pop-out: it stays, with Tool Properties
+    /// beside the icons, until the tool is dropped (TMB-30).
+    pub(crate) flyout_locked: bool,
+    /// When the pointer was last over the strip or the pop-out.
+    pub(crate) flyout_inside_at: f64,
 }
 
 impl Default for ToolbarState {
@@ -112,6 +139,10 @@ impl Default for ToolbarState {
             popout_at: None,
             popout_size: None,
             drawing_compact: false,
+            flyout: None,
+            flyout_rect: None,
+            flyout_locked: false,
+            flyout_inside_at: f64::NEG_INFINITY,
         }
     }
 }
@@ -120,6 +151,20 @@ impl Default for ToolbarState {
 /// (TMB-04: never two buttons side by side).
 pub(crate) fn compact_width() -> f32 {
     toolbox::cell_height() + 2. * toolbox::DOCK_PANEL_INSET
+}
+
+/// The tool bar's width in Collapsed: just the tab strip (TMB-09).
+pub(crate) fn collapsed_width() -> f32 {
+    toolbox::VERTICAL_TOOL_TABS_WIDTH
+}
+
+/// The docked column's width in `mode`, `None` in Open.
+pub(crate) fn narrow_width(mode: ToolbarMode) -> Option<f32> {
+    match mode {
+        ToolbarMode::Open => None,
+        ToolbarMode::Compact => Some(compact_width()),
+        ToolbarMode::Collapsed => Some(collapsed_width()),
+    }
 }
 
 /// A scroll the tool list's arrows asked for last frame: the offset to
@@ -157,6 +202,7 @@ pub(crate) struct CompactColumn {
 /// such column.
 pub(crate) fn lay_compact_column(
     tree: &mut egui_tiles::Tree<operandi_layout::Pane>,
+    icons: f32,
 ) -> Option<(CompactColumn, f32)> {
     use egui_tiles::{Container, LinearDir, Tile};
     use operandi_layout::Pane;
@@ -203,7 +249,6 @@ pub(crate) fn lay_compact_column(
         _ => return None,
     };
     let available = rect.width() - operandi_layout::GAP * count.saturating_sub(1) as f32;
-    let icons = compact_width();
     if others <= 0. || available <= icons {
         return None;
     }
@@ -231,6 +276,12 @@ pub(crate) fn restore_compact_column(
 }
 
 impl Operandi {
+    /// A tool (or utility, or brush) is active: Tool Properties has
+    /// something to show.
+    pub(crate) fn tool_is_active(&self) -> bool {
+        self.tool_properties_title() != "Tool Properties"
+    }
+
     pub(crate) fn toolbar_mode(&self) -> ToolbarMode {
         self.layouts.toolbar_mode
     }
@@ -242,8 +293,8 @@ impl Operandi {
         self.status = format!("Tool bar: {}", mode.label());
     }
 
-    /// `operandi.toolbox.mode <mode>` (TMB-13d, TMB-27): Open or Compact;
-    /// bare steps to the next mode.
+    /// `operandi.toolbox.mode <mode>` (TMB-13d, TMB-27): Open, Compact or
+    /// Collapsed; bare steps to the next, from Collapsed back to Open.
     pub(crate) fn toolbar_mode_line(&mut self, rest: &str) {
         let args = command::tokens(rest).unwrap_or_default();
         let wanted = operandi_core::command_args::bind("operandi.toolbox.mode", &args, &["mode"])
@@ -251,14 +302,15 @@ impl Operandi {
             .and_then(|b| b[0].map(str::to_owned));
         let mode = match wanted.as_deref() {
             None => match self.toolbar_mode() {
-                ToolbarMode::Open => ToolbarMode::Compact,
-                ToolbarMode::Compact => ToolbarMode::Open,
+                ToolbarMode::Collapsed => ToolbarMode::Open,
+                mode => mode.step(true),
             },
             Some(word) => match ToolbarMode::named(word) {
                 Some(mode) => mode,
                 None => {
-                    self.status =
-                        format!("operandi.toolbox.mode: mode: is open or compact, not {word}");
+                    self.status = format!(
+                        "operandi.toolbox.mode: mode: is open, compact or collapsed, not {word}"
+                    );
                     return;
                 }
             },
@@ -287,7 +339,7 @@ impl Operandi {
         width: f32,
     ) -> Option<Rect> {
         let title = self.tool_properties_title();
-        if title == "Tool Properties" {
+        if !self.tool_is_active() {
             self.toolbar.popout_rect = None;
             return None;
         }
@@ -415,10 +467,14 @@ impl Operandi {
     /// Whether `at` is on the tool bar's strip or pop-out, which float
     /// over the view: presses there are theirs (TMB-08).
     pub(crate) fn over_toolbar_float(&self, at: Pos2) -> bool {
-        [self.toolbar.strip_rect, self.toolbar.popout_rect]
-            .into_iter()
-            .flatten()
-            .any(|r| r.contains(at))
+        [
+            self.toolbar.strip_rect,
+            self.toolbar.popout_rect,
+            self.toolbar.flyout_rect,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|r| r.contains(at))
     }
 
     /// The toolbox's own tab strip (TMB-02, TMB-06..08): a vertical strip

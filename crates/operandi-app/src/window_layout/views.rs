@@ -846,15 +846,16 @@ impl Operandi {
             self.layouts.shares_at_press = Some(shares_before.clone());
         }
         let collapsed_before = left || right;
-        // Compact narrows the docked column to its icons for this frame
-        // only (toolbar_mode.rs).
-        let compact = (self.toolbar_mode() == crate::toolbar_mode::ToolbarMode::Compact
-            && !matches!(
-                self.panel_maximized,
-                Some(Pane::Toolbox | Pane::ToolProperties)
-            ))
-        .then(|| crate::toolbar_mode::lay_compact_column(tree))
-        .flatten();
+        // Compact and Collapsed narrow the docked column to the icons or
+        // the tab strip for this frame only (toolbar_mode.rs).
+        let compact = crate::toolbar_mode::narrow_width(self.toolbar_mode())
+            .filter(|_| {
+                !matches!(
+                    self.panel_maximized,
+                    Some(Pane::Toolbox | Pane::ToolProperties)
+                )
+            })
+            .and_then(|width| crate::toolbar_mode::lay_compact_column(tree, width));
         // Only the tree that holds the toolbox says where its column is.
         if tree.tiles.find_pane(&Pane::Toolbox).is_some() {
             self.toolbar.popout_width = compact.as_ref().map(|(_, width)| *width);
