@@ -33,14 +33,8 @@ mod tests;
 mod threemf;
 pub(crate) mod zip;
 
-/// Largest interchange file read. Text OBJ files of real models can be large;
-/// the mesh validator's point/face budget still applies after parsing.
-/// A text OBJ of 5 million polygons is about 500 MB, so this was raised
-/// from 512 MiB; it only stops a file far bigger than any real model from
-/// being read into memory whole.
-/// Raised from 4 GiB with scene Open (hidden-limits B7): a 50M polygon OBJ
-/// is 3-5 GB. What fits in memory is read.
-pub(crate) const MAX_IMPORT_BYTES: u64 = 256 << 30;
+/// The most bytes one imported file may have ([`crate::MAX_IMPORT_BYTES`]).
+pub(crate) use crate::MAX_IMPORT_BYTES;
 /// UV map that imported texture coordinates land in; the same name the
 /// primitives use, so tools that look for "Texture" find imported UVs.
 const UV_MAP: &str = crate::PRIMITIVE_UV_MAP;

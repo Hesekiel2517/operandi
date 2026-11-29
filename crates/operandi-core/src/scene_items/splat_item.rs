@@ -297,7 +297,7 @@ pub fn read(splats: &SplatItem) -> Result<SplatCloud> {
     if splats.file.trim().is_empty() {
         return Err("No splat file yet".into());
     }
-    let bytes = operandi_files::read_whole(path, crate::interchange::MAX_IMPORT_BYTES)?;
+    let bytes = operandi_files::read_whole(path, crate::MAX_IMPORT_BYTES)?;
     crate::splat_cloud::load(&bytes, splats.source_key().options())
 }
 
@@ -312,7 +312,7 @@ pub fn bake(splats: &SplatItem, drive: &SplatDrive) -> Result<(Vec<u8>, usize)> 
     if splats.file.trim().is_empty() {
         return Err("No splat file to bake".into());
     }
-    let bytes = operandi_files::read_whole(path, crate::interchange::MAX_IMPORT_BYTES)?;
+    let bytes = operandi_files::read_whole(path, crate::MAX_IMPORT_BYTES)?;
     let options = LoadOptions {
         max_points: 0,
         ..splats.source_key().options()
