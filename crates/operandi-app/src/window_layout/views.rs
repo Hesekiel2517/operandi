@@ -721,7 +721,9 @@ impl Operandi {
                 };
                 let hide = match pane {
                     Pane::Toolbox => toolbox,
-                    Pane::ToolProperties => left,
+                    // TMB-44: a Tool Properties panel elsewhere is the
+                    // only one.
+                    Pane::ToolProperties => left || self.tool_properties_elsewhere(),
                     Pane::ToolTabs => strip_in_left,
                     Pane::Items => items,
                     Pane::Properties => properties,

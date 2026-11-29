@@ -1084,6 +1084,12 @@ Step 1 (landed): TMB-01..08, TMB-21, TMB-22, TMB-24..26, TMB-28, TMB-29.
 - **TMB-15 / TMB-32** Preferences > Defaults > UI: Tool Tab Hide Delay
   (0.35 s, or Never), Compact Tool Name Delay (0.25 s), Button Stack Hold
   Time (0.35 s).
+- **TMB-43..45** (added 2026-11-29) Tool Properties is also a panel
+  kind: a tab in any panel group (beside Items), torn off, docked or
+  floated; one at a time. While it is anywhere in the layout it is the
+  only place properties show: the tool bar shows none in any mode (the
+  Collapsed pop-out lists tools only and closes when one is picked).
+  Picking a tool never switches tabs to bring it forward.
 - TMB-41 (step 3) replaces the 2026-11-23 rule that tool tabs keep a fixed
   order.
 

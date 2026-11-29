@@ -935,7 +935,9 @@ impl Operandi {
         };
         // Compact (Jason, 2026-11-28): the tool bar is its icon column
         // only; Tool Properties pops out beside it while a tool is active.
-        let compact_here = compact && combined && self.panel_maximized.is_none();
+        // TMB-44: with a Tool Properties panel elsewhere the bar has none.
+        let props_away = self.tool_properties_elsewhere();
+        let compact_here = (compact || props_away) && combined && self.panel_maximized.is_none();
         let props_height = if compact_here { 0. } else { props_height };
         let divider = if combined && self.tool_properties_open && !compact_here {
             tool_split::DIVIDER_HEIGHT
@@ -976,7 +978,7 @@ impl Operandi {
         let mut list_rect = Rect::from_min_max(body.min, pos2(body.right(), drawer_bottom));
         let props_rect =
             Rect::from_min_max(pos2(body.left(), body.bottom() - props_height), body.max);
-        if compact_here {
+        if compact_here && compact {
             list_rect.max.x = (body.left() + icons).min(body.right());
         }
         // Tool Properties' pop-out, as wide as the bar is in Open.
@@ -985,7 +987,7 @@ impl Operandi {
         } else {
             compact_here.then_some(panel.width())
         };
-        match popout_width.filter(|_| compact) {
+        match popout_width.filter(|_| compact && !props_away) {
             Some(width) => {
                 self.tool_properties_popout(ui, column, width);
             }

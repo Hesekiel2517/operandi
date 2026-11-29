@@ -162,6 +162,9 @@ pub(crate) struct ToolbarState {
     /// A tool was picked from the pop-out: it stays, with Tool Properties
     /// beside the icons, until the tool is dropped (TMB-30).
     pub(crate) flyout_locked: bool,
+    /// A tool was active last frame (TMB-44: picking one closes the
+    /// pop-out while Tool Properties is a panel elsewhere).
+    pub(crate) flyout_tool: bool,
     /// When the pointer was last over the strip or the pop-out.
     pub(crate) flyout_inside_at: f64,
     /// A press on the tool bar's edge is being dragged (TMB-13b).
@@ -186,6 +189,7 @@ impl Default for ToolbarState {
             flyout: None,
             flyout_rect: None,
             flyout_locked: false,
+            flyout_tool: false,
             flyout_inside_at: f64::NEG_INFINITY,
             edge_drag: false,
             last_wide: ToolbarMode::Open,
@@ -336,6 +340,21 @@ impl Operandi {
     /// something to show.
     pub(crate) fn tool_is_active(&self) -> bool {
         self.tool_properties_title() != "Tool Properties"
+    }
+
+    /// TMB-43, TMB-44: a Tool Properties panel is a tab somewhere (a panel
+    /// group, a docked or floating tab): it is where tool properties show,
+    /// and the tool bar shows none.
+    pub(crate) fn tool_properties_elsewhere(&self) -> bool {
+        use crate::panel_registry::PanelKind;
+        let kind = PanelKind::ToolProperties;
+        self.upper_frame.tabs.contains(&kind)
+            || self.lower_frame.tabs.contains(&kind)
+            || self
+                .views
+                .dock_tabs
+                .values()
+                .any(|slot| crate::layouts::kind_named(&slot.kind) == Some(kind))
     }
 
     pub(crate) fn toolbar_mode(&self) -> ToolbarMode {

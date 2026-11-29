@@ -57,7 +57,16 @@ impl Operandi {
             })
         });
         let tool = self.tool_is_active();
+        let props_away = self.tool_properties_elsewhere();
         if !tool {
+            self.toolbar.flyout_locked = false;
+            self.toolbar.flyout_tool = false;
+        } else if props_away {
+            // TMB-44: tools only; picking one closes the pop-out.
+            if self.toolbar.flyout.is_some() && !self.toolbar.flyout_tool {
+                self.toolbar.flyout = None;
+            }
+            self.toolbar.flyout_tool = true;
             self.toolbar.flyout_locked = false;
         } else if self.toolbar.flyout.is_some() {
             self.toolbar.flyout_locked = true;

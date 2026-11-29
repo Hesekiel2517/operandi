@@ -401,3 +401,57 @@ fn double_clicking_the_edge_toggles_collapsed_and_the_mode_before() {
         "back to the mode before"
     );
 }
+
+#[test]
+fn a_tool_properties_panel_elsewhere_is_the_only_one() {
+    // TMB-43..45.
+    let (mut a, ctx) = collapsed();
+    a.execute("operandi.toolbox.mode open");
+    idle(&mut a, &ctx);
+    let props = leaf(&a, Pane::ToolProperties);
+    a.execute("operandi.panel.show kind:{Tool Properties}");
+    idle(&mut a, &ctx);
+    assert!(a.tool_properties_elsewhere(), "{}", a.status);
+    assert!(
+        a.upper_frame
+            .tabs
+            .contains(&crate::panel_registry::PanelKind::ToolProperties),
+        "a tab beside Items"
+    );
+    // Open: no Tool Properties under the tools; the bar runs down to where
+    // they were.
+    let tools = leaf(&a, Pane::Toolbox);
+    assert!((tools.bottom() - props.bottom()).abs() < 1.5, "{tools:?}");
+    // TMB-45: picking a tool doesn't switch tabs to it.
+    let front = a.upper_frame.front();
+    a.activate(Tool::Move);
+    idle(&mut a, &ctx);
+    assert_eq!(a.upper_frame.front(), front);
+    // Compact: no popover.
+    a.execute("operandi.toolbox.mode compact");
+    idle(&mut a, &ctx);
+    assert!(a.toolbar.popout_rect.is_none());
+    let view = leaf(&a, Pane::Viewport(a.active_view)).center();
+    hover(&mut a, &ctx, view);
+    draw(&mut a, &ctx, SIZE, vec![crate::tests::key(Key::Q)]);
+    // Collapsed: the pop-out lists tools only and closes once one is
+    // picked.
+    a.execute("operandi.toolbox.mode collapsed");
+    idle(&mut a, &ctx);
+    let deform = a.toolbox_rects["Category Deform"].center();
+    hover(&mut a, &ctx, deform);
+    idle(&mut a, &ctx);
+    let list = a.toolbox_rects["Collapsed flyout tools"];
+    let button = a
+        .form_rects
+        .values()
+        .filter(|r| list.contains_rect(**r))
+        .min_by(|x, y| x.top().total_cmp(&y.top()))
+        .copied()
+        .expect("a tool");
+    click(&mut a, &ctx, button.center());
+    idle(&mut a, &ctx);
+    assert!(a.tool_is_active());
+    assert!(a.toolbar.flyout.is_none(), "closed once a tool was picked");
+    assert!(!a.toolbar.flyout_locked);
+}

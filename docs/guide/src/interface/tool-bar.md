@@ -73,6 +73,18 @@ command on its own steps to the next mode.
 
 If you move away without picking a tool, the pop-out closes.
 
+### Keep Tool Properties in a panel of its own
+
+If you'd rather have **Tool Properties** somewhere fixed, add it as a
+panel: click **+** on the panel group beside **Items** and choose **Tool
+Properties**. You can tear that tab off, dock it or float it like any
+other panel. While it is anywhere in the layout, the tool bar shows no
+Tool Properties in any mode: no section under the tools in **Open**, no
+popover in **Compact**, and in **Collapsed** the tab's pop-out shows just
+the tools and closes when you pick one. Picking a tool never switches
+tabs to bring the panel forward. Close the panel to get the tool bar's
+own Tool Properties back.
+
 ### Change the timings
 
 **Preferences > Defaults > UI** has three settings for the tool bar:
