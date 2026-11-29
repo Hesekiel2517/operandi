@@ -155,6 +155,9 @@ pub(crate) struct ToolbarState {
     pub(crate) popout_size: Option<Vec2>,
     /// The form being drawn is the tool bar's, in Compact (toolbox_form.rs).
     pub(crate) drawing_compact: bool,
+    /// The form being drawn is Collapsed's pop-out: one tool per row
+    /// (toolbox_form.rs).
+    pub(crate) drawing_list: bool,
     /// Collapsed: the tab whose tools pop out beside the strip (TMB-11).
     pub(crate) flyout: Option<toolbox::Category>,
     /// The pop-out's rect this frame, while it shows.
@@ -186,6 +189,7 @@ impl Default for ToolbarState {
             popout_at: None,
             popout_size: None,
             drawing_compact: false,
+            drawing_list: false,
             flyout: None,
             flyout_rect: None,
             flyout_locked: false,
@@ -269,10 +273,9 @@ pub(crate) fn lay_compact_column(
     let toolbox = tree.tiles.find_pane(&Pane::Toolbox)?;
     let props = tree.tiles.find_pane(&Pane::ToolProperties)?;
     let split = tree.tiles.parent_of(toolbox)?;
-    if tree.tiles.parent_of(props) != Some(split)
-        || !tree.tiles.is_visible(toolbox)
-        || !tree.tiles.is_visible(props)
-    {
+    // Tool Properties may already be hidden: a Tool Properties panel
+    // elsewhere is the only one (TMB-44).
+    if tree.tiles.parent_of(props) != Some(split) || !tree.tiles.is_visible(toolbox) {
         return None;
     }
     let visible = |tree: &egui_tiles::Tree<Pane>, id| {
@@ -290,7 +293,8 @@ pub(crate) fn lay_compact_column(
         Tile::Container(Container::Linear(l)) if l.dir == LinearDir::Vertical => {}
         _ => return None,
     }
-    if visible(tree, split) != [toolbox, props] {
+    let shown = visible(tree, split);
+    if shown != [toolbox, props] && shown != [toolbox] {
         return None;
     }
     // The column sits in a side-by-side row with the views.

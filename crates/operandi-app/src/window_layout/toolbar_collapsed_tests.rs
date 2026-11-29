@@ -88,7 +88,7 @@ fn hovering_a_tab_opens_its_tools_beside_the_strip_and_leaving_closes_it() {
     let flyout = a.toolbar.flyout_rect.expect("the pop-out");
     let tools = leaf(&a, Pane::Toolbox);
     assert!(flyout.left() >= tools.right() - 1.);
-    let list = a.toolbox_rects["Collapsed flyout tools"];
+    let list = a.toolbox_rects["Collapsed flyout tools"].expand(1.);
     assert!(a.form_rects.values().any(|r| list.contains_rect(*r)));
     // TMB-11 (revised): icons and names, as in Open.
     assert!(list.width() > 150., "{list:?}");
@@ -118,7 +118,7 @@ fn picking_a_tool_keeps_the_pop_out_with_its_properties_until_dropped() {
     hover(&mut a, &ctx, deform);
     idle(&mut a, &ctx);
     let narrow = a.toolbar.flyout_rect.expect("open").width();
-    let list = a.toolbox_rects["Collapsed flyout tools"];
+    let list = a.toolbox_rects["Collapsed flyout tools"].expand(1.);
     let (line, button) = a
         .form_rects
         .iter()
@@ -427,10 +427,16 @@ fn a_tool_properties_panel_elsewhere_is_the_only_one() {
     a.activate(Tool::Move);
     idle(&mut a, &ctx);
     assert_eq!(a.upper_frame.front(), front);
-    // Compact: no popover.
+    // Compact: no popover, and the bar narrows to its icons (Jason's
+    // report, 2026-11-29: it kept Tool Properties' room).
     a.execute("operandi.toolbox.mode compact");
     idle(&mut a, &ctx);
     assert!(a.toolbar.popout_rect.is_none());
+    let narrow = leaf(&a, Pane::Toolbox).width();
+    assert!(
+        (narrow - crate::toolbar_mode::compact_width()).abs() < 1.5,
+        "{narrow}"
+    );
     let view = leaf(&a, Pane::Viewport(a.active_view)).center();
     hover(&mut a, &ctx, view);
     draw(&mut a, &ctx, SIZE, vec![crate::tests::key(Key::Q)]);
@@ -438,10 +444,12 @@ fn a_tool_properties_panel_elsewhere_is_the_only_one() {
     // picked.
     a.execute("operandi.toolbox.mode collapsed");
     idle(&mut a, &ctx);
+    let strip = leaf(&a, Pane::Toolbox).width();
+    assert!((strip - collapsed_width()).abs() < 1.5, "{strip}");
     let deform = a.toolbox_rects["Category Deform"].center();
     hover(&mut a, &ctx, deform);
     idle(&mut a, &ctx);
-    let list = a.toolbox_rects["Collapsed flyout tools"];
+    let list = a.toolbox_rects["Collapsed flyout tools"].expand(1.);
     let button = a
         .form_rects
         .values()
@@ -454,4 +462,34 @@ fn a_tool_properties_panel_elsewhere_is_the_only_one() {
     assert!(a.tool_is_active());
     assert!(a.toolbar.flyout.is_none(), "closed once a tool was picked");
     assert!(!a.toolbar.flyout_locked);
+}
+
+#[test]
+fn the_pop_out_lists_one_tool_per_row_with_its_name_under_the_headers() {
+    // TMB-11 (revised 2026-11-29): even the Create tab's primitives, which
+    // Open puts four to a row, get a row each with icon and name.
+    let (mut a, ctx) = collapsed();
+    let create = a.toolbox_rects["Category Create"].center();
+    hover(&mut a, &ctx, create);
+    idle(&mut a, &ctx);
+    let list = a.toolbox_rects["Collapsed flyout tools"].expand(1.);
+    let rows: Vec<Rect> = a
+        .form_rects
+        .values()
+        .copied()
+        .filter(|r| list.contains_rect(*r))
+        .collect();
+    assert!(
+        rows.len() > 5,
+        "{} rows; list {list:?}; some {:?}",
+        rows.len(),
+        a.form_rects.iter().take(4).collect::<Vec<_>>()
+    );
+    for r in &rows {
+        assert!(r.width() > list.width() - 20., "a full-width row: {r:?}");
+    }
+    let header = a.toolbox_rects["Primitives"];
+    assert!(list.contains_rect(header), "the group header shows");
+    let cube = a.toolbox_rects["Cube"];
+    assert!(cube.top() > header.bottom());
 }

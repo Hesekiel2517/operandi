@@ -292,8 +292,48 @@ impl Operandi {
         // TMB-03, TMB-04: Compact keeps the order and grouping as one
         // column of icons; names and group labels hide.
         let compact = self.toolbar.drawing_compact;
+        // The Collapsed pop-out (TMB-11, revised 2026-11-29): one tool per
+        // row, icon and name, under the same group headers.
+        let list = self.toolbar.drawing_list;
         let mut drawn = false;
         for item in items {
+            if list && skip == 0 {
+                let row = |ui: &Ui| vec2(ui.available_width(), row_height());
+                match &item {
+                    Item::Row(controls, _, _) => {
+                        for control in controls {
+                            if let Some(widget) = &control.widget {
+                                let width = ui.available_width();
+                                self.form_row_widget(ui, widget, width);
+                            } else if let Some(cf::FormRef::Inline(hold)) = &control.form {
+                                let size = row(ui);
+                                self.form_hold(
+                                    ui,
+                                    &control.tooltip,
+                                    &hold.controls,
+                                    IconMode::Both,
+                                    size,
+                                );
+                            } else {
+                                self.form_button(ui, control, IconMode::Both, Place::Column);
+                            }
+                        }
+                        continue;
+                    }
+                    Item::Button(control, _) => {
+                        self.form_button(ui, control, IconMode::Both, Place::Column);
+                        continue;
+                    }
+                    Item::Hold {
+                        tooltip, controls, ..
+                    } => {
+                        let size = row(ui);
+                        self.form_hold(ui, tooltip, controls, IconMode::Both, size);
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
             if compact {
                 match item {
                     // Folding is Open's: Compact shows every group.

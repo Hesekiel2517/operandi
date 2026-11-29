@@ -65,8 +65,8 @@ command on its own steps to the next mode.
 
 ### Use a tool from the Collapsed tool bar
 
-1. Point at a tab (or click it). Its tools open beside the strip, with
-   their icons and names as in **Open**.
+1. Point at a tab (or click it). Its tools open beside the strip, one per
+   row with icon and name, under the same group headers as in **Open**.
 2. Click a tool. Its **Tool Properties** appear beside the tools, and the
    pop-out stays open, even when you point at other tabs, until you drop
    the tool.

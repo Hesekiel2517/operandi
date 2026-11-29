@@ -163,7 +163,9 @@ impl Operandi {
                     scroll = scroll.vertical_scroll_offset(offset);
                 }
                 let scrolled = scroll.show(&mut child, |ui| {
+                    self.toolbar.drawing_list = true;
                     self.draw_form(ui, form);
+                    self.toolbar.drawing_list = false;
                 });
                 self.tool_scroll_cues(&child, &scrolled);
                 if properties.is_some() {

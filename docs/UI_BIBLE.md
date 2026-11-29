@@ -1065,8 +1065,9 @@ Step 1 (landed): TMB-01..08, TMB-21, TMB-22, TMB-24..26, TMB-28, TMB-29.
 - Step 2 (landed): TMB-09..11, TMB-13, TMB-15, TMB-30, TMB-32.
 - **TMB-09..11 / TMB-30** Collapsed: only the tab strip, always shown in
   its own column, the view after it. Hovering or clicking a tab opens its
-  tools beside the strip, icons and names as in Open (revised
-  2026-11-28); moving away closes it while
+  tools beside the strip, one tool per row with icon and name under the
+  group headers, never two to a row (revised 2026-11-29); the bar is
+  only as wide as what it shows; moving away closes it while
   no tool was picked. Picking a tool adds its Tool Properties beside the
   icons and keeps the pop-out until the tool is dropped; meanwhile other
   tabs don't switch it.
