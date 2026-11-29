@@ -143,10 +143,17 @@ pub(super) fn wire_strokes(
     };
     for &(a, b) in mesh.edges().iter() {
         if let (Some(a), Some(b)) = (at(a), at(b)) {
-            crate::gpu_scene::stroke(out, a, b, false, color);
+            // A stroke with a width of its own keeps its colour and
+            // opacity. A plain one (width 0) is recoloured by the view's
+            // look: over a shaded style it takes the overlay's black, or
+            // fades out with the overlay, whatever colour it was given.
+            crate::gpu_scene::stroke_width(out, a, b, WIRE_ONLY_WIDTH, color);
         }
     }
 }
+
+/// The width, in points, of a wire-only item's strokes.
+const WIRE_ONLY_WIDTH: f32 = 1.;
 
 #[cfg(test)]
 mod dense_mesh_box_tests {
@@ -171,6 +178,13 @@ mod dense_mesh_box_tests {
         let mut out = Vec::new();
         wire_strokes(&mesh, glam::DMat4::IDENTITY, Color32::WHITE, &mut out);
         assert_eq!(out.len(), 12 * 6);
+        // Each stroke carries its own colour and a width of its own, so
+        // the view's look never recolours it (the shader only recolours
+        // strokes of width 0).
+        assert!(
+            out.iter()
+                .all(|v| v.width > 0. && v.color == Color32::WHITE)
+        );
     }
 
     /// A box's 8 corners, each with its 3 edges' first fifths: 24 strokes
