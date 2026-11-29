@@ -10388,6 +10388,17 @@ Built: the skin step takes any item with a place as an influence; `operandi.skin
 - MU-Q45 **Unbound rigs (MU-80; Mac QA 2026-11-29).** The spec says "on a bound ACS3 Biped". Built: Add Arm Muscles and Add Body Muscles also run on a rig with no mesh bound yet; the muscles are made, and a later run attaches whatever has been bound since. *Provisional; say if it should refuse instead.*
 - MU-Q46 **Setup pose (MU-80, MU-82; Mac QA 2026-11-29).** Muscles are placed, measured and mirrored from the setup pose read straight from the scene (keyed channels at their setup values), without switching the scene into Setup mode and back, so the frame, pose and mode showing are untouched and undo can't change them. A pose that was never keyed *is* the setup pose, so it is what gets used. *Built.*
 
+## Profiles, Slice 1 (BEHAVIOR-PROFILES 2026-11-18, branch profile-library, provisional)
+
+Built: one shared library of 16 1D profiles, pickers in Bevel, Edge Bevel / Edge Chamfer and Loop Slice, Save Profile Preset. Where the spec left room:
+
+- PR-Q04 **Starter set.** Jason OK'd the 16 1D shapes (2026-11-29). The 16 2D shapes wait for Slice 2, when a tool can use them. *Decided.*
+- PR-Q05 **Several curves in one item.** Built: the selected curve is saved, else the first; the status line says how many there were. *Provisional.*
+- PR-Q06 **Segments with a profile.** Built: Linear and Smooth keep their measured counts (1, 2, 3, 4, 8). Every other profile takes any count: Segments 1 uses the profile's own points (the nearest thing to "automatic"), more resamples it evenly along its length (so sharp corners can be cut off at low counts). No Segments 0. *Provisional.*
+- PR-Q07 **2D profiles in 1D tools.** Built: hidden (Bevel, Edge Bevel and Loop Slice list 1D only). No "show all" toggle yet. *Provisional.*
+- PR-Q08 **Profile file and drawing plane.** Built: its own small JSON file, `.opprofile` (format version 1), not a cut-down scene like other presets, since it holds no items. The curve is read as the view facing its Axis shows it: Z (front) X across / Y up; X (side) -Z across / Y up; Y (top) X across / -Z up. A 1D profile is stored left to right, starting at out 0, scaled so it runs 0..1 across; the drawn size is kept (PR-Q03). Centering affects 2D only. *Provisional.*
+- EBC-Q-PRF1 **Edge Bevel with a profile (PR-21, PR-Q02).** Built: the profile is turned and scaled so its first point lands on one side of the strip and its last on the other; a corner shape's (1, 0) is the far corner of the parallelogram on the two sides, so Round bulges toward the original edge (matching Round's arc) and Cove away from it; a groove's depth goes into the surface. Reverse Direction reads it from the other side; Reverse Depth mirrors it across the strip's chord. Depth blends it with the flat chord, as for Round. Segments 1 uses the profile's own points (up to 64 rows). Corners where strips meet keep their own fills. *Provisional.*
+
 ## Mesh Stack selection items, step 1 (BEHAVIOR-MESHOP-SELECTIONS v1.1 MSS-01..22, 2026-11-29, branch meshop-selections-1, provisional)
 
 - **MSS-Q01 Where selection items live.** In `Scene::selection_items`, with their own id range, not as `Scene::items`: they have no transform, never render or export, and stay out of the Items list (MSS-50) without special cases. Stack Helpers (MSS-51, step 8) will list them.

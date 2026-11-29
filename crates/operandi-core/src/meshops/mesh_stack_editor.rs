@@ -943,6 +943,35 @@ pub(crate) fn script_command(
                 falloff: opt_u64(a, "falloff")?.ok_or("falloff is required")?,
             }))
         }
+        "meshop.falloffLinkSet" => {
+            use crate::meshop_tool_chain::FalloffBlend;
+            let blend = match a.get("blend").filter(|v| !v.is_null()) {
+                None => None,
+                Some(v) => {
+                    let word = v.as_str().ok_or("blend must be a word")?;
+                    Some(FalloffBlend::parse(word).ok_or_else(|| {
+                        format!(
+                            "“{word}” isn't a blend: use {}",
+                            FalloffBlend::ALL.map(|b| b.word()).join(", ")
+                        )
+                    })?)
+                }
+            };
+            Command::MeshOpFalloff(Box::new(crate::meshop_tool_chain::FalloffEdit::SetRow {
+                op: op_or_selected("op")?,
+                falloff: opt_u64(a, "falloff")?.ok_or("falloff is required")?,
+                enable: opt_bool(a, "enable")?,
+                invert: opt_bool(a, "invert")?,
+                blend,
+            }))
+        }
+        "meshop.falloffMove" => {
+            Command::MeshOpFalloff(Box::new(crate::meshop_tool_chain::FalloffEdit::Move {
+                op: op_or_selected("op")?,
+                falloff: opt_u64(a, "falloff")?.ok_or("falloff is required")?,
+                position: opt_u64(a, "position")?.ok_or("position is required")? as usize,
+            }))
+        }
         "meshop.falloffSet" => {
             let falloff = opt_u64(a, "falloff")?.ok_or("falloff is required")?;
             let layers = a

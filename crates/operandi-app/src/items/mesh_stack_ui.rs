@@ -1121,6 +1121,73 @@ impl Operandi {
                         on: !on,
                     });
                 }
+                // #118 F-2: a falloff row's eye is its Enable.
+                TreeEvent::Toggle {
+                    key: OpKey::Falloff(item, op, falloff),
+                    ..
+                } => {
+                    let on = ops
+                        .iter()
+                        .find(|o| o.id == op)
+                        .and_then(|o| o.falloffs.iter().find(|l| l.falloff == falloff))
+                        .is_some_and(|l| l.enable);
+                    self.run(Command::MeshOpFalloff(Box::new(
+                        operandi_core::meshop_tool_chain::FalloffEdit::SetRow {
+                            op: OpRef { item, op },
+                            falloff,
+                            enable: Some(!on),
+                            invert: None,
+                            blend: None,
+                        },
+                    )));
+                }
+                // #118 F-8: a falloff row dropped among its own op's rows.
+                TreeEvent::Drop { keys, at, .. }
+                    if matches!(keys.as_slice(), [OpKey::Falloff(..)]) =>
+                {
+                    let [OpKey::Falloff(item, op, falloff)] = keys.as_slice() else {
+                        continue;
+                    };
+                    let Some(rows) = ops.iter().find(|o| o.id == *op).map(|o| &o.falloffs) else {
+                        continue;
+                    };
+                    let index_of = |f: u64| rows.iter().position(|l| l.falloff == f);
+                    // Rows show top = last evaluated, as ops do. Falloff
+                    // rows are fixed, so a drop on one lands below it, and
+                    // one on the Falloffs row above them goes to the top.
+                    let target = match at {
+                        DropAt::After(OpKey::Chain(i, o)) | DropAt::On(OpKey::Chain(i, o))
+                            if (i, o) == (*item, *op) =>
+                        {
+                            Some(rows.len())
+                        }
+                        DropAt::Before(OpKey::Falloff(i, o, g))
+                        | DropAt::On(OpKey::Falloff(i, o, g))
+                            if (i, o) == (*item, *op) =>
+                        {
+                            index_of(g).map(|n| n + 1)
+                        }
+                        DropAt::After(OpKey::Falloff(i, o, g)) if (i, o) == (*item, *op) => {
+                            index_of(g)
+                        }
+                        _ => None,
+                    };
+                    if let (Some(mut to), Some(from)) = (target, index_of(*falloff)) {
+                        if to > from {
+                            to -= 1;
+                        }
+                        self.run(Command::MeshOpFalloff(Box::new(
+                            operandi_core::meshop_tool_chain::FalloffEdit::Move {
+                                op: OpRef {
+                                    item: *item,
+                                    op: *op,
+                                },
+                                falloff: *falloff,
+                                position: to,
+                            },
+                        )));
+                    }
+                }
                 TreeEvent::Drop { keys, at, .. } => {
                     // Rows show top = last evaluated, so "before" a row in the
                     // list is above it in the stack (MO-21).

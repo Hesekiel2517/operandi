@@ -20,13 +20,13 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
 const CURRENT_VERSION: u32 = SELECTION_ITEMS_VERSION;
-/// Version 74: Mesh Stack selection items and links (`Scene::
+/// Version 75: Mesh Stack selection items and links (`Scene::
 /// selection_items`, `MeshOp::selection`, meshop_selection_items.rs). An
 /// op's own Select by Index and selection ops (older versions) are read
-/// and become items. A v73 build would refuse the unknown fields; a scene
+/// and become items. A v74 build would refuse the unknown fields; a scene
 /// with no selection rows keeps its older number.
-const SELECTION_ITEMS_VERSION: u32 = 74;
-fn has_v74_selection_items(scene: &Scene) -> bool {
+const SELECTION_ITEMS_VERSION: u32 = 75;
+fn has_v75_selection_items(scene: &Scene) -> bool {
     !scene.selection_items.is_empty()
         || scene.items.iter().any(|i| {
             i.mesh_stack
@@ -34,6 +34,20 @@ fn has_v74_selection_items(scene: &Scene) -> bool {
                 .flat_map(|s| &s.ops)
                 .any(|o| !o.selection.is_empty())
         })
+}
+/// Version 74: Mesh Stack falloff rows' own settings (GitHub #118,
+/// `ChainLink::enable`, `invert` and the Override blend). A v73 build would
+/// refuse the unknown fields or blend; a scene whose rows are all on, not
+/// inverted and not Override keeps its older number.
+const FALLOFF_ROWS_VERSION: u32 = 74;
+fn has_v74_falloff_rows(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| {
+        i.mesh_stack
+            .iter()
+            .flat_map(|s| &s.ops)
+            .flat_map(|o| &o.falloffs)
+            .any(|l| l.uses_row_settings())
+    })
 }
 /// Version 73: render pass groups (`Scene::render_passes`,
 /// render_passes.rs). A v72 build would refuse the unknown field.
@@ -233,7 +247,7 @@ const MESH_INSTANCE_VERSION: u32 = 51;
 fn has_v51_instances(scene: &Scene) -> bool {
     scene.items.iter().any(|i| i.instance_of.is_some())
 }
-/// Version 50: Mesh Stack selection ops inside an op (until version 74
+/// Version 50: Mesh Stack selection ops inside an op (until version 75
 /// made them items). Read back as inline rows: before 50 an op could hold
 /// only its own Select by Index, the first row.
 const SELECTION_OPS_VERSION: u32 = 50;
@@ -701,8 +715,10 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v74_selection_items(scene) {
+        version: if has_v75_selection_items(scene) {
             SELECTION_ITEMS_VERSION
+        } else if has_v74_falloff_rows(scene) {
+            FALLOFF_ROWS_VERSION
         } else if has_v73_render_passes(scene) {
             RENDER_PASSES_VERSION
         } else if has_v72_splats(scene) {
@@ -891,7 +907,10 @@ fn decode_document(
         return Err("These Render Outputs require native version 55".into());
     }
     if doc.version < SELECTION_ITEMS_VERSION && !doc.scene.selection_items.is_empty() {
-        return Err("Mesh Stack selection items require native version 74".into());
+        return Err("Mesh Stack selection items require native version 75".into());
+    }
+    if doc.version < FALLOFF_ROWS_VERSION && has_v74_falloff_rows(&doc.scene) {
+        return Err("These Mesh Stack falloff row settings require native version 74".into());
     }
     if doc.version < RENDER_PASSES_VERSION && has_v73_render_passes(&doc.scene) {
         return Err("Render passes require native version 73".into());

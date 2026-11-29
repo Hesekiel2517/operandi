@@ -352,17 +352,17 @@ struct RawOp {
     id: u64,
     enabled: bool,
     values: serde_json::Value,
-    /// Before native version 74: the op's own Select by Index, `0-9,12`
+    /// Before native version 75: the op's own Select by Index, `0-9,12`
     /// form. Read only; it becomes a selection item.
     #[serde(default, skip_serializing)]
     select_by_index: Option<String>,
-    /// Before 74: [`SelectByIndex::made_on`]. Read only.
+    /// Before 75: [`SelectByIndex::made_on`]. Read only.
     #[serde(default, skip_serializing)]
     select_by_index_count: Option<u32>,
-    /// Native versions 50-73: the op's own selection ops. Read only.
+    /// Native versions 50-74: the op's own selection ops. Read only.
     #[serde(default, skip_serializing)]
     selops: Vec<SelOp>,
-    /// Selection links (native version 74, MSS-02).
+    /// Selection links (native version 75, MSS-02).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     selection: Vec<SelLink>,
     /// Tool Chain links (native version 69).

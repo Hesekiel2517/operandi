@@ -409,7 +409,7 @@ pub struct Scene {
     #[serde(default, skip_serializing_if = "crate::guides::Guides::is_default")]
     pub guides: crate::guides::Guides,
     /// The Mesh Stack's selection items (meshop_selection_items.rs,
-    /// MSS-01). Saved only when there are any; native version 74.
+    /// MSS-01). Saved only when there are any; native version 75.
     #[serde(
         default,
         skip_serializing_if = "crate::meshop_selection_items::SelectionItems::is_empty"

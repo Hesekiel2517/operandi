@@ -305,7 +305,7 @@ fn scripts_add_edit_and_remove_selection_ops() {
 }
 
 #[test]
-fn selection_items_save_as_version_74_and_reopen_identical() {
+fn selection_items_save_as_version_75_and_reopen_identical() {
     let (mut e, id) = editor();
     let cube = add(&mut e, id, "prim.cube.item", json!({}));
     let bevel = add(&mut e, id, BEVEL, json!({ "inset": 0.1 }));
@@ -313,7 +313,7 @@ fn selection_items_save_as_version_74_and_reopen_identical() {
     let bytes = persistence::encode(&e.scene).unwrap();
     let doc: Value = serde_json::from_slice(&bytes).unwrap();
     // Selection items and links (meshop_selection_items.rs).
-    assert_eq!(doc["version"], 74);
+    assert_eq!(doc["version"], 75);
     let back = persistence::decode(&bytes).unwrap();
     assert_eq!(back, e.scene);
     let theirs = Runtime::default()

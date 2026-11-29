@@ -501,6 +501,8 @@ mod meshop_edges_to_curves;
 mod meshop_element_selection;
 #[path = "meshop_falloff_batch7.rs"]
 mod meshop_falloff_batch7;
+#[path = "meshop_falloff_stack.rs"]
+mod meshop_falloff_stack;
 #[path = "meshop_hard_edge.rs"]
 mod meshop_hard_edge;
 #[path = "meshop_lace.rs"]
@@ -708,6 +710,8 @@ mod primitives_m16;
 mod primitives_measured;
 #[path = "process_occlusion.rs"]
 mod process_occlusion;
+#[path = "profile_library.rs"]
+mod profile_library;
 #[path = "project.rs"]
 mod project;
 #[path = "project_paths.rs"]

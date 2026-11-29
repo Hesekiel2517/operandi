@@ -487,3 +487,90 @@ fn spin_onto_a_straight_column_keeps_a_flagged_flat_polygon() {
     assert!(again.attributes.degenerate_faces.is_empty());
     assert!((0..2).all(|f| again.normal(f) != DVec3::ZERO));
 }
+
+/// The old Subdivide: one point at a time, splitting what was left of
+/// each edge. The one-pass version must give the same mesh.
+fn subdivide_one_point_at_a_time(mesh: &Mesh, edges: &[(u32, u32)], count: u32) -> Mesh {
+    let cuts: Vec<f64> = (1..count).map(|i| i as f64 / count as f64).collect();
+    let mut out = mesh.clone();
+    for &(a, b) in edges {
+        let (a, b) = (a.min(b), a.max(b));
+        let (mut from, mut done) = (a, 0.);
+        for &t in &cuts {
+            let (next, mid) = add_point(&out, from, b, (t - done) / (1. - done)).unwrap();
+            out = next;
+            from = mid;
+            done = t;
+        }
+    }
+    out
+}
+
+#[test]
+fn subdivide_in_one_pass_matches_one_point_at_a_time() {
+    let mut c = cube();
+    let creased = top_edge(&c);
+    c.attributes.creases.push(MeshCrease {
+        a: creased.0.min(creased.1),
+        b: creased.0.max(creased.1),
+        weight: 0.5,
+    });
+    let edges = c.edges().to_vec();
+    let (ours, pieces) = edge_subdivide_geometry(&c, &edges, 3, None).unwrap();
+    let theirs = subdivide_one_point_at_a_time(&c, &edges, 3);
+    assert_eq!(ours.vertices.len(), theirs.vertices.len());
+    for (p, q) in ours.vertices.iter().zip(&theirs.vertices) {
+        assert!(p.distance(*q) < 1e-12, "{p} vs {q}");
+    }
+    let corners = |m: &Mesh| {
+        m.faces
+            .iter()
+            .map(|f| f.vertices.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(corners(&ours), corners(&theirs));
+    for (f, g) in ours.faces.iter().zip(&theirs.faces) {
+        if let (Some(a), Some(b)) = (&f.uv, &g.uv) {
+            for (x, y) in a.iter().zip(b) {
+                assert!(x.distance(*y) < 1e-12);
+            }
+        }
+    }
+    let creases = |m: &Mesh| {
+        let mut c: Vec<_> = m.attributes.creases.iter().map(|c| (c.a, c.b)).collect();
+        c.sort();
+        c
+    };
+    assert_eq!(creases(&ours), creases(&theirs));
+    assert_eq!(
+        creases(&ours).len(),
+        3,
+        "the crease covers all three pieces"
+    );
+    assert_eq!(pieces.len(), edges.len() * 3);
+}
+
+#[test]
+fn subdivide_every_edge_of_a_big_grid_in_one_pass() {
+    // 120 x 120 quads, about 29,000 edges: one point at a time this copied
+    // and checked the whole mesh per point, which hung the Mesh Stack
+    // stress test for over half an hour on CI's machines (2026-11-29).
+    let n = 120u32;
+    let mut mesh = Mesh::default();
+    for y in 0..=n {
+        for x in 0..=n {
+            mesh.vertices
+                .push(DVec3::new(f64::from(x), f64::from(y), 0.));
+        }
+    }
+    for y in 0..n {
+        for x in 0..n {
+            let i = y * (n + 1) + x;
+            mesh.faces.push(face(vec![i, i + 1, i + n + 2, i + n + 1]));
+        }
+    }
+    let edges = mesh.edges().to_vec();
+    let (out, _) = edge_subdivide_geometry(&mesh, &edges, 2, None).unwrap();
+    assert_eq!(out.vertices.len(), mesh.vertices.len() + edges.len());
+    assert!(out.faces.iter().all(|f| f.vertices.len() == 8));
+}
