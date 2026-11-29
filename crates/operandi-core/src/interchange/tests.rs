@@ -323,7 +323,9 @@ fn gltf_round_trip_keeps_material_settings() {
         assert_eq!(back.scene.materials.len(), 1, "{format:?}");
         assert_eq!(back.scene.material("Red"), Some(&red), "{format:?}");
     }
-    // The base color a viewer sees is Color times Diffuse.
+    // glTF stage 1: the material is what the renderer shades with (the
+    // shader tree, with the stored settings mapped in), so the base colour
+    // is the Color and Specular 25 % is KHR_materials_specular's factor.
     let dir = scratch("gltf-material-json");
     let path = dir.join("out.gltf");
     export(&path, &scene, ExportFormat::Gltf).unwrap();
@@ -335,13 +337,11 @@ fn gltf_round_trip_keeps_material_settings() {
         .find(|m| m["name"] == "Red")
         .unwrap();
     let base = &red_json["pbrMetallicRoughness"]["baseColorFactor"];
-    assert!((base[0].as_f64().unwrap() - 0.54).abs() < 1e-6);
-    // Specular 25 % is reflectance 0.02 on the Specular curve.
-    let root = 0.02f64.sqrt();
-    let ior = red_json["extensions"]["KHR_materials_ior"]["ior"]
+    assert!((base[0].as_f64().unwrap() - 0.9).abs() < 1e-6, "{red_json}");
+    let factor = red_json["extensions"]["KHR_materials_specular"]["specularFactor"]
         .as_f64()
         .unwrap();
-    assert!((ior - (1. + root) / (1. - root)).abs() < 1e-9, "{ior}");
+    assert!((factor - 0.5).abs() < 1e-9, "{factor}");
     // An export from before the curve (no "operandiSpecular" marker)
     // stored the reflectance: 0.25 reads back as the matching amount.
     let mut old = json.clone();
@@ -370,9 +370,19 @@ fn gltf_material_without_operandi_extras_uses_its_base_color() {
     }
     fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
     let back = import(&path).unwrap();
-    let red = back.scene.material("Red").unwrap();
-    assert!((red.color[1] - 0.4).abs() < 1e-6);
-    assert_eq!(red.diffuse, 1.0);
+    // Another app's material is a shader tree group now (glTF stage 1).
+    let red = back
+        .scene
+        .shader_tree
+        .nodes
+        .iter()
+        .find(|n| n.name == "Red Material")
+        .and_then(|n| match &n.kind {
+            crate::shader_tree::NodeKind::Material(m) => Some(m.diffuse_color),
+            _ => None,
+        })
+        .unwrap();
+    assert!((red[1] - 0.4).abs() < 1e-6);
 }
 
 #[test]

@@ -387,7 +387,7 @@ impl Operandi {
                     row.cells[EYE] = eye(enabled, "the skin");
                     row.selected = selected(key);
                     row.fixed = true;
-                    row.tip = Some(format!("{} joint influences", influences.len()));
+                    row.tip = Some(format!("{} influences", influences.len()));
                     rows.push(row);
                     if !open {
                         continue;
@@ -395,9 +395,10 @@ impl Operandi {
                     for inf in influences {
                         let key = ItemKey::Influence(scene, item, inf.joint);
                         let mut row = TreeRow::new(key, depth + 1, inf.name, 3);
-                        row.icon = RowIcon::Icon(icons::Icon::SkeletonTool);
+                        // MU-65: a joint's icon, or the item's own.
+                        row.icon = influence_icon(self.editor.scene.item(inf.joint));
                         row.style.dimmed = !inf.enabled || inf.missing;
-                        row.cells[EYE] = eye(inf.enabled, "this joint's influence");
+                        row.cells[EYE] = eye(inf.enabled, "this influence");
                         row.selected = selected(key);
                         row.fixed = true;
                         row.tip = Some(format!("Weight map {}", inf.map));
@@ -981,6 +982,24 @@ impl Operandi {
                     ui.close();
                 }
             }
+            // PR-51: a curve in this item becomes a user profile.
+            let has_curve = item.is_mesh() && item.mesh.has_polylines();
+            if ui
+                .gated(
+                    crate::unavailable::unless(has_curve, "This item holds no curve to save"),
+                    Button::new("Save Profile Preset…"),
+                )
+                .on_hover_text(
+                    "Save this item's curve as a profile for Bevel, Edge Bevel and Loop Slice",
+                )
+                .clicked()
+            {
+                if self.editor.scene.active().map(|i| i.id) != Some(item.id) {
+                    self.run(Command::SelectItem(Some(item.id)));
+                }
+                self.request_save_profile(None);
+                ui.close();
+            }
         });
     }
 }
@@ -1002,6 +1021,18 @@ fn rig_icon(kind: &str) -> icons::Icon {
 /// The Items row icon for an item that has no locator glyph: Backdrop's
 /// polygon, otherwise the mesh cube. Environments never show here
 /// (ENVIRONMENT-PLACEMENT §1); their icon is on the Shader Tree's rows.
+/// MU-65: a skin influence's icon: the joint icon for a joint (and for
+/// one that is gone), else the icon the item has in the list.
+fn influence_icon(item: Option<&operandi_core::Item>) -> RowIcon {
+    match item {
+        Some(i) if !i.is_joint() => match camera_light_ui::LocatorGlyph::of(i) {
+            Some(glyph) => RowIcon::Locator(glyph),
+            None => RowIcon::Icon(item_type_icon(i)),
+        },
+        _ => RowIcon::Icon(icons::Icon::SkeletonTool),
+    }
+}
+
 fn item_type_icon(item: &operandi_core::Item) -> icons::Icon {
     if item.backdrop.is_some() {
         icons::Icon::Polygon
@@ -1229,6 +1260,7 @@ impl Operandi {
                 _ => None,
             })
             .unwrap_or(true);
+        let is_item = operandi_core::skin::is_item_influence(&self.editor.scene, joint);
         if ui.button(if on { "Disable" } else { "Enable" }).clicked() {
             self.execute(&format!(
                 "operandi.skin.set item:{item} joint:{joint} enable:{}",
@@ -1240,13 +1272,52 @@ impl Operandi {
             .gated(
                 crate::unavailable::unless(
                     self.editor.scene.item(joint).is_some(),
-                    "The joint is gone",
+                    "The item is gone",
                 ),
-                Button::new("Select Joint"),
+                Button::new(if is_item {
+                    "Select Item"
+                } else {
+                    "Select Joint"
+                }),
             )
             .clicked()
         {
             self.run(Command::SelectItem(Some(joint)));
+            ui.close();
+        }
+        ui.separator();
+        // MU-62: an item has no bone, so its weights start from distance.
+        if ui
+            .gated(
+                crate::unavailable::unless(
+                    self.editor.scene.item(joint).is_some(),
+                    "The item is gone",
+                ),
+                Button::new("Fill by Distance…"),
+            )
+            .on_hover_text("Weights from how near each point is · operandi.skin.fillByDistance")
+            .clicked()
+        {
+            self.open_fill_by_distance(&format!("item:{item} influences:{joint}"));
+            ui.close();
+        }
+        // MU-64. Setup mode only, like Bind (UIC-117: greyed with why).
+        if ui
+            .gated(
+                crate::unavailable::unless(
+                    self.editor.scene.animation.setup,
+                    "Turn on Setup mode to change what is bound",
+                ),
+                Button::new("Remove Influence"),
+            )
+            .on_hover_text(
+                "Out of the skin; its share goes back to the others · operandi.skin.removeInfluence",
+            )
+            .clicked()
+        {
+            self.execute(&format!(
+                "operandi.skin.removeInfluence item:{item} influences:{joint}"
+            ));
             ui.close();
         }
     }
@@ -1323,6 +1394,27 @@ mod tests {
             .find(|i| camera_light_ui::LocatorGlyph::of(i).is_none())
             .expect("a mesh item");
         assert_eq!(item_type_icon(mesh), icons::Icon::Cube);
+    }
+
+    #[test]
+    fn influence_rows_use_the_items_own_icon() {
+        let mut scene = operandi_core::Scene::default();
+        let muscle = operandi_core::muscle_commands::add_from_picked(&mut scene).unwrap();
+        assert!(matches!(
+            influence_icon(scene.item(muscle)),
+            RowIcon::Icon(icons::Icon::Muscle)
+        ));
+        // A group locator shows its list glyph; a missing item reads as
+        // the joint it most likely was.
+        let start = scene.items.iter().find(|i| i.is_group_locator()).unwrap();
+        assert!(!matches!(
+            influence_icon(Some(start)),
+            RowIcon::Icon(icons::Icon::SkeletonTool)
+        ));
+        assert!(matches!(
+            influence_icon(None),
+            RowIcon::Icon(icons::Icon::SkeletonTool)
+        ));
     }
 
     #[test]

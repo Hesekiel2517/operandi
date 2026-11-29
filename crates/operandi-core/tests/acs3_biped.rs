@@ -309,6 +309,45 @@ fn fit_bind_save_and_reopen() {
     assert_eq!(back.character_rigs(), e.scene.character_rigs());
 }
 
+/// Regression (muscle QA, 2026-11-29): on a character whose legs meet a
+/// pelvis box, Fit put the thigh guides at the centre (a ray across at
+/// hip height hits the pelvis), making the thigh bones diagonal.
+#[test]
+fn fit_keeps_the_thighs_apart_under_a_pelvis() {
+    let mut e = biped();
+    // A pelvis and chest box from hip height up, two legs below it, as one
+    // mesh.
+    let mut mesh = Mesh::default();
+    let mut faces = Vec::new();
+    for (centre, size) in [
+        (DVec3::new(0., 1.4, 0.), DVec3::new(0.34, 0.9, 0.2)),
+        (DVec3::new(-0.14, 0.5, 0.), DVec3::new(0.13, 1.0, 0.13)),
+        (DVec3::new(0.14, 0.5, 0.), DVec3::new(0.13, 1.0, 0.13)),
+    ] {
+        let part = primitive::segmented_cube(centre, size, [2, 4, 2]).unwrap();
+        let base = mesh.vertices.len() as u32;
+        mesh.vertices.extend(part.vertices.iter().copied());
+        for f in part.faces.iter() {
+            let mut f = f.clone();
+            f.vertices.iter_mut().for_each(|v| *v += base);
+            f.uv = None;
+            faces.push(f);
+        }
+    }
+    mesh.faces = faces.into();
+    e.scene.new_mesh().unwrap();
+    let mesh_id = e.scene.items.last().unwrap().id;
+    e.scene.item_mut(mesh_id).unwrap().mesh = mesh.into();
+    let mesh = mesh_id;
+    ok(&mut e, &format!("operandi.acs.guideFit mesh:{mesh}"));
+    for side in ["L", "R"] {
+        let thigh = pos(&e, guide(&e, &format!("leg.{side}.thigh")));
+        let shin = pos(&e, guide(&e, &format!("leg.{side}.shin")));
+        assert!(thigh.x.abs() > 0.1, "{side} thigh at {thigh}");
+        assert!((shin.x.abs() - 0.14).abs() < 5e-3, "{side} shin at {shin}");
+    }
+}
+
 #[test]
 fn older_scenes_keep_their_simple_biped() {
     // A rig saved before the port (preset "biped") keeps its own guides

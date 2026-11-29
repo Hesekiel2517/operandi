@@ -588,10 +588,11 @@ fn posable(c: &crate::Command) -> bool {
         || muscle_values(c)
 }
 
-/// MU-14: a Muscle step's values (its Tension channel).
+/// MU-14, MU-70: one keyable value of a Muscle step (Tension or Bulge).
 fn muscle_values(c: &crate::Command) -> bool {
     matches!(c, crate::Command::MeshOpSet { values, .. }
-        if values.len() == 1 && values.contains_key("tension"))
+        if values.len() == 1
+            && values.keys().all(|k| crate::muscle::key_channel(k).is_some()))
 }
 
 /// The keyable channel a property row's edit `command` sets (UIC-112):
@@ -1189,6 +1190,14 @@ pub struct AnimSession {
     /// them (they need Cycles and the viewport), a headless bridge
     /// refuses them.
     pub requests: Vec<AnimRequest>,
+    /// Pass batch renders asked for (render_passes.rs); the app runs them.
+    pub pass_requests: Vec<crate::render_passes::PassRequest>,
+    /// Rec (render_passes.rs): the pass group every changed channel joins.
+    /// Not saved and not undone: a recorder left on by accident would be
+    /// worse than one that has to be started again.
+    pub pass_recording: Option<u64>,
+    /// Channels Rec added this session, for its button.
+    pub pass_recorded: usize,
     /// The running frame render or playblast: frames done, frames in all,
     /// the folder it writes to. The app keeps it current.
     pub progress: Option<(usize, usize, String)>,
@@ -1214,21 +1223,51 @@ pub enum AnimRequest {
         size: Option<[u32; 2]>,
         camera: Option<u64>,
     },
-    /// Record the active 3D view, HUD hidden, at `scale` of its size.
+    /// Record the active 3D view, HUD hidden, at `scale` of its size
+    /// (or of `size` / the camera's render size).
     Playblast {
         start: i64,
         end: i64,
         scale: f32,
         folder: Option<String>,
+        /// Name template: `<scene> <camera> <date> <time> <v>` (`<v>` the
+        /// next free version); a movie is never overwritten.
         name: String,
         /// Open the result in the system player.
         open: bool,
-        /// A movie file (frames encoded after); false keeps the PNG
-        /// sequence.
-        movie: bool,
+        /// What is written.
+        format: PlayblastFormat,
+        /// Look through this camera while recording: the movie is its
+        /// render picture. `None`: the view as it is.
+        camera: Option<PlayblastCamera>,
+        /// Exact picture size in pixels before `scale` (default: the
+        /// camera's render size with a camera, else the view's size).
+        size: Option<[u32; 2]>,
+        /// Keep the frames beside the movie.
+        keep: bool,
     },
     /// Stop the running job.
     Cancel,
+}
+
+/// What a playblast writes (TL-71).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayblastFormat {
+    /// H.264 .mp4 through ffmpeg (a PNG sequence when there is none).
+    Mp4,
+    /// ProRes .mov through ffmpeg.
+    Mov,
+    /// A PNG sequence only.
+    Images,
+}
+
+/// Which camera a playblast looks through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayblastCamera {
+    /// The scene's render camera, read when the recording starts.
+    Render,
+    /// This camera item.
+    Item(u64),
 }
 
 // ------------------------------------------------------------ auto key

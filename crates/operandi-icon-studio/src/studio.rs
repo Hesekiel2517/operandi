@@ -1257,12 +1257,15 @@ pub enum Sample {
     PsdLayers,
     /// Paint layout: a palette.
     LayoutPaint,
+    AddBodyMuscles,
+    MirrorMuscle,
     Muscle,
     AttachMuscles,
+    AddInfluence,
 }
 
 impl Sample {
-    pub const ALL: [Sample; 485] = [
+    pub const ALL: [Sample; 488] = [
         Sample::Cube,
         Sample::SelectedFace,
         Sample::Sphere,
@@ -1746,8 +1749,11 @@ impl Sample {
         Sample::TreeEffectItem,
         Sample::PsdLayers,
         Sample::LayoutPaint,
+        Sample::AddBodyMuscles,
+        Sample::MirrorMuscle,
         Sample::Muscle,
         Sample::AttachMuscles,
+        Sample::AddInfluence,
     ];
 
     /// File stem and icon slug.
@@ -2236,8 +2242,11 @@ impl Sample {
             Sample::TreeEffectItem => "tree-effect",
             Sample::PsdLayers => "psd-layers",
             Sample::LayoutPaint => "layout-paint",
+            Sample::AddBodyMuscles => "add-body-muscles",
+            Sample::MirrorMuscle => "mirror-muscle",
             Sample::Muscle => "muscle",
             Sample::AttachMuscles => "attach-muscles",
+            Sample::AddInfluence => "add-influence",
         }
     }
 
@@ -10276,6 +10285,46 @@ fn sample_mesh(sample: Sample) -> Result<Mesh> {
             }
             symbol(parts)?
         }
+        Sample::AddBodyMuscles => {
+            // A figure square on, with new muscles along its arms and legs.
+            let across = DVec3::new(1., 0., -1.).normalize();
+            let at = |x: f64, y: f64| across * x * 1.25 + DVec3::Y * (y * 1.2);
+            let toward = DVec3::ONE.normalize();
+            let mut parts = Vec::new();
+            for (a, b) in [
+                (at(0., -0.05), at(0., 0.45)),
+                (at(-0.5, 0.3), at(0.5, 0.3)),
+                (at(-0.12, -0.05), at(-0.16, -0.6)),
+                (at(0.12, -0.05), at(0.16, -0.6)),
+            ] {
+                parts.push(tube(&[a, b], 0.05, 10, CLAY)?);
+            }
+            parts.push(ball(at(0., 0.52), 0.11, CLAY)?);
+            for (a, b) in [
+                (at(-0.45, 0.3), at(-0.1, 0.3)),
+                (at(0.1, 0.3), at(0.45, 0.3)),
+                (at(-0.13, -0.08), at(-0.16, -0.5)),
+                (at(0.13, -0.08), at(0.16, -0.5)),
+            ] {
+                let path: Vec<DVec3> = (0..=12)
+                    .map(|k| a.lerp(b, f64::from(k) / 12.) + toward * 0.05)
+                    .collect();
+                parts.push(tube_with(&path, |t| muscle_radius(t, 0.1), 16, "New")?);
+            }
+            merge(parts)?
+        }
+        Sample::MirrorMuscle => {
+            // A muscle and its new mirrored twin either side of the mirror line.
+            let mut parts = Vec::new();
+            parts.push(tube(&[flat(0., -0.55), flat(0., 0.55)], 0.025, 8, "Ink")?);
+            for (side, tag) in [(-1., CLAY), (1., "New")] {
+                let a = flat(side * 0.12, -0.45);
+                let b = flat(side * 0.5, 0.42);
+                let path: Vec<DVec3> = (0..=16).map(|k| a.lerp(b, f64::from(k) / 16.)).collect();
+                parts.push(tube_with(&path, |t| muscle_radius(t, 0.2), 20, tag)?);
+            }
+            merge(parts)?
+        }
         Sample::Muscle => {
             // A muscle belly swelling between its two end locators.
             let (a, b) = (flat(-0.62, -0.5), flat(0.62, 0.5));
@@ -10297,6 +10346,15 @@ fn sample_mesh(sample: Sample) -> Result<Mesh> {
                 .map(|k| a.lerp(b, f64::from(k) / 16.) + toward * 0.15)
                 .collect();
             parts.push(tube_with(&belly, |t| muscle_radius(t, 0.22), 20, "New")?);
+            merge(parts)?
+        }
+        Sample::AddInfluence => {
+            // A skinned limb with a new locator beside it, tied to the
+            // skin it will pull.
+            let path = [flat(-0.55, -0.35), flat(-0.1, -0.15), flat(0.35, -0.3)];
+            let mut parts = vec![tube_with(&through(&path, 12), |_| 0.17, 24, CLAY)?];
+            let c = flat(0.12, 0.45) + DVec3::ONE.normalize() * 0.2;
+            parts.extend(locator(c, 0.32, "New")?);
             merge(parts)?
         }
         Sample::LayoutPaint => {

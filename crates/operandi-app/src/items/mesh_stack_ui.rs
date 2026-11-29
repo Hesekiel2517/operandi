@@ -305,12 +305,15 @@ fn position_rows(
     }
 }
 
-/// The op's selection ops (MO-50..53) under its Select by Index: each
-/// with its eye, Invert, Blend Mode and own values, a Remove button, and
-/// an Add Selection menu. Returns the one change made this frame.
+/// The op's selection rows (MO-50..53, MSS-02/10), bottom first: each
+/// with its eye, Invert, Blend Mode (the row's own, MSS-14) and its
+/// selection item's values, a Remove button, and an Add Selection menu.
+/// `sel_rows` are the op's rows resolved (`None` for a gone item). Returns the
+/// one change made this frame.
 fn selection_ops(
     ui: &mut Ui,
     op: &operandi_core::mesh_stack::MeshOp,
+    sel_rows: &[Option<SelOp>],
     below: &[operandi_core::mesh_stack::MeshOp],
     active_falloff: Option<&operandi_core::ShapeWeights>,
 ) -> (Option<SelOpEdit>, Option<egui::Rect>) {
@@ -320,9 +323,20 @@ fn selection_ops(
         .kind
         .def()
         .map_or("polygons", |d| d.selection_element().plural());
-    let count = op.selops.len();
+    let count = sel_rows.len();
     let mut edit = None;
-    for (n, s) in op.selops.iter().enumerate() {
+    for (n, s) in sel_rows.iter().enumerate() {
+        let Some(s) = s else {
+            // A link to a selection item that is gone (a file or script
+            // can leave one): only Remove makes sense.
+            ui.push_id(("selop", n), |ui| {
+                rows::value(ui, &format!("{}. (missing selection item)", n + 1), "");
+                if rows::button(ui, "Remove").clicked() {
+                    edit = Some(SelOpEdit::Remove(n));
+                }
+            });
+            continue;
+        };
         let mut next = s.clone();
         let mut remove = false;
         let mut moved = None;
@@ -352,7 +366,7 @@ fn selection_ops(
                 "How it combines with the selection ops below it",
             );
             match &mut next.kind {
-                SelKind::Index { index } => {
+                SelKind::Index { index, .. } => {
                     let tip = format!("Numbers of the {what} it picks, like 0-9,12");
                     rows::text_d(ui, "Index", index, "", &tip);
                 }
@@ -679,6 +693,8 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         "prim.ellipsoid.item" => "ellipsoid",
         "prim.toroid.item" => "torus",
         "prim.text.item" => "text",
+        "typeop.richtext.item" => "text",
+        "typeop.modifier.item" => "transform",
         "prim.arc.item" => "arc",
         "poly.bevel.item" => "bevel",
         "poly.smshift.item" => "smooth-shift",
@@ -898,7 +914,13 @@ impl TreeHooks<OpKey> for Hooks {
 impl Operandi {
     /// The Mesh Stack panel body (registered in panel_registry.rs).
     pub(super) fn mesh_stack_section(&mut self, ui: &mut Ui, _area: Rect) {
-        let Some(item) = self.editor.scene.active().filter(|i| i.is_mesh()).cloned() else {
+        let Some(item) = self
+            .editor
+            .scene
+            .active()
+            .filter(|i| i.takes_mesh_stack())
+            .cloned()
+        else {
             ui.add_space(6.);
             crate::form::rows::note(ui, "Select a mesh item to see its Mesh Stack.");
             return;
@@ -973,7 +995,7 @@ impl Operandi {
                         .collect::<Vec<_>>()
                         .join("\n"),
                 );
-            } else if op.kind.takes_selection() && op.selection.is_some() {
+            } else if op.kind.takes_selection() && !op.selection.is_empty() {
                 row.tip = Some("Works on its Select by Index".into());
             }
             row.cells[0] = Cell::Toggle {
@@ -1099,6 +1121,73 @@ impl Operandi {
                         on: !on,
                     });
                 }
+                // #118 F-2: a falloff row's eye is its Enable.
+                TreeEvent::Toggle {
+                    key: OpKey::Falloff(item, op, falloff),
+                    ..
+                } => {
+                    let on = ops
+                        .iter()
+                        .find(|o| o.id == op)
+                        .and_then(|o| o.falloffs.iter().find(|l| l.falloff == falloff))
+                        .is_some_and(|l| l.enable);
+                    self.run(Command::MeshOpFalloff(Box::new(
+                        operandi_core::meshop_tool_chain::FalloffEdit::SetRow {
+                            op: OpRef { item, op },
+                            falloff,
+                            enable: Some(!on),
+                            invert: None,
+                            blend: None,
+                        },
+                    )));
+                }
+                // #118 F-8: a falloff row dropped among its own op's rows.
+                TreeEvent::Drop { keys, at, .. }
+                    if matches!(keys.as_slice(), [OpKey::Falloff(..)]) =>
+                {
+                    let [OpKey::Falloff(item, op, falloff)] = keys.as_slice() else {
+                        continue;
+                    };
+                    let Some(rows) = ops.iter().find(|o| o.id == *op).map(|o| &o.falloffs) else {
+                        continue;
+                    };
+                    let index_of = |f: u64| rows.iter().position(|l| l.falloff == f);
+                    // Rows show top = last evaluated, as ops do. Falloff
+                    // rows are fixed, so a drop on one lands below it, and
+                    // one on the Falloffs row above them goes to the top.
+                    let target = match at {
+                        DropAt::After(OpKey::Chain(i, o)) | DropAt::On(OpKey::Chain(i, o))
+                            if (i, o) == (*item, *op) =>
+                        {
+                            Some(rows.len())
+                        }
+                        DropAt::Before(OpKey::Falloff(i, o, g))
+                        | DropAt::On(OpKey::Falloff(i, o, g))
+                            if (i, o) == (*item, *op) =>
+                        {
+                            index_of(g).map(|n| n + 1)
+                        }
+                        DropAt::After(OpKey::Falloff(i, o, g)) if (i, o) == (*item, *op) => {
+                            index_of(g)
+                        }
+                        _ => None,
+                    };
+                    if let (Some(mut to), Some(from)) = (target, index_of(*falloff)) {
+                        if to > from {
+                            to -= 1;
+                        }
+                        self.run(Command::MeshOpFalloff(Box::new(
+                            operandi_core::meshop_tool_chain::FalloffEdit::Move {
+                                op: OpRef {
+                                    item: *item,
+                                    op: *op,
+                                },
+                                falloff: *falloff,
+                                position: to,
+                            },
+                        )));
+                    }
+                }
                 TreeEvent::Drop { keys, at, .. } => {
                     // Rows show top = last evaluated, so "before" a row in the
                     // list is above it in the stack (MO-21).
@@ -1133,7 +1222,11 @@ impl Operandi {
 
     /// The active mesh and its selected op row, when an op is selected.
     pub(super) fn selected_mesh_op(&self) -> Option<(operandi_core::scene::Item, u64)> {
-        let item = self.editor.scene.active().filter(|i| i.is_mesh())?;
+        let item = self
+            .editor
+            .scene
+            .active()
+            .filter(|i| i.takes_mesh_stack())?;
         let row = self.editor.meshop_row.filter(|r| r.item == item.id)?;
         Some((item.clone(), row.op?))
     }
@@ -1269,6 +1362,16 @@ impl Operandi {
                     let default = defaults.get(key).cloned().unwrap_or_default();
                     let tip = format!("{label} ({key})");
                     let why = def.field_unavailable(key, &values);
+                    // MU-70, UIC-112: Tension and Bulge hold keys, so their
+                    // rows get the status light, the key click and menu.
+                    if def.id() == operandi_core::muscle::MUSCLE_OP
+                        && let Some(channel) = operandi_core::muscle::key_channel(key)
+                    {
+                        self.anim_row_keys(
+                            &[operandi_core::animation::ChannelKey::new(item.id, channel)],
+                            value != default,
+                        );
+                    }
                     let response = ui
                         .gated_ui(why.as_deref(), |ui| match &f.kind {
                             FieldKind::Check => {
@@ -1446,10 +1549,19 @@ impl Operandi {
             }
             if op.kind.takes_selection() {
                 rows::section(ui, "Selection", false, |ui| {
-                    let text = op
-                        .selection
-                        .as_ref()
-                        .map_or_else(|| "Whole mesh".to_string(), |s| s.text());
+                    let sel_rows = op.selection_rows(&self.editor.scene.selection_items);
+                    // Its bottom-most Select by Index row, which the
+                    // buttons below edit (MSS-43).
+                    let text = sel_rows
+                        .iter()
+                        .flatten()
+                        .find_map(|r| match &r.kind {
+                            SelKind::Index { index, .. } if !index.is_empty() => {
+                                Some(index.clone())
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| "Whole mesh".to_string());
                     rows::value(ui, "Select by Index", &text);
                     for (label, edit, tip) in [
                         (
@@ -1479,7 +1591,8 @@ impl Operandi {
                          the topology. Select polygons in Edit Base Mesh to set them.",
                     );
                     let active = self.editor.primitive_weights();
-                    let (edit, open) = selection_ops(ui, op, &stack.ops[..index], active.as_ref());
+                    let (edit, open) =
+                        selection_ops(ui, op, &sel_rows, &stack.ops[..index], active.as_ref());
                     selop_edit = edit;
                     selop_open = open;
                 });

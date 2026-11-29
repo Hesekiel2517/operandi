@@ -48,6 +48,7 @@ pub(crate) fn only(e: &mut Editor, op: OpRef, index: &str) {
         op,
         edit: SelOpEdit::Add(SelOp::new(SelKind::Index {
             index: index.into(),
+            made_on: None,
         })),
     })
     .unwrap();

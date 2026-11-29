@@ -17,12 +17,15 @@
 //! own, MSF-Q1). Other ops that add or remove points aren't shaped and
 //! say so on their row.
 //!
-//! One falloff per op for now (MSF-22, as Modo): adding or linking one
-//! replaces the op's falloff. The chain is still saved as a list whose
-//! links carry a Blend (Add, Subtract, Multiply, Min, Max, clamped to
-//! 0..1, Operandi's own), so stacking several comes without a format
-//! change; evaluation already combines them that way. Provisional: a new
-//! falloff is fitted to its op's shape
+//! Several falloffs per op (GitHub #118, F-1..F-8, Operandi's own): an
+//! op's Falloffs row stacks falloff rows. Each row ([`ChainLink`]) has
+//! its own Enable, Invert and Blend, kept on the link rather than on the
+//! falloff item, so one shared falloff can Add on one op and be inverted
+//! on another (F-2). Rows are evaluated bottom first (`MeshOp::falloffs`
+//! is stored in that order: index 0 is the bottom row); see
+//! [`blend_rows`] for the rules. Adding or linking a falloff puts a new
+//! row on top; the same falloff can't be linked twice into one op.
+//! Provisional: a new falloff is fitted to its op's shape
 //! (MSF-20, Operandi's own, MSF-Q2); deleting a falloff item drops its
 //! links (MSF-23). Only the falloffs that weigh positions are offered
 //! (Linear, Radial, Cylinder, Noise), as before.
@@ -192,6 +195,10 @@ pub const FALLOFF_OPS: &[&str] = &[
     "setvmap.weight.item",
     "subdivide.tool.item",
     "symmetrize.meshop.item",
+    // TypeOp: the effector and Text Modifier take the falloff as their
+    // activation, letter by letter.
+    "typeop.modifier.item",
+    "typeop.richtext.item",
     "uv.create.item",
     "uv.pelt.item",
     "uv.relax.item",
@@ -246,13 +253,20 @@ const SHAPED: &[&str] = &[
     "prim.ellipsoid.item",
     "prim.sphere.item",
     "prim.toroid.item",
+    "typeop.modifier.item",
+    "typeop.richtext.item",
 ];
 
-/// How a falloff in a Tool Chain combines with the weight of those before
-/// it (MSF-22, Operandi's own). The first falloff's Blend is unused.
+/// How a falloff row combines with the weight of the rows below it (F-4,
+/// Operandi's own). The bottom row that's on starts the result, so its
+/// Blend is unused. Saved by name, so the variants' order doesn't matter
+/// to files; [`FalloffBlend::ALL`] is the order the choice list shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FalloffBlend {
+    /// Only this row's weight (#118).
+    Override,
+    /// Links saved before #118 default to Add (F-7).
     #[default]
     Add,
     Subtract,
@@ -261,12 +275,48 @@ pub enum FalloffBlend {
     Max,
 }
 impl FalloffBlend {
+    /// The choices in the spec's order (F-4).
+    pub const ALL: [Self; 6] = [
+        Self::Override,
+        Self::Add,
+        Self::Subtract,
+        Self::Multiply,
+        Self::Min,
+        Self::Max,
+    ];
     pub fn is_add(&self) -> bool {
         *self == Self::Add
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Override => "Override",
+            Self::Add => "Add",
+            Self::Subtract => "Subtract",
+            Self::Multiply => "Multiply",
+            Self::Min => "Min",
+            Self::Max => "Max",
+        }
+    }
+    /// The script word, as saved: `override`, `add`, `subtract`, ...
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Override => "override",
+            Self::Add => "add",
+            Self::Subtract => "subtract",
+            Self::Multiply => "multiply",
+            Self::Min => "min",
+            Self::Max => "max",
+        }
+    }
+    pub fn parse(word: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|b| b.word().eq_ignore_ascii_case(word.trim()))
     }
     /// `so_far` combined with `w`, clamped to 0..1.
     pub fn apply(self, so_far: f64, w: f64) -> f64 {
         match self {
+            Self::Override => w,
             Self::Add => so_far + w,
             Self::Subtract => so_far - w,
             Self::Multiply => so_far * w,
@@ -277,38 +327,98 @@ impl FalloffBlend {
     }
 }
 
-/// One link in an op's Tool Chain (`MeshOp::falloffs`): a falloff
-/// item, and how it blends with the ones before it.
+fn yes() -> bool {
+    true
+}
+fn is_true(b: &bool) -> bool {
+    *b
+}
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// One row of an op's Falloffs (`MeshOp::falloffs`): a link to a falloff
+/// item, with the row's own settings (F-2). Each setting is saved only
+/// when it isn't its default, so scenes that don't use them save as they
+/// did before #118 (F-7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChainLink {
     pub falloff: u64,
+    /// Off: the row is skipped (F-5).
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub enable: bool,
+    /// The falloff's weight is turned into `1 − weight` (F-3).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub invert: bool,
     #[serde(default, skip_serializing_if = "FalloffBlend::is_add")]
     pub blend: FalloffBlend,
 }
 impl ChainLink {
+    /// A link as saved before #118: on, not inverted, Add.
     pub fn new(falloff: u64) -> Self {
+        Self::with_blend(falloff, FalloffBlend::Add)
+    }
+    pub fn with_blend(falloff: u64, blend: FalloffBlend) -> Self {
         Self {
             falloff,
-            blend: FalloffBlend::Add,
+            enable: true,
+            invert: false,
+            blend,
         }
+    }
+    /// Whether this row uses a setting a build before native v74 can't
+    /// read (persistence.rs).
+    pub fn uses_row_settings(&self) -> bool {
+        !self.enable || self.invert || self.blend == FalloffBlend::Override
     }
 }
 
 /// One falloff's weight function.
 type Weight<'a> = Box<dyn Fn(DVec3) -> f64 + 'a>;
 
-/// One linked falloff as an op reads it.
+/// One falloff row that's on, as an op reads it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChainFalloff {
     pub item: u64,
     pub blend: FalloffBlend,
+    pub invert: bool,
     pub layers: ShapeWeights,
     /// The reading mesh's own space → the falloff item's own space.
     pub to_falloff: DMat4,
 }
 
-/// An op's Tool Chain, resolved: the falloffs that shape it, in order.
+/// The weight of `rows` (bottom first) at a point, as `weigh` gives each
+/// row's own weight (F-3, F-4): the bottom row's weight starts the
+/// result; each row above is blended in with its Blend. A row's weight is
+/// clamped to 0..1, then inverted (`1 − weight`) when its Invert is on;
+/// every blend clamps to 0..1 again. `None` when there are no rows (no
+/// falloff, F-5).
+///
+/// This is the one place rows are combined. Groups (a row holding its own
+/// list of rows, a later step) evaluate their list with this same
+/// function and give its result as their row's weight.
+pub fn blend_rows<R>(
+    rows: &[R],
+    mut weigh: impl FnMut(&R) -> f64,
+    how: impl Fn(&R) -> (FalloffBlend, bool),
+) -> Option<f64> {
+    let mut so_far = None;
+    for row in rows {
+        let (blend, invert) = how(row);
+        let mut w = weigh(row).clamp(0., 1.);
+        if invert {
+            w = 1. - w;
+        }
+        so_far = Some(match so_far {
+            None => w,
+            Some(s) => blend.apply(s, w),
+        });
+    }
+    so_far
+}
+
+/// An op's Falloffs, resolved: the rows that are on, bottom first.
 /// Equal chains let a cached result stand (MO-03).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ToolChain {
@@ -321,29 +431,24 @@ impl ToolChain {
     pub fn is_empty(&self) -> bool {
         self.falloffs.is_empty()
     }
-    /// The chain's weight at a point of the mesh's own space: the first
-    /// falloff's weight, then each later one blended in (MSF-22), clamped
-    /// to 0..1. 0 everywhere with no falloff.
+    /// The chain's weight at a point of the mesh's own space
+    /// ([`blend_rows`]). 0 everywhere with no falloff.
     pub fn weigher(&self) -> impl Fn(DVec3) -> f64 + '_ {
-        let each: Vec<(DMat4, FalloffBlend, Weight<'_>)> = self
+        let each: Vec<(&ChainFalloff, Weight<'_>)> = self
             .falloffs
             .iter()
             .map(|f| {
                 let w: Weight<'_> = Box::new(f.layers.weigher(DMat4::IDENTITY));
-                (f.to_falloff, f.blend, w)
+                (f, w)
             })
             .collect();
         move |p| {
-            each.iter()
-                .enumerate()
-                .fold(0., |so_far, (i, (m, blend, w))| {
-                    let here = w(m.transform_point3(p));
-                    if i == 0 {
-                        here.clamp(0., 1.)
-                    } else {
-                        blend.apply(so_far, here)
-                    }
-                })
+            blend_rows(
+                &each,
+                |(f, w)| w(f.to_falloff.transform_point3(p)),
+                |(f, _)| (f.blend, f.invert),
+            )
+            .unwrap_or(0.)
         }
     }
     /// Checks every falloff's layers.
@@ -379,14 +484,16 @@ impl ToolChain {
 }
 
 /// `links` resolved for the mesh item `reading` in `scene`: the falloff
-/// items they name, each with the map from the mesh's space to its own.
+/// items the rows that are on name, each with the map from the mesh's
+/// space to its own. Rows that are off are left out, so with none on the
+/// chain is empty and the op isn't shaped, as with no falloff (F-5).
 pub fn resolve(scene: &Scene, reading: u64, links: &[ChainLink]) -> ToolChain {
     let mut out = ToolChain::default();
-    if links.is_empty() {
+    if !links.iter().any(|l| l.enable) {
         return out;
     }
     let mesh_world = scene.world_matrix(reading).unwrap_or(DMat4::IDENTITY);
-    for link in links {
+    for link in links.iter().filter(|l| l.enable) {
         let id = link.falloff;
         let Some(f) = scene.item(id).and_then(|i| i.falloff.as_deref()) else {
             out.missing += 1;
@@ -403,6 +510,7 @@ pub fn resolve(scene: &Scene, reading: u64, links: &[ChainLink]) -> ToolChain {
         out.falloffs.push(ChainFalloff {
             item: id,
             blend: link.blend,
+            invert: link.invert,
             layers: f.layers.clone(),
             to_falloff: world.inverse() * mesh_world,
         });
@@ -448,6 +556,8 @@ impl Scene {
             light: None,
             texture: None,
             locator: None,
+            splats: None,
+            volume: None,
             environment: None,
             common: Default::default(),
             elements: Default::default(),
@@ -541,7 +651,8 @@ pub(crate) fn retire_falloff_steps(scene: &mut Scene) -> Result<()> {
             if let Some(f) = current
                 && takes_falloff(op.kind.type_id())
             {
-                // One falloff per op (MSF-22): the step below wins.
+                // A step was shaped by the nearest Falloff step below it
+                // only, so it gets that one falloff.
                 op.falloffs = vec![ChainLink::new(f)];
             }
             kept.push(op);
@@ -553,19 +664,47 @@ pub(crate) fn retire_falloff_steps(scene: &mut Scene) -> Result<()> {
     Ok(())
 }
 
-/// One change to the falloffs (Mesh Stack Tool Chain rows, scripts).
+/// One change to the falloffs (Mesh Stack Falloffs rows, scripts).
 #[derive(Clone, Debug, PartialEq)]
 pub enum FalloffEdit {
-    /// A new falloff item of `kind`, fitted to the op, as its falloff
-    /// (one per op for now, MSF-22: it replaces the one there).
+    /// A new falloff item of `kind`, fitted to the op, as a new row on
+    /// top of the op's Falloffs (F-1).
     Add { op: OpRef, kind: FalloffKind },
-    /// An existing falloff item as the op's falloff (replacing the one
-    /// there; one falloff can feed several ops, MSF-21).
+    /// An existing falloff item as a new row on top (F-1); one falloff can
+    /// feed several ops (MSF-21), but not twice into one.
     Link { op: OpRef, falloff: u64 },
-    /// Out of the op's Tool Chain; the falloff item stays (MSF-23).
+    /// Out of the op's Falloffs; the falloff item stays (MSF-23, F-8).
     Unlink { op: OpRef, falloff: u64 },
     /// A falloff item's layers.
     Set { falloff: u64, layers: ShapeWeights },
+    /// A row's own settings (F-2); `None` keeps that setting.
+    SetRow {
+        op: OpRef,
+        falloff: u64,
+        enable: Option<bool>,
+        invert: Option<bool>,
+        blend: Option<FalloffBlend>,
+    },
+    /// A row to `position` among the op's rows, counted from the bottom
+    /// (0 = evaluated first), as `item.parent` places ops (F-8).
+    Move {
+        op: OpRef,
+        falloff: u64,
+        position: usize,
+    },
+}
+
+/// F-6: a new row's Blend. Rows go on top, so a row is the bottom one only
+/// when the op has none yet.
+fn new_row(chain: &[ChainLink], falloff: u64) -> ChainLink {
+    ChainLink::with_blend(
+        falloff,
+        if chain.is_empty() {
+            FalloffBlend::Override
+        } else {
+            FalloffBlend::Add
+        },
+    )
 }
 
 impl Editor {
@@ -574,7 +713,8 @@ impl Editor {
         let op = self
             .scene
             .item_mut(r.item)
-            .filter(|i| i.is_mesh())
+            // Meshes and Gaussian Splats items (splat_stack.rs) have stacks.
+            .filter(|i| i.takes_mesh_stack())
             .and_then(|i| i.mesh_stack.as_mut())
             .and_then(|s| s.ops.iter_mut().find(|o| o.id == r.op))
             .ok_or("That mesh operation doesn't exist")?;
@@ -599,7 +739,8 @@ impl Editor {
                     .unwrap_or_default();
                 let layers = ShapeWeights::new(kind.fitted(&values), Vec::new())?;
                 let id = self.scene.add_falloff_item(Some(op.item), layers)?;
-                *self.chain_mut(op)? = vec![ChainLink::new(id)];
+                let chain = self.chain_mut(op)?;
+                chain.push(new_row(chain, id));
                 format!("Add {} Falloff", kind.label())
             }
             FalloffEdit::Link { op, falloff } => {
@@ -613,11 +754,10 @@ impl Editor {
                     );
                 }
                 let chain = self.chain_mut(op)?;
-                let next = vec![ChainLink::new(falloff)];
-                if *chain == next {
-                    return Ok(());
+                if chain.iter().any(|l| l.falloff == falloff) {
+                    return Err("That falloff is already in this operation's Falloffs".into());
                 }
-                *chain = next;
+                chain.push(new_row(chain, falloff));
                 "Link Falloff".into()
             }
             FalloffEdit::Unlink { op, falloff } => {
@@ -641,6 +781,50 @@ impl Editor {
                 }
                 f.layers = layers;
                 format!("{} Values", item.name)
+            }
+            FalloffEdit::SetRow {
+                op,
+                falloff,
+                enable,
+                invert,
+                blend,
+            } => {
+                let chain = self.chain_mut(op)?;
+                let row = chain
+                    .iter_mut()
+                    .find(|l| l.falloff == falloff)
+                    .ok_or("That falloff isn't in this operation's Falloffs")?;
+                let was = *row;
+                row.enable = enable.unwrap_or(row.enable);
+                row.invert = invert.unwrap_or(row.invert);
+                row.blend = blend.unwrap_or(row.blend);
+                if *row == was {
+                    return Ok(());
+                }
+                "Falloff Row Settings".into()
+            }
+            FalloffEdit::Move {
+                op,
+                falloff,
+                position,
+            } => {
+                let chain = self.chain_mut(op)?;
+                let from = chain
+                    .iter()
+                    .position(|l| l.falloff == falloff)
+                    .ok_or("That falloff isn't in this operation's Falloffs")?;
+                if position >= chain.len() {
+                    return Err(format!(
+                        "position must be 0 to {} (0 is the bottom row)",
+                        chain.len() - 1
+                    ));
+                }
+                if position == from {
+                    return Ok(());
+                }
+                let row = chain.remove(from);
+                chain.insert(position, row);
+                "Move Falloff".into()
             }
         };
         self.record(label, before);

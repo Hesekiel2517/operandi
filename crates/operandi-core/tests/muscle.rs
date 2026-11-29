@@ -74,6 +74,14 @@ fn bend(a: &mut Arm, angle: f64) {
     a.e.scene.item_mut(a.elbow).unwrap().transform.rotation.z = angle;
 }
 
+/// What poses joint `role` in the Animate context: its Auto Rig
+/// controller (ACS3 port phase 2) where it has one, else the joint.
+fn drive(rig: &operandi_core::character_rig::CharacterRig, role: &str) -> u64 {
+    rig.controller(role)
+        .or_else(|| rig.joint(role))
+        .unwrap_or_else(|| panic!("no joint {role}"))
+}
+
 fn values(e: &Editor, item: u64) -> MuscleValues {
     muscle::muscle_op(&e.scene, item).expect("a muscle").1
 }
@@ -270,6 +278,56 @@ fn mu14_tension_adds_fatness_with_no_joint_moving() {
 }
 
 #[test]
+fn mu70_tension_and_bulge_show_the_key_states_of_any_channel() {
+    use operandi_core::animation::ChannelKey;
+    use operandi_core::channel_state::{self, ChannelState};
+    let (mut a, m) = arm_with_muscle();
+    for (channel, field, value) in [
+        ("muscleTension", "tension", 0.5),
+        ("muscleBulge", "bulge", 2.),
+    ] {
+        let k = ChannelKey::new(m, channel);
+        assert!(animation::keyable(&a.e.scene, m, channel), "{channel}");
+        let now = |e: &Editor| channel_state::state(&e.scene, &k, e.key_time());
+        ok(&mut a.e, "operandi.time.set frame:0");
+        assert_eq!(now(&a.e), ChannelState::Static);
+        // A light click: a key here.
+        ok(
+            &mut a.e,
+            &format!("operandi.key.toggle channels:{m}:{channel}"),
+        );
+        assert_eq!(now(&a.e), ChannelState::Key);
+        // Another frame: animated, no key there.
+        ok(&mut a.e, "operandi.time.set frame:6");
+        assert_eq!(now(&a.e), ChannelState::Animated);
+        // Changing the value in Properties on an animated channel keys it
+        // here (auto key), as a transform edit does.
+        let op = muscle::muscle_op(&a.e.scene, m).unwrap().0;
+        let mut values = serde_json::Map::new();
+        values.insert(field.into(), value.into());
+        a.e.dispatch(Command::MeshOpSet {
+            op: mesh_stack_editor::OpRef { item: m, op },
+            values,
+        })
+        .unwrap();
+        assert_eq!(now(&a.e), ChannelState::Key);
+        // Between the keys the value is on its way.
+        ok(&mut a.e, "operandi.time.set frame:3");
+        let v = serde_json::to_value(values_of(&a.e, m)).unwrap();
+        let mid = v[field].as_f64().unwrap();
+        let start = if field == "bulge" { 1. } else { 0. };
+        assert!(mid > start + 0.01 && mid < value - 0.01, "{channel}: {mid}");
+    }
+    // Other Muscle values hold no keys.
+    assert!(muscle::key_channel("radius").is_none());
+    assert!(!animation::keyable(&a.e.scene, m, "muscleRadius"));
+}
+
+fn values_of(e: &Editor, item: u64) -> MuscleValues {
+    values(e, item)
+}
+
+#[test]
 fn mu14_tension_holds_keys() {
     let (mut a, m) = arm_with_muscle();
     let key = format!("operandi.key.set channels:{m}:muscleTension");
@@ -377,8 +435,7 @@ fn skin_mesh(a: &mut Arm, points: &[DVec3], bound: bool) -> u64 {
                     type_id: skin::SKIN_OP.into(),
                     values: serde_json::to_value(values).unwrap(),
                 },
-                selection: None,
-                selops: Vec::new(),
+                selection: Vec::new(),
                 falloffs: Vec::new(),
             }],
             next_id: 1,
@@ -745,6 +802,107 @@ fn mu32_no_animation_no_jiggle_and_no_rerun_on_time_without_it() {
     assert!(reads_time(&a.e));
 }
 
+// ------------------------------------------------------- live jiggle
+
+fn fat_now(a: &Arm, m: u64) -> f64 {
+    muscle::shape(&a.e.scene, &values(&a.e, m)).unwrap().fat
+}
+
+#[test]
+fn mu71_a_hand_move_wobbles_in_the_view_then_settles_in_half_a_second() {
+    // Nothing animated, playback stopped: MU-32 gives no jiggle at all.
+    let (mut a, m) = arm_with_muscle();
+    set(&mut a.e, m, MUSCLE_OP, json!({"jiggle": 1.}));
+    let time = a.e.scene.time.current;
+    let mut live = muscle::LiveJiggle::default();
+    let straight = fat_now(&a, m);
+    assert_eq!(live.frame(0., time, || fat_now(&a, m)), straight);
+    assert!(!live.moving());
+    // The elbow is dragged shut by hand: the view's muscle lags behind.
+    bend(&mut a, FRAC_PI_2);
+    let bent = fat_now(&a, m);
+    assert!(bent > straight + 0.05);
+    let first = live.frame(1. / 60., time, || fat_now(&a, m));
+    assert!(first < bent - 0.01, "{first} vs {bent}");
+    assert!(live.moving());
+    // Asked for twice in one frame (the Muscle step, then a Muscle Push),
+    // it is one shape.
+    let twice = live.frame(1. / 60., time, || (fat_now(&a, m), fat_now(&a, m)));
+    assert_eq!(twice.0, twice.1);
+    // Outside the view's frame nothing wobbles, mid-wobble too (MU-31),
+    // and the document is as it was (never saved).
+    assert_eq!(fat_now(&a, m), bent);
+    // Let go: it overshoots, and is still half a second later.
+    let mut peak = 0f64;
+    let mut frames = 0;
+    while live.moving() {
+        peak = peak.max(live.frame(1. / 60., time, || fat_now(&a, m)));
+        frames += 1;
+        assert!(frames <= 33, "still wobbling after {frames} frames");
+    }
+    assert!(peak > bent + 1e-3, "peak {peak} vs {bent}");
+    assert_eq!(live.frame(1. / 60., time, || fat_now(&a, m)), bent);
+}
+
+#[test]
+fn mu71_only_a_hand_move_wobbles() {
+    let (mut a, m) = arm_with_muscle();
+    set(&mut a.e, m, MUSCLE_OP, json!({"jiggle": 1.}));
+    let time = a.e.scene.time.current;
+    let mut live = muscle::LiveJiggle::default();
+    live.frame(0., time, || fat_now(&a, m));
+    // A change of time with the move (stepping, scrubbing) is no hand move.
+    bend(&mut a, FRAC_PI_2);
+    let later = operandi_core::time_tick::Tick(time.0 + 1000);
+    assert_eq!(
+        live.frame(1. / 60., later, || fat_now(&a, m)),
+        fat_now(&a, m)
+    );
+    assert!(!live.moving());
+    // Nor is a changed value on the muscle itself.
+    set(&mut a.e, m, MUSCLE_OP, json!({"tension": 0.5}));
+    assert_eq!(
+        live.frame(1. / 60., later, || fat_now(&a, m)),
+        fat_now(&a, m)
+    );
+    assert!(!live.moving());
+    // Setup mode never wobbles.
+    a.e.scene.animation.setup = true;
+    live.frame(1. / 60., later, || fat_now(&a, m));
+    bend(&mut a, 0.);
+    assert_eq!(
+        live.frame(1. / 60., later, || fat_now(&a, m)),
+        fat_now(&a, m)
+    );
+    // Jiggle at 0 has nothing to wobble.
+    a.e.scene.animation.setup = false;
+    set(&mut a.e, m, MUSCLE_OP, json!({"jiggle": 0.}));
+    live.frame(1. / 60., later, || fat_now(&a, m));
+    bend(&mut a, FRAC_PI_2);
+    assert_eq!(
+        live.frame(1. / 60., later, || fat_now(&a, m)),
+        fat_now(&a, m)
+    );
+    assert!(!live.moving());
+}
+
+#[test]
+fn mu71_the_view_shows_the_wobble_and_a_render_does_not() {
+    let (mut a, m) = arm_with_muscle();
+    set(&mut a.e, m, MUSCLE_OP, json!({"jiggle": 1.}));
+    let time = a.e.scene.time.current;
+    let mut live = muscle::LiveJiggle::default();
+    live.frame(0., time, || shown(&a.e, m));
+    bend(&mut a, FRAC_PI_2);
+    let plain = shown(&a.e, m);
+    let wobbling = live.frame(1. / 60., time, || shown(&a.e, m));
+    assert_ne!(wobbling, plain);
+    // What renders and exports read is the plain shape, mid-wobble.
+    assert_eq!(shown(&a.e, m), plain);
+    let rendered = a.e.evaluated(evaluate::Purpose::Final);
+    assert_eq!(rendered.item(m).unwrap().mesh.open(), &plain);
+}
+
 // ------------------------------------------------------------ Auto Rig
 
 /// An ACS3 Biped with its skeleton built and a box bound to it.
@@ -832,7 +990,7 @@ fn mu40_mu41_add_arm_muscles_on_a_bound_acs3_biped() {
     ok(&mut e, "operandi.acs.context context:animate");
     let rig = e.scene.character_rigs().last().unwrap().clone();
     let (fore, hand) = (
-        rig.joint("arm.L.forearm").unwrap(),
+        drive(&rig, "arm.L.forearm"),
         rig.joint("arm.L.hand").unwrap(),
     );
     let hand_z = |e: &Editor| {
@@ -844,16 +1002,16 @@ fn mu40_mu41_add_arm_muscles_on_a_bound_acs3_biped() {
     let mut best = (0, 0., straight);
     for axis in 0..3 {
         for angle in [2.2, -2.2] {
-            e.scene.item_mut(fore).unwrap().transform.rotation[axis] = angle;
+            e.scene.item_mut(fore).unwrap().transform.rotation[axis] += angle;
             let z = hand_z(&e);
             if z > best.2 {
                 best = (axis, angle, z);
             }
-            e.scene.item_mut(fore).unwrap().transform.rotation[axis] = 0.;
+            e.scene.item_mut(fore).unwrap().transform.rotation[axis] -= angle;
         }
     }
     assert!(best.2 > straight + 0.05, "the elbow folds forward");
-    e.scene.item_mut(fore).unwrap().transform.rotation[best.0] = best.1;
+    e.scene.item_mut(fore).unwrap().transform.rotation[best.0] += best.1;
     let q = query(&e);
     let fat = |name: &str| {
         q["muscles"]
@@ -869,10 +1027,159 @@ fn mu40_mu41_add_arm_muscles_on_a_bound_acs3_biped() {
     assert!(fat("Tricep_L") < 0.99, "tricep {}", fat("Tricep_L"));
     near(fat("Bicep_R"), 1.);
     // Undo takes the muscles, their anchors and the push step away.
-    e.scene.item_mut(fore).unwrap().transform.rotation[best.0] = 0.;
+    e.scene.item_mut(fore).unwrap().transform.rotation[best.0] -= best.1;
     e.dispatch(Command::Undo).unwrap();
     assert_eq!(e.scene.items.len(), items);
     assert!(muscle::push_op(&e.scene, mesh).is_none());
+}
+
+/// MU-72: the hand test's steps that can be scripted (the rest is
+/// docs/MUSCLES_ARM_GUI_QA.md).
+#[test]
+fn mu72_add_arm_muscles_in_use() {
+    let (mut e, root, mesh) = bound_biped();
+    // A second mesh bound to the same rig gets the muscles too.
+    e.scene.new_mesh().unwrap();
+    let sleeve = last(&e);
+    let geo = primitive::cube_geometry(DVec3::new(1.6, 0.2, 0.2), DVec3::new(0., 1.4, 0.)).unwrap();
+    e.scene.item_mut(sleeve).unwrap().mesh = geo.into();
+    ok(
+        &mut e,
+        &format!("operandi.acs.bind rig:{root} items:{sleeve} type:distance"),
+    );
+    // Run from Animate, at a frame that isn't the first, with the skin
+    // mesh selected instead of the rig.
+    ok(&mut e, "operandi.acs.context context:animate");
+    ok(&mut e, "operandi.time.set frame:12");
+    pick(&mut e, &[mesh]);
+    ok(&mut e, "operandi.muscle.addArmMuscles");
+    assert!(!e.scene.animation.setup, "left in the mode it was run in");
+    let q = query(&e);
+    assert_eq!(q["muscles"].as_array().unwrap().len(), 4);
+    let skins = q["skins"].as_array().unwrap();
+    assert_eq!(skins.len(), 2);
+    for row in skins {
+        assert_eq!(row["afterSkin"], true);
+        assert_eq!(row["muscles"].as_array().unwrap().len(), 4);
+    }
+    // At rest every muscle is at its rest fatness and inside the body box.
+    for m in q["muscles"].as_array().unwrap() {
+        near(m["fatness"].as_f64().unwrap(), 1.);
+        for end in ["start", "end"] {
+            let p = &m[end];
+            let (x, y, z) = (
+                p[0].as_f64().unwrap(),
+                p[1].as_f64().unwrap(),
+                p[2].as_f64().unwrap(),
+            );
+            assert!(
+                x.abs() < 0.8 && (0. ..1.8).contains(&y) && z.abs() < 0.2,
+                "{} {end} at {x},{y},{z}",
+                m["name"]
+            );
+        }
+    }
+    // Undo and redo agree.
+    let with = e.scene.items.len();
+    e.dispatch(Command::Undo).unwrap();
+    assert!(muscle::push_op(&e.scene, mesh).is_none());
+    assert!(muscle::push_op(&e.scene, sleeve).is_none());
+    e.dispatch(Command::Redo).unwrap();
+    assert_eq!(e.scene.items.len(), with);
+    assert_eq!(query(&e), q);
+    // Save and reopen: the same muscles, and no doubles on a second run.
+    let bytes = persistence::encode(&e.scene).unwrap();
+    let mut fresh = Editor {
+        scene: persistence::decode(&bytes).unwrap(),
+        ..Default::default()
+    };
+    assert_eq!(query(&fresh), q);
+    let steps = fresh.history.undo.len();
+    ok(
+        &mut fresh,
+        &format!("operandi.muscle.addArmMuscles rig:{root}"),
+    );
+    assert_eq!(fresh.history.undo.len(), steps);
+    assert_eq!(fresh.scene.items.len(), with);
+    // A mesh bound afterwards gets the muscles on the next run: a small
+    // box of skin around the left bicep.
+    let bicep = q["muscles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == "Bicep_L")
+        .unwrap();
+    let at = |end: &str| {
+        let p = &bicep[end];
+        DVec3::new(
+            p[0].as_f64().unwrap(),
+            p[1].as_f64().unwrap(),
+            p[2].as_f64().unwrap(),
+        )
+    };
+    let middle = (at("start") + at("end")) * 0.5;
+    ok(&mut e, "operandi.acs.context context:meshes");
+    e.scene.new_mesh().unwrap();
+    let sleeve = last(&e);
+    let geo = primitive::cube_geometry(middle, DVec3::splat(0.09)).unwrap();
+    e.scene.item_mut(sleeve).unwrap().mesh = geo.into();
+    ok(
+        &mut e,
+        &format!("operandi.acs.bind rig:{root} items:{sleeve} type:distance"),
+    );
+    ok(&mut e, &format!("operandi.muscle.addArmMuscles rig:{root}"));
+    assert_eq!(e.scene.items.len(), with + 1);
+    assert_eq!(query(&e)["skins"].as_array().unwrap().len(), 3);
+    ok(&mut e, "operandi.acs.context context:animate");
+    // Folding an elbow moves the skin that covers the arm.
+    let rig = e.scene.character_rigs().last().unwrap().clone();
+    let fore = drive(&rig, "arm.L.forearm");
+    let off = |e: &mut Editor, on: bool| {
+        let item = e.scene.item_mut(sleeve).unwrap();
+        for op in &mut item.mesh_stack.as_mut().unwrap().ops {
+            if op.kind.type_id() == PUSH_OP {
+                op.enabled = on;
+            }
+        }
+    };
+    let mut moved = 0.;
+    for (axis, angle) in [
+        (0, 2.2),
+        (0, -2.2),
+        (1, 2.2),
+        (1, -2.2),
+        (2, 2.2),
+        (2, -2.2),
+    ] {
+        e.scene.item_mut(fore).unwrap().transform.rotation[axis] += angle;
+        let pushed = shown(&e, sleeve);
+        off(&mut e, false);
+        let plain = shown(&e, sleeve);
+        off(&mut e, true);
+        let most = pushed
+            .vertices
+            .iter()
+            .zip(&plain.vertices)
+            .map(|(a, b)| a.distance(*b))
+            .fold(0., f64::max);
+        moved = f64::max(moved, most);
+        e.scene.item_mut(fore).unwrap().transform.rotation[axis] -= angle;
+    }
+    assert!(moved > 1e-3, "the push moved the skin by {moved}");
+    // The arm muscles' forearm ends sit on the forearm bone itself, so
+    // twisting the forearm about its own length can't move them (Mac QA,
+    // B step 6).
+    let hand = rig.joint("arm.L.hand").unwrap();
+    let fore = rig.joint("arm.L.forearm").unwrap();
+    let world = |e: &Editor, id: u64| e.scene.world_matrix(id).unwrap().w_axis.truncate();
+    let (f, h) = (world(&e, fore), world(&e, hand));
+    for name in ["Bicep_L End", "Tricep_L End"] {
+        let end = e.scene.items.iter().find(|i| i.name == name).unwrap();
+        assert_eq!(end.parent, Some(fore));
+        let p = world(&e, end.id);
+        let off = (p - f).cross((h - f).normalize()).length();
+        assert!(off < 1e-9, "{name} is {off} off the bone");
+    }
 }
 
 #[test]
@@ -1028,6 +1335,653 @@ fn mu50_build_the_demo_scene() {
     }
     ok(&mut e, "operandi.time.set frame:0");
     assert!(statuses(&e, arm).iter().all(|s| *s == OpStatus::Ok));
+    persistence::save(std::path::Path::new(&path), &e.scene).unwrap();
+    println!("saved {path}");
+}
+
+// ------------------------------------------------- body muscles (part C)
+
+fn muscle_row(q: &Value, name: &str) -> Value {
+    q["muscles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == name)
+        .unwrap_or_else(|| panic!("no {name}"))
+        .clone()
+}
+
+fn point(v: &Value) -> DVec3 {
+    DVec3::new(
+        v[0].as_f64().unwrap(),
+        v[1].as_f64().unwrap(),
+        v[2].as_f64().unwrap(),
+    )
+}
+
+fn fatness_of(e: &Editor, name: &str) -> f64 {
+    muscle_row(&query(e), name)["fatness"].as_f64().unwrap()
+}
+
+const BODY: [&str; 8] = [
+    "Bicep",
+    "Tricep",
+    "Forearm_Top",
+    "Forearm_Under",
+    "Thigh_Front",
+    "Thigh_Back",
+    "Calf",
+    "Pectoral",
+];
+
+#[test]
+fn mu80_add_body_muscles_on_a_bound_acs3_biped() {
+    let (mut e, root, mesh) = bound_biped();
+    let steps = e.history.undo.len();
+    let items = e.scene.items.len();
+    ok(
+        &mut e,
+        &format!("operandi.muscle.addBodyMuscles rig:{root}"),
+    );
+    assert_eq!(e.history.undo.len(), steps + 1, "one undo step");
+    let q = query(&e);
+    assert_eq!(q["muscles"].as_array().unwrap().len(), 16);
+    // MU-81: all in the rig's Muscles group, all pushing the bound mesh.
+    let group = e
+        .scene
+        .items
+        .iter()
+        .find(|i| i.parent == Some(root) && i.name == muscle_commands::MUSCLES_GROUP)
+        .expect("a Muscles group")
+        .id;
+    let in_group = e
+        .scene
+        .items
+        .iter()
+        .filter(|i| i.parent == Some(group) && muscle::is_muscle(i))
+        .count();
+    assert_eq!(in_group, 16);
+    assert_eq!(q["skins"][0]["item"], mesh);
+    assert_eq!(q["skins"][0]["muscles"].as_array().unwrap().len(), 16);
+    for name in BODY {
+        let (l, r) = (
+            muscle_row(&q, &format!("{name}_L")),
+            muscle_row(&q, &format!("{name}_R")),
+        );
+        // Left and right mirror each other, at rest fatness.
+        for end in ["start", "end"] {
+            let (a, b) = (point(&l[end]), point(&r[end]));
+            assert!(
+                a.distance(DVec3::new(-b.x, b.y, b.z)) < 1e-6,
+                "{name} {end}: {a} vs {b}"
+            );
+            // Under the skin: inside the body the rig was bound to.
+            assert!(
+                a.x.abs() < 0.8 && (0. ..1.8).contains(&a.y) && a.z.abs() < 0.2,
+                "{name} {end} at {a}"
+            );
+        }
+        assert!(
+            point(&l["start"]).x.abs() > 0.02,
+            "{name} is off the middle"
+        );
+        near(l["fatness"].as_f64().unwrap(), 1.);
+        // A sensible muscle: longer than it is fat.
+        let length = point(&l["start"]).distance(point(&l["end"]));
+        let radius = l["values"]["radius"].as_f64().unwrap();
+        assert!(length > 3. * radius, "{name}: {length} long, {radius} fat");
+    }
+    // Run again: nothing new, no undo step.
+    ok(
+        &mut e,
+        &format!("operandi.muscle.addBodyMuscles rig:{root}"),
+    );
+    assert_eq!(e.history.undo.len(), steps + 1);
+    assert_eq!(query(&e), q);
+    // Each new muscle answers to the joint it crosses: some turn of that
+    // joint fattens it.
+    ok(&mut e, "operandi.acs.context context:animate");
+    let rig = e.scene.character_rigs().last().unwrap().clone();
+    let most = |e: &mut Editor, role: &str, name: &str| {
+        let joint = drive(&rig, role);
+        let mut best = (0., 0, 0.);
+        for axis in 0..3 {
+            for angle in [0.9, -0.9] {
+                e.scene.item_mut(joint).unwrap().transform.rotation[axis] += angle;
+                let fat = fatness_of(e, name);
+                if fat > best.0 {
+                    best = (fat, axis, angle);
+                }
+                e.scene.item_mut(joint).unwrap().transform.rotation[axis] -= angle;
+            }
+        }
+        best
+    };
+    for (role, name) in [
+        ("arm.L.hand", "Forearm_Top_L"),
+        ("arm.L.hand", "Forearm_Under_L"),
+        ("leg.L.shin", "Thigh_Back_L"),
+        ("leg.L.shin", "Thigh_Front_L"),
+        ("leg.L.foot", "Calf_L"),
+        ("arm.L.arm", "Pectoral_L"),
+    ] {
+        let (fat, ..) = most(&mut e, role, name);
+        assert!(fat > 1.025, "{name} only reaches {fat} when {role} turns");
+    }
+    // What fattens one side of a limb thins the other.
+    for (role, a, b) in [
+        ("arm.L.hand", "Forearm_Top_L", "Forearm_Under_L"),
+        ("leg.L.shin", "Thigh_Back_L", "Thigh_Front_L"),
+    ] {
+        let (_, axis, angle) = most(&mut e, role, a);
+        let joint = drive(&rig, role);
+        e.scene.item_mut(joint).unwrap().transform.rotation[axis] += angle;
+        assert!(fatness_of(&e, b) < 0.995, "{b} with {a} flexed");
+        // The other side of the body doesn't notice.
+        near(fatness_of(&e, &a.replace("_L", "_R")), 1.);
+        e.scene.item_mut(joint).unwrap().transform.rotation[axis] -= angle;
+    }
+    // Undo takes all of it away.
+    e.dispatch(Command::Undo).unwrap();
+    assert_eq!(e.scene.items.len(), items);
+    assert!(muscle::push_op(&e.scene, mesh).is_none());
+}
+
+#[test]
+fn mu80_sizes_follow_the_rigs_size() {
+    let radius_of = |height: f64| {
+        let mut e = Editor::default();
+        ok(&mut e, &format!("operandi.acs.rigAdd height:{height}"));
+        ok(&mut e, "operandi.acs.build");
+        ok(&mut e, "operandi.muscle.addBodyMuscles");
+        let q = query(&e);
+        let row = muscle_row(&q, "Thigh_Front_L");
+        (
+            row["values"]["radius"].as_f64().unwrap(),
+            point(&row["start"]).distance(point(&row["end"])),
+        )
+    };
+    let (tall, small) = (radius_of(1.8), radius_of(0.9));
+    near(tall.0, small.0 * 2.);
+    assert!((tall.1 - small.1 * 2.).abs() < 1e-6);
+}
+
+#[test]
+fn mu81_body_muscles_add_only_what_is_missing() {
+    let (mut e, root, _) = bound_biped();
+    ok(&mut e, &format!("operandi.muscle.addArmMuscles rig:{root}"));
+    let arms: Vec<(String, u64)> = e
+        .scene
+        .items
+        .iter()
+        .filter(|i| muscle::is_muscle(i))
+        .map(|i| (i.name.clone(), i.id))
+        .collect();
+    assert_eq!(arms.len(), 4);
+    let steps = e.history.undo.len();
+    ok(
+        &mut e,
+        &format!("operandi.muscle.addBodyMuscles rig:{root}"),
+    );
+    assert_eq!(e.history.undo.len(), steps + 1);
+    let all: Vec<(String, u64)> = e
+        .scene
+        .items
+        .iter()
+        .filter(|i| muscle::is_muscle(i))
+        .map(|i| (i.name.clone(), i.id))
+        .collect();
+    assert_eq!(all.len(), 16);
+    // The arm muscles are the ones that were there, not doubles.
+    for arm in &arms {
+        assert_eq!(all.iter().filter(|m| m.0 == arm.0).count(), 1);
+        assert!(all.contains(arm));
+    }
+    assert_eq!(
+        query(&e)["skins"][0]["muscles"].as_array().unwrap().len(),
+        16
+    );
+    // Needs an ACS3 Biped with its skeleton.
+    let mut bare = Editor::default();
+    ok(&mut bare, "operandi.acs.rigAdd");
+    assert!(err(&mut bare, "operandi.muscle.addBodyMuscles").contains("Build the skeleton"));
+    assert_eq!(
+        bare.scene
+            .items
+            .iter()
+            .filter(|i| i.name == "Muscles")
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn mu82_mirror_makes_then_updates_a_free_muscles_twin() {
+    let mut e = Editor::default();
+    let locator = |e: &mut Editor, name: &str, at: DVec3| {
+        let id = e.scene.add_group_locator_named(Some(name.into())).unwrap();
+        e.scene.item_mut(id).unwrap().transform.translation = at;
+        id
+    };
+    let a = locator(&mut e, "Top", DVec3::new(0.2, 1., 0.1));
+    let b = locator(&mut e, "Bottom", DVec3::new(0.3, 0.6, 0.));
+    ok(&mut e, &format!("operandi.muscle.add start:{a} end:{b}"));
+    let m = last(&e);
+    set(
+        &mut e,
+        m,
+        MUSCLE_OP,
+        json!({"radius": 0.05, "tension": 0.25}),
+    );
+    let (steps, items) = (e.history.undo.len(), e.scene.items.len());
+    pick(&mut e, &[m]);
+    ok(&mut e, "operandi.muscle.mirror");
+    assert_eq!(e.history.undo.len(), steps + 1, "one undo step");
+    // A twin and its two anchors.
+    assert_eq!(e.scene.items.len(), items + 3);
+    let twin = e
+        .scene
+        .items
+        .iter()
+        .find(|i| i.name == "Muscle Mirror")
+        .expect("the twin")
+        .id;
+    let world = |e: &Editor, id: u64| e.scene.world_matrix(id).unwrap().w_axis.truncate();
+    let check = |e: &Editor| {
+        let (v, t) = (values(e, m), values(e, twin));
+        for (mine, theirs) in [(v.start, t.start), (v.end, t.end)] {
+            assert_ne!(mine, theirs);
+            let (p, q) = (world(e, mine), world(e, theirs));
+            assert!(p.distance(DVec3::new(-q.x, q.y, q.z)) < 1e-9, "{p} vs {q}");
+        }
+        assert_eq!(
+            MuscleValues {
+                start: v.start,
+                end: v.end,
+                ..t
+            },
+            v
+        );
+    };
+    check(&e);
+    assert_eq!(shown(&e, twin).vertices.len(), shown(&e, m).vertices.len());
+    // Change the muscle and move an end: mirroring again updates the twin
+    // and makes nothing new.
+    set(&mut e, m, MUSCLE_OP, json!({"radius": 0.02, "bulge": 0.5}));
+    e.scene.item_mut(a).unwrap().transform.translation = DVec3::new(0.4, 1.1, 0.);
+    let items = e.scene.items.len();
+    ok(&mut e, &format!("operandi.muscle.mirror item:{m}"));
+    assert_eq!(e.scene.items.len(), items);
+    check(&e);
+    // Mirroring the twin comes back to the muscle itself.
+    ok(&mut e, &format!("operandi.muscle.mirror item:{twin}"));
+    assert_eq!(e.scene.items.len(), items);
+    check(&e);
+    // Nothing changed: no undo step.
+    let steps = e.history.undo.len();
+    ok(&mut e, &format!("operandi.muscle.mirror item:{m}"));
+    assert_eq!(e.history.undo.len(), steps);
+    // Not a muscle, nothing picked.
+    assert!(err(&mut e, &format!("operandi.muscle.mirror item:{a}")).contains("isn't a muscle"));
+    pick(&mut e, &[a]);
+    assert!(err(&mut e, "operandi.muscle.mirror").contains("Select a muscle"));
+}
+
+#[test]
+fn mu82_mirror_on_a_rig_uses_the_other_sides_joints() {
+    let (mut e, root, mesh) = bound_biped();
+    ok(&mut e, &format!("operandi.muscle.addArmMuscles rig:{root}"));
+    let rig = e.scene.character_rigs().last().unwrap().clone();
+    let id_of =
+        |e: &Editor, name: &str| e.scene.items.iter().find(|i| i.name == name).map(|i| i.id);
+    let (left, right) = (id_of(&e, "Bicep_L").unwrap(), id_of(&e, "Bicep_R").unwrap());
+    // Reshape the left bicep, then mirror: the right one follows, and
+    // nothing new is made.
+    set(
+        &mut e,
+        left,
+        MUSCLE_OP,
+        json!({"radius": 0.05, "jiggle": 0.4}),
+    );
+    let start = values(&e, left).start;
+    e.scene.item_mut(start).unwrap().transform.translation.y += 0.03;
+    let items = e.scene.items.len();
+    ok(&mut e, &format!("operandi.muscle.mirror item:{left}"));
+    assert_eq!(e.scene.items.len(), items);
+    let q = query(&e);
+    let (l, r) = (muscle_row(&q, "Bicep_L"), muscle_row(&q, "Bicep_R"));
+    for end in ["start", "end"] {
+        let (a, b) = (point(&l[end]), point(&r[end]));
+        assert!(a.distance(DVec3::new(-b.x, b.y, b.z)) < 1e-6, "{a} vs {b}");
+    }
+    let (lv, rv) = (values(&e, left), values(&e, right));
+    assert_eq!(
+        (rv.radius, rv.jiggle, rv.rest_length),
+        (0.05, 0.4, lv.rest_length)
+    );
+    // A hand-made muscle straight between rig joints, chest to left arm:
+    // its twin runs from the same chest joint to the right arm, with no
+    // new anchors, and pushes the same mesh.
+    let (chest, arm_l, arm_r) = (
+        rig.joint("spine.C.chest").unwrap(),
+        rig.joint("arm.L.arm").unwrap(),
+        rig.joint("arm.R.arm").unwrap(),
+    );
+    ok(
+        &mut e,
+        &format!("operandi.muscle.add start:{chest} end:{arm_l}"),
+    );
+    let lat = last(&e);
+    e.scene.item_mut(lat).unwrap().name = "Lat_L".into();
+    ok(
+        &mut e,
+        &format!("operandi.muscle.attach item:{mesh} muscles:{lat}"),
+    );
+    let items = e.scene.items.len();
+    // Mirrored from Animate, mid-pose: the setup pose is what is mirrored.
+    ok(&mut e, "operandi.acs.context context:animate");
+    e.scene.item_mut(arm_l).unwrap().transform.rotation.z = 0.7;
+    ok(&mut e, &format!("operandi.muscle.mirror item:{lat}"));
+    e.scene.item_mut(arm_l).unwrap().transform.rotation.z = 0.;
+    assert_eq!(e.scene.items.len(), items + 1);
+    let twin = id_of(&e, "Lat_R").expect("Lat_R");
+    let tv = values(&e, twin);
+    assert_eq!((tv.start, tv.end), (chest, arm_r));
+    near(tv.rest_length, values(&e, lat).rest_length);
+    let pushed = muscle::push_op(&e.scene, mesh).unwrap().1.muscles;
+    assert!(pushed.contains(&twin));
+    // One undo takes the twin away again.
+    e.dispatch(Command::Undo).unwrap();
+    assert!(id_of(&e, "Lat_R").is_none());
+    // A muscle along the middle has no other side.
+    let tip = rig.joint("spine.C.chestTip").unwrap();
+    ok(
+        &mut e,
+        &format!("operandi.muscle.add start:{chest} end:{tip}"),
+    );
+    let mid = last(&e);
+    assert!(err(&mut e, &format!("operandi.muscle.mirror item:{mid}")).contains("middle"));
+}
+
+/// Mac QA, part C step 7: with the left elbow keyed bent and that frame
+/// showing, muscles are still placed, measured and mirrored in the setup
+/// pose, and the scene is left in the mode and pose it was in.
+#[test]
+fn mu80_mu82_keyed_poses_dont_move_where_muscles_go() {
+    let (mut posed, root, _) = bound_biped();
+    let (mut plain, plain_root, _) = bound_biped();
+    let rig = posed.scene.character_rigs().last().unwrap().clone();
+    let fore = drive(&rig, "arm.L.forearm");
+    ok(&mut posed, "operandi.acs.context context:animate");
+    ok(
+        &mut posed,
+        &format!("operandi.key.set channels:{fore}:rot.Y"),
+    );
+    ok(&mut posed, "operandi.time.set frame:20");
+    let mut transform = posed.scene.item(fore).unwrap().transform.clone();
+    transform.rotation.y += 1.3;
+    posed
+        .dispatch(Command::ItemTransform {
+            item: fore,
+            transform,
+        })
+        .unwrap();
+    ok(
+        &mut posed,
+        &format!("operandi.key.set channels:{fore}:rot.Y"),
+    );
+    let bent = posed.scene.item(fore).unwrap().transform.rotation.y;
+    // Added on the bent frame: the same muscles as on an unposed rig.
+    ok(
+        &mut posed,
+        &format!("operandi.muscle.addBodyMuscles rig:{root}"),
+    );
+    ok(
+        &mut plain,
+        &format!("operandi.muscle.addBodyMuscles rig:{plain_root}"),
+    );
+    assert!(!posed.scene.animation.setup);
+    assert_eq!(posed.scene.item(fore).unwrap().transform.rotation.y, bent);
+    let id_of = |e: &Editor, name: &str| e.scene.items.iter().find(|i| i.name == name).unwrap().id;
+    for name in ["Bicep_L", "Tricep_L", "Bicep_R", "Calf_L"] {
+        let (a, b) = (
+            values(&posed, id_of(&posed, name)),
+            values(&plain, id_of(&plain, name)),
+        );
+        near(a.rest_length, b.rest_length);
+        for end in ["Start", "End"] {
+            let anchor = format!("{name} {end}");
+            let (p, q) = (
+                posed.scene.item(id_of(&posed, &anchor)).unwrap(),
+                plain.scene.item(id_of(&plain, &anchor)).unwrap(),
+            );
+            assert!(
+                p.transform.translation.distance(q.transform.translation) < 1e-9,
+                "{anchor}"
+            );
+        }
+    }
+    // Showing the bent frame, the left bicep is flexed and the right isn't.
+    assert!(fatness_of(&posed, "Bicep_L") > 1.02);
+    near(fatness_of(&posed, "Bicep_R"), 1.);
+    // Mirror the left bicep there: the right one stays where it was (the
+    // mirror of the left's setup pose), not at the mirror of the bent arm.
+    let (left, right) = (id_of(&posed, "Bicep_L"), id_of(&posed, "Bicep_R"));
+    let end_r = id_of(&posed, "Bicep_R End");
+    let was = posed.scene.item(end_r).unwrap().transform.translation;
+    set(&mut posed, left, MUSCLE_OP, json!({"radius": 0.04}));
+    ok(&mut posed, &format!("operandi.muscle.mirror item:{left}"));
+    assert_eq!(values(&posed, right).radius, 0.04);
+    let now = posed.scene.item(end_r).unwrap().transform.translation;
+    assert!(now.distance(was) < 1e-9, "{now} vs {was}");
+    near(fatness_of(&posed, "Bicep_R"), 1.);
+    // Undo leaves the frame, the pose and the mode alone.
+    posed.dispatch(Command::Undo).unwrap();
+    assert!(!posed.scene.animation.setup);
+    assert_eq!(posed.scene.item(fore).unwrap().transform.rotation.y, bent);
+    assert_ne!(values(&posed, right).radius, 0.04);
+}
+
+#[test]
+fn mu82_names_swap_sides() {
+    use operandi_core::muscle_rig::other_side;
+    assert_eq!(other_side("Bicep_L").as_deref(), Some("Bicep_R"));
+    assert_eq!(
+        other_side("Bicep_R Start").as_deref(),
+        Some("Bicep_L Start")
+    );
+    assert_eq!(
+        other_side("Forearm_Top_L").as_deref(),
+        Some("Forearm_Top_R")
+    );
+    assert_eq!(other_side("Thigh_Left"), None);
+    assert_eq!(other_side("Muscle"), None);
+}
+
+/// MU-83: writes the second demo scene: an ACS3 Biped with a stand-in
+/// body of capsules bound to it, the full set of body muscles with
+/// Jiggle on, and a one-second flex (both elbows and both knees fold
+/// and stop hard).
+/// Run: `OPERANDI_MUSCLE_DEMO=/path/Muscle-Demo-Body.opscene cargo test
+/// --locked --workspace -- muscle::mu83 --ignored --nocapture`
+#[test]
+#[ignore = "writes the demo scene; needs OPERANDI_MUSCLE_DEMO"]
+fn mu83_build_the_body_demo_scene() {
+    let path = std::env::var("OPERANDI_MUSCLE_DEMO").expect("OPERANDI_MUSCLE_DEMO=<file.opscene>");
+    let mut e = Editor::default();
+    ok(&mut e, "operandi.acs.rigAdd height:1.8");
+    let root = e.scene.character_rigs().last().unwrap().root;
+    ok(&mut e, "operandi.acs.build");
+    let rig = e.scene.character_rigs().last().unwrap().clone();
+    let at = |e: &Editor, role: &str| {
+        e.scene
+            .world_matrix(rig.joint(role).unwrap_or_else(|| panic!("no {role}")))
+            .unwrap()
+            .w_axis
+            .truncate()
+    };
+    // A capsule of skin around each bone, dense enough to show a bulge.
+    let mut skins = Vec::new();
+    let mut limb = |e: &mut Editor, name: &str, from: &str, to: &str, radius: f64| {
+        let (a, b) = (at(e, from), at(e, to));
+        let half = (b - a).length() * 0.5 + radius * 0.6;
+        let mut mesh = shapes::capsule_geometry(&shapes::CapsuleParameters {
+            position: DVec3::ZERO,
+            radius: DVec3::new(half, radius, radius),
+            sides: 28,
+            segments: 36,
+            end_segments: 5,
+            end_size: radius,
+            axis: 0,
+            ..Default::default()
+        })
+        .unwrap();
+        let turn = glam::DQuat::from_rotation_arc(DVec3::X, (b - a).normalize());
+        for v in &mut mesh.vertices {
+            *v = (a + b) * 0.5 + turn * *v;
+        }
+        e.scene.new_mesh_named(Some(name.into())).unwrap();
+        let id = last(e);
+        e.scene.item_mut(id).unwrap().mesh = mesh.into();
+        skins.push(id);
+    };
+    limb(&mut e, "Torso", "spine.C.root", "neck.C.seg1", 0.15);
+    for s in ["L", "R"] {
+        let r = |role: &str| role.replace("{s}", s);
+        limb(
+            &mut e,
+            &r("UpperArm_{s}"),
+            &r("arm.{s}.arm"),
+            &r("arm.{s}.forearm"),
+            0.05,
+        );
+        limb(
+            &mut e,
+            &r("Forearm_{s}"),
+            &r("arm.{s}.forearm"),
+            &r("arm.{s}.hand"),
+            0.04,
+        );
+        limb(
+            &mut e,
+            &r("Thigh_{s}"),
+            &r("leg.{s}.thigh"),
+            &r("leg.{s}.shin"),
+            0.085,
+        );
+        limb(
+            &mut e,
+            &r("Shin_{s}"),
+            &r("leg.{s}.shin"),
+            &r("leg.{s}.foot"),
+            0.06,
+        );
+    }
+    let list = skins
+        .iter()
+        .map(u64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    ok(
+        &mut e,
+        &format!("operandi.acs.bind rig:{root} items:{list} type:distance"),
+    );
+    ok(
+        &mut e,
+        &format!("operandi.muscle.addBodyMuscles rig:{root}"),
+    );
+    let muscles: Vec<u64> = e
+        .scene
+        .items
+        .iter()
+        .filter(|i| muscle::is_muscle(i))
+        .map(|i| i.id)
+        .collect();
+    assert_eq!(muscles.len(), 16);
+    for &m in &muscles {
+        set(
+            &mut e,
+            m,
+            MUSCLE_OP,
+            json!({"jiggle": 0.6, "stiffness": 0.2, "damping": 0.15}),
+        );
+    }
+    ok(&mut e, "operandi.acs.context context:animate");
+    // The flex: elbows fold the hands forward and knees fold the feet
+    // back, from the rest pose at frame 0 to folded one second later.
+    let second = e.scene.time.rate.as_f64().round() as i64;
+    let forward = e.scene.world_matrix(root).unwrap().z_axis.truncate();
+    for (role, tip, name, angle, way) in [
+        ("arm.L.forearm", "arm.L.hand", "Bicep_L", 2.0f64, 1.),
+        ("arm.R.forearm", "arm.R.hand", "Bicep_R", 2.0, 1.),
+        ("leg.L.shin", "leg.L.foot", "Thigh_Back_L", 1.1, -1.),
+        ("leg.R.shin", "leg.R.foot", "Thigh_Back_R", 1.1, -1.),
+    ] {
+        let joint = rig.joint(role).unwrap();
+        let tip = rig.joint(tip).unwrap();
+        let reach = |e: &Editor| {
+            let s = e.evaluated(evaluate::Purpose::Final);
+            s.world_matrix(tip).unwrap().w_axis.truncate().dot(forward) * way
+        };
+        // A joint's rest rotation isn't zero: turn from where it is.
+        let rest = e.scene.item(joint).unwrap().transform.rotation;
+        let mut best = (f64::MIN, 0, 0.);
+        for axis in 0..3 {
+            for turn in [angle, -angle] {
+                e.scene.item_mut(joint).unwrap().transform.rotation[axis] = rest[axis] + turn;
+                let far = reach(&e);
+                if far > best.0 {
+                    best = (far, axis, rest[axis] + turn);
+                }
+                e.scene.item_mut(joint).unwrap().transform.rotation[axis] = rest[axis];
+            }
+        }
+        let channel = format!("{joint}:rot.{}", ["X", "Y", "Z"][best.1]);
+        ok(&mut e, "operandi.time.set frame:0");
+        ok(&mut e, &format!("operandi.key.set channels:{channel}"));
+        ok(&mut e, &format!("operandi.time.set frame:{second}"));
+        let mut transform = e.scene.item(joint).unwrap().transform.clone();
+        transform.rotation[best.1] = best.2;
+        e.dispatch(Command::ItemTransform {
+            item: joint,
+            transform,
+        })
+        .unwrap();
+        ok(&mut e, &format!("operandi.key.set channels:{channel}"));
+        // The hard stop: still speeding up when it ends.
+        ok(
+            &mut e,
+            &format!("operandi.key.select keys:{channel}@{second}"),
+        );
+        ok(&mut e, "operandi.key.break");
+        ok(
+            &mut e,
+            &format!(
+                "operandi.key.handle side:in slope:{}",
+                2. * (best.2 - rest[best.1]) / second as f64
+            ),
+        );
+        ok(&mut e, "operandi.key.select mode:clear");
+        println!("{role}: {name} reaches {:.3}", fatness_of(&e, name));
+        assert!(
+            fatness_of(&e, name) > 1.02,
+            "{name} fattens as {role} folds"
+        );
+    }
+    for frame in (0..=second + 12).step_by(4) {
+        ok(&mut e, &format!("operandi.time.set frame:{frame}"));
+        println!(
+            "frame {frame:3}: bicep {:.3}  tricep {:.3}  thigh back {:.3}  thigh front {:.3}",
+            fatness_of(&e, "Bicep_L"),
+            fatness_of(&e, "Tricep_L"),
+            fatness_of(&e, "Thigh_Back_L"),
+            fatness_of(&e, "Thigh_Front_L"),
+        );
+    }
+    ok(&mut e, "operandi.time.set frame:0");
+    for &skin in &skins {
+        assert!(statuses(&e, skin).iter().all(|s| *s == OpStatus::Ok));
+    }
     persistence::save(std::path::Path::new(&path), &e.scene).unwrap();
     println!("saved {path}");
 }

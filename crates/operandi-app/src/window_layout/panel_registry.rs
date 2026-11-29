@@ -41,6 +41,13 @@ pub enum PanelKind {
     /// The Statistics panel (statistics_ui.rs): counts by group, +/− to
     /// select them.
     Statistics,
+    /// Render passes (render_passes_ui.rs): the pass table and
+    /// combinations.
+    RenderPasses,
+    /// Tool Properties as a panel of its own (TMB-43): a tab in any panel
+    /// group, torn off, docked or floated. While one is anywhere in the
+    /// layout, the tool bar shows no Tool Properties (TMB-44).
+    ToolProperties,
     /// The Schematic (schematic_ui.rs), docked in the main window: the
     /// Windows pie puts it under the views (window_pie.rs). Its own window
     /// stays shut while it is docked.
@@ -166,6 +173,18 @@ pub static REGISTRY: &[PanelType] = &[
         name: "Statistics",
         category: Category::Info,
         draw: |a, ui, rect| a.statistics_panel(ui, rect),
+    },
+    PanelType {
+        kind: PanelKind::RenderPasses,
+        name: "Render Passes",
+        category: Category::Editors,
+        draw: |a, ui, rect| a.render_passes_panel(ui, rect),
+    },
+    PanelType {
+        kind: PanelKind::ToolProperties,
+        name: "Tool Properties",
+        category: Category::Properties,
+        draw: |a, ui, rect| a.tool_properties_panel(ui, rect, false),
     },
     PanelType {
         kind: PanelKind::NodeView,
@@ -582,6 +601,8 @@ mod tests {
             PanelKind::NodeView,
             PanelKind::VertexNormalTools,
             PanelKind::Statistics,
+            PanelKind::RenderPasses,
+            PanelKind::ToolProperties,
         ] {
             assert_eq!(REGISTRY.iter().filter(|t| t.kind == kind).count(), 1);
         }

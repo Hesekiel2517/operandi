@@ -30,12 +30,30 @@ pub mod paint_stroke;
 pub mod paint_tips;
 #[path = "selections/selection_inference.rs"]
 pub mod selection_inference;
+#[path = "splats/splat_cloud.rs"]
+pub mod splat_cloud;
+#[path = "splats/splat_deform.rs"]
+pub mod splat_deform;
+#[path = "splats/splat_filter.rs"]
+pub mod splat_filter;
+#[path = "splats/splat_sort.rs"]
+pub mod splat_sort;
 #[path = "uv/uv_atlas.rs"]
 pub mod uv_atlas;
 #[path = "uv/uv_box.rs"]
 pub mod uv_box;
 #[path = "uv/uv_charts.rs"]
 pub mod uv_charts;
+/// Largest file read whole: interchange imports, Gaussian Splats captures
+/// and VDB files. Text OBJ files of real models can be large;
+/// the mesh validator's point/face budget still applies after parsing.
+/// A text OBJ of 5 million polygons is about 500 MB, so this was raised
+/// from 512 MiB; it only stops a file far bigger than any real model from
+/// being read into memory whole.
+/// Raised from 4 GiB with scene Open (hidden-limits B7): a 50M polygon OBJ
+/// is 3-5 GB. What fits in memory is read.
+pub(crate) const MAX_IMPORT_BYTES: u64 = 256 << 30;
+
 pub use action_center::*;
 #[path = "transforms/align_tools.rs"]
 pub mod align_tools;
@@ -79,6 +97,18 @@ pub mod sketch;
 pub use clipboard::{Clipboard, PastePlacement};
 #[path = "curve_tools/text.rs"]
 pub mod text;
+#[path = "typeop/typeop_document.rs"]
+pub mod typeop_document;
+#[path = "typeop/typeop_effect.rs"]
+pub mod typeop_effect;
+#[path = "typeop/typeop_fonts.rs"]
+pub mod typeop_fonts;
+#[path = "typeop/typeop_layout.rs"]
+pub mod typeop_layout;
+#[path = "typeop/typeop_op.rs"]
+pub mod typeop_op;
+#[path = "typeop/typeop_tessellate.rs"]
+pub mod typeop_tessellate;
 pub use curve_edit::{AddGeometry, CurveEdit};
 pub use text::{TextJustification, TextLocation, TextParameters};
 #[path = "primitives/unit_insert.rs"]
@@ -145,6 +175,10 @@ mod flip_it;
 pub mod freeze;
 #[path = "geometry/fxhash.rs"]
 pub mod fxhash;
+#[path = "geometry/heat_geodesic.rs"]
+pub mod heat_geodesic;
+#[path = "deformers/heat_weight.rs"]
+pub mod heat_weight;
 pub mod interchange;
 pub mod lxo;
 pub use component_modes::{Mode, SetKind, SetRef};
@@ -210,6 +244,8 @@ pub mod procedural;
 pub mod process_occlusion;
 #[path = "render/render_outputs.rs"]
 pub mod render_outputs;
+#[path = "render/render_passes.rs"]
+pub mod render_passes;
 #[path = "materials/shader_eval.rs"]
 pub mod shader_eval;
 #[path = "materials/shader_func.rs"]
@@ -285,6 +321,8 @@ pub use polygon_part::*;
 pub use polygon_unify::*;
 #[path = "rigging/acs3_biped.rs"]
 pub mod acs3_biped;
+#[path = "rigging/acs3_controllers.rs"]
+pub mod acs3_controllers;
 #[path = "edges/bridge_commands.rs"]
 mod bridge_commands;
 #[path = "anim/channels.rs"]
@@ -545,6 +583,8 @@ mod meshop_rotate_effector;
 mod meshop_scene;
 #[path = "meshops/meshop_selection.rs"]
 pub mod meshop_selection;
+#[path = "meshops/meshop_selection_items.rs"]
+pub mod meshop_selection_items;
 #[path = "meshops/meshop_set_edge_weight.rs"]
 mod meshop_set_edge_weight;
 #[path = "meshops/meshop_set_rgb.rs"]
@@ -593,6 +633,8 @@ pub mod meshop_wrap;
 pub mod muscle;
 #[path = "rigging/muscle_commands.rs"]
 pub mod muscle_commands;
+#[path = "rigging/muscle_rig.rs"]
+pub mod muscle_rig;
 #[path = "rigging/pose_tool.rs"]
 pub mod pose_tool;
 #[path = "kits/render_renderer.rs"]
@@ -629,8 +671,12 @@ pub mod skin;
 pub mod skin_bind;
 #[path = "rigging/skin_commands.rs"]
 pub mod skin_commands;
+#[path = "rigging/skin_influence.rs"]
+pub mod skin_influence;
 #[path = "rigging/skin_weights.rs"]
 pub mod skin_weights;
+#[path = "meshops/splat_stack.rs"]
+pub mod splat_stack;
 #[path = "anim/time_tick.rs"]
 pub mod time_tick;
 pub use boolean::{BooleanOp, BooleanOptions, BooleanProblem, DriveMesh};
@@ -658,7 +704,12 @@ pub mod path_slice;
 pub use axis_slice::{AxisSlice, AxisSliceMode, axis_slice_bounds, axis_slice_planes};
 #[path = "scene_items/profile.rs"]
 pub mod profile;
-pub use profile::{ProfilePick, ProfilePoint, ProfileShape};
+pub use profile::{
+    CustomProfile, Profile, ProfileAxis, ProfileDimension, ProfileGroup, ProfilePick, ProfilePoint,
+    ProfileShape, ProfileSource,
+};
+#[path = "scene_items/profile_preset.rs"]
+pub mod profile_preset;
 #[path = "slicing/slice.rs"]
 pub mod slice;
 #[path = "geometry/slice_cut.rs"]
@@ -791,6 +842,8 @@ pub mod deform_finish;
 pub mod falloff;
 #[path = "meshops/mesh_stack_deform.rs"]
 pub mod mesh_stack_deform;
+#[path = "selections/select_conditional.rs"]
+pub mod select_conditional;
 #[path = "selections/select_tools.rs"]
 pub mod select_tools;
 #[path = "polygons/topology_cleanup.rs"]
@@ -842,7 +895,10 @@ pub use falloff::{
 pub mod falloff_path;
 #[path = "deformers/falloff_pattern.rs"]
 pub mod falloff_pattern;
+#[path = "deformers/falloff_random.rs"]
+pub mod falloff_random;
 pub use falloff_path::{CurvatureFalloff, PathFalloff};
+pub use falloff_random::{RandomFalloff, RandomSource};
 #[path = "deformers/falloff_reach.rs"]
 pub mod falloff_reach;
 #[path = "deformers/falloff_screen.rs"]
@@ -878,12 +934,19 @@ pub type Result<T> = std::result::Result<T, String>;
 #[path = "primitives/cone.rs"]
 pub mod cone;
 pub use cone::*;
+#[path = "polygons/auto_part.rs"]
+pub mod auto_part;
 #[path = "polygons/inset.rs"]
 pub mod inset;
 #[path = "polygons/mesh_cleanup_ops.rs"]
 pub mod mesh_cleanup_ops;
+#[path = "polygons/smart_inset.rs"]
+pub mod smart_inset;
 pub use inset::{InsetResult, inset_geometry, shift_geometry};
 pub use mesh_cleanup_ops::{CleanupOption, CleanupResult, mesh_cleanup_geometry};
+pub use smart_inset::{
+    SmartInsetMode, SmartInsetParameters, SmartInsetResult, smart_inset_geometry,
+};
 #[path = "geometry/mesh_attributes.rs"]
 pub mod mesh_attributes;
 pub use mesh_attributes::*;
@@ -1039,8 +1102,18 @@ pub use solid_sketch_editor::{SketchEdit, SketchSession};
 pub mod solid_sketch_store;
 #[path = "curve_tools/solid_sketch_symmetry.rs"]
 pub mod solid_sketch_symmetry;
+#[path = "scene_items/splat_channels.rs"]
+mod splat_channels;
+#[path = "scene_items/splat_item.rs"]
+pub mod splat_item;
 #[path = "scene_items/statistics.rs"]
 pub mod statistics;
 #[path = "scene_items/statistics_edit.rs"]
 pub mod statistics_edit;
+#[path = "scene_items/volume.rs"]
+pub mod volume;
+#[path = "scene_items/volume_bricks.rs"]
+pub mod volume_bricks;
+#[path = "scene_items/volume_channels.rs"]
+mod volume_channels;
 pub use sketch_extrude::*;

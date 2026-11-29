@@ -66,6 +66,11 @@ Apache-2.0), zune-inflate 0.2.54 (MIT OR Apache-2.0 OR Zlib), and pulp
 0.22.3, pulp-wasm-simd-flag 0.1.1, raw-cpuid 11.6.0 and reborrow 0.5.5
 (MIT); tiff 0.11.3 was already in the tree.
 
+glTF export (2026-11-28) makes operandi-core depend directly on image
+0.25.10 with the same `png`, `jpeg`, `exr`, `tiff`, `hdr`, `bmp` and `tga`
+features, to convert pictures that glTF cannot hold as they are and to bake
+packed metal/roughness and occlusion maps. No new crates enter the tree.
+
 Cycles built-in Render Outputs (2026-11-20, branch cycles-render-outputs)
 make operandi-app depend directly on exr 1.74.2 (BSD-3-Clause), already in
 the tree through image, pinned `=1.74.2` with default features off (no
@@ -181,6 +186,7 @@ compatibility warning; the current build passes. Milestone 1 had no authored uns
 | core-graphics | 0.23.2 | MIT OR Apache-2.0 | [source](https://github.com/servo/core-foundation-rs) |
 | core-graphics-types | 0.1.3 | MIT OR Apache-2.0 | [source](https://github.com/servo/core-foundation-rs) |
 | core-graphics-types | 0.2.0 | MIT OR Apache-2.0 | [source](https://github.com/servo/core-foundation-rs) |
+| core_maths | 0.1.1 | MIT | [source](https://github.com/robertbastian/core_maths) |
 | crc32fast | 1.5.3 | MIT OR Apache-2.0 | [source](https://github.com/srijs/rust-crc32fast) |
 | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 | [source](https://github.com/crossbeam-rs/crossbeam) |
 | crunchy | 0.2.4 | MIT | [source](https://github.com/eira-fransham/crunchy) |
@@ -384,6 +390,7 @@ compatibility warning; the current build passes. Milestone 1 had no authored uns
 | rustix | 0.38.44 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [source](https://github.com/bytecodealliance/rustix) |
 | rustix | 1.1.5 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [source](https://github.com/bytecodealliance/rustix) |
 | rustversion | 1.0.23 | MIT OR Apache-2.0 | [source](https://github.com/dtolnay/rustversion) |
+| rustybuzz | 0.20.1 | MIT | [source](https://github.com/harfbuzz/rustybuzz) |
 | same-file | 1.0.6 | Unlicense/MIT | [source](https://github.com/BurntSushi/same-file) |
 | scoped-tls | 1.0.1 | MIT/Apache-2.0 | [source](https://github.com/alexcrichton/scoped-tls) |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 | [source](https://github.com/bluss/scopeguard) |
@@ -431,7 +438,11 @@ compatibility warning; the current build passes. Milestone 1 had no authored uns
 | ttf-parser | 0.25.1 | MIT OR Apache-2.0 | [source](https://github.com/harfbuzz/ttf-parser) |
 | type-map | 0.5.1 | MIT/Apache-2.0 | [source](https://github.com/kardeiz/type-map) |
 | uds_windows | 1.2.1 | MIT | [source](https://github.com/haraldh/rust_uds_windows) |
+| unicode-bidi-mirroring | 0.4.0 | MIT OR Apache-2.0 | [source](https://github.com/RazrFalcon/unicode-bidi-mirroring) |
+| unicode-ccc | 0.4.0 | MIT OR Apache-2.0 | [source](https://github.com/RazrFalcon/unicode-ccc) |
 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | [source](https://github.com/dtolnay/unicode-ident) |
+| unicode-properties | 0.1.5 | (MIT OR Apache-2.0) AND Unicode-3.0 | [source](https://github.com/unicode-rs/unicode-properties) |
+| unicode-script | 0.5.9 | MIT OR Apache-2.0 | [source](https://github.com/unicode-rs/unicode-script) |
 | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 | [source](https://github.com/unicode-rs/unicode-segmentation) |
 | unicode-width | 0.2.2 | MIT OR Apache-2.0 | [source](https://github.com/unicode-rs/unicode-width) |
 | url | 2.5.8 | MIT OR Apache-2.0 | [source](https://github.com/servo/rust-url) |
@@ -1006,7 +1017,9 @@ credited by name), from commit 6805cdf6. Phase 1, `acs3_biped.rs`: the
 Biped preset's guides, proportions and names, its bind skeleton and joint
 counts, and its guide symmetry, from `Presets/Rigs/Biped.lxp`,
 `modules/spine.py`, `modules/base_twist.py`, `rs/guide_symmetry.py` and
-`rs/naming_schemes/standard.py`; the file carries the MIT notice. Its
+`rs/naming_schemes/standard.py`; the file carries the MIT notice.
+Phase 2 step 1, `acs3_controllers.rs` (also with the notice): the Biped
+preset's FK controllers (which joints, names, chains, shape kinds). Its
 compiled plug-ins are not used, and nothing from the Modo SDK it builds
 against. Not a crate dependency. Credited in About, the Auto Rig tooltip,
 AUTHORS.md and the guide's Auto Rig page.
@@ -1078,3 +1091,155 @@ Unsafe Rust: `operandi-python/src/embed.rs` starts the interpreter with an
 isolated `PyConfig` and uses `PyThreadState_SetAsyncExc` for Stop; each
 block carries its safety reason.
 
+
+## glTF stage 1 import (2026-11-28, `operandi-core/src/interchange/gltf_scene.rs`)
+
+No new crates: the `gltf` crate (above) reads geometry and the node tree;
+materials, lights, cameras and extensions are read from the JSON with
+`serde_json`, already in core. The order of decisions and the mapping
+tables follow glTFKit, Leonard Billeke's glTF kit for another DCC
+(github.com/Hesekiel2517/glTFKit, MIT, © 2026 Leonard Billeke), ported from
+its Python (`libs/qkgltf/imp_materials.py`, `importer.py`) to Rust; its
+glue to the host application was not used. The
+material maths is the public glTF 2.0 specification and its Khronos
+extensions, through Operandi's own MaterialX `gltf_pbr` table.
+
+MIT licence of glTFKit (kept here as its notice requires):
+
+> Copyright (c) 2026 Leonard Billeke
+>
+> Permission is hereby granted, free of charge, to any person obtaining a
+> copy of this software and associated documentation files (the
+> "Software"), to deal in the Software without restriction, including
+> without limitation the rights to use, copy, modify, merge, publish,
+> distribute, sublicense, and/or sell copies of the Software, and to permit
+> persons to whom the Software is furnished to do so, subject to the
+> following conditions:
+>
+> The above copyright notice and this permission notice shall be included
+> in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+> OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+> MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN
+> NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+> DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+> OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+> USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Playblast+ output (2026-11-28, `operandi-app/src/anim/playblast_output.rs`)
+
+The playblast's naming (template tokens, next free `_v###`, never
+overwriting) and its ffmpeg encode (encoder ladder per container, bitrate
+rule, ProRes .mov, `.ffmpeg.log`) are adapted from Playblast+ 1.2.1
+(`libs/pbx/naming.py`, `libs/pbx/encode.py`), a Modo kit written by
+Leonard Billeke, who contributed it to Operandi under
+GPL-3.0-or-later. Only the kit's own logic was carried over, rewritten in
+Rust; its Modo glue (the prepare / native macro / finish sequence around
+`gl.capture`) has no counterpart here. ffmpeg stays an outside program
+that Operandi runs and does not link. No new crate.
+
+## TypeOp Rich Text (2026-11-28, `operandi-core/src/typeop`)
+
+The Rich Text and Text Modifier Mesh Stack ops are ported from the TypeOp
+kit for Modo by Leonard Billeke (MIT; notice in
+`docs/licenses/TypeOp/LICENSE`; each ported file names the kit file it came
+from). The
+document model, layout, tessellation and effector were ported from its
+Python engine (`typeop_engine`); its Modo glue was not copied, only
+rebuilt in the same order on the Mesh Stack. No Foundry or Modo SDK code.
+
+New crates: rustybuzz 0.20.1 (MIT, a Rust port of HarfBuzz; kerning and
+ligatures) and what it brings: core_maths 0.1.1 (MIT), unicode-bidi-mirroring
+0.4.0 and unicode-ccc 0.4.0 (MIT OR Apache-2.0), unicode-properties 0.1.5
+((MIT OR Apache-2.0) AND Unicode-3.0) and unicode-script 0.5.9 (MIT OR
+Apache-2.0). It uses the ttf-parser 0.25.1 and earcut 0.4.12 already in the
+tree.
+
+Fonts: TypeOp's default family, DejaVu Sans in four styles (Book, Bold,
+Oblique, Bold Oblique), ships inside core (`typeop/fonts/`). Bitstream Vera
+licence with DejaVu's public-domain changes, GPL-compatible; text in
+`docs/licenses/DejaVu-fonts/LICENSE`.
+
+## Yoshiaki Tazaki's kits (2026-11-28, branch taz-kits)
+
+Ported with the author's agreement from https://github.com/tazee. Only the
+SDK-free algorithm logic was carried over and rewritten in Rust; none of the
+kits' plug-in glue or any Foundry SDK code is used. Each ported file names
+its source and keeps its notice.
+
+- Smart Inset (`polygons/smart_inset.rs`): SmartInset at 11d38fe
+  (`safe_inset.cpp`, `padding_inset.cpp`, `inset_math.hpp`), Copyright (C)
+  2026 Yoshiaki Tazaki, GPL-2.0-or-later (the repository is GPL-3.0). The
+  kit's algorithms follow Kushiro's Blender add-ons Safe Inset and Padding
+  Inset (GPL); no add-on code was read or copied. The file is
+  GPL-2.0-or-later, compatible with Operandi's GPL-3.0-or-later.
+- Conditional selection (`selections/select_conditional.rs`): SelectConditional
+  at 92b6699, SelectEdgesByPolyAngle at 92b2833 and SelectColinearVerts at
+  0d8c4dc, MPL-2.0.
+- Auto Part by Distance (`polygons/auto_part.rs`): AutoPartByDistance at
+  b99d7e4, MPL-2.0.
+- Random falloff (`deformers/falloff_random.rs`): RandomFalloff at 25cc815,
+  MPL-2.0.
+- Heat Weight (`deformers/heat_weight.rs`) and the Geodesic Weight Advanced
+  Solver (`geometry/heat_geodesic.rs`): only the idea of the heat_weight kit
+  (weights from geodesic distance); the solver is written from the paper
+  K. Crane, C. Weischedel, M. Wardetzky, "Geodesics in Heat", ACM TOG 32(5),
+  2013. No libigl code is used.
+
+The MPL-2.0 files carry the MPL header; the licence text is in
+`LICENSES/MPL-2.0.txt`. MPL-2.0 is file-level copyleft and compatible with
+GPL-3.0 (section 3.3). The heat solver adds faer 0.24.4 (MIT, see the
+operandi-uv entry above) as a direct dependency of `operandi-core`, with the
+same `default-features = false, features = ["std"]`; Cargo.lock gains no
+new package.
+
+## VDB Volumes (2026-11-28, branch vdb-volume)
+
+- **VDBKit** (<https://github.com/Hesekiel2517/VDBKit>, commit 6ef2928),
+  Copyright (c) 2026 Leonard Billeke, **MIT**
+  (`LICENSES/MIT-VDBKit.txt`; also in `NOTICE`). His own Modo kit, not
+  Foundry's. The brick atlas layout (`volume_bricks.rs`) and the ray
+  marcher with self-shadowing and blackbody fire (`volume_gpu.rs`) follow
+  it, rewritten in Rust and WGSL; both files credit it at the top.
+- **vdb-rs** 0.6.0 (Traverse Research, commit f146fc08), **MIT**,
+  vendored in `vendor/vdb-rs` with Operandi's changes listed in its
+  `OPERANDI.md` (no panics on damaged files, half-float and transform
+  fixes); `LICENSES/MIT-vdb-rs.txt`. It reads OpenVDB files.
+- New crates through it: `blosc-src` 0.3.8 (BSD-3-Clause; builds c-blosc
+  with LZ4, BSD-2-Clause, through `lz4-sys` 1.11.1, MIT), `bitvec` 1.1.1,
+  `funty` 2.0.0, `radium` 0.7.0, `tap` 1.0.1, `wyz` 0.5.1 (all MIT).
+  `half`, `bytemuck`, `byteorder`, `bitflags`, `flate2`, `log` and
+  `thiserror` 1 were already in the build.
+- Test fixtures `fixtures/volumes/sphere*.vdb` were made with OpenVDB's
+  Python module (MPL-2.0, a tool only; nothing of it is shipped).
+
+## Gaussian splats from GSplatKit (2026-11-28, `operandi-core/src/splats/`)
+
+`splat_cloud.rs`, `splat_filter.rs`, `splat_sort.rs` and `splat_deform.rs`
+are adapted from GSplatKit (github.com/Hesekiel2517/GSplatKit at commit
+eb5d12515a50067992cf1cb1480c8ed66c177210; Copyright (c) 2026 Leonard
+Billeke; MIT). Taken: the 3DGS PLY reader and record-copying writer
+(`source/gs_ply.hpp`), the cleanup filters and floater isolation
+(`gs_render.hpp`, `gs_ply.hpp`), the culled depth sort (`gs_render.hpp`)
+and the proxy-mesh binding with polar decomposition (`gs_deform.hpp`),
+moved from C++ to Rust and glam. Nothing from the kit's Modo SDK glue
+(`gsplat_item.cpp`, `gsplat_bake.cpp`, `lxserv/`) is used. The MIT text is
+in `LICENSES/MIT-GSplatKit.txt` and the notice is at the top
+of each file. The 3DGS file layout follows Kerbl et al. 2023 (a published
+format; no code of the reference implementation). No new crate.
+
+## Render passes (2026-11-28, `operandi-core/src/render/render_passes.rs`)
+
+The render pass system (pass groups, the pass table, batch renders,
+combinations, Rec, Snapshot, Passes from Items, CSV) follows the behaviour
+of PassMonkey, a Modo kit by Leonard Billeke, who brings it here. It is
+rewritten in Rust for Operandi's scene model; no PassMonkey source, Qt or
+Modo SDK code is copied. PassMonkey's licence (MIT) names these holders,
+whose notices are kept here:
+
+- Copyright (c) Mechanical Color LLC (RenderMonkey for MODO, MIT)
+- Copyright (c) Shawn Frueh (RenderMonkey MODO Python port, MIT)
+- Copyright (c) 2026 Leonard Billeke (PassMonkey, MIT)
+
+Source: https://github.com/Hesekiel2517/passmonkey (LICENSE). No new crate.

@@ -234,7 +234,7 @@ pub fn bevel_geometry_with_profile(
     grouped: bool,
     p: &BevelOptions,
     weights: Option<&[f64]>,
-    profile: Option<crate::BevelProfile>,
+    profile: Option<&crate::Profile>,
 ) -> Result<BevelResult> {
     bevel_draft(
         source, selected, shift, inset, grouped, p, weights, profile, false, None,
@@ -254,7 +254,7 @@ pub fn bevel_geometry_applied(
     grouped: bool,
     p: &BevelOptions,
     weights: Option<&[f64]>,
-    profile: Option<crate::BevelProfile>,
+    profile: Option<&crate::Profile>,
 ) -> Result<BevelResult> {
     bevel_draft(
         source, selected, shift, inset, grouped, p, weights, profile, true, None,
@@ -346,7 +346,7 @@ fn bevel_draft(
     grouped: bool,
     p: &BevelOptions,
     weights: Option<&[f64]>,
-    profile: Option<crate::BevelProfile>,
+    profile: Option<&crate::Profile>,
     build_zero: bool,
     placer: Option<&dyn RingPlacer>,
 ) -> Result<BevelDraft> {
@@ -371,7 +371,9 @@ fn bevel_draft(
             "Bevel requires finite distances/angle, nonnegative Weld Range and 1..4096 Segments (operation budget)".into(),
         );
     }
-    let profile_samples = profile.map(|shape| shape.samples(p)).transpose()?;
+    let profile_samples = profile
+        .map(|shape| crate::bevel_samples(shape, p))
+        .transpose()?;
     let samples = if let Some(placer) = placer {
         placer.rings().iter().map(|&t| DVec2::splat(t)).collect()
     } else {
@@ -529,7 +531,7 @@ fn bevel_draft(
         let amount_shift = shift + p.shift_range * variation(identity, 0x74a92315);
         let amount_inset = profile
             .filter(|_| p.keep_aspect)
-            .map_or(inset, |shape| shift * shape.aspect())
+            .map_or(inset, |shape| shift * crate::bevel_aspect(shape))
             + p.inset_range * variation(identity, 0xa2e9587f);
         let sign = if p.edges == BevelEdges::Outer {
             -1.

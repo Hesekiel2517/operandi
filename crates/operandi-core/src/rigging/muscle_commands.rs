@@ -1,18 +1,15 @@
 //! The muscle commands (spec muscles-2026-11-28): Add Muscle (MU-16),
-//! Attach Muscles (MU-23), Set Rest (MU-12), Add Arm Muscles for an ACS3
-//! Biped (MU-40, MU-41) and the query the test bridge reads (MU-24).
-//! Each edit is one undo step (UIC-224).
-//!
-//! Add Arm Muscles is Operandi's own add-on to the rig (MU-03): it reads
-//! the bind skeleton's arm joints and adds items beside them; nothing
-//! ported from ACS3 changes.
-use crate::character_rig::{self as cr, Side};
+//! Attach Muscles (MU-23), Set Rest (MU-12) and the query the test bridge
+//! reads (MU-24). Each edit is one undo step (UIC-224). The muscles a rig
+//! gets (Add Arm Muscles, Add Body Muscles, Mirror Muscle) are in
+//! muscle_rig.rs.
+use crate::character_rig as cr;
 use crate::locator::LocatorKind;
 use crate::mesh_stack::{MeshOp, MeshStack, OpKind};
 use crate::muscle::{self, MUSCLE_OP, MuscleValues, PUSH_OP, PushValues};
 use crate::skin::SKIN_OP;
 use crate::{Command, Editor, Result, Scene};
-use glam::{DMat4, DVec3};
+use glam::DVec3;
 use serde_json::{Map, Value, json};
 
 type Args = Map<String, Value>;
@@ -22,7 +19,7 @@ pub const MUSCLES_GROUP: &str = "Muscles";
 /// A new muscle's wireframe colour (display RGB): a muscle red.
 pub const MUSCLE_WIRE: [f64; 3] = [0.86, 0.27, 0.24];
 
-fn id_arg(a: &Args, name: &str) -> Result<Option<u64>> {
+pub(crate) fn id_arg(a: &Args, name: &str) -> Result<Option<u64>> {
     match a.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(n)) => n
@@ -38,7 +35,7 @@ fn id_arg(a: &Args, name: &str) -> Result<Option<u64>> {
     }
 }
 
-fn ids(a: &Args, name: &str) -> Result<Option<Vec<u64>>> {
+pub(crate) fn ids(a: &Args, name: &str) -> Result<Option<Vec<u64>>> {
     match a.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(n)) => Ok(Some(vec![
@@ -70,15 +67,20 @@ fn new_op(stack: &mut MeshStack, at: usize, type_id: &str, values: Value) -> u64
                 type_id: type_id.into(),
                 values,
             },
-            selection: None,
-            selops: Vec::new(),
+            selection: Vec::new(),
             falloffs: Vec::new(),
         },
     );
     id
 }
 
-fn write_op(scene: &mut Scene, item: u64, op: u64, type_id: &str, values: Value) -> Result<()> {
+pub(crate) fn write_op(
+    scene: &mut Scene,
+    item: u64,
+    op: u64,
+    type_id: &str,
+    values: Value,
+) -> Result<()> {
     let row = scene
         .item_mut(item)
         .and_then(|i| i.mesh_stack.as_mut())
@@ -91,7 +93,7 @@ fn write_op(scene: &mut Scene, item: u64, op: u64, type_id: &str, values: Value)
     Ok(())
 }
 
-fn to_value<T: serde::Serialize>(v: &T) -> Result<Value> {
+pub(crate) fn to_value<T: serde::Serialize>(v: &T) -> Result<Value> {
     serde_json::to_value(v).map_err(|e| e.to_string())
 }
 
@@ -203,170 +205,6 @@ pub fn rest_length(scene: &Scene, item: u64, op: u64) -> Result<Value> {
     Ok((b - a).length().into())
 }
 
-fn world_pos(scene: &Scene, id: u64) -> DVec3 {
-    cr::world_pos(scene, id)
-}
-
-/// `dir` with its part along `along` removed, unit length; `None` when
-/// nothing is left.
-fn across(dir: DVec3, along: DVec3) -> Option<DVec3> {
-    (dir - along * dir.dot(along)).try_normalize()
-}
-
-/// One arm muscle to add: its name, where its two anchors sit (as a
-/// fraction along the upper arm and the forearm, and how far in front of
-/// the bone, in character heights; negative is behind, or back past the
-/// elbow), and its radius in character heights.
-struct ArmMuscle {
-    name: &'static str,
-    start_along: f64,
-    start_front: f64,
-    end_along: f64,
-    end_front: f64,
-    radius: f64,
-}
-
-/// MU-40: the bicep in front of the upper arm, ending a little way down
-/// the front of the forearm; the tricep behind it, ending on the back of
-/// the elbow. Bending the elbow brings the bicep's ends together and
-/// pulls the tricep's apart.
-const ARM_MUSCLES: [ArmMuscle; 2] = [
-    ArmMuscle {
-        name: "Bicep",
-        start_along: 0.12,
-        start_front: 0.014,
-        end_along: 0.22,
-        end_front: 0.006,
-        radius: 0.018,
-    },
-    ArmMuscle {
-        name: "Tricep",
-        start_along: 0.12,
-        start_front: -0.014,
-        // The point of the elbow: it sticks out past the joint, so it
-        // swings away from the shoulder as the elbow folds.
-        end_along: -0.12,
-        end_front: -0.008,
-        radius: 0.016,
-    },
-];
-
-/// MU-40, MU-41: adds a bicep and a tricep to each arm of ACS3 Biped
-/// `root`, in a "Muscles" group under the rig, and attaches them to every
-/// mesh bound to the rig. Arms that already have theirs are left alone.
-/// Returns (muscles added, meshes attached to).
-pub fn add_arm_muscles(scene: &mut Scene, root: u64) -> Result<(usize, usize)> {
-    let rig = scene.character_rig(root).ok_or("No such rig")?.clone();
-    if !rig.is_acs3() {
-        return Err("Add Arm Muscles works on an ACS3 Biped rig".into());
-    }
-    let joint = |scene: &Scene, side: Side, piece: &str| -> Result<u64> {
-        rig.joint(&format!("arm.{}.{piece}", side.token()))
-            .filter(|j| scene.item(*j).is_some())
-            .ok_or_else(|| "Build the skeleton first (Rig tab ▸ Build Skeleton)".to_string())
-    };
-    let root_world = scene.world_matrix(root).unwrap_or(DMat4::IDENTITY);
-    // The rig faces its own +Z (operandi.acs.rigAdd).
-    let forward = root_world.z_axis.truncate().normalize_or(DVec3::Z);
-    let height = rig.reference_size;
-    let group = match scene
-        .items
-        .iter()
-        .find(|i| i.parent == Some(root) && i.is_group_locator() && i.name == MUSCLES_GROUP)
-    {
-        Some(g) => g.id,
-        None => {
-            let at = world_pos(scene, root);
-            cr::add_locator(scene, LocatorKind::Group, MUSCLES_GROUP, Some(root), at)?
-        }
-    };
-    let mut made = Vec::new();
-    for side in [Side::Left, Side::Right] {
-        let (upper, fore, hand) = (
-            joint(scene, side, "arm")?,
-            joint(scene, side, "forearm")?,
-            joint(scene, side, "hand")?,
-        );
-        let (pu, pf, ph) = (
-            world_pos(scene, upper),
-            world_pos(scene, fore),
-            world_pos(scene, hand),
-        );
-        let (Some(d1), Some(d2)) = ((pf - pu).try_normalize(), (ph - pf).try_normalize()) else {
-            return Err("The arm's joints are in the same place".into());
-        };
-        // "In front" of each bone: the rig's forward, square to the bone
-        // (the way the elbow folds).
-        let (Some(f1), Some(f2)) = (across(forward, d1), across(forward, d2)) else {
-            return Err("The arm points straight forward, so its front can't be told".into());
-        };
-        let suffix = match side {
-            Side::Left => "_L",
-            _ => "_R",
-        };
-        for m in &ARM_MUSCLES {
-            let name = format!("{}{suffix}", m.name);
-            if scene
-                .items
-                .iter()
-                .any(|i| i.parent == Some(group) && i.name == name)
-            {
-                continue;
-            }
-            let start_at =
-                pu + d1 * ((pf - pu).length() * m.start_along) + f1 * (height * m.start_front);
-            let end_at = pf + d2 * ((ph - pf).length() * m.end_along) + f2 * (height * m.end_front);
-            // The anchors ride the joints, so the muscle follows the arm.
-            let start = cr::add_locator(
-                scene,
-                LocatorKind::Group,
-                &format!("{name} Start"),
-                Some(upper),
-                start_at,
-            )?;
-            let end = cr::add_locator(
-                scene,
-                LocatorKind::Group,
-                &format!("{name} End"),
-                Some(fore),
-                end_at,
-            )?;
-            let id = add_muscle(
-                scene,
-                &name,
-                MuscleValues {
-                    start,
-                    end,
-                    radius: height * m.radius,
-                    ..Default::default()
-                },
-            )?;
-            scene.item_mut(id).expect("made").parent = Some(group);
-            made.push(id);
-        }
-    }
-    // Every muscle of the rig, so a mesh bound later gets them all.
-    let all: Vec<u64> = scene
-        .items
-        .iter()
-        .filter(|i| i.parent == Some(group) && muscle::is_muscle(i))
-        .map(|i| i.id)
-        .collect();
-    let mut attached = 0;
-    for mesh in cr::bound_meshes(scene, &rig) {
-        // Reach scales with the character like the radii do.
-        let fresh = muscle::push_op(scene, mesh).is_none();
-        if attach(scene, mesh, &all)? > 0 {
-            attached += 1;
-            if fresh && let Some((op, mut v)) = muscle::push_op(scene, mesh) {
-                v.reach = height * 0.017;
-                write_op(scene, mesh, op, PUSH_OP, to_value(&v)?)?;
-            }
-        }
-    }
-    Ok((made.len(), attached))
-}
-
 /// MU-16 Add > Muscle: a muscle between the first two items picked; with
 /// fewer than two, between two new locators 30 cm apart. Returns the
 /// muscle's id (the last item).
@@ -399,7 +237,7 @@ pub fn add_from_picked(scene: &mut Scene) -> Result<u64> {
     )
 }
 
-fn selected_muscles(scene: &Scene) -> Vec<u64> {
+pub(crate) fn selected_muscles(scene: &Scene) -> Vec<u64> {
     scene
         .picked_items()
         .into_iter()
@@ -492,27 +330,9 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
             })?;
             Ok(None)
         }
-        "operandi.muscle.addArmMuscles" => {
-            let root = crate::character_rig_commands::target_rig(&e.scene, a)?;
-            // The rest lengths are the setup pose's (MU-12), whatever
-            // frame is showing.
-            let was = e.scene.animation.setup;
-            let pose = |e: &mut Editor, on: bool| {
-                if e.scene.animation.setup != on {
-                    e.scene.animation.setup = on;
-                    let now = e.scene.time.current;
-                    crate::animation::pose(&mut e.scene, now);
-                }
-            };
-            pose(e, true);
-            let result = e.anim_step("Add Arm Muscles", |e| {
-                let (made, attached) = add_arm_muscles(&mut e.scene, root)?;
-                Ok(made > 0 || attached > 0)
-            });
-            pose(e, was);
-            result?;
-            Ok(None)
-        }
+        "operandi.muscle.addArmMuscles"
+        | "operandi.muscle.addBodyMuscles"
+        | "operandi.muscle.mirror" => crate::muscle_rig::run(e, name, a),
         "operandi.muscle.query" => Ok(None),
         _ => Err(format!("Unknown muscle command {name}")),
     }

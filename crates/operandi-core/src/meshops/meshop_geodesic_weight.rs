@@ -5,10 +5,15 @@
 //! points are 100% and the farthest 0%. Points the chosen ones can't
 //! reach get no weight.
 //!
-//! Provisional (MOQ-60): distance runs along edges (shortest edge path),
-//! not across polygons, so Triangulate and the advanced solver are kept,
-//! not shown; the reference's runtime Input Array isn't saved, so the op's
-//! Selection gives the start points. With no Selection the op adds nothing.
+//! Advanced (on by default) measures across the polygons with the heat
+//! method (heat_geodesic.rs, from Taz' heat_weight kit); off, distance
+//! runs along the edges (shortest edge path). If the heat solve fails (no
+//! polygons, a degenerate surface) the op falls back to edge paths.
+//!
+//! Provisional (MOQ-60): Triangulate is kept, not shown (the heat method
+//! always fans polygons into triangles); the reference's runtime Input
+//! Array isn't saved, so the op's Selection gives the start points. With no
+//! Selection the op adds nothing.
 use crate::mesh_stack_builtin::check;
 use crate::mesh_stack_tools::hidden;
 use crate::meshop_types::{Field, FieldKind, OpContext, OpDef, SelElement, Typed, TypedOp};
@@ -78,7 +83,12 @@ impl TypedOp for GeodesicWeightOp {
             return Ok(out);
         }
         let sources = chosen_points(ctx);
-        let found = edge_distances(&out, &sources);
+        let found = if self.advanced {
+            crate::heat_geodesic::heat_distances(&out, &sources)
+                .unwrap_or_else(|_| edge_distances(&out, &sources))
+        } else {
+            edge_distances(&out, &sources)
+        };
         let far = found.iter().flatten().fold(0f64, |m, &d| m.max(d));
         let mut weights = BTreeMap::new();
         for (v, d) in found.iter().enumerate() {
@@ -115,7 +125,7 @@ pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
                 Field::new("mapname", "Map Name", FieldKind::Text),
                 check("normalize", "Normalize"),
                 check("invert", "Invert"),
-                hidden("advanced"),
+                check("advanced", "Advanced Solver"),
                 hidden("triangulate"),
             ],
         ))],

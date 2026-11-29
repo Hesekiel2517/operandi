@@ -106,7 +106,30 @@ pub struct UiPreferences {
     pub rendered_icon_outline: crate::rendered_icons::OutlineChoice,
     /// Interface Scale, percent of the system scale ([`INTERFACE_SCALES`]).
     pub interface_scale: u16,
+    /// Tool Tab Hide Delay, ms (TMB-32): how long the tool tabs stay after
+    /// the pointer leaves the tool bar (TMB-32).
+    pub tool_tab_hide_ms: u16,
+    /// Auto-Hide Tool Tabs off (TMB-25; the field keeps its first name):
+    /// the tabs stay showing whatever the delay.
+    /// Pinned in tests, so the tabs are there to click.
+    pub tool_tabs_pinned: bool,
+    /// Compact Tool Name Delay, ms (TMB-15): how soon a Compact tool
+    /// shows its name.
+    pub compact_tooltip_ms: u16,
+    /// Button Stack Hold Time, ms (TMB-32): how long a press is held on a
+    /// stacked button before its list opens.
+    pub stack_hold_ms: u16,
+    /// Where Compact's Tool Properties popover was left and its size, in
+    /// points: x, y, width, height (Jason, 2026-11-28). Not on the page.
+    pub tool_properties_popover: Option<[i32; 4]>,
 }
+
+/// A Never delay saved by test builds before Auto-Hide Tool Tabs: read as
+/// auto-hide off.
+pub const NEVER: u16 = u16::MAX;
+/// The Tool Tab Hide Delay choices, ms (TMB-32; no Never: Auto-Hide Tool
+/// Tabs turns hiding off, TMB-25).
+pub const TAB_HIDE_CHOICES: [u16; 5] = [200, 350, 500, 1000, 2000];
 impl Default for UiPreferences {
     fn default() -> Self {
         Self {
@@ -118,6 +141,11 @@ impl Default for UiPreferences {
             slider_min_max_labels: false,
             rendered_icon_outline: Default::default(),
             interface_scale: 100,
+            tool_tab_hide_ms: 350,
+            tool_tabs_pinned: cfg!(test),
+            compact_tooltip_ms: 250,
+            stack_hold_ms: 350,
+            tool_properties_popover: None,
         }
     }
 }
@@ -130,6 +158,12 @@ impl UiPreferences {
         crate::form::range_labels::set_on(self.slider_min_max_labels);
         crate::rendered_icons::set_choice(self.rendered_icon_outline);
         ZOOM.with(|z| z.set(f32::from(self.interface_scale) / 100.));
+        crate::toolbar_mode::set_timing(crate::toolbar_mode::Timing {
+            hide: (!self.tool_tabs_pinned && self.tool_tab_hide_ms != NEVER)
+                .then(|| f64::from(self.tool_tab_hide_ms) / 1000.),
+            tooltip: f32::from(self.compact_tooltip_ms) / 1000.,
+            hold: f64::from(self.stack_hold_ms) / 1000.,
+        });
     }
     /// Force Click-Off: the popover stays until a click outside it
     /// (Default and Force Roll-Off close it when the pointer leaves).
@@ -150,6 +184,9 @@ impl crate::prefs_file::PrefsFile for UiPreferences {
         self.version == 1
             && self.popup_transparency <= 90
             && INTERFACE_SCALES.contains(&self.interface_scale)
+            && (TAB_HIDE_CHOICES.contains(&self.tool_tab_hide_ms) || self.tool_tab_hide_ms == NEVER)
+            && self.compact_tooltip_ms <= 2000
+            && (50..=2000).contains(&self.stack_hold_ms)
     }
 }
 
@@ -204,6 +241,49 @@ impl super::Operandi {
                 &sizes,
                 "Icon size in the toolbox",
             );
+            // The three-mode tool bar's timings (TMB-15, TMB-32).
+            let hides: Vec<_> = TAB_HIDE_CHOICES
+                .iter()
+                .map(|&ms| (ms, format!("{} s", f32::from(ms) / 1000.)))
+                .collect();
+            let hides: Vec<_> = hides.iter().map(|(ms, l)| (*ms, l.as_str())).collect();
+            // Jason, 2026-11-29: the auto-hide switch lives here.
+            let mut auto_hide = !p.tool_tabs_pinned;
+            rows::check_d(
+                ui,
+                "Auto-Hide Tool Tabs",
+                &mut auto_hide,
+                !d.tool_tabs_pinned,
+                "The tool tabs show while the pointer is over the tool bar and hide \
+                 again a moment after it leaves. Off keeps them showing",
+            );
+            p.tool_tabs_pinned = !auto_hide;
+            rows::choice_d(
+                ui,
+                "Tool Tab Hide Delay",
+                &mut p.tool_tab_hide_ms,
+                &d.tool_tab_hide_ms,
+                &hides,
+                "How long the tool tabs stay after the pointer leaves the tool bar",
+            );
+            rows::number_d(
+                ui,
+                "Compact Tool Name Delay",
+                &mut p.compact_tooltip_ms,
+                d.compact_tooltip_ms,
+                Unit::Suffix(" ms"),
+                0..=2000,
+                "How soon a tool in the Compact tool bar shows its name",
+            );
+            rows::number_d(
+                ui,
+                "Button Stack Hold Time",
+                &mut p.stack_hold_ms,
+                d.stack_hold_ms,
+                Unit::Suffix(" ms"),
+                50..=2000,
+                "How long to hold a stacked button before its list opens",
+            );
             rows::check_d(
                 ui,
                 "Original-Compatible Behavior",
@@ -232,6 +312,11 @@ impl super::Operandi {
         }
         self.ui_preferences.apply();
         ui.ctx().request_repaint();
+        self.save_ui_preferences();
+    }
+
+    /// Write the UI preferences to their file.
+    pub(crate) fn save_ui_preferences(&mut self) {
         if let Err(error) = self
             .ui_preferences
             .save(&self.environment.paths().ui_preferences())

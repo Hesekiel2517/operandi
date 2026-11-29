@@ -82,6 +82,10 @@ pub struct Strips {
     /// Per polygon: the source polygon a surface piece came from;
     /// `u32::MAX` for strips and corners.
     pub face: Vec<u32>,
+    /// Per polygon: which strip it belongs to, as an index into `strips`;
+    /// `None` for surface pieces and corner patches (corners join strips
+    /// but aren't one).
+    pub strip: Vec<Option<u32>>,
     /// Strips or corners that couldn't be built, in plain words.
     pub problems: Vec<String>,
     /// Every join's strip, in join order.
@@ -142,11 +146,14 @@ fn closest_on_segment(p: DVec3, a: DVec3, b: DVec3) -> (f64, DVec3) {
     (t, a + ab * t)
 }
 
+/// A polygon being built: (corners, kind, source, source polygon or
+/// u32::MAX, strip index or None).
+type BuildFace = (Vec<u32>, u8, u32, u32, Option<u32>);
+
 /// Point positions plus the polygons being built.
 struct Build {
     pos: Vec<DVec3>,
-    /// (corners, kind, source, source polygon or u32::MAX).
-    faces: Vec<(Vec<u32>, u8, u32, u32)>,
+    faces: Vec<BuildFace>,
     problems: Vec<String>,
 }
 
@@ -963,7 +970,8 @@ pub fn build_with(sharp: &Joined, rows: u32, params: impl Fn(&StripInfo) -> Stri
                 } else {
                     vec![grid[i][k], grid[j][k], grid[j][k + 1], grid[i][k + 1]]
                 };
-                b.faces.push((q, 1, ch.sides.0, u32::MAX));
+                // Chain `c` is strip `c`: `infos` is in chain order.
+                b.faces.push((q, 1, ch.sides.0, u32::MAX, Some(c as u32)));
             }
         }
     }
@@ -1004,7 +1012,7 @@ pub fn build_with(sharp: &Joined, rows: u32, params: impl Fn(&StripInfo) -> Stri
             && !q.windows(2).any(|w| inserts.contains_key(&(w[0], w[1])))
             && !inserts.contains_key(&(q[3], q[0]))
         {
-            b.faces.push((q, 0, key.0, key.1));
+            b.faces.push((q, 0, key.0, key.1, None));
             emitted[list[0]] = true;
             emitted[list[1]] = true;
         }
@@ -1035,10 +1043,10 @@ pub fn build_with(sharp: &Joined, rows: u32, params: impl Fn(&StripInfo) -> Stri
         let src = sharp.source[*t];
         let face = sharp.face[*t];
         if ring.len() <= 4 && split_edges == 0 {
-            b.faces.push((ring, 0, src, face));
+            b.faces.push((ring, 0, src, face, None));
         } else {
             for tri in fan(&b.pos, &ring) {
-                b.faces.push((tri, 0, src, face));
+                b.faces.push((tri, 0, src, face, None));
             }
         }
     }
@@ -1054,11 +1062,13 @@ pub fn build_with(sharp: &Joined, rows: u32, params: impl Fn(&StripInfo) -> Stri
     let mut kind = Vec::new();
     let mut source = Vec::new();
     let mut face = Vec::new();
-    for (v, k, s, f) in b.faces {
+    let mut strip = Vec::new();
+    for (v, k, s, f, st) in b.faces {
         mesh.faces.push(poly(v));
         kind.push(k);
         source.push(s);
         face.push(f);
+        strip.push(st);
     }
     let mesh = crate::mesh_cleanup::remove_unreferenced(&mesh, None)
         .map(|r| r.mesh)
@@ -1070,6 +1080,7 @@ pub fn build_with(sharp: &Joined, rows: u32, params: impl Fn(&StripInfo) -> Stri
         kind,
         source,
         face,
+        strip,
         problems,
         strips: infos,
     }
@@ -1189,7 +1200,7 @@ fn profile_points(
 /// point (SB-34). Any other hole gets a triangle fan and a problem note.
 fn fill_corners(b: &mut Build, corners: &HashSet<u32>, rows: usize) {
     let mut directed: HashMap<(u32, u32), u32> = HashMap::new();
-    for (v, _, _, _) in &b.faces {
+    for (v, _, _, _, _) in &b.faces {
         for k in 0..v.len() {
             *directed.entry((v[k], v[(k + 1) % v.len()])).or_default() += 1;
         }
@@ -1234,7 +1245,7 @@ fn fill_corners(b: &mut Build, corners: &HashSet<u32>, rows: usize) {
             let cv = b.point(c);
             for i in 0..n {
                 b.faces
-                    .push((vec![h[i], h[(i + 1) % n], cv], 2, 0, u32::MAX));
+                    .push((vec![h[i], h[(i + 1) % n], cv], 2, 0, u32::MAX, None));
             }
             continue;
         }
@@ -1289,6 +1300,7 @@ fn fill_corners(b: &mut Build, corners: &HashSet<u32>, rows: usize) {
                         2,
                         0,
                         u32::MAX,
+                        None,
                     ));
                 }
             }
