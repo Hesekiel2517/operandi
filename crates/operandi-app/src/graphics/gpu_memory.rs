@@ -248,7 +248,7 @@ impl Operandi {
             .flatten();
         let scene = shown.as_ref().unwrap_or(&self.editor.scene);
         let hidden = scene.display_hidden();
-        let lean = self.subdivision_cache.lean();
+        let lean = self.subdivision_cache.patched();
         let shown = || {
             scene
                 .items

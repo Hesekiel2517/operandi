@@ -71,6 +71,7 @@ fn plan(a: &Operandi, frame: u64, ids: &[u64], shown: usize, kept: &[u64]) {
         ids[..shown].iter().map(|&id| item(a, id)),
         kept.iter().copied(),
         false,
+        false,
     );
 }
 
@@ -103,8 +104,22 @@ fn a_big_scene_draws_its_small_smooth_meshes_as_patches() {
         ids.iter().map(|&id| item(&a, id)),
         std::iter::empty(),
         true,
+        false,
     );
     assert!(!cache.lean());
+    // A view that reads stored surfaces (shadows, a see-through
+    // override): the scene is still a big one, but the memory watch
+    // weighs its unbuilt meshes as stored until two frames after.
+    let all = || ids.iter().map(|&id| item(&a, id));
+    cache.plan(6, all(), std::iter::empty(), false, false);
+    assert!(cache.lean() && cache.patched());
+    cache.plan(7, all(), std::iter::empty(), false, true);
+    cache.plan(7, all(), std::iter::empty(), false, false);
+    assert!(cache.lean() && !cache.patched());
+    cache.plan(8, all(), std::iter::empty(), false, false);
+    assert!(!cache.patched());
+    cache.plan(9, all(), std::iter::empty(), false, false);
+    assert!(cache.patched());
 }
 
 #[test]

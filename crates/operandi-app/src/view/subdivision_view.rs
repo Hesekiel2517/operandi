@@ -73,6 +73,8 @@ pub(super) struct SubdivisionCache {
     /// and the frame of that sweep (`plan`).
     used: std::cell::RefCell<FxHashSet<u64>>,
     swept: std::cell::Cell<u64>,
+    /// The last frame a view drew from stored surfaces (`plan`).
+    stored: std::cell::Cell<Option<u64>>,
     /// See `epoch`.
     epoch: std::cell::Cell<u64>,
 }
@@ -314,6 +316,17 @@ impl SubdivisionCache {
     pub fn lean(&self) -> bool {
         self.lean.get()
     }
+    /// Whether a mesh not built yet will draw as patches if it can: the
+    /// scene is a big one, and no view this frame or the last drew its
+    /// other meshes from stored surfaces (shadows, a see-through
+    /// override). The memory watch weighs unbuilt meshes by it.
+    pub fn patched(&self) -> bool {
+        self.lean.get()
+            && self
+                .stored
+                .get()
+                .is_none_or(|frame| frame + 1 < self.swept.get())
+    }
     /// Before the views draw: decide whether the scene is a big one, from
     /// the smooth pieces of the items `shown`. From
     /// `subdivision::PATCH_MIN_PIECES` in all (the size from which one
@@ -322,6 +335,9 @@ impl SubdivisionCache {
     /// scene near the line doesn't switch back and forth. `patterned`: the
     /// scene has a procedural layer, which patches can't colour yet, so
     /// the size rule stays per mesh. `kept` are the meshes being edited.
+    /// `stored`: the view about to draw reads stored surfaces for the
+    /// meshes not being edited (gpu.rs `needs_stored_fill`), whatever the
+    /// scene's size (`patched`).
     /// Once per `frame`, evaluated surfaces nobody asked for since the last
     /// one are let go in a big scene.
     pub fn plan<'a>(
@@ -330,7 +346,11 @@ impl SubdivisionCache {
         shown: impl Iterator<Item = &'a Item>,
         kept: impl Iterator<Item = u64>,
         patterned: bool,
+        stored: bool,
     ) {
+        if stored {
+            self.stored.set(Some(frame));
+        }
         let least = operandi_core::subdivision::PATCH_MIN_PIECES;
         let least = if self.lean.get() {
             least / 5 * 4

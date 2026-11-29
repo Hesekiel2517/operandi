@@ -1190,6 +1190,7 @@ impl Operandi {
                             operandi_core::shader_tree::TextureSource::Procedural(_)
                         ))
                     }),
+                    draw.needs_stored_fill(crate::gpu::LookGroup::Inactive),
                 );
                 // Show Selections (Viewport Properties > Visibility).
                 let shows_selections = selections_drawn;
