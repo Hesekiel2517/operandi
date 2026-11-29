@@ -385,7 +385,10 @@ language.
   `fixtures/`), anything from Modo, or secrets.
 - Commit with a sign-off (`git commit -s`), as every contributor must
   (DCO; see "Signing off your work" in CONTRIBUTING.md). The sign-off is
-  the human's name, never the AI tool's.
+  the human's name, never the AI tool's. This includes the maintainer's own
+  commits and small fix-ups made while merging (for example a PROGRESS.md
+  touch-up): an unsigned commit on `main` can't be fixed later without
+  rewriting history.
 - AI-assisted commits end the commit message with a `Co-Authored-By` line
   for the AI tool used, for example
   `Co-Authored-By: Claude <noreply@anthropic.com>`. Say which tool you used
