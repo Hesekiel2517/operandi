@@ -1261,10 +1261,11 @@ pub enum Sample {
     MirrorMuscle,
     Muscle,
     AttachMuscles,
+    AddInfluence,
 }
 
 impl Sample {
-    pub const ALL: [Sample; 487] = [
+    pub const ALL: [Sample; 488] = [
         Sample::Cube,
         Sample::SelectedFace,
         Sample::Sphere,
@@ -1752,6 +1753,7 @@ impl Sample {
         Sample::MirrorMuscle,
         Sample::Muscle,
         Sample::AttachMuscles,
+        Sample::AddInfluence,
     ];
 
     /// File stem and icon slug.
@@ -2244,6 +2246,7 @@ impl Sample {
             Sample::MirrorMuscle => "mirror-muscle",
             Sample::Muscle => "muscle",
             Sample::AttachMuscles => "attach-muscles",
+            Sample::AddInfluence => "add-influence",
         }
     }
 
@@ -10343,6 +10346,15 @@ fn sample_mesh(sample: Sample) -> Result<Mesh> {
                 .map(|k| a.lerp(b, f64::from(k) / 16.) + toward * 0.15)
                 .collect();
             parts.push(tube_with(&belly, |t| muscle_radius(t, 0.22), 20, "New")?);
+            merge(parts)?
+        }
+        Sample::AddInfluence => {
+            // A skinned limb with a new locator beside it, tied to the
+            // skin it will pull.
+            let path = [flat(-0.55, -0.35), flat(-0.1, -0.15), flat(0.35, -0.3)];
+            let mut parts = vec![tube_with(&through(&path, 12), |_| 0.17, 24, CLAY)?];
+            let c = flat(0.12, 0.45) + DVec3::ONE.normalize() * 0.2;
+            parts.extend(locator(c, 0.32, "New")?);
             merge(parts)?
         }
         Sample::LayoutPaint => {
