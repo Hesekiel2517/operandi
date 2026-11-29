@@ -5,6 +5,9 @@ Notable changes, newest first. The day-to-day build log is
 
 ## Unreleased
 
+- Muscles: Add Body Muscles gives a bound Biped arm, forearm, thigh,
+  calf and chest muscles on each side; Mirror Muscle makes or updates a
+  muscle's twin on the other side.
 - Muscles: Tension and Bulge have key status lights in Properties, and a
   muscle with Jiggle wobbles live in the 3D view while you drag its ends
   by hand (view only; renders and playback are unchanged).

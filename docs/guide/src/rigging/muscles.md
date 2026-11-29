@@ -1,4 +1,4 @@
-<!-- help-ids: operandi.muscle.add, operandi.muscle.attach, operandi.muscle.setRest, operandi.muscle.addArmMuscles, operandi.muscle.query, operandi.muscle.item, operandi.musclePush.item ; template: tool ; since: 0.1.0 -->
+<!-- help-ids: operandi.muscle.add, operandi.muscle.attach, operandi.muscle.setRest, operandi.muscle.addArmMuscles, operandi.muscle.addBodyMuscles, operandi.muscle.mirror, operandi.muscle.query, operandi.muscle.item, operandi.musclePush.item ; template: tool ; since: 0.1.0 -->
 # Muscles
 
 A **Muscle** is a capsule stretched between two items that gets shorter and fatter as they come together, and pushes the skin over it out as it does. Bend an arm and the bicep bulges; stop it suddenly and the bicep wobbles and settles.
@@ -24,6 +24,24 @@ With nothing selected, **Add Muscle** makes two locators 30 cm apart and puts th
 3. Each arm gets a **Bicep** in front and a **Tricep** behind, mirrored left and right, in a **Muscles** group under the rig. Every mesh bound to the rig is attached to them.
 
 It is one undo step. Clicking it again adds nothing, but attaches any mesh you have bound since.
+
+### Add the whole body's muscles
+
+1. Build the rig's skeleton and bind your character to it.
+2. Click **Add Body Muscles**.
+3. Each side gets eight muscles: **Bicep**, **Tricep**, **Forearm_Top**, **Forearm_Under**, **Thigh_Front**, **Thigh_Back**, **Calf** and **Pectoral**. They sit a little off the bones, are sized to the rig's height, and mirror left and right. They go in the same **Muscles** group, and every mesh bound to the rig is attached to them.
+
+**Add Body Muscles** only adds what is missing. If you ran **Add Arm Muscles** first, or reshaped a bicep by hand, those muscles are left exactly as they are. It is one undo step.
+
+The muscles are placed from the skeleton, not from your character's shape, so check them against the skin: move a muscle's **Start** and **End** anchors (the small locators under the joints) and change its **Radius** until it sits just under the surface.
+
+### Mirror a muscle
+
+1. Get a muscle right on one side.
+2. Select it and click **Mirror Muscle**.
+3. Its twin on the other side is made with the same settings, between the mirrored **Start** and **End**. If the twin is already there, it is brought up to date instead, anchors and all.
+
+The twin is the muscle with the same name and the other side's ending: **Bicep_L** mirrors to **Bicep_R**. A muscle with no side in its name gets a twin called "*name* Mirror". On a rig the mirror is the rig's own middle; anywhere else it is the world's X = 0. Ends that are rig joints use the matching joint on the other side, and a joint on the middle is shared by both. A new twin pushes the same meshes as the original. It is one undo step.
 
 ## Properties
 
@@ -63,6 +81,7 @@ Select a muscle and its settings are in Properties. They are the same settings y
 - Jiggle is worked out from the half second before the frame you are on, every time. Play, scrub or jump straight to frame 37: frame 37 always looks the same, and so does its render.
 - With playback stopped, a muscle with **Jiggle** also wobbles in the 3D view while you drag one of its ends, or a joint that moves one, and settles about half a second after you let go. That wobble is only for looking at: it is never saved or rendered, and it doesn't happen in Setup mode.
 - Otherwise, with nothing animated, **Jiggle** does nothing. Muscles need something to react to, like the rest of us.
+- **Mirror Muscle** works from the setup pose, so you can run it on any frame.
 - A red note on the **Muscle** row means it has no **Start** or **End**, or the two sit in the same place.
 
 ## Related

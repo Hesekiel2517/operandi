@@ -590,6 +590,8 @@ pub mod meshop_wrap;
 pub mod muscle;
 #[path = "rigging/muscle_commands.rs"]
 pub mod muscle_commands;
+#[path = "rigging/muscle_rig.rs"]
+pub mod muscle_rig;
 #[path = "rigging/pose_tool.rs"]
 pub mod pose_tool;
 #[path = "kits/render_renderer.rs"]
