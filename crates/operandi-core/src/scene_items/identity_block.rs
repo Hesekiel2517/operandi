@@ -16,7 +16,6 @@
 use super::identity::{CornerId, EdgeId, FaceId, IdentityScope, MeshIdentity, VertexId};
 use crate::{Mesh, Result, Shared};
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 /// A mesh's identities: an unbuilt bootstrap block, or built lists.
@@ -42,15 +41,6 @@ struct Block {
 /// How many IDs a bootstrap of a mesh uses, remembered per mesh allocation
 /// (instances and duplicates share one).
 struct IdentityCount(u64);
-
-/// Identities built from a block so far (speed guards: a first command on a
-/// big scene builds none).
-static BUILT: AtomicU64 = AtomicU64::new(0);
-
-/// How many blocks have been built into lists, in this process.
-pub fn built() -> u64 {
-    BUILT.load(Ordering::Relaxed)
-}
 
 /// The IDs `MeshIdentity::bootstrap` takes for `mesh`: one per point, polygon,
 /// corner and edge.
@@ -85,7 +75,6 @@ impl LazyIdentity {
                 .block
                 .as_ref()
                 .expect("an identity without lists is a block");
-            BUILT.fetch_add(1, Ordering::Relaxed);
             let ids = Shared::new(numbered(&b.mesh, b.scope, b.first));
             // Numbered exactly as `bootstrap` numbers a validated mesh, which
             // passes `validate_layout` by construction.
@@ -300,7 +289,6 @@ mod tests {
     #[test]
     fn blocks_compare_without_building() {
         let mesh: Shared<Mesh> = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 1).unwrap().into();
-        let before = built();
         let a = LazyIdentity::block(&mesh, scope(1), 1);
         let b = LazyIdentity::block(&mesh, scope(1), 1);
         let c = LazyIdentity::block(&mesh, scope(2), 1);
@@ -314,7 +302,10 @@ mod tests {
         let a2 = a.moved_to(&moved);
         a2.validate_shared(&moved).unwrap();
         assert_eq!(a2, a);
-        assert_eq!(built(), before, "nothing was built");
+        // Checked per block: a process-wide count raced with other tests.
+        for ids in [&a, &b, &c, &a2] {
+            assert!(!ids.is_built(), "nothing was built");
+        }
         // A block equals the same identities given as lists.
         let mut next = 1;
         let lists: LazyIdentity = MeshIdentity::bootstrap(&mesh, scope(1), &mut next)
