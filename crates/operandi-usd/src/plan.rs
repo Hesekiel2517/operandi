@@ -490,20 +490,28 @@ fn item_prim(
     // A leaning item is one matrix op (a column-vector matrix's
     // column-major entries are its row-vector form's row-major ones). Its
     // animated position, rotation and scale have no ops to sit on yet.
-    let matrix =
-        (!operandi_core::item_shear::is_none(&t.shear)).then(|| t.matrix().to_cols_array());
+    let shear_keyed = operandi_core::item_shear::CHANNELS.iter().any(|c| {
+        scene
+            .animation
+            .is_animated(&operandi_core::animation::ChannelKey::new(item.id, c))
+    });
+    let leans = shear_keyed || !operandi_core::item_shear::is_none(&t.shear);
+    let matrix = leans.then(|| t.matrix().to_cols_array());
     let mut anim = notes
         .frames
         .as_ref()
         .and_then(|f| crate::anim_usd::item_samples(f, scene, item.id));
-    if matrix.is_some()
-        && let Some(a) = &mut anim
-        && (a.translate.is_some() || a.rotate.is_some() || a.scale.is_some())
-    {
-        (a.translate, a.rotate, a.scale) = (None, None, None);
-        notes.leaning_animated.push(item.name.clone());
-        if a.camera.is_empty() && a.light.is_empty() {
-            anim = None;
+    if leans {
+        let mut moving = shear_keyed;
+        if let Some(a) = &mut anim {
+            moving |= a.translate.is_some() || a.rotate.is_some() || a.scale.is_some();
+            (a.translate, a.rotate, a.scale) = (None, None, None);
+            if a.camera.is_empty() && a.light.is_empty() {
+                anim = None;
+            }
+        }
+        if moving && notes.frames.is_some() {
+            notes.leaning_animated.push(item.name.clone());
         }
     }
     Ok(Some(XformPrim {
@@ -753,7 +761,7 @@ impl<'s> Notes<'s> {
         }
         if !self.leaning_animated.is_empty() {
             out.push(format!(
-                "Animated position, rotation and scale left out for items with shear (written as they stand now): {}",
+                "Animated position, rotation, scale and shear left out for items with shear (written as they stand now): {}",
                 self.leaning_animated.join(", ")
             ));
         }

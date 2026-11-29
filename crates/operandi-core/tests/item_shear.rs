@@ -11,6 +11,9 @@
 //! `ac_rules_step4.rs`, Freeze's children in `freeze_transforms.rs`,
 //! Delete and Group Locators in `group_locators.rs`.)
 //!
+//! Step 3a: the three shear channels key, pose and Auto Key like any
+//! other channel.
+//!
 //! Step 6: a leaning item's handle shows square axes (X as it is, Y made
 //! square to it), in Item mode and for the Pivot and Parent centres.
 use glam::{DMat3, DMat4, DVec3};
@@ -582,4 +585,57 @@ fn scaling_a_leaning_item_along_its_own_axes_stretches_it_as_its_polygons_would(
     assert_eq!(t.rotation, leaning().rotation);
     e.dispatch(Command::Undo).unwrap();
     assert_eq!(e.scene.item(id).unwrap().transform, leaning());
+}
+
+#[test]
+fn shear_channels_key_pose_and_auto_key() {
+    use operandi_core::animation::{self, ChannelKey};
+    let mut e = editor();
+    let id = add_cube(&mut e, scene::Transform::default(), None);
+    select(&mut e, &[id]);
+    // Listed with the item's keyable channels, after the nine transforms.
+    let names = animation::keyable_channels(&e.scene, id);
+    let at = |n: &str| names.iter().position(|c| c == n).unwrap();
+    assert!(at("scl.Z") < at("shearXY") && at("shearXY") < at("shearXZ"));
+    assert!(animation::keyable(&e.scene, id, "shearYZ"));
+    // A key at frame 0 with no lean; at frame 24 the top leans a metre.
+    line(&mut e, &format!("operandi.key.set channels:{id}:shearXY")).unwrap();
+    line(&mut e, "operandi.time.set frame:24").unwrap();
+    line(
+        &mut e,
+        &format!("transform.channel name:shearXY value:1 item:{id}"),
+    )
+    .unwrap();
+    let key = ChannelKey::new(id, "shearXY");
+    let curve = &e.scene.animation.channels[&key].curve;
+    assert_eq!(
+        curve.keys.len(),
+        2,
+        "the edit keyed itself (Auto Key Animated)"
+    );
+    // Posed in between, the item leans part of the way; at the ends, none
+    // and all of it.
+    let rate = e.scene.time.rate;
+    let top = |frame: f64| {
+        let posed = animation::evaluate_at(&e.scene, animation::at_frames(rate, frame));
+        posed.world_matrix(id).unwrap().transform_point3(DVec3::Y).x
+    };
+    assert_eq!(top(0.), 0.);
+    assert!((top(24.) - 1.).abs() < 1e-12);
+    assert!(top(12.) > 0.2 && top(12.) < 0.8);
+    // item.channel reads and sets it too.
+    let read = line(
+        &mut e,
+        &format!("item.channel name:shearXY value:? item:{id}"),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(read.contains('1'), "{read}");
+    // Save and reopen: the keys and the lean come back.
+    let back = persistence::decode(&persistence::encode(&e.scene).unwrap()).unwrap();
+    assert_eq!(back.animation.channels[&key].curve.keys.len(), 2);
+    assert_eq!(back.item(id).unwrap().transform.shear.x, 1.);
+    // Undo takes the edit and its key away together.
+    e.dispatch(Command::Undo).unwrap();
+    assert_eq!(e.scene.animation.channels[&key].curve.keys.len(), 1);
 }

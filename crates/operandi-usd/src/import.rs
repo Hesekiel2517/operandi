@@ -162,8 +162,6 @@ struct Dropped {
     small_faces: usize,
     holes: usize,
     corners: usize,
-    /// Items whose shear changes through their time samples.
-    shear: usize,
     /// Transforms squashed flat.
     flat: usize,
     resets: usize,
@@ -1012,23 +1010,14 @@ impl<'a> Builder<'a> {
         if let Some(x) = &prim.xform_samples {
             let flat = self.dropped.flat;
             let mut track = Track::new(id);
-            // Keys hold position, rotation and scale. A lean that stays
-            // the same through the samples is the item's own shear, so
-            // they still make every sample; one that changes can't be
-            // keyed yet and is left as the item has it.
-            let mut lean: Option<DVec3> = None;
-            let mut changes = false;
             for (k, &time) in x.times.iter().enumerate() {
                 let Some(local) = x.local.get(k) else {
                     break;
                 };
                 let trs = x.trs.get(k).and_then(|t| t.as_ref());
                 let t = self.transform_of(Some(local), trs, pre, lens.is_some(), parent_is_lens);
-                changes |= lean.is_some_and(|l| !l.abs_diff_eq(t.shear, 1e-6));
-                lean.get_or_insert(t.shear);
                 track.push(time, Pose::Transform(t));
             }
-            self.dropped.shear += usize::from(changes);
             // Flat samples count once, like the item's own transform.
             self.dropped.flat = flat + usize::from(self.dropped.flat > flat);
             self.tracks.push(track);
@@ -1648,12 +1637,6 @@ impl<'a> Builder<'a> {
             ));
         }
         out.extend(d.foreign.iter().cloned());
-        if d.shear > 0 {
-            out.push(format!(
-                "{} item(s) had animated shear, which was left out (their shear stays as the file's default time has it)",
-                d.shear
-            ));
-        }
         if d.flat > 0 {
             out.push(format!(
                 "{} transform(s) were squashed flat and were read as closely as they could be",
