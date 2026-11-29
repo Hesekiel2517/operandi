@@ -657,3 +657,60 @@ fn compact_is_the_icon_column_wide_however_it_is_reached() {
     }
     check(&a, "round trips");
 }
+
+#[test]
+fn the_bar_opens_and_closes_cleanly_again_and_again() {
+    // Jason's report, 2026-11-29: the bar stopped collapsing and opening
+    // properly. Ten rounds through every mode, by command and by the
+    // side tab: each mode has its width and the others hold theirs.
+    let (mut a, ctx) = collapsed();
+    a.execute("operandi.toolbox.mode open");
+    idle(&mut a, &ctx);
+    let open = leaf(&a, Pane::Toolbox).width();
+    let items = leaf(&a, Pane::Items).width();
+    let check = |a: &Operandi, round: usize| {
+        let bar = leaf(a, Pane::Toolbox).width();
+        let want = match a.toolbar_mode() {
+            ToolbarMode::Open => open,
+            ToolbarMode::Compact => crate::toolbar_mode::compact_width(),
+            ToolbarMode::Collapsed => collapsed_width(),
+        };
+        assert!(
+            (bar - want).abs() < 1.5,
+            "round {round} {:?}: {bar} not {want}",
+            a.toolbar_mode()
+        );
+        let right = leaf(a, Pane::Items).width();
+        assert!(
+            (right - items).abs() < 1.,
+            "round {round}: right panels {right} not {items}"
+        );
+    };
+    for round in 0..10 {
+        for mode in [
+            "compact",
+            "collapsed",
+            "open",
+            "collapsed",
+            "compact",
+            "open",
+        ] {
+            a.execute(&format!("operandi.toolbox.mode {mode}"));
+            idle(&mut a, &ctx);
+            check(&a, round);
+        }
+        // The side tab's arrows.
+        for narrower in [true, true, false, false] {
+            let key = if narrower {
+                "Narrower tool bar"
+            } else {
+                "Wider tool bar"
+            };
+            let at = a.toolbox_rects[key].center();
+            click(&mut a, &ctx, at);
+            idle(&mut a, &ctx);
+            check(&a, round);
+        }
+    }
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
+}

@@ -141,10 +141,18 @@ pub(crate) struct ToolbarState {
     pub(crate) strip_rect: Option<Rect>,
     /// The side tab's rect this frame (TMB-07, TMB-13a).
     pub(crate) side_tab_rect: Option<Rect>,
-    /// Compact this frame: the docked column narrowed to the icons, and
-    /// the width it has in Open, which Tool Properties pops out at
-    /// (views.rs).
+    /// The bar's width in Open, which Tool Properties' popover and
+    /// Collapsed's list take, and Open goes back to (views.rs).
     pub(crate) popout_width: Option<f32>,
+    /// The mode the docked column still has the width of: set when the
+    /// mode changes, applied to the dock tree on the next frame.
+    pub(crate) laid_mode: Option<ToolbarMode>,
+    /// This frame hides part of the bar's column (views.rs keeps its
+    /// splits as they are meanwhile).
+    pub(crate) narrow_frame: bool,
+    /// The bar's width when an edge drag started: Open's width to keep
+    /// if the drag snaps to Compact.
+    pub(crate) edge_drag_width: Option<f32>,
     /// Tool Properties' popover this frame, while it shows.
     pub(crate) popout_rect: Option<Rect>,
     /// Where the popover was left: it comes back there (Jason,
@@ -189,6 +197,9 @@ impl Default for ToolbarState {
             strip_rect: None,
             side_tab_rect: None,
             popout_width: None,
+            laid_mode: None,
+            narrow_frame: false,
+            edge_drag_width: None,
             popout_rect: None,
             popout_at: None,
             popout_size: None,
@@ -218,21 +229,17 @@ pub(crate) fn collapsed_width() -> f32 {
     toolbox::VERTICAL_TOOL_TABS_WIDTH
 }
 
-/// The docked column's width in `mode`, `None` in Open.
-pub(crate) fn narrow_width(mode: ToolbarMode) -> Option<f32> {
-    match mode {
-        ToolbarMode::Open => None,
-        ToolbarMode::Compact => Some(compact_width()),
-        // Collapsed hides the column; the strip floats over the views.
-        ToolbarMode::Collapsed => Some(0.),
-    }
-}
-
 /// A scroll the tool list's arrows asked for last frame: the offset to
 /// show now.
 pub(crate) fn take_scroll_jump(ui: &Ui) -> Option<f32> {
     ui.data_mut(|d| d.remove_temp::<f32>(Id::new("toolbox-body-jump")))
 }
+
+/// Open's width when a layout opened in Compact or Collapsed and has
+/// never been Open this session.
+pub(crate) const OPEN_DEFAULT: f32 = 245.;
+/// A share that is as good as no width (Collapsed's hidden column).
+const SLIVER: f32 = 0.001;
 
 /// The Tool Properties popover's height at most (Compact).
 const POPOUT_HEIGHT: f32 = 560.;
@@ -254,19 +261,37 @@ const SIDE_TAB_PAD: f32 = 5.;
 /// How tall a scroll cue at the top or bottom of the tool list is.
 const CUE_HEIGHT: f32 = 12.;
 
-/// What Compact changed in a dock tree this frame, to put back after
-/// drawing (`lay_compact_column`).
-pub(crate) struct CompactColumn {
-    props: egui_tiles::TileId,
-    /// Every split whose shares this frame rewrote, as they were.
-    saved: Vec<(egui_tiles::TileId, egui_tiles::Shares)>,
-    /// Width added to a split's child for the frame, to take back.
-    added: Vec<(egui_tiles::TileId, egui_tiles::TileId, f32)>,
-    /// The column's split, its row and its width in Open (in the row's
-    /// shares as rewritten, which are widths in points).
-    split: egui_tiles::TileId,
-    row: egui_tiles::TileId,
-    open_width: f32,
+/// The docked tool bar's column: its split (Toolbox above Tool
+/// Properties), the side-by-side row it sits in, and Tool Properties.
+pub(crate) struct BarColumn {
+    pub row: egui_tiles::TileId,
+    pub split: egui_tiles::TileId,
+    pub props: egui_tiles::TileId,
+}
+
+/// The shipped arrangement only: Toolbox above Tool Properties in a
+/// column of a side-by-side row with the views. Anything else keeps
+/// Open's look (provisional).
+pub(crate) fn bar_column(tree: &egui_tiles::Tree<operandi_layout::Pane>) -> Option<BarColumn> {
+    use egui_tiles::{Container, LinearDir, Tile};
+    use operandi_layout::Pane;
+    let toolbox = tree.tiles.find_pane(&Pane::Toolbox)?;
+    let props = tree.tiles.find_pane(&Pane::ToolProperties)?;
+    let split = tree.tiles.parent_of(toolbox)?;
+    if tree.tiles.parent_of(props) != Some(split) {
+        return None;
+    }
+    match tree.tiles.get(split)? {
+        Tile::Container(Container::Linear(l))
+            if l.dir == LinearDir::Vertical && l.children == [toolbox, props] => {}
+        _ => return None,
+    }
+    let row = tree.tiles.parent_of(split)?;
+    match tree.tiles.get(row)? {
+        Tile::Container(Container::Linear(l)) if l.dir == LinearDir::Horizontal => {}
+        _ => return None,
+    }
+    Some(BarColumn { row, split, props })
 }
 
 /// Whether `id` is, or holds, a view-area pane (a view or empty panel).
@@ -278,8 +303,9 @@ fn holds_a_view(tree: &egui_tiles::Tree<operandi_layout::Pane>, id: egui_tiles::
     }
 }
 
-/// The visible children of a container.
-fn visible_children(
+/// The children of a container laid out this frame: visible ones, and
+/// `also` though it is hidden (the bar's column in Collapsed).
+fn laid_children(
     tree: &egui_tiles::Tree<operandi_layout::Pane>,
     id: egui_tiles::TileId,
 ) -> Vec<egui_tiles::TileId> {
@@ -292,24 +318,20 @@ fn visible_children(
         .collect()
 }
 
-/// Rewrite a side-by-side split's shares as widths in points (the layout
-/// doesn't change: shares are relative), remembering them. `None` when
-/// `id` isn't one or has no rect yet.
-fn shares_as_widths(
+/// A side-by-side split's children with their widths in points, its
+/// shares rewritten as those widths (the layout doesn't change: shares
+/// are relative). `width`: the split's width, or its rect's.
+fn widths_of(
     tree: &mut egui_tiles::Tree<operandi_layout::Pane>,
     id: egui_tiles::TileId,
     width: Option<f32>,
-    saved: &mut Vec<(egui_tiles::TileId, egui_tiles::Shares)>,
 ) -> Option<Vec<(egui_tiles::TileId, f32)>> {
     use egui_tiles::{Container, LinearDir, Tile};
-    // Its width in Open: given for a split inside the views (last
-    // frame's rect is already widened there and would make the sizes
-    // drift frame after frame); the row's own rect for the row.
     let width = match width {
         Some(w) => w,
         None => tree.tiles.rect(id)?.width(),
     };
-    let kids = visible_children(tree, id);
+    let kids = laid_children(tree, id);
     let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(id) else {
         return None;
     };
@@ -321,178 +343,115 @@ fn shares_as_widths(
         return None;
     }
     let available = width - operandi_layout::GAP * (kids.len() - 1) as f32;
-    saved.push((id, linear.shares.clone()));
     let widths: Vec<_> = kids
         .iter()
         .map(|&c| (c, available * linear.shares[c] / total))
         .collect();
     for &(c, w) in &widths {
-        linear.shares.set_share(c, w.max(1.));
+        linear.shares.set_share(c, w.max(SLIVER));
     }
     Some(widths)
 }
 
-/// Give `tile` `delta` more width by widening it and, inside it, its
-/// child nearest the column (the first, or the last when the column is on
-/// its right), all the way down: the views next to the bar get the room,
-/// the panels beyond keep their width.
-fn widen_near_edge(
+/// Give `tile` (`width` wide) `delta` more width, and inside it its child
+/// nearest the bar, all the way down: the views next to the bar take the
+/// change; panels beyond keep their width.
+fn widen_near_bar(
     tree: &mut egui_tiles::Tree<operandi_layout::Pane>,
     tile: egui_tiles::TileId,
     width: f32,
     delta: f32,
     first: bool,
-    saved: &mut Vec<(egui_tiles::TileId, egui_tiles::Shares)>,
-    added: &mut Vec<(egui_tiles::TileId, egui_tiles::TileId, f32)>,
 ) {
     use egui_tiles::{Container, Tile};
-    let Some(widths) = shares_as_widths(tree, tile, Some(width), saved) else {
+    let Some(widths) = widths_of(tree, tile, Some(width)) else {
         return;
     };
     let near = if first { widths.first() } else { widths.last() };
-    let Some(&(child, width)) = near else {
+    let Some(&(child, child_width)) = near else {
         return;
     };
     if let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(tile) {
-        linear.shares.set_share(child, width + delta);
+        linear
+            .shares
+            .set_share(child, (child_width + delta).max(SLIVER));
     }
-    added.push((tile, child, delta));
-    widen_near_edge(tree, child, width, delta, first, saved, added);
+    widen_near_bar(tree, child, child_width, delta, first);
 }
 
-/// Compact for one frame of a dock tree (Jason, 2026-11-28, replacing
-/// TMB-29's Tool Properties beside the icons): the docked Toolbox / Tool
-/// Properties column narrows to the icon column, and docked Tool
-/// Properties hides; it pops out beside the icons while a tool is active
-/// instead ([`Operandi::tool_properties_popout`]). Only the views next to
-/// the bar get the room; the panels beyond keep their width (Jason's
-/// report, 2026-11-29). The saved tree never changes:
-/// [`restore_compact_column`] puts it back after drawing, so Open shows it
-/// exactly as it was (TMB-05, TMB-21). Returns the column's width in Open
-/// (the pop-out's width), or `None` when the tree has no such column.
-pub(crate) fn lay_compact_column(
+/// The bar column's width now, in points (0 while hidden).
+pub(crate) fn bar_width(
+    tree: &egui_tiles::Tree<operandi_layout::Pane>,
+    bar: &BarColumn,
+) -> Option<f32> {
+    if !tree.tiles.is_visible(bar.split) {
+        return Some(0.);
+    }
+    let rect = tree.tiles.rect(bar.row)?;
+    let kids = laid_children(tree, bar.row);
+    let egui_tiles::Tile::Container(egui_tiles::Container::Linear(linear)) =
+        tree.tiles.get(bar.row)?
+    else {
+        return None;
+    };
+    let total: f32 = kids.iter().map(|&c| linear.shares[c]).sum();
+    let available = rect.width() - operandi_layout::GAP * kids.len().saturating_sub(1) as f32;
+    (total > 0.).then(|| available * linear.shares[bar.split] / total)
+}
+
+/// Set the bar column `to` points wide (Jason, 2026-11-28/29): the
+/// difference goes to the views beside it, and the panels beyond keep
+/// their width. A width of 0 leaves the column at Compact's width for
+/// the frames it is hidden (Collapsed). The tree keeps this until the
+/// mode changes again.
+pub(crate) fn set_bar_width(
     tree: &mut egui_tiles::Tree<operandi_layout::Pane>,
-    icons: f32,
-) -> Option<(CompactColumn, f32)> {
-    use egui_tiles::{Container, LinearDir, Tile};
-    use operandi_layout::Pane;
-    let toolbox = tree.tiles.find_pane(&Pane::Toolbox)?;
-    let props = tree.tiles.find_pane(&Pane::ToolProperties)?;
-    let split = tree.tiles.parent_of(toolbox)?;
-    // Tool Properties may already be hidden: a Tool Properties panel
-    // elsewhere is the only one (TMB-44).
-    if tree.tiles.parent_of(props) != Some(split) || !tree.tiles.is_visible(toolbox) {
-        return None;
+    bar: &BarColumn,
+    now: f32,
+    to: f32,
+) -> Option<()> {
+    use egui_tiles::{Container, Tile};
+    let kids = laid_children(tree, bar.row);
+    // Laid out as if the column showed (it may be hidden in Collapsed).
+    let mut kids_with = kids.clone();
+    if !kids_with.contains(&bar.split)
+        && let Some(Tile::Container(c)) = tree.tiles.get(bar.row)
+    {
+        kids_with = c
+            .children()
+            .copied()
+            .filter(|&k| k == bar.split || tree.tiles.is_visible(k))
+            .collect();
     }
-    // Only the shipped pair, one above the other; anything else docked
-    // there keeps Open's arrangement (provisional).
-    match tree.tiles.get(split)? {
-        Tile::Container(Container::Linear(l)) if l.dir == LinearDir::Vertical => {}
-        _ => return None,
-    }
-    let shown = visible_children(tree, split);
-    if shown != [toolbox, props] && shown != [toolbox] {
-        return None;
-    }
-    // The column sits in a side-by-side row with the views.
-    let row = tree.tiles.parent_of(split)?;
-    let kids = visible_children(tree, row);
-    let at = kids.iter().position(|&c| c == split)?;
-    // The room goes to the nearest child holding a view, past anything
-    // narrow docked beside the bar (a Tool Tabs strip of its own).
-    let holds_view = |id| holds_a_view(tree, id);
-    let right = kids[at + 1..].iter().copied().find(|&c| holds_view(c));
-    let left = kids[..at].iter().rev().copied().find(|&c| holds_view(c));
+    let at = kids_with.iter().position(|&c| c == bar.split)?;
+    let right = kids_with[at + 1..]
+        .iter()
+        .copied()
+        .find(|&c| holds_a_view(tree, c));
+    let left = kids_with[..at]
+        .iter()
+        .rev()
+        .copied()
+        .find(|&c| holds_a_view(tree, c));
     let (neighbour, first) = match (right, left) {
         (Some(n), _) => (n, true),
         (None, Some(n)) => (n, false),
         (None, None) => return None,
     };
-    let mut saved = Vec::new();
-    let mut added = Vec::new();
-    let widths = shares_as_widths(tree, row, None, &mut saved)?;
-    let open_width = widths.iter().find(|(c, _)| *c == split)?.1;
-    if open_width <= icons {
-        // Already as narrow: put it back as it was.
-        restore_shares(tree, saved);
-        return None;
-    }
-    let delta = open_width - icons;
-    if let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(row) {
-        linear.shares.set_share(split, icons);
-    }
+    let widths = widths_of(tree, bar.row, None)?;
     let neighbour_width = widths.iter().find(|(c, _)| *c == neighbour)?.1;
-    if let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(row) {
-        linear.shares.set_share(neighbour, neighbour_width + delta);
+    let delta = now - to;
+    // Collapsed: the hidden column keeps a sliver of share; the views
+    // took its width.
+    let column = to.max(SLIVER);
+    if let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(bar.row) {
+        linear.shares.set_share(bar.split, column);
+        linear
+            .shares
+            .set_share(neighbour, (neighbour_width + delta).max(SLIVER));
     }
-    added.push((row, neighbour, delta));
-    widen_near_edge(
-        tree,
-        neighbour,
-        neighbour_width,
-        delta,
-        first,
-        &mut saved,
-        &mut added,
-    );
-    tree.tiles.set_visible(props, false);
-    // Collapsed (width 0): the column hides; the strip floats instead.
-    if icons <= 0. {
-        tree.tiles.set_visible(split, false);
-    }
-    Some((
-        CompactColumn {
-            props,
-            saved,
-            added,
-            split,
-            row,
-            open_width,
-        },
-        open_width,
-    ))
-}
-
-fn restore_shares(
-    tree: &mut egui_tiles::Tree<operandi_layout::Pane>,
-    saved: Vec<(egui_tiles::TileId, egui_tiles::Shares)>,
-) {
-    use egui_tiles::{Container, Tile};
-    for (id, shares) in saved {
-        if let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(id) {
-            linear.shares = shares;
-        }
-    }
-}
-
-/// Put back what [`lay_compact_column`] changed.
-pub(crate) fn restore_compact_column(
-    tree: &mut egui_tiles::Tree<operandi_layout::Pane>,
-    column: CompactColumn,
-    edge_drag: bool,
-) {
-    use egui_tiles::{Container, Tile};
-    tree.tiles.set_visible(column.props, true);
-    tree.tiles.set_visible(column.split, true);
-    // While the bar's own edge is being dragged (TMB-13b) everything goes
-    // back: the drag only snaps modes.
-    if edge_drag {
-        restore_shares(tree, column.saved);
-        return;
-    }
-    // Otherwise only the room handed to the views is taken back, so the
-    // other dividers (the right panels' edge) keep what this frame's drags
-    // did (Jason, 2026-11-29). The shares stay widths in points, which
-    // lays out the same.
-    for (id, child, delta) in column.added {
-        if let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(id) {
-            let share = (linear.shares[child] - delta).max(1.);
-            linear.shares.set_share(child, share);
-        }
-    }
-    if let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(column.row) {
-        linear.shares.set_share(column.split, column.open_width);
-    }
+    widen_near_bar(tree, neighbour, neighbour_width, delta, first);
+    Some(())
 }
 
 impl Operandi {
@@ -515,6 +474,68 @@ impl Operandi {
                 .dock_tabs
                 .values()
                 .any(|slot| crate::layouts::kind_named(&slot.kind) == Some(kind))
+    }
+
+    /// Give the docked bar column its mode's width when the mode has
+    /// changed (once; the tree keeps it), and hold Compact's width against
+    /// divider drags. Remembers Open's width for going back.
+    pub(crate) fn lay_bar(
+        &mut self,
+        tree: &mut egui_tiles::Tree<operandi_layout::Pane>,
+        bar: &BarColumn,
+    ) {
+        let mode = self.toolbar_mode();
+        // A layout just put on the window: what width does it have?
+        let from = match self.toolbar.laid_mode {
+            Some(laid) => laid,
+            None => {
+                let Some(now) = bar_width(tree, bar) else {
+                    return;
+                };
+                let guess = if now < compact_width() * 0.5 {
+                    ToolbarMode::Collapsed
+                } else if now <= compact_width() + 2. {
+                    ToolbarMode::Compact
+                } else {
+                    ToolbarMode::Open
+                };
+                self.toolbar.laid_mode = Some(guess);
+                guess
+            }
+        };
+        if from == mode {
+            match mode {
+                ToolbarMode::Open => {
+                    self.toolbar.popout_width = bar_width(tree, bar).or(self.toolbar.popout_width);
+                }
+                ToolbarMode::Compact => {
+                    if let Some(now) = bar_width(tree, bar)
+                        && (now - compact_width()).abs() > 0.5
+                    {
+                        set_bar_width(tree, bar, now, compact_width());
+                    }
+                }
+                ToolbarMode::Collapsed => {}
+            }
+            return;
+        }
+        // Collapsed keeps the column a sliver wide in the tree (it hides
+        // while drawing), so its width now is what it measures.
+        let now = bar_width(tree, bar);
+        let Some(now) = now else {
+            return;
+        };
+        if from == ToolbarMode::Open {
+            self.toolbar.popout_width = Some(self.toolbar.edge_drag_width.take().unwrap_or(now));
+        }
+        let to = match mode {
+            ToolbarMode::Open => self.toolbar.popout_width.unwrap_or(OPEN_DEFAULT),
+            ToolbarMode::Compact => compact_width(),
+            ToolbarMode::Collapsed => 0.,
+        };
+        if set_bar_width(tree, bar, now, to).is_some() {
+            self.toolbar.laid_mode = Some(mode);
+        }
     }
 
     pub(crate) fn toolbar_mode(&self) -> ToolbarMode {
@@ -890,6 +911,11 @@ impl Operandi {
         if let Some(at) = pressed {
             self.toolbar.edge_drag = ui.ctx().layer_id_at(at) == Some(ui.layer_id())
                 && crate::views::side_column_divider_at(tree, at) == Some("left");
+            // Open's width before the drag: what Open comes back to.
+            self.toolbar.edge_drag_width = (self.toolbar.edge_drag
+                && self.toolbar_mode() == ToolbarMode::Open)
+                .then(|| bar_column(tree).and_then(|bar| bar_width(tree, &bar)))
+                .flatten();
         }
         if !down {
             self.toolbar.edge_drag = false;

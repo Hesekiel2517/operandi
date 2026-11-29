@@ -202,8 +202,8 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
             // Compact narrows the left column and hides docked Tool
             // Properties for the frame; its splits must stay as they are,
             // to come back unchanged after drawing (toolbar_mode.rs).
-            join_nested_linear_containers: self.app.toolbar.popout_width.is_none(),
-            prune_single_child_containers: self.app.toolbar.popout_width.is_none(),
+            join_nested_linear_containers: !self.app.toolbar.narrow_frame,
+            prune_single_child_containers: !self.app.toolbar.narrow_frame,
             ..Default::default()
         }
     }
@@ -853,25 +853,35 @@ impl Operandi {
             self.layouts.shares_at_press = Some(shares_before.clone());
         }
         let collapsed_before = left || right;
-        // Compact and Collapsed narrow the docked column to the icons or
-        // the tab strip for this frame only (toolbar_mode.rs).
-        let compact = crate::toolbar_mode::narrow_width(self.toolbar_mode())
-            .filter(|_| {
-                !matches!(
-                    self.panel_maximized,
-                    Some(Pane::Toolbox | Pane::ToolProperties)
-                )
-            })
-            .and_then(|width| crate::toolbar_mode::lay_compact_column(tree, width));
-        // Only the tree that holds the toolbox says where its column is.
-        if tree.tiles.find_pane(&Pane::Toolbox).is_some() {
-            self.toolbar.popout_width = compact.as_ref().map(|(_, width)| *width);
+        // The bar's column takes its mode's width when the mode changes
+        // and keeps it (toolbar_mode.rs). For the frame, Tool Properties
+        // hides in Compact and Collapsed, and Collapsed hides the column:
+        // its strip floats over the views instead.
+        let mode = self.toolbar_mode();
+        let bar = crate::toolbar_mode::bar_column(tree).filter(|_| {
+            !matches!(
+                self.panel_maximized,
+                Some(Pane::Toolbox | Pane::ToolProperties)
+            )
+        });
+        let mut hid = Vec::new();
+        if let Some(bar) = &bar {
+            self.lay_bar(tree, bar);
+            use crate::toolbar_mode::ToolbarMode;
+            if mode != ToolbarMode::Open && tree.tiles.is_visible(bar.props) {
+                tree.tiles.set_visible(bar.props, false);
+                hid.push(bar.props);
+            }
+            if mode == ToolbarMode::Collapsed && tree.tiles.is_visible(bar.split) {
+                tree.tiles.set_visible(bar.split, false);
+                hid.push(bar.split);
+            }
         }
-        let laid = compact.is_some();
+        self.toolbar.narrow_frame = !hid.is_empty();
+        let laid = bar.is_some();
         self.draw_tree(ui, tree, requests, count, None, true);
-        if let Some((column, _)) = compact {
-            let edge_drag = self.toolbar.edge_drag;
-            crate::toolbar_mode::restore_compact_column(tree, column, edge_drag);
+        for id in hid {
+            tree.tiles.set_visible(id, true);
         }
         // Collapsed: the strip floats over the views' left edge.
         // (When the column couldn't be hidden, the bar's own pane shows

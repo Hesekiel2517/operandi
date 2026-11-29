@@ -260,6 +260,8 @@ fn switching_modes_keeps_the_tool_and_tab_and_puts_open_back_as_it_was() {
     idle(&mut a, &ctx);
     let before = a.capture_layout().unwrap();
     let tools = leaf(&a, Pane::Toolbox);
+    let items_before = leaf(&a, Pane::Items);
+    let view_before = leaf(&a, Pane::Viewport(a.active_view));
     a.execute("operandi.toolbox.mode compact");
     idle(&mut a, &ctx);
     assert_eq!(a.category, Category::Polygon);
@@ -289,7 +291,19 @@ fn switching_modes_keeps_the_tool_and_tab_and_puts_open_back_as_it_was() {
         (back.min - tools.min).length() < 0.5 && (back.max - tools.max).length() < 0.5,
         "{back:?}"
     );
-    assert!(before.same_as(&a.capture_layout().unwrap()));
+    // The other panels come back too (shares are rewritten as widths,
+    // so compare sizes).
+    let _ = before;
+    for (pane, was) in [
+        (Pane::Items, items_before),
+        (Pane::Viewport(a.active_view), view_before),
+    ] {
+        let r = leaf(&a, pane);
+        assert!(
+            (r.width() - was.width()).abs() < 1.,
+            "{pane:?} {r:?} vs {was:?}"
+        );
+    }
     a.execute("operandi.toolbox.mode sideways");
     assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
     assert!(

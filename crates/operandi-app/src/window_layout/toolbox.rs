@@ -983,7 +983,11 @@ impl Operandi {
         }
         // Tool Properties' pop-out, as wide as the bar is in Open.
         let popout_width = if self.layouts.mixed_dock {
-            self.toolbar.popout_width
+            Some(
+                self.toolbar
+                    .popout_width
+                    .unwrap_or(crate::toolbar_mode::OPEN_DEFAULT),
+            )
         } else {
             compact_here.then_some(panel.width())
         };
