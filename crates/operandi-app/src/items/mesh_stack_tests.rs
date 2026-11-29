@@ -689,3 +689,35 @@ fn a_primitive_tool_on_a_stacked_mesh_leaves_its_result_on_the_graphics_card() {
     let scene = plain.editor.scene.clone();
     assert_eq!(plain.primitive_live_item(&scene), Some(plain_id));
 }
+
+/// Probe: frame time with the Cube tool live on a big stacked scene.
+/// `OPERANDI_PROBE_SCENE=<scene.opscene> cargo test --release -p operandi-app
+/// cube_tool_frames_on_a_big_stack -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn cube_tool_frames_on_a_big_stack() {
+    let Ok(path) = std::env::var("OPERANDI_PROBE_SCENE") else {
+        return;
+    };
+    let mut a = Operandi::empty();
+    a.force_resident = true;
+    a.execute(&format!("OPEN {path}"));
+    let ctx = Context::default();
+    theme::install(&ctx);
+    for _ in 0..3 {
+        draw(&mut a, &ctx, SIZE, vec![]);
+    }
+    let time = |a: &mut Operandi| {
+        let t = std::time::Instant::now();
+        for k in 0..5 {
+            let at = pos2(700. + k as f32 * 7., 450.);
+            draw(a, &ctx, SIZE, vec![Event::PointerMoved(at)]);
+        }
+        t.elapsed() / 5
+    };
+    let idle = time(&mut a);
+    a.activate(Tool::Box);
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let live = time(&mut a);
+    eprintln!("frame: no tool {idle:?}, Cube tool live {live:?}");
+}
