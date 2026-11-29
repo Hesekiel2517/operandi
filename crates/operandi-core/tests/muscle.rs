@@ -1159,6 +1159,43 @@ fn mu72_add_arm_muscles_in_use() {
         e.scene.item_mut(fore).unwrap().transform.rotation[axis] = 0.;
     }
     assert!(moved > 1e-3, "the push moved the skin by {moved}");
+    // Twisting the forearm about its own length (the turn that leaves the
+    // hand where it is) changes neither arm muscle (Mac QA, B step 6).
+    let hand = rig.joint("arm.L.hand").unwrap();
+    let hand_at = |e: &Editor| {
+        e.evaluated(evaluate::Purpose::Final)
+            .world_matrix(hand)
+            .unwrap()
+            .w_axis
+            .truncate()
+    };
+    let rest = hand_at(&e);
+    let twist = (0..3)
+        .min_by(|a, b| {
+            let moved = |e: &mut Editor, axis: usize| {
+                let was = e.scene.item(fore).unwrap().transform.rotation[axis];
+                e.scene.item_mut(fore).unwrap().transform.rotation[axis] = was + 1.2;
+                let d = hand_at(e).distance(rest);
+                e.scene.item_mut(fore).unwrap().transform.rotation[axis] = was;
+                d
+            };
+            moved(&mut e, *a).total_cmp(&moved(&mut e, *b))
+        })
+        .unwrap();
+    let fat = |e: &Editor| -> Vec<f64> {
+        query(e)["muscles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["fatness"].as_f64().unwrap())
+            .collect()
+    };
+    let before = fat(&e);
+    e.scene.item_mut(fore).unwrap().transform.rotation[twist] += 1.2;
+    assert!(hand_at(&e).distance(rest) < 1e-6, "a pure twist");
+    for (now, was) in fat(&e).iter().zip(&before) {
+        near(*now, *was);
+    }
 }
 
 #[test]

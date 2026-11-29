@@ -309,6 +309,90 @@ fn mu63_a_mesh_influence_moves_the_skin_rigidly_not_by_its_shape() {
     assert!((shown(&a)[p] - want).length() < 1e-9);
 }
 
+/// Mac QA, part A step 7: a muscle's item sits at the world origin while
+/// its body is wherever its ends are, so the fill measures from the body.
+#[test]
+fn mu62_fill_measures_from_a_muscles_line_and_a_meshs_edges() {
+    let mut a = arm();
+    let mesh = a.mesh;
+    // A muscle along the far half of the arm, 5 cm above it; its item
+    // stays at the origin, well away from that.
+    let s = add_locator(
+        &mut a.e.scene,
+        LocatorKind::Group,
+        "S",
+        None,
+        DVec3::new(0.5, 0.15, 0.),
+    )
+    .unwrap();
+    let t = add_locator(
+        &mut a.e.scene,
+        LocatorKind::Group,
+        "T",
+        None,
+        DVec3::new(0.9, 0.15, 0.),
+    )
+    .unwrap();
+    ok(&mut a.e, &format!("operandi.muscle.add start:{s} end:{t}"));
+    let muscle = last(&a.e);
+    assert_eq!(
+        a.e.scene.item(muscle).unwrap().transform.translation,
+        DVec3::ZERO
+    );
+    ok(
+        &mut a.e,
+        &format!("operandi.skin.addInfluence item:{mesh} items:{muscle}"),
+    );
+    ok(
+        &mut a.e,
+        &format!("operandi.skin.fillByDistance item:{mesh} influences:{muscle} radius:0.1"),
+    );
+    let name = a.e.scene.item(muscle).unwrap().name.clone();
+    let weights = maps(&a)[&name].clone();
+    assert!(!weights.is_empty(), "the muscle holds some points");
+    let r = rest(&a);
+    for (p, at) in r.iter().enumerate() {
+        // 5 cm from the line on the top face between its ends, out of
+        // reach everywhere else.
+        let x = at.x.clamp(0.5, 0.9);
+        let d = at.distance(DVec3::new(x, 0.15, 0.));
+        let w = weights.get(&(p as u32)).copied().unwrap_or(0.);
+        assert!((w - skin_influence::fade(d, 0.1)).abs() < 1e-9, "point {p}");
+    }
+    assert!(weights.keys().all(|p| r[*p as usize].x > 0.4));
+    totals_are_one(&a);
+    // A mesh whose shape is far from its own origin: measured from its
+    // edges, not from the origin.
+    a.e.scene.new_mesh().unwrap();
+    let bar = last(&a.e);
+    {
+        let item = a.e.scene.item_mut(bar).unwrap();
+        item.name = "Bar".into();
+        item.mesh = primitive::cube_geometry(DVec3::new(-0.3, 0.2, 0.), DVec3::splat(0.1))
+            .unwrap()
+            .into();
+    }
+    ok(
+        &mut a.e,
+        &format!("operandi.skin.addInfluence item:{mesh} items:{bar}"),
+    );
+    ok(
+        &mut a.e,
+        &format!("operandi.skin.fillByDistance item:{mesh} influences:{bar} radius:0.08"),
+    );
+    let weights = maps(&a)["Bar"].clone();
+    assert!(!weights.is_empty());
+    // Only points under the bar (its lower edges are 5 cm above the arm).
+    assert!(
+        weights
+            .keys()
+            .all(|p| (r[*p as usize].x + 0.3).abs() < 0.12)
+    );
+    let under = nearest(&a, DVec3::new(-0.3, 0.1, 0.05));
+    assert!(weights.contains_key(&(under as u32)));
+    totals_are_one(&a);
+}
+
 #[test]
 fn mu64_removing_an_influence_gives_its_share_back() {
     let mut a = bumped(0.3);

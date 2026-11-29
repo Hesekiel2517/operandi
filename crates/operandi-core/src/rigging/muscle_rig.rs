@@ -70,7 +70,9 @@ const BODY_MUSCLES: [RigMuscle; 8] = [
     RigMuscle {
         name: "Bicep",
         start: anchor(UPPER_ARM, 0.12, 0.014, 0.),
-        end: anchor(FOREARM, 0.22, 0.006, 0.),
+        // On the bone itself, so twisting the forearm about its own
+        // length leaves the bicep alone (Mac QA, part B step 6).
+        end: anchor(FOREARM, 0.22, 0., 0.),
         radius: 0.018,
     },
     RigMuscle {
@@ -78,7 +80,7 @@ const BODY_MUSCLES: [RigMuscle; 8] = [
         start: anchor(UPPER_ARM, 0.12, -0.014, 0.),
         // The point of the elbow: it sticks out past the joint, so it
         // swings away from the shoulder as the elbow folds.
-        end: anchor(FOREARM, -0.12, -0.008, 0.),
+        end: anchor(FOREARM, -0.12, 0., 0.),
         radius: 0.016,
     },
     // Top and underside of the forearm, each ending on its side of the
