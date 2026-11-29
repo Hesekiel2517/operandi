@@ -8,10 +8,11 @@
 //! selection is boundary. The basic supported region is a topological disc
 //! whose points all lie on its boundary:
 //! * every boundary point has exactly one outgoing boundary edge (no pinch);
-//!   the boundary edges form one outer loop, and any holes (inner loops)
-//!   are joined to it by a doubled bridge along one removed interior edge,
-//!   so a ring merges into one keyhole polygon that repeats the bridge's
-//!   two points (CMD-P-05);
+//!   the boundary edges form one loop. Operandi has no keyhole polygons
+//!   (Jason 2026-11-29, a deliberate difference from the reference's
+//!   CMD-P-05): a region with holes is first cut into hole-free pieces along
+//!   two interior edge paths per hole ([`hole_free_pieces`]), so a ring
+//!   merges into two ordinary polygons;
 //! * every selected point is on that cycle (no fully interior point; that
 //!   class is later scope, not inferred from this one);
 //! * faces are edge-connected and `faces == interior edges + 1` (Euler
@@ -77,12 +78,10 @@ type Occurrence = (usize, usize);
 type EdgeKey = (u32, u32);
 
 /// The selected region's boundary: the merged polygon's corners (source
-/// occurrences), its loops (the outer one first, then the holes, each as
-/// occurrences, before they are joined), and the removed interior edges;
-/// or a refusal when it is not a supported disc or disc with holes.
+/// occurrences) and the removed interior edges; or a refusal when it is not
+/// a supported disc.
 struct Region {
     cycle: Vec<Occurrence>,
-    loops: Vec<Vec<Occurrence>>,
     removed: Vec<EdgeKey>,
 }
 
@@ -175,106 +174,32 @@ fn region(mesh: &Mesh, targets: &BTreeSet<u32>) -> Result<Region> {
         }
         loops.push(cycle);
     }
+    // No keyhole polygons (Jason 2026-11-29): Merge never makes a polygon
+    // with a hole. `merge_polygons` cuts such a region into hole-free
+    // pieces first ([`hole_free_pieces`]); here it is refused.
+    if loops.len() > 1 {
+        return Err(refuse("a region with a hole"));
+    }
     let points: BTreeSet<u32> = targets
         .iter()
         .flat_map(|&f| mesh.faces[f as usize].vertices.iter().copied())
         .collect();
-    // Disc check (Euler characteristic 1 − holes): faces + holes = interior
-    // edges − interior points + 1. Interior points lose every edge and are
-    // deleted afterwards.
-    let holes = loops.len() - 1;
+    // Disc check (Euler characteristic 1): faces = interior edges −
+    // interior points + 1. Interior points lose every edge and are deleted
+    // afterwards.
     let interior_points = points.len() - boundary.len();
-    if targets.len() + interior_points + holes != removed.len() + 1 {
-        return Err(refuse("a region that is not a disc or a disc with holes"));
+    if targets.len() + interior_points != removed.len() + 1 {
+        return Err(refuse("a region that is not a disc"));
     }
-    let point = |&(f, c): &Occurrence| mesh.faces[f].vertices[c];
-    // The outer loop encloses the most area; the rest are holes.
-    let newell = |cycle: &[Occurrence]| {
-        let p: Vec<DVec3> = cycle
-            .iter()
-            .map(|o| mesh.vertices[point(o) as usize])
-            .collect();
-        (0..p.len())
-            .fold(DVec3::ZERO, |n, i| n + p[i].cross(p[(i + 1) % p.len()]))
-            .length()
-    };
-    let outer = (0..loops.len())
-        .max_by(|&a, &b| {
-            newell(&loops[a])
-                .total_cmp(&newell(&loops[b]))
-                .then(b.cmp(&a))
-        })
-        .unwrap_or(0);
-    loops.swap(0, outer);
-    // Join each hole to the polygon through a removed interior edge from
-    // one of its points to a point already on the polygon: the polygon runs
-    // to that point, across the edge, once around the hole and back across
-    // the edge. Of the candidate edges the highest-numbered is taken
-    // (provisional: it gives CMD-P-05's 10-14 bridge; the reference's rule
-    // is open, CMD-Q-HOLE). Each corner is the source occurrence that owns
-    // its outgoing edge, so a bridge corner is the selected face's corner
-    // along that interior edge.
-    let mut cycle = loops[0].clone();
-    let mut left: Vec<usize> = (1..loops.len()).collect();
-    let mut bridges: BTreeSet<EdgeKey> = BTreeSet::new();
-    while !left.is_empty() {
-        let on_polygon: BTreeSet<u32> = cycle.iter().map(point).collect();
-        let found = removed.iter().rev().find_map(|&(a, b)| {
-            left.iter().enumerate().find_map(|(slot, &hole)| {
-                let in_hole = |v: u32| loops[hole].iter().any(|o| point(o) == v);
-                if bridges.contains(&(a, b)) {
-                    None
-                } else if on_polygon.contains(&a) && in_hole(b) {
-                    Some((slot, a, b))
-                } else if on_polygon.contains(&b) && in_hole(a) {
-                    Some((slot, b, a))
-                } else {
-                    None
-                }
-            })
-        });
-        let Some((slot, p, q)) = found else {
-            return Err(refuse("a hole that no interior edge joins to the border"));
-        };
-        let hole = &loops[left.remove(slot)];
-        let at = cycle.iter().position(|o| point(o) == p).unwrap_or(0);
-        let from = hole.iter().position(|o| point(o) == q).unwrap_or(0);
-        let across = |x: u32, y: u32| directed.get(&(x, y)).copied();
-        let (Some(out), Some(back)) = (across(p, q), across(q, p)) else {
-            return Err(refuse("a hole that no interior edge joins to the border"));
-        };
-        let mut joined = cycle[..at].to_vec();
-        joined.push(out);
-        joined.extend(hole[from..].iter().chain(&hole[..from]));
-        joined.push(back);
-        joined.extend(&cycle[at..]);
-        cycle = joined;
-        bridges.insert((p.min(q), p.max(q)));
-    }
-    // A bridge stays as two sides of the merged polygon.
-    let removed: Vec<EdgeKey> = removed
-        .into_iter()
-        .filter(|e| !bridges.contains(e))
-        .collect();
+    let cycle = loops.swap_remove(0);
     if cycle.len() > 4096 {
         return Err(refuse("a merged polygon over the 4096-corner budget"));
     }
-    Ok(Region {
-        cycle,
-        loops,
-        removed,
-    })
+    Ok(Region { cycle, removed })
 }
 
 /// Planar, simple, consistently oriented and exactly tiled merged boundary.
-/// With holes each loop must be simple on its own (the bridges double back
-/// on themselves by design).
-fn require_geometry(
-    mesh: &Mesh,
-    targets: &BTreeSet<u32>,
-    cycle: &[(usize, usize)],
-    loops: &[Vec<(usize, usize)>],
-) -> Result<()> {
+fn require_geometry(mesh: &Mesh, targets: &BTreeSet<u32>, cycle: &[(usize, usize)]) -> Result<()> {
     let position = |f: usize, c: usize| mesh.vertices[mesh.faces[f].vertices[c] as usize];
     let points: Vec<DVec3> = cycle.iter().map(|&(f, c)| position(f, c)).collect();
     let plane = match chart(&points) {
@@ -284,12 +209,8 @@ fn require_geometry(
         Err(e) if e.contains("nonplanar") => return require_facing(mesh, targets, &points),
         Err(e) => return Err(refuse(format!("the merged boundary: {e}"))),
     };
-    for boundary in loops {
-        let points: Vec<DVec3> = boundary.iter().map(|&(f, c)| position(f, c)).collect();
-        let charted = chart(&points).map_err(|e| refuse(format!("the merged boundary: {e}")))?;
-        require_simple(&charted.points, TRIPLE_LENGTH_TOLERANCE * plane.extent)
-            .map_err(|e| refuse(format!("the merged boundary: {e}")))?;
-    }
+    require_simple(&plane.points, TRIPLE_LENGTH_TOLERANCE * plane.extent)
+        .map_err(|e| refuse(format!("the merged boundary: {e}")))?;
     let min_area2 = 2. * TRIPLE_AREA_TOLERANCE * plane.extent * plane.extent;
     let mut total = 0.;
     for &f in targets {
@@ -586,6 +507,209 @@ fn edge_regions(mesh: &Mesh, selected: &[u32]) -> Vec<Vec<u32>> {
     regions
 }
 
+/// No keyhole polygons (Jason 2026-11-29): the pieces a region of faces
+/// merges into, none with a hole. A region without holes is one piece. For
+/// each hole, two paths of interior edges are kept, from two points of the
+/// hole (the second as far round the hole from the first as one reaches) to
+/// the outer border, an earlier hole or an earlier path, through interior
+/// points only and not touching each other; the faces between them are the
+/// pieces (a ring gives two). As Path Slice (PS-13) and Drill split their
+/// holes. When no such paths exist the region is returned whole, and
+/// [`merge_faces`] refuses it.
+pub fn hole_free_pieces(mesh: &Mesh, faces: &[u32]) -> Vec<Vec<u32>> {
+    let whole = || vec![faces.to_vec()];
+    let mut directed: BTreeMap<(u32, u32), u32> = BTreeMap::new();
+    for &f in faces {
+        let Some(face) = mesh.faces.get(f as usize) else {
+            return whole();
+        };
+        let vs = &face.vertices;
+        for c in 0..vs.len() {
+            if directed
+                .insert((vs[c], vs[(c + 1) % vs.len()]), f)
+                .is_some()
+            {
+                return whole();
+            }
+        }
+    }
+    // Interior edges (with the faces on each side) and the boundary.
+    let mut interior: BTreeMap<EdgeKey, (u32, u32)> = BTreeMap::new();
+    let mut next: BTreeMap<u32, u32> = BTreeMap::new();
+    for (&(a, b), &f) in &directed {
+        if let Some(&g) = directed.get(&(b, a)) {
+            if a < b {
+                interior.insert((a, b), (f, g));
+            }
+        } else if next.insert(a, b).is_some() {
+            return whole();
+        }
+    }
+    let mut loop_of: BTreeMap<u32, usize> = BTreeMap::new();
+    let mut loops: Vec<Vec<u32>> = Vec::new();
+    for &first in next.keys() {
+        if loop_of.contains_key(&first) {
+            continue;
+        }
+        let mut cycle = Vec::new();
+        let mut v = first;
+        while loop_of.insert(v, loops.len()).is_none() {
+            cycle.push(v);
+            let Some(&n) = next.get(&v) else {
+                return whole();
+            };
+            v = n;
+        }
+        if v != first {
+            return whole();
+        }
+        loops.push(cycle);
+    }
+    if loops.len() < 2 {
+        return whole();
+    }
+    // The outer loop encloses the most area; the rest are holes.
+    let newell = |cycle: &[u32]| {
+        let p: Vec<DVec3> = cycle.iter().map(|&v| mesh.vertices[v as usize]).collect();
+        (0..p.len())
+            .fold(DVec3::ZERO, |n, i| n + p[i].cross(p[(i + 1) % p.len()]))
+            .length()
+    };
+    let outer = (0..loops.len())
+        .max_by(|&a, &b| {
+            newell(&loops[a])
+                .total_cmp(&newell(&loops[b]))
+                .then(b.cmp(&a))
+        })
+        .unwrap_or(0);
+    let mut around: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for &(a, b) in interior.keys() {
+        around.entry(a).or_default().push(b);
+        around.entry(b).or_default().push(a);
+    }
+    // Shortest interior-edge path from `starts` to a point of `goal`,
+    // passing only through interior points not in `blocked`.
+    let path = |starts: &[u32], goal: &BTreeSet<u32>, blocked: &BTreeSet<u32>| {
+        let mut from: BTreeMap<u32, u32> = BTreeMap::new();
+        let mut queue: std::collections::VecDeque<u32> = starts.iter().copied().collect();
+        let mut seen: BTreeSet<u32> = starts.iter().copied().collect();
+        while let Some(v) = queue.pop_front() {
+            for &n in around.get(&v).into_iter().flatten() {
+                if seen.contains(&n) || blocked.contains(&n) {
+                    continue;
+                }
+                if goal.contains(&n) {
+                    let mut out = vec![n, v];
+                    let mut at = v;
+                    while let Some(&p) = from.get(&at) {
+                        out.push(p);
+                        at = p;
+                    }
+                    out.reverse();
+                    return Some(out);
+                }
+                seen.insert(n);
+                if !loop_of.contains_key(&n) {
+                    from.insert(n, v);
+                    queue.push_back(n);
+                }
+            }
+        }
+        None
+    };
+    let mut reached: BTreeSet<u32> = loops[outer].iter().copied().collect();
+    let mut cuts: BTreeSet<EdgeKey> = BTreeSet::new();
+    let mut used: BTreeSet<u32> = BTreeSet::new();
+    let mut left: Vec<usize> = (0..loops.len()).filter(|&l| l != outer).collect();
+    while !left.is_empty() {
+        let mut progress = false;
+        for slot in 0..left.len() {
+            let hole = &loops[left[slot]];
+            let Some(first) = path(hole, &reached, &used) else {
+                continue;
+            };
+            let start = hole.iter().position(|&v| v == first[0]).unwrap_or(0);
+            let end = first[first.len() - 1];
+            let mut blocked = used.clone();
+            blocked.extend(&first);
+            let goal: BTreeSet<u32> = reached.iter().copied().filter(|&v| v != end).collect();
+            // The second path starts as far round the hole as possible.
+            let n = hole.len();
+            let mut order: Vec<usize> = (1..n).collect();
+            order.sort_by_key(|&k| std::cmp::Reverse(k.min(n - k)));
+            let Some(second) = order
+                .iter()
+                .find_map(|&k| path(&[hole[(start + k) % n]], &goal, &blocked))
+            else {
+                continue;
+            };
+            for p in [&first, &second] {
+                for w in p.windows(2) {
+                    cuts.insert((w[0].min(w[1]), w[0].max(w[1])));
+                }
+                used.extend(p[1..p.len() - 1].iter().copied());
+                reached.extend(p.iter().copied());
+            }
+            reached.extend(hole.iter().copied());
+            left.remove(slot);
+            progress = true;
+            break;
+        }
+        if !progress {
+            return whole();
+        }
+    }
+    // The pieces: faces joined across every interior edge but the cuts.
+    let mut piece: BTreeMap<u32, u32> = faces.iter().map(|&f| (f, f)).collect();
+    fn root(piece: &mut BTreeMap<u32, u32>, mut f: u32) -> u32 {
+        while piece[&f] != f {
+            let up = piece[&piece[&f]];
+            piece.insert(f, up);
+            f = up;
+        }
+        f
+    }
+    for (edge, &(f, g)) in &interior {
+        if !cuts.contains(edge) {
+            let (a, b) = (root(&mut piece, f), root(&mut piece, g));
+            piece.insert(a.max(b), a.min(b));
+        }
+    }
+    let mut groups: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for &f in faces {
+        let r = root(&mut piece, f);
+        groups.entry(r).or_default().push(f);
+    }
+    let mut out: Vec<Vec<u32>> = groups
+        .into_values()
+        .map(|mut g| {
+            g.sort_unstable();
+            g
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// After one merge of a mesh with `faces` polygons, map each tracked face
+/// index through the merge's `origins`.
+pub(crate) fn follow_merge(current: &mut [u32], faces: usize, origins: &[FaceMergeOrigin]) {
+    let mut out_of = vec![0u32; faces];
+    for (out, origin) in origins.iter().enumerate() {
+        match origin {
+            FaceMergeOrigin::Retained(f) => out_of[*f] = out as u32,
+            FaceMergeOrigin::Merged { sources, .. } => {
+                for &f in sources {
+                    out_of[f] = out as u32;
+                }
+            }
+        }
+    }
+    for c in current {
+        *c = out_of[*c as usize];
+    }
+}
+
 pub fn merge_faces(mesh: &Mesh, selected: &[u32]) -> Result<MergeOutcome> {
     mesh.validate()?;
     if selected.is_empty() {
@@ -619,12 +743,8 @@ pub fn merge_faces(mesh: &Mesh, selected: &[u32]) -> Result<MergeOutcome> {
     {
         return Err(refuse("polygons on an exceptional winding boundary"));
     }
-    let Region {
-        cycle,
-        loops,
-        removed,
-    } = region(mesh, &targets)?;
-    require_geometry(mesh, &targets, &cycle, &loops)?;
+    let Region { cycle, removed } = region(mesh, &targets)?;
+    require_geometry(mesh, &targets, &cycle)?;
     // Faces before the lowest selected one are all retained, so this source
     // index is also the merged polygon's output index.
     let merged = *targets.first().ok_or("Select polygons before Merge")?;
@@ -646,11 +766,7 @@ pub fn merge_faces(mesh: &Mesh, selected: &[u32]) -> Result<MergeOutcome> {
         *slot = out;
     }
     let removed_set: BTreeSet<(u32, u32)> = removed.iter().copied().collect();
-    let mut out = remap_mesh(mesh, &origins, &new_index, &removed_set)?;
-    if loops.len() > 1 {
-        // The keyhole repeats its bridge points: allowed for this polygon.
-        out.attributes.degenerate_faces.insert(merged);
-    }
+    let out = remap_mesh(mesh, &origins, &new_index, &removed_set)?;
     out.validate()
         .map_err(|e| format!("Merge result failed validation ({e}); nothing changed"))?;
     Ok(MergeOutcome {
@@ -686,8 +802,9 @@ impl Editor {
         Ok((item.id, self.scene.selection.faces.clone()))
     }
     /// One atomic edit. The selection is split into edge-connected regions;
-    /// each region of two or more polygons merges into one polygon (single
-    /// selected polygons are left alone). Points left without any edge are
+    /// each region of two or more polygons merges into one polygon, or into
+    /// a few when it has holes ([`hole_free_pieces`]; single selected
+    /// polygons are left alone). Points left without any edge are
     /// deleted. Unselected faces keep identities and
     /// relative order; the participating face selection is cleared (MER-002).
     /// Remembered edges that were removed interior edges leave the remembered
@@ -695,9 +812,12 @@ impl Editor {
     pub(crate) fn merge_polygons(&mut self) -> Result<()> {
         let (item_id, selected) = self.merge_target()?;
         let source: Mesh = (*self.scene.active().ok_or("Select a mesh")?.mesh).clone();
+        // Each region of two or more polygons, cut into hole-free pieces
+        // (a piece of one polygon is left as it is, still selected).
         let regions: Vec<Vec<u32>> = edge_regions(&source, &selected)
             .into_iter()
             .filter(|r| r.len() >= 2)
+            .flat_map(|r| hole_free_pieces(&source, &r))
             .collect();
         if regions.is_empty() {
             return Err(
@@ -715,26 +835,13 @@ impl Editor {
         // Source face index -> current face index, updated after each merge.
         let mut current: Vec<u32> = (0..source.faces.len() as u32).collect();
         let mut removed: BTreeSet<(u32, u32)> = BTreeSet::new();
-        for region in &regions {
+        for region in regions.iter().filter(|r| r.len() >= 2) {
             let faces: Vec<u32> = region.iter().map(|&f| current[f as usize]).collect();
             let outcome = merge_faces(&mesh, &faces)?;
             ids = self
                 .identities
                 .with_ids(|next| ids.merge_faces(&mesh, &outcome.mesh, &outcome.origins, next))?;
-            let mut out_of = vec![0u32; mesh.faces.len()];
-            for (out, origin) in outcome.origins.iter().enumerate() {
-                match origin {
-                    FaceMergeOrigin::Retained(f) => out_of[*f] = out as u32,
-                    FaceMergeOrigin::Merged { sources, .. } => {
-                        for &f in sources {
-                            out_of[f] = out as u32;
-                        }
-                    }
-                }
-            }
-            for c in &mut current {
-                *c = out_of[*c as usize];
-            }
+            follow_merge(&mut current, mesh.faces.len(), &outcome.origins);
             removed.extend(outcome.removed_edges.iter().copied());
             mesh = outcome.mesh;
         }

@@ -1260,7 +1260,8 @@ From the spec-side replay of 2026-11-03 (behaviour note), rerun in
   or self-intersecting inner polygon when Bevel's Inset passes the centre
   (PB-C-01/04: PB-O-B4-square-inset0.5/0.6, rect-inset0.6, B5-L-inset0.6),
   a keyhole polygon that repeats two points when merging a ring with a
-  hole (CMD-P-05), and two coincident zero-area triangles at a chamfered
+  hole (CMD-P-05; since 2026-11-29 two ordinary polygons, CMD-Q-HOLE),
+  and two coincident zero-area triangles at a chamfered
   edge's interior end (EBC-B3-06). Operandi refuses all three because its
   meshes don't allow self-intersecting polygons, repeated corners or
   duplicate faces. Allowing them touches validation, triangulation and
@@ -8782,14 +8783,20 @@ stage 1's PNT-Q10 (the viewport shows a picked PSD layer).
   undo, save/reopen, every export, subdivision and every command (tests
   `one_point_polygon`). Unclear: whether the reference draws it (Operandi
   draws only the point), and what tools such as Extrude do with it.
-- **CMD-Q-HOLE Merge with holes (provisional bridge choice).** Spec:
-  mesh-commands-2026-11-02 CMD-P-05. *Built:* a selected region with holes
-  merges into one keyhole polygon: the outer border, then each hole joined
-  by a doubled bridge along one removed interior edge (its two points
-  repeat). Of the candidate edges the highest-numbered is the bridge,
-  which gives the measured 10–14. Unclear: the reference's rule for the
-  bridge and for several holes (only one hole measured). The viewport
-  fills the keyhole and leaves the hole open.
+- **CMD-Q-HOLE Merge with holes. Decided (Jason, 2026-11-29): no keyhole
+  polygons, a deliberate difference from the reference.** Spec:
+  mesh-commands-2026-11-02 CMD-P-05. The reference merges a ring into one
+  keyhole polygon (the outer border, then the hole, joined by a doubled
+  bridge whose two points repeat). Operandi has no keyhole polygons, as a
+  former developer of the reference suggested on the forum: every tool
+  would otherwise have to allow for them. *Built:* a region with holes is
+  cut along two interior edge paths per hole (the second starting as far
+  round the hole as one reaches, through interior points only) into
+  ordinary polygons, the way Path Slice (PS-13) and Drill already split
+  holes, so a ring merges into two polygons and each extra hole adds one.
+  A region whose holes can't be cut that way is refused. Oracle replay
+  pins CMD-O-merge-ring-with-hole as a known departure (16/2 instead of
+  16/1).
 - **M17-Q04 reversed for plain Bevel (needs Jason's OK).** Spec:
   polygon-bevel-2026-11-02 PB-C-01/04. Jason chose earlier to refuse
   insets past the centre; this batch's brief asked for the reference's
