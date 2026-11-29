@@ -984,19 +984,21 @@ impl Operandi {
                 .iter()
                 .map(|&id| (id, self.plain_wire_as(active_now.contains(&id))))
                 .collect();
-            // MU-41: muscles draw as wire only. A selected one takes the
-            // view's active wire colour; otherwise its Draw Options colour
-            // (CP-D07; a new muscle gets a red), else the usual wire.
+            // MU-41: muscles draw as wire only, always in their own Draw
+            // Options colour (CP-D07; a new muscle gets a red), brighter
+            // while selected. Only a muscle with no colour of its own uses
+            // the view's wire colours.
             let muscle_wire: std::collections::BTreeMap<u64, Color32> = display_scene
                 .items
                 .iter()
                 .filter(|i| operandi_core::muscle::is_muscle(i))
                 .map(|i| {
-                    let active = active_now.contains(&i.id);
-                    let own = (!active)
-                        .then(|| crate::item_extras_ui::draw_options_color(i))
-                        .flatten();
-                    (i.id, own.unwrap_or_else(|| self.plain_wire_as(active)))
+                    let color = muscle_wire_color(
+                        crate::item_extras_ui::draw_options_color(i),
+                        self.editor.scene.selection.has_item(i.id),
+                        || self.plain_wire_as(active_now.contains(&i.id)),
+                    );
+                    (i.id, color)
                 })
                 .collect();
             let radii = self.point_radii();
