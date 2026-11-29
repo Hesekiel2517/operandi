@@ -109,13 +109,27 @@ struct PartKey {
 /// or light with nothing under it (Camera view navigation) keeps it.
 /// When the items do change, each item's part is reused while that item
 /// and its world placement are unchanged, so only edited meshes rebuild.
+///
+/// Two scenes ask, and both are kept: the view's rollover and drawing read
+/// the shown scene (a Mesh Stack item as its result) and clicks the
+/// document scene (its Base Mesh, `Operandi::pick_surface`). With one
+/// kept, each threw the other's away: a 786,000-polygon stack result was
+/// built again twice per pointer move, about 0.6 s each (Steve's
+/// ToroidalDwarrowdelf, 2026-11-29).
+/// Picking surfaces kept (`SurfaceCache`): the shown scene's and the
+/// document's.
+const KEPT: usize = 2;
+/// One item's part, with what it was built from.
+type KeptPart = (PartKey, std::sync::Arc<Part>);
 #[derive(Default)]
 pub(super) struct SurfaceCache {
     // Interior mutability so click handlers (which borrow the app
     // immutably) share it instead of building a fresh surface per click.
-    entry: std::cell::RefCell<Option<(Vec<operandi_core::Item>, std::sync::Arc<Surface>)>>,
-    /// Each item's last part, by item id.
-    parts: std::cell::RefCell<std::collections::HashMap<u64, (PartKey, std::sync::Arc<Part>)>>,
+    // The last `KEPT` surfaces, the latest first.
+    entry: std::cell::RefCell<Vec<(Vec<operandi_core::Item>, std::sync::Arc<Surface>)>>,
+    /// Each item's last parts by item id, the latest first: up to `KEPT`,
+    /// the item as each kept scene shows it.
+    parts: std::cell::RefCell<std::collections::HashMap<u64, Vec<KeptPart>>>,
     /// The items the rollover last saw (`settled`).
     rollover_seen: std::cell::RefCell<Option<Vec<operandi_core::Item>>>,
     /// Surfaces built so far (speed guards, Window > Frame Time).
@@ -142,8 +156,8 @@ impl SurfaceCache {
         let current = self
             .entry
             .borrow()
-            .as_ref()
-            .is_some_and(|(items, _)| same_picked(items, scene));
+            .iter()
+            .any(|(items, _)| same_picked(items, scene));
         let mut seen = self.rollover_seen.borrow_mut();
         let still = seen.as_ref().is_some_and(|items| same_picked(items, scene));
         if !still {
@@ -158,32 +172,51 @@ impl SurfaceCache {
         scene: &Scene,
         smooth: &crate::subdivision_view::SubdivisionCache,
     ) -> std::sync::Arc<Surface> {
-        if let Some((items, surface)) = &*self.entry.borrow()
-            && same_picked(items, scene)
         {
-            return surface.clone();
+            let mut entry = self.entry.borrow_mut();
+            if let Some(k) = entry
+                .iter()
+                .position(|(items, _)| same_picked(items, scene))
+            {
+                let hit = entry.remove(k);
+                let surface = hit.1.clone();
+                entry.insert(0, hit);
+                return surface;
+            }
         }
         self.builds.set(self.builds.get() + 1);
         let mut parts = self.parts.borrow_mut();
         let mut kept = std::collections::HashMap::with_capacity(parts.len());
         let surface = std::sync::Arc::new(Surface::assemble(scene, |item, matrix| {
-            let part = match parts.remove(&item.id) {
-                Some((key, part)) if key.matrix == matrix && key.item == *item => part,
-                _ => {
+            let mut had = parts.remove(&item.id).unwrap_or_default();
+            let entry = match had
+                .iter()
+                .position(|(key, _)| key.matrix == matrix && key.item == *item)
+            {
+                Some(k) => had.remove(k),
+                None => {
                     self.part_builds.set(self.part_builds.get() + 1);
-                    std::sync::Arc::new(Part::build(item, matrix, Some(smooth)))
+                    let key = PartKey {
+                        item: item.clone(),
+                        matrix,
+                    };
+                    (
+                        key,
+                        std::sync::Arc::new(Part::build(item, matrix, Some(smooth))),
+                    )
                 }
             };
-            let key = PartKey {
-                item: item.clone(),
-                matrix,
-            };
-            kept.insert(item.id, (key, part.clone()));
+            let part = entry.1.clone();
+            had.insert(0, entry);
+            had.truncate(KEPT);
+            kept.insert(item.id, had);
             part
         }));
         // Items gone or hidden drop their parts.
         *parts = kept;
-        *self.entry.borrow_mut() = Some((picked_items(scene), surface.clone()));
+        let mut entry = self.entry.borrow_mut();
+        entry.insert(0, (picked_items(scene), surface.clone()));
+        entry.truncate(KEPT);
         surface
     }
 }
@@ -889,15 +922,59 @@ mod tests {
             parts + 3,
             "a parent and its child moved"
         );
-        // Hiding one drops its part; showing it again builds it once.
+        // Hiding one drops its part; showing it again finds the scene
+        // before it was hidden still kept.
         scene.items[1].visible = false;
         let _ = cache.get(&scene, &Default::default());
         assert_eq!(cache.part_builds(), parts + 3);
         scene.items[1].visible = true;
         let _ = cache.get(&scene, &Default::default());
-        assert_eq!(cache.part_builds(), parts + 4);
+        assert_eq!(cache.part_builds(), parts + 3);
+        // Once that scene is gone too, showing it builds its part once.
+        scene.items[1].visible = false;
+        let _ = cache.get(&scene, &Default::default());
+        scene.items[0].transform.translation.y = 1.;
+        let _ = cache.get(&scene, &Default::default());
+        let before = cache.part_builds();
+        scene.items[1].visible = true;
+        let _ = cache.get(&scene, &Default::default());
+        assert_eq!(cache.part_builds(), before + 1);
         let mut cache = cache;
         assert_cached_matches_fresh(&mut cache, &scene);
+    }
+
+    #[test]
+    fn two_scenes_asked_in_turn_are_each_built_once() {
+        // The view asks with the shown scene (a stack result) and clicks
+        // with the document's (its Base Mesh): asking in turn rebuilt both
+        // every time.
+        let shown = sphere(8, 4);
+        let mut document = shown.clone();
+        document.items[0].mesh = Default::default();
+        let cache = SurfaceCache::default();
+        let a = cache.get(&shown, &Default::default());
+        let b = cache.get(&document, &Default::default());
+        let builds = cache.builds();
+        for _ in 0..3 {
+            assert!(std::sync::Arc::ptr_eq(
+                &a,
+                &cache.get(&shown, &Default::default())
+            ));
+            assert!(std::sync::Arc::ptr_eq(
+                &b,
+                &cache.get(&document, &Default::default())
+            ));
+            assert!(cache.settled(&shown) && cache.settled(&document));
+        }
+        assert_eq!(cache.builds(), builds, "no rebuilds");
+        // A third scene pushes out the one asked least recently.
+        let mut moved = shown.clone();
+        moved.items[0].transform.translation.x = 1.;
+        let _ = cache.get(&moved, &Default::default());
+        let _ = cache.get(&document, &Default::default());
+        assert_eq!(cache.builds(), builds + 1);
+        let _ = cache.get(&shown, &Default::default());
+        assert_eq!(cache.builds(), builds + 2);
     }
 
     #[test]
