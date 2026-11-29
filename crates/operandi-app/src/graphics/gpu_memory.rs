@@ -33,6 +33,124 @@ const EVERY: Duration = Duration::from_millis(250);
 /// 17,000-item scene).
 const PRIOR_PER_TRIANGLE: f64 = 600.;
 
+/// The time a frame may spend building items the card doesn't hold yet
+/// (`Fill`): a scene that builds in less shows whole in its first frame.
+pub const FILL_TIME: Duration = Duration::from_millis(200);
+/// ...and the most, however slow the frames are.
+const FILL_MOST: Duration = Duration::from_secs(2);
+
+/// A big scene fills in over frames (Jason's film sets, big-scene-perf
+/// 2026-11-29): a frame builds the items the card doesn't hold yet for a
+/// bounded time, draws the rest as boxes and asks for another frame.
+/// Building everything in the frame a scene opened held the app for 38
+/// seconds on an 8,500-item set, and on a million-item one took all the
+/// memory before the watch could read the card again.
+pub struct Fill {
+    /// The least time a frame may spend on unbuilt items (`FILL_TIME`);
+    /// `None` builds everything at once (tests and picture captures, which
+    /// read one frame).
+    pub time: Option<Duration>,
+    /// How long the last view took to prepare, its building included.
+    last: Duration,
+    /// When this view started on unbuilt items.
+    started: Option<Instant>,
+    /// Items this view left as boxes.
+    pub waiting: usize,
+    /// Items this view built for the first time, and the view before.
+    taken: usize,
+    taken_before: usize,
+    /// The view before met unbuilt items (or none has drawn yet).
+    pending: bool,
+    /// This view builds everything (`begin`).
+    whole: bool,
+}
+impl Default for Fill {
+    fn default() -> Self {
+        Self {
+            time: (!cfg!(test)).then_some(FILL_TIME),
+            last: Duration::ZERO,
+            started: None,
+            waiting: 0,
+            taken: 0,
+            taken_before: 0,
+            pending: true,
+            whole: false,
+        }
+    }
+}
+impl Fill {
+    /// A view starts preparing its frame. `whole`: the frame is being
+    /// captured (a playblast, the test bridge), so it builds everything.
+    pub fn begin(&mut self, whole: bool) {
+        self.whole = whole;
+        self.started = None;
+        self.waiting = 0;
+        self.taken_before = std::mem::take(&mut self.taken);
+    }
+    /// The time this view may spend on unbuilt items (`admit`).
+    fn most(&self, time: Duration) -> Duration {
+        if time.is_zero() {
+            time
+        } else {
+            time.max(self.last / 2).min(FILL_MOST.max(time))
+        }
+    }
+    /// Before the view walks its items: how many unbuilt items' patches to
+    /// make ahead on worker threads (subdivision_view.rs `prepare`), and
+    /// until when. About twice what the view before built, so the patches
+    /// stay a little ahead of the items and no further; the larger part
+    /// of the time, since the patches are the larger part of the work.
+    /// `None` while the view before met nothing unbuilt: a scene all built
+    /// isn't searched every frame.
+    pub fn ahead(&mut self) -> Option<(usize, Option<Instant>)> {
+        if !self.pending {
+            return None;
+        }
+        let Some(time) = self.time.filter(|_| !self.whole) else {
+            return Some((usize::MAX, None));
+        };
+        let now = Instant::now();
+        self.started = Some(now);
+        let until = now + self.most(time).mul_f32(0.6);
+        Some(((2 * self.taken_before).max(32), Some(until)))
+    }
+    /// Whether an item not built yet may be built in this view's frame:
+    /// the first always (one heavy mesh behaves as it did), more while
+    /// the time lasts. The time is `time`, or half of what the last view
+    /// took where frames are slow, so filling takes about half of each
+    /// frame (a `time` of zero is one item a frame, whatever the frames
+    /// take).
+    pub fn admit(&mut self) -> bool {
+        let Some(time) = self.time.filter(|_| !self.whole) else {
+            self.taken += 1;
+            return true;
+        };
+        let started = *self.started.get_or_insert_with(Instant::now);
+        if self.taken == 0 || started.elapsed() < self.most(time) {
+            self.taken += 1;
+            true
+        } else {
+            self.waiting += 1;
+            false
+        }
+    }
+    /// The view is prepared, in `took`.
+    pub fn end(&mut self, took: Duration) {
+        self.last = took;
+        self.pending = self.taken + self.waiting > 0;
+    }
+    /// The view's note while items wait to be built.
+    pub fn note(&self) -> Option<String> {
+        let n = self.waiting;
+        (n > 0).then(|| {
+            format!(
+                "Loading: {n} item{} still to draw",
+                if n == 1 { "" } else { "s" }
+            )
+        })
+    }
+}
+
 /// The card's memory now, in bytes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sample {
@@ -46,6 +164,8 @@ pub struct MemoryWatch {
     pub stand_ins: BTreeSet<u64>,
     pub last: Option<Sample>,
     asked: Option<Instant>,
+    /// Items not built yet come in over frames.
+    pub fill: Fill,
 }
 
 impl MemoryWatch {
@@ -232,12 +352,21 @@ impl Operandi {
         // card's own budget alone let the app pass 70 GB on a 64 GB Mac,
         // big-scene-perf 2026-11-28).
         let used = sample.used + self.resident_cache.bytes();
+        // Not all of what is free is the geometry's to take: each item
+        // costs memory that isn't counted here too (on a million-item set
+        // about as much again, which took the last of the computer's
+        // memory while the budget still showed room). An eighth of the
+        // computer's memory stays free, or half of what the geometry
+        // holds where that is less, so a small scene on a full computer
+        // isn't boxed for it.
+        let reserve = (half_the_memory() / 4).min(used / 2);
+        let free = crate::free_memory::free_bytes().saturating_sub(reserve);
         let sample = Sample {
             used,
             budget: sample
                 .budget
                 .min(half_the_memory())
-                .min(used.saturating_add(crate::free_memory::free_bytes())),
+                .min(used.saturating_add(free)),
         };
         let items = self.item_triangles();
         let keep = self

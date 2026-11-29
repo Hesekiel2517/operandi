@@ -733,30 +733,36 @@ impl NetLists {
 /// `net`'s lists as the patch shader reads them: controls (then a
 /// Catmull-Clark net's normals), patches, owners, wire, wire sides, blocks.
 fn net_bytes(net: &PatchNet) -> [Vec<u8>; 6] {
-    // Chunk by chunk, so no list of references to every control is made.
-    // A Catmull-Clark net's normals follow its controls (`info_bytes`).
-    let controls = net
-        .controls
-        .chunks()
-        .iter()
-        .chain(net.normals.chunks())
-        .flat_map(|c| flat(c.iter(), f32::to_le_bytes))
-        .collect();
-    let sides = net
-        .wire_sides
-        .chunks()
-        .iter()
-        .flat_map(|c| flat(c.iter(), u32::to_le_bytes))
-        .collect();
+    // Chunk by chunk, so no list of references to every control is made,
+    // into one allocation of the right size: collecting the bytes through
+    // an iterator, one at a time, was a fifth of a film set's opening
+    // time. A Catmull-Clark net's normals follow its controls
+    // (`info_bytes`).
+    let controls = flat_of(
+        net.controls
+            .chunks()
+            .iter()
+            .chain(net.normals.chunks())
+            .flat_map(|c| c.iter()),
+        net.controls.len() + net.normals.len(),
+        f32::to_le_bytes,
+    );
+    let sides = flat_of(
+        net.wire_sides.iter(),
+        net.wire_sides.len(),
+        u32::to_le_bytes,
+    );
     let ids = flat(net.patches.iter(), u32::to_le_bytes);
-    let owner = net.owner.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let mut owner = Vec::with_capacity(4 * net.owner.len());
+    for v in net.owner.iter() {
+        owner.extend_from_slice(&v.to_le_bytes());
+    }
     let wire = flat(net.wire.iter(), u32::to_le_bytes);
-    let blocks = net
-        .blocks
-        .iter()
-        .flat_map(|r| [r.start, r.end])
-        .flat_map(u32::to_le_bytes)
-        .collect();
+    let mut blocks = Vec::with_capacity(8 * net.blocks.len());
+    for r in net.blocks.iter() {
+        blocks.extend_from_slice(&r.start.to_le_bytes());
+        blocks.extend_from_slice(&r.end.to_le_bytes());
+    }
     [controls, ids, owner, wire, sides, blocks]
 }
 
@@ -818,7 +824,17 @@ fn flat<'a, T: Copy + 'a, const N: usize>(
     each: impl Fn(T) -> [u8; 4],
 ) -> Vec<u8> {
     let rows = rows.into_iter();
-    let mut out = Vec::with_capacity(rows.len() * N * 4);
+    let count = rows.len();
+    flat_of(rows, count, each)
+}
+
+/// `flat` for rows that can't say how many they are: `count` of them.
+fn flat_of<'a, T: Copy + 'a, const N: usize>(
+    rows: impl IntoIterator<Item = &'a [T; N]>,
+    count: usize,
+    each: impl Fn(T) -> [u8; 4],
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(count * N * 4);
     for row in rows {
         for &v in row {
             out.extend_from_slice(&each(v));

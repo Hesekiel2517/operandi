@@ -1142,7 +1142,10 @@ pub fn moved(old: &Mesh, new: &Mesh) -> Option<Vec<u32>> {
 /// Fill cluster `k`: its patches' controls and normals.
 fn fill_cluster(net: &PatchNet, k: usize) -> Cluster {
     let per = fill_per_cluster(net.level) as usize;
-    let (mut points, mut normals) = (Vec::new(), Vec::new());
+    // Nine points and up to 24 normals a patch (`patch_normals`): one
+    // allocation each, not one a doubling (a tenth of a film set's
+    // opening time went to growing these).
+    let (mut points, mut normals) = (Vec::with_capacity(9 * per), Vec::with_capacity(24 * per));
     for p in k * per..((k + 1) * per).min(net.patches.len()) {
         let g = net.grid(p);
         points.extend(g.iter().flatten());
@@ -1160,7 +1163,11 @@ fn wire_cluster(
     beside: &(impl Fn(usize, &mut Vec<usize>) -> bool + ?Sized),
 ) -> Cluster {
     let per = wire_per_cluster(net.level) as usize;
-    let (mut points, mut normals) = (Vec::new(), Vec::new());
+    // Two patches beside most records (`fill_cluster` on the sizes).
+    let (mut points, mut normals) = (
+        Vec::with_capacity(2 * 9 * per),
+        Vec::with_capacity(2 * 24 * per),
+    );
     let mut patches = Vec::with_capacity(4);
     for r in k * per..((k + 1) * per).min(net.wire.len()) {
         patches.clear();

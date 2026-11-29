@@ -634,3 +634,90 @@ fn items_showing_one_mesh_send_its_patches_to_the_card_once() {
     assert_eq!(uploads(&a), 3);
     assert!(dragged != after);
 }
+
+/// A scene fills in over frames (gpu_memory.rs `Fill`): each frame builds
+/// the items not built yet for a bounded time and leaves the rest as
+/// boxes, the mesh being edited always built.
+#[test]
+fn a_scene_fills_in_over_frames() {
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let mut a = Operandi::empty();
+    a.force_resident = true;
+    let mesh = Shared::new(sheet(4));
+    let ids = instances(&mut a, &mesh, 6);
+    let built = |a: &Operandi| ids.iter().filter(|&&id| a.resident_cache.holds(id)).count();
+    // No time at all: the mesh being edited and one more each frame.
+    a.gpu_memory.fill.time = Some(std::time::Duration::ZERO);
+    let size = vec2(900., 600.);
+    super::tests::draw(&mut a, &ctx, size, vec![]);
+    assert!(a.resident_cache.holds(ids[5]), "the mesh being edited");
+    assert_eq!((built(&a), a.gpu_memory.fill.waiting), (2, 4));
+    assert_eq!(
+        a.gpu_memory.fill.note().as_deref(),
+        Some("Loading: 4 items still to draw")
+    );
+    for left in (0..4).rev() {
+        super::tests::draw(&mut a, &ctx, size, vec![]);
+        assert_eq!((built(&a), a.gpu_memory.fill.waiting), (6 - left, left));
+    }
+    assert_eq!(a.gpu_memory.fill.note(), None);
+    // Built items never wait again, whatever the time.
+    super::tests::draw(&mut a, &ctx, size, vec![]);
+    assert_eq!((built(&a), a.gpu_memory.fill.waiting), (6, 0));
+
+    // With no limit (tests, picture captures) one frame builds them all.
+    let mut a = Operandi::empty();
+    a.force_resident = true;
+    assert_eq!(a.gpu_memory.fill.time, None);
+    let ids = instances(&mut a, &mesh, 6);
+    super::tests::draw(&mut a, &ctx, size, vec![]);
+    assert!(ids.iter().all(|&id| a.resident_cache.holds(id)));
+    assert_eq!(a.gpu_memory.fill.waiting, 0);
+}
+
+/// `prepare` makes on worker threads the very patches `patches` would
+/// make one mesh after another, once a mesh however many items show it.
+#[test]
+fn patches_made_ahead_are_the_ones_made_one_by_one() {
+    let mut a = Operandi::empty();
+    let ids = sheets(&mut a);
+    let other = Shared::new(sheet_of(30, Toggle::CatmullClark));
+    let more = instances(&mut a, &other, 3);
+    let all: Vec<u64> = ids.iter().chain(&more).copied().collect();
+    let planned = |a: &Operandi| {
+        a.subdivision_cache.plan(
+            1,
+            all.iter().map(|&id| item(a, id)),
+            std::iter::empty(),
+            false,
+            false,
+        )
+    };
+    planned(&a);
+    let cache = &a.subdivision_cache;
+    cache.prepare(all.iter().map(|&id| item(&a, id)), None);
+    assert_eq!(cache.patch_builds(), 2, "one a mesh");
+    let ahead: Vec<_> = all
+        .iter()
+        .map(|&id| cache.patches(item(&a, id)).unwrap())
+        .collect();
+    assert_eq!(cache.patch_builds(), 2, "the view makes none again");
+    assert!(Arc::ptr_eq(&ahead[0], &ahead[SHEETS - 1]));
+    assert!(Arc::ptr_eq(&ahead[SHEETS], &ahead[SHEETS + 2]));
+    // Made again is nothing new.
+    cache.prepare(all.iter().map(|&id| item(&a, id)), None);
+    assert_eq!(cache.patch_builds(), 2);
+
+    // The same lists as a cache that was never told ahead.
+    a.subdivision_cache = Default::default();
+    planned(&a);
+    let cache = &a.subdivision_cache;
+    for (&id, ahead) in all.iter().zip(&ahead) {
+        let net = cache.patches(item(&a, id)).unwrap();
+        assert!(net.controls.iter().eq(ahead.controls.iter()));
+        assert!(net.normals.iter().eq(ahead.normals.iter()));
+        assert_eq!((&*net.patches, &*net.wire), (&*ahead.patches, &*ahead.wire));
+    }
+    assert_eq!(cache.patch_builds(), 2);
+}

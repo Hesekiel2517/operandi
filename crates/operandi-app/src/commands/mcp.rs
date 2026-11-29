@@ -43,6 +43,16 @@ pub(super) struct McpState {
     pub(super) stroke: Option<crate::mcp_pointer::StrokeRun>,
 }
 
+impl McpState {
+    /// A viewport capture is waiting for its picture: the view draws
+    /// whole (gpu_memory.rs `Fill`).
+    pub(super) fn capturing(&self) -> bool {
+        self.waiting
+            .iter()
+            .any(|w| matches!(w.kind, Wait::Capture(_)))
+    }
+}
+
 /// A call whose answer comes on a later frame.
 struct Waiting {
     message: Value,

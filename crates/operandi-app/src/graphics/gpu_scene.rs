@@ -2437,6 +2437,12 @@ impl Resident {
         self.items.get(&item).map(|e| e.geometry.clone())
     }
 
+    /// Whether `item` has been built (its geometry is cached here, with
+    /// or without its lists).
+    pub fn holds(&self, item: u64) -> bool {
+        self.items.contains_key(&item)
+    }
+
     /// The generation of `item`'s geometry if its lists were given back:
     /// the graphics card must hold it (else `forget`).
     pub fn released(&self, item: u64) -> Option<u64> {

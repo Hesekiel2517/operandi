@@ -21,6 +21,11 @@ impl Operandi {
         // built first (big-scene-perf: ALab ran past 150 GB on its first
         // frame). The watch asks at most every quarter second.
         self.watch_gpu_memory();
+        // A big scene fills in over frames (gpu_memory.rs `Fill`).
+        let view_started = std::time::Instant::now();
+        self.gpu_memory
+            .fill
+            .begin(self.mcp.capturing() || self.playblasting());
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
         {
@@ -1012,6 +1017,9 @@ impl Operandi {
                 .iter()
                 .map(|&id| (id, self.plain_wire_as(active_now.contains(&id))))
                 .collect();
+            // The wire of an item waiting to be built (its box;
+            // gpu_memory.rs `Fill`).
+            let waiting_wire = self.plain_wire_as(false);
             // MU-41: muscles draw as wire only, always in their own Draw
             // Options colour (CP-D07; a new muscle gets a red), brighter
             // while selected. Only a muscle with no colour of its own uses
@@ -1186,6 +1194,31 @@ impl Operandi {
                     crate::subdivision_view::patterned(display_scene),
                     draw.needs_stored_fill(crate::gpu::LookGroup::Inactive),
                 );
+                // The patches of the next meshes to build for the first
+                // time are made on worker threads before the items are
+                // walked (subdivision_view.rs `prepare`; they are over
+                // half the work of opening a film set).
+                if self.viewport_gpu.is_some()
+                    && crate::subd_gpu::on()
+                    && !draw.needs_stored_fill(crate::gpu::LookGroup::Inactive)
+                    && let Some((count, until)) = self.gpu_memory.fill.ahead()
+                {
+                    self.subdivision_cache.prepare(
+                        display_scene
+                            .items
+                            .iter()
+                            .filter(|i| {
+                                resident.contains(&i.id)
+                                    && !boxed.contains(&i.id)
+                                    && !muscle_wire.contains_key(&i.id)
+                                    && !active_ids.contains(&i.id)
+                                    && remembered != Some(i.id)
+                                    && !self.resident_cache.holds(i.id)
+                            })
+                            .take(count),
+                        until,
+                    );
+                }
                 // Show Selections (Viewport Properties > Visibility).
                 let shows_selections = selections_drawn;
                 let shows_filling =
@@ -1216,6 +1249,17 @@ impl Operandi {
                     // what you see.
                     if let Some(&color) = muscle_wire.get(&item.id) {
                         wire_strokes(&item.mesh, matrix, color, &mut draw.overlay.edges);
+                        continue;
+                    }
+                    // An item not built yet waits as a box once this
+                    // frame has built for long enough (gpu_memory.rs
+                    // `Fill`); the meshes being edited never wait.
+                    if !active_ids.contains(&item.id)
+                        && remembered != Some(item.id)
+                        && !self.resident_cache.holds(item.id)
+                        && !self.gpu_memory.fill.admit()
+                    {
+                        box_strokes(&item.mesh, matrix, waiting_wire, &mut draw.overlay.edges);
                         continue;
                     }
                     let (item, matrix) = placed(item, matrix);
@@ -1427,6 +1471,11 @@ impl Operandi {
                         }
                     }
                 }
+                // Items left waiting: another frame builds more.
+                if self.gpu_memory.fill.waiting > 0 {
+                    ctx.request_repaint();
+                }
+                self.gpu_memory.fill.end(view_started.elapsed());
                 // Image layers the items' polygons asked for, drawn per pixel.
                 draw.materials = self.resident_cache.gpu_materials();
                 // Each active mesh's point dots, depth-tested on the graphics

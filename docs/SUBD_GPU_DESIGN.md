@@ -289,3 +289,11 @@ kept a stored surface: tens of gigabytes together.
   will be; going by the last frame's answer boxed thousands of a film
   set's items for memory they never took. Stand-ins come back as many a
   reading as fit in half the room there is, not one.
+- **Filling in:** a frame builds the items the card doesn't hold yet for
+  a bounded time (`gpu_memory::Fill`: 200 ms, or half of a slow frame),
+  draws the rest as boxes and asks for another frame, so a set opens at
+  once and the memory watch reads the card between batches. The patches
+  of the next meshes are made on worker threads first
+  (`SubdivisionCache::prepare`): building them one after another was
+  over half of an 8,500-item set's 38 seconds. Captured frames (a
+  playblast, the test bridge) and tests build everything at once.

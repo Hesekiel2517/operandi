@@ -227,21 +227,8 @@ impl SubdivisionCache {
     ) -> Option<Arc<operandi_core::subdivision::patches::PatchNet>> {
         use operandi_core::subdivision::patches;
         let settings = item.subdivision.clone().unwrap_or_default();
-        let level = patch_key(&settings);
-        // In a big scene every mesh that can draws as patches. Locked
-        // polygons' wire has no patch colour yet (SUBD_GPU_DESIGN.md), so
-        // a mesh with some keeps the size rule.
-        let lean = self.lean.get() && item.elements.locked.is_empty();
-        let rule = PatchRule {
-            key: level,
-            min: if lean {
-                0
-            } else {
-                crate::subd_gpu::min_pieces()
-            },
-            polygonal: lean && !self.kept.borrow().contains(&item.id),
-        };
-        let min = rule.min;
+        let rule = self.rule(item, &settings);
+        let level = rule.key;
         let mut entries = self.patches.borrow_mut();
         if let Some((mesh, r, made)) = entries.get_mut(&item.id)
             && *r == rule
@@ -265,22 +252,14 @@ impl SubdivisionCache {
                         own.net = Arc::new(own.state.update(&own.net, &item.mesh, &moved));
                         own.mesh = item.mesh.shared().clone();
                         self.updates.set(self.updates.get() + 1);
-                        self.share(item, level, made);
+                        self.share(item.mesh.shared(), level, made);
                     }
                 }
                 return Some(made.net.clone());
             }
         }
-        // Smaller surfaces keep the stored path (subdivision::PATCH_MIN_PIECES)
-        // unless the scene is a big one.
-        let wanted = match patches::scheme(&item.mesh, &settings) {
-            Some(patches::Scheme::Curved) => {
-                min == 0 || operandi_core::subdivision::display_pieces(&item.mesh, &settings) >= min
-            }
-            Some(patches::Scheme::Polygonal) => rule.polygonal,
-            None => false,
-        };
-        let made = wanted
+        let made = self
+            .wanted(item, &settings, &rule)
             .then(|| {
                 self.shared_for(item, level).or_else(|| {
                     let (state, net) = patches::PatchState::for_settings(&item.mesh, &settings)?;
@@ -290,7 +269,7 @@ impl SubdivisionCache {
                         state,
                         net: Arc::new(net),
                     });
-                    self.share(item, level, &made);
+                    self.share(item.mesh.shared(), level, &made);
                     Some(made)
                 })
             })
@@ -298,6 +277,96 @@ impl SubdivisionCache {
         let net = made.as_ref().map(|made| made.net.clone());
         entries.insert(item.id, (item.mesh.shared().clone(), rule, made));
         net
+    }
+    /// Builds, on worker threads, the patches `patches` would otherwise
+    /// build one mesh after another as the view asks for each of `items`
+    /// (the ones it is about to build for the first time, in its order).
+    /// A film set's opening spent over half its time making patches, on
+    /// one thread of ten (big-scene-perf, 2026-11-29). `until`: stop
+    /// starting more once it has passed (the scene fills in over frames:
+    /// gpu_memory.rs `Fill`).
+    pub fn prepare<'a>(
+        &self,
+        items: impl Iterator<Item = &'a Item>,
+        until: Option<std::time::Instant>,
+    ) {
+        use operandi_core::subdivision::patches;
+        use rayon::prelude::*;
+        let mut jobs = Vec::new();
+        {
+            let entries = self.patches.borrow();
+            let mut seen = FxHashSet::default();
+            for item in items {
+                // Only meshes it has nothing for: a mesh that changed is
+                // `patches`' to update where it moved.
+                if entries.contains_key(&item.id) {
+                    continue;
+                }
+                let settings = item.subdivision.clone().unwrap_or_default();
+                let rule = self.rule(item, &settings);
+                if !self.wanted(item, &settings, &rule)
+                    || !seen.insert((item.mesh.shared().addr(), rule.key))
+                    || self.shared_for(item, rule.key).is_some()
+                {
+                    continue;
+                }
+                jobs.push((item.id, item.mesh.shared().clone(), settings, rule));
+            }
+        }
+        // A few at a time, so `until` is looked at between them.
+        for some in jobs.chunks(2 * rayon::current_num_threads().max(1)) {
+            let built: Vec<_> = some
+                .par_iter()
+                .map(|(_, mesh, settings, _)| patches::PatchState::for_settings(mesh, settings))
+                .collect();
+            let mut entries = self.patches.borrow_mut();
+            for ((id, mesh, _, rule), built) in some.iter().zip(built) {
+                let made = built.map(|(state, net)| {
+                    self.patch_builds.set(self.patch_builds.get() + 1);
+                    let made = Arc::new(Made {
+                        mesh: mesh.clone(),
+                        state,
+                        net: Arc::new(net),
+                    });
+                    self.share(mesh, rule.key, &made);
+                    made
+                });
+                entries.insert(*id, (mesh.clone(), *rule, made));
+            }
+            if until.is_some_and(|t| std::time::Instant::now() >= t) {
+                break;
+            }
+        }
+    }
+    /// How `item`'s patches are chosen now (`patches`).
+    fn rule(&self, item: &Item, settings: &SubdivisionSettings) -> PatchRule {
+        // In a big scene every mesh that can draws as patches. Locked
+        // polygons' wire has no patch colour yet (SUBD_GPU_DESIGN.md), so
+        // a mesh with some keeps the size rule.
+        let lean = self.lean.get() && item.elements.locked.is_empty();
+        PatchRule {
+            key: patch_key(settings),
+            min: if lean {
+                0
+            } else {
+                crate::subd_gpu::min_pieces()
+            },
+            polygonal: lean && !self.kept.borrow().contains(&item.id),
+        }
+    }
+    /// Whether `item` draws as patches under `rule`. Smaller surfaces
+    /// keep the stored path (subdivision::PATCH_MIN_PIECES) unless the
+    /// scene is a big one.
+    fn wanted(&self, item: &Item, settings: &SubdivisionSettings, rule: &PatchRule) -> bool {
+        use operandi_core::subdivision::patches;
+        match patches::scheme(&item.mesh, settings) {
+            Some(patches::Scheme::Curved) => {
+                rule.min == 0
+                    || operandi_core::subdivision::display_pieces(&item.mesh, settings) >= rule.min
+            }
+            Some(patches::Scheme::Polygonal) => rule.polygonal,
+            None => false,
+        }
     }
     /// Patches some other item made for this very mesh and levels.
     fn shared_for(&self, item: &Item, level: u32) -> Option<Arc<Made>> {
@@ -312,15 +381,15 @@ impl SubdivisionCache {
             None => None,
         }
     }
-    /// Remember `made` for the other items with this mesh.
-    fn share(&self, item: &Item, level: u32, made: &Arc<Made>) {
+    /// Remember `made` for the other items with this `mesh`.
+    fn share(&self, mesh: &Shared<Mesh>, level: u32, made: &Arc<Made>) {
         let mut shared = self.shared.borrow_mut();
         // Drags leave one dead entry a frame behind.
         if shared.len() >= 64 && shared.len() >= 2 * self.shared_live.get() {
             shared.retain(|_, weak| weak.strong_count() > 0);
             self.shared_live.set(shared.len());
         }
-        shared.insert((item.mesh.shared().addr(), level), Arc::downgrade(made));
+        shared.insert((mesh.addr(), level), Arc::downgrade(made));
     }
     /// Patch builds so far: one per mesh and level, however many items
     /// show it.
