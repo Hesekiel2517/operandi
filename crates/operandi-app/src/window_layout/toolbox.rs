@@ -931,10 +931,12 @@ impl Operandi {
         } else {
             compact_here.then_some(panel.width())
         };
-        let popout = popout_width
-            .filter(|_| compact)
-            .and_then(|width| self.tool_properties_popout(ui, column, width));
-        let column = popout.map_or(column, |p| column.union(p));
+        match popout_width.filter(|_| compact) {
+            Some(width) => {
+                self.tool_properties_popout(ui, column, width);
+            }
+            None => self.toolbar.popout_rect = None,
+        }
         if combined {
             for (pane, rect) in [
                 (Pane::Toolbox, list_rect),

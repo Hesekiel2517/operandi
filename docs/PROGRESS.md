@@ -10,9 +10,10 @@
   and 0.35 s after (tests use Never); grip line while hidden, edge tap
   shows it 4 s. Compact: one icon column, groups split by a gap, Transform
   row hidden; the docked column narrows to the icons and Tool Properties
-  hides, popping out beside them (Open's width, full height) while a tool
-  is active (Jason's change to TMB-29; the tree changes for the frame
-  only, `toolbar_mode.rs`). Provisional:
+  hides; it is a draggable popover while a tool is active, remembered
+  where it was left this session (Jason's change to TMB-29; the tree
+  changes for the frame only, `toolbar_mode.rs`). No scroll bar in the
+  tool list in either mode: wheel or drag, arrows when more is off screen. Provisional:
   text-only buttons show initials; form fields (widgets) hide in Compact;
   strip hide delay not a preference yet (step 2). Guide:
   interface/tool-bar.md.

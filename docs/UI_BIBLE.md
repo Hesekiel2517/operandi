@@ -1047,9 +1047,10 @@ Step 1 (landed): TMB-01..08, TMB-21, TMB-22, TMB-24..26, TMB-28, TMB-29.
   Open; their keys work in every mode.
 - **TMB-29** (amended by the maintainer, 2026-11-28) In Compact the tool
   bar is its icon column only and the view gets the room. Tool Properties
-  pops out beside the icons, the bar's full height and as wide as the bar
-  is in Open, while a tool is active, and goes when the tool is dropped.
-  It floats over the view like the strip.
+  is a popover (UIC-181's look) as wide as the bar is in Open, shown while
+  a tool is active and gone when the tool is dropped (no roll-off). Its
+  title strip drags it and it comes back where it was left; its circle
+  drops the tool. It never moves the strip or the view.
 - TMB-41 (step 3) replaces the 2026-11-23 rule that tool tabs keep a fixed
   order.
 

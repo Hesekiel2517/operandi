@@ -161,9 +161,10 @@ fn compact_is_one_column_of_icons_with_tool_properties_beside_it() {
     // The strip sits between the icons and the view.
     let create = a.toolbox_rects["Category Create"];
     assert!(create.left() >= tools.right());
-    // A tool pops Tool Properties out beside the icons, as wide as the bar
-    // in Open and its full height, over the view; it stays until the tool
-    // is dropped.
+    // A tool opens Tool Properties as a popover beside the icons, as wide
+    // as the bar in Open, over the view; it never moves the strip or the
+    // view, and stays until the tool is dropped.
+    let strip = a.toolbar.strip_rect;
     a.activate(Tool::Move);
     idle(&mut a, &ctx);
     let popout = a.toolbar.popout_rect.expect("Tool Properties pops out");
@@ -172,16 +173,55 @@ fn compact_is_one_column_of_icons_with_tool_properties_beside_it() {
         (popout.width() - open_tools.width()).abs() < 1.5,
         "{popout:?}"
     );
-    assert_eq!(popout.y_range(), tools.y_range());
     assert_eq!(
         leaf(&a, Pane::Viewport(a.active_view)),
         view,
         "the view stays"
     );
-    assert!(a.toolbox_rects["Category Create"].left() >= popout.right());
+    assert_eq!(a.toolbar.strip_rect, strip, "the strip stays");
+    for _ in 0..20 {
+        hover(&mut a, &ctx, view.center());
+    }
+    assert!(a.toolbar.popout_rect.is_some(), "no roll-off");
+    // Its title strip drags it; it comes back where it was left.
+    let grab = popout.center_top() + vec2(-30., 12.);
+    let to = grab + vec2(300., 120.);
+    draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(grab)]);
+    draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![crate::tests::pointer(grab, true, Modifiers::NONE)],
+    );
+    for step in 1..=6 {
+        hover(&mut a, &ctx, grab.lerp(to, step as f32 / 6.));
+    }
+    draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![crate::tests::pointer(to, false, Modifiers::NONE)],
+    );
+    idle(&mut a, &ctx);
+    let moved = a.toolbar.popout_rect.unwrap();
+    assert!(
+        (moved.min - (popout.min + vec2(300., 120.))).length() < 2.,
+        "{moved:?}"
+    );
+    assert_eq!(
+        a.editor.session.live.as_ref().map(|l| l.tool),
+        Some(Tool::Move)
+    );
     a.run(Command::Drop);
     idle(&mut a, &ctx);
     assert!(a.toolbar.popout_rect.is_none(), "gone with the tool");
+    a.activate(Tool::Rotate);
+    idle(&mut a, &ctx);
+    assert_eq!(
+        a.toolbar.popout_rect.map(|r| r.min),
+        Some(moved.min),
+        "remembered"
+    );
 }
 
 #[test]

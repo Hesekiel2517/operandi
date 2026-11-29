@@ -83,8 +83,11 @@ pub(crate) struct ToolbarState {
     /// the width it has in Open, which Tool Properties pops out at
     /// (views.rs).
     pub(crate) popout_width: Option<f32>,
-    /// Tool Properties' pop-out this frame, while it shows.
+    /// Tool Properties' popover this frame, while it shows.
     pub(crate) popout_rect: Option<Rect>,
+    /// Where the popover was left: it comes back there (Jason,
+    /// 2026-11-28). `None` until first shown.
+    pub(crate) popout_at: Option<Pos2>,
     /// The form being drawn is the tool bar's, in Compact (toolbox_form.rs).
     pub(crate) drawing_compact: bool,
 }
@@ -103,6 +106,7 @@ impl Default for ToolbarState {
             grip_rect: None,
             popout_width: None,
             popout_rect: None,
+            popout_at: None,
             drawing_compact: false,
         }
     }
@@ -119,6 +123,9 @@ pub(crate) fn compact_width() -> f32 {
 pub(crate) fn take_scroll_jump(ui: &Ui) -> Option<f32> {
     ui.data_mut(|d| d.remove_temp::<f32>(Id::new("toolbox-body-jump")))
 }
+
+/// The Tool Properties popover's height at most (Compact).
+const POPOUT_HEIGHT: f32 = 560.;
 
 /// How tall a scroll cue at the top or bottom of the tool list is.
 const CUE_HEIGHT: f32 = 12.;
@@ -259,44 +266,59 @@ impl Operandi {
         Some(ToolbarMode::named(b[0]?)? == self.toolbar_mode())
     }
 
-    /// Compact's Tool Properties (Jason, 2026-11-28): a pop-out `width`
-    /// wide beside the icon `column`, its full height, floating over the
-    /// view like the tab strip. It shows while a tool is active and goes
-    /// when the tool is dropped. Returns its rect while it shows.
+    /// Compact's Tool Properties (Jason, 2026-11-28): a popover, as
+    /// Viewport Properties is (UIC-181), `width` wide, beside the icon
+    /// `column` the first time. It shows while a tool is active and stays
+    /// until the tool is dropped (no roll-off); its title strip drags it,
+    /// and it comes back where it was left. The circle drops the tool.
+    /// Returns its rect while it shows.
     pub(super) fn tool_properties_popout(
         &mut self,
         ui: &Ui,
         column: Rect,
         width: f32,
     ) -> Option<Rect> {
-        if self.tool_properties_title() == "Tool Properties" {
+        let title = self.tool_properties_title();
+        if title == "Tool Properties" {
             self.toolbar.popout_rect = None;
             return None;
         }
-        let rect = Rect::from_min_size(
-            pos2(column.right() + operandi_layout::GAP, column.top()),
-            vec2(width, column.height()),
-        );
-        self.toolbar.popout_rect = Some(rect);
-        egui::Area::new(Id::new("tool-properties-popout"))
-            .order(egui::Order::Middle)
-            .fixed_pos(rect.min)
-            .constrain(false)
+        let ctx = ui.ctx().clone();
+        let screen = ctx.content_rect();
+        let size =
+            vec2(width, column.height().min(POPOUT_HEIGHT)).min(screen.size() - vec2(16., 16.));
+        let at = self
+            .toolbar
+            .popout_at
+            .unwrap_or(pos2(column.right() + 8., column.top() + 8.));
+        let mut action = crate::popup_title::TitleAction::None;
+        let shown = egui::Area::new(Id::new("tool-properties-popout"))
+            .order(egui::Order::Foreground)
+            .constrain_to(screen)
+            .fixed_pos(at)
             .fade_in(false)
-            .show(ui.ctx(), |ui| {
-                ui.set_clip_rect(rect);
-                chrome::apply(ui);
-                // Claims its whole rect, so the view never takes a press
-                // on an empty part of it.
-                ui.allocate_rect(rect, Sense::hover());
-                ui.painter().rect_filled(rect, 0., chrome::background());
-                ui.painter().line_segment(
-                    [rect.right_top(), rect.right_bottom()],
-                    Stroke::new(1.0f32, chrome::border()),
-                );
-                let inner = rect.shrink(toolbox::DOCK_PANEL_INSET);
-                self.tool_properties_panel(ui, inner, false);
+            .show(&ctx, |ui| {
+                let frame = egui::Frame::popup(ui.style()).fill(theme::popup_fill());
+                let inner = size - frame.total_margin().sum();
+                frame.show(ui, |ui| {
+                    ui.set_min_size(inner);
+                    ui.set_max_size(inner);
+                    ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
+                    action = crate::popup_title::title_bar(ui, title, true);
+                    let body = ui.available_rect_before_wrap();
+                    self.tool_properties_panel(ui, body, false);
+                });
             });
+        let rect = shown.response.rect;
+        self.toolbar.popout_rect = Some(rect);
+        self.toolbar.popout_at = Some(rect.min);
+        match action {
+            crate::popup_title::TitleAction::Drag(delta) => {
+                self.toolbar.popout_at = Some(rect.min + delta);
+            }
+            crate::popup_title::TitleAction::Circle => self.run(Command::Drop),
+            crate::popup_title::TitleAction::None => {}
+        }
         Some(rect)
     }
 

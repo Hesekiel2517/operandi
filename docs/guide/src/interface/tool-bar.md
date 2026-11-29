@@ -26,9 +26,9 @@ settings popping out only while you use a tool.
    while it is hidden. On a touch screen or pen tablet, tap that edge to
    show the tabs for a few seconds.
 4. **Tool Properties**: the active tool's settings. In **Open** they sit
-   under the tools. In **Compact** they pop out beside the column of icons
-   when you pick a tool, running the full height of the tool bar over the
-   edge of the view, and go away when you drop the tool.
+   under the tools. In **Compact** they open as a popover when you pick a
+   tool and stay until you drop the tool. Drag its title strip to move it;
+   it comes back where you left it next time. Its circle drops the tool.
 
 Stacked buttons (the ones with a small corner mark) work the same in both
 modes: click to use the tool shown, hold the button or right-click it to
