@@ -26,7 +26,7 @@
 //! Not yet (later glTF stages): skins, morph targets, animation,
 //! KHR_materials_variants, Draco/meshopt compression, WebP and KTX2
 //! pictures, points and lines.
-use super::{RawFace, RawMesh, UV_MAP, build_mesh, gltf_io};
+use super::{RawFace, RawMesh, UV_MAP, build_mesh, gltf_buffers, gltf_io};
 use crate::camera_light::{FilmFit, LightKind, LightSettings, Projection};
 use crate::materialx::import::{Img, Src, gltf_surface, surface_preset};
 use crate::shader_tree::BlendMode;
@@ -40,7 +40,10 @@ use std::path::{Path, PathBuf};
 /// requiring anything else are refused with the extension's name.
 const UNDERSTOOD: &[&str] = &[
     "EXT_mesh_gpu_instancing",
+    "EXT_meshopt_compression",
     "KHR_lights_punctual",
+    "KHR_mesh_quantization",
+    "KHR_meshopt_compression",
     "KHR_materials_anisotropy",
     "KHR_materials_clearcoat",
     "KHR_materials_dispersion",
@@ -114,23 +117,19 @@ pub(super) fn import(
     if let Some(o) = root.as_object_mut() {
         o.remove("extensionsRequired");
     }
+    // Read before the buffers are made plain (that turns them to floats).
+    let quantized = quantized_uv_sets(&root);
+    let prepared = gltf_buffers::prepare(&mut root, blob, folder)?;
+    if prepared.decoded_views > 0 {
+        notes.push(format!(
+            "{} meshopt-compressed buffer view(s) decoded",
+            prepared.decoded_views
+        ));
+    }
+    let buffers = prepared.buffers;
     let parsed: gltf::json::Root =
         serde_json::from_value(root.clone()).map_err(|e| format!("Invalid glTF: {e}"))?;
     let document = gltf::Document::from_json(parsed).map_err(|e| format!("Invalid glTF: {e}"))?;
-    let mut buffers = Vec::new();
-    for buffer in document.buffers() {
-        let data = match buffer.source() {
-            gltf::buffer::Source::Bin => blob.clone().ok_or("GLB is missing its binary chunk")?,
-            gltf::buffer::Source::Uri(uri) => gltf_io::load_uri(uri, folder)?,
-        };
-        if data.len() < buffer.length() {
-            return Err(format!(
-                "glTF buffer {} is shorter than declared",
-                buffer.index()
-            ));
-        }
-        buffers.push(data);
-    }
     let mut reader = Reader {
         root: &root,
         document: &document,
@@ -148,6 +147,9 @@ pub(super) fn import(
         first_mesh: None,
         groups: HashMap::new(),
         coloured: BTreeSet::new(),
+        uv_bake: HashMap::new(),
+        baking: BTreeMap::new(),
+        quantized,
     };
     reader.read(turn)?;
     let Reader {
@@ -236,6 +238,13 @@ struct Reader<'a> {
     groups: HashMap<String, u64>,
     /// Tags whose group multiplies the base colour by COLOR_0.
     coloured: BTreeSet<String>,
+    /// Material index → texture sets whose one shared texture transform
+    /// is put into the UVs of its polygons (see `uniform_transforms`).
+    uv_bake: HashMap<usize, BTreeMap<usize, UvAffine>>,
+    /// The sets of the material being read whose transform is baked.
+    baking: BTreeMap<usize, UvAffine>,
+    /// (material, texture set) pairs some primitive stores as integers.
+    quantized: BTreeSet<(usize, usize)>,
 }
 
 impl Reader<'_> {
@@ -371,69 +380,13 @@ impl Reader<'_> {
             .collect())
     }
 
-    /// An accessor's elements as numbers: floats as they are, normalized
-    /// integers as glTF reads them (KHR_mesh_quantization).
+    /// An accessor's elements as rows of `width` numbers.
     fn accessor_floats(&self, index: usize, width: usize) -> Result<Vec<Vec<f64>>> {
-        use gltf::accessor::{DataType, Dimensions};
-        let accessor = self
-            .document
-            .accessors()
-            .nth(index)
-            .ok_or_else(|| format!("glTF accessor {index} is missing"))?;
-        let ok_width = matches!(
-            (accessor.dimensions(), width),
-            (Dimensions::Vec3, 3)
-                | (Dimensions::Vec4, 4)
-                | (Dimensions::Vec2, 2)
-                | (Dimensions::Scalar, 1)
-        );
-        let view = accessor
-            .view()
-            .ok_or("glTF sparse-only accessors aren't read yet")?;
-        if !ok_width {
+        let (values, w) = gltf_buffers::accessor_values(self.root, self.buffers, index)?;
+        if w != width {
             return Err(format!("glTF accessor {index} has the wrong shape"));
         }
-        let data = self
-            .buffers
-            .get(view.buffer().index())
-            .ok_or("glTF buffer missing")?;
-        let size = accessor.data_type().size();
-        let stride = view.stride().unwrap_or(size * width);
-        let start = view.offset() + accessor.offset();
-        let normalized = accessor.normalized();
-        let mut out = Vec::with_capacity(accessor.count());
-        for k in 0..accessor.count() {
-            let mut row = Vec::with_capacity(width);
-            for c in 0..width {
-                let at = start + k * stride + c * size;
-                let b = data
-                    .get(at..at + size)
-                    .ok_or_else(|| format!("glTF accessor {index} runs past its buffer"))?;
-                let v = match accessor.data_type() {
-                    DataType::F32 => f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]])),
-                    DataType::I8 => {
-                        let v = f64::from(b[0] as i8);
-                        if normalized { (v / 127.).max(-1.) } else { v }
-                    }
-                    DataType::U8 => {
-                        let v = f64::from(b[0]);
-                        if normalized { v / 255. } else { v }
-                    }
-                    DataType::I16 => {
-                        let v = f64::from(i16::from_le_bytes([b[0], b[1]]));
-                        if normalized { (v / 32767.).max(-1.) } else { v }
-                    }
-                    DataType::U16 => {
-                        let v = f64::from(u16::from_le_bytes([b[0], b[1]]));
-                        if normalized { v / 65535. } else { v }
-                    }
-                    DataType::U32 => f64::from(u32::from_le_bytes([b[0], b[1], b[2], b[3]])),
-                };
-                row.push(v);
-            }
-            out.push(row);
-        }
-        Ok(out)
+        Ok(values.chunks_exact(w).map(<[f64]>::to_vec).collect())
     }
 
     fn place(&mut self, id: u64, parent: Option<u64>, m: DMat4) {
@@ -604,6 +557,12 @@ impl Reader<'_> {
             if colour.is_some() {
                 self.colour_layer(&material)?;
             }
+            let bake = primitive
+                .material()
+                .index()
+                .and_then(|m| self.uv_bake.get(&m))
+                .cloned()
+                .unwrap_or_default();
             let flip = |u: [f32; 2]| DVec2::new(f64::from(u[0]), 1.0 - f64::from(u[1]));
             for t in tris {
                 if t.iter().any(|&i| i as usize >= points.len()) {
@@ -620,23 +579,32 @@ impl Reader<'_> {
                     let get = |i: u32| n.get(i as usize).copied().unwrap_or_default();
                     get(t[0]) != get(t[1]) || get(t[0]) != get(t[2])
                 });
-                let corner_uv = |set: &Vec<[f32; 2]>| -> Option<[DVec2; 3]> {
-                    let a = set.get(t[0] as usize)?;
-                    let b = set.get(t[1] as usize)?;
-                    let c = set.get(t[2] as usize)?;
-                    Some([flip(*a), flip(*b), flip(*c)])
+                let corner_uv = |n: usize, set: &Vec<[f32; 2]>| -> Option<[DVec2; 3]> {
+                    let m = bake.get(&n);
+                    let get = |i: u32| -> Option<DVec2> {
+                        let uv = *set.get(i as usize)?;
+                        let p = match m {
+                            Some(m) => m.apply(uv),
+                            None => uv,
+                        };
+                        Some(flip(p))
+                    };
+                    Some([get(t[0])?, get(t[1])?, get(t[2])?])
                 };
                 let face = raw.faces.len();
                 raw.faces.push(RawFace {
                     vertices: corners.to_vec(),
-                    uv: sets.first().and_then(corner_uv).map(|u| u.to_vec()),
+                    uv: sets
+                        .first()
+                        .and_then(|s| corner_uv(0, s))
+                        .map(|u| u.to_vec()),
                     material: material.clone(),
                     smooth,
                 });
                 for (n, set) in sets.iter().enumerate().skip(1) {
                     let rows = more_uvs.entry(n).or_default();
                     rows.resize(face, None);
-                    rows.push(corner_uv(set));
+                    rows.push(corner_uv(n, set));
                 }
                 if let Some(c) = &colour {
                     colours.resize(face, None);
@@ -758,7 +726,17 @@ impl Reader<'_> {
             }
             return Ok(tag);
         }
+        // Quantized UVs (KHR_mesh_quantization): a set stored as integers
+        // whose pictures all share one transform (the dequantization a
+        // mesh optimizer writes) gets it put into its UVs, so the UV map
+        // holds real coordinates. Float sets keep their transform on the
+        // texture locator, so it round-trips.
+        self.baking = uniform_transforms(&json);
+        self.baking
+            .retain(|set, _| self.quantized.contains(&(index, *set)));
+        self.uv_bake.insert(index, self.baking.clone());
         let inputs = self.inputs(&json, &tag);
+        self.baking.clear();
         let made = gltf_surface(inputs).and_then(|surface| {
             let size = |p: &Path| picture_size(p);
             surface_preset(&tag, &surface, &size)
@@ -1030,7 +1008,12 @@ impl Reader<'_> {
             }
         };
         let file = self.picture(source)?;
-        let set = info.get("texCoord").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let transform = info.pointer("/extensions/KHR_texture_transform");
+        let set = transform
+            .and_then(|t| t.get("texCoord"))
+            .or_else(|| info.get("texCoord"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0) as usize;
         let mut img = Img {
             file,
             colorspace: Some(if colour { "srgb_texture" } else { "lin_rec709" }.into()),
@@ -1046,14 +1029,11 @@ impl Reader<'_> {
             uv_map: (set > 0).then(|| uv_map_name(set)),
             offset: [0., 0.],
         };
-        if let Some(t) = info.pointer("/extensions/KHR_texture_transform") {
+        if let Some(t) = transform.filter(|_| !self.baking.contains_key(&set)) {
             let (repeat, rotate, offset) = uv_transform(t);
             img.repeat = repeat;
             img.rotate = rotate;
             img.offset = offset;
-            if let Some(set) = t.get("texCoord").and_then(Value::as_u64) {
-                img.uv_map = (set > 0).then(|| uv_map_name(set as usize));
-            }
         }
         if let Some(s) = tex.get("sampler").and_then(Value::as_u64)
             && let Some(sampler) = self.root.pointer(&format!("/samplers/{s}"))
@@ -1222,6 +1202,112 @@ pub fn uv_transform(t: &Value) -> ([f64; 2], f64, [f64; 2]) {
         clean(-rotation.to_degrees()),
         [clean(u), clean(v)],
     )
+}
+
+/// A KHR_texture_transform as an affine map of glTF UVs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct UvAffine {
+    /// Rows of the 2 × 3 matrix.
+    m: [[f64; 3]; 2],
+}
+
+impl UvAffine {
+    const IDENTITY: Self = Self {
+        m: [[1., 0., 0.], [0., 1., 0.]],
+    };
+
+    fn of(t: Option<&Value>) -> Self {
+        let Some(t) = t else { return Self::IDENTITY };
+        let o = floats(t.get("offset"), &[0., 0.]);
+        let r = number(t.get("rotation"), 0.);
+        let sc = floats(t.get("scale"), &[1., 1.]);
+        let (s, c) = r.sin_cos();
+        // uv' = T · R · S · uv (KHR_texture_transform).
+        Self {
+            m: [[c * sc[0], -s * sc[1], o[0]], [s * sc[0], c * sc[1], o[1]]],
+        }
+    }
+
+    fn apply(&self, uv: [f32; 2]) -> [f32; 2] {
+        let (u, v) = (f64::from(uv[0]), f64::from(uv[1]));
+        let [a, b] = self.m;
+        [
+            (a[0] * u + a[1] * v + a[2]) as f32,
+            (b[0] * u + b[1] * v + b[2]) as f32,
+        ]
+    }
+}
+
+/// The (material, texture set) pairs that some primitive stores as
+/// integers (KHR_mesh_quantization).
+fn quantized_uv_sets(root: &Value) -> BTreeSet<(usize, usize)> {
+    let accessors = root.get("accessors").and_then(Value::as_array);
+    let mut out = BTreeSet::new();
+    let primitives = root
+        .get("meshes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m.get("primitives").and_then(Value::as_array))
+        .flatten();
+    for p in primitives {
+        let Some(material) = p.get("material").and_then(Value::as_u64) else {
+            continue;
+        };
+        let Some(attributes) = p.get("attributes").and_then(Value::as_object) else {
+            continue;
+        };
+        for (name, a) in attributes {
+            let Some(set) = name.strip_prefix("TEXCOORD_").and_then(|n| n.parse().ok()) else {
+                continue;
+            };
+            let kind = a
+                .as_u64()
+                .and_then(|a| accessors?.get(a as usize)?.get("componentType")?.as_u64());
+            if kind.is_some_and(|k| k != 5126) {
+                out.insert((material as usize, set));
+            }
+        }
+    }
+    out
+}
+
+/// The texture sets of a material whose every picture has the same
+/// texture transform (not the identity), with that transform.
+fn uniform_transforms(material: &Value) -> BTreeMap<usize, UvAffine> {
+    fn infos<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+        if let Some(o) = v.as_object() {
+            for (k, v) in o {
+                if k.ends_with("Texture") && v.get("index").is_some() {
+                    out.push(v);
+                } else {
+                    infos(v, out);
+                }
+            }
+        }
+    }
+    let mut found = Vec::new();
+    infos(material, &mut found);
+    let mut sets: BTreeMap<usize, Option<UvAffine>> = BTreeMap::new();
+    for info in found {
+        let t = info.pointer("/extensions/KHR_texture_transform");
+        let set = t
+            .and_then(|t| t.get("texCoord"))
+            .or_else(|| info.get("texCoord"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0) as usize;
+        let m = UvAffine::of(t);
+        sets.entry(set)
+            .and_modify(|seen| {
+                if *seen != Some(m) {
+                    *seen = None;
+                }
+            })
+            .or_insert(Some(m));
+    }
+    sets.into_iter()
+        .filter_map(|(set, m)| Some((set, m.filter(|m| *m != UvAffine::IDENTITY)?)))
+        .collect()
 }
 
 /// A node's local matrix.

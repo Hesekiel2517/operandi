@@ -501,3 +501,56 @@ fn gpu_instances_become_mesh_instances_under_their_node() {
     assert_eq!(copies.iter().filter(|i| i.instance_of.is_some()).count(), 2);
     assert!((copies[2].transform.translation - DVec3::new(0., 5., 0.)).length() < 1e-9);
 }
+
+/// KHR_mesh_quantization: integer UVs whose pictures share one texture
+/// transform (the dequantization) get it put into the UV map, so the map
+/// holds real coordinates and the pictures carry no transform. Float UVs
+/// keep theirs on the locator (`texture_offsets_round_trip_and_draw`).
+#[test]
+fn quantized_uvs_get_their_transform_baked() {
+    let t = json!({"offset": [0.25, 0.25], "scale": [0.5, 0.5]});
+    let g = quad_gltf(
+        json!([{"name": "Q", "pbrMetallicRoughness": {
+            "baseColorTexture": {"index": 0, "extensions": {"KHR_texture_transform": t}}
+        }}]),
+        |g| {
+            // Unsigned bytes, not normalized: glTF UVs (0, 1), (1, 1),
+            // (1, 0), (0, 0) as the float set has them.
+            let q: Vec<u8> = [[0u8, 1], [1, 1], [1, 0], [0, 0]]
+                .iter()
+                .flat_map(|[u, v]| [*u, *v, 0, 0])
+                .collect();
+            g["buffers"].as_array_mut().unwrap().push(
+                json!({"byteLength": q.len(), "uri": data_uri("application/octet-stream", &q)}),
+            );
+            g["bufferViews"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"buffer": 1, "byteOffset": 0, "byteLength": 16, "byteStride": 4}));
+            g["accessors"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"bufferView": 5, "componentType": 5121, "count": 4, "type": "VEC2"}));
+            g["meshes"][0]["primitives"][0]["attributes"]["TEXCOORD_0"] = json!(5);
+            g["extensionsUsed"] = json!(["KHR_mesh_quantization", "KHR_texture_transform"]);
+            g["extensionsRequired"] = json!(["KHR_mesh_quantization"]);
+            g["images"] = json!([{"uri": data_uri("image/png", &png())}]);
+            g["textures"] = json!([{"source": 0}]);
+        },
+    );
+    let (back, _) = import_json("quantized-uv", &g);
+    let mesh = &back.scene.items[0].mesh;
+    // Point 0: glTF (0, 1) → 0.5·(0, 1) + 0.25 = (0.25, 0.75); V turned
+    // over in Operandi: (0.25, 0.25).
+    let first = &mesh.uv_maps[UV_MAP];
+    let p = first[0][0].unwrap();
+    assert!((p - DVec2::new(0.25, 0.25)).length() < 1e-6, "{p}");
+    let locator = back
+        .scene
+        .items
+        .iter()
+        .find_map(|i| i.texture_locator())
+        .expect("a texture locator");
+    assert_eq!(locator.tile_offset, [0.; 2]);
+    assert_eq!(locator.repeat, [1.; 2]);
+}

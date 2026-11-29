@@ -21,8 +21,10 @@ mod cad_tests;
 mod fbx;
 mod fbx_write;
 mod geo;
+mod gltf_buffers;
 mod gltf_io;
 mod gltf_material;
+mod gltf_meshopt;
 mod gltf_scene;
 #[cfg(test)]
 mod gltf_scene_tests;
