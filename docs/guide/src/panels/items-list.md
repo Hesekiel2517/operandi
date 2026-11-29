@@ -29,6 +29,11 @@ locators, groups) as a tree, with children under their parents. It is the
   parents it there, between two rows puts it there.
 - **Hide an item**: click its eye.
 - **Right-click** a row for that item's menu.
+- **Mesh steps**: a mesh with [Mesh Stack](mesh-stack-tool-steps.md)
+  steps has a small gear on its row, and its steps show under it, the
+  last one on top. Click a step to see its values in **Properties**,
+  click its eye to turn it off or on, and press **Delete** to remove
+  that step (the mesh stays). Right-click it for the same choices.
 
 Pressing **5** switches to Items mode, where clicks in the 3D view select
 whole items.

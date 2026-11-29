@@ -105,6 +105,8 @@ pub mod typeop_effect;
 pub mod typeop_fonts;
 #[path = "typeop/typeop_layout.rs"]
 pub mod typeop_layout;
+#[path = "typeop/typeop_markup.rs"]
+pub mod typeop_markup;
 #[path = "typeop/typeop_op.rs"]
 pub mod typeop_op;
 #[path = "typeop/typeop_tessellate.rs"]

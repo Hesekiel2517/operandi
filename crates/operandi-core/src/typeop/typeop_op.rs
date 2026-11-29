@@ -874,6 +874,7 @@ pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
     let text = |k, l| Field::new(k, l, FieldKind::Text);
     let angle = |k, l| Field::new(k, l, FieldKind::Angle);
     let percent = |k, l| Field::new(k, l, FieldKind::Percent);
+    let font = |k, l| Field::new(k, l, FieldKind::Font);
     let mut def = Typed::<RichTextOp>::new(
         RICH_TEXT_ID,
         "Rich Text",
@@ -881,13 +882,13 @@ pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
         false,
         vec![
             choice("source", "Source", &["Text", "File"]),
-            text("text", "Text"),
+            Field::new("text", "Text", FieldKind::LongText),
             text("filePath", "Text File"),
             count("reload", "Reload File", 0, u32::MAX),
-            text("fontRegular", "Font"),
-            text("fontBold", "Bold Font"),
-            text("fontItalic", "Italic Font"),
-            text("fontBoldItalic", "Bold Italic Font"),
+            font("fontRegular", "Font"),
+            font("fontBold", "Bold Font"),
+            font("fontItalic", "Italic Font"),
+            font("fontBoldItalic", "Bold Italic Font"),
             distance("size", "Size"),
             distance("frameWidth", "Frame Width"),
             choice(

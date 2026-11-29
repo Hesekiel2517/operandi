@@ -436,6 +436,19 @@ impl Operandi {
     /// scene's only mesh item would go, whether to delete it
     /// (`delete_items_checked`).
     pub(super) fn request_delete(&mut self) {
+        // #162: with a mesh operation picked in the Items list, Delete
+        // removes that operation, not its mesh.
+        if let Some(crate::items_tree::ItemKey::MeshOp(_, item, op)) = self.rig_row
+            && self
+                .selected_mesh_op()
+                .is_some_and(|(i, o)| i.id == item && o == op)
+        {
+            self.rig_row = None;
+            self.run(Command::MeshOpDelete(vec![
+                operandi_core::mesh_stack_editor::OpRef { item, op },
+            ]));
+            return;
+        }
         let ids = self.editor.scene.selected_items();
         if self.editor.scene.any_has_children(&ids) {
             self.scenes.confirm_delete_children = true;
