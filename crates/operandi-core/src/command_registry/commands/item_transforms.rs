@@ -37,25 +37,25 @@ pub(super) const COMMANDS: &[Entry] = &[
         )
         .example("transform.channel name:scl.X value:2"),
     // Spec freeze-transforms-2026-11-14 section 8 (item_transform_ops.rs).
-    script("transform.reset", Items, "Puts the selected items' translation, rotation, scale or all of them back to identity; the items move, their geometry doesn't.")
+    script("transform.reset", Items, "Puts the selected items' translation, rotation, scale, shear or all of them back to identity; the items move, their geometry doesn't.")
         .undo()
         .headless(
-            "Reset part of every selected item's transform to identity (position 0, rotation 0, scale 100%). Children follow; geometry is untouched; locked items are skipped. One undo step, none when nothing changes.",
+            "Reset part of every selected item's transform to identity (position 0, rotation 0, scale 100%, shear 0). Children follow; geometry is untouched; locked items are skipped. One undo step, none when nothing changes.",
             &[jopt(
                 "type",
                 "string",
-                "translation, rotation, scale or all; default all.",
+                "translation, rotation, scale, shear or all; default all.",
             )],
         )
         .example("transform.reset rotation"),
-    script("transform.freeze", Items, "Bakes the selected mesh items' translation, rotation, scale or whole transform into their geometry; nothing moves.")
+    script("transform.freeze", Items, "Bakes the selected mesh items' translation, rotation, scale, shear or whole transform into their geometry; nothing moves.")
         .undo()
         .headless(
             "Bake part of every selected mesh item's transform into its points, then set that part to identity, so nothing moves on screen. Children are compensated; mirrored scale reverses polygons; locked items and non-mesh items are skipped. One undo step, none when nothing changes.",
             &[jopt(
                 "type",
                 "string",
-                "translation, rotation, scale or all; default all.",
+                "translation, rotation, scale, shear or all; default all.",
             )],
         )
         .example("transform.freeze scale"),

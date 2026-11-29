@@ -383,14 +383,17 @@ pub enum TransformReset {
     Position,
     Rotation,
     Scale,
+    /// The item's lean (item_shear.rs).
+    Shear,
     All,
 }
 
 impl TransformReset {
-    pub const ALL: [TransformReset; 4] = [
+    pub const ALL: [TransformReset; 5] = [
         TransformReset::Position,
         TransformReset::Rotation,
         TransformReset::Scale,
+        TransformReset::Shear,
         TransformReset::All,
     ];
     pub fn label(self) -> &'static str {
@@ -398,6 +401,7 @@ impl TransformReset {
             TransformReset::Position => "Position",
             TransformReset::Rotation => "Rotation",
             TransformReset::Scale => "Scale",
+            TransformReset::Shear => "Shear",
             TransformReset::All => "All",
         }
     }
@@ -413,9 +417,7 @@ impl TransformReset {
         if matches!(self, TransformReset::Scale | TransformReset::All) {
             t.scale = DVec3::ONE;
         }
-        // All is the whole transform; a part leaves the lean alone
-        // (item_shear.rs).
-        if self == TransformReset::All {
+        if matches!(self, TransformReset::Shear | TransformReset::All) {
             t.shear = DVec3::ZERO;
         }
         t

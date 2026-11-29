@@ -9,8 +9,8 @@ for is that **nothing moves on screen**; after every Reset, that the item
 ## 1. Where the controls are
 1. Add a Box. Open Item Properties. Under the Position / Rotation / Scale
    rows of Item Transform there are two rows, **Reset** and **Freeze**, each
-   a full-width dropdown reading "Position, Rotation, Scale, All".
-2. Open each: Position, Rotation, Scale, All. No Shear.
+   a full-width dropdown reading "Position, Rotation, Scale, Shear, All".
+2. Open each: Position, Rotation, Scale, Shear, All.
 3. Hover Freeze: the tooltip reads "Bake the transform into the geometry".
 4. Pick an entry: it runs at once and the dropdown still reads "Position,
    Rotation, Scale, All".
@@ -71,4 +71,4 @@ for is that **nothing moves on screen**; after every Reset, that the item
 ## 9. Typed / script
 1. Command line: `transform.freeze scale`, `transform.reset rotation`,
    `transform.freeze` (all). Each acts on the selected items as above.
-2. `transform.reset shear` refuses with a message.
+2. `transform.reset shear` zeroes the Shear rows (docs/ITEM_SHEAR.md); `transform.reset skew` refuses with a message.

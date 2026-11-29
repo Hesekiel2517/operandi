@@ -1417,10 +1417,10 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `item` (integer): Item id; default the active item.
   - `filter` (string): Not supported yet (the map's filter); leave it out.
   - `replace` (string): Not supported yet (the map's replace); leave it out.
-- **`transform.reset`** — Reset part of every selected item's transform to identity (position 0, rotation 0, scale 100%). Children follow; geometry is untouched; locked items are skipped. One undo step, none when nothing changes.
-  - `type` (string): translation, rotation, scale or all; default all.
+- **`transform.reset`** — Reset part of every selected item's transform to identity (position 0, rotation 0, scale 100%, shear 0). Children follow; geometry is untouched; locked items are skipped. One undo step, none when nothing changes.
+  - `type` (string): translation, rotation, scale, shear or all; default all.
 - **`transform.freeze`** — Bake part of every selected mesh item's transform into its points, then set that part to identity, so nothing moves on screen. Children are compensated; mirrored scale reverses polygons; locked items and non-mesh items are skipped. One undo step, none when nothing changes.
-  - `type` (string): translation, rotation, scale or all; default all.
+  - `type` (string): translation, rotation, scale, shear or all; default all.
 - **`item.setType`** — Change a light's type, keeping what both types share (Light Properties > Type).
   - `type` (string, required): Light type: Directional, Point, Spot, Area, Cylinder, Photometric, Mesh, Dome or Portal.
   - `mask` (string): Not supported yet (the map's mask); leave it out.

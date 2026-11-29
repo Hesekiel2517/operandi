@@ -3,8 +3,8 @@
 //! closed text never changes; picking an entry runs `transform.reset` or
 //! `transform.freeze` on the item selection at once and closes the menu,
 //! through the same command the Item > Transform menu and scripts use
-//! (buttons, menus and commands share one operation). Shear is hidden until
-//! there is a shear channel (section 10 Q6).
+//! (buttons, menus and commands share one operation). Shear is listed now
+//! that items hold one (item_shear.rs; hidden until then, section 10 Q6).
 use super::*;
 use crate::unavailable::Gate;
 use operandi_core::camera_props::TransformReset;
@@ -14,7 +14,7 @@ use operandi_core::camera_props::TransformReset;
 pub(crate) const FREEZE_TIP: &str = "Bake the transform into the geometry";
 /// The closed text of both action menus: what picking runs, never a value
 /// (section 1: the label never changes).
-pub(crate) const MENU_TEXT: &str = "Position, Rotation, Scale, All";
+pub(crate) const MENU_TEXT: &str = "Position, Rotation, Scale, Shear, All";
 pub(crate) const RESET_TIP: &str =
     "Put the transform back to identity; the item moves, its geometry doesn't";
 

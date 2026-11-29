@@ -115,6 +115,13 @@ fn freeze_each_part_keeps_parent_and_child_in_place() {
         select(&mut e, &[parent]);
         let before = e.scene.clone();
         freeze(&mut e, &[parent], part).unwrap();
+        if part == TransformReset::Shear {
+            // Nothing leans here: nothing to bake, no undo step (the
+            // leaning case is in item_shear.rs).
+            assert_eq!(e.scene, before);
+            assert!(e.history.undo.is_empty());
+            continue;
+        }
         same_points(&world_points(&e, parent), &points);
         same_matrix(e.scene.world_matrix(child).unwrap(), child_world);
         let t = &e.scene.item(parent).unwrap().transform;
@@ -445,8 +452,12 @@ fn script_commands_act_on_the_item_selection() {
     command_line::run_line(&mut e, "transform.reset translation")
         .unwrap()
         .unwrap();
+    // Shear is a part too (item_shear.rs); a word that isn't one is refused.
+    command_line::run_line(&mut e, "transform.reset shear")
+        .unwrap()
+        .unwrap();
     assert!(
-        command_line::run_line(&mut e, "transform.reset shear")
+        command_line::run_line(&mut e, "transform.reset skew")
             .unwrap()
             .is_err()
     );

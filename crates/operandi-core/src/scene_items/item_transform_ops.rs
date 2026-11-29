@@ -19,16 +19,18 @@ impl TransformReset {
             TransformReset::Position => "translation",
             TransformReset::Rotation => "rotation",
             TransformReset::Scale => "scale",
+            TransformReset::Shear => "shear",
             TransformReset::All => "all",
         }
     }
     /// A script word, case-insensitive; `position` and `pos` are taken for
-    /// translation too. Shear is reserved for stage 2.
+    /// translation too.
     pub fn parse(word: &str) -> Option<Self> {
         match word.trim().to_ascii_lowercase().as_str() {
             "translation" | "position" | "pos" => Some(TransformReset::Position),
             "rotation" | "rot" => Some(TransformReset::Rotation),
             "scale" | "scl" => Some(TransformReset::Scale),
+            "shear" => Some(TransformReset::Shear),
             "all" => Some(TransformReset::All),
             _ => None,
         }
@@ -61,6 +63,8 @@ pub fn freeze_split(t: &Transform, part: TransformReset) -> (Transform, DMat4) {
                 DMat4::from_mat3(k.inverse() * DMat3::from_quat(rotation) * k)
             }
             TransformReset::Scale => DMat4::from_scale(t.scale),
+            // B = S^-1 H S: the lean alone, as the scaled points see it.
+            TransformReset::Shear => DMat4::from_mat3(DMat3::from_diagonal(t.scale.recip()) * k),
             TransformReset::All => t.matrix(),
         };
         return (kept, b);
@@ -77,6 +81,8 @@ pub fn freeze_split(t: &Transform, part: TransformReset) -> (Transform, DMat4) {
                 * DMat4::from_scale(t.scale)
         }
         TransformReset::Scale => DMat4::from_scale(t.scale),
+        // No lean to bake.
+        TransformReset::Shear => DMat4::IDENTITY,
         TransformReset::All => t.matrix(),
     };
     (kept, b)
@@ -360,7 +366,8 @@ mod tests {
         for part in TransformReset::ALL {
             assert_eq!(TransformReset::parse(part.script_word()), Some(part));
         }
-        assert_eq!(TransformReset::parse("shear"), None);
+        assert_eq!(TransformReset::parse("Shear"), Some(TransformReset::Shear));
+        assert_eq!(TransformReset::parse("skew"), None);
         assert_eq!(
             TransformReset::Rotation.step_label("Freeze"),
             "Freeze Rotation"

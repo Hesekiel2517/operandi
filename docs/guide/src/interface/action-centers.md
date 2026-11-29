@@ -121,11 +121,11 @@ With **None**, the values you drag or type go straight into the item's own **Pos
 
 Scale an item by different amounts along axes that are turned away from its own, and the item leans: a box becomes a slanted box. That is the shape its polygons would take if you scaled them the same way, and the item lands exactly there. Choose **Origin**, turn a cube 45° and scale it along X to see it.
 
-The lean is stored with the item, next to its position, rotation and scale. Children follow it, it is saved with the scene, and undo takes it away again. A turn can lean an item too, when its parent has been scaled unevenly.
+The lean is stored with the item, next to its position, rotation and scale, and shows in the three **Shear** rows of **Item Transform**. **Shear XY** is how far the item's Y axis leans toward its X for each unit along Y (0.5 is half a metre sideways per metre up); **XZ** leans Z toward X, and **YZ** leans Z toward Y. You can type the values too. Children follow the lean, it is saved with the scene, and undo takes it away again. A turn can lean an item too, when its parent has been scaled unevenly.
 
 To stretch an item along its own axes instead, use an Action Center with the item's own axes (**Local**, **Pivot** or **Selection**). A scale by the same amount on all three axes never leans anything.
 
-To take a lean out, use **Reset All** in **Item Transform**, or freeze it into the mesh with **Freeze All** (see [Reset and Freeze transforms](../modeling/reset-freeze-transforms.md)). A script reads, sets and keys it as the channels `shearXY`, `shearXZ` and `shearYZ`; they animate like position, rotation and scale.
+To take a lean out, choose **Shear** from **Reset** in **Item Transform**, or bake it into the mesh with **Shear** from **Freeze** (see [Reset and Freeze transforms](../modeling/reset-freeze-transforms.md)). The Shear rows key and animate like position, rotation and scale; a script knows them as the channels `shearXY`, `shearXZ` and `shearYZ`.
 
 ## Press in the view to move the center
 

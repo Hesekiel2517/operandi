@@ -215,6 +215,13 @@ fn reset_all_clears_the_lean_and_a_part_leaves_it() {
     let t = e.scene.item(id).unwrap().transform.clone();
     assert_eq!(t.scale, DVec3::ONE);
     assert_eq!(t.shear, leaning().shear);
+    // Reset Shear, as the typed command: only the lean goes.
+    line(&mut e, "transform.reset shear").unwrap();
+    let t = e.scene.item(id).unwrap().transform.clone();
+    assert_eq!(t.shear, DVec3::ZERO);
+    assert_eq!(t.rotation, leaning().rotation);
+    assert_eq!(e.history.undo.last().unwrap().label, "Reset Shear");
+    e.dispatch(Command::Undo).unwrap();
     e.dispatch(Command::ResetTransform {
         items: vec![id],
         part: TransformReset::All,
@@ -244,9 +251,16 @@ fn freezing_a_skewed_item_moves_nothing() {
             TransformReset::Position => assert_eq!(t.translation, DVec3::ZERO),
             TransformReset::Rotation => assert_eq!(t.rotation, DVec3::ZERO),
             TransformReset::Scale => assert_eq!(t.scale, DVec3::ONE),
+            TransformReset::Shear => {
+                assert_eq!(t.shear, DVec3::ZERO);
+                assert_eq!(
+                    (t.translation, t.rotation, t.scale),
+                    (leaning().translation, leaning().rotation, leaning().scale)
+                );
+            }
             TransformReset::All => assert_eq!(*t, scene::Transform::default()),
         }
-        if part != TransformReset::All {
+        if !matches!(part, TransformReset::All | TransformReset::Shear) {
             assert_eq!(t.shear, leaning().shear, "{part:?} leaves the lean");
         }
         e.scene.validate().unwrap();

@@ -150,3 +150,33 @@ Steps 1 and 2 need none of these. Step 3 needs 1 and 2; step 6 needs 3.
 | 5 | **LXO and other formats.** Skewed stacks in as channels; export bakes with a note; glTF and the rest checked. | 1 h |
 | 6 | **Display check.** The four normal sites, gizmo frames, a Cycles render test, QA build and GUI checklist. | 1.5 h |
 | 7 | *(optional)* Rig tools keep or refuse a skew instead of dropping it. | 2 h |
+
+## 7. GUI checklist (one pass, QA build)
+
+Start: a new scene with a unit cube, Items mode.
+
+1. Properties > Item Transform shows **Shear XY**, **XZ**, **YZ** under
+   Scale Factor, each reading 0, lined up with the other fields, with a
+   status light and drag arrows.
+2. Type 0.5 in Shear XY: the cube's top slides half its height toward +X.
+   Undo puts it back.
+3. Rotate the cube 45° about Y. Action Center **Origin**, Scale tool,
+   scale X by 2: the cube stretches along world X into a slanted box,
+   with no "would be skewed" message. Item Transform reads about
+   Rotation Y 26.6°, Scale Factor X 1.58 and Z 1.26, Shear XZ 0.75.
+4. With the leaning cube selected, the Move, Rotate and Scale handles show
+   square arrows (X along the cube's X edge), not leaning ones.
+5. Action Center **Local**, scale Y by 2: the cube grows along its own Y
+   and the Shear values change; nothing jumps.
+6. **Reset > Shear**: the cube is square again, where it stands. Undo.
+   **Freeze > Shear**: nothing moves; the Shear rows read 0.
+7. Lean the cube again. Click the Shear XY status light at frame 0, go to
+   frame 24, type another value: a key appears; play: the lean animates.
+8. Add a second cube, scale it (3, 1, 1) and turn it. Drag the leaning
+   cube onto it with **Parent in Place**: nothing moves. Delete the parent
+   choosing to keep the children: nothing moves.
+9. Shade check: the leaning cube's faces light evenly in the 3D view and
+   in a Cycles preview (no dark or tilted-looking sides).
+10. Save, reopen: the lean, the rows and the keys are as saved.
+11. Export USD and import it into a new scene: the cube lands the same and
+    the Shear rows read the same values.
