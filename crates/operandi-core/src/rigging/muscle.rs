@@ -242,7 +242,13 @@ pub fn shape(scene: &Scene, v: &MuscleValues) -> std::result::Result<Shape, NoSh
     let line = b - a;
     let now = fatness(v, line.length());
     let fat = if v.jiggle > 0. {
-        jiggled(scene, v, now)
+        let fat = jiggled(scene, v, now);
+        // MU-71: the view's live wobble on top, only inside a
+        // [`LiveJiggle::frame`].
+        match live_offset(scene, v, now) {
+            Some(o) => (fat + o).clamp(FAT_RANGE.0, FAT_RANGE.1),
+            None => fat,
+        }
     } else {
         now
     };
@@ -398,6 +404,150 @@ fn jiggled(scene: &Scene, v: &MuscleValues, now: f64) -> f64 {
     } else {
         now
     }
+}
+
+// ------------------------------------------------- live jiggle (MU-71)
+
+/// How long after the last hand move the live wobble takes to fade out.
+pub const LIVE_SETTLE: f64 = 0.5;
+
+/// MU-71: the wobble a muscle shows while its ends are moved by hand
+/// with playback stopped. It belongs to one view of the scene, runs on
+/// the clock on the wall and is never saved: the app keeps one of these
+/// and draws inside [`LiveJiggle::frame`]. Everything else (playing,
+/// scrubbing, renders, exports, the bridge) evaluates outside a frame and
+/// gets the same shape for the same time as ever (MU-31).
+#[derive(Default)]
+pub struct LiveJiggle {
+    springs: std::collections::HashMap<u64, LiveSpring>,
+    frame: u64,
+    dt: f64,
+    time: Option<Tick>,
+}
+
+struct LiveSpring {
+    x: f64,
+    speed: f64,
+    /// The fatness the length alone gave last frame.
+    target: f64,
+    /// Seconds since the target last changed.
+    still: f64,
+    /// What this frame adds to the fatness.
+    offset: f64,
+    seen: u64,
+}
+
+thread_local! {
+    static LIVE: std::cell::RefCell<Option<LiveJiggle>> = const { std::cell::RefCell::new(None) };
+}
+
+impl LiveJiggle {
+    /// Runs `draw` (the view's evaluation of the scene at `time`) with
+    /// the live wobble on, `dt` seconds after the frame before. A change
+    /// of time is not a hand move: it starts every muscle at rest again,
+    /// so stepping and scrubbing never wobble.
+    pub fn frame<R>(&mut self, dt: f64, time: Tick, draw: impl FnOnce() -> R) -> R {
+        if self.time != Some(time) {
+            self.springs.clear();
+        }
+        self.time = Some(time);
+        self.frame += 1;
+        self.dt = if dt.is_finite() {
+            dt.clamp(0., 0.05)
+        } else {
+            0.
+        };
+        LIVE.set(Some(std::mem::take(self)));
+        let out = draw();
+        *self = LIVE.take().unwrap_or_default();
+        // Muscles that weren't drawn this frame start afresh next time.
+        let frame = self.frame;
+        self.springs.retain(|_, s| s.seen == frame);
+        out
+    }
+    /// Whether any muscle is still wobbling: the view redraws until not.
+    pub fn moving(&self) -> bool {
+        self.springs.values().any(|s| s.offset != 0.)
+    }
+    /// Every muscle back at rest (playback started, another scene).
+    pub fn reset(&mut self) {
+        self.springs.clear();
+        self.time = None;
+    }
+}
+
+/// One spring per muscle recipe: a changed value (Bulge, Tension...) is
+/// a new recipe that starts at rest, so only moving the ends wobbles.
+fn live_key(v: &MuscleValues) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (v.start, v.end).hash(&mut h);
+    for f in [
+        v.radius,
+        v.end_radius,
+        v.rest_length,
+        v.bulge,
+        v.tension,
+        v.jiggle,
+        v.stiffness,
+        v.damping,
+    ] {
+        f.to_bits().hash(&mut h);
+    }
+    h.finish()
+}
+
+/// MU-71: what the live wobble adds to the fatness, `None` outside a
+/// [`LiveJiggle::frame`] and in Setup mode. The spring is the one MU-30
+/// uses, stepped once a frame however often the shape is asked for (the
+/// Muscle step and every Muscle Push read it).
+fn live_offset(scene: &Scene, v: &MuscleValues, now: f64) -> Option<f64> {
+    let doc = scene.animation.rig.source.as_deref().unwrap_or(scene);
+    if doc.animation.setup {
+        return None;
+    }
+    LIVE.with_borrow_mut(|live| {
+        let live = live.as_mut()?;
+        let (frame, dt) = (live.frame, live.dt);
+        let s = live.springs.entry(live_key(v)).or_insert(LiveSpring {
+            x: now,
+            speed: 0.,
+            target: now,
+            still: LIVE_SETTLE,
+            offset: 0.,
+            seen: 0,
+        });
+        if s.seen == frame {
+            return Some(s.offset);
+        }
+        s.seen = frame;
+        if (now - s.target).abs() > 1e-9 {
+            s.still = 0.;
+        } else {
+            s.still += dt;
+        }
+        let omega = std::f64::consts::TAU * (2. + 10. * v.stiffness);
+        let zeta = 0.05 + 0.95 * v.damping;
+        let steps = (dt * 240.).ceil().max(1.);
+        let h = dt / steps;
+        for n in 1..=steps as usize {
+            let target = s.target + (now - s.target) * (n as f64 / steps);
+            s.speed += (-omega * omega * (s.x - target) - 2. * zeta * omega * s.speed) * h;
+            s.x += s.speed * h;
+        }
+        s.target = now;
+        // Fades out over LIVE_SETTLE once the ends stop, however long the
+        // spring itself would ring.
+        let t = (s.still / LIVE_SETTLE).clamp(0., 1.);
+        let fade = 1. - t * t * (3. - 2. * t);
+        let offset = (s.x - now) * v.jiggle * fade;
+        if fade <= 0. || !offset.is_finite() || (s.still > 0. && offset.abs() < 1e-6) {
+            (s.x, s.speed, s.offset) = (now, 0., 0.);
+        } else {
+            s.offset = offset;
+        }
+        Some(s.offset)
+    })
 }
 
 /// Whether any enabled Muscle step in `scene` jiggles: the evaluated
@@ -834,38 +984,60 @@ pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
 
 // ------------------------------------------------------------ channels
 
-/// MU-14: Tension as an item channel of the muscle, so it can hold keys
-/// like any other number (`item.channel muscleTension 0.5`). It reads and
-/// writes the Muscle step's own value; there is no second copy.
-pub static CHANNELS: &[crate::channels::Channel] = &[crate::channels::Channel {
-    name: "muscleTension",
-    ty: crate::channels::ChannelType::Float,
-    applies: |s, t| match t {
-        crate::channels::Target::Item(id) => muscle_op(s, id).is_some(),
-        _ => false,
-    },
-    get: |s, t| match t {
-        crate::channels::Target::Item(id) => {
-            muscle_op(s, id).map(|(_, v)| crate::channels::ChannelValue::Float(v.tension))
+/// MU-14, MU-70: Tension and Bulge as item channels of the muscle, so they
+/// hold keys like any other number (`item.channel muscleTension 0.5`).
+/// They read and write the Muscle step's own values; there is no second
+/// copy.
+/// One Muscle value as an item channel: `$name` reads and writes the
+/// step's `$key`.
+macro_rules! muscle_channel {
+    ($name:literal, $key:literal, $field:ident) => {
+        crate::channels::Channel {
+            name: $name,
+            ty: crate::channels::ChannelType::Float,
+            applies: |s, t| match t {
+                crate::channels::Target::Item(id) => muscle_op(s, id).is_some(),
+                _ => false,
+            },
+            get: |s, t| match t {
+                crate::channels::Target::Item(id) => {
+                    muscle_op(s, id).map(|(_, v)| crate::channels::ChannelValue::Float(v.$field))
+                }
+                _ => None,
+            },
+            set: |s, t, v| {
+                let crate::channels::Target::Item(item) = t else {
+                    return Err("Not a muscle".into());
+                };
+                let (op, _) = muscle_op(s, item).ok_or("Not a muscle")?;
+                let crate::channels::ChannelValue::Float(value) = v else {
+                    return Err("Expected a number".into());
+                };
+                let mut values = serde_json::Map::new();
+                values.insert($key.into(), value.into());
+                Ok(crate::Command::MeshOpSet {
+                    op: crate::mesh_stack_editor::OpRef { item, op },
+                    values,
+                })
+            },
         }
+    };
+}
+
+pub static CHANNELS: &[crate::channels::Channel] = &[
+    muscle_channel!("muscleBulge", "bulge", bulge),
+    muscle_channel!("muscleTension", "tension", tension),
+];
+
+/// MU-70: the item channel behind a Muscle step value, for the values
+/// that hold keys (Tension and Bulge); `None` for the rest.
+pub fn key_channel(key: &str) -> Option<&'static str> {
+    match key {
+        "bulge" => Some("muscleBulge"),
+        "tension" => Some("muscleTension"),
         _ => None,
-    },
-    set: |s, t, v| {
-        let crate::channels::Target::Item(item) = t else {
-            return Err("Not a muscle".into());
-        };
-        let (op, _) = muscle_op(s, item).ok_or("Not a muscle")?;
-        let crate::channels::ChannelValue::Float(tension) = v else {
-            return Err("Expected a number".into());
-        };
-        let mut values = serde_json::Map::new();
-        values.insert("tension".into(), tension.into());
-        Ok(crate::Command::MeshOpSet {
-            op: crate::mesh_stack_editor::OpRef { item, op },
-            values,
-        })
-    },
-}];
+    }
+}
 
 /// Posing's write of [`CHANNELS`]: the Muscle step's values, straight
 /// into the scene (no undo).

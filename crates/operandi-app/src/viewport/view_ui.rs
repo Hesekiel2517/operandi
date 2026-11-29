@@ -218,7 +218,8 @@ impl Operandi {
             let preview_snapshot = self.editor.tool_preview_display();
             let mesh_stack_snapshot = preview_snapshot
                 .is_none()
-                .then(|| self.editor.evaluated_display())
+                // MU-71: muscles wobble live here, and only here.
+                .then(|| self.muscle_live.display(&self.editor, ctx))
                 .flatten();
             let display_scene = preview_snapshot
                 .as_ref()

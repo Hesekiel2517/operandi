@@ -5,6 +5,9 @@ Notable changes, newest first. The day-to-day build log is
 
 ## Unreleased
 
+- Muscles: Tension and Bulge have key status lights in Properties, and a
+  muscle with Jiggle wobbles live in the 3D view while you drag its ends
+  by hand (view only; renders and playback are unchanged).
 - Muscles (first slice): a Muscle is a capsule between two items that
   bulges as they come together, with Tension and Jiggle; Attach Muscles
   makes it push a skinned mesh out. Add Arm Muscles gives a bound Biped

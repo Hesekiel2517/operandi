@@ -39,8 +39,8 @@ Select a muscle and its settings are in Properties. They are the same settings y
 | **Sides**, **Segments** | How many points go around the muscle and how many slices run along it. | 12, 12 |
 | **Offset Start**, **Offset End** | How far in from each end item the muscle starts and stops, as a share of the line. Use them to start a muscle partway down a bone. | 0%, 0% |
 | **Rest Length** | The distance between **Start** and **End** at which the muscle has its rest shape. Measured when you add the muscle. | Measured |
-| **Bulge** | How much the muscle fattens as it shortens. At 100% it keeps its volume; at 0% it never changes thickness. | 100% |
-| **Tension** | Extra fatness on top, for a flex with no joint moving. It can hold keys: it is the muscle item's `muscleTension` channel. | 0% |
+| **Bulge** | How much the muscle fattens as it shortens. At 100% it keeps its volume; at 0% it never changes thickness. It can hold keys: it is the muscle item's `muscleBulge` channel. | 100% |
+| **Tension** | Extra fatness on top, for a flex with no joint moving. It can hold keys: it is the muscle item's `muscleTension` channel. Click the status light beside it to key it in place. | 0% |
 | **Jiggle** | How much the fatness lags, overshoots and settles when the muscle changes length quickly. | 0% |
 | **Stiffness** | How fast the jiggle wobbles. | 50% |
 | **Damping** | How soon the jiggle settles. | 30% |
@@ -61,7 +61,8 @@ Select a muscle and its settings are in Properties. They are the same settings y
 - A muscle only bulges if its ends get closer. Two joints at either end of one bone never do, so end a bicep on the forearm, not at the elbow.
 - **Muscle Push** stores no binding: it looks at the muscles afresh every time, so you can keep modeling the skin mesh without rebinding anything.
 - Jiggle is worked out from the half second before the frame you are on, every time. Play, scrub or jump straight to frame 37: frame 37 always looks the same, and so does its render.
-- With nothing animated, **Jiggle** does nothing. Muscles need something to react to, like the rest of us.
+- With playback stopped, a muscle with **Jiggle** also wobbles in the 3D view while you drag one of its ends, or a joint that moves one, and settles about half a second after you let go. That wobble is only for looking at: it is never saved or rendered, and it doesn't happen in Setup mode.
+- Otherwise, with nothing animated, **Jiggle** does nothing. Muscles need something to react to, like the rest of us.
 - A red note on the **Muscle** row means it has no **Start** or **End**, or the two sit in the same place.
 
 ## Related
