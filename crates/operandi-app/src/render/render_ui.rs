@@ -42,6 +42,19 @@ type Finished = Result<Done, String>;
 pub(crate) type Renderer =
     fn(&[RenderMesh], &Settings, Option<Vec<f32>>, &RenderControl) -> operandi_core::Result<Image>;
 
+/// The renderer one job runs: Cycles (`Renderer`) or a kit's
+/// (`operandi_cycles::kit_renderer`).
+type RunRender = Arc<
+    dyn Fn(
+            &[RenderMesh],
+            &Settings,
+            Option<Vec<f32>>,
+            &RenderControl,
+        ) -> operandi_core::Result<Image>
+        + Send
+        + Sync,
+>;
+
 /// A render running on its own thread.
 pub(crate) struct Job {
     rx: mpsc::Receiver<Finished>,
@@ -454,10 +467,14 @@ impl Operandi {
         self.hold_preview_for_final();
         match self.prepare_render(pixels_per_point, region) {
             Ok(note) => {
+                let id = &self.editor.scene.render.renderer;
+                let label = operandi_core::kit_render::label_of(id);
                 self.status = if self.render.job.as_ref().is_some_and(|j| j.region.is_some()) {
-                    "Rendering the region with Cycles…".into()
-                } else {
+                    format!("Rendering the region with {label}…")
+                } else if operandi_core::kit_render::is_built_in(id) {
                     "Rendering with Cycles… (the first GPU render takes longer)".into()
+                } else {
+                    format!("Rendering with {label}…")
                 };
                 if let Some(note) = note {
                     self.status = format!("{} · {note}", self.status);
@@ -498,6 +515,20 @@ impl Operandi {
         if outputs.is_empty() {
             return Err("Nothing to render: no Render Output is enabled".into());
         }
+        // Renderer kits: a kit's renderer gets the outputs it can make
+        // (the others are left out with a note); a missing or unrunnable
+        // one refuses here.
+        let renderer_id = self.editor.scene.render.renderer.clone();
+        let kit = if operandi_core::kit_render::is_built_in(&renderer_id) {
+            None
+        } else {
+            operandi_core::kit_render::check(&renderer_id)?;
+            operandi_core::kit_render::renderer(&renderer_id)
+        };
+        let kit_plan = kit
+            .as_ref()
+            .map(|r| operandi_cycles::kit_outputs::plan(&outputs, &r.outputs, &r.label));
+        let outputs = kit_plan.as_ref().map_or(outputs, |p| p.outputs.clone());
         let (w, h, view) = self.render_frame_with(pixels_per_point, &overrides)?;
         let triangles = meshes.iter().map(|m| m.triangles.len() as u64).sum();
         let camera = match overrides.camera.or(self.editor.scene.render_camera()) {
@@ -508,27 +539,31 @@ impl Operandi {
                 .map_or_else(|| "Camera".into(), |i| i.name.clone()),
             None => "Viewport camera".into(),
         };
-        // Render fix F3: only the scene's own lights, none added.
-        let mut settings = operandi_cycles::Settings::studio(w, h, view)
-            .with_only_scene_lights(&self.editor.scene)
-            .with_scene_world(&self.editor.scene);
-        settings.passes = operandi_cycles::output_passes(&outputs);
-        settings.values = operandi_cycles::output_values(&outputs);
-        settings.ao_distance = operandi_cycles::ao_distance(&outputs);
+        // Render fix F3: only the scene's own lights, none added; the
+        // Render item's rows (`final_settings`).
+        let mut settings =
+            operandi_cycles::final_settings(&self.editor.scene, w, h, view, &outputs);
         // Preferences > Rendering > Render Threads.
         settings.threads = self.render_preferences.render_threads();
-        // The scene's render settings; an MCP call's samples win.
-        let scene_render = self.editor.scene.render.clone();
-        settings.samples = overrides.samples.unwrap_or(scene_render.samples);
-        // RI-Q05: the Final Color output's Denoising row.
-        settings.denoise = self.editor.scene.render_denoise();
-        settings.adaptive_threshold = scene_render.adaptive_threshold as f32;
-        settings.rays = operandi_cycles::Rays::from_render(&scene_render);
+        // An MCP call's samples win.
+        if let Some(samples) = overrides.samples {
+            settings.samples = samples;
+        }
         // Group D: Light Path Expressions' light groups, Shaded AA
         // Samples' pass, and the notes they leave for the status line.
         let output_context = operandi_cycles::OutputContext::of(&self.editor.scene, &settings);
-        let output_notes =
+        let mut output_notes =
             operandi_cycles::prepare_outputs(&mut settings, &mut meshes, &outputs, &output_context);
+        // A kit renderer: no light-group pictures (they aren't in the
+        // published outputs yet).
+        let kit_job = kit.zip(kit_plan);
+        if let Some((kit, plan)) = &kit_job {
+            if !settings.light_groups.is_empty() {
+                output_notes.push(format!("{} doesn't make light groups", kit.label));
+            }
+            settings.light_groups.clear();
+            output_notes.extend(plan.notes.iter().cloned());
+        }
         let mut note = None;
         let mut base = None;
         if region {
@@ -593,9 +628,37 @@ impl Operandi {
         if background.is_some() {
             settings.transparent = true;
         }
+        // The snapshot's scene part is made here, where the scene is (the
+        // settings are final now); the geometry on the render thread.
+        let run: RunRender = match kit_job {
+            Some((kit, plan)) => {
+                let prepared = operandi_cycles::snapshot::prepare(
+                    &self.editor.scene,
+                    &meshes,
+                    &settings,
+                    &plan.names,
+                );
+                std::sync::Arc::new(move |meshes, settings, base, control| {
+                    operandi_cycles::kit_renderer::render(
+                        &kit,
+                        prepared.clone(),
+                        meshes,
+                        settings,
+                        base,
+                        control,
+                    )
+                })
+            }
+            None => {
+                let renderer = self.render.renderer;
+                std::sync::Arc::new(move |meshes, settings, base, control| {
+                    renderer(meshes, settings, base, control)
+                })
+            }
+        };
         let control = Arc::new(RenderControl::default());
         let (tx, rx) = mpsc::channel();
-        let renderer = self.render.renderer;
+        let renderer = run;
         let job_region = settings.region;
         let thread_control = Arc::clone(&control);
         std::thread::Builder::new()
@@ -880,6 +943,12 @@ impl Operandi {
                     None => String::new(),
                 };
                 self.status = format!("{what} in {seconds:.1} s on {device}{samples}{place}");
+                // A kit renderer's notes (its `note:` lines, outputs it
+                // didn't write, "(cancelled)").
+                let notes = job.control.notes();
+                if !notes.is_empty() {
+                    self.status = format!("{} · {}", self.status, notes.join(" · "));
+                }
                 let slot = Slot {
                     id: job.slot,
                     number: 0,

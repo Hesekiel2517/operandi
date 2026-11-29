@@ -1935,6 +1935,7 @@ fn phrases(r: &mut Commands) {
     crate::pose_tool_ui::register(r);
     crate::skeleton_tool_ui::register(r);
     crate::bind_dialog_ui::register(r);
+    crate::influence_dialog_ui::register(r);
     crate::python_ui::register(r);
     crate::pie_forms::register(r);
     crate::panel_popover::register(r);
@@ -2363,6 +2364,13 @@ fn tables(r: &mut Commands) {
     r.answer("operandi.toolbox.set", |a, c| match tool_set(c.rest) {
         Some(set) => CommandState::lit(set == a.layouts.tool_set),
         None => CommandState::unless(Some("Unknown or unavailable tool set")),
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    on_words(r, &["operandi.toolbox.mode"], |a, c| {
+        a.toolbar_mode_line(c.rest)
+    });
+    r.answer("operandi.toolbox.mode", |a, c| {
+        CommandState::lit(a.toolbar_mode_lit(c.rest).unwrap_or(false))
     })
     .unwrap_or_else(|e| panic!("{e}"));
     on_words(r, &["operandi.toolbox.tab"], |a, c| {

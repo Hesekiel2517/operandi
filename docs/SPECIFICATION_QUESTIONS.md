@@ -1260,7 +1260,8 @@ From the spec-side replay of 2026-11-03 (behaviour note), rerun in
   or self-intersecting inner polygon when Bevel's Inset passes the centre
   (PB-C-01/04: PB-O-B4-square-inset0.5/0.6, rect-inset0.6, B5-L-inset0.6),
   a keyhole polygon that repeats two points when merging a ring with a
-  hole (CMD-P-05), and two coincident zero-area triangles at a chamfered
+  hole (CMD-P-05; since 2026-11-29 two ordinary polygons, CMD-Q-HOLE),
+  and two coincident zero-area triangles at a chamfered
   edge's interior end (EBC-B3-06). Operandi refuses all three because its
   meshes don't allow self-intersecting polygons, repeated corners or
   duplicate faces. Allowing them touches validation, triangulation and
@@ -8782,14 +8783,20 @@ stage 1's PNT-Q10 (the viewport shows a picked PSD layer).
   undo, save/reopen, every export, subdivision and every command (tests
   `one_point_polygon`). Unclear: whether the reference draws it (Operandi
   draws only the point), and what tools such as Extrude do with it.
-- **CMD-Q-HOLE Merge with holes (provisional bridge choice).** Spec:
-  mesh-commands-2026-11-02 CMD-P-05. *Built:* a selected region with holes
-  merges into one keyhole polygon: the outer border, then each hole joined
-  by a doubled bridge along one removed interior edge (its two points
-  repeat). Of the candidate edges the highest-numbered is the bridge,
-  which gives the measured 10–14. Unclear: the reference's rule for the
-  bridge and for several holes (only one hole measured). The viewport
-  fills the keyhole and leaves the hole open.
+- **CMD-Q-HOLE Merge with holes. Decided (Jason, 2026-11-29): no keyhole
+  polygons, a deliberate difference from the reference.** Spec:
+  mesh-commands-2026-11-02 CMD-P-05. The reference merges a ring into one
+  keyhole polygon (the outer border, then the hole, joined by a doubled
+  bridge whose two points repeat). Operandi has no keyhole polygons, as a
+  former developer of the reference suggested on the forum: every tool
+  would otherwise have to allow for them. *Built:* a region with holes is
+  cut along two interior edge paths per hole (the second starting as far
+  round the hole as one reaches, through interior points only) into
+  ordinary polygons, the way Path Slice (PS-13) and Drill already split
+  holes, so a ring merges into two polygons and each extra hole adds one.
+  A region whose holes can't be cut that way is refused. Oracle replay
+  pins CMD-O-merge-ring-with-hole as a known departure (16/2 instead of
+  16/1).
 - **M17-Q04 reversed for plain Bevel (needs Jason's OK).** Spec:
   polygon-bevel-2026-11-02 PB-C-01/04. Jason chose earlier to refuse
   insets past the centre; this batch's brief asked for the reference's
@@ -10320,9 +10327,53 @@ No spec; behaviour follows Leonard Billeke's PassMonkey kit (render_passes.rs).
 - RP-Q4 Batch renders name files `<name>_<pass>.<ext>` (combinations: names joined with " + "), png or exr, in the project's renders folder; the batch leaves no undo step when the scene ends as it started.
 - RP-Q5 The Image Viewer's Pass list narrows the strip to one pass's renders; strip number keys still count every slot.
 - RP-Q6 Rec leaves out selection, lock, label, tooltip, user tag, pick-walk, drop, redirect and target channels, and scene time.
+- **PRIM-Q05 Depth of a flat base seen end-on, provisional** (forum report 2026-11-28). Cube/Cylinder/Sphere: draw the base in a Top, Front or Right view, then drag again. The depth axis points at the viewer, so its handle has no screen length. Built: a drag anywhere (or on the end-on handle) moves the depth side by the vertical drag, up the screen toward the viewer, at the view's scale. Was a refusal ("Can't tell which Cube side..." / "viewed end-on"). Does the reference give depth in these views, and which way?
 
 ## Steve's bug batch (GitHub #85 #86 #90-#93, 2026-11-28)
 
 - SBB-Q1 **Polygon tools from Vertex or Edge mode (#86) replaces SI-03.** A contributor reports the reference treats a polygon tool started in Vertex or Edge mode as working on every polygon, even with polygons selected earlier. Built: every polygon (as Polygon mode with nothing selected); the mode and its selection stay; Spike too. Sketch Extrude and Curve Extrude still refuse (SI-03). Research to confirm, and whether the path tools follow.
 - SBB-Q2 **Vertex Bevel with nothing selected (#93) replaces SI-12's refusal.** Built: every point, as Vertex Extrude (VE08). Research to confirm.
 - SBB-Q3 **Grouped Polygon Bevel on a whole closed mesh (#85).** Reported as growing in every direction. Built: no border, so no walls; the points shift along their normals and Inset does nothing. Research to confirm what Inset does there.
+
+## Muscles, demo slice (MUSCLES spec MU-01..51, 2026-11-29, branch muscle-deformer-demo, provisional)
+
+Built: the Muscle and Muscle Push Mesh Stack steps, Add Muscle, Attach Muscles, Set Rest, Add Arm Muscles and `operandi.muscle.query`. Where the spec left room:
+
+- MU-Q1 **Capsule profile.** MU-11 gives the values, not the curve. Built: the radius runs from Radius × End Radius at each end to Radius in the middle along a half sine wave, with a point at each tip; the bulge (MU-13) scales the middle fully and the ends not at all, along the same wave. Offset Start / Offset End move that end along the Start-End line toward the other end, as a percentage of the distance between them (0% or more; together at most 95%). End Radius is a fraction of Radius (default 35%).
+- MU-Q2 **Fatness limits.** The middle never gets thinner than 0.2 × or fatter than 5 × its rest radius, so a muscle whose ends nearly meet doesn't blow up. Tension adds its value to the factor (0.5 = half as fat again).
+- MU-Q3 **Rest Length when made.** Read with the scene in its setup pose when it has one (Setup mode's values), otherwise as it stands. Set Rest reads it as it stands now (MU-12), like Wrap's Rebind.
+- MU-Q4 **Tension keys (MU-14).** Mesh Stack values hold no keys yet (KC, "not yet keyable"). Built: the muscle item has a `muscleTension` channel that is the step's Tension; it keys through `operandi.key.set channels:<muscle>:muscleTension` and the channel list. The Tension row in Properties has no status light yet.
+- MU-Q5 **Add Muscle with one item picked.** MU-16 covers two and none. Built: with fewer than two items picked, two new locators are made as if nothing were picked; more than two use the first two. The command form (`operandi.muscle.add start: end:`) wants both or neither.
+- MU-Q6 **Push direction and fade.** MU-21 says "outward" and "fading smoothly". Built: straight away from the muscle's Start-End line; full at the muscle's surface and inside it, fading with a smoothstep to nothing at Reach beyond the surface; nothing past the tips. Weight Map scales it per point; Strength scales it all.
+- MU-Q7 **Jiggle numbers (MU-30).** Built: a damped spring on the fatness, run over the half second before the frame at eight sub-steps a frame, so any frame gives the same answer however you reach it (MU-31). Stiffness 0-100% maps to 2-12 Hz; Damping 0-100% to a damping ratio of 0.05-1; Jiggle scales how much of the spring's lag and overshoot is shown. The spring reads keyed motion only: dragging a joint by hand shows no jiggle.
+- MU-Q8 **Arm muscle placement (MU-40).** Sizes come from the rig's height. Each muscle's ends are new locators parented to the upper arm and forearm joints ("Bicep Start L" ...), so they can be moved by hand; placement is by proportion (bicep in front, tricep behind, ending on the point of the elbow), not fitted to the mesh. Running it again leaves arms that already have their muscles alone.
+- MU-Q9 **Out of renders (MU-41).** There was no per-item "wire only" or "not in renders" state for meshes. Built: a muscle draws as wireframe in the 3D view and is left out of Cycles renders; a Show in Renders checkbox on the Muscle step brings it back. The Items list eye still hides it everywhere.
+- MU-Q10 **Start and End pickers.** A new field kind lists every item (MU-10), where other steps' pickers list meshes or locators only.
+- MU-Q11 **Add Item.** Muscle sits in the Add Item browser's "Deformers" category (an IL-02 category that was hidden while it had nothing Operandi makes); Muscle is the only entry.
+- MU-Q12 **Icons.** Add Muscle, Attach Muscles, Set Rest and Add Arm Muscles use existing icons as placeholders (capsule, skin-mesh, update-rest-pose, biped-rig) until the studio icons Muscle and Attach Muscles are rendered and approved. *Update 2026-11-28:* studio icons `muscle` and `attach-muscles` rendered and wired (Add Muscle / Muscle step, Attach Muscles / Muscle Push step), awaiting Jason's visual approval; Set Rest and Add Arm Muscles keep their existing icons.
+- MU-Q13 **On the item (Jason, 2026-11-29).** A selected muscle shows its Muscle step in the item's Properties (in place of Subdivision), has the muscle icon in the Items list, and a new muscle gets a red wireframe colour through Draw Options (CP-D07), which the user can change; a muscle always draws in that colour, lifted halfway to white while selected (changed 2026-11-29: the view's active wire colour made a selected or last-touched muscle near black). *Built.*
+
+## Muscles, stage 2 part A: any item drives the skin (MU-60..66, 2026-11-29, branch muscles-stage2-a-item-influences, provisional)
+
+Built: the skin step takes any item with a place as an influence; `operandi.skin.addInfluence`, `fillByDistance` (and its dialog) and `removeInfluence`. Where the spec left room:
+
+- MU-Q20 **Fill by Distance's fade (MU-62).** Built: measured in the setup pose from the item's own position (not its shape or bounds), full weight at the item, a smoothstep down to nothing at Radius. Default Radius 10 cm. Filling again replaces the influence's map; points now outside lose it. Where the item takes a point whole, the others keep a trace (one part in a billion, together) so their proportions survive for Remove.
+- MU-Q21 **"The same Normalize rule as removing a joint" (MU-64).** There was no command that takes a joint out of a skin. Built: Remove Influence (joints too): the map is deleted (keepMaps keeps it) and at each point it held the others are scaled back up to 100%. Needs Setup mode, like Bind and Unbind. Deleting the item from the scene leaves its entry in the skin as a missing influence, as a deleted joint does (SK), and the others share the point at evaluation.
+- MU-Q22 **Map name clash.** Two influences with the same item name: the second map is "<name> (2)". A map follows its item's rename as a joint's does (SK-23).
+- MU-Q23 **What can't be an influence.** An environment (no place) and the bound mesh itself are refused. Cameras and lights are allowed.
+- MU-Q24 **Weights list (MU-65).** Read as the Skin row's influence list in the Items list: an item shows the icon it has in the list. Selecting an influence item selects its weight map for the brushes, as SK-40 does for joints. The influence menu gains Fill by Distance… and Remove Influence.
+- MU-Q25 **Icons.** Add Influence and Fill by Distance use existing icons (add-joints-to-bind, smooth-weights) until the studio's Add Influence icon is rendered and approved; the spec lists no icon for Fill by Distance.
+- MU-Q26 **Dual Quaternion.** An item influence's scale is dropped under Dual Quaternion, as a joint's is (SK-33).
+- MU-Q27 **What Fill by Distance measures to (MU-62; Mac QA 2026-11-29).** "Within a Radius of the item" was first built as the item's origin, which for a muscle is the world origin, far from its body, so nothing was filled. Built now: the origin for locators and groups; the nearest edge of the mesh for a mesh item; the Start to End line for a muscle. Note MU-63 still holds: a mesh or muscle influence moves the skin only when the *item* moves, and a muscle's item doesn't move when its ends do, so a muscle used as an influence holds its points still while the joints move. Shape-following is Muscle Push. *Provisional.*
+
+- MU-Q30 **Which values get a light (MU-70).** Built: Tension and Bulge only, as the spec names them. Bulge became a channel (`muscleBulge`) so it can hold keys like Tension. Jiggle, Stiffness, Damping and Radius stay plain values. *Provisional.*
+- MU-Q31 **What counts as a hand drag (MU-71).** The spec says dragging a Start or End item, or a joint that moves one. Built: with playback stopped and out of Setup, any move of a muscle's ends at an unchanged time wobbles it in the 3D view, whatever moved them (a tool drag, a typed value, undo). A change of time (stepping, scrubbing) or of the muscle's own values never does. *Provisional:* undo and typed values wobble too; say if only tool drags should.
+- MU-Q32 **How the wobble settles (MU-71).** Built: the MU-30 spring (Stiffness, Damping, scaled by Jiggle) runs on the wall clock, and its effect fades to nothing over the 0.5 s after the ends last moved, so a loosely damped muscle is still within the half second the spec asks for. Jiggle at 0 never wobbles. With several 3D views open they share one spring per muscle. *Provisional.*
+- MU-Q33 **Hand test (MU-72).** The scripted half (second bound mesh, mesh bound later, run from Animate at another frame, undo/redo, save/reopen) found nothing to fix. The eyes-and-mouse half (docs/MUSCLES_ARM_GUI_QA.md: muscles sit inside the skin, sizes look right, the swell looks right) needs the Mac. *Open until run.*
+- MU-Q40 **Where body muscles sit (MU-80).** The spec says between the joints that make sense, offset so they lie under the skin. Built: placed from the skeleton only (a fraction along a bone, then in front, behind, above or below it, in character heights), not from the bound mesh, so on a thin or bulky character they may poke out or sit deep until the anchors are moved. Each muscle ends past the next joint so folding it changes the length: thigh front on the kneecap, thigh back down the back of the shin, calf on the heel, forearm top and underside on the two faces of the hand, pectoral from chest joint to the front of the upper arm. *Provisional; the numbers want a look on a real character.*
+- MU-Q41 **Names (MU-80).** Built: Bicep, Tricep, Forearm_Top, Forearm_Under, Thigh_Front, Thigh_Back, Calf, Pectoral, each with _L or _R. *Provisional.*
+- MU-Q42 **Add Arm Muscles stays (MU-80).** "Extends Add Arm Muscles" is read as a second command that includes the arm pair; Add Arm Muscles is still there and Add Body Muscles skips muscles it already made. *Provisional.*
+- MU-Q43 **What Mirror Muscle mirrors across, and how it finds the twin (MU-82).** Built: the rig root's own X = 0 when the muscle or its ends belong to a rig, else the world's X = 0. The twin is the item with the same parent and the name with _L and _R swapped; with no side in the name it is "<name> Mirror". An end that is a rig joint uses the other side's joint (a centre joint is shared); any other end gets an anchor locator with the swapped name under the twin of its parent, moved there on later runs. Values copied: all of them, Rest Length included. Keys on Tension or Bulge are not copied. A muscle whose two ends are both on the middle is refused. *Provisional.*
+- MU-Q44 **Second demo scene (MU-83).** Built by a test from an ACS3 Biped with capsules standing in for a body (no character mesh is available to the build side), the full muscle set with Jiggle, and a one-second flex of both elbows and knees. A walk needs the rig's controllers (ACS3 phase 2). *Provisional: a flex, not a walk.*
+- MU-Q45 **Unbound rigs (MU-80; Mac QA 2026-11-29).** The spec says "on a bound ACS3 Biped". Built: Add Arm Muscles and Add Body Muscles also run on a rig with no mesh bound yet; the muscles are made, and a later run attaches whatever has been bound since. *Provisional; say if it should refuse instead.*
+- MU-Q46 **Setup pose (MU-80, MU-82; Mac QA 2026-11-29).** Muscles are placed, measured and mirrored from the setup pose read straight from the scene (keyed channels at their setup values), without switching the scene into Setup mode and back, so the frame, pose and mode showing are untouched and undo can't change them. A pose that was never keyed *is* the setup pose, so it is what gets used. *Built.*

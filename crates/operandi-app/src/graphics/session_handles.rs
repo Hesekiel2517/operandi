@@ -139,14 +139,10 @@ impl Operandi {
     ) {
         let axis = if id < 3 { id } else { (id - 3) / 2 };
         let direction = [DVec3::X, DVec3::Y, DVec3::Z][axis];
-        let (Some((origin, _)), Some((unit, _))) = (
-            self.camera.project(base.position, r),
-            self.camera.project(base.position + direction, r),
-        ) else {
+        let Some((screen, end_on)) = self.axis_per_unit(base.position, direction, r) else {
             return;
         };
-        let screen = unit - origin;
-        if screen.length() < 1. {
+        if end_on {
             self.status = "This axis is viewed end-on. Orbit or use the numeric fields.".into();
             return;
         }

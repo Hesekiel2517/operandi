@@ -7,9 +7,11 @@ absolute-scaling AbsoluteScaling
 action-center ActionCenter
 action-local ActionLocal
 action-world ActionWorld
+add-body-muscles AddBodyMuscles
 add-color-texture AddColorTexture
 add-displacement-texture AddDisplacementTexture
 add-fur-texture AddFurTexture
+add-influence AddInfluence
 add-joints-to-bind AddJointsToBind
 add-mask-texture AddMaskTexture
 add-orientation-task AddOrientationTask
@@ -18,6 +20,7 @@ add-position-task AddPositionTask
 advanced-handles AdvancedHandles
 animation-editors AnimationEditors
 apply-keys ApplyKeys
+attach-muscles AttachMuscles
 auto-key AutoKey
 auto-key-all AutoKeyAll
 auto-key-animated AutoKeyAnimated
@@ -206,6 +209,7 @@ match-goal MatchGoal
 mesh-paint MeshPaint
 mesh-paint-instance MeshPaintInstance
 mesh-paint-replica MeshPaintReplica
+mirror-muscle MirrorMuscle
 mirror-operation MirrorOperation
 mirror-weights MirrorWeights
 more-joints MoreJoints
@@ -216,6 +220,7 @@ multires-apply ApplyMultires
 multires-delete-higher DeleteHigher
 multires-level-down LevelDown
 multires-level-up LevelUp
+muscle Muscle
 next-frame NextFrame
 next-key NextKey
 normalised Normalised
