@@ -1257,10 +1257,12 @@ pub enum Sample {
     PsdLayers,
     /// Paint layout: a palette.
     LayoutPaint,
+    Muscle,
+    AttachMuscles,
 }
 
 impl Sample {
-    pub const ALL: [Sample; 483] = [
+    pub const ALL: [Sample; 485] = [
         Sample::Cube,
         Sample::SelectedFace,
         Sample::Sphere,
@@ -1744,6 +1746,8 @@ impl Sample {
         Sample::TreeEffectItem,
         Sample::PsdLayers,
         Sample::LayoutPaint,
+        Sample::Muscle,
+        Sample::AttachMuscles,
     ];
 
     /// File stem and icon slug.
@@ -2232,6 +2236,8 @@ impl Sample {
             Sample::TreeEffectItem => "tree-effect",
             Sample::PsdLayers => "psd-layers",
             Sample::LayoutPaint => "layout-paint",
+            Sample::Muscle => "muscle",
+            Sample::AttachMuscles => "attach-muscles",
         }
     }
 
@@ -3221,6 +3227,12 @@ fn chain(joints: &[DVec3], bone_tag: &str, joint_tag: &str) -> Result<Vec<Mesh>>
         parts.push(ball(j, 0.075, joint_tag)?);
     }
     Ok(parts)
+}
+
+/// A muscle belly's radius `t` of the way along: thin tendons at the
+/// ends, `peak` at the middle.
+fn muscle_radius(t: f64, peak: f64) -> f64 {
+    0.035 + (peak - 0.035) * (std::f64::consts::PI * t).sin().powf(1.6)
 }
 
 /// A point in the picture's plane through the origin: `x` across, `y` up.
@@ -10263,6 +10275,29 @@ fn sample_mesh(sample: Sample) -> Result<Mesh> {
                 ));
             }
             symbol(parts)?
+        }
+        Sample::Muscle => {
+            // A muscle belly swelling between its two end locators.
+            let (a, b) = (flat(-0.62, -0.5), flat(0.62, 0.5));
+            let path: Vec<DVec3> = (0..=24).map(|k| a.lerp(b, f64::from(k) / 24.)).collect();
+            let mut parts = vec![tube_with(&path, |t| muscle_radius(t, 0.33), 24, CLAY)?];
+            parts.push(ball(a, 0.11, "Ink")?);
+            parts.push(ball(b, 0.11, "Ink")?);
+            merge(parts)?
+        }
+        Sample::AttachMuscles => {
+            // A limb (the skinned mesh) behind, a new muscle laid on it.
+            let joints = [flat(-0.62, -0.42), flat(0.08, -0.16), flat(0.55, 0.5)];
+            let path = through(&joints, 16);
+            let toward = DVec3::ONE.normalize();
+            let behind = |v: DVec3| v - toward * 0.2;
+            let mut parts = vec![deformed(tube_with(&path, |_| 0.22, 24, CLAY)?, behind)];
+            let (a, b) = (flat(-0.56, -0.3), flat(0.16, -0.02));
+            let belly: Vec<DVec3> = (0..=16)
+                .map(|k| a.lerp(b, f64::from(k) / 16.) + toward * 0.15)
+                .collect();
+            parts.push(tube_with(&belly, |t| muscle_radius(t, 0.22), 20, "New")?);
+            merge(parts)?
         }
         Sample::LayoutPaint => {
             let pal: Vec<(f64, f64)> = (0..20)

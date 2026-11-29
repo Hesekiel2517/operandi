@@ -31,6 +31,7 @@ pub(crate) fn item_catalog() -> crate::add_browser::Catalog {
             AddItemKind::Environment => "tree-environment",
             AddItemKind::Backdrop => "tree-texture",
             AddItemKind::Camera => "render",
+            AddItemKind::Muscle => "muscle",
             AddItemKind::Mesh => "tree-mesh",
         }),
     };
@@ -69,7 +70,9 @@ pub(crate) const TOP: [Entry; 3] = [
 
 /// IL-02 categories that have something Operandi can make, in the spec's
 /// order (alphabetical).
-pub(crate) const CATEGORIES: [(&str, &[Entry]); 2] = [
+pub(crate) const CATEGORIES: [(&str, &[Entry]); 3] = [
+    // MU-16: Muscle is Operandi's own entry in this IL-02 category.
+    ("Deformers", &[("Muscle", AddItemKind::Muscle)]),
     (
         "Lights",
         &[
@@ -521,7 +524,7 @@ mod tests {
         let tops: Vec<_> = TOP.iter().map(|(l, _)| *l).collect();
         assert_eq!(tops, ["Backdrop Item", "Camera", "Mesh"]);
         let names: Vec<_> = CATEGORIES.iter().map(|(n, _)| *n).collect();
-        assert_eq!(names, ["Lights", "Locators"]);
+        assert_eq!(names, ["Deformers", "Lights", "Locators"]);
         // Entries in each category are alphabetical (IL-02).
         for (name, entries) in CATEGORIES {
             let got: Vec<_> = entries.iter().map(|(l, _)| l.to_lowercase()).collect();
