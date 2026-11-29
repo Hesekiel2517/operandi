@@ -136,10 +136,16 @@ give up one tab to a window of its own, at any time:
   it, floats the whole panel with all its tabs. **Float Tab** is greyed on
   a panel's only tab: **Float Panel** does the same thing there.
 
-To put a floated tab back, right-click its header and choose one of the
-**Dock at** entries, or close its window: it docks at the right of the main
-window. In **UI Build Mode** (**Control+Shift+L**) you can also drag its
-title strip onto a tab row or a guide arrow.
+A floated tab has one header, with its name and a **×**. Drag another tab
+onto the floating window and it joins it: the window then shows a tab row
+instead, and you can drag tabs along it, out of it, or right-click one for
+**Float Tab** and **Close Tab**.
+
+To put a floated tab back, drag it by its header (or, in a floating window
+with several, by its tab) onto the tab row it came from, onto any other tab
+row, or onto a guide arrow. You can also right-click its header and choose
+one of the **Dock at** entries, or close its window: it docks at the right
+of the main window.
 
 ### Dock a panel
 

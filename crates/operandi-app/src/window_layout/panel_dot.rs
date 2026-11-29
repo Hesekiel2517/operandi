@@ -396,7 +396,12 @@ pub struct DotState {
     pub drag: Option<DotDrag>,
     tab_drag: Option<docking::TabDrag>,
     window_drag: Option<floating::WindowDrag>,
-    dock_windows: BTreeMap<Pane, u32>,
+    pub(super) dock_windows: BTreeMap<Pane, u32>,
+    /// Floating panels of registry tabs only (UIC-156: a floated tab and
+    /// any tabs that joined it), with whether each holds just one; and the
+    /// panes in them that share a tab row. Taken before the windows draw.
+    pub(super) tab_windows: BTreeMap<u32, bool>,
+    pub(super) tabbed: std::collections::BTreeSet<Pane>,
     requests: Vec<Request>,
     /// Registry panels to close once the frame drew (panel_close.rs).
     pub close_panels: Vec<crate::panel_registry::PanelKind>,
@@ -490,6 +495,13 @@ impl Operandi {
             .panes()
             .into_iter()
             .filter_map(|pane| Some((pane, self.views.window_of(pane)?)))
+            .collect();
+        self.dots.tab_windows = (self.views.windows.iter())
+            .filter_map(|w| Some((w.id, w.registry_tabs()?)))
+            .collect();
+        self.dots.tabbed = (self.views.windows.iter())
+            .filter(|w| self.dots.tab_windows.contains_key(&w.id))
+            .flat_map(|w| w.tabbed_panes())
             .collect();
         self.dots.view_windows = self
             .views
@@ -856,7 +868,7 @@ impl Operandi {
             .input(|i| i.pointer.latest_pos())
             .map(|p| p + window_origin(ctx));
         if response.drag_started_by(PointerButton::Primary)
-            && !self.panel_drags_locked()
+            && self.window_drag_allowed(source)
             && self.dots.drag.is_none()
             && self.dots.tab_drag.is_none()
             && self.dots.window_drag.is_none()
@@ -873,7 +885,7 @@ impl Operandi {
             let pointer = drag.pointer;
             if ctx.input(|i| i.pointer.primary_released()) {
                 self.dots.window_drag = None;
-                if let Some(target) = self.dots.docking.hit(None, pointer) {
+                if let Some(target) = self.window_drop_target(source, pointer) {
                     self.dots.requests.push(Request::WindowDrop(source, target));
                 }
             } else if !ctx.input(|i| i.pointer.primary_down()) {
@@ -1224,6 +1236,11 @@ impl Operandi {
         )
     }
 
+    /// Float Tab asked for while the panels draw.
+    pub(crate) fn request_float_tab(&mut self, tab: TabSource) {
+        self.dots.requests.push(Request::FloatTab(tab));
+    }
+
     /// Float Tab (UIC-156): `tab` leaves its group for a floating window
     /// of its own, opening just off the group's corner at the group's
     /// size; the group's other tabs stay where they are. The same change
@@ -1234,7 +1251,19 @@ impl Operandi {
         }
         let rect = match tab {
             TabSource::Panel(panel, _) => self.dot_panel_rect(Dot::Side(panel)),
-            TabSource::Tree { .. } => None,
+            TabSource::Tree { window, tile, .. } => {
+                let tree = match window {
+                    Some(id) => self
+                        .views
+                        .windows
+                        .iter()
+                        .find(|w| w.id == id)
+                        .map(|w| &w.tree),
+                    None => Some(&self.views.main),
+                };
+                tree.and_then(|tree| tree.tiles.get_pane(&tile))
+                    .and_then(|&pane| self.dot_panel_rect(Self::dot_for_pane(pane)))
+            }
         }
         .unwrap_or(Rect::from_min_size(Pos2::ZERO, vec2(320., 420.)));
         let at = rect.min + Vec2::splat(DETACH_OFFSET);

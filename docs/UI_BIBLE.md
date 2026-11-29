@@ -800,6 +800,15 @@ type icons and names; the selected rows darker with names in accent.
   floating panel and is saved with the layout. This overrides the 11-23
   note above and UIC-71 for tabs only; other panel moves still need UI
   build mode.
+  Addition (the maintainer, 2026-11-29): a floated tab's window has **one
+  header**, the panel's own: no title strip above it and no tab row. A tab
+  dropped on a floating panel of tabs joins it; the window then shows a
+  tab row in place of the header, and goes back to the one header when it
+  is down to one tab. Tabs move between floating and docked panels at any
+  time: a tab of a floating panel drags to a docked tab row, a dock guide
+  target, another floating panel, or out to float alone, and a lone
+  floated tab drags the same way by its header. Title strips of other
+  floating windows still need UI build mode.
 - **UIC-157** **Plumbing:** every panel kind registers itself once in a
   panel-type registry (name, category, how to create it). The + menu, the
   layout save/load and any later "new window" command all read that

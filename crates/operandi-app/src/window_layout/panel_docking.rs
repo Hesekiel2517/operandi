@@ -18,6 +18,8 @@ pub enum DockTarget {
     PanelTabs(Dot, usize),
     TreeTabs(TileId, usize),
     Edge(TileId, Side),
+    /// A floating panel of tabs (UIC-156): the drop joins it as a tab.
+    FloatTabs(u32),
 }
 
 impl DockTarget {
@@ -135,6 +137,13 @@ pub(super) struct Targets {
     drawn_float_panel_rows: Vec<TabRow<Dot>>,
     float_tree_rows: Vec<TabRow<(u32, TileId)>>,
     drawn_float_tree_rows: Vec<TabRow<(u32, TileId)>>,
+    /// Last frame's floating panels of tabs, on screen, and this frame's
+    /// so far: a tab or another such panel dropped on one joins it.
+    float_tabs: Vec<(u32, Rect)>,
+    drawn_float_tabs: Vec<(u32, Rect)>,
+    /// The floating panel the drag in progress would join: it shows the
+    /// landing itself, being a window of its own.
+    pub(super) float_tabs_hover: Option<u32>,
 }
 
 impl Targets {
@@ -203,6 +212,8 @@ impl Targets {
             // The root splits in two (operandi_layout::Layout::dock_tile_at).
             DockTarget::Edge(_, side) => Some(landing(self.previous_work?, Zone::Edge(side))),
             DockTarget::PanelTabs(dot, _) => panel(dot),
+            // Drawn by the floating panel itself (`float_tabs_hover`).
+            DockTarget::FloatTabs(_) => None,
             DockTarget::TreeTabs(id, _) => self.tree_rows.iter().find(|r| r.group == id).map(|r| {
                 Rect::from_min_size(
                     r.rect.min,
@@ -304,6 +315,79 @@ impl Operandi {
         let targets = &mut self.dots.docking;
         targets.float_panel_rows = std::mem::take(&mut targets.drawn_float_panel_rows);
         targets.float_tree_rows = std::mem::take(&mut targets.drawn_float_tree_rows);
+        targets.float_tabs = std::mem::take(&mut targets.drawn_float_tabs);
+    }
+
+    /// A floating panel of registry tabs drew: note where it is on screen,
+    /// so a tab dropped on it joins it, and light it while one would.
+    /// Without native windows (floating windows drawn inside the main one)
+    /// there is no place of its own to aim at.
+    pub(crate) fn dock_float_tabs(&mut self, ui: &Ui, window: u32) {
+        let ctx = ui.ctx();
+        if ctx.embed_viewports() {
+            return;
+        }
+        let rect = ctx.content_rect();
+        self.dots
+            .docking
+            .drawn_float_tabs
+            .push((window, rect.translate(window_origin(ctx))));
+        if self.dots.docking.float_tabs_hover == Some(window) {
+            let accent = theme::workspace::drop_indicator();
+            ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Tooltip,
+                Id::new(("float-tabs-landing", window)),
+            ))
+            .rect(
+                rect.shrink(1.),
+                3.,
+                accent.gamma_multiply(0.25),
+                Stroke::new(1_f32, accent),
+                StrokeKind::Inside,
+            );
+        }
+    }
+
+    /// The floating panel of tabs under `at`, as a drop target. `own` is
+    /// the window the dragged thing is in: over it, nothing (`Err`).
+    fn float_tabs_at(
+        &self,
+        own: Option<u32>,
+        at: Pos2,
+    ) -> std::result::Result<Option<DockTarget>, ()> {
+        let hit = (self.dots.docking.float_tabs.iter().rev()).find(|(_, rect)| rect.contains(at));
+        match hit {
+            Some(&(id, _)) if Some(id) == own => Err(()),
+            Some(&(id, _)) => Ok(Some(DockTarget::FloatTabs(id))),
+            None => Ok(None),
+        }
+    }
+
+    /// Where a floating window dragged by its title or header would dock.
+    /// Floating panels sit above the main window, so they are tried first.
+    pub(super) fn window_drop_target(
+        &self,
+        source: floating::DockWindow,
+        at: Pos2,
+    ) -> Option<DockTarget> {
+        if let floating::DockWindow::Tree(id) = source {
+            match self.float_tabs_at(Some(id), at) {
+                Err(()) => return None,
+                Ok(Some(target)) => return Some(target),
+                Ok(None) => {}
+            }
+        }
+        self.dots.docking.hit(None, at)
+    }
+
+    /// Whether a floating window's title or header may start a docking
+    /// drag: any in UI build mode; outside it (UIC-156) only a floating
+    /// panel of registry tabs, so a floated tab can go back to a tab row.
+    pub(crate) fn window_drag_allowed(&self, source: floating::DockWindow) -> bool {
+        !self.panel_drags_locked()
+            || (TABS_LEAVE_OUTSIDE_BUILD_MODE
+                && matches!(source, floating::DockWindow::Tree(id)
+                    if self.dots.tab_windows.contains_key(&id)))
     }
 
     pub(crate) fn dock_panel_tab_row(&mut self, ui: &Ui, panel: Panel, rect: Rect) {
@@ -530,6 +614,17 @@ impl Operandi {
                 .tab_insert(source, at.x)
                 .map_or(Over::Nothing, |(index, _)| Over::TabReorder(index));
         }
+        // A floating panel of tabs is above the main window: it comes
+        // first, and over the tab's own floating panel nothing happens.
+        let own = match source {
+            TabSource::Tree { window, .. } => window,
+            TabSource::Panel(..) => None,
+        };
+        match self.float_tabs_at(own, at) {
+            Err(()) => return Over::Nothing,
+            Ok(Some(target)) => return Over::Dock(target),
+            Ok(None) => {}
+        }
         // UIC-72 dock guide: off every target, the tab floats where it's
         // dropped, inside the main window or out of it.
         targets.hit(None, at).map_or(Over::Outside, Over::Dock)
@@ -722,6 +817,7 @@ impl Operandi {
             return;
         };
         self.dots.docking.previous_work = Some(work);
+        self.dots.docking.float_tabs_hover = None;
         let grip = self
             .dots
             .drag
@@ -765,7 +861,8 @@ impl Operandi {
             (tab.pointer, over)
         } else if let Some(drag) = &self.dots.window_drag {
             let at = drag.pointer;
-            (at, targets.hit(None, at).map_or(Over::Nothing, Over::Dock))
+            let target = self.window_drop_target(drag.source, at);
+            (at, target.map_or(Over::Nothing, Over::Dock))
         } else if let Some(source) = grip {
             let at = self.dots.drag.as_ref().unwrap().pointer;
             let over = self.dot_over(source, at, true);
@@ -774,6 +871,9 @@ impl Operandi {
         } else {
             return;
         };
+        if let Over::Dock(DockTarget::FloatTabs(id)) = over {
+            self.dots.docking.float_tabs_hover = Some(id);
+        }
         // Above UI build mode's panel covers, so the guide reads clearly.
         let painter = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Tooltip,
@@ -856,7 +956,7 @@ impl Operandi {
         }
     }
 
-    pub(super) fn apply_tab_drop(
+    pub(crate) fn apply_tab_drop(
         &mut self,
         from: TabSource,
         over: Over,
@@ -1137,6 +1237,7 @@ impl Operandi {
             }
             DockTarget::TreeTabs(id, index) => next.dock_tile_as_tab(source, id, index),
             DockTarget::Edge(id, side) => next.dock_tile_at(source, id, side, None),
+            DockTarget::FloatTabs(window) => next.dock_tile_in_window(source, window, usize::MAX),
         }
     }
 
