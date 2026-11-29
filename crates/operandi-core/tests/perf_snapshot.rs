@@ -107,6 +107,110 @@ fn objects_scene(count: usize) -> Scene {
     scene
 }
 
+/// One Plasticity-style solid as the kit sends it: a capped cylinder of
+/// three CAD faces (side, top, bottom), triangles with their points
+/// repeated per CAD face, a normal per point and the faces as loop ranges.
+/// Returns (positions, indices, normals, groups).
+fn cad_solid(sides: u32, rings: u32) -> (Vec<f32>, Vec<i32>, Vec<f32>, Vec<i32>) {
+    use std::f64::consts::TAU;
+    let (mut pos, mut idx, mut nor, mut groups) = (vec![], vec![], vec![], vec![]);
+    let mut point = |p: [f64; 3], n: [f64; 3], pos: &mut Vec<f32>, nor: &mut Vec<f32>| {
+        pos.extend(p.iter().map(|&c| c as f32));
+        nor.extend(n.iter().map(|&c| c as f32));
+        (pos.len() / 3 - 1) as i32
+    };
+    // Side: a grid of quads split in two.
+    let start = idx.len();
+    let mut grid = vec![];
+    for r in 0..=rings {
+        let y = f64::from(r) / f64::from(rings) * 2. - 1.;
+        for i in 0..sides {
+            let a = TAU * f64::from(i) / f64::from(sides);
+            let (c, s) = (a.cos(), a.sin());
+            grid.push(point([c, y, s], [c, 0., s], &mut pos, &mut nor));
+        }
+    }
+    let at = |r: u32, i: u32| grid[(r * sides + i % sides) as usize];
+    for r in 0..rings {
+        for i in 0..sides {
+            idx.extend([at(r, i), at(r + 1, i), at(r + 1, i + 1)]);
+            idx.extend([at(r, i), at(r + 1, i + 1), at(r, i + 1)]);
+        }
+    }
+    groups.extend([start as i32, (idx.len() - start) as i32]);
+    // Caps: fans about their centre.
+    for y in [1f64, -1.] {
+        let start = idx.len();
+        let n = [0., y, 0.];
+        let centre = point([0., y, 0.], n, &mut pos, &mut nor);
+        let rim: Vec<i32> = (0..sides)
+            .map(|i| {
+                let a = TAU * f64::from(i) / f64::from(sides);
+                point([a.cos(), y, a.sin()], n, &mut pos, &mut nor)
+            })
+            .collect();
+        for i in 0..sides as usize {
+            let (a, b) = (rim[i], rim[(i + 1) % sides as usize]);
+            if y > 0. {
+                idx.extend([centre, b, a]);
+            } else {
+                idx.extend([centre, a, b]);
+            }
+        }
+        groups.extend([start as i32, (idx.len() - start) as i32]);
+    }
+    (pos, idx, nor, groups)
+}
+
+/// `count` Plasticity-style solids put in as the kit puts them (welded,
+/// CAD normals as the vertex normal map, hard edges, the PLFG tag), or,
+/// with `plain`, the same welded meshes with none of those.
+fn cad_scene(count: usize, sides: u32, rings: u32, plain: bool) -> Scene {
+    use operandi_core::item_put::ItemPut;
+    use operandi_core::script_mesh::{WeldInput, weld};
+    let (positions, indices, normals, groups) = cad_solid(sides, rings);
+    let welded = weld(&WeldInput {
+        positions: &positions,
+        indices: &indices,
+        normals: &normals,
+        groups: &groups,
+        hard_angle: Some(30.),
+        scale: 1.,
+        ..Default::default()
+    })
+    .unwrap();
+    let side = (count as f64).sqrt().ceil() as usize;
+    let puts = (0..count)
+        .map(|n| ItemPut {
+            name: Some(format!("Solid {n}")),
+            mesh: Some(welded.mesh.clone()),
+            normals: (!plain).then(|| welded.corner_normals.clone()).flatten(),
+            hard_edges: (!plain).then(|| welded.hard_edges.clone()),
+            material: Some("Plasticity_Mat_0".into()),
+            tags: if plain {
+                vec![]
+            } else {
+                vec![
+                    ("PLID".into(), n.to_string()),
+                    (
+                        "PLFG".into(),
+                        operandi_core::polygon_groups::encode(&welded.polygon_groups),
+                    ),
+                ]
+            },
+            position: Some([
+                (n % side) as f64 * 2.5 - side as f64 * 1.25,
+                0.,
+                (n / side) as f64 * 2.5 - side as f64 * 1.25,
+            ]),
+            ..Default::default()
+        })
+        .collect();
+    let mut e = operandi_core::Editor::default();
+    e.put_items("Plasticity Refresh", puts).unwrap();
+    e.scene
+}
+
 /// Triangles drawn: each polygon as a fan, and a Catmull-Clark cage
 /// polygon of n sides as n · 4^(L-1) quads at level L.
 fn drawn_triangles(scene: &Scene) -> usize {
@@ -171,6 +275,10 @@ fn perf_snapshot_scenes() {
                 scene
             }),
         ),
+        // Plasticity Link: 300 solids of ~4k triangles (1.2M in all) as the
+        // kit puts them, and the same meshes without the CAD extras.
+        ("cad300", Box::new(|| cad_scene(300, 64, 32, false))),
+        ("cad300plain", Box::new(|| cad_scene(300, 64, 32, true))),
     ];
     for (name, make) in scenes {
         if !wanted(name) {
