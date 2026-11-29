@@ -60,9 +60,17 @@ it starts with new kits there, the status line says so.
 A kit that is on can add entries to a **Kits** menu (next to **Help**)
 and panels of its own, listed under **Layout > Windows/Palettes**. A
 panel shows the kit's values, buttons and a status line the kit keeps up
-to date, such as "Connected". The **Plasticity Link** and **Octane Live
-Bridge** examples have both. Turn the kit off and its menu entries and
-panels go away.
+to date, such as "Connected". Buttons can carry the kit's own icons, and
+buttons and values come in titled groups. The **Plasticity Link** and
+**Octane Live Bridge** examples have both. Turn the kit off and its menu
+entries and panels go away.
+
+A kit can also add a kind of view, such as **Octane Render**: pick it
+from any view area's content arrow. Its top row holds the kit's tools.
+A tool drawn pressed is on (Live, say); a picking tool stays pressed
+until you click it again, and each click on the picture meanwhile picks
+there (an object, a focus point). Drop-down lists choose a value, such
+as the preview size or the pass shown.
 
 ## Commands for kits
 

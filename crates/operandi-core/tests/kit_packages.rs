@@ -247,12 +247,17 @@ fn the_example_kits_describe_their_ui() {
         assert!(m.panels[0].status.is_some(), "{kit} shows a status line");
     }
     let octane = KitManifest::read(&repo.join("examples/kits/octane_bridge")).unwrap();
-    assert!(
-        octane.panels[0].images[0].path.ends_with("/out/frame.png"),
-        "the Octane panel shows the service's frame"
-    );
     let view = &octane.views[0];
     assert_eq!(view.label, "Octane Render");
+    assert!(
+        view.image.ends_with("/out/frame.png"),
+        "the render view shows the service's frame"
+    );
+    // Its tool row: icons, on-states, pickers and drop-downs.
+    assert!(view.buttons.iter().all(|b| b.icon.is_some()));
+    assert!(view.buttons.iter().any(|b| b.on.as_deref() == Some("live")));
+    assert_eq!(view.buttons.iter().filter(|b| b.pick).count(), 4);
+    assert_eq!(view.choices.len(), 3);
     assert_eq!(view.region.as_deref(), Some("octane_bridge.region"));
     // It says it starts Octane (octane_bridge.launch): the trust step shows it.
     assert_eq!(octane.permissions.programs, ["Octane Standalone"]);
