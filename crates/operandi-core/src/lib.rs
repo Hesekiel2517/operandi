@@ -628,6 +628,8 @@ pub mod skin;
 pub mod skin_bind;
 #[path = "rigging/skin_commands.rs"]
 pub mod skin_commands;
+#[path = "rigging/skin_influence.rs"]
+pub mod skin_influence;
 #[path = "rigging/skin_weights.rs"]
 pub mod skin_weights;
 #[path = "anim/time_tick.rs"]
