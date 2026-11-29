@@ -155,7 +155,7 @@
     {
       "command": "operandi.skin.addInfluence",
       "label": "Add Influence",
-      "icon": "add-joints-to-bind",
+      "icon": "add-influence",
       "tooltip": "Select any items, then the bound mesh: they join its skin with empty weight maps (needs Setup, MU-61) · operandi.skin.addInfluence"
     },
     {
