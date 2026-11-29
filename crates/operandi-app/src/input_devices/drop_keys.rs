@@ -22,14 +22,14 @@
 //!   action on Esc, turns it off.
 //! - Esc acts over a 3D view only (UIC-70: keys act on the panel under the
 //!   pointer), so panels keep their own Esc.
-use super::*;
+use crate::*;
 
 impl Operandi {
     /// Start of a frame, before anything draws: the Drop chord pressed in
     /// a Tool Properties number field confirms the field and hands the
     /// keyboard back, so `keyboard` drops the tool this same frame. The
     /// letter never reaches the field.
-    pub(super) fn drop_key_in_tool_field(&mut self, ctx: &Context) {
+    pub(crate) fn drop_key_in_tool_field(&mut self, ctx: &Context) {
         let Some(id) = ctx.memory(|m| m.focused()) else {
             return;
         };
@@ -82,7 +82,7 @@ impl Operandi {
     /// the focus before anything draws), so the press is the field's: it
     /// cancels the edit (UIC-51) and drops neither the tool nor the
     /// selection.
-    pub(super) fn escape_left_a_field(&self, ctx: &Context) -> bool {
+    pub(crate) fn escape_left_a_field(&self, ctx: &Context) -> bool {
         ctx.input(|i| i.key_pressed(Key::Escape))
             && ctx.memory(|m| {
                 m.focused().is_none()
@@ -95,7 +95,7 @@ impl Operandi {
     }
 
     /// A tool is on that Q and Esc drop (the input map's `live` context).
-    pub(super) fn tool_is_armed(&self) -> bool {
+    pub(crate) fn tool_is_armed(&self) -> bool {
         self.editor_tool_active() || self.edge_click.is_some() || self.vertex_weld
     }
 
@@ -103,7 +103,7 @@ impl Operandi {
     /// set for Smooth Shift: only on the factory map, that is while Drop
     /// Cube still has its factory chord (Esc) and no other action is on
     /// Esc, available or not. Unbinding or moving Drop Cube turns it off.
-    pub(super) fn escape_drops_tool(&self) -> bool {
+    pub(crate) fn escape_drops_tool(&self) -> bool {
         let factory = input::ACTIONS
             .iter()
             .find(|(a, _)| *a == "Drop Cube")

@@ -1,114 +1,252 @@
 mod files;
+#[allow(unused_imports)]
 use files::{
-    app_environment, bug_report, bug_report_capture, file_chooser, image_decode, image_viewer,
-    image_viewer_ui, import, import_into, open_documents, project_files, project_ui, recent_scenes,
-    report_bug_dialog, resource_write, scenes, update_check, update_check_ui, usd_import_dialog,
+    about, app_environment, bug_report, bug_report_capture, file_chooser, file_commands,
+    image_decode, image_viewer, image_viewer_ui, import, import_into, interchange_ui,
+    open_documents, project_files, project_ui, recent_scenes, report_bug_dialog, resource_write,
+    scenes, update_check, update_check_ui, usd_import_dialog,
+};
+#[cfg(test)]
+#[allow(unused_imports)]
+use files::{
+    bridge_recovery_save_tests, cone_new_document_retention_tests, drop_files_tests,
+    file_chooser_tests, file_error_tests, journal_tests, new_scene_empty_mesh_tests, scenes_tests,
 };
 mod transforms;
-use transforms::{scale_offset_dialog, set_position_dialog};
+#[cfg(test)]
+#[allow(unused_imports)]
+use transforms::{
+    absolute_scaling_tests, scale_offset_tests, scale_to_zero_tests, set_position_tests,
+    symmetry_tests,
+};
+#[allow(unused_imports)]
+use transforms::{
+    absolute_scaling_ui, scale_offset_dialog, set_position_dialog, symmetrize_panel, symmetry_ui,
+};
 mod presets;
+#[allow(unused_imports)]
 use presets::{
     add_browser, online_library, online_library_ui, preset_browser, preset_browser_ui,
-    preset_thumbs, profile_browser, profile_library, project_presets, value_presets,
+    preset_thumbs, preset_ui, profile_browser, profile_library, project_presets, value_presets,
 };
+#[cfg(test)]
+#[allow(unused_imports)]
+use presets::{online_library_tests, preset_drop_tests, preset_ui_tests, tool_presets_tests};
 mod anim;
+#[allow(unused_imports)]
 use anim::{
-    anim_keys, anim_switch, anim_ui, channel_links_ui, clip_picker, playblast_output, timeline,
+    anim_keys, anim_switch, anim_ui, channel_links_ui, channel_panel_ui, channel_row, clip_picker,
+    playblast_output, timeline,
 };
+#[cfg(test)]
+#[allow(unused_imports)]
+use anim::{anim_ui_tests, animated_scene_frames_tests, channel_panel_tests};
 mod controls;
+#[allow(unused_imports)]
 use controls::{
     branding, collapse_line, colour_field, colour_picker, detents, icons, log_ring, numeric_tab,
     original_compatible, os_color, os_mouse, popup_title, range_labels, rendered_icons, scrub,
     tree_list, typography, ui_text, unavailable, value_display,
 };
+#[cfg(test)]
+#[allow(unused_imports)]
+use controls::{number_field_tests, numeric_tab_tests, scrub_tests, tree_list_tests};
 #[path = "commands/command_history.rs"]
 mod command_history;
 #[path = "commands/command_history_ui.rs"]
 mod command_history_ui;
 mod create_tools;
 #[cfg(test)]
-use create_tools::patch_safety_tests;
+#[allow(unused_imports)]
+use create_tools::{
+    cone_numeric_repeat_history_tests, contour_tests, draw_point_mode_tests, draw_tools_tests,
+    patch_safety_tests, pen_interactive_tests, pen_ui_tests, plane_teapot_tests,
+    primitive_depth_drag_tests, primitive_falloff_tests, primitive_modifier_tests,
+    primitive_ui_tests, solid_sketch_ui_tests,
+};
+#[allow(unused_imports)]
 use create_tools::{
     cone_panel, contour_ui, curve_hands_on, curve_tab, draw_tools, ellipsoid_panel, guides_ui,
     pen_interactive_ui, primitive_input, primitive_panel, shape_panel, solid_sketch_ui,
 };
 mod items;
+#[allow(unused_imports)]
 use items::{
     create_utility, duplicate_item_rows, groups_ui, item_common_ui, item_extras_ui, item_list_ui,
-    items_tree, mesh_stack_falloff_ui, mesh_stack_ui, meshblend_ui, replica_rows, replicator_ui,
-    splat_ui, statistics_ui, vertex_normal_ui, volume_ui,
+    item_transform_ui, items_tree, mesh_stack_falloff_ui, mesh_stack_ui, meshblend_ui,
+    replica_rows, replicator_ui, splat_ui, statistics_ui, vertex_normal_ui, volume_ui,
+};
+#[cfg(test)]
+#[allow(unused_imports)]
+use items::{
+    create_utility_tests, group_eye_tests, item_list_header_tests, mesh_stack_falloff_tests,
+    mesh_stack_tests, replica_safety_tests, scene_panel_tests, statistics_ui_tests,
 };
 mod painting_ui;
+#[cfg(test)]
+#[allow(unused_imports)]
+use painting_ui::mesh_paint_tests;
+#[allow(unused_imports)]
 use painting_ui::mesh_paint_ui;
 #[cfg(all(test, not(feature = "painting")))]
+#[allow(unused_imports)]
 use painting_ui::no_painting_tests;
 #[cfg(feature = "painting")]
+#[allow(unused_imports)]
 use painting_ui::{
     painting, painting_brush, painting_inks, painting_layout, painting_prefs, painting_sculpt,
-    painting_viewer,
+    painting_uv, painting_viewer,
+};
+#[cfg(all(test, feature = "painting"))]
+#[allow(unused_imports)]
+use painting_ui::{
+    painting_autocreate_tests, painting_brush_tests, painting_drive_tests,
+    painting_highlight_tests, painting_inks_tests, painting_layout_tests, painting_polish_tests,
+    painting_prefs_tests, painting_sculpt_tests, painting_speed_tests, painting_starter_tests,
+    painting_subd_tests, painting_tabs_tests, painting_tests, painting_uv_tests,
 };
 mod nodes;
-use nodes::{graph_editor, node_edit_ui, node_material_ui};
+#[allow(unused_imports)]
+use nodes::{graph_editor, materialx_ui, node_edit_ui, node_material_ui, node_view_open};
+#[cfg(test)]
+#[allow(unused_imports)]
+use nodes::{
+    materialx_ui_tests, node_edit_ui_tests, node_material_ui_tests, node_view_close_tests,
+    node_view_open_tests, node_view_panel_tests, shader_layer_menu_tests,
+};
 mod view;
 use crate::prefs_file::PrefsFile;
 use snaps_panel::SnapPreset;
+#[cfg(test)]
+#[allow(unused_imports)]
 use view::{
-    camera, cursor_wrap, duplicate_view, handle_ids, handle_tips, haul_view, orbit_selected,
-    path_slice_view, picking, slice_view, snap_kinds, snap_service, snapping, snaps_panel,
-    subdivision_view, view_display, view_display_ui, view_nav, viewport_buttons,
-    viewport_properties,
+    ac_item_press_tests, ac_local_walls_tests, ac_press_tests, ac_rules_step1_tests,
+    ac_rules_step3_tests, active_mesh_pick_tests, camera_view_settle_tests, extend_handles_tests,
+    handle_tips_tests, perf_view_tests, placement_snap_tests, plane_handles_tests,
+    snap_service_tests, snapping_tests, snaps_panel_tests, viewport_center_tests,
+    zoom_to_surface_tests,
+};
+#[allow(unused_imports)]
+use view::{
+    action_center_click, camera, cursor_wrap, duplicate_view, handle_ids, handle_tips, haul_view,
+    orbit_selected, path_slice_view, path_tool_view, picking, selection_normals, slice_view,
+    snap_kinds, snap_service, snapping, snaps_panel, subdivision_view, trackball_offer,
+    view_display, view_display_ui, view_fov, view_nav, viewport_buttons, viewport_properties,
 };
 mod menus;
+#[allow(unused_imports)]
 use menus::{
     app_menu, help_menu, menu_forms, menu_shortcut_text, modeling_menu, native_menu, pie_forms,
     pie_menu,
 };
+#[cfg(test)]
+#[allow(unused_imports)]
+use menus::{handle_style_menu_tests, menu_forms_tests, pie_engine_tests, pie_menu_tests};
 mod graphics;
+#[allow(unused_imports)]
 use graphics::{
     backdrop_gpu, environment_gpu, frame_stats, free_memory, gpu, gpu_arena, gpu_backend,
     gpu_chunks, gpu_memory, gpu_scene, grid, item_kinds_gpu, matcap, matcap_render, material_gpu,
     outline, session_draw, session_handles, splat_cache, splat_gpu, subd_gpu, volume_cache,
     volume_gpu,
 };
+#[cfg(test)]
+#[allow(unused_imports)]
+use graphics::{
+    drag_patch_tests, draw_depth_tests, drawing_equivalence_tests, gl_count_tests,
+    grid_depth_tests, heavy_mesh_frames_tests, list_release_tests, material_gpu_tests,
+    session_draw_tests, session_handles_tests, splat_draw_tests, subd_gpu_tests, volume_draw_tests,
+};
 mod render;
 #[cfg(all(test, feature = "cycles", feature = "usd"))]
+#[allow(unused_imports)]
 use render::usd_render_tests;
+#[allow(unused_imports)]
 use render::{
     backdrop_ui, background_ui, bake_dialogs, camera_light_handles, camera_light_ui,
     camera_props_ui, environment_preset_ui, environment_ui, exr_multilayer, light_tier2_ui,
-    light_tier3_ui, post_effects_ui, preview, preview_ui, render_item_ui, render_passes_ui,
-    render_ui,
+    light_tier3_ui, lpe_rows, post_effects_ui, preview, preview_ui, render_item_ui,
+    render_passes_ui, render_ui,
+};
+#[cfg(test)]
+#[allow(unused_imports)]
+use render::{
+    background_ui_tests, camera_props_tests, environment_image_tests, environment_preset_tests,
+    environment_ui_tests, light_properties_tests, light_view_tests, perspective_camera_key_tests,
+    picture_capture_tests, post_effects_ui_tests, render_item_ui_tests, render_kit_tests,
+    render_outputs_save_tests, render_passes_ui_tests, viewport_transparency_capture_tests,
 };
 mod polygons;
+#[allow(unused_imports)]
 use polygons::{
     bevel_panel, detriangulate_dialog, edit_panel, flip_it_dialog, mesh_cleanup_dialog,
     polygon_align, polygon_part_dialog, polygon_unify_dialog, reduction_panel, relax_mesh_dialog,
     smooth_shift_panel, spike_panel, subdivide_ui, taz_kits_dialog,
 };
+#[cfg(test)]
+#[allow(unused_imports)]
+use polygons::{
+    drop_lag_tests, extrude_numeric_panel_live_tests, extrude_spike_chain_tests,
+    flatten_ngons_ui_tests, flip_basic_tests, inset_shift_tests, polygon_align_tests,
+    polygon_collapse_tests, polygon_part_dialog_tests, polygon_quadruple_tests,
+    polygon_reduction_tests, polygon_remove_tests, polygon_spin_tests, polygon_split_tests,
+    polygon_triple_tests, polygon_unify_tests, small_commands_tab_tests, smooth_shift_escape_tests,
+    smooth_shift_picking_freshness_tests, subdivide_tab_tests, subdivision_tests,
+    thicken_shell_live_tests, twist_bevel_tests,
+};
 mod rigging;
+#[allow(unused_imports)]
 use rigging::{
     bind_dialog_ui, character_rig_ui, influence_dialog_ui, muscle_live_ui, pose_tool_ui,
-    schematic_ui, skeleton_tool_ui,
+    rig_user_channels_ui, schematic_ui, skeleton_tool_ui,
 };
+#[cfg(test)]
+#[allow(unused_imports)]
+use rigging::{rig_tab_tests, rig_ui_tests, skeleton_tool_tests};
 mod slicing;
+#[cfg(test)]
+#[allow(unused_imports)]
+use slicing::{add_loop_slide_options_tests, path_slice_tools_tests, slice_tools_tests};
+#[allow(unused_imports)]
 use slicing::{boolean_dialog, cut_dialogs, drill_dialog, path_slice_panel, path_tool_panel};
 mod edges;
+#[allow(unused_imports)]
 use edges::{bridge_panel, edge_panel, vertex_panel};
+#[cfg(test)]
+#[allow(unused_imports)]
+use edges::{edge_loop_delete_tests, edge_tab_tests, vertex_panel_tests};
 #[path = "window_layout/button_variants.rs"]
 mod button_variants;
 mod tools;
+#[allow(unused_imports)]
 use tools::{
-    click_finish, drag_readout, drop_action_ui, help_mode, link_mode, live_fields, mini_properties,
-    poly_haul_drag, tag_mode_ui, tool_info, weld_drag,
+    click_finish, drag_readout, drop_action_ui, empty_expand, field_handoff, help_mode, link_mode,
+    live_fields, mini_properties, numeric_draft, poly_haul_drag, tag_mode_ui, tool_exit_hint,
+    tool_framing, tool_info, weld_drag,
 };
 #[cfg(test)]
-use tools::{perf_drags_tests, performance_tests};
+#[allow(unused_imports)]
+use tools::{
+    click_finish_tests, click_start_tests, component_transform_tests, ctrl_constrain_tests,
+    drag_anywhere_tests, drag_undo_guard_tests, drop_action_tests, empty_expand_tests,
+    haul_meshop_tests, haul_session_tests, haul_tests, help_mode_tests, link_button_tests,
+    mini_properties_tests, perf_big_scenes_tests, perf_drags_tests, perf_snapshot_tests,
+    performance_tests, reset_tool_tests, tool_card_view_tests, tool_field_handoff_tests,
+    tool_properties_header_tests, tool_speed_guard_tests,
+};
 mod settings;
+#[allow(unused_imports)]
 use settings::{
     color_theme, defaults_preferences, file_io_preferences, handle_preferences, input_map_editor,
     mesh_items_preferences, navigation_preferences, preferences, prefs_commands, prefs_file,
     render_preferences, selection_preferences, ui_preferences, undo_autosave, units_preferences,
     viewport_preferences,
+};
+#[cfg(test)]
+#[allow(unused_imports)]
+use settings::{
+    history_limit_more_tests, history_limit_tests, preferences_tier1_tests,
+    preferences_tier2_tests, prefs_checkbox_tests,
 };
 #[path = "commands/command.rs"]
 mod command;
@@ -124,18 +262,44 @@ mod command_registry_gaps;
 #[path = "commands/command_registry_tests.rs"]
 mod command_registry_tests;
 mod deformers;
+#[allow(unused_imports)]
 use deformers::{deform_panel, falloff_panel};
+#[cfg(test)]
+#[allow(unused_imports)]
+use deformers::{
+    deform_tab_tests, falloff_batch2_tests, falloff_batch3_tests, falloff_batch4_tests,
+    falloff_batch5_tests, falloff_batch6_tests, falloff_noise_scale_tests, falloff_panel_tests,
+    soft_move_falloff_tests, surface_tool_states_live_tests, tweak_tests, weights_distortion_tests,
+};
 #[path = "window_layout/dialog_place.rs"]
 mod dialog_place;
 mod materials;
+#[allow(unused_imports)]
 use materials::{
     display_shading, editor_color_ui, gradient_ui, material_layout, polygon_material_dialog,
     shading_panel,
 };
-#[path = "input_devices/drop_keys.rs"]
-mod drop_keys;
+#[cfg(test)]
+#[allow(unused_imports)]
+use materials::{material_editing_tests, polygon_material_tests, shading_panel_tests};
+mod input_devices;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[allow(unused_imports)]
+use input_devices::tablet;
+#[allow(unused_imports)]
+use input_devices::{drop_keys, input, key_toggles, menu_chord_text, native, space_mouse};
+#[cfg(test)]
+#[allow(unused_imports)]
+use input_devices::{
+    drop_keys_tests, input_focus_tests, key_toggles_tests, look_around_tests, mouse_rule_tests,
+    nav_lock_hide_tests, shifted_key_tests,
+};
 mod duplication;
-use duplication::duplicate_transform_panel;
+#[cfg(test)]
+#[allow(unused_imports)]
+use duplication::duplicate_tools_tests;
+#[allow(unused_imports)]
+use duplication::{duplicate_panel, duplicate_transform_panel};
 #[path = "window_layout/form/mod.rs"]
 mod form;
 #[path = "window_layout/form_app.rs"]
@@ -151,14 +315,20 @@ mod guide_python_tests;
 mod guide_shortcuts_tests;
 #[path = "commands/i2_route.rs"]
 mod i2_route;
-#[path = "input_devices/input.rs"]
-mod input;
-#[path = "input_devices/key_toggles.rs"]
-mod key_toggles;
 mod kits;
-use kits::kit_command_run;
+#[allow(unused_imports)]
+use kits::{kit_command_run, kit_commands};
+#[cfg(test)]
+#[allow(unused_imports)]
+use kits::{kit_command_run_tests, kit_commands_tests, kit_reference_tests};
 mod selections;
+#[allow(unused_imports)]
 use selections::{lasso, select_panel, select_tools_ui, selection_set_dialog};
+#[cfg(test)]
+#[allow(unused_imports)]
+use selections::{
+    lasso_ui_tests, multi_active_tests, select_tab_tests, selection_ui_tests, taz_kits_ui_tests,
+};
 #[path = "window_layout/layout.rs"]
 mod layout;
 #[path = "window_layout/layout_keys.rs"]
@@ -173,18 +343,15 @@ mod mcp_pointer;
 #[cfg(test)]
 #[path = "commands/mcp_pointer_tests.rs"]
 mod mcp_pointer_tests;
-#[path = "input_devices/menu_chord_text.rs"]
-mod menu_chord_text;
 #[cfg(test)]
 #[path = "commands/monkey_tests.rs"]
 mod monkey_tests;
-#[cfg(test)]
-#[path = "input_devices/mouse_rule_tests.rs"]
-mod mouse_rule_tests;
 mod sculpting;
+#[allow(unused_imports)]
 use sculpting::{multires_ui, remesh_dialog, sculpt_ui};
-#[path = "input_devices/native.rs"]
-mod native;
+#[cfg(test)]
+#[allow(unused_imports)]
+use sculpting::{multires_ui_tests, sculpt_ui_tests};
 #[path = "window_layout/option_row.rs"]
 mod option_row;
 #[cfg(test)]
@@ -212,7 +379,13 @@ mod panel_registry;
 #[path = "window_layout/panels.rs"]
 mod panels;
 mod uv;
-use uv::{planar_texture_ui, uv_checker, uv_dialogs, uv_edit_ui, uv_ops_ui, uv_tool_forms};
+#[allow(unused_imports)]
+use uv::{
+    planar_texture_ui, uv_checker, uv_dialogs, uv_edit_ui, uv_editor, uv_ops_ui, uv_tool_forms,
+};
+#[cfg(test)]
+#[allow(unused_imports)]
+use uv::{uv_dialogs_tests, uv_editing_tests};
 #[path = "commands/python_switch.rs"]
 mod python_switch;
 #[path = "commands/python_ui.rs"]
@@ -226,18 +399,14 @@ mod qa;
 #[cfg(test)]
 #[path = "window_layout/reset_layout_dock_tests.rs"]
 mod reset_layout_dock_tests;
-#[cfg(test)]
-#[path = "input_devices/shifted_key_tests.rs"]
-mod shifted_key_tests;
 #[path = "window_layout/side_tabs.rs"]
 mod side_tabs;
-#[path = "input_devices/space_mouse/mod.rs"]
-mod space_mouse;
 mod topology_tools;
-use topology_tools::{topology_mode, topology_pen_ui, topology_tools_ui};
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-#[path = "input_devices/tablet.rs"]
-mod tablet;
+#[allow(unused_imports)]
+use topology_tools::{topology_mode, topology_pen_ui, topology_tab, topology_tools_ui};
+#[cfg(test)]
+#[allow(unused_imports)]
+use topology_tools::{topology_mode_tests, topology_pen_ui_tests, topology_tools_ui_tests};
 mod theme;
 #[path = "window_layout/tool_form.rs"]
 mod tool_form;
@@ -4002,19 +4171,10 @@ mod command_line_tests;
 #[path = "commands/command_names_tests.rs"]
 mod command_names_tests;
 #[cfg(test)]
-#[path = "input_devices/drop_keys_tests.rs"]
-mod drop_keys_tests;
-#[cfg(test)]
 mod handle_arrow_tests;
-#[cfg(test)]
-#[path = "input_devices/input_focus_tests.rs"]
-mod input_focus_tests;
 #[cfg(test)]
 #[path = "viewport/item_rollover_tests.rs"]
 mod item_rollover_tests;
-#[cfg(test)]
-#[path = "input_devices/key_toggles_tests.rs"]
-mod key_toggles_tests;
 #[cfg(test)]
 #[path = "window_layout/layout_keys_tests.rs"]
 mod layout_keys_tests;
@@ -4068,10 +4228,3 @@ mod identity_audit;
 #[cfg(test)]
 #[path = "viewport/handle_tracking_tests.rs"]
 mod handle_tracking_tests;
-
-#[cfg(test)]
-#[path = "input_devices/look_around_tests.rs"]
-mod look_around_tests;
-#[cfg(test)]
-#[path = "input_devices/nav_lock_hide_tests.rs"]
-mod nav_lock_hide_tests;

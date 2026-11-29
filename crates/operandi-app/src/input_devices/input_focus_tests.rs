@@ -1,6 +1,6 @@
 //! Keyboard shortcuts, text-field focus, modal ownership and tool switching.
-use super::tests::{box_app, draw, key, pointer};
-use super::*;
+use crate::tests::{box_app, draw, key, pointer};
+use crate::*;
 
 #[test]
 fn tool_switch_routes_confirm_fields_and_commit_once() {
@@ -323,14 +323,14 @@ fn t11_006_native_file_key_modifiers_are_read_at_press_even_after_release() {
             physical_key: None,
             pressed: true,
             repeat: false,
-            modifiers: super::tests::PLATFORM_CMD,
+            modifiers: crate::tests::PLATFORM_CMD,
         },
         Event::Key {
             key: Key::S,
             physical_key: None,
             pressed: false,
             repeat: false,
-            modifiers: super::tests::PLATFORM_CMD,
+            modifiers: crate::tests::PLATFORM_CMD,
         },
     ];
     let _ = draw(&mut a, &ctx, vec2(1440., 900.), events);
@@ -341,7 +341,7 @@ fn t11_006_native_file_key_modifiers_are_read_at_press_even_after_release() {
             physical_key: None,
             pressed: true,
             repeat: false,
-            modifiers: super::tests::PLATFORM_CMD
+            modifiers: crate::tests::PLATFORM_CMD
         }]),
         Some(input::FileShortcut::Close)
     );
@@ -640,7 +640,7 @@ fn modified_file_key_runs_the_layout_binding_except_in_focused_text() {
         });
         a.keyboard(&ctx);
     };
-    let cmd = super::tests::PLATFORM_CMD;
+    let cmd = crate::tests::PLATFORM_CMD;
     press(&mut a, cmd | Modifiers::ALT);
     assert_eq!(a.editor.session.live.as_ref().unwrap().tool, Tool::Scale);
     assert!(a.file_dialog.is_none());

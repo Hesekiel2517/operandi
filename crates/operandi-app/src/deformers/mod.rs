@@ -4,27 +4,27 @@
 
 pub(crate) mod deform_panel;
 #[cfg(test)]
-mod deform_tab_tests;
+pub(crate) mod deform_tab_tests;
 #[cfg(test)]
-mod falloff_batch2_tests;
+pub(crate) mod falloff_batch2_tests;
 #[cfg(test)]
-mod falloff_batch3_tests;
+pub(crate) mod falloff_batch3_tests;
 #[cfg(test)]
-mod falloff_batch4_tests;
+pub(crate) mod falloff_batch4_tests;
 #[cfg(test)]
-mod falloff_batch5_tests;
+pub(crate) mod falloff_batch5_tests;
 #[cfg(test)]
-mod falloff_batch6_tests;
+pub(crate) mod falloff_batch6_tests;
 #[cfg(test)]
-mod falloff_noise_scale_tests;
+pub(crate) mod falloff_noise_scale_tests;
 pub(crate) mod falloff_panel;
 #[cfg(test)]
-mod falloff_panel_tests;
+pub(crate) mod falloff_panel_tests;
 #[cfg(test)]
-mod soft_move_falloff_tests;
+pub(crate) mod soft_move_falloff_tests;
 #[cfg(test)]
-mod surface_tool_states_live_tests;
+pub(crate) mod surface_tool_states_live_tests;
 #[cfg(test)]
-mod tweak_tests;
+pub(crate) mod tweak_tests;
 #[cfg(test)]
-mod weights_distortion_tests;
+pub(crate) mod weights_distortion_tests;
