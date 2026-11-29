@@ -5,6 +5,9 @@ Notable changes, newest first. The day-to-day build log is
 
 ## Unreleased
 
+- Skin influences: any item (a locator, group, mesh or muscle) can move
+  part of a bound mesh next to its joints. Add Influence, then Fill by
+  Distance or paint its weights.
 - Muscles (first slice): a Muscle is a capsule between two items that
   bulges as they come together, with Tension and Jiggle; Attach Muscles
   makes it push a skinned mesh out. Add Arm Muscles gives a bound Biped

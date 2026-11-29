@@ -1080,8 +1080,15 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `weightsPerVertex` (integer): 1 to 8 (default 4).
   - `minimumWeight` (number): Drop weights below this, 0 to 1 (default 0).
   - `dualQuaternion` (boolean): The skin blends by dual quaternions (default false).
+- **`operandi.skin.addInfluence`** — Add items of any kind (items, default the selected items other than the mesh) to the skin of a bound mesh (item, default the last selected bound mesh), each with an empty weight map named after it. An item moves its points by its own move from where it is now, like a joint. Items already in the skin are left alone. One undo step. Needs Setup mode.
+  - `item` (integer): The bound mesh (default the last selected bound mesh).
+  - `items` (string): Item ids, comma separated (default the other selected items).
 - **`operandi.skin.bakeWeights`** — Write the effective weights (after normalise, limit, threshold, sharpness, smooth influences) into the joints' weight maps and reset those options, one undo step.
   - `item` (integer): The bound mesh (default the selected one).
+- **`operandi.skin.fillByDistance`** — Give influences of a bound mesh's skin their weights by distance: points within radius of the item get weight, full at the item and fading to nothing at radius; the other influences' weights there shrink to make room. Measured in the setup pose. Points outside lose the influence. One undo step.
+  - `item` (integer): The bound mesh (default the last selected bound mesh).
+  - `influences` (string): Influence item ids, comma separated (default the selected items that are in the skin).
+  - `radius` (number): Radius in metres (default 0.1).
 - **`operandi.skin.query`** — Read the skin as JSON: item, op, interpolation, limitSources, maxSources, threshold, sharpness, world, joints (joint, name, map, enable, influence, missing). With vertex: weights (map: effective weight), rest and position (deformed, at time seconds, default now).
   - `item` (integer): The bound mesh (default the selected one).
   - `vertex` (integer): A point index.
@@ -1089,6 +1096,10 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.skin.rebind`** — Add joints (default the selected joints) not yet in the skin of the meshes (items, default the selected meshes), with empty weight maps, leaving the other weights alone; one undo step. Needs Setup mode.
   - `items` (string): Mesh item ids (default the selected meshes).
   - `joints` (string): Joint ids, comma separated (default the selected joints).
+- **`operandi.skin.removeInfluence`** — Take influences (joints or other items) out of a bound mesh's skin. Their weight maps are deleted unless keepMaps is true, and at each point they held the other influences are scaled back up to 100%. One undo step. Needs Setup mode.
+  - `item` (integer): The bound mesh (default the last selected bound mesh).
+  - `influences` (string): Influence item ids, comma separated (default the selected items that are in the skin).
+  - `keepMaps` (boolean): Keep their weight maps on the mesh (default false).
 - **`operandi.skin.set`** — Change the skin of a bound mesh, one undo step: interpolation local/linear/dualQuaternion, limitSources, maxSources 1-8, threshold 0-1, sharpness, world; with joint, that influence's enable and influence linear/smooth.
   - `item` (integer): The bound mesh (default the selected one).
   - `interpolation` (string): local (default), linear or dualQuaternion.
