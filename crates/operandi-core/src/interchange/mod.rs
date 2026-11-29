@@ -22,6 +22,13 @@ mod fbx;
 mod fbx_write;
 mod geo;
 mod gltf_io;
+mod gltf_material;
+mod gltf_scene;
+#[cfg(test)]
+mod gltf_scene_tests;
+mod gltf_write;
+#[cfg(test)]
+mod gltf_write_tests;
 mod iges;
 mod obj;
 mod ply;
@@ -33,14 +40,8 @@ mod tests;
 mod threemf;
 pub(crate) mod zip;
 
-/// Largest interchange file read. Text OBJ files of real models can be large;
-/// the mesh validator's point/face budget still applies after parsing.
-/// A text OBJ of 5 million polygons is about 500 MB, so this was raised
-/// from 512 MiB; it only stops a file far bigger than any real model from
-/// being read into memory whole.
-/// Raised from 4 GiB with scene Open (hidden-limits B7): a 50M polygon OBJ
-/// is 3-5 GB. What fits in memory is read.
-const MAX_IMPORT_BYTES: u64 = 256 << 30;
+/// The most bytes one imported file may have ([`crate::MAX_IMPORT_BYTES`]).
+pub(crate) use crate::MAX_IMPORT_BYTES;
 /// UV map that imported texture coordinates land in; the same name the
 /// primitives use, so tools that look for "Texture" find imported UVs.
 const UV_MAP: &str = crate::PRIMITIVE_UV_MAP;
@@ -387,6 +388,11 @@ pub fn import_with(path: &Path, usd: &UsdImportOptions) -> Result<Imported> {
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Mesh".into());
     let mut notes = Vec::new();
+    // A 3D Gaussian Splatting capture is a PLY too: it becomes a Gaussian
+    // Splats item that reads the file, not a mesh of loose points.
+    if ext == "ply" && crate::splat_cloud::is_splat_ply(&bytes) {
+        return import_splats(path, &bytes, &stem);
+    }
     let options = io_options();
     let turn = options.file_to_scene();
     let scaled = |mut meshes: Vec<RawMesh>, unit: FileUnit| {
@@ -408,10 +414,12 @@ pub fn import_with(path: &Path, usd: &UsdImportOptions) -> Result<Imported> {
             stl::read(&bytes, &stem, &mut notes)?,
             options.stl_import_units,
         ),
-        "gltf" | "glb" => scaled(
-            gltf_io::read(&bytes, path.parent(), &stem, &mut notes)?,
-            FileUnit::Meters,
-        ),
+        // glTF keeps its node tree (gltf_scene): items, cameras, lights
+        // and shader tree materials, not one flat list of meshes.
+        "gltf" | "glb" => {
+            let scene = gltf_scene::import(&bytes, path, turn, &mut notes)?;
+            return Ok(Imported { scene, notes });
+        }
         "geo" => geo::read(&bytes, &stem, &mut notes)?,
         // PLY carries no unit; read as metres like glTF.
         "ply" => scaled(ply::read(&bytes, &stem, &mut notes)?, FileUnit::Meters),
@@ -431,6 +439,40 @@ pub fn import_with(path: &Path, usd: &UsdImportOptions) -> Result<Imported> {
         _ => return Err(format!("Operandi can't import .{ext} files")),
     };
     let scene = scene_from(meshes, &mut notes)?;
+    Ok(Imported { scene, notes })
+}
+
+/// A 3DGS `.ply` as a scene with one Gaussian Splats item showing it.
+fn import_splats(path: &Path, bytes: &[u8], stem: &str) -> Result<Imported> {
+    let mut splats = crate::splat_item::SplatItem {
+        file: std::path::absolute(path)
+            .unwrap_or_else(|_| path.to_path_buf())
+            .to_string_lossy()
+            .into_owned(),
+        ..Default::default()
+    };
+    let cloud = crate::splat_cloud::load(bytes, splats.source_key().options())?;
+    splats.bounds = crate::splat_item::cloud_bounds(&cloud);
+    let mut scene = Scene::default();
+    let id = scene.add_splats(splats)?;
+    if let Some(item) = scene.item_mut(id)
+        && !stem.trim().is_empty()
+    {
+        item.name = stem.to_owned();
+    }
+    scene.select_item(Some(id));
+    scene.validate()?;
+    let mut notes = vec![format!(
+        "Read as Gaussian Splats: {} splats",
+        cloud.total_count
+    )];
+    if cloud.step > 1 {
+        notes.push(format!(
+            "Showing every {}th splat ({}); raise Max Points to see more",
+            cloud.step,
+            cloud.splats.len()
+        ));
+    }
     Ok(Imported { scene, notes })
 }
 
@@ -628,12 +670,36 @@ pub fn export(path: &Path, scene: &Scene, format: ExportFormat) -> Result<Export
     if matches!(format, ExportFormat::Step | ExportFormat::Iges) {
         return cad::export(path, scene, format);
     }
+    // glTF keeps the hierarchy (gltf_write): items aren't baked.
+    if matches!(format, ExportFormat::Gltf | ExportFormat::Glb) {
+        let mut notes = Vec::new();
+        let data = gltf_write::write(scene, format == ExportFormat::Glb, &mut notes)?;
+        write_atomic(path, &data)?;
+        let hidden = scene
+            .items
+            .iter()
+            .filter(|i| !i.visible && i.is_mesh())
+            .count();
+        if hidden > 0 {
+            notes.push(format!("{hidden} hidden item(s) not exported"));
+        }
+        return Ok(ExportReport {
+            items: scene
+                .items
+                .iter()
+                .filter(|i| i.visible && i.is_mesh() && !i.mesh.faces.is_empty())
+                .count(),
+            polygons: scene
+                .items
+                .iter()
+                .filter(|i| i.visible && i.is_mesh())
+                .map(|i| i.mesh.faces.len())
+                .sum(),
+            notes,
+        });
+    }
     let options = io_options();
-    let mut meshes = if matches!(format, ExportFormat::Gltf | ExportFormat::Glb) {
-        world_meshes_of(scene, options.gltf_export)?
-    } else {
-        world_meshes(scene)?
-    };
+    let mut meshes = world_meshes(scene)?;
     // OBJ and STL numbers in the chosen export unit.
     let unit = match format {
         ExportFormat::Obj => options.obj_export_units,
@@ -692,8 +758,9 @@ pub fn export(path: &Path, scene: &Scene, format: ExportFormat) -> Result<Export
         }
         ExportFormat::StlBinary => stl::write_binary(&meshes, &mut report.notes)?,
         ExportFormat::StlAscii => stl::write_ascii(&meshes, &mut report.notes),
-        ExportFormat::Gltf => gltf_io::write(&meshes, false, &mut report.notes)?,
-        ExportFormat::Glb => gltf_io::write(&meshes, true, &mut report.notes)?,
+        ExportFormat::Gltf | ExportFormat::Glb => {
+            unreachable!("glTF returns through gltf_write above")
+        }
         ExportFormat::Geo => geo::write(&meshes, &mut report.notes)?,
         ExportFormat::Svg => svg::write(&meshes, &mut report.notes),
         ExportFormat::PlyBinary => ply::write_binary(&meshes, &mut report.notes)?,
@@ -1050,42 +1117,6 @@ impl WorldMesh {
     pub fn surface_faces(&self) -> impl Iterator<Item = usize> + '_ {
         (0..self.mesh.faces.len()).filter(|&f| !self.polyline[f])
     }
-}
-
-/// The visible mesh items an export of `kind` writes.
-fn world_meshes_of(scene: &Scene, kind: GltfExportType) -> Result<Vec<WorldMesh>> {
-    if kind == GltfExportType::All {
-        return world_meshes(scene);
-    }
-    let mut chosen: BTreeSet<u64> = scene.selected_items().into_iter().collect();
-    if kind == GltfExportType::SelectedWithHierarchy {
-        loop {
-            let more: Vec<u64> = scene
-                .items
-                .iter()
-                .filter(|i| {
-                    i.parent.is_some_and(|p| chosen.contains(&p)) && !chosen.contains(&i.id)
-                })
-                .map(|i| i.id)
-                .collect();
-            if more.is_empty() {
-                break;
-            }
-            chosen.extend(more);
-        }
-    }
-    let mut out = Vec::new();
-    for item in scene
-        .items
-        .iter()
-        .filter(|i| i.visible && i.is_mesh() && chosen.contains(&i.id))
-    {
-        out.push(world_mesh(scene, item)?);
-    }
-    if out.is_empty() {
-        return Err("Nothing to export: no selected item has polygons".into());
-    }
-    Ok(out)
 }
 
 fn world_meshes(scene: &Scene) -> Result<Vec<WorldMesh>> {

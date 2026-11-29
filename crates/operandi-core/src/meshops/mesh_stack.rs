@@ -556,8 +556,14 @@ fn run_op(
             ));
         }
     };
-    // Edit ops on a mesh with no polygons have nothing to do.
-    if def.takes_selection() && input.faces.is_empty() {
+    // Edit ops on a mesh with no polygons have nothing to do; ops that
+    // pick points (the deformers) still move a mesh of bare points, such
+    // as a Gaussian Splats proxy (splat_stack.rs).
+    if def.takes_selection()
+        && input.faces.is_empty()
+        && (def.selection_element() != crate::meshop_types::SelElement::Point
+            || input.vertices.is_empty())
+    {
         return Ok((input.clone(), Vec::new()));
     }
     let element = def.selection_element();
@@ -626,6 +632,77 @@ fn run_op(
     }
     crate::meshop_selection::carry_groups(&groups, &clean, &mut out);
     notes.extend(ctx.notes.into_inner());
+    Ok((out, notes))
+}
+
+/// A deformer step run on bare points, guarded like [`guarded_op`]: a
+/// Gaussian Splats item's stack (splat_stack.rs) runs its deformers on a
+/// carrier of points with no polygons, so the op's Selection input is
+/// ignored (the whole carrier moves) and the op's own Falloffs (its Tool
+/// Chain, meshop_tool_chain.rs) still shape it. The result must keep every
+/// point, in order.
+pub fn guarded_point_op(
+    input: &Mesh,
+    op: &MeshOp,
+    links: &[Linked],
+    reads: &[f64],
+    time: Tick,
+    chain: &crate::meshop_tool_chain::ToolChain,
+) -> std::result::Result<(Mesh, Vec<crate::meshop_types::OpNote>), String> {
+    let run = || -> Result<(Mesh, Vec<crate::meshop_types::OpNote>)> {
+        let kind = op.kind.revived();
+        let (def, values) = match (&*kind, kind.def()) {
+            (OpKind::Op { values, .. }, Some(def)) => (def, values),
+            (OpKind::Placeholder { reason, .. }, _) => return Err(reason.clone()),
+            (OpKind::Op { type_id, .. }, None) => {
+                return Err(format!(
+                    "Operandi doesn't know the mesh operation \u{201c}{type_id}\u{201d}"
+                ));
+            }
+        };
+        let ctx = OpContext {
+            input,
+            op: op.id,
+            selection: None,
+            element: def.selection_element(),
+            links,
+            reads,
+            time,
+            notes: Default::default(),
+            falloff: (!chain.is_empty()).then_some(chain),
+        };
+        chain.validate()?;
+        let mut notes = Vec::new();
+        if chain.missing > 0 {
+            notes.push(crate::meshop_types::OpNote {
+                item: 0,
+                text: "Its Falloffs link a falloff item that is gone".into(),
+                problem: true,
+            });
+        }
+        let mut out = def.run(&ctx, values)?;
+        if let Some(why) = chain.weigh(def.id(), input, &mut out) {
+            notes.push(crate::meshop_types::OpNote {
+                item: 0,
+                text: why.into(),
+                problem: false,
+            });
+        }
+        notes.extend(ctx.notes.into_inner());
+        Ok((out, notes))
+    };
+    let (out, notes) = match catch_unwind(AssertUnwindSafe(run)) {
+        Ok(Ok(done)) => done,
+        Ok(Err(e)) => return Err(e),
+        Err(_) => return Err("It stopped unexpectedly (an internal error)".into()),
+    };
+    if out.vertices.len() != input.vertices.len() {
+        return Err(
+            "Only deformers, which move points without adding or removing any, \
+                    work on Gaussian Splats"
+                .into(),
+        );
+    }
     Ok((out, notes))
 }
 
@@ -1141,6 +1218,31 @@ impl Runtime {
             });
         }
         Some(out)
+    }
+
+    /// What each op of `item`'s stack reads besides its values: its
+    /// resolved item links, the time, its Tool Chain and its scene reads, for runs outside the stack's own
+    /// chain (a Gaussian Splats item's deformers, splat_stack.rs). With
+    /// `current`, linked stacks are evaluated now; otherwise `None` while
+    /// a linked result is still pending.
+    pub fn op_inputs(
+        &self,
+        scene: &crate::Scene,
+        item: &crate::Item,
+        current: bool,
+    ) -> Option<Vec<crate::splat_stack::OpInput>> {
+        let stack = item.mesh_stack.as_ref()?;
+        let want = if current { Want::Final } else { Want::Display };
+        let inputs = self.inputs_for(scene, item, &stack.ops, want, &mut Vec::new())?;
+        Some(
+            inputs
+                .into_iter()
+                .map(|i| {
+                    let time = i.time();
+                    (i.links, time, i.falloffs, i.reads)
+                })
+                .collect(),
+        )
     }
 
     /// The result for `item` (an item with a stack, in `scene` or a probe

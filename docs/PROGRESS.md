@@ -25,6 +25,40 @@
   strip hide delay not a preference yet (step 2). Guide:
   interface/tool-bar.md.
 
+- **Deformers on Gaussian Splats (2026-11-28, branch gaussian-splats):**
+  the splat item takes deformer steps in its Mesh Stack (Bend, Twist,
+  Lattice, Magnet, effectors, Falloff ...), run on a point carrier per
+  chunk on every core; each splat's axes turn and stretch by the local
+  deformation (finite differences over the splat's own size), SH band 1
+  turns with it. Skin and Wrap through Make Proxy (a point mesh under the
+  item). Background deformation with the last result shown, Bake writes
+  deformed records. Provisional: GS-Q2. Tests: splat_deformers.rs, the
+  splat cache. Not yet: probes on 2M splats, GUI pass.
+- **Gaussian Splats (2026-11-28, branch gaussian-splats):** a Gaussian
+  Splats item (File > Import of a 3DGS `.ply`, or Add Item > Volumes) reads
+  the capture in the background and the viewport draws real Gaussians
+  through the item-kind hook: quads from the two largest covariance axes,
+  Gaussian falloff, SH band 1, small-splat smoothing, a back-to-front sort
+  on a worker thread, hidden behind meshes by the scene's depth. Display-
+  only cleanup (opacity, size, floaters, luma/saturation, colour key,
+  box/sphere crop) and Bake Cleanup to PLY (byte copies of the kept
+  records, full resolution). Channels (`gs*`), one undo step per change,
+  save/reopen (native version 70), box for framing. Ported from Leo's
+  GSplatKit (MIT). Not yet: Cycles, live proxy deformation (core binding
+  done), crop handles. Provisional: GS-Q1. GUI check:
+  docs/GAUSSIAN_SPLATS_GUI_QA.md.
+- **VDB Volumes, step 1 and 2 (2026-11-28, branch vdb-volume):** a VDB
+  Volume item (Add Item > Volumes) reads an OpenVDB file (vendored vdb-rs,
+  patched so damaged files are errors) in the background into an 8³ brick
+  atlas (half floats, density + temperature, stride under a memory cap),
+  and the viewport ray marches it on the graphics card with self-shadowing
+  and blackbody fire, stopping at the meshes' depth (method from Leo's
+  VDBKit, MIT). Channels, one undo step per change, save/reopen (native
+  version 69), box for framing. New generic hook for item kinds without a
+  mesh (`item_kinds_gpu.rs`: per-kind prepare, opaque and blended passes,
+  scene depth readable) for the Gaussian splat item to reuse. Not yet:
+  Cycles render, sequences, cage deform. Provisional: VDB-Q1. GUI check:
+  docs/VDB_VOLUME_GUI_QA.md.
 - **Kits phase 2, step 2: reference-style kits and the port report (2026-11-28, branch kits-phase2-step2-check):**
   a kit folder may have kit.toml, index.cfg or both. index.cfg is read
   without running anything: `kit` id and version, `and`/`or` load
@@ -52,6 +86,7 @@
 
 - **Keyable Properties channels (GitHub #41, 2026-11-28, branch claude/project-thread-vrw7tu):** materials and shader layers key: a layer's table channels (Enable, Invert, Opacity, Blend) and every Properties setting (`Node::channels`, named in snake case like the node view's keys), under `layer:<id>:<name>` keys (`layer_channels.rs`; the key's item is the layer id tagged with bit 52). Environments key their own channels and their material's. The status light's state comes from one core function (`channel_state.rs`), which adds Driver (a ring with an arrow; the channel feeds a link) and node-wire Driven for layers; `operandi.channel.state` reads every keyable channel's value and state. Show Label and Label Offset rows got their lights. Not yet keyable: Render item and render output settings, Mesh Stack operations, MeshBlend, gradients. Tests: core `layer_channel_keys.rs` (7). Provisional: KC-Q1, KC-Q2. Guide: animation/channel-status-lights.md.
 - **Action Center rule sheet v6, step 4: Item mode (2026-11-28, branch ac-rewrite-4):** Item transforms go through the pivot service: `Resolved::item_targets` has one frame per item the tool moves (`item_pivots.rs`), and Move, Rotate, Scale and Transform's preview, handle and presses read it. Origin, Parent, Element, Screen and a placed centre turn items round that centre; every other centre is the item's own pivot; Selection, Element, Local and Pivot axes are the item's own, Parent the parent's. The world edit is written into the item's channels (rotation angles nearest the old ones); an edit that would skew an item is refused. Symmetry never applies; locked items and children of selected parents stay out. Visible changes: every Action Center now works in Item mode (they were refused); several items under (none) turn about their own pivots, not their shared middle (MAM-Q08); a child item's handle sits at its world position. Not yet: the menu table and the Item World / Item Local / Item Parent entries (step 5; their pairs already work). Tests: core `ac_rules_step4.rs` (18), app `ac_item_press_tests.rs` (5). Provisional: ACR-Q31..Q36. Guide: interface/action-centers.md, "In Items mode".
+- **Playblast+ in the Playblast (2026-11-28, branch playblast-plus):** Leonard's Modo kit Playblast+ carried over as Operandi's own (`playblast_output.rs`, docs/DEPENDENCIES.md). `operandi.view.playblast` now names movies `<scene>_<camera>_v###` from a token template and never overwrites; picks the best encoder ffmpeg has (libx264, else VideoToolbox / Media Foundation / NVENC), writes ProRes .mov too, logs to `<name>.ffmpeg.log`; records ranges that start below 0 as movies; `camera:render|<id>` looks through a camera and writes its render picture at its exact render size (or `width`/`height`) times `scale` (0.05-4), the view's camera put back after; Camera view crops to the render frame; `keep` keeps the frames. Provisional: a picture larger than the on-screen view is scaled up from it (no offscreen capture yet); frame counter, audio and action batches not carried over. Guide page `animation/playblast.md`. GUI pass still to do.
 - **Painting speed, batch 2: 4K and 8K images (2026-11-27, branch painting-speed):**
   painted images are 64 × 64 copy-on-write tiles (`operandi-paint/src/tile.rs`),
   so a press copies nothing and undo/redo keep and write back only the
@@ -66,6 +101,19 @@
   the live app's frames cost about 4× the probe's, still to find.
   `scripts/check-no-painting.sh` compiles again (painting-only rendered
   icons and PaintSize gated).
+- **TypeOp Rich Text, stages 1-3 (2026-11-28, branch typeop-kit):** the
+  TypeOp kit (Leonard Billeke, MIT) ported as Mesh Stack ops `typeop.richtext.item`
+  and `typeop.modifier.item` (`operandi-core/src/typeop/`). Markdown subset
+  and TypeOp JSON, four font slots (names, paths, DejaVu Sans shipped),
+  rustybuzz kerning and ligatures, wrap, left/centre/right/justify, frame
+  flow, Faces/Solid/Curves/Points, run materials, letter/word/line sets,
+  per-letter weight maps, block transforms with rotation override,
+  built-in effector (time type-on, Falloff step below, pivot units), Text
+  Modifier steps (selector, own falloff, randomize), text on a linked
+  curve. Provisional: Text Modifier acts in mesh space after block
+  transforms; random picks use Operandi's own hash. Not yet: variable
+  fonts, morphing, grid/quad caps, hyphenation, docx, the editor window,
+  scatter bake. Guide: modeling/rich-text.md.
 - **Local's axes as the rule sheet has them (2026-11-28, branch ac-rewrite-3b, on step 3):** Jason's report: a cube's opposite X walls under Local leaned opposite ways about the direction they share. A-LOCAL now: Z the cluster's normal at any tilt, X along the surface nearest the item's X and pointed to +X, Y = Z × X (`piece_axes`; AC-Q5's "normal on the nearest item axis" is gone). Opposite walls share their X, so the red ring turns them the same way; typed and dragged tests on X walls, Z walls and top+bottom (`ac_local_opposite_walls.rs`, `ac_local_walls_tests.rs`). Visible change: under Local blue is now the normal everywhere (a floor polygon had Y up). Rulebook: the Local Scale case recorded with Z on the normal passes; the typed Local Rotate Y 30 case is a known gap (ACR-Q29). Provisional: ACR-Q29, ACR-Q30.
 - **Action Center rule sheet v6, step 3: one pivot service (2026-11-27, branch ac-rewrite-3):**
   `PivotRequest::resolve` answers once per drag base with the handle and,
@@ -5011,3 +5059,12 @@ Design: docs/MATERIALX_GRAPHS.md (stages 1-5).
 - Render window ▸ Image Processing tab: Bloom (Threshold, Intensity, Radius as a share of the width, Tint) and Glare (Threshold, Intensity, Streaks 2/4/6/8, Angle, Length, Tint), on the linear picture before the view transform (`operandi_core::post_effects`, multi-threaded: Gaussian pyramid for Bloom, four-tap streak passes for Glare). Off by default; saved with the scene as `RenderSettings::post` (native v68). Each change is one "Render Settings" undo step and re-applies at once: the Recent Frames cache keeps the picture as rendered.
 - Final Color only; Save Image... in picture formats (PNG, JPEG, TIFF, Targa, BMP) and renders saved to Pictures / an MCP path include them; float files (EXR, Multilayer, HDR) stay as rendered (Jason, BG-Q4). `render_settings_get/set` take `bloom_*` / `glare_*`. Live renders show them while applying costs under 60 ms.
 - Jason 2026-11-27: BG-Q1 approved as built; Q3, Q5..Q8 kept as built (Q8 later); BG-Q2: the Final Color output's own Bloom rows are removed; an old scene's output Bloom becomes the tab's Bloom on open (`Scene::move_old_output_bloom`). GUI check: docs/BLOOM_GLARE_GUI_QA.md. Guide: rendering/image-processing.md.
+## 2026-11-28 — Taz's kits (branch taz-kits)
+
+Beyond Modo, ported with the author's agreement (licences in docs/DEPENDENCIES.md).
+- Smart Inset (`poly.smartInset`): Safe (bisector inset, stops before collisions, optional Merge) and Padding (parallel offset, concave polygons split into islands, Connect, Flat); live preview, Offset handle, Tool Properties, UVs and tags kept, one undo step. Provisional: Padding's merge tolerance is relative to polygon size. Placeholder icon: ScaleOffset.
+- Geodesic Weight's Advanced Solver now uses the heat method (distances across polygons, not only along edges). New Heat Weight... (Setup > Weighting): weight map from surface distance to the selection, Maximum Distance, Falloff Shape, Value, Invert.
+- Conditional selection (Select > Conditional menu; the Select tab is full): Edges by Length / Normal / Direction / Polygon Angle, Polygons by Area, Colinear by Angle, Random Selection; each with Deselect, world-space measures.
+- Auto Part by Distance... (Geometry > Polygon menu; the Polygon tab is full): pieces whose bounding boxes lie within Search Distance (in XZ, XY, YZ or 3D) share a part, numbered or random names with Prefix and Seed.
+- Random falloff (`falloff.random`): a random weight per element, selection island or Part tag; Seed (1074), Bipolar.
+- Not ported yet: PartActionCenter (waits for the action-centre rework), CurveToPolyline, SelectWithinSelection, UVTransform.

@@ -66,6 +66,8 @@ pub struct Slot {
     pub locked: bool,
     /// The scene's name when it rendered, or the loaded file's name.
     pub scene: String,
+    /// The render pass or combination it rendered (a pass batch render).
+    pub pass: Option<String>,
     /// Seconds since 1970 when it finished or was loaded.
     pub time: u64,
     pub width: u32,
@@ -130,6 +132,7 @@ impl Default for Slot {
             kind: SlotKind::Render,
             locked: false,
             scene: String::new(),
+            pass: None,
             time: 0,
             width: 0,
             height: 0,
@@ -192,6 +195,19 @@ pub struct History {
 }
 
 impl History {
+    /// The render passes the strip's renders came from, newest first,
+    /// each once (the Image Viewer's Pass list).
+    pub fn pass_names(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for s in &self.slots {
+            if let Some(p) = &s.pass
+                && !out.contains(p)
+            {
+                out.push(p.clone());
+            }
+        }
+        out
+    }
     /// An empty history kept in `folder` (nothing is written yet).
     pub fn empty(folder: PathBuf) -> Self {
         Self {

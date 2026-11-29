@@ -58,6 +58,12 @@ pub struct Img {
     pub rotate: f64,
     /// The image node, for layer names and notes.
     pub node: String,
+    /// The UV map the picture reads (`None` = the layer's default); glTF
+    /// names a texture coordinate set per texture.
+    pub uv_map: Option<String>,
+    /// A UV offset in tiles (glTF's KHR_texture_transform offset), kept
+    /// on the layer's locator as its Tile Offset.
+    pub offset: [f64; 2],
 }
 
 /// An input's value: a constant, or image layers (bottom first) over an
@@ -484,6 +490,8 @@ impl Scope<'_> {
             repeat,
             rotate,
             node: node.name.clone(),
+            uv_map: None,
+            offset: [0., 0.],
         };
         if node.category == "UsdUVTexture" {
             img.channel = match output.unwrap_or("rgb") {
@@ -860,8 +868,37 @@ fn konst(src: &Src) -> Option<f64> {
 /// gltf_pbr to OpenPBR (MX-02; MaterialX has no such graph, OPM-Q05):
 /// Operandi's own table from the public glTF 2.0 material model.
 fn gltf_inputs(scope: &mut Scope, shader: &Element, out: &mut Surface) -> Result<()> {
+    let i = resolved(scope, shader)?;
+    gltf_map(i, out, scope.notes)
+}
+
+/// A glTF material's inputs, named as MaterialX's `gltf_pbr` names them
+/// (`base_color`, `metallic`, `alpha_mode`...), as an OpenPBR surface. The
+/// glTF importer builds the inputs from the file itself (interchange
+/// `gltf_scene`); the MaterialX importer from a `gltf_pbr` shader.
+/// Inputs the map leaves out take `gltf_pbr`'s defaults, which are glTF's
+/// (base colour white, metallic and roughness 1).
+pub fn gltf_surface(inputs: BTreeMap<String, Src>) -> Result<Surface> {
+    let mut all = BTreeMap::new();
+    for (name, port) in stdlib::defaults("gltf_pbr") {
+        if let Some(v) = &port.value {
+            all.insert(name, Src::Const(numbers(v).unwrap_or_default()));
+        }
+    }
+    all.extend(inputs);
+    let mut out = Surface::default();
+    let mut notes = Vec::new();
+    gltf_map(all, &mut out, &mut notes)?;
+    out.notes.extend(notes);
+    Ok(out)
+}
+
+fn gltf_map(
+    mut i: BTreeMap<String, Src>,
+    out: &mut Surface,
+    notes: &mut Vec<String>,
+) -> Result<()> {
     use Param::*;
-    let mut i = resolved(scope, shader)?;
     let mut take = |name: &str| i.remove(name);
     for (name, p) in [
         ("base_color", BaseColor),
@@ -940,7 +977,7 @@ fn gltf_inputs(scope: &mut Scope, shader: &Element, out: &mut Surface) -> Result
     {
         set(out, GeometryOpacity, a);
         if mode == 1. {
-            scope.notes.push("alpha MASK used as plain opacity".into());
+            notes.push("alpha MASK used as plain opacity".into());
         }
     }
     if let Some(o) = take("occlusion")
@@ -953,7 +990,7 @@ fn gltf_inputs(scope: &mut Scope, shader: &Element, out: &mut Surface) -> Result
         .and_then(konst)
         .is_some_and(|r| r != 0.)
     {
-        scope.notes.push("anisotropy_rotation left out".into());
+        notes.push("anisotropy_rotation left out".into());
     }
     Ok(())
 }
@@ -1155,6 +1192,18 @@ fn layers_preset(
     size_of: &dyn Fn(&Path) -> Option<(u32, u32)>,
 ) -> Result<(Preset, Vec<String>)> {
     let (name, surface) = surface(doc, material, folder)?;
+    surface_preset(&name, &surface, size_of)
+}
+
+/// An OpenPBR surface as a Material preset of layers (MX-03), or
+/// `NEEDS_NODES` when it isn't simple. Shared by the MaterialX and glTF
+/// importers.
+pub fn surface_preset(
+    name: &str,
+    surface: &Surface,
+    size_of: &dyn Fn(&Path) -> Option<(u32, u32)>,
+) -> Result<(Preset, Vec<String>)> {
+    let name = name.to_owned();
     let mut notes = surface.notes.clone();
     // Every picture must have an effect before anything is built (MX-04).
     for (p, src) in &surface.images {
@@ -1181,7 +1230,8 @@ fn layers_preset(
     };
     let mut nodes = vec![node(1, None, &name, NodeKind::Group(GroupMask::default()))];
     let mut next = 2;
-    let mut repeats: Vec<(u64, [f64; 2], f64)> = Vec::new();
+    type Placement = (u64, [f64; 2], f64, Option<String>, [f64; 2]);
+    let mut repeats: Vec<Placement> = Vec::new();
     let mut add = |nodes: &mut Vec<Node>,
                    scene: &mut Scene,
                    notes: &mut Vec<String>,
@@ -1219,8 +1269,12 @@ fn layers_preset(
             opacity,
             ..Layer::default()
         };
-        if img.repeat != [1., 1.] || img.rotate != 0. {
-            repeats.push((next, img.repeat, img.rotate));
+        if img.repeat != [1., 1.]
+            || img.rotate != 0.
+            || img.uv_map.is_some()
+            || img.offset != [0., 0.]
+        {
+            repeats.push((next, img.repeat, img.rotate, img.uv_map.clone(), img.offset));
         }
         next += 1;
         nodes.push(n);
@@ -1307,7 +1361,7 @@ fn layers_preset(
     let mut next_item = scene.next_id;
     scene.give_layers_locators(&mut next_item)?;
     scene.next_id = scene.next_id.max(next_item);
-    for (layer, repeat, rotate) in repeats {
+    for (layer, repeat, rotate, uv_map, offset) in repeats {
         let locator = scene.shader_tree.nodes.iter().find_map(|n| match &n.kind {
             NodeKind::Texture(t) if n.id == layer => t.locator,
             _ => None,
@@ -1317,6 +1371,10 @@ fn layers_preset(
         {
             l.repeat = repeat;
             l.uv_rotation = rotate;
+            if uv_map.is_some() {
+                l.uv_map = uv_map;
+            }
+            l.tile_offset = offset;
         }
     }
     scene.validate()?;

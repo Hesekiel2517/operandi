@@ -329,6 +329,7 @@ fn add_list_order_and_show_falloffs_default() {
             "Element",
             "Noise",
             "Curvature",
+            "Random",
             "Vertex Map",
             "Path",
             "Lasso",

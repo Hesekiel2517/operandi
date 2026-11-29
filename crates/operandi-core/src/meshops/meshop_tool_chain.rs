@@ -192,6 +192,10 @@ pub const FALLOFF_OPS: &[&str] = &[
     "setvmap.weight.item",
     "subdivide.tool.item",
     "symmetrize.meshop.item",
+    // TypeOp: the effector and Text Modifier take the falloff as their
+    // activation, letter by letter.
+    "typeop.modifier.item",
+    "typeop.richtext.item",
     "uv.create.item",
     "uv.pelt.item",
     "uv.relax.item",
@@ -246,6 +250,8 @@ const SHAPED: &[&str] = &[
     "prim.ellipsoid.item",
     "prim.sphere.item",
     "prim.toroid.item",
+    "typeop.modifier.item",
+    "typeop.richtext.item",
 ];
 
 /// How a falloff in a Tool Chain combines with the weight of those before
@@ -448,6 +454,8 @@ impl Scene {
             light: None,
             texture: None,
             locator: None,
+            splats: None,
+            volume: None,
             environment: None,
             common: Default::default(),
             elements: Default::default(),
@@ -574,7 +582,8 @@ impl Editor {
         let op = self
             .scene
             .item_mut(r.item)
-            .filter(|i| i.is_mesh())
+            // Meshes and Gaussian Splats items (splat_stack.rs) have stacks.
+            .filter(|i| i.takes_mesh_stack())
             .and_then(|i| i.mesh_stack.as_mut())
             .and_then(|s| s.ops.iter_mut().find(|o| o.id == r.op))
             .ok_or("That mesh operation doesn't exist")?;

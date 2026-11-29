@@ -54,6 +54,7 @@ fn drag_step(tool: Tool) -> Option<(Mode, Step)> {
         Tool::PolyHaul => (Mode::Polygon, |p, k| p.poly_haul_offset = 0.001 * k),
         Tool::Inset => (Mode::Polygon, |p, k| p.inset = 0.0005 * k),
         Tool::Shift => (Mode::Polygon, |p, k| p.shift = 0.001 * k),
+        Tool::SmartInset => (Mode::Polygon, |p, k| p.smart_inset.offset = 0.0005 * k),
         Tool::EdgeExtend => (Mode::Edge, |p, k| p.delta.z = 0.001 * k),
         Tool::EdgeExtrude => (Mode::Edge, |p, k| {
             p.shift = 0.001 * k;
