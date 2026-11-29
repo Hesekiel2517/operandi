@@ -19,18 +19,23 @@ numbers match the list below.
    **Setup**, **Animation**, **Workbench**, **Game**). Click one to fill the
    **Tool Tabs** with that kind of work's tools. The rest of the window
    stays as it is.
-3. **Tool Tabs**: click a tab (**Create**, **Select**, **Deform**, …) to
-   fill the **Toolbox** with that family of tools. Drag a tab along the row
-   to put the tabs in the order you like. From the keyboard,
-   **Control+Tab** opens the next tab to the right and
-   **Control+Shift+Tab** the one to the left; at the end of the row they
-   wrap round to the other end. The tab opens as soon as you press the
-   keys, and the tool you are using stays active.
+3. **Tool Tabs**: a strip of tabs (**Create**, **Select**, **Deform**, …)
+   beside the **Toolbox**, on the side facing the views. It shows while
+   the pointer is over the tool bar, floating over the edge of the view,
+   and hides again a moment after you move away; a thin line marks the
+   edge while it is hidden. Click a tab to fill the **Toolbox** with that
+   family of tools. From the keyboard, **Control+Tab** opens the next tab
+   down and **Control+Shift+Tab** the one above; at the end they wrap
+   round to the other end. The tab opens as soon as you press the keys,
+   even while the strip is hidden, and the tool you are using stays
+   active. See [The tool bar](tool-bar.md).
 4. **Panel-group tabs**: click a tab (**Items**, **Shader Tree**,
    **Groups**, **Mesh Stack**) to choose which list fills this panel; the
    **+** adds another one.
 5. **Transform tools**: **Transform**, **Move**, **Rotate** and **Scale**,
-   the tools you use most. Their keys are **Y**, **W**, **E** and **R**.
+   the tools you use most. Their keys are **Y**, **W**, **E** and **R**,
+   and they work in every tool bar mode, though this row shows only in
+   **Open**.
    Every tool set shares this one row; the **Setup** and **Animation** sets
    add **World** and **Local** (where the tools pivot) just below it.
 6. **View dot**: drag it to move this view or tear it off into its own

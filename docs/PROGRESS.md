@@ -1,5 +1,23 @@
 # Milestone progress ledger
 
+- **Three-mode tool bar, step 1: Open and Compact (2026-11-28, branch claude/project-thread-40a6p6):**
+  TMB-01..08, 21, 22, 24..26, 28, 29. `operandi.toolbox.mode open|compact`
+  (bare toggles; Layout > Tool Bar), saved per layout (`toolbar_mode` in
+  the layout file, Open when absent). The top row of tool tabs is gone
+  (shipped Model and Animate, and old files on load; a strip of its own
+  docks only at a side). The toolbox's own strip floats over the view's
+  edge, below its header row, showing while the pointer is over the bar
+  and 0.35 s after (tests use Never); grip line while hidden, edge tap
+  shows it 4 s. Compact: one icon column, groups split by a gap, Transform
+  row hidden; the docked column narrows to the icons and Tool Properties
+  hides; it is a draggable popover while a tool is active, remembered
+  where it was left this session (Jason's change to TMB-29; the tree
+  changes for the frame only, `toolbar_mode.rs`). No scroll bar in the
+  tool list in either mode: wheel or drag, arrows when more is off screen. Provisional:
+  text-only buttons show initials; form fields (widgets) hide in Compact;
+  strip hide delay not a preference yet (step 2). Guide:
+  interface/tool-bar.md.
+
 - **Kits phase 2, step 2: reference-style kits and the port report (2026-11-28, branch kits-phase2-step2-check):**
   a kit folder may have kit.toml, index.cfg or both. index.cfg is read
   without running anything: `kit` id and version, `and`/`or` load

@@ -158,6 +158,9 @@ mod tests {
         let ctx = Context::default();
         theme::install(&ctx);
         let size = egui::vec2(1440., 900.);
+        // Two frames: the strip floats in its own layer, laid out on the
+        // first (TMB-08).
+        super::super::tests::draw(&mut a, &ctx, size, vec![]);
         super::super::tests::draw(&mut a, &ctx, size, vec![]);
         let tab = a.toolbox_rects["Category Curve"].center();
         let click = |down: bool| egui::Event::PointerButton {
