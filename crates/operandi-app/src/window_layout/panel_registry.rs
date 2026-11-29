@@ -41,6 +41,10 @@ pub enum PanelKind {
     /// The Statistics panel (statistics_ui.rs): counts by group, +/− to
     /// select them.
     Statistics,
+    /// The Schematic (schematic_ui.rs), docked in the main window: the
+    /// Windows pie puts it under the views (window_pie.rs). Its own window
+    /// stays shut while it is docked.
+    Schematic,
     /// A tab whose kind a layout file names but this build doesn't have
     /// (LAY-49, UIC-209): an empty panel showing the name its group keeps
     /// at this index (`PanelGroup::missing`). Never offered by "+".
@@ -162,6 +166,12 @@ pub static REGISTRY: &[PanelType] = &[
         name: "Node View",
         category: Category::Editors,
         draw: |a, ui, rect| a.node_view_body(ui, rect),
+    },
+    PanelType {
+        kind: PanelKind::Schematic,
+        name: "Schematic",
+        category: Category::Editors,
+        draw: |a, ui, _| a.schematic_panel(ui),
     },
 ];
 

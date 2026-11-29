@@ -13,6 +13,7 @@ use egui_tiles::{Tile, TileId, Tiles, Tree};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod edge_dock;
 mod window;
 pub use window::*;
 

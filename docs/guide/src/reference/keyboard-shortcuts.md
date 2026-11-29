@@ -134,6 +134,7 @@ These are the keys Operandi starts with. You can change any of them in the **Inp
 | Pie: Shading Style | **Control+2** |
 | Pie: Viewport Toggles | **Control+1** |
 | Pie: Layouts | **Control+` (backtick)** |
+| operandi.pie.open pie.windows | **Alt+Space** |
 | Next Tool Tab | **Control+Tab** |
 | Previous Tool Tab | **Control+Shift+Tab** |
 | Toggle Palettes | **` (backtick)** |

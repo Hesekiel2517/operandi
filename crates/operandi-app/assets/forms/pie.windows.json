@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "id": "pie.windows",
+  "label": "Windows",
+  "style": "pie",
+  "icons": "text",
+  "controls": [
+    {
+      "command": "operandi.panel.kind {3D View}",
+      "label": "3D View"
+    },
+    {
+      "command": "operandi.panel.uvSplit",
+      "label": "UV View"
+    },
+    {
+      "command": "operandi.panel.edge {Shader Tree}",
+      "label": "Shader Tree"
+    },
+    {
+      "command": "operandi.panel.edge Schematic",
+      "label": "Schematic"
+    },
+    {
+      "command": "operandi.panel.edge {Node View}",
+      "label": "Node View"
+    },
+    {
+      "command": "operandi.window.toggle Preview",
+      "label": "Preview"
+    },
+    {
+      "command": "operandi.panel.edge {Mesh Stack}",
+      "label": "Mesh Stack"
+    },
+    {
+      "command": "operandi.window.toggle Render",
+      "label": "Render"
+    }
+  ]
+}
