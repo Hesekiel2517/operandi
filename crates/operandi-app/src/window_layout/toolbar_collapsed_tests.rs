@@ -493,3 +493,41 @@ fn the_pop_out_lists_one_tool_per_row_with_its_name_under_the_headers() {
     let cube = a.toolbox_rects["Cube"];
     assert!(cube.top() > header.bottom());
 }
+
+#[test]
+fn the_right_panels_resize_in_every_mode() {
+    // Jason's report, 2026-11-29: in Compact the right column's edge
+    // didn't move.
+    for mode in ["open", "compact", "collapsed"] {
+        let (mut a, ctx) = collapsed();
+        a.execute(&format!("operandi.toolbox.mode {mode}"));
+        idle(&mut a, &ctx);
+        let items = leaf(&a, Pane::Items);
+        let view = leaf(&a, Pane::Viewport(a.active_view));
+        let edge = pos2((view.right() + items.left()) / 2., items.center().y + 100.);
+        let to = edge - vec2(120., 0.);
+        hover(&mut a, &ctx, edge);
+        draw(
+            &mut a,
+            &ctx,
+            SIZE,
+            vec![crate::tests::pointer(edge, true, Modifiers::NONE)],
+        );
+        for step in 1..=6 {
+            hover(&mut a, &ctx, edge.lerp(to, step as f32 / 6.));
+        }
+        draw(
+            &mut a,
+            &ctx,
+            SIZE,
+            vec![crate::tests::pointer(to, false, Modifiers::NONE)],
+        );
+        idle(&mut a, &ctx);
+        let wider = leaf(&a, Pane::Items).width();
+        assert!(
+            wider > items.width() + 60.,
+            "{mode}: {} -> {wider}",
+            items.width()
+        );
+    }
+}

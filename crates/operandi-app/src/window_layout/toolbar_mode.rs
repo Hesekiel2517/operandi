@@ -252,7 +252,9 @@ const CUE_HEIGHT: f32 = 12.;
 pub(crate) struct CompactColumn {
     props: egui_tiles::TileId,
     row: egui_tiles::TileId,
-    shares: egui_tiles::Shares,
+    /// The column and its share in Open.
+    split: egui_tiles::TileId,
+    share: f32,
 }
 
 /// Compact for one frame of a dock tree (Jason, 2026-11-28, replacing
@@ -300,7 +302,7 @@ pub(crate) fn lay_compact_column(
     // The column sits in a side-by-side row with the views.
     let row = tree.tiles.parent_of(split)?;
     let rect = tree.tiles.rect(row)?;
-    let (shares, column_share, others, count) = match tree.tiles.get(row)? {
+    let (column_share, others, count) = match tree.tiles.get(row)? {
         Tile::Container(Container::Linear(l)) if l.dir == LinearDir::Horizontal => {
             let kids = visible(tree, row);
             let others: f32 = kids
@@ -308,7 +310,7 @@ pub(crate) fn lay_compact_column(
                 .filter(|&&c| c != split)
                 .map(|&c| l.shares[c])
                 .sum();
-            (l.shares.clone(), l.shares[split], others, kids.len())
+            (l.shares[split], others, kids.len())
         }
         _ => return None,
     };
@@ -324,7 +326,15 @@ pub(crate) fn lay_compact_column(
         .shares
         .set_share(split, icons * others / (available - icons));
     tree.tiles.set_visible(props, false);
-    Some((CompactColumn { props, row, shares }, open_width))
+    Some((
+        CompactColumn {
+            props,
+            row,
+            split,
+            share: column_share,
+        },
+        open_width,
+    ))
 }
 
 /// Put back what [`lay_compact_column`] changed.
@@ -333,8 +343,11 @@ pub(crate) fn restore_compact_column(
     column: CompactColumn,
 ) {
     use egui_tiles::{Container, Tile};
+    // Only the column's own share goes back: the other dividers in its
+    // row (the right column's edge) keep what this frame's drags did
+    // (Jason, 2026-11-29: the right panels wouldn't resize in Compact).
     if let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(column.row) {
-        linear.shares = column.shares;
+        linear.shares.set_share(column.split, column.share);
     }
     tree.tiles.set_visible(column.props, true);
 }
