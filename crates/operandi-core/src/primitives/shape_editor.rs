@@ -36,7 +36,12 @@ impl Editor {
             .ok_or_else(|| format!("Select a mesh; use New Mesh before {name}"))?
             .id;
         self.shape_target(target, kind)?;
-        let requested = self.presets.get::<crate::ShapePreset>().get(kind);
+        let mut requested = self.presets.get::<crate::ShapePreset>().get(kind);
+        // GitHub #92: each start draws a new Tube. Its settings (sides,
+        // radius, caps ...) carry over; the last tube's points don't.
+        if let ShapeParameters::Tube(t) = &mut requested {
+            t.points.clear();
+        }
         self.session.shape = Some(NumericShape::armed(target, requested.clone()));
         // Torus, Capsule, Arc and Tube are drawn in the viewport, like Cone
         // and Ellipsoid: nothing shows until a drag (or a panel edit) places

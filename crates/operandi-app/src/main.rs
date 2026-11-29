@@ -296,6 +296,8 @@ mod image_viewer_ui;
 mod import;
 #[path = "files/import_into.rs"]
 mod import_into;
+#[path = "rigging/influence_dialog_ui.rs"]
+mod influence_dialog_ui;
 #[path = "input_devices/input.rs"]
 mod input;
 #[path = "settings/input_map_editor.rs"]
@@ -353,8 +355,12 @@ mod mcp_pointer;
 #[cfg(test)]
 #[path = "commands/mcp_pointer_tests.rs"]
 mod mcp_pointer_tests;
+#[path = "input_devices/menu_chord_text.rs"]
+mod menu_chord_text;
 #[path = "menus/menu_forms.rs"]
 mod menu_forms;
+#[path = "menus/menu_shortcut_text.rs"]
+mod menu_shortcut_text;
 #[path = "polygons/mesh_cleanup_dialog.rs"]
 mod mesh_cleanup_dialog;
 #[path = "settings/mesh_items_preferences.rs"]
@@ -379,6 +385,8 @@ mod multires_ui;
 #[cfg(test)]
 #[path = "sculpting/multires_ui_tests.rs"]
 mod multires_ui_tests;
+#[path = "rigging/muscle_live_ui.rs"]
+mod muscle_live_ui;
 #[path = "input_devices/native.rs"]
 mod native;
 #[path = "menus/native_menu.rs"]
@@ -487,6 +495,9 @@ mod prefs_checkbox_tests;
 mod prefs_commands;
 #[path = "settings/prefs_file.rs"]
 mod prefs_file;
+#[cfg(test)]
+#[path = "create_tools/primitive_depth_drag_tests.rs"]
+mod primitive_depth_drag_tests;
 #[path = "create_tools/primitive_input.rs"]
 mod primitive_input;
 #[path = "presets/profile_browser.rs"]
@@ -509,6 +520,8 @@ mod python_ui_tests;
 mod qa;
 #[path = "controls/range_labels.rs"]
 mod range_labels;
+#[path = "files/recent_scenes.rs"]
+mod recent_scenes;
 #[path = "polygons/reduction_panel.rs"]
 mod reduction_panel;
 #[path = "polygons/relax_mesh_dialog.rs"]
@@ -729,6 +742,8 @@ mod tool_framing;
 mod tool_split;
 #[path = "window_layout/tool_tab_cycle.rs"]
 mod tool_tab_cycle;
+#[path = "window_layout/toolbar_mode.rs"]
+mod toolbar_mode;
 #[path = "window_layout/toolbox.rs"]
 mod toolbox;
 #[path = "controls/tree_list.rs"]
@@ -825,6 +840,8 @@ struct Operandi {
     /// The kit commands registered in `commands` (kit_command_run.rs).
     kits: kit_command_run::KitsLoaded,
     surface_cache: picking::SurfaceCache,
+    /// MU-71: the muscles' live wobble in the 3D view (muscle_live_ui.rs).
+    muscle_live: muscle_live_ui::MuscleLive,
     /// Decoded Backdrop pictures, by file path (backdrop_ui.rs).
     backdrop_images: backdrop_ui::Images,
     /// Environment pictures decoded for the view's sky and lighting.
@@ -1074,6 +1091,8 @@ struct Operandi {
     tool_split_total: f32,
     /// The shortest the tool drawer may be: what its tab strip needs.
     tool_list_min: f32,
+    /// The three-mode tool bar's hover strip (toolbar_mode.rs).
+    toolbar: toolbar_mode::ToolbarState,
     /// The tool list / Tool Properties divider's grab rect and layer.
     tool_divider_rect: Rect,
     tool_divider_layer: Option<egui::LayerId>,
@@ -1222,6 +1241,8 @@ struct Operandi {
     /// Active project (docs/PROJECT_SYSTEM.md); None works exactly as before.
     project: Option<operandi_core::Project>,
     recent_projects: Vec<PathBuf>,
+    /// File > Open Recent, newest first (recent_scenes.rs).
+    recent_scenes: Vec<PathBuf>,
     project_dialog: Option<project_ui::ProjectDialog>,
     /// Status notes from copying added files into the project this frame
     /// (`project_files.rs`), put after the action's own status line.
@@ -1754,6 +1775,7 @@ impl Operandi {
             profile_browser::ProfileBrowser::load(&app.environment.paths().profile_browser());
         app.finish_layout_migration(&cc.egui_ctx);
         app.load_projects();
+        app.load_recent_scenes();
         app.read_recovery();
         app.queue_startup_documents();
         native_menu::install(cc.egui_ctx.clone(), app.menu_model(&cc.egui_ctx));
@@ -1796,6 +1818,7 @@ impl Operandi {
             commands: command_handlers::registry(),
             kits: Default::default(),
             surface_cache: Default::default(),
+            muscle_live: Default::default(),
             backdrop_images: Default::default(),
             sky_cache: Default::default(),
             locator_draft: None,
@@ -1947,6 +1970,7 @@ impl Operandi {
             tool_split_seen: None,
             tool_split_total: 1.,
             tool_list_min: tool_split::LIST_MIN_HEIGHT,
+            toolbar: Default::default(),
             tool_divider_rect: Rect::NOTHING,
             tool_divider_layer: None,
             bevel_ui: Default::default(),
@@ -2025,6 +2049,7 @@ impl Operandi {
             file_dialog: None,
             project: None,
             recent_projects: Vec::new(),
+            recent_scenes: Vec::new(),
             project_dialog: None,
             copy_notes: Vec::new(),
             chooser: None,
@@ -2998,6 +3023,7 @@ impl Operandi {
             ..Default::default()
         };
         self.saved = scene;
+        self.remember_scene(&path);
         self.path = Some(path);
         self.clear_fields();
         self.name = self
@@ -3046,6 +3072,7 @@ impl Operandi {
             Ok(()) => {
                 self.clear_fields();
                 self.saved = self.editor.scene.clone();
+                self.remember_scene(&path);
                 self.path = Some(path);
                 self.status = "Scene saved".into();
                 #[cfg(feature = "painting")]
@@ -3399,6 +3426,11 @@ impl Operandi {
                         self.save_current();
                     }
                 }
+                // #88: the Mac's standard File chords; File > New, Open… and
+                // Save As… run the same lines.
+                input::FileShortcut::New => self.execute("scene.new"),
+                input::FileShortcut::Open => self.execute("scene.open"),
+                input::FileShortcut::SaveAs => self.execute("scene.saveAs"),
                 input::FileShortcut::Close => self.request_file(FileAction::CloseScene),
                 input::FileShortcut::CloseAll => self.request_close_all(),
             }
@@ -4656,6 +4688,9 @@ mod light_view_tests;
 #[path = "tools/link_button_tests.rs"]
 mod link_button_tests;
 #[cfg(test)]
+#[path = "graphics/list_release_tests.rs"]
+mod list_release_tests;
+#[cfg(test)]
 #[path = "tools/mini_properties_tests.rs"]
 mod mini_properties_tests;
 #[cfg(test)]
@@ -4709,6 +4744,9 @@ mod primitive_ui_tests;
 #[cfg(test)]
 #[path = "render/render_item_ui_tests.rs"]
 mod render_item_ui_tests;
+#[cfg(test)]
+#[path = "render/render_kit_tests.rs"]
+mod render_kit_tests;
 #[cfg(test)]
 #[path = "render/render_outputs_save_tests.rs"]
 mod render_outputs_save_tests;
@@ -4764,6 +4802,9 @@ mod tool_speed_guard_tests;
 #[cfg(test)]
 #[path = "window_layout/tool_tab_cycle_tests.rs"]
 mod tool_tab_cycle_tests;
+#[cfg(test)]
+#[path = "window_layout/toolbar_mode_tests.rs"]
+mod toolbar_mode_tests;
 #[path = "window_layout/toolbox_form.rs"]
 mod toolbox_form;
 #[cfg(test)]
@@ -4863,6 +4904,9 @@ mod smooth_shift_picking_freshness_tests;
 #[path = "tools/performance_tests.rs"]
 mod performance_tests;
 
+#[cfg(test)]
+#[path = "tools/perf_big_scenes_tests.rs"]
+mod perf_big_scenes_tests;
 #[cfg(test)]
 #[path = "tools/perf_snapshot_tests.rs"]
 mod perf_snapshot_tests;

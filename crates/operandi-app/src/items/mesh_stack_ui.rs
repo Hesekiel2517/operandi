@@ -670,6 +670,8 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
     let slug = match id {
         "prim.cube.item" => "cube",
         "operandi.skin.item" => "skin-mesh",
+        "operandi.muscle.item" => "muscle",
+        "operandi.musclePush.item" => "attach-muscles",
         "prim.sphere.item" => "sphere",
         "prim.cylinder.item" => "cylinder",
         "prim.cone.item" => "cone",
@@ -1162,7 +1164,7 @@ impl Operandi {
         item: &operandi_core::scene::Item,
         evaluated: Option<&operandi_core::mesh_stack::Evaluated>,
     ) {
-        use crate::form::{Unit, rows};
+        use crate::form::rows;
         let Some(OpRow {
             op: Some(op_id), ..
         }) = self.editor.meshop_row.filter(|r| r.item == item.id)
@@ -1176,6 +1178,33 @@ impl Operandi {
             }
             return;
         };
+        self.op_properties(ui, item, op_id, evaluated);
+    }
+
+    /// MU-16: a muscle item's Properties show its Muscle step, so its
+    /// settings are there when the item is selected, not only when the
+    /// step is picked in the Mesh Stack.
+    pub(crate) fn muscle_item_properties(
+        &mut self,
+        ui: &mut Ui,
+        item: &operandi_core::scene::Item,
+    ) {
+        let Some((op, _)) = operandi_core::muscle::muscle_op(&self.editor.scene, item.id) else {
+            return;
+        };
+        let evaluated = self.editor.mesh_stack.result(&self.editor.scene, item);
+        self.op_properties(ui, item, op, evaluated.as_ref());
+    }
+
+    /// Op `op_id` of `item`'s stack as Properties rows.
+    fn op_properties(
+        &mut self,
+        ui: &mut Ui,
+        item: &operandi_core::scene::Item,
+        op_id: u64,
+        evaluated: Option<&operandi_core::mesh_stack::Evaluated>,
+    ) {
+        use crate::form::{Unit, rows};
         let Some(stack) = item.mesh_stack.as_ref() else {
             return;
         };
@@ -1209,6 +1238,20 @@ impl Operandi {
             .filter(|i| (i.is_mesh() || i.is_group_locator()) && i.kit.is_none() && i.id != item.id)
             .map(|i| (i.id, i.name.clone()))
             .collect();
+        // Items of any kind, for a value that reads an item's place
+        // (Muscle's Start and End, MU-10). Listed only when asked for.
+        let any_items: Vec<(u64, String)> =
+            if def.fields().iter().any(|f| f.kind == FieldKind::AnyItem) {
+                self.editor
+                    .scene
+                    .items
+                    .iter()
+                    .filter(|i| i.kit.is_none() && i.id != item.id)
+                    .map(|i| (i.id, i.name.clone()))
+                    .collect()
+            } else {
+                Vec::new()
+            };
         let mut changes = serde_json::Map::new();
         let mut index_edit = None;
         let mut selop_edit = None;
@@ -1231,6 +1274,16 @@ impl Operandi {
                     let default = defaults.get(key).cloned().unwrap_or_default();
                     let tip = format!("{label} ({key})");
                     let why = def.field_unavailable(key, &values);
+                    // MU-70, UIC-112: Tension and Bulge hold keys, so their
+                    // rows get the status light, the key click and menu.
+                    if def.id() == operandi_core::muscle::MUSCLE_OP
+                        && let Some(channel) = operandi_core::muscle::key_channel(key)
+                    {
+                        self.anim_row_keys(
+                            &[operandi_core::animation::ChannelKey::new(item.id, channel)],
+                            value != default,
+                        );
+                    }
                     let response = ui
                         .gated_ui(why.as_deref(), |ui| match &f.kind {
                             FieldKind::Check => {
@@ -1285,6 +1338,15 @@ impl Operandi {
                             FieldKind::Item => {
                                 let mut id = value.as_u64().unwrap_or(0);
                                 let options = item_options(&meshes, id);
+                                let r = rows::choice_d(ui, label, &mut id, &0, &options, &tip);
+                                if r.changed() {
+                                    changes.insert(key.into(), id.into());
+                                }
+                                r
+                            }
+                            FieldKind::AnyItem => {
+                                let mut id = value.as_u64().unwrap_or(0);
+                                let options = item_options(&any_items, id);
                                 let r = rows::choice_d(ui, label, &mut id, &0, &options, &tip);
                                 if r.changed() {
                                     changes.insert(key.into(), id.into());
@@ -1383,6 +1445,12 @@ impl Operandi {
                     op_id,
                     &mut changes,
                 )
+            {
+                self.status = e;
+            }
+            if def.id() == operandi_core::muscle::MUSCLE_OP
+                && let Some(e) =
+                    muscle_section(ui, &self.editor.scene, item.id, op_id, &mut changes)
             {
                 self.status = e;
             }
@@ -1502,6 +1570,55 @@ impl Operandi {
         });
         self.editor.history.undo_fold = previous;
     }
+}
+
+/// Muscle's rest rows (MU-12): how long it is now, and Set Rest, which
+/// measures Rest Length again from where Start and End are (the same
+/// pattern as Wrap's Rebind). Returns why Set Rest failed.
+fn muscle_section(
+    ui: &mut egui::Ui,
+    scene: &operandi_core::Scene,
+    item: u64,
+    op: u64,
+    changes: &mut serde_json::Map<String, serde_json::Value>,
+) -> Option<String> {
+    use crate::form::rows;
+    use crate::unavailable::Gate as _;
+    let now = operandi_core::muscle_commands::rest_length(scene, item, op);
+    let mut failed = None;
+    rows::section(ui, "Rest", false, |ui| {
+        let shown = match &now {
+            Ok(v) => operandi_core::units::format_distance(v.as_f64().unwrap_or(0.)),
+            Err(_) => "No muscle yet".to_owned(),
+        };
+        rows::value(ui, "Length Now", &shown);
+        ui.gated_ui(
+            crate::unavailable::unless(now.is_ok(), "Pick a Start and an End first"),
+            |ui| {
+                if rows::button(ui, "Set Rest")
+                    .on_hover_text(
+                        "Measure Rest Length again from where Start and End are now: the \
+                         muscle has its rest shape at this length",
+                    )
+                    .clicked()
+                {
+                    match &now {
+                        Ok(v) => {
+                            changes.insert("restLength".into(), v.clone());
+                        }
+                        Err(e) => failed = Some(e.to_string()),
+                    }
+                }
+            },
+        );
+        rows::note(
+            ui,
+            "Shorter than its Rest Length the muscle gets fatter, longer it gets thinner. \
+             Select the muscles, then a mesh, and run Attach Muscles to make the mesh's \
+             skin ride them.",
+        );
+    });
+    failed
 }
 
 /// Wrap's binding rows: how many points are stuck to the Target, and

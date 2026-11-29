@@ -6,11 +6,11 @@ Play Backwards
   Animated
   All
 > Key
-  Selected Channels  [S] 
-  Selected Items  [Shift+S] 
+  Selected Channels	S
+  Selected Items	Shift+S
   ---
-  Position  [Shift+W] 
-  Rotation  [Shift+E] 
+  Position	Shift+W
+  Rotation	Shift+E
   Scale
   Transforms
   ---
@@ -73,11 +73,11 @@ Play Backwards
   Animated
   All
 > Key
-  Selected Channels  [S] 
-  Selected Items  [Shift+S] 
+  Selected Channels	S
+  Selected Items	Shift+S
   ---
-  Position  [Shift+W] 
-  Rotation  [Shift+E] 
+  Position	Shift+W
+  Rotation	Shift+E
   Scale
   Transforms
   ---
@@ -140,11 +140,11 @@ Play Backwards
   Animated
   All
 > Key
-  Selected Channels  [S] 
-  Selected Items  [Shift+S] 
+  Selected Channels	S
+  Selected Items	Shift+S
   ---
-  Position  [Shift+W] 
-  Rotation  [Shift+E] 
+  Position	Shift+W
+  Rotation	Shift+E
   Scale
   Transforms
   ---
@@ -207,11 +207,11 @@ Play Backwards
   Animated
   All
 > Key
-  Selected Channels  [S] 
-  Selected Items  [Shift+S] 
+  Selected Channels	S
+  Selected Items	Shift+S
   ---
-  Position  [Shift+W] 
-  Rotation  [Shift+E] 
+  Position	Shift+W
+  Rotation	Shift+E
   Scale
   Transforms
   ---
@@ -274,11 +274,11 @@ Play Backwards
   Animated
   All
 > Key
-  Selected Channels  [S] 
-  Selected Items  [Shift+S] 
+  Selected Channels	S
+  Selected Items	Shift+S
   ---
-  Position  [Shift+W] 
-  Rotation  [Shift+E] 
+  Position	Shift+W
+  Rotation	Shift+E
   Scale
   Transforms
   ---
@@ -341,11 +341,11 @@ Play Backwards
   Animated
   All
 > Key
-  Selected Channels  [S] 
-  Selected Items  [Shift+S] 
+  Selected Channels	S
+  Selected Items	Shift+S
   ---
-  Position  [Shift+W] 
-  Rotation  [Shift+E] 
+  Position	Shift+W
+  Rotation	Shift+E
   Scale
   Transforms
   ---
@@ -408,11 +408,11 @@ Play Backwards (greyed: Finish the open dialog, menu or drag first)
   Animated (greyed: Finish the open dialog, menu or drag first)
   All (greyed: Finish the open dialog, menu or drag first)
 > Key
-  Selected Channels  [S]  (greyed: Finish the open dialog, menu or drag first)
-  Selected Items  [Shift+S]  (greyed: Finish the open dialog, menu or drag first)
+  Selected Channels	S (greyed: Finish the open dialog, menu or drag first)
+  Selected Items	Shift+S (greyed: Finish the open dialog, menu or drag first)
   ---
-  Position  [Shift+W]  (greyed: Finish the open dialog, menu or drag first)
-  Rotation  [Shift+E]  (greyed: Finish the open dialog, menu or drag first)
+  Position	Shift+W (greyed: Finish the open dialog, menu or drag first)
+  Rotation	Shift+E (greyed: Finish the open dialog, menu or drag first)
   Scale (greyed: Finish the open dialog, menu or drag first)
   Transforms (greyed: Finish the open dialog, menu or drag first)
   ---
@@ -475,11 +475,11 @@ Play Backwards
   Animated
   All
 > Key
-  Selected Channels  [S] 
-  Selected Items  [Shift+S] 
+  Selected Channels	S
+  Selected Items	Shift+S
   ---
-  Position  [Shift+W] 
-  Rotation  [Shift+E] 
+  Position	Shift+W
+  Rotation	Shift+E
   Scale
   Transforms
   ---

@@ -718,5 +718,6 @@ pub(crate) fn builtin() -> Vec<Arc<dyn OpDef>> {
     table.extend(crate::meshop_curve_winding::entries());
     table.extend(crate::generator_ops::entries());
     table.extend(crate::skin::entries());
+    table.extend(crate::muscle::entries());
     table
 }

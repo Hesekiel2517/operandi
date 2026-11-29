@@ -57,6 +57,15 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
 - **UIC-10** The menu bar's menus drop down, with sub-menus. They are built
   from the same form data as panels, so users can customise them the same
   way [ref]. (Form editor is future work [OP].)
+- **UIC-315** A menu entry's shortcut sits at the entry's right end, in
+  a dimmer colour than its label, with no brackets (#88). On a Mac it is
+  written the Mac way: ⌃⌥⇧⌘ then the key (⇧⌘S), as Apple's menu
+  guidelines do; elsewhere as the input map writes it (Shift+Ctrl+S).
+  File has the standard New (⌘N), Open… (⌘O), Save (⌘S) and Save As…
+  (⇧⌘S). File > Open Recent lists the last 10 scenes opened or saved,
+  newest first, by file name (with the folder when two share a name),
+  and ends with Clear Menu; a file that has gone is dropped when picked.
+  [OP] [Owner-approved, 2026-11-28]
 - **UIC-11** Under the menu bar sits the layout bar: one tab per layout
   (workspace). Clicking a tab switches to that layout. [ref]
 - **UIC-12** A "+" after the last tab creates a new layout, added at the
@@ -972,6 +981,8 @@ until then the current behaviour stays. 1: UIC-190, 191, 195, 196, 198,
   order: Model, UV, Brush (sculpting + painting), Setup, Animation,
   Workbench, Game. A set with one form shows it without a tab strip; a
   set with no tools shows an empty toolbox with a short note (UIC-209).
+  Update (2026-11-28, TMB-02): the tabs are a vertical strip beside the
+  toolbox, never a row along the top.
 - **UIC-198** Every way of switching runs one command, `layout.restore`.
   Switching back shows a layout exactly as it was left. [ref]
 - **UIC-199** Changes are remembered automatically. Save Layout, Save
@@ -1013,6 +1024,45 @@ until then the current behaviour stays. 1: UIC-190, 191, 195, 196, 198,
   [ref]
 - **UIC-216** Shipped forms are read-only; user edits are kept separately,
   win, and can be reverted. [ref]
+
+### The three-mode tool bar (TMB rules)
+Added 2026-11-28, the maintainer's OK (Sylvain's proposal). The full rule
+set is TMB-01..42 in the build spec; rules bind as each build step lands.
+Step 1 (landed): TMB-01..08, TMB-21, TMB-22, TMB-24..26, TMB-28, TMB-29.
+- **TMB-01** The tool bar has modes: **Open** (default; icon and name per
+  button, group labels, Tool Properties below) and **Compact** (one column
+  of icons, Tool Properties as a pop-out). **Collapsed** comes with step 2.
+- **TMB-02** No row of tabs along the top of the tool bar, anywhere: the
+  vertical tab strip replaces it. A strip of its own docks only at a side
+  of a panel; layouts saved with the top row open with the toolbox's own
+  strip. Updates UIC-197 (the set buttons stay in the tool set bar).
+- **TMB-03 / TMB-04** Compact keeps Open's order and grouping (groups split
+  by a gap instead of a label) and is one icon wide: never two buttons on
+  a row. A button without an icon shows its initials (provisional).
+- **TMB-05** Changing mode never changes the active tool or the shown tab.
+- **TMB-06..08** The strip sits on the viewport side and shows while the
+  pointer is over the tool bar or the strip, hiding 0.35 s after it leaves
+  both. While hidden a thin grip line marks the bar's edge; a tap there on
+  a touch screen shows it for 4 s. It floats over the view's edge, below
+  the view's header row, and never moves the view; presses on it never
+  reach the view.
+- **TMB-21 / TMB-22 / TMB-24** The mode is saved per layout; files without
+  one open in Open.
+- **TMB-23 / TMB-26** No "tool bar style" preference and no second code
+  path for an old style.
+- **TMB-25** Tabs always visible = a strip hide delay of Never (the
+  preference arrives with step 2).
+- **TMB-28** The Transform row, Mesh Cleanup and New Mesh show only in
+  Open; their keys work in every mode.
+- **TMB-29** (amended by the maintainer, 2026-11-28) In Compact the tool
+  bar is its icon column only and the view gets the room. Tool Properties
+  is a popover (UIC-181's look) as wide as the bar is in Open, shown while
+  a tool is active and gone when the tool is dropped (no roll-off). Its
+  title strip drags it, its corner grip resizes it (never the window's
+  size), and it comes back where and how big it was left; its circle
+  drops the tool. It never moves the strip or the view.
+- TMB-41 (step 3) replaces the 2026-11-23 rule that tool tabs keep a fixed
+  order.
 
 ### Builder rule where the reference is silent
 - **UIC-209** A missing panel kind shows an empty named panel; an unknown

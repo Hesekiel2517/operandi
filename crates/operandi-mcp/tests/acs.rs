@@ -56,17 +56,18 @@ fn acs_biped_guides_skeleton_and_bind_through_the_bridge() {
     run(&mut b, "operandi.acs.rigAdd", json!({"height": 1.8}));
     let r = rig(&mut b);
     assert_eq!(r["context"], "guide");
-    assert_eq!(r["guides"].as_array().unwrap().len(), 25);
+    assert_eq!(r["preset"], "acs3Biped");
+    assert_eq!(r["guides"].as_array().unwrap().len(), 84);
     let root = r["root"].as_u64().unwrap();
 
-    // ACS-31: moving the left knee moves the right one, mirrored.
+    // ACS-31: moving the left shin guide moves the right one, mirrored.
     run(
         &mut b,
         "operandi.acs.guideMove",
-        json!({"guide": "leg.L.knee", "position": "0.15,0.5,0.04"}),
+        json!({"guide": "leg.L.shin", "position": "0.15,0.5,0.04"}),
     );
     let r = rig(&mut b);
-    let k = at(part(&r["guides"], "leg.R.knee"));
+    let k = at(part(&r["guides"], "leg.R.shin"));
     assert!(
         (k[0] + 0.15).abs() < 1e-9 && (k[1] - 0.5).abs() < 1e-9,
         "{k:?}"
@@ -105,12 +106,13 @@ fn acs_biped_guides_skeleton_and_bind_through_the_bridge() {
     let size = r["referenceSize"].as_f64().unwrap();
     assert!((size - 1.7).abs() < 1e-6, "{size}");
 
-    // ACS-32/40: build; one vertebra fewer, one twist joint more a side.
+    // ACS-32/40: build; one vertebra and one upper arm twist joint a side
+    // fewer than ACS3's 92 joints.
     run(&mut b, "operandi.acs.build", json!({"rig": root}));
     let r = rig(&mut b);
-    assert_eq!(r["joints"].as_array().unwrap().len(), 28 - 1 + 2);
-    let hips = at(part(&r["joints"], "spine.C.hips"));
-    let guide = at(part(&r["guides"], "spine.C.hips"));
+    assert_eq!(r["joints"].as_array().unwrap().len(), 92 - 1 - 2);
+    let hips = at(part(&r["joints"], "spine.C.root"));
+    let guide = at(part(&r["guides"], "spine.C.root"));
     assert_eq!(hips, guide);
 
     // ACS-01/02: the context switch is read back.

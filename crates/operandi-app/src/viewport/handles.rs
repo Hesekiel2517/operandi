@@ -83,22 +83,19 @@ impl Operandi {
             }
             for axis in 0..3 {
                 let direction = [DVec3::X, DVec3::Y, DVec3::Z][axis];
-                let (Some((center, _)), Some((unit, _))) = (
+                let (Some((center, _)), Some((per_unit, false))) = (
                     self.camera.project(l.params.position, r),
-                    self.camera.project(l.params.position + direction, r),
+                    self.axis_per_unit(l.params.position, direction, r),
                 ) else {
                     continue;
                 };
-                if center.distance(unit) < 1. {
-                    continue;
-                }
                 for maximum in [false, true] {
                     let sign = if maximum { 1. } else { -1. };
                     let point = l.params.position + direction * radial.radius[axis] * sign;
                     if let Some((mut point, _)) = self.camera.project(point, r) {
                         if radial.radius[axis] == 0. {
                             point = center
-                                + (unit - center).normalized()
+                                + per_unit.normalized()
                                     * 22.
                                     * s_at(l.params.position)
                                     * sign as f32;
@@ -620,6 +617,29 @@ impl Operandi {
     /// camera that it would be a stub too short to see or grab, or its
     /// tip is behind the camera. Drags don't use this length; they measure
     /// along the axis themselves (`update_handle`).
+    /// The screen movement for one scene unit along `direction` at `at`,
+    /// and whether the axis is seen end-on. Measured over a length that
+    /// follows the zoom, not a fixed metre: zoomed far out a metre is under
+    /// a pixel, and every side then looked end-on (forum report
+    /// 2026-11-28: a big Cube's depth handle wouldn't drag).
+    pub(crate) fn axis_per_unit(
+        &self,
+        at: DVec3,
+        direction: DVec3,
+        r: Rect,
+    ) -> Option<(Vec2, bool)> {
+        /// A metre, or a twentieth of the view distance once that is
+        /// longer (views more than 20 m out).
+        const PROBE: f64 = 0.05;
+        let probe = (self.camera.distance * PROBE).max(1.);
+        if !probe.is_finite() || probe <= 0. {
+            return None;
+        }
+        let (origin, _) = self.camera.project(at, r)?;
+        let (tip, _) = self.camera.project(at + direction * probe, r)?;
+        let along = tip - origin;
+        Some((along / probe as f32, along.length() < 1.))
+    }
     pub(crate) fn handle_arrow(
         &self,
         origin: DVec3,

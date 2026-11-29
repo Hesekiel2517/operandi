@@ -8,3 +8,11 @@ lxoxide (https://github.com/rondreas/lxoxide), commit ea7ede6
 Copyright (c) 2026 Andreas Rånman. Licensed MIT OR Apache-2.0; used here
 under the MIT licence (LICENSES/MIT-lxoxide.txt). The PRVW preview header
 layout in crates/operandi-core/src/preset/modo.rs is adapted from it.
+
+Auto Character System (https://github.com/lukpazera/AutoCharacterSystem)
+Copyright (c) 2024 Lukasz Pazera. Licensed MIT (LICENSES/MIT-AutoCharacterSystem.txt).
+Operandi's Auto Rig (crates/operandi-core/src/rigging/character_rig*.rs,
+crates/operandi-core/src/rigging/acs3_biped.rs,
+crates/operandi-app/src/rigging/character_rig_ui.rs) is ported from it:
+its code and its Biped preset's data are carried over to Rust (from
+commit 6805cdf6), with this notice.

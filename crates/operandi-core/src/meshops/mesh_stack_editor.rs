@@ -189,7 +189,7 @@ impl Editor {
                     .filter(|&i| i != id)
                     .collect();
                 let mut values = values.clone();
-                def.created(&mut values, &picked);
+                def.created_in(&mut values, &picked, &self.scene, id);
                 // MSF-01: falloffs go in an op's own Tool Chain now.
                 if type_id == crate::meshop_tool_pipe::FALLOFF_ID {
                     return Err(

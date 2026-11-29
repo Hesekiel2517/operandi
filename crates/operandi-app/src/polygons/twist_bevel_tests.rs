@@ -53,13 +53,15 @@ fn starts_from_its_name_tool_set_and_the_tools_menu() {
     assert!(!input::available("Twist Bevel", Mode::Edge, false));
 }
 
-/// Vertex and Edge mode refuse it (a polygon tool, SI-03).
+/// Started in Edge mode it works on every polygon, as any polygon tool
+/// does (GitHub #86; this replaced SI-03's refusal), and Edge mode stays.
 #[test]
-fn refuses_outside_polygon_mode() {
+fn starts_on_every_polygon_from_edge_mode() {
     let mut a = box_app();
     a.run(Command::Mode(Mode::Edge));
     a.activate(Tool::TwistBevel);
-    assert!(a.editor.session.live.is_none(), "{}", a.status);
+    assert!(a.editor.session.live.is_some(), "{}", a.status);
+    assert_eq!(a.editor.scene.selection.mode, Mode::Edge);
 }
 
 /// Switching on changes nothing; a panel edit is live at once; Drop keeps

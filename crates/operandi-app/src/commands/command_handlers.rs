@@ -1026,6 +1026,22 @@ fn menu_commands(r: &mut Commands) {
             }
         },
     );
+    // File > Open Recent (recent_scenes.rs).
+    on_words(
+        r,
+        &["operandi.scene.openRecent"],
+        |a, c| match index_word(c.rest).filter(|i| *i < a.recent_scenes.len()) {
+            Some(i) => a.open_recent_scene(i),
+            None if a.recent_scenes.is_empty() => a.status = "No recent scenes yet".into(),
+            None => {
+                a.status =
+                    "operandi.scene.openRecent: index: takes an Open Recent place, from 0".into()
+            }
+        },
+    );
+    on_words(r, &["operandi.scene.clearRecent"], |a, _| {
+        a.clear_recent_scenes()
+    });
     on_words(
         r,
         &["operandi.project.openRecent"],
@@ -1179,6 +1195,14 @@ fn history_state(a: &Operandi, action: HistoryAction, word: &str) -> CommandStat
 fn file_answers(r: &mut Commands) {
     r.answer("operandi.scene.current", |a, c| {
         CommandState::lit(index_word(c.rest) == Some(a.scenes.active))
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    r.answer("operandi.scene.openRecent", |a, _| {
+        CommandState::unless(a.recent_scenes.is_empty().then_some("No recent scenes yet"))
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    r.answer("operandi.scene.clearRecent", |a, _| {
+        CommandState::unless(a.recent_scenes.is_empty().then_some("No recent scenes yet"))
     })
     .unwrap_or_else(|e| panic!("{e}"));
     r.answer("operandi.project.openRecent", |a, c| {
@@ -1911,6 +1935,7 @@ fn phrases(r: &mut Commands) {
     crate::pose_tool_ui::register(r);
     crate::skeleton_tool_ui::register(r);
     crate::bind_dialog_ui::register(r);
+    crate::influence_dialog_ui::register(r);
     crate::python_ui::register(r);
     crate::pie_forms::register(r);
     crate::panel_popover::register(r);
@@ -2339,6 +2364,13 @@ fn tables(r: &mut Commands) {
     r.answer("operandi.toolbox.set", |a, c| match tool_set(c.rest) {
         Some(set) => CommandState::lit(set == a.layouts.tool_set),
         None => CommandState::unless(Some("Unknown or unavailable tool set")),
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    on_words(r, &["operandi.toolbox.mode"], |a, c| {
+        a.toolbar_mode_line(c.rest)
+    });
+    r.answer("operandi.toolbox.mode", |a, c| {
+        CommandState::lit(a.toolbar_mode_lit(c.rest).unwrap_or(false))
     })
     .unwrap_or_else(|e| panic!("{e}"));
     on_words(r, &["operandi.toolbox.tab"], |a, c| {
