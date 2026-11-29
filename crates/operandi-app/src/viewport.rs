@@ -11,6 +11,7 @@ mod lasso_select;
 mod nav_cursor;
 mod numeric_drag;
 mod pick;
+mod pick_glyphs;
 pub(super) mod plane_handles;
 mod pointer_input;
 pub(crate) mod precision_handles;

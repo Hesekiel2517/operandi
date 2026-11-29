@@ -1435,8 +1435,9 @@ Built from the docs-only v0 spec. Every value below lives in
   the film frame with a small "up" triangle (0.3 m scale). Directional light:
   a disc with a 1 m arrow and four short rays along its direction. White,
   selection colour when selected (theme colour "Cameras and Lights").
-  Clicking a shape in a view doesn't select it yet; use the Items list.
-  Items rows show placeholder line glyphs until generated icons exist.
+  In Item mode a click within 6 points of a shape's line selects it
+  (#130, 2026-11-29); shapes win over meshes behind them, as they draw on
+  top (provisional). Items rows show placeholder line glyphs until generated icons exist.
 - CL-Q11 Camera view / undo. The view menu's "Camera" looks through the
   render camera (the one chosen with Make Render Camera, else the first
   camera). Orbit, pan and dolly use the normal mappings and move the camera
@@ -4058,8 +4059,8 @@ provisional.
 - Row icon (Jason, 2026-11-08): a little blue folder (painted
   placeholder, theme colour `items.group_locator_icon`); the Texture
   Group's folder stays in the row's text colour.
-- Viewport picking: like cameras and lights (CL-Q09), clicking a Group
-  Locator's shape in a view doesn't select it; use the Items list.
+- Viewport picking: like cameras and lights (CL-Q09), a click on a Group
+  Locator's shape selects it in Item mode (#130).
 
 ## Multiple active meshes, stage 1 (2026-11-08, branch multi-active-meshes)
 
