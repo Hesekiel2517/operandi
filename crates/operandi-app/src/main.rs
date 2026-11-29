@@ -648,7 +648,7 @@ mod usd_import_dialog;
 #[cfg(all(test, feature = "cycles", feature = "usd"))]
 #[path = "render/usd_render_tests.rs"]
 mod usd_render_tests;
-#[path = "kits/view_camera.rs"]
+#[path = "commands/view_camera.rs"]
 mod view_camera;
 // Pen-tablet input is read only on macOS; elsewhere the code is unused.
 #[path = "render/bake_dialogs.rs"]

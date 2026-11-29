@@ -259,7 +259,7 @@ projection, `ortho_width`), with the view's `aspect`, `size` in points,
 render camera). Only the app answers it, since it needs the window. The
 Octane bridge renders through it by default, at the render's width and
 the view's aspect, so Octane follows while you navigate. Code:
-`operandi-app/src/kits/view_camera.rs`.
+`operandi-app/src/commands/view_camera.rs`.
 
 ## Kit UI: `[[menu]]` and `[[panel]]` (API 2)
 
