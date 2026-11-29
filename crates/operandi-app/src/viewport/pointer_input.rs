@@ -712,7 +712,9 @@ impl Operandi {
                     // drags it (no tool active; Alt stays navigation).
                     if input::navigation(modifiers).is_none()
                         && !self.text_editor_focused(ui.ctx())
-                        && let Some(kind) = self.rig_guide_press(pos, r)
+                        && let Some(kind) = self
+                            .rig_guide_press(pos, r)
+                            .or_else(|| self.rig_controller_press(pos, r))
                     {
                         self.navigation = Some(input::Navigation {
                             kind,

@@ -1168,6 +1168,10 @@ impl Operandi {
                     };
                     ik_goal_marks(world, ik_goal_size(scene, item.id))
                 }
+                // ACS3 port phase 2: an Auto Rig controller's shape.
+                _ if item.locator == Some(operandi_core::locator::LocatorKind::Controller) => {
+                    self.controller_marks(item.id)
+                }
                 // ACS-30: a character rig's guide.
                 _ if item.locator == Some(operandi_core::locator::LocatorKind::Guide) => {
                     let at = operandi_core::character_rig::world_pos(scene, item.id);
@@ -1234,16 +1238,22 @@ impl Operandi {
                     .unwrap_or_else(theme::viewport::locator)
             };
             // IK-02: a goal is coloured by its side of X.
-            let color = if !selected
-                && item.locator == Some(operandi_core::locator::LocatorKind::IkGoal)
-            {
-                ik_goal_color(scene, item.id)
-            } else if !selected && item.locator == Some(operandi_core::locator::LocatorKind::Guide)
-            {
-                crate::character_rig_ui::guide_color(scene, item.id)
-            } else {
-                color
-            };
+            let color =
+                if !selected && item.locator == Some(operandi_core::locator::LocatorKind::IkGoal) {
+                    ik_goal_color(scene, item.id)
+                } else if !selected
+                    && matches!(
+                        item.locator,
+                        Some(
+                            operandi_core::locator::LocatorKind::Guide
+                                | operandi_core::locator::LocatorKind::Controller
+                        )
+                    )
+                {
+                    crate::character_rig_ui::guide_color(scene, item.id)
+                } else {
+                    color
+                };
             let stroke = Stroke::new(if selected { 1.5f32 } else { 1.0 }, color);
             let project = |a: DVec3, b: DVec3| match (projector.project(a), projector.project(b)) {
                 (Some((a, _)), Some((b, _))) => Some([a, b]),
