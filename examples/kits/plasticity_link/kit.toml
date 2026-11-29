@@ -89,6 +89,17 @@ label = "Auto UV"
 description = "Unwraps the active mesh with its CAD borders as seams, then packs the islands."
 
 [[python.command]]
+name = "mirror"
+label = "Mirror (Live Instance)"
+description = "Mirrors the selected meshes across the world X, Y or Z plane (axis:x|y|z) as live Mesh Instances: Plasticity's changes reach the mirrors too."
+args = ["axis"]
+
+[[python.command]]
+name = "mergeCoplanar"
+label = "Merge Coplanar"
+description = "Adds a live Merge Polygons to each selected mesh's stack: flat CAD faces become single polygons."
+
+[[python.command]]
 name = "bakePair"
 label = "Create Bake Pair"
 description = "Each selected Plasticity mesh becomes <name>_high (frozen, in Bake) and <name>_low (live, faceted again as triangles with the low-poly quality, unwrapped)."
@@ -176,6 +187,23 @@ path = "Plasticity/Utilities/Selection Sets per CAD Face"
 command = "plasticity_link.selectionSets"
 
 [[menu]]
+path = "Plasticity/Utilities/Mirror X (Live Instance)"
+command = "plasticity_link.mirror axis:x"
+separator_before = true
+
+[[menu]]
+path = "Plasticity/Utilities/Mirror Y (Live Instance)"
+command = "plasticity_link.mirror axis:y"
+
+[[menu]]
+path = "Plasticity/Utilities/Mirror Z (Live Instance)"
+command = "plasticity_link.mirror axis:z"
+
+[[menu]]
+path = "Plasticity/Utilities/Merge Coplanar"
+command = "plasticity_link.mergeCoplanar"
+
+[[menu]]
 path = "Plasticity/Game Assets/Create Bake Pair"
 command = "plasticity_link.bakePair"
 
@@ -197,74 +225,47 @@ separator_before = true
 id = "link"
 label = "Plasticity Link"
 status = "Not connected"
+sections = ["Connection", "Import", "Live Link", "Refacet", "Refacet Advanced",
+            "Import Options", "Utilities", "Game Assets"]
 
 [[panel.field]]
 key = "server"
 label = "Server"
 kind = "text"
 default = "localhost:8980"
+section = "Connection"
 
 [[panel.field]]
 key = "import_mode"
 label = "Import"
 kind = "choice"
 choices = ["full", "fast", "preview"]
+section = "Import"
 
 [[panel.field]]
 key = "only_visible"
 label = "Only Visible"
 kind = "check"
+section = "Import"
 
 [[panel.field]]
 key = "auto_refresh"
 label = "Refresh on Save"
 kind = "check"
-
-[[panel.field]]
-key = "hard_edges"
-label = "Weld + Hard Edges"
-kind = "check"
-default = true
-
-[[panel.field]]
-key = "hard_edge_angle"
-label = "Hard Edge Angle (deg)"
-kind = "number"
-default = 25.0
-
-[[panel.field]]
-key = "materials"
-label = "Materials"
-kind = "check"
-default = true
-
-[[panel.field]]
-key = "center_pivots"
-label = "Centre Pivots"
-kind = "check"
+section = "Import"
 
 [[panel.field]]
 key = "instances"
 label = "Copies as Instances"
 kind = "check"
-
-[[panel.field]]
-key = "z_up_to_y_up"
-label = "Z Up to Y Up"
-kind = "check"
-default = true
-
-[[panel.field]]
-key = "unit_scale"
-label = "Unit Scale"
-kind = "number"
-default = 1.0
+section = "Import"
 
 [[panel.field]]
 key = "facets"
 label = "Facets"
 kind = "choice"
 choices = ["ngon", "quad", "tri"]
+section = "Refacet"
 
 [[panel.field]]
 key = "preset"
@@ -272,136 +273,247 @@ label = "Quality"
 kind = "choice"
 choices = ["draft", "standard", "fine", "ultra"]
 default = 1
+section = "Refacet"
 
 [[panel.field]]
 key = "facet_shape"
 label = "Facet Shape"
 kind = "choice"
 choices = ["cut", "convex", "any"]
+section = "Refacet"
 
 [[panel.field]]
 key = "advanced"
 label = "Advanced Tolerances"
 kind = "check"
+section = "Refacet Advanced"
 
 [[panel.field]]
 key = "edge_tolerance"
 label = "Edge Tolerance"
 kind = "number"
 default = 0.005
+section = "Refacet Advanced"
 
 [[panel.field]]
 key = "edge_angle"
 label = "Edge Angle (rad)"
 kind = "number"
 default = 0.35
+section = "Refacet Advanced"
 
 [[panel.field]]
 key = "surface_tolerance"
 label = "Surface Tolerance"
 kind = "number"
 default = 0.005
+section = "Refacet Advanced"
 
 [[panel.field]]
 key = "surface_angle"
 label = "Surface Angle (rad)"
 kind = "number"
 default = 0.35
+section = "Refacet Advanced"
 
 [[panel.field]]
 key = "min_width"
 label = "Min Width"
 kind = "number"
+section = "Refacet Advanced"
 
 [[panel.field]]
 key = "max_width"
 label = "Max Width"
 kind = "number"
+section = "Refacet Advanced"
+
+[[panel.field]]
+key = "unit_scale"
+label = "Unit Scale"
+kind = "number"
+default = 1.0
+section = "Import Options"
+
+[[panel.field]]
+key = "z_up_to_y_up"
+label = "Z Up to Y Up"
+kind = "check"
+default = true
+section = "Import Options"
+
+[[panel.field]]
+key = "hard_edges"
+label = "Weld + Hard Edges"
+kind = "check"
+default = true
+section = "Import Options"
+
+[[panel.field]]
+key = "hard_edge_angle"
+label = "Hard Edge Angle (deg)"
+kind = "number"
+default = 25.0
+section = "Import Options"
+
+[[panel.field]]
+key = "materials"
+label = "Materials"
+kind = "check"
+default = true
+section = "Import Options"
+
+[[panel.field]]
+key = "center_pivots"
+label = "Centre Pivots"
+kind = "check"
+section = "Import Options"
+
+[[panel.field]]
+key = "uv_seam_angle"
+label = "UV Seam Angle (deg)"
+kind = "number"
+default = 45.0
+section = "Utilities"
 
 [[panel.field]]
 key = "lp_tolerance"
 label = "Low-Poly Tolerance"
 kind = "number"
 default = 0.02
+section = "Game Assets"
 
 [[panel.field]]
 key = "lp_angle"
 label = "Low-Poly Angle (rad)"
 kind = "number"
 default = 0.6
+section = "Game Assets"
 
 [[panel.button]]
 label = "Connect"
 command = "plasticity_link.connect"
-
-[[panel.button]]
-label = "Refresh"
-command = "plasticity_link.refresh"
-
-[[panel.button]]
-label = "Refresh Selected"
-command = "plasticity_link.refresh selected:true"
-
-[[panel.button]]
-label = "Push"
-command = "plasticity_link.push"
-
-[[panel.button]]
-label = "Push Outbox"
-command = "plasticity_link.pushOutbox"
-
-[[panel.button]]
-label = "Live Link On"
-command = "plasticity_link.liveLink on:true"
-
-[[panel.button]]
-label = "Live Link Selected"
-command = "plasticity_link.liveLink on:true selected:true"
-
-[[panel.button]]
-label = "Live Link Off"
-command = "plasticity_link.liveLink on:false"
-
-[[panel.button]]
-label = "Refacet"
-command = "plasticity_link.refacet"
-
-[[panel.button]]
-label = "Status"
-command = "plasticity_link.status"
+section = "Connection"
 
 [[panel.button]]
 label = "Disconnect"
 command = "plasticity_link.disconnect"
+section = "Connection"
+
+[[panel.button]]
+label = "Show Status"
+command = "plasticity_link.status"
+section = "Connection"
+
+[[panel.button]]
+label = "Refresh"
+command = "plasticity_link.refresh"
+section = "Import"
+
+[[panel.button]]
+label = "Refresh Selected"
+command = "plasticity_link.refresh selected:true"
+section = "Import"
+
+[[panel.button]]
+label = "Push"
+command = "plasticity_link.push"
+section = "Import"
+
+[[panel.button]]
+label = "Push Outbox"
+command = "plasticity_link.pushOutbox"
+section = "Import"
+
+[[panel.button]]
+label = "Start Live Link"
+command = "plasticity_link.liveLink on:true"
+section = "Live Link"
+
+[[panel.button]]
+label = "Live Link Selected Only"
+command = "plasticity_link.liveLink on:true selected:true"
+section = "Live Link"
+
+[[panel.button]]
+label = "Stop Live Link"
+command = "plasticity_link.liveLink on:false"
+section = "Live Link"
+
+[[panel.button]]
+label = "Refacet"
+command = "plasticity_link.refacet"
+section = "Refacet"
+icon = "remesh"
 
 [[panel.button]]
 label = "Select CAD Faces"
 command = "plasticity_link.selectFaces"
+section = "Utilities"
+icon = "select-polygon"
 
 [[panel.button]]
 label = "Select Faces + Fillets"
 command = "plasticity_link.selectFaces fillets:true"
+section = "Utilities"
+icon = "select-polygon"
 
 [[panel.button]]
 label = "Select CAD Borders"
 command = "plasticity_link.selectBorders"
+section = "Utilities"
+icon = "select-hard-edges"
 
 [[panel.button]]
 label = "Bevel CAD Borders"
 command = "plasticity_link.bevelBorders"
+section = "Utilities"
+icon = "edge-bevel"
 
 [[panel.button]]
 label = "Auto UV"
 command = "plasticity_link.autoUV"
+section = "Utilities"
+icon = "uv-pack"
 
 [[panel.button]]
 label = "Tag Parts"
 command = "plasticity_link.tagParts"
+section = "Utilities"
+icon = "tag-part"
 
 [[panel.button]]
 label = "Selection Sets"
 command = "plasticity_link.selectionSets"
+section = "Utilities"
+icon = "tag-selection-set"
+
+[[panel.button]]
+label = "Mirror X (Live Instance)"
+command = "plasticity_link.mirror axis:x"
+section = "Utilities"
+icon = "instance-mirror"
+
+[[panel.button]]
+label = "Mirror Y (Live Instance)"
+command = "plasticity_link.mirror axis:y"
+section = "Utilities"
+icon = "instance-mirror"
+
+[[panel.button]]
+label = "Mirror Z (Live Instance)"
+command = "plasticity_link.mirror axis:z"
+section = "Utilities"
+icon = "instance-mirror"
+
+[[panel.button]]
+label = "Merge Coplanar"
+command = "plasticity_link.mergeCoplanar"
+section = "Utilities"
+icon = "poly-detriangulate"
 
 [[panel.button]]
 label = "Create Bake Pair"
 command = "plasticity_link.bakePair"
+section = "Game Assets"
+icon = "duplicate-item"

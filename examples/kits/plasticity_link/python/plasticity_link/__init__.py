@@ -82,7 +82,7 @@ PANEL_KEYS = [
     "z_up_to_y_up",
     "unit_scale", "facets", "preset", "facet_shape", "advanced",
     "edge_tolerance", "edge_angle", "surface_tolerance", "surface_angle",
-    "min_width", "max_width", "lp_tolerance", "lp_angle",
+    "min_width", "max_width", "lp_tolerance", "lp_angle", "uv_seam_angle",
 ]
 _panel_filled = False
 
@@ -363,9 +363,38 @@ def autoUV():
     if not picked:
         raise operandi.CommandError("Auto UV: select a Plasticity mesh")
     try:
-        scene.auto_uv(picked[0])
+        scene.auto_uv(picked[0], _options().uv_seam_angle)
     except operandi.CommandError as e:
         raise operandi.CommandError("Auto UV: {}".format(e))
+
+
+def _picked_meshes(label):
+    picked = [i["id"] for i in operandi.items()
+              if i.get("selected") and i.get("kind") == "mesh"]
+    if not picked:
+        raise operandi.CommandError("{}: select a mesh".format(label))
+    return picked
+
+
+def mirror(axis="x"):
+    """Mirrors the selected meshes across the world X, Y or Z plane as
+    live Mesh Instances: Plasticity's changes to a source reach its
+    mirror too."""
+    axis = str(axis).strip().lower()
+    if axis not in scene.AXES:
+        raise operandi.CommandError("Mirror: axis is x, y or z")
+    picked = _picked_meshes("Mirror")
+    try:
+        ids = scene.mirror(picked, axis)
+    except operandi.CommandError as e:
+        raise operandi.CommandError("Mirror: {}".format(e))
+    print("Plasticity: {} mirror(s) across {}".format(len(ids), axis.upper()))
+
+
+def mergeCoplanar():
+    """A live Merge Polygons on each selected mesh: flat CAD faces become
+    single polygons (the operation's Properties set the angle)."""
+    scene.merge_coplanar(_picked_meshes("Merge Coplanar"))
 
 
 def bakePair():

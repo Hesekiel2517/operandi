@@ -111,6 +111,22 @@ struct GroupShape {
     neighbours: Vec<BTreeSet<u32>>,
 }
 
+/// Newell's vector of a polygon: along its normal, twice its area long.
+fn newell(mesh: &crate::Mesh, vertices: &[u32]) -> glam::DVec3 {
+    let k = vertices.len();
+    (0..k)
+        .map(|c| {
+            let a = mesh.vertices[vertices[c] as usize];
+            let b = mesh.vertices[vertices[(c + 1) % k] as usize];
+            glam::DVec3::new(
+                (a.y - b.y) * (a.z + b.z),
+                (a.z - b.z) * (a.x + b.x),
+                (a.x - b.x) * (a.y + b.y),
+            )
+        })
+        .sum()
+}
+
 fn group_shape(mesh: &crate::Mesh, groups: &[u32]) -> GroupShape {
     let n = groups.iter().max().map_or(0, |g| *g as usize + 1);
     let mut area = vec![0.0; n];
@@ -118,17 +134,10 @@ fn group_shape(mesh: &crate::Mesh, groups: &[u32]) -> GroupShape {
     let mut normals = Vec::with_capacity(groups.len());
     let mut sides: BTreeMap<(u32, u32), BTreeSet<u32>> = BTreeMap::new();
     for (face, &g) in mesh.faces.iter().zip(groups) {
-        // Newell's vector: along the normal, twice the area long.
-        let mut v = glam::DVec3::ZERO;
+        let v = newell(mesh, &face.vertices);
         let k = face.vertices.len();
         for c in 0..k {
             let (p, q) = (face.vertices[c], face.vertices[(c + 1) % k]);
-            let (a, b) = (mesh.vertices[p as usize], mesh.vertices[q as usize]);
-            v += glam::DVec3::new(
-                (a.y - b.y) * (a.z + b.z),
-                (a.z - b.z) * (a.x + b.x),
-                (a.x - b.x) * (a.y + b.y),
-            );
             sides.entry((p.min(q), p.max(q))).or_default().insert(g);
         }
         let normal = v.normalize_or_zero();
@@ -187,6 +196,60 @@ fn prefix(a: &Args) -> String {
         .to_owned()
 }
 
+/// The edges between groups. With `angle` (degrees) above 0, only where
+/// the two groups meet at more than it: a pair of groups is weighed as a
+/// whole, its edges' bends averaged by their lengths, so a tangent fillet
+/// joins its face and one odd triangle can't split a smooth panel.
+fn borders(mesh: &crate::Mesh, groups: &[u32], angle: f64) -> Vec<(u32, u32)> {
+    // Each edge's polygons: a border has polygons of two groups.
+    let mut sides: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
+    for (f, face) in mesh.faces.iter().enumerate() {
+        let n = face.vertices.len();
+        for k in 0..n {
+            let (p, q) = (face.vertices[k], face.vertices[(k + 1) % n]);
+            sides.entry((p.min(q), p.max(q))).or_default().push(f);
+        }
+    }
+    let between = |fs: &[usize]| {
+        let first = groups[fs[0]];
+        fs.iter().any(|&f| groups[f] != first)
+    };
+    let candidates: Vec<((u32, u32), Vec<usize>)> =
+        sides.into_iter().filter(|(_, fs)| between(fs)).collect();
+    if angle <= 0.0 {
+        return candidates.into_iter().map(|(edge, _)| edge).collect();
+    }
+    let normal = |f: usize| newell(mesh, &mesh.faces[f].vertices).normalize_or_zero();
+    // Per pair of groups: the length-weighted sum of bends and of lengths.
+    let mut pairs: BTreeMap<(u32, u32), (f64, f64)> = BTreeMap::new();
+    let mut edge_pair = Vec::with_capacity(candidates.len());
+    for ((p, q), fs) in &candidates {
+        let a = fs[0];
+        let Some(&b) = fs.iter().find(|&&f| groups[f] != groups[a]) else {
+            continue;
+        };
+        let bend = normal(a)
+            .dot(normal(b))
+            .clamp(-1.0, 1.0)
+            .acos()
+            .to_degrees();
+        let length = mesh.vertices[*p as usize].distance(mesh.vertices[*q as usize]);
+        let key = (groups[a].min(groups[b]), groups[a].max(groups[b]));
+        let sum = pairs.entry(key).or_default();
+        sum.0 += bend * length;
+        sum.1 += length;
+        edge_pair.push(((*p, *q), key));
+    }
+    edge_pair
+        .into_iter()
+        .filter(|(_, key)| {
+            let (bend, length) = pairs[key];
+            length > 0.0 && bend / length > angle
+        })
+        .map(|(edge, _)| edge)
+        .collect()
+}
+
 /// The handler behind the `operandi.groups.*` entries.
 pub fn run(e: &mut Editor, name: &str, a: &Args) -> Out {
     let (id, groups) = target(e, a)?;
@@ -243,23 +306,7 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Out {
         }
         "operandi.groups.borders" => {
             let mesh = &e.scene.item(id).expect("checked").mesh;
-            // Each edge's polygons' groups: a border has two.
-            let mut sides: BTreeMap<(u32, u32), BTreeSet<u32>> = BTreeMap::new();
-            for (f, face) in mesh.faces.iter().enumerate() {
-                let n = face.vertices.len();
-                for k in 0..n {
-                    let (p, q) = (face.vertices[k], face.vertices[(k + 1) % n]);
-                    sides
-                        .entry((p.min(q), p.max(q)))
-                        .or_default()
-                        .insert(groups[f]);
-                }
-            }
-            let edges: Vec<(u32, u32)> = sides
-                .into_iter()
-                .filter(|(_, g)| g.len() > 1)
-                .map(|(edge, _)| edge)
-                .collect();
+            let edges = borders(mesh, &groups, number(a, "angle", 0.0)?);
             if edges.is_empty() {
                 return Err("The mesh is one CAD face: it has no borders".into());
             }

@@ -500,3 +500,57 @@ fn a_view_area_slot_shows_a_kit_view() {
     assert!(a.set_panel_kind("Kit View kv_toy.nope", None).is_err());
     operandi_core::kit_panel::forget_kit_views("kv_toy");
 }
+
+#[test]
+fn the_plasticity_panel_groups_its_rows_and_its_icons_are_built_in() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/kits/plasticity_link");
+    let m = operandi_core::kit_manifest::KitManifest::read(&dir).unwrap();
+    let decl = m.panels[0].clone();
+    for b in &decl.buttons {
+        if let Some(slug) = &b.icon {
+            assert!(
+                crate::kit_ui::built_in_icon(slug).is_some(),
+                "{}: no built-in icon {slug}",
+                b.label
+            );
+        }
+    }
+    let p = operandi_core::kit_panel::KitPanel {
+        kit: m.kit.id.clone(),
+        kit_name: m.kit.name.clone(),
+        values: Default::default(),
+        status: decl.status.clone(),
+        decl,
+    };
+    let (sections, _) = crate::kit_ui::panel_sections(&p);
+    let names: Vec<_> = sections.iter().map(|s| s.name.as_deref()).collect();
+    assert_eq!(
+        names,
+        [
+            None,
+            Some("Connection"),
+            Some("Import"),
+            Some("Live Link"),
+            Some("Refacet"),
+            Some("Refacet Advanced"),
+            Some("Import Options"),
+            Some("Utilities"),
+            Some("Game Assets"),
+        ]
+    );
+    // Only the status line is outside a section; each section shows its
+    // values above its buttons.
+    assert_eq!(sections[0].rows.len(), 1);
+    let connection: Vec<_> = sections[1].rows.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(
+        connection,
+        ["Server", "Connect", "Disconnect", "Show Status"]
+    );
+    let bevel = sections[7]
+        .rows
+        .iter()
+        .find(|r| r.label == "Bevel CAD Borders")
+        .unwrap();
+    assert_eq!(bevel.icon, crate::kit_ui::built_in_icon("edge-bevel"));
+    assert!(bevel.icon.is_some());
+}

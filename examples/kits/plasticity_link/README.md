@@ -34,7 +34,9 @@ plasticity_link.selectFaces              the selected polygons grow to whole CAD
 plasticity_link.selectFaces fillets:true    and the fillets next to them
 plasticity_link.selectBorders            the edges between CAD faces
 plasticity_link.bevelBorders             a live Edge Bevel on the CAD borders (Mesh Stack)
-plasticity_link.autoUV                   an Unwrap with the CAD borders as seams, packed
+plasticity_link.autoUV                   an Unwrap with the sharp CAD borders as seams, packed
+plasticity_link.mirror axis:x            a live Mesh Instance of each selected mesh, mirrored across X (y, z)
+plasticity_link.mergeCoplanar            a live Merge Polygons on each selected mesh (Mesh Stack)
 plasticity_link.bakePair                 <name>_high frozen in Bake, <name>_low live, low-poly, unwrapped
 plasticity_link.tagParts                 a Part tag per CAD face (Face 0, Face 1 ...)
 plasticity_link.selectionSets            a polygon selection set per CAD face
@@ -77,7 +79,9 @@ paused until the next Refresh).
 **Menu and panel:** Kits > Plasticity has every command, and
 Kits > Plasticity > Plasticity Panel opens the panel: every setting below
 (except `tolerance` and `angle`, which `preset` sets) and a button per
-command. A button runs with what the panel shows, and the kit keeps it
+command, in the Modo kit's sections (Connection, Import, Live Link,
+Refacet, Refacet Advanced, Import Options, Utilities, Game Assets); fold
+the ones you don't use. A button runs with what the panel shows, and the kit keeps it
 (the `option` command and the panel always show the same settings).
 
 ## The scripts
@@ -113,11 +117,15 @@ in `plasticity_settings.json` in this folder (`python/plink/config.py`):
 | `surface_tolerance`, `surface_angle` | `0.005`, `0.35` | Surface plane |
 | `min_width`, `max_width` | `0`, `0` | Facet width limits (0: none) |
 | `lp_tolerance`, `lp_angle` | `0.02`, `0.6` | Bake pairs: the low-poly's facet tolerance and angle |
+| `uv_seam_angle` | `45` | Auto UV: only CAD borders sharper than this (degrees) are seams, so a tangent fillet unwraps with its face; 0 cuts at every border |
 
 ## Not ported yet
 
-- Replicators for copies, and the other CAD utilities
-  (live mirror, QR guides, merge coplanar, cleanup).
+- Replicators for copies; QR guides, Deep Cleanup, Select Hidden,
+  Defeature and Quad Layout Diagnose; Auto UV's curvature limit, sliver
+  merge and pack gap; a Face ID to select with nothing selected.
+- Mirror only mirrors a mesh that isn't turned or scaled (as in the Modo
+  kit, where such sources aren't compensated either).
 - A push sends the item's position, not its rotation or scale.
 
 ## Test without Plasticity

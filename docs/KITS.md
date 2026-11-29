@@ -285,16 +285,20 @@ key = "Ctrl+Shift+L"              # optional, not used yet (see below)
 id = "link"                       # lowerCamelCase; full id plasticity_link.link
 label = "Plasticity Link"         # the window's title
 status = "Not connected"          # optional status line, set by the kit
+sections = ["Connection", "Import"]  # optional: the sections' order
 
 [[panel.field]]                   # the kinds of [[meshop.field]] but item/items
 key = "server"
 label = "Server"
 kind = "text"
 default = "localhost:8980"
+section = "Connection"            # optional: the foldable section it sits in
 
 [[panel.button]]
 label = "Connect"
 command = "plasticity_link.connect"
+section = "Connection"
+icon = "link-related"             # optional: a built-in icon by its icon-grid name
 
 [[panel.image]]                   # a picture from a file (a renderer's frame)
 label = "Octane render"
@@ -320,6 +324,15 @@ path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"   # inside [permissions
   arguments) and isn't on the line already. Angles are in degrees,
   percentages as shown, choices by index. A panel needs a field, a button
   or a status; `status` can't be a field's key.
+- **Sections and icons.** A value or button with `section` sits in that
+  foldable section (UIC-105), its values above its buttons; rows without
+  one come first, under the status line, with no bar. Sections follow the
+  panel's `sections` list (which must then name every section used), or
+  the order values, then buttons, first name them; folds are remembered
+  across restarts. Buttons fill the field column with no label beside
+  them (UIC-116). A button's `icon` is a built-in icon by the name the
+  icon grid shows (UIC-314), drawn before its text; an unknown name shows
+  the text alone. Kits can't bring their own pictures as icons yet.
 - **Views.** A `[[view]]` is a kind of view-area panel, like the 3D
   and UV views: while its kit is on, every view area's content arrow
   lists it by its label, and the slot docks, tabs, tears off and saves

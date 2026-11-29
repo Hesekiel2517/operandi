@@ -186,6 +186,11 @@ pub struct PanelDecl {
     /// Buttons under the values.
     #[serde(default, rename = "button")]
     pub buttons: Vec<PanelButton>,
+    /// The order of the sections its values and buttons name
+    /// (`sections = ["Connection", "Import"]`); every named section must be
+    /// listed. Left out: the order values, then buttons, first name them.
+    #[serde(default)]
+    pub sections: Vec<String>,
     /// Pictures under the buttons, each read from a file the kit (or the
     /// program it talks to) writes: a renderer's current frame. The app
     /// draws the file and loads it again when it changes; the kit never
@@ -253,6 +258,15 @@ pub fn expand_folder(entry: &str) -> Option<std::path::PathBuf> {
 pub struct PanelButton {
     pub label: String,
     pub command: String,
+    /// The foldable section it sits in, as for a panel value
+    /// ([`MeshOpField::section`]); under that section's values.
+    #[serde(default)]
+    pub section: Option<String>,
+    /// A built-in icon drawn before the label, by its slug (`edge-bevel`,
+    /// the names the icon grid shows; UIC-314). An unknown slug shows the
+    /// label alone.
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 /// The panel value key the status line answers to.
@@ -311,6 +325,11 @@ pub struct MeshOpField {
     /// `choice`: the names (the value is the index).
     #[serde(default)]
     pub choices: Vec<String>,
+    /// Panels only: the foldable section the value sits in (`Connection`).
+    /// Sections show in the order they are first named; values and buttons
+    /// without one come first, with no bar.
+    #[serde(default)]
+    pub section: Option<String>,
 }
 
 /// What a `[[meshop.field]]` kind may be.
@@ -708,6 +727,26 @@ impl KitManifest {
                     ));
                 }
             }
+            let sections = p
+                .fields
+                .iter()
+                .map(|f| &f.section)
+                .chain(p.buttons.iter().map(|b| &b.section));
+            for s in sections.flatten() {
+                if s.trim().is_empty() {
+                    return Err(format!("{owner}: a section needs a name"));
+                }
+                if !p.sections.is_empty() && !p.sections.contains(s) {
+                    return Err(format!(
+                        "{owner}: section \"{s}\" isn't in its sections list"
+                    ));
+                }
+            }
+            for (i, s) in p.sections.iter().enumerate() {
+                if p.sections[..i].contains(s) {
+                    return Err(format!("{owner}: section \"{s}\" is listed twice"));
+                }
+            }
             for b in &p.buttons {
                 if b.label.trim().is_empty() {
                     return Err(format!("{owner}: a button needs a label"));
@@ -810,6 +849,12 @@ impl KitManifest {
                 ));
             }
             check_fields(&format!("Mesh operation {}", op.name), &op.fields)?;
+            if let Some(f) = op.fields.iter().find(|f| f.section.is_some()) {
+                return Err(format!(
+                    "Mesh operation {}: {} has a section; only panel values have sections",
+                    op.name, f.key
+                ));
+            }
         }
         self.check_menus()?;
         self.check_panels()?;

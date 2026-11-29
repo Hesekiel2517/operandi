@@ -634,6 +634,7 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.groups.borders`** — Select the edges between the polygon groups kept in an item tag (polygon_groups.rs).
   - `tag` (string, required): The item tag holding the groups (PLFG for Plasticity Link).
   - `item` (integer): The mesh item (default the active item).
+  - `angle` (number): Degrees: only borders where the groups meet at more than this, their edges' bends averaged by length (default 0: every border).
 - **`operandi.groups.parts`** — Set every polygon's Part tag to its group (prefix + group number), one undo step.
   - `tag` (string, required): The item tag holding the groups.
   - `item` (integer): The mesh item (default the active item).

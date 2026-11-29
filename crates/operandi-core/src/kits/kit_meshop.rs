@@ -271,6 +271,7 @@ fn field_check(field: &Field, v: &Value) -> Result<()> {
             min,
             max,
             choices,
+            section: None,
         },
         v,
     )

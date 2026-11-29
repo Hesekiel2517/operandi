@@ -60,8 +60,11 @@ it starts with new kits there, the status line says so.
 A kit that is on can add entries to a **Kits** menu (next to **Help**)
 and panels of its own, listed under **Layout > Windows/Palettes**. A
 panel shows the kit's values, buttons and a status line the kit keeps up
-to date, such as "Connected". The **Plasticity Link** and **Octane Live
-Bridge** examples have both. Turn the kit off and its menu entries and
+to date, such as "Connected". A kit can group its values and buttons into
+sections: click a section's bar to fold it away, and it stays folded the
+next time you start Operandi. Some buttons show an icon before their
+text. The **Plasticity Link** and **Octane Live Bridge** examples have
+both. Turn the kit off and its menu entries and
 panels go away.
 
 ## Commands for kits

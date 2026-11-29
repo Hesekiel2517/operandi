@@ -124,9 +124,29 @@ fn json_value(f: &MeshOpField, v: &form::Value) -> Value {
     }
 }
 
-/// The rows and values a kit panel shows now.
+/// A built-in icon by the name the icon grid shows (its studio slug,
+/// UIC-314), or by its older flat icon's name.
+pub(crate) fn built_in_icon(slug: &str) -> Option<crate::icons::Icon> {
+    crate::rendered_icons::RENDERED
+        .iter()
+        .find(|(_, s)| *s == slug)
+        .map(|(icon, _)| *icon)
+        .or_else(|| crate::icons::Icon::from_slug(slug))
+}
+
+/// The rows and values a kit panel shows now, top to bottom.
+#[cfg(test)]
 pub(crate) fn panel_form(p: &KitPanel) -> (Vec<form::Row>, form::Values) {
-    let mut rows = Vec::new();
+    let (sections, values) = panel_sections(p);
+    (sections.into_iter().flat_map(|s| s.rows).collect(), values)
+}
+
+/// A kit panel's rows in its sections: the status line and the values and
+/// buttons with no section first (no bar), then each named section in the
+/// panel's `sections` order (or the order the kit first names them), its values above its buttons (UIC-105,
+/// UIC-116).
+pub(crate) fn panel_sections(p: &KitPanel) -> (Vec<form::panel::Section>, form::Values) {
+    let mut plain = Vec::new();
     // A status of several lines (a compositor's layer list) shows one row
     // per line.
     if let Some(status) = &p.status {
@@ -136,22 +156,48 @@ pub(crate) fn panel_form(p: &KitPanel) -> (Vec<form::Row>, form::Values) {
             } else {
                 line.to_owned()
             };
-            rows.push(form::Row::message(&text));
+            plain.push(form::Row::message(&text));
         }
     }
+    let mut named: Vec<(String, Vec<form::Row>)> = p
+        .decl
+        .sections
+        .iter()
+        .map(|name| (name.clone(), Vec::new()))
+        .collect();
+    let mut put = |section: &Option<String>, row: form::Row| match section {
+        None => plain.push(row),
+        Some(name) => match named.iter_mut().find(|(n, _)| n == name) {
+            Some((_, rows)) => rows.push(row),
+            None => named.push((name.clone(), vec![row])),
+        },
+    };
     for f in &p.decl.fields {
-        rows.push(field_row(f));
+        put(&f.section, field_row(f));
     }
     for (i, b) in p.decl.buttons.iter().enumerate() {
-        rows.push(form::Row::button(&format!("button{i}"), &b.label).tip(b.command.clone()));
+        put(
+            &b.section,
+            form::Row::button(&format!("button{i}"), &b.label)
+                .icon(b.icon.as_deref().and_then(built_in_icon))
+                .tip(b.command.clone()),
+        );
     }
-    let mut values = form::Values::defaults(&rows);
+    let mut sections = vec![form::panel::Section::plain(plain)];
+    sections.extend(
+        named
+            .into_iter()
+            .filter(|(_, rows)| !rows.is_empty())
+            .map(|(name, rows)| form::panel::Section::new(&name, rows)),
+    );
+    let all: Vec<form::Row> = sections.iter().flat_map(|s| s.rows.clone()).collect();
+    let mut values = form::Values::defaults(&all);
     for f in &p.decl.fields {
         if let Some(v) = p.values.get(&f.key) {
             values.set(&f.key, form_value(f, v));
         }
     }
-    (rows, values)
+    (sections, values)
 }
 
 /// The line a panel button runs: its own line, plus the panel's values
@@ -289,12 +335,11 @@ impl Operandi {
             self.kit_pythons.panel_revision = kit_panel::revision();
             ui.ctx().request_repaint();
         }
-        let (rows, mut values) = panel_form(&p);
-        let tabs = vec![form::panel::Tab::new(
-            &p.decl.label,
-            vec![form::panel::Section::plain(rows)],
-        )];
-        let mut state = form::panel::State::default();
+        let (sections, mut values) = panel_sections(&p);
+        let tabs = vec![form::panel::Tab::new(&p.decl.label, sections)];
+        // Folded sections stay folded across restarts (UIC-106).
+        let memory_key = format!("Kit Panel: {panel_id}");
+        let mut state = self.dialog_memory.panel(&memory_key);
         let changes = form::panel::show(
             ui,
             panel_id,
@@ -304,6 +349,15 @@ impl Operandi {
             &Default::default(),
         );
         self.text_editors.extend(changes.text_ids.iter().copied());
+        if changes.state {
+            self.dialog_memory.set_panel(&memory_key, state);
+            if let Err(error) = self
+                .dialog_memory
+                .save(&self.environment.paths().dialog_values())
+            {
+                self.status = format!("Could not keep the panel's folds: {error}");
+            }
+        }
         for img in &p.decl.images {
             panel_image(ui, img);
         }

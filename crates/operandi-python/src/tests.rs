@@ -719,6 +719,34 @@ fn the_plasticity_kit_refreshes_lives_and_pushes_with_a_fake_server() {
     assert_eq!(high.mesh.faces.len(), 6);
     assert!(!high.common.extras.tags.iter().any(|t| t.kind == "PLID"));
     assert_eq!(parent_name(&e, high.id).1, "Bake");
+    // Mirror X: a live instance of the low-poly, flipped across X.
+    e.scene.selection.item = Some(base_id);
+    e.scene.selection.also.clear();
+    kit_jobs::push(command("mirror", &[("axis", "x")]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene.items.iter().any(|i| i.name == "Base_low Mirror X")
+    });
+    let mirror = e
+        .scene
+        .items
+        .iter()
+        .find(|i| i.name == "Base_low Mirror X")
+        .unwrap();
+    let low = e.scene.item(base_id).unwrap();
+    assert_eq!(mirror.instance_of, Some(base_id));
+    assert_eq!(mirror.transform.scale.x, -1.0);
+    let world = |id: u64| e.scene.world_matrix(id).unwrap().w_axis.truncate();
+    assert!((world(mirror.id).x + world(low.id).x).abs() < 1e-9);
+    assert!(!mirror.common.extras.tags.iter().any(|t| t.kind == "PLID"));
+    // Merge Coplanar: a Merge Polygons on the low-poly's stack.
+    e.scene.selection.item = Some(base_id);
+    kit_jobs::push(command("mergeCoplanar", &[]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene
+            .item(base_id)
+            .and_then(|i| i.mesh_stack.as_ref())
+            .is_some_and(|s| !s.ops.is_empty())
+    });
     kit_jobs::push(command(
         "option",
         &[("key", "import_mode"), ("value", "wrong")],
