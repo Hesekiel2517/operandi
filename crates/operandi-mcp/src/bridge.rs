@@ -647,7 +647,7 @@ impl Bridge {
             }
             "command_help" => {
                 crate::commands::check_keys(name, args, &["command"])?;
-                crate::commands::help(args.get("command").and_then(Value::as_str))
+                crate::commands::help(&self.editor, args.get("command").and_then(Value::as_str))
             }
             "item_get" => crate::properties::item_get(&self.editor, args),
             "camera_set" => self.staged(|e| crate::properties::camera_set(e, args)),

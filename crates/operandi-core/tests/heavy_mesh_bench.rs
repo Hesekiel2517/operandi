@@ -227,6 +227,7 @@ fn skinned_arm(side: u32) -> (Editor, u64, u64) {
             },
             selection: None,
             selops: Vec::new(),
+            falloffs: Vec::new(),
         }],
         next_id: 1,
     });

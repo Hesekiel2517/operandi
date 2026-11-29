@@ -4,7 +4,8 @@
 //! the kit is (its id, which is also its command namespace), which kit
 //! contract it was written for ([`KIT_API_VERSION`]) and what it adds.
 //! Contract version 1 adds file importers run by a helper program
-//! ([`ImporterDecl`]); later versions add more kinds of parts.
+//! ([`ImporterDecl`]); version 2 adds commands made of command lines
+//! (`kit_commands::CommandDecl`); later versions add more kinds of parts.
 //!
 //! The manifest is strict: an unknown field is refused, so a typo shows
 //! up when the kit is loaded rather than as a part that silently does
@@ -20,8 +21,9 @@ use std::path::{Component, Path};
 ///
 /// Bump it only when a manifest field or the helper protocol changes
 /// meaning (adding an optional field doesn't). Version 1: `[kit]` and
-/// `[[importer]]`, helper protocol 1 (docs/KITS.md).
-pub const KIT_API_VERSION: u32 = 1;
+/// `[[importer]]`, helper protocol 1 (docs/KITS.md). Version 2 adds
+/// `[[command]]` (`kit_commands`); API 1 kits load as before.
+pub const KIT_API_VERSION: u32 = 2;
 
 /// The manifest's file name, at the top of the kit's folder.
 pub const MANIFEST_FILE: &str = "kit.toml";
@@ -60,6 +62,9 @@ pub struct KitManifest {
     /// File types the kit can import (`[[importer]]` tables).
     #[serde(default, rename = "importer")]
     pub importers: Vec<ImporterDecl>,
+    /// Commands the kit adds (`[[command]]` tables, kit API 2).
+    #[serde(default, rename = "command")]
+    pub commands: Vec<crate::kit_commands::CommandDecl>,
 }
 
 /// The `[kit]` table.
@@ -208,7 +213,7 @@ impl KitManifest {
                 check_inside(path)?;
             }
         }
-        Ok(())
+        crate::kit_commands::check_decls(k.api_version, &self.commands)
     }
 }
 

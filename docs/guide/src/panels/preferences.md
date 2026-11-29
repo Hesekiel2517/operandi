@@ -42,6 +42,13 @@ applies to every view.
   It works for orbit, pan, zoom, tool handles and the drags that change a
   value; selecting, drawing and brush strokes stay under the pointer.
 
+## Smooth Navigation
+
+**Smooth Navigation** on the **Remapping** page, on at first, lets a turn
+of the mouse wheel glide the 3D and UV views into place over a few frames.
+Turn it off and each wheel turn lands at once: the view stops dead where
+the wheel puts it. The zoom is the same either way; only the glide goes.
+
 ## Trackball Rotation
 
 **Trackball Rotation** on the **Remapping** page, off at first, makes

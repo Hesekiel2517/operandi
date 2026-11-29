@@ -259,6 +259,7 @@ impl Operandi {
                 && item.texture.is_none()
                 && item.locator.is_none()
                 && item.environment.is_none()
+                && item.falloff.is_none()
                 && item.kit.is_none();
             row.style = NameStyle {
                 // CL-21: the render camera's row is bold, with its marker.
@@ -1004,6 +1005,9 @@ fn rig_icon(kind: &str) -> icons::Icon {
 fn item_type_icon(item: &operandi_core::Item) -> icons::Icon {
     if item.backdrop.is_some() {
         icons::Icon::Polygon
+    } else if item.is_falloff() {
+        // MSF-03: falloff items are listed like any other item.
+        icons::Icon::Falloff
     } else {
         icons::Icon::Cube
     }

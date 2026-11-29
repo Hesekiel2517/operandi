@@ -443,3 +443,47 @@ fn bridge_joins_two_border_chains_and_two_loops() {
     }
     assert!(edge_bridge_geometry(&m, &[(1, 2)], 0, 0).is_err());
 }
+
+/// Two quads whose spin lands on a straight column of points, as on a boxy
+/// cage (a hand's palm, 2026-11-28): points 0, 2, 3 and 4 all sit on x = 1.
+/// Spinning edge 0–1 makes polygon 2–3–0–4, every corner on that line.
+fn straight_column() -> Mesh {
+    mesh(
+        &[
+            [1., -1., 0.],
+            [0., 0., 0.],
+            [1., 1., 0.],
+            [1., 0., 0.],
+            [1., -2., 0.],
+            [0., -2., 0.],
+        ],
+        &[&[0, 1, 2, 3], &[1, 0, 4, 5]],
+    )
+}
+
+#[test]
+fn spin_onto_a_straight_column_keeps_a_flagged_flat_polygon() {
+    let m = straight_column();
+    let (out, sel) = run(&m, &[(0, 1)], EdgeCommand::Spin);
+    // The in-between state is kept, not refused: one polygon has no area
+    // and is flagged as a deliberate degenerate polygon.
+    let flat: Vec<u32> = (0..out.faces.len() as u32)
+        .filter(|&f| out.normal(f as usize) == DVec3::ZERO)
+        .collect();
+    assert_eq!(flat.len(), 1);
+    assert_eq!(
+        out.attributes.degenerate_faces,
+        flat.iter().copied().collect()
+    );
+    // Subdividing it still works.
+    let options = operandi_core::polygon_subdivide::SubdivideOptions::default();
+    operandi_core::polygon_subdivide::subdivide_polygons(&out, &[], &options, 1).unwrap();
+    // Another edge command on the mesh keeps the flag on the flat polygon.
+    let (other, _) = run(&out, &[(4, 5)], EdgeCommand::Subdivide);
+    assert_eq!(other.attributes.degenerate_faces.len(), 1);
+    // Spinning the same edge again gives the polygon area back and drops
+    // the flag.
+    let (again, _) = run(&out, &sel, EdgeCommand::Spin);
+    assert!(again.attributes.degenerate_faces.is_empty());
+    assert!((0..2).all(|f| again.normal(f) != DVec3::ZERO));
+}

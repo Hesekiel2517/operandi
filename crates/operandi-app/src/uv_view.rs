@@ -638,7 +638,7 @@ impl Operandi {
         let (mods, hover) = ui.input(|i| (i.modifiers, i.pointer.hover_pos()));
         // Wheel: zoom about the pointer.
         if let Some(p) = hover.filter(|p| r.contains(*p)) {
-            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+            let scroll = self.view_scroll(ui).y;
             if scroll != 0. {
                 uv.zoom_about((scroll as f64 / 200.).exp(), uv.to_uv(r, p));
             }

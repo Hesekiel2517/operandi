@@ -1,10 +1,11 @@
-<!-- help-ids: operandi.kit.list, operandi.kit.install, operandi.kit.enable, operandi.kit.disable, operandi.kit.reload, operandi.kit.openFolder ; template: concept ; since: 0.1.0 -->
+<!-- help-ids: operandi.kit.check, operandi.kit.list, operandi.kit.install, operandi.kit.enable, operandi.kit.disable, operandi.kit.reload, operandi.kit.openFolder ; template: concept ; since: 0.1.0 -->
 # Kits and extensions
 
 A kit is an add-on that extends Operandi. In this version a kit can add
 file types to **File > Import**, read by a small program that comes with
-the kit. This page shows how to install and turn on a kit, what else you
-can extend today, and what isn't there yet.
+the kit, and commands of its own, made of command lines Operandi already
+runs. This page shows how to install and turn on a kit, how to use its
+commands, what else you can extend today, and what isn't there yet.
 
 ## Install a kit
 
@@ -16,16 +17,18 @@ typing commands in the command line.
    Put your own file's path between the braces. The kit is copied into the
    **Kits** folder and left off.
 2. Type `operandi.kit.list` to check it's there. The status line lists each
-   kit with its version, whether it's on, and the file types it adds.
+   kit with its version, whether it's on, and the file types and commands
+   it adds.
 3. Type `operandi.kit.enable id:step_import`, using the kit's id from the
-   list. The status line says which file types **File > Import** now reads.
+   list. The status line says which file types **File > Import** now reads
+   and which commands the kit added.
 
 A kit runs a program of its own on your computer when you import with it.
 Only turn on kits from people you trust. Installing a kit never turns it
 on; Operandi remembers which kits you turned on for next time.
 
 - `operandi.kit.disable id:<id>` turns a kit off. Its file types leave
-  **File > Import**; nothing else changes.
+  **File > Import** and its commands go at once; nothing else changes.
 - `operandi.kit.openFolder` shows the **Kits** folder, inside Operandi's
   data folder. To remove a kit, quit Operandi and delete its folder there.
 - `operandi.kit.reload` reads the folder again after you change a kit by
@@ -37,6 +40,69 @@ or by dropping the file on the window. Operandi waits while the kit reads
 the file. If the kit fails, the import stops with the kit's own error
 message and your scene is left as it was. A kit that takes longer than its
 time limit is stopped.
+
+## Commands from kits
+
+A kit can add commands, such as `command_macro.pair`. Each one runs a few
+of Operandi's own command lines in turn. Once the kit is on, you use its
+commands like built-in ones:
+
+- type them on the command line, with arguments by name
+  (`command_macro.pair first:Left second:Right`) or in order
+  (`command_macro.pair Left Right`). Put a value with spaces in braces:
+  `macroDemo.namedMesh {Road Sign}`;
+- put them on a menu, pie menu or toolbox button, the same way as any
+  other command line;
+- run them from a script with `operandi.run("command_macro.pair")`, or
+  through the MCP bridge when all of the command's lines can run without
+  the window;
+- type `help <name>` to see what a command does and which kit it came
+  from, and `command.list <word>` to find commands; kit commands show
+  their kit's name in brackets.
+
+A kit command is one undo step: **Undo** takes back everything it did. If
+one of its lines fails, the command stops, everything it did so far is
+undone, and the status line shows that line's message.
+
+When you turn a kit off, its commands go at once. A menu entry or button
+that names one stays where it is but shows in red and does nothing, until
+you turn the kit on again.
+
+If two kits that are on add a command with the same name, the kit whose
+folder comes first by name keeps it. The other kit loads without that
+command, and `operandi.kit.list` says so.
+
+To try it, install the example kit from the source,
+`operandi.kit.install path:{<source folder>/examples/kits/command_macro}`,
+and turn it on with `operandi.kit.enable id:command_macro`.
+
+## Kits written for the reference app
+
+Some kits were written for the reference app that Operandi follows, not
+for Operandi. You can find out what such a kit would do here before you
+install it:
+
+1. Type `operandi.kit.check path:{/Users/me/Downloads/bevel_tools}`, with the
+   kit's folder or `.zip` between the braces. Nothing in the kit runs:
+   Operandi only reads its files.
+2. The report lists every part of the kit, each marked **works**,
+   **partly**, **not yet** (with the step of Operandi's kit work that
+   makes it work) or **never** (with why), and the file it came from. It
+   ends with the command names the kit uses and which of them Operandi
+   doesn't have, most used first, and any tools it starts that Operandi
+   doesn't have.
+
+You can install and turn on such a kit like any other. In this version it
+adds nothing yet when it's on; `operandi.kit.list` shows it as
+"reference-style kit" with how many of its parts work and how many don't
+yet. Its licence shows as "not stated" unless the kit says. A kit made
+only for another kind of computer is listed as "not for this platform"
+and can't be turned on.
+
+Parts that never work here: compiled plug-ins (`.lx`, `.dll`, `.dylib`,
+`.so` files), which are built for the reference app, and Perl or Lua
+scripts (Operandi runs Python only). Their authors can rewrite them as a
+helper program or in Python.
 
 ## Put a script on a menu or button
 
@@ -86,9 +152,11 @@ Mesh operations of an unknown kind are kept the same way.
 
 ## Make a kit
 
-[docs/KITS.md](https://github.com/operandi3d/operandi/blob/main/docs/KITS.md)
-explains how to make a kit, and `examples/kits/off_import` in the source
-is a small one to copy.
+[Making kits](../kits/README.md) explains how to make a kit. Start with
+its [getting-started tutorial](../kits/getting-started.md), which builds a small importer with a command of its own. In the source,
+`examples/kits/tri_import` is that tutorial's kit,
+`examples/kits/off_import` a file importer with a compiled helper, and
+`examples/kits/command_macro` a kit that only adds commands.
 
 ## For developers building Operandi
 
@@ -110,8 +178,11 @@ This version has none of the following:
 
 - a **Kits** window or menu (kits are managed with the commands above);
 - a progress bar or **Cancel** while a kit imports;
-- kits that export, add commands, panels or mesh operations, or draw and
-  edit kit items;
+- kits that export, add panels or mesh operations, or draw and edit kit
+  items;
+- any part of a kit written for the reference app working (the check
+  report lists what will);
+- dialogs for kit commands (give their values on the command line);
 - commands, panels or mesh operations written in Python;
 - compiled modules loaded while Operandi runs.
 

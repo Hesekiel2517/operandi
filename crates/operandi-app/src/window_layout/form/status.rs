@@ -4,7 +4,8 @@
 //! It shows where a channel's value comes from: `None` (at the default),
 //! `Constant` (a set, non-default value), and since animation phase 1
 //! `Animated`, `Key` (a key on this frame) and `Edited` (TK-41: edited but
-//! not keyed; the next time change drops it). Keyable rows (anim_ui.rs):
+//! not keyed; the next time change drops it); `Driven` and `Driver` for
+//! links (GitHub #41; core's channel_state.rs works the state out). Keyable rows (anim_ui.rs):
 //! left-click sets or removes a key, right-click has the key commands.
 //! Other rows: right-click the light or the label for Reset to Default
 //! (CH-Q1).
@@ -32,7 +33,6 @@ pub(crate) enum ChannelStatus {
     /// wire in the node view (node editing, NE-04).
     Driven,
     /// Drives other channels (an arrow over the dot).
-    #[allow(dead_code)]
     Driver,
     /// Selected items' channels disagree in where their values come from.
     Mixed,
@@ -102,6 +102,23 @@ pub(crate) fn paint(painter: &Painter, at: Pos2, status: ChannelStatus, enabled:
                 }
                 _ => {}
             }
+        }
+        // GitHub #41: a ring with an arrow out of it, up and to the
+        // right: this channel feeds a link.
+        ChannelStatus::Driver => {
+            painter.circle_stroke(at, r, Stroke::new(1.0f32, color));
+            let arrow = if enabled {
+                theme::orange()
+            } else {
+                theme::disabled_text()
+            };
+            let stroke = Stroke::new(1.5f32, arrow);
+            let from = at + eframe::egui::vec2(-r * 0.5, r * 0.5);
+            let tip = at + eframe::egui::vec2(r * 0.9, -r * 0.9);
+            painter.line_segment([from, tip], stroke);
+            let head = r * 0.7;
+            painter.line_segment([tip, tip + eframe::egui::vec2(-head, 0.)], stroke);
+            painter.line_segment([tip, tip + eframe::egui::vec2(0., head)], stroke);
         }
         // Half filled: the selected items differ.
         ChannelStatus::Mixed => {

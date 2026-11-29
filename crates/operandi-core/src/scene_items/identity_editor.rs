@@ -295,6 +295,7 @@ impl Editor {
                 | Command::MeshOpFreeze { .. }
                 | Command::MeshOpFreezeAll
                 | Command::MeshOpEditBase { .. }
+                | Command::MeshOpFalloff(_)
                 // Spec freeze-transforms rule 4.2.10: Freeze bakes into the
                 // Base Mesh and the stack stays live.
                 | Command::FreezeTransform { .. }

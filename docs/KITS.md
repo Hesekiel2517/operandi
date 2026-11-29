@@ -1,203 +1,68 @@
-# Making a kit
+# Operandi kit developer guide
 
 A kit is an optional add-on for Operandi: a folder with a `kit.toml`
 manifest and the files it needs. People install it from a zip and turn it
-on themselves. This page is the contract a kit is written against. It's
-for kit authors, including contributors working from a fork with their own
-AI assistant: everything you need is here and in `examples/kits/off_import`.
-
-**What a kit can do today (kit API 1):** add file types to File > Import.
-The kit ships a *helper program* that converts the file into a format
-Operandi already reads. That's enough for importers such as STEP (with
-OpenCascade in the helper). More kinds of parts come in later API
-versions (see "What's next"); kits written for API 1 keep working.
+on themselves. This guide is for kit authors, including contributors
+working from a fork with their own AI assistant: everything you need is
+here and in `examples/kits/`.
 
 The user guide's page for people installing kits is
-[guide/src/scripting/kits.md](guide/src/scripting/kits.md). The longer
-design notes behind this are in the kits plan (K1..K12) and the approved
-rules KIT-1..KIT-4, summarised at the end.
+[guide/src/scripting/kits.md](guide/src/scripting/kits.md).
 
-## Start from the example
+## What a kit can do
 
-```bash
-cp -R examples/kits/off_import ~/my_kit      # then rename it to your kit's id
-scripts/package-kit.sh examples/kits/off_import
-```
+| Kit API | A kit can | Page |
+|---|---|---|
+| 1 | add file types to **File > Import**, read by a helper program the kit ships | [Importers](guide/src/kits/importers.md) |
+| 2 | add commands made of command lines Operandi already runs | [Kit commands](guide/src/kits/commands.md) |
 
-The example imports OFF files (a simple text mesh format). Its helper is
-about 150 lines of Rust with no dependencies. `package-kit.sh` builds it
-(through the kit's `build-kit.sh`) and writes
-`development/kits/off_import-1.0.0-<os>-<arch>.zip`. Install that in
-Operandi with `operandi.kit.install path:{<zip>}`, turn it on with
-`operandi.kit.enable id:off_import`, and import `cube.off`.
+Kits written for an older API keep working unchanged: an
+`api_version = 1` kit loads and behaves exactly as it always did.
 
-## The kit folder
+## The guide
 
-```
-step_import/                 the folder is named after the kit's id
-  kit.toml                   the manifest (required)
-  bin/macos-aarch64/step-helper
-  bin/windows-x86_64/step-helper.exe
-  ...                        anything else the helper needs (libraries, data)
-```
+The pages live in the User Guide, so they are published with it at
+operandi3d.org/guide/ under **Scripting and the test bridge > Making
+kits** ([guide/src/kits/](guide/src/kits/README.md)). The web pages call
+Modo "the reference app", as the whole User Guide does.
 
-Installed kits live in the **Kits** folder inside Operandi's data folder
-(`operandi.kit.openFolder` shows it; QA builds use `OPERANDI_DEV_DATA`).
-Which kits are on is kept in `kits.toml` next to it. Nothing in a kit runs
-until the user turns it on.
+1. **[Getting started](guide/src/kits/getting-started.md)**: build a kit end to
+   end, an importer and a command, in about half an hour.
+2. **[kit.toml reference](guide/src/kits/manifest.md)**: every table and field,
+   which API brought it, and the checks.
+3. **[Importers and helper protocol 1](guide/src/kits/importers.md)**: how
+   Operandi runs a helper, output formats, writing and testing helpers.
+4. **[Kit commands](guide/src/kits/commands.md)**: arguments, undo, queries, names,
+   and the `operandi.kit.*` commands that manage kits.
+5. **[Packaging, licences and shipping](guide/src/kits/packaging.md)**: the zip,
+   signing, licences, a checklist before you publish.
+6. **[Troubleshooting](guide/src/kits/troubleshooting.md)**: every error message,
+   what causes it, how to fix it.
+7. **[Porting a Modo kit](guide/src/kits/porting.md)**: `operandi.kit.check` and
+   its port report, what works today, porting by hand.
 
-## kit.toml
+## Examples
 
-```toml
-[kit]
-id = "step_import"            # required
-name = "STEP Import"          # required
-version = "1.0.0"             # required, your own version
-api_version = 1               # required, the kit API you wrote for
-licence = "GPL-3.0-or-later"  # required, SPDX expression
-authors = ["Your Name"]
-description = "Reads STEP and STP files with OpenCascade."
-homepage = "https://example.org/step-kit"
-
-[[importer]]                  # one per group of file types
-label = "STEP files"          # shown in the Import dialog
-extensions = ["step", "stp"]  # lower case, no dot
-output = "glb"                # what the helper writes (see below)
-timeout_seconds = 600         # default 600, at most a day
-
-[importer.helper]             # the helper per platform, inside the kit
-macos-aarch64 = "bin/macos-aarch64/step-helper"
-macos-x86_64 = "bin/macos-x86_64/step-helper"
-windows-x86_64 = "bin/windows-x86_64/step-helper.exe"
-linux-x86_64 = "bin/linux-x86_64/step-helper"
-```
-
-Rules Operandi checks when it reads the manifest (each failure names the
-field):
-
-- **id**: 1 to 32 lower-case letters, digits or `_`, starting with a
-  letter. It is also the kit's command namespace for later API versions
-  (`step_import.remesh`), so it can't be one of Operandi's own namespaces
-  (`poly`, `operandi`, `scene` ...). The kit's folder must have this name.
-- **api_version**: a kit for a newer API than the running Operandi is
-  refused with "This kit needs kit API N", never half-loaded.
-- **Unknown fields are errors.** A typo shows up straight away instead of
-  a part that silently does nothing.
-- **extensions**: not one Operandi reads itself (obj, fbx, usd ... and
-  lxo, opscene); a kit adds file types, it can't take one over. If two
-  kits that are on claim the same extension, the first by folder name
-  keeps it and the other is reported.
-- **output**: one of `glb`, `gltf`, `ply`, `fbx`, `usd`, `usda`, `usdc`,
-  `usdz`. These carry their own units and axes. OBJ and STL aren't
-  allowed, because Operandi would rescale them by the user's File I/O
-  preferences. glTF/GLB is the best choice for most importers: metres,
-  Y up, materials, hierarchy.
-- **helper**: platform keys are `<os>-<arch>` as Rust names them
-  (`macos-aarch64`, `macos-x86_64`, `linux-x86_64`, `linux-aarch64`,
-  `windows-x86_64`, `windows-aarch64`), or `any` for a helper that runs
-  everywhere (a script with a `#!` line). Paths are relative, use `/`, and
-  stay inside the kit folder. A zip needs only the helper for its own
-  platform; a platform with no helper reports "has no helper for ...".
-
-## Helper protocol 1
-
-For each import Operandi runs the helper as a separate program:
-
-```
-<helper> import <input file> <output file>
-```
-
-- The working folder is the kit's folder. `OPERANDI_KIT_PROTOCOL=1` and
-  `OPERANDI_KIT_DIR=<kit folder>` are set. Check the protocol and exit
-  with an error if it isn't one you know.
-- `<input file>` is an absolute path. `<output file>` is in a new, empty
-  scratch folder, ends in the manifest's `output` extension, and is named
-  after the input (Operandi names the imported items from it). You may
-  write other files next to it (a glTF's `.bin` and textures); the
-  folder is deleted afterwards.
-- Write the scene to `<output file>` and exit 0. Operandi reads it with
-  its own reader, so what comes in is exactly what that reader takes from
-  the format (for glTF: meshes, hierarchy, UVs, basic materials).
-- **Notes for the user**: print lines starting `note:` on stdout
-  ("note: 3 faces could not be meshed"). They're shown with the import's
-  other notes. Other stdout lines are ignored.
-- **Errors**: print a plain message on stderr and exit non-zero. The user
-  sees the last few stderr lines, so make the last one say what went
-  wrong.
-- A helper that crashes, exits non-zero, writes no file, or runs past
-  `timeout_seconds` fails the import; Operandi and the open scene are
-  untouched. Stdin is closed: never wait for input.
-- Don't touch any file except the output folder, and don't reach the
-  network.
-
-Today the import runs while the user waits, with no progress bar or Cancel
-(coming in a later slice). Keep the timeout realistic and print progress
-notes only as `note:` lines at the end.
-
-## Packaging
-
-```bash
-scripts/package-kit.sh <kit folder> [output folder]
-```
-
-It runs the kit's `build-kit.sh` if there is one, checks `kit.toml`, and
-zips the folder (leaving out dot files and `target/` folders) as
-`<id>-<version>-<os>-<arch>.zip`, one per platform. The kit can sit at
-the top of the zip or inside one folder; both install. Users install with
-`operandi.kit.install path:{<zip>}`; `replace:true` installs over an older
-version. Operandi marks the declared helpers runnable when it installs,
-and every other file keeps the executable bits it has in the zip or the
-folder (so a helper can start a bundled interpreter). A kit installed from
-a folder keeps its dot folders, such as a Python wheel's `.dylibs/`; only
-version-control folders (`.git`) and Finder files (`.DS_Store`, `._*`) are
-left out.
-
-Shipping kits:
-
-- **macOS** blocks programs from the internet that aren't signed and
-  notarized. Sign and notarize your helper (and any libraries next to it)
-  before zipping, or users get a "can't be opened" message the first time
-  they import. Signing is the kit author's job.
-- **Windows**: an unsigned helper may get a SmartScreen warning.
-- **Where to publish**: for now, a release on your own GitHub repository
-  or website. There is no in-app kit list yet.
-
-## Licences
-
-Operandi is GPL-3.0-or-later. A helper program is a separate program that
-Operandi only runs and exchanges files with, so it may use any licence
-(decision D2 in the extensibility plan). Say which in `licence`, and ship
-the licence texts of what's inside (OpenCascade is LGPL-2.1 with an
-exception; check the exact text of the version you use). Later kit parts
-that run *inside* Operandi (Python, WebAssembly) must be GPL-compatible.
-
-Clean room: kits for Operandi follow the same Modo rule as the rest of the
-project ([CLEAN_ROOM.md](CLEAN_ROOM.md)): nothing from reverse engineering
-Modo, nothing copied from it.
-
-## Testing your kit
-
-- Unit-test your helper on its own (the example has `cargo test` tests in
-  `helper/`).
-- In a QA build, install the zip, turn it on, import a few real files,
-  including a broken one and a big one.
-- In Operandi's own tests, `crates/operandi-core/tests/kits.rs` shows how
-  to drive a kit without the app (`kit_folder::install`,
-  `kit_import::load`, `kit_import::run`). Its ignored test
-  `the_example_kit_imports_its_cube` packs and installs the example kit
-  end to end:
-  `cargo test --locked --workspace -- kits::the_example_kit --ignored`.
-
-## Commands
-
-| Command | Does |
+| Folder | Shows |
 |---|---|
-| `operandi.kit.list` | Each kit: id, version, on or off, file types, or why it can't load |
-| `operandi.kit.install path:<zip or folder> [replace:true]` | Installs, left off |
-| `operandi.kit.enable id:<id>` | Turns a kit on (the user's "I trust this kit" step) |
-| `operandi.kit.disable id:<id>` | Turns it off |
-| `operandi.kit.reload` | Reads the Kits folder again |
-| `operandi.kit.openFolder` | Shows the Kits folder |
+| [`examples/kits/tri_import`](../examples/kits/tri_import) | The tutorial's kit: a Python helper importer plus a command (API 2). |
+| [`examples/kits/off_import`](../examples/kits/off_import) | An importer with a compiled Rust helper and a `build-kit.sh` (API 1). |
+| [`examples/kits/command_macro`](../examples/kits/command_macro) | Commands only, no helper (API 2). |
+| [`fixtures/kits/reference_demo`](../fixtures/kits/reference_demo) | A hand-written Modo-style kit for `operandi.kit.check`. |
+
+## Where the old sections went
+
+Code comments and older notes point at sections of this file by name.
+They now live here:
+
+| Old section | Now |
+|---|---|
+| Start from the example | [Getting started](guide/src/kits/getting-started.md) |
+| The kit folder, Packaging, Licences | [Packaging](guide/src/kits/packaging.md) |
+| kit.toml | [kit.toml reference](guide/src/kits/manifest.md) |
+| Helper protocol 1, Testing your kit | [Importers](guide/src/kits/importers.md) |
+| Kit commands, Names, Commands | [Kit commands](guide/src/kits/commands.md) |
+| Reference-style kits | [Porting](guide/src/kits/porting.md) |
 
 ## Where it lives in the code
 
@@ -206,10 +71,19 @@ Modo, nothing copied from it.
 | `crates/operandi-core/src/kits/kit_manifest.rs` | `kit.toml`, `KIT_API_VERSION`, the checks |
 | `crates/operandi-core/src/kits/kit_folder.rs` | Finding kits, `kits.toml`, installing |
 | `crates/operandi-core/src/kits/kit_import.rs` | The importer table, helper protocol 1 |
+| `crates/operandi-core/src/kits/kit_reference.rs` | Modo-style kits: index.cfg, imports, conditions, `PART_RULES`, the port report |
+| `crates/operandi-core/src/kits/kit_commands.rs` | `[[command]]` tables, their checks, the kit command table (one per editor, `Editor::added_commands`), running them headless |
+| `crates/operandi-core/src/commands/command_runtime.rs` | `Registry::register_kit` / `unregister_kit`, the API 2 name rule |
 | `crates/operandi-core/src/interchange/mod.rs` | `import` hands kit file types to the table |
 | `crates/operandi-app/src/kits/kit_commands.rs` | `operandi.kit.*`, loading kits at start-up |
-| `examples/kits/off_import/` | The example kit |
+| `crates/operandi-app/src/kits/kit_command_run.rs` | Kit commands in the app's registry, running their lines |
 | `scripts/package-kit.sh` | Packaging |
+
+Tests: `crates/operandi-core/tests/kits.rs` (manifest, folder, importers),
+`kit_commands.rs` (commands, and the tutorial kit end to end),
+`kit_reference.rs` (Modo-style kits); in the app,
+`kit_command_run_tests.rs` runs `command_macro` typed, from a script and
+over the MCP bridge.
 
 ## Rules that don't change (KIT-1..KIT-4, approved 2026-11-17)
 
@@ -225,15 +99,19 @@ Scene files never carry runnable code (D5).
 
 ## What's next
 
-Later slices, each a small merge; API 1 kits keep working through all of
-them:
+Later steps, each a small merge; API 1 and API 2 kits keep working
+through all of them:
 
 - a progress bar and **Cancel** for imports, and the import off the main
   thread;
 - a Kits window (list, turn on with a trust prompt, install, remove)
   following the UI bible;
 - exporters through the same helper route;
-- kit commands from the manifest, reaching the MCP bridge and scripts;
+- Modo-style kits, step by step, each step flipping rows of `PART_RULES`
+  (and the port report) to works: help, script aliases, key mappings and
+  icons (step 3), forms such as menus, toolbars and pies (step 4), Python
+  scripts (step 5), Python commands and user values (step 6), then scene
+  access;
 - Python kit parts, then kit forms and panels, kit MeshOps and item kinds.
 
 If your kit needs one of these sooner, say so in an issue: the order

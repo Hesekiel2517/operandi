@@ -17,6 +17,9 @@
 5. Click **Drop** to keep the tube, or **Apply** to keep it and start
    another.
 
+Each time you start **Tube** it begins a new tube with no points. Its
+settings (**Sides**, **Radius** and the rest) are the ones you used last.
+
 **Mode** at the top of **Tool Properties** picks what a click does:
 **Add** points, **Edit** them, or **Delete** them. **Add Point** and
 **Remove Last** add or remove a point at the end of the path.

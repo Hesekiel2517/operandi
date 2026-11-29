@@ -16,8 +16,12 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug)]
 pub struct FoundKit {
     pub dir: PathBuf,
-    /// The checked manifest, or why the kit can't load.
+    /// The checked manifest, or why the kit can't load. A kit with only an
+    /// index.cfg (reference-style) gets a stand-in
+    /// (`kit_reference::stand_in_manifest`).
     pub manifest: std::result::Result<KitManifest, String>,
+    /// The port report of a folder with an index.cfg (kits phase 2).
+    pub reference: Option<crate::kit_reference::PortReport>,
 }
 
 impl FoundKit {
@@ -38,6 +42,11 @@ impl FoundKit {
 /// manifest is missing or wrong is listed with the reason; a second kit
 /// with an id already found, or one in a folder not named after its id,
 /// is listed as a problem too. A missing Kits folder means no kits.
+///
+/// A folder with an index.cfg is a reference-style kit too: read without
+/// running anything, it brings its port report. With only an index.cfg
+/// its id comes from there and its folder may have any name; unreadable
+/// XML makes it "can't load" with the file and line.
 pub fn discover(kits_dir: &Path) -> Vec<FoundKit> {
     let Ok(entries) = std::fs::read_dir(kits_dir) else {
         return Vec::new();
@@ -57,20 +66,41 @@ pub fn discover(kits_dir: &Path) -> Vec<FoundKit> {
     let mut ids = BTreeSet::new();
     dirs.into_iter()
         .map(|dir| {
-            let manifest = KitManifest::read(&dir).and_then(|m| {
-                let folder = dir.file_name().map(|n| n.to_string_lossy().into_owned());
-                if folder.as_deref() != Some(m.kit.id.as_str()) {
-                    return Err(format!(
-                        "Kit \"{}\" must be in a folder named {}",
-                        m.kit.id, m.kit.id
-                    ));
-                }
+            use crate::kit_reference::{self, INDEX_FILE};
+            let has_index = dir.join(INDEX_FILE).is_file();
+            let mut reference = None;
+            let manifest = if has_index && !dir.join(MANIFEST_FILE).is_file() {
+                kit_reference::read_folder(&dir, None).map(|report| {
+                    let m = kit_reference::stand_in_manifest(&report);
+                    reference = Some(report);
+                    m
+                })
+            } else {
+                KitManifest::read(&dir).and_then(|m| {
+                    let folder = dir.file_name().map(|n| n.to_string_lossy().into_owned());
+                    if folder.as_deref() != Some(m.kit.id.as_str()) {
+                        return Err(format!(
+                            "Kit \"{}\" must be in a folder named {}",
+                            m.kit.id, m.kit.id
+                        ));
+                    }
+                    if has_index {
+                        reference = Some(kit_reference::read_folder(&dir, Some(&m))?);
+                    }
+                    Ok(m)
+                })
+            };
+            let manifest = manifest.and_then(|m| {
                 if !ids.insert(m.kit.id.clone()) {
                     return Err(format!("A second kit with id {}", m.kit.id));
                 }
                 Ok(m)
             });
-            FoundKit { dir, manifest }
+            FoundKit {
+                dir,
+                manifest,
+                reference,
+            }
         })
         .collect()
 }
@@ -122,9 +152,31 @@ pub fn install(source: &Path, kits_dir: &Path, replace: bool) -> Result<String> 
     let manifest_text = files
         .iter()
         .find(|(name, ..)| name == MANIFEST_FILE)
-        .map(|(_, bytes, _)| String::from_utf8_lossy(bytes).into_owned())
-        .ok_or_else(|| format!("No {MANIFEST_FILE} at the top of {}", source.display()))?;
-    let manifest = KitManifest::parse(&manifest_text)?;
+        .map(|(_, bytes, _)| String::from_utf8_lossy(bytes).into_owned());
+    let manifest = match manifest_text {
+        Some(text) => KitManifest::parse(&text)?,
+        // A reference-style kit: its id comes from its index.cfg.
+        None if files
+            .iter()
+            .any(|(n, ..)| n == crate::kit_reference::INDEX_FILE) =>
+        {
+            let kit = crate::kit_reference::KitFiles::from_list(
+                files
+                    .iter()
+                    .map(|(n, b, _)| (n.clone(), b.clone()))
+                    .collect(),
+            );
+            let report = crate::kit_reference::read(&kit, None, std::env::consts::OS)?;
+            crate::kit_reference::stand_in_manifest(&report)
+        }
+        None => {
+            return Err(format!(
+                "No {MANIFEST_FILE} or {} at the top of {}",
+                crate::kit_reference::INDEX_FILE,
+                source.display()
+            ));
+        }
+    };
     for (name, ..) in &files {
         kit_manifest::check_inside(name)?;
     }
@@ -179,15 +231,18 @@ type KitFile = crate::interchange::zip::Entry;
 
 /// A kit zip may hold the kit at its top or inside one folder (as
 /// zipping a folder does). Drops that folder from every name, and the
-/// junk macOS adds to zips.
-fn unwrap_top_folder(files: Vec<KitFile>) -> Vec<KitFile> {
+/// junk macOS adds to zips. A kit's top has its kit.toml or index.cfg.
+pub(crate) fn unwrap_top_folder(files: Vec<KitFile>) -> Vec<KitFile> {
     let files: Vec<_> = files
         .into_iter()
         .filter(|(n, ..)| {
             !n.starts_with("__MACOSX/") && !n.ends_with(".DS_Store") && !n.ends_with('/')
         })
         .collect();
-    if files.iter().any(|(n, ..)| n == MANIFEST_FILE) {
+    if files
+        .iter()
+        .any(|(n, ..)| n == MANIFEST_FILE || n == crate::kit_reference::INDEX_FILE)
+    {
         return files;
     }
     let top = files

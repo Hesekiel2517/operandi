@@ -1249,7 +1249,7 @@ impl TypedOp for TransferVertexMapOp {
 #[serde(deny_unknown_fields)]
 pub struct UvFitOp {
     pub name: String,
-    /// 0 Entire, 1 Island, 2 Polygon (the Fit command's grouping).
+    /// 0 Entire, 1 Polygon, 2 Island (the reference's order; MPA-04).
     pub sepa: u32,
     pub keep: bool,
     /// Fraction (0.1 = 10%).
@@ -1297,8 +1297,8 @@ impl TypedOp for UvFitOp {
                 udim: self.udim,
             }),
             grouping: match self.sepa {
-                1 => Grouping::Island,
-                2 => Grouping::Polygon,
+                1 => Grouping::Polygon,
+                2 => Grouping::Island,
                 _ => Grouping::Entire,
             },
         };
@@ -1420,7 +1420,7 @@ pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
             true,
             vec![
                 field("name", "Name", FieldKind::Text),
-                choice("sepa", "Fit", &["Entire", "Island", "Polygon"]),
+                choice("sepa", "Fit", &["Entire", "Polygon", "Island"]),
                 check("keep", "Keep Proportion"),
                 field("gaps", "Gaps", FieldKind::Percent),
                 field(

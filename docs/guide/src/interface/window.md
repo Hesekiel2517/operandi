@@ -123,6 +123,13 @@ hides it. Switch to another app and that app can cover it.
    where it will land.
 2. Let go to dock it, or press **Esc** to cancel.
 
+### Put the layout back
+
+**Layout > Reset Layout…** puts the layout back the way Operandi ships it.
+A floated **Toolbox**, **Items** or **Properties** window docks back into
+its column. Other floating windows stay open. Switching to another layout
+doesn't dock anything: floating windows go with you.
+
 ### Pop out a panel
 
 1. Hold **Control+3**. The **Panels** pie opens round the pointer.

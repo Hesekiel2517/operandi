@@ -238,6 +238,11 @@ pub struct Item {
     /// Native version 57.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replicator: Option<Box<crate::replicator::Replicator>>,
+    /// Set for a falloff item (meshop_tool_chain.rs, MSF-03): a falloff
+    /// that Mesh Stack operations link into their Tool Chain; its mesh
+    /// stays empty. Native version 69.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub falloff: Option<Box<crate::meshop_tool_chain::FalloffItem>>,
     /// Multiresolution sculpting (multires.rs): the base cage, the level
     /// `mesh` holds now and every level's detail. Native version 64.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -514,6 +519,7 @@ impl Scene {
             kit: None,
             instance_of: None,
             replicator: None,
+            falloff: None,
             multires: None,
         });
         self.selection = Selection {
@@ -907,10 +913,13 @@ impl Scene {
     pub fn item_mut(&mut self, id: u64) -> Option<&mut Item> {
         self.item_index(id).map(|i| &mut self.items[i])
     }
-    /// Whether `id` names something with channels: an item or a rig piece
-    /// (rig.rs).
+    /// Whether `id` names something with channels: an item, a rig piece
+    /// (rig.rs) or a shader-tree layer (layer_channels.rs).
     pub fn owns_channels(&self, id: u64) -> bool {
-        self.item(id).is_some() || self.animation.rig.piece(id).is_some()
+        self.item(id).is_some()
+            || self.animation.rig.piece(id).is_some()
+            || crate::layer_channels::layer_of(id)
+                .is_some_and(|l| crate::layer_channels::exists(self, l))
     }
     /// An item's local matrix, rotating and scaling about its pivot
     /// (RG-14, rig.rs).

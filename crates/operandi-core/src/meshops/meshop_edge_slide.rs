@@ -6,7 +6,7 @@
 //! Operandi's Edge Slide works on edges, so the op picks edges. With no
 //! Selection every edge is chosen, which slides nothing on a closed mesh
 //! that has no rails, so pick edges for it. Interpolation is stored by
-//! position (0 Percent, 1 Distance; MOQ-25). The handle, inset, profile
+//! position (0 Distance, 1 Percent, the reference's order; MPA-04). The handle, inset, profile
 //! and point-adding channels are saved and kept, not used.
 use crate::mesh_stack_builtin::{check, choice, distance, finite};
 use crate::mesh_stack_tools::{chosen_edges, hidden};
@@ -18,7 +18,7 @@ use std::sync::Arc;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct EdgeSlideOp {
-    /// 0 Percent, 1 Distance.
+    /// 0 Distance, 1 Percent (the default).
     pub interpolation: u32,
     pub dist: f64,
     /// 1.0 = 100% of each rail.
@@ -68,7 +68,7 @@ impl Default for EdgeSlideOp {
     fn default() -> Self {
         let x = SlideExtras::default();
         Self {
-            interpolation: 0,
+            interpolation: 1,
             dist: 0.,
             percent: 0.,
             stop: x.stop_negative,
@@ -113,9 +113,9 @@ impl TypedOp for EdgeSlideOp {
             "Edge Slide values",
         )?;
         let (amount, by_distance) = match self.interpolation {
-            0 => (self.percent, false),
-            1 => (self.dist, true),
-            _ => return Err("Interpolation must be 0 (Percent) or 1 (Distance)".into()),
+            0 => (self.dist, true),
+            1 => (self.percent, false),
+            _ => return Err("Interpolation must be 0 (Distance) or 1 (Percent)".into()),
         };
         if amount == 0. {
             return Ok(ctx.input.clone());
@@ -141,7 +141,7 @@ impl TypedOp for EdgeSlideOp {
 
 pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
     let mut fields = vec![
-        choice("interpolation", "Interpolation", &["Percent", "Distance"]),
+        choice("interpolation", "Interpolation", &["Distance", "Percent"]),
         Field::new("percent", "Percent", FieldKind::Percent),
         distance("dist", "Distance"),
         check("stop", "Stop Negative Slide"),

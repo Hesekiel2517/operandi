@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "menu.file.openRecent",
+  "label": "Open Recent",
+  "style": "menu",
+  "controls": [
+    {
+      "list": "recentScenes"
+    },
+    {
+      "divider": ""
+    },
+    {
+      "command": "operandi.scene.clearRecent",
+      "label": "Clear Menu"
+    }
+  ]
+}
