@@ -250,7 +250,7 @@ fn the_memory_watch_counts_patches_lighter_than_their_triangles() {
 
 /// The whole frame on a real (headless) card: nine small sheets of one
 /// mesh draw as patches from one build, no evaluated surface is made for
-/// any of them, and the picture is the stored one's.
+/// those nobody edits, and the picture is the stored one's.
 #[test]
 fn a_big_scene_draws_through_patches_and_makes_no_stored_surfaces() {
     let picture = |patches: bool| {
@@ -275,7 +275,9 @@ fn a_big_scene_draws_through_patches_and_makes_no_stored_surfaces() {
         if patches {
             assert_eq!(gpu.patched_items(), SHEETS);
             assert_eq!(a.subdivision_cache.patch_builds(), 1);
-            assert_eq!(a.subdivision_cache.full_builds(), 0);
+            // None but the mesh being edited (the last made): its point
+            // dots sit on its surface.
+            assert!(a.subdivision_cache.full_builds() <= 1);
         } else {
             assert_eq!(gpu.patched_items(), 0);
         }

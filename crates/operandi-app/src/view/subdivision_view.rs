@@ -274,6 +274,7 @@ impl SubdivisionCache {
     }
     /// Patch builds so far: one per mesh and level, however many items
     /// show it.
+    #[cfg(test)]
     pub fn patch_builds(&self) -> u64 {
         self.patch_builds.get()
     }
