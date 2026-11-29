@@ -192,6 +192,10 @@ pub const FALLOFF_OPS: &[&str] = &[
     "setvmap.weight.item",
     "subdivide.tool.item",
     "symmetrize.meshop.item",
+    // TypeOp: the effector and Text Modifier take the falloff as their
+    // activation, letter by letter.
+    "typeop.modifier.item",
+    "typeop.richtext.item",
     "uv.create.item",
     "uv.pelt.item",
     "uv.relax.item",
@@ -246,6 +250,8 @@ const SHAPED: &[&str] = &[
     "prim.ellipsoid.item",
     "prim.sphere.item",
     "prim.toroid.item",
+    "typeop.modifier.item",
+    "typeop.richtext.item",
 ];
 
 /// How a falloff in a Tool Chain combines with the weight of those before

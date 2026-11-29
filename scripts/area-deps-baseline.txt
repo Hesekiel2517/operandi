@@ -41,10 +41,13 @@ app/anim -> app/view
 app/anim -> app/window_layout
 app/commands -> app/(root)
 app/commands -> app/anim
+app/commands -> app/edges
 app/commands -> app/files
 app/commands -> app/graphics
+app/commands -> app/input_devices
 app/commands -> app/items
 app/commands -> app/layouts
+app/commands -> app/menus
 app/commands -> app/painting_ui
 app/commands -> app/render
 app/commands -> app/rigging
@@ -76,6 +79,7 @@ app/edges -> app/window_layout
 app/files -> app/(root)
 app/files -> app/graphics
 app/files -> app/input_devices
+app/files -> app/menus
 app/files -> app/painting_ui
 app/files -> app/presets
 app/files -> app/render
@@ -94,6 +98,7 @@ app/input_devices -> app/anim
 app/input_devices -> app/create_tools
 app/input_devices -> app/edges
 app/input_devices -> app/files
+app/input_devices -> app/graphics
 app/input_devices -> app/items
 app/input_devices -> app/menus
 app/input_devices -> app/presets
@@ -177,6 +182,7 @@ app/render -> app/window_layout
 app/rigging -> app/(root)
 app/rigging -> app/anim
 app/rigging -> app/commands
+app/rigging -> app/input_devices
 app/rigging -> app/render
 app/rigging -> app/window_layout
 app/sculpting -> app/(root)
@@ -193,6 +199,7 @@ app/settings -> app/commands
 app/settings -> app/files
 app/settings -> app/graphics
 app/settings -> app/input_devices
+app/settings -> app/menus
 app/settings -> app/painting_ui
 app/settings -> app/render
 app/settings -> app/view
@@ -460,6 +467,7 @@ core/meshops -> core/rigging
 core/meshops -> core/scene_items
 core/meshops -> core/slicing
 core/meshops -> core/transforms
+core/meshops -> core/typeop
 core/meshops -> core/uv
 core/nodes -> core/commands
 core/nodes -> core/editor
@@ -514,6 +522,7 @@ core/preset -> core/scene_items
 core/preset -> core/uv
 core/primitives -> core/commands
 core/primitives -> core/curve_tools
+core/primitives -> core/deformers
 core/primitives -> core/duplication
 core/primitives -> core/editor
 core/primitives -> core/geometry
@@ -565,6 +574,7 @@ core/sculpting -> core/rigging
 core/sculpting -> core/scene_items
 core/sculpting -> core/selections
 core/sculpting -> core/subdivision
+core/sculpting -> core/tools
 core/sculpting -> core/transforms
 core/selections -> core/commands
 core/selections -> core/edges
@@ -617,6 +627,10 @@ core/transforms -> core/selections
 core/transforms -> core/slicing
 core/transforms -> core/subdivision
 core/transforms -> core/tools
+core/typeop -> core/curve_tools
+core/typeop -> core/geometry
+core/typeop -> core/materials
+core/typeop -> core/meshops
 core/uv -> core/commands
 core/uv -> core/deformers
 core/uv -> core/editor
