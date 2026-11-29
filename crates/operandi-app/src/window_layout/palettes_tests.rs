@@ -497,3 +497,36 @@ fn floating_views_reopen_after_a_restart_and_leave_the_layout_file() {
     let [view]: [u32; 1] = a.views.group_views(Some(window.id)).try_into().unwrap();
     assert_eq!(a.cameras[&view], camera);
 }
+
+#[test]
+fn an_open_palette_lets_an_idle_app_rest() {
+    // Each frame of a floating window used to ask the main window for
+    // another, which drew the window again: frames nonstop while idle.
+    let root = data_root();
+    let (mut a, ctx) = app(&root);
+    a.execute("layout.window hash:groups open:true");
+    assert!(a.palette_open("groups"));
+    let mut idle = || {
+        let out = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)),
+                focused: true,
+                ..Default::default()
+            },
+            |ctx| {
+                a.begin_input(ctx);
+                a.compose(ctx);
+            },
+        );
+        out.viewport_output[&ViewportId::ROOT].repaint_delay
+    };
+    // Settle first (fades, first layouts), then no frame asks for more.
+    let mut delay = std::time::Duration::ZERO;
+    for _ in 0..30 {
+        delay = idle();
+    }
+    assert!(
+        delay > std::time::Duration::from_millis(100),
+        "an idle frame with a palette open asks for the next one in {delay:?}"
+    );
+}
