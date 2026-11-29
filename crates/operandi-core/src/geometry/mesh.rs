@@ -733,19 +733,14 @@ impl Mesh {
             return Err("Polyline has no filled surface".into());
         }
         let f = self.faces.get(face).ok_or("Invalid face")?;
-        // A keyhole: a merged region with holes, each hole joined to the
-        // border by a doubled bridge, so the bridge's points repeat
-        // (CMD-P-05). Admitted as a degenerate face; each of its loops was
-        // checked simple when it was made.
-        let keyhole = f.vertices.len() > 4
-            && self.attributes.degenerate_faces.contains(&(face as u32))
-            && repeats(&f.vertices);
         if f.vertices.len() < 3
             || f.vertices.len() > 4096
             || f.vertices
                 .iter()
                 .any(|&v| v as usize >= self.vertices.len())
-            || (repeats(&f.vertices) && !keyhole)
+            // No keyhole polygons (docs/ARCHITECTURE.md): a polygon that
+            // repeats a point has no surface.
+            || repeats(&f.vertices)
         {
             return Err("Invalid/repeated polygon indices or corner budget (4096)".into());
         }
@@ -833,7 +828,7 @@ impl Mesh {
         }
         let cross = |a: DVec2, b: DVec2, c: DVec2| (b - a).perp_dot(c - a);
         let eps = scale * scale * 1e-12;
-        for i in (0..points.len()).filter(|_| !keyhole) {
+        for i in 0..points.len() {
             let a = points[i];
             let b = points[(i + 1) % points.len()];
             if (a - b).length_squared() <= eps {
@@ -867,24 +862,7 @@ impl Mesh {
         let sign = area.signum();
         let mut remaining: Vec<_> = (0..points.len()).collect();
         let mut out = Vec::new();
-        let same = |a: usize, b: usize| points[a].distance_squared(points[b]) <= eps;
         while remaining.len() > 3 {
-            // A keyhole's bridge leaves zero-width spikes and repeated
-            // corners as the ears around it go: drop them, drawing nothing.
-            if keyhole {
-                let n = remaining.len();
-                if let Some(i) = (0..n).find(|&i| {
-                    let (a, b, c) = (
-                        remaining[(i + n - 1) % n],
-                        remaining[i],
-                        remaining[(i + 1) % n],
-                    );
-                    same(a, b) || same(a, c)
-                }) {
-                    remaining.remove(i);
-                    continue;
-                }
-            }
             let mut found = false;
             for i in 0..remaining.len() {
                 let a = remaining[(i + remaining.len() - 1) % remaining.len()];
@@ -897,8 +875,6 @@ impl Mesh {
                     p != a
                         && p != b
                         && p != c
-                        // A keyhole's repeated point on the ear's corner.
-                        && !(keyhole && (same(p, a) || same(p, b) || same(p, c)))
                         && [
                             cross(points[a], points[b], points[p]),
                             cross(points[b], points[c], points[p]),

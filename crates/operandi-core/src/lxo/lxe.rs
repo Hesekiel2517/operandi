@@ -398,6 +398,13 @@ fn decode(chunks: &[Chunk<'_>], c: &mut Control<'_>) -> Step<Candidate> {
                 )
             })?;
         let mut mesh = layer.mesh;
+        // No keyhole polygons (Jason 2026-11-29): split them on the way in.
+        let (split, done) = crate::split_keyholes(&mesh)
+            .map_err(|e| Error::new("invalid_mesh", 0, &format!("{}: {e}", item.name)))?;
+        mesh = split;
+        if let Some(note) = done.note(&item.name) {
+            report.omit(note);
+        }
         mesh.attributes.extrude_edge_uses = crate::interchange::edge_exceptions(&mesh);
         mesh.validate()
             .map_err(|e| Error::new("invalid_mesh", 0, &format!("{}: {e}", item.name)))?;
