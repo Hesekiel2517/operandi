@@ -645,6 +645,7 @@ pub fn guarded_point_op(
     input: &Mesh,
     op: &MeshOp,
     links: &[Linked],
+    reads: &[f64],
     time: Tick,
     chain: &crate::meshop_tool_chain::ToolChain,
 ) -> std::result::Result<(Mesh, Vec<crate::meshop_types::OpNote>), String> {
@@ -665,6 +666,7 @@ pub fn guarded_point_op(
             selection: None,
             element: def.selection_element(),
             links,
+            reads,
             time,
             notes: Default::default(),
             falloff: (!chain.is_empty()).then_some(chain),
@@ -1219,7 +1221,7 @@ impl Runtime {
     }
 
     /// What each op of `item`'s stack reads besides its values: its
-    /// resolved item links, the time and its Tool Chain, for runs outside the stack's own
+    /// resolved item links, the time, its Tool Chain and its scene reads, for runs outside the stack's own
     /// chain (a Gaussian Splats item's deformers, splat_stack.rs). With
     /// `current`, linked stacks are evaluated now; otherwise `None` while
     /// a linked result is still pending.
@@ -1228,7 +1230,7 @@ impl Runtime {
         scene: &crate::Scene,
         item: &crate::Item,
         current: bool,
-    ) -> Option<Vec<(Vec<Linked>, Tick, crate::meshop_tool_chain::ToolChain)>> {
+    ) -> Option<Vec<crate::splat_stack::OpInput>> {
         let stack = item.mesh_stack.as_ref()?;
         let want = if current { Want::Final } else { Want::Display };
         let inputs = self.inputs_for(scene, item, &stack.ops, want, &mut Vec::new())?;
@@ -1237,7 +1239,7 @@ impl Runtime {
                 .into_iter()
                 .map(|i| {
                     let time = i.time();
-                    (i.links, time, i.falloffs)
+                    (i.links, time, i.falloffs, i.reads)
                 })
                 .collect(),
         )

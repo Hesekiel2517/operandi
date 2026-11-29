@@ -38,8 +38,14 @@ pub fn takes_op(type_id: &str) -> bool {
 }
 
 /// What one op of a splat stack reads besides its values: its item links,
-/// the time and its Tool Chain (`mesh_stack::Runtime::op_inputs`).
-pub type OpInput = (Vec<Linked>, Tick, crate::meshop_tool_chain::ToolChain);
+/// the time, its Tool Chain and its scene reads
+/// (`mesh_stack::Runtime::op_inputs`).
+pub type OpInput = (
+    Vec<Linked>,
+    Tick,
+    crate::meshop_tool_chain::ToolChain,
+    Vec<f64>,
+);
 
 /// Where every splat's centre went and the local deformation at it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -228,8 +234,8 @@ pub fn run_stack(
                     let mut mine = vec![None::<OpStatus>; ops.len()];
                     for (i, op) in ops.iter().enumerate() {
                         if runs.contains(&i) {
-                            let (links, time, chain) = inputs.get(i).unwrap_or(&no_links);
-                            match guarded_point_op(&carrier, op, links, *time, chain) {
+                            let (links, time, chain, reads) = inputs.get(i).unwrap_or(&no_links);
+                            match guarded_point_op(&carrier, op, links, reads, *time, chain) {
                                 Ok((out, notes)) => {
                                     carrier = out;
                                     if !notes.is_empty() {
@@ -363,7 +369,9 @@ impl SplatDrive {
                 .inputs
                 .iter()
                 .zip(&other.inputs)
-                .all(|((la, ta, ca), (lb, tb, cb))| ta == tb && ca == cb && Linked::same(la, lb))
+                .all(|((la, ta, ca, ra), (lb, tb, cb, rb))| {
+                    ta == tb && ca == cb && ra == rb && Linked::same(la, lb)
+                })
     }
 
     /// Nothing moves the splats.
