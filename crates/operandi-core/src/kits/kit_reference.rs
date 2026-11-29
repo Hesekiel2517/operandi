@@ -1194,6 +1194,8 @@ pub fn stand_in_manifest(report: &PortReport) -> crate::kit_manifest::KitManifes
         python: None,
         permissions: Default::default(),
         meshops: Vec::new(),
+        menus: Vec::new(),
+        panels: Vec::new(),
     }
 }
 

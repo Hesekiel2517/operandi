@@ -446,6 +446,8 @@ pub mod kit_item;
 pub mod kit_manifest;
 #[path = "kits/kit_meshop.rs"]
 pub mod kit_meshop;
+#[path = "kits/kit_panel.rs"]
+pub mod kit_panel;
 #[path = "kits/kit_reference.rs"]
 pub mod kit_reference;
 #[path = "anim/layer_channels.rs"]
@@ -604,6 +606,8 @@ pub mod rig_list;
 pub mod rig_schematic;
 #[path = "rigging/rig_user_set.rs"]
 pub mod rig_user_set;
+#[path = "kits/scene_snapshot.rs"]
+pub mod scene_snapshot;
 #[path = "scene_items/scene_time.rs"]
 pub mod scene_time;
 #[path = "rigging/schematic_layout.rs"]

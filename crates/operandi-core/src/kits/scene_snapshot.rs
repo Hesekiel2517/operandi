@@ -1,0 +1,414 @@
+//! `operandi.scene.snapshot` (kit API 2): the evaluated scene as plain
+//! JSON for bridges to outside renderers (KIT-2: they read the scene the
+//! renderers read; KIT-3: they hand it to their own process).
+//!
+//! The answer is small by default: render size, the render camera, every
+//! shown mesh with its world matrix and `revision`, the materials by tag
+//! and the environment. Geometry (points, polygons, material tag per
+//! polygon, UVs and shading normals per polygon corner) comes only for the
+//! meshes named in `geometry:` (ids, or `all`), so a bridge that polls asks
+//! again only for meshes whose `revision` changed.
+use crate::camera_light::Projection;
+use crate::shader_eval::{Context, Expr, Input, Principled};
+use glam::DMat4;
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, HashSet};
+
+/// The handler behind the registry entry: a query changes nothing.
+pub fn run(
+    _: &mut crate::Editor,
+    _: &str,
+    _: &Map<String, Value>,
+) -> Result<Option<crate::Command>, String> {
+    Ok(None)
+}
+
+/// Which meshes the answer carries geometry for.
+enum Geometry {
+    None,
+    All,
+    Some(HashSet<u64>),
+}
+
+fn geometry_arg(a: &Map<String, Value>) -> Result<Geometry, String> {
+    let Some(v) = a.get("geometry") else {
+        return Ok(Geometry::None);
+    };
+    let text = match v {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        Value::Array(list) => list
+            .iter()
+            .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_owned))
+            .collect::<Vec<_>>()
+            .join(","),
+        other => return Err(format!("geometry: {other} isn't a list of item ids")),
+    };
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("all") {
+        return Ok(Geometry::All);
+    }
+    if text.is_empty() {
+        return Ok(Geometry::None);
+    }
+    text.split(',')
+        .map(|s| {
+            s.trim()
+                .parse::<u64>()
+                .map_err(|_| format!("geometry: {s:?} isn't an item id"))
+        })
+        .collect::<Result<HashSet<u64>, String>>()
+        .map(Geometry::Some)
+}
+
+/// `operandi.scene.snapshot [geometry:<ids>|all]`.
+pub fn answer(
+    e: &crate::Editor,
+    name: &str,
+    a: &Map<String, Value>,
+) -> Option<Result<String, String>> {
+    if name != "operandi.scene.snapshot" {
+        return None;
+    }
+    Some(geometry_arg(a).map(|g| snapshot(&e.scene, &g).to_string()))
+}
+
+/// Rows 0-2 the axes, row 3 the position (row-vector convention).
+fn rows(m: DMat4) -> Value {
+    let c = m.to_cols_array_2d();
+    json!([c[0], c[1], c[2], c[3]])
+}
+
+/// What changes the evaluated shape: the mesh's content stamp, its
+/// subdivision settings and the scene's smoothing (the normals).
+fn revision(scene: &crate::Scene, item: &crate::Item) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    serde_json::to_string(&item.subdivision)
+        .unwrap_or_default()
+        .hash(&mut h);
+    format!("{:?}", scene.smoothing).hash(&mut h);
+    format!("{:x}-{:x}", item.mesh.stamp(), h.finish())
+}
+
+fn snapshot(scene: &crate::Scene, geometry: &Geometry) -> Value {
+    let frame = scene.render.frame;
+    let camera_id = scene.render_camera();
+    let size = camera_id
+        .and_then(|id| scene.item(id))
+        .and_then(|i| i.camera.as_ref())
+        .map_or(frame, |c| c.render_size(frame));
+    let tree = scene.shading_tree();
+    let mut materials: BTreeMap<String, Value> = BTreeMap::new();
+    let mut meshes = Vec::new();
+    for item in scene.items.iter().filter(|i| i.is_mesh()) {
+        let visible = scene.shows(item);
+        let Ok(world) = scene.world_matrix(item.id) else {
+            continue;
+        };
+        let mut m = json!({
+            "id": item.id,
+            "name": item.name,
+            "parent": item.parent,
+            "visible": visible,
+            "world": rows(world),
+            "revision": revision(scene, item),
+        });
+        // Each tag's surface, as the first item that uses it sees it.
+        if visible {
+            let ancestors = scene.item_ancestors(item.id);
+            let locators = scene.locator_frames(item.id);
+            for face in item.mesh.faces.iter() {
+                if materials.contains_key(&face.material) {
+                    continue;
+                }
+                let ctx = Context {
+                    item: item.id,
+                    ancestors: &ancestors,
+                    material: &face.material,
+                    part: face.part.as_deref(),
+                    sets: &[],
+                    locators: &locators,
+                };
+                let p = tree.evaluate(&ctx).principled();
+                materials.insert(face.material.clone(), material(scene, &p));
+            }
+        }
+        let wanted = match geometry {
+            Geometry::None => false,
+            Geometry::All => visible,
+            Geometry::Some(ids) => ids.contains(&item.id),
+        };
+        if wanted && let Value::Object(o) = &mut m {
+            for (k, v) in mesh_geometry(scene, item) {
+                o.insert(k, v);
+            }
+        }
+        meshes.push(m);
+    }
+    json!({
+        "render": {"width": size[0], "height": size[1], "samples": scene.render.samples},
+        "camera": camera_id.and_then(|id| camera(scene, id, size)),
+        "materials": materials,
+        "environment": environment(scene),
+        "meshes": meshes,
+    })
+}
+
+/// The evaluated shape: subdivision at its render level, shading normals
+/// as the viewport (and Cycles) shade it, the polygon's UVs from its named
+/// first map, else its own.
+fn mesh_geometry(scene: &crate::Scene, item: &crate::Item) -> Map<String, Value> {
+    use crate::subdivision;
+    let cage: &crate::Mesh = &item.mesh;
+    let evaluated = subdivision::has_smooth(cage)
+        .then(|| {
+            let mut settings = item.subdivision.clone().unwrap_or_default();
+            settings.subdivision_level = settings.subdivision_render_level;
+            settings.catmull_clark_level = settings.catmull_clark_render_level;
+            subdivision::display_surface(cage, &settings).ok()
+        })
+        .flatten();
+    let owned;
+    let mesh: &crate::Mesh = match evaluated {
+        Some((m, _)) => {
+            owned = m;
+            &owned
+        }
+        None => cage,
+    };
+    let normals = crate::shading::mesh_corner_normals(mesh, &scene.smoothing);
+    let first_map = mesh.uv_maps.values().next();
+    let has_uvs = first_map.is_some() || mesh.faces.iter().any(|f| f.uv.is_some());
+    let mut uvs: Vec<[f64; 2]> = Vec::new();
+    let mut corner_normals: Vec<[f64; 3]> = Vec::new();
+    let mut polygons = Vec::with_capacity(mesh.faces.len());
+    let mut tags = Vec::with_capacity(mesh.faces.len());
+    for (f, face) in mesh.faces.iter().enumerate() {
+        polygons.push(face.vertices.clone());
+        tags.push(face.material.clone());
+        for c in 0..face.vertices.len() {
+            if has_uvs {
+                let uv = face
+                    .uv
+                    .as_ref()
+                    .and_then(|u| u.get(c).copied())
+                    .or_else(|| first_map.and_then(|m| m.get(f)?.get(c).copied().flatten()))
+                    .unwrap_or_default();
+                uvs.push([uv.x, uv.y]);
+            }
+            let n = normals
+                .get(f)
+                .and_then(|n| n.get(c))
+                .copied()
+                .unwrap_or_default();
+            corner_normals.push(n.to_array());
+        }
+    }
+    let points: Vec<[f64; 3]> = mesh.vertices.iter().map(|v| v.to_array()).collect();
+    let mut out = Map::new();
+    out.insert("points".into(), json!(points));
+    out.insert("polygons".into(), json!(polygons));
+    out.insert("tags".into(), json!(tags));
+    out.insert("normals".into(), json!(corner_normals));
+    if has_uvs {
+        out.insert("uvs".into(), json!(uvs));
+    }
+    out
+}
+
+/// The first image an input reads, as a file path.
+fn image_of(scene: &crate::Scene, e: &Expr) -> Option<String> {
+    let mut ids = Vec::new();
+    e.images(&mut ids);
+    ids.into_iter()
+        .filter_map(|id| scene.image(id))
+        .map(|i| i.path.clone())
+        .find(|p| !p.is_empty())
+}
+
+/// A surface's main values; an input that reads an image gives its file.
+fn material(scene: &crate::Scene, p: &Principled) -> Value {
+    let input = |which: Input| p.inputs.iter().find(|(i, _)| *i == which).map(|(_, e)| e);
+    let mut m = Map::new();
+    let scalar = |e: &Expr| e.constant().map(|c| c[0]);
+    if let Some(e) = input(Input::BaseColor) {
+        if let Some(c) = e.constant() {
+            m.insert("albedo".into(), json!(c));
+        }
+        if let Some(path) = image_of(scene, e) {
+            m.insert("albedo_tex".into(), json!(path));
+        }
+    }
+    if let Some(e) = input(Input::Roughness) {
+        if let Some(v) = scalar(e) {
+            m.insert("roughness".into(), json!(v));
+        }
+        if let Some(path) = image_of(scene, e) {
+            m.insert("roughness_tex".into(), json!(path));
+        }
+    }
+    for (which, key) in [
+        (Input::Metallic, "metallic"),
+        (Input::SpecularIorLevel, "specular"),
+        (Input::Alpha, "opacity"),
+    ] {
+        if let Some(v) = input(which).and_then(scalar) {
+            m.insert(key.into(), json!(v));
+        }
+    }
+    if let Some(path) = p.bump.as_ref().and_then(|e| image_of(scene, e)) {
+        m.insert("bump_tex".into(), json!(path));
+    }
+    if let Some(path) = p.normal_map.as_ref().and_then(|e| image_of(scene, e)) {
+        m.insert("normal_tex".into(), json!(path));
+    }
+    Value::Object(m)
+}
+
+/// The render camera: its frame as rows (row 2 the camera's back, so −row 2
+/// looks into the scene), the horizontal field of view the picture gets
+/// after the Film Fit, the film offset as a fraction of the picture, and
+/// depth of field.
+fn camera(scene: &crate::Scene, id: u64, size: [u32; 2]) -> Option<Value> {
+    let item = scene.item(id)?;
+    let cam = item.camera.as_ref()?;
+    let frame = crate::camera_light::item_frame(scene, id)?;
+    let aspect = f64::from(size[0]) / f64::from(size[1].max(1));
+    let (half_w, _) = cam.half_tangents(aspect);
+    let shift = cam.film_shift(aspect);
+    let back = -frame.forward;
+    let p = frame.position;
+    let ortho = cam.projection == Projection::Orthographic;
+    let mut c = json!({
+        "id": id,
+        "world": [
+            [frame.right.x, frame.right.y, frame.right.z, 0.0],
+            [frame.up.x, frame.up.y, frame.up.z, 0.0],
+            [back.x, back.y, back.z, 0.0],
+            [p.x, p.y, p.z, 1.0],
+        ],
+        "fov": (2.0 * half_w.atan()).to_degrees(),
+        "projection": if ortho { "orthographic" } else { "perspective" },
+        "lens_shift": [shift[0] / 2.0, shift[1] / 2.0],
+        "focus_distance": scene.camera_focus_distance(id).unwrap_or(cam.focus_distance),
+        "dof": cam.dof.enable,
+        "aperture_radius": cam.dof.aperture_radius(cam.focal_length),
+    });
+    if ortho && let Value::Object(o) = &mut c {
+        o.insert(
+            "ortho_width".into(),
+            json!(2.0 * cam.orthographic_half_size(aspect).0),
+        );
+    }
+    Some(c)
+}
+
+/// The first shown environment's first image layer, else `null`.
+fn environment(scene: &crate::Scene) -> Value {
+    use crate::shader_tree::{NodeKind, TextureEffect, TextureSource};
+    for item in scene.environments().filter(|i| i.visible) {
+        let Some(env) = item.environment.as_ref() else {
+            continue;
+        };
+        for node in env.layers.iter().rev() {
+            let NodeKind::Texture(t) = &node.kind else {
+                continue;
+            };
+            if !node.layer.enable || t.effect != TextureEffect::EnvironmentColor {
+                continue;
+            }
+            if let TextureSource::ImageMap {
+                image: Some(image), ..
+            } = &t.source
+                && let Some(img) = scene.image(*image)
+                && !img.path.is_empty()
+            {
+                return json!({"image": img.path, "intensity": env.intensity});
+            }
+        }
+    }
+    Value::Null
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn add_cube(e: &mut crate::Editor, name: &str) -> u64 {
+        crate::command_line::run_line(e, &format!("mesh.new name:{name}"))
+            .expect("a command")
+            .expect("mesh.new");
+        let id = e.scene.selection.item.expect("the new mesh");
+        let item = e.scene.item_mut(id).expect("item");
+        item.mesh = crate::Mesh::box_mesh(glam::DVec3::ZERO, glam::DVec3::ONE, 0)
+            .expect("box")
+            .into();
+        id
+    }
+
+    fn editor_with_cube() -> crate::Editor {
+        let mut e = crate::Editor::default();
+        add_cube(&mut e, "Cube");
+        e
+    }
+
+    fn ask(e: &crate::Editor, args: Value) -> Value {
+        let Value::Object(a) = args else {
+            unreachable!()
+        };
+        let text = answer(e, "operandi.scene.snapshot", &a)
+            .expect("answers")
+            .expect("ok");
+        serde_json::from_str(&text).expect("json")
+    }
+
+    #[test]
+    fn the_snapshot_lists_meshes_without_geometry_by_default() {
+        let e = editor_with_cube();
+        let s = ask(&e, json!({}));
+        let meshes = s["meshes"].as_array().expect("meshes");
+        assert_eq!(meshes.len(), 1);
+        assert!(meshes[0].get("points").is_none());
+        assert!(meshes[0]["revision"].as_str().is_some());
+        assert_eq!(s["render"]["width"], json!(e.scene.render.frame[0]));
+        assert!(s["materials"].as_object().is_some_and(|m| !m.is_empty()));
+    }
+
+    #[test]
+    fn geometry_comes_per_corner() {
+        let e = editor_with_cube();
+        let s = ask(&e, json!({"geometry": "all"}));
+        let m = &s["meshes"][0];
+        let polygons = m["polygons"].as_array().expect("polygons");
+        let corners: usize = polygons.iter().map(|p| p.as_array().unwrap().len()).sum();
+        assert_eq!(m["normals"].as_array().unwrap().len(), corners);
+        assert_eq!(m["tags"].as_array().unwrap().len(), polygons.len());
+        assert_eq!(m["points"].as_array().unwrap().len(), 8);
+    }
+
+    #[test]
+    fn a_changed_mesh_gets_a_new_revision() {
+        let mut e = editor_with_cube();
+        let before = ask(&e, json!({}))["meshes"][0]["revision"].clone();
+        add_cube(&mut e, "Second");
+        let after = ask(&e, json!({}));
+        assert_eq!(
+            after["meshes"][0]["revision"], before,
+            "the first cube is unchanged"
+        );
+        assert_ne!(
+            after["meshes"][1]["revision"], before,
+            "a new mesh, a new stamp"
+        );
+    }
+
+    #[test]
+    fn a_bad_id_is_refused() {
+        let e = editor_with_cube();
+        let Value::Object(a) = json!({"geometry": "x"}) else {
+            unreachable!()
+        };
+        assert!(answer(&e, "operandi.scene.snapshot", &a).unwrap().is_err());
+    }
+}
