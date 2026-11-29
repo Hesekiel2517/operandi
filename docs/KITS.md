@@ -304,7 +304,8 @@ path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"   # inside [permissions
   Input Map, and kits can't bind keys there yet).
 - **Panels.** Each panel is a palette listed under Layout >
   Windows/Palettes while its kit is on (it opens as its own window; it
-  can't be docked into a layout yet). It shows the status line, the fields
+  can't be docked into a layout yet). It shows the status line (a status
+  of several lines shows a row per line: a list the kit keeps), the fields
   and the buttons, drawn by the shared form panel. A button runs its line,
   adding `key:value` for each panel value whose key is an argument of that
   command (the kit's `[[python.command]] args`, or an Operandi command's own
