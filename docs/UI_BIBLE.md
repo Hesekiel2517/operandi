@@ -6,12 +6,17 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
 
 - Every rule has an ID (**UIC-01** ...). Cite it in specs, code comments,
   PRs and reviews: "breaks UIC-21".
-- New UI follows these rules. Any departure needs the maintainer's OK.
+- New UI follows these rules. Any departure needs the maintainer's OK,
+  given in review: build it, say in the pull request which rule it
+  departs from and why, and don't wait for an answer before starting.
+  The reviewer keeps it or asks you to change it.
 - Tags:
   - **[ref]** the convention itself (the behaviour Operandi copies).
   - **[OP]** an Operandi detail where the convention is silent. Sensible
     default, revisable after the maintainer tries it.
-  - **[Q]** open; ask the maintainer.
+  - **[Q]** open. Pick a sensible default, mark it in the code, mention
+    it in the pull request and carry on; the maintainer settles it in
+    review.
 - Where a detailed Operandi spec already exists, it holds the details and
   this file only states the convention: colour field =
   `ui-architecture-2026-11-07/07-COLOR-NAVIGATION.md` (CN rules), modifier

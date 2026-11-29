@@ -175,6 +175,14 @@ marked *provisional*, and keep going. The maintainer takes the question to Resea
 Ask the maintainer directly only when no reasonable reading exists or the choice is
 hard to undo.
 
+**Contributors' agents:** you usually have no spec, only an issue or a
+brief. Treat its gaps the same way: make the sensible call, record it (as
+a `docs/SPECIFICATION_QUESTIONS.md` entry or under "Decisions I made" in
+the pull request) and keep building. Don't stop to wait for the
+maintainer on design questions, UI bible departures (flag them in the
+pull request), a missing issue (open one yourself) or icons (use a
+placeholder and say so). The maintainer answers in review.
+
 ### Time box
 
 If one problem has blocked a tool for about 45 minutes, stop and tell the maintainer in
@@ -382,8 +390,10 @@ language.
   for the AI tool used, for example
   `Co-Authored-By: Claude <noreply@anthropic.com>`. Say which tool you used
   in the pull request too.
-- Don't push, merge into `main`, rebase, reset, stash, force-delete or rewrite
-  history without the maintainer's OK. Propose a merge and wait.
+- Don't push to `main`, merge into `main`, rebase, reset, stash,
+  force-delete or rewrite history without the maintainer's OK. Propose a
+  merge and wait. (A contributor pushing a branch to their own fork and
+  opening a pull request needs only their own OK, not the maintainer's.)
 - Merging: one merge at a time (one merge slot; wait for the one in progress
   to land). Bring the branch up to date by merging `main` into it, never by
   rebasing. Then `scripts/merge-check.sh` runs the full tier on the result,
