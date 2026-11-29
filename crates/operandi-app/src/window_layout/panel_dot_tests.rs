@@ -319,7 +319,14 @@ fn panel_header_menu_floats_and_docks_at_existing_work_area_edges() {
     ] {
         assert!(menu_label(&out, label).is_some(), "missing {label}");
     }
-    click(&mut a, &ctx, menu_label(&out, "Float").expect("Float"));
+    // UIC-156: a header that is no tab offers Float Panel, not Float Tab.
+    assert!(menu_label(&out, "Float").is_none(), "old label");
+    assert!(menu_label(&out, "Float Tab").is_none(), "not a tab");
+    click(
+        &mut a,
+        &ctx,
+        menu_label(&out, "Float Panel").expect("Float Panel"),
+    );
     assert!(a.is_floating(Panel::Toolbox));
 
     let floating = a.dot_panel_rect(Dot::Side(Panel::Toolbox)).unwrap();
@@ -339,7 +346,7 @@ fn mode_bar_menu_only_offers_top_and_bottom() {
     let (mut a, ctx) = one_view();
     let row = a.layouts.mode_bar_rect.unwrap();
     let out = right_click_panel(&mut a, &ctx, row.center());
-    for label in ["Float", "Dock at Left", "Dock at Right"] {
+    for label in ["Float Panel", "Float Tab", "Dock at Left", "Dock at Right"] {
         assert!(menu_label(&out, label).is_none(), "unexpected {label}");
     }
     let label = if a.layouts.mode_bar_bottom {
@@ -2910,9 +2917,10 @@ fn docking_a_collapsed_column_hides_panels_docked_beside_it_and_others_still_res
 }
 
 /// Jason, 2026-11-23: a tab reorders along its own row with UI build mode
-/// off; dragging it out of the row does nothing then (and says how).
+/// off. UIC-156 (Jason, 2026-11-29): dragged out and let go off every dock
+/// target, it floats alone, still with UI build mode off.
 #[test]
-fn sidebar_tabs_reorder_without_build_mode_but_dont_drag_out() {
+fn sidebar_tabs_reorder_and_drag_out_to_float_without_build_mode() {
     use panel_registry::PanelKind as K;
     let (mut a, ctx) = two_views();
     a.upper_frame.tabs = vec![K::Items, K::ShaderTree, K::Groups];
@@ -2922,16 +2930,62 @@ fn sidebar_tabs_reorder_without_build_mode_but_dont_drag_out() {
     let to = pos2(a.upper_frame.rects[0].left() + 2., from.y);
     drag_raw(&mut a, &ctx, from, to, Modifiers::NONE);
     assert_eq!(a.upper_frame.tabs, [K::Groups, K::Items, K::ShaderTree]);
-    let windows = a.views.windows.len();
+    assert!(a.views.windows.is_empty() && a.views.dock_tabs.is_empty());
+    // Let go over its own panel, off the row and off every guide button:
+    // nothing happens (it floats once it is out of its panel).
+    let home = a.dot_panel_rect(Dot::Side(Panel::Items)).unwrap();
     let from = a.upper_frame.rects[0].center();
-    drag_raw(&mut a, &ctx, from, pos2(700., 450.), Modifiers::NONE);
+    let inside = pos2(home.left() + 12., home.bottom() - 12.);
+    drag_raw(&mut a, &ctx, from, inside, Modifiers::NONE);
     assert_eq!(a.upper_frame.tabs, [K::Groups, K::Items, K::ShaderTree]);
-    assert_eq!(a.views.windows.len(), windows, "nothing floated");
-    assert!(a.status.contains("UI build mode"), "{}", a.status);
+    assert!(a.views.windows.is_empty() && a.views.dock_tabs.is_empty());
+    drag_raw(
+        &mut a,
+        &ctx,
+        from,
+        pos2(SIZE.x + 40., 280.),
+        Modifiers::NONE,
+    );
+    assert!(!a.dots.build_mode);
+    assert!(!a.status.contains("UI build mode"), "{}", a.status);
+    // Only that tab left; the rest of the group is docked as it was.
+    assert_eq!(a.upper_frame.tabs, [K::Items, K::ShaderTree]);
+    assert!(!a.is_floating(Panel::Items));
+    assert!(a.views.window_of(Pane::Items).is_none());
+    assert_eq!(a.views.windows.len(), 1);
+    let (&key, slot) = a.views.dock_tabs.iter().next().expect("floated Groups");
+    assert_eq!(slot.kind, "Groups");
+    assert_eq!(
+        a.views.window_of(Pane::DockTab(key)),
+        Some(a.views.windows[0].id)
+    );
+    assert!(a.dock_slots_at_rest());
+    check_reopen(&a);
+}
+
+/// UIC-156: outside UI build mode a tab dropped on a dock target docks
+/// there, as it does in the mode.
+#[test]
+fn a_sidebar_tab_docks_on_a_guide_target_without_build_mode() {
+    use panel_registry::PanelKind as K;
+    let (mut a, ctx) = one_view();
+    assert!(!a.dots.build_mode);
+    let index = (a.upper_frame.tabs.iter())
+        .position(|&k| k == K::ShaderTree)
+        .unwrap();
+    let from = a.upper_frame.rects[index].center();
+    let to = a.compass_point(Dot::View(0), Zone::Edge(Side::Bottom));
+    drag_raw(&mut a, &ctx, from, to, Modifiers::NONE);
+    assert!(!a.upper_frame.contains(K::ShaderTree));
+    let (&key, _) = a.views.dock_tabs.iter().next().expect("standalone panel");
+    assert!(a.views.windows.is_empty(), "docked, not floated");
+    assert!(a.views.dock_slot(Pane::DockTab(key)).is_some());
+    assert!(!a.dots.build_mode);
+    check_reopen(&a);
 }
 
 #[test]
-fn dock_tree_tabs_reorder_without_build_mode_but_dont_drag_out() {
+fn dock_tree_tabs_reorder_and_drag_out_to_float_without_build_mode() {
     let (mut a, ctx) = two_views();
     let at = a.compass_point(Dot::View(1), Zone::Center);
     drag_dot(&mut a, &ctx, Dot::View(0), at, Modifiers::NONE);
@@ -2945,10 +2999,177 @@ fn dock_tree_tabs_reorder_without_build_mode_but_dont_drag_out() {
     drag_raw(&mut a, &ctx, from, to, Modifiers::NONE);
     let (after, _) = tab_panes(&a, Pane::Viewport(0));
     assert_eq!(after, [Pane::Viewport(0), Pane::Viewport(1)]);
-    let tree = a.views.main.clone();
+    assert!(a.views.windows.is_empty());
     let from = a.dock_tree_tab_point(row, 0) + vec2(4., 0.);
-    drag_raw(&mut a, &ctx, from, pos2(700., 600.), Modifiers::NONE);
-    assert_eq!(a.views.main, tree, "the dock tree is unchanged");
-    assert!(a.views.windows.is_empty(), "nothing floated");
-    assert!(a.status.contains("UI build mode"), "{}", a.status);
+    drag_raw(
+        &mut a,
+        &ctx,
+        from,
+        pos2(SIZE.x + 40., 300.),
+        Modifiers::NONE,
+    );
+    assert!(!a.status.contains("UI build mode"), "{}", a.status);
+    assert_eq!(a.views.windows.len(), 1, "{}", a.status);
+    let id = a.views.windows[0].id;
+    assert_eq!(a.views.window_of(Pane::Viewport(0)), Some(id));
+    assert_eq!(a.views.window_of(Pane::Viewport(1)), None);
+}
+
+/// UIC-156 (Jason, 2026-11-29): a tab's menu is Float Panel, Float Tab,
+/// the Dock at entries, then Close Tab.
+#[test]
+fn a_tab_menu_offers_float_panel_then_float_tab() {
+    use panel_registry::PanelKind as K;
+    let (mut a, ctx) = one_view();
+    let index = (a.upper_frame.tabs.iter())
+        .position(|&k| k == K::ShaderTree)
+        .unwrap();
+    let tab = a.upper_frame.rects[index].center();
+    let out = right_click_panel(&mut a, &ctx, tab);
+    let labels = [
+        "Float Panel",
+        "Float Tab",
+        "Dock at Left",
+        "Dock at Right",
+        "Dock at Top",
+        "Dock at Bottom",
+        "Close Tab",
+    ];
+    let mut last = f32::NEG_INFINITY;
+    for label in labels {
+        let at = menu_label(&out, label).unwrap_or_else(|| panic!("missing {label}"));
+        assert!(at.y > last, "{label} is out of order");
+        last = at.y;
+    }
+    assert!(menu_label(&out, "Float").is_none(), "old label");
+}
+
+/// Float Tab pulls one tab into its own window and leaves the rest of the
+/// group docked; the window is saved with the layout, and docks back into
+/// the row.
+#[test]
+fn float_tab_floats_one_tab_saves_and_docks_back() {
+    use panel_registry::PanelKind as K;
+    let (mut a, ctx) = one_view();
+    let original = a.upper_frame.tabs.clone();
+    let index = original.iter().position(|&k| k == K::ShaderTree).unwrap();
+    let rest: Vec<K> = (original.iter().copied())
+        .filter(|&k| k != K::ShaderTree)
+        .collect();
+    let group = a.dot_panel_rect(Dot::Side(Panel::Items)).unwrap();
+    let tab = a.upper_frame.rects[index].center();
+    let out = right_click_panel(&mut a, &ctx, tab);
+    assert!(!a.dots.build_mode);
+    click(
+        &mut a,
+        &ctx,
+        menu_label(&out, "Float Tab").expect("Float Tab"),
+    );
+    assert_eq!(a.upper_frame.tabs, rest, "{}", a.status);
+    assert!(!a.is_floating(Panel::Items), "the group stays docked");
+    assert!(a.views.window_of(Pane::Items).is_none());
+    // Still in its column (the dock tree's frame is a few points off the
+    // stock column's).
+    let now = a.dot_panel_rect(Dot::Side(Panel::Items)).unwrap();
+    assert!(now.center().distance(group.center()) < 12., "{now:?}");
+    assert_eq!(a.views.dock_tabs.len(), 1);
+    let (&key, slot) = a.views.dock_tabs.iter().next().unwrap();
+    assert_eq!(slot.kind, "Shader Tree");
+    assert_eq!(a.views.windows.len(), 1);
+    assert_eq!(
+        a.views.window_of(Pane::DockTab(key)),
+        Some(a.views.windows[0].id)
+    );
+    assert!(a.front_panel(K::ShaderTree));
+
+    // Saved to the layout's file and read back: the one floated tab is
+    // still a window of its own, and the group still lacks it.
+    a.persist_layout_file();
+    let saved = std::fs::read_to_string(a.layout_file("Model").unwrap()).unwrap();
+    let doc = operandi_layout::WindowLayout::from_json(&saved).unwrap();
+    assert_eq!(doc.windows.len(), 1);
+    assert_eq!(doc.windows[0].position, a.views.windows[0].position);
+    let mut reopened = box_app();
+    reopened.apply_layout_doc(&doc).unwrap();
+    assert!(doc.same_as(&reopened.capture_layout().unwrap()));
+    assert_eq!(reopened.upper_frame.tabs, rest);
+    let (&key, slot) = reopened.views.dock_tabs.iter().next().unwrap();
+    assert_eq!(slot.kind, "Shader Tree");
+    let id = reopened.views.windows[0].id;
+    assert_eq!(reopened.views.window_of(Pane::DockTab(key)), Some(id));
+
+    // Dropped back on its old row, it is a tab of the group again.
+    reopened
+        .apply_window_drop(
+            crate::floating::DockWindow::Tree(id),
+            DockTarget::PanelTabs(Dot::Side(Panel::Items), index),
+        )
+        .unwrap();
+    assert!(reopened.views.windows.is_empty());
+    assert!(reopened.views.dock_tabs.is_empty());
+    assert_eq!(reopened.upper_frame.tabs, original);
+    assert_eq!(reopened.upper_frame.front(), Some(K::ShaderTree));
+}
+
+/// A floated tab's own menu docks it at a work-area edge with UI build
+/// mode off, and offers no Float Tab (it is a panel of its own now).
+#[test]
+fn a_floated_tab_docks_back_from_its_menu() {
+    use panel_registry::PanelKind as K;
+    let (mut a, ctx) = one_view();
+    a.float_tab(crate::panel_dot::TabSource::Panel(
+        Panel::Items,
+        K::ShaderTree,
+    ))
+    .unwrap();
+    idle(&mut a, &ctx);
+    let (&key, _) = a.views.dock_tabs.iter().next().expect("floated tab");
+    assert_eq!(a.views.windows.len(), 1);
+    let floating = a.dot_panel_rect(Dot::Tab(key)).expect("its window drew");
+    let header = pos2(floating.center().x, floating.top() + 10.);
+    let out = right_click_panel(&mut a, &ctx, header);
+    assert!(menu_label(&out, "Float Tab").is_none());
+    assert!(menu_label(&out, "Close Panel").is_some());
+    assert!(!a.dots.build_mode);
+    click(
+        &mut a,
+        &ctx,
+        menu_label(&out, "Dock at Right").expect("Dock at Right"),
+    );
+    assert!(a.views.windows.is_empty(), "{}", a.status);
+    assert!(a.views.dock_slot(Pane::DockTab(key)).is_some());
+    assert!(a.front_panel(K::ShaderTree));
+    check_reopen(&a);
+}
+
+/// A group's only tab: Float Tab is greyed (Float Panel does the same
+/// thing) and does nothing.
+#[test]
+fn float_tab_is_greyed_on_a_groups_only_tab() {
+    use crate::panel_dot::TabSource;
+    use panel_registry::PanelKind as K;
+    let (mut a, ctx) = one_view();
+    assert_eq!(a.lower_frame.tabs, [K::Properties]);
+    let only = TabSource::Panel(Panel::Properties, K::Properties);
+    let why = a.float_tab_reason(only).expect("greyed");
+    assert!(why.contains("Float Panel"), "{why}");
+    assert!(
+        a.float_tab_reason(TabSource::Panel(Panel::Items, K::Items))
+            .is_none()
+    );
+    let before = a.capture_layout().unwrap();
+    let tab = a.lower_frame.rects[0].center();
+    let out = right_click_panel(&mut a, &ctx, tab);
+    assert!(menu_label(&out, "Float Panel").is_some());
+    assert!(menu_label(&out, "Close Tab").is_none());
+    click(
+        &mut a,
+        &ctx,
+        menu_label(&out, "Float Tab").expect("Float Tab"),
+    );
+    assert_eq!(a.lower_frame.tabs, [K::Properties]);
+    assert!(a.views.windows.is_empty() && a.views.dock_tabs.is_empty());
+    assert!(!a.is_floating(Panel::Properties));
+    assert!(a.capture_layout().unwrap().same_as(&before));
+    assert!(a.float_tab(only).is_err());
 }

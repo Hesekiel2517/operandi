@@ -242,7 +242,7 @@ impl Operandi {
             ui.set_clip_rect(area.intersect(ui.clip_rect()));
             // The header strip takes the right-click menu; the tabs sit on
             // top of it (registered later) so they still get clicks, and
-            // carry the same menu plus Close Tab.
+            // carry the same menu plus Float Tab and Close Tab.
             let header = Rect::from_min_size(area.min, vec2(area.width(), 22.));
             let response = ui.interact(
                 header,
@@ -267,7 +267,6 @@ impl Operandi {
                 &mut self.upper_frame
             };
             let (tabs, mut action) = Operandi::group_tabs(group, ui, &other, &detached);
-            let many = group.tabs.len() > 1;
             self.dock_panel_tab_row(ui, float, header);
             for (kind, tab) in tabs {
                 self.track_tab_drag(
@@ -276,7 +275,7 @@ impl Operandi {
                     header,
                     area.size(),
                 );
-                if let Some(close) = self.panel_header_menu(&tab, float, many.then_some(kind)) {
+                if let Some(close) = self.panel_header_menu(&tab, float, Some(kind)) {
                     action = TabAction::Close(close);
                 }
             }

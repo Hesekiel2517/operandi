@@ -36,9 +36,8 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
         self.app.views.title_of(*pane).into()
     }
 
-    /// The grab hand on every tab: a tab reorders along its own row any
-    /// time; only dragging it out waits for UI build mode (Jason,
-    /// 2026-11-23).
+    /// The grab hand on every tab: a tab reorders along its own row, or
+    /// drags out to float or dock, at any time (UIC-156).
     fn tab_hover_cursor_icon(&self) -> egui::CursorIcon {
         egui::CursorIcon::Grab
     }

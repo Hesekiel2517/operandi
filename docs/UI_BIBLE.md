@@ -791,6 +791,15 @@ type icons and names; the selected rows darker with names in accent.
   tab **out** of its row (to dock or float it) still needs UI build mode,
   like every other panel move. Tool tabs (Create, Select…) are not
   reorderable.
+  Change (the maintainer, 2026-11-29; may be revisited): tabs can leave
+  their panel **outside UI build mode**. Dragging a tab out of its tab row
+  and releasing it outside the panel floats that tab as its own window. A
+  tab's right-click menu reads **Float Panel** (floats the whole group),
+  **Float Tab** (floats just that tab; greyed on a one-tab group), Dock at
+  Left/Right/Top/Bottom, Close Tab. A floated tab docks back like any
+  floating panel and is saved with the layout. This overrides the 11-23
+  note above and UIC-71 for tabs only; other panel moves still need UI
+  build mode.
 - **UIC-157** **Plumbing:** every panel kind registers itself once in a
   panel-type registry (name, category, how to create it). The + menu, the
   layout save/load and any later "new window" command all read that

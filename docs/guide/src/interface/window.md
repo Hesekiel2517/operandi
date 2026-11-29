@@ -122,6 +122,25 @@ A floating window (a floated panel, a torn-off view, **Preview**, **Render**)
 stays in front of Operandi's main window, so clicking the main window never
 hides it. Switch to another app and that app can cover it.
 
+### Float one tab of a panel
+
+A panel with several tabs (**Items**, **Shader Tree**, **Groups**, …) can
+give up one tab to a window of its own, at any time:
+
+- Drag the tab out of its panel and let go. It opens as a floating window
+  where you let go; the panel's other tabs stay where they are. While you
+  drag, a guide shows over the panels: let go on one of its arrows to dock
+  the tab there instead. Dragging sideways along the tab row only reorders
+  the tabs, and **Esc** cancels.
+- Or right-click the tab and choose **Float Tab**. **Float Panel**, above
+  it, floats the whole panel with all its tabs. **Float Tab** is greyed on
+  a panel's only tab: **Float Panel** does the same thing there.
+
+To put a floated tab back, right-click its header and choose one of the
+**Dock at** entries, or close its window: it docks at the right of the main
+window. In **UI Build Mode** (**Control+Shift+L**) you can also drag its
+title strip onto a tab row or a guide arrow.
+
 ### Dock a panel
 
 1. Drag the panel's grip over the edge of another frame. A line shows

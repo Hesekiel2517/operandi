@@ -36,6 +36,14 @@ impl DockTarget {
     }
 }
 
+/// The one switch for UIC-156's 2026-11-29 change (the maintainer; may be
+/// revisited): a tab can be dragged out of its panel **outside UI build
+/// mode**, to float on its own or dock on a guide target. Set this to
+/// `false` to go back to the 2026-11-23 rule: outside the mode a tab only
+/// reorders along its own row, and a drop anywhere else does nothing but
+/// say how to move panels. Float Tab in the tab's menu doesn't depend on it.
+pub(crate) const TABS_LEAVE_OUTSIDE_BUILD_MODE: bool = true;
+
 /// A tab carries only its own content, independently of the row's grip.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TabSource {
@@ -52,10 +60,19 @@ pub(super) struct TabDrag {
     row: Rect,
     pointer: Pos2,
     size: Vec2,
-    /// Started outside UI build mode (Jason, 2026-11-23): the tab may only
-    /// move along its own row. A drop anywhere else cancels and says how
-    /// to move panels, and no dock guide shows.
-    reorder_only: bool,
+    /// Started outside UI build mode: `tab_drag_over` decides what such a
+    /// drag may do (see `TABS_LEAVE_OUTSIDE_BUILD_MODE`).
+    outside_build_mode: bool,
+}
+
+impl TabDrag {
+    /// The panel the tab came from: its row and the body under it.
+    fn home(&self) -> Rect {
+        Rect::from_min_size(
+            self.row.min,
+            vec2(self.row.width(), self.size.y.max(self.row.height())),
+        )
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -422,8 +439,8 @@ impl Operandi {
         let Some(at) = ctx.input(|i| i.pointer.latest_pos()).map(|p| p + origin) else {
             return;
         };
-        // Reordering a tab within its own row works any time (Jason,
-        // 2026-11-23); docking or floating it waits for UI build mode.
+        // UIC-156: a tab drag starts at any time. Along its own row it
+        // reorders; what it may do beyond the row is `tab_drag_over`'s call.
         if response.drag_started_by(PointerButton::Primary)
             && self.dots.drag.is_none()
             && self.dots.tab_drag.is_none()
@@ -434,7 +451,7 @@ impl Operandi {
                 pointer: at,
                 row: row.translate(origin),
                 size,
-                reorder_only: self.panel_drags_locked(),
+                outside_build_mode: self.panel_drags_locked(),
             });
         }
         if let Some(drag) = &mut self.dots.tab_drag
@@ -443,8 +460,11 @@ impl Operandi {
             drag.pointer = at;
             if ctx.input(|i| i.pointer.primary_released()) {
                 if let Some(drag) = self.dots.tab_drag.take() {
-                    let over = self.tab_over(drag.source, drag.row, at);
-                    if drag.reorder_only && !matches!(over, Over::TabReorder(_)) {
+                    let over = self.tab_drag_over(&drag);
+                    if drag.outside_build_mode
+                        && !TABS_LEAVE_OUTSIDE_BUILD_MODE
+                        && over == Over::Nothing
+                    {
                         self.hint_build_mode();
                     } else {
                         self.dots
@@ -513,6 +533,26 @@ impl Operandi {
         // UIC-72 dock guide: off every target, the tab floats where it's
         // dropped, inside the main window or out of it.
         targets.hit(None, at).map_or(Over::Outside, Over::Dock)
+    }
+
+    /// What a tab drag is over, and so what letting go does. In UI build
+    /// mode: its row reorders, a dock target docks, anywhere else floats.
+    /// Outside the mode (UIC-156, the maintainer, 2026-11-29) the same,
+    /// except that letting go over the tab's own panel, off every dock
+    /// target, does nothing: a tab floats once it is dragged **out of its
+    /// panel**, so a slip of a few points below the row can't float it.
+    /// With `TABS_LEAVE_OUTSIDE_BUILD_MODE` off, only the row counts.
+    fn tab_drag_over(&self, drag: &TabDrag) -> Over {
+        let over = self.tab_over(drag.source, drag.row, drag.pointer);
+        if !drag.outside_build_mode || matches!(over, Over::TabReorder(_)) {
+            return over;
+        }
+        if !TABS_LEAVE_OUTSIDE_BUILD_MODE
+            || (over == Over::Outside && drag.home().contains(drag.pointer))
+        {
+            return Over::Nothing;
+        }
+        over
     }
 
     pub(crate) fn dot_for_pane(pane: Pane) -> Dot {
@@ -714,11 +754,11 @@ impl Operandi {
         targets.panel_rows = std::mem::take(&mut targets.drawn_panel_rows);
         targets.tree_rows = std::mem::take(&mut targets.drawn_tree_rows);
         let (at, over) = if let Some(tab) = &self.dots.tab_drag {
-            // A reorder-only drag (outside UI build mode) offers no docking.
-            if tab.reorder_only {
+            // A drag that may only reorder offers no docking.
+            if tab.outside_build_mode && !TABS_LEAVE_OUTSIDE_BUILD_MODE {
                 return;
             }
-            let over = self.tab_over(tab.source, tab.row, tab.pointer);
+            let over = self.tab_drag_over(tab);
             if tab.row.expand(6.).contains(tab.pointer) {
                 return;
             }
