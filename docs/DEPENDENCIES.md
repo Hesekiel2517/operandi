@@ -1094,3 +1094,14 @@ MIT licence of glTFKit (kept here as its notice requires):
 > DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 > OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 > USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## glTF Look studios (2026-11-29, `operandi-app/assets/look_studios`)
+
+Viewport Properties > Advanced Options > glTF Look > Environment offers two
+built-in studio environments, the same ones Leonard Billeke's glTF kit
+uses: Poly Haven's `studio_small_09` and `brown_photostudio_02`, 1k
+Radiance HDR, CC0; thank you to Poly Haven. About 3.2 MB, built into the
+app; the licence note is in `docs/licenses/polyhaven-hdris/`. The PBR
+Neutral and ACES tone curves follow the glTF kit's viewer shader (Leonard
+Billeke's own code; the curves are Khronos' published PBR Neutral and
+Krzysztof Narkowicz's ACES fit). No new crates.

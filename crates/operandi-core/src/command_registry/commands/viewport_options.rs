@@ -120,6 +120,24 @@ pub(super) const COMMANDS: &[Entry] = &[
         .query()
         .ui()
         .example("operandi.view3d.showSymmetryPlane false"),
+    script("operandi.view3d.lookEnvironment", ViewportOptions, "glTF Look > Environment of the active view (Advanced style): Scene, Studio or {Warm Studio}; ? reads it.")
+        .operandi()
+        .args(&[arg("value", TEXT, N), opt("bgmesh", INT, N, Some("0"))])
+        .query()
+        .ui()
+        .example("operandi.view3d.lookEnvironment Studio"),
+    script("operandi.view3d.toneMapping", ViewportOptions, "glTF Look > Tone Mapping of the active view (Advanced style): None, {PBR Neutral} or ACES; ? reads it.")
+        .operandi()
+        .args(&[arg("value", TEXT, N), opt("bgmesh", INT, N, Some("0"))])
+        .query()
+        .ui()
+        .example("operandi.view3d.toneMapping ACES"),
+    script("operandi.view3d.exposure", ViewportOptions, "glTF Look > Exposure of the active view (Advanced style), in stops (EV, -10 to 10); ? reads it.")
+        .operandi()
+        .args(&[arg("value", TEXT, N), opt("bgmesh", INT, N, Some("0"))])
+        .query()
+        .ui()
+        .example("operandi.view3d.exposure 0.5"),
     script("operandi.view3d.matcap", ViewportOptions, "The active view's matcap (the Matcap style): a built-in name, or custom with image:<path>; name:custom without image: opens the file chooser; all:true sets it in every 3D view, each switched to the Matcap style (the Preset Browser's Use in All 3D Views); ? reads it.")
         .operandi()
         .args(&[

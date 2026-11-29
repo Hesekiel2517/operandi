@@ -428,6 +428,80 @@ pub struct Drawing {
     /// or an image file (matcap.rs; an Operandi extra).
     #[serde(default)]
     pub matcap: crate::matcap::Choice,
+    /// Advanced Options > glTF Look > Environment (an Operandi extra, from
+    /// the glTF kit): the Advanced style lit by a built-in studio picture
+    /// instead of the scene's environment. Scene (off) by default.
+    #[serde(default)]
+    pub look_environment: LookEnvironment,
+    /// Advanced Options > glTF Look > Tone Mapping: how the Advanced
+    /// style's light is squeezed into the screen's range. None by default.
+    #[serde(default)]
+    pub tone_map: ToneMap,
+    /// Advanced Options > glTF Look > Exposure, in stops (EV): the
+    /// Advanced style's light (and the environment behind) × 2^EV.
+    #[serde(default)]
+    pub exposure: f32,
+}
+/// Advanced Options > glTF Look > Environment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LookEnvironment {
+    /// The scene's own environment (as without the glTF Look).
+    #[default]
+    Scene,
+    /// A neutral photo studio (Poly Haven's studio_small_09, CC0).
+    Studio,
+    /// A warm photo studio (Poly Haven's brown_photostudio_02, CC0).
+    WarmStudio,
+}
+impl LookEnvironment {
+    pub const ALL: [LookEnvironment; 3] = [
+        LookEnvironment::Scene,
+        LookEnvironment::Studio,
+        LookEnvironment::WarmStudio,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            LookEnvironment::Scene => "Scene",
+            LookEnvironment::Studio => "Studio",
+            LookEnvironment::WarmStudio => "Warm Studio",
+        }
+    }
+}
+/// Advanced Options > glTF Look > Tone Mapping.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ToneMap {
+    /// Light above 1 clips, as without the glTF Look.
+    #[default]
+    None,
+    /// Khronos PBR Neutral: colours kept true, only the bright end eased.
+    Neutral,
+    /// The ACES filmic curve (Narkowicz's fit): more contrast, highlights
+    /// roll off.
+    Aces,
+}
+impl ToneMap {
+    pub const ALL: [ToneMap; 3] = [ToneMap::None, ToneMap::Neutral, ToneMap::Aces];
+    pub fn label(self) -> &'static str {
+        match self {
+            ToneMap::None => "None",
+            ToneMap::Neutral => "PBR Neutral",
+            ToneMap::Aces => "ACES",
+        }
+    }
+    /// The shaders' code for it (display_shading.rs `op_tone`).
+    pub fn code(self) -> f32 {
+        match self {
+            ToneMap::None => 0.,
+            ToneMap::Neutral => 1.,
+            ToneMap::Aces => 2.,
+        }
+    }
+}
+impl Drawing {
+    /// The glTF Look's exposure as a multiplier (2^EV, EV kept to ±10).
+    pub fn exposure_scale(&self) -> f32 {
+        2f32.powf(self.exposure.clamp(-10., 10.))
+    }
 }
 fn ambient_intensity() -> u8 {
     44
@@ -548,6 +622,9 @@ impl Default for Drawing {
             independent_point_size: false,
             point_size: point_size(),
             matcap: crate::matcap::Choice::default(),
+            look_environment: LookEnvironment::Scene,
+            tone_map: ToneMap::None,
+            exposure: 0.,
         }
     }
 }

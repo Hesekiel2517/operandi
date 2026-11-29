@@ -62,6 +62,8 @@ pub struct SkyDraw {
     /// The image layer's Opacity over the gradient underneath.
     pub opacity: f32,
     pub invert: bool,
+    /// The glTF Look's tone curve (`ToneMap::code`); 0 clips as before.
+    pub tone: f32,
 }
 
 /// Decoded pictures by path, and the decodes still running.
@@ -238,6 +240,35 @@ pub fn decode_as(path: &std::path::Path, light_probe: bool) -> Result<SkyPicture
         rgba = unwrap_probe(&rgba);
     }
     Ok(picture_of(rgba))
+}
+
+/// The glTF Look's built-in studio pictures (assets/look_studios, CC0
+/// HDRIs from Poly Haven), as Radiance `.hdr` files.
+const STUDIO: &[u8] = include_bytes!("../../assets/look_studios/studio_small_09_1k.hdr");
+const WARM_STUDIO: &[u8] = include_bytes!("../../assets/look_studios/brown_photostudio_02_1k.hdr");
+
+/// The built-in picture of a glTF Look environment, decoded on first use
+/// into `cache` (`None` for Scene, which uses the scene's own).
+pub fn look_studio(
+    cache: &mut SkyCache,
+    environment: crate::view_display::LookEnvironment,
+) -> Option<Arc<SkyPicture>> {
+    use crate::view_display::LookEnvironment;
+    let (key, bytes) = match environment {
+        LookEnvironment::Scene => return None,
+        LookEnvironment::Studio => ("look-studio", STUDIO),
+        LookEnvironment::WarmStudio => ("look-warm-studio", WARM_STUDIO),
+    };
+    Some(cache.generated(key, || {
+        decode_bytes(bytes).unwrap_or_else(|_| from_radiance(|_| [0.5; 3]))
+    }))
+}
+
+/// `decode` for a Radiance HDR picture in memory.
+pub fn decode_bytes(bytes: &[u8]) -> Result<SkyPicture, String> {
+    let decoded = image::load_from_memory_with_format(bytes, image::ImageFormat::Hdr)
+        .map_err(|e| format!("Can't read the studio picture: {e}"))?;
+    Ok(picture_of(decoded.into_rgba32f()))
 }
 
 /// A latitude-longitude picture (linear RGBA) ready to draw and light
@@ -435,7 +466,7 @@ struct Camera { eye: vec4<f32>, right: vec4<f32>, up: vec4<f32>, forward: vec4<f
 @group(1) @binding(0) var sky: texture_2d<f32>;
 @group(1) @binding(1) var sky_sampler: sampler;
 // Rows of the world-to-picture rotation (w unused), then (intensity,
-// opacity, invert, 0).
+// opacity, invert, tone): tone is the glTF Look's curve (op_tone).
 struct Options { r0: vec4<f32>, r1: vec4<f32>, r2: vec4<f32>, look: vec4<f32> };
 @group(2) @binding(0) var<uniform> options: Options;
 struct Out { @builtin(position) position: vec4<f32>, @location(0) ndc: vec2<f32> };
@@ -466,7 +497,8 @@ fn to_gamma(c: f32) -> f32 {
   let v = 0.5 - asin(clamp(i.y, -1.0, 1.0)) / PI;
   var c = textureSampleLevel(sky, sky_sampler, vec2<f32>(u, v), 0.0).rgb;
   if (options.look.z > 0.5) { c = vec3<f32>(1.0) - c; }
-  c = clamp(c * options.look.x, vec3<f32>(0.0), vec3<f32>(1.0));
+  c = op_tone(max(c * options.look.x, vec3<f32>(0.0)), options.look.w);
+  c = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
   let g = vec3<f32>(to_gamma(c.r), to_gamma(c.g), to_gamma(c.b));
   let a = clamp(options.look.y, 0.0, 1.0);
   return vec4<f32>(g * a, a);
@@ -537,7 +569,9 @@ impl Renderer {
     pub fn new(device: &wgpu::Device, samples: u32) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Operandi environment picture shader"),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+            source: wgpu::ShaderSource::Wgsl(
+                format!("{SHADER}{}", crate::display_shading::TONE_WGSL).into(),
+            ),
         });
         let uniform = |visibility| wgpu::BindGroupLayoutEntry {
             binding: 0,
@@ -690,7 +724,7 @@ impl Renderer {
             sky.intensity,
             sky.opacity,
             if sky.invert { 1. } else { 0. },
-            0.,
+            sky.tone,
         ];
         let options_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Environment picture options"),
@@ -854,5 +888,38 @@ mod tests {
         assert!(cache.wait("/no/such/sky.hdr").is_none());
         assert!(cache.error("/no/such/sky.hdr").is_some());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The glTF Look's studios are built in and decode at their size
+    /// (1k HDRIs, 1024 × 512), lit (brighter above than below); Scene has
+    /// none. Each decodes once.
+    #[test]
+    fn look_studios_decode_once() {
+        use crate::view_display::LookEnvironment;
+        let mut cache = SkyCache::default();
+        assert!(look_studio(&mut cache, LookEnvironment::Scene).is_none());
+        for env in [LookEnvironment::Studio, LookEnvironment::WarmStudio] {
+            let p = look_studio(&mut cache, env).unwrap();
+            assert_eq!((p.width, p.height), (1024, 512));
+            let up = sh_irradiance(&p.sh, glam::DVec3::Y);
+            assert!(up.iter().all(|&c| c > 0.05), "{up:?}");
+            let again = look_studio(&mut cache, env).unwrap();
+            assert_eq!(again.key, p.key);
+        }
+    }
+
+    /// The sky shader, with the glTF Look's tone curves, validates.
+    #[test]
+    fn sky_shader_validates() {
+        use egui_wgpu::wgpu::naga;
+        let source = format!("{SHADER}{}", crate::display_shading::TONE_WGSL);
+        let module = naga::front::wgsl::parse_str(&source)
+            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("{e:?}"));
     }
 }

@@ -151,6 +151,9 @@ pub fn copy_tab(tab: Tab, from: &Settings, to: &mut Settings) {
             t.shadows = f.shadows;
             t.ambient_intensity = f.ambient_intensity;
             t.ambient_color = f.ambient_color;
+            t.look_environment = f.look_environment;
+            t.tone_map = f.tone_map;
+            t.exposure = f.exposure;
         }
         Tab::Active => {
             to.active = from.active;

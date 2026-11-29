@@ -57,6 +57,10 @@ pub struct Look {
     /// Show Material Transparency (Preferences > Display): see-through
     /// materials let what is behind them show (`glass_on`).
     pub material_transparency: bool,
+    /// The glTF Look (Advanced Options): the Advanced style's light ×
+    /// this (2^EV, `Drawing::exposure_scale`), then this tone curve.
+    pub exposure: f32,
+    pub tone: crate::view_display::ToneMap,
 }
 /// Fade Wireframe on Small Polygons: an edge drawn shorter than
 /// `WIRE_FADE_GONE` points has no wire, one longer than `WIRE_FADE_FULL`
@@ -79,13 +83,20 @@ pub struct EnvLook {
     pub intensity: f32,
 }
 impl EnvLook {
-    fn rows(&self) -> impl Iterator<Item = f32> {
+    /// Its uniform rows; the last row's spare lanes carry the glTF Look's
+    /// exposure and tone curve code.
+    fn rows(&self, exposure: f32, tone: f32) -> impl Iterator<Item = f32> {
         let sh = self.sh.into_iter().flat_map(|c| [c[0], c[1], c[2], 0.]);
         let r = self.to_image;
         sh.chain([
             r[0], r[1], r[2], 0., r[3], r[4], r[5], 0., r[6], r[7], r[8], 0.,
         ])
-        .chain([if self.on { 1. } else { 0. }, self.intensity, 0., 0.])
+        .chain([
+            if self.on { 1. } else { 0. },
+            self.intensity,
+            exposure,
+            tone,
+        ])
     }
 }
 /// The scene group binding of the environment picture's blurred copy
@@ -116,6 +127,8 @@ impl Look {
             weights: false,
             distortion: false,
             material_transparency: false,
+            exposure: 1.,
+            tone: crate::view_display::ToneMap::None,
         }
     }
     /// Whether see-through materials show through in this look (viewport
@@ -149,6 +162,8 @@ impl Look {
                     }),
                 ambient: display.settings.drawing.ambient(),
                 matcap: display.settings.drawing.matcap,
+                exposure: display.settings.drawing.exposure_scale(),
+                tone: display.settings.drawing.tone_map,
                 ..Self::of(display.effective(group, mode))
             }
         })
@@ -206,7 +221,7 @@ impl Look {
         .chain(self.ambient)
         .chain([self.matcap.layer() as f32])
         .chain(transparency_rows(&self.transparency).into_iter().flatten())
-        .chain(self.env.rows())
+        .chain(self.env.rows(self.exposure, self.tone.code()))
         .chain([
             // Wireframe-only groups never fade: a dense mesh would vanish.
             if self.fade_small_wire && self.fills() {
@@ -4313,10 +4328,11 @@ mod tests {
             ]
         );
         let n = f.len() - 4;
-        assert_eq!(&f[n - 4..n], &[1., 2., 0., 0.]);
+        // (on, intensity, exposure 2^0, tone None).
+        assert_eq!(&f[n - 4..n], &[1., 2., 1., 0.]);
         assert_eq!(&f[n - 16..n - 12], &[1., 0., 0., 0.]);
         assert_eq!(&f[n - 52..n - 48], &[0.5, 0.25, 0.125, 0.]);
-        assert_eq!(super::EnvLook::default().rows().last(), Some(0.));
+        assert_eq!(super::EnvLook::default().rows(1., 2.).last(), Some(2.));
     }
 
     /// Viewport transparency: see-through materials show only in the

@@ -1721,6 +1721,9 @@ impl Operandi {
     }
 }
 
+/// The glTF Look's studios are drawn unrotated.
+const IDENTITY: [f32; 9] = [1., 0., 0., 0., 1., 0., 0., 0., 1.];
+
 impl Operandi {
     /// The environment picture this view draws behind everything (HDRI
     /// stage 2), once decoded. While it decodes the gradient shows and the
@@ -1729,6 +1732,21 @@ impl Operandi {
         &mut self,
         ctx: &egui::Context,
     ) -> Option<crate::environment_gpu::SkyDraw> {
+        let drawing = self.display.settings.drawing;
+        let (exposure, tone) = (drawing.exposure_scale(), drawing.tone_map.code());
+        // The glTF Look's studio shows behind instead of the scene's.
+        if let Some(picture) =
+            crate::environment_gpu::look_studio(&mut self.sky_cache, drawing.look_environment)
+        {
+            return Some(crate::environment_gpu::SkyDraw {
+                picture,
+                to_image: IDENTITY,
+                intensity: exposure,
+                opacity: 1.,
+                invert: false,
+                tone,
+            });
+        }
         let sky = self
             .editor
             .scene
@@ -1751,9 +1769,10 @@ impl Operandi {
         Some(crate::environment_gpu::SkyDraw {
             picture,
             to_image,
-            intensity: sky.intensity as f32,
+            intensity: sky.intensity as f32 * exposure,
             opacity: sky.opacity as f32,
             invert: sky.invert,
+            tone,
         })
     }
 }
@@ -1771,6 +1790,20 @@ impl Operandi {
         crate::gpu::EnvLook,
         std::sync::Arc<crate::environment_gpu::SkyPicture>,
     )> {
+        // The glTF Look's studio lights the view instead of the scene's
+        // environment (unrotated, at Intensity 1).
+        let look = self.display.settings.drawing.look_environment;
+        if let Some(picture) = crate::environment_gpu::look_studio(&mut self.sky_cache, look) {
+            return Some((
+                crate::gpu::EnvLook {
+                    on: true,
+                    sh: picture.sh,
+                    to_image: IDENTITY,
+                    intensity: 1.,
+                },
+                picture,
+            ));
+        }
         let Some(sky) = self
             .editor
             .scene

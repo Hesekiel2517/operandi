@@ -705,3 +705,40 @@ fn reflection_uses_the_views_matcap() {
         .collect();
     assert_eq!(looks.len(), crate::matcap::BUILT_IN.len(), "{looks:?}");
 }
+
+/// The glTF Look's tone curves: None leaves light alone; PBR Neutral
+/// keeps dark and mid colours (less its small black offset) and their
+/// hue, and brings any light under white; ACES lifts nothing out of black
+/// and rolls bright light off to white.
+#[test]
+fn look_tone_curves() {
+    use crate::view_display::ToneMap;
+    assert_eq!(tone([2., 0.5, 0.], ToneMap::None), [2., 0.5, 0.]);
+    let mid = tone([0.5, 0.25, 0.125], ToneMap::Neutral);
+    assert!(
+        (mid[0] - 0.46).abs() < 1e-5 && (mid[1] - 0.21).abs() < 1e-5,
+        "{mid:?}"
+    );
+    for c in [[4., 2., 1.], [100., 100., 100.], [10., 0., 0.]] {
+        let t = tone(c, ToneMap::Neutral);
+        assert!(t.iter().all(|&v| (0. ..=1.).contains(&v)), "{c:?} → {t:?}");
+        assert!(t[0] >= t[1] && t[1] >= t[2], "hue order kept: {t:?}");
+    }
+    assert_eq!(tone([0.; 3], ToneMap::Aces), [0.; 3]);
+    assert!(tone([50.; 3], ToneMap::Aces)[0] > 0.99);
+    let shader = wgsl();
+    assert!(shader.contains("fn op_tone") && shader.contains("look.env_on.w"));
+}
+
+/// The glTF Look is off by default: the scene's environment, no tone
+/// curve, no exposure change.
+#[test]
+fn look_is_off_by_default() {
+    use crate::view_display::{Drawing, LookEnvironment, ToneMap};
+    let d = Drawing::default();
+    assert_eq!(d.look_environment, LookEnvironment::Scene);
+    assert_eq!(d.tone_map, ToneMap::None);
+    assert_eq!(d.exposure_scale(), 1.);
+    let d = Drawing { exposure: 1., ..d };
+    assert_eq!(d.exposure_scale(), 2.);
+}

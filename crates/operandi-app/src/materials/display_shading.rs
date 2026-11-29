@@ -173,7 +173,8 @@ struct Look {
   ambient: vec4<f32>,
   t_front: vec4<f32>, t_back: vec4<f32>, t_mode: vec4<f32>,
   // HDRI stage 3 (gpu.rs EnvLook): irradiance harmonics, the world-to-
-  // picture rows, then (on, intensity, -, -).
+  // picture rows, then (on, intensity, exposure, tone): the glTF Look's
+  // exposure (2^EV) and tone curve (op_tone) on the Advanced style.
   env_sh0: vec4<f32>, env_sh1: vec4<f32>, env_sh2: vec4<f32>,
   env_sh3: vec4<f32>, env_sh4: vec4<f32>, env_sh5: vec4<f32>,
   env_sh6: vec4<f32>, env_sh7: vec4<f32>, env_sh8: vec4<f32>,
@@ -263,7 +264,7 @@ fn shade_s(style: i32, c: vec3<f32>, map: vec3<f32>, n: vec3<f32>, to_eye: vec3<
     } else {
       lin = op_principled(base, s, n, to_eye, key, lit, ambient, {advanced_key});
     }
-    rgb = op_encode(max(lin, vec3<f32>(0.0)));
+    rgb = op_encode(op_tone(max(lin * look.env_on.z, vec3<f32>(0.0)), look.env_on.w));
   } else if (style == 4) {
     // Gooch: cool to warm by |N·L|, the light fixed to the view.
     let t = abs(dot(n, view_to_world(vec3<f32>({gooch_l}))));
@@ -299,6 +300,64 @@ fn shade_marked(style: i32, c: vec3<f32>, map: vec3<f32>, n: vec3<f32>, to_eye: 
   return clamp(c * k, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 "#;
+
+/// The glTF Look's tone curves (view_display::ToneMap), in linear light:
+/// `code` 0 leaves the colour, 1 is Khronos PBR Neutral, 2 the ACES fit
+/// the glTF kit's viewer uses (Narkowicz's, its input × 0.6). `tone` is
+/// the CPU side.
+pub const TONE_WGSL: &str = r#"
+fn op_tone(c0: vec3<f32>, code: f32) -> vec3<f32> {
+  var c = c0;
+  if (code > 1.5) {
+    let x = c * 0.6;
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0));
+  }
+  if (code < 0.5) { return c; }
+  let start = 0.8 - 0.04;
+  let x = min(c.r, min(c.g, c.b));
+  var offset = 0.04;
+  if (x < 0.08) { offset = x - 6.25 * x * x; }
+  c = c - vec3<f32>(offset);
+  let peak = max(c.r, max(c.g, c.b));
+  if (peak < start) { return c; }
+  let d = 1.0 - start;
+  let new_peak = 1.0 - d * d / (peak + d - start);
+  c = c * (new_peak / peak);
+  let g = 1.0 - 1.0 / (0.15 * (peak - new_peak) + 1.0);
+  return mix(c, vec3<f32>(new_peak), g);
+}
+"#;
+
+/// `op_tone` on the CPU.
+#[cfg(test)]
+pub fn tone(c: [f32; 3], tone: crate::view_display::ToneMap) -> [f32; 3] {
+    use crate::view_display::ToneMap;
+    let c = Vec3::from(c);
+    match tone {
+        ToneMap::None => c.to_array(),
+        ToneMap::Aces => {
+            let x = c * 0.6;
+            ((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14))
+                .clamp(Vec3::ZERO, Vec3::ONE)
+                .to_array()
+        }
+        ToneMap::Neutral => {
+            let start = 0.8 - 0.04;
+            let x = c.min_element();
+            let offset = if x < 0.08 { x - 6.25 * x * x } else { 0.04 };
+            let c = c - offset;
+            let peak = c.max_element();
+            if peak < start {
+                return c.to_array();
+            }
+            let d = 1. - start;
+            let new_peak = 1. - d * d / (peak + d - start);
+            let c = c * (new_peak / peak);
+            let g = 1. - 1. / (0.15 * (peak - new_peak) + 1.);
+            c.lerp(Vec3::splat(new_peak), g).to_array()
+        }
+    }
+}
 
 /// A float as a WGSL literal (always with a decimal point).
 fn lit(v: f32) -> String {
@@ -340,7 +399,7 @@ pub fn wgsl() -> String {
     ]
     .iter()
     .fold(
-        WGSL.to_string() + &operandi_core::blender_principled::wgsl(),
+        WGSL.to_string() + TONE_WGSL + &operandi_core::blender_principled::wgsl(),
         |s, (k, v)| s.replace(k, v),
     )
 }

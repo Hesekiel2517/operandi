@@ -173,6 +173,9 @@ pub(crate) mod key {
     pub const CAMERA_ITEM: &str = "camera_item";
     pub const AMBIENT_INTENSITY: &str = "ambient_intensity";
     pub const AMBIENT_COLOR: &str = "ambient_color";
+    pub const LOOK_ENVIRONMENT: &str = "look_environment";
+    pub const TONE_MAP: &str = "tone_map";
+    pub const EXPOSURE: &str = "exposure";
     pub const MATCAP: &str = "matcap";
     pub const MATCAP_IMAGE: &str = "matcap_image";
     pub const MATCAP_LOAD: &str = "matcap_load";
@@ -642,6 +645,7 @@ fn panel_tabs(camera: bool, cameras: &[String]) -> Vec<panel::Tab> {
                     ),
                 ],
             ),
+            Section::new("glTF Look", look_rows()),
             Section::new("Matcap", matcap_rows())],
         ),
         PanelTab::new(
@@ -782,6 +786,17 @@ fn panel_values(
         Value::Number(f64::from(d.ambient_intensity)),
     );
     v.set(key::AMBIENT_COLOR, Value::Colour(linear(d.ambient_color)));
+    let look_environment = view_display::LookEnvironment::ALL
+        .iter()
+        .position(|&m| m == d.look_environment)
+        .unwrap_or(0);
+    v.set(key::LOOK_ENVIRONMENT, Value::Choice(look_environment));
+    let tone_map = view_display::ToneMap::ALL
+        .iter()
+        .position(|&m| m == d.tone_map)
+        .unwrap_or(0);
+    v.set(key::TONE_MAP, Value::Choice(tone_map));
+    v.set(key::EXPOSURE, Value::Number(f64::from(d.exposure)));
     v.set(key::MATCAP, Value::Choice(d.matcap.menu_index()));
     v.set(
         key::MATCAP_IMAGE,
@@ -867,6 +882,34 @@ fn matcap_names_in(library: &crate::matcap::Library) -> Vec<String> {
     names
 }
 
+/// Advanced Options > glTF Look (an Operandi extra, from the glTF kit):
+/// what the Advanced style is lit by, and how its light is tone mapped
+/// and exposed, so a glTF model looks as glTF viewers show it.
+fn look_rows() -> Vec<Row> {
+    vec![
+        Row::choice(
+            key::LOOK_ENVIRONMENT,
+            "Environment",
+            &view_display::LookEnvironment::ALL.map(|m| m.label()),
+            0,
+        )
+        .tip("Advanced style: Scene lights it with the scene's environment. Studio and Warm Studio light it with a built-in photo studio instead, also shown behind with Background set to Environment")
+        .not_channel(),
+        Row::choice(
+            key::TONE_MAP,
+            "Tone Mapping",
+            &view_display::ToneMap::ALL.map(|m| m.label()),
+            0,
+        )
+        .tip("Advanced style: None clips light brighter than white. PBR Neutral keeps colours true and eases only the brightest. ACES gives a filmic curve with more contrast")
+        .not_channel(),
+        Row::number(key::EXPOSURE, "Exposure", Unit::Suffix(" EV"), 0.)
+            .range(-10., 10.)
+            .tip("Advanced style: brighter or darker in stops (+1 doubles the light)")
+            .not_channel(),
+    ]
+}
+
 /// The Matcap style's matcap rows (an Operandi extra, Jason
 /// 2026-11-10): a menu of the built-in and library matcaps (MC-05) and
 /// Custom Image, then for Custom Image the file's path and a button to
@@ -922,6 +965,15 @@ fn apply_value(
             d.ambient_intensity = values.number(k).round().clamp(0., 200.) as u8
         }
         key::AMBIENT_COLOR => d.ambient_color = encoded(values.colour(k)),
+        key::LOOK_ENVIRONMENT => {
+            let all = view_display::LookEnvironment::ALL;
+            d.look_environment = all[values.choice(k).min(all.len() - 1)]
+        }
+        key::TONE_MAP => {
+            let all = view_display::ToneMap::ALL;
+            d.tone_map = all[values.choice(k).min(all.len() - 1)]
+        }
+        key::EXPOSURE => d.exposure = values.number(k).clamp(-10., 10.) as f32,
         key::POINT_SIZE => d.point_size = values.number(k).clamp(1., 20.) as f32,
         key::FADED_GRID => d.faded_grid = flag(values),
         key::GRID_AXES => d.grid_axes = flag(values),
@@ -1647,6 +1699,10 @@ pub(crate) const VIEW3D: &[(&str, &str)] = &[
     ("view3d.orbitSelected", key::ORBIT_SELECTED),
     ("view3d.gnzAmbientIntensity", key::AMBIENT_INTENSITY),
     ("view3d.gnzAmbientColor", key::AMBIENT_COLOR),
+    // Operandi extras (the glTF kit's look, Leo 2026-11-29).
+    ("operandi.view3d.lookEnvironment", key::LOOK_ENVIRONMENT),
+    ("operandi.view3d.toneMapping", key::TONE_MAP),
+    ("operandi.view3d.exposure", key::EXPOSURE),
     ("view3d.indPointSize", key::INDEPENDENT_POINT_SIZE),
     ("view3d.pointSize", key::POINT_SIZE),
     ("view3d.showSelectionRollover", key::ROLLOVERS),
