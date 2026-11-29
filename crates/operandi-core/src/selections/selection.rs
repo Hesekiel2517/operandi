@@ -229,6 +229,7 @@ impl Scene {
                 if mode != Mode::Polygon || self.selection.faces.len() != 2 {
                     return Err("Close Loop requires two adjacent polygon direction seeds".into());
                 }
+                self.two_adjacent_seeds()?;
                 let mut probe = self.clone();
                 probe.selection_operation(SelectionOperation::Loop)?;
                 // Flood the polygons off the band through shared edges,
@@ -386,77 +387,11 @@ impl Scene {
                         );
                     }
                     (mode, reached.into_iter().collect())
-                } else if mode == Mode::Polygon && self.selection.faces.len() == 1 {
-                    // SEL-LP-01: one polygon gives the loop across its first
-                    // and third edges (the column through polygon 5 of a grid).
-                    let first = self.selection.faces[0] as usize;
-                    if faces[first].len() != 4 {
-                        return Err("Polygon Loop from one polygon needs a quad".into());
-                    }
-                    let mut reached = selected.clone();
-                    for start_exit in [faces[first][0], faces[first][2]] {
-                        let mut face = first;
-                        let mut exit = start_exit;
-                        while let Some(next) = incidence.across(exit, face) {
-                            if !reached.insert(next) {
-                                break;
-                            }
-                            let Some(index) = faces[next].iter().position(|&e| e == exit) else {
-                                break;
-                            };
-                            if faces[next].len() != 4 {
-                                break;
-                            }
-                            face = next;
-                            exit = faces[next][(index + 2) % 4];
-                        }
-                    }
-                    (mode, reached.into_iter().collect())
                 } else if mode == Mode::Polygon {
-                    if self.selection.faces.len() != 2 {
-                        return Err(
-                            "Polygon Loop needs one polygon, or two adjacent ordered seeds".into(),
-                        );
-                    }
-                    let first = self.selection.faces[0] as usize;
-                    let second = self.selection.faces[1] as usize;
-                    let shared: Vec<_> = faces[first]
-                        .iter()
-                        .filter(|e| faces[second].contains(e))
-                        .copied()
-                        .collect();
-                    if shared.len() != 1 {
-                        return Err(
-                            "Polygon Loop requires one shared edge between its two seeds".into(),
-                        );
-                    }
-                    let mut reached = selected.clone();
-                    for start in [first, second] {
-                        let mut face = start;
-                        let mut entered = shared[0];
-                        loop {
-                            // A polygon loop stops at a non-quad (it stays
-                            // selected, as in the one-seed walk).
-                            if faces[face].len() != 4 {
-                                break;
-                            }
-                            let index = faces[face]
-                                .iter()
-                                .position(|&e| e == entered)
-                                .ok_or("Invalid loop incidence")?;
-                            let exit = faces[face][(index + 2) % 4];
-                            let Some(next) = incidence.across(exit, face) else {
-                                break;
-                            };
-                            if !reached.insert(next) {
-                                break;
-                            }
-                            face = next;
-                            entered = exit;
-                        }
-                    }
-                    let mut result = vec![first, second];
-                    result.extend(reached.into_iter().filter(|f| *f != first && *f != second));
+                    // Any number of polygons: runs, lone polygons and solid
+                    // blocks (selection_polygon_loop.rs).
+                    let result =
+                        crate::selection_polygon_loop::polygon_loops(&incidence, &ordered)?;
                     (mode, result)
                 } else if mode == Mode::Vertex {
                     if self.selection.vertices.len() != 2 {
@@ -833,6 +768,24 @@ impl Scene {
     }
 }
 impl Scene {
+    /// Close Loop starts from the loop of its first two picks, which must
+    /// share one edge (Loop itself takes any picks).
+    fn two_adjacent_seeds(&self) -> Result<()> {
+        let mesh = &self.active().ok_or("Select a mesh")?.mesh;
+        let sides = |f: u32| -> Result<Vec<(u32, u32)>> {
+            let face = mesh.faces.get(f as usize).ok_or("Invalid polygon")?;
+            Ok(face_edges(&face.vertices))
+        };
+        let [a, b, ..] = self.selection.faces[..] else {
+            return Err("Close Loop requires two adjacent polygon direction seeds".into());
+        };
+        let (a, b) = (sides(a)?, sides(b)?);
+        if a.iter().filter(|e| b.contains(e)).count() != 1 {
+            return Err("Polygon Loop requires one shared edge between its two seeds".into());
+        }
+        Ok(())
+    }
+
     /// PF-05: the polygon loop through the first two selected polygons,
     /// when it closes on itself and holds every selected polygon.
     fn closed_polygon_ring(&self, edges: &[(u32, u32)]) -> Result<Vec<usize>> {
@@ -842,6 +795,7 @@ impl Scene {
         }
         let mut probe = self.clone();
         probe.selection.faces = faces[..2].to_vec();
+        probe.two_adjacent_seeds()?;
         probe.selection_operation(SelectionOperation::Loop)?;
         let ring: BTreeSet<u32> = probe.selection.faces.iter().copied().collect();
         if !faces.iter().all(|f| ring.contains(f)) {
@@ -1013,9 +967,9 @@ fn neighbours(
 /// built once per command in time linear in the mesh. Every walk step then
 /// reads only the components it touches, so dense imported meshes loop as
 /// quickly as small ones.
-struct LoopIncidence {
+pub(crate) struct LoopIncidence {
     /// Each polygon's edges (indices into the sorted edge list), in winding order.
-    faces: Vec<Vec<usize>>,
+    pub(crate) faces: Vec<Vec<usize>>,
     /// The polygons using each edge.
     edge_faces: Vec<Vec<usize>>,
     /// The edges at each point.
@@ -1053,7 +1007,7 @@ impl LoopIncidence {
 
     /// The polygon on the other side of `edge` from `face`, when exactly two
     /// polygons share it.
-    fn across(&self, edge: usize, face: usize) -> Option<usize> {
+    pub(crate) fn across(&self, edge: usize, face: usize) -> Option<usize> {
         match self.edge_faces[edge].as_slice() {
             [a, b] if *a == face => Some(*b),
             [a, b] if *b == face => Some(*a),
