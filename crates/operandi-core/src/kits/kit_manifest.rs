@@ -364,6 +364,9 @@ pub struct Permissions {
     /// Folders outside the kit it reads and writes, starting with one of
     /// [`FOLDER_ROOTS`] (`{cache}/OctaneRender/bridge`).
     pub folders: Vec<String>,
+    /// Programs on this computer it starts, by name (`Octane Standalone`):
+    /// shown in the trust step like the rest.
+    pub programs: Vec<String>,
 }
 
 /// Where a `[permissions] folders` entry may start.
@@ -374,7 +377,7 @@ const LOCAL_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 
 impl Permissions {
     pub fn is_empty(&self) -> bool {
-        self.network.is_empty() && self.folders.is_empty()
+        self.network.is_empty() && self.folders.is_empty() && self.programs.is_empty()
     }
     /// One line for the trust step and the kit list.
     pub fn describe(&self) -> String {
@@ -384,6 +387,9 @@ impl Permissions {
         }
         if !self.folders.is_empty() {
             parts.push(format!("uses the folders {}", self.folders.join(", ")));
+        }
+        if !self.programs.is_empty() {
+            parts.push(format!("starts {}", self.programs.join(", ")));
         }
         parts.join("; ")
     }
@@ -400,6 +406,11 @@ impl Permissions {
             }
             if port.parse::<u16>().map_or(true, |p| p == 0) {
                 return Err(format!("Network \"{entry}\" needs a port 1 to 65535"));
+            }
+        }
+        for name in &self.programs {
+            if name.trim().is_empty() || name.chars().any(char::is_control) {
+                return Err("A program in [permissions] programs needs a name".into());
             }
         }
         for entry in &self.folders {

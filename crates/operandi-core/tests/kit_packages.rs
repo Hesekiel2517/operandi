@@ -254,6 +254,14 @@ fn the_example_kits_describe_their_ui() {
     let view = &octane.views[0];
     assert_eq!(view.label, "Octane Render");
     assert_eq!(view.region.as_deref(), Some("octane_bridge.region"));
+    // It says it starts Octane (octane_bridge.launch): the trust step shows it.
+    assert_eq!(octane.permissions.programs, ["Octane Standalone"]);
+    assert!(
+        octane
+            .permissions
+            .describe()
+            .contains("starts Octane Standalone")
+    );
 }
 
 /// `[[panel.image]]`: a picture from a declared folder, nothing outside it.

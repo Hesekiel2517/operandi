@@ -588,8 +588,9 @@ placeholder that keeps its values and runs once the kit is on.
 **Permissions.** `network` names programs on this computer
 (`localhost`, `127.0.0.1` or `[::1]` with a port); kit API 2 allows no
 other host. `folders` start with `{cache}`, `{data}`, `{documents}`,
-`{home}` or `{temp}`. Both are shown when the kit is turned on and in
-`operandi.kit.list`. Python isn't sandboxed: this is the kit's promise,
+`{home}` or `{temp}`. `programs` names the programs it starts
+(`["Octane Standalone"]`). All three are shown when the kit is turned on
+and in `operandi.kit.list`. Python isn't sandboxed: this is the kit's promise,
 which the person weighs when trusting it; a kit that reaches further
 breaks the contract.
 
