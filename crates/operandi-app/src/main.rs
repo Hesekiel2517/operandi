@@ -669,7 +669,7 @@ mod volume_cache;
 mod volume_gpu;
 #[path = "items/volume_ui.rs"]
 mod volume_ui;
-#[path = "menus/window_pie.rs"]
+#[path = "window_layout/window_pie.rs"]
 mod window_pie;
 // Pen-tablet input is read only on macOS; elsewhere the code is unused.
 #[path = "render/bake_dialogs.rs"]
@@ -5021,7 +5021,7 @@ mod pie_engine_tests;
 #[path = "menus/pie_menu_tests.rs"]
 mod pie_menu_tests;
 #[cfg(test)]
-#[path = "menus/window_pie_tests.rs"]
+#[path = "window_layout/window_pie_tests.rs"]
 mod window_pie_tests;
 
 #[cfg(test)]

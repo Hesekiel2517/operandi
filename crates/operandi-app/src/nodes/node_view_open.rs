@@ -44,6 +44,12 @@ pub(crate) fn enclosing_group(tree: &ShaderTree, layer: NodeId) -> Option<NodeId
 }
 
 impl Operandi {
+    /// The group Window > Node View would show now (`group_to_show`), for
+    /// callers outside this area (the viewport zones, window_pie.rs).
+    pub(crate) fn node_view_group(&self) -> Option<NodeId> {
+        group_to_show(self)
+    }
+
     /// Window ▸ Node View / its key: close the Node View when it is open
     /// and in front, else open it (see the module notes).
     pub(crate) fn toggle_node_view(&mut self) {

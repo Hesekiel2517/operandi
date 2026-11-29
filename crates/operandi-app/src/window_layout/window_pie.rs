@@ -486,7 +486,7 @@ impl Operandi {
             match content {
                 Content::Panel(PanelKind::Schematic) => self.schematic.open = false,
                 Content::Panel(PanelKind::NodeView) => {
-                    if let Some(group) = crate::node_view_open::group_to_show(self) {
+                    if let Some(group) = self.node_view_group() {
                         self.open_group_nodes(group);
                     }
                 }
