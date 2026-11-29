@@ -22,6 +22,14 @@ const LOW: f64 = 0.70;
 const RETURN: f64 = 0.75;
 /// How often the card is asked (cheap, but not every frame).
 const EVERY: Duration = Duration::from_millis(250);
+/// After a reading that made stand-ins, none come back for this long at
+/// first (`MemoryWatch::calm`)...
+const CALM: Duration = Duration::from_secs(1);
+/// ...twice as long each time items had to go again this soon after some
+/// came back...
+const RECENT: Duration = Duration::from_secs(10);
+/// ...up to this.
+const CALM_MOST: Duration = Duration::from_secs(120);
 /// Bytes one drawn triangle is expected to take before any are held to
 /// measure from: the card's copy of the fill and wire, about 1 KB a plain
 /// quad (three 52-byte fill corners a triangle, and a 360-byte stroke for
@@ -50,8 +58,12 @@ pub struct Fill {
     /// `None` builds everything at once (tests and picture captures, which
     /// read one frame).
     pub time: Option<Duration>,
-    /// How long the last view took to prepare, its building included.
+    /// How long the last frame took, from one view's start to the next,
+    /// the card's drawing included (only while filling: an idle wait
+    /// between frames isn't a frame).
     last: Duration,
+    /// When the last view started.
+    began: Option<Instant>,
     /// When this view started on unbuilt items.
     started: Option<Instant>,
     /// Items this view left as boxes.
@@ -69,6 +81,7 @@ impl Default for Fill {
         Self {
             time: (!cfg!(test)).then_some(FILL_TIME),
             last: Duration::ZERO,
+            began: None,
             started: None,
             waiting: 0,
             taken: 0,
@@ -82,6 +95,12 @@ impl Fill {
     /// A view starts preparing its frame. `whole`: the frame is being
     /// captured (a playblast, the test bridge), so it builds everything.
     pub fn begin(&mut self, whole: bool) {
+        let now = Instant::now();
+        self.last = match self.began.filter(|_| self.pending) {
+            Some(began) => now.saturating_duration_since(began),
+            None => Duration::ZERO,
+        };
+        self.began = Some(now);
         self.whole = whole;
         self.started = None;
         self.waiting = 0;
@@ -116,9 +135,12 @@ impl Fill {
     }
     /// Whether an item not built yet may be built in this view's frame:
     /// the first always (one heavy mesh behaves as it did), more while
-    /// the time lasts. The time is `time`, or half of what the last view
+    /// the time lasts. The time is `time`, or half of what the last frame
     /// took where frames are slow, so filling takes about half of each
-    /// frame (a `time` of zero is one item a frame, whatever the frames
+    /// frame: the card drawing what is built already took about 400 ms of
+    /// each of a film set's frames, and building for only the 200 ms
+    /// beside it left the set filling in for as long as building it at
+    /// once (big-scene-perf, 2026-11-29) (a `time` of zero is one item a frame, whatever the frames
     /// take).
     pub fn admit(&mut self) -> bool {
         let Some(time) = self.time.filter(|_| !self.whole) else {
@@ -134,9 +156,9 @@ impl Fill {
             false
         }
     }
-    /// The view is prepared, in `took`.
+    /// The view is prepared, in `took` (a frame takes at least that).
     pub fn end(&mut self, took: Duration) {
-        self.last = took;
+        self.last = self.last.max(took);
         self.pending = self.taken + self.waiting > 0;
     }
     /// The view's note while items wait to be built.
@@ -159,13 +181,41 @@ pub struct Sample {
 }
 
 /// Which items are stand-ins, and the last reading.
-#[derive(Default)]
 pub struct MemoryWatch {
     pub stand_ins: BTreeSet<u64>,
     pub last: Option<Sample>,
     asked: Option<Instant>,
     /// Items not built yet come in over frames.
     pub fill: Fill,
+    /// How long stand-ins wait after a reading that made some (`CALM`,
+    /// doubled each time items go again soon after some came back; zero
+    /// in tests unless set). A million-item film set swung between
+    /// 650,000 and 960,000 boxes from one reading to the next, building
+    /// and releasing the same items over and over until the computer ran
+    /// out of memory (big-scene-perf, 2026-11-29).
+    pub calm: Duration,
+    /// The bytes a triangle turned out to cost the last time memory ran
+    /// short: stand-ins come back at no less. What the card holds per
+    /// triangle reads low while most items are boxes, since much of an
+    /// item's cost isn't its triangles.
+    cost: f64,
+    /// When the last reading made stand-ins, and brought some back.
+    boxed_at: Option<Instant>,
+    returned_at: Option<Instant>,
+}
+impl Default for MemoryWatch {
+    fn default() -> Self {
+        Self {
+            stand_ins: BTreeSet::new(),
+            last: None,
+            asked: None,
+            fill: Fill::default(),
+            calm: if cfg!(test) { Duration::ZERO } else { CALM },
+            cost: 0.,
+            boxed_at: None,
+            returned_at: None,
+        }
+    }
 }
 
 impl MemoryWatch {
@@ -185,6 +235,17 @@ impl MemoryWatch {
     /// triangle measured from the built ones (`PRIOR_PER_TRIANGLE` while
     /// none are), so the heaviest become stand-ins before they are built.
     pub fn plan(&mut self, sample: Sample, items: &[(u64, u64, bool)], keep: &BTreeSet<u64>) {
+        self.plan_at(sample, items, keep, Instant::now());
+    }
+
+    /// `plan`, read at `now`.
+    pub(crate) fn plan_at(
+        &mut self,
+        sample: Sample,
+        items: &[(u64, u64, bool)],
+        keep: &BTreeSet<u64>,
+        now: Instant,
+    ) {
         self.last = Some(sample);
         let present: BTreeSet<u64> = items.iter().map(|&(id, _, _)| id).collect();
         self.stand_ins
@@ -221,6 +282,17 @@ impl MemoryWatch {
                 .filter(|(id, t)| *t > 0 && !self.stand_ins.contains(id) && !keep.contains(id))
                 .collect();
             heaviest.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+            // Items going again soon after some came back: wait longer
+            // before the next ones come back.
+            if self
+                .returned_at
+                .is_some_and(|t| now.saturating_duration_since(t) < RECENT)
+            {
+                self.calm = (self.calm * 2).min(CALM_MOST);
+                self.returned_at = None;
+            }
+            self.boxed_at = Some(now);
+            self.cost = self.cost.max(per);
             let mut estimate = used;
             for (id, triangles) in heaviest {
                 if estimate <= LOW * budget {
@@ -229,13 +301,19 @@ impl MemoryWatch {
                 self.stand_ins.insert(id);
                 estimate -= triangles as f64 * per;
             }
-        } else if used < LOW * budget && !self.stand_ins.is_empty() {
+        } else if used < LOW * budget
+            && !self.stand_ins.is_empty()
+            && self
+                .boxed_at
+                .is_none_or(|t| now.saturating_duration_since(t) >= self.calm)
+        {
             // Back lightest first: the lightest if it fits, and with it as
             // many more as fit in half the room there is. The estimate is
             // a rough one, so a reading never fills all the room at once;
             // one item a reading, as it was, left a film set's thousands
             // of stand-ins waiting many minutes after memory was freed
             // (big-scene-perf, 2026-11-29).
+            let per = per.max(self.cost);
             let per = if per > 0. { per } else { f64::INFINITY };
             let room = RETURN * budget - used;
             let mut waiting: Vec<(u64, u64)> = items
@@ -256,6 +334,7 @@ impl MemoryWatch {
                     break;
                 }
                 self.stand_ins.remove(&id);
+                self.returned_at = Some(now);
             }
         }
     }
@@ -572,6 +651,66 @@ mod tests {
         assert!(back > 6_000, "{back}");
         let used = (1_000_000 + 1_000 * back as u64) * 1_024;
         assert!((used as f64) < RETURN * (10 * GB) as f64);
+    }
+
+    #[test]
+    fn items_that_go_again_soon_after_coming_back_wait_longer() {
+        // A scene whose items cost far more than their triangles show
+        // while most are boxes: each return brings back more than fits,
+        // and the next reading boxes them again. The watch learns the cost
+        // and waits longer each time, so the swings die down.
+        let items: Vec<(u64, u64, bool)> = (1..=1_000).map(|id| (id, 1_000, true)).collect();
+        let mut w = MemoryWatch {
+            calm: Duration::from_secs(1),
+            ..Default::default()
+        };
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        // Every item drawn: over the budget, items go.
+        let full = |w: &MemoryWatch| (1_000 - w.stand_ins.len() as u64) * 1_000 * 10_000;
+        w.plan_at(
+            Sample {
+                used: full(&w),
+                budget: 10 * GB,
+            },
+            &items,
+            &none(),
+            at(0),
+        );
+        let boxed = w.stand_ins.len();
+        assert!(boxed > 0);
+        // The card reads low half a second later (the rest of an item's
+        // cost isn't on it): too soon, nothing comes back.
+        let low = Sample {
+            used: GB,
+            budget: 10 * GB,
+        };
+        w.plan_at(low, &items, &none(), at(0) + Duration::from_millis(500));
+        assert_eq!(w.stand_ins.len(), boxed, "calm after boxing");
+        // After the calm some come back, at no less than the cost learned.
+        w.plan_at(low, &items, &none(), at(2));
+        let back = boxed - w.stand_ins.len();
+        assert!(back > 0);
+        assert!(
+            back as f64 * 1_000. * 10_000. <= (RETURN * (10 * GB) as f64 - GB as f64),
+            "{back} returned at the learned cost"
+        );
+        // They overflow again right away: the calm doubles.
+        w.plan_at(
+            Sample {
+                used: 9 * GB,
+                budget: 10 * GB,
+            },
+            &items,
+            &none(),
+            at(3),
+        );
+        assert_eq!(w.calm, Duration::from_secs(2));
+        let n = w.stand_ins.len();
+        w.plan_at(low, &items, &none(), at(4));
+        assert_eq!(w.stand_ins.len(), n, "waits the longer calm");
+        w.plan_at(low, &items, &none(), at(6));
+        assert!(w.stand_ins.len() < n);
     }
 
     #[test]

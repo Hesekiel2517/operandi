@@ -67,6 +67,44 @@ pub struct Look {
 /// mesh's polygons are smaller than that on screen, the wire would cover
 /// them completely (and cost most of the frame).
 pub const WIRE_FADE_GONE: f32 = 2.;
+
+/// Fade Wireframe on Small Polygons, for a whole patch surface: one drawn
+/// smaller across than `WIRE_FADE_GONE` points draws no wire at all, so
+/// the card isn't asked to fade every one of its cage edges away (on a
+/// film set seen whole, the wire of items under a pixel across was two
+/// thirds of what the card spent on a frame, big-scene-perf 2026-11-29).
+/// Its outline and sharp edges, which the fade keeps, go with it: at that
+/// size they are a dot the fill covers. `camera` is the view's uniform
+/// (eye, right, up, forward, params, view); `whole` takes the surface's
+/// own space to the world; `bounds` are its patches' (`PatchGpu::bounds`).
+fn wire_gone(camera: &[f32; 24], whole: glam::DMat4, bounds: Option<([f32; 3], [f32; 3])>) -> bool {
+    let Some((lo, hi)) = bounds else {
+        return false;
+    };
+    let (lo, hi) = (
+        glam::Vec3::from(lo).as_dvec3(),
+        glam::Vec3::from(hi).as_dvec3(),
+    );
+    let centre = whole.transform_point3((lo + hi) * 0.5);
+    let scale = (0..3)
+        .map(|i| whole.col(i).truncate().length())
+        .fold(0., f64::max);
+    let radius = (hi - lo).length() * 0.5 * scale;
+    let v =
+        |i: usize| glam::DVec3::new(camera[i] as f64, camera[i + 1] as f64, camera[i + 2] as f64);
+    let (eye, forward) = (v(0), v(12));
+    let (sx, sy) = (camera[16] as f64, camera[17] as f64);
+    let (w, h) = (camera[20] as f64, camera[21] as f64);
+    let mut across = 2. * radius * (sx * w).max(sy * h) * 0.5;
+    if camera[18] > 0.5 {
+        let z = (centre - eye).dot(forward);
+        if z <= radius {
+            return false;
+        }
+        across /= z;
+    }
+    across.is_finite() && across < f64::from(WIRE_FADE_GONE)
+}
 pub const WIRE_FADE_FULL: f32 = 6.;
 /// Edges where the polygons turn more than this many degrees are sharp and
 /// keep their wire (Operandi's choice, provisional).
@@ -102,6 +140,11 @@ pub const CLEAR_BINDING: u32 = ENV_BINDING + 1;
 /// (`BehindGpu`): refraction shifts what they show of it.
 pub const BEHIND_BINDING: u32 = CLEAR_BINDING + 1;
 impl Look {
+    /// Fade Wireframe on Small Polygons applies: wireframe-only groups
+    /// never fade, or a dense mesh would vanish.
+    pub fn fades_small_wire(&self) -> bool {
+        self.fade_small_wire && self.fills()
+    }
     pub fn of(group: crate::view_display::Group) -> Self {
         Self {
             style: group.style,
@@ -212,11 +255,7 @@ impl Look {
         .chain(self.env.rows())
         .chain([
             // Wireframe-only groups never fade: a dense mesh would vanish.
-            if self.fade_small_wire && self.fills() {
-                1.
-            } else {
-                0.
-            },
+            if self.fades_small_wire() { 1. } else { 0. },
             WIRE_FADE_GONE,
             WIRE_FADE_FULL,
             WIRE_FADE_SHARP.to_radians().cos(),
@@ -2221,6 +2260,8 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                     let Some(k) = shown(*group) else { continue };
                     if let Some(p) = &b.patches
                         && world.looks[k].wire()
+                        && !(world.looks[k].fades_small_wire()
+                            && wire_gone(&world.camera, b.matrix.as_dmat4() * b.built, p.bounds()))
                     {
                         pass.set_bind_group(1, &looks[k].1, &[]);
                         p.draw_wire(&mut pass, 0);
@@ -4411,6 +4452,31 @@ mod tests {
         };
         let w = f32::from_le_bytes(s.bytes()[12..16].try_into().unwrap());
         assert!((w - 0.4).abs() < 1e-6);
+    }
+    #[test]
+    fn a_patch_surface_too_small_for_its_wire_draws_none() {
+        // A perspective camera at the origin looking down -Z (forward),
+        // scale 1 (a 90° view), 1000 × 1000 pixels: a unit cube's
+        // surface 1,000 away is about a pixel across, 100 away about ten.
+        let mut camera = [0.; 24];
+        camera[4] = 1.;
+        camera[9] = 1.;
+        camera[14] = -1.;
+        camera[16] = 1.;
+        camera[17] = 1.;
+        camera[18] = 1.;
+        camera[20] = 1_000.;
+        camera[21] = 1_000.;
+        let cube = Some(([-0.5; 3], [0.5; 3]));
+        let at = |z: f64| glam::DMat4::from_translation(glam::DVec3::new(0., 0., -z));
+        assert!(super::wire_gone(&camera, at(1_000.), cube));
+        assert!(!super::wire_gone(&camera, at(100.), cube));
+        // Scaled up ten times it shows again; around the eye it always does.
+        let big = at(1_000.) * glam::DMat4::from_scale(glam::DVec3::splat(10.));
+        assert!(!super::wire_gone(&camera, big, cube));
+        assert!(!super::wire_gone(&camera, at(0.), cube));
+        // No patches, nothing to decide.
+        assert!(!super::wire_gone(&camera, at(1_000.), None));
     }
     use super::Look;
 

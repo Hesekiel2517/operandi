@@ -193,6 +193,11 @@ mesh you are editing is always drawn first.
 If the line says **Graphics memory full: N items drawn as boxes** instead,
 the scene is larger than your graphics memory: the heaviest items stay
 boxes, and come back when there is room (hide or delete something big).
+They come back a few at a time and with a pause, so the view doesn't
+flicker between boxes and meshes.
+
+With **Fade Wireframe on Small Polygons** on (Preferences > Display), a
+smooth mesh too small on screen to show its wireframe draws none at all.
 
 ### Get help on anything
 
