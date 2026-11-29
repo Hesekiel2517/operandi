@@ -62,6 +62,8 @@ run is in [importers](importers.md).
 | `extensions` | list of text | yes | Lower-case letters and digits, no dot, up to 16 characters. Not a type Operandi reads itself (`obj`, `fbx`, `usd`, `lxo`, `opscene` ...): a kit adds file types, it can't take one over. An extension may appear in only one importer of the kit. |
 | `output` | text | yes | What the helper writes: `glb`, `gltf`, `ply`, `fbx`, `usd`, `usda`, `usdc` or `usdz`. |
 | `timeout_seconds` | integer | no | Default 600; 1 to 86400 (a day). A helper still running after this is stopped and the import fails. |
+| `structure` | true/false | no | The helper also answers `structure`, and File > Import lets the person pick parts first ([Choosing parts](importers.md#choosing-parts)). API 2. |
+| `[[importer.option]]` | tables | no | Values the Import dialog asks for ([Import options](importers.md#import-options)): `key`, `label`, `kind`, optional `default`, `hint`, `min`/`max` (count), `choices` (choice). API 2. |
 | `[importer.helper]` | table | yes | The helper program per platform; see below. |
 
 ### [importer.helper]
