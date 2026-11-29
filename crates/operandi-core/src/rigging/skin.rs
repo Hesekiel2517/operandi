@@ -12,6 +12,13 @@
 //! classic linear-blend skinning, Dual Quaternion blends rigid moves as
 //! dual quaternions so a bent elbow keeps its volume (SK-33). The mesh's
 //! own points are never changed (F5).
+//!
+//! MU-60: an influence can be any item with a place, not only a joint: a
+//! locator, a group, a mesh (a muscle, say). It moves its points the same
+//! way, by its move from its setup pose, and never by its shape (MU-63).
+//! Joints still arrive as links; other items are read as two matrices
+//! each through [`OpDef::scene_reads`], so linking one never waits on (or
+//! loops through) that item's own mesh stack.
 use crate::animation::{ChannelKey, TRANSFORM_CHANNELS};
 use crate::meshop_types::{Field, FieldKind, OpContext, OpDef};
 use crate::{Mesh, Result, Scene};
@@ -27,7 +34,8 @@ pub const LINEAR: u32 = 1;
 pub const DUAL_QUATERNION: u32 = 2;
 
 /// The skin's values (SK-31, SK-35). `joints`, `maps`, `enabled` and
-/// `smooth` are parallel lists, one entry per joint influence.
+/// `smooth` are parallel lists, one entry per influence. `joints` keeps
+/// its saved name though an influence can be any item (MU-60).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct SkinValues {
@@ -125,6 +133,17 @@ pub(crate) fn entries() -> Vec<std::sync::Arc<dyn OpDef>> {
     })]
 }
 
+/// The numbers [`SkinDef::scene_reads`] gives per influence.
+const READ: usize = 33;
+
+/// MU-60: whether influence `id` is an item other than a joint (a
+/// locator, group, mesh...). A missing item isn't: it stays a failed link.
+pub fn is_item_influence(scene: &Scene, id: u64) -> bool {
+    scene
+        .item(id)
+        .is_some_and(|i| !i.is_joint() && i.environment.is_none())
+}
+
 fn parse(values: &serde_json::Value) -> Result<SkinValues> {
     let v: SkinValues = serde_json::from_value(values.clone()).map_err(|e| e.to_string())?;
     v.check()?;
@@ -160,12 +179,54 @@ impl OpDef for SkinDef {
     }
     /// The joints, in influence order (a missing joint stays in the list
     /// so the links line up with the influences; it fails only itself).
-    fn links(&self, values: &serde_json::Value, _scene: &Scene) -> Vec<u64> {
-        parse(values).map(|v| v.joints).unwrap_or_default()
+    /// Influences that are other kinds of item (MU-60) aren't links: see
+    /// [`SkinDef::scene_reads`].
+    fn links(&self, values: &serde_json::Value, scene: &Scene) -> Vec<u64> {
+        parse(values)
+            .map(|v| v.joints)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|&id| !is_item_influence(scene, id))
+            .collect()
+    }
+    /// MU-60: for each influence, in order, [`READ`] numbers: whether it
+    /// is an item influence that can be placed, then its world now and
+    /// its setup-pose world, both in the mesh's space. Joints and missing
+    /// items give zeros (joints come through the links).
+    fn scene_reads(&self, values: &serde_json::Value, scene: &Scene, item: u64) -> Vec<f64> {
+        let Ok(v) = parse(values) else {
+            return Vec::new();
+        };
+        if !v.joints.iter().any(|&id| is_item_influence(scene, id)) {
+            return Vec::new();
+        }
+        let into = scene.world_to_local(item).ok();
+        let mut out = Vec::with_capacity(v.joints.len() * READ);
+        for &id in &v.joints {
+            let place = into
+                .filter(|_| is_item_influence(scene, id))
+                .and_then(|into| {
+                    let world = scene.world_matrix(id).ok()?;
+                    let rest = setup_world(scene, id).unwrap_or(world);
+                    Some((into * world, into * rest))
+                });
+            match place {
+                Some((now, rest)) => {
+                    out.push(1.);
+                    out.extend(now.to_cols_array());
+                    out.extend(rest.to_cols_array());
+                }
+                None => out.extend([0.; READ]),
+            }
+        }
+        out
     }
     fn run(&self, ctx: &OpContext, values: &serde_json::Value) -> Result<Mesh> {
         let v = parse(values)?;
-        // Each influence's move in the mesh's space; a missing joint or a
+        let rigid = |now: DMat4, rest: DMat4| {
+            (rest.determinant().abs() > 1e-18).then(|| now * rest.inverse())
+        };
+        // Each influence's move in the mesh's space; a missing item or a
         // disabled influence doesn't move its points.
         let moves: Vec<Option<DMat4>> = v
             .joints
@@ -175,9 +236,19 @@ impl OpDef for SkinDef {
                 if !v.enabled[i] {
                     return None;
                 }
-                let link = ctx.links.iter().find(|l| l.item == *joint)?;
-                let s = link.source.as_ref().ok()?;
-                (s.rest.determinant().abs() > 1e-18).then(|| s.to_local * s.rest.inverse())
+                if let Some(link) = ctx.links.iter().find(|l| l.item == *joint) {
+                    let s = link.source.as_ref().ok()?;
+                    return rigid(s.to_local, s.rest);
+                }
+                // MU-60: an item influence, from the scene reads.
+                let r = ctx.reads.get(i * READ..(i + 1) * READ)?;
+                if r[0] != 1. {
+                    return None;
+                }
+                let m = |at: usize| {
+                    DMat4::from_cols_array(&<[f64; 16]>::try_from(&r[at..at + 16]).expect("16"))
+                };
+                rigid(m(1), m(17))
             })
             .collect();
         Ok(deform(ctx.input, &v, &moves))
