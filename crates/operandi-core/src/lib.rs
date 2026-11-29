@@ -148,6 +148,9 @@ pub mod fxhash;
 pub mod interchange;
 pub mod lxo;
 pub use component_modes::{Mode, SetKind, SetRef};
+#[path = "polygons/keyholes.rs"]
+pub mod keyholes;
+pub use keyholes::{KeyholeSplit, repeats_a_point, split_keyholes};
 #[path = "geometry/mesh.rs"]
 pub mod mesh;
 #[path = "geometry/polygon_kind.rs"]
@@ -956,6 +959,10 @@ pub use correspondence::*;
 #[path = "scene_items/identity.rs"]
 pub mod identity;
 pub use identity::*;
+
+#[path = "scene_items/identity_block.rs"]
+pub mod identity_block;
+pub use identity_block::LazyIdentity;
 
 #[path = "scene_items/identity_editor.rs"]
 mod identity_editor;

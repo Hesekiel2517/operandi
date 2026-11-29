@@ -206,6 +206,9 @@ const DIFFERENT: &[&str] = &[
     "CMD-O-unify-dups",
     "CMD-O-unify-dups-force",
     "CMD-O-edge-subdivide-percent25",
+    // Merge cuts a region with a hole into ordinary polygons instead of
+    // one keyhole polygon (no-keyholes rule, Jason 2026-11-28).
+    "CMD-O-merge-ring-with-hole",
 ];
 
 #[test]
