@@ -3923,6 +3923,7 @@ impl Operandi {
         self.palettes_frame(ctx);
         self.dot_requests();
         self.close_panel_requests();
+        self.zone_requests();
         self.render_window(ctx);
         self.node_view_frame();
         self.preview_window(ctx);

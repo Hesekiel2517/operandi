@@ -45,6 +45,12 @@ pub enum PanelKind {
     /// Windows pie puts it under the views (window_pie.rs). Its own window
     /// stays shut while it is docked.
     Schematic,
+    /// The Preview, docked in a viewport zone (window_pie.rs); its own
+    /// window stays shut while it is.
+    Preview,
+    /// The Render window, docked in a viewport zone (window_pie.rs); its
+    /// own window stays shut while it is.
+    Render,
     /// A tab whose kind a layout file names but this build doesn't have
     /// (LAY-49, UIC-209): an empty panel showing the name its group keeps
     /// at this index (`PanelGroup::missing`). Never offered by "+".
@@ -172,6 +178,18 @@ pub static REGISTRY: &[PanelType] = &[
         name: "Schematic",
         category: Category::Editors,
         draw: |a, ui, _| a.schematic_panel(ui),
+    },
+    PanelType {
+        kind: PanelKind::Preview,
+        name: "Preview",
+        category: Category::Editors,
+        draw: |a, ui, _| a.preview_panel(ui),
+    },
+    PanelType {
+        kind: PanelKind::Render,
+        name: "Render",
+        category: Category::Editors,
+        draw: |a, ui, _| a.render_panel(ui),
     },
 ];
 

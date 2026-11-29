@@ -380,7 +380,7 @@ impl Bridge {
                 "panel_show",
                 "Running app only: bring a side panel to the front of its tab group so a viewport_capture or a screen shot shows it, as clicking its tab does; a panel that was closed is added back to its group (Properties to the lower group, the others to the upper). Panel layout only: no undo step, no scene change, never opens a dialog. Answers each group's tabs and which is in front.",
                 json!({"type": "object", "properties": {
-                    "panel": {"enum": PANEL_NAMES, "description": "items (Items list), shader_tree (Shader Tree), groups, properties, mesh_stack (Mesh Stack), preset_browser (Preset Browser), uv_maps (UV Maps), command_history (Command History), vertex_normal_tools (Vertex Normal Tools), statistics (Statistics), node_view (Node View), schematic (Schematic)."}
+                    "panel": {"enum": PANEL_NAMES, "description": "items (Items list), shader_tree (Shader Tree), groups, properties, mesh_stack (Mesh Stack), preset_browser (Preset Browser), uv_maps (UV Maps), command_history (Command History), vertex_normal_tools (Vertex Normal Tools), statistics (Statistics), node_view (Node View), schematic (Schematic), preview (Preview), render (Render)."}
                 }, "required": ["panel"], "additionalProperties": false}),
             ),
             def(
@@ -997,7 +997,7 @@ pub const SHADING_STYLES: [&str; 10] = [
 
 /// Side panels `panel_show` names (the app's panel registry; a test there
 /// keeps the two alike).
-pub const PANEL_NAMES: [&str; 12] = [
+pub const PANEL_NAMES: [&str; 14] = [
     "items",
     "shader_tree",
     "groups",
@@ -1010,6 +1010,8 @@ pub const PANEL_NAMES: [&str; 12] = [
     "statistics",
     "node_view",
     "schematic",
+    "preview",
+    "render",
 ];
 
 /// Settings `shader_layer_set` and `shader_layer_add` share.

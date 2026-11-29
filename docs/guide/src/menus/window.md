@@ -21,6 +21,8 @@ The entries of the **Window** menu, in order. A **▸** opens a submenu. Keys in
   - **Statistics** · `operandi.panel.show kind:{Statistics}`
   - **Node View** (**Ctrl+Shift+N**) · `operandi.window.nodeView`
   - **Schematic** · `operandi.panel.show kind:{Schematic}`
+  - **Preview** (**F8**) · `operandi.panel.show kind:{Preview}`
+  - **Render** (**F9**) · `operandi.panel.show kind:{Render}`
 - **Diagnostics…** · `operandi.window.diagnostics`
 - **Frame Time** · `operandi.window.frameTime`
 - **MCP Bridge** · `operandi.mcp.bridge`

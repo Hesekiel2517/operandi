@@ -14,7 +14,7 @@
     - [Shader Tree](panels/shader-tree.md)
     - [Preferences](panels/preferences.md)
     - [Pie menus](interface/pie-menus.md)
-    - [Windows pie](interface/windows-pie.md)
+    - [Viewport zones](interface/windows-pie.md)
     - [Menus](menus/index.md)
         - [File menu](menus/file.md)
         - [Edit menu](menus/edit.md)

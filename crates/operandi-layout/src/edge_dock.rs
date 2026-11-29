@@ -1,7 +1,7 @@
-//! Edge docks (the Windows pie, window_pie.rs in the app): a panel docks
-//! on one side of the view area, outside it, and leaves again giving its
-//! room back to the panel it took it from, so that panel is exactly the
-//! size it was before.
+//! Edge docks (the viewport zones, window_pie.rs in the app): a panel
+//! docks on one side of the view area, outside it, and leaves again giving
+//! its room back to the panels it took it from, so they are exactly the
+//! size they were before.
 //!
 //! The view area's own frame tree is never split here: the dock is a
 //! sibling of the view area's tile (LAY-Q11 keeps side-column kinds out of
@@ -17,23 +17,35 @@ impl Layout {
         side: Side,
         share: f32,
     ) -> Result<(), String> {
-        let Some(Tile::Pane(pane)) = self.main.tiles.get(source).cloned() else {
-            return Err("No dock source".into());
-        };
-        let area = self
-            .view_area_tile()
-            .ok_or("No view area in the main window")?;
         let views: Vec<Pane> = panes_of(&self.main)
             .into_iter()
             .filter(|p| p.view_key().is_some())
             .collect();
+        self.dock_tile_beside(source, &views, side, share)
+    }
+
+    /// Dock the tile `source` (a pane not in the tree yet) on `side` of the
+    /// smallest tile of the main window holding every one of `panes` (a
+    /// row of tabs counting as one), taking `share` (0..1) of that tile's
+    /// extent that way.
+    pub fn dock_tile_beside(
+        &mut self,
+        source: TileId,
+        panes: &[Pane],
+        side: Side,
+        share: f32,
+    ) -> Result<(), String> {
+        let Some(Tile::Pane(pane)) = self.main.tiles.get(source).cloned() else {
+            return Err("No dock source".into());
+        };
+        let area = smallest_holding(&self.main, panes).ok_or("No view area in the main window")?;
         self.dock_tile_at(source, area, side, None)?;
         let tree = &mut self.main;
         let tile = tree.tiles.find_pane(&pane).ok_or("The panel moved")?;
         let parent = tree.tiles.parent_of(tile).ok_or("The panel moved")?;
-        // The split may have joined the view area's own split of the same
-        // direction: every sibling holding a view is the view area's.
-        let heirs: Vec<TileId> = siblings_holding(tree, parent, tile, &views);
+        // The split may have joined the target's own split of the same
+        // direction: every sibling holding one of `panes` is the target's.
+        let heirs: Vec<TileId> = siblings_holding(tree, parent, tile, panes);
         if let Some(Tile::Container(egui_tiles::Container::Linear(linear))) =
             tree.tiles.get_mut(parent)
             && !heirs.is_empty()
@@ -122,6 +134,37 @@ fn siblings_holding(
         .copied()
         .filter(|&c| c != tile && holds_any(tree, c, panes))
         .collect()
+}
+
+/// The smallest tile holding every one of `panes`; a row of tabs counts
+/// as one tile.
+fn smallest_holding(tree: &Tree<Pane>, panes: &[Pane]) -> Option<TileId> {
+    let tiles: Vec<TileId> = panes
+        .iter()
+        .filter_map(|p| tree.tiles.find_pane(p))
+        .collect();
+    let inside = |mut tile: TileId, area: TileId| loop {
+        if tile == area {
+            return true;
+        }
+        match tree.tiles.parent_of(tile) {
+            Some(parent) => tile = parent,
+            None => return false,
+        }
+    };
+    let mut area = *tiles.first()?;
+    while !tiles.iter().all(|&t| inside(t, area)) {
+        area = tree.tiles.parent_of(area)?;
+    }
+    if let Some(parent) = tree.tiles.parent_of(area)
+        && matches!(
+            tree.tiles.get(parent),
+            Some(Tile::Container(egui_tiles::Container::Tabs(_)))
+        )
+    {
+        area = parent;
+    }
+    Some(area)
 }
 
 fn holds_any(tree: &Tree<Pane>, tile: TileId, panes: &[Pane]) -> bool {

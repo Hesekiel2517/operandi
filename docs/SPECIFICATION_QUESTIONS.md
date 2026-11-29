@@ -10284,31 +10284,34 @@ Built: the pivot service resolves a drag's base once into groups (`pivot_service
 - ACR-Q29 **Local's axes: the sheet's Z-normal against a typed Rotate case (2026-11-28, branch ac-rewrite-3b).** Jason's report: a cube's two opposite X walls, Local, Rotate, Symmetry off: the ring about the shared level direction leaned the walls opposite ways. Cause: AC-Q5 (the normal on the item axis nearest it) gave the wall facing −X the opposite Z. Built: A-LOCAL as AC-RULES v6 has it, Z on the normal at any tilt, X along the surface pointed to +X, Y = Z × X; AC-Q5 and ACS-12 ("Local Y is the island normal") are superseded. The recorded cases disagree with each other: ACS-H-local-x-pair-scale (Scale 2, 1.5, 1 typed, Symmetry X) was recorded with Z along the normal and now passes; ACS-HL-rotate-local-typedRY30 (Rotate Y 30 typed, Symmetry off) was recorded turning each island about its normal, which is Rotate Z under the sheet, and is now a known gap. Which is right for Rotate? Start: eight islands selected, Local, Rotate Y 30 typed. (Keeping Y on the normal at any tilt would also fix Jason's report and pass the Rotate case, but fail the Scale case and the sheet.)
 - ACR-Q30 **A-LOCAL details the sheet leaves open, provisional.** (a) Both in-surface directions as near X (a wall facing straight along X): the one nearer the item's Z, pointed to +Z, so the wall gets its level direction, as A-ELEM takes world Z there; still equal, the one of more spread (ACL-Q3). (b) Z on a cluster that isn't flat is the principal direction nearest the normal vote, not the vote itself: ACS-HL-scale-local-dragX and -rotate-local-dragRing were recorded that way on the bent strip (to 1e-3). (c) A vote that mostly cancels still falls back to the cluster's shape (FG-Q02). (d) "Nearest X" is the item's X (ACL-Q4), the sheet says world X; the two agree on an item that isn't turned.
 
-## Windows pie (2026-11-29, branch layout-pie-2, provisional)
+## Viewport zones and the Windows pie (2026-11-29, branch layout-pie-2, provisional)
 
-Built on Leo's request (window_pie.rs): one pie (`pie.windows`, a form)
-for what the view panel under the pointer shows and for the editors used
-beside the views, docked against the view area rather than floating.
+Built on Leo's request (window_pie.rs): three fixed zones around the view
+area, each on or off with a content the user picks, and a pie
+(`pie.windows`) that toggles them and switches layouts.
 
-- **WIN-PIE-Q1 Which side, and how much room.** Leo's sides: Mesh Stack
-  left, Shader Tree right, Node View and Schematic under the views. Built:
-  a dock is a sibling of the view area's tile, never inside it (LAY-Q11);
-  left and right take 22% of the views' width, bottom 35% of their
-  height; several bottom docks share one row of tabs (could also sit side
-  by side); docking takes a panel out of its side-column tab group and
-  closing puts it back at its old tab. The views get exactly their room
-  back. *Provisional* until Jason's side-column rework says where these
-  kinds live.
+- **WIN-PIE-Q1 Zones, sizes, defaults.** Leo's: Left Viewport about 40% of
+  the views' width and as tall as them; Right Viewport about 22% of the
+  width and the full height; Lower Viewport about 35% of the height, under
+  the Left one and the views but not the Right one. Defaults: Preview,
+  Mesh Stack, Schematic. Built: zones are dock-tree panes beside the view
+  area, never in its frame tree (LAY-Q11); closing one gives the views
+  exactly their room back. Provisional: after any zone change the open
+  zones go back to these sizes (a divider drag on another zone is lost);
+  one content shows in one zone at a time; a side-column panel a zone
+  shows leaves its tab group meanwhile; the zones and their contents are
+  kept per layout in `window-zones.json` in the data folder, not in the
+  layout files; in a layout already docked by hand (side columns in the
+  dock tree) the zones go around the whole tree. Until Jason's side-column
+  rework says where these kinds live.
 - **WIN-PIE-Q2 Key: Option+Space (Alt+Space).** Leo chose Alt+Space for
   this pie (2026-11-29). UIC-63 gives Alt+Space to the quick-access
   popover, which isn't built yet; the popover would need another key.
   **Needs the maintainer's decision.**
-- **WIN-PIE-Q3 Render and Preview stay windows.** They don't dock: the
-  Render window is built from window-level panels with its own keys and
-  save-on-release, the Preview's render job follows its window, so
-  embedding them is a larger rework. Built: the pie opens them, and a
-  second pick closes them (Render too, cancelling a render in progress).
-  Slots: 3D View, UV View (a split: the panel's right half, closed again
-  by a second pick), Shader Tree, Schematic, Node View, Preview, Mesh
-  Stack, Render, placed so each docking editor sits on its side of the
-  pie.
+- **WIN-PIE-Q3 The strip and the pie's slots.** Each zone, and each view
+  while a zone is open, has a row of content icons from the existing
+  icon set (placeholders until the icon studio has zone icons: cube,
+  uv-unwrap, eye, render, stacked, schematic, tree-node-material,
+  tree-shader, hierarchy). On the views only 3D View and UV View act (in
+  place); the rest are greyed. The pie: W/E/S the zones, N, NE, SE, SW,
+  NW the first five layouts (Operandi ships three: Model, Animate, UV).
