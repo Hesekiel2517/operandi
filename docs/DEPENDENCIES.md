@@ -1105,3 +1105,46 @@ app; the licence note is in `docs/licenses/polyhaven-hdris/`. The PBR
 Neutral and ACES tone curves follow the glTF kit's viewer shader (Leonard
 Billeke's own code; the curves are Khronos' published PBR Neutral and
 Krzysztof Narkowicz's ACES fit). No new crates.
+
+## glTF stage 2: compressed files (2026-11-29, `operandi-core/src/interchange/gltf_buffers.rs`, `gltf_meshopt.rs`)
+
+- **meshopt** (EXT/KHR_meshopt_compression): `gltf_meshopt.rs` is a Rust
+  port of meshoptimizer's reference decoder
+  (`js/meshopt_decoder_reference.js`, MIT, Copyright (c) 2016-2026 Arseny
+  Kapoulkine), by way of glTFKit's Python port (`libs/qkgltf/meshopt.py`,
+  MIT, © 2026 Leonard Billeke; notice above). Its test streams were
+  written by meshoptimizer's own encoder (npm `meshoptimizer`). No new
+  crate. meshoptimizer's MIT licence, kept here as it requires:
+
+  > MIT License
+  >
+  > Copyright (c) 2016-2026 Arseny Kapoulkine
+  >
+  > Permission is hereby granted, free of charge, to any person obtaining a
+  > copy of this software and associated documentation files (the
+  > "Software"), to deal in the Software without restriction, including
+  > without limitation the rights to use, copy, modify, merge, publish,
+  > distribute, sublicense, and/or sell copies of the Software, and to
+  > permit persons to whom the Software is furnished to do so, subject to
+  > the following conditions:
+  >
+  > The above copyright notice and this permission notice shall be included
+  > in all copies or substantial portions of the Software.
+  >
+  > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+  > OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+  > MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+  > IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+  > CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+  > TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+  > SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+- **Draco** (KHR_draco_mesh_compression): **draco-core** 2.5.1
+  (github.com/Filyus/draco-rust), a pure-Rust Draco decoder, Apache-2.0;
+  decoder features only in the app (the tests also use its encoder to
+  make Draco data). Its one dependency, bytemuck, is already in the tree.
+  Licence text in `docs/licenses/draco-core-2.5.1/`.
+- **WebP pictures** (EXT_texture_webp): the `webp` feature of the `image`
+  crate the app already uses, which adds **image-webp** 0.2.4 (MIT OR
+  Apache-2.0, pure Rust). Licence texts in `docs/licenses/image-webp-0.2.4/`.
+  WebP pictures are unpacked as PNG.
+- KTX2 / Basis Universal pictures (KHR_texture_basisu) are not read yet.

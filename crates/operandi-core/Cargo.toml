@@ -24,7 +24,10 @@ crc32fast = "1"
 png = "0.18"
 # glTF export reads pictures to pack them into glTF's channels
 # (interchange/gltf_write.rs); the version and formats the app already uses.
-image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "exr", "tiff", "hdr", "bmp", "tga"] }
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "exr", "tiff", "hdr", "bmp", "tga", "webp"] }
+# glTF import of Draco-compressed meshes (interchange/gltf_buffers.rs,
+# KHR_draco_mesh_compression): a pure-Rust Draco decoder; Apache-2.0.
+draco-core = { version = "=2.5.1", default-features = false, features = ["decoder", "edgebreaker_valence_decode", "legacy_bitstream_decode"] }
 # Alembic import and export (interchange/abc.rs): vendored Alembic and
 # Imath (BSD-3-Clause) behind a small C shim.
 operandi-alembic = { path = "../operandi-alembic" }
@@ -53,6 +56,10 @@ robust = "1"
 spade = "2.15"
 # 3D painting's images (PNT stage 1); only with the `painting` feature.
 operandi-paint = { path = "../operandi-paint", optional = true }
+
+[dev-dependencies]
+# Draco test files are made with the same crate's encoder.
+draco-core = { version = "=2.5.1", default-features = false, features = ["decoder", "encoder", "edgebreaker_valence_decode", "legacy_bitstream_decode"] }
 
 [features]
 # 3D painting, stage 1 (PNT-01..39, PNT-300..309): paintable images in the

@@ -23,9 +23,11 @@
 //! extensions; the order of decisions follows glTFKit's importer (MIT,
 //! © 2026 Leonard Billeke, ported to Rust; docs/DEPENDENCIES.md).
 //!
+//! Compressed files (Draco, meshopt, quantized attributes) are made plain
+//! first (gltf_buffers.rs); WebP pictures are unpacked as PNG.
+//!
 //! Not yet (later glTF stages): skins, morph targets, animation,
-//! KHR_materials_variants, Draco/meshopt compression, WebP and KTX2
-//! pictures, points and lines.
+//! KHR_materials_variants, KTX2 pictures, points and lines.
 use super::{RawFace, RawMesh, UV_MAP, build_mesh, gltf_buffers, gltf_io};
 use crate::camera_light::{FilmFit, LightKind, LightSettings, Projection};
 use crate::materialx::import::{Img, Src, gltf_surface, surface_preset};
@@ -41,6 +43,7 @@ use std::path::{Path, PathBuf};
 const UNDERSTOOD: &[&str] = &[
     "EXT_mesh_gpu_instancing",
     "EXT_meshopt_compression",
+    "KHR_draco_mesh_compression",
     "KHR_lights_punctual",
     "KHR_mesh_quantization",
     "KHR_meshopt_compression",
@@ -58,6 +61,7 @@ const UNDERSTOOD: &[&str] = &[
     "KHR_materials_variants",
     "KHR_materials_volume",
     "KHR_texture_transform",
+    "EXT_texture_webp",
 ];
 
 /// The vertex colour map an import makes from COLOR_0.
@@ -117,6 +121,19 @@ pub(super) fn import(
     if let Some(o) = root.as_object_mut() {
         o.remove("extensionsRequired");
     }
+    // A texture with only an extension's picture (WebP, KTX2) names it as
+    // its source, so the file parses; `image` tells the two apart.
+    if let Some(textures) = root.get_mut("textures").and_then(Value::as_array_mut) {
+        for t in textures {
+            if t.get("source").is_none()
+                && let Some(s) = ["EXT_texture_webp", "KHR_texture_basisu"]
+                    .iter()
+                    .find_map(|e| t.pointer(&format!("/extensions/{e}/source")).cloned())
+            {
+                t["source"] = s;
+            }
+        }
+    }
     // Read before the buffers are made plain (that turns them to floats).
     let quantized = quantized_uv_sets(&root);
     let prepared = gltf_buffers::prepare(&mut root, blob, folder)?;
@@ -124,6 +141,12 @@ pub(super) fn import(
         notes.push(format!(
             "{} meshopt-compressed buffer view(s) decoded",
             prepared.decoded_views
+        ));
+    }
+    if prepared.draco_primitives > 0 {
+        notes.push(format!(
+            "{} Draco-compressed primitive(s) decoded",
+            prepared.draco_primitives
         ));
     }
     let buffers = prepared.buffers;
@@ -998,11 +1021,16 @@ impl Reader<'_> {
     fn image(&mut self, info: &Value, tag: &str, what: &str, colour: bool) -> Option<Img> {
         let texture = info.get("index").and_then(Value::as_u64)? as usize;
         let tex = self.root.pointer(&format!("/textures/{texture}"))?.clone();
-        let source = match tex.get("source").and_then(Value::as_u64) {
-            Some(s) => s as usize,
-            None => {
+        // The plain picture when the file has one, or its WebP one
+        // (EXT_texture_webp, made the source on load); a KTX2 picture
+        // (KHR_texture_basisu) isn't read yet.
+        let source = tex.get("source").and_then(Value::as_u64);
+        let ktx2 = tex.pointer("/extensions/KHR_texture_basisu/source");
+        let source = match source {
+            Some(s) if ktx2.and_then(Value::as_u64) != Some(s) => s as usize,
+            _ => {
                 self.notes.insert(format!(
-                    "{tag}: {what} texture left out (WebP and KTX2 pictures come in a later stage)"
+                    "{tag}: {what} texture left out (KTX2 pictures aren't read yet)"
                 ));
                 return None;
             }
@@ -1085,7 +1113,15 @@ impl Reader<'_> {
                 if uri.contains("://") {
                     return Err(format!("glTF image '{uri}' is on the web; left out"));
                 }
-                return Ok(self.folder.join(gltf_io::percent_decode(uri)));
+                let path = self.folder.join(gltf_io::percent_decode(uri));
+                if !is_webp_path(&path, mime) {
+                    return Ok(path);
+                }
+                // A WebP file beside the glTF is converted next to the
+                // unpacked pictures, so the renderer can read it too.
+                let bytes = std::fs::read(&path)
+                    .map_err(|e| format!("Can't read {}: {e}", path.display()))?;
+                return self.write_picture(&label, "png", &webp_to_png(&bytes, &label)?);
             }
             gltf_io::load_uri(uri, None)?
         } else if let Some(view) = image.get("bufferView").and_then(Value::as_u64) {
@@ -1104,6 +1140,9 @@ impl Reader<'_> {
         } else {
             return Err(format!("glTF image {index} has no data"));
         };
+        if mime == Some("image/webp") || is_webp(&bytes) {
+            return self.write_picture(&label, "png", &webp_to_png(&bytes, &label)?);
+        }
         let ext = match mime {
             Some("image/png") => "png",
             Some("image/jpeg") => "jpg",
@@ -1113,6 +1152,12 @@ impl Reader<'_> {
             _ if bytes.starts_with(&[0xFF, 0xD8]) => "jpg",
             _ => "bin",
         };
+        self.write_picture(&label, ext, &bytes)
+    }
+
+    /// Write a picture's bytes into the textures folder as `label.ext`
+    /// (numbered when another picture already has the name).
+    fn write_picture(&mut self, label: &str, ext: &str, bytes: &[u8]) -> Result<PathBuf> {
         std::fs::create_dir_all(&self.textures).map_err(|e| {
             format!(
                 "Couldn't make {} for the file's pictures: {e}",
@@ -1121,17 +1166,43 @@ impl Reader<'_> {
         })?;
         let mut path = self.textures.join(format!("{label}.{ext}"));
         let mut n = 2;
-        while path.exists() && std::fs::read(&path).ok().as_deref() != Some(&bytes[..]) {
+        while path.exists() && std::fs::read(&path).ok().as_deref() != Some(bytes) {
             path = self.textures.join(format!("{label}_{n}.{ext}"));
             n += 1;
         }
         if !path.exists() {
-            std::fs::write(&path, &bytes)
+            std::fs::write(&path, bytes)
                 .map_err(|e| format!("Couldn't unpack {}: {e}", path.display()))?;
         }
         self.unpacked += 1;
         Ok(path)
     }
+}
+
+/// Whether `bytes` are a WebP picture (a RIFF file of form WEBP).
+fn is_webp(bytes: &[u8]) -> bool {
+    bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP"
+}
+
+/// Whether an external picture is WebP, by its MIME type or extension.
+fn is_webp_path(path: &Path, mime: Option<&str>) -> bool {
+    mime == Some("image/webp")
+        || path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("webp"))
+}
+
+/// A WebP picture (EXT_texture_webp) as PNG bytes: Operandi's viewport,
+/// renderer and exporter all read PNG.
+fn webp_to_png(bytes: &[u8], label: &str) -> Result<Vec<u8>> {
+    let picture = image::load_from_memory_with_format(bytes, image::ImageFormat::WebP)
+        .map_err(|e| format!("WebP picture {label} can't be read: {e}"))?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    picture
+        .write_to(&mut out, image::ImageFormat::Png)
+        .map_err(|e| format!("WebP picture {label} can't be converted: {e}"))?;
+    Ok(out.into_inner())
 }
 
 /// A picture's size, or 1 × 1 for a file that is missing (it then shows

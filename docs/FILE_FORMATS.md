@@ -80,10 +80,14 @@ Each mesh holds at most 100 million points and 100 million polygons
   as the locator's UV map), unlit, ior, emissive strength, transmission,
   volume, specular, clearcoat, sheen, iridescence and anisotropy factors,
   and specular-glossiness read as metallic-roughness. Pictures inside the
-  file are unpacked to `<name>_textures` beside it. A material Operandi
-  wrote still comes back exactly from its `extras`. Required extensions
-  are checked by name; Draco, meshopt and quantized files are refused with
-  the extension's name until stage 2.
+  file are unpacked to `<name>_textures` beside it (WebP pictures,
+  EXT_texture_webp, as PNG). A material Operandi wrote still comes back
+  exactly from its `extras`. Compressed files are made plain before they
+  are read: meshopt buffer views (EXT/KHR_meshopt_compression), Draco
+  primitives (KHR_draco_mesh_compression) and quantized attributes
+  (KHR_mesh_quantization); quantized UVs whose pictures share one texture
+  transform get it baked into the UV map. Required extensions are checked
+  by name; KHR_texture_basisu (KTX2) is refused until it is read.
 - PLY reads ASCII and both binary byte orders: positions, per-vertex
   (`s`/`t`, `u`/`v`) or per-corner (`texcoord`) UVs and n-gon faces; other
   elements are skipped with a note. It writes every visible item as one mesh
@@ -127,7 +131,7 @@ Each mesh holds at most 100 million points and 100 million polygons
 - glTF import, left out with a note: skins, morph targets, animation and
   material variants (stage 3), clearcoat normal, clearcoat roughness,
   sheen and thickness pictures, occlusion strength, normal map scale,
-  sampler wrap modes other than Repeat, light range, WebP/KTX2 pictures.
+  sampler wrap modes other than Repeat, light range, KTX2 pictures.
 - SVG is a fixed front view, not the current viewport camera.
 - Not carried: OBJ normals and lines/points on import, textures (except
   glTF import), vertex colors (except glTF import), skins, morphs,

@@ -1,0 +1,4 @@
+draco-core 2.5.1 (https://github.com/Filyus/draco-rust), a pure-Rust Draco
+decoder, is licensed Apache-2.0 (its Cargo.toml); the published crate
+carries no licence file of its own, so the Apache License 2.0 text is
+given here. It is independent of, and compatible with, Google's Draco.

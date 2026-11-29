@@ -351,14 +351,14 @@ fn required_extensions_are_checked_by_name() {
     let (back, _) = import_json("required-ok", &g);
     assert_eq!(back.scene.items.len(), 1);
     let g = quad_gltf(json!([{"name": "M"}]), |g| {
-        g["extensionsUsed"] = json!(["KHR_draco_mesh_compression"]);
-        g["extensionsRequired"] = json!(["KHR_draco_mesh_compression"]);
+        g["extensionsUsed"] = json!(["KHR_texture_basisu"]);
+        g["extensionsRequired"] = json!(["KHR_texture_basisu"]);
     });
     let dir = scratch("required-no");
     let path = dir.join("x.gltf");
     fs::write(&path, serde_json::to_vec(&g).unwrap()).unwrap();
     let e = import(&path).unwrap_err();
-    assert!(e.contains("KHR_draco_mesh_compression"), "{e}");
+    assert!(e.contains("KHR_texture_basisu"), "{e}");
 }
 
 #[test]
@@ -553,4 +553,164 @@ fn quantized_uvs_get_their_transform_baked() {
         .expect("a texture locator");
     assert_eq!(locator.tile_offset, [0.; 2]);
     assert_eq!(locator.repeat, [1.; 2]);
+}
+
+/// KHR_draco_mesh_compression: a Draco-compressed primitive (edgebreaker,
+/// quantized positions and UVs, colours as normalized bytes) comes in as
+/// the plain one would: its points, UVs and colours, with a note.
+#[test]
+fn draco_compressed_primitives_are_unpacked() {
+    use draco_core::draco_types::DataType;
+    use draco_core::encoder_buffer::EncoderBuffer;
+    use draco_core::encoder_options::EncoderOptions;
+    use draco_core::geometry_attribute::{GeometryAttributeType, PointAttribute};
+    use draco_core::geometry_indices::PointIndex;
+    use draco_core::mesh_encoder::MeshEncoder;
+    let positions = [[0f32, 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.]];
+    let uvs = [[0f32, 1.], [1., 1.], [1., 0.], [0., 0.]];
+    let colours = [
+        [255u8, 0, 0, 255],
+        [0, 255, 0, 255],
+        [0, 0, 255, 255],
+        [255; 4],
+    ];
+    let mut mesh = draco_core::mesh::Mesh::new();
+    let attribute = |kind, n: u8, ty, normalized, bytes: Vec<u8>| {
+        let mut a = PointAttribute::new();
+        a.init(kind, n, ty, normalized, 4);
+        a.buffer_mut().write(0, &bytes);
+        a
+    };
+    let floats = |v: &[f32]| v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
+    let pos = mesh.add_attribute(attribute(
+        GeometryAttributeType::Position,
+        3,
+        DataType::Float32,
+        false,
+        floats(positions.as_flattened()),
+    ));
+    let uv = mesh.add_attribute(attribute(
+        GeometryAttributeType::TexCoord,
+        2,
+        DataType::Float32,
+        false,
+        floats(uvs.as_flattened()),
+    ));
+    let col = mesh.add_attribute(attribute(
+        GeometryAttributeType::Color,
+        4,
+        DataType::Uint8,
+        true,
+        colours.as_flattened().to_vec(),
+    ));
+    let ids = [pos, uv, col].map(|a| mesh.attribute(a).unique_id());
+    for f in [[0u32, 1, 2], [0, 2, 3]] {
+        mesh.add_face(f.map(PointIndex));
+    }
+    let mut encoder = MeshEncoder::new();
+    encoder.set_mesh(mesh);
+    let mut options = EncoderOptions::new();
+    options.set_attribute_int(pos, "quantization_bits", 14);
+    options.set_attribute_int(uv, "quantization_bits", 12);
+    let mut out = EncoderBuffer::new();
+    encoder.encode(&options, &mut out).unwrap();
+    let draco = out.data().to_vec();
+    let g = json!({
+        "asset": {"version": "2.0"},
+        "extensionsUsed": ["KHR_draco_mesh_compression"],
+        "extensionsRequired": ["KHR_draco_mesh_compression"],
+        "buffers": [{"byteLength": draco.len(), "uri": data_uri("application/octet-stream", &draco)}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": draco.len()}],
+        "accessors": [
+            {"componentType": 5126, "count": 4, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+            {"componentType": 5126, "count": 4, "type": "VEC2"},
+            {"componentType": 5121, "normalized": true, "count": 4, "type": "VEC4"},
+            {"componentType": 5125, "count": 6, "type": "SCALAR"}
+        ],
+        "meshes": [{"name": "Squeezed", "primitives": [{
+            "attributes": {"POSITION": 0, "TEXCOORD_0": 1, "COLOR_0": 2},
+            "indices": 3,
+            "extensions": {"KHR_draco_mesh_compression": {
+                "bufferView": 0,
+                "attributes": {"POSITION": ids[0], "TEXCOORD_0": ids[1], "COLOR_0": ids[2]}
+            }}
+        }]}],
+        "nodes": [{"name": "Squeezed", "mesh": 0}],
+        "scenes": [{"nodes": [0]}],
+        "scene": 0
+    });
+    let (back, _) = import_json("draco", &g);
+    assert!(
+        back.notes.iter().any(|n| n.contains("Draco")),
+        "{:?}",
+        back.notes
+    );
+    let mesh = &back.scene.items[0].mesh;
+    assert_eq!(mesh.faces.len(), 2);
+    assert_eq!(mesh.vertices.len(), 4);
+    for p in positions {
+        let p = glam::DVec3::new(p[0].into(), p[1].into(), p[2].into());
+        assert!(
+            mesh.vertices.iter().any(|v| (*v - p).length() < 1e-3),
+            "{p} not in {:?}",
+            mesh.vertices
+        );
+    }
+    // Each corner's UV and colour belong to its point, as in the plain
+    // file (UV V turned over).
+    let first = &mesh.uv_maps[UV_MAP];
+    let colours_in = &mesh.attributes.corner_colors[COLOR_MAP];
+    for (f, face) in mesh.faces.iter().enumerate() {
+        for (c, &v) in face.vertices.iter().enumerate() {
+            let at = mesh.vertices[v as usize];
+            let k = positions
+                .iter()
+                .position(|p| (glam::DVec3::new(p[0].into(), p[1].into(), 0.) - at).length() < 1e-3)
+                .unwrap();
+            let want = DVec2::new(uvs[k][0].into(), 1. - f64::from(uvs[k][1]));
+            let got = first[f][c].unwrap();
+            assert!((got - want).length() < 1e-3, "{got} vs {want}");
+            let colour = colours_in[f][c].unwrap();
+            let want = glam::DVec4::from(colours[k].map(|b| f64::from(b) / 255.));
+            assert!((colour - want).length() < 1e-6, "{colour} vs {want}");
+        }
+    }
+}
+
+/// EXT_texture_webp: a texture with only a WebP picture comes in, unpacked
+/// as PNG (so the viewport, renderer and exporter can read it), with its
+/// colours kept.
+#[test]
+fn webp_pictures_come_in_as_png() {
+    let mut webp = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_pixel(2, 2, image::Rgba([10, 200, 30, 255]))
+        .write_to(&mut webp, image::ImageFormat::WebP)
+        .unwrap();
+    let g = quad_gltf(
+        json!([{"name": "W", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}]),
+        |g| {
+            g["extensionsUsed"] = json!(["EXT_texture_webp"]);
+            g["extensionsRequired"] = json!(["EXT_texture_webp"]);
+            g["images"] = json!([{"name": "leaf", "mimeType": "image/webp",
+                "uri": data_uri("image/webp", webp.get_ref())}]);
+            g["textures"] = json!([{"extensions": {"EXT_texture_webp": {"source": 0}}}]);
+        },
+    );
+    let (back, dir) = import_json("webp", &g);
+    let (_, layers) = group_of(&back.scene, "W");
+    assert!(
+        layers
+            .iter()
+            .any(|t| matches!(t.source, TextureSource::ImageMap { image: Some(_), .. })),
+        "{:?}",
+        back.notes
+    );
+    let unpacked: Vec<PathBuf> = fs::read_dir(dir.join("webp_textures"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(unpacked.len(), 1, "{unpacked:?}");
+    assert_eq!(unpacked[0].extension().unwrap(), "png");
+    let read = image::open(&unpacked[0]).unwrap().to_rgba8();
+    assert_eq!(read.get_pixel(1, 1).0, [10, 200, 30, 255]);
 }
