@@ -46,6 +46,11 @@ pub(crate) type Provider = fn(&Operandi) -> Vec<ListEntry>;
 pub(crate) const LISTS: &[(&str, &str, Provider)] = &[
     ("scenes", "Open Scenes", scenes),
     ("recentProjects", "Recent Projects", recent_projects),
+    (
+        "recentScenes",
+        "Recent Scenes",
+        crate::recent_scenes::entries,
+    ),
     ("layouts", "Layouts", layouts),
     ("panels", "Panels", panels),
     ("palettes", "Windows/Palettes", palettes),
@@ -121,7 +126,7 @@ fn panels(a: &Operandi) -> Vec<ListEntry> {
             let node_view = panel.kind == crate::panel_registry::PanelKind::NodeView;
             ListEntry {
                 label: if node_view {
-                    format!("{}{}", panel.name, a.shortcut("Node View"))
+                    format!("{}{}", panel.name, a.menu_shortcut("Node View"))
                 } else {
                     panel.name.into()
                 },
@@ -145,8 +150,10 @@ fn palettes(a: &Operandi) -> Vec<ListEntry> {
         .iter()
         .map(|p| {
             let shortcut = match p.hash.as_str() {
-                crate::palettes::PRESET_BROWSER => a.shortcut(crate::preset_browser::WINDOW_ACTION),
-                crate::palettes::UV_EDITOR => a.shortcut("Open UV Editor"),
+                crate::palettes::PRESET_BROWSER => {
+                    a.menu_shortcut(crate::preset_browser::WINDOW_ACTION)
+                }
+                crate::palettes::UV_EDITOR => a.menu_shortcut("Open UV Editor"),
                 _ => String::new(),
             };
             ListEntry {
@@ -228,7 +235,7 @@ impl Operandi {
                 let key = c
                     .shortcut
                     .as_deref()
-                    .map(|s| self.shortcut(s))
+                    .map(|s| self.menu_shortcut(s))
                     .unwrap_or_default();
                 let label = if c.label.is_empty() {
                     line.to_owned()

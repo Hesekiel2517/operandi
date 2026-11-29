@@ -55,7 +55,7 @@ fn uic210_converted_menus_paint_as_the_old_ones() {
     }
     let cycles = operandi_cycles::available();
     let no_cycles = (!cycles).then(|| "This build has no Cycles renderer".to_owned());
-    let key = |a: &Operandi, name: &str| a.shortcut(name);
+    let key = |a: &Operandi, name: &str| a.menu_shortcut(name);
     let expect_render = |a: &Operandi, preview: bool| {
         vec![
             (
@@ -121,7 +121,12 @@ fn uic210_converted_menus_paint_as_the_old_ones() {
         rows(&menu(&a, &ctx, "Help")),
         vec![
             ("User Guide".to_owned(), true, None, false),
-            ("What's This?  [F1] ".to_owned(), true, None, false),
+            (
+                format!("What's This?{}", key(&a, "What's This?")),
+                true,
+                None,
+                false
+            ),
             ("Report Bug or Idea…".to_owned(), true, None, false),
             ("Check for Updates".to_owned(), true, None, false),
         ]
@@ -462,7 +467,7 @@ fn lay83_find_form_jumps_to_the_clicked_buttons_form_without_running_it() {
     let c = &form(&a, &id).controls[index.unwrap()];
     assert!(c.form.is_some(), "the row holding Cube");
     assert!(
-        a.editor.live.is_none() && a.editor.shape.is_none(),
+        a.editor.session.live.is_none() && a.editor.session.shape.is_none(),
         "Cube didn't start"
     );
     assert!(a.palette_open(crate::form_editor::PALETTE));

@@ -472,6 +472,7 @@ impl Scene {
             kit: None,
             instance_of: None,
             replicator: None,
+            falloff: None,
             multires: None,
         });
         self.selection = crate::scene::Selection {

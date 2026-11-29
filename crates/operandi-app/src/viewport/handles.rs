@@ -6,7 +6,7 @@ impl Operandi {
     /// Axis Rotate (TC-30): the one ring it shows, the work plane's normal
     /// (plane 0 is XZ, 1 YZ, 2 XY).
     pub(crate) fn axis_rotate_axis(&self) -> Option<usize> {
-        let p = self.editor.preset.as_ref()?;
+        let p = self.editor.session.preset.as_ref()?;
         if !p.row().actor.single_ring {
             return None;
         }
@@ -21,7 +21,7 @@ impl Operandi {
     }
     pub(super) fn all_handles(&self, r: Rect) -> Vec<(usize, Pos2, Pos2, String)> {
         self.handle_origin.set(None);
-        let Some(l) = &self.editor.live else {
+        let Some(l) = &self.editor.session.live else {
             // #37: a drawn Cone, Ellipsoid, Torus, Capsule or Text.
             return self.session_handles(r);
         };
@@ -40,7 +40,7 @@ impl Operandi {
         {
             return Vec::new();
         }
-        if self.handle_preferences.selected == crate::handle_preferences::HandleDetail::Invisible {
+        if !self.handle_preferences.selected_shown() {
             return Vec::new();
         }
         // On-screen handle lengths follow Handle Scale: Standard, and with
@@ -83,22 +83,19 @@ impl Operandi {
             }
             for axis in 0..3 {
                 let direction = [DVec3::X, DVec3::Y, DVec3::Z][axis];
-                let (Some((center, _)), Some((unit, _))) = (
+                let (Some((center, _)), Some((per_unit, false))) = (
                     self.camera.project(l.params.position, r),
-                    self.camera.project(l.params.position + direction, r),
+                    self.axis_per_unit(l.params.position, direction, r),
                 ) else {
                     continue;
                 };
-                if center.distance(unit) < 1. {
-                    continue;
-                }
                 for maximum in [false, true] {
                     let sign = if maximum { 1. } else { -1. };
                     let point = l.params.position + direction * radial.radius[axis] * sign;
                     if let Some((mut point, _)) = self.camera.project(point, r) {
                         if radial.radius[axis] == 0. {
                             point = center
-                                + (unit - center).normalized()
+                                + per_unit.normalized()
                                     * 22.
                                     * s_at(l.params.position)
                                     * sign as f32;
@@ -417,7 +414,7 @@ impl Operandi {
     }
     pub(crate) fn handle_axis(&self, axis: usize) -> DVec3 {
         // Frame-based tools point their handles along their card's frame.
-        if let Some(l) = self.editor.live.as_ref() {
+        if let Some(l) = self.editor.session.live.as_ref() {
             match l.tool.card().handles.axes {
                 HandleAxes::Tool => {}
                 HandleAxes::VertexRail | HandleAxes::VertexNormal => {
@@ -473,13 +470,14 @@ impl Operandi {
         if axis > 2
             && self
                 .editor
+                .session
                 .live
                 .as_ref()
                 .is_some_and(|l| l.tool == Tool::Scale)
         {
             return DVec3::ZERO;
         }
-        let Some(l) = &self.editor.live else {
+        let Some(l) = &self.editor.session.live else {
             return DVec3::ZERO;
         };
         let a = [DVec3::X, DVec3::Y, DVec3::Z][axis];
@@ -586,11 +584,10 @@ impl Operandi {
                 };
             }
             a
-        } else if let Some(basis) = self.local_handle_basis() {
-            // AC-75: under Local the arrows follow the last selected
-            // element's cluster.
-            basis * a
-        } else if let Some(frame) = l.action_frame {
+        } else if let Some(frame) = self.editor.handle_frame().or(l.action_frame) {
+            // The transform tools' arrows are the pivot service's handle
+            // (under Local the last selected element's cluster, AC-75);
+            // the other frame tools show their action frame.
             frame.basis * a
         } else {
             a
@@ -622,6 +619,29 @@ impl Operandi {
     /// camera that it would be a stub too short to see or grab, or its
     /// tip is behind the camera. Drags don't use this length; they measure
     /// along the axis themselves (`update_handle`).
+    /// The screen movement for one scene unit along `direction` at `at`,
+    /// and whether the axis is seen end-on. Measured over a length that
+    /// follows the zoom, not a fixed metre: zoomed far out a metre is under
+    /// a pixel, and every side then looked end-on (forum report
+    /// 2026-11-28: a big Cube's depth handle wouldn't drag).
+    pub(crate) fn axis_per_unit(
+        &self,
+        at: DVec3,
+        direction: DVec3,
+        r: Rect,
+    ) -> Option<(Vec2, bool)> {
+        /// A metre, or a twentieth of the view distance once that is
+        /// longer (views more than 20 m out).
+        const PROBE: f64 = 0.05;
+        let probe = (self.camera.distance * PROBE).max(1.);
+        if !probe.is_finite() || probe <= 0. {
+            return None;
+        }
+        let (origin, _) = self.camera.project(at, r)?;
+        let (tip, _) = self.camera.project(at + direction * probe, r)?;
+        let along = tip - origin;
+        Some((along / probe as f32, along.length() < 1.))
+    }
     pub(crate) fn handle_arrow(
         &self,
         origin: DVec3,
@@ -656,12 +676,12 @@ impl Operandi {
     /// otherwise the action frame, with the polygon stage's Symmetry
     /// centre for component tools. Snapping measures in this same frame.
     pub(crate) fn transform_handle_frame(&self) -> Option<operandi_core::ActionFrame> {
-        let l = self.editor.live.as_ref()?;
+        let l = self.editor.session.live.as_ref()?;
         let frame = l.action_frame?;
         // The pivot service places the frame (ACS-01/07); the polygon
         // stage's handle follows its live caps.
-        if let Some(local) = self.local_handle_frame() {
-            return Some(local);
+        if let Some(handle) = self.editor.handle_frame() {
+            return Some(handle);
         }
         let center = if l.tool.transforms_items() {
             frame.center
@@ -674,7 +694,7 @@ impl Operandi {
         })
     }
     pub(crate) fn transform_handle_center(&self) -> DVec3 {
-        let Some(l) = self.editor.live.as_ref() else {
+        let Some(l) = self.editor.session.live.as_ref() else {
             return DVec3::ZERO;
         };
         self.transform_handle_frame()
@@ -695,6 +715,7 @@ impl Operandi {
         };
         let radius = if self
             .editor
+            .session
             .live
             .as_ref()
             .is_some_and(|l| combined_handles(l.tool))
@@ -739,6 +760,7 @@ impl Operandi {
                 if (3..6).contains(&ring)
                     && self
                         .editor
+                        .session
                         .live
                         .as_ref()
                         .is_some_and(|l| combined_handles(l.tool)) =>
@@ -752,13 +774,14 @@ impl Operandi {
     pub(super) fn handle_hit_axes(&self, p: Pos2, r: Rect) -> Option<usize> {
         if self
             .editor
+            .session
             .live
             .as_ref()
             .is_some_and(|l| l.tool.card().handles.kind == HandleKind::Spine)
         {
             return self.twist_bevel_hit(p, r);
         }
-        if let Some(live) = &self.editor.live
+        if let Some(live) = &self.editor.session.live
             && matches!(live.tool, Tool::Move | Tool::Rotate | Tool::Transform)
             && let Some(free) = self.handles(r).into_iter().find(|h| {
                 h.0 == FREE_HANDLE && Rect::from_center_size(h.2, vec2(12., 12.)).contains(p)
@@ -766,7 +789,7 @@ impl Operandi {
         {
             return Some(free.0);
         }
-        if let Some(live) = &self.editor.live
+        if let Some(live) = &self.editor.session.live
             && combined_handles(live.tool)
         {
             let handles = self.handles(r);
@@ -796,6 +819,7 @@ impl Operandi {
         }
         if self
             .editor
+            .session
             .live
             .as_ref()
             .is_some_and(|l| l.tool == Tool::Rotate)
@@ -811,6 +835,7 @@ impl Operandi {
             h.0 == SCALE_UNIFORM_HANDLE
                 && self
                     .editor
+                    .session
                     .live
                     .as_ref()
                     .is_some_and(|l| l.tool == Tool::Scale)
@@ -820,6 +845,7 @@ impl Operandi {
         }
         if self
             .editor
+            .session
             .live
             .as_ref()
             // Every primitive the same way (Jason, 2026-11-21): its side
@@ -850,7 +876,7 @@ impl Operandi {
     /// Edge Slide's handle frame (`HandleAnchor::EdgeRail`), once per drag;
     /// see `operandi_core::edge_slide_handle_frame`.
     pub(super) fn edge_slide_frame(&self) -> Option<(DVec3, DVec3, f64)> {
-        let l = self.editor.live.as_ref()?;
+        let l = self.editor.session.live.as_ref()?;
         let symmetry = self.editor.active_symmetry();
         self.edge_slide_frame_memo.get_with(
             &l.base,
@@ -861,7 +887,7 @@ impl Operandi {
     /// The vertex tools' handle frame (`HandleAnchor::Vertex`), once per
     /// drag; see `operandi_core::vertex_handle_frame`.
     pub(super) fn vertex_frame(&self) -> Option<(DVec3, DVec3, DVec3, f64)> {
-        let l = self.editor.live.as_ref()?;
+        let l = self.editor.session.live.as_ref()?;
         let symmetry = self.editor.active_symmetry();
         let pick = operandi_core::handle_pick(l.tool);
         self.vertex_frame_memo
@@ -872,7 +898,7 @@ impl Operandi {
     /// The selection's average normal (`operandi_core::selection_normal`)
     /// for the live tool's base, once per drag: the Bevels' gizmo direction.
     fn bevel_normal(&self, of: operandi_core::NormalOf) -> Option<DVec3> {
-        let l = self.editor.live.as_ref()?;
+        let l = self.editor.session.live.as_ref()?;
         let key = (self.editor.active_symmetry(), of);
         self.selection_normal_memo.get_with(&l.base, key, || {
             operandi_core::selection_normal(&l.base, key.0, of)
@@ -899,7 +925,7 @@ impl Operandi {
     /// The edge tools' handle frame (`HandleAnchor::Edge`), once per drag;
     /// see `operandi_core::edge_handle_frame`.
     pub(super) fn edge_handle_frame(&self) -> Option<(DVec3, DVec3, DVec3)> {
-        let l = self.editor.live.as_ref()?;
+        let l = self.editor.session.live.as_ref()?;
         let symmetry = self.editor.active_symmetry();
         let pick = operandi_core::handle_pick(l.tool);
         self.edge_frame_memo

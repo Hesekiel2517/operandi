@@ -848,6 +848,10 @@ pub enum Command {
         item: u64,
         on: bool,
     },
+    /// A Tool Chain falloff edit (meshop_tool_chain.rs, MSF-02..23):
+    /// `meshop.falloffAdd`, `meshop.falloffLink`, `meshop.falloffUnlink`,
+    /// `meshop.falloffSet`.
+    MeshOpFalloff(Box<crate::meshop_tool_chain::FalloffEdit>),
     /// DRILL-01..27 Solid Drill (`poly.solidDrill`) of the active mesh.
     SolidDrill(crate::DrillOptions),
     /// DRILL-01..27 Axis Drill (`poly.drill`) of the active mesh.

@@ -13,6 +13,9 @@ pub struct TransformStep {
     pub base: Scene,
     pub params: Parameters,
     pub action_frame: Option<ActionFrame>,
+    /// The centre a press had placed for that drag, if any (Item mode
+    /// reads it: one centre for every item).
+    pub placed_centre: Option<glam::DVec3>,
     pub identity_base: Option<IdentityScene>,
     pub applied: bool,
     /// The scene right after the drag; the step only counts while the scene
@@ -25,6 +28,7 @@ impl Editor {
     /// the latest change and no drag is in progress.
     fn current_transform_step(&self) -> Option<(&Live, &TransformStep)> {
         let live = self
+            .session
             .live
             .as_ref()
             .filter(|l| l.tool.is_transform() && l.tool != Tool::Tweak)?;
@@ -32,6 +36,7 @@ impl Editor {
             return None;
         }
         let step = self
+            .session
             .last_transform_step
             .as_deref()
             .filter(|s| s.tool == live.tool && s.after == self.scene)?;
@@ -48,10 +53,11 @@ impl Editor {
         next.base = step.base.clone();
         next.params = step.params.clone();
         next.action_frame = step.action_frame;
+        next.placed_centre = step.placed_centre;
         next.identity_base = step.identity_base.clone();
         next.identity_preview = None;
         next.applied = step.applied;
-        self.live = Some(next);
+        self.session.live = Some(next);
         Ok(())
     }
 

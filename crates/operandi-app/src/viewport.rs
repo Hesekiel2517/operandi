@@ -8,6 +8,7 @@ mod gesture;
 mod handle_drag;
 mod handles;
 mod lasso_select;
+mod nav_cursor;
 mod numeric_drag;
 mod pick;
 pub(super) mod plane_handles;
@@ -19,7 +20,10 @@ mod view_ui;
 mod work_plane;
 pub(crate) use crate::picking::PickCandidates;
 pub(crate) use base_memo::{BaseMemo, SymmetryMemo};
-use dense_box::{DENSE_BOX_POLYGONS, box_corner_strokes, box_strokes, too_dense_for_wire};
+use dense_box::{
+    DENSE_BOX_POLYGONS, box_corner_strokes, box_strokes, muscle_wire_color, too_dense_for_wire,
+    wire_strokes,
+};
 use operandi_core::click_select::{self, Click, ClickHow};
 use operandi_core::tool_card::{HandleAnchor, HandleAxes, HandleKind};
 use plane_handles::is_plane_handle;

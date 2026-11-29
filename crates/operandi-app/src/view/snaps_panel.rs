@@ -112,6 +112,7 @@ impl Operandi {
         };
         let running = self
             .editor
+            .session
             .live
             .as_ref()
             .is_some_and(|l| l.tool == preset.tool());
@@ -121,11 +122,11 @@ impl Operandi {
     }
 
     fn leave_snap_preset(&mut self) {
-        if let Some((_, before)) = self.snap_preset.take()
-            && self.editor.action_context != before
-        {
-            self.center_click = None;
-            self.run(Command::ActionContext(before));
+        if let Some((_, before)) = self.snap_preset.take() {
+            self.preset_center_click = false;
+            if self.editor.action_context != before {
+                self.run(Command::ActionContext(before));
+            }
         }
     }
 
@@ -135,6 +136,7 @@ impl Operandi {
         if self.snap_preset.is_some_and(|(p, _)| p == preset)
             && self
                 .editor
+                .session
                 .live
                 .as_ref()
                 .is_some_and(|l| l.tool == preset.tool())
@@ -146,16 +148,16 @@ impl Operandi {
         }
         // A different preset: the first one's tool goes, its centre returns.
         if self.snap_preset.is_some() {
-            if self.editor.live.is_some() {
+            if self.editor.session.live.is_some() {
                 self.run(Command::Drop);
             }
             self.leave_snap_preset();
         }
         let before = self.editor.action_context;
-        if self.editor.live.as_ref().map(|l| l.tool) != Some(preset.tool()) {
+        if self.editor.session.live.as_ref().map(|l| l.tool) != Some(preset.tool()) {
             self.activate(preset.tool());
         }
-        if self.editor.live.as_ref().map(|l| l.tool) != Some(preset.tool()) {
+        if self.editor.session.live.as_ref().map(|l| l.tool) != Some(preset.tool()) {
             // Activation refused; its status line says why.
             return;
         }
@@ -168,7 +170,7 @@ impl Operandi {
             SnapPreset::DragSnap | SnapPreset::DragSnapRigid => {
                 // §4.1/4.2: Element Move, Auto (Q3), Range 0, Use
                 // Connectivity or Rigid Connections.
-                let mut p = self.editor.live.as_ref().unwrap().params.clone();
+                let mut p = self.editor.session.live.as_ref().unwrap().params.clone();
                 p.tweak_options.mode = TweakMode::Auto;
                 p.tweak_options.range = 0.;
                 p.tweak_options.connect = if preset == SnapPreset::DragSnap {
@@ -198,13 +200,13 @@ impl Operandi {
             _ => None,
         };
         if let Some(handles) = handles
-            && let Some(live) = self.editor.live.as_ref()
+            && let Some(live) = self.editor.session.live.as_ref()
         {
             let mut p = live.params.clone();
             p.absolute_handles = Some(handles);
             self.run(Command::Preview(p));
         }
-        self.await_center_click(action_center_click::CenterClick::Element);
+        self.preset_center_click = true;
         self.status = format!(
             "{}: click a vertex, edge or polygon to centre on it; snapping is on",
             preset.label()
@@ -214,11 +216,12 @@ impl Operandi {
     /// The preset's centre click: the element under the pointer (Auto
     /// Center, Q3), its centre and its normal as the axes' Z.
     pub(super) fn place_preset_center(&mut self, pos: Pos2, r: Rect) {
+        // The click stays armed until it lands on an element.
         let Some(pick) = self.tweak_pick_in(pos, r, TweakMode::AutoCenter) else {
             self.status = "Nothing under the pointer to centre on".into();
-            self.center_click = Some(action_center_click::CenterClick::Element);
             return;
         };
+        self.preset_center_click = false;
         let scene = &self.editor.scene;
         let Some(item) = scene.item(pick.grab.item) else {
             return;

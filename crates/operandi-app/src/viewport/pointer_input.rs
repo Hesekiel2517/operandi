@@ -51,8 +51,19 @@ impl Operandi {
                 else {
                     return true;
                 };
+                // #83: a dock split's resize line reaches a few points into
+                // the views either side. A press on it resizes the panels;
+                // the active tool never sees it (UIC-71).
+                if self.resize_line_hot && on_resize_line(ui, r, pos) {
+                    return false;
+                }
                 // N03: a popover's title bar must not drive the active tool.
                 if self.overlay_rects.iter().any(|rect| rect.contains(pos)) {
+                    return false;
+                }
+                // TMB-08: nor the tool bar's strip or pop-out floating over
+                // the view.
+                if self.over_toolbar_float(pos) {
                     return false;
                 }
                 // UIC-61/181: a press on a window drawn above this view (a
@@ -255,7 +266,7 @@ impl Operandi {
                             .haul_tool(operandi_core::haul::Button::Middle)
                             .is_none()
                         && let Some(live) =
-                            self.editor.live.clone().filter(|l| {
+                            self.editor.session.live.clone().filter(|l| {
                                 matches!(l.tool, Tool::Box | Tool::Sphere | Tool::Cylinder)
                             })
                     {
@@ -277,6 +288,7 @@ impl Operandi {
                         && modifiers.is_none()
                         && let Some(tool) = self
                             .editor
+                            .session
                             .live
                             .as_ref()
                             .map(|l| l.tool)
@@ -335,7 +347,7 @@ impl Operandi {
                     // Pen walls: right-drag left/right sets Offset.
                     if button == PointerButton::Secondary
                         && input::navigation(modifiers).is_none()
-                        && let Some(draft) = &self.editor.pen_draft
+                        && let Some(draft) = &self.editor.session.pen_draft
                         && draft.options().wall != WallMode::Off
                     {
                         let at = draft
@@ -372,7 +384,7 @@ impl Operandi {
                     }
                     if button == PointerButton::Secondary
                         && input::navigation(modifiers).is_none()
-                        && let Some(live) = self.editor.live.as_ref()
+                        && let Some(live) = self.editor.session.live.as_ref()
                         && live.tool.is_primitive()
                         // Sphere and Cylinder right-drag through the drag
                         // layer below; Box keeps its own Segments drag.
@@ -412,6 +424,7 @@ impl Operandi {
                         && let Some((layer, f)) = falloff_panel::selection_layer(&self.editor)
                         && self
                             .editor
+                            .session
                             .live
                             .as_ref()
                             .is_some_and(|l| l.tool.card().layers.falloff)
@@ -471,6 +484,7 @@ impl Operandi {
                         && let Some((layer, f)) = falloff_panel::soft_selection_layer(&self.editor)
                         && self
                             .editor
+                            .session
                             .live
                             .as_ref()
                             .is_some_and(|l| l.tool.card().layers.falloff)
@@ -529,6 +543,7 @@ impl Operandi {
                         && input::navigation(modifiers).is_none()
                         && self
                             .editor
+                            .session
                             .live
                             .as_ref()
                             .is_some_and(|l| l.tool == Tool::Tweak)
@@ -561,6 +576,7 @@ impl Operandi {
                         && input::navigation(modifiers).is_none()
                         && self
                             .editor
+                            .session
                             .live
                             .as_ref()
                             .is_some_and(|l| l.tool.is_smooth_shift())
@@ -576,7 +592,7 @@ impl Operandi {
                         && input::navigation(modifiers).is_none()
                         && !modifiers.ctrl
                         && !modifiers.mac_cmd
-                        && (self.editor.pen_draft.is_some() || self.tube_active())
+                        && (self.editor.session.pen_draft.is_some() || self.tube_active())
                     {
                         self.point_delete_press(pos, r, modifiers.shift);
                         self.navigation = Some(input::Navigation {
@@ -588,8 +604,8 @@ impl Operandi {
                         });
                         continue;
                     }
-                    if self.editor.live.is_some()
-                        || self.editor.pen_draft.is_some()
+                    if self.editor.session.live.is_some()
+                        || self.editor.session.pen_draft.is_some()
                         || input::navigation(modifiers).is_some()
                     {
                         self.status="This tool/navigation context owns non-primary hauling; selection lasso is unavailable".into();
@@ -629,7 +645,7 @@ impl Operandi {
                         continue;
                     }
                     self.release_field_for_view_press(ui.ctx());
-                    if self.editor.solid_sketch.is_some()
+                    if self.editor.session.solid_sketch.is_some()
                         && !self.text_editor_focused(ui.ctx())
                         && let Some(kind) =
                             self.solid_sketch_press(pos, r, PointerButton::Primary, modifiers)
@@ -910,6 +926,7 @@ impl Operandi {
                         && !self.text_editor_focused(ui.ctx())
                         && self
                             .editor
+                            .session
                             .live
                             .as_ref()
                             .is_some_and(|l| l.tool == Tool::VertexCreate)
@@ -919,7 +936,7 @@ impl Operandi {
                     }
                     // Draw tools Pen: Shift-click ends this polygon and starts
                     // the next; it adds no point.
-                    if self.editor.pen_draft.is_some()
+                    if self.editor.session.pen_draft.is_some()
                         && modifiers.shift_only()
                         && !self.editor_owned_input
                         && !self.text_editor_focused(ui.ctx())
@@ -937,6 +954,7 @@ impl Operandi {
                         && !modifiers.mac_cmd
                         && self
                             .editor
+                            .session
                             .pen_draft
                             .as_ref()
                             .is_some_and(|d| d.options().strip())
@@ -945,7 +963,8 @@ impl Operandi {
                             .navigation
                             .navigation(PointerButton::Primary, modifiers)
                             .is_none();
-                    if self.editor.pen_draft.is_some() && (modifiers.is_none() || strip_end) {
+                    if self.editor.session.pen_draft.is_some() && (modifiers.is_none() || strip_end)
+                    {
                         if self.editor_owned_input || self.text_editor_focused(ui.ctx()) {
                             self.status =
                                 "Finish editing the field before capturing a Pen point".into();
@@ -984,6 +1003,7 @@ impl Operandi {
                             .is_none()
                         && self
                             .editor
+                            .session
                             .live
                             .as_ref()
                             .is_some_and(|l| l.tool.transforms_items());
@@ -1001,6 +1021,7 @@ impl Operandi {
                         && self.falloff_hit(pos, r).is_none()
                         && self
                             .editor
+                            .session
                             .live
                             .as_ref()
                             .is_some_and(|l| l.applied && self.editor.scene != l.base)
@@ -1052,16 +1073,15 @@ impl Operandi {
                         // FO-05: the press after choosing a geometric
                         // falloff draws it.
                         self.begin_falloff_draw(pos, r)
-                    } else if let Some(click) = self.center_click
-                        && modifiers.is_none()
-                    {
-                        self.place_action_center(click, pos, r);
+                    } else if self.preset_center_click && modifiers.is_none() {
+                        // A Snaps and Precision preset's set-up click.
+                        self.place_preset_center(pos, r);
                         input::GestureKind::Blocked
                     } else if let Some(grab) = self.item_handle_hit(pos, r)
                         && modifiers.is_none()
                     {
                         input::GestureKind::ItemHandle(grab)
-                    } else if self.editor.pen_draft.is_some() {
+                    } else if self.editor.session.pen_draft.is_some() {
                         self.status = "Pen capture uses an unmodified primary click".into();
                         input::GestureKind::Blocked
                     } else if let Some(height) = self.begin_session_height(pos, r) {
@@ -1072,10 +1092,10 @@ impl Operandi {
                     {
                         // #37: the drawn shape's move arrows and radius squares.
                         handle
-                    } else if self.editor.reduction.is_some()
-                        || self.editor.bridge.is_some()
-                        || self.editor.spike.is_some()
-                        || self.editor.shape.is_some()
+                    } else if self.editor.session.reduction.is_some()
+                        || self.editor.session.bridge.is_some()
+                        || self.editor.session.spike.is_some()
+                        || self.editor.session.shape.is_some()
                     {
                         // A drag anywhere drives these numeric sessions too
                         // (Jason, 2026-11-04; DRAG-Q01; was RED-002, BRI-Q05,
@@ -1085,11 +1105,11 @@ impl Operandi {
                         } else {
                             input::GestureKind::Blocked
                         }
-                    } else if self.editor.ellipsoid.is_some() {
+                    } else if self.editor.session.ellipsoid.is_some() {
                         self.begin_solid_draw(false, pos, r)
-                    } else if self.editor.cone.is_some() {
+                    } else if self.editor.session.cone.is_some() {
                         self.begin_solid_draw(true, pos, r)
-                    } else if let Some(l) = self.editor.live.clone() {
+                    } else if let Some(l) = self.editor.session.live.clone() {
                         if l.tool.is_primitive() {
                             self.begin_primitive(l, pos, r, modifiers)
                         } else if l.tool == Tool::Tweak && self.topology_pen_open() {
@@ -1152,7 +1172,7 @@ impl Operandi {
                             && !modifiers.alt
                         {
                             self.run(Command::Continue);
-                            if let Some(l) = &self.editor.live {
+                            if let Some(l) = &self.editor.session.live {
                                 self.run(Command::Preview(l.params.clone()));
                             }
                             input::GestureKind::Blocked
@@ -1337,26 +1357,37 @@ impl Operandi {
                         // constrained (axis lock, snapped turns; Scale's
                         // haul is uniform either way).
                         {
-                            // Off the handles: away from the model the center
-                            // jumps to the press; on the model it stays. Both
-                            // then drag freely in the view plane (Jason,
-                            // 2026-11-03). HM-02: a Shift haul adds to the
+                            // Off the handles (a press on a handle was taken
+                            // above, so a handle always wins): the Action
+                            // Center's rule says what the press does to the
+                            // centre (AC-RULES v6, `ActionContext::press`),
+                            // then the press drags the tool freely in the
+                            // view plane. HM-02: a Shift haul adds to the
                             // continued drag where it is; the center stays.
-                            let picked = (!continues).then(|| self.pick_component(pos, r));
-                            if !continues && self.element_falloff().is_some() {
+                            use operandi_core::CenterPress;
+                            if continues {
+                                self.free_transform_drag(l.tool)
+                            } else if self.element_falloff().is_some() {
                                 // FO-45: a press picks the element under the
                                 // pointer and the drag moves it.
                                 self.begin_element_falloff_drag(l.tool, pos, r)
                             } else {
-                                match picked {
-                                    Some(None) => self.relocate_transform_center(l.tool, pos, r),
-                                    // A press on the selected element puts a
-                                    // moved center back on the selection (Jason,
-                                    // 2026-11-15; provisional, VAC-Q02).
-                                    Some(Some((id, c))) if self.is_selected_component(id, c) => {
-                                        self.run(Command::ResetActionCenter);
-                                        self.free_transform_drag(l.tool)
+                                // Item mode follows the same rule (rule
+                                // sheet section 4): a placed centre is one
+                                // centre for every selected item. The
+                                // press then drags the tool (UIC-76).
+                                match self.editor.action_context.press() {
+                                    // A Snaps and Precision preset sets its
+                                    // own centre with its one click.
+                                    CenterPress::Pick if self.snap_preset.is_none() => {
+                                        self.element_press(l.tool, pos, r)
                                     }
+                                    CenterPress::Place { snapped } => {
+                                        self.place_center_press(l.tool, pos, r, snapped)
+                                    }
+                                    // Selection, Selection Border, Origin,
+                                    // Parent, Local and Pivot: the centre
+                                    // stays where its rule puts it.
                                     _ => self.free_transform_drag(l.tool),
                                 }
                             }
@@ -1448,6 +1479,7 @@ impl Operandi {
                         }
                         self.run(Command::BeginSelection);
                         let hit = self.select_at(pos, r, modifiers);
+                        self.select_press_hit = hit;
                         // A possible first press of a Shift+double-click on
                         // empty space (Expand Selection, empty_expand.rs).
                         self.note_empty_shift_press(hit, modifiers, press_time, pos);
@@ -1555,6 +1587,11 @@ impl Operandi {
                         // NAV-07 box zoom finishes on release.
                         if let input::GestureKind::Navigate(kind) = g.kind {
                             self.navigation_release(kind, g.start, pos, r);
+                            // The first orbit drag offers Trackball Rotation
+                            // (trackball_offer.rs).
+                            if kind == input::NavigationKind::Orbit && g.start.distance(pos) > 2. {
+                                self.orbited(ui.input(|i| i.time));
+                            }
                         }
                         if let input::GestureKind::Pose(d) = &g.kind {
                             let d = d.clone();
@@ -1601,6 +1638,7 @@ impl Operandi {
                             && g.start.distance(g.last) < 3.
                             && self
                                 .editor
+                                .session
                                 .reduction
                                 .as_ref()
                                 .is_some_and(|r| !r.initialized())
@@ -1664,6 +1702,17 @@ impl Operandi {
                         }
                         if matches!(g.kind, input::GestureKind::Select) {
                             self.run(Command::EndSelection { cancel: false });
+                            // #55: an item press let go over the Items list
+                            // drops the selected items there. #82: only a
+                            // press that landed on an item; one on empty
+                            // space (Shift or not) carries nothing.
+                            if self.editor.scene.selection.mode == Mode::Item
+                                && std::mem::take(&mut self.select_press_hit)
+                                && !r.contains(pos)
+                                && self.editor.session.live.is_none()
+                            {
+                                self.drop_items_from_view(pos);
+                            }
                         }
                         // Each transform drag is its own undo step; the tool
                         // stays active (Jason, 2026-11-03).
@@ -1739,7 +1788,7 @@ impl Operandi {
             && !egui::Popup::is_any_open(ui.ctx())
             && !self.fov_wheel(ui)
         {
-            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+            let scroll = self.view_scroll(ui).y;
             if scroll != 0. {
                 self.wheel_zoom(response.hover_pos(), scroll, r);
             }
@@ -1775,9 +1824,10 @@ fn wraps(kind: &input::GestureKind) -> bool {
         | G::AirbrushSize { .. }
         | G::SculptSize { .. }
         | G::SculptStrength { .. }
-        | G::PaintSize { .. }
         | G::Bend(_)
         | G::Duplicate(_) => true,
+        #[cfg(feature = "painting")]
+        G::PaintSize { .. } => true,
         _ => false,
     }
 }
@@ -1803,6 +1853,13 @@ pub(super) fn latest_position_only(kind: &input::GestureKind) -> bool {
 
 /// Whether `pos` is on a window (an egui area that takes the pointer) drawn
 /// above the layer `ui` draws on: what the user clicks there is that window.
+/// Is `pos` on the strip along the view's edge that a dock split's resize
+/// line covers (the gap between panels plus the line's grab reach)?
+fn on_resize_line(ui: &Ui, r: Rect, pos: Pos2) -> bool {
+    let reach = ui.style().interaction.resize_grab_radius_side + operandi_layout::GAP;
+    r.expand(reach).contains(pos) && !r.shrink(reach).contains(pos)
+}
+
 pub(super) fn over_window_above(ui: &Ui, pos: Pos2) -> bool {
     let own = ui.layer_id();
     ui.ctx()

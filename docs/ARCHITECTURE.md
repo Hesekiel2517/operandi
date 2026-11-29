@@ -80,6 +80,15 @@ builds) and `fixtures/` (original test scenes).
   weights, morphs), polygon tags (material, part, selection sets).
   Topology-only results (`edges`, `edge_counts`, `validate`) are memoised per
   topology in `topology_cache.rs` so drag frames stay fast.
+- **No keyhole polygons (rule, the maintainer, 2026-11-29).** A polygon
+  never repeats a point, so it can't fake a hole with doubled "bridge"
+  edges. No tool may make one: a cut or merge that would leave a hole
+  inside a polygon splits it into ordinary polygons instead (Merge,
+  Booleans, Path Slice, Edge Slice and Drill all do). Importers convert
+  keyholes on the way in (`keyholes.rs`, `split_keyholes`): two straight
+  bridges per hole, triangles only as a fallback. Tools can therefore
+  assume every polygon is one simple outline. `tests/no_keyholes.rs` runs
+  every command and fails if one makes a keyhole.
 - **Scene** (`scene.rs`): items (meshes, groups, locators, cameras, lights,
   backdrops, environments, render item), their transforms and hierarchy,
   the shader tree, images and selection.
@@ -128,6 +137,25 @@ and [RELEASE_BUILDS.md](RELEASE_BUILDS.md).
 `operandi-mcp` maps MCP tool calls onto core commands, either in a headless
 sidecar (for tests and batch work) or inside the running app over a local
 socket. [MCP_BRIDGE.md](MCP_BRIDGE.md) lists the tools.
+
+## Kits
+
+Kits are optional add-ons installed into a Kits folder in the data folder
+and turned on by the user. Kit API 1 lets a kit add file types to import:
+a helper program in the kit's own process converts the file into one
+Operandi reads (`kit_manifest`, `kit_folder`, `kit_import` in core;
+`operandi.kit.*` in the app). Kit API 2 adds kit commands made of command
+lines Operandi already runs (`kit_commands` in core, registered through
+`Registry::register_kit`). Kits written for the reference app (an
+`index.cfg` folder) can be installed and read by `operandi.kit.check`,
+which prints a port report without running anything (`kit_reference` in
+core). Kit API 3 adds outside renderers: the Render item's Renderer
+choice comes from one table of built-in and kit renderers (`kit_render` in
+core), and for each frame a helper program reads a render snapshot ("ORS",
+`render_snapshot` in core, built from the Cycles hand-off's own data by
+`snapshot.rs` in operandi-cycles) and writes pictures that go through the
+usual output and save path (`kit_renderer.rs`). [KITS.md](KITS.md) is the
+contract.
 
 ## Where the specs fit
 

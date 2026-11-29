@@ -15,6 +15,12 @@ impl Operandi {
             theme::viewport::ViewScheme::Orthographic
         });
         self.sync_layer_locator();
+        // Graphics memory (gpu_memory.rs) is read before the view builds
+        // geometry, not only after the frame: a scene just opened then has
+        // its heaviest items planned as stand-ins instead of every item
+        // built first (big-scene-perf: ALab ran past 150 GB on its first
+        // frame). The watch asks at most every quarter second.
+        self.watch_gpu_memory();
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
         {
@@ -43,6 +49,12 @@ impl Operandi {
             // still: come back then even if nothing else repaints.
             if let Some(wait) = self.camera_view_settle_in() {
                 ui.ctx().request_repaint_after(wait);
+            }
+            // A texture's shader compiling in the background: look again
+            // soon, so it shows when ready without a pointer move.
+            if self.viewport_gpu.as_ref().is_some_and(|g| g.compiling()) {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(30));
             }
             let painter = ui.painter_at(r);
             match self.display.settings.drawing.background {
@@ -212,7 +224,8 @@ impl Operandi {
             let preview_snapshot = self.editor.tool_preview_display();
             let mesh_stack_snapshot = preview_snapshot
                 .is_none()
-                .then(|| self.editor.evaluated_display())
+                // MU-71: muscles wobble live here, and only here.
+                .then(|| self.muscle_live.display(&self.editor, ctx))
                 .flatten();
             let display_scene = preview_snapshot
                 .as_ref()
@@ -245,6 +258,7 @@ impl Operandi {
             // the cached path, rebuilt when the mesh changes during a drag.
             let live_item = self
                 .editor
+                .session
                 .live
                 .as_ref()
                 .filter(|l| l.tool.is_primitive())
@@ -252,7 +266,9 @@ impl Operandi {
             // CP-D01: items whose Display Visible is No (or under No (Hide
             // Children)) leave the view; empty in the common case.
             let display_hidden = display_scene.display_hidden();
-            let shown = |i: &operandi_core::Item| i.visible && !display_hidden.contains(&i.id);
+            let shown = |i: &operandi_core::Item| {
+                i.visible && !display_hidden.contains(&i.id) && !self.show_meshes_hides(i)
+            };
             // Which items draw with the active look, looked up once for the
             // frame: asking the selection per item cost the square of the
             // item count with thousands selected (panel_speed_tests.rs).
@@ -311,7 +327,7 @@ impl Operandi {
                         .sum::<DVec3>()
                         .normalize_or_zero();
                     let center = world.iter().copied().sum::<DVec3>() / world.len() as f64;
-                    let flat_preview = self.editor.live.as_ref().is_some_and(|live| {
+                    let flat_preview = self.editor.session.live.as_ref().is_some_and(|live| {
                         live.tool == Tool::Box
                             && live
                                 .params
@@ -470,6 +486,13 @@ impl Operandi {
             // only the primary (a set: one lookup per face).
             let item_picked: std::collections::HashSet<u64> =
                 self.editor.scene.selected_items().into_iter().collect();
+            // Item mode pre-highlights the pointer's whole item, not the
+            // polygon under it; a selected item keeps showing selected.
+            let whole_rollover = hover
+                .and_then(|(i, _, _)| self.whole_item_rollover(i))
+                .filter(|i| !item_picked.contains(i));
+            let polygon_rollovers =
+                polygon_rollovers && self.editor.scene.selection.mode != Mode::Item;
             for (
                 _,
                 id,
@@ -490,8 +513,9 @@ impl Operandi {
                         && s.tag.is_none()
                         && s.faces_of(*id).contains(&(*fi as u32)));
                 let pre = (hover.is_some_and(|(i, f, _)| i == *id && f == *fi as u32)
-                    && self.editor.live.is_none()
+                    && self.editor.session.live.is_none()
                     && polygon_rollovers)
+                    || whole_rollover == Some(*id)
                     || drop_flags
                         .as_ref()
                         .is_some_and(|(i, flags)| i == id && flags.get(*fi).copied() == Some(true));
@@ -524,7 +548,7 @@ impl Operandi {
                     &style_colors,
                     mirror || selected || pre,
                 );
-                let color = if self.editor.live.as_ref().is_some_and(|l| {
+                let color = if self.editor.session.live.as_ref().is_some_and(|l| {
                     l.tool.is_primitive()
                         && l.base
                             .active()
@@ -672,9 +696,11 @@ impl Operandi {
                             continue;
                         }
                         let selected = whole || picked[source];
-                        let pre = hover.is_some_and(|(i, f, _)| i == item.id && f == source as u32)
-                            && self.editor.live.is_none()
-                            && polygon_rollovers;
+                        let pre = (hover
+                            .is_some_and(|(i, f, _)| i == item.id && f == source as u32)
+                            && self.editor.session.live.is_none()
+                            && polygon_rollovers)
+                            || whole_rollover == Some(item.id);
                         if !wireframe {
                             let base = if selected {
                                 palette::selection_fill()
@@ -857,7 +883,7 @@ impl Operandi {
             }
             // Approved temporary flat drawing display, separate from scene
             // topology/history/persistence. Exact reference flat mesh is open.
-            if let Some(live) = &self.editor.live
+            if let Some(live) = &self.editor.session.live
                 && let Some(radial) = live.params.radial
                 && let Some(normal) = (0..3).find(|&axis| radial.radius[axis] == 0.)
             {
@@ -964,6 +990,23 @@ impl Operandi {
                 .iter()
                 .map(|&id| (id, self.plain_wire_as(active_now.contains(&id))))
                 .collect();
+            // MU-41: muscles draw as wire only, always in their own Draw
+            // Options colour (CP-D07; a new muscle gets a red), brighter
+            // while selected. Only a muscle with no colour of its own uses
+            // the view's wire colours.
+            let muscle_wire: std::collections::BTreeMap<u64, Color32> = display_scene
+                .items
+                .iter()
+                .filter(|i| operandi_core::muscle::is_muscle(i))
+                .map(|i| {
+                    let color = muscle_wire_color(
+                        crate::item_extras_ui::draw_options_color(i),
+                        self.editor.scene.selection.has_item(i.id),
+                        || self.plain_wire_as(active_now.contains(&i.id)),
+                    );
+                    (i.id, color)
+                })
+                .collect();
             let radii = self.point_radii();
             // Show Selections as drawn now (off while a brush hides it).
             let selections_drawn = self.shows_selections();
@@ -1045,6 +1088,7 @@ impl Operandi {
                     materials: None,
                     env_picture: None,
                     whole_selected: Default::default(),
+                    whole_rollover: Default::default(),
                     topology,
                 };
                 if let Some((env, picture)) = env_light.clone() {
@@ -1060,7 +1104,7 @@ impl Operandi {
                 // changes the mesh.
                 let all_flat = self.mesh_items_preferences.defer_smoothing
                     && self.navigation.is_some()
-                    && self.editor.live.is_some();
+                    && self.editor.session.live.is_some();
                 self.resident_cache.sync_materials(display_scene, all_flat);
                 // While a tool or drag is live, an item whose placement alone
                 // changed reuses its cached geometry through a matrix on the
@@ -1071,7 +1115,7 @@ impl Operandi {
                 // reuse their geometry through a matrix too, and settle at
                 // their places a few at a time once time stops
                 // (`Resident::begin_frame`).
-                let live = self.editor.live.is_some()
+                let live = self.editor.session.live.is_some()
                     || self.navigation.is_some()
                     || self.editor.anim.playing.is_some()
                     || self.anim_ui.time_moved;
@@ -1096,6 +1140,9 @@ impl Operandi {
                     shows_selections && self.display.settings.drawing.selected_filling;
                 let item_picked: std::collections::HashSet<u64> =
                     self.editor.scene.selected_items().into_iter().collect();
+                // How many of `draw.items` the graphics card already has
+                // (a big scene uploads as it builds, below).
+                let mut sent = 0;
                 for item in display_scene
                     .items
                     .iter()
@@ -1111,6 +1158,12 @@ impl Operandi {
                             box_wire[&item.id],
                             &mut draw.overlay.edges,
                         );
+                        continue;
+                    }
+                    // MU-41: a muscle shows as wire, so the skin over it is
+                    // what you see.
+                    if let Some(&color) = muscle_wire.get(&item.id) {
+                        wire_strokes(&item.mesh, matrix, color, &mut draw.overlay.edges);
                         continue;
                     }
                     let (item, matrix) = placed(item, matrix);
@@ -1181,6 +1234,17 @@ impl Operandi {
                     if whole {
                         draw.whole_selected.insert(item.id);
                     }
+                    // Lists given back (gpu_scene.rs `release`) leave the
+                    // card's copy the only one: if the card doesn't hold it
+                    // (it was made anew), the item is built again.
+                    if let Some(generation) = self.resident_cache.released(item.id)
+                        && !self
+                            .viewport_gpu
+                            .as_ref()
+                            .is_some_and(|gpu| gpu.holds(item.id, generation))
+                    {
+                        self.resident_cache.forget(item.id);
+                    }
                     let (geometry, generation, patch, placement) =
                         self.resident_cache.item_patched(
                             item,
@@ -1224,6 +1288,27 @@ impl Operandi {
                     }
                     draw.items
                         .push((item.id, generation, geometry, patch, group, placement));
+                    // A big scene's first frame (or a rebuild of everything:
+                    // a material or colour change) uploads as it goes and
+                    // gives the built lists back, instead of holding every
+                    // item's until the frame is drawn (big-scene-perf,
+                    // 2026-11-29: the lists were over half its memory).
+                    if self.resident_cache.pending_bytes() > crate::gpu_scene::RELEASE_BYTES
+                        && let Some(gpu) = self.viewport_gpu.as_mut()
+                    {
+                        gpu.upload(&draw.items[sent..]);
+                        self.resident_cache.release(
+                            |id, generation| gpu.holds(id, generation),
+                            &active_ids,
+                            crate::gpu_memory::list_budget(),
+                        );
+                        for (id, _, geometry, ..) in &mut draw.items[sent..] {
+                            if let Some(now) = self.resident_cache.geometry(*id) {
+                                *geometry = now;
+                            }
+                        }
+                        sent = draw.items.len();
+                    }
                     if self.display.settings.drawing.uv_seams
                         && group != crate::gpu::LookGroup::Hidden
                     {
@@ -1231,9 +1316,12 @@ impl Operandi {
                             self.resident_cache.seams(item, matrix, live);
                         draw.seams.push((item.id, generation, seams, placement));
                     }
+                    if whole_rollover == Some(item.id) {
+                        draw.whole_rollover.insert(item.id);
+                    }
                     if let Some((id, f, _)) = hover
                         && id == item.id
-                        && self.editor.live.is_none()
+                        && self.editor.session.live.is_none()
                         && polygon_rollovers
                     {
                         draw.overlay_look = group;
@@ -1488,6 +1576,12 @@ impl Operandi {
                 if resident_on {
                     gpu.retain_resident(&held);
                 }
+                // A painted image's changed tiles (undo, redo, UV-view
+                // strokes) go into the texture the views already have.
+                #[cfg(feature = "painting")]
+                for (key, rect, rgba) in self.resident_cache.take_painted_patches() {
+                    gpu.patch_painted(key, rect, &rgba);
+                }
                 let scale = ctx.pixels_per_point();
                 let drawable = [
                     (r.width() * scale).round() as u32,
@@ -1511,6 +1605,23 @@ impl Operandi {
                     sky.as_ref(),
                     world.as_ref(),
                 );
+                // The card holds the geometry now: its lists go back
+                // (gpu_scene.rs `release`), but for the meshes being edited.
+                // The frame's own references first.
+                drop(world);
+                if resident_on && self.resident_cache.lists_held() {
+                    let active: std::collections::HashSet<u64> = self
+                        .editor
+                        .scene
+                        .shown_active_meshes()
+                        .into_iter()
+                        .collect();
+                    self.resident_cache.release(
+                        |id, generation| gpu.holds(id, generation),
+                        &active,
+                        crate::gpu_memory::list_budget(),
+                    );
+                }
                 gpu.retain_backdrops(&self.backdrop_images.keys());
                 gpu.retain_skies(&self.sky_cache.keys());
                 painter.image(
@@ -1571,7 +1682,7 @@ impl Operandi {
                     );
                 }
             }
-            let hovered_component = if self.editor.live.is_none() && self.rollovers_on() {
+            let hovered_component = if self.editor.session.live.is_none() && self.rollovers_on() {
                 response
                     .hover_pos()
                     .and_then(|p| self.rollover_component_on(p, r, &surface()))
@@ -1809,6 +1920,7 @@ impl Operandi {
             if self.navigation.is_none()
                 && self
                     .editor
+                    .session
                     .live
                     .as_ref()
                     .is_some_and(|l| l.tool == Tool::Tweak)
@@ -1821,12 +1933,14 @@ impl Operandi {
             if self.navigation.is_none()
                 && !self
                     .editor
+                    .session
                     .live
                     .as_ref()
                     .is_some_and(|l| l.tool == Tool::Tweak)
                 && self.element_falloff().is_some()
                 && self
                     .editor
+                    .session
                     .live
                     .as_ref()
                     // Element Push highlights what a press would push.
@@ -1964,14 +2078,18 @@ impl Operandi {
                             .unwrap_or("No mesh"),
                         count,
                         selection.mode,
-                        self.editor.live.as_ref().map(|l| l.tool.label()).unwrap_or(
-                            if self.editor.reduction.is_some() {
+                        self.editor
+                            .session
+                            .live
+                            .as_ref()
+                            .map(|l| l.tool.label())
+                            .unwrap_or(if self.editor.session.reduction.is_some() {
                                 "Polygon Reduction · numeric"
-                            } else if self.editor.bridge.is_some() {
+                            } else if self.editor.session.bridge.is_some() {
                                 "Bridge · numeric"
-                            } else if self.editor.spike.is_some() {
+                            } else if self.editor.session.spike.is_some() {
                                 "Spike · numeric"
-                            } else if let Some(s) = &self.editor.shape {
+                            } else if let Some(s) = &self.editor.session.shape {
                                 match s.kind() {
                                     ShapeKind::Torus => "Torus · numeric",
                                     ShapeKind::Capsule => "Capsule · numeric",
@@ -1980,14 +2098,13 @@ impl Operandi {
                                     ShapeKind::Text => "Text · numeric",
                                     ShapeKind::Teapot => "Teapot · numeric",
                                 }
-                            } else if self.editor.ellipsoid.is_some() {
+                            } else if self.editor.session.ellipsoid.is_some() {
                                 "Ellipsoid · numeric"
-                            } else if self.editor.cone.is_some() {
+                            } else if self.editor.session.cone.is_some() {
                                 "Cone · numeric"
                             } else {
                                 "Selection"
-                            }
-                        )
+                            })
                     ),
                     FontId::proportional(11.),
                     palette::label(),
@@ -1996,7 +2113,7 @@ impl Operandi {
             // How to finish or leave the active tool, with the user's own
             // keys (tool_exit_hint.rs); live tools lead with what they do.
             let exit = self.tool_exit_hint();
-            let lead = self.editor.live.as_ref().map(|l| {
+            let lead = self.editor.session.live.as_ref().map(|l| {
                 if matches!(l.tool, Tool::Bevel | Tool::TwistBevel | Tool::Extrude) {
                     "Handles edit this stage · Shift-click continues on caps"
                 } else {
@@ -2045,7 +2162,7 @@ impl Operandi {
             self.draw_duplicate(&painter, r);
             // G9 GD-1: guide lines draw with any tool.
             self.draw_guides(&painter, r);
-            self.draw_utility(&painter, r);
+            self.draw_utility(&painter, r, response.hover_pos());
             self.draw_curve_tool(
                 &painter,
                 r,
@@ -2081,12 +2198,13 @@ impl Operandi {
                     let primitive_side = axis >= 3
                         && self
                             .editor
+                            .session
                             .live
                             .as_ref()
                             .is_some_and(|l| l.tool.is_primitive());
                     // What Ctrl does on this handle; it is read at the press
                     // (HM-01/12a).
-                    let tool = self.editor.live.as_ref().map(|l| l.tool);
+                    let tool = self.editor.session.live.as_ref().map(|l| l.tool);
                     let family = match tool {
                         Some(Tool::Transform | Tool::EdgeExtend) if axis < 9 => Some(axis / 3),
                         Some(Tool::Rotate) if axis < 3 => Some(1),
@@ -2142,6 +2260,7 @@ impl Operandi {
                 let fade = self.handle_fade(origin, end, r);
                 if self
                     .editor
+                    .session
                     .live
                     .as_ref()
                     .is_some_and(|l| l.tool.card().handles.kind == HandleKind::Spine)
@@ -2189,12 +2308,14 @@ impl Operandi {
                 let uniform = axis == SCALE_UNIFORM_HANDLE
                     && self
                         .editor
+                        .session
                         .live
                         .as_ref()
                         .is_some_and(|l| l.tool == Tool::Scale);
                 // A blue scale handle (square end) instead of an arrow.
                 let scale_look = self
                     .editor
+                    .session
                     .live
                     .as_ref()
                     .is_some_and(|l| scale_look_handle(l.tool, axis));
@@ -2203,7 +2324,7 @@ impl Operandi {
                 } else if uniform || scale_look {
                     palette::handles()[2]
                 } else {
-                    palette::handles()[if self.editor.live.as_ref().is_some_and(|l| {
+                    palette::handles()[if self.editor.session.live.as_ref().is_some_and(|l| {
                         // Handle 0 runs along the normal: blue.
                         matches!(
                             l.tool.card().handles.kind,
@@ -2213,6 +2334,7 @@ impl Operandi {
                         if axis == 0 { 2 } else { 0 }
                     } else if self
                         .editor
+                        .session
                         .live
                         .as_ref()
                         .is_some_and(|l| l.tool == Tool::Transform)
@@ -2220,6 +2342,7 @@ impl Operandi {
                         axis % 3
                     } else if self
                         .editor
+                        .session
                         .live
                         .as_ref()
                         .is_some_and(|l| l.tool == Tool::EdgeExtend)
@@ -2238,7 +2361,7 @@ impl Operandi {
                     .min(2)]
                 };
                 let color = color.gamma_multiply(fade);
-                if self.editor.live.as_ref().is_some_and(|l| {
+                if self.editor.session.live.as_ref().is_some_and(|l| {
                     let kind = l.tool.card().handles.kind;
                     kind == HandleKind::Rings
                         || (kind == HandleKind::Combined && (3..6).contains(&axis))
@@ -2268,7 +2391,7 @@ impl Operandi {
                         self.draw_scale_center(&painter, end, rim, fade);
                     } else if axis >= 3
                         || scale_look
-                        || self.editor.live.as_ref().is_some_and(|l| {
+                        || self.editor.session.live.as_ref().is_some_and(|l| {
                             l.tool == Tool::Scale
                                 || (axis == 1 && l.tool.card().handles.kind == HandleKind::Pair)
                         })
@@ -2354,7 +2477,7 @@ impl Operandi {
             // Points still without a mirror partner, as small yellow
             // squares (at most 10,000 drawn): the Symmetry Tool's, and the
             // unpaired warning when a tool starts (section 8).
-            if self.editor.live.is_some()
+            if self.editor.session.live.is_some()
                 && self.viewport_preferences.show_asymmetries
                 && let Some(item) = self.editor.scene.active()
                 && let Ok(world) = self.editor.scene.world_matrix(item.id)
@@ -2371,7 +2494,7 @@ impl Operandi {
                     }
                 }
             }
-            if let Some(draft) = &self.editor.pen_draft {
+            if let Some(draft) = &self.editor.session.pen_draft {
                 let projected: Vec<_> = draft.points().iter().filter_map(|&p| project(p)).collect();
                 if projected.len() == draft.points().len() {
                     let output = draft.options().output;
@@ -2508,6 +2631,15 @@ impl Operandi {
                     egui::StrokeKind::Middle,
                 );
             }
+            // The pointer shows what the navigation drag does (Leo,
+            // 2026-11-28): a drawn sign in place of the system pointer.
+            if let Some(g) = &self.navigation
+                && let input::GestureKind::Navigate(kind) = g.kind
+                && r.contains(g.last)
+            {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::None);
+                nav_cursor::draw(&painter, g.last, kind);
+            }
             self.paint_weld_drag(&painter, r);
             if self.status.starts_with("Help:") {
                 egui::ScrollArea::vertical()
@@ -2558,6 +2690,7 @@ impl Operandi {
         let xray = self.handle_preferences.xray_opacity();
         let Some(center) = self
             .editor
+            .session
             .live
             .as_ref()
             .and_then(|l| l.action_frame)

@@ -259,13 +259,16 @@ impl Operandi {
                         ui.separator();
                         continue;
                     };
+                    // #88: the shortcut at the entry's right end (UIC-22).
                     let shortcut = match entry {
-                        Action(_, action) => self.shortcut(action),
+                        Action(_, action) => self.menu_shortcut(action),
                         _ => String::new(),
                     };
                     let why = self.entry_unavailable(entry);
-                    let button =
-                        ui.gated(why.as_deref(), Button::new(format!("{label}{shortcut}")));
+                    let button = ui.gated(
+                        why.as_deref(),
+                        Button::new(label).shortcut_text(shortcut.trim_start()),
+                    );
                     if button.clicked() {
                         chosen = Some(entry);
                         ui.close();
@@ -373,7 +376,7 @@ mod tests {
             );
             assert_eq!(a.editor.scene, scene, "no selection change");
             assert_eq!(a.editor.history.undo.len(), history);
-            assert!(a.editor.live.is_none());
+            assert!(a.editor.session.live.is_none());
         }
     }
 

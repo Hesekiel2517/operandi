@@ -1,6 +1,8 @@
 //! Multiple active meshes, stage 2 (multi_transform.rs): Move, Rotate,
-//! Scale and Transform act on every active mesh's selected components, and
-//! in Item mode on every selected item, about one shared centre.
+//! Scale and Transform act on every active mesh's selected components
+//! about one shared centre, and in Item mode on every selected item (each
+//! about its own pivot with the default Action Center; `ac_rules_step4.rs`
+//! has the other Action Centers).
 use glam::DVec3;
 use operandi_core::*;
 
@@ -11,7 +13,7 @@ fn add_cube(e: &mut Editor, x: f64) -> u64 {
     e.dispatch(Command::Preview(Parameters {
         position: DVec3::new(x, 0., 0.),
         size: DVec3::splat(2.),
-        ..e.live.as_ref().unwrap().params.clone()
+        ..e.session.live.as_ref().unwrap().params.clone()
     }))
     .unwrap();
     e.dispatch(Command::Drop).unwrap();
@@ -52,7 +54,7 @@ fn drag(e: &mut Editor, tool: Tool, delta: DVec3) {
     e.dispatch(Command::Activate(tool)).unwrap();
     e.dispatch(Command::Preview(Parameters {
         delta,
-        ..e.live.as_ref().unwrap().params.clone()
+        ..e.session.live.as_ref().unwrap().params.clone()
     }))
     .unwrap();
     e.dispatch(Command::Drop).unwrap();
@@ -76,7 +78,7 @@ fn move_moves_the_selection_on_every_mesh_in_one_step() {
     let steps = e.history.undo.len();
     e.dispatch(Command::Activate(Tool::Move)).unwrap();
     // One handle at the centre of both tops: x = 3, y = 1.
-    let frame = e.live.as_ref().unwrap().action_frame.unwrap();
+    let frame = e.session.live.as_ref().unwrap().action_frame.unwrap();
     assert!(
         frame.center.distance(DVec3::new(3., 1., 0.)) < 1e-9,
         "{:?}",
@@ -84,7 +86,7 @@ fn move_moves_the_selection_on_every_mesh_in_one_step() {
     );
     e.dispatch(Command::Preview(Parameters {
         delta: DVec3::Y,
-        ..e.live.as_ref().unwrap().params.clone()
+        ..e.session.live.as_ref().unwrap().params.clone()
     }))
     .unwrap();
     e.dispatch(Command::Drop).unwrap();
@@ -204,7 +206,7 @@ fn moved_items_move_their_points_in_world_space() {
     }
     e.dispatch(Command::Activate(Tool::Move)).unwrap();
     // Tops at world y = 1 and y = 6: centre y = 3.5.
-    let frame = e.live.as_ref().unwrap().action_frame.unwrap();
+    let frame = e.session.live.as_ref().unwrap().action_frame.unwrap();
     assert!((frame.center.y - 3.5).abs() < 1e-9, "{:?}", frame.center);
     e.dispatch(Command::Cancel).unwrap();
 }
@@ -220,9 +222,11 @@ fn item_mode_moves_rotates_and_scales_every_selected_item() {
     e.dispatch(Command::SelectItems(vec![a, b])).unwrap();
     let steps = e.history.undo.len();
     e.dispatch(Command::Activate(Tool::Move)).unwrap();
-    // The handle at the shared centre of the items' positions.
-    let frame = e.live.as_ref().unwrap().action_frame.unwrap();
-    assert!(frame.center.distance(DVec3::new(2., 0., 0.)) < 1e-9);
+    // The handle on the primary item (a): with the default Action Center
+    // each item turns and scales about its own pivot (AC-RULES v6 section
+    // 4; it was their shared middle, MAM-Q08).
+    let frame = e.session.live.as_ref().unwrap().action_frame.unwrap();
+    assert!(frame.center.distance(DVec3::ZERO) < 1e-9);
     e.dispatch(Command::Cancel).unwrap();
     drag(&mut e, Tool::Move, DVec3::Y);
     assert_eq!(item(&e, a).transform.translation, DVec3::Y);
@@ -231,26 +235,31 @@ fn item_mode_moves_rotates_and_scales_every_selected_item() {
     e.dispatch(Command::Undo).unwrap();
     assert_eq!(item(&e, a).transform.translation, DVec3::ZERO);
     assert_eq!(item(&e, b).transform.translation, DVec3::new(4., 0., 0.));
-    // Scale ×2 about x = 2: a goes to -2, b to 6, both scaled.
+    // Scale ×2: both scaled where they stand.
     drag(&mut e, Tool::Scale, DVec3::splat(2.));
-    assert!(
-        item(&e, a)
-            .transform
-            .translation
-            .distance(DVec3::new(-2., 0., 0.))
-            < 1e-9
-    );
-    assert!(
-        item(&e, b)
-            .transform
-            .translation
-            .distance(DVec3::new(6., 0., 0.))
-            < 1e-9
-    );
+    assert_eq!(item(&e, a).transform.translation, DVec3::ZERO);
+    assert_eq!(item(&e, b).transform.translation, DVec3::new(4., 0., 0.));
+    assert_eq!(item(&e, a).transform.scale, DVec3::splat(2.));
     assert_eq!(item(&e, b).transform.scale, DVec3::splat(2.));
     e.dispatch(Command::Undo).unwrap();
-    // Rotate 180° about Y through x = 2: they swap places, both turned.
+    // Rotate 180° about Y: both turned where they stand.
     drag(&mut e, Tool::Rotate, DVec3::new(0., 180., 0.));
+    assert_eq!(item(&e, a).transform.translation, DVec3::ZERO);
+    assert_eq!(item(&e, b).transform.translation, DVec3::new(4., 0., 0.));
+    assert!((item(&e, a).transform.rotation.y - std::f64::consts::PI).abs() < 1e-9);
+    assert!((item(&e, b).transform.rotation.y - std::f64::consts::PI).abs() < 1e-9);
+    e.dispatch(Command::Undo).unwrap();
+    // A centre placed between them (a press beside the items) is one
+    // centre for both: 180° about Y through x = 2 swaps their places.
+    e.dispatch(Command::Activate(Tool::Rotate)).unwrap();
+    e.dispatch(Command::SetActionCenter(DVec3::new(2., 0., 0.)))
+        .unwrap();
+    e.dispatch(Command::Preview(Parameters {
+        delta: DVec3::new(0., 180., 0.),
+        ..e.session.live.as_ref().unwrap().params.clone()
+    }))
+    .unwrap();
+    e.dispatch(Command::Drop).unwrap();
     assert!(
         item(&e, a)
             .transform
@@ -259,7 +268,7 @@ fn item_mode_moves_rotates_and_scales_every_selected_item() {
             < 1e-9
     );
     assert!(item(&e, b).transform.translation.distance(DVec3::ZERO) < 1e-9);
-    assert!((item(&e, a).transform.rotation.y - std::f64::consts::PI).abs() < 1e-9);
+    assert!((item(&e, a).transform.rotation.y.abs() - std::f64::consts::PI).abs() < 1e-9);
 }
 
 #[test]
@@ -305,7 +314,7 @@ fn item_mode_skips_locked_items_and_children_of_selected_parents() {
     assert!(
         e.dispatch(Command::Preview(Parameters {
             delta: DVec3::Y,
-            ..e.live.as_ref().unwrap().params.clone()
+            ..e.session.live.as_ref().unwrap().params.clone()
         }))
         .is_err()
     );

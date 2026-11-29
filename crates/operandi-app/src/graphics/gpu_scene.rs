@@ -252,6 +252,47 @@ pub struct ItemGeometry {
     /// Some polygon's material has cut-outs, so its shadow is lighter
     /// (VM-Q10).
     pub cut: bool,
+    /// The lists above were given back once the graphics card held them
+    /// (`Resident::release`): they are empty, and the item draws from the
+    /// card's copy until it is built again.
+    pub released: bool,
+}
+
+impl ItemGeometry {
+    /// This geometry without its lists (`released`).
+    fn husk(&self) -> Self {
+        Self {
+            built: self.built,
+            patches: self.patches.clone(),
+            clear: self.clear,
+            cut: self.cut,
+            released: true,
+            ..Default::default()
+        }
+    }
+
+    /// The bytes its lists hold (reserved, not just used).
+    pub fn bytes(&self) -> u64 {
+        use std::mem::size_of;
+        let ranges = self.fill_ranges.capacity()
+            + self.edge_ranges.capacity()
+            + self.highlight_ranges.capacity();
+        (self.fill.capacity() * size_of::<WorldVertex>()
+            + (self.edges.capacity() + self.highlight.capacity()) * size_of::<EdgeVertex>()
+            + ranges * size_of::<std::ops::Range<usize>>()) as u64
+    }
+
+    /// Gives back the room the lists grew into while being built: up to
+    /// half again of a big scene's viewport copy (big-scene-perf: 0.9 of
+    /// 3.3 GB on 1,000 items of 2,000 quads).
+    fn shrink(&mut self) {
+        self.fill.shrink_to_fit();
+        self.edges.shrink_to_fit();
+        self.highlight.shrink_to_fit();
+        self.fill_ranges.shrink_to_fit();
+        self.edge_ranges.shrink_to_fit();
+        self.highlight_ranges.shrink_to_fit();
+    }
 }
 
 /// An item's Subdivision polygons as patches (docs/SUBD_GPU_DESIGN.md):
@@ -861,6 +902,7 @@ pub const MAX_IMAGE_SIDE: u32 = 4096;
 /// row 0 at the top, scaled to fit `MAX_IMAGE_SIDE`) for the GPU texture,
 /// and its average linear colour and alpha for the CPU colour path.
 /// Equal when it is the same read (`key`).
+#[derive(Clone)]
 pub struct ImageData {
     /// Unique per read: Reload Image makes a new one, which the GPU uploads
     /// in place of the old.
@@ -870,6 +912,59 @@ pub struct ImageData {
     pub rgba: Vec<u8>,
     /// `None` when the file can't be read (the texture is mid grey).
     pub average: Option<[f64; 4]>,
+    /// Per 64 × 64 block of pixels, its linear colour and alpha summed:
+    /// `average` adds them up, so a patch (`patched`) recounts only the
+    /// blocks it touched.
+    #[cfg_attr(not(feature = "painting"), allow(dead_code))]
+    sums: Vec<[f64; 4]>,
+}
+
+/// A rectangle of pixels: (x0, y0, x1, y1), inclusive.
+#[cfg_attr(not(feature = "painting"), allow(dead_code))]
+pub type PixelRect = (u32, u32, u32, u32);
+
+/// A rectangle and its 8-bit RGBA pixels, row by row.
+#[cfg_attr(not(feature = "painting"), allow(dead_code))]
+pub type PixelPatch = (PixelRect, Vec<u8>);
+
+/// The side of `ImageData::sums`' blocks.
+const SUM_BLOCK: u32 = 64;
+
+/// Linear light per 8-bit value, once (a 2048 picture has 4M pixels).
+fn linear_lut() -> &'static [f32; 256] {
+    static LINEAR: std::sync::OnceLock<[f32; 256]> = std::sync::OnceLock::new();
+    LINEAR.get_or_init(|| {
+        std::array::from_fn(|v| eframe::egui::ecolor::linear_f32_from_gamma_u8(v as u8))
+    })
+}
+
+/// Block (bx, by)'s summed linear colour and alpha.
+fn block_sum(width: u32, height: u32, rgba: &[u8], bx: u32, by: u32) -> [f64; 4] {
+    let linear = linear_lut();
+    let mut sum = [0f64; 4];
+    let (x0, y0) = (bx * SUM_BLOCK, by * SUM_BLOCK);
+    let (x1, y1) = ((x0 + SUM_BLOCK).min(width), (y0 + SUM_BLOCK).min(height));
+    for y in y0..y1 {
+        let row = ((y * width + x0) * 4) as usize..((y * width + x1) * 4) as usize;
+        for px in rgba[row].as_chunks::<4>().0 {
+            for c in 0..3 {
+                sum[c] += f64::from(linear[px[c] as usize]);
+            }
+            sum[3] += f64::from(px[3]) / 255.;
+        }
+    }
+    sum
+}
+
+fn average_of(sums: &[[f64; 4]], pixels: usize) -> [f64; 4] {
+    let n = pixels.max(1) as f64;
+    let mut total = [0f64; 4];
+    for s in sums {
+        for c in 0..4 {
+            total[c] += s[c];
+        }
+    }
+    total.map(|v| v / n)
 }
 impl PartialEq for ImageData {
     fn eq(&self, other: &Self) -> bool {
@@ -895,26 +990,65 @@ impl ImageData {
     /// `new` keeping an earlier picture's key: the card already shows
     /// these pixels under it (a finished stroke, written in as it went).
     pub fn with_key(key: u64, width: u32, height: u32, rgba: Vec<u8>) -> Self {
-        // Linear light per 8-bit value, once (a 2048 picture has 4M pixels).
-        static LINEAR: std::sync::OnceLock<[f32; 256]> = std::sync::OnceLock::new();
-        let linear = LINEAR.get_or_init(|| {
-            std::array::from_fn(|v| eframe::egui::ecolor::linear_f32_from_gamma_u8(v as u8))
-        });
-        let n = (rgba.len() / 4).max(1) as f64;
-        let mut sum = [0f64; 4];
-        for px in rgba.as_chunks::<4>().0 {
-            for c in 0..3 {
-                sum[c] += f64::from(linear[px[c] as usize]);
-            }
-            sum[3] += f64::from(px[3]) / 255.;
-        }
+        let (across, down) = (width.div_ceil(SUM_BLOCK), height.div_ceil(SUM_BLOCK));
+        let sums: Vec<[f64; 4]> = if rgba.len() == (width * height * 4) as usize {
+            (0..down)
+                .flat_map(|by| (0..across).map(move |bx| (bx, by)))
+                .map(|(bx, by)| block_sum(width, height, &rgba, bx, by))
+                .collect()
+        } else {
+            Vec::new()
+        };
         Self {
             key,
             width,
             height,
+            average: Some(average_of(&sums, rgba.len() / 4)),
             rgba,
-            average: Some(sum.map(|v| v / n)),
+            sums,
         }
+    }
+    /// This picture with rectangles `patches` (x0, y0, x1, y1, inclusive,
+    /// with their pixels row by row) written in, under the same key: the
+    /// card shows them already, or is sent them (`painted_patches`). Only
+    /// the touched blocks' sums are counted again; `average` is what a
+    /// fresh read of the whole picture gives.
+    #[cfg_attr(not(feature = "painting"), allow(dead_code))]
+    pub fn patched(self: Arc<Self>, patches: &[PixelPatch]) -> Self {
+        // The only holder's pixels change in place; otherwise they're copied.
+        let mut data = Arc::try_unwrap(self).unwrap_or_else(|a| (*a).clone());
+        let (w, h) = (data.width, data.height);
+        let across = w.div_ceil(SUM_BLOCK);
+        let mut blocks = std::collections::BTreeSet::new();
+        for &((x0, y0, x1, y1), ref bytes) in patches {
+            let rw = ((x1 - x0 + 1) * 4) as usize;
+            if x1 >= w
+                || y1 >= h
+                || x0 > x1
+                || y0 > y1
+                || bytes.len() != rw * (y1 - y0 + 1) as usize
+            {
+                continue;
+            }
+            for (row, y) in (y0..=y1).enumerate() {
+                let to = ((y * w + x0) * 4) as usize;
+                data.rgba[to..to + rw].copy_from_slice(&bytes[row * rw..(row + 1) * rw]);
+            }
+            for by in y0 / SUM_BLOCK..=y1 / SUM_BLOCK {
+                for bx in x0 / SUM_BLOCK..=x1 / SUM_BLOCK {
+                    blocks.insert((bx, by));
+                }
+            }
+        }
+        if data.sums.len() == (across * h.div_ceil(SUM_BLOCK)) as usize {
+            for (bx, by) in blocks {
+                data.sums[(by * across + bx) as usize] = block_sum(w, h, &data.rgba, bx, by);
+            }
+        }
+        if data.average.is_some() {
+            data.average = Some(average_of(&data.sums, data.rgba.len() / 4));
+        }
+        data
     }
     /// A file that can't be read: one mid-grey pixel (linear 0.5, opaque),
     /// as the CPU path shows it.
@@ -1017,8 +1151,131 @@ fn paint_unchanged(_: &LookInputs, _: &operandi_core::Scene) -> bool {
 /// taken as stored (sRGB, as image files are), floats as linear.
 #[cfg(feature = "painting")]
 pub fn painted_image(px: &operandi_core::paint::pixels::PaintImage) -> ImageData {
-    let rgba = painted_rgba(px, (0, 0, px.width - 1, px.height - 1));
-    fit_image(px.width, px.height, rgba)
+    match painted_scale(px.width, px.height) {
+        Some(k) => {
+            let (w, h) = (px.width / k, px.height / k);
+            ImageData::new(w, h, painted_view_rgba(px, (0, 0, w - 1, h - 1), k))
+        }
+        None => fit_image(
+            px.width,
+            px.height,
+            painted_rgba(px, (0, 0, px.width - 1, px.height - 1)),
+        ),
+    }
+}
+
+/// How many image pixels a side of one viewport texture pixel covers for
+/// a painted image: 1 up to `MAX_IMAGE_SIDE`; bigger images whose sides
+/// that many divide exactly (8192 → 4096) show box-averaged, so a stroke's
+/// rectangles can be written into the smaller texture as it goes (PNT-51).
+/// `None` for other sizes: they are shrunk as picture files are, whole.
+#[cfg_attr(not(feature = "painting"), allow(dead_code))]
+pub fn painted_scale(width: u32, height: u32) -> Option<u32> {
+    let k = width.max(height).div_ceil(MAX_IMAGE_SIDE).max(1);
+    (width.is_multiple_of(k) && height.is_multiple_of(k) && width >= k && height >= k).then_some(k)
+}
+
+/// The viewport texture's pixels for its rectangle `rect` (texture
+/// pixels, inclusive) of a painted image shown `k` image pixels a side to
+/// a texture pixel (`painted_scale`): each the rounded mean of its k × k
+/// image pixels' 8-bit values.
+#[cfg(feature = "painting")]
+pub fn painted_view_rgba(
+    px: &operandi_core::paint::pixels::PaintImage,
+    rect: (u32, u32, u32, u32),
+    k: u32,
+) -> Vec<u8> {
+    let (x0, y0, x1, y1) = rect;
+    if k == 1 {
+        return painted_rgba(px, rect);
+    }
+    let full = painted_rgba(px, (x0 * k, y0 * k, (x1 + 1) * k - 1, (y1 + 1) * k - 1));
+    let (rw, rh) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
+    let (k, fw) = (k as usize, (x1 - x0 + 1) as usize * k as usize);
+    let (n, half) = ((k * k) as u32, (k * k / 2) as u32);
+    let mut out = Vec::with_capacity(rw * rh * 4);
+    for y in 0..rh {
+        for x in 0..rw {
+            let mut sum = [0u32; 4];
+            for dy in 0..k {
+                let row = (y * k + dy) * fw;
+                for dx in 0..k {
+                    let at = (row + x * k + dx) * 4;
+                    for c in 0..4 {
+                        sum[c] += u32::from(full[at + c]);
+                    }
+                }
+            }
+            out.extend(sum.map(|v| ((v + half) / n) as u8));
+        }
+    }
+    out
+}
+
+/// A painted image's changed image rectangle `rect` (inclusive) as the
+/// viewport texture's rectangle and its pixels, for writing straight into
+/// the texture (`None` for images that are shrunk whole).
+#[cfg(feature = "painting")]
+pub fn painted_patch(
+    px: &operandi_core::paint::pixels::PaintImage,
+    rect: (u32, u32, u32, u32),
+) -> Option<(PixelRect, Vec<u8>)> {
+    let k = painted_scale(px.width, px.height)?;
+    let view = (rect.0 / k, rect.1 / k, rect.2 / k, rect.3 / k);
+    Some((view, painted_view_rgba(px, view, k)))
+}
+
+/// Painted image `old`'s picture `was` brought up to `new`, which shares
+/// most of `old`'s tiles (a stroke, an undo or a redo): the changed tiles'
+/// rectangles are written in and returned with their pixels, for the
+/// card. `None` when `new` can't be had that way (another size, a picture
+/// shrunk whole, nothing shared, or nothing changed: pixels the same as
+/// the picture's may still differ from the card's, after a cancelled
+/// stroke).
+#[cfg(feature = "painting")]
+pub fn repainted(
+    was: Arc<ImageData>,
+    old: &operandi_core::paint::pixels::PaintImage,
+    new: &operandi_core::paint::pixels::PaintImage,
+) -> Option<(ImageData, Vec<PixelPatch>)> {
+    let k = painted_scale(new.width, new.height)?;
+    if (was.width * k, was.height * k) != (new.width, new.height) {
+        return None;
+    }
+    let tiles = new.changed_tiles(old)?;
+    let (across, down) = new.tile_grid();
+    if tiles.is_empty() || tiles.len() * 4 > (across * down) as usize * 3 {
+        return None;
+    }
+    let patches: Vec<PixelPatch> = tile_runs(new, &tiles)
+        .into_iter()
+        .map(|(x0, y0, x1, y1)| {
+            let view = (x0 / k, y0 / k, x1 / k, y1 / k);
+            (view, painted_view_rgba(new, view, k))
+        })
+        .collect();
+    let data = was.patched(&patches);
+    Some((data, patches))
+}
+
+/// Tiles `tiles` (tx, ty; row by row) as image rectangles, side-by-side
+/// tiles of a row joined.
+#[cfg(feature = "painting")]
+pub fn tile_runs(
+    px: &operandi_core::paint::pixels::PaintImage,
+    tiles: &[(u32, u32)],
+) -> Vec<PixelRect> {
+    let mut out: Vec<PixelRect> = Vec::new();
+    let mut last: Option<(u32, u32)> = None;
+    for &(tx, ty) in tiles {
+        let r = px.tile_rect(tx, ty);
+        match (last, out.last_mut()) {
+            (Some((lx, ly)), Some(run)) if ly == ty && lx + 1 == tx => run.2 = r.2,
+            _ => out.push(r),
+        }
+        last = Some((tx, ty));
+    }
+    out
 }
 
 /// The viewport's 8-bit sRGB pixels for rectangle `rect` (x0, y0, x1, y1,
@@ -1028,16 +1285,15 @@ pub fn painted_rgba(
     px: &operandi_core::paint::pixels::PaintImage,
     rect: (u32, u32, u32, u32),
 ) -> Vec<u8> {
-    use operandi_core::paint::pixels::{Format, Pixels};
+    use operandi_core::paint::pixels::Format;
     let (x0, y0, x1, y1) = rect;
     let (rw, rh) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
     let w = px.width as usize;
     let mut rgba = Vec::with_capacity(rw * rh * 4);
     // 8-bit RGBA is stored as shown: rows copy straight across.
-    if let (Format::Rgba, Pixels::U8(v)) = (px.format, &px.pixels) {
-        for y in y0 as usize..=y1 as usize {
-            let at = (y * w + x0 as usize) * 4;
-            rgba.extend_from_slice(&v[at..at + rw * 4]);
+    if px.format == Format::Rgba && px.depth == operandi_core::paint::pixels::Depth::U8 {
+        for y in y0..=y1 {
+            px.extend_rgba8_row(y, x0, x1, &mut rgba);
         }
         return rgba;
     }
@@ -1307,7 +1563,23 @@ struct Entry {
     matrix: DMat4,
     geometry: Arc<ItemGeometry>,
     generation: u64,
+    /// Corners in the fill as built (its lists may have been given back).
+    fill_corners: usize,
+    /// The frame (`begin_frame`) an edit last rebuilt or patched it: its
+    /// mesh or polygon selection changed, nothing else. Such an item keeps
+    /// its lists for the next edit to patch (`Resident::release`).
+    edited: Option<u64>,
 }
+
+/// Frames an edited item nobody has selected keeps its lists after its last
+/// edit: a deformer or posed skin changes it every frame of playback, and
+/// patching the lists is cheaper than building them again each time.
+const WARM_FRAMES: u64 = 30;
+
+/// Bytes of freshly built lists (`Resident::pending_bytes`) past which the
+/// viewport uploads what it has built so far and gives the lists back,
+/// mid-frame: what a frame that builds a whole big scene holds at once.
+pub const RELEASE_BYTES: u64 = 256 << 20;
 
 /// Where cached geometry built at placement `built` must move to sit at
 /// `now`: drawn through this matrix on the graphics card (gpu.rs), so a
@@ -1445,6 +1717,15 @@ pub struct Resident {
     /// Painted images' picture keys (`ImageData::key`) as last folded, by
     /// image id: their textures take a stroke's changed rectangles.
     painted_images: std::collections::BTreeMap<u64, u64>,
+    /// Painted images' pixels as last folded, by image id: when they are
+    /// replaced (an undo, a redo, a UV-view stroke) by pixels sharing most
+    /// tiles, only the changed tiles are written (`take_painted_patches`).
+    #[cfg(feature = "painting")]
+    painted_shown: std::collections::BTreeMap<u64, Arc<operandi_core::paint::pixels::PaintImage>>,
+    /// Changed rectangles waiting to be written into the views' painted
+    /// textures: (picture key, texture rectangle, its RGBA8 rows).
+    #[cfg(feature = "painting")]
+    painted_patches: Vec<(u64, PixelRect, Vec<u8>)>,
     /// The last `gpu_materials` snapshot: from which looks and table
     /// version.
     gpu_materials: Option<(u64, u64, Arc<GpuMaterials>)>,
@@ -1457,6 +1738,24 @@ pub struct Resident {
     /// Whether an item kept its old geometry through a matrix this frame
     /// because the budget ran out (the viewport asks for another frame).
     deferred: bool,
+    /// Triangle counts of items not held here (`triangles`), by item: the
+    /// mesh's content stamp and subdivision settings they were counted
+    /// for. Counting a subdivided mesh is a pass over its polygons, and the
+    /// GL readout and the memory watch ask for every item's each frame
+    /// (big-scene-perf: over half of ALab's orbit frame, its stand-ins
+    /// being subdivided).
+    counted: std::sync::Mutex<
+        operandi_core::fxhash::FxHashMap<
+            u64,
+            (u64, operandi_core::subdivision::SubdivisionSettings, u64),
+        >,
+    >,
+    /// Items whose lists are held here (`release` gives them back).
+    listed: operandi_core::fxhash::FxHashSet<u64>,
+    /// Bytes of lists built since the last `release`.
+    pending: u64,
+    /// Items whose lists were given back so far (tests).
+    releases: u64,
 }
 
 /// Polygons a frame rebuilds, at most, for items that only moved
@@ -1600,8 +1899,7 @@ impl Resident {
     /// A finished stroke's pixels `new` replace `old` for image `image`,
     /// and the card already shows them (its rectangles were written in as
     /// the stroke went): the picture keeps its key, so nothing is uploaded
-    /// again. `old`'s picture is forgotten, so an undo back to it uploads
-    /// afresh.
+    /// again.
     #[cfg(feature = "painting")]
     pub fn adopt_painted(
         &mut self,
@@ -1612,14 +1910,17 @@ impl Resident {
         let Some(was) = self.image_files.remove(&painted_key(image, old)) else {
             return;
         };
-        if (was.width, was.height) != (new.width, new.height) {
-            return;
+        if let Some((data, _)) = repainted(was, old, new) {
+            self.image_files
+                .insert(painted_key(image, new), Arc::new(data));
+            self.painted_shown.insert(image, new.clone());
         }
-        let rgba = painted_rgba(new, (0, 0, new.width - 1, new.height - 1));
-        self.image_files.insert(
-            painted_key(image, new),
-            Arc::new(ImageData::with_key(was.key, new.width, new.height, rgba)),
-        );
+    }
+    /// Changed rectangles for the views' painted textures since the last
+    /// call: (picture key, rectangle, RGBA8 rows), for `patch_painted`.
+    #[cfg(feature = "painting")]
+    pub fn take_painted_patches(&mut self) -> Vec<(u64, PixelRect, Vec<u8>)> {
+        std::mem::take(&mut self.painted_patches)
     }
     /// The current material snapshot's generation (speed guards: a drag
     /// makes no new one, so nothing is compiled or uploaded).
@@ -1716,6 +2017,33 @@ impl Resident {
         let reads = &mut self.image_reads;
         let painted_ids = &mut self.painted_images;
         painted_ids.clear();
+        // A painted image whose pixels were replaced by ones sharing most of
+        // its tiles (undo, redo, a UV-view stroke): its picture takes the
+        // changed tiles under its key, and they go to the card as
+        // rectangles, instead of a whole new picture made and uploaded.
+        #[cfg(feature = "painting")]
+        let shown = {
+            let shown = std::mem::take(&mut self.painted_shown);
+            for (&id, px) in &scene.paint.buffers {
+                let key = painted_key(id, px);
+                if files.contains_key(&key) {
+                    continue;
+                }
+                let Some(old) = shown.get(&id) else {
+                    continue;
+                };
+                let Some(was) = files.get(&painted_key(id, old)).cloned() else {
+                    continue;
+                };
+                if let Some((data, patches)) = repainted(was, old, px) {
+                    let at = data.key;
+                    self.painted_patches
+                        .extend(patches.into_iter().map(|(r, bytes)| (at, r, bytes)));
+                    files.insert(key, Arc::new(data));
+                }
+            }
+            &mut self.painted_shown
+        };
         // Forget files no image uses any more (their textures go too).
         let graph_pictures = operandi_core::graph_view::image_paths(&scene.shader_tree);
         files.retain(|path, _| {
@@ -1743,12 +2071,16 @@ impl Resident {
             // A painted image shows its pixels, saved or not.
             #[cfg(feature = "painting")]
             if let Some(px) = scene.paint.buffers.get(&image.id) {
+                shown.insert(image.id, px.clone());
                 let key = painted_key(image.id, px);
                 let data = files
                     .entry(key)
                     .or_insert_with(|| Arc::new(painted_image(px)));
-                // Shrunk pictures (over MAX_IMAGE_SIDE) aren't patched.
-                if (data.width, data.height) == (px.width, px.height) {
+                // Pictures shrunk whole (over MAX_IMAGE_SIDE, sides the
+                // scale doesn't divide) aren't patched.
+                if painted_scale(px.width, px.height)
+                    .is_some_and(|k| (data.width * k, data.height * k) == (px.width, px.height))
+                {
                     painted_ids.insert(image.id, data.key);
                 }
                 return Some(data.clone());
@@ -1845,22 +2177,31 @@ impl Resident {
                 self.settle_budget = self.settle_budget.saturating_sub(faces);
             }
         }
+        // An edit: the item's mesh and/or polygon selection changed,
+        // nothing else. Its lists are then kept for the next edit to patch
+        // (`release`); an item built for any other reason gives them back
+        // once the graphics card holds them.
+        let edited = self.items.get(&item.id).is_some_and(|entry| {
+            entry.key.patched == key.patched
+                && entry.matrix.to_cols_array() == matrix.to_cols_array()
+                && entry.key.subdivision == key.subdivision
+                && entry.key.smoothing == key.smoothing
+                && entry.key.palette == key.palette
+                && entry.key.materials == key.materials
+                && entry.key.elements == key.elements
+                && entry.key.show_locked == key.show_locked
+                && entry.key.tints == key.tints
+        });
         // Points moved and/or the polygon selection changed, nothing else:
         // rewrite only the polygons near the moved points and those whose
         // selection state changed (a paint-select drag adds one at a time).
         // Patches: moved points come with the updated net (its changed
         // chunks go up); a selection change rewrites the changed polygons'
-        // looks.
-        if let Some(entry) = self.items.get_mut(&item.id)
-            && entry.key.patched == key.patched
-            && entry.matrix.to_cols_array() == matrix.to_cols_array()
-            && entry.key.subdivision == key.subdivision
-            && entry.key.smoothing == key.smoothing
-            && entry.key.palette == key.palette
-            && entry.key.materials == key.materials
-            && entry.key.elements == key.elements
-            && entry.key.show_locked == key.show_locked
-            && entry.key.tints == key.tints
+        // looks. Lists given back can't be patched: built again below,
+        // once, and kept.
+        if edited
+            && let Some(entry) = self.items.get_mut(&item.id)
+            && !entry.geometry.released
             // Weight edits don't move points: the weight tint rebuilds.
             && key.tints.weights.as_ref().is_none_or(|name| {
                 entry.key.mesh.attributes.point_weights.get(name)
@@ -1932,6 +2273,7 @@ impl Resident {
                 self.patched_polygons += dirty.len() as u64;
                 entry.generation = self.next_generation;
                 entry.key = key;
+                entry.edited = self.settle_pass.or(Some(0));
                 return (
                     entry.geometry.clone(),
                     entry.generation,
@@ -1952,13 +2294,17 @@ impl Resident {
         self.full_builds += 1;
         self.next_generation = fresh_generation();
         let generation = self.next_generation;
+        self.listed.insert(item.id);
+        self.pending += geometry.bytes();
         self.items.insert(
             item.id,
             Entry {
                 key,
                 matrix,
+                fill_corners: geometry.fill.len(),
                 geometry: geometry.clone(),
                 generation,
+                edited: edited.then(|| self.settle_pass.unwrap_or(0)),
             },
         );
         (geometry, generation, None, glam::Mat4::IDENTITY)
@@ -1985,6 +2331,175 @@ impl Resident {
         self.full_builds
     }
 
+    /// Whether any item's lists are held (`release` may give some back).
+    pub fn lists_held(&self) -> bool {
+        !self.listed.is_empty()
+    }
+
+    /// Bytes of lists built since the last `release`: the viewport uploads
+    /// and releases every few hundred megabytes while it builds a big
+    /// scene (view_ui.rs).
+    pub fn pending_bytes(&self) -> u64 {
+        self.pending
+    }
+
+    /// Gives back the lists of the items the graphics card now holds
+    /// (`holds(item, generation)`): after the upload they are only read to
+    /// patch an edit, and they were over half of a big scene's memory
+    /// (about 1.2 to 2.2 KB a quad here beside the card's 1 KB;
+    /// big-scene-perf, 2026-11-29).
+    ///
+    /// Kept, so drags, brushes and posed skins still patch: the `active`
+    /// meshes' lists, and those of an item an edit rebuilt or patched in
+    /// the last `WARM_FRAMES` frames (`Entry::edited`), up to `budget`
+    /// bytes in all, the most recently edited first (that one always).
+    /// The first edit of an item whose lists are gone builds it once more.
+    pub fn release(
+        &mut self,
+        holds: impl Fn(u64, u64) -> bool,
+        active: &std::collections::HashSet<u64>,
+        budget: u64,
+    ) {
+        self.pending = 0;
+        if self.listed.is_empty() {
+            return;
+        }
+        let now = self.settle_pass.unwrap_or(0);
+        // (last edit, latest first; bytes; item) of those worth keeping.
+        let mut wanted = Vec::new();
+        let mut go = Vec::new();
+        for &id in &self.listed {
+            match self.items.get(&id) {
+                Some(e) if !e.geometry.released => {
+                    let warm = e
+                        .edited
+                        .is_some_and(|at| now.saturating_sub(at) <= WARM_FRAMES);
+                    if warm || active.contains(&id) {
+                        wanted.push((std::cmp::Reverse(e.edited), e.geometry.bytes(), id));
+                    } else {
+                        go.push(id);
+                    }
+                }
+                _ => go.push(id),
+            }
+        }
+        wanted.sort_unstable();
+        let mut kept = 0u64;
+        for (i, &(_, bytes, id)) in wanted.iter().enumerate() {
+            if i > 0 && kept.saturating_add(bytes) > budget {
+                go.push(id);
+            } else {
+                kept = kept.saturating_add(bytes);
+            }
+        }
+        for id in go {
+            match self.items.get_mut(&id) {
+                Some(e) if !e.geometry.released => {
+                    // Not on the card yet: asked again next time.
+                    if !holds(id, e.generation) {
+                        continue;
+                    }
+                    e.geometry = Arc::new(e.geometry.husk());
+                    self.releases += 1;
+                }
+                _ => {}
+            }
+            self.listed.remove(&id);
+        }
+    }
+
+    /// The item's cached geometry as it is now (after a `release`, without
+    /// its lists).
+    pub fn geometry(&self, item: u64) -> Option<Arc<ItemGeometry>> {
+        self.items.get(&item).map(|e| e.geometry.clone())
+    }
+
+    /// The generation of `item`'s geometry if its lists were given back:
+    /// the graphics card must hold it (else `forget`).
+    pub fn released(&self, item: u64) -> Option<u64> {
+        self.items
+            .get(&item)
+            .filter(|e| e.geometry.released)
+            .map(|e| e.generation)
+    }
+
+    /// Drops `item`'s cached geometry: built again when next drawn (the
+    /// graphics card lost the copy its lists were given back for).
+    pub fn forget(&mut self, item: u64) {
+        self.items.remove(&item);
+        self.listed.remove(&item);
+    }
+
+    /// How many items' lists have been given back (tests).
+    #[cfg(test)]
+    pub fn releases(&self) -> u64 {
+        self.releases
+    }
+
+    /// Bytes the cached geometry takes in all (each shared copy once): the
+    /// memory watch counts it with the card's (gpu_memory.rs), since on
+    /// Apple silicon both come out of the same memory. One pass over the
+    /// items, read every quarter second.
+    pub fn bytes(&self) -> u64 {
+        let mut seen = std::collections::HashSet::new();
+        self.items
+            .values()
+            .filter(|e| seen.insert(Arc::as_ptr(&e.geometry)))
+            .map(|e| e.geometry.bytes())
+            .sum()
+    }
+
+    /// Bytes the cached geometry holds, as (name, used, reserved) per list,
+    /// over every item (perf_big_scenes_tests.rs).
+    #[cfg(test)]
+    pub fn cache_bytes(&self) -> Vec<(&'static str, usize, usize)> {
+        use std::mem::size_of;
+        let mut out = vec![
+            ("fill", 0, 0),
+            ("edges", 0, 0),
+            ("highlight", 0, 0),
+            ("ranges", 0, 0),
+        ];
+        let mut seen = std::collections::HashSet::new();
+        for e in self.items.values() {
+            if !seen.insert(Arc::as_ptr(&e.geometry)) {
+                continue;
+            }
+            let g = &e.geometry;
+            let w = size_of::<WorldVertex>();
+            let s = size_of::<EdgeVertex>();
+            let r = size_of::<std::ops::Range<usize>>();
+            for (k, used, cap) in [
+                (0, g.fill.len() * w, g.fill.capacity() * w),
+                (1, g.edges.len() * s, g.edges.capacity() * s),
+                (2, g.highlight.len() * s, g.highlight.capacity() * s),
+                (
+                    3,
+                    (g.fill_ranges.len() + g.edge_ranges.len() + g.highlight_ranges.len()) * r,
+                    (g.fill_ranges.capacity()
+                        + g.edge_ranges.capacity()
+                        + g.highlight_ranges.capacity())
+                        * r,
+                ),
+            ] {
+                out[k].1 += used;
+                out[k].2 += cap;
+            }
+        }
+        out.push(("items", self.items.len(), seen.len()));
+        // Items drawn through GPU patches (subd_gpu.rs), and their triangles.
+        let patched = self
+            .items
+            .values()
+            .filter_map(|e| e.geometry.patches.as_ref());
+        out.push((
+            "patched_items/triangles",
+            patched.clone().count(),
+            patched.map(|p| p.net.triangles() as usize).sum(),
+        ));
+        out
+    }
+
     /// Triangles in `item`'s cached fill: what the views draw for it
     /// (subdivision included). `None` when the item isn't held here, or the
     /// fill was built for another mesh, subdivision level or hidden
@@ -2000,9 +2515,30 @@ impl Resident {
                 .as_ref()
                 .is_none_or(|s| *s == item.subdivision.clone().unwrap_or_default());
         current.then_some(
-            (e.geometry.fill.len() / 3) as u64
+            (e.fill_corners / 3) as u64
                 + e.geometry.patches.as_ref().map_or(0, |p| p.net.triangles()),
         )
+    }
+
+    /// The triangles the views draw for `item` and whether they are held
+    /// here (`drawn_triangles`); otherwise counted from its polygons,
+    /// remembered until its mesh or subdivision settings change.
+    pub fn triangles(&self, item: &Item) -> (u64, bool) {
+        if let Some(t) = self.drawn_triangles(item) {
+            return (t, true);
+        }
+        let settings = item.subdivision.clone().unwrap_or_default();
+        let stamp = item.mesh.stamp();
+        let mut counted = self.counted.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((s, k, t)) = counted.get(&item.id)
+            && *s == stamp
+            && *k == settings
+        {
+            return (*t, false);
+        }
+        let t = operandi_core::subdivision::drawn_triangles(&item.mesh, &settings);
+        counted.insert(item.id, (stamp, settings, t));
+        (t, false)
     }
 
     /// Cage polygons rewritten by patches so far (Frame Time).
@@ -2056,6 +2592,7 @@ impl Resident {
             return;
         }
         self.items.retain(|id, _| live.contains(id));
+        self.listed.retain(|id| live.contains(id));
         self.dots.retain(|id, _| live.contains(id));
         self.seams.retain(|id, _| live.contains(id));
     }
@@ -3517,6 +4054,7 @@ fn build(
             wire: palette::wireframe(),
         }));
     }
+    out.shrink();
     out
 }
 
@@ -4227,6 +4765,160 @@ mod tests {
     /// A whole-item drag reuses the geometry through a matrix that lands
     /// it where a rebuild would; outside a drag, a mirroring change, or a
     /// mesh edit at a new placement, it rebuilds.
+    /// A box item and a copy of it with one point moved (same polygons).
+    fn box_and_moved() -> (Item, Item) {
+        let mut scene = operandi_core::Scene::default();
+        scene.new_mesh().unwrap();
+        scene.items[0].mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 1).unwrap().into();
+        let item = scene.items[0].clone();
+        let mut moved = item.clone();
+        let mut mesh = (*moved.mesh).clone();
+        mesh.vertices[0] += DVec3::new(0.1, 0.2, 0.3);
+        moved.mesh = mesh.into();
+        (item, moved)
+    }
+    fn drawn(resident: &mut Resident, item: &Item) -> (Arc<ItemGeometry>, u64, Option<Patch>) {
+        resident.item(
+            item,
+            DMat4::IDENTITY,
+            None,
+            None,
+            &SmoothingSettings::default(),
+        )
+    }
+
+    #[test]
+    fn lists_go_back_once_the_card_holds_them() {
+        let (item, _) = box_and_moved();
+        let none = std::collections::HashSet::new();
+        let mut resident = Resident::default();
+        let (g, first, _) = drawn(&mut resident, &item);
+        assert!(!g.released && resident.lists_held());
+        assert_eq!(resident.pending_bytes(), g.bytes());
+        assert_eq!(resident.bytes(), g.bytes());
+        // Not on the card yet: kept.
+        resident.release(|_, _| false, &none, u64::MAX);
+        assert_eq!((resident.releases(), resident.pending_bytes()), (0, 0));
+        assert!(resident.lists_held());
+        // Uploaded: the lists go, the counts and the generation stay, and
+        // drawing it again builds nothing.
+        resident.release(
+            |id, generation| (id, generation) == (item.id, first),
+            &none,
+            u64::MAX,
+        );
+        assert_eq!(resident.releases(), 1);
+        assert!(!resident.lists_held());
+        assert_eq!(resident.bytes(), 0);
+        assert_eq!(resident.drawn_triangles(&item), Some(12));
+        let (husk, again, patch) = drawn(&mut resident, &item);
+        assert!(husk.released && husk.fill.is_empty() && husk.fill_ranges.is_empty());
+        assert_eq!((again, resident.builds()), (first, 1));
+        assert!(patch.is_none());
+        assert!(resident.geometry(item.id).is_some_and(|g| g.released));
+        assert_eq!(resident.released(item.id), Some(first));
+        // The card lost it: forgotten, then built again.
+        resident.forget(item.id);
+        let (g, next, _) = drawn(&mut resident, &item);
+        assert!(!g.released && next != first);
+        assert_eq!(resident.builds(), 2);
+    }
+
+    #[test]
+    fn an_edit_builds_released_lists_once_and_keeps_them_warm() {
+        let (item, moved) = box_and_moved();
+        let none = std::collections::HashSet::new();
+        let mut resident = Resident::default();
+        resident.begin_frame(1);
+        drawn(&mut resident, &item);
+        resident.release(|_, _| true, &none, u64::MAX);
+        assert_eq!(resident.releases(), 1);
+        // The first edit can't patch lists that are gone: one build, equal
+        // to a fresh one.
+        resident.begin_frame(2);
+        let (g, _, patch) = drawn(&mut resident, &moved);
+        assert!(patch.is_none() && !g.released);
+        assert_eq!(resident.builds(), 2);
+        assert_eq!(g.fill, drawn(&mut Resident::default(), &moved).0.fill);
+        // Its lists stay for the frames after an edit (a posed skin changes
+        // every frame), so the next edit patches.
+        resident.begin_frame(2 + WARM_FRAMES);
+        resident.release(|_, _| true, &none, u64::MAX);
+        assert_eq!(resident.releases(), 1);
+        let (g, _, patch) = drawn(&mut resident, &item);
+        assert!(patch.is_some() && !g.released);
+        assert_eq!((resident.builds(), resident.patches()), (2, 1));
+        // Then they go.
+        resident.begin_frame(3 + 2 * WARM_FRAMES);
+        resident.release(|_, _| true, &none, u64::MAX);
+        assert_eq!(resident.releases(), 2);
+        assert!(!resident.lists_held());
+        assert_eq!(resident.drawn_triangles(&item), Some(12));
+    }
+
+    #[test]
+    fn active_meshes_keep_their_lists_within_the_budget() {
+        let mut scene = operandi_core::Scene::default();
+        for _ in 0..3 {
+            scene.new_mesh().unwrap();
+        }
+        for item in &mut scene.items {
+            item.mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 1).unwrap().into();
+        }
+        let ids: Vec<u64> = scene.items.iter().map(|i| i.id).collect();
+        let active: std::collections::HashSet<u64> = ids.iter().copied().collect();
+        let mut resident = Resident::default();
+        let one = drawn(&mut resident, &scene.items[0]).0.bytes();
+        drawn(&mut resident, &scene.items[1]);
+        drawn(&mut resident, &scene.items[2]);
+        // Never edited, but selected: kept for their first edit to patch,
+        // however many frames pass.
+        resident.begin_frame(1_000);
+        resident.release(|_, _| true, &active, u64::MAX);
+        assert_eq!(resident.releases(), 0);
+        // A point of the second moves: a patch.
+        let mut moved = scene.items[1].clone();
+        let mut mesh = (*moved.mesh).clone();
+        mesh.vertices[0] += DVec3::X;
+        moved.mesh = mesh.into();
+        assert!(drawn(&mut resident, &moved).2.is_some());
+        // Room for two: the edited one first, then one of the others.
+        resident.release(|_, _| true, &active, 2 * one);
+        assert_eq!(resident.releases(), 1);
+        assert!(!resident.geometry(ids[1]).unwrap().released);
+        // No room at all: the last edited still stays.
+        resident.release(|_, _| true, &active, 0);
+        assert_eq!(resident.releases(), 2);
+        assert!(!resident.geometry(ids[1]).unwrap().released);
+        // No longer selected, and its edit long ago: gone too.
+        resident.begin_frame(2_000);
+        resident.release(|_, _| true, &std::collections::HashSet::new(), u64::MAX);
+        assert_eq!(resident.releases(), 3);
+        assert!(!resident.lists_held());
+    }
+
+    #[test]
+    fn a_rebuild_that_is_not_an_edit_is_not_kept_warm() {
+        // Moved to a new place (settled, not live): the same mesh built
+        // again at the new placement, which no edit asked for.
+        let (item, _) = box_and_moved();
+        let none = std::collections::HashSet::new();
+        let mut resident = Resident::default();
+        drawn(&mut resident, &item);
+        resident.release(|_, _| true, &none, u64::MAX);
+        let (g, ..) = resident.item(
+            &item,
+            DMat4::from_translation(DVec3::X),
+            None,
+            None,
+            &SmoothingSettings::default(),
+        );
+        assert!(!g.released);
+        assert_eq!(resident.builds(), 2);
+        resident.release(|_, _| true, &none, u64::MAX);
+        assert_eq!(resident.releases(), 2);
+    }
+
     #[test]
     fn placement_drags_reuse_geometry_through_a_delta() {
         let mut scene = operandi_core::Scene::default();
@@ -4552,7 +5244,7 @@ mod tests {
     }
 
     #[test]
-    fn procedural_layers_colour_the_viewport_at_mesh_points() {
+    fn procedural_layers_colour_the_viewport_per_pixel() {
         use operandi_core::procedural::{Pattern, ProceduralKind};
         use operandi_core::shader_tree::{NewLayer, NodeKind, ShaderTreeEdit, TextureSource};
         let mut e = operandi_core::Editor {
@@ -4616,14 +5308,17 @@ mod tests {
                 &SmoothingSettings::default(),
             )
             .0;
-        // Black and white squares (× Diffuse Amount 80 %): a polygon's
-        // corners differ.
-        let (black, white) = (linear([0., 0., 0.]), linear([0.8, 0.8, 0.8]));
-        let mixed = g.fill_ranges.iter().any(|r| {
-            let vs = &g.fill[r.clone()];
-            vs.iter().any(|v| v.color == black) && vs.iter().any(|v| v.color == white)
-        });
-        assert!(mixed, "no polygon shows both squares");
+        // The checker is drawn per pixel by a material program (it used to
+        // be sampled at the mesh corners only, so a cube barely showed it),
+        // and the generated shader validates.
+        assert!(
+            !g.fill.is_empty() && g.fill.iter().all(|v| v.program != 0),
+            "the checker isn't drawn per pixel"
+        );
+        let m = resident.gpu_materials().unwrap();
+        assert!(m.source.contains("op_pat"), "the pattern runs on the card");
+        let source = crate::gpu::world_shader_for_tests(&m.source);
+        crate::material_gpu::valid(&source).unwrap();
     }
 
     #[test]

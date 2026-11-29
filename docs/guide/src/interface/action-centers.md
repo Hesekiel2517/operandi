@@ -14,12 +14,12 @@ The top line of the menu shows the center and the axis in use. The **Center** an
 
 | Name | Center | Axes |
 | --- | --- | --- |
-| **None** | Middle of the box around what the tool moves. | World |
-| **Automatic** | Middle of the box around what the tool moves. | World |
+| **None** | Middle of the box around what the tool moves, until you press in the view. | World |
+| **Automatic** | Middle of the box around what the tool moves, until you press in the view. | World |
 | **Selection Border** | Middle of the selection's border (see below). | Follow the selection's shape |
 | **Selection Center Auto Axis** | Middle of the box around the selection. | World |
-| **Element** | The polygon, edge or point you click. | From what you clicked |
-| **Screen** | Where you click in the view. | Face the view |
+| **Element** | The polygon, edge or point you press. | From what you pressed |
+| **Screen** | Where you press in the view. | Face the view |
 | **Selection** | Middle of the box around the selection. | Follow the selection's shape |
 | **Origin** | The world origin. | World |
 | **Local** | Each connected piece about its own middle. | Each piece's own |
@@ -28,6 +28,35 @@ The top line of the menu shows the center and the axis in use. The **Center** an
 | **Pivot Center Parent Axis** | The item's own position. | The parent item's |
 
 With nothing selected, "what the tool moves" is the whole mesh.
+
+## Mix a center and an axis
+
+The **Center** and **Axis** submenus let you keep one half of an Action Center and change the other. The top line of the menu always shows both.
+
+**Local** is the one that needs a word of explanation, because it works on each connected piece (each *cluster*) of your selection separately:
+
+- **Local** center with another axis, for example **Local** and then **Axis > World**: each cluster still turns and scales about its own middle, but all of them use that one set of axes. Handy for scaling many separate panels flat along the world Y direction, each in place.
+- Another center with **Local** axes, for example **Local** and then **Center > Origin**: everything turns and scales about that one center, with the axes of the cluster you selected last. When the selection was made in one go, with **Select All** or by a script, the last polygon, edge or point in its list counts as selected last, so the same selection always gives the same axes.
+
+The handle always shows the center and axes your values are measured in. Under **Local** it sits on the cluster you selected last.
+
+## Local
+
+**Local** gives every cluster of your selection its own center and its own axes, so one drag or one typed value works on each of them in place. Each cluster's axes follow its surface:
+
+- **Z** (blue) points straight out of the cluster, along its polygons' normal. On a cluster that curves, it is the direction the cluster is thinnest in.
+- **X** (red) lies along the surface, in the direction the cluster is longer or shorter in, whichever is nearer the item's X axis. It always points toward +X.
+- **Y** (green) lies along the surface too, square to the other two.
+
+So on a floor, blue is up and red runs along X. On a wall that faces you, blue points at you, red runs to the right and green runs up.
+
+Two cases have no direction nearer X, and get a fixed choice so the handle never turns to a random angle. A square cluster, which is as long one way as the other, takes the item's X laid flat on its surface. A wall that faces straight along X takes its level direction, along the item's Z.
+
+Because red points the same way on every cluster, it is the ring to reach for when you want separate clusters to turn the same way. Select two opposite walls of a box, choose **Local**, and drag the red ring of **Rotate**: both walls lean the same way and the box shears. The green and blue rings turn opposite walls as mirror images of each other, because each wall's blue axis points out of the box on its own side.
+
+Moving along blue pushes each cluster in or out along its own normal. Scaling along blue flattens or thickens it.
+
+Edges in a straight line and lone points are special: a line turns the handle's nearest axis onto itself, and a single point with no polygons keeps the handle's axes as they were.
 
 ## Selection and Selection Border
 
@@ -62,13 +91,90 @@ If nothing on the **+** side is selected, the handle goes to the other side and 
 
 **Origin**, **Parent** and **Pivot** keep their fixed centers when Symmetry is on.
 
+## In Items mode
+
+With whole items selected (**Items** mode), **Move**, **Rotate**, **Scale** and **Transform** use the same Action Centers. An item has no points to measure, so its *pivot* stands in for it: the point the item turns and scales about, which is normally its position.
+
+| Action Center | Center | Axes |
+| --- | --- | --- |
+| **Origin** | The world origin. | World |
+| **Parent** | The pivot of the item's parent. The world origin for an item with no parent. | The parent's |
+| **Pivot Center Parent Axis** | The item's own pivot. | The parent's |
+| **Selection**, **Selection Border**, **Local**, **Pivot** | The item's own pivot. | The item's own |
+| **Automatic**, **Selection Center Auto Axis** | The item's own pivot. | World |
+| **Element** | The polygon, edge or point you press. | The item's own |
+| **Screen** | The pivot of the item you selected last, until you press in the view. | Face the view |
+
+When the center is not the item's own pivot, the item goes round it. Choose **Origin** and drag a **Rotate** ring: every selected item swings around the world origin and turns by the same angle as it goes. Choose **Pivot** and the same drag turns each item where it stands.
+
+With several items selected, each one uses its own center and its own axes. Under **Parent**, two items with different parents each go round their own parent. Under **Local** or **Pivot**, each turns about itself along its own axes, however it has been rotated. The one handle sits on the item you selected last and shows that item's center and axes.
+
+A press in the view works as it does on a mesh. Under **None** and **Automatic** it places the center, and the placed center is one center for every selected item, so they all go round it together. Under **Element** it picks the polygon, edge or point under the pointer.
+
+**Symmetry** has no effect in **Items** mode. Locked items stay put, and so does an item whose parent is selected too: it follows its parent and is not moved twice.
+
+### None in Items mode
+
+With **None**, the values you drag or type go straight into the item's own **Position**, **Rotation** and **Scale**: **Rotate** adds to the three rotation angles and **Scale** multiplies the item's own scale. With one item selected, **Move** adds to its position, so a child item moves along its parent's directions. Several selected items each turn and scale about their own pivot and move together.
+
+### When an item would be skewed
+
+An item stores a position, a rotation and a scale along its own three axes. That cannot hold a skew, the lean a box gets when you stretch it along a diagonal. So a scale by different amounts along axes that are turned away from the item's own is refused: the status line says the item would be skewed, and nothing moves.
+
+Two ways round it:
+
+- Scale by the same amount on all three axes. That never skews anything, and the items still spread out from the center.
+- Use an Action Center with the item's own axes (**Local**, **Pivot** or **Selection**). Then the scale is the item's own.
+
+A scale along axes that line up with the item's own, in any order, is fine. The same refusal can come up for a turn when an item's parent has been scaled unevenly.
+
+## Press in the view to move the center
+
+With **Move**, **Rotate**, **Scale** or **Transform** on, a press in the view that is not on the tool's handle does one of three things, depending on the Action Center. The same press then drags the tool, so you can press and drag in one go. A press on a handle always works the handle.
+
+| Action Center | What a press does |
+| --- | --- |
+| **None**, **Automatic** | Puts the center where you pressed. Every press moves it again. |
+| **Screen** | Puts the center where you pressed and turns the axes to face the view. |
+| **Element** | Picks the polygon, edge or point under the pointer. |
+| All the others | Nothing: the center stays where its rule puts it. |
+
+What you did before the press is kept.
+
+### None and Automatic
+
+The press lands on the view's work plane, the plane its grid is drawn on: usually the ground in a **Perspective** view, and the facing plane in **Front**, **Top** and **Right**. The center takes its two coordinates in that plane from where you pressed, and keeps its own height above the plane. So over the ground the handle slides under your pointer without rising or sinking.
+
+With **Snapping** on, the center snaps to what is under the pointer: a point, an edge, a polygon or the grid, whichever your snapping settings allow. It can snap to the selection itself, so you can put a pivot on a corner of the piece you are about to turn.
+
+### Screen
+
+**Screen** is in force as soon as you choose it: the center starts in the middle of the box around what the tool moves, and the axes face the view as it is at that moment (X to the right, Y up, Z toward you). Each press places the center the same way **None** does, but never snaps, and takes the view's axes again. Turning the view afterward does not turn the axes.
+
 ## Element
 
-Choose **Element**, then click a polygon, an edge or a point to put the handle on it. Your selection does not change. Until you click something, the handle is at the world origin with the World axes.
+**Element** puts the handle on a polygon, an edge or a point of your model and lines it up with it.
+
+1. Choose **Element** from the **Action Center** menu.
+2. Turn on **Move**, **Rotate**, **Scale** or **Transform**.
+3. Press a polygon, an edge or a point. The handle jumps to it: a polygon's middle, an edge's midpoint, or the point.
+4. Press another one to move the handle there. You can do this as often as you like.
+
+It works in every selection mode, on any mesh you can see, and on parts that are not selected. Your selection does not change. A press on empty space leaves the handle where it is.
+
+The axes come from what you picked:
+
+- **Z** (blue) points along its normal. An edge or a point uses the polygons that touch it.
+- **X** (red) runs along an edge you picked. For a polygon or a point it is the world X direction, laid flat against the surface.
+- **Y** (green) is the direction left over.
+
+Until you pick something, the handle is at the world origin with the World axes. A point or an edge with no polygons has no normal, so it gets the World axes too.
 
 ## Pivot
 
 **Pivot** uses the item's own position and the item's own axes. If the item has been rotated, the arrows are rotated with it, so **Move** X slides the selection along the item's own X direction.
+
+In **Items** mode, with several items selected, each item uses its own position and its own axes.
 
 ## Related
 

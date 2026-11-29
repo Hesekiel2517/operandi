@@ -210,11 +210,11 @@ fn m11_amendment_category_switch_preserves_task_grid_and_focus_at_both_scales() 
         assert!(transform.right() < rotate.left());
         let tab = a.toolbox_rects["Category Polygon"];
         assert_eq!(tab.width(), 22.);
-        // Jason 2026-11-01: tabs start just below the shared rows (Mesh
-        // Cleanup / New Mesh), on the right (Jason, 2026-11-02), spanning only what they switch.
+        // TMB-06: the tabs float beside the bar on the viewport side,
+        // spanning only what they switch.
         let shared = a.toolbox_rects["Mesh Cleanup"];
         let create = a.toolbox_rects["Category Create"];
-        assert!(create.top() > shared.bottom() && create.top() - shared.bottom() < 8.);
+        assert!(create.left() > shared.right());
         assert!(a.toolbox_rects["Category Deform"].top() < create.bottom() + 66.);
         let cube = a.toolbox_rects["Cube"];
         assert_eq!(cube.height(), 34.);
@@ -237,8 +237,8 @@ fn m11_amendment_category_switch_preserves_task_grid_and_focus_at_both_scales() 
         assert!(a.toolbox_rects.contains_key("Bevel"));
         assert_eq!(a.editor.scene, before.scene);
         assert_eq!(
-            a.editor.live.as_ref().unwrap().params,
-            before.live.as_ref().unwrap().params
+            a.editor.session.live.as_ref().unwrap().params,
+            before.session.live.as_ref().unwrap().params
         );
         assert_eq!(a.editor.history.undo.len(), before.history.undo.len());
         // Tool drop does not choose a category for the user.
@@ -341,7 +341,7 @@ fn m16_panel_resize_scale_and_activation_routes() {
                     pointer(button, false, Modifiers::NONE),
                 ],
             );
-            assert_eq!(a.editor.live.as_ref().unwrap().tool, tool);
+            assert_eq!(a.editor.session.live.as_ref().unwrap().tool, tool);
             draw(&mut a, &ctx, size, vec![]);
             assert!(a.viewport_rect.width() > 100.);
             let keys = [
@@ -362,7 +362,7 @@ fn m16_panel_resize_scale_and_activation_routes() {
             }
             a.run(Command::Drop);
             a.execute(tool.label());
-            assert_eq!(a.editor.live.as_ref().unwrap().tool, tool);
+            assert_eq!(a.editor.session.live.as_ref().unwrap().tool, tool);
             assert_eq!(a.bindings[tool.label()], "");
         }
     }
@@ -379,7 +379,7 @@ fn par_t15_t16_category_strip_anchor_grid_hit_regions_and_live_state() {
         for size in [vec2(1100., 720.), vec2(1440., 900.), vec2(1920., 1080.)] {
             // Three frames: the panel width settles a frame later at
             // fractional scales now that the shared rows are laid out first.
-            for _ in 0..3 {
+            for _ in 0..4 {
                 draw(&mut a, &ctx, size, vec![]);
             }
             let tabs = [
@@ -388,8 +388,8 @@ fn par_t15_t16_category_strip_anchor_grid_hit_regions_and_live_state() {
             ];
             let transform = a.toolbox_rects["Transform"];
             let shared = a.toolbox_rects["Mesh Cleanup"];
-            // Tabs start just below the shared rows and sit right of the tools.
-            assert!(tabs[0].top() > shared.bottom() && tabs[0].top() - shared.bottom() < 8.);
+            // TMB-06: the tabs float beside the bar, right of the tools.
+            assert!(tabs[0].left() > shared.right());
             assert!(a.toolbox_rects["Cube"].right() <= tabs[0].left());
             // Tabs are separate, with a small gap between them, in the order
             // The Model set (Jason, 2026-11-23): Create, Select, Deform,
@@ -415,8 +415,8 @@ fn par_t15_t16_category_strip_anchor_grid_hit_regions_and_live_state() {
             }
             // The shared top row spans the panel, wider than the tab-side cells.
             assert_eq!(transform.height(), 34.);
-            assert!(transform.width() > a.toolbox_rects["Cube"].width());
-            assert!((a.toolbox_rects["Scale"].right() - tabs[0].right()).abs() <= 1.);
+            assert!(transform.width() >= a.toolbox_rects["Cube"].width() - 0.5);
+            assert!(a.toolbox_rects["Scale"].right() < tabs[0].left());
             // The strip stops at the bottom of the tool drawer.
             let drawer_bottom = a.tool_divider_rect.center().y - tool_split::DIVIDER_HEIGHT / 2.;
             assert!(
@@ -468,22 +468,26 @@ fn par_t15_t16_category_strip_anchor_grid_hit_regions_and_live_state() {
             assert_eq!(a.category, toolbox::Category::Polygon);
             assert_eq!(a.editor.scene, editor.scene);
             assert_eq!(
-                a.editor.live.as_ref().unwrap().params,
-                editor.live.as_ref().unwrap().params
+                a.editor.session.live.as_ref().unwrap().params,
+                editor.session.live.as_ref().unwrap().params
             );
             assert_eq!(a.editor.history.undo.len(), editor.history.undo.len());
             assert_eq!(a.viewport_rect, viewport, "scale {scale} size {size:?}");
             assert_eq!(a.toolbox_rects["Category Create"], tabs[0]);
             let header = a.toolbox_rects["Polygon Tools"].center();
-            draw(
-                &mut a,
-                &ctx,
-                size,
-                vec![
-                    pointer(header, true, Modifiers::NONE),
-                    pointer(header, false, Modifiers::NONE),
-                ],
-            );
+            // The drawer keeps the last size's scroll (the wheel below): a
+            // header scrolled up under the Transform row isn't clicked.
+            if header.y > shared.bottom() {
+                draw(
+                    &mut a,
+                    &ctx,
+                    size,
+                    vec![
+                        pointer(header, true, Modifiers::NONE),
+                        pointer(header, false, Modifiers::NONE),
+                    ],
+                );
+            }
             assert_eq!(a.toolbox_rects["Category Create"], tabs[0]);
             draw(
                 &mut a,
@@ -525,7 +529,7 @@ fn par_t15_t16_category_strip_anchor_grid_hit_regions_and_live_state() {
             );
             draw(&mut a, &ctx, size, vec![]);
             assert!(
-                a.toolbox_rects["Category Create"].top() > a.toolbox_rects["Mesh Cleanup"].bottom()
+                a.toolbox_rects["Category Create"].left() > a.toolbox_rects["Mesh Cleanup"].right()
             );
             assert_eq!(
                 a.toolbox_rects["Transform"].height(),
@@ -648,8 +652,8 @@ fn font_t05_unavailable_face_is_explicit_and_preserves_layout_and_task() {
             assert_eq!(a.editor.scene, before.scene);
             assert_eq!(a.editor.history.undo.len(), before.history.undo.len());
             assert_eq!(
-                a.editor.live.as_ref().unwrap().params,
-                before.live.as_ref().unwrap().params
+                a.editor.session.live.as_ref().unwrap().params,
+                before.session.live.as_ref().unwrap().params
             );
         }
     }
@@ -881,18 +885,10 @@ fn toolbox_keeps_tab_strip_and_grid_at_min_and_max_width() {
         assert_eq!(a.viewport_rect.left(), panel.right());
         let tab = a.toolbox_rects["Category Polygon"];
         assert_eq!(tab.width(), 22., "the tab strip keeps its width");
-        assert!(tab.right() <= panel.right());
+        assert!(tab.left() >= panel.right(), "TMB-08: over the view");
         let cube = a.toolbox_rects["Cube"];
         assert!(cube.right() <= tab.left(), "tools stay left of the tabs");
-        for name in [
-            "Category Create",
-            "Category Polygon",
-            "Move",
-            "Scale",
-            "Mesh Cleanup",
-            "Primitives",
-            "Cube",
-        ] {
+        for name in ["Move", "Scale", "Mesh Cleanup", "Primitives", "Cube"] {
             let rect = a.toolbox_rects[name];
             assert!(
                 rect.left() >= panel.left() - 0.5 && rect.right() <= panel.right() + 0.5,

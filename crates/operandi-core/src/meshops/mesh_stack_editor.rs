@@ -189,13 +189,14 @@ impl Editor {
                     .filter(|&i| i != id)
                     .collect();
                 let mut values = values.clone();
-                def.created(&mut values, &picked);
-                // A Falloff step takes a copy of the active falloff
-                // (meshop_tool_pipe.rs, `falloff`).
-                if values.get("falloff").is_some_and(|v| v.is_null())
-                    && let Some(w) = self.primitive_weights()
-                {
-                    values["falloff"] = serde_json::to_value(w).map_err(|e| e.to_string())?;
+                def.created_in(&mut values, &picked, &self.scene, id);
+                // MSF-01: falloffs go in an op's own Tool Chain now.
+                if type_id == crate::meshop_tool_pipe::FALLOFF_ID {
+                    return Err(
+                        "Falloff steps are retired: add a falloff to the operation it \
+                                should shape (meshop.falloffAdd)"
+                            .into(),
+                    );
                 }
                 OpKind::Op {
                     type_id: type_id.clone(),
@@ -217,6 +218,7 @@ impl Editor {
                 kind,
                 selection,
                 selops: Vec::new(),
+                falloffs: Vec::new(),
             },
         );
         // A kit op's defaults could already name items (SAFE-07).
@@ -428,8 +430,15 @@ impl Editor {
         };
         let mut selops = op.selops.clone();
         let label = match edit {
-            SelOpEdit::Add(s) => {
+            SelOpEdit::Add(mut s) => {
                 check(&s)?;
+                // Select by Falloff takes a copy of the active falloff
+                // when added, as the Falloff step does (TB-01).
+                if let SelKind::Falloff { falloff, .. } = &mut s.kind
+                    && falloff.is_none()
+                {
+                    *falloff = self.primitive_weights();
+                }
                 let label = format!("Add {}", s.kind.label());
                 selops.push(s);
                 label
@@ -792,6 +801,24 @@ pub(crate) fn script_command(
             op: op_or_selected("deformer")?,
             duplicate: opt_bool(a, "duplicate")?.unwrap_or(false),
         },
+        "deformer.rebind" => {
+            let op = op_or_selected("deformer")?;
+            let stack = e
+                .scene
+                .item(op.item)
+                .and_then(|it| it.mesh_stack.as_ref())
+                .ok_or("The item has no Mesh Stack")?;
+            let index = stack.index_of(op.op).ok_or("The mesh operation is gone")?;
+            if stack.ops[index].kind.type_id() != crate::meshop_wrap::WRAP_ID {
+                return Err("Only a Wrap mesh operation can be rebound".into());
+            }
+            let mut values = serde_json::Map::new();
+            values.insert(
+                "binding".into(),
+                crate::meshop_wrap::bind(&e.scene, op.item, op.op)?,
+            );
+            Command::MeshOpSet { op, values }
+        }
         // Registry rev 3: the menu's Mirror and Array (a Clone Effector
         // with its generator).
         "mirror.clone.create" => Command::MeshOpCreate("mirror.clone.item".into()),
@@ -804,6 +831,48 @@ pub(crate) fn script_command(
             },
             on: opt_bool(a, "select")?.unwrap_or(true),
         },
+        // Tool Chain falloffs (meshop_tool_chain.rs), Operandi's own names.
+        "meshop.falloffAdd" => {
+            use crate::meshop_tool_chain::{FalloffEdit, FalloffKind};
+            let word = req_str(a, "type")?;
+            let kind = FalloffKind::parse(word).ok_or_else(|| {
+                format!("“{word}” isn't a falloff type: use linear, radial, cylinder or noise")
+            })?;
+            Command::MeshOpFalloff(Box::new(FalloffEdit::Add {
+                op: op_or_selected("op")?,
+                kind,
+            }))
+        }
+        "meshop.falloffLink" => {
+            Command::MeshOpFalloff(Box::new(crate::meshop_tool_chain::FalloffEdit::Link {
+                op: op_or_selected("op")?,
+                falloff: opt_u64(a, "falloff")?.ok_or("falloff is required")?,
+            }))
+        }
+        "meshop.falloffUnlink" => {
+            Command::MeshOpFalloff(Box::new(crate::meshop_tool_chain::FalloffEdit::Unlink {
+                op: op_or_selected("op")?,
+                falloff: opt_u64(a, "falloff")?.ok_or("falloff is required")?,
+            }))
+        }
+        "meshop.falloffSet" => {
+            let falloff = opt_u64(a, "falloff")?.ok_or("falloff is required")?;
+            let layers = a
+                .get("layers")
+                .filter(|v| !v.is_null())
+                .ok_or("layers is required")?;
+            // The command line gives JSON as text.
+            let layers = match layers {
+                serde_json::Value::String(t) => {
+                    serde_json::from_str(t).map_err(|e| format!("layers: {e}"))?
+                }
+                v => v.clone(),
+            };
+            Command::MeshOpFalloff(Box::new(crate::meshop_tool_chain::FalloffEdit::Set {
+                falloff,
+                layers: serde_json::from_value(layers).map_err(|e| format!("layers: {e}"))?,
+            }))
+        }
         "selop.indexcreate" => Command::MeshOpIndex {
             op: selected_op()?,
             edit: IndexEdit::Set,

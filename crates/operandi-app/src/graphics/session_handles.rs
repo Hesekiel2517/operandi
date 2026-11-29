@@ -11,7 +11,8 @@
 //! - The Torus squares set its Radius X/Y/Z as the panel does (Modo's
 //!   convention, NPR-TOR-03): along the axis Height, across it Cross
 //!   Section with Hole Size kept.
-//! - Text gets the move arrows only; its Size stays on the panel.
+//! - Text, Arc and Teapot get the move arrows only; their sizes stay on
+//!   the panel (#42 for Arc and Teapot).
 //! - A flat base (no height yet) keeps its green height handle instead
 //!   (session_draw.rs).
 use super::*;
@@ -28,9 +29,10 @@ pub(crate) struct SessionShape {
 }
 
 impl Operandi {
-    /// The open, drawn Cone/Ellipsoid/Torus/Capsule/Text session's shape.
+    /// The open, drawn Cone/Ellipsoid/Torus/Capsule/Text/Arc/Teapot
+    /// session's shape.
     pub(crate) fn session_shape(&self) -> Option<SessionShape> {
-        if self.editor.live.is_some() || self.session_flat_base().is_some() {
+        if self.editor.session.live.is_some() || self.session_flat_base().is_some() {
             return None;
         }
         let shape = |position, radius: Option<DVec3>, from_center| {
@@ -40,20 +42,24 @@ impl Operandi {
                 from_center,
             })
         };
-        if let Some(s) = &self.editor.cone {
+        if let Some(s) = &self.editor.session.cone {
             s.preview.as_ref()?;
             return shape(s.requested.position, Some(s.requested.size), false);
         }
-        if let Some(s) = &self.editor.ellipsoid {
+        if let Some(s) = &self.editor.session.ellipsoid {
             s.preview.as_ref()?;
             return shape(s.requested.position, Some(s.requested.radius), true);
         }
-        let s = self.editor.shape.as_ref()?;
+        let s = self.editor.session.shape.as_ref()?;
         s.preview.as_ref()?;
         match &s.requested {
             ShapeParameters::Torus(t) => shape(t.position, Some(t.radius()), true),
             ShapeParameters::Capsule(c) => shape(c.position, Some(c.radius), false),
             ShapeParameters::Text(t) => shape(t.position, None, false),
+            // #42: Arc and Teapot had no handles; their sizes are single
+            // numbers, so like Text they get the move arrows only.
+            ShapeParameters::Arc(arc) => shape(arc.center, None, false),
+            ShapeParameters::Teapot(t) => shape(t.position, None, false),
             _ => None,
         }
     }
@@ -64,10 +70,7 @@ impl Operandi {
         let Some(shape) = self.session_shape() else {
             return Vec::new();
         };
-        if self.editor.is_armed()
-            || self.handle_preferences.selected
-                == crate::handle_preferences::HandleDetail::Invisible
-        {
+        if self.editor.is_armed() || !self.handle_preferences.selected_shown() {
             return Vec::new();
         }
         let Some((center, _)) = self.camera.project(shape.position, r) else {
@@ -136,14 +139,10 @@ impl Operandi {
     ) {
         let axis = if id < 3 { id } else { (id - 3) / 2 };
         let direction = [DVec3::X, DVec3::Y, DVec3::Z][axis];
-        let (Some((origin, _)), Some((unit, _))) = (
-            self.camera.project(base.position, r),
-            self.camera.project(base.position + direction, r),
-        ) else {
+        let Some((screen, end_on)) = self.axis_per_unit(base.position, direction, r) else {
             return;
         };
-        let screen = unit - origin;
-        if screen.length() < 1. {
+        if end_on {
             self.status = "This axis is viewed end-on. Orbit or use the numeric fields.".into();
             return;
         }
@@ -183,21 +182,21 @@ impl Operandi {
     /// Reconfigures the open session at `position`, with radius `axis` set
     /// to the value when given.
     fn set_session_shape(&mut self, position: DVec3, radius: Option<(usize, f64)>) {
-        if let Some(s) = &self.editor.cone {
+        if let Some(s) = &self.editor.session.cone {
             let mut p = s.requested.clone();
             p.position = position;
             if let Some((axis, value)) = radius {
                 p.size[axis] = value;
             }
             self.run(Command::ConfigureCone(p));
-        } else if let Some(s) = &self.editor.ellipsoid {
+        } else if let Some(s) = &self.editor.session.ellipsoid {
             let mut p = s.requested.clone();
             p.position = position;
             if let Some((axis, value)) = radius {
                 p.radius[axis] = value;
             }
             self.run(Command::ConfigureEllipsoid(p));
-        } else if let Some(s) = &self.editor.shape {
+        } else if let Some(s) = &self.editor.session.shape {
             let mut p = s.requested.clone();
             match &mut p {
                 ShapeParameters::Torus(t) => {
@@ -215,6 +214,8 @@ impl Operandi {
                     }
                 }
                 ShapeParameters::Text(t) => t.position = position,
+                ShapeParameters::Arc(arc) => arc.center = position,
+                ShapeParameters::Teapot(t) => t.position = position,
                 _ => return,
             }
             self.run(Command::ConfigureShape(p));

@@ -373,6 +373,18 @@ fn glyph_button(ui: &mut Ui, glyph: Glyph, selected: bool, tip: &str) -> egui::R
     response.on_hover_text(tip)
 }
 
+/// The Preview's note when the scene renders with a kit's renderer: the
+/// Preview keeps using Cycles until kit previews come (slice B).
+pub(crate) fn preview_kit_note(scene: &operandi_core::Scene) -> Option<String> {
+    let id = &scene.render.renderer;
+    (!operandi_core::kit_render::is_built_in(id)).then(|| {
+        format!(
+            "Preview uses Cycles; {} previews come in a later update.",
+            operandi_core::kit_render::label_of(id)
+        )
+    })
+}
+
 impl Operandi {
     /// F8 / Preview button: open the Preview, or bring it to the front.
     /// It never closes it.
@@ -801,7 +813,9 @@ impl Operandi {
         let mut builder = egui::ViewportBuilder::default()
             .with_title("Preview")
             .with_inner_size(size)
-            .with_min_inner_size([320., 240.]);
+            .with_min_inner_size([320., 240.])
+            // UIC-189: above the main window, not above other apps.
+            .with_window_level(self.floating_window_level());
         if let Some(p) = position {
             builder = builder.with_position(p);
         }
@@ -1205,6 +1219,11 @@ impl Operandi {
         let left = match &self.preview.error {
             Some(e) => e.clone(),
             None => preview::status_text(status, done, total),
+        };
+        // Renderer kits slice A: the Preview stays Cycles.
+        let left = match preview_kit_note(&self.editor.scene) {
+            Some(note) => format!("{left} · {note}"),
+            None => left,
         };
         let color = Color32::from_gray(200);
         let font = egui::FontId::proportional(12.);

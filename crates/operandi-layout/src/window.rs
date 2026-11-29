@@ -259,6 +259,11 @@ pub struct WindowLayout {
     /// (Jason, 2026-11-19). Files without it keep it at the top.
     #[serde(default, skip_serializing_if = "is_false")]
     pub mode_bar_bottom: bool,
+    /// The tool bar's mode (TMB-21): "compact" or "collapsed"; files
+    /// without it, layouts saved before the three-mode tool bar included,
+    /// open in Open (TMB-22).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toolbar_mode: Option<String>,
 }
 
 /// Tool set and category names as shown by the app.
@@ -277,7 +282,8 @@ pub struct PaletteInfo {
     pub hash: String,
     /// The window's size the first time it opens, in points (LAY-51).
     pub size: [f32; 2],
-    /// The window stays above the main window.
+    /// Older files' "stays above the main window". Read and kept, but every
+    /// floating window now stays above the main window (UIC-189).
     #[serde(default, skip_serializing_if = "is_false")]
     pub on_top: bool,
 }
@@ -878,6 +884,7 @@ mod tests {
             palette: None,
             toolbox: None,
             mode_bar_bottom: false,
+            toolbar_mode: None,
         };
         let text = file.to_json();
         assert_eq!(WindowLayout::from_json(&text).unwrap(), file);
@@ -991,6 +998,7 @@ mod tests {
     fn rounding_makes_read_back_layouts_compare_equal() {
         let mk = |f: f32| WindowLayout {
             mode_bar_bottom: false,
+            toolbar_mode: None,
             version: 1,
             name: "A".into(),
             order: 0,

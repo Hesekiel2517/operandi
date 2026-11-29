@@ -268,7 +268,7 @@ fn m15_lasso_selects_unobstructed_polygons_whichever_way_they_face() {
             draw(&mut a, &ctx, vec2(1440., 900.), vec![]);
         }
         let r = a.viewport_rect;
-        let start = r.left_top() + vec2(10., 10. + crate::viewport_buttons::HEADER_CLEARANCE);
+        let start = r.left_top() + vec2(40., 10. + crate::viewport_buttons::HEADER_CLEARANCE);
         let end = r.right_bottom() - vec2(10., 10.);
         let button = if middle {
             PointerButton::Middle
@@ -335,7 +335,7 @@ fn m15_lasso_skips_polygons_hidden_behind_a_surface() {
         draw(&mut a, &ctx, vec2(1440., 900.), vec![]);
     }
     let r = a.viewport_rect;
-    let start = r.left_top() + vec2(10., 10. + crate::viewport_buttons::HEADER_CLEARANCE);
+    let start = r.left_top() + vec2(40., 10. + crate::viewport_buttons::HEADER_CLEARANCE);
     let end = r.right_bottom() - vec2(10., 10.);
     let event = |pos, pressed| Event::PointerButton {
         pos,
@@ -385,7 +385,10 @@ fn shift_arrows_grow_and_shrink_with_move_live() {
     a.editor.scene.selection.mode = Mode::Polygon;
     a.editor.scene.selection.faces = vec![0];
     a.activate(Tool::Move);
-    assert_eq!(a.editor.live.as_ref().map(|l| l.tool), Some(Tool::Move));
+    assert_eq!(
+        a.editor.session.live.as_ref().map(|l| l.tool),
+        Some(Tool::Move)
+    );
     let shift = |k| Event::Key {
         key: k,
         physical_key: None,
@@ -395,10 +398,16 @@ fn shift_arrows_grow_and_shrink_with_move_live() {
     };
     draw(&mut a, &ctx, size, vec![shift(Key::ArrowUp)]);
     assert_eq!(a.editor.scene.selection.faces.len(), 5, "{}", a.status);
-    assert_eq!(a.editor.live.as_ref().map(|l| l.tool), Some(Tool::Move));
+    assert_eq!(
+        a.editor.session.live.as_ref().map(|l| l.tool),
+        Some(Tool::Move)
+    );
     draw(&mut a, &ctx, size, vec![shift(Key::ArrowDown)]);
     assert_eq!(a.editor.scene.selection.faces, vec![0], "{}", a.status);
-    assert_eq!(a.editor.live.as_ref().map(|l| l.tool), Some(Tool::Move));
+    assert_eq!(
+        a.editor.session.live.as_ref().map(|l| l.tool),
+        Some(Tool::Move)
+    );
     // Other selection keys still wait for Drop.
     draw(&mut a, &ctx, size, vec![key(Key::OpenBracket)]);
     assert_eq!(a.editor.scene.selection.faces, vec![0]);
@@ -539,7 +548,7 @@ fn lasso_skips_hidden_cube_edges_and_middle_drag_selects_through() {
     }
     let r = a.viewport_rect;
     let (start, end) = (
-        r.left_top() + vec2(10., 10. + crate::viewport_buttons::HEADER_CLEARANCE),
+        r.left_top() + vec2(40., 10. + crate::viewport_buttons::HEADER_CLEARANCE),
         r.right_bottom() - vec2(10., 10.),
     );
     let lasso = |a: &mut Operandi, button| {

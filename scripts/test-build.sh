@@ -115,15 +115,34 @@ COMMIT="$(git -C "$REPO" rev-parse FETCH_HEAD)"
 SHORT="$(git -C "$REPO" rev-parse --short=8 "$COMMIT")"
 SUBJECT="$(git -C "$REPO" log -1 --format=%s "$COMMIT")"
 
-# One run at a time.
-mkdir -p "$OUT"
+# One run at a time. The lock is a folder holding its run's process id.
+# A lock whose process is gone, or one older than LOCK_HOURS (a full
+# three-platform build takes well under that), was left by a run that died
+# (a crash, a reboot, a kill -9), so it is cleared instead of blocking
+# every run after it.
+LOCK_HOURS=6
+mkdir -p "$OUT" || stop "Can't make the output folder $OUT (is its drive mounted?)."
 LOCK="$OUT/.running"
-mkdir "$LOCK" 2>/dev/null || stop "Another test build is running (or one died: then remove $LOCK)."
+take_lock() { LOCK_ERROR="$(mkdir "$LOCK" 2>&1)" && echo $$ >"$LOCK/pid"; }
+if ! take_lock; then
+    # mkdir failed for another reason (permissions, a missing drive): say
+    # so instead of blaming another run.
+    [ -d "$LOCK" ] || stop "Can't make the lock folder $LOCK: $LOCK_ERROR"
+    OWNER="$(cat "$LOCK/pid" 2>/dev/null || true)"
+    if [ -n "$OWNER" ] && kill -0 "$OWNER" 2>/dev/null &&
+        [ -z "$(find "$LOCK" -maxdepth 0 -mmin +$((LOCK_HOURS * 60)))" ]; then
+        stop "Another test build is running (process $OWNER, lock $LOCK)."
+    fi
+    say "   Clearing a lock left by a run that died (process ${OWNER:-unknown})"
+    rm -rf "$LOCK"
+    take_lock || stop "Can't take the lock $LOCK: $LOCK_ERROR"
+fi
 WIN_PID=""; LINUX_PID=""
 cleanup() {
     [ -z "$WIN_PID" ] || kill "$WIN_PID" 2>/dev/null || true
     [ -z "$LINUX_PID" ] || kill "$LINUX_PID" 2>/dev/null || true
-    rmdir "$LOCK" 2>/dev/null || true
+    # Only our own lock, never one a later run took after clearing ours.
+    if [ "$(cat "$LOCK/pid" 2>/dev/null)" = $$ ]; then rm -rf "$LOCK"; fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM

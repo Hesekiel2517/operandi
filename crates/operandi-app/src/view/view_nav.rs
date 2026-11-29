@@ -5,7 +5,7 @@
 use crate::Operandi;
 use crate::camera::{View, zoomed_distance};
 use crate::input::NavigationKind;
-use eframe::egui::{Context, Key, Modifiers, Pos2, Rect, Vec2};
+use eframe::egui::{self, Context, Key, Modifiers, Pos2, Rect, Vec2};
 use glam::DVec3;
 use operandi_core::Mode;
 use std::time::Instant;
@@ -61,6 +61,14 @@ impl Operandi {
     pub(super) fn zoom_toward_surface(&mut self, p: Pos2, r: Rect, factor: f64) -> bool {
         self.zoom_surface_point(p, r)
             .is_some_and(|hit| self.camera.dolly_toward(hit, factor))
+    }
+
+    /// This frame's wheel scroll over a 3D or UV view, smoothed or not
+    /// as Smooth Navigation says (#74).
+    pub(crate) fn view_scroll(&self, ui: &egui::Ui) -> Vec2 {
+        let zoom = ui.ctx().options(|o| o.input_options.zoom_modifier);
+        let options = self.input_preferences.options;
+        ui.input(|i| options.view_scroll(i, zoom))
     }
 
     /// One wheel event over the view at `hover`. Zoom to Surface (ZP-01..04,

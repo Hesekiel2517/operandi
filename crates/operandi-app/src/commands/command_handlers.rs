@@ -113,11 +113,11 @@ const MENU_SELECTION_LINES: &[&str] = &[
 /// bridge session is open (the menus' old rule, `unavailable::TOOL_ACTIVE`).
 fn selection_why(a: &Operandi) -> Option<&'static str> {
     crate::unavailable::unless(
-        a.editor.live.is_none()
-            && a.editor.ellipsoid.is_none()
-            && a.editor.shape.is_none()
-            && a.editor.spike.is_none()
-            && a.editor.bridge.is_none(),
+        a.editor.session.live.is_none()
+            && a.editor.session.ellipsoid.is_none()
+            && a.editor.session.shape.is_none()
+            && a.editor.session.spike.is_none()
+            && a.editor.session.bridge.is_none(),
         crate::unavailable::TOOL_ACTIVE,
     )
 }
@@ -211,8 +211,9 @@ fn answers(r: &mut Commands) {
         for name in tool_info::info(tool).names {
             r.answer(name, |a, c| {
                 CommandState::lit(
-                    tool_info::by_name(&c.lowered())
-                        .is_some_and(|t| a.editor.live.as_ref().is_some_and(|l| l.tool == t)),
+                    tool_info::by_name(&c.lowered()).is_some_and(|t| {
+                        a.editor.session.live.as_ref().is_some_and(|l| l.tool == t)
+                    }),
                 )
             })
             .unwrap_or_else(|e| panic!("{e}"));
@@ -238,7 +239,10 @@ fn answers(r: &mut Commands) {
         .expect("Select Symmetrical is a command");
     r.answer(symmetrical, |a, _| {
         CommandState::unless(crate::unavailable::first([
-            crate::unavailable::unless(a.editor.live.is_none(), crate::unavailable::TOOL_ACTIVE),
+            crate::unavailable::unless(
+                a.editor.session.live.is_none(),
+                crate::unavailable::TOOL_ACTIVE,
+            ),
             crate::unavailable::unless(
                 a.editor.symmetry.axis.is_some(),
                 "Turn Symmetry on (X, Y or Z) first",
@@ -267,8 +271,13 @@ fn answers(r: &mut Commands) {
             .unwrap_or_else(|| panic!("tool preset {id} is in the table"));
         r.answer(&row.label, |a, c| {
             CommandState::lit(
-                operandi_core::tool_preset::row(c.entry.name)
-                    .is_some_and(|row| a.editor.preset.as_ref().is_some_and(|p| p.id == row.id)),
+                operandi_core::tool_preset::row(c.entry.name).is_some_and(|row| {
+                    a.editor
+                        .session
+                        .preset
+                        .as_ref()
+                        .is_some_and(|p| p.id == row.id)
+                }),
             )
         })
         .unwrap_or_else(|e| panic!("{e}"));
@@ -282,7 +291,12 @@ fn answers(r: &mut Commands) {
             } else {
                 Tool::LinearAlign
             };
-            let live = a.editor.live.as_ref().is_some_and(|l| l.tool == tool);
+            let live = a
+                .editor
+                .session
+                .live
+                .as_ref()
+                .is_some_and(|l| l.tool == tool);
             let s = &a.editor.scene.selection;
             let usable = match s.mode {
                 Mode::Vertex => s.vertices.len() >= 2,
@@ -346,7 +360,7 @@ fn answers(r: &mut Commands) {
     let lit: [(&str, StateHandler); 5] = [
         ("Weld", |a, _| CommandState::lit(a.vertex_weld)),
         ("Bridge", |a, _| {
-            CommandState::lit(a.editor.bridge.is_some())
+            CommandState::lit(a.editor.session.bridge.is_some())
         }),
         ("Add Loop", |a, _| {
             CommandState::lit(a.edge_click == Some(edge_panel::EdgeClick::AddLoop))
@@ -370,11 +384,13 @@ fn answers(r: &mut Commands) {
     // (layouts stage 3 batch 5; the old rows read the state themselves).
     let lit: [(&str, StateHandler); 9] = [
         ("Polygon Pen", |a, _| {
-            CommandState::lit(a.editor.pen_draft.is_some())
+            CommandState::lit(a.editor.session.pen_draft.is_some())
         }),
-        ("Spike", |a, _| CommandState::lit(a.editor.spike.is_some())),
+        ("Spike", |a, _| {
+            CommandState::lit(a.editor.session.spike.is_some())
+        }),
         ("Polygon Reduction", |a, _| {
-            CommandState::lit(a.editor.reduction.is_some())
+            CommandState::lit(a.editor.session.reduction.is_some())
         }),
         ("Set Position", |a, _| {
             CommandState::lit(a.set_position.is_some())
@@ -431,7 +447,7 @@ fn answers(r: &mut Commands) {
     // The UV island buttons wait for the active tool to drop.
     r.answer("operandi.uv.preset", |a, _| {
         CommandState::unless(crate::unavailable::unless(
-            a.editor.live.is_none(),
+            a.editor.session.live.is_none(),
             crate::unavailable::TOOL_ACTIVE,
         ))
     })
@@ -440,7 +456,7 @@ fn answers(r: &mut Commands) {
     for name in UV_OP_COMMANDS {
         r.answer(name, |a, _| {
             CommandState::unless(crate::unavailable::unless(
-                a.editor.live.is_none(),
+                a.editor.session.live.is_none(),
                 crate::unavailable::TOOL_ACTIVE,
             ))
         })
@@ -453,16 +469,24 @@ fn answers(r: &mut Commands) {
 /// themselves).
 fn create_answers(r: &mut Commands) {
     fn shape(a: &Operandi, kind: ShapeKind) -> CommandState {
-        CommandState::lit(a.editor.shape.as_ref().is_some_and(|s| s.kind() == kind))
+        CommandState::lit(
+            a.editor
+                .session
+                .shape
+                .as_ref()
+                .is_some_and(|s| s.kind() == kind),
+        )
     }
     fn draw(a: &Operandi, kind: draw_tools::DrawKind) -> CommandState {
         CommandState::lit(a.draw.as_ref().is_some_and(|d| d.kind == kind))
     }
     let lit: [(&str, StateHandler); 16] = [
         ("Ellipsoid", |a, _| {
-            CommandState::lit(a.editor.ellipsoid.is_some())
+            CommandState::lit(a.editor.session.ellipsoid.is_some())
         }),
-        ("Cone", |a, _| CommandState::lit(a.editor.cone.is_some())),
+        ("Cone", |a, _| {
+            CommandState::lit(a.editor.session.cone.is_some())
+        }),
         ("Torus", |a, _| shape(a, ShapeKind::Torus)),
         ("Capsule", |a, _| shape(a, ShapeKind::Capsule)),
         ("Arc", |a, _| shape(a, ShapeKind::Arc)),
@@ -470,7 +494,7 @@ fn create_answers(r: &mut Commands) {
         ("Text", |a, _| shape(a, ShapeKind::Text)),
         ("Teapot", |a, _| shape(a, ShapeKind::Teapot)),
         ("Solid Sketch", |a, _| {
-            CommandState::lit(a.editor.solid_sketch.is_some())
+            CommandState::lit(a.editor.session.solid_sketch.is_some())
         }),
         ("Curve", |a, _| draw(a, draw_tools::DrawKind::Curve)),
         ("Bezier Curve", |a, _| draw(a, draw_tools::DrawKind::Bezier)),
@@ -488,6 +512,21 @@ fn create_answers(r: &mut Commands) {
         r.answer(name, state).unwrap_or_else(|e| panic!("{e}"));
     }
     for name in ["Ruler", "Protractor", "Dimensions"] {
+        r.answer(name, |a, c| {
+            CommandState::lit(a.utility.is_some_and(|u| u.label() == c.entry.name))
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+    }
+    // #46: Mesh Paint lights while any of its variants is on (it is the
+    // button the Alt variant sits on); each variant lights by its own name.
+    r.answer("Mesh Paint", |a, _| {
+        CommandState::lit(matches!(
+            a.utility,
+            Some(create_utility::Utility::MeshPaint(_))
+        ))
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    for name in ["Mesh Paint Instance", "Mesh Paint Instancer"] {
         r.answer(name, |a, c| {
             CommandState::lit(a.utility.is_some_and(|u| u.label() == c.entry.name))
         })
@@ -521,7 +560,10 @@ fn mode_is(a: &Operandi, modes: &str) -> bool {
 
 /// Idle: no tool live (the Edit tab's commands wait for it to drop).
 fn idle(a: &Operandi) -> Option<&'static str> {
-    crate::unavailable::unless(a.editor.live.is_none(), crate::unavailable::TOOL_ACTIVE)
+    crate::unavailable::unless(
+        a.editor.session.live.is_none(),
+        crate::unavailable::TOOL_ACTIVE,
+    )
 }
 
 /// The Edit tab's answers (layouts stage 3 batch 6; the old rows read the
@@ -535,7 +577,7 @@ fn edit_answers(r: &mut Commands) {
                 "Switch to Vertices or Edges mode (Polygon Slide isn't built yet)",
             )
             .map(str::to_owned),
-            on: tool.is_some_and(|t| a.editor.live.as_ref().is_some_and(|l| l.tool == t)),
+            on: tool.is_some_and(|t| a.editor.session.live.as_ref().is_some_and(|l| l.tool == t)),
             title: None,
         }
     })
@@ -681,7 +723,7 @@ fn sculpt_answers(r: &mut Commands) {
 fn remesh_state(a: &Operandi, kind: crate::remesh_dialog::RemeshKind) -> CommandState {
     CommandState {
         unavailable: crate::unavailable::unless(
-            a.editor.live.is_none() && a.remesh_job.is_none(),
+            a.editor.session.live.is_none() && a.remesh_job.is_none(),
             crate::unavailable::TOOL_ACTIVE,
         )
         .map(str::to_owned),
@@ -742,6 +784,10 @@ impl Operandi {
     /// takes it (the older parsers in `execute` do).
     pub(super) fn run_registered(&mut self, text: &str) -> bool {
         let line = text.trim();
+        // Kit commands bind their own arguments (kit_command_run.rs).
+        if self.run_kit_line(line) {
+            return true;
+        }
         let Some((run, entry, rest)) = self.commands.host_call(line) else {
             return false;
         };
@@ -845,7 +891,7 @@ fn menu_answers(r: &mut Commands) {
     // unavailable rule via `unavailable::unless`).
     r.answer("Reset Tool Attributes", |a, _| {
         CommandState::unless(crate::unavailable::unless(
-            a.editor.has_active_task(),
+            a.editor.session.has_active_task(),
             "No tool is active, so there is nothing to reset",
         ))
     })
@@ -980,6 +1026,22 @@ fn menu_commands(r: &mut Commands) {
             }
         },
     );
+    // File > Open Recent (recent_scenes.rs).
+    on_words(
+        r,
+        &["operandi.scene.openRecent"],
+        |a, c| match index_word(c.rest).filter(|i| *i < a.recent_scenes.len()) {
+            Some(i) => a.open_recent_scene(i),
+            None if a.recent_scenes.is_empty() => a.status = "No recent scenes yet".into(),
+            None => {
+                a.status =
+                    "operandi.scene.openRecent: index: takes an Open Recent place, from 0".into()
+            }
+        },
+    );
+    on_words(r, &["operandi.scene.clearRecent"], |a, _| {
+        a.clear_recent_scenes()
+    });
     on_words(
         r,
         &["operandi.project.openRecent"],
@@ -1135,6 +1197,14 @@ fn file_answers(r: &mut Commands) {
         CommandState::lit(index_word(c.rest) == Some(a.scenes.active))
     })
     .unwrap_or_else(|e| panic!("{e}"));
+    r.answer("operandi.scene.openRecent", |a, _| {
+        CommandState::unless(a.recent_scenes.is_empty().then_some("No recent scenes yet"))
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    r.answer("operandi.scene.clearRecent", |a, _| {
+        CommandState::unless(a.recent_scenes.is_empty().then_some("No recent scenes yet"))
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
     r.answer("operandi.project.openRecent", |a, c| {
         if a.recent_projects.is_empty() {
             return CommandState::unless(Some("No recent projects yet"));
@@ -1170,7 +1240,7 @@ fn file_answers(r: &mut Commands) {
 /// live tool nor only locked items.
 fn item_answers(r: &mut Commands) {
     fn reason(a: &Operandi, freeze: bool) -> Option<String> {
-        if a.editor.live.is_some() {
+        if a.editor.session.live.is_some() {
             return Some(crate::unavailable::TOOL_ACTIVE.to_owned());
         }
         let items: Vec<&operandi_core::Item> = a
@@ -1442,6 +1512,7 @@ fn phrases(r: &mut Commands) {
         a.tool_properties_open = true;
         a.surface_mini_properties = a
             .editor
+            .session
             .live
             .as_ref()
             .is_some_and(|l| l.tool.is_smooth_shift());
@@ -1466,7 +1537,7 @@ fn phrases(r: &mut Commands) {
     // MN-05.3: with no tool active the key does nothing (the menu entry is
     // greyed then; `tool.reset` still says why).
     on(r, &["reset tool attributes"], |a, _| {
-        if a.editor.has_active_task() {
+        if a.editor.session.has_active_task() {
             a.run(Command::ResetToolAttributes);
         }
     });
@@ -1655,8 +1726,10 @@ fn phrases(r: &mut Commands) {
             View::Right
         };
     });
+    // SC-054 "Perspective (press again: camera)": once for Perspective,
+    // again for the scene's camera (Camera view, CL-17), and again back.
     on(r, &["perspective view"], |a, _| {
-        a.camera.view = View::Perspective;
+        a.perspective_or_camera_view()
     });
     on(r, &["shaded view"], |a, _| {
         a.display.set_style(view_display::Style::Shaded, false)
@@ -1862,7 +1935,11 @@ fn phrases(r: &mut Commands) {
     crate::pose_tool_ui::register(r);
     crate::skeleton_tool_ui::register(r);
     crate::bind_dialog_ui::register(r);
+    crate::influence_dialog_ui::register(r);
     crate::python_ui::register(r);
+    crate::pie_forms::register(r);
+    crate::panel_popover::register(r);
+    crate::form_icons::register(r);
     on_words(r, &["view.topologyMode"], |a, c| {
         a.set_topology_mode(c.rest)
     });
@@ -2175,6 +2252,7 @@ fn tables(r: &mut Commands) {
         let name = a.editor.uv_seam_name();
         if let Some(mut p) = a
             .editor
+            .session
             .live
             .as_ref()
             .filter(|l| l.tool == tool)
@@ -2277,6 +2355,19 @@ fn tables(r: &mut Commands) {
     });
     on(r, &["operandi.help.whatsThis"], |a, _| a.toggle_help_mode());
     on(r, &["operandi.update.check"], |a, _| a.check_for_updates());
+    // Kits (kit_commands.rs).
+    on_words(
+        r,
+        &[
+            "operandi.kit.disable",
+            "operandi.kit.enable",
+            "operandi.kit.install",
+            "operandi.kit.list",
+            "operandi.kit.openFolder",
+            "operandi.kit.reload",
+        ],
+        |a, c| a.kit_command(c.entry.name, c.rest),
+    );
     // Online libraries (online_library_ui.rs).
     on_words(
         r,
@@ -2303,6 +2394,13 @@ fn tables(r: &mut Commands) {
     r.answer("operandi.toolbox.set", |a, c| match tool_set(c.rest) {
         Some(set) => CommandState::lit(set == a.layouts.tool_set),
         None => CommandState::unless(Some("Unknown or unavailable tool set")),
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    on_words(r, &["operandi.toolbox.mode"], |a, c| {
+        a.toolbar_mode_line(c.rest)
+    });
+    r.answer("operandi.toolbox.mode", |a, c| {
+        CommandState::lit(a.toolbar_mode_lit(c.rest).unwrap_or(false))
     })
     .unwrap_or_else(|e| panic!("{e}"));
     on_words(r, &["operandi.toolbox.tab"], |a, c| {

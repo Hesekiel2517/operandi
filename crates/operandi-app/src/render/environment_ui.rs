@@ -122,6 +122,7 @@ impl Operandi {
             _ => value * scale,
         };
         crate::form::rows::status((value - default).abs() > 1e-12);
+        self.env_key_light(item, make(value), (value - default).abs() > 1e-12);
         let response = ui
             .horizontal(|ui| {
                 crate::option_row::label(ui, label);
@@ -155,6 +156,15 @@ impl Operandi {
         response
     }
 
+    /// UIC-112, GitHub #41: an environment row's keyable light, from the
+    /// edit it makes at the shown value.
+    fn env_key_light(&self, item: u64, edit: EnvironmentEdit, non_default: bool) {
+        self.anim_row_for(
+            &operandi_core::Command::EditEnvironment { item, edit },
+            non_default,
+        );
+    }
+
     fn env_check(
         &mut self,
         ui: &mut Ui,
@@ -166,6 +176,7 @@ impl Operandi {
     ) -> Response {
         let mut on = value;
         crate::form::rows::status(value != default);
+        self.env_key_light(item, make(value), value != default);
         let r = crate::option_row::check(ui, label, &mut on);
         if r.changed() {
             self.env_edit(item, make(on));
@@ -183,6 +194,7 @@ impl Operandi {
         make: impl Fn([f64; 3]) -> EnvironmentEdit,
     ) {
         crate::form::rows::status(value != default);
+        self.env_key_light(item, make(value), value != default);
         ui.horizontal(|ui| {
             crate::option_row::label(ui, label);
             crate::option_row::fill(ui, |ui| {
@@ -209,6 +221,7 @@ impl Operandi {
     ) -> Response {
         let mut v = value;
         crate::form::rows::status(value != default);
+        self.env_key_light(item, make(value), value != default);
         let r =
             crate::option_row::choice(ui, &format!("env-{label}-{item}"), label, &mut v, options);
         if r.inner && v != value {
@@ -224,7 +237,7 @@ impl Operandi {
             ui.weak("Select an environment");
             return;
         };
-        let idle = self.editor.live.is_none();
+        let idle = self.editor.session.live.is_none();
         crate::form::rows::section(ui, ENVIRONMENT_TAB, false, |ui| {
             ui.gated_ui(
                 crate::unavailable::unless(idle, crate::unavailable::TOOL_ACTIVE),
@@ -321,7 +334,7 @@ impl Operandi {
         };
         let m = (*env.material.settings).clone();
         let d = EnvironmentMaterial::default();
-        let idle = self.editor.live.is_none();
+        let idle = self.editor.session.live.is_none();
         ui.strong(ENVIRONMENT_MATERIAL_TAB);
         self.env_material_name_row(ui, id, &env.material.name);
         crate::form::rows::section(ui, "Layer", false, |ui| {
@@ -951,7 +964,7 @@ impl Operandi {
         let Some(item) = self.editor.scene.item(id).cloned() else {
             return;
         };
-        let idle = self.editor.live.is_none();
+        let idle = self.editor.session.live.is_none();
         let busy = crate::unavailable::unless(idle, crate::unavailable::TOOL_ACTIVE);
         if ui.gated(busy, egui::Button::new("Rename…")).clicked() {
             rename();
@@ -1116,7 +1129,7 @@ impl Operandi {
             });
             if self.shading.layer_tab == LayerTab::TextureLocator {
                 let locator = t.locator;
-                let idle = self.editor.live.is_none();
+                let idle = self.editor.session.live.is_none();
                 ui.gated_ui(
                     crate::unavailable::unless(idle, crate::unavailable::TOOL_ACTIVE),
                     |ui| {
@@ -1129,7 +1142,7 @@ impl Operandi {
         let mut edited = node.clone();
         let mut continuing = false;
         let mut load_image_here = false;
-        let idle = self.editor.live.is_none();
+        let idle = self.editor.session.live.is_none();
         ui.gated_ui(crate::unavailable::unless(idle, crate::unavailable::TOOL_ACTIVE), |ui| {
             ui.spacing_mut().item_spacing.y = 2.;
             let key = Id::new(("env-layer-name", item, layer));

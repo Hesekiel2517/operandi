@@ -75,6 +75,8 @@ struct AppHost<'a>(&'a mut Operandi);
 
 impl Host for AppHost<'_> {
     fn run(&mut self, line: &str) -> std::result::Result<Option<String>, String> {
+        // A kit command asked with `?` answers from the editor's table.
+        self.0.share_kit_commands();
         let name = line.split_whitespace().next().unwrap_or("");
         // A query answers and changes nothing (UIC-163).
         if let Some(answer) = operandi_python::answer_editor(&self.0.editor, line) {
@@ -359,7 +361,6 @@ impl Operandi {
             size,
             position: place.and_then(|p| p.position),
             min_size: [360., 160.],
-            on_top: false,
         };
         let shown = self.os_window(ctx, spec, |app, ctx| {
             egui::CentralPanel::default()

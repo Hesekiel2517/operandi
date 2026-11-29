@@ -246,7 +246,7 @@ fn bv_valid_planar_repair_survivors_history_context_and_native_roundtrip() {
     assert_eq!(e.scene, stage);
     assert!(e.history.undo.is_empty());
     e.dispatch(Command::Continue).unwrap();
-    let mut next = e.live.as_ref().unwrap().params.clone();
+    let mut next = e.session.live.as_ref().unwrap().params.clone();
     next.shift = 0.05;
     next.inset = 0.01;
     e.dispatch(Command::Preview(next)).unwrap();
@@ -296,4 +296,58 @@ fn bv_valid_planar_repair_survivors_history_context_and_native_roundtrip() {
         persistence::save(&directory.join("Weld_Source.opscene"), &original).unwrap();
         persistence::save(&directory.join("Weld_Result.opscene"), &stage).unwrap();
     }
+}
+
+/// GitHub #85: Polygon Bevel with Group Polygons on a whole closed box
+/// (nothing selected, or every polygon) grows the box in every direction
+/// instead of refusing: no border, so no walls, and Inset has nothing to
+/// move.
+#[test]
+fn grouped_bevel_of_a_whole_closed_box_grows_it() {
+    use operandi_core::*;
+    let cube = Mesh::box_mesh(glam::DVec3::ZERO, glam::DVec3::ONE, 0).unwrap();
+    let bounds = |m: &Mesh| {
+        m.vertices.iter().fold(
+            (glam::DVec3::splat(f64::MAX), glam::DVec3::splat(f64::MIN)),
+            |(lo, hi), &v| (lo.min(v), hi.max(v)),
+        )
+    };
+    let (lo0, hi0) = bounds(&cube);
+    let all: Vec<u32> = (0..cube.faces.len() as u32).collect();
+    let o = BevelOptions::default();
+    let r = bevel_geometry(&cube, &all, 0.1, 0.05, true, &o, None).unwrap();
+    assert_eq!((r.mesh.vertices.len(), r.mesh.faces.len()), (8, 6));
+    let (lo, hi) = bounds(&r.mesh);
+    let grow_lo = lo0 - lo;
+    let grow_hi = hi - hi0;
+    assert!(grow_lo.min_element() > 1e-3, "{grow_lo:?}");
+    assert!((grow_lo - grow_hi).abs().max_element() < 1e-9);
+    assert!(
+        (grow_lo - glam::DVec3::splat(grow_lo.x))
+            .abs()
+            .max_element()
+            < 1e-9
+    );
+    r.mesh.validate().unwrap();
+    // Through the tool, nothing selected, Group on (the default here).
+    let mut e = Editor::default();
+    e.scene.new_mesh().unwrap();
+    e.scene.active_mut().unwrap().mesh = cube.clone().into();
+    e.synchronize_identities().unwrap();
+    e.scene.selection.mode = Mode::Polygon;
+    for faces in [Vec::new(), all.clone()] {
+        e.scene.selection.faces = faces;
+        e.dispatch(Command::Activate(Tool::Bevel)).unwrap();
+        let mut p = e.session.live.as_ref().unwrap().params.clone();
+        p.group_polygons = true;
+        p.shift = 0.1;
+        e.dispatch(Command::Preview(p)).unwrap();
+        e.dispatch(Command::Drop).unwrap();
+        assert!(bounds(&e.scene.active().unwrap().mesh).1.x > hi0.x);
+        e.dispatch(Command::Undo).unwrap();
+        assert_eq!(*e.scene.active().unwrap().mesh, cube);
+    }
+    // One polygon alone still has its border and builds walls.
+    let one = bevel_geometry(&cube, &[0], 0.1, 0.05, true, &o, None).unwrap();
+    assert!(one.mesh.faces.len() > 6);
 }

@@ -164,6 +164,49 @@ pub(super) const COMMANDS: &[Entry] = &[
         ],
         )
         .example("meshop.create type:poly.bevel.item"),
+    // Tool Chain falloffs (meshop_tool_chain.rs, MSF-02..23, GitHub #43).
+    script("meshop.falloffAdd", Modeling, "Adds a new falloff item as a mesh operation's falloff, fitted to the operation.")
+        .operandi()
+        .undo()
+        .headless(
+            "Add a new falloff item (Linear, Radial, Cylinder or Noise) placed where the mesh is and fitted to the operation's shape, and link it into the operation's Falloffs, replacing the falloff there (one per operation for now). The falloff shapes only the operations it is linked to.",
+            &[
+            jreq("type", "string", "linear, radial, cylinder or noise."),
+            jopt("op", "string", "The op, op:<item>:<op>; default the selected one."),
+        ],
+        )
+        .example("meshop.falloffAdd type:linear"),
+    script("meshop.falloffLink", Modeling, "Links an existing falloff item into a mesh operation's Falloffs.")
+        .operandi()
+        .undo()
+        .headless(
+            "Link an existing falloff item into a mesh operation's Falloffs, replacing the falloff there (one per operation for now). One falloff can feed several operations.",
+            &[
+            jreq("falloff", "integer", "The falloff item's id."),
+            jopt("op", "string", "The op, op:<item>:<op>; default the selected one."),
+        ],
+        )
+        .example("meshop.falloffLink falloff:7 op:op:2:5"),
+    script("meshop.falloffSet", Modeling, "Sets a falloff item's layers.")
+        .operandi()
+        .undo()
+        .headless(
+            "Set a falloff item's layers: {\"first\": <falloff>, \"added\": [[<falloff>, <mix>], ...]}, as scene files save them. Only Linear, Radial, Cylinder and Noise layers (and Invert) are taken.",
+            &[
+            jreq("falloff", "integer", "The falloff item's id."),
+            jreq("layers", "object", "The layers, as JSON."),
+        ],
+        ),
+    script("meshop.falloffUnlink", Modeling, "Takes a falloff item out of a mesh operation's Falloffs; the falloff item stays.")
+        .operandi()
+        .undo()
+        .headless(
+            "Take a falloff item out of a mesh operation's Falloffs. The falloff item stays in the scene (delete it with item.delete).",
+            &[
+            jreq("falloff", "integer", "The falloff item's id."),
+            jopt("op", "string", "The op, op:<item>:<op>; default the selected one."),
+        ],
+        ),
     script("deformer.enable", Modeling, "Turns a mesh operation on or off.")
         .undo()
         .headless(
@@ -195,6 +238,20 @@ pub(super) const COMMANDS: &[Entry] = &[
             jopt("mesh", "integer", "Accepted, not used yet."),
         ],
         ),
+    // Wrap's Rebind button as a command (MOQ-68 batch 14), so scripts can
+    // bind; Operandi's own name.
+    script("deformer.rebind", Modeling, "Rebinds a Wrap mesh operation to its Target, as things are now.")
+        .operandi()
+        .undo()
+        .headless(
+            "Rebind a Wrap mesh operation, as its Rebind button does: stick each point of the step's input to its nearest spot on the Target as they are now, and save that binding with the step. Refuses when the op isn't a Wrap or has no Target.",
+            &[jopt(
+                "deformer",
+                "string",
+                "The Wrap op, op:<item>:<op>; default the selected one.",
+            )],
+        )
+        .example("deformer.rebind deformer:op:2:5"),
     script("mesh.freeze", Modeling, "Freezes the selected mesh's whole Mesh Stack.")
         .undo()
         .headless(

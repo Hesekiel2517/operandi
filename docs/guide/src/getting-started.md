@@ -102,6 +102,10 @@ You move around with the **Alt** key held down and a mouse drag in the
 | Pan up and down only | **Alt+Shift** + right drag |
 | Zoom to a box | **Alt+Control** + right drag a rectangle |
 
+While you drag, the pointer turns into a sign for what the drag does: a
+circling arrow to orbit, arrows in four directions to pan, a magnifier to
+zoom.
+
 You can also drag the **Navigation buttons** at the right of the
 **View header** to pan, orbit and zoom without a key held.
 
@@ -113,7 +117,7 @@ These keys help you find your model again:
 | Fit the selection in the view | **Shift+A** (**View > Frame Selection**) |
 | Zoom in or out a step | **.** (period) or **,** (comma) |
 | Top, Front or Right view | **Numpad 1**, **Numpad 2** or **Numpad 3** |
-| Back to the perspective view | **Numpad .** |
+| Back to the perspective view; again to look through the scene's camera, and again to come back | **Numpad .** |
 | Fill the window with this view, and back | **Numpad 0** or **Alt+0** |
 
 **View > Navigation Help** shows these gestures in the message line at the

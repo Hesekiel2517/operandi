@@ -85,6 +85,11 @@ pub struct NavigationOptions {
     pub wheel_acceleration: u32,
     /// Wheel zoom centres on the pointer. Provisional default on (today).
     pub wheel_zoom_at_cursor: bool,
+    /// Smooth Navigation (#74): a wheel notch zooms the 3D and UV views
+    /// over a few frames, gliding into place. Off: each notch lands at
+    /// once and the view stops where the wheel puts it. Default on (Jason,
+    /// 2026-11-28: he likes the look).
+    pub smooth_navigation: bool,
     /// Perspective zoom (wheel, drag, Zoom In/Out keys) moves toward the
     /// surface under the pointer (or the view centre), taking the orbit
     /// centre along, so it never stalls short of the model. Off: zoom only
@@ -138,6 +143,7 @@ impl Default for NavigationOptions {
         Self {
             wheel_acceleration: 100,
             wheel_zoom_at_cursor: true,
+            smooth_navigation: true,
             zoom_to_surface: true,
             invert_wheel_zoom: false,
             zoom_drag_axis: ZoomDragAxis::default(),
@@ -206,6 +212,20 @@ impl NavigationOptions {
                     *held = false;
                 }
             }
+        }
+    }
+    /// This frame's wheel scroll over a 3D or UV view. Smooth Navigation
+    /// on: egui's smoothed delta, which spreads a notch over a few frames.
+    /// Off: the frame's own wheel turn, all at once. A wheel turned with
+    /// egui's zoom modifier counts in neither (egui keeps it out of the
+    /// smoothed delta too).
+    pub fn view_scroll(&self, i: &egui::InputState, zoom_modifier: egui::Modifiers) -> Vec2 {
+        if self.smooth_navigation {
+            i.smooth_scroll_delta
+        } else if i.modifiers.matches_any(zoom_modifier) {
+            Vec2::ZERO
+        } else {
+            i.raw_scroll_delta
         }
     }
     /// Camera distance multiplier for a frame's wheel scroll. `scroll` is
@@ -288,6 +308,14 @@ impl super::Operandi {
                 &mut n.wheel_zoom_at_cursor,
                 d.wheel_zoom_at_cursor,
                 "The wheel zooms toward the pointer instead of the view centre",
+            );
+            // UIC-87: a checkbox row, no left label; UIC-119: its tooltip.
+            rows::check_d(
+                ui,
+                "Smooth Navigation",
+                &mut n.smooth_navigation,
+                d.smooth_navigation,
+                "The mouse wheel glides the view into place over a few frames. Off: the view stops dead where the wheel puts it",
             );
             rows::check_d(
                 ui,
@@ -418,6 +446,7 @@ mod tests {
         assert_eq!(d.drag_zoom_factor(vec2(0., -10.)), 1., "up/down ignored");
         assert!(!d.reverse_pan_widget);
         assert!(d.wheel_zoom_at_cursor);
+        assert!(d.smooth_navigation, "#74: smoothing stays on by default");
         assert!(d.zoom_to_surface);
     }
 
@@ -541,6 +570,49 @@ mod tests {
         a.input_preferences.options.invert_wheel_zoom = true;
         scroll(&mut a, &ctx, 50.);
         assert!(a.camera.distance > normal, "inverted: scroll up zooms out");
+    }
+    /// #74: one mouse-wheel notch over the view. The distance right after
+    /// its frame and once the view has settled.
+    fn notch(a: &mut Operandi, ctx: &Context) -> (f64, f64) {
+        let p = a.viewport_rect.center();
+        draw(a, ctx, vec2(1440., 900.), vec![Event::PointerMoved(p)]);
+        let wheel = Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: vec2(0., 1.),
+            modifiers: egui::Modifiers::NONE,
+        };
+        draw(a, ctx, vec2(1440., 900.), vec![wheel]);
+        let first = a.camera.distance;
+        for _ in 0..30 {
+            draw(a, ctx, vec2(1440., 900.), vec![]);
+        }
+        (first, a.camera.distance)
+    }
+    #[test]
+    fn smooth_navigation_off_lands_a_wheel_notch_at_once() {
+        let mut a = Operandi::empty();
+        a.run(Command::NewMesh);
+        let ctx = Context::default();
+        for _ in 0..2 {
+            draw(&mut a, &ctx, vec2(1440., 900.), vec![]);
+        }
+        let start = a.camera.distance;
+        let (first, settled) = notch(&mut a, &ctx);
+        assert!(settled < start, "the notch zooms in");
+        assert!(
+            first > settled + 1e-6,
+            "smoothed: the notch glides on after its frame ({first} -> {settled})"
+        );
+        a.input_preferences.options.smooth_navigation = false;
+        let start = a.camera.distance;
+        let (first, settled) = notch(&mut a, &ctx);
+        assert!(settled < start, "the notch still zooms in");
+        assert_eq!(
+            first, settled,
+            "unsmoothed: the view stops where the notch puts it"
+        );
+        // The same notch, the same zoom: only the timing differs.
+        assert!(((settled / start) - (a.camera.distance / start)).abs() < 1e-12);
     }
     fn drag_orbit(a: &mut Operandi, ctx: &Context, from: egui::Pos2, to: egui::Pos2) {
         let press = |pos, pressed| Event::PointerButton {

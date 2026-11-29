@@ -1,7 +1,8 @@
 //! BEHAVIOR-ACS-FEATURES, first milestone: a Biped rig's guides (ACS-30,
 //! 31, 34), contexts (ACS-01..03), the bind skeleton built from the guides
 //! (ACS-32, 40) and binding meshes to it (ACS-41), through the
-//! `operandi.acs.*` commands.
+//! `operandi.acs.*` commands. These run on the Simple Biped (our first
+//! milestone's own design); the ACS3 Biped's are in `acs3_biped.rs`.
 use glam::DVec3;
 use operandi_core::character_rig::{self, RigContext};
 use operandi_core::*;
@@ -53,7 +54,7 @@ fn joint(e: &Editor, role: &str) -> u64 {
 
 fn biped() -> Editor {
     let mut e = Editor::default();
-    ok(&mut e, "operandi.acs.rigAdd");
+    ok(&mut e, "operandi.acs.rigAdd preset:simpleBiped");
     e
 }
 
@@ -72,7 +73,7 @@ fn body(e: &mut Editor, base: DVec3, size: DVec3) -> u64 {
 fn acs10_new_biped_rig_is_one_step_with_mirrored_guides() {
     let mut e = biped();
     let r = rig(&e);
-    assert_eq!(r.preset, "biped");
+    assert_eq!(r.preset, "simpleBiped");
     assert_eq!(r.context, RigContext::Guide);
     assert!(r.symmetry);
     // 5 centre guides and 10 a side.
@@ -374,7 +375,7 @@ fn acs00_query_reads_the_rig() {
     ok(&mut e, "operandi.acs.build");
     let q = query(&mut e);
     let r = &q["rigs"][0];
-    assert_eq!(r["preset"], "biped");
+    assert_eq!(r["preset"], "simpleBiped");
     assert_eq!(r["context"], "guide");
     assert_eq!(r["options"]["spine"], 3);
     assert_eq!(r["guides"].as_array().unwrap().len(), 25);

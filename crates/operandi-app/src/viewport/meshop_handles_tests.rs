@@ -14,12 +14,45 @@ fn cylinder_op() -> Operandi {
     a.run(Command::MeshOpCreate("prim.cylinder.item".into()));
     a
 }
-/// A Falloff step on its own (its falloff's points are its handles).
-fn falloff_step() -> Operandi {
+/// An op with a falloff in its Tool Chain and no handles of its own (its
+/// falloff's points are its handles), with the falloff item's id.
+fn falloff_step() -> (Operandi, u64) {
     let mut a = Operandi::empty();
     a.run(Command::NewMesh);
-    a.run(Command::MeshOpCreate("falloff.meshop.item".into()));
-    a
+    a.run(Command::MeshOpCreate("xfrm.jitter.item".into()));
+    a.run_command_line("meshop.falloffAdd type:linear");
+    let f = a
+        .editor
+        .scene
+        .items
+        .iter()
+        .find(|i| i.is_falloff())
+        .expect("a falloff item")
+        .id;
+    (a, f)
+}
+/// Sets falloff item `f`'s layers.
+fn set_layers(a: &mut Operandi, f: u64, layers: serde_json::Value) {
+    a.run(Command::MeshOpFalloff(Box::new(
+        operandi_core::meshop_tool_chain::FalloffEdit::Set {
+            falloff: f,
+            layers: serde_json::from_value(layers).unwrap(),
+        },
+    )));
+}
+/// Falloff item `f`'s layers, as saved.
+fn layers(a: &Operandi, f: u64) -> serde_json::Value {
+    serde_json::to_value(
+        &a.editor
+            .scene
+            .item(f)
+            .unwrap()
+            .falloff
+            .as_ref()
+            .unwrap()
+            .layers,
+    )
+    .unwrap()
 }
 fn op_values(a: &Operandi) -> serde_json::Value {
     let (_, v) = a
@@ -56,7 +89,7 @@ fn a_selected_primitive_op_shows_its_handles() {
 fn no_handles_while_a_tool_is_on_or_for_other_ops() {
     let mut a = cylinder_op();
     a.activate(Tool::Box);
-    assert!(a.editor.live.is_some(), "{}", a.status);
+    assert!(a.editor.session.live.is_some(), "{}", a.status);
     assert!(a.meshop_handles(rect()).is_empty());
     let mut b = Operandi::empty();
     b.run(Command::NewMesh);
@@ -90,15 +123,14 @@ fn dragging_a_size_square_edits_the_op_live_in_one_undo_step() {
 }
 
 #[test]
-fn a_falloff_steps_points_are_handles() {
-    let mut a = falloff_step();
+fn an_ops_falloff_points_are_handles() {
+    let (mut a, f) = falloff_step();
     let (r, _) = a.selected_primitive_op().unwrap();
-    let mut values = serde_json::Map::new();
-    values.insert(
-        "falloff".into(),
+    set_layers(
+        &mut a,
+        f,
         serde_json::json!({"first": {"Linear": {"start": [0., 0.75, 0.], "end": [0., -0.75, 0.]}}}),
     );
-    a.run(Command::MeshOpSet { op: r, values });
     let handles = a.meshop_handles(rect());
     // GitHub #27: the tool falloff's handles: Start, End, then three
     // per-axis handles at each.
@@ -112,30 +144,30 @@ fn a_falloff_steps_points_are_handles() {
         handle: h,
         start: op_values(&a),
         gesture: crate::colour_field::next_gesture(),
+        falloff: a.op_falloff(r),
     };
     a.drag_meshop_handle(&grab, q, q + vec2(0., -60.), rr);
-    let f = &op_values(&a)["falloff"]["first"]["Linear"]["end"];
-    assert!(f[1].as_f64().unwrap() > -0.75, "End moved up: {f}");
+    let end = &layers(&a, f)["first"]["Linear"]["end"];
+    assert!(end[1].as_f64().unwrap() > -0.75, "End moved up: {end}");
 }
 
 /// A Falloff step with a Radial falloff, centred at the origin with Size
 /// 1 on every axis.
-fn radial_op() -> (Operandi, operandi_core::mesh_stack_editor::OpRef) {
-    let mut a = falloff_step();
+fn radial_op() -> (Operandi, operandi_core::mesh_stack_editor::OpRef, u64) {
+    let (mut a, f) = falloff_step();
     let (r, _) = a.selected_primitive_op().unwrap();
-    let mut values = serde_json::Map::new();
-    values.insert(
-        "falloff".into(),
+    set_layers(
+        &mut a,
+        f,
         serde_json::json!({"first": {"Radial": {"center": [0., 0., 0.], "size": [1., 1., 1.]}}}),
     );
-    a.run(Command::MeshOpSet { op: r, values });
-    (a, r)
+    (a, r, f)
 }
 
 #[test]
 fn an_ops_radial_falloff_has_the_tools_size_boxes_and_axis_handles() {
     // GitHub #27: the same handles as the tool's Radial falloff.
-    let (a, _) = radial_op();
+    let (a, _, _) = radial_op();
     let falloff: Vec<FalloffHandle> = a
         .meshop_handles(rect())
         .into_iter()
@@ -158,7 +190,7 @@ fn an_ops_radial_falloff_has_the_tools_size_boxes_and_axis_handles() {
 
 #[test]
 fn dragging_an_ops_size_box_resizes_its_falloff_in_one_undo_step() {
-    let (mut a, op) = radial_op();
+    let (mut a, op, f) = radial_op();
     let rr = rect();
     let (at, h) = a
         .meshop_handles(rr)
@@ -171,12 +203,13 @@ fn dragging_an_ops_size_box_resizes_its_falloff_in_one_undo_step() {
         handle: h,
         start: op_values(&a),
         gesture: crate::colour_field::next_gesture(),
+        falloff: a.op_falloff(op),
     };
     let history = a.editor.history.undo.len();
     for step in 1..=3 {
         a.drag_meshop_handle(&grab, q, q + vec2(15. * step as f32, 0.), rr);
     }
-    let size = &op_values(&a)["falloff"]["first"]["Radial"]["size"];
+    let size = &layers(&a, f)["first"]["Radial"]["size"];
     assert!(size[0].as_f64().unwrap() > 1., "X grew: {size}");
     assert_eq!(size[1].as_f64(), Some(1.), "only X: {size}");
     assert_eq!(
@@ -185,7 +218,7 @@ fn dragging_an_ops_size_box_resizes_its_falloff_in_one_undo_step() {
         "one step for the drag"
     );
     a.run(Command::Undo);
-    let size = &op_values(&a)["falloff"]["first"]["Radial"]["size"];
+    let size = &layers(&a, f)["first"]["Radial"]["size"];
     assert_eq!(size[0].as_f64(), Some(1.));
 }
 
@@ -265,4 +298,84 @@ fn dragging_a_lattice_point_moves_it_in_one_undo_step() {
         history + 1,
         "one step for the drag"
     );
+}
+
+/// #42: the Arc and Text ops had no handles at all. They get the centre,
+/// move arrows and plane squares (their sizes are single numbers, so no
+/// per-axis size squares).
+#[test]
+fn arc_and_text_ops_have_move_handles() {
+    for id in ["prim.arc.item", "prim.text.item"] {
+        let mut a = Operandi::empty();
+        a.run(Command::NewMesh);
+        a.run(Command::MeshOpCreate(id.into()));
+        let kinds: Vec<OpHandle> = a.meshop_handles(rect()).iter().map(|h| h.1).collect();
+        assert_eq!(
+            kinds,
+            [
+                OpHandle::Centre,
+                OpHandle::Move(0),
+                OpHandle::Move(1),
+                OpHandle::Move(2),
+                OpHandle::Plane(0),
+                OpHandle::Plane(1),
+                OpHandle::Plane(2),
+            ],
+            "{id}"
+        );
+    }
+}
+
+/// #42: dragging the Arc op's X arrow moves the whole arc: its Center and
+/// the Start and End points that set its direction, so its shape stays.
+#[test]
+fn moving_the_arc_op_carries_start_and_end_along() {
+    let mut a = Operandi::empty();
+    a.run(Command::NewMesh);
+    a.run(Command::MeshOpCreate("prim.arc.item".into()));
+    let before = op_values(&a);
+    let r = rect();
+    let (op, _) = a.selected_primitive_op().unwrap();
+    let grab = crate::viewport::meshop_handles::OpGrab {
+        op,
+        handle: OpHandle::Move(0),
+        start: before.clone(),
+        gesture: crate::colour_field::next_gesture(),
+        falloff: None,
+    };
+    let q = r.center();
+    a.drag_meshop_handle(&grab, q, q + vec2(80., 0.), r);
+    let after = op_values(&a);
+    let moved = |k: &str| after[k].as_f64().unwrap() - before[k].as_f64().unwrap();
+    let dx = moved("centerX");
+    assert!(dx.abs() > 1e-6, "the centre moved along X");
+    for k in ["startX", "endX"] {
+        assert!((moved(k) - dx).abs() < 1e-9, "{k} moved with it");
+    }
+    for k in ["centerY", "centerZ", "startY", "startZ", "endY", "endZ"] {
+        assert!(moved(k).abs() < 1e-9, "{k} stays");
+    }
+}
+
+/// #42: dragging the Text op's Y arrow moves its Position.
+#[test]
+fn moving_the_text_op_sets_its_position() {
+    let mut a = Operandi::empty();
+    a.run(Command::NewMesh);
+    a.run(Command::MeshOpCreate("prim.text.item".into()));
+    let before = op_values(&a);
+    let r = rect();
+    let (op, _) = a.selected_primitive_op().unwrap();
+    let grab = crate::viewport::meshop_handles::OpGrab {
+        op,
+        handle: OpHandle::Move(1),
+        start: before.clone(),
+        gesture: crate::colour_field::next_gesture(),
+        falloff: None,
+    };
+    let q = r.center();
+    a.drag_meshop_handle(&grab, q, q + vec2(0., -80.), r);
+    let after = op_values(&a);
+    let dy = after["posY"].as_f64().unwrap() - before["posY"].as_f64().unwrap();
+    assert!(dy > 1e-6, "Position Y went up: {dy}");
 }

@@ -147,12 +147,44 @@ pub(crate) fn register(r: &mut Commands) {
 
 /// An Animate menu dialog (UIC-80..97): its fields, and how OK builds its
 /// one command line.
-#[derive(Clone, Debug)]
 pub(crate) struct AnimDialog {
     kind: String,
     title: &'static str,
     /// (label, argument, value).
     fields: Vec<(&'static str, &'static str, String)>,
+    /// The shared command dialog showing `fields` (#50: these were plain
+    /// windows, against UIC-81..85). Time Settings has none: its rows
+    /// apply as they change, so it keeps its own window.
+    pub(crate) form: Option<form::Dialog>,
+}
+
+impl AnimDialog {
+    /// The one command OK runs: the dialog's command and each non-empty
+    /// field as `arg:value` (braced when it has spaces).
+    pub(crate) fn command_line(&self) -> String {
+        let command = match self.kind.as_str() {
+            "ranges" => "operandi.time.settings",
+            "render" => "operandi.render.frameRange",
+            _ => "operandi.view.playblast",
+        };
+        let mut line = command.to_owned();
+        for (_, arg, value) in &self.fields {
+            let v = match &self.form {
+                Some(form) => form.values.text(arg),
+                None => value.as_str(),
+            }
+            .trim();
+            if v.is_empty() {
+                continue;
+            }
+            if v.contains(' ') {
+                line.push_str(&format!(" {arg}:{{{v}}}"));
+            } else {
+                line.push_str(&format!(" {arg}:{v}"));
+            }
+        }
+        line
+    }
 }
 
 /// A running frame render or playblast.
@@ -255,10 +287,18 @@ impl Operandi {
                 return;
             }
         };
+        let form = (kind != "settings").then(|| {
+            let rows = fields
+                .iter()
+                .map(|(label, arg, value)| form::Row::text(arg, label, value).fresh())
+                .collect();
+            self.form_dialog(title, rows)
+        });
         self.anim_ui.dialog = Some(AnimDialog {
             kind: kind.to_owned(),
             title,
             fields,
+            form,
         });
     }
 
@@ -266,58 +306,28 @@ impl Operandi {
         let Some(mut d) = self.anim_ui.dialog.take() else {
             return;
         };
-        let mut done: Option<bool> = None;
-        let mut open = true;
-        egui::Window::new(d.title)
-            .collapsible(false)
-            .resizable(false)
-            .open(&mut open)
-            .show(ctx, |ui| {
-                if d.kind == "settings" {
-                    self.time_settings(ui);
-                    return;
-                }
-                egui::Grid::new("anim-dialog")
-                    .num_columns(2)
-                    .show(ui, |ui| {
-                        for (label, _, value) in d.fields.iter_mut() {
-                            ui.label(*label);
-                            let r = ui.text_edit_singleline(value);
-                            self.text_editors.insert(r.id);
-                            ui.end_row();
-                        }
-                    });
-                ui.horizontal(|ui| {
-                    if ui.button("OK").clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
-                        done = Some(true);
-                    }
-                    if ui.button("Cancel").clicked() {
-                        done = Some(false);
-                    }
-                });
-            });
-        if !open {
-            done = Some(false);
-        }
+        let done = if let Some(mut form) = d.form.take() {
+            // UIC-81..85: the shared dialog, as every other command's.
+            let outcome = self.show_form(ctx, &mut form);
+            d.form = Some(form);
+            match outcome {
+                form::Outcome::Ok => Some(true),
+                form::Outcome::Cancel => Some(false),
+                _ => None,
+            }
+        } else {
+            // Time Settings: its rows apply as they change.
+            let mut open = true;
+            egui::Window::new(d.title)
+                .collapsible(false)
+                .resizable(false)
+                .open(&mut open)
+                .show(ctx, |ui| self.time_settings(ui));
+            (!open).then_some(false)
+        };
         match done {
             Some(true) => {
-                let command = match d.kind.as_str() {
-                    "ranges" => "operandi.time.settings",
-                    "render" => "operandi.render.frameRange",
-                    _ => "operandi.view.playblast",
-                };
-                let mut line = command.to_owned();
-                for (_, arg, value) in &d.fields {
-                    let v = value.trim();
-                    if v.is_empty() {
-                        continue;
-                    }
-                    if v.contains(' ') {
-                        line.push_str(&format!(" {arg}:{{{v}}}"));
-                    } else {
-                        line.push_str(&format!(" {arg}:{v}"));
-                    }
-                }
+                let line = d.command_line();
                 self.execute(&line);
             }
             Some(false) => {}
@@ -720,11 +730,19 @@ impl Operandi {
 
     /// UIC-112 for any property row, from the edit it makes (`command` at
     /// the shown value): every panel's shared row helpers call this, so a
-    /// keyable row (light, camera, item channels) gets its light, its
-    /// key click and its key menu. Rows that aren't keyable are left as
-    /// they are.
+    /// keyable row (light, camera, item, environment channels) gets its
+    /// light, its key click and its key menu. Rows that aren't keyable are
+    /// left as they are.
     pub(crate) fn anim_row_for(&self, command: &Command, non_default: bool) {
-        if let Some((_, names)) = animation::channel_of_command(&self.editor.scene, command) {
+        let Some((owner, names)) = animation::channel_of_command(&self.editor.scene, command)
+        else {
+            return;
+        };
+        if operandi_core::layer_channels::layer_of(owner).is_some() {
+            // An environment material's channel: that one layer's.
+            let keys: Vec<ChannelKey> = names.iter().map(|n| ChannelKey::new(owner, n)).collect();
+            self.anim_row_keys(&keys, non_default);
+        } else {
             self.anim_row_names(&names, non_default);
         }
     }
@@ -743,42 +761,65 @@ impl Operandi {
     /// The status light and keying of the next row for exactly `keys`
     /// (the channel panel's rows, CP-50).
     pub(crate) fn anim_row_keys(&self, keys: &[ChannelKey], non_default: bool) {
+        if let Some(light) = self.row_light(keys) {
+            light.apply(non_default);
+        }
+    }
+
+    /// The light a row for `keys` shows (UIC-112), worked out ahead of the
+    /// row for panels that build rows inside a borrow of `self` (the
+    /// material rows). `None` while the animation switch is off.
+    pub(crate) fn row_light(&self, keys: &[ChannelKey]) -> Option<RowLight> {
         use crate::form::status::ChannelStatus;
+        use operandi_core::channel_state::{self, ChannelState};
         if !crate::anim_switch::enabled() {
-            return;
+            return None;
         }
         let s = &self.editor.scene;
-        let now = s.time.current;
         let at = self.editor.key_time();
-        let state = |k: &ChannelKey| match s.animation.channels.get(k) {
-            // RG-04: a rig piece drives it, or it feeds one.
-            _ if operandi_core::rig::driven_by(s, k.item, &k.channel).is_some() => {
-                ChannelStatus::Driven
-            }
-            Some(c) if !c.curve.is_empty() => {
-                if animation::is_pending(s, k) {
-                    ChannelStatus::Edited
-                } else if c.curve.key_at(at).is_some() || c.curve.key_at(now).is_some() {
-                    ChannelStatus::Key
-                } else {
-                    ChannelStatus::Animated
-                }
-            }
-            _ => ChannelStatus::from_non_default(non_default),
+        let state = |k: &ChannelKey| match channel_state::state(s, k, at) {
+            ChannelState::Driven => Some(ChannelStatus::Driven),
+            ChannelState::Edited => Some(ChannelStatus::Edited),
+            ChannelState::Key => Some(ChannelStatus::Key),
+            ChannelState::Animated => Some(ChannelStatus::Animated),
+            ChannelState::Driver => Some(ChannelStatus::Driver),
+            // None or Constant, by the row's default.
+            ChannelState::Static => None,
         };
-        let states: Vec<ChannelStatus> = keys.iter().map(state).collect();
+        let states: Vec<Option<ChannelStatus>> = keys.iter().map(state).collect();
         let status = match states.first() {
-            None => ChannelStatus::from_non_default(non_default),
-            Some(first) if states.iter().all(|x| x == first) => *first,
-            Some(_) => ChannelStatus::Mixed,
+            None => None,
+            Some(first) if states.iter().all(|x| x == first) => Some(*first),
+            Some(_) => Some(Some(ChannelStatus::Mixed)),
         };
-        crate::form::rows::set_status(status);
-        crate::form::rows::anim_channel(crate::form::rows::AnimRow {
-            selected: keys
-                .iter()
-                .any(|k| self.editor.anim.selected_channels.contains(k)),
-            channels: keys.iter().map(ChannelKey::text).collect(),
-        });
+        Some(RowLight {
+            status: status.flatten(),
+            row: crate::form::rows::AnimRow {
+                selected: keys
+                    .iter()
+                    .any(|k| self.editor.anim.selected_channels.contains(k)),
+                channels: keys.iter().map(ChannelKey::text).collect(),
+            },
+        })
+    }
+
+    /// The light of a shader layer's settings row labelled `label`
+    /// (GitHub #41): its channel (a colour's three) when it can hold keys.
+    pub(crate) fn layer_row_light(
+        &self,
+        layer: operandi_core::shader_tree::NodeId,
+        label: &str,
+        colour: bool,
+    ) -> Option<RowLight> {
+        let s = &self.editor.scene;
+        let keys: Vec<ChannelKey> = operandi_core::layer_channels::row_names(label, colour)
+            .iter()
+            .map(|n| ChannelKey::layer(layer, n))
+            .collect();
+        keys.iter()
+            .all(|k| animation::keyable(s, k.item, &k.channel))
+            .then(|| self.row_light(&keys))
+            .flatten()
     }
 
     /// The channels a property row's status light stands for: `channel` of
@@ -791,6 +832,28 @@ impl Operandi {
             .map(|id| ChannelKey::new(id, channel))
             .filter(|k| animation::read(&self.editor.scene, k).is_some())
             .collect()
+    }
+}
+
+/// A keyable row's status light and keying, ready to give the next row
+/// (UIC-112).
+#[derive(Clone, Debug)]
+pub(crate) struct RowLight {
+    /// Its light, or `None` for the row's own None/Constant by its default.
+    status: Option<crate::form::status::ChannelStatus>,
+    row: crate::form::rows::AnimRow,
+}
+
+impl RowLight {
+    /// Gives the next row this light (None/Constant by `non_default` when
+    /// the channel is static) and makes it keyable.
+    pub(crate) fn apply(&self, non_default: bool) {
+        use crate::form::status::ChannelStatus;
+        crate::form::rows::set_status(
+            self.status
+                .unwrap_or_else(|| ChannelStatus::from_non_default(non_default)),
+        );
+        crate::form::rows::anim_channel(self.row.clone());
     }
 }
 

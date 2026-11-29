@@ -2876,9 +2876,11 @@ dependencies = [
 name = "operandi-cycles"
 version = "0.1.0"
 dependencies = [
+ "exr",
  "glam 0.30.10",
  "image",
  "operandi-core",
+ "png",
  "serde_json",
 ]
 

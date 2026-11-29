@@ -19,7 +19,7 @@ use crate::{
     CapsuleEnds, CapsuleParameters, ConeCap, ConeParameters, CubeShape, CylinderCap, CylinderShape,
     EllipsoidParameters, Mesh, PolygonRepresentation, Result, SphereShape, TorusParameters,
 };
-use crate::{FalloffSample, FalloffSpacing, ShapeFalloff, ShapeWeights};
+use crate::{FalloffSample, FalloffSpacing, ShapeFalloff};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -103,11 +103,11 @@ const POLYGONS: [PolygonRepresentation; 3] = [
 const CAPSULE_ENDS: [CapsuleEnds; 2] = [CapsuleEnds::Polar, CapsuleEnds::QuadGrid];
 
 /// The primitive ops' falloff values (#15; Cone, Capsule, Torus and
-/// Ellipsoid #35). The falloff layers come from the Falloff step below
-/// the op (meshop_tool_pipe.rs; one rule for the whole stack, Jason
-/// 2026-11-26), so a saved stack evaluates the same everywhere. Positions
-/// are the op's own (the item's local space), for Use World Transforms
-/// on and off alike (provisional, PRIM-OP-Q04).
+/// Ellipsoid #35). The falloff layers come from the falloff items in the
+/// op's Tool Chain (meshop_tool_chain.rs, MSF-11: Operandi's own, kept),
+/// so a saved stack evaluates the same everywhere. Positions are the op's
+/// own (the item's local space), for Use World Transforms on and off
+/// alike (provisional, PRIM-OP-Q04).
 macro_rules! op_falloff {
     ($($op:ty),*) => {$(
         impl $op {
@@ -141,13 +141,13 @@ op_falloff!(
 );
 
 type Weigher = Option<Box<dyn Fn(DVec3) -> f64>>;
-fn weigher(weights: Option<&ShapeWeights>) -> Result<Weigher> {
-    let Some(w) = weights else {
+fn weigher(chain: Option<&crate::meshop_tool_chain::ToolChain>) -> Result<Weigher> {
+    let Some(c) = chain else {
         return Ok(None);
     };
-    w.validate()?;
-    let w = w.clone();
-    Ok(Some(Box::new(move |p| w.weigher(glam::DMat4::IDENTITY)(p))))
+    c.validate()?;
+    let c = c.clone();
+    Ok(Some(Box::new(move |p| c.weigher()(p))))
 }
 fn as_weight(w: &Weigher) -> crate::primitive_shapes::Weight<'_> {
     w.as_deref().map(|f| f as &dyn Fn(DVec3) -> f64)
@@ -199,7 +199,7 @@ pub struct CubeOp {
     #[serde(rename = "falloffSpacing")]
     pub falloff_spacing: u32,
     /// An old scene's own copy of the falloff layers (#15): read and
-    /// ignored, never saved; the Falloff step below shapes the op now.
+    /// ignored, never saved; its Tool Chain shapes the op now.
     #[serde(default, skip_serializing)]
     pub falloff: Option<serde_json::Value>,
 }
@@ -307,7 +307,7 @@ pub struct SphereOp {
     #[serde(rename = "falloffSpacing")]
     pub falloff_spacing: u32,
     /// An old scene's own copy of the falloff layers (#15): read and
-    /// ignored, never saved; the Falloff step below shapes the op now.
+    /// ignored, never saved; its Tool Chain shapes the op now.
     #[serde(default, skip_serializing)]
     pub falloff: Option<serde_json::Value>,
 }
@@ -422,7 +422,7 @@ pub struct CylinderOp {
     #[serde(rename = "falloffSpacing")]
     pub falloff_spacing: u32,
     /// An old scene's own copy of the falloff layers (#15): read and
-    /// ignored, never saved; the Falloff step below shapes the op now.
+    /// ignored, never saved; its Tool Chain shapes the op now.
     #[serde(default, skip_serializing)]
     pub falloff: Option<serde_json::Value>,
 }
@@ -547,7 +547,7 @@ pub struct ConeOp {
     #[serde(rename = "falloffSpacing")]
     pub falloff_spacing: u32,
     /// An old scene's own copy of the falloff layers (#15): read and
-    /// ignored, never saved; the Falloff step below shapes the op now.
+    /// ignored, never saved; its Tool Chain shapes the op now.
     #[serde(default, skip_serializing)]
     pub falloff: Option<serde_json::Value>,
 }
@@ -690,7 +690,7 @@ pub struct CapsuleOp {
     #[serde(rename = "falloffSpacing")]
     pub falloff_spacing: u32,
     /// An old scene's own copy of the falloff layers (#15): read and
-    /// ignored, never saved; the Falloff step below shapes the op now.
+    /// ignored, never saved; its Tool Chain shapes the op now.
     #[serde(default, skip_serializing)]
     pub falloff: Option<serde_json::Value>,
 }
@@ -818,7 +818,7 @@ pub struct TorusOp {
     #[serde(rename = "falloffSpacing")]
     pub falloff_spacing: u32,
     /// An old scene's own copy of the falloff layers (#15): read and
-    /// ignored, never saved; the Falloff step below shapes the op now.
+    /// ignored, never saved; its Tool Chain shapes the op now.
     #[serde(default, skip_serializing)]
     pub falloff: Option<serde_json::Value>,
 }
@@ -962,7 +962,7 @@ pub struct EllipsoidOp {
     #[serde(rename = "falloffSpacing")]
     pub falloff_spacing: u32,
     /// An old scene's own copy of the falloff layers (#15): read and
-    /// ignored, never saved; the Falloff step below shapes the op now.
+    /// ignored, never saved; its Tool Chain shapes the op now.
     #[serde(default, skip_serializing)]
     pub falloff: Option<serde_json::Value>,
 }
@@ -1317,6 +1317,7 @@ mod tests {
             time: Default::default(),
             notes: Default::default(),
             falloff: None,
+            reads: &[],
         };
         def.run(&ctx, &values)
     }

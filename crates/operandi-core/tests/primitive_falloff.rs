@@ -13,7 +13,7 @@ fn editor() -> Editor {
 }
 fn live_cylinder(e: &mut Editor) {
     e.dispatch(Command::Activate(Tool::Cylinder)).unwrap();
-    let mut p = e.live.as_ref().unwrap().params.clone();
+    let mut p = e.session.live.as_ref().unwrap().params.clone();
     p.radial = Some(RadialParameters {
         radius: DVec3::new(0.5, 0.75, 0.5),
         sides: 12,
@@ -47,7 +47,7 @@ fn the_falloff_can_be_turned_on_moved_and_off_without_dropping_the_tool() {
 
     e.dispatch(Command::SpatialFalloff(Some(ramp(0.75))))
         .unwrap();
-    assert!(e.live.is_some(), "the tool stays live");
+    assert!(e.session.live.is_some(), "the tool stays live");
     assert!(top_radius(&e) < 1e-9, "Scale 0% at the full end: a point");
 
     // Moving the falloff's Start (its handle) re-shapes the live preview.
@@ -68,14 +68,14 @@ fn the_falloff_can_be_turned_on_moved_and_off_without_dropping_the_tool() {
         },
     ))))
     .unwrap();
-    assert!(e.live.is_some());
+    assert!(e.session.live.is_some());
 
     e.dispatch(Command::SpatialFalloff(None)).unwrap();
-    assert!(e.live.is_some());
+    assert!(e.session.live.is_some());
     assert!((top_radius(&e) - 0.5).abs() < 1e-9, "off again: unshaped");
 
     // Back to the primitive's own values, then on again and Drop.
-    let mut p = e.live.as_ref().unwrap().params.clone();
+    let mut p = e.session.live.as_ref().unwrap().params.clone();
     p.radial.as_mut().unwrap().sides = 16;
     e.dispatch(Command::Preview(p)).unwrap();
     e.dispatch(Command::SpatialFalloff(Some(ramp(0.75))))
@@ -83,7 +83,7 @@ fn the_falloff_can_be_turned_on_moved_and_off_without_dropping_the_tool() {
     let shown = e.scene.active().unwrap().mesh.clone();
     let history = e.history.undo.len();
     e.dispatch(Command::Drop).unwrap();
-    assert!(e.live.is_none());
+    assert!(e.session.live.is_none());
     assert_eq!(e.scene.active().unwrap().mesh.vertices, shown.vertices);
     assert_eq!(e.history.undo.len(), history + 1, "one undo step");
     e.dispatch(Command::Undo).unwrap();
@@ -95,7 +95,7 @@ fn cube_and_sphere_follow_the_falloff_too() {
     for tool in [Tool::Box, Tool::Sphere] {
         let mut e = editor();
         e.dispatch(Command::Activate(tool)).unwrap();
-        let mut p = e.live.as_ref().unwrap().params.clone();
+        let mut p = e.session.live.as_ref().unwrap().params.clone();
         p.size = DVec3::splat(1.5);
         p.shape_falloff.offset = DVec3::new(1., 0., 0.);
         e.dispatch(Command::Preview(p)).unwrap();
@@ -104,7 +104,7 @@ fn cube_and_sphere_follow_the_falloff_too() {
             .unwrap();
         let shaped = &e.scene.active().unwrap().mesh.vertices;
         assert_ne!(&plain, shaped, "{tool:?}");
-        assert!(e.live.is_some(), "{tool:?}");
+        assert!(e.session.live.is_some(), "{tool:?}");
     }
 }
 
@@ -116,7 +116,7 @@ fn falloffs_that_need_existing_points_leave_the_shape_alone_and_say_why() {
         SelectionFalloff::default(),
     ))))
     .unwrap();
-    assert!(e.live.is_some());
+    assert!(e.session.live.is_some());
     assert!((top_radius(&e) - 0.5).abs() < 1e-9);
     assert!(e.primitive_falloff_note().unwrap().contains("Selection"));
 }
@@ -131,19 +131,17 @@ fn fit_falloff_to_shape_ramps_from_base_to_top() {
 }
 
 #[test]
-fn the_cylinder_op_follows_the_falloff_step_below_and_matches_the_tool() {
-    use crate::mesh_stack_tools::{add, ok, with_base};
+fn the_cylinder_op_follows_its_falloff_and_matches_the_tool() {
+    use crate::mesh_stack_tools::{add, add_falloff, ok, with_base};
     let (mut e, id) = with_base(Mesh::default());
-    e.dispatch(Command::SpatialFalloff(Some(ramp(0.75))))
-        .unwrap();
-    // The Falloff step takes a copy of the active falloff.
-    let op = add(&mut e, id, "falloff.meshop.item", serde_json::json!({}));
-    add(
+    let op = add(
         &mut e,
         id,
         "prim.cylinder.item",
         serde_json::json!({"falloffScale": 0, "sides": 12, "segments": 6, "makeUVs": false}),
     );
+    // The op's own falloff item (MSF-11: primitives stay shaped).
+    let f = add_falloff(&mut e, op, ramp(0.75));
     let op_mesh = ok(&e, id);
 
     let mut t = editor();
@@ -152,11 +150,11 @@ fn the_cylinder_op_follows_the_falloff_step_below_and_matches_the_tool() {
     live_cylinder(&mut t);
     assert_eq!(op_mesh.vertices, t.scene.active().unwrap().mesh.vertices);
 
-    // Clear the step's copy: the shape is round again.
-    e.dispatch(Command::SpatialFalloff(None)).unwrap();
-    let mut values = serde_json::Map::new();
-    values.insert("falloff".into(), serde_json::Value::Null);
-    e.dispatch(Command::MeshOpSet { op, values }).unwrap();
+    // Unlinked: the shape is round again.
+    e.dispatch(Command::MeshOpFalloff(Box::new(
+        operandi_core::meshop_tool_chain::FalloffEdit::Unlink { op, falloff: f },
+    )))
+    .unwrap();
     assert_ne!(ok(&e, id).vertices, op_mesh.vertices);
 }
 
@@ -174,6 +172,7 @@ fn an_old_primitive_ops_own_falloff_copy_is_read_and_ignored() {
             time: Default::default(),
             notes: Default::default(),
             falloff: None,
+            reads: &[],
         };
         def.run(&ctx, values).unwrap()
     };

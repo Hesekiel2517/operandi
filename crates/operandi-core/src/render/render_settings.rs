@@ -144,6 +144,55 @@ pub struct RenderSettings {
     /// Preview tab, Max Render Time (RI-P02) in minutes; 0 is no limit.
     /// Never used by F9.
     pub preview_time_limit: f64,
+    /// Bloom and Glare, applied to the finished picture (the Render
+    /// window's Image Processing tab; post_effects.rs). Native version 68;
+    /// left out of files while off at their defaults.
+    #[serde(skip_serializing_if = "crate::post_effects::PostEffects::is_default")]
+    pub post: crate::post_effects::PostEffects,
+    /// The Renderer choice (renderer kits): the full id of the renderer
+    /// Render uses, `cycles` or `<kit id>.<name>` (`kit_render`). A kit
+    /// renderer that is missing is kept as it is (KIT-1). Native version
+    /// 70; left out of files while Cycles.
+    #[serde(skip_serializing_if = "is_cycles")]
+    pub renderer: String,
+}
+
+fn is_cycles(id: &String) -> bool {
+    id == DEFAULT_RENDERER
+}
+
+/// Built-in renderers: (id, label). A kit renderer's id always has a dot
+/// in it (`<kit>.<name>`, `kit_render`), so it can't take one of these.
+pub const BUILT_IN_RENDERERS: [(&str, &str); 1] = [("cycles", "Cycles")];
+
+/// The renderer a scene uses unless it says otherwise.
+pub const DEFAULT_RENDERER: &str = "cycles";
+
+/// Whether `id` is a built-in renderer.
+pub fn is_built_in_renderer(id: &str) -> bool {
+    BUILT_IN_RENDERERS.iter().any(|(b, _)| *b == id)
+}
+
+/// A renderer id a scene may store: a built-in one or `<kit>.<name>`
+/// (each part shaped like a kit id). Unknown kits' ids are kept (KIT-1).
+pub fn check_renderer_id(id: &str) -> crate::Result<()> {
+    if is_built_in_renderer(id) {
+        return Ok(());
+    }
+    let shaped = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 32
+            && s.starts_with(|c: char| c.is_ascii_lowercase())
+            && s.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+    };
+    match id.split_once('.') {
+        Some((kit, name)) if shaped(kit) && shaped(name) => Ok(()),
+        _ => Err(format!(
+            "Renderer \"{id}\" isn't a renderer id: use {} or <kit id>.<renderer name>",
+            BUILT_IN_RENDERERS.map(|(b, _)| b).join(", ")
+        )),
+    }
 }
 
 impl Default for RenderSettings {
@@ -164,6 +213,8 @@ impl Default for RenderSettings {
             // time limit.
             preview_convergence: 1.0,
             preview_time_limit: 0.0,
+            post: Default::default(),
+            renderer: DEFAULT_RENDERER.into(),
         }
     }
 }
@@ -233,7 +284,14 @@ impl RenderSettings {
                 "Max Render Time must be 0 to {MAX_PREVIEW_MINUTES} minutes"
             ));
         }
-        Ok(())
+        check_renderer_id(&self.renderer)?;
+        self.post.validate()
+    }
+
+    /// Whether the scene renders with a kit's renderer rather than a
+    /// built-in one (the Cycles-only rows then grey out).
+    pub fn uses_kit_renderer(&self) -> bool {
+        !is_built_in_renderer(&self.renderer)
     }
 
     pub fn is_default(&self) -> bool {
@@ -249,6 +307,7 @@ impl RenderSettings {
             denoise: self.denoise,
             adaptive_threshold: self.adaptive_threshold,
             direct_caustics: self.direct_caustics.clone(),
+            renderer: self.renderer.clone(),
             ..Self::default()
         };
         *self != old_rows

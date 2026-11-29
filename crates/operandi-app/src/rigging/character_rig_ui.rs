@@ -91,7 +91,7 @@ impl Operandi {
     /// and drags it in the plane facing the view; its moves become one
     /// step on release.
     pub(super) fn rig_guide_press(&mut self, pos: Pos2, r: Rect) -> Option<input::GestureKind> {
-        if self.editor.live.is_some() {
+        if self.editor.session.live.is_some() {
             return None;
         }
         let g = self.pick_guide(pos, r)?;
@@ -128,14 +128,14 @@ mod tests {
         let mut a = crate::tests::box_app();
         a.execute("operandi.acs.rigAdd");
         let knee = a.editor.scene.character_rigs()[0]
-            .guide("leg.L.knee")
+            .guide("leg.L.shin")
             .unwrap();
         let r = Rect::from_min_size(Pos2::ZERO, vec2(800., 600.));
         let at = cr::world_pos(&a.editor.scene, knee);
         let (screen, _) = a.camera.projector(r).project(at).unwrap();
         let steps = a.editor.history.undo.len();
         let Some(input::GestureKind::Skeleton(d)) = a.rig_guide_press(screen, r) else {
-            panic!("the press should pick the knee guide");
+            panic!("the press should pick the shin guide");
         };
         assert!(d.guide);
         assert_eq!(a.editor.scene.selection.item, Some(knee));
@@ -145,9 +145,9 @@ mod tests {
         assert_eq!(a.editor.history.undo.len(), steps + 1, "one undo step");
         let moved = cr::world_pos(&a.editor.scene, knee);
         assert!(moved.distance(at) > 1e-3);
-        // Symmetry: the right knee followed, mirrored.
+        // Symmetry: the right shin followed, mirrored.
         let right = a.editor.scene.character_rigs()[0]
-            .guide("leg.R.knee")
+            .guide("leg.R.shin")
             .unwrap();
         let rp = cr::world_pos(&a.editor.scene, right);
         assert!((rp - DVec3::new(-moved.x, moved.y, moved.z)).length() < 1e-9);

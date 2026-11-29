@@ -124,9 +124,8 @@ fn par_t14_combined_families_are_distinct_steps_and_shared_grid() {
         assert_eq!(a.toolbox_rects[name].size(), first.size());
     }
     assert_eq!(first.height(), a.toolbox_rects["Cube"].height());
-    assert!(
-        (a.toolbox_rects["Scale"].right() - a.toolbox_rects["Category Create"].right()).abs() <= 1.
-    );
+    // TMB-06: the tabs float beside the bar, on the viewport side.
+    assert!(a.toolbox_rects["Category Create"].left() > a.toolbox_rects["Scale"].right());
     a.activate(Tool::Transform);
     let n = a.editor.history.undo.len();
     let r = a.viewport_rect;
@@ -278,7 +277,7 @@ fn par_t05_property_text_focus_expressions_invalid_escape_and_history() {
     draw(&mut a, &ctx, vec2(1440., 900.), vec![key(Key::Enter)]);
     assert_eq!(a.editor.scene, before);
     draw(&mut a, &ctx, vec2(1440., 900.), vec![key(Key::Q)]);
-    assert!(a.editor.live.is_none());
+    assert!(a.editor.session.live.is_none());
     draw(&mut a, &ctx, vec2(1440., 900.), vec![key(Key::Escape)]);
     assert_eq!(a.editor.scene, before);
 }
@@ -465,11 +464,11 @@ fn free_center_handle_and_click_away_center() {
     let away = r.left_top() + vec2(60., r.height() / 2.);
     assert!(a.pick_component(away, r).is_none());
     drag(&mut a, &ctx, away, away + vec2(40., 0.));
-    let live = a.editor.live.as_ref().unwrap();
+    let live = a.editor.session.live.as_ref().unwrap();
     let center = live.action_frame.unwrap().center;
     let (projected, _) = a.camera.project(center, r).unwrap();
     assert!(projected.distance(away) < 1., "{projected:?} vs {away:?}");
-    assert!(a.editor.tweaks.can_undo(), "{}", a.status);
+    assert!(a.editor.session.tweaks.can_undo(), "{}", a.status);
     assert_ne!(a.editor.history.undo.last().unwrap().before, a.editor.scene);
 }
 
@@ -557,4 +556,108 @@ fn item_transform_edits_every_selected_item_and_shows_mixed() {
     assert!((x(&a, second) - x(&a, first) - 1.).abs() < 1e-9);
     a.run(Command::Undo);
     assert_eq!(a.editor.scene.items, before.items);
+}
+
+/// #55 (Leo): in Item mode, pressing on an item in the 3D view and
+/// releasing over an Items list row parents it to that row's item; one
+/// undo step takes it back. Released over the view it's a plain select.
+#[test]
+fn an_item_dragged_from_the_view_onto_a_list_row_is_parented() {
+    let mut a = box_app();
+    a.run(Command::Mode(Mode::Item));
+    a.run(Command::NewMesh);
+    let cube = a.editor.scene.items[0].id;
+    let other = a.editor.scene.selection.item.unwrap();
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let size = vec2(1440., 900.);
+    a.camera.view = View::Perspective;
+    for _ in 0..2 {
+        draw(&mut a, &ctx, size, vec![]);
+    }
+    // The cube's middle in the view; the other mesh's row in the list.
+    let r = a.viewport_rect;
+    let on_cube = a.camera.project(DVec3::ZERO, r).unwrap().0;
+    let row = a.scene_rows[&other].center();
+    let undo = a.editor.history.undo.len();
+    draw(&mut a, &ctx, size, vec![Event::PointerMoved(on_cube)]);
+    draw(
+        &mut a,
+        &ctx,
+        size,
+        vec![pointer(on_cube, true, Modifiers::NONE)],
+    );
+    for k in 1..=4 {
+        let at = on_cube + (row - on_cube) * (k as f32 / 4.);
+        draw(&mut a, &ctx, size, vec![Event::PointerMoved(at)]);
+    }
+    draw(
+        &mut a,
+        &ctx,
+        size,
+        vec![pointer(row, false, Modifiers::NONE)],
+    );
+    draw(&mut a, &ctx, size, vec![]);
+    assert_eq!(
+        a.editor.scene.item(cube).unwrap().parent,
+        Some(other),
+        "{}",
+        a.status
+    );
+    assert!(
+        a.editor.history.undo.len() <= undo + 2,
+        "selection + parent"
+    );
+    a.run(Command::Undo);
+    assert_eq!(a.editor.scene.item(cube).unwrap().parent, None);
+}
+
+/// #82: a Shift-press on empty space in the view keeps the selection; let
+/// go over a list row it parents nothing. Only a press on an item carries
+/// items to the list.
+#[test]
+fn a_press_on_empty_space_dragged_onto_a_list_row_parents_nothing() {
+    let mut a = box_app();
+    a.run(Command::Mode(Mode::Item));
+    a.run(Command::NewMesh);
+    let cube = a.editor.scene.items[0].id;
+    let other = a.editor.scene.selection.item.unwrap();
+    // The cube selected, as the issue's step 1.
+    a.run(Command::SelectItem(Some(cube)));
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let size = vec2(1440., 900.);
+    a.camera.view = View::Perspective;
+    for _ in 0..2 {
+        draw(&mut a, &ctx, size, vec![]);
+    }
+    let r = a.viewport_rect;
+    let empty = r.left_top() + vec2(40., r.height() - 120.);
+    let row = a.scene_rows[&other].center();
+    let before = a.editor.scene.items.clone();
+    for modifiers in [Modifiers::SHIFT, Modifiers::NONE] {
+        draw(&mut a, &ctx, size, vec![Event::PointerMoved(empty)]);
+        draw(&mut a, &ctx, size, vec![pointer(empty, true, modifiers)]);
+        for k in 1..=4 {
+            let at = empty + (row - empty) * (k as f32 / 4.);
+            draw(&mut a, &ctx, size, vec![Event::PointerMoved(at)]);
+        }
+        draw(&mut a, &ctx, size, vec![pointer(row, false, modifiers)]);
+        draw(&mut a, &ctx, size, vec![]);
+        assert_eq!(
+            a.editor.scene.item(cube).unwrap().parent,
+            None,
+            "{modifiers:?}"
+        );
+        assert_eq!(
+            a.editor
+                .scene
+                .items
+                .iter()
+                .map(|i| i.parent)
+                .collect::<Vec<_>>(),
+            before.iter().map(|i| i.parent).collect::<Vec<_>>(),
+            "{modifiers:?}: nothing reparented"
+        );
+    }
 }

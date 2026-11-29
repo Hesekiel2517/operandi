@@ -26,6 +26,13 @@ The environment picture in the 3D view (HDRI, 2026-11-12) names half 2.7.1
 (MIT OR Apache-2.0) directly for its Rgba16Float texture; it was already in
 the tree through exr. No new crate.
 
+Renderer kits (2026-11-28, `operandi-cycles/src/kit_renderer.rs`) name exr
+1.74.2 and png 0.18 directly in operandi-cycles, to read a kit renderer's
+pictures; both were already in the tree (the app and core use them). No
+new crate. The example kit's helper (`examples/kits/snapshot_preview`) is
+its own workspace and uses serde_json only; it doesn't build with
+Operandi.
+
 The dependency inventory below includes platform-conditional dependencies; inclusion
 does not mean that every package is linked into the macOS binary. Cargo.lock pins
 checksums and sources. Upstream license texts remain in the Cargo registry source
@@ -699,6 +706,10 @@ file. No ArtCraft names or logos are used.
   `bake/curvature.rs` (from `crates/bake/src/map/curvature.rs`),
   `uv_atlas.rs` (from `crates/geom/src/unwrap.rs`) and
   `interchange/threemf.rs` (structure of craft-libs `crates/mesh/src/threemf.rs`).
+- `operandi-paint/src/tile.rs` (copy-on-write 64 × 64 image tiles: the
+  shared tile table, shared tiles, unallocated tiles reading zero), from
+  `parked/texture-painting/texel/src/tile.rs`, made generic over the sample
+  type and channel count (painting speed pass, 2026-11-27).
 - `operandi-core/src/anim/time_tick.rs` (exact time: `Tick`, `FrameRate`), from
   craft-libs `crates/time/src/lib.rs` at 42bb9d35, cut to the Tick and
   FrameRate part (phase 0 doors, 2026-11-17).
@@ -982,6 +993,23 @@ its `src/meta.rs` `Preview` record; the attribution is at the top of
 `modo.rs`. Its list of known chunk ids was also used as a checklist so the
 LXO readers skip unused records with a note. Not a crate dependency; its
 docs, tests and fixtures are not used. No new crates.
+
+## Auto Character System (2026-11-23, Auto Rig; ported from 2026-11-28)
+
+**Auto Character System 3** (<https://github.com/lukpazera/AutoCharacterSystem>),
+Copyright (c) 2024 Lukasz Pazera, **MIT** (`LICENSES/MIT-AutoCharacterSystem.txt`;
+also in `NOTICE` and `AUTHORS.md`). Thank you, Lukasz. Operandi's Auto Rig
+(`operandi-core/src/rigging/character_rig.rs`, `character_rig_commands.rs`,
+`acs3_biped.rs`, `operandi-app/src/rigging/character_rig_ui.rs`) is being
+ported from it (the maintainer, 2026-11-28; Lukasz agreed and asked to be
+credited by name), from commit 6805cdf6. Phase 1, `acs3_biped.rs`: the
+Biped preset's guides, proportions and names, its bind skeleton and joint
+counts, and its guide symmetry, from `Presets/Rigs/Biped.lxp`,
+`modules/spine.py`, `modules/base_twist.py`, `rs/guide_symmetry.py` and
+`rs/naming_schemes/standard.py`; the file carries the MIT notice. Its
+compiled plug-ins are not used, and nothing from the Modo SDK it builds
+against. Not a crate dependency. Credited in About, the Auto Rig tooltip,
+AUTHORS.md and the guide's Auto Rig page.
 
 ## Curve fitting from VectorCraft (2026-11-17)
 

@@ -57,6 +57,15 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
 - **UIC-10** The menu bar's menus drop down, with sub-menus. They are built
   from the same form data as panels, so users can customise them the same
   way [ref]. (Form editor is future work [OP].)
+- **UIC-315** A menu entry's shortcut sits at the entry's right end, in
+  a dimmer colour than its label, with no brackets (#88). On a Mac it is
+  written the Mac way: ⌃⌥⇧⌘ then the key (⇧⌘S), as Apple's menu
+  guidelines do; elsewhere as the input map writes it (Shift+Ctrl+S).
+  File has the standard New (⌘N), Open… (⌘O), Save (⌘S) and Save As…
+  (⇧⌘S). File > Open Recent lists the last 10 scenes opened or saved,
+  newest first, by file name (with the folder when two share a name),
+  and ends with Clear Menu; a file that has gone is dropped when picked.
+  [OP] [Owner-approved, 2026-11-28]
 - **UIC-11** Under the menu bar sits the layout bar: one tab per layout
   (workspace). Clicking a tab switches to that layout. [ref]
 - **UIC-12** A "+" after the last tab creates a new layout, added at the
@@ -85,6 +94,29 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   pointer, with up to 8 entries in a ring. Only the first 8 entries of a
   pie's list are used, and disabled entries still take their slot. The
   default view pie is on Ctrl+Space. [ref] Details: PM spec.
+- **UIC-308** A pie is a form with style pie (UIC-210). Shipped pies are
+  files; user pies and changed copies of shipped ones layer over them and
+  can be reverted (UIC-216). No pie is hard-coded.
+- **UIC-309** A pie slot holds one command line, any line the registry
+  knows, including a user alias or @macro (UIC-222), shown as text, icon
+  or both; or it is empty and keeps its place.
+- **UIC-310** A slot may open another pie (a sub-pie). It opens in place,
+  at the same centre; Esc, or moving back to the centre and releasing,
+  goes back one level. A pie can never contain itself.
+- **UIC-311** Any pie, shipped or user-made, can be bound to a key through
+  the Input Map (the line operandi.pie.open <id>), with the normal clash
+  warning; per-layout keys apply (UIC-201).
+- **UIC-312** Export Pie / Import Pie write and read one file holding the
+  pie and all its sub-pies.
+- **UIC-313** The pie's name sits in the centre, with its slots radiating
+  out around it. A sub-pie shows its own name there.
+  [Owner-approved, 2026-11-27: UIC-308..313]
+- **UIC-314** A control's icon (pie slot, toolbox, toolbar or menu
+  button) is chosen from a searchable grid of built-in icons or from a
+  custom image file, or cleared. Pick (UIC-212) fills it with the picked
+  button's icon. A custom file is copied into the user's data folder and
+  travels inside exported pies and forms; a missing file shows a
+  placeholder. [OP] [Owner-approved, 2026-11-27]
 
 ## 3. Tabs and buttons
 
@@ -379,7 +411,10 @@ showing its key. Nothing else.
   the column's width; its label is left-aligned, and its key is shown
   right-aligned in dim text: **"Ret"** on OK, **"Esc"** on Cancel. [ref]
   Any extra buttons (rare: e.g. Apply, Reset) go below Cancel, same style
-  [OP].
+  [OP]. The column is 70 wide (UIC-94) unless a label and its key don't
+  fit: then the whole column grows to the widest button, so every button
+  stays the same width and no label runs past its edge (e.g. "Skip This
+  Build") [OP, the maintainer 2026-11-27].
 - **UIC-85** Keys: Enter = OK and Esc = Cancel, wherever focus is in the
   dialog. [ref] While a field is being typed in, the first Enter only
   commits that field; the next Enter is OK [OP][Q].
@@ -428,7 +463,7 @@ showing its key. Nothing else.
   | Gap label → field | 8 |
   | Field column width | at least 200 |
   | Divider gap (each side) | 6 |
-  | Button column width | 70 |
+  | Button column width | at least 70; wider to fit the longest label (UIC-84) |
   | Button height / gap between buttons | 20 / 4 |
   | Checkbox box | 14 square |
 
@@ -543,9 +578,9 @@ small header row at the top holds the preset pop-ups.
     **undefined**.
   Clicking it sets or removes a key at the current time; clicking the row's
   label selects the channel (UIC-119). A preference can hide the whole
-  column. [ref] **Operandi now:** only "none" and "constant" can happen
-  until keys and links exist, so only those two show; clicking does
-  nothing yet [OP]. Rows that aren't channels have no circle, but their
+  column. [ref] **Operandi now:** every state shows; keyable rows (items,
+  lights, cameras, materials and shader layers, environments, rig pieces)
+  key on a click (GitHub #41) [OP]. Rows that aren't channels have no circle, but their
   fields still start at the same field-column edge, so every field lines
   up. [ref; column alignment OP]
 - **UIC-113** **Fields** all share one column and one width, filling to
@@ -892,6 +927,11 @@ Added 2026-11-14, the maintainer's OK.
   Its place is kept per view as a fraction of the view, clamped inside it,
   as layout state (UIC-73), not scene data. Changes in it apply live, one
   undo step each (UIC-182). [OP]
+- **UIC-189** **Floating windows stay above the main window** (the
+  maintainer, 2026-11-27). A floating window (UIC-183), including Preview
+  and Render, stays in front of Operandi's main window, so clicking the
+  main window never buries it. It stays above Operandi only, not above
+  other apps. [OP]
 
 ## 14. Layouts
 
@@ -941,6 +981,8 @@ until then the current behaviour stays. 1: UIC-190, 191, 195, 196, 198,
   order: Model, UV, Brush (sculpting + painting), Setup, Animation,
   Workbench, Game. A set with one form shows it without a tab strip; a
   set with no tools shows an empty toolbox with a short note (UIC-209).
+  Update (2026-11-28, TMB-02): the tabs are a vertical strip beside the
+  toolbox, never a row along the top.
 - **UIC-198** Every way of switching runs one command, `layout.restore`.
   Switching back shows a layout exactly as it was left. [ref]
 - **UIC-199** Changes are remembered automatically. Save Layout, Save
@@ -982,6 +1024,45 @@ until then the current behaviour stays. 1: UIC-190, 191, 195, 196, 198,
   [ref]
 - **UIC-216** Shipped forms are read-only; user edits are kept separately,
   win, and can be reverted. [ref]
+
+### The three-mode tool bar (TMB rules)
+Added 2026-11-28, the maintainer's OK (Sylvain's proposal). The full rule
+set is TMB-01..42 in the build spec; rules bind as each build step lands.
+Step 1 (landed): TMB-01..08, TMB-21, TMB-22, TMB-24..26, TMB-28, TMB-29.
+- **TMB-01** The tool bar has modes: **Open** (default; icon and name per
+  button, group labels, Tool Properties below) and **Compact** (one column
+  of icons, Tool Properties as a pop-out). **Collapsed** comes with step 2.
+- **TMB-02** No row of tabs along the top of the tool bar, anywhere: the
+  vertical tab strip replaces it. A strip of its own docks only at a side
+  of a panel; layouts saved with the top row open with the toolbox's own
+  strip. Updates UIC-197 (the set buttons stay in the tool set bar).
+- **TMB-03 / TMB-04** Compact keeps Open's order and grouping (groups split
+  by a gap instead of a label) and is one icon wide: never two buttons on
+  a row. A button without an icon shows its initials (provisional).
+- **TMB-05** Changing mode never changes the active tool or the shown tab.
+- **TMB-06..08** The strip sits on the viewport side and shows while the
+  pointer is over the tool bar or the strip, hiding 0.35 s after it leaves
+  both. While hidden a thin grip line marks the bar's edge; a tap there on
+  a touch screen shows it for 4 s. It floats over the view's edge, below
+  the view's header row, and never moves the view; presses on it never
+  reach the view.
+- **TMB-21 / TMB-22 / TMB-24** The mode is saved per layout; files without
+  one open in Open.
+- **TMB-23 / TMB-26** No "tool bar style" preference and no second code
+  path for an old style.
+- **TMB-25** Tabs always visible = a strip hide delay of Never (the
+  preference arrives with step 2).
+- **TMB-28** The Transform row, Mesh Cleanup and New Mesh show only in
+  Open; their keys work in every mode.
+- **TMB-29** (amended by the maintainer, 2026-11-28) In Compact the tool
+  bar is its icon column only and the view gets the room. Tool Properties
+  is a popover (UIC-181's look) as wide as the bar is in Open, shown while
+  a tool is active and gone when the tool is dropped (no roll-off). Its
+  title strip drags it, its corner grip resizes it (never the window's
+  size), and it comes back where and how big it was left; its circle
+  drops the tool. It never moves the strip or the view.
+- TMB-41 (step 3) replaces the 2026-11-23 rule that tool tabs keep a fixed
+  order.
 
 ### Builder rule where the reference is silent
 - **UIC-209** A missing panel kind shows an empty named panel; an unknown
@@ -1169,5 +1250,5 @@ Added 2026-11-23. *Applies from: when the guide skeleton merges.*
 1 General UIC-01..07 · 2 Menus/layouts UIC-10..19 · 3 Tabs/buttons
 UIC-20..27 · 4 Lists/trees UIC-30..42 · 5 Fields UIC-50..59 · 6 Popovers
 UIC-60..66 · 7 Viewports/windows UIC-70..78 · 8 Dialogs UIC-80..99 · 9 Property
-panels UIC-100..126 · 10 Tree lists UIC-130..157 · 11 Commands UIC-160..165 · 12 Rendering UIC-170..174 · 13 Popovers vs floating windows UIC-180..188 · 14 Layouts UIC-190..219 · 15 Command history and macros UIC-220..239 · 16 Future doors UIC-240..259 · 18 User Guide UIC-300..305. Gaps in numbering are left for
+panels UIC-100..126 · 10 Tree lists UIC-130..157 · 11 Commands UIC-160..165 · 12 Rendering UIC-170..174 · 13 Popovers vs floating windows UIC-180..189 · 14 Layouts UIC-190..219 · 15 Command history and macros UIC-220..239 · 16 Future doors UIC-240..259 · 18 User Guide UIC-300..305. Gaps in numbering are left for
 later rules in the same topic; never renumber an existing rule.

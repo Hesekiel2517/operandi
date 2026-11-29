@@ -25,10 +25,22 @@ mod a37_combined;
 #[cfg(operandi_specs)]
 #[path = "absolute_scaling_spec.rs"]
 mod absolute_scaling_spec;
+#[path = "ac_local_opposite_walls.rs"]
+mod ac_local_opposite_walls;
+#[path = "ac_local_touching_faces.rs"]
+mod ac_local_touching_faces;
 #[path = "ac_rules_step1.rs"]
 mod ac_rules_step1;
+#[path = "ac_rules_step2.rs"]
+mod ac_rules_step2;
+#[path = "ac_rules_step3.rs"]
+mod ac_rules_step3;
+#[path = "ac_rules_step4.rs"]
+mod ac_rules_step4;
 #[path = "ac_symmetry_rulebook.rs"]
 mod ac_symmetry_rulebook;
+#[path = "acs3_biped.rs"]
+mod acs3_biped;
 #[path = "action_center_islands.rs"]
 mod action_center_islands;
 #[path = "action_center_local_axes.rs"]
@@ -99,6 +111,8 @@ mod chamfer_basic;
 #[cfg(operandi_specs)]
 #[path = "chamfer_edit_clean_spec.rs"]
 mod chamfer_edit_clean_spec;
+#[path = "channel_copy_paste.rs"]
+mod channel_copy_paste;
 #[path = "character_rig.rs"]
 mod character_rig;
 #[path = "checkpoint_boundary.rs"]
@@ -142,6 +156,8 @@ mod delete_orphan_points;
 mod diagonal_redirect_spec;
 #[path = "dicer.rs"]
 mod dicer;
+#[path = "document_state_tool_session.rs"]
+mod document_state_tool_session;
 #[path = "doors.rs"]
 mod doors;
 #[path = "drag_cost_probe.rs"]
@@ -181,6 +197,8 @@ mod edge_bevel_measured;
 mod edge_bevel_normal_map;
 #[path = "edge_bevel_options.rs"]
 mod edge_bevel_options;
+#[path = "edge_bevel_roundness.rs"]
+mod edge_bevel_roundness;
 #[path = "edge_bevel_stuck.rs"]
 mod edge_bevel_stuck;
 #[path = "edge_bevel_support.rs"]
@@ -289,6 +307,8 @@ mod i2_live_history;
 mod i2_origin_active_save_confirmation;
 #[path = "i2_review_fixes.rs"]
 mod i2_review_fixes;
+#[path = "identity_blocks.rs"]
+mod identity_blocks;
 #[path = "identity_positions.rs"]
 mod identity_positions;
 #[path = "ik_body.rs"]
@@ -323,10 +343,20 @@ mod item_tabs_tier3;
 mod item_transforms_measured;
 #[path = "join_symmetry.rs"]
 mod join_symmetry;
+#[path = "kit_commands.rs"]
+mod kit_commands;
+#[path = "kit_reference.rs"]
+mod kit_reference;
+#[path = "kit_renderers.rs"]
+mod kit_renderers;
+#[path = "kits.rs"]
+mod kits;
 #[path = "last_mesh.rs"]
 mod last_mesh;
 #[path = "last_mesh_delete.rs"]
 mod last_mesh_delete;
+#[path = "layer_channel_keys.rs"]
+mod layer_channel_keys;
 #[path = "light_properties.rs"]
 mod light_properties;
 #[path = "light_properties_tier2.rs"]
@@ -443,6 +473,8 @@ mod meshop_curve_convert;
 mod meshop_curve_fill;
 #[path = "meshop_curve_rebuild.rs"]
 mod meshop_curve_rebuild;
+#[path = "meshop_curve_rebuild_spans.rs"]
+mod meshop_curve_rebuild_spans;
 #[path = "meshop_curve_sweep.rs"]
 mod meshop_curve_sweep;
 #[path = "meshop_curve_winding.rs"]
@@ -469,8 +501,12 @@ mod meshop_element_selection;
 mod meshop_falloff_batch7;
 #[path = "meshop_hard_edge.rs"]
 mod meshop_hard_edge;
+#[path = "meshop_lace.rs"]
+mod meshop_lace;
 #[path = "meshop_loop_slice.rs"]
 mod meshop_loop_slice;
+#[path = "meshop_option_order.rs"]
+mod meshop_option_order;
 #[path = "meshop_part_tag.rs"]
 mod meshop_part_tag;
 #[path = "meshop_polygon_type.rs"]
@@ -487,10 +523,14 @@ mod meshop_slicers_batch5;
 mod meshop_text;
 #[path = "meshop_thicken.rs"]
 mod meshop_thicken;
+#[path = "meshop_tidy_selops.rs"]
+mod meshop_tidy_selops;
 #[path = "meshop_tool_pipe_batch6.rs"]
 mod meshop_tool_pipe_batch6;
 #[path = "meshop_uv_batch4.rs"]
 mod meshop_uv_batch4;
+#[path = "meshop_uv_transform.rs"]
+mod meshop_uv_transform;
 #[path = "meshop_vertex_maps_batch4.rs"]
 mod meshop_vertex_maps_batch4;
 #[path = "mid_tool_undo.rs"]
@@ -507,6 +547,8 @@ mod multi_active_transforms;
 mod multi_mesh_undo_trim;
 #[path = "multires.rs"]
 mod multires;
+#[path = "muscle.rs"]
+mod muscle;
 #[path = "native_wire_contract.rs"]
 mod native_wire_contract;
 #[cfg(operandi_specs)]
@@ -528,6 +570,8 @@ mod nits_batch_3;
 mod nits_batch_4;
 #[path = "nits_batch_5.rs"]
 mod nits_batch_5;
+#[path = "no_keyholes.rs"]
+mod no_keyholes;
 #[path = "numeric_session_guard.rs"]
 mod numeric_session_guard;
 #[cfg(operandi_specs)]
@@ -537,6 +581,8 @@ mod offset_flatten_clean_spec;
 mod one_point_polygon;
 #[path = "packed_mesh.rs"]
 mod packed_mesh;
+#[path = "paint_identity.rs"]
+mod paint_identity;
 #[path = "paint_images.rs"]
 mod paint_images;
 #[path = "paint_inks.rs"]
@@ -605,6 +651,8 @@ mod polygon_connected_double_click;
 #[cfg(operandi_specs)]
 #[path = "polygon_extrude_measured.rs"]
 mod polygon_extrude_measured;
+#[path = "polygon_loop_many.rs"]
+mod polygon_loop_many;
 #[path = "polygon_make_basic.rs"]
 mod polygon_make_basic;
 #[path = "polygon_merge.rs"]
@@ -638,6 +686,8 @@ mod polygons_m17;
 mod polyscale_offset_clean_spec;
 #[path = "pose_tool.rs"]
 mod pose_tool;
+#[path = "post_effects.rs"]
+mod post_effects;
 #[path = "primitive_falloff.rs"]
 mod primitive_falloff;
 #[path = "primitive_falloff_numeric.rs"]
@@ -697,6 +747,8 @@ mod scale_to_zero;
 mod scene_budget;
 #[path = "scene_transfer.rs"]
 mod scene_transfer;
+#[path = "schematic_channels.rs"]
+mod schematic_channels;
 #[path = "schematic_layout.rs"]
 mod schematic_layout;
 #[path = "schematic_pages.rs"]
@@ -756,6 +808,8 @@ mod sketch_extrude_drag_clean_spec;
 mod skin;
 #[path = "skin_bind.rs"]
 mod skin_bind;
+#[path = "skin_influence.rs"]
+mod skin_influence;
 #[path = "skin_weights.rs"]
 mod skin_weights;
 #[path = "slice_tools.rs"]

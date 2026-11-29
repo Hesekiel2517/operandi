@@ -138,6 +138,7 @@ jobs:
         shell: bash
         env:
           FOLDER: ${{ steps.where.outputs.folder }}
+          RELEASE: ${{ steps.where.outputs.release }}
         run: |
           set -eu
           cd website
@@ -146,7 +147,37 @@ jobs:
             echo "The guide on the website is already up to date."
             exit 0
           fi
-          git -c user.name="Operandi guide bot" \
-              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit -q -m "guide/$FOLDER: from operandi ${GITHUB_SHA::8}"
-          git push
+          commit() {
+            git -c user.name="Operandi guide bot" \
+                -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                commit -q -m "guide/$FOLDER: from operandi ${GITHUB_SHA::8}"
+          }
+          commit
+          ours=$(git rev-parse HEAD)
+
+          # The website's own bot commits there too (it refreshes search
+          # tags a few seconds after each guide push), so the website can
+          # move on between our checkout and our push. Then start again from
+          # its newest commit and put back just the paths this job writes,
+          # taken from our commit. (A rebase would conflict: that bot
+          # rewrites the same guide pages.) Up to five tries.
+          paths=("public/guide/$FOLDER" public/guide/index.html public/guide/404.html)
+          [ -n "$RELEASE" ] && [ -d public/guide/latest ] && paths+=(public/guide/latest)
+          for attempt in 1 2 3 4 5; do
+            if git push; then
+              exit 0
+            fi
+            echo "The website moved on while publishing (try $attempt); starting again from its newest commit."
+            sleep $((attempt * 10))
+            git fetch -q origin main
+            git reset -q --hard FETCH_HEAD
+            git rm -rq --ignore-unmatch "${paths[@]}"
+            git checkout "$ours" -- "${paths[@]}"
+            if git diff --cached --quiet; then
+              echo "The guide on the website is already up to date."
+              exit 0
+            fi
+            commit
+          done
+          echo "Could not push the guide to the website after 5 tries." >&2
+          exit 1

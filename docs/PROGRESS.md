@@ -1,5 +1,115 @@
 # Milestone progress ledger
 
+- **Muscles stage 2, part C (2026-11-29, branch muscles-stage2-c-body-muscles, on top of part B):** `operandi.muscle.addBodyMuscles` (MU-80, MU-81): per side Bicep, Tricep, Forearm_Top, Forearm_Under, Thigh_Front, Thigh_Back, Calf, Pectoral on a bound ACS3 Biped, from one table (`BODY_MUSCLES` in new `rigging/muscle_rig.rs`; Add Arm Muscles is its first two rows and moved there), anchors offset from the bones in character heights, attached to every bound mesh, only missing ones added, one undo. `operandi.muscle.mirror` (MU-82): makes or updates a muscle's twin (`_L`/`_R` swapped, else " Mirror"), across the rig root's X = 0 or the world's, using the other side's rig joints or mirrored anchor locators, from the setup pose. Rig tab buttons with placeholder icons (biped-rig, muscle) until the studio ones are rendered. MU-83: `mu83_build_the_body_demo_scene` (ignored test) writes the second demo scene, a biped with a capsule stand-in body, the full set and a keyed flex; the GIF is Mac work. Tests: core `muscle.rs` mu80 (2), mu81, mu82 (3). Provisional: MU-Q40..Q44. GUI check: docs/MUSCLES_BODY_GUI_QA.md.
+- **Muscles stage 2, part B (2026-11-29, branch muscles-stage2-b-leftovers):** MU-70 Tension and Bulge on the Muscle step show the channel status light (UIC-112) in Properties; Bulge is a new channel, `muscleBulge`, next to `muscleTension`, and both key through `operandi.meshop.set` like any posed value. MU-71 live jiggle on hand moves: `muscle::LiveJiggle` is a view-only spring per muscle on the wall clock; only the 3D view's drawing evaluates inside `LiveJiggle::frame` (app `rigging/muscle_live_ui.rs`), with playback stopped and out of Setup, and it redraws until still (fades out 0.5 s after the last move). Playing, scrubbing, renders, exports and the bridge are untouched (MU-31). MU-72: scripted hand test `mu72_add_arm_muscles_in_use` found nothing; the eyes-and-mouse list is docs/MUSCLES_ARM_GUI_QA.md, still to be run on the Mac. Tests: core `muscle.rs` mu70, mu71 (3), mu72. Provisional: MU-Q30..Q33.
+- **Muscles stage 2, part A: any item drives the skin (2026-11-29, branch muscles-stage2-a-item-influences):** a skin's influences can be any item with a place (locator, group, mesh, muscle), moving their points by the item's move from its setup pose, never by its shape (MU-60, MU-63). Joints still come in as links; other items are read as two matrices each through `OpDef::scene_reads`, so an influence never waits on that item's own stack. Commands: `operandi.skin.addInfluence` (Setup mode, empty map named after the item), `.fillByDistance` (smooth fade to Radius, taken out of the other influences), `.removeInfluence` (share goes back; joints too). Rig tab ▸ Skin: Add Influence, Fill by Distance (dialog). Items list: Skin row influences show the item's own icon; their menu gains Fill by Distance… and Remove Influence. `operandi.skin.query` says joint or item per influence. Code: `rigging/skin_influence.rs`, `skin.rs`. Tests: core `skin_influence.rs` (12), app (2). Not yet: studio icon for Add Influence (placeholder). Provisional: MU-Q20..Q26. Guide: rigging/skin-influences.md. GUI check: docs/SKIN_INFLUENCES_GUI_QA.md.
+- **No keyhole polygons, step 3: cleanup (2026-11-29, branch drop-keyholes-3-cleanup):** the drawing triangulation's keyhole branch is gone; a polygon that repeats a point has no surface. Nothing makes or keeps keyholes any more (steps 1 and 2).
+- **No keyhole polygons, step 2: imports and the rule (2026-11-29, branch drop-keyholes-2-imports):** a file polygon that repeats points to fake holes (a keyhole) comes in as ordinary polygons: the doubled bridge edges are dropped, then each hole is cut out with two straight bridges between existing corners (a polygon with one hole becomes two), triangles only when no bridges fit, left out only when the outline can't be read; one import note counts them. `split_keyholes` (`polygons/keyholes.rs`) runs in every importer: OBJ, FBX, glTF, PLY, STL, USD and the rest through `finish_mesh`, LXO (Modo 16/17 profile, formats 2-4 and Operandi's own LXE). Before, OBJ-style files kept them as protected polygons tools wouldn't edit and format 2-4 LXO refused or skipped the mesh. The rule (no tool makes a keyhole, importers convert them) is in docs/ARCHITECTURE.md, AGENTS.md and CONTRIBUTING.md. Tests: core `no_keyholes.rs` (6), including one that runs every headless command on a ring in each mode and fails if any polygon repeats a point.
+- **No keyhole polygons, step 1: Merge (2026-11-29, branch drop-keyholes-1-merge):** Merge never makes a polygon with a hole. A selected region with holes is cut along two interior edge paths per hole (the second starting as far round the hole as it can, through interior points only) into ordinary polygons, as Path Slice and Drill already split holes: a ring merges into two polygons, each extra hole adds one, every piece stays selected. `merge_faces` alone refuses a region with a hole; `hole_free_pieces` does the cutting (Merge command and the Mesh Stack Merge operation). Deliberate difference from the reference (CMD-Q-HOLE decided, Jason 2026-11-29); oracle replay pins CMD-O-merge-ring-with-hole. Tests: core `merge_holes.rs` (5).
+- **Muscles, demo slice (2026-11-29, branch muscle-deformer-demo):** a muscle is a mesh item with a **Muscle** step (`operandi.muscle.item`): a capsule between any two items that gets fatter as they come together (Bulge), with Tension (keyable as the item's `muscleTension` channel), a saved Rest Length with Set Rest, and a deterministic Jiggle (Stiffness, Damping). **Muscle Push** (`operandi.musclePush.item`) goes after a skin and pushes its points out by each muscle's gain in radius, fading over Reach; nothing is bound. Commands: `operandi.muscle.add` (Add Item ▸ Deformers ▸ Muscle, Rig tab), `.attach`, `.setRest`, `.addArmMuscles` (bicep and tricep per arm on a bound ACS3 Biped, under a "Muscles" group), `.query` (MCP reads). Muscles draw as wire and stay out of renders. New Mesh Stack hooks: `OpDef::scene_reads` (numbers a step reads from other items, cached with its inputs), `created_in`, `uses_time_with`; field kind `AnyItem`. Code: `rigging/muscle.rs`, `rigging/muscle_commands.rs`. Tests: core `muscle.rs` (22). Not yet: studio icons (placeholders), status light on the Tension row, jiggle while dragging by hand, muscles for legs and torso, collisions, any item as a skin influence (MU-02). Provisional: MU-Q1..Q12. Guide: rigging/muscles.md. GUI check: docs/MUSCLES_GUI_QA.md.
+- **Three-mode tool bar, step 1: Open and Compact (2026-11-28, branch claude/project-thread-40a6p6):**
+  TMB-01..08, 21, 22, 24..26, 28, 29. `operandi.toolbox.mode open|compact`
+  (bare toggles; Layout > Tool Bar), saved per layout (`toolbar_mode` in
+  the layout file, Open when absent). The top row of tool tabs is gone
+  (shipped Model and Animate, and old files on load; a strip of its own
+  docks only at a side). The toolbox's own strip floats over the view's
+  edge, below its header row, showing while the pointer is over the bar
+  and 0.35 s after (tests use Never); grip line while hidden, edge tap
+  shows it 4 s. Compact: one icon column, groups split by a gap, Transform
+  row hidden; the docked column narrows to the icons and Tool Properties
+  hides; it is a draggable popover while a tool is active, remembered
+  where it was left this session (Jason's change to TMB-29; the tree
+  changes for the frame only, `toolbar_mode.rs`). No scroll bar in the
+  tool list in either mode: wheel or drag, arrows when more is off screen. Provisional:
+  text-only buttons show initials; form fields (widgets) hide in Compact;
+  strip hide delay not a preference yet (step 2). Guide:
+  interface/tool-bar.md.
+
+- **Kits phase 2, step 2: reference-style kits and the port report (2026-11-28, branch kits-phase2-step2-check):**
+  a kit folder may have kit.toml, index.cfg or both. index.cfg is read
+  without running anything: `kit` id and version, `and`/`or` load
+  conditions (repeating attributes; version tests taken as true), imports
+  (files, folders, `kit_<name>:`, read once, outside refused), atoms by
+  type. `operandi.kit.check path:` prints the port report (text, or
+  `format:json` for MCP command_run): each part works / partly / not yet
+  (step) / never, with file and line, and the unknown command names from
+  forms, key mappings and `lx.eval` literals. One classifier table,
+  `PART_RULES`. Such kits install, list ("reference-style kit: N parts
+  work, M not yet", licence not stated, not for this platform) and turn
+  on, adding nothing yet. Fixture `fixtures/kits/reference_demo`.
+
+- **Kits phase 2, step 1: kit commands (2026-11-28, branch kits-phase2-step1-commands):**
+  kit API 2 (`KIT_API_VERSION` 2). `[[command]]` tables: name, help,
+  example, undo, typed `[[command.arg]]`s, `run` lines with `{arg}`
+  substitution; names free outside Operandi's namespaces, cycle check at
+  load, first kit by folder keeps a clashing name. On: typed, forms, keys,
+  scripts, `help`/`command.list` (marked with the kit), MCP `command_run`
+  when every line is headless; one undo step, a failing line undoes the
+  rest. Off: gone at once, form lines show red (UIC-221).
+  `Registry::register_kit`/`unregister_kit`; `register` and API 1 kits
+  unchanged. Example `examples/kits/command_macro`. Not yet: dialogs for
+  kit command arguments (`label` is shown in help only).
+
+- **Keyable Properties channels (GitHub #41, 2026-11-28, branch claude/project-thread-vrw7tu):** materials and shader layers key: a layer's table channels (Enable, Invert, Opacity, Blend) and every Properties setting (`Node::channels`, named in snake case like the node view's keys), under `layer:<id>:<name>` keys (`layer_channels.rs`; the key's item is the layer id tagged with bit 52). Environments key their own channels and their material's. The status light's state comes from one core function (`channel_state.rs`), which adds Driver (a ring with an arrow; the channel feeds a link) and node-wire Driven for layers; `operandi.channel.state` reads every keyable channel's value and state. Show Label and Label Offset rows got their lights. Not yet keyable: Render item and render output settings, Mesh Stack operations, MeshBlend, gradients. Tests: core `layer_channel_keys.rs` (7). Provisional: KC-Q1, KC-Q2. Guide: animation/channel-status-lights.md.
+- **Action Center rule sheet v6, step 4: Item mode (2026-11-28, branch ac-rewrite-4):** Item transforms go through the pivot service: `Resolved::item_targets` has one frame per item the tool moves (`item_pivots.rs`), and Move, Rotate, Scale and Transform's preview, handle and presses read it. Origin, Parent, Element, Screen and a placed centre turn items round that centre; every other centre is the item's own pivot; Selection, Element, Local and Pivot axes are the item's own, Parent the parent's. The world edit is written into the item's channels (rotation angles nearest the old ones); an edit that would skew an item is refused. Symmetry never applies; locked items and children of selected parents stay out. Visible changes: every Action Center now works in Item mode (they were refused); several items under (none) turn about their own pivots, not their shared middle (MAM-Q08); a child item's handle sits at its world position. Not yet: the menu table and the Item World / Item Local / Item Parent entries (step 5; their pairs already work). Tests: core `ac_rules_step4.rs` (18), app `ac_item_press_tests.rs` (5). Provisional: ACR-Q31..Q36. Guide: interface/action-centers.md, "In Items mode".
+- **Painting speed, batch 2: 4K and 8K images (2026-11-27, branch painting-speed):**
+  painted images are 64 × 64 copy-on-write tiles (`operandi-paint/src/tile.rs`),
+  so a press copies nothing and undo/redo keep and write back only the
+  stroke's tiles; only changed tiles go to the card (3D views, UV view,
+  Image Viewer, Images list; PNT-Q19 and PNT-Q58 closed); texels are placed
+  by screen patch and dabs run on every core. Paint is pixel-identical to
+  main cec83b6e (hash test). Speed probe at 4096 (machine busy): press
+  20-26 ms (was 83-136), drag frames 13-16 ms (was 19-30), release 4-29 ms
+  (was 29-124). Live app via the bridge, old vs new: 4096 click 860 → 230 ms,
+  drag 140 → 55 ms a point; 8192 click 5.0 → 0.8 s, drag 1.4 s → 0.2 s a
+  point. Not yet at the goal (press/release under 20 ms, drags under 10 ms);
+  the live app's frames cost about 4× the probe's, still to find.
+  `scripts/check-no-painting.sh` compiles again (painting-only rendered
+  icons and PaintSize gated).
+- **Local's axes as the rule sheet has them (2026-11-28, branch ac-rewrite-3b, on step 3):** Jason's report: a cube's opposite X walls under Local leaned opposite ways about the direction they share. A-LOCAL now: Z the cluster's normal at any tilt, X along the surface nearest the item's X and pointed to +X, Y = Z × X (`piece_axes`; AC-Q5's "normal on the nearest item axis" is gone). Opposite walls share their X, so the red ring turns them the same way; typed and dragged tests on X walls, Z walls and top+bottom (`ac_local_opposite_walls.rs`, `ac_local_walls_tests.rs`). Visible change: under Local blue is now the normal everywhere (a floor polygon had Y up). Rulebook: the Local Scale case recorded with Z on the normal passes; the typed Local Rotate Y 30 case is a known gap (ACR-Q29). Provisional: ACR-Q29, ACR-Q30.
+- **Action Center rule sheet v6, step 3: one pivot service (2026-11-27, branch ac-rewrite-3):**
+  `PivotRequest::resolve` answers once per drag base with the handle and,
+  per mesh, groups (stable identity, frame, twin frame, targets with
+  their Symmetry role and side); `Editor::live_pivots` keeps it on the
+  live tool and checks it against what it read. Move, Rotate, Scale
+  (Stretch) and Transform's preview, handle and handle drag read only
+  that; the preview no longer gathers targets, clusters, mirror roles or
+  frames. Local's axes are `AxisOrientation::Local`, so Local centre +
+  another axis and another centre + Local axes work (mixing rules). A
+  refused live switch restores the placed-centre marker. Behaviour is
+  otherwise unchanged. Not yet: Item mode, the menu table, falloff side
+  sampling, S-09's mirrored frame. Provisional: ACR-Q21..Q27.
+- **Kit developer guide (2026-11-28, branch claude/project-thread-rdt0tn):**
+  "Making kits" section of the User Guide (docs/guide/src/kits/: getting
+  started, kit.toml reference by API version, importers, kit commands and
+  `operandi.kit.*`, packaging, troubleshooting, porting with
+  `operandi.kit.check`); docs/KITS.md is the contributor index. New tutorial kit
+  `examples/kits/tri_import` (Python helper + `tri_import.weld`), tested
+  end to end. Headless `vert.merge` now takes `range` and `keep` like the
+  typed line. Renderer kit pages come from the renderer-kit branch. Not yet: headless lines read units (`10cm`).
+- **Kit framework, slice 1 (2026-11-27, branch kits-framework-1):** kit
+  API 1 (docs/KITS.md). `kit.toml` manifest with strict checks, a Kits
+  folder in the data folder, `kits.toml` for which kits are on (off after
+  install), install from zip or folder, and importers run as helper
+  programs (protocol 1: `<helper> import <in> <out>`, glTF/PLY/FBX/USD
+  back, `note:` lines, stderr tail on failure, time limit). Kit file types
+  join File > Import and drag-and-drop (KIT-1). `operandi.kit.list`,
+  `.install`, `.enable`, `.disable`, `.reload`, `.openFolder`; example kit
+  `examples/kits/off_import`, `scripts/package-kit.sh`. Not yet: Kits
+  window and trust prompt (commands only), import progress and Cancel
+  (the import blocks while the helper runs), exporters, kit commands, MCP
+  sidecar imports through kits. Guide: scripting/kits.md.
+- **Action Center rule sheet v6, step 2: presses (2026-11-27, branch ac-rewrite-2, GitHub #32, #39):**
+  with a transform tool on, a press off the handle follows the Action
+  Center's rule (`ActionContext::press`, `element_center.rs`): Element
+  picks the polygon, edge or point under the pointer on every press, on
+  any shown mesh, without touching the selection (A-ELEM: Z on the
+  normal); None, Automatic and Screen place the centre on the view's work
+  plane on every press, snapped at the pointer (Screen never); every
+  other centre stays put; a handle always wins. Element and Screen are
+  in force when chosen, with no waiting click. Not yet: Item mode, the
+  menu table, the preview through the pivot list. Provisional:
+  ACR-Q11..Q20.
 - **Action Center rule sheet v6, step 1 (2026-11-27, branch ac-rewrite-1):**
   Selection and Selection Border axes are the principal axes of the moved
   points (A-SEL, `selection_axes.rs`): X the longest direction, Z the
@@ -855,7 +965,8 @@
   selection echo lists every mode's own list; Select Between's rectangle
   and Select Symmetrical keep the reference's order; script picks don't
   mirror (SYM-SEL-07); Make Polygon from one point makes a one-point
-  polygon; Merge of a ring makes one keyhole polygon; Bevel builds an Inset
+  polygon; Merge of a ring makes one keyhole polygon (since 2026-11-29 two
+  ordinary polygons, CMD-Q-HOLE); Bevel builds an Inset
   past the centre (reverses M17-Q04). oracle_replay grades all of them
   exact. Provisional: SYM-Q-ORDER, CMD-Q-HOLE, MP06 storage.
 - **3D painting stage 6: layout, set, menus, preferences, UV painting,
@@ -4899,3 +5010,13 @@ Beyond Modo, ported with the author's agreement (licences in docs/DEPENDENCIES.m
 - Auto Part by Distance... (Geometry > Polygon menu; the Polygon tab is full): pieces whose bounding boxes lie within Search Distance (in XZ, XY, YZ or 3D) share a part, numbered or random names with Prefix and Seed.
 - Random falloff (`falloff.random`): a random weight per element, selection island or Part tag; Seed (1074), Bipolar.
 - Not ported yet: PartActionCenter (waits for the action-centre rework), CurveToPolyline, SelectWithinSelection, UVTransform.
+
+## 2026-11-27 — Mesh Stack tidy batch (branch claude/project-thread-sygf4i)
+
+- Works (spec meshops-tidy-2026-11-27, TB-xx): Select by Falloff (`pmodel.falloffSelOp`, own falloff copy, Threshold at element centres) and Select Conditional Loop (`selop.loopConditional.item`, Middle/Angle/Dot, max count, stop rules) selection ops; UV Transform deformer (`uvtransform`, points onto a Target by its UV map); Curve Rebuild Spans (`curve.rebuildSpan`, Count/Distance, offsets, Alignment Mesh, Falloff By Parameter, Bezier out); Lace Geometry (`laceGeom`, capped tube along a Guide Mesh curve, four profiles, UVs); `deformer.rebind` (Wrap's Rebind for scripts). Tests: core `meshop_tidy_selops`, `meshop_uv_transform`, `meshop_curve_rebuild_spans`, `meshop_lace`, batch 14.
+- Provisional: MOQ-69 (TB-Q1..Q6 suggested answers and Operandi readings). Not built: Lace Custom Profile and presets, Span Reduction (no effect in the spec either). GUI check: docs/MESH_STACK_SUITE_GUI_QA.md "Tidy batch".
+## 2026-11-27 — Bloom and Glare (branch render-bloom-glare)
+
+- Render window ▸ Image Processing tab: Bloom (Threshold, Intensity, Radius as a share of the width, Tint) and Glare (Threshold, Intensity, Streaks 2/4/6/8, Angle, Length, Tint), on the linear picture before the view transform (`operandi_core::post_effects`, multi-threaded: Gaussian pyramid for Bloom, four-tap streak passes for Glare). Off by default; saved with the scene as `RenderSettings::post` (native v68). Each change is one "Render Settings" undo step and re-applies at once: the Recent Frames cache keeps the picture as rendered.
+- Final Color only; Save Image... in picture formats (PNG, JPEG, TIFF, Targa, BMP) and renders saved to Pictures / an MCP path include them; float files (EXR, Multilayer, HDR) stay as rendered (Jason, BG-Q4). `render_settings_get/set` take `bloom_*` / `glare_*`. Live renders show them while applying costs under 60 ms.
+- Jason 2026-11-27: BG-Q1 approved as built; Q3, Q5..Q8 kept as built (Q8 later); BG-Q2: the Final Color output's own Bloom rows are removed; an old scene's output Bloom becomes the tab's Bloom on open (`Scene::move_old_output_bloom`). GUI check: docs/BLOOM_GLARE_GUI_QA.md. Guide: rendering/image-processing.md.

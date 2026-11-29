@@ -209,7 +209,13 @@ pub fn segment_distance(p: Pos2, a: Pos2, b: Pos2) -> f32 {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FileShortcut {
+    /// Cmd+N (#88).
+    New,
+    /// Cmd+O (#88).
+    Open,
     Save,
+    /// Cmd+Shift+S (#88).
+    SaveAs,
     Close,
     /// Cmd+Shift+W.
     CloseAll,
@@ -241,7 +247,10 @@ fn fixed_file_action(
         return None;
     }
     match (key, mods.shift) {
+        (Key::N, false) => Some(FileShortcut::New),
+        (Key::O, false) => Some(FileShortcut::Open),
         (Key::S, false) => Some(FileShortcut::Save),
+        (Key::S, true) => Some(FileShortcut::SaveAs),
         (Key::W, true) => Some(FileShortcut::CloseAll),
         (Key::W, false) => Some(FileShortcut::Close),
         _ => None,
@@ -593,18 +602,23 @@ pub const ACTIONS: &[(&str, &str)] = &[
     // DRILL-08: no shortcuts in the spec.
     ("Solid Drill", ""),
     ("Axis Drill", ""),
-    // Pie menus, stage 1 (pie_menu.rs). "Ctrl" is the real Control key on
-    // macOS (Cmd+Space is Spotlight). The other three start unassigned.
-    (crate::pie_menu::VIEW, "Ctrl+Space"),
-    (crate::pie_menu::SELECTION, "Alt+Q"),
-    (crate::pie_menu::SHADING, "Ctrl+2"),
-    (crate::pie_menu::TOGGLES, "Ctrl+1"),
-    (crate::pie_menu::FALLOFFS, ""),
-    (crate::pie_menu::ACTION_CENTERS, ""),
-    (crate::pie_menu::MODELING, ""),
+    // Pie menus (pie_menu.rs): each is the line that opens it (UIC-311),
+    // so any pie, a user's too, binds like an action; the Input Map shows
+    // these as "Pie: View Direction" and so on. "Ctrl" is the real Control
+    // key on macOS (Cmd+Space is Spotlight). The other three start
+    // unassigned.
+    (crate::pie_menu::VIEW_LINE, "Ctrl+Space"),
+    (crate::pie_menu::SELECTION_LINE, "Alt+Q"),
+    (crate::pie_menu::SHADING_LINE, "Ctrl+2"),
+    (crate::pie_menu::TOGGLES_LINE, "Ctrl+1"),
+    (crate::pie_menu::FALLOFFS_LINE, ""),
+    (crate::pie_menu::ACTION_CENTERS_LINE, ""),
+    (crate::pie_menu::MODELING_LINE, ""),
+    // Jason, 2026-11-27: its own key; Alt+Space stays for UIC-63.
+    (crate::pie_menu::PANELS_LINE, "Ctrl+3"),
     // Layouts stage 2 (UIC-18, LAY-32): "Ctrl" is the real Control key on
     // macOS (Cmd+Shift+Tab and Cmd+` are the system's).
-    (crate::pie_menu::LAYOUTS, "Ctrl+`"),
+    (crate::pie_menu::LAYOUTS_LINE, "Ctrl+`"),
     // Ctrl+Shift+Tab pages the tool tabs now (tool-tab-cycling v1.1,
     // Jason 2026-11-25): the switcher keeps Layout > Recent Layouts….
     ("Layout Switcher", ""),
@@ -716,6 +730,9 @@ pub fn load_bindings(path: &std::path::Path) -> std::collections::BTreeMap<Strin
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default();
+    // Pies became forms (UIC-311): a map saved before then names the
+    // shipped pies' old actions; they become the lines that open them.
+    crate::pie_menu::migrate_keys(&mut stored);
     let mut bindings = default_bindings();
     // Ctrl+Shift+Tab moved from the Layout Switcher to Previous Tool Tab
     // (2026-11-25): a map saved with the switcher's old factory key lets
@@ -820,10 +837,10 @@ pub fn load_bindings(path: &std::path::Path) -> std::collections::BTreeMap<Strin
         "Solid Drill",
         "Axis Drill",
         "Reset Tool Attributes",
-        crate::pie_menu::VIEW,
-        crate::pie_menu::SELECTION,
-        crate::pie_menu::SHADING,
-        crate::pie_menu::TOGGLES,
+        crate::pie_menu::VIEW_LINE,
+        crate::pie_menu::SELECTION_LINE,
+        crate::pie_menu::SHADING_LINE,
+        crate::pie_menu::TOGGLES_LINE,
         crate::tool_tab_cycle::NEXT,
         crate::tool_tab_cycle::PREVIOUS,
     ]
@@ -996,6 +1013,20 @@ pub fn matches_chord(text: &str, key: eframe::egui::Key, mods: Modifiers) -> boo
             && expected.ctrl == mods.ctrl
             && expected.mac_cmd == mods.mac_cmd
     })
+}
+/// The macOS app menu's Preferences… key equivalent (#67), from the input
+/// map's Preferences binding: "," (shown as ⌘, and handled by the menu)
+/// while it is Cmd+, as by default; none once it's remapped or cleared, so
+/// the menu never shadows the new chord or takes Cmd+, from another action.
+pub fn preferences_key_equivalent(binding: Option<&str>) -> &'static str {
+    let cmd_comma = binding.is_some_and(|b| {
+        matches_chord(
+            b,
+            eframe::egui::Key::Comma,
+            eframe::egui::Modifiers::MAC_CMD,
+        )
+    });
+    if cmd_comma { "," } else { "" }
 }
 /// Actions that keep a live Move, Rotate, Scale or Transform tool and
 /// re-target it instead of needing Drop first (UIC-306).
@@ -1284,9 +1315,23 @@ mod platform_tests {
                 fixed_file_action(Key::W, cmd | Modifiers::SHIFT, cmd_is_ctrl),
                 Some(FileShortcut::CloseAll)
             );
-            for extra in [Modifiers::ALT, Modifiers::SHIFT] {
-                assert_eq!(fixed_file_action(Key::S, cmd | extra, cmd_is_ctrl), None);
-            }
+            // #88: Shift+Cmd+S is Save As; New and Open are Cmd+N, Cmd+O.
+            assert_eq!(
+                fixed_file_action(Key::S, cmd | Modifiers::SHIFT, cmd_is_ctrl),
+                Some(FileShortcut::SaveAs)
+            );
+            assert_eq!(
+                fixed_file_action(Key::N, cmd, cmd_is_ctrl),
+                Some(FileShortcut::New)
+            );
+            assert_eq!(
+                fixed_file_action(Key::O, cmd, cmd_is_ctrl),
+                Some(FileShortcut::Open)
+            );
+            assert_eq!(
+                fixed_file_action(Key::S, cmd | Modifiers::ALT, cmd_is_ctrl),
+                None
+            );
             assert_eq!(
                 fixed_file_action(Key::W, cmd | Modifiers::ALT, cmd_is_ctrl),
                 None

@@ -150,6 +150,9 @@ pub fn command_for_line(editor: &mut Editor, line: &str) -> Option<Result<Option
         Ok(_) => return None,
         Err(e) => return Some(Err(e.into())),
     };
+    if let Some(ran) = command_exec::added_commands().and_then(|a| (a.run_words)(editor, &words)) {
+        return Some(ran.map(|_| None));
+    }
     let entry = command_registry::find(&words[0]).filter(|e| e.flags.headless)?;
     Some(
         json_args(entry.name, &words[1..])
@@ -165,6 +168,10 @@ pub fn run_line(editor: &mut Editor, line: &str) -> Option<Result<Option<String>
         Ok(_) => return None,
         Err(e) => return Some(Err(e.into())),
     };
+    // A kit command (kit API 2): its lines, run here in turn.
+    if let Some(ran) = command_exec::added_commands().and_then(|a| (a.run_words)(editor, &words)) {
+        return Some(ran);
+    }
     let entry = command_registry::find(&words[0]).filter(|e| e.flags.headless)?;
     Some(json_args(entry.name, &words[1..]).and_then(|args| {
         // A query answers with text and changes nothing (UIC-163).

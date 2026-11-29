@@ -357,7 +357,9 @@ impl Operandi {
                 crate::typography::standard_font(),
                 theme::disabled_text(),
             );
-        } else {
+        } else if kind == PanelKind::Properties
+            || !self.docked_while_popped(ui, body, crate::panel_popover::PopPanel::Kind(kind))
+        {
             let mut inner = ui.new_child(UiBuilder::new().max_rect(body));
             (panel_registry::panel_type(kind).draw)(self, &mut inner, body);
         }
@@ -367,7 +369,16 @@ impl Operandi {
     /// kind of property the selection has, and the rows beside them.
     /// `tabs_id` keeps two copies (the panel and Mini Properties) apart.
     pub(super) fn properties_body(&mut self, ui: &mut Ui, body: Rect, tabs_id: &str) {
-        let tabs = self.property_tabs();
+        // A selected op adds one tab per falloff, named after it (MSF-04).
+        let owned: Vec<String> = if self.mesh_op_tab() {
+            self.mesh_op_tabs()
+        } else {
+            self.property_tabs()
+                .into_iter()
+                .map(str::to_owned)
+                .collect()
+        };
+        let tabs: Vec<&str> = owned.iter().map(String::as_str).collect();
         let active = tabs
             .iter()
             .position(|t| *t == self.properties_tab)
@@ -406,7 +417,7 @@ impl Operandi {
                         if self.shading_tab() {
                             self.shading_properties(ui);
                         } else if self.mesh_op_tab() {
-                            self.mesh_op_properties_panel(ui);
+                            self.mesh_op_properties_panel(ui, tab);
                         } else {
                             self.item_properties(ui, tab);
                         }
@@ -477,6 +488,7 @@ impl Operandi {
             // GL-13: its own tab first, then the shared ones.
             Some(i) if i.is_group_locator() => vec![GROUP_LOCATOR_TAB],
             Some(i) if i.replicator.is_some() => vec![crate::replicator_ui::REPLICATOR_TAB],
+            Some(i) if i.is_falloff() => vec![crate::mesh_stack_falloff_ui::FALLOFF_TAB],
             // ENVIRONMENT-PLACEMENT §2: only its own tab (Intensity, the
             // Visible to … switches and the LPE label); no Transform and
             // none of the shared item tabs.
@@ -938,7 +950,7 @@ impl Operandi {
             // CP-A02: a locked item's transform fields are greyed.
             let not_editable = crate::unavailable::first([
                 crate::unavailable::unless(
-                    self.editor.live.is_none(),
+                    self.editor.session.live.is_none(),
                     crate::unavailable::TOOL_ACTIVE,
                 ),
                 crate::unavailable::unless(!item.is_locked(), crate::unavailable::LOCKED),
@@ -991,6 +1003,11 @@ impl Operandi {
             ui.weak("Moves, rotates and scales the items parented under it.");
         } else if item.replicator.is_some() {
             self.replicator_properties(ui, &item);
+        } else if item.is_falloff() {
+            self.falloff_item_rows(ui, item.id, None);
+        } else if operandi_core::muscle::is_muscle(&item) {
+            // A muscle's shape is its Muscle step; subdivision isn't for it.
+            self.muscle_item_properties(ui, &item);
         } else {
             self.subdivision_properties(ui, &item);
         }
@@ -1005,7 +1022,7 @@ impl Operandi {
             let current = self.editor.scene.smoothing.clone();
             let mut next = current.clone();
             let mut continuing = false;
-            ui.gated_ui(crate::unavailable::unless(self.editor.live.is_none(), crate::unavailable::TOOL_ACTIVE), |ui| {
+            ui.gated_ui(crate::unavailable::unless(self.editor.session.live.is_none(), crate::unavailable::TOOL_ACTIVE), |ui| {
                     ui.weak("Default material: applies to every mesh");
                     ui.horizontal(|ui| {
                         crate::option_row::label(ui, "Smoothing");
@@ -1069,7 +1086,7 @@ impl Operandi {
             let mut next = current.clone();
             ui.gated_ui(
                 crate::unavailable::unless(
-                    self.editor.live.is_none(),
+                    self.editor.session.live.is_none(),
                     crate::unavailable::TOOL_ACTIVE,
                 ),
                 |ui| {
@@ -1208,9 +1225,16 @@ impl Operandi {
         };
         let response = ui.gated(error.as_deref(), button);
         if response.clicked() {
-            self.run(Command::ActionContext(context));
+            self.choose_action_context(context);
         }
         response
+    }
+    /// An Action Center chosen by name (the menu, a pie). A Snaps and
+    /// Precision preset still waiting for its centre click stops waiting:
+    /// the choice is the centre now, and a later press mustn't replace it.
+    pub(super) fn choose_action_context(&mut self, context: ActionContext) {
+        self.preset_center_click = false;
+        self.run(Command::ActionContext(context));
     }
     pub(super) fn context_bar(&mut self, ui: &mut Ui) {
         // N31 (Jason, 2026-11-17): the button names the action centre in use
@@ -1233,7 +1257,7 @@ impl Operandi {
                 current.center.label(),
                 current.axis.label()
             ));
-            if self.editor.live.is_some() && self.editor.validate_action_context(current).is_err() {
+            if self.editor.session.live.is_some() && self.editor.validate_action_context(current).is_err() {
                 ui.weak("Drop or Cancel the current tool to change its center or axes.");
             }
             self.action_context_choice(
@@ -1274,14 +1298,32 @@ impl Operandi {
                 )
                 .on_hover_text(tip);
             }
-            // F4/F6: the centre is placed by the next viewport click.
-            for (kind, label) in [
-                (crate::action_center_click::CenterClick::Element, "Element"),
-                (crate::action_center_click::CenterClick::Screen, "Screen"),
+            // C-ELEM, C-SCREEN: in force when chosen; every press off the
+            // handle then picks or places. Tooltips per UIC-04.
+            for (label, tip) in [
+                (
+                    "Element",
+                    "The polygon, edge or point you press with a transform tool on, with axes from its normal. Press another to move there",
+                ),
+                (
+                    "Screen",
+                    "Where you press in the view with a transform tool on, with axes that face the view",
+                ),
             ] {
                 let on = current.center.label() == label;
-                if ui.add(Button::selectable(on, label)).clicked() {
-                    self.choose_center_click(kind);
+                let error = (!self.field_errors.is_empty()).then_some(
+                    "Correct or revert invalid numeric fields before changing Action Center",
+                );
+                if ui
+                    .gated(error, Button::selectable(on, label))
+                    .on_hover_text(tip)
+                    .clicked()
+                {
+                    if label == "Element" {
+                        self.choose_element_center();
+                    } else {
+                        self.choose_screen_center();
+                    }
                     ui.close();
                 }
             }
@@ -1303,14 +1345,11 @@ impl Operandi {
                 axis: AxisOrientation::World,
             };
             self.action_context_choice(ui, Button::selectable(current == origin, "Origin"), origin);
-            let local = ActionContext {
-                center: CenterMode::Local,
-                axis: AxisOrientation::World,
-            };
+            // C-LOCAL with A-LOCAL: each cluster's own centre and axes.
             self.action_context_choice(
                 ui,
-                Button::selectable(current.center == CenterMode::Local, "Local"),
-                local,
+                Button::selectable(current == ActionContext::LOCAL, "Local"),
+                ActionContext::LOCAL,
             )
             .on_hover_text("Each connected piece about its own centre, with axes from its own polygons");
             // The rulebook's item rows (ACS table, pivot_service.rs): one
@@ -1462,7 +1501,7 @@ impl Operandi {
     /// SEL-IT-01..03: Parent To and Unparent, each with or without keeping
     /// the item's world position.
     pub(super) fn parent_menu(&mut self, ui: &mut Ui, item: u64, parent: Option<u64>) {
-        let idle = self.editor.live.is_none();
+        let idle = self.editor.session.live.is_none();
         let others: Vec<(u64, String)> = self
             .editor
             .scene

@@ -18,6 +18,20 @@ pub(super) const COMMANDS: &[Entry] = &[
         .quiet()
         .operandi()
         .example("operandi.anim.query frames:0,12,24"),
+    script("operandi.channel.state", Items, "Reads keyable channels' values and states (static, animated, key, edited, driven, driver; UIC-112), as JSON: an item's, a shader layer's or the listed ones.")
+        .on_editor(
+            "Read channel states as JSON: for each channel its item:name (layer:id:name for a shader layer), value now, whether it can hold keys, and its state: static, animated (keys, none at the key time), key, edited (not keyed yet), driven (a link, constraint or node wire sets it) or driver (it feeds a link).",
+            &[
+            jopt("channels", "string", "These channels, item:name or layer:id:name, comma separated."),
+            jopt("item", "integer", "Every keyable channel of this item (default the selected item)."),
+            jopt("layer", "integer", "Every keyable channel of this shader-tree or environment layer."),
+        ],
+            crate::channel_state::run,
+        )
+        .query()
+        .quiet()
+        .operandi()
+        .example("operandi.channel.state item:3"),
     script("operandi.rig.query", Items, "Reads the rig pieces (all, or one item's) with their channels, inputs, outputs and state, and the item's evaluated world, driven channels and pivot, as JSON (UIC-163).")
         .on_editor(
             "Read rig pieces as JSON: id, kind, label, item, targets, refs, channels (name: value), missing, broken, inputs, outputs; with item, also its evaluated world (position, rotation XYZ radians, scale, axes), driven channels, whether it drives a piece, and its pivot.",
@@ -492,6 +506,19 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.rig.schematicArrange workspace:40"),
+    script("operandi.rig.schematicChannels", Items, "Shows channels on a Schematic workspace as ports of their items, putting items not on it yet at the drop (#54: channels dragged from Properties).")
+        .on_editor(
+            "Show channels as ports on a workspace, one undo step: each channel's item comes onto the page (at at:, else arranged below) and keeps the channel as an input and output port, wired or not.",
+            &[
+            jreq("workspace", "integer", "The workspace id."),
+            jreq("channels", "string", "item:name pairs, comma-separated: 3:pos.X,3:rot.Y."),
+            jopt("at", "string", "x/y on the page for items not on it yet."),
+        ],
+            crate::schematic_pages::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.rig.schematicChannels workspace:40 channels:3:pos.X at:40/60"),
     script("operandi.rig.schematicPlace", Items, "Puts nodes on a Schematic workspace or moves them there (SC-10, SC-91); nodes given without a place arrive arranged.")
         .on_editor(
             "Place nodes on a workspace, one undo step: place puts each key at x/y (moving it if it is there already, marked as moved by hand unless pinned:false); nodes adds keys not on the page yet, arranged together below what is there (SC-60). Never changes the items or pieces.",
@@ -1026,6 +1053,18 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.skin.bind type:heat"),
+    script("operandi.skin.addInfluence", Items, "Add Influence (MU-61): any items join a bound mesh's skin as influences, with empty weight maps named after them; needs Setup mode.")
+        .on_editor(
+            "Add items of any kind (items, default the selected items other than the mesh) to the skin of a bound mesh (item, default the last selected bound mesh), each with an empty weight map named after it. An item moves its points by its own move from where it is now, like a joint. Items already in the skin are left alone. One undo step. Needs Setup mode.",
+            &[
+            jopt("item", "integer", "The bound mesh (default the last selected bound mesh)."),
+            jopt("items", "string", "Item ids, comma separated (default the other selected items)."),
+        ],
+            crate::skin_influence::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.skin.addInfluence item:3 items:9"),
     script("operandi.skin.bakeWeights", Items, "Bake Weights (SK-34): the skin's effective weights go into its weight maps and its options back to neutral.")
         .on_editor(
             "Write the effective weights (after normalise, limit, threshold, sharpness, smooth influences) into the joints' weight maps and reset those options, one undo step.",
@@ -1035,6 +1074,19 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.skin.bakeWeights"),
+    script("operandi.skin.fillByDistance", Items, "Fill by Distance (MU-62): an influence's weights from how near each point is, taken out of the other influences so every point still adds up to 100%.")
+        .on_editor(
+            "Give influences of a bound mesh's skin their weights by distance: points within radius of the item get weight, full at the item and fading to nothing at radius; the other influences' weights there shrink to make room. Measured in the setup pose. Points outside lose the influence. One undo step.",
+            &[
+            jopt("item", "integer", "The bound mesh (default the last selected bound mesh)."),
+            jopt("influences", "string", "Influence item ids, comma separated (default the selected items that are in the skin)."),
+            jopt("radius", "number", "Radius in metres (default 0.1)."),
+        ],
+            crate::skin_influence::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.skin.fillByDistance item:3 influences:9 radius:0.08"),
     script("operandi.skin.query", Items, "Reads a bound mesh's skin as JSON (UIC-163): channels and joints; with vertex, its weights and deformed position at a time.")
         .on_editor(
             "Read the skin as JSON: item, op, interpolation, limitSources, maxSources, threshold, sharpness, world, joints (joint, name, map, enable, influence, missing). With vertex: weights (map: effective weight), rest and position (deformed, at time seconds, default now).",
@@ -1061,6 +1113,19 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.skin.rebind joints:12"),
+    script("operandi.skin.removeInfluence", Items, "Remove Influence (MU-64): influences leave a bound mesh's skin and their share goes back to the others; needs Setup mode.")
+        .on_editor(
+            "Take influences (joints or other items) out of a bound mesh's skin. Their weight maps are deleted unless keepMaps is true, and at each point they held the other influences are scaled back up to 100%. One undo step. Needs Setup mode.",
+            &[
+            jopt("item", "integer", "The bound mesh (default the last selected bound mesh)."),
+            jopt("influences", "string", "Influence item ids, comma separated (default the selected items that are in the skin)."),
+            jopt("keepMaps", "boolean", "Keep their weight maps on the mesh (default false)."),
+        ],
+            crate::skin_influence::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.skin.removeInfluence item:3 influences:9"),
     script("operandi.skin.set", Items, "Sets the skin's channels (SK-31) or one joint influence's Enable and Interpolation (SK-35).")
         .on_editor(
             "Change the skin of a bound mesh, one undo step: interpolation local/linear/dualQuaternion, limitSources, maxSources 1-8, threshold 0-1, sharpness, world; with joint, that influence's enable and influence linear/smooth.",

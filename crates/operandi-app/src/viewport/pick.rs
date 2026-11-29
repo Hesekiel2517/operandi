@@ -62,19 +62,20 @@ impl Operandi {
             self.pick_component_on(p, r, surface)
         }
     }
+    /// The item a hovered polygon of `id` pre-highlights whole: in Item mode
+    /// the pointer's item lights up as one, the way it shows once selected
+    /// (Jason, 2026-11-27), unless a click there would pass over it (Select
+    /// No, CP-A01) or a tool is live.
+    pub(crate) fn whole_item_rollover(&self, id: u64) -> Option<u64> {
+        let scene = &self.editor.scene;
+        (scene.selection.mode == Mode::Item
+            && self.editor.session.live.is_none()
+            && scene.item(id).is_some_and(|i| i.is_viewport_selectable()))
+        .then_some(id)
+    }
     pub(crate) fn closest_rollovers(&self) -> bool {
         self.selection_preferences.rollovers == crate::selection_preferences::Rollovers::Closest
             && self.editor.scene.selection.mode != Mode::Item
-    }
-    /// Whether a picked element is part of the selection.
-    pub(crate) fn is_selected_component(&self, id: u64, c: Component) -> bool {
-        let s = &self.editor.scene.selection;
-        match c {
-            Component::Vertex(v) => s.vertices_of(id).contains(&v),
-            Component::Edge(a, b) => s.edges_of(id).iter().any(|&e| e == (a, b) || e == (b, a)),
-            Component::Polygon(f) => s.faces_of(id).contains(&f),
-            Component::Item => s.item == Some(id) || s.also.contains(&id),
-        }
     }
     pub(crate) fn pick_component(&self, p: Pos2, r: Rect) -> Option<(u64, Component)> {
         self.pick_component_on(p, r, &self.pick_surface())
@@ -242,16 +243,27 @@ impl Operandi {
         surface: &picking::Surface,
         candidates: &PickCandidates,
     ) -> Option<(u64, Component)> {
+        // With picking limited to the active mesh, other meshes don't hide
+        // its points and edges either, as they don't block its polygons.
+        self.pick_among_items(p, r, surface, candidates, &self.pick_only())
+    }
+    /// `pick_among` where only the items in `only` can hide a candidate
+    /// (every item when it is empty).
+    pub(crate) fn pick_among_items(
+        &self,
+        p: Pos2,
+        r: Rect,
+        surface: &picking::Surface,
+        candidates: &PickCandidates,
+        only: &[u64],
+    ) -> Option<(u64, Component)> {
         let radius = self.pick_radius();
         // Point Selection Priority: a point counts this much nearer when
         // weighed against edges (it only matters when both are candidates).
         let priority = self.selection_preferences.point_priority as f32;
         let mut best: Option<(f32, u64, Component)> = None;
         let mut nearest_point = radius;
-        // With picking limited to the active mesh, other meshes don't hide
-        // its points and edges either, as they don't block its polygons.
-        let only = self.pick_only();
-        let only = crate::picking::limit(&only);
+        let only = crate::picking::limit(only);
         for &(id, v, q, world) in &candidates.points {
             let d = q.distance(p);
             if d < nearest_point && surface.visible_in(&self.camera, world, r, only) {

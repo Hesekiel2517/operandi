@@ -10,22 +10,16 @@
 //! - **Set Work Plane**: the primitives and curve shapes above (the Create
 //!   steps) are made on this plane: moved by Offset and turned by Angle X,
 //!   then Y, then Z, about the mesh's origin.
-//! - **Falloff**: a step above that moves points (and keeps the point
-//!   count) moves each point only by the falloff's weight there: full
-//!   where the falloff is 100%, not at all where it is 0. The step keeps
-//!   its own copy of the falloff layers, taken from the active falloff
-//!   when it is added (Use Active Falloff / Clear Falloff change it).
-//!   The primitives above build their shape with it (their Falloff
-//!   Scale, Offset and Twist rows, #15). Other steps that add or remove
-//!   points aren't shaped and say so on their row.
+//! - **Falloff** (retired, MSF-01): falloffs now plug into each
+//!   operation's own Tool Chain (meshop_tool_chain.rs). The type stays
+//!   registered so old scenes read; opening one turns each Falloff step
+//!   into a falloff item linked to the steps it shaped. A step made by a
+//!   script does nothing and says so.
 //!
 //! Provisional (MOQ-66): which steps follow each setting, the mirror's
 //! plane and tolerance, and the angle order are Operandi's reading; the
 //! reference's tool pipe entries also drive interactive tools, which the
-//! stack doesn't have. A turned-off step sets nothing. Falloff (MOQ-67)
-//! takes the positional falloffs only (Linear, Radial, Cylinder, Noise),
-//! in the mesh's own space; a Falloff step with no layers clears the one
-//! below.
+//! stack doesn't have. A turned-off step sets nothing.
 use crate::mesh_stack::{MeshOp, OpKind};
 use crate::mesh_stack_builtin::{choice, distance};
 use crate::meshop_types::{Field, FieldKind, OpContext, OpDef, SelElement, Typed, TypedOp};
@@ -57,18 +51,6 @@ const PLACED: &[&str] = &[
     "prim.sphere.item",
     "prim.teapot.item",
     "prim.text.item",
-    "prim.toroid.item",
-];
-
-/// The primitives that build their shape with the falloff (Falloff
-/// Scale, Offset, Twist rows) instead of having their points weighed.
-const SHAPED: &[&str] = &[
-    "prim.capsule.item",
-    "prim.cone.item",
-    "prim.cube.item",
-    "prim.cylinder.item",
-    "prim.ellipsoid.item",
-    "prim.sphere.item",
     "prim.toroid.item",
 ];
 
@@ -133,9 +115,13 @@ pub struct FalloffOp {
 }
 impl TypedOp for FalloffOp {
     fn run(&self, ctx: &OpContext) -> Result<Mesh> {
-        if let Some(w) = &self.falloff {
-            w.validate()?;
-        }
+        ctx.note(crate::meshop_types::OpNote {
+            item: 0,
+            text: "Falloff steps are retired: add a falloff to an operation's own Tool Chain \
+                   instead"
+                .into(),
+            problem: true,
+        });
         Ok(ctx.input.clone())
     }
 }
@@ -146,7 +132,6 @@ pub struct Pipe {
     /// Mirror axis (0 X, 1 Y, 2 Z).
     pub symmetry: Option<usize>,
     pub work_plane: Option<DMat4>,
-    pub falloff: Option<ShapeWeights>,
 }
 impl Pipe {
     /// The pipe for the ops above `op`.
@@ -173,37 +158,8 @@ impl Pipe {
                     self.work_plane = Some(m);
                 }
             }
-            FALLOFF_ID => {
-                if let Ok(f) = serde_json::from_value::<FalloffOp>(values.clone()) {
-                    self.falloff = f.falloff.filter(|w| w.validate().is_ok());
-                }
-            }
             _ => {}
         }
-    }
-
-    /// Falloff: each point of `out` that `input` had moves only by the
-    /// falloff's weight at its old place. `None` when it applies, else
-    /// why the op's result isn't shaped.
-    pub fn weigh(&self, type_id: &str, input: &Mesh, out: &mut Mesh) -> Option<&'static str> {
-        let w = self.falloff.as_ref()?;
-        if [SYMMETRY_ID, WORK_PLANE_ID, FALLOFF_ID].contains(&type_id) || SHAPED.contains(&type_id)
-        {
-            return None;
-        }
-        if out.vertices.len() != input.vertices.len() {
-            return Some(
-                "The Falloff below shapes steps that move points; this one adds or removes \
-                 points, so it isn't shaped",
-            );
-        }
-        let weight = w.weigher(DMat4::IDENTITY);
-        for (p, &was) in out.vertices.iter_mut().zip(input.vertices.iter()) {
-            if *p != was {
-                *p = was + (*p - was) * weight(was).clamp(0., 1.);
-            }
-        }
-        None
     }
 
     /// `chosen` plus their mirror partners (Symmetry).

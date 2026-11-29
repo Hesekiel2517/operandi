@@ -64,7 +64,7 @@ impl Rig {
     fn activate(&mut self, tool: Tool) {
         self.a.activate(tool);
         assert_eq!(
-            self.a.editor.live.as_ref().map(|l| l.tool),
+            self.a.editor.session.live.as_ref().map(|l| l.tool),
             Some(tool),
             "{}",
             self.a.status
@@ -80,7 +80,7 @@ impl Rig {
         self.frame(vec![pointer(from + by, false, Modifiers::NONE)]);
     }
     fn params(&self) -> Parameters {
-        self.a.editor.live.as_ref().unwrap().params.clone()
+        self.a.editor.session.live.as_ref().unwrap().params.clone()
     }
 }
 
@@ -103,7 +103,7 @@ fn bevel_up_shifts_and_right_grows_the_cap() {
     rig.a.run(Command::Undo);
     assert_eq!(rig.params().inset, up.inset);
     assert_eq!(
-        rig.a.editor.live.as_ref().map(|l| l.tool),
+        rig.a.editor.session.live.as_ref().map(|l| l.tool),
         Some(Tool::Bevel)
     );
 }
@@ -132,7 +132,7 @@ fn smooth_shift_offsets_up_and_scales_right() {
     // The first click starts it, as before.
     rig.drag(corner, vec2(0., 0.));
     assert!(
-        rig.a.editor.live.as_ref().unwrap().applied,
+        rig.a.editor.session.live.as_ref().unwrap().applied,
         "{}",
         rig.a.status
     );
@@ -242,10 +242,10 @@ fn numeric_sessions_drag_anywhere() {
     let mut rig = Rig::new(Mode::Polygon);
     rig.a.run(Command::ArmSpike);
     rig.frame(vec![]);
-    let before = rig.a.editor.spike.as_ref().unwrap().requested;
+    let before = rig.a.editor.session.spike.as_ref().unwrap().requested;
     rig.drag(rig.corner(), vec2(0., -50.));
     assert!(
-        rig.a.editor.spike.as_ref().unwrap().requested > before,
+        rig.a.editor.session.spike.as_ref().unwrap().requested > before,
         "{}",
         rig.a.status
     );
@@ -257,7 +257,7 @@ fn numeric_sessions_drag_anywhere() {
     rig.a.run(Command::ArmReduction);
     rig.frame(vec![]);
     rig.drag(rig.corner(), vec2(-60., 0.));
-    let session = rig.a.editor.reduction.as_ref().unwrap();
+    let session = rig.a.editor.session.reduction.as_ref().unwrap();
     let count = session
         .source
         .as_ref()
@@ -272,7 +272,7 @@ fn numeric_sessions_drag_anywhere() {
     rig.frame(vec![]);
     let center = rig.a.viewport_rect.center();
     rig.drag(center, vec2(120., 0.));
-    let ShapeParameters::Torus(t) = &rig.a.editor.shape.as_ref().unwrap().requested else {
+    let ShapeParameters::Torus(t) = &rig.a.editor.session.shape.as_ref().unwrap().requested else {
         panic!("torus")
     };
     assert!(t.ring_radius > 0.5, "{}", rig.a.status);
@@ -287,7 +287,7 @@ fn tube_clicks_add_control_points() {
     rig.a.run(Command::ArmShape(operandi_core::ShapeKind::Tube));
     rig.frame(vec![]);
     let center = rig.a.viewport_rect.center();
-    let points = |rig: &Rig| match &rig.a.editor.shape.as_ref().unwrap().requested {
+    let points = |rig: &Rig| match &rig.a.editor.session.shape.as_ref().unwrap().requested {
         ShapeParameters::Tube(t) => t.points.clone(),
         _ => panic!("tube"),
     };
@@ -298,13 +298,22 @@ fn tube_clicks_add_control_points() {
     };
     click(&mut rig, center);
     assert_eq!(points(&rig).len(), 1, "{}", rig.a.status);
-    assert!(rig.a.editor.shape.as_ref().unwrap().error.is_none());
+    assert!(rig.a.editor.session.shape.as_ref().unwrap().error.is_none());
     click(&mut rig, center + vec2(0., -100.));
     click(&mut rig, center + vec2(100., -150.));
     let p = points(&rig);
     assert_eq!(p.len(), 3, "{}", rig.a.status);
     assert!(p[0].distance(p[1]) > 0.1 && p[1].distance(p[2]) > 0.1);
-    assert!(rig.a.editor.shape.as_ref().unwrap().preview.is_some());
+    assert!(
+        rig.a
+            .editor
+            .session
+            .shape
+            .as_ref()
+            .unwrap()
+            .preview
+            .is_some()
+    );
 
     // A drag adds a point where it starts and moves it to where it ends.
     rig.drag(center + vec2(200., 0.), vec2(0., 100.));
@@ -324,7 +333,7 @@ fn tube_clicks_add_points_and_a_press_on_one_moves_it() {
     rig.a.run(Command::ArmShape(operandi_core::ShapeKind::Tube));
     rig.frame(vec![]);
     let c = rig.a.viewport_rect.center();
-    let points = |rig: &Rig| match &rig.a.editor.shape.as_ref().unwrap().requested {
+    let points = |rig: &Rig| match &rig.a.editor.session.shape.as_ref().unwrap().requested {
         ShapeParameters::Tube(t) => t.points.clone(),
         _ => panic!("tube"),
     };
@@ -387,7 +396,7 @@ impl Rig {
             .0
     }
     fn tool(&self) -> Option<Tool> {
-        self.a.editor.live.as_ref().map(|l| l.tool)
+        self.a.editor.session.live.as_ref().map(|l| l.tool)
     }
 }
 
@@ -513,36 +522,42 @@ fn face_4_center(rig: &Rig) -> DVec3 {
         / 4.
 }
 
-/// Jason, 2026-11-15 (VAC-Q02, provisional): a press away from the model
-/// moves the Move widget there; a press back on the selected element puts
-/// it back on the selection, while a press on an unselected element leaves
-/// it where it is.
+/// C-AUTO (AC-RULES v6, GitHub #39): with no Action Center every press
+/// off the handle moves the Move widget to the press, beside the model, on
+/// an unselected polygon and on the selected one alike, and the drag that
+/// follows moves the selection from there. (It replaces VAC-Q02, where a
+/// press on the model left the widget and one on the selection brought it
+/// back.) The other Action Centers are in `ac_press_tests.rs`.
 #[test]
-fn a_press_on_the_selection_brings_the_moved_widget_back() {
+fn every_press_moves_the_move_widget_to_the_press() {
     let mut rig = Rig::new(Mode::Polygon);
     rig.activate(Tool::Move);
     let r = rig.a.viewport_rect;
     let at_selection = |rig: &Rig| (rig.a.transform_handle_center() - face_4_center(rig)).length();
     assert!(at_selection(&rig) < 1e-9);
-    // Away from the model: the widget jumps to the press and the drag
-    // moves the selection from there.
+    // Beside the model.
     rig.drag(rig.corner(), vec2(30., 0.));
     assert!(
         at_selection(&rig) > 0.5,
         "the widget stayed on the selection"
     );
-    // On an unselected polygon (face 0): the widget stays put.
-    let face_0 = rig.a.camera.project(DVec3::new(0.5, 0.5, 0.), r).unwrap().0;
-    let before = rig.a.transform_handle_center();
-    rig.drag(face_0, vec2(0., 0.));
-    assert!((rig.a.transform_handle_center() - before).length() < 1e-9);
-    // On the selected polygon: back on the selection, and the drag that
-    // follows still moves it.
+    // On an unselected polygon (face 0), then on the selected one.
+    for target in [DVec3::new(0.5, 0.5, 0.), face_4_center(&rig)] {
+        let at = rig.a.camera.project(target, r).unwrap().0;
+        assert_eq!(rig.a.handle_hit(at, r), None);
+        rig.drag(at, vec2(0., 0.));
+        let widget = rig.a.transform_handle_center();
+        assert!((widget - target).length() < 1e-4, "{widget} at {target}");
+    }
+    // The drag in the same press still moves the selection.
     let moved = face_4_center(&rig);
-    let on_face = rig.a.camera.project(moved, r).unwrap().0;
-    rig.drag(on_face, vec2(0., 0.));
-    assert!(at_selection(&rig) < 1e-6, "{}", rig.a.status);
+    let on_face = rig
+        .a
+        .camera
+        .project(moved + DVec3::new(0.3, 0.3, 0.), r)
+        .unwrap()
+        .0;
+    assert_eq!(rig.a.handle_hit(on_face, r), None);
     rig.drag(on_face, vec2(0., -40.));
     assert!(face_4_center(&rig).y > moved.y + 0.01);
-    assert!(at_selection(&rig) < 1e-6);
 }

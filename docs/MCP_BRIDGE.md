@@ -80,7 +80,10 @@ claude mcp add operandi-live -- /path/to/target/debug/operandi-mcp --attach
 - **The person at the keyboard wins.** Editing calls are refused (as
   `isError` results) while a dialog is open, a drag is in progress, or a tool
   is active in the app; the refusal names the dialog, and `scene_info`
-  reports it as `dialog` (null when none). No bridge call opens a dialog.
+  reports it as `dialog` (null when none). No bridge call opens a dialog
+  (an `app_command` line that does is an error, and the dialog waits for
+  the person). `app_command` and `pointer_stroke` act as the person does,
+  so an active tool doesn't refuse them; a dialog or a drag still does.
   `scene_new` / `scene_load` are refused while the
   document has unsaved changes, and go through the app's own New/Open paths
   so app-wide settings, the saved copy and the title stay right.
@@ -122,6 +125,8 @@ claude mcp add operandi-live -- /path/to/target/debug/operandi-mcp --attach
 | `camera_set` / `light_set` | camera or light properties, one undo step | `EditCamera` / `EditLight` (the panels' edits), `SetRenderCamera` |
 | `view_set` | app only: a view shows a named view or looks through a camera, and its `shading` style (wireframe, solid, vertex_map, shaded, texture, default, advanced, gooch, cel, reflection; the Display menu's names work too); `viewport` (index, 0 = first) picks the view and makes it active, default the active view; answers view, shading, viewport and the viewport count. Not saved with the scene, not an undo step | Camera view; `view3d.shadingStyle` |
 | `panel_show` | app only: bring a side panel's tab to the front (`items`, `shader_tree`, `groups`, `properties`), adding a closed one back to its group, so a capture or screenshot shows it; answers both groups' tabs and front tab. Layout only: runs with a dialog open, opens none | panel groups (the tab strip's click) |
+| `app_command` | app only: one of the app's own command lines, as typed on its command line (`{"line": "operandi.paint.airbrush"}`): paint tools, `operandi.paint.set`, `operandi.paint.addTexture …`, `operandi.image.*` and every other app command `command_run` can't reach; recorded in the History tab as a bridge line; answers the state echo, `line` and `status` | the app's command line (`execute_reporting`, source bridge) |
+| `pointer_stroke` | app only: press, drag and release in a viewport, one point per frame (below); answered after the release | scripted pointer events in `raw_input_hook` (`commands/mcp_pointer.rs`) |
 | `viewport_capture` | app only: PNG of the active view (current, a named view, or through a camera), saved and returned as an image | eframe screenshot, cropped to the view |
 | `render_settings_get` / `render_settings_set` | render settings: samples, denoise, adaptive threshold (scene, saved, native version 27), render camera resolution, and the Final Color output's exposure, white level, ISO and gamma; one undo step | `SetRenderSettings`, `EditCamera`, `ShaderTreeEdit::SetOutput` |
 | `render` / `render_status` | app only: Cycles render to a file at a chosen size and sample count; the answer returns the picture as an image (`include_image`, default true; `max_size`, default 1024 px longest side), as `viewport_capture` does; `render_status` gives progress and the last result, and its picture with `include_image: true` | Render > Render Viewport |
@@ -150,6 +155,40 @@ on, Cap Start off, Invert on). Its options go in `params.curve_extrude`:
 Every edit returns a short state echo: revision, active mesh counts,
 selection (the mode and every mode's own list, in pick order: each mode
 keeps its list while another is current), undo and redo depth.
+
+### Painting and other pointer work
+
+`pointer_stroke` drives the viewport as a mouse or pen does, through the
+app's real input path, so what it does is what that drag does: paint with
+a paint tool on, sculpt, select, drag a handle. `points` are view points
+from the view's top-left corner (`[[x, y], ...]`, 1 to 4000), or `world`
+points (`[[x, y, z], ...]`, metres) projected through the view's camera;
+every point must land inside the view. The first point is pressed, the
+last released (one point is a click), one point per frame. `button` is
+`left` (default), `right` or `middle`; `modifiers` lists keys held for the
+whole stroke (`shift`, `ctrl`, `alt`, `cmd`; `cmd` is Command on macOS).
+`pressure` (0-1, one number or one per point) sends the points as a pen's,
+recorded as tablet samples, so the Tablet Nozzle and sculpt brushes read
+it; without it they are a mouse's, full pressure. `viewport` (index) picks
+the view and makes it active. One stroke runs at a time.
+
+A painting session:
+
+```json
+{"tool": "primitive_add", "arguments": {"shape": "sphere"}}
+{"tool": "view_set", "arguments": {"view": "front", "shading": "texture"}}
+{"tool": "app_command", "arguments": {"line": "operandi.paint.addTexture kind:color resolution:1024 color:0,0,0"}}
+{"tool": "app_command", "arguments": {"line": "operandi.paint.airbrush"}}
+{"tool": "app_command", "arguments": {"line": "operandi.paint.set size:30 fg:1,1,1"}}
+{"tool": "pointer_stroke", "arguments": {"world": [[-0.3, 0, 0.45], [0, 0.05, 0.5], [0.3, 0, 0.45]]}}
+{"tool": "undo", "arguments": {}}
+{"tool": "app_command", "arguments": {"line": "operandi.image.saveAs filename:/tmp/skin.png"}}
+```
+
+App command lines that would open a dialog (a bare `operandi.image.new`,
+File > Save Image on an unnamed image) are errors: give their values
+(`resolution:512 name:Skin`, `filename:/x/skin.png`) instead. Clicking a
+lit tool's command again turns the tool off (UIC-24), as its button does.
 
 ### Units
 
@@ -574,7 +613,9 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `axes` ([bool, bool, bool]): Which of X, Y, Z to align; default all.
   - `uniform` (boolean): Uniform spacing; default false.
 - **`vert.merge`** — Merge selected vertices closer than a distance.
+  - `range` (string): "fixed" merges within dist; "auto" only coincident points. Left out: dist decides.
   - `dist` (number): Metres; default 0 (coincident only).
+  - `keep` (boolean): Keep 1-point polygons (default false).
 - **`vert.join`** — Join the selected vertices into one.
   - `average` (boolean): At their average position (true) or the first (false, default).
 - **`vert.collapse`** — Collapse the selected vertices. No arguments.
@@ -614,6 +655,18 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `mode` (integer): Accepted, not used yet.
   - `category` (string): Accepted, not used yet.
   - `applyDefaultPreset` (boolean): Accepted, not used yet.
+- **`meshop.falloffAdd`** — Add a new falloff item (Linear, Radial, Cylinder or Noise) placed where the mesh is and fitted to the operation's shape, and link it into the operation's Falloffs, replacing the falloff there (one per operation for now). The falloff shapes only the operations it is linked to.
+  - `type` (string, required): linear, radial, cylinder or noise.
+  - `op` (string): The op, op:<item>:<op>; default the selected one.
+- **`meshop.falloffLink`** — Link an existing falloff item into a mesh operation's Falloffs, replacing the falloff there (one per operation for now). One falloff can feed several operations.
+  - `falloff` (integer, required): The falloff item's id.
+  - `op` (string): The op, op:<item>:<op>; default the selected one.
+- **`meshop.falloffSet`** — Set a falloff item's layers: {"first": <falloff>, "added": [[<falloff>, <mix>], ...]}, as scene files save them. Only Linear, Radial, Cylinder and Noise layers (and Invert) are taken.
+  - `falloff` (integer, required): The falloff item's id.
+  - `layers` (object, required): The layers, as JSON.
+- **`meshop.falloffUnlink`** — Take a falloff item out of a mesh operation's Falloffs. The falloff item stays in the scene (delete it with item.delete).
+  - `falloff` (integer, required): The falloff item's id.
+  - `op` (string): The op, op:<item>:<op>; default the selected one.
 - **`deformer.enable`** — Turn a mesh operation on or off (its eye); off passes its input through.
   - `deformer` (string): The op, op:<item>:<op>; default the selected one.
   - `enable` (boolean): Default true.
@@ -621,6 +674,8 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `duplicate` (boolean): Freeze into a new mesh item; default false.
   - `deformer` (string): The op, op:<item>:<op>; default the selected one.
   - `mesh` (integer): Accepted, not used yet.
+- **`deformer.rebind`** — Rebind a Wrap mesh operation, as its Rebind button does: stick each point of the step's input to its nearest spot on the Target as they are now, and save that binding with the step. Refuses when the op isn't a Wrap or has no Target.
+  - `deformer` (string): The Wrap op, op:<item>:<op>; default the selected one.
 - **`mesh.freeze`** — Freeze the selected mesh's whole Mesh Stack into a plain mesh. No arguments.
 - **`mirror.clone.create`** — Add a Mirror mesh operation (a Clone Effector with a pmodel.mirror generator) to the selected mesh, as meshop.create does. No arguments.
 - **`array.clone.create`** — Add an Array mesh operation (a Clone Effector with a pmodel.array generator) to the selected mesh, as meshop.create does. No arguments.
@@ -695,6 +750,10 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `channels` (string): Only these channels, item:name,...
   - `item` (integer): Only this item's channels.
   - `frames` (string): Frames to read each curve at, comma separated.
+- **`operandi.channel.state`** — Read channel states as JSON: for each channel its item:name (layer:id:name for a shader layer), value now, whether it can hold keys, and its state: static, animated (keys, none at the key time), key, edited (not keyed yet), driven (a link, constraint or node wire sets it) or driver (it feeds a link).
+  - `channels` (string): These channels, item:name or layer:id:name, comma separated.
+  - `item` (integer): Every keyable channel of this item (default the selected item).
+  - `layer` (integer): Every keyable channel of this shader-tree or environment layer.
 - **`operandi.rig.query`** — Read rig pieces as JSON: id, kind, label, item, targets, refs, channels (name: value), missing, broken, inputs, outputs; with item, also its evaluated world (position, rotation XYZ radians, scale, axes), driven channels, whether it drives a piece, and its pivot.
   - `item` (integer): Only this item's pieces, plus its evaluated world.
 - **`operandi.rig.compensation`** — Turn Compensation on or off (on: toggle, true or false). Rig commands default to it.
@@ -839,6 +898,10 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.rig.schematicArrange`** — Lay out a workspace's nodes left to right by data flow, ordered to cut wire crossings, one undo step. With nodes, just those (even hand-placed ones); without, every node not moved by hand since the last Arrange, placed below the hand-placed ones.
   - `workspace` (integer, required): The workspace id (operandi.rig.workspaces).
   - `nodes` (string): Node keys to arrange, comma-separated (item:<id>, piece:<id>).
+- **`operandi.rig.schematicChannels`** — Show channels as ports on a workspace, one undo step: each channel's item comes onto the page (at at:, else arranged below) and keeps the channel as an input and output port, wired or not.
+  - `workspace` (integer, required): The workspace id.
+  - `channels` (string, required): item:name pairs, comma-separated: 3:pos.X,3:rot.Y.
+  - `at` (string): x/y on the page for items not on it yet.
 - **`operandi.rig.schematicPlace`** — Place nodes on a workspace, one undo step: place puts each key at x/y (moving it if it is there already, marked as moved by hand unless pinned:false); nodes adds keys not on the page yet, arranged together below what is there (SC-60). Never changes the items or pieces.
   - `workspace` (integer, required): The workspace id.
   - `place` (string): key@x/y pairs, comma-separated: item:3@10/20,piece:7@-40/5.
@@ -1017,8 +1080,15 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `weightsPerVertex` (integer): 1 to 8 (default 4).
   - `minimumWeight` (number): Drop weights below this, 0 to 1 (default 0).
   - `dualQuaternion` (boolean): The skin blends by dual quaternions (default false).
+- **`operandi.skin.addInfluence`** — Add items of any kind (items, default the selected items other than the mesh) to the skin of a bound mesh (item, default the last selected bound mesh), each with an empty weight map named after it. An item moves its points by its own move from where it is now, like a joint. Items already in the skin are left alone. One undo step. Needs Setup mode.
+  - `item` (integer): The bound mesh (default the last selected bound mesh).
+  - `items` (string): Item ids, comma separated (default the other selected items).
 - **`operandi.skin.bakeWeights`** — Write the effective weights (after normalise, limit, threshold, sharpness, smooth influences) into the joints' weight maps and reset those options, one undo step.
   - `item` (integer): The bound mesh (default the selected one).
+- **`operandi.skin.fillByDistance`** — Give influences of a bound mesh's skin their weights by distance: points within radius of the item get weight, full at the item and fading to nothing at radius; the other influences' weights there shrink to make room. Measured in the setup pose. Points outside lose the influence. One undo step.
+  - `item` (integer): The bound mesh (default the last selected bound mesh).
+  - `influences` (string): Influence item ids, comma separated (default the selected items that are in the skin).
+  - `radius` (number): Radius in metres (default 0.1).
 - **`operandi.skin.query`** — Read the skin as JSON: item, op, interpolation, limitSources, maxSources, threshold, sharpness, world, joints (joint, name, map, enable, influence, missing). With vertex: weights (map: effective weight), rest and position (deformed, at time seconds, default now).
   - `item` (integer): The bound mesh (default the selected one).
   - `vertex` (integer): A point index.
@@ -1026,6 +1096,10 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.skin.rebind`** — Add joints (default the selected joints) not yet in the skin of the meshes (items, default the selected meshes), with empty weight maps, leaving the other weights alone; one undo step. Needs Setup mode.
   - `items` (string): Mesh item ids (default the selected meshes).
   - `joints` (string): Joint ids, comma separated (default the selected joints).
+- **`operandi.skin.removeInfluence`** — Take influences (joints or other items) out of a bound mesh's skin. Their weight maps are deleted unless keepMaps is true, and at each point they held the other influences are scaled back up to 100%. One undo step. Needs Setup mode.
+  - `item` (integer): The bound mesh (default the last selected bound mesh).
+  - `influences` (string): Influence item ids, comma separated (default the selected items that are in the skin).
+  - `keepMaps` (boolean): Keep their weight maps on the mesh (default false).
 - **`operandi.skin.set`** — Change the skin of a bound mesh, one undo step: interpolation local/linear/dualQuaternion, limitSources, maxSources 1-8, threshold 0-1, sharpness, world; with joint, that influence's enable and influence linear/smooth.
   - `item` (integer): The bound mesh (default the selected one).
   - `interpolation` (string): local (default), linear or dualQuaternion.
@@ -1040,8 +1114,8 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.skin.unbind`** — Remove the skin from the meshes (items, default the selected meshes), one undo step; keepMaps false deletes the joints' weight maps too. Needs Setup mode.
   - `items` (string): Mesh item ids (default the selected meshes).
   - `keepMaps` (boolean): Keep the weight maps (default true).
-- **`operandi.acs.rigAdd`** — Add a Biped rig: a root Group Locator named name holding a Guides group with the Biped's guides (spine, head, arms and legs, left and right), height tall, standing at position facing +Z. One undo step; the rig is selected.
-  - `preset` (string): biped (default; the only preset so far).
+- **`operandi.acs.rigAdd`** — Add a Biped rig: a root Group Locator named name holding a Guides group with the Biped's guides (ACS3's Biped: spine, neck, head, jaw, eyes, shoulders, arms, fingers and legs with foot pivots, left and right), height tall, standing at position facing +Z. One undo step; the rig is selected.
+  - `preset` (string): biped (default: the ACS3 Biped) or simpleBiped (the 15-guide biped of older scenes).
   - `name` (string): The root's name (default Biped).
   - `height` (number): Reference size: the character's height in metres (default 1.8).
   - `position` (string): Where its feet stand, x,y,z (default 0,0,0).
@@ -1065,24 +1139,41 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.acs.guideMirror`** — Mirror the guides from one side to the other across the rig root's centre plane, one undo step. Centre guides go onto the plane.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
   - `from` (string): left (default) or right.
-- **`operandi.acs.guideMove`** — Move a guide (an id or a role such as leg.L.knee) to a world position, one undo step; its child guides move with it. With symmetry on, the other side's twin follows and a centre guide stays on the centre plane.
+- **`operandi.acs.guideMove`** — Move a guide (an id or a role such as leg.L.shin) to a world position, one undo step; its child guides move with it. With symmetry on, the other side's twin follows and a centre guide stays on the centre plane.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
   - `guide` (string, required): The guide's id or role.
   - `position` (string, required): World position x,y,z.
 - **`operandi.acs.guideReset`** — Put the rig's guides back at the Biped template for its reference size, relative to the root, one undo step. Guides deleted by hand are made again.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
-- **`operandi.acs.options`** — Set the rig's options, one undo step: spine (vertebrae 1-8), neck (1-4), upperArmTwist, forearmTwist, thighTwist, shinTwist (0-4, both sides), symmetry (guide symmetry) and referenceSize (scales the guides about the root). A built skeleton rebuilds to the new counts.
+- **`operandi.acs.options`** — Set the rig's options, one undo step: spine (vertebrae: 2-15 on the ACS3 Biped, 1-8 on the Simple Biped), neck (1-4), upperArmTwist, forearmTwist, thighTwist, shinTwist (twist joints, both sides: 0-15, or 0-4 on the Simple Biped), symmetry (guide symmetry) and referenceSize (scales the guides about the root). A built skeleton rebuilds to the new counts.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
-  - `spine` (string): Vertebrae between hips and chest, 1 to 8 (default 3); more or fewer steps it, as for the other counts.
+  - `spine` (string): Vertebrae between the spine root and the chest (default 3), each with its own guide on the ACS3 Biped; more or fewer steps it, as for the other counts.
   - `neck` (string): Neck joints, 1 to 4 (default 1).
-  - `upperArmTwist` (string): Upper arm twist joints, 0 to 4.
-  - `forearmTwist` (string): Forearm twist joints, 0 to 4.
-  - `thighTwist` (string): Thigh twist joints, 0 to 4.
-  - `shinTwist` (string): Shin twist joints, 0 to 4.
+  - `upperArmTwist` (string): Upper arm twist joints (ACS3 Biped default 2).
+  - `forearmTwist` (string): Forearm twist joints (default 2).
+  - `thighTwist` (string): Thigh twist joints (default 2).
+  - `shinTwist` (string): Shin twist joints (default 1).
   - `symmetry` (string): Guide symmetry (ACS-31): true, false or toggle.
   - `referenceSize` (number): The character's height in metres; guides scale to it.
 - **`operandi.acs.query`** — Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides and joints (role, id, name, side, parent, world position) and boundMeshes. rig limits it to one.
   - `rig` (integer): Only this rig.
+- **`operandi.muscle.add`** — Add a muscle: a mesh item with a Muscle step running from start to end (any two items; default the first two selected, or two new locators 30 cm apart when nothing is selected). Its Rest Length is their distance now. One undo step; the muscle is selected.
+  - `start` (integer): The item the muscle starts at (default the first selected item).
+  - `end` (integer): The item it ends at (default the second selected item).
+- **`operandi.muscle.addArmMuscles`** — Add a bicep and a tricep to each arm of an ACS3 Biped whose skeleton is built, in a Muscles group under the rig, mirrored left and right, and attach them to every mesh bound to the rig. Arms that already have theirs are left alone. One undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+- **`operandi.muscle.addBodyMuscles`** — Add a bicep, tricep, forearm top and underside, front and back thigh, calf and pectoral to each side of an ACS3 Biped whose skeleton is built, in a Muscles group under the rig, sized to the rig, mirrored left and right, and attach them to every mesh bound to the rig. Muscles that are already there are left alone, so it never makes doubles. One undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+- **`operandi.muscle.attach`** — Make a mesh ride muscles: adds them to the mesh's Muscle Push step, made right after its skin step the first time. Muscles it already has are left alone. One undo step.
+  - `item` (integer): The mesh to push (default the last selected mesh that isn't a muscle).
+  - `muscles` (string): Muscle item ids, comma separated (default the selected muscles).
+- **`operandi.muscle.mirror`** — Make each muscle's twin on the other side of its rig (the world's X = 0 without a rig): the same values between the mirrored Start and End. A twin that already exists (the same name with _L and _R swapped) is updated instead, and its anchors moved. A new twin is attached to the meshes the muscle pushes. One undo step.
+  - `item` (integer): One muscle item (default the selected muscles).
+  - `muscles` (string): Muscle item ids, comma separated (default the selected muscles).
+- **`operandi.muscle.query`** — Read muscles as JSON: muscles (item, name, op, values, length, start and end in world space, fatness, restRadius and radius at the middle, points; or problem) and skins (item, name, op, muscles, reach, strength, weightMap, afterSkin). item limits it to one.
+  - `item` (integer): Only this item.
+- **`operandi.muscle.setRest`** — Set the Rest Length of the muscles (items, default the selected muscles) to the distance between their Start and End now. One undo step.
+  - `items` (string): Muscle item ids, comma separated (default the selected muscles).
 - **`operandi.weight.adjust`** — Change a weight map over the points, one undo step: additive (default) adds weight (negative lowers), off sets it; normalize lowers the other maps so totals stay at most 100%.
   - `item` (integer): The mesh (default the selected one).
   - `map` (string): The weight map (default the selected one).
@@ -1246,6 +1337,10 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `frame` (number): Time in frames.
   - `time` (number): Time in seconds (instead of frame).
   - `reset` (boolean): Follow the current time again.
+- **`operandi.channel.copy`** — Copies channel values for Paste.
+  - `channels` (string): item:name,... (default the selected channels).
+- **`operandi.channel.paste`** — Pastes copied channel values: by name, else in order; one undo step.
+  - `channels` (string): item:name,... (default the selected channels, else the selected items).
 - **`operandi.channel.select`** — Selects a channel for keying (UIC-119), or clears the channel selection.
   - `channel` (string): item:name, or none.
   - `add` (boolean): Toggle it in the selection (default false).
@@ -1427,6 +1522,9 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `node` (string, required): Box names, comma-separated.
 - **`operandi.nodes.showAll`** — Show every hidden box in a Material Group's node view.
   - `group` (integer, required): The Material Group's layer id.
+- **`operandi.kit.check`** — Port report of a reference-style kit (folder or .zip with an index.cfg), read without running anything: parts with status works/partly/not yet/never, count, files and step, and the commands it uses, known and unknown. Text by default; format json for {kit, name, version, platform_ok, parts, notes, commands}.
+  - `path` (string, required): The kit folder or .zip.
+  - `format` (string): "text" (default) or "json".
 - **`operandi.statistics.count`** — Count a Statistics panel row (e.g. polygons.vertices:3) on the active meshes: "n (m selected)".
   - `row` (string, required): A Statistics row, e.g. polygons.vertices:3, edges.border:flat, polygons.part:Wheel.
 - **`operandi.statistics.select`** — Add (default), remove or select only a Statistics panel row's elements, one undo step.
@@ -1478,6 +1576,12 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`hide.invert`** — Swap which elements of the active mesh are hidden, one undo step. No arguments.
 - **`unhide`** — Show every hidden element of the selected meshes (every mesh when none is selected), one undo step. No arguments.
 - **`operandi.render.addPerLightOutputs`** — Add one Light Path Expressions Render Output per renderable light, skipping lights that already have one. No arguments.
+- **`operandi.render.renderer`** — Set the scene's renderer to name (cycles, or a kit renderer's full id <kit>.<name>); name ? reads it.
+  - `name` (string, required): The renderer id, or ? to read it.
+- **`operandi.render.renderers`** — List the renderers as JSON: id, label, kit, available, missing, outputs. No arguments.
+- **`operandi.render.snapshot`** — Write the render snapshot (scene.json, scene.bin, materials/) for the current frame or frame into the folder path, without rendering. Needs a render camera.
+  - `path` (string, required): The folder to write (made if needed).
+  - `frame` (number): The frame (default the current one).
 <!-- /command-args -->
 
 ### Commands made headless on 2026-11-11 (branch mcp-gaps)

@@ -19,18 +19,23 @@ numbers match the list below.
    **Setup**, **Animation**, **Workbench**, **Game**). Click one to fill the
    **Tool Tabs** with that kind of work's tools. The rest of the window
    stays as it is.
-3. **Tool Tabs**: click a tab (**Create**, **Select**, **Deform**, …) to
-   fill the **Toolbox** with that family of tools. Drag a tab along the row
-   to put the tabs in the order you like. From the keyboard,
-   **Control+Tab** opens the next tab to the right and
-   **Control+Shift+Tab** the one to the left; at the end of the row they
-   wrap round to the other end. The tab opens as soon as you press the
-   keys, and the tool you are using stays active.
+3. **Tool Tabs**: a strip of tabs (**Create**, **Select**, **Deform**, …)
+   beside the **Toolbox**, on the side facing the views. It shows while
+   the pointer is over the tool bar, floating over the edge of the view,
+   and hides again a moment after you move away; a thin line marks the
+   edge while it is hidden. Click a tab to fill the **Toolbox** with that
+   family of tools. From the keyboard, **Control+Tab** opens the next tab
+   down and **Control+Shift+Tab** the one above; at the end they wrap
+   round to the other end. The tab opens as soon as you press the keys,
+   even while the strip is hidden, and the tool you are using stays
+   active. See [The tool bar](tool-bar.md).
 4. **Panel-group tabs**: click a tab (**Items**, **Shader Tree**,
    **Groups**, **Mesh Stack**) to choose which list fills this panel; the
    **+** adds another one.
 5. **Transform tools**: **Transform**, **Move**, **Rotate** and **Scale**,
-   the tools you use most. Their keys are **Y**, **W**, **E** and **R**.
+   the tools you use most. Their keys are **Y**, **W**, **E** and **R**,
+   and they work in every tool bar mode, though this row shows only in
+   **Open**.
    Every tool set shares this one row; the **Setup** and **Animation** sets
    add **World** and **Local** (where the tools pivot) just below it.
 6. **View dot**: drag it to move this view or tear it off into its own
@@ -113,11 +118,36 @@ still don't select while a tool is on: select first, then pick the tool.
    in. (In a 3D view, use the **View dot** instead.)
 2. Drag the grip to a new place, or out of the window to float it.
 
+A floating window (a floated panel, a torn-off view, **Preview**, **Render**)
+stays in front of Operandi's main window, so clicking the main window never
+hides it. Switch to another app and that app can cover it.
+
 ### Dock a panel
 
 1. Drag the panel's grip over the edge of another frame. A line shows
    where it will land.
 2. Let go to dock it, or press **Esc** to cancel.
+
+### Put the layout back
+
+**Layout > Reset Layout…** puts the layout back the way Operandi ships it.
+A floated **Toolbox**, **Items** or **Properties** window docks back into
+its column. Other floating windows stay open. Switching to another layout
+doesn't dock anything: floating windows go with you.
+
+### Pop out a panel
+
+1. Hold **Control+3**. The **Panels** pie opens round the pointer.
+2. Point at **Graph Editor**, **Items**, **Properties**, **Timeline** or
+   **Toolbox** and let go. That panel, on its own, pops up next to the
+   pointer. The docked panels stay where they are, and both copies work:
+   a change in one shows in the other.
+3. Make your change, then move the pointer away: the popover closes.
+
+To keep it open, click the circle at the right of its title strip, or drag
+it by the strip. Click the circle again to close it. A tick in the pie marks
+the panel that is open. To pop out other panels, or to put these in your own
+pies, use the **Form Editor** (see [Pie menus](pie-menus.md)).
 
 ### Split the 3D view
 

@@ -238,6 +238,8 @@ pub(super) struct Live {
     group_piece: Option<String>,
     /// Where this layout docks the mode bar.
     mode_bar_bottom: bool,
+    /// The tool bar's mode (TMB-21).
+    toolbar_mode: crate::toolbar_mode::ToolbarMode,
 }
 
 /// Layout switching and dock state.
@@ -259,6 +261,8 @@ pub(super) struct Layouts {
     /// The mode bar docks at the bottom of the window (above the command
     /// line) rather than the top (Jason, 2026-11-19).
     pub(crate) mode_bar_bottom: bool,
+    /// The tool bar's mode in this layout (TMB-21, toolbar_mode.rs).
+    pub(crate) toolbar_mode: crate::toolbar_mode::ToolbarMode,
     /// The dock tree's split sizes at the last primary press (views.rs).
     pub(crate) shares_at_press: Option<crate::views::LinearShares>,
     /// The mode bar's grip last frame (tests) and a drag Esc cancelled.
@@ -485,6 +489,7 @@ impl Layouts {
             mixed_dock: false,
             tool_tabs_horizontal: None,
             mode_bar_bottom: false,
+            toolbar_mode: Default::default(),
             shares_at_press: None,
             #[cfg(test)]
             mode_bar_rect: None,
@@ -1000,6 +1005,7 @@ impl Operandi {
                 toolbox,
                 group_piece: self.layouts.group_piece.clone(),
                 mode_bar_bottom: self.layouts.mode_bar_bottom,
+                toolbar_mode: self.layouts.toolbar_mode.file_name(),
                 ..base.clone()
             });
         }
@@ -1026,6 +1032,7 @@ impl Operandi {
             toolbox,
             group_piece: self.layouts.group_piece.clone(),
             mode_bar_bottom: self.layouts.mode_bar_bottom,
+            toolbar_mode: self.layouts.toolbar_mode.file_name(),
             ..base.clone()
         })
     }
@@ -1167,7 +1174,16 @@ impl Operandi {
                 gpu.forget(key);
             }
         }
-        let views = built.layout;
+        let mut views = built.layout;
+        // TMB-02: the row of tabs along the top is gone everywhere. A file
+        // that docks the strip as a row (every layout saved before the
+        // three-mode tool bar) opens with the toolbox's own strip instead.
+        let tool_tabs_horizontal = if tool_tabs_horizontal == Some(true) {
+            let _ = views.remove(Pane::ToolTabs);
+            None
+        } else {
+            tool_tabs_horizontal
+        };
         // A layout of empty panels only (LAY-74) has no view to make active:
         // its first panel's key stands in, with no camera of its own.
         let active = views
@@ -1198,6 +1214,7 @@ impl Operandi {
             piece_of: built.pieces,
             group_piece: doc.group_piece.clone(),
             mode_bar_bottom: doc.mode_bar_bottom,
+            toolbar_mode: crate::toolbar_mode::ToolbarMode::from_file(doc.toolbar_mode.as_deref()),
         });
         self.note_layout_windows();
         if let Some(line) = doc.open_command.as_deref().map(str::trim)
@@ -1259,6 +1276,7 @@ impl Operandi {
             piece_of: std::mem::take(&mut self.layouts.piece_of),
             group_piece: self.layouts.group_piece.take(),
             mode_bar_bottom: self.layouts.mode_bar_bottom,
+            toolbar_mode: self.layouts.toolbar_mode,
         }
     }
 
@@ -1290,6 +1308,7 @@ impl Operandi {
         self.layouts.piece_of = live.piece_of;
         self.layouts.group_piece = live.group_piece;
         self.layouts.mode_bar_bottom = live.mode_bar_bottom;
+        self.layouts.toolbar_mode = live.toolbar_mode;
         let view = if self.views.views().contains(&live.active_view) {
             live.active_view
         } else {
@@ -1407,7 +1426,7 @@ impl Operandi {
             self.status = format!("{target} layout");
             return Ok(());
         }
-        if self.editor.live.is_some() || self.pointer_held {
+        if self.editor.session.live.is_some() || self.pointer_held {
             return Err("Drop the tool before switching layouts".into());
         }
         // The layout being left keeps its file up to date, then its state.
@@ -1489,10 +1508,18 @@ impl Operandi {
             ));
         };
         if name == self.layouts.current {
-            if self.editor.live.is_some() || self.pointer_held {
+            if self.editor.session.live.is_some() || self.pointer_held {
                 return Err("Drop the tool before resetting the layout".into());
             }
             self.note_torn_windows();
+            // RESET-DOCK (Jason, 2026-11-27): a reset puts the Toolbox,
+            // Items and Properties back in their columns. Other floating
+            // windows still go with the app, as on a layout switch (LAY-52).
+            for panel in crate::floating::Panel::ALL {
+                if self.is_floating(panel) {
+                    self.set_floating(panel, false);
+                }
+            }
             let carried = self.take_floating();
             let result = self.apply_layout_doc(&shipped);
             self.put_back_floating(carried);
