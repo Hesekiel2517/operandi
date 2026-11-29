@@ -38,16 +38,20 @@ key = "Ctrl+Shift+P"                  # optional, not used yet
 id = "pair"                 # letters and digits, starting lower case
 label = "Mesh Pair"         # the window's title
 status = "Ready"            # optional: a status line at the top
+sections = ["Names", "Go"]  # optional: the order of the sections
 
 [[panel.field]]
 key = "first"               # also the argument it fills on a button's command
 label = "First Name"
 kind = "text"               # distance angle percent number count choice check text
 default = "Left"
+section = "Names"           # optional: the foldable section it sits in
 
 [[panel.button]]
 label = "Add Pair"
 command = "command_macro.pair"
+section = "Go"
+icon = "duplicate-item"     # optional: a built-in icon, by its icon-grid name
 ```
 
 - A panel is a window of its own (a palette), listed under **Layout >
@@ -60,6 +64,14 @@ command = "command_macro.pair"
   takes `choices` and its value is the index; angles are in degrees,
   percentages as shown. A field can't be called `status`.
 - A panel needs a field, a button or a status.
+- **Sections:** a value or button with `section` sits in that foldable
+  section, its values above its buttons; rows without one come first,
+  under the status line. Sections follow the panel's `sections` list
+  (which then names every section used), or the order they are first
+  named. Click a section's bar to fold it; folds are kept across restarts.
+- Buttons fill the field column with no label beside them. A button's
+  `icon` is a built-in icon by the name the icon grid shows, drawn before
+  its text; an unknown name shows the text alone.
 - Values start at the defaults when the kit is turned on, survive a
   **Reload**, and aren't saved.
 

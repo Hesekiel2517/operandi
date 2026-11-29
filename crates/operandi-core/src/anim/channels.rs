@@ -260,6 +260,65 @@ pub fn parse(ty: ChannelType, name: &str, text: &str) -> Result<ChannelValue> {
     })
 }
 
+// ------------------------------------------------------------ item tags
+
+/// `tag:<Type>`: an item's tag of that type (the Tags rows, CP-T02).
+/// Reading a type the item hasn't got answers an empty text; setting one
+/// adds it, setting it to an empty text removes it (one undo step). Kits
+/// keep their ids here (`tag:PLID`, docs/KITS.md).
+fn tag_type(name: &str) -> Option<&str> {
+    name.strip_prefix("tag:").map(str::trim)
+}
+
+fn item_tag_get(scene: &Scene, target: Target, name: &str) -> Option<Result<String>> {
+    let kind = tag_type(name)?;
+    let Target::Item(id) = target else {
+        return Some(Err("Only items have tags".into()));
+    };
+    let item = match scene.item(id) {
+        Some(i) => i,
+        None => return Some(Err(format!("No item {id}"))),
+    };
+    Some(Ok(item
+        .common
+        .extras
+        .tags
+        .iter()
+        .find(|t| t.kind == kind)
+        .map(|t| t.value.clone())
+        .unwrap_or_default()))
+}
+
+fn item_tag_command(
+    scene: &Scene,
+    target: Target,
+    name: &str,
+    value: &str,
+) -> Option<Result<Command>> {
+    use crate::item_common::ItemCommonEdit;
+    use crate::item_extras::ExtraEdit;
+    let kind = tag_type(name)?;
+    let Target::Item(id) = target else {
+        return Some(Err("Only items have tags".into()));
+    };
+    let Some(item) = scene.item(id) else {
+        return Some(Err(format!("No item {id}")));
+    };
+    let has = item.common.extras.tags.iter().any(|t| t.kind == kind);
+    let edit = if value.is_empty() {
+        if !has {
+            return Some(Err(format!("No {kind} tag")));
+        }
+        ExtraEdit::RemoveTag(kind.to_owned())
+    } else {
+        ExtraEdit::SetTag(kind.to_owned(), value.to_owned())
+    };
+    Some(Ok(Command::EditItemCommon {
+        items: vec![id],
+        edit: ItemCommonEdit::Extra(edit),
+    }))
+}
+
 /// A kit item's data (kit_item.rs), when `target` is one.
 fn kit(scene: &Scene, target: Target) -> Option<&crate::kit_item::KitItem> {
     match target {
@@ -270,6 +329,9 @@ fn kit(scene: &Scene, target: Target) -> Option<&crate::kit_item::KitItem> {
 
 /// The value of channel `name` (or a colour component) of `target`.
 pub fn get(scene: &Scene, target: Target, name: &str) -> Result<String> {
+    if let Some(answer) = item_tag_get(scene, target, name) {
+        return answer;
+    }
     if let Some(answer) = layer_field_get(scene, target, name) {
         return answer;
     }
@@ -304,6 +366,9 @@ pub fn set(e: &mut Editor, target: Target, name: &str, value: &str) -> Result<()
 
 /// The one `Command` that sets channel `name` of `target` to `value`.
 pub fn command_for(scene: &Scene, target: Target, name: &str, value: &str) -> Result<Command> {
+    if let Some(command) = item_tag_command(scene, target, name, value) {
+        return command;
+    }
     if let Some(command) = layer_field_command(scene, target, name, value) {
         return command;
     }

@@ -143,6 +143,10 @@ pub mod item_extras;
 pub mod item_groups;
 #[path = "scene_items/item_list.rs"]
 pub mod item_list;
+#[path = "scene_items/item_put.rs"]
+pub mod item_put;
+#[path = "scene_items/item_query.rs"]
+pub mod item_query;
 #[path = "scene_items/item_target.rs"]
 pub mod item_target;
 #[path = "scene_items/item_transform_ops.rs"]
@@ -153,6 +157,8 @@ pub mod locator;
 pub mod photometry;
 #[path = "render/physical_sun.rs"]
 pub mod physical_sun;
+#[path = "scene_items/polygon_groups.rs"]
+pub mod polygon_groups;
 pub use drop_action::DropAction;
 #[path = "commands/command_record.rs"]
 pub mod command_record;
@@ -256,6 +262,8 @@ pub mod shader_instances;
 pub mod shader_layer_menu;
 #[path = "materials/shader_library.rs"]
 pub mod shader_library;
+#[path = "materials/shader_osl.rs"]
+pub mod shader_osl;
 #[path = "materials/shader_tree.rs"]
 pub mod shader_tree;
 #[path = "materials/shader_wgsl.rs"]
@@ -483,6 +491,8 @@ pub mod kit_import;
 pub mod kit_item;
 #[path = "kits/kit_manifest.rs"]
 pub mod kit_manifest;
+#[path = "kits/kit_meshop.rs"]
+pub mod kit_meshop;
 #[path = "kits/kit_panel.rs"]
 pub mod kit_panel;
 #[path = "kits/kit_reference.rs"]
@@ -657,6 +667,8 @@ pub mod rig_list;
 pub mod rig_schematic;
 #[path = "rigging/rig_user_set.rs"]
 pub mod rig_user_set;
+#[path = "command_registry/scene_snapshot.rs"]
+pub mod scene_snapshot;
 #[path = "scene_items/scene_time.rs"]
 pub mod scene_time;
 #[path = "rigging/schematic_layout.rs"]

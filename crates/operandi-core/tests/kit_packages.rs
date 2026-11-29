@@ -21,20 +21,12 @@ version = "0.2.0"
 api_version = 2
 licence = "MIT"
 
-[[command]]
-name = "ui_toy.push"
-help = "Adds a mesh."
-run = ["mesh.new name:{mode}"]
+[python]
 
-[[command.arg]]
-name = "scale"
-type = "float"
-default = 1
-
-[[command.arg]]
-name = "mode"
-type = "text"
-default = "Mesh"
+[[python.command]]
+name = "push"
+label = "Push"
+args = ["scale", "mode"]
 
 [[menu]]
 path = "Kits/Toy/Push"
@@ -88,7 +80,7 @@ fn bad_menus_and_panels_are_refused_with_a_reason() {
         let e = KitManifest::parse(&text).unwrap_err();
         assert!(e.contains(says), "{from} -> {to}: {e}");
     };
-    bad("api_version = 2", "api_version = 1", "need kit API 2");
+    bad("api_version = 2", "api_version = 1", "need api_version = 2");
     bad("Kits/Toy/Push", "File/Push", "Kits menu only");
     bad("Kits/Toy/Push", "Toy//Push", "every part of the path");
     bad("Kits/Toy/Push", "Toy/Kits Window", "listed twice");
@@ -96,12 +88,12 @@ fn bad_menus_and_panels_are_refused_with_a_reason() {
     bad(
         "command = \"ui_toy.push\"\nseparator",
         "command = \"ui_toy.pull\"\nseparator",
-        "neither one of this kit's",
+        "isn't one of this kit's",
     );
     bad(
         "operandi.kit.manager",
         "other_kit.thing",
-        "neither one of this kit's [[command]]s",
+        "neither one of this kit's commands",
     );
     bad(
         "separator_before = true",
@@ -126,9 +118,9 @@ fn bad_menus_and_panels_are_refused_with_a_reason() {
     );
 }
 
-/// A panel whose button runs an Operandi command needs no [[command]].
+/// A panel with only a button to an Operandi command needs no Python.
 #[test]
-fn a_panel_may_run_only_operandi_commands() {
+fn a_panel_without_python_may_run_operandi_commands() {
     let text = r#"
 [kit]
 id = "plain_panel"
@@ -160,8 +152,9 @@ fn remove_deletes_only_the_kit_folder() {
     let root = temp_dir("remove");
     let kits = root.join("Kits");
     let src = root.join("ui_toy");
-    std::fs::create_dir_all(&src).unwrap();
+    std::fs::create_dir_all(src.join("python")).unwrap();
     std::fs::write(src.join("kit.toml"), UI_KIT).unwrap();
+    std::fs::write(src.join("python/ui_toy.py"), "def push(**kw):\n    pass\n").unwrap();
     kit_folder::install(&src, &kits, false).unwrap();
     std::fs::create_dir_all(kits.join("other")).unwrap();
     kit_folder::remove(&kits, "ui_toy").unwrap();
@@ -243,12 +236,163 @@ fn panel_values_start_at_defaults_take_text_and_go_with_their_kit() {
     );
 }
 
-/// The example kit's menu and panel pass the manifest's checks.
+/// `[permissions] programs`: the programs a kit starts, shown in the
+/// trust step; a name is needed.
 #[test]
-fn the_example_kit_describes_its_ui() {
-    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let m = KitManifest::read(&repo.join("examples/kits/command_macro")).unwrap();
-    assert_eq!(m.menus[0].segments(), ["Command Macro", "Add Pair"]);
-    assert_eq!(m.panels[0].id, "pair");
-    assert_eq!(m.panels[0].buttons[0].command, "command_macro.pair");
+fn permissions_name_the_programs_a_kit_starts() {
+    let with = |programs: &str| format!("{UI_KIT}\n[permissions]\nprograms = [{programs}]\n");
+    let m = KitManifest::parse(&with("\"Octane Standalone\"")).unwrap();
+    assert_eq!(m.permissions.programs, ["Octane Standalone"]);
+    assert!(
+        m.permissions
+            .describe()
+            .contains("starts Octane Standalone")
+    );
+    let e = KitManifest::parse(&with("\" \"")).unwrap_err();
+    assert!(e.contains("needs a name"), "{e}");
+}
+
+/// `[[panel.image]]`: a picture from a declared folder, nothing outside it.
+#[test]
+fn panel_images_must_lie_in_a_declared_folder() {
+    let with_image = |folders: &str, path: &str| {
+        format!(
+            "{UI_KIT}\n[[panel.image]]\nlabel = \"Render\"\npath = \"{path}\"\n\n[permissions]\nfolders = [{folders}]\n"
+        )
+    };
+    let ok = KitManifest::parse(&with_image(
+        "\"{cache}/OctaneRender/qkLiveBridge\"",
+        "{cache}/OctaneRender/qkLiveBridge/out/frame.png",
+    ))
+    .unwrap();
+    let img = &ok.panels[0].images[0];
+    assert_eq!(img.label.as_deref(), Some("Render"));
+    let file = operandi_core::kit_manifest::expand_folder(&img.path).unwrap();
+    assert!(
+        file.ends_with("OctaneRender/qkLiveBridge/out/frame.png"),
+        "{file:?}"
+    );
+    for (folders, path) in [
+        ("", "{cache}/OctaneRender/qkLiveBridge/out/frame.png"),
+        (
+            "\"{cache}/Other\"",
+            "{cache}/OctaneRender/qkLiveBridge/out/frame.png",
+        ),
+        (
+            "\"{cache}/OctaneRender\"",
+            "{cache}/OctaneRender/../../x.png",
+        ),
+        ("\"{cache}/OctaneRender\"", "/etc/x.png"),
+    ] {
+        let e = KitManifest::parse(&with_image(folders, path)).unwrap_err();
+        assert!(e.contains("[permissions] folders"), "{path}: {e}");
+    }
+}
+
+#[test]
+fn folder_roots_name_folders_on_this_computer() {
+    use operandi_core::kit_manifest::expand_folder;
+    assert_eq!(expand_folder("{temp}"), Some(std::env::temp_dir()));
+    assert!(expand_folder("{home}/a/b").unwrap().ends_with("a/b"));
+    assert_eq!(expand_folder("{cache}/../x"), None);
+    assert_eq!(expand_folder("/tmp/x"), None);
+}
+
+/// `[[view]]`: a picture view with info values, a region command and
+/// buttons; files only from declared folders, the region only a kit command.
+#[test]
+fn kit_views_parse_and_are_checked() {
+    let view = r#"
+[permissions]
+folders = ["{cache}/Bridge"]
+
+[[view]]
+id = "render"
+label = "Toy Render"
+image = "{cache}/Bridge/frame.png"
+info = "{cache}/Bridge/status.json"
+info_keys = [["Samples", "spp"], ["Time", "stats.renderTime"]]
+region = "ui_toy.push"
+
+[[view.button]]
+label = "Push"
+command = "ui_toy.push"
+"#;
+    let text = format!("{UI_KIT}{view}");
+    let m = KitManifest::parse(&text).unwrap();
+    let v = &m.views[0];
+    assert_eq!((v.id.as_str(), v.label.as_str()), ("render", "Toy Render"));
+    assert_eq!(
+        v.info_keys[1],
+        ["Time".to_string(), "stats.renderTime".to_string()]
+    );
+    assert_eq!(v.buttons[0].label, "Push");
+    let bad = |from: &str, to: &str, says: &str| {
+        let e = KitManifest::parse(&text.replacen(from, to, 1)).unwrap_err();
+        assert!(e.contains(says), "{from} -> {to}: {e}");
+    };
+    bad(
+        "{cache}/Bridge/frame.png",
+        "{cache}/Other/frame.png",
+        "[permissions] folders",
+    );
+    bad(
+        "{cache}/Bridge/status.json",
+        "/etc/passwd",
+        "[permissions] folders",
+    );
+    bad(
+        "region = \"ui_toy.push\"",
+        "region = \"operandi.kit.reload\"",
+        "this kit's [[python.command]]s",
+    );
+    bad("id = \"render\"", "id = \"Render\"", "letters and digits");
+    bad(
+        "info = \"{cache}/Bridge/status.json\"\n",
+        "",
+        "info_keys needs an info file",
+    );
+    // Icons, pick buttons, switch states and drop-downs.
+    let toolbar = format!(
+        "{text}icon = \"icons/push.svg\"\n\n[[view.button]]\nlabel = \"Pick\"\ncommand = \"ui_toy.push\"\npick = true\non = \"live\"\n\n[[view.choice]]\nlabel = \"Pass\"\ncommand = \"ui_toy.push\"\nfile = \"{{cache}}/Bridge/passes.json\"\n\n[[view.choice]]\nlabel = \"Size\"\ncommand = \"ui_toy.push\"\nitems = [[\"Half\", \"0.5\"], [\"Full\", \"1\"]]\ncurrent = \"scale\"\n"
+    );
+    let t = KitManifest::parse(&toolbar).unwrap();
+    let v = &t.views[0];
+    assert_eq!(v.buttons[0].icon.as_deref(), Some("icons/push.svg"));
+    assert!(v.buttons[1].pick);
+    assert_eq!(v.choices.len(), 2);
+    let bad_t = |from: &str, to: &str, says: &str| {
+        let e = KitManifest::parse(&toolbar.replacen(from, to, 1)).unwrap_err();
+        assert!(e.contains(says), "{from} -> {to}: {e}");
+    };
+    bad_t("icons/push.svg", "../push.svg", "inside the kit folder");
+    bad_t("icons/push.svg", "icons/push.exe", ".svg or .png");
+    bad_t(
+        "{cache}/Bridge/passes.json",
+        "/etc/passes.json",
+        "[permissions] folders",
+    );
+    bad_t(
+        "current = \"scale\"\n",
+        "file = \"{cache}/Bridge/x.json\"\n",
+        "either items or a file",
+    );
+    // Pick and on belong to views; panel buttons have icons and sections.
+    let panel = UI_KIT.replacen(
+        "[[panel.button]]\nlabel = \"Push\"",
+        "[[panel.button]]\nlabel = \"Push\"\nicon = \"icons/push.svg\"\nsection = \"Link\"",
+        1,
+    );
+    let pm = KitManifest::parse(&panel).unwrap();
+    assert_eq!(pm.panels[0].buttons[0].section.as_deref(), Some("Link"));
+    let e =
+        KitManifest::parse(&panel.replacen("section = \"Link\"", "pick = true", 1)).unwrap_err();
+    assert!(e.contains("for [[view.button]]s"), "{e}");
+    let id = "ui_toy.render";
+    kit_panel::set_kit_views("ui_toy", "UI Toy", &m.views);
+    assert_eq!(kit_panel::kit_view(id).unwrap().decl.label, "Toy Render");
+    let kind = kit_panel::view_kind(id);
+    assert_eq!(kit_panel::view_of_kind(&kind), Some(id));
+    kit_panel::forget_kit_views("ui_toy");
+    assert!(kit_panel::kit_view(id).is_none());
 }

@@ -321,6 +321,7 @@ fn every_sub_parser_is_read_by_the_registry_test() {
             "preset_canonical",
             "selection_set_canonical",
             "run_registered",
+            "kit_python_command",
             "sculpt_execute",
             "canonical_command",
             "execute_bridge_parameter",

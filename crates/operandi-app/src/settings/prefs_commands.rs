@@ -360,9 +360,14 @@ pub(crate) static GROUPS: &[Group] = &[
         [Application, AutoSave],
         undo_autosave,
         undo_autosave::UndoAutosavePreferences,
-        |a, _| {
-            // The Experimental switch takes effect at once, as on the page.
+        |a, old| {
+            // The Experimental switch takes effect at once, as on the page:
+            // kits' Python parts start or stop with it.
+            let was = old.get("python_preview").and_then(|v| v.as_bool());
             crate::python_switch::set_preference(a.undo_autosave.python_preview);
+            if was != Some(a.undo_autosave.python_preview) {
+                a.load_kits();
+            }
             a.save_undo_autosave()
         }
     ),

@@ -14,9 +14,10 @@ use super::*;
 use crate::app_menu::{Entry, Menu, line_action};
 use crate::menu_forms::Maker;
 use operandi_core::kit_folder::{FoundKit, KitState};
-use operandi_core::kit_manifest::{KITS_MENU, MenuDecl, PANEL_STATUS, PanelField};
+use operandi_core::kit_manifest::{KITS_MENU, MenuDecl, PANEL_STATUS, PanelButton, PanelField};
 use operandi_core::kit_panel::{self, KitPanel};
 use serde_json::Value;
+use std::collections::HashMap;
 
 /// The Kits menu's id.
 pub(crate) const KITS_MENU_ID: &str = "menu.kits";
@@ -135,25 +136,80 @@ fn json_value(f: &PanelField, v: &form::Value) -> Value {
     }
 }
 
-/// The rows and values a kit panel shows now.
+/// A built-in icon by the name the icon grid shows (its studio slug,
+/// UIC-314), or by its older flat icon's name.
+pub(crate) fn built_in_icon(slug: &str) -> Option<crate::icons::Icon> {
+    crate::rendered_icons::RENDERED
+        .iter()
+        .find(|(_, s)| *s == slug)
+        .map(|(icon, _)| *icon)
+        .or_else(|| crate::icons::Icon::from_slug(slug))
+}
+
+/// The rows and values a kit panel shows now, top to bottom.
+#[cfg(test)]
 pub(crate) fn panel_form(p: &KitPanel) -> (Vec<form::Row>, form::Values) {
-    let mut rows = Vec::new();
+    let (sections, values) = panel_sections(p);
+    (sections.into_iter().flat_map(|s| s.rows).collect(), values)
+}
+
+/// A kit panel's rows in its sections: the status line and the values and
+/// buttons with no section first (no bar), then each named section in the
+/// panel's `sections` order (or the order the kit first names them), its
+/// values above its buttons (UIC-105, UIC-116).
+pub(crate) fn panel_sections(p: &KitPanel) -> (Vec<form::panel::Section>, form::Values) {
+    let mut plain = Vec::new();
+    // A status of several lines (a compositor's layer list) shows one row
+    // per line.
     if let Some(status) = &p.status {
-        rows.push(form::Row::message(&format!("Status: {status}")));
+        for (i, line) in status.lines().enumerate() {
+            let text = if i == 0 {
+                format!("Status: {line}")
+            } else {
+                line.to_owned()
+            };
+            plain.push(form::Row::message(&text));
+        }
     }
+    let mut named: Vec<(String, Vec<form::Row>)> = p
+        .decl
+        .sections
+        .iter()
+        .map(|name| (name.clone(), Vec::new()))
+        .collect();
+    let mut put = |section: &Option<String>, row: form::Row| match section {
+        None => plain.push(row),
+        Some(name) => match named.iter_mut().find(|(n, _)| n == name) {
+            Some((_, rows)) => rows.push(row),
+            None => named.push((name.clone(), vec![row])),
+        },
+    };
     for f in &p.decl.fields {
-        rows.push(field_row(f));
+        put(&f.section, field_row(f));
     }
     for (i, b) in p.decl.buttons.iter().enumerate() {
-        rows.push(form::Row::button(&format!("button{i}"), &b.label).tip(b.command.clone()));
+        put(
+            &b.section,
+            form::Row::button(&format!("button{i}"), &b.label)
+                .icon(b.icon.as_deref().and_then(built_in_icon))
+                .tip(b.command.clone()),
+        );
     }
-    let mut values = form::Values::defaults(&rows);
+    let mut sections = vec![form::panel::Section::plain(plain)];
+    sections.extend(
+        named
+            .into_iter()
+            .filter(|(_, rows)| !rows.is_empty())
+            .map(|(name, rows)| form::panel::Section::new(&name, rows)),
+    );
+    let all: Vec<form::Row> = sections.iter().flat_map(|s| s.rows.clone()).collect();
+    let mut values = form::Values::defaults(&all);
     for f in &p.decl.fields {
         if let Some(v) = p.values.get(&f.key) {
             values.set(&f.key, form_value(f, v));
         }
     }
-    (rows, values)
+    (sections, values)
 }
 
 /// The line a panel button runs: its own line, plus the panel's values
@@ -198,10 +254,19 @@ impl Operandi {
                 kit: m.kit.id.clone(),
                 decl: d.clone(),
             }));
-            kit_panel::set_kit_panels(&m.kit.id, &m.kit.name, &m.panels);
+            // Button icons as files on this computer (the manifest holds
+            // them relative to the kit folder).
+            let panels = m.panels.clone();
+            let mut views = m.views.clone();
+            for v in &mut views {
+                resolve_icons(&kit.dir, &mut v.buttons);
+            }
+            kit_panel::set_kit_panels(&m.kit.id, &m.kit.name, &panels);
+            kit_panel::set_kit_views(&m.kit.id, &m.kit.name, &views);
         }
         for kit in self.kit_ui.panel_kits.difference(&on) {
             kit_panel::forget_kit(kit);
+            kit_panel::forget_kit_views(kit);
         }
         self.kit_ui.panel_kits = on;
         self.kit_ui.menus = menus;
@@ -252,11 +317,25 @@ impl Operandi {
     pub(super) fn kit_menus(&self, menus: &mut Vec<Menu>, item: Maker<'_>) {
         let make = |e: &KitMenu, label: &str| {
             // Kit commands are in the app's registry while their kit is on
-            // (kit_command_run.rs), so one answer covers both kinds.
+            // (kit_command_run.rs), so one answer covers both kinds. A
+            // `[[python.command]]` runs only while the kit's Python does.
             let line = e.decl.command.trim();
-            let why = match self.line_state(line) {
-                Some(s) => s.unavailable,
-                None => Some(format!("{line} isn't a command")),
+            let head = line.split_whitespace().next().unwrap_or("");
+            let python = head
+                .split_once('.')
+                .is_some_and(|(ns, _)| ns == e.kit && self.kit_python_declares(&e.kit, head));
+            let why = if python {
+                (!self.kit_pythons.running.contains_key(&e.kit)).then(|| {
+                    format!(
+                        "Kit {} isn't running (it needs Python scripting: Preferences > Defaults > Application > Experimental)",
+                        e.kit
+                    )
+                })
+            } else {
+                match self.line_state(line) {
+                    Some(s) => s.unavailable,
+                    None => Some(format!("{line} isn't a command")),
+                }
             };
             item(
                 line_action(line),
@@ -286,12 +365,11 @@ impl Operandi {
             self.kit_ui.panel_revision = kit_panel::revision();
             ui.ctx().request_repaint();
         }
-        let (rows, mut values) = panel_form(&p);
-        let tabs = vec![form::panel::Tab::new(
-            &p.decl.label,
-            vec![form::panel::Section::plain(rows)],
-        )];
-        let mut state = form::panel::State::default();
+        let (sections, mut values) = panel_sections(&p);
+        let tabs = vec![form::panel::Tab::new(&p.decl.label, sections)];
+        // Folded sections stay folded across restarts (UIC-106).
+        let memory_key = format!("Kit Panel: {panel_id}");
+        let mut state = self.dialog_memory.panel(&memory_key);
         let changes = form::panel::show(
             ui,
             panel_id,
@@ -301,6 +379,18 @@ impl Operandi {
             &Default::default(),
         );
         self.text_editors.extend(changes.text_ids.iter().copied());
+        if changes.state {
+            self.dialog_memory.set_panel(&memory_key, state);
+            if let Err(error) = self
+                .dialog_memory
+                .save(&self.environment.paths().dialog_values())
+            {
+                self.status = format!("Could not keep the panel's folds: {error}");
+            }
+        }
+        for img in &p.decl.images {
+            panel_image(ui, img);
+        }
         for key in changes.keys {
             if let Some(i) = key.strip_prefix("button").and_then(|i| i.parse().ok()) {
                 self.press_kit_panel_button(panel_id, i);
@@ -311,6 +401,15 @@ impl Operandi {
                 self.status = e;
             }
         }
+    }
+
+    /// Whether kit `kit`'s manifest declares the `[[python.command]]`
+    /// `head` (`<kit id>.<name>`).
+    fn kit_python_declares(&self, kit: &str, head: &str) -> bool {
+        let name = head.split_once('.').map_or(head, |(_, n)| n);
+        operandi_core::kit_folder::installed(&self.environment.paths().kits(), kit)
+            .and_then(|m| m.python)
+            .is_some_and(|p| p.commands.iter().any(|c| c.name == name))
     }
 
     /// Panel button `index` of `panel_id` runs its line.
@@ -326,7 +425,14 @@ impl Operandi {
             .unwrap_or("")
             .to_owned();
         // The arguments it takes: a kit `[[command]]`'s `[[command.arg]]`s,
-        // else the Operandi command's own.
+        // a `[[python.command]]`'s `args`, else the Operandi command's own.
+        let python_args = head.split_once('.').and_then(|(ns, name)| {
+            self.kit_pythons
+                .running
+                .get(ns)
+                .and_then(|k| k.commands.iter().find(|c| c.name == name))
+                .map(|c| c.args.clone())
+        });
         let takes: Vec<String> = match self
             .kits
             .commands
@@ -334,9 +440,11 @@ impl Operandi {
             .find(|c| c.decl.name.eq_ignore_ascii_case(&head))
         {
             Some(c) => c.decl.args.iter().map(|a| a.name.clone()).collect(),
-            None => operandi_core::command_registry::find(&head)
-                .map(|e| e.args.iter().map(|a| a.name.to_owned()).collect())
-                .unwrap_or_default(),
+            None => python_args.unwrap_or_else(|| {
+                operandi_core::command_registry::find(&head)
+                    .map(|e| e.args.iter().map(|a| a.name.to_owned()).collect())
+                    .unwrap_or_default()
+            }),
         };
         if let Some(line) = button_line(&p, index, &takes) {
             self.execute(&line);
@@ -351,5 +459,181 @@ impl Operandi {
         } else {
             Ok(format!("{panel} {key} = {value}"))
         }
+    }
+}
+
+/// How often a shown panel picture looks at its file again.
+pub(crate) const IMAGE_CHECK: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// A panel picture as last loaded: the file's modification time and its
+/// texture (`None` while the file is missing or unreadable).
+struct LoadedImage {
+    modified: Option<std::time::SystemTime>,
+    checked: std::time::Instant,
+    texture: Option<egui::TextureHandle>,
+    problem: Option<String>,
+}
+
+thread_local! {
+    static PANEL_IMAGES: std::cell::RefCell<std::collections::HashMap<std::path::PathBuf, LoadedImage>> =
+        Default::default();
+}
+
+fn load_picture(ctx: &egui::Context, path: &std::path::Path) -> Result<egui::TextureHandle> {
+    let picture = image::open(path)
+        .map_err(|e| format!("Can't read {}: {e}", path.display()))?
+        .to_rgba8();
+    let size = [picture.width() as usize, picture.height() as usize];
+    let color = egui::ColorImage::from_rgba_unmultiplied(size, picture.as_raw());
+    Ok(ctx.load_texture(
+        format!("kit-panel-image:{}", path.display()),
+        color,
+        egui::TextureOptions::LINEAR,
+    ))
+}
+
+/// A `[[panel.image]]`: the file's picture, as wide as the panel, loaded
+/// again whenever the file changes (a renderer writing its frame).
+pub(crate) fn panel_image(ui: &mut egui::Ui, img: &operandi_core::kit_manifest::PanelImage) {
+    if let Some(label) = &img.label {
+        crate::form::rows::note(ui, label);
+    }
+    let Some(path) = operandi_core::kit_manifest::expand_folder(&img.path) else {
+        crate::form::rows::note(ui, &format!("{} isn't a folder on this computer", img.path));
+        return;
+    };
+    let (texture, problem) = picture(ui.ctx(), &path);
+    match texture {
+        Some(t) => {
+            let [w, h] = t.size();
+            let width = ui.available_width().max(16.0);
+            let height = width * h as f32 / (w.max(1) as f32);
+            ui.add(egui::Image::new((t.id(), egui::vec2(width, height))));
+        }
+        None => crate::form::rows::note(
+            ui,
+            problem
+                .as_deref()
+                .unwrap_or("No picture yet (the file isn't there)."),
+        ),
+    }
+}
+
+/// The picture in `path` as a texture, loaded again when the file changed
+/// (looked at every [`IMAGE_CHECK`]; asks for a repaint then). `None` while
+/// the file is missing; the problem when it can't be read (a file being
+/// written keeps the last picture).
+pub(crate) fn picture(
+    ctx: &egui::Context,
+    path: &std::path::Path,
+) -> (Option<egui::TextureHandle>, Option<String>) {
+    ctx.request_repaint_after(IMAGE_CHECK);
+    PANEL_IMAGES.with(|cell| {
+        let mut images = cell.borrow_mut();
+        let entry = images
+            .entry(path.to_path_buf())
+            .or_insert_with(|| LoadedImage {
+                modified: None,
+                checked: std::time::Instant::now() - IMAGE_CHECK,
+                texture: None,
+                problem: None,
+            });
+        if entry.checked.elapsed() >= IMAGE_CHECK {
+            entry.checked = std::time::Instant::now();
+            let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+            if modified.is_none() {
+                entry.texture = None;
+                entry.modified = None;
+                entry.problem = None;
+            } else if modified != entry.modified {
+                entry.modified = modified;
+                match load_picture(ctx, path) {
+                    Ok(t) => {
+                        entry.texture = Some(t);
+                        entry.problem = None;
+                    }
+                    Err(e) => {
+                        entry.modified = None;
+                        entry.problem = Some(e);
+                    }
+                }
+            }
+        }
+        (entry.texture.clone(), entry.problem.clone())
+    })
+}
+
+/// The size of the picture last loaded from `path` (tests).
+#[cfg(test)]
+pub(crate) fn panel_image_size(path: &std::path::Path) -> Option<[usize; 2]> {
+    PANEL_IMAGES.with(|cell| {
+        cell.borrow()
+            .get(path)
+            .and_then(|e| e.texture.as_ref())
+            .map(|t| t.size())
+    })
+}
+
+/// The kit folder's icon paths of `buttons` as absolute paths.
+pub(crate) fn resolve_icons(dir: &std::path::Path, buttons: &mut [PanelButton]) {
+    for b in buttons {
+        if let Some(icon) = &b.icon {
+            b.icon = Some(dir.join(icon).to_string_lossy().into_owned());
+        }
+    }
+}
+
+thread_local! {
+    static ICONS: std::cell::RefCell<HashMap<String, Option<egui::TextureHandle>>> =
+        std::cell::RefCell::default();
+}
+
+/// A kit button's icon (an absolute `.svg` or `.png` path), drawn once.
+pub(crate) fn kit_icon(ctx: &egui::Context, path: &str) -> Option<egui::TextureHandle> {
+    ICONS.with(|cell| {
+        cell.borrow_mut()
+            .entry(path.to_owned())
+            .or_insert_with(|| {
+                let picture = crate::workbench::custom_icon_picture(std::path::Path::new(path))?;
+                Some(ctx.load_texture(
+                    format!("kit-icon:{path}"),
+                    picture,
+                    egui::TextureOptions::LINEAR,
+                ))
+            })
+            .clone()
+    })
+}
+
+/// A kit button: its icon and label (or with `icon_only`, the icon with
+/// the label as tooltip); `selected` draws it pressed.
+pub(crate) fn kit_button(
+    ui: &mut egui::Ui,
+    b: &PanelButton,
+    icon_only: bool,
+    selected: bool,
+) -> egui::Response {
+    let icon = b.icon.as_deref().and_then(|p| kit_icon(ui.ctx(), p));
+    match icon {
+        Some(tex) => {
+            let image = egui::Image::new(egui::load::SizedTexture::new(
+                tex.id(),
+                egui::vec2(18., 18.),
+            ));
+            let button = if icon_only {
+                egui::Button::image(image)
+            } else {
+                egui::Button::image_and_text(image, &b.label)
+            };
+            let r = ui.add(button.selected(selected));
+            if icon_only {
+                r.on_hover_text(&b.label)
+            } else {
+                r.on_hover_text(&b.command)
+            }
+        }
+        None => ui
+            .add(egui::Button::new(&b.label).selected(selected))
+            .on_hover_text(&b.command),
     }
 }

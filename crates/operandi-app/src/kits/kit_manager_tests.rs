@@ -28,6 +28,9 @@ licence = "MIT"
 authors = ["Tester"]
 description = "Adds a menu and a panel."
 
+[permissions]
+network = ["localhost:9100"]
+
 [[menu]]
 path = "Toy/Kit Manager"
 command = "operandi.kit.manager"
@@ -95,6 +98,7 @@ fn opening_a_package_asks_then_install_and_turn_on_trusts_it() {
         "Adds a menu and a panel.",
         "menu entries Kits > Toy > Kit Manager, Kits > Toy > Reload",
         "panels Toy Tools",
+        "connects to localhost:9100",
         "run programs",
     ] {
         assert!(message.contains(part), "{part}: {message}");
@@ -360,6 +364,178 @@ fn macos_bundle_declares_opkit() {
     assert!(script.contains("assets/macos/opkit-document-type.plist"));
 }
 
+/// `[[panel.image]]` draws the file and loads it again once it changes.
+#[test]
+fn a_panel_image_follows_its_file() {
+    let root = temp("panel-image");
+    let file = root.join("frame.png");
+    let write = |rgb: [u8; 3]| {
+        image::RgbImage::from_pixel(8, 4, image::Rgb(rgb))
+            .save(&file)
+            .unwrap();
+    };
+    // The picture's path as a kit names it: under {temp}.
+    let rel = file
+        .strip_prefix(std::env::temp_dir())
+        .expect("test folder under temp")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let img = operandi_core::kit_manifest::PanelImage {
+        path: format!("{{temp}}/{rel}"),
+        label: None,
+    };
+    let ctx = egui::Context::default();
+    let draw = || {
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                super::kit_ui::panel_image(ui, &img);
+            });
+        });
+    };
+    let size = || super::kit_ui::panel_image_size(&file);
+    draw();
+    assert_eq!(size(), None, "no file yet: no picture");
+    write([255, 0, 0]);
+    std::thread::sleep(super::kit_ui::IMAGE_CHECK);
+    draw();
+    assert_eq!(size(), Some([8, 4]));
+    image::RgbImage::from_pixel(16, 4, image::Rgb([0, 0, 255]))
+        .save(&file)
+        .unwrap();
+    std::thread::sleep(super::kit_ui::IMAGE_CHECK);
+    draw();
+    assert_eq!(size(), Some([16, 4]), "a new frame replaces the picture");
+}
+
+/// The kit view's sums: where the picture goes, the info line's values and
+/// the region command's line.
+#[test]
+fn kit_view_places_the_picture_and_reads_its_values() {
+    use super::kit_view::{ViewState, info_value, picture_rect, region_line};
+    let area = egui::Rect::from_min_size(egui::pos2(0., 0.), egui::vec2(200., 100.));
+    let fit = picture_rect(area, [400, 100], &ViewState::default());
+    assert_eq!(fit.size(), egui::vec2(200., 50.), "fits the wider side");
+    let zoomed = ViewState {
+        zoom: Some(2.0),
+        pan: egui::vec2(10., 0.),
+        ..Default::default()
+    };
+    let r = picture_rect(area, [10, 10], &zoomed);
+    assert_eq!(r.center(), egui::pos2(110., 50.));
+    assert_eq!(r.size(), egui::vec2(20., 20.));
+    let doc = serde_json::json!({"spp": 64, "stats": {"renderTime": 1.234, "octane": "X"}});
+    assert_eq!(info_value(&doc, "spp").as_deref(), Some("64"));
+    assert_eq!(
+        info_value(&doc, "stats.renderTime").as_deref(),
+        Some("1.23")
+    );
+    assert_eq!(info_value(&doc, "stats.nothing"), None);
+    let rect = egui::Rect::from_min_max(egui::pos2(0.1, 0.2), egui::pos2(0.5, 1.2));
+    assert_eq!(
+        region_line("kit.region", Some(rect)),
+        "kit.region x0:0.1000 y0:0.2000 x1:0.5000 y1:1.0000"
+    );
+    assert_eq!(region_line("kit.region", None), "kit.region");
+}
+
+/// A view's tool row: switch states from the info file, drop-down entries
+/// fixed or from the kit's file, and a pick button's line.
+#[test]
+fn kit_view_tool_row_reads_states_and_choices() {
+    use super::kit_view::{choice_items, info_true, pick_line};
+    use operandi_core::kit_manifest::ViewChoice;
+    let doc = serde_json::json!({"live": true, "paused": 0, "mode": "clay", "scale": 0.5});
+    assert!(info_true(Some(&doc), "live"));
+    assert!(!info_true(Some(&doc), "paused"));
+    assert!(info_true(Some(&doc), "mode"));
+    assert!(!info_true(Some(&doc), "nothing"));
+    assert!(!info_true(None, "live"));
+    let fixed = ViewChoice {
+        label: "Size".into(),
+        command: "kit.size".into(),
+        items: vec![["Half".into(), "0.5".into()], ["Full".into(), "1".into()]],
+        file: None,
+        current: Some("scale".into()),
+    };
+    let (items, current) = choice_items(&fixed, Some(&doc));
+    assert_eq!(items[0], ("Half".to_string(), "0.5".to_string()));
+    assert_eq!(current.as_deref(), Some("0.50"));
+    let dir = std::env::temp_dir().join("operandi-kit-choice-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("passes.json");
+    std::fs::write(
+        &file,
+        r#"{"items": [{"label": "Beauty", "value": 0}, {"value": 1003}], "current": 1003}"#,
+    )
+    .unwrap();
+    let from_file = ViewChoice {
+        label: "Pass".into(),
+        command: "kit.pass".into(),
+        items: Vec::new(),
+        file: Some("{temp}/operandi-kit-choice-test/passes.json".into()),
+        current: None,
+    };
+    let (items, current) = choice_items(&from_file, None);
+    assert_eq!(
+        items,
+        vec![
+            ("Beauty".to_string(), "0".to_string()),
+            ("1003".to_string(), "1003".to_string())
+        ]
+    );
+    assert_eq!(current.as_deref(), Some("1003"));
+    assert_eq!(
+        pick_line("kit.pick ", egui::pos2(0.25, 0.5)),
+        "kit.pick x:0.2500 y:0.5000"
+    );
+}
+
+/// A panel's fields in their sections, the status rows first.
+#[test]
+fn kit_panel_fields_sit_in_their_sections() {
+    let text = manifest("sec_toy", "1.0.0")
+        + "\n[[panel]]\nid = \"p\"\nlabel = \"P\"\nstatus = \"Idle\"\n\n[[panel.field]]\nkey = \"a\"\nlabel = \"A\"\nkind = \"check\"\n\n[[panel.field]]\nkey = \"b\"\nlabel = \"B\"\nkind = \"check\"\nsection = \"Colour\"\n\n[[panel.field]]\nkey = \"c\"\nlabel = \"C\"\nkind = \"text\"\nsection = \"Colour\"\n";
+    let m = operandi_core::kit_manifest::KitManifest::parse(&text).unwrap();
+    let p = operandi_core::kit_panel::KitPanel {
+        kit: "sec_toy".into(),
+        kit_name: "Sec Toy".into(),
+        decl: m.panels.iter().find(|p| p.id == "p").unwrap().clone(),
+        values: Default::default(),
+        status: Some("Idle".into()),
+    };
+    let (sections, _) = super::kit_ui::panel_sections(&p);
+    let names: Vec<Option<String>> = sections.iter().map(|s| s.name.clone()).collect();
+    assert_eq!(names, vec![None, Some("Colour".to_string())]);
+    assert_eq!(sections[0].rows.len(), 2, "the status line and A");
+    assert_eq!(sections[1].rows.len(), 2);
+}
+
+/// The content arrow's command puts a kit view in a view-area slot; the
+/// layout keeps its kind.
+#[test]
+fn a_view_area_slot_shows_a_kit_view() {
+    let text = manifest("kv_toy", "1.0.0").replace(
+        "network = [\"localhost:9100\"]",
+        "network = [\"localhost:9100\"]\nfolders = [\"{temp}/kv\"]",
+    ) + "\n[[view]]\nid = \"pic\"\nlabel = \"Picture\"\nimage = \"{temp}/kv/a.png\"\n";
+    let m = operandi_core::kit_manifest::KitManifest::parse(&text).unwrap();
+    operandi_core::kit_panel::set_kit_views("kv_toy", "KV Toy", &m.views);
+    let root = temp("kit-view");
+    let (mut a, _) = app(&root);
+    let key = a.active_view;
+    a.set_panel_kind("Kit View kv_toy.pic", Some(i64::from(key)))
+        .unwrap();
+    let pane = a
+        .views
+        .panes()
+        .into_iter()
+        .find(|p| matches!(p, operandi_layout::Pane::Missing(_)))
+        .expect("the slot now holds the kit view");
+    assert_eq!(a.views.title_of(pane), "Kit View kv_toy.pic");
+    assert!(a.set_panel_kind("Kit View kv_toy.nope", None).is_err());
+    operandi_core::kit_panel::forget_kit_views("kv_toy");
+}
+
 /// The example kit's panel button runs its own `[[command]]` with the
 /// panel's values as arguments: two meshes named from the fields.
 #[test]
@@ -388,4 +564,24 @@ fn the_example_kits_panel_runs_its_kit_command_with_the_values() {
         .map(|i| i.name.as_str())
         .collect();
     assert_eq!(names, ["Wheel", "Right"], "{}", a.status);
+}
+
+/// A status of several lines shows one row per line (a compositor's
+/// layer list), the first with "Status:".
+#[test]
+fn a_multi_line_status_is_a_row_per_line() {
+    let root = temp("lines");
+    let (mut a, _data) = app(&root);
+    a.ask_install_kit(&package(&root, "toy_lines", "1.0.0"));
+    a.answer_install_kit(true);
+    let id = "toy_lines.tools";
+    a.execute(&format!(
+        "operandi.kit.panelSet panel:{id} key:status value:{{Two layers}}"
+    ));
+    operandi_core::kit_panel::set(id, "status", &serde_json::json!("Two layers\nBeauty\nGlow"))
+        .unwrap();
+    let p = operandi_core::kit_panel::panel(id).unwrap();
+    let (rows, _) = crate::kit_ui::panel_form(&p);
+    let labels: Vec<&str> = rows.iter().take(3).map(|r| r.label.as_str()).collect();
+    assert_eq!(labels, ["Status: Two layers", "Beauty", "Glow"]);
 }
