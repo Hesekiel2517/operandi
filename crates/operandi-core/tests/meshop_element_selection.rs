@@ -29,7 +29,7 @@ fn last_op(e: &Editor, item: u64) -> OpRef {
     }
 }
 fn picks(kind: SelKind, mesh: &Mesh, element: SelElement) -> Vec<u32> {
-    resolve(None, &[SelOp::new(kind)], mesh, element)
+    resolve(&[SelOp::new(kind)], mesh, element)
         .unwrap()
         .unwrap()
 }
@@ -47,8 +47,10 @@ fn edge_and_vertex_ops_pick_their_own_kind() {
     assert!(points.iter().all(|&p| p < 8));
     // An Edge op's Select by Index names edges, out of range named so.
     let e = resolve(
-        None,
-        &[SelOp::new(SelKind::Index { index: "20".into() })],
+        &[SelOp::new(SelKind::Index {
+            index: "20".into(),
+            made_on: None,
+        })],
         &cube(),
         SelElement::Edge,
     )
@@ -119,7 +121,7 @@ fn rule_ops_pick_by_shape() {
         min: 0.,
         max: 10.,
     });
-    assert!(resolve(None, &[bad], &c, SelElement::Polygon).is_err());
+    assert!(resolve(&[bad], &c, SelElement::Polygon).is_err());
 }
 
 #[test]
@@ -133,9 +135,14 @@ fn an_edge_op_captures_the_selected_edges_and_bevels_only_them() {
         .unwrap();
     let r = last_op(&e, id);
     let stack = e.scene.item(id).unwrap().mesh_stack.as_ref().unwrap();
-    let sel = stack.ops[0].selection.clone().unwrap();
-    assert_eq!(sel.polygons, vec![0, 5]);
-    assert_eq!(sel.made_on, Some(12));
+    let sel = stack.ops[0].selection_rows(&e.scene.selection_items);
+    assert_eq!(
+        sel[0].as_ref().unwrap().kind,
+        SelKind::Index {
+            index: "0,5".into(),
+            made_on: Some(12)
+        }
+    );
     let mut values = serde_json::Map::new();
     values.insert("inset".into(), 0.1.into());
     e.dispatch(Command::MeshOpSet { op: r, values }).unwrap();
@@ -149,7 +156,7 @@ fn an_edge_op_captures_the_selected_edges_and_bevels_only_them() {
     // Saved and reopened, the edge numbers and their count come back.
     let back = persistence::decode(&persistence::encode(&e.scene).unwrap()).unwrap();
     let op = &back.items[0].mesh_stack.as_ref().unwrap().ops[0];
-    assert_eq!(op.selection, Some(sel));
+    assert_eq!(op.selection_rows(&back.selection_items), sel);
 }
 
 #[test]
@@ -222,14 +229,16 @@ fn reordering_selection_ops_changes_a_subtract_and_undoes() {
         })
         .unwrap();
     }
-    let selops = |e: &Editor| {
+    let selops = |e: &Editor| -> Vec<SelOp> {
         e.scene.item(id).unwrap().mesh_stack.as_ref().unwrap().ops[0]
-            .selops
-            .clone()
+            .selection_rows(&e.scene.selection_items)
+            .into_iter()
+            .flatten()
+            .collect()
     };
     let cube_faces = cube();
     let resolved = |e: &Editor| {
-        resolve(None, &selops(e), &cube_faces, SelElement::Polygon)
+        resolve(&selops(e), &cube_faces, SelElement::Polygon)
             .unwrap()
             .unwrap()
     };
@@ -262,9 +271,14 @@ fn a_vertex_op_captures_points_from_vertex_mode() {
     e.dispatch(Command::MeshOpCreate("vert.bevel.item".into()))
         .unwrap();
     let stack = e.scene.item(id).unwrap().mesh_stack.as_ref().unwrap();
-    let sel = stack.ops[0].selection.as_ref().unwrap();
-    assert_eq!(sel.polygons, vec![1, 3]);
-    assert_eq!(sel.made_on, Some(8));
+    let sel = stack.ops[0].selection_rows(&e.scene.selection_items);
+    assert_eq!(
+        sel[0].as_ref().unwrap().kind,
+        SelKind::Index {
+            index: "1,3".into(),
+            made_on: Some(8)
+        }
+    );
 }
 
 // ---- Batch 1 rules from Steve Hill's list (#19) ----
@@ -431,14 +445,9 @@ fn symmetric_mirrors_the_selection_below() {
         z: false,
         tolerance: 1e-4,
     });
-    let left = resolve(
-        None,
-        &[right.clone(), mirror.clone()],
-        &c,
-        SelElement::Point,
-    )
-    .unwrap()
-    .unwrap();
+    let left = resolve(&[right.clone(), mirror.clone()], &c, SelElement::Point)
+        .unwrap()
+        .unwrap();
     assert_eq!(left.len(), 4);
     assert!(left.iter().all(|&v| c.vertices[v as usize].x < 0.));
     // Add keeps both halves.
@@ -446,7 +455,7 @@ fn symmetric_mirrors_the_selection_below() {
         blend: Blend::Add,
         ..mirror
     };
-    let all = resolve(None, &[right, both], &c, SelElement::Point)
+    let all = resolve(&[right, both], &c, SelElement::Point)
         .unwrap()
         .unwrap();
     assert_eq!(all.len(), 8);
@@ -464,5 +473,5 @@ fn uv_seams_follow_the_map() {
     );
     assert!(seams > 0 && seams < cyl.edges().len(), "{seams}");
     let missing = SelOp::new(SelKind::UvSeam { map: "Nope".into() });
-    assert!(resolve(None, &[missing], &cyl, SelElement::Edge).is_err());
+    assert!(resolve(&[missing], &cyl, SelElement::Edge).is_err());
 }

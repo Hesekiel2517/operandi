@@ -68,3 +68,9 @@ stack of boxes (body, two arms, two legs, head) is fine.
     two twist joints a third and two thirds down the thigh, turned like it.
 13. **Old scenes.** Open a scene saved with an Auto Rig before this build:
     its 15-guide rig still works (Build, Fit, options) as before.
+14. **FK controllers (phase 2).** After Build Skeleton, switch to Animate
+    Context: rings and boxes (coloured by side) replace the joints, and the
+    Root controller is a flat box on the floor. With no tool active, press
+    the Left.Arm_Forearm ring and drag around it: the forearm, hand and
+    fingers turn together, and the bound mesh bends. Release, Cmd+Z: one
+    step back. Switch to Form Context: the controllers hide, the joints show.

@@ -57,6 +57,7 @@ at the top of `src/`.
 | `slicing/` | Slices, booleans, Dicer, Drill and profiles. |
 | `tools/` | The tool lifecycle: tasks, click to start, drop actions, hauls, numeric entry, tool presets. |
 | `transforms/` | Transforms, the action center, pivots, alignment, symmetry and units. |
+| `typeop/` | TypeOp Rich Text and Text Modifier (Mesh Stack ops ported from the TypeOp kit) and their fonts. |
 | `uv/` | UV maps and UV tools. |
 
 | `operandi-app/src/` | Holds |
@@ -110,6 +111,7 @@ at the top of `src/`.
 | Saving and opening `.opscene` | `operandi-core/src/commands/persistence.rs`, `mesh_pack.rs` |
 | Import / export (OBJ, FBX, glTF, LXO...) | `operandi-core/src/interchange/`, `lxo/` |
 | USD import / export (OpenUSD bridge, reader, scene builder, import dialog) | `operandi-usd/src/` (`import.rs`, `import_materials.rs`, `stage.rs`), `operandi-usd/bridge/`, `operandi-app/src/files/usd_import_dialog.rs` |
+| Rich Text and Text Modifier (TypeOp port) | `operandi-core/src/typeop/` (`typeop_op.rs` the op, `typeop_layout.rs`, `typeop_effect.rs`); guide `modeling/rich-text.md` |
 | Mesh Stack (procedural stack), op types, adding an op | `operandi-core/src/meshops/mesh_stack.rs`, `meshop_types.rs`, `mesh_stack_builtin.rs`; `operandi-app/src/items/mesh_stack_ui.rs`; guide in [MESH_STACK.md](MESH_STACK.md) |
 | Node View panel (registry kind, follows the Shader Tree selection, docks under the views) | `operandi-app/src/nodes/node_material_ui.rs`, `node_edit_ui.rs`, `panel_docking.rs` `reveal_registry_panel` |
 | Closing a registry panel (header ×, Close Panel, Node View toggle, window close) | `operandi-app/src/window_layout/panel_close.rs`, `node_view_open.rs` `toggle_node_view` |

@@ -29,6 +29,7 @@ pub const TOOL_IDS: &[&str] = &[
     "poly.reduct",
     "poly.inset",
     "poly.shift",
+    "poly.smartInset",
     "poly.loopSlice",
     "poly.knife",
     "poly.julienne",
@@ -118,6 +119,7 @@ pub const TOOL_IDS: &[&str] = &[
     "falloff.image",
     "falloff.path",
     "falloff.curvature",
+    "falloff.random",
 ];
 
 /// Modo `tool.set` ids of tools Operandi has under a phrase (UIC-165,

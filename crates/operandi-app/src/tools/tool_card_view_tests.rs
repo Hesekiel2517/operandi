@@ -38,6 +38,7 @@ fn old_off_handle_drag(tool: Tool) -> bool {
             | Tool::SymmetryTool
             | Tool::Inset
             | Tool::Shift
+            | Tool::SmartInset
             // Added with the UV tab's solvers (2026-11-18): Iterations.
             | Tool::UvUnwrap
             | Tool::UvRelax
@@ -115,6 +116,7 @@ fn old_axis_count(tool: Tool) -> usize {
             | Tool::VertexSlide
             | Tool::Inset
             | Tool::Shift
+            | Tool::SmartInset
     ) {
         1
     } else if matches!(
@@ -163,14 +165,17 @@ fn old_anchor(tool: Tool) -> Option<HandleAnchor> {
         Tool::Bevel | Tool::TwistBevel | Tool::Extrude | Tool::SmoothShift | Tool::Thicken => {
             HandleAnchor::PolygonStage
         }
-        Tool::Inset | Tool::Shift => HandleAnchor::FirstPolygon,
+        Tool::Inset | Tool::Shift | Tool::SmartInset => HandleAnchor::FirstPolygon,
         _ => return None,
     })
 }
 
 /// `handles()`: anchors found in item space.
 fn old_local_origin(tool: Tool) -> bool {
-    matches!(tool, Tool::Chamfer | Tool::Inset | Tool::Shift)
+    matches!(
+        tool,
+        Tool::Chamfer | Tool::Inset | Tool::Shift | Tool::SmartInset
+    )
 }
 
 /// `handle_axis()`'s frame-based tools.

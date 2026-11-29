@@ -20,6 +20,7 @@ mod polygon_uv;
 mod presets_layouts;
 mod remesh_bake;
 mod render_app;
+mod render_passes;
 mod rigs;
 mod sculpt;
 mod selection;
@@ -115,6 +116,7 @@ const SECTIONS: &[&[Entry]] = &[
     selection::COMMANDS,
     view::COMMANDS,
     render_app::COMMANDS,
+    render_passes::COMMANDS,
 ];
 
 static ALL: [Entry; count(SECTIONS)] = join(SECTIONS);

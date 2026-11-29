@@ -1023,9 +1023,45 @@ impl Operandi {
                 continue;
             }
             // KIT-1: an item whose kit is missing draws as its bounding
-            // box, dashed, under Show Locators (provisional).
-            if let Some(kit) = &item.kit {
-                if let Some([lo, hi]) = kit.bounds
+            // box, dashed, under Show Locators (provisional). A VDB Volume
+            // draws its box while selected, and dashed while its voxels
+            // aren't shown (no file yet, reading, or an error).
+            let volume_box = item.volume.as_deref().and_then(|v| {
+                let shown = matches!(
+                    self.volumes.peek(&v.source_key()),
+                    Some(crate::volume_cache::VolumeState::Ready(_))
+                );
+                let selected = scene.selection.has_item(item.id);
+                (selected || !shown)
+                    .then(|| crate::volume_ui::volume_box(&self.volumes, v))
+                    .flatten()
+                    .or_else(|| (!shown).then_some([DVec3::splat(-0.5), DVec3::splat(0.5)]))
+                    .map(|b| (b, !shown))
+            });
+            // Gaussian Splats the same way.
+            let volume_box = volume_box.or_else(|| {
+                let s = item.splats.as_deref()?;
+                let shown = matches!(
+                    self.splat_clouds.peek(&s.source_key()),
+                    Some(crate::splat_cache::SplatState::Ready(_))
+                );
+                let selected = scene.selection.has_item(item.id);
+                (selected || !shown)
+                    .then(|| crate::splat_ui::splat_box(&self.splat_clouds, s))
+                    .flatten()
+                    .or_else(|| (!shown).then_some([DVec3::splat(-0.5), DVec3::splat(0.5)]))
+                    .map(|b| (b, !shown))
+            });
+            if (item.volume.is_some() || item.splats.is_some()) && volume_box.is_none() {
+                continue;
+            }
+            if item.kit.is_some() || volume_box.is_some() {
+                let (bounds, dashed) = match (&volume_box, &item.kit) {
+                    (Some((b, dashed)), _) => (Some(*b), *dashed),
+                    (None, Some(kit)) => (kit.bounds, true),
+                    (None, None) => (None, true),
+                };
+                if let Some([lo, hi]) = bounds
                     && scene.drawn_in_viewport(item.id, drawing.locators)
                     && let Ok(world) = scene.world_matrix(item.id)
                 {
@@ -1051,12 +1087,16 @@ impl Operandi {
                                 projector.project(corner(a)),
                                 projector.project(corner(a | bit)),
                             ) {
-                                painter.extend(egui::Shape::dashed_line(
-                                    &[p, q],
-                                    Stroke::new(1.0f32, color),
-                                    4.0,
-                                    3.0,
-                                ));
+                                if dashed {
+                                    painter.extend(egui::Shape::dashed_line(
+                                        &[p, q],
+                                        Stroke::new(1.0f32, color),
+                                        4.0,
+                                        3.0,
+                                    ));
+                                } else {
+                                    painter.line_segment([p, q], Stroke::new(1.0f32, color));
+                                }
                             }
                         }
                     }
@@ -1128,6 +1168,10 @@ impl Operandi {
                     };
                     ik_goal_marks(world, ik_goal_size(scene, item.id))
                 }
+                // ACS3 port phase 2: an Auto Rig controller's shape.
+                _ if item.locator == Some(operandi_core::locator::LocatorKind::Controller) => {
+                    self.controller_marks(item.id)
+                }
                 // ACS-30: a character rig's guide.
                 _ if item.locator == Some(operandi_core::locator::LocatorKind::Guide) => {
                     let at = operandi_core::character_rig::world_pos(scene, item.id);
@@ -1194,16 +1238,22 @@ impl Operandi {
                     .unwrap_or_else(theme::viewport::locator)
             };
             // IK-02: a goal is coloured by its side of X.
-            let color = if !selected
-                && item.locator == Some(operandi_core::locator::LocatorKind::IkGoal)
-            {
-                ik_goal_color(scene, item.id)
-            } else if !selected && item.locator == Some(operandi_core::locator::LocatorKind::Guide)
-            {
-                crate::character_rig_ui::guide_color(scene, item.id)
-            } else {
-                color
-            };
+            let color =
+                if !selected && item.locator == Some(operandi_core::locator::LocatorKind::IkGoal) {
+                    ik_goal_color(scene, item.id)
+                } else if !selected
+                    && matches!(
+                        item.locator,
+                        Some(
+                            operandi_core::locator::LocatorKind::Guide
+                                | operandi_core::locator::LocatorKind::Controller
+                        )
+                    )
+                {
+                    crate::character_rig_ui::guide_color(scene, item.id)
+                } else {
+                    color
+                };
             let stroke = Stroke::new(if selected { 1.5f32 } else { 1.0 }, color);
             let project = |a: DVec3, b: DVec3| match (projector.project(a), projector.project(b)) {
                 (Some((a, _)), Some((b, _))) => Some([a, b]),

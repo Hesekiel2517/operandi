@@ -329,6 +329,9 @@ pub struct WorldDraw {
     /// MT7 Topology Mode (topology_mode.rs): the active group's wire and
     /// the active meshes' points draw over everything (no depth test).
     pub topology: bool,
+    /// Items of kinds that aren't meshes, for their renderers
+    /// (item_kinds_gpu.rs): VDB Volumes.
+    pub kinds: Vec<crate::item_kinds_gpu::KindDraw>,
 }
 /// The Advanced style's light: the view's own light (camera-fixed), or
 /// with Show Scene Lighting the first rendering scene light.
@@ -773,6 +776,8 @@ pub struct ViewportGpu {
     grid: crate::grid::Renderer,
     backdrops: crate::backdrop_gpu::Renderer,
     sky: crate::environment_gpu::Renderer,
+    /// Item kinds that aren't meshes (item_kinds_gpu.rs): VDB Volumes.
+    kinds: Vec<Box<dyn crate::item_kinds_gpu::KindRenderer>>,
     /// One render target per view (views.rs), by view key.
     targets: std::collections::BTreeMap<u32, Target>,
     /// Bytes of cached mesh geometry sent to the graphics card so far
@@ -873,6 +878,19 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         let grid = crate::grid::Renderer::new(device, samples);
         let backdrops = crate::backdrop_gpu::Renderer::new(device, samples);
         let sky = crate::environment_gpu::Renderer::new(device, samples);
+        let kind_targets = crate::item_kinds_gpu::Targets {
+            color: wgpu::TextureFormat::Rgba8Unorm,
+            depth: wgpu::TextureFormat::Depth32Float,
+            samples,
+        };
+        let kinds: Vec<Box<dyn crate::item_kinds_gpu::KindRenderer>> = vec![
+            Box::new(crate::volume_gpu::Renderer::new(
+                device,
+                &state.queue,
+                kind_targets,
+            )),
+            Box::new(crate::splat_gpu::Renderer::new(device, kind_targets)),
+        ];
         let placement_layout = placement_layout(device);
         let (shadow_sample_layout, patch_scene_layout, shadow_pass_layout, shadow_pass) =
             shadow_pipeline(device, &placement_layout);
@@ -956,6 +974,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             grid,
             backdrops,
             sky,
+            kinds,
             state,
             triangles,
             outlines,
@@ -1649,9 +1668,10 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                     | wgpu::TextureUsages::COPY_SRC,
                 1,
             );
+            // Read by item kinds' blended pass (item_kinds_gpu.rs).
             let depth = make(
                 wgpu::TextureFormat::Depth32Float,
-                wgpu::TextureUsages::RENDER_ATTACHMENT,
+                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                 self.samples,
             );
             let multisampled = (self.samples > 1).then(|| {
@@ -1772,6 +1792,34 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             .multisampled
             .as_ref()
             .map(|t| t.create_view(&Default::default()));
+        // Item kinds that aren't meshes (item_kinds_gpu.rs): this frame's
+        // bindings and compute work, before the passes.
+        if let Some(world) = world {
+            for kind in &mut self.kinds {
+                let items: Vec<&crate::item_kinds_gpu::KindDraw> = world
+                    .kinds
+                    .iter()
+                    .filter(|d| d.kind == kind.kind())
+                    .collect();
+                kind.prepare(
+                    &crate::item_kinds_gpu::Frame {
+                        device: &self.state.device,
+                        queue: &self.state.queue,
+                        view,
+                        camera: &world.camera,
+                        size,
+                        depth: &dv,
+                        targets: crate::item_kinds_gpu::Targets {
+                            color: wgpu::TextureFormat::Rgba8Unorm,
+                            depth: wgpu::TextureFormat::Depth32Float,
+                            samples: self.samples,
+                        },
+                        items: &items,
+                    },
+                    &mut encoder,
+                );
+            }
+        }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Operandi modeling viewport"),
@@ -1865,6 +1913,12 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                         p.draw_fill(&mut pass, if b.whole { 1 } else { 0 });
                     }
                 }
+                // Item kinds' solid parts (item_kinds_gpu.rs).
+                for kind in &self.kinds {
+                    kind.draw_opaque(&mut pass, view);
+                }
+                pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+                pass.set_bind_group(2, &self.scene_group, &[]);
                 // The grid, now that every solid polygon has its depth:
                 // only where the plane is nearer than what is drawn. It
                 // writes no depth, so wires and see-through surfaces
@@ -1989,6 +2043,29 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                     pass.set_pipeline(&self.world_overlay);
                     buffer.draw(&mut pass, 0..world.overlay.fill.len() as u32);
                 }
+            }
+        }
+        // Item kinds' blended parts (VDB Volumes), after every surface and
+        // before the wire: no depth attachment, the scene's depth is read
+        // in their shaders (item_kinds_gpu.rs).
+        if world.is_some() && self.kinds.iter().any(|k| k.blends(view)) {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Operandi item kinds, blended"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: mv.as_ref().unwrap_or(&cv),
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            for kind in &self.kinds {
+                kind.draw_blended(&mut pass, view);
             }
         }
         {

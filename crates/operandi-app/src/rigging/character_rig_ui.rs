@@ -105,8 +105,83 @@ impl Operandi {
                 anchor: cr::world_pos(&self.editor.scene, g),
                 normal: self.camera.ray(pos, r).1,
                 guide: true,
+                turn: None,
             },
         ))
+    }
+
+    /// The shown controller (Animate context) whose drawn shape passes
+    /// within `PICK` of `pos`, nearest first.
+    fn pick_controller(&self, pos: Pos2, r: Rect) -> Option<u64> {
+        let scene = &self.editor.scene;
+        let projector = self.camera.projector(r);
+        scene
+            .character_rigs()
+            .iter()
+            .filter(|c| c.context == operandi_core::character_rig::RigContext::Animate)
+            .flat_map(|c| c.controllers.iter().map(|p| p.item))
+            .filter(|&c| scene.drawn_in_viewport(c, self.display.settings.drawing.locators))
+            .filter_map(|c| {
+                let d = operandi_core::acs3_controllers::shape_lines(scene, c)
+                    .into_iter()
+                    .filter_map(|[a, b]| {
+                        let (a, _) = projector.project(a)?;
+                        let (b, _) = projector.project(b)?;
+                        Some(segment_distance(pos, a, b))
+                    })
+                    .min_by(f32::total_cmp)?;
+                (d <= PICK).then_some((d, c))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, c)| c)
+    }
+
+    /// Phase 2 step 1: in the Animate context, a press on a controller's
+    /// shape (no tool active) selects it, and dragging turns it about the
+    /// view direction; the turns become one step on release (UIC-161).
+    pub(super) fn rig_controller_press(
+        &mut self,
+        pos: Pos2,
+        r: Rect,
+    ) -> Option<input::GestureKind> {
+        if self.editor.session.live.is_some() {
+            return None;
+        }
+        let c = self.pick_controller(pos, r)?;
+        let mark = self.editor.history_mark();
+        self.editor.scene.select_item(Some(c));
+        Some(input::GestureKind::Skeleton(
+            crate::skeleton_tool_ui::SkelDrag {
+                joint: c,
+                mark,
+                label: "Turn Controller",
+                anchor: cr::world_pos(&self.editor.scene, c),
+                normal: self.camera.ray(pos, r).1,
+                guide: false,
+                turn: Some(std::cell::Cell::new(0.)),
+            },
+        ))
+    }
+}
+
+/// Screen distance from `p` to the segment `a`–`b`.
+fn segment_distance(p: Pos2, a: Pos2, b: Pos2) -> f32 {
+    let ab = b - a;
+    let t = if ab.length_sq() > 0. {
+        ((p - a).dot(ab) / ab.length_sq()).clamp(0., 1.)
+    } else {
+        0.
+    };
+    p.distance(a + ab * t)
+}
+
+impl Operandi {
+    /// The marks of controller `id`: its shape's lines.
+    pub(crate) fn controller_marks(&self, id: u64) -> Vec<Mark> {
+        operandi_core::acs3_controllers::shape_lines(&self.editor.scene, id)
+            .into_iter()
+            .map(Mark::Line)
+            .collect()
     }
 }
 
@@ -154,5 +229,43 @@ mod tests {
         // Not in the Form context: guides are hidden and not picked.
         a.execute("operandi.acs.context context:form");
         assert!(a.rig_guide_press(screen, r).is_none());
+    }
+
+    #[test]
+    fn in_animate_a_controller_press_selects_and_a_drag_turns_it_in_one_step() {
+        let mut a = crate::tests::box_app();
+        a.execute("operandi.acs.rigAdd height:2");
+        a.execute("operandi.acs.build");
+        let r = Rect::from_min_size(Pos2::ZERO, vec2(800., 600.));
+        let ctrl = a.editor.scene.character_rigs()[0]
+            .controller("spine.C.root")
+            .unwrap();
+        let [p, _] = operandi_core::acs3_controllers::shape_lines(&a.editor.scene, ctrl)[0];
+        let (screen, _) = a.camera.projector(r).project(p).unwrap();
+        // Not outside Animate.
+        assert!(a.rig_controller_press(screen, r).is_none());
+        a.execute("operandi.acs.context context:animate");
+        let before = a.editor.scene.world_matrix(ctrl).unwrap();
+        let steps = a.editor.history.undo.len();
+        let Some(input::GestureKind::Skeleton(d)) = a.rig_controller_press(screen, r) else {
+            panic!("the press should pick the hips controller");
+        };
+        assert!(d.turn.is_some());
+        assert_eq!(a.editor.scene.selection.item, Some(ctrl));
+        let (c, _) = a.camera.projector(r).project(d.anchor).unwrap();
+        let swing = |deg: f32| {
+            let v = screen - c;
+            let (s, k) = deg.to_radians().sin_cos();
+            c + vec2(v.x * k - v.y * s, v.x * s + v.y * k)
+        };
+        a.skeleton_drag(&d, screen, swing(20.), r);
+        a.skeleton_drag(&d, screen, swing(40.), r);
+        a.skeleton_release(&d);
+        assert_eq!(a.editor.history.undo.len(), steps + 1, "one undo step");
+        let after = a.editor.scene.world_matrix(ctrl).unwrap();
+        let (_, q0, t0) = before.to_scale_rotation_translation();
+        let (_, q1, t1) = after.to_scale_rotation_translation();
+        assert!(t0.distance(t1) < 1e-9, "turns in place");
+        assert!((q0.angle_between(q1).to_degrees() - 40.).abs() < 0.5);
     }
 }
