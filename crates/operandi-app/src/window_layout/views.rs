@@ -202,8 +202,8 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
             // Compact narrows the left column and hides docked Tool
             // Properties for the frame; its splits must stay as they are,
             // to come back unchanged after drawing (toolbar_mode.rs).
-            join_nested_linear_containers: self.app.toolbar.popout_width.is_none(),
-            prune_single_child_containers: self.app.toolbar.popout_width.is_none(),
+            join_nested_linear_containers: !self.app.toolbar.narrow_frame,
+            prune_single_child_containers: !self.app.toolbar.narrow_frame,
             ..Default::default()
         }
     }
@@ -712,6 +712,9 @@ impl Operandi {
                                 if l.dir == egui_tiles::LinearDir::Horizontal
                         )
                 });
+        let collapsed_bar = self.toolbar_mode() == crate::toolbar_mode::ToolbarMode::Collapsed
+            && !self.is_floating(floating::Panel::Toolbox)
+            && tree.tiles.find_pane(&Pane::Toolbox).is_some();
         let mut hidden: Vec<_> = tree
             .tiles
             .iter()
@@ -720,8 +723,12 @@ impl Operandi {
                     return None;
                 };
                 let hide = match pane {
+                    // Collapsed (Jason, 2026-11-29): the view takes the
+                    // whole width; the strip floats over its edge.
                     Pane::Toolbox => toolbox,
-                    Pane::ToolProperties => left,
+                    // TMB-44: a Tool Properties panel elsewhere is the
+                    // only one.
+                    Pane::ToolProperties => left || self.tool_properties_elsewhere(),
                     Pane::ToolTabs => strip_in_left,
                     Pane::Items => items,
                     Pane::Properties => properties,
@@ -846,22 +853,56 @@ impl Operandi {
             self.layouts.shares_at_press = Some(shares_before.clone());
         }
         let collapsed_before = left || right;
-        // Compact narrows the docked column to its icons for this frame
-        // only (toolbar_mode.rs).
-        let compact = (self.toolbar_mode() == crate::toolbar_mode::ToolbarMode::Compact
-            && !matches!(
+        // The bar's column takes its mode's width when the mode changes
+        // and keeps it (toolbar_mode.rs). For the frame, Tool Properties
+        // hides in Compact and Collapsed, and Collapsed hides the column:
+        // its strip floats over the views instead.
+        let mode = self.toolbar_mode();
+        let bar = crate::toolbar_mode::bar_column(tree).filter(|_| {
+            !matches!(
                 self.panel_maximized,
                 Some(Pane::Toolbox | Pane::ToolProperties)
-            ))
-        .then(|| crate::toolbar_mode::lay_compact_column(tree))
-        .flatten();
-        // Only the tree that holds the toolbox says where its column is.
-        if tree.tiles.find_pane(&Pane::Toolbox).is_some() {
-            self.toolbar.popout_width = compact.as_ref().map(|(_, width)| *width);
+            )
+        });
+        let mut hid = Vec::new();
+        if let Some(bar) = &bar {
+            self.lay_bar(tree, bar);
+            use crate::toolbar_mode::ToolbarMode;
+            if mode != ToolbarMode::Open && tree.tiles.is_visible(bar.props) {
+                tree.tiles.set_visible(bar.props, false);
+                hid.push(bar.props);
+            }
+            if mode == ToolbarMode::Collapsed && tree.tiles.is_visible(bar.split) {
+                tree.tiles.set_visible(bar.split, false);
+                hid.push(bar.split);
+            }
         }
+        self.toolbar.narrow_frame = !hid.is_empty();
+        let laid = bar.is_some();
         self.draw_tree(ui, tree, requests, count, None, true);
-        if let Some((column, _)) = compact {
-            crate::toolbar_mode::restore_compact_column(tree, column);
+        for id in hid {
+            tree.tiles.set_visible(id, true);
+        }
+        // Collapsed: the strip floats over the views' left edge.
+        // (When the column couldn't be hidden, the bar's own pane shows
+        // the strip instead.)
+        if collapsed_bar && laid {
+            self.collapsed_float(ui);
+        } else if tree.tiles.find_pane(&Pane::Toolbox).is_some()
+            && self.toolbar_mode() != crate::toolbar_mode::ToolbarMode::Collapsed
+        {
+            self.toolbar.flyout = None;
+            self.toolbar.flyout_rect = None;
+        }
+        // TMB-13b: dragging the tool bar's edge snaps its modes.
+        if let Some(left) = tree
+            .tiles
+            .find_pane(&Pane::Toolbox)
+            .filter(|&id| tree.tiles.is_visible(id))
+            .and_then(|id| tree.tiles.rect(id))
+            .map(|r| r.left())
+        {
+            self.toolbar_edge_drag(ui, tree, left);
         }
         // BARS (Jason, 2026-11-19: lost with docking): double-clicking the
         // divider between a side column and the rest collapses that
