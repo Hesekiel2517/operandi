@@ -17,6 +17,41 @@ pub(super) const COMMANDS: &[Entry] = &[
             &[],
             crate::per_light_outputs::run,
         ),
+    // Renderer kits (render_renderer.rs, docs/guide/src/kits/renderers.md).
+    script(crate::render_renderer::RENDERER, Render, "Sets the Render item's Renderer (name:cycles or name:<kit id>.<renderer>, one undo step), or reads it (name:?). A renderer from a kit that isn't on is kept, and Render then says so.")
+        .operandi()
+        .undo()
+        .on_editor(
+            "Set the scene's renderer to name (cycles, or a kit renderer's full id <kit>.<name>); name ? reads it.",
+            &[jreq("name", "string", "The renderer id, or ? to read it.")],
+            crate::render_renderer::run,
+        )
+        .args(&[arg("name", TEXT, N)])
+        .example("operandi.render.renderer name:cycles"),
+    script(crate::render_renderer::RENDERERS, Render, "Lists the renderers the Renderer choice offers as JSON: id, label, kit, available on this computer, missing, outputs.")
+        .operandi()
+        .query()
+        .quiet()
+        .on_editor(
+            "List the renderers as JSON: id, label, kit, available, missing, outputs.",
+            &[],
+            crate::render_renderer::run,
+        )
+        .example("operandi.render.renderers"),
+    script(crate::render_renderer::SNAPSHOT, Render, "Writes the render snapshot (ORS) the scene's renderer would read for the current frame (or frame:) into a folder, without rendering; for kit authors (docs/guide/src/kits/ors.md). Needs a render camera.")
+        .operandi()
+        .query()
+        .quiet()
+        .on_editor(
+            "Write the render snapshot (scene.json, scene.bin, materials/) for the current frame or frame into the folder path, without rendering. Needs a render camera.",
+            &[
+                jreq("path", "string", "The folder to write (made if needed)."),
+                jopt("frame", "number", "The frame (default the current one)."),
+            ],
+            crate::render_renderer::run,
+        )
+        .args(&[arg("path", ArgType::Path, N), opt("frame", INT, N, None)])
+        .example("operandi.render.snapshot path:/nonexistent/snapshot"),
     // ---------------------------------------------------------- application
     action("Preferences", Preferences, "Opens Preferences.")
         .operandi().ui(),

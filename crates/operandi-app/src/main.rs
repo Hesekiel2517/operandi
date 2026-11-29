@@ -4730,6 +4730,9 @@ mod primitive_ui_tests;
 #[path = "render/render_item_ui_tests.rs"]
 mod render_item_ui_tests;
 #[cfg(test)]
+#[path = "render/render_kit_tests.rs"]
+mod render_kit_tests;
+#[cfg(test)]
 #[path = "render/render_outputs_save_tests.rs"]
 mod render_outputs_save_tests;
 #[cfg(test)]
