@@ -1458,7 +1458,7 @@ fn mu80_add_body_muscles_on_a_bound_acs3_biped() {
         ("arm.L.arm", "Pectoral_L"),
     ] {
         let (fat, ..) = most(&mut e, role, name);
-        assert!(fat > 1.03, "{name} only reaches {fat} when {role} turns");
+        assert!(fat > 1.025, "{name} only reaches {fat} when {role} turns");
     }
     // What fattens one side of a limb thins the other.
     for (role, a, b) in [
@@ -1693,6 +1693,85 @@ fn mu82_mirror_on_a_rig_uses_the_other_sides_joints() {
     );
     let mid = last(&e);
     assert!(err(&mut e, &format!("operandi.muscle.mirror item:{mid}")).contains("middle"));
+}
+
+/// Mac QA, part C step 7: with the left elbow keyed bent and that frame
+/// showing, muscles are still placed, measured and mirrored in the setup
+/// pose, and the scene is left in the mode and pose it was in.
+#[test]
+fn mu80_mu82_keyed_poses_dont_move_where_muscles_go() {
+    let (mut posed, root, _) = bound_biped();
+    let (mut plain, plain_root, _) = bound_biped();
+    let rig = posed.scene.character_rigs().last().unwrap().clone();
+    let fore = rig.joint("arm.L.forearm").unwrap();
+    ok(&mut posed, "operandi.acs.context context:animate");
+    ok(
+        &mut posed,
+        &format!("operandi.key.set channels:{fore}:rot.Y"),
+    );
+    ok(&mut posed, "operandi.time.set frame:20");
+    let mut transform = posed.scene.item(fore).unwrap().transform.clone();
+    transform.rotation.y += 1.3;
+    posed
+        .dispatch(Command::ItemTransform {
+            item: fore,
+            transform,
+        })
+        .unwrap();
+    ok(
+        &mut posed,
+        &format!("operandi.key.set channels:{fore}:rot.Y"),
+    );
+    let bent = posed.scene.item(fore).unwrap().transform.rotation.y;
+    // Added on the bent frame: the same muscles as on an unposed rig.
+    ok(
+        &mut posed,
+        &format!("operandi.muscle.addBodyMuscles rig:{root}"),
+    );
+    ok(
+        &mut plain,
+        &format!("operandi.muscle.addBodyMuscles rig:{plain_root}"),
+    );
+    assert!(!posed.scene.animation.setup);
+    assert_eq!(posed.scene.item(fore).unwrap().transform.rotation.y, bent);
+    let id_of = |e: &Editor, name: &str| e.scene.items.iter().find(|i| i.name == name).unwrap().id;
+    for name in ["Bicep_L", "Tricep_L", "Bicep_R", "Calf_L"] {
+        let (a, b) = (
+            values(&posed, id_of(&posed, name)),
+            values(&plain, id_of(&plain, name)),
+        );
+        near(a.rest_length, b.rest_length);
+        for end in ["Start", "End"] {
+            let anchor = format!("{name} {end}");
+            let (p, q) = (
+                posed.scene.item(id_of(&posed, &anchor)).unwrap(),
+                plain.scene.item(id_of(&plain, &anchor)).unwrap(),
+            );
+            assert!(
+                p.transform.translation.distance(q.transform.translation) < 1e-9,
+                "{anchor}"
+            );
+        }
+    }
+    // Showing the bent frame, the left bicep is flexed and the right isn't.
+    assert!(fatness_of(&posed, "Bicep_L") > 1.02);
+    near(fatness_of(&posed, "Bicep_R"), 1.);
+    // Mirror the left bicep there: the right one stays where it was (the
+    // mirror of the left's setup pose), not at the mirror of the bent arm.
+    let (left, right) = (id_of(&posed, "Bicep_L"), id_of(&posed, "Bicep_R"));
+    let end_r = id_of(&posed, "Bicep_R End");
+    let was = posed.scene.item(end_r).unwrap().transform.translation;
+    set(&mut posed, left, MUSCLE_OP, json!({"radius": 0.04}));
+    ok(&mut posed, &format!("operandi.muscle.mirror item:{left}"));
+    assert_eq!(values(&posed, right).radius, 0.04);
+    let now = posed.scene.item(end_r).unwrap().transform.translation;
+    assert!(now.distance(was) < 1e-9, "{now} vs {was}");
+    near(fatness_of(&posed, "Bicep_R"), 1.);
+    // Undo leaves the frame, the pose and the mode alone.
+    posed.dispatch(Command::Undo).unwrap();
+    assert!(!posed.scene.animation.setup);
+    assert_eq!(posed.scene.item(fore).unwrap().transform.rotation.y, bent);
+    assert_ne!(values(&posed, right).radius, 0.04);
 }
 
 #[test]

@@ -116,7 +116,7 @@ const BODY_MUSCLES: [RigMuscle; 8] = [
     RigMuscle {
         name: "Calf",
         start: anchor(SHIN, 0.08, -0.016, 0.),
-        end: anchor(FOOT, -0.5, 0., 0.),
+        end: anchor(FOOT, -0.3, 0., 0.),
         radius: 0.022,
     },
     // From the chest to the front of the upper arm: bringing the arm
@@ -128,6 +128,54 @@ const BODY_MUSCLES: [RigMuscle; 8] = [
         radius: 0.02,
     },
 ];
+
+/// Where item `id` sits in the setup (rest) pose: muscles are placed and
+/// measured there (MU-12), whatever pose or frame is showing, and nothing
+/// in the scene has to be re-posed to do it.
+fn rest_pos(scene: &Scene, id: u64) -> DVec3 {
+    rest_world(scene, id).w_axis.truncate()
+}
+
+fn rest_world(scene: &Scene, id: u64) -> DMat4 {
+    crate::skin::setup_world(scene, id)
+        .or_else(|_| scene.world_matrix(id))
+        .unwrap_or(DMat4::IDENTITY)
+}
+
+/// Moves anchor `id` (an unanimated locator under `parent`) so that it
+/// sits at `at` in the setup pose.
+fn put_at_rest(scene: &mut Scene, id: u64, parent: Option<u64>, at: DVec3) {
+    let local = match parent {
+        Some(p) => rest_world(scene, p).inverse().transform_point3(at),
+        None => at,
+    };
+    if let Some(item) = scene.item_mut(id) {
+        item.transform.translation = local;
+    }
+}
+
+/// A new anchor locator under `parent`, at `at` in the setup pose.
+fn add_anchor(
+    scene: &mut Scene,
+    kind: LocatorKind,
+    name: &str,
+    parent: Option<u64>,
+    at: DVec3,
+) -> Result<u64> {
+    let id = cr::add_locator(scene, kind, name, parent, at)?;
+    put_at_rest(scene, id, parent, at);
+    Ok(id)
+}
+
+/// Sets muscle `item`'s Rest Length to its ends' distance in the setup
+/// pose (Add Muscle measures the pose that is showing).
+fn rest_length_from_setup(scene: &mut Scene, item: u64) -> Result<()> {
+    let Some((op, mut v)) = muscle::muscle_op(scene, item) else {
+        return Ok(());
+    };
+    v.rest_length = rest_pos(scene, v.start).distance(rest_pos(scene, v.end));
+    write_op(scene, item, op, MUSCLE_OP, to_value(&v)?)
+}
 
 /// `dir` with its part along `along` removed, unit length; `None` when
 /// nothing is left.
@@ -152,7 +200,7 @@ fn place(
 ) -> Result<(u64, DVec3)> {
     let from = joint(scene, rig, a.bone.0, side)?;
     let to = joint(scene, rig, a.bone.1, side)?;
-    let (p, q) = (cr::world_pos(scene, from), cr::world_pos(scene, to));
+    let (p, q) = (rest_pos(scene, from), rest_pos(scene, to));
     let Some(d) = (q - p).try_normalize() else {
         return Err("Two of the rig's joints are in the same place".into());
     };
@@ -183,7 +231,7 @@ fn add_muscles(scene: &mut Scene, root: u64, count: usize, what: &str) -> Result
     if !rig.is_acs3() {
         return Err(format!("{what} works on an ACS3 Biped rig"));
     }
-    let root_world = scene.world_matrix(root).unwrap_or(DMat4::IDENTITY);
+    let root_world = rest_world(scene, root);
     let height = rig.reference_size;
     // Everything is worked out before anything is added.
     let mut plan = Vec::new();
@@ -215,14 +263,14 @@ fn add_muscles(scene: &mut Scene, root: u64, count: usize, what: &str) -> Result
             continue;
         }
         // The anchors ride the joints, so the muscle follows the limb.
-        let start = cr::add_locator(
+        let start = add_anchor(
             scene,
             LocatorKind::Group,
             &format!("{name} Start"),
             Some(start_joint),
             start_at,
         )?;
-        let end = cr::add_locator(
+        let end = add_anchor(
             scene,
             LocatorKind::Group,
             &format!("{name} End"),
@@ -240,6 +288,7 @@ fn add_muscles(scene: &mut Scene, root: u64, count: usize, what: &str) -> Result
             },
         )?;
         scene.item_mut(id).expect("made").parent = Some(group);
+        rest_length_from_setup(scene, id)?;
         made += 1;
     }
     // Every muscle of the rig, so a mesh bound later gets them all.
@@ -371,7 +420,7 @@ fn end_twin(
     let source = scene
         .item(item)
         .ok_or("The muscle's Start or End is gone")?;
-    let at = cr::world_pos(scene, item);
+    let at = rest_pos(scene, item);
     let named = other_side(&source.name);
     if named.is_none() && plane.holds(at) {
         return Ok(item);
@@ -404,10 +453,10 @@ fn end_twin(
         .map(|i| i.id);
     match existing {
         Some(id) => {
-            cr::set_world_pos(scene, id, to)?;
+            put_at_rest(scene, id, parent, to);
             Ok(id)
         }
-        None => cr::add_locator(scene, kind, &name, parent, to),
+        None => add_anchor(scene, kind, &name, parent, to),
     }
 }
 
@@ -429,13 +478,13 @@ pub fn mirror(scene: &mut Scene, item: u64) -> Result<u64> {
         .or_else(|| rig_of(scene, v.start))
         .or_else(|| rig_of(scene, v.end));
     let plane = Plane(match &rig {
-        Some(r) => scene.world_matrix(r.root).unwrap_or(DMat4::IDENTITY),
+        Some(r) => rest_world(scene, r.root),
         None => DMat4::IDENTITY,
     });
     let on_plane = |scene: &Scene, id: u64| {
         rig_twin(rig.as_ref(), id) == Some(id)
             || (other_side(&scene.item(id).expect("checked").name).is_none()
-                && plane.holds(cr::world_pos(scene, id)))
+                && plane.holds(rest_pos(scene, id)))
     };
     if on_plane(scene, v.start) && on_plane(scene, v.end) {
         return Err(format!(
@@ -483,28 +532,6 @@ pub fn mirror(scene: &mut Scene, item: u64) -> Result<u64> {
     Ok(twin)
 }
 
-/// Runs `edit` with the rig in its setup pose (rest lengths and mirrored
-/// places are the setup pose's, MU-12, whatever frame is showing), as
-/// one undo step named `label`.
-fn in_setup(
-    e: &mut Editor,
-    label: &str,
-    edit: impl FnOnce(&mut Editor) -> Result<bool>,
-) -> Result<()> {
-    let was = e.scene.animation.setup;
-    let pose = |e: &mut Editor, on: bool| {
-        if e.scene.animation.setup != on {
-            e.scene.animation.setup = on;
-            let now = e.scene.time.current;
-            crate::animation::pose(&mut e.scene, now);
-        }
-    };
-    pose(e, true);
-    let result = e.anim_step(label, edit);
-    pose(e, was);
-    result
-}
-
 /// The handler for the rig's muscle commands.
 pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
     match name {
@@ -516,7 +543,7 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
             } else {
                 "Add Arm Muscles"
             };
-            in_setup(e, label, |e| {
+            e.anim_step(label, |e| {
                 let (made, attached) = if body {
                     add_body_muscles(&mut e.scene, root)?
                 } else {
@@ -542,7 +569,7 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
                     return Err(format!("Item {m} isn't a muscle"));
                 }
             }
-            in_setup(e, "Mirror Muscle", |e| {
+            e.anim_step("Mirror Muscle", |e| {
                 let before = e.scene.clone();
                 for &m in &muscles {
                     mirror(&mut e.scene, m)?;
