@@ -26,8 +26,8 @@ tabs; a tab opens its tools beside it.
    hides again a moment after the pointer leaves the tool bar and the
    strip. The tabs start just under the view's header row. On a touch
    screen or pen tablet, tap the tool bar's edge to show the tabs for a few
-   seconds. In **Collapsed** the strip is all of the tool bar and always
-   shows.
+   seconds. In **Collapsed** the strip is all of the tool bar: it always shows,
+   floating over the view's left edge, and the view takes the full width.
 4. **Side tab**: a small rounded tab sticking out of the tool bar's edge
    (or the tab strip's, while it shows) at mid-height, always there. Its
    in arrow makes the tool bar narrower (**Open**, then **Compact**, then
@@ -54,8 +54,8 @@ pick another one, which then shows on the button.
 - drag the tool bar's edge toward the view's side: past its narrowest
   **Open** width it snaps to **Compact**, and further in to
   **Collapsed**. Drag outward to go back, or
-- double-click the tool bar's edge to switch to **Collapsed**, and again
-  to go back to the mode you had.
+- double-click the tool bar's edge to switch to **Collapsed**, and the
+  strip's outer edge to go back to the mode you had.
 
 Switching keeps the tool you are using and the tab you are on. Each layout
 remembers its own mode, and layouts saved before the modes existed open in

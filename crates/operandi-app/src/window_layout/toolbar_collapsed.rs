@@ -18,8 +18,66 @@ const OPEN_WIDTH: f32 = 240.;
 /// How far outside the strip and the pop-out the pointer may stray before
 /// it counts as leaving.
 const SLACK: f32 = 8.;
+/// How wide the floating strip's draggable outer edge is.
+const EDGE_GRAB: f32 = 5.;
 
 impl Operandi {
+    /// Collapsed in a dock tree (Jason, 2026-11-29): the views take the
+    /// whole width, and the strip floats over their left edge in its own
+    /// layer, as the tabs do in Open and Compact.
+    pub(super) fn collapsed_float(&mut self, ui: &Ui) {
+        let area = ui.max_rect();
+        let column = Rect::from_min_size(
+            area.min,
+            vec2(crate::toolbar_mode::collapsed_width(), area.height()),
+        );
+        egui::Area::new(Id::new("collapsed-tool-strip"))
+            .order(egui::Order::Middle)
+            .fixed_pos(column.min)
+            .constrain(false)
+            .fade_in(false)
+            .show(ui.ctx(), |ui| {
+                ui.set_clip_rect(column);
+                // Only the strip below the header row takes the pointer;
+                // the rest of the column is the view's.
+                let inner = column.shrink(toolbox::DOCK_PANEL_INSET);
+                let mut child = ui.new_child(UiBuilder::new().max_rect(inner));
+                self.toolbar.collapsed_floating = true;
+                self.collapsed_toolbar(&mut child);
+                self.toolbar.collapsed_floating = false;
+                // TMB-13b, c: the strip's outer edge is the bar's edge:
+                // dragging it outward goes back to Compact, a double-click
+                // to the mode before.
+                if let Some(strip) = self.toolbar.collapsed_strip {
+                    let edge = Rect::from_min_max(
+                        pos2(strip.right(), strip.top()),
+                        pos2(strip.right() + EDGE_GRAB, strip.bottom()),
+                    );
+                    let response = ui.interact(
+                        edge,
+                        Id::new("collapsed-strip-edge"),
+                        Sense::click_and_drag(),
+                    );
+                    if response.hovered() || response.dragged() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+                    }
+                    self.toolbox_rects
+                        .insert("Collapsed strip edge".into(), edge);
+                    if response.double_clicked() {
+                        let line = self.toggle_collapsed_line();
+                        self.execute(&line);
+                    } else if response.dragged()
+                        && ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| {
+                            p.x > column.left() + crate::toolbar_mode::collapsed_width() + 30.
+                        })
+                    {
+                        self.execute("operandi.toolbox.mode compact");
+                    }
+                }
+            });
+        self.toolbar.strip_rect = self.toolbar.collapsed_strip;
+    }
+
     pub(super) fn collapsed_toolbar(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
@@ -33,15 +91,32 @@ impl Operandi {
             pos2(area.left(), top),
             pos2(area.left() + toolbox::CATEGORY_HIT_WIDTH, area.bottom()),
         );
-        self.panel_dot(
-            ui,
-            crate::panel_dot::Dot::Side(floating::Panel::Toolbox),
-            area.expand(toolbox::DOCK_PANEL_INSET),
-            Some(crate::panel_dot::header_edge(
+        self.toolbar.collapsed_strip = Some(strip);
+        // Floating over the views, the bar has no panel of its own to
+        // grip; in a floating window or an old column layout it does.
+        if !self.toolbar.collapsed_floating {
+            self.panel_dot(
+                ui,
+                crate::panel_dot::Dot::Side(floating::Panel::Toolbox),
                 area.expand(toolbox::DOCK_PANEL_INSET),
-                16.,
-            )),
-        );
+                Some(crate::panel_dot::header_edge(
+                    area.expand(toolbox::DOCK_PANEL_INSET),
+                    16.,
+                )),
+            );
+        } else {
+            ui.painter().rect_filled(
+                Rect::from_min_max(
+                    pos2(
+                        area.left() - toolbox::DOCK_PANEL_INSET,
+                        top - toolbox::DOCK_PANEL_INSET,
+                    ),
+                    pos2(area.left() + toolbox::CATEGORY_HIT_WIDTH, area.bottom()),
+                ),
+                0.,
+                chrome::header(),
+            );
+        }
         let categories = self.tool_categories(ui);
         if categories.is_empty() {
             self.toolbar.flyout = None;

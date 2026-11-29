@@ -36,7 +36,23 @@ fn idle(a: &mut Operandi, ctx: &Context) {
 
 fn leaf(a: &Operandi, pane: Pane) -> Rect {
     let tiles = &a.views.main.tiles;
-    tiles.rect(tiles.find_pane(&pane).unwrap()).unwrap()
+    let id = tiles.find_pane(&pane).unwrap();
+    // Collapsed hides the bar's pane: the strip floating over the view
+    // stands in for it (Jason, 2026-11-29).
+    if pane == Pane::Toolbox
+        && a.toolbar_mode() == ToolbarMode::Collapsed
+        && let Some(strip) = a.toolbar.collapsed_strip
+    {
+        let view = tiles
+            .rect(tiles.find_pane(&Pane::Viewport(a.active_view)).unwrap())
+            .unwrap();
+        return Rect::from_min_max(
+            pos2(view.left(), view.top()),
+            pos2(view.left() + collapsed_width(), view.bottom()),
+        )
+        .union(strip);
+    }
+    tiles.rect(id).unwrap()
 }
 
 fn hover(a: &mut Operandi, ctx: &Context, at: Pos2) {
@@ -62,13 +78,13 @@ fn collapsed_is_only_the_strip_and_the_view_starts_after_it() {
     let tools = leaf(&a, Pane::Toolbox);
     assert!((tools.width() - collapsed_width()).abs() < 1.5, "{tools:?}");
     let view = leaf(&a, Pane::Viewport(a.active_view));
-    assert!(
-        view.left() > tools.right(),
-        "TMB-09: the view starts after it"
-    );
-    // The strip shows without hovering, in the column (TMB-09).
+    // Jason, 2026-11-29: the view takes the whole width; the strip floats
+    // over its left edge.
+    assert!(view.left() <= tools.left() + 1., "{view:?} vs {tools:?}");
+    // The strip shows without hovering (TMB-09).
     let create = a.toolbox_rects["Category Create"];
     assert!(tools.contains_rect(create), "{create:?} in {tools:?}");
+    assert!(view.contains_rect(create), "over the view");
     // Under the view's header row, as in Open and Compact.
     let header = view.top() + crate::viewport_buttons::HEADER_CLEARANCE;
     assert!(
@@ -292,8 +308,14 @@ fn the_popover_comes_back_where_it_was_after_a_restart() {
     assert!((back.size() - left.size()).length() < 1.5);
 }
 
-/// The tool bar's edge: the left column's divider with the views.
+/// The tool bar's edge: the left column's divider with the views, or in
+/// Collapsed the floating strip's outer edge.
 fn edge(a: &Operandi) -> Pos2 {
+    if let Some(edge) = a.toolbox_rects.get("Collapsed strip edge")
+        && a.toolbar_mode() == ToolbarMode::Collapsed
+    {
+        return pos2(edge.center().x, edge.top() + 60.);
+    }
     let tools = leaf(a, Pane::Toolbox);
     let view = leaf(a, Pane::Viewport(a.active_view));
     // Above the side tab, which sits at mid-height.

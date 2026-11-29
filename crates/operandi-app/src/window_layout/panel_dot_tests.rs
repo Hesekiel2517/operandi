@@ -2467,13 +2467,10 @@ fn docking_double_click_collapse_and_reopen_keep_the_column_width() {
             for _ in 0..40 {
                 frame(&mut a, &ctx, vec![], Modifiers::NONE);
             }
-            let tools = dock_leaf(&a, Pane::Toolbox);
-            let view = dock_leaf(&a, Pane::Viewport(0));
-            double_click(
-                &mut a,
-                &ctx,
-                pos2((tools.right() + view.left()) / 2., view.center().y),
-            );
+            // The view now runs under the floating strip: its outer edge
+            // takes the double-click back.
+            let edge = a.toolbox_rects["Collapsed strip edge"];
+            double_click(&mut a, &ctx, pos2(edge.center().x, edge.top() + 60.));
             assert_eq!(a.toolbar_mode(), crate::toolbar_mode::ToolbarMode::Open);
             let after = widths(&a);
             for (pane, (was, now)) in panes.iter().zip(before.iter().zip(after)) {

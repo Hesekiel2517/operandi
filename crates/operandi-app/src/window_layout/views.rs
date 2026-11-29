@@ -712,6 +712,9 @@ impl Operandi {
                                 if l.dir == egui_tiles::LinearDir::Horizontal
                         )
                 });
+        let collapsed_bar = self.toolbar_mode() == crate::toolbar_mode::ToolbarMode::Collapsed
+            && !self.is_floating(floating::Panel::Toolbox)
+            && tree.tiles.find_pane(&Pane::Toolbox).is_some();
         let mut hidden: Vec<_> = tree
             .tiles
             .iter()
@@ -720,10 +723,14 @@ impl Operandi {
                     return None;
                 };
                 let hide = match pane {
-                    Pane::Toolbox => toolbox,
+                    // Collapsed (Jason, 2026-11-29): the view takes the
+                    // whole width; the strip floats over its edge.
+                    Pane::Toolbox => toolbox || collapsed_bar,
                     // TMB-44: a Tool Properties panel elsewhere is the
                     // only one.
-                    Pane::ToolProperties => left || self.tool_properties_elsewhere(),
+                    Pane::ToolProperties => {
+                        left || collapsed_bar || self.tool_properties_elsewhere()
+                    }
                     Pane::ToolTabs => strip_in_left,
                     Pane::Items => items,
                     Pane::Properties => properties,
@@ -851,6 +858,7 @@ impl Operandi {
         // Compact and Collapsed narrow the docked column to the icons or
         // the tab strip for this frame only (toolbar_mode.rs).
         let compact = crate::toolbar_mode::narrow_width(self.toolbar_mode())
+            .filter(|_| !collapsed_bar)
             .filter(|_| {
                 !matches!(
                     self.panel_maximized,
@@ -865,6 +873,15 @@ impl Operandi {
         self.draw_tree(ui, tree, requests, count, None, true);
         if let Some((column, _)) = compact {
             crate::toolbar_mode::restore_compact_column(tree, column);
+        }
+        // Collapsed: the strip floats over the views' left edge.
+        if collapsed_bar {
+            self.collapsed_float(ui);
+        } else if tree.tiles.find_pane(&Pane::Toolbox).is_some()
+            && self.toolbar_mode() != crate::toolbar_mode::ToolbarMode::Collapsed
+        {
+            self.toolbar.flyout = None;
+            self.toolbar.flyout_rect = None;
         }
         // TMB-13b: dragging the tool bar's edge snaps its modes.
         if let Some(left) = tree

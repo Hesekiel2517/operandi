@@ -158,6 +158,10 @@ pub(crate) struct ToolbarState {
     /// The form being drawn is Collapsed's pop-out: one tool per row
     /// (toolbox_form.rs).
     pub(crate) drawing_list: bool,
+    /// Collapsed is drawing over the views (no panel of its own).
+    pub(crate) collapsed_floating: bool,
+    /// Collapsed: the strip's rect this frame.
+    pub(crate) collapsed_strip: Option<Rect>,
     /// Collapsed: the tab whose tools pop out beside the strip (TMB-11).
     pub(crate) flyout: Option<toolbox::Category>,
     /// The pop-out's rect this frame, while it shows.
@@ -190,6 +194,8 @@ impl Default for ToolbarState {
             popout_size: None,
             drawing_compact: false,
             drawing_list: false,
+            collapsed_floating: false,
+            collapsed_strip: None,
             flyout: None,
             flyout_rect: None,
             flyout_locked: false,
