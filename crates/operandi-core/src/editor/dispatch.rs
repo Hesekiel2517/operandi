@@ -1543,6 +1543,9 @@ impl Editor {
                             AddItemKind::Muscle => {
                                 crate::muscle_commands::add_from_picked(&mut self.scene)?;
                             }
+                            AddItemKind::Replicator => {
+                                self.scene.add_replicator()?;
+                            }
                         }
                         let id = self.scene.items.last().map(|i| i.id);
                         // A muscle stays at the end, after the locators it
@@ -1563,6 +1566,7 @@ impl Editor {
                             AddItemKind::Volume => "New VDB Volume",
                             AddItemKind::Splats => "New Gaussian Splats",
                             AddItemKind::Muscle => "Add Muscle",
+                            AddItemKind::Replicator => "New Instancer",
                         }
                     }
                     Command::ItemPattern { query, action } => {

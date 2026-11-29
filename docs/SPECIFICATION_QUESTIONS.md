@@ -2785,6 +2785,11 @@ Decided 2026-11-06 (settled defaults, not provisional):
   (Deformers, Dynamics, Falloffs, Forces, Particles, Procedural, Volumes,
   Other) are gone, and so is Show unsupported. An entry returns when
   Operandi can make its type.
+- **IL-Q5 Instancer in Add Item (issue #134, 2026-11-29, provisional).**
+  Particles returns with one entry, Instancer (key `replicator`): an
+  empty Replicator at the origin, no Point Source or Prototype ("(none)"
+  in Properties) until picked, undo step "New Instancer". Is Particles the
+  right category, and should a selected mesh become its Prototype?
 
 Provisional:
 
