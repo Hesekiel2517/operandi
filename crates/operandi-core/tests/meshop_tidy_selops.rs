@@ -36,7 +36,7 @@ pub(crate) fn grid(cols: u32, rows: u32) -> Mesh {
     m
 }
 fn pick(ops: &[SelOp], mesh: &Mesh, element: SelElement) -> Vec<u32> {
-    resolve(None, ops, mesh, element).unwrap().unwrap()
+    resolve(ops, mesh, element).unwrap().unwrap()
 }
 
 // ---- Select by Falloff
@@ -92,7 +92,7 @@ fn select_by_falloff_without_a_falloff_picks_nothing_but_off_drops_out() {
     let mut off = by_falloff(0.5, Some(linear_x()));
     off.enable = false;
     assert_eq!(
-        resolve(None, &[off], &m, SelElement::Polygon).unwrap(),
+        resolve(&[off], &m, SelElement::Polygon).unwrap(),
         None,
         "a turned-off selection op leaves everything"
     );
@@ -149,6 +149,7 @@ fn seed(m: &Mesh, pairs: &[(u32, u32)]) -> SelOp {
     let list: Vec<String> = edges(m, pairs).iter().map(|e| e.to_string()).collect();
     SelOp::new(SelKind::Index {
         index: list.join(","),
+        made_on: None,
     })
 }
 fn looped(rules: LoopRules) -> SelOp {

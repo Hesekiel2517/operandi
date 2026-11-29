@@ -155,6 +155,8 @@ impl Editor {
         self.scene.sync_instances(Some(&before));
         // An edit that removed edges takes them out of saved edge sets.
         crate::selection_sets::prune_edge_sets(&mut self.scene);
+        // MSS-22: Mesh Stack selection items follow their ops and meshes.
+        crate::meshop_selection_items::settle(&mut self.scene, &before);
         // Other active meshes keep components only while selected and
         // unedited (multi_active.rs), or as a tool that ran on them left
         // them (multi_tools.rs).

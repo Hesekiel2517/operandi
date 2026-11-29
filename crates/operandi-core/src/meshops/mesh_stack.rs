@@ -26,6 +26,7 @@
 //! link to a deleted item fails only that op (SAFE-08); hidden items
 //! evaluate as usual (SAFE-09).
 use crate::meshop_selection::SelOp;
+use crate::meshop_selection_items::SelLink;
 use crate::meshop_types::{Linked, OpContext, OpDef, Source, op_def};
 pub use crate::meshop_types::{op_defs, register};
 use crate::time_tick::Tick;
@@ -79,8 +80,14 @@ impl From<SavedStack> for MeshStack {
             let fresh = next_id;
             op.id = fresh;
             next_id += 1;
-            for s in ops.iter_mut().flat_map(|o| o.selops.iter_mut()) {
-                if let crate::meshop_selection::SelKind::Previous { source, .. } = &mut s.kind
+            // Scenes this old keep their selection ops in the op (legacy
+            // rows, meshop_selection_items.rs).
+            for kind in ops
+                .iter_mut()
+                .flat_map(|o| o.selection.iter_mut())
+                .filter_map(|l| l.legacy.as_deref_mut())
+            {
+                if let crate::meshop_selection::SelKind::Previous { source, .. } = kind
                     && *source == 0
                 {
                     *source = fresh;
@@ -98,19 +105,19 @@ pub struct MeshOp {
     /// The row's eye (MO-12). Off passes the input straight through.
     pub enabled: bool,
     pub kind: OpKind,
-    /// The op's Selection input (MO-13, MO-50): v1 has Select by Index of
-    /// polygons only. `None` works on the whole mesh (MO-20).
-    pub selection: Option<SelectByIndex>,
-    /// Selection ops after the Select by Index, bottom to top (MO-50).
-    pub selops: Vec<SelOp>,
+    /// The op's Selection input (MSS-02): links to selection items,
+    /// bottom first, each with its row's Enable / Invert / Blend Mode
+    /// (meshop_selection_items.rs). None that counts works on the whole
+    /// mesh (MSS-12).
+    pub selection: Vec<SelLink>,
     /// The Tool Chain input (MSF-02/05, meshop_tool_chain.rs): the
     /// falloff items linked into this op, in the order they apply.
     pub falloffs: Vec<crate::meshop_tool_chain::ChainLink>,
 }
 
-/// MO-53 Select by Index: stored element numbers (polygons, edges or
-/// points, as the op's Selection input picks, #19), copied into the op when
-/// captured (SAFE-06). They can point at other elements once something
+/// MO-53 Select by Index numbers (polygons, edges or points, as the op's
+/// Selection input picks, #19): the `0-9,12` text form a Select by Index
+/// item stores, parsed. They can point at other elements once something
 /// below changes the topology; the op's row then says so.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SelectByIndex {
@@ -345,15 +352,19 @@ struct RawOp {
     id: u64,
     enabled: bool,
     values: serde_json::Value,
-    /// Select by Index, `0-9,12` form.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Before native version 71: the op's own Select by Index, `0-9,12`
+    /// form. Read only; it becomes a selection item.
+    #[serde(default, skip_serializing)]
     select_by_index: Option<String>,
-    /// [`SelectByIndex::made_on`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Before 71: [`SelectByIndex::made_on`]. Read only.
+    #[serde(default, skip_serializing)]
     select_by_index_count: Option<u32>,
-    /// Selection ops (native version 50).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Native versions 50-70: the op's own selection ops. Read only.
+    #[serde(default, skip_serializing)]
     selops: Vec<SelOp>,
+    /// Selection links (native version 71, MSS-02).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    selection: Vec<SelLink>,
     /// Tool Chain links (native version 69).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     falloffs: Vec<crate::meshop_tool_chain::ChainLink>,
@@ -454,9 +465,10 @@ impl Serialize for MeshOp {
             id: self.id,
             enabled: self.enabled,
             values,
-            select_by_index: self.selection.as_ref().map(SelectByIndex::text),
-            select_by_index_count: self.selection.as_ref().and_then(|s| s.made_on),
-            selops: self.selops.clone(),
+            select_by_index: None,
+            select_by_index_count: None,
+            selops: Vec::new(),
+            selection: self.selection.clone(),
             falloffs: self.falloffs.clone(),
         }
         .serialize(s)
@@ -465,22 +477,31 @@ impl Serialize for MeshOp {
 impl<'de> Deserialize<'de> for MeshOp {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let raw = RawOp::deserialize(d)?;
-        let selection = raw
-            .select_by_index
-            .as_deref()
-            .map(SelectByIndex::parse)
-            .transpose()
-            .map_err(serde::de::Error::custom)?
-            .map(|s| SelectByIndex {
-                made_on: raw.select_by_index_count,
-                ..s
-            });
+        // An old scene's op kept its selection inside it: its rows come
+        // back as legacy links, bottom first, which become items when the
+        // scene is read (meshop_selection_items::adopt_legacy).
+        let mut selection = Vec::new();
+        if let Some(text) = raw.select_by_index.as_deref() {
+            let numbers = SelectByIndex::parse(text).map_err(serde::de::Error::custom)?;
+            selection.push(SelLink::inline(SelOp::new(
+                crate::meshop_selection::SelKind::Index {
+                    index: numbers.text(),
+                    made_on: raw.select_by_index_count,
+                },
+            )));
+        }
+        selection.extend(raw.selops.into_iter().map(SelLink::inline));
+        if !selection.is_empty() && !raw.selection.is_empty() {
+            return Err(serde::de::Error::custom(
+                "A mesh operation has both old and new selection rows",
+            ));
+        }
+        selection.extend(raw.selection);
         Ok(Self {
             id: raw.id,
             enabled: raw.enabled,
             kind: read_saved(&raw.type_id, raw.version, raw.values),
             selection,
-            selops: raw.selops,
             falloffs: raw.falloffs,
         })
     }
@@ -537,6 +558,9 @@ pub enum OpStatus {
 
 /// The op on `ctx.input`, without the guard. Values are re-checked by the
 /// op because a file or script can bypass the panel (SAFE-10).
+/// `selection` is its Selection rows resolved (`None` for a row whose
+/// selection item is gone).
+#[allow(clippy::too_many_arguments)]
 fn run_op(
     op: &MeshOp,
     links: &[Linked],
@@ -545,6 +569,7 @@ fn run_op(
     input: &Mesh,
     pipe: &crate::meshop_tool_pipe::Pipe,
     chain: &crate::meshop_tool_chain::ToolChain,
+    selection: &[Option<SelOp>],
 ) -> Result<(Mesh, Vec<crate::meshop_types::OpNote>)> {
     let kind = op.kind.revived();
     let (def, values) = match (&*kind, kind.def()) {
@@ -561,8 +586,10 @@ fn run_op(
         return Ok((input.clone(), Vec::new()));
     }
     let element = def.selection_element();
+    let rows: Vec<SelOp> = selection.iter().flatten().cloned().collect();
+    let selection_len = selection.len();
     let selection = if def.takes_selection() {
-        crate::meshop_selection::resolve(op.selection.as_ref(), &op.selops, input, element)?
+        crate::meshop_selection::resolve(&rows, input, element)?
             // A Symmetry step below adds the picked elements' mirror
             // partners (meshop_tool_pipe.rs).
             .map(|s| pipe.mirrored(input, element, s))
@@ -572,11 +599,20 @@ fn run_op(
     // #19: captured numbers on a mesh whose count changed may now name
     // other elements; say so on the row (they still run).
     let mut notes = Vec::new();
-    if let Some(made_on) = op.selection.as_ref().and_then(|s| s.made_on)
+    let made_on = rows
+        .iter()
+        .filter(|r| r.counts())
+        .find_map(|r| match r.kind {
+            crate::meshop_selection::SelKind::Index { made_on, .. } => {
+                made_on.filter(|&m| m as usize != element.count(input))
+            }
+            _ => None,
+        });
+    if let Some(made_on) = made_on
         && def.takes_selection()
     {
         let now = element.count(input);
-        if now != made_on as usize {
+        {
             notes.push(crate::meshop_types::OpNote {
                 item: 0,
                 text: format!(
@@ -606,6 +642,13 @@ fn run_op(
         reads,
     };
     chain.validate()?;
+    if def.takes_selection() && rows.len() < selection_len {
+        notes.push(crate::meshop_types::OpNote {
+            item: 0,
+            text: "Its Selection links a selection item that is gone".into(),
+            problem: true,
+        });
+    }
     if chain.missing > 0 {
         notes.push(crate::meshop_types::OpNote {
             item: 0,
@@ -643,9 +686,10 @@ pub fn guarded_op(
     limits: Limits,
     pipe: &crate::meshop_tool_pipe::Pipe,
     chain: &crate::meshop_tool_chain::ToolChain,
+    selection: &[Option<SelOp>],
 ) -> std::result::Result<(Mesh, Vec<crate::meshop_types::OpNote>), String> {
     let (out, notes) = match catch_unwind(AssertUnwindSafe(|| {
-        run_op(op, links, reads, time, input, pipe, chain)
+        run_op(op, links, reads, time, input, pipe, chain, selection)
     })) {
         Ok(Ok(done)) => done,
         Ok(Err(e)) => return Err(e),
@@ -774,6 +818,9 @@ struct OpInputs {
     links: Vec<Linked>,
     /// The Tool Chain's falloffs (meshop_tool_chain.rs).
     falloffs: crate::meshop_tool_chain::ToolChain,
+    /// The Selection rows resolved: each link's item kind with the row's
+    /// settings, `None` for a gone item (meshop_selection_items.rs).
+    selection: Vec<Option<SelOp>>,
     /// The scene time, only for ops whose result depends on it.
     time: Option<Tick>,
     /// What the op measured in the scene ([`OpDef::scene_reads`]).
@@ -790,6 +837,7 @@ impl OpInputs {
                 .zip(&other.reads)
                 .all(|(a, b)| a.to_bits() == b.to_bits())
             && self.falloffs == other.falloffs
+            && self.selection == other.selection
             && Linked::same(&self.links, &other.links)
     }
     fn time(&self) -> Tick {
@@ -880,6 +928,7 @@ fn run_chain(
                 limits,
                 &pipe,
                 &op_inputs.falloffs,
+                &op_inputs.selection,
             ) {
                 Ok((mesh, notes)) => {
                     let mesh = Shared::new(mesh);
@@ -915,13 +964,24 @@ fn run_chain(
 }
 
 /// Evaluates a stack from scratch, synchronously, with no cache and no
-/// scene: item links are missing inputs. Tests, the stress harness and
-/// determinism checks use it; [`Runtime::current`] evaluates with links.
+/// scene: item links are missing inputs, and so are selection rows (only
+/// rows read from an old scene, still carrying their kind, count). Tests,
+/// the stress harness and determinism checks use it; [`Runtime::current`]
+/// evaluates with links.
 pub fn evaluate_stack(base: &Shared<Mesh>, stack: &MeshStack) -> Evaluated {
     evaluate_stack_within(base, stack, Limits::default())
 }
 /// `evaluate_stack` with other output limits.
 pub fn evaluate_stack_within(base: &Shared<Mesh>, stack: &MeshStack, limits: Limits) -> Evaluated {
+    evaluate_stack_with(base, stack, &Default::default(), limits)
+}
+/// `evaluate_stack_within` reading selection rows from `items`.
+pub fn evaluate_stack_with(
+    base: &Shared<Mesh>,
+    stack: &MeshStack,
+    items: &crate::meshop_selection_items::SelectionItems,
+    limits: Limits,
+) -> Evaluated {
     let no_scene = crate::Scene::default();
     let inputs: Vec<OpInputs> = stack
         .ops
@@ -939,6 +999,7 @@ pub fn evaluate_stack_within(base: &Shared<Mesh>, stack: &MeshStack, limits: Lim
                 .collect(),
             time: None,
             falloffs: Default::default(),
+            selection: op.selection_rows(items),
             reads: op.kind.revived().scene_reads(&no_scene, 0),
         })
         .collect();
@@ -1137,6 +1198,7 @@ impl Runtime {
                 links,
                 time,
                 falloffs,
+                selection: op.selection_rows(&scene.selection_items),
                 reads: kind.scene_reads(scene, item.id),
             });
         }
@@ -1395,8 +1457,7 @@ mod tests {
             id,
             enabled: true,
             kind,
-            selection: None,
-            selops: Vec::new(),
+            selection: Vec::new(),
             falloffs: Vec::new(),
         }
     }
@@ -1420,6 +1481,13 @@ mod tests {
     fn empty() -> Shared<Mesh> {
         Shared::new(Mesh::default())
     }
+    /// A Select by Index row carrying its numbers.
+    fn index(text: &str) -> SelLink {
+        SelLink::inline(SelOp::new(crate::meshop_selection::SelKind::Index {
+            index: text.into(),
+            made_on: None,
+        }))
+    }
 
     #[test]
     fn index_text_round_trips() {
@@ -1440,10 +1508,7 @@ mod tests {
             OpKind::new("prim.cube.item").unwrap(),
             OpKind::new("poly.bevel.item").unwrap(),
         ]);
-        s.ops[1].selection = Some(SelectByIndex {
-            polygons: vec![0],
-            made_on: None,
-        });
+        s.ops[1].selection = vec![index("0")];
         let e = evaluate_stack(&empty(), &s);
         assert_eq!(e.statuses, vec![OpStatus::Ok, OpStatus::Ok]);
         // One cap beveled: the cube's 6 plus 4 walls.
@@ -1495,10 +1560,7 @@ mod tests {
             OpKind::new("pmodel.triangulate.item").unwrap(),
         ]);
         // A polygon number past the end fails the bevel (SAFE-06).
-        s.ops[1].selection = Some(SelectByIndex {
-            polygons: vec![999],
-            made_on: None,
-        });
+        s.ops[1].selection = vec![index("999")];
         let e = evaluate_stack(&empty(), &s);
         assert!(matches!(e.statuses[1], OpStatus::Failed(_)));
         assert_eq!(e.statuses[2], OpStatus::Ok);
@@ -1523,16 +1585,10 @@ mod tests {
             OpKind::new("prim.cube.item").unwrap(),
             OpKind::new("pmodel.triangulate.item").unwrap(),
         ]);
-        s.ops[1].selection = Some(SelectByIndex {
-            polygons: vec![2, 40],
-            made_on: None,
-        });
+        s.ops[1].selection = vec![index("2,40")];
         let e = evaluate_stack(&empty(), &s);
         assert!(matches!(&e.statuses[1], OpStatus::Failed(r) if r.contains("40")));
-        s.ops[1].selection = Some(SelectByIndex {
-            polygons: vec![2],
-            made_on: None,
-        });
+        s.ops[1].selection = vec![index("2")];
         assert_eq!(evaluate_stack(&empty(), &s).mesh.faces.len(), 7);
     }
 
@@ -1685,8 +1741,7 @@ mod op_label_tests {
             id,
             enabled: true,
             kind: OpKind::new(t).unwrap(),
-            selection: None,
-            selops: Vec::new(),
+            selection: Vec::new(),
             falloffs: Vec::new(),
         };
         let ops = [
