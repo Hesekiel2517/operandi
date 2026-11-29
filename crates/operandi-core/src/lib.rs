@@ -148,7 +148,7 @@ pub mod fxhash;
 pub mod interchange;
 pub mod lxo;
 pub use component_modes::{Mode, SetKind, SetRef};
-#[path = "geometry/keyholes.rs"]
+#[path = "polygons/keyholes.rs"]
 pub mod keyholes;
 pub use keyholes::{KeyholeSplit, repeats_a_point, split_keyholes};
 #[path = "geometry/mesh.rs"]
