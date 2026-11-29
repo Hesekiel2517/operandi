@@ -260,9 +260,13 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
 - **UIC-62** A popover closes when the pointer leaves it; no click needed.
   [ref] Tolerance: leaving by more than 8 px [OP]. A pop-up opened from a
   field (colour picker, value presets) follows the same rule.
-- **UIC-63** Holding Alt+Space anywhere opens the quick-access popover, with
-  sections for transform, selection, action centre, tool options,
-  symmetry, falloff, snapping and work plane. [ref]
+- **UIC-63** Alt+Space (Option+Space on macOS) opens the **Windows pie**
+  (fold-away Left/Right/Lower viewport zones and layout switching, PR #129).
+  The quick-access popover (sections for transform, selection, action
+  centre, tool options, symmetry, falloff, snapping and work plane) gets
+  its own key when it is built. Like every default key, both can be
+  changed in the keyboard shortcut editor. [ref] (the maintainer, 2026-11-29;
+  replaces "Alt+Space opens the quick-access popover".)
 - **UIC-64** A small circle at a popover's top right pins it: it stays open
   when the pointer leaves. Clicking the circle again closes it. Pinned
   popovers come back on the next launch. [ref]
