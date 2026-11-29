@@ -162,7 +162,10 @@ struct Dropped {
     small_faces: usize,
     holes: usize,
     corners: usize,
+    /// Items whose shear changes through their time samples.
     shear: usize,
+    /// Transforms squashed flat.
+    flat: usize,
     resets: usize,
     guides: Vec<String>,
     constant_colours: BTreeSet<String>,
@@ -977,11 +980,16 @@ impl<'a> Builder<'a> {
         let (scale, rotation, translation) = m.to_scale_rotation_translation();
         let rebuilt = DMat4::from_scale_rotation_translation(scale, rotation, translation);
         let size = m.to_cols_array().iter().fold(1.0f64, |a, v| a.max(v.abs()));
-        if !rebuilt.abs_diff_eq(m, 1e-6 * size) {
-            self.dropped.shear += 1;
-        }
         let mut t = Transform::default();
         t.set_rotation_order(order);
+        if !rebuilt.abs_diff_eq(m, 1e-6 * size) {
+            // Translate, rotate and scale don't make it: the item leans,
+            // and takes a shear (item_shear.rs).
+            match operandi_core::item_shear::from_matrix(m, &t) {
+                Some(leaning) => return leaning,
+                None => self.dropped.flat += 1,
+            }
+        }
         t.translation = translation;
         t.rotation = order.angles(rotation);
         t.scale = scale;
@@ -1002,18 +1010,27 @@ impl<'a> Builder<'a> {
     ) {
         use crate::import_anim::{Pose, Track};
         if let Some(x) = &prim.xform_samples {
-            let shear = self.dropped.shear;
+            let flat = self.dropped.flat;
             let mut track = Track::new(id);
+            // Keys hold position, rotation and scale. A lean that stays
+            // the same through the samples is the item's own shear, so
+            // they still make every sample; one that changes can't be
+            // keyed yet and is left as the item has it.
+            let mut lean: Option<DVec3> = None;
+            let mut changes = false;
             for (k, &time) in x.times.iter().enumerate() {
                 let Some(local) = x.local.get(k) else {
                     break;
                 };
                 let trs = x.trs.get(k).and_then(|t| t.as_ref());
                 let t = self.transform_of(Some(local), trs, pre, lens.is_some(), parent_is_lens);
+                changes |= lean.is_some_and(|l| !l.abs_diff_eq(t.shear, 1e-6));
+                lean.get_or_insert(t.shear);
                 track.push(time, Pose::Transform(t));
             }
-            // Sheared samples count once, like the item's own transform.
-            self.dropped.shear = shear + usize::from(self.dropped.shear > shear);
+            self.dropped.shear += usize::from(changes);
+            // Flat samples count once, like the item's own transform.
+            self.dropped.flat = flat + usize::from(self.dropped.flat > flat);
             self.tracks.push(track);
         }
         let Some(source) = lens.map(|l| &self.stage.prims[l]) else {
@@ -1633,8 +1650,14 @@ impl<'a> Builder<'a> {
         out.extend(d.foreign.iter().cloned());
         if d.shear > 0 {
             out.push(format!(
-                "{} transform(s) had shear, which was left out",
+                "{} item(s) had animated shear, which was left out (their shear stays as the file's default time has it)",
                 d.shear
+            ));
+        }
+        if d.flat > 0 {
+            out.push(format!(
+                "{} transform(s) were squashed flat and were read as closely as they could be",
+                d.flat
             ));
         }
         if d.resets > 0 {

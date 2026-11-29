@@ -103,6 +103,10 @@ pub struct XformPrim {
     pub rotate: [f64; 3],
     pub order: RotateOrder,
     pub scale: [f64; 3],
+    /// A leaning item's whole local matrix (row-major, USD's row-vector
+    /// convention), written as one matrix op in place of translate,
+    /// rotate and scale: those three can't say a shear (item_shear.rs).
+    pub matrix: Option<[f64; 16]>,
     /// False hides the item and everything below it (its eye is off with
     /// Auto Hide Child Items).
     pub visible: bool,
@@ -483,12 +487,32 @@ fn item_prim(
             i.visible = false;
         }
     }
+    // A leaning item is one matrix op (a column-vector matrix's
+    // column-major entries are its row-vector form's row-major ones). Its
+    // animated position, rotation and scale have no ops to sit on yet.
+    let matrix =
+        (!operandi_core::item_shear::is_none(&t.shear)).then(|| t.matrix().to_cols_array());
+    let mut anim = notes
+        .frames
+        .as_ref()
+        .and_then(|f| crate::anim_usd::item_samples(f, scene, item.id));
+    if matrix.is_some()
+        && let Some(a) = &mut anim
+        && (a.translate.is_some() || a.rotate.is_some() || a.scale.is_some())
+    {
+        (a.translate, a.rotate, a.scale) = (None, None, None);
+        notes.leaning_animated.push(item.name.clone());
+        if a.camera.is_empty() && a.light.is_empty() {
+            anim = None;
+        }
+    }
     Ok(Some(XformPrim {
         name: item.name.clone(),
         translate: t.translation.to_array(),
         rotate: t.rotation.to_array().map(f64::to_degrees),
         order,
         scale: t.scale.to_array(),
+        matrix,
         visible: !hides_all,
         meshes,
         curves,
@@ -497,10 +521,7 @@ fn item_prim(
         light,
         children: kids,
         instancers,
-        anim: notes
-            .frames
-            .as_ref()
-            .and_then(|f| crate::anim_usd::item_samples(f, scene, item.id)),
+        anim,
     }))
 }
 
@@ -588,6 +609,7 @@ pub(crate) fn instance_prototype(
         rotate: [0.0; 3],
         order: RotateOrder::Xyz,
         scale: [1.0; 3],
+        matrix: None,
         visible: true,
         meshes,
         curves,
@@ -625,6 +647,8 @@ pub(crate) struct Notes<'s> {
     smoothing_labels: usize,
     sketches: usize,
     extra_normal_maps: usize,
+    /// Leaning items whose animated transform was left out.
+    leaning_animated: Vec<String>,
     /// Mesh lights their prototype's mesh carries (mesh_lights.rs).
     mesh_lights: BTreeMap<u64, crate::mesh_lights::Carried>,
     /// The scene posed at each animation sample time (anim_usd.rs).
@@ -654,6 +678,7 @@ impl<'s> Notes<'s> {
             smoothing_labels: 0,
             sketches: 0,
             extra_normal_maps: 0,
+            leaning_animated: Vec::new(),
         }
     }
     fn into_lines(self) -> Vec<String> {
@@ -724,6 +749,12 @@ impl<'s> Notes<'s> {
             out.push(format!(
                 "Only the shading normals were exported, not every normal map ({} mesh(es))",
                 self.extra_normal_maps
+            ));
+        }
+        if !self.leaning_animated.is_empty() {
+            out.push(format!(
+                "Animated position, rotation and scale left out for items with shear (written as they stand now): {}",
+                self.leaning_animated.join(", ")
             ));
         }
         out

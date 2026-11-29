@@ -192,6 +192,50 @@ fn time_codes_become_frames_by_the_stage_timing() {
     assert_eq!(scene.time.end, animation::at_frames(rate, 48.0));
 }
 
+/// A leaning item that moves: its lean is the same in every sample, so it
+/// is the item's shear and the position keys still make every sample. A
+/// lean that changes can't be keyed yet and is noted.
+#[test]
+fn a_steady_lean_stays_on_the_item_while_its_keys_move_it() {
+    let lean = DMat4::from_scale(DVec3::new(2., 1., 1.)) * DMat4::from_rotation_z(0.6);
+    let at = |x: f64| DMat4::from_translation(DVec3::new(x, 1., 0.)) * lean;
+    let mut s = stage(24.0, 24.0);
+    let p = quad(&mut s, "Lean");
+    s.prims[p].local = Some(at(0.).to_cols_array());
+    s.prims[p].xform_samples = Some(XformSamples {
+        times: vec![0., 12., 24.],
+        local: [0., 3., 4.].map(|x| at(x).to_cols_array()).to_vec(),
+        trs: vec![None; 3],
+    });
+    let imported = run(&s);
+    let scene = &imported.scene;
+    let id = item(scene, "Lean").id;
+    assert!(item(scene, "Lean").transform.shear != DVec3::ZERO);
+    for (frame, x) in [(0., 0.), (12., 3.), (24., 4.), (6., 1.5)] {
+        let posed = animation::evaluate_at(scene, animation::at_frames(scene.time.rate, frame));
+        assert!(
+            posed.world_matrix(id).unwrap().abs_diff_eq(at(x), 1e-9),
+            "frame {frame}"
+        );
+    }
+    assert!(imported.notes.iter().all(|n| !n.contains("shear")));
+
+    // The lean itself changes: said once, and the item keeps the lean of
+    // the file's default time.
+    let other = DMat4::from_scale(DVec3::new(3., 1., 1.)) * DMat4::from_rotation_z(0.6);
+    let mut s = stage(24.0, 24.0);
+    let p = quad(&mut s, "Lean");
+    s.prims[p].local = Some(lean.to_cols_array());
+    s.prims[p].xform_samples = Some(XformSamples {
+        times: vec![0., 12.],
+        local: vec![lean.to_cols_array(), other.to_cols_array()],
+        trs: vec![None; 2],
+    });
+    let imported = run(&s);
+    let notes = imported.notes.join("\n");
+    assert!(notes.contains("1 item(s) had animated shear"), "{notes}");
+}
+
 /// Angles decomposed from matrices take the turn nearest the sample
 /// before, so a spin doesn't jump back a whole turn.
 #[test]
