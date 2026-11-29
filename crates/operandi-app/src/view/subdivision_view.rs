@@ -48,9 +48,10 @@ pub(super) struct SubdivisionCache {
     /// (subdivision::patches), with the mesh, level and size rule they
     /// came from.
     patches: std::cell::RefCell<BTreeMap<u64, PatchEntry>>,
-    /// The same patches by mesh and level: items sharing a mesh (a scene's
-    /// instances) share its patches instead of each building its own.
-    shared: std::cell::RefCell<FxHashMap<(usize, u8), std::sync::Weak<Made>>>,
+    /// The same patches by mesh and levels (`patch_key`): items sharing a
+    /// mesh (a scene's instances) share its patches instead of each
+    /// building its own.
+    shared: std::cell::RefCell<FxHashMap<(usize, u32), std::sync::Weak<Made>>>,
     /// Patch builds so far (tests, Frame Time).
     patch_builds: std::cell::Cell<u64>,
     /// Live entries of `shared` when it was last tidied.
@@ -89,7 +90,37 @@ pub(super) struct Made {
     state: operandi_core::subdivision::patches::PatchState,
     net: Arc<operandi_core::subdivision::patches::PatchNet>,
 }
-type PatchEntry = (Shared<Mesh>, u8, u64, Option<Arc<Made>>);
+/// The mesh an item's patches were asked for, the rule they were asked
+/// under, and the patches if it draws so.
+type PatchEntry = (Shared<Mesh>, PatchRule, Option<Arc<Made>>);
+
+/// What decides whether a mesh draws as patches, and which patches,
+/// besides the mesh itself.
+#[derive(Clone, Copy, PartialEq)]
+struct PatchRule {
+    /// The settings patches read (`patch_key`).
+    key: u32,
+    /// Smooth pieces from which Subdivision polygons draw as patches (0 in
+    /// a big scene).
+    min: u64,
+    /// Whether Catmull-Clark polygons draw as patches: in a big scene, for
+    /// the meshes nobody is editing (`SubdivisionCache::patches`).
+    polygonal: bool,
+}
+
+/// The settings a mesh's patches depend on, as one number: the two
+/// display levels and the boundary rule.
+fn patch_key(settings: &SubdivisionSettings) -> u32 {
+    use operandi_core::subdivision::BoundaryRule;
+    let rule = match settings.boundary_rule {
+        BoundaryRule::Crease => 0,
+        BoundaryRule::Smooth => 1,
+        BoundaryRule::CreaseEdges => 2,
+    };
+    u32::from(settings.subdivision_level)
+        | u32::from(settings.catmull_clark_level) << 8
+        | rule << 16
+}
 impl SubdivisionCache {
     pub fn full_builds(&self) -> u64 {
         self.full_builds.get()
@@ -180,28 +211,40 @@ impl SubdivisionCache {
         );
         Some(surface)
     }
-    /// The item's Subdivision polygons as patches, when it draws that way
-    /// (subdivision::patches::eligible): built once per mesh and level,
+    /// The item's smooth polygons as patches, when it draws that way
+    /// (subdivision::patches::scheme): built once per mesh and levels,
     /// and shared by every item with that mesh.
+    ///
+    /// Subdivision polygons draw so from `PATCH_MIN_PIECES`, and in a big
+    /// scene whatever their number. Catmull-Clark polygons draw so only
+    /// in a big scene, and only for the meshes nobody is editing: their
+    /// patches are built again whole when the mesh changes, where the
+    /// stored surface (which an edited mesh has anyway, for picking)
+    /// updates near the moved points.
     pub fn patches(
         &self,
         item: &Item,
     ) -> Option<Arc<operandi_core::subdivision::patches::PatchNet>> {
         use operandi_core::subdivision::patches;
         let settings = item.subdivision.clone().unwrap_or_default();
-        let level = settings.subdivision_level;
+        let level = patch_key(&settings);
         // In a big scene every mesh that can draws as patches. Locked
         // polygons' wire has no patch colour yet (SUBD_GPU_DESIGN.md), so
         // a mesh with some keeps the size rule.
-        let min = if self.lean.get() && item.elements.locked.is_empty() {
-            0
-        } else {
-            crate::subd_gpu::min_pieces()
+        let lean = self.lean.get() && item.elements.locked.is_empty();
+        let rule = PatchRule {
+            key: level,
+            min: if lean {
+                0
+            } else {
+                crate::subd_gpu::min_pieces()
+            },
+            polygonal: lean && !self.kept.borrow().contains(&item.id),
         };
+        let min = rule.min;
         let mut entries = self.patches.borrow_mut();
-        if let Some((mesh, l, m, made)) = entries.get_mut(&item.id)
-            && *l == level
-            && *m == min
+        if let Some((mesh, r, made)) = entries.get_mut(&item.id)
+            && *r == rule
         {
             if Shared::same(mesh, item.mesh.shared()) {
                 return made.as_ref().map(|made| made.net.clone());
@@ -230,12 +273,17 @@ impl SubdivisionCache {
         }
         // Smaller surfaces keep the stored path (subdivision::PATCH_MIN_PIECES)
         // unless the scene is a big one.
-        let wanted =
-            min == 0 || operandi_core::subdivision::draws_as_patches(&item.mesh, &settings, min);
+        let wanted = match patches::scheme(&item.mesh, &settings) {
+            Some(patches::Scheme::Curved) => {
+                min == 0 || operandi_core::subdivision::display_pieces(&item.mesh, &settings) >= min
+            }
+            Some(patches::Scheme::Polygonal) => rule.polygonal,
+            None => false,
+        };
         let made = wanted
             .then(|| {
                 self.shared_for(item, level).or_else(|| {
-                    let (state, net) = patches::PatchState::new(&item.mesh, level)?;
+                    let (state, net) = patches::PatchState::for_settings(&item.mesh, &settings)?;
                     self.patch_builds.set(self.patch_builds.get() + 1);
                     let made = Arc::new(Made {
                         mesh: item.mesh.shared().clone(),
@@ -248,11 +296,11 @@ impl SubdivisionCache {
             })
             .flatten();
         let net = made.as_ref().map(|made| made.net.clone());
-        entries.insert(item.id, (item.mesh.shared().clone(), level, min, made));
+        entries.insert(item.id, (item.mesh.shared().clone(), rule, made));
         net
     }
-    /// Patches some other item made for this very mesh and level.
-    fn shared_for(&self, item: &Item, level: u8) -> Option<Arc<Made>> {
+    /// Patches some other item made for this very mesh and levels.
+    fn shared_for(&self, item: &Item, level: u32) -> Option<Arc<Made>> {
         let key = (item.mesh.shared().addr(), level);
         let mut shared = self.shared.borrow_mut();
         match shared.get(&key).map(std::sync::Weak::upgrade) {
@@ -265,7 +313,7 @@ impl SubdivisionCache {
         }
     }
     /// Remember `made` for the other items with this mesh.
-    fn share(&self, item: &Item, level: u8, made: &Arc<Made>) {
+    fn share(&self, item: &Item, level: u32, made: &Arc<Made>) {
         let mut shared = self.shared.borrow_mut();
         // Drags leave one dead entry a frame behind.
         if shared.len() >= 64 && shared.len() >= 2 * self.shared_live.get() {
@@ -316,6 +364,10 @@ impl SubdivisionCache {
     #[cfg(test)]
     pub fn lean(&self) -> bool {
         self.lean.get()
+    }
+    /// Whether `id` is one of the meshes being edited (`plan`).
+    pub fn edited(&self, id: u64) -> bool {
+        self.kept.borrow().contains(&id)
     }
     /// Whether a mesh not built yet will draw as patches if it can: the
     /// scene is a big one, and no view this frame or the last drew its

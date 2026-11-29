@@ -19,8 +19,11 @@ pub const PATCH_SHADER: &str = r#"
 // subd_gpu.rs PatchInfo: the placement the patches are drawn at (item
 // space → the space the resident geometry is built in) and its normal
 // matrix; params = (level L, patches per instance, patches, first centre
-// control); wire = the plain wire colour; more = (cage edges, flip, -,
-// cage edges per instance).
+// control); wire = the plain wire colour; more = (cage edges, flip,
+// first normal, cage edges per instance). "First normal" is 0 for curved
+// patches; a Catmull-Clark surface's controls are its own points
+// (subdivision::patches `polygonal`), drawn as they are, and each one's
+// normal follows the controls in `p_controls`, from there.
 struct PatchInfo { model: mat4x4<f32>, normal: mat4x4<f32>, params: vec4<u32>, wire: vec4<f32>, more: vec4<u32> };
 @group(3) @binding(1) var<storage, read> p_controls: array<f32>;
 @group(3) @binding(2) var<storage, read> p_ids: array<u32>;
@@ -45,6 +48,15 @@ fn p_ctrl(i: u32) -> vec3<f32> {
 fn p_bern(t: f32) -> vec3<f32> { let s = 1.0 - t; return vec3<f32>(s * s, 2.0 * t * s, t * t); }
 fn p_dbern(t: f32) -> vec3<f32> { return vec3<f32>(-2.0 * (1.0 - t), 2.0 - 4.0 * t, 2.0 * t); }
 fn p_unpack(c: u32) -> vec4<f32> { return unpack4x8unorm(c); }
+// Control c[a][b] of patch `p`'s 3 × 3 grid, for sample g = 3a + b (a
+// Catmull-Clark surface, whose samples are its controls): the patch's
+// corners (0, 0) (2, 0) (2, 2) (0, 2), then its sides' (1, 0) (2, 1)
+// (1, 2) (0, 1), and its own middle.
+fn p_grid_control(p: u32, g: u32) -> u32 {
+  if (g == 4u) { return p_info.params.w + p; }
+  var slot = array<u32, 9>(0u, 7u, 3u, 4u, 0u, 6u, 1u, 5u, 2u);
+  return p_ids[p * 8u + slot[g]];
+}
 // Sample (i, j) of a patch: vertex = patch-in-instance × (L+1)² + i (L+1) + j.
 @vertex fn vs_patch_fill(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) -> FillOut {
   var out: FillOut;
@@ -62,30 +74,41 @@ fn p_unpack(c: u32) -> vec4<f32> { return unpack4x8unorm(c); }
   let v = f32(g % side) / f32(l);
   // Controls c[a][b]: a along side 0 (corner 0 → 1), b toward corner 3.
   let b = p * 8u;
-  let c00 = p_ctrl(p_ids[b]);
-  let c20 = p_ctrl(p_ids[b + 1u]);
-  let c22 = p_ctrl(p_ids[b + 2u]);
-  let c02 = p_ctrl(p_ids[b + 3u]);
-  let c10 = p_ctrl(p_ids[b + 4u]);
-  let c21 = p_ctrl(p_ids[b + 5u]);
-  let c12 = p_ctrl(p_ids[b + 6u]);
-  let c01 = p_ctrl(p_ids[b + 7u]);
-  let c11 = p_ctrl(p_info.params.w + p);
-  let bu = p_bern(u); let bv = p_bern(v);
-  let r0 = c00 * bv.x + c01 * bv.y + c02 * bv.z;
-  let r1 = c10 * bv.x + c11 * bv.y + c12 * bv.z;
-  let r2 = c20 * bv.x + c21 * bv.y + c22 * bv.z;
-  let local = r0 * bu.x + r1 * bu.y + r2 * bu.z;
+  var local: vec3<f32>;
   var n = vec3<f32>(0.0);
-  if ((flags & 2u) == 0u) {
-    let du = p_dbern(u); let dv = p_dbern(v);
-    let tu = r0 * du.x + r1 * du.y + r2 * du.z;
-    let s0 = c00 * bu.x + c10 * bu.y + c20 * bu.z;
-    let s1 = c01 * bu.x + c11 * bu.y + c21 * bu.z;
-    let s2 = c02 * bu.x + c12 * bu.y + c22 * bu.z;
-    let tv = s0 * dv.x + s1 * dv.y + s2 * dv.z;
-    n = (p_info.normal * vec4<f32>(cross(tu, tv), 0.0)).xyz;
-    if (length(n) > 0.0) { n = normalize(n); }
+  if (p_info.more.z != 0u) {
+    // A Catmull-Clark surface: the sample is control c[a][b] itself.
+    let id = p_grid_control(p, g);
+    local = p_ctrl(id);
+    if ((flags & 2u) == 0u) {
+      n = (p_info.normal * vec4<f32>(p_ctrl(p_info.more.z + id), 0.0)).xyz;
+      if (length(n) > 0.0) { n = normalize(n); }
+    }
+  } else {
+    let c00 = p_ctrl(p_ids[b]);
+    let c20 = p_ctrl(p_ids[b + 1u]);
+    let c22 = p_ctrl(p_ids[b + 2u]);
+    let c02 = p_ctrl(p_ids[b + 3u]);
+    let c10 = p_ctrl(p_ids[b + 4u]);
+    let c21 = p_ctrl(p_ids[b + 5u]);
+    let c12 = p_ctrl(p_ids[b + 6u]);
+    let c01 = p_ctrl(p_ids[b + 7u]);
+    let c11 = p_ctrl(p_info.params.w + p);
+    let bu = p_bern(u); let bv = p_bern(v);
+    let r0 = c00 * bv.x + c01 * bv.y + c02 * bv.z;
+    let r1 = c10 * bv.x + c11 * bv.y + c12 * bv.z;
+    let r2 = c20 * bv.x + c21 * bv.y + c22 * bv.z;
+    local = r0 * bu.x + r1 * bu.y + r2 * bu.z;
+    if ((flags & 2u) == 0u) {
+      let du = p_dbern(u); let dv = p_dbern(v);
+      let tu = r0 * du.x + r1 * du.y + r2 * du.z;
+      let s0 = c00 * bu.x + c10 * bu.y + c20 * bu.z;
+      let s1 = c01 * bu.x + c11 * bu.y + c21 * bu.z;
+      let s2 = c02 * bu.x + c12 * bu.y + c22 * bu.z;
+      let tv = s0 * dv.x + s1 * dv.y + s2 * dv.z;
+      n = (p_info.normal * vec4<f32>(cross(tu, tv), 0.0)).xyz;
+      if (length(n) > 0.0) { n = normalize(n); }
+    }
   }
   let w = placed((p_info.model * vec4<f32>(local, 1.0)).xyz);
   out.position = project(w);
@@ -156,7 +179,14 @@ fn p_slope(a: vec3<f32>, m: vec3<f32>, b: vec3<f32>, t: f32) -> vec3<f32> {
   let hi = p_ctrl(p_wire[w + 4u]);
   var p: vec3<f32>;
   var d: vec3<f32>;
-  if (q < l) {
+  if (p_info.more.z != 0u) {
+    // A Catmull-Clark surface: straight through the five points.
+    if (q == 0u) { p = lo; d = h0 - lo; }
+    else if (q == 1u) { p = h0; d = mid - lo; }
+    else if (q == 2u) { p = mid; d = h1 - h0; }
+    else if (q == 3u) { p = h1; d = hi - mid; }
+    else { p = hi; d = hi - h1; }
+  } else if (q < l) {
     let t = f32(q) / f32(l);
     p = p_curve(lo, h0, mid, t); d = p_slope(lo, h0, mid, t);
   } else if (q == l) {
@@ -239,6 +269,12 @@ fn p_ctrl(i: u32) -> vec3<f32> {
   return vec3<f32>(p_controls[k], p_controls[k + 1u], p_controls[k + 2u]);
 }
 fn p_bern(t: f32) -> vec3<f32> { let s = 1.0 - t; return vec3<f32>(s * s, 2.0 * t * s, t * t); }
+// As PATCH_SHADER's.
+fn p_grid_control(p: u32, g: u32) -> u32 {
+  if (g == 4u) { return p_info.params.w + p; }
+  var slot = array<u32, 9>(0u, 7u, 3u, 4u, 0u, 6u, 1u, 5u, 2u);
+  return p_ids[p * 8u + slot[g]];
+}
 struct Cast { position: vec4<f32>, program: u32 };
 fn p_cast(vi: u32, inst: u32) -> Cast {
   var out: Cast;
@@ -255,20 +291,25 @@ fn p_cast(vi: u32, inst: u32) -> Cast {
   let u = f32(g / side) / f32(l);
   let v = f32(g % side) / f32(l);
   let b = p * 8u;
-  let c00 = p_ctrl(p_ids[b]);
-  let c20 = p_ctrl(p_ids[b + 1u]);
-  let c22 = p_ctrl(p_ids[b + 2u]);
-  let c02 = p_ctrl(p_ids[b + 3u]);
-  let c10 = p_ctrl(p_ids[b + 4u]);
-  let c21 = p_ctrl(p_ids[b + 5u]);
-  let c12 = p_ctrl(p_ids[b + 6u]);
-  let c01 = p_ctrl(p_ids[b + 7u]);
-  let c11 = p_ctrl(p_info.params.w + p);
-  let bu = p_bern(u); let bv = p_bern(v);
-  let r0 = c00 * bv.x + c01 * bv.y + c02 * bv.z;
-  let r1 = c10 * bv.x + c11 * bv.y + c12 * bv.z;
-  let r2 = c20 * bv.x + c21 * bv.y + c22 * bv.z;
-  let local = r0 * bu.x + r1 * bu.y + r2 * bu.z;
+  var local: vec3<f32>;
+  if (p_info.more.z != 0u) {
+    local = p_ctrl(p_grid_control(p, g));
+  } else {
+    let c00 = p_ctrl(p_ids[b]);
+    let c20 = p_ctrl(p_ids[b + 1u]);
+    let c22 = p_ctrl(p_ids[b + 2u]);
+    let c02 = p_ctrl(p_ids[b + 3u]);
+    let c10 = p_ctrl(p_ids[b + 4u]);
+    let c21 = p_ctrl(p_ids[b + 5u]);
+    let c12 = p_ctrl(p_ids[b + 6u]);
+    let c01 = p_ctrl(p_ids[b + 7u]);
+    let c11 = p_ctrl(p_info.params.w + p);
+    let bu = p_bern(u); let bv = p_bern(v);
+    let r0 = c00 * bv.x + c01 * bv.y + c02 * bv.z;
+    let r1 = c10 * bv.x + c11 * bv.y + c12 * bv.z;
+    let r2 = c20 * bv.x + c21 * bv.y + c22 * bv.z;
+    local = r0 * bu.x + r1 * bu.y + r2 * bu.z;
+  }
   out.position = sh.light * place.m * p_info.model * vec4<f32>(local, 1.0);
   out.program = p_looks[look + 3u];
   return out;
@@ -430,7 +471,11 @@ fn wire_pattern(level: u8) -> Vec<u32> {
 
 /// The fill's index list for one instance: every patch's L × L quads as
 /// two triangles each, wound as the stored fill winds them.
-fn index_pattern(level: u8, flip: bool) -> Vec<u32> {
+/// `polygonal`: a Catmull-Clark surface's patches (level 2), whose four
+/// cells are the stored surface's own polygons: each is cut from the
+/// patch's corner to its middle, as the stored fill cuts it (a fan from
+/// the polygon's first corner).
+fn index_pattern(level: u8, flip: bool, polygonal: bool) -> Vec<u32> {
     let l = u32::from(level);
     let side = l + 1;
     let per = side * side;
@@ -441,9 +486,17 @@ fn index_pattern(level: u8, flip: bool) -> Vec<u32> {
             for j in 0..l {
                 let g = |a: u32, b: u32| base + a * side + b;
                 let quad = [g(i, j), g(i + 1, j), g(i + 1, j + 1), g(i, j + 1)];
+                // The quad's corner the cut starts from: its first, or
+                // the one that is the patch's corner.
+                let from = match (polygonal, i, j) {
+                    (false, ..) | (true, 0, 0) => 0,
+                    (true, _, 0) => 1,
+                    (true, 0, _) => 3,
+                    (true, ..) => 2,
+                };
                 for t in [[0, 1, 2], [0, 2, 3]] {
                     let t = if flip { [t[0], t[2], t[1]] } else { t };
-                    out.extend(t.map(|k| quad[k]));
+                    out.extend(t.map(|k| quad[(from + k) % 4]));
                 }
             }
         }
@@ -557,7 +610,7 @@ pub fn fits(device: &wgpu::Device, net: &PatchNet) -> bool {
     #[cfg(test)]
     let limit = limit.min(TEST_BUFFER_LIMIT.get());
     [
-        net.controls.len() as u64 * 12,
+        (net.controls.len() + net.normals.len()) as u64 * 12,
         net.patches.len() as u64 * 32,
         net.owner.len() as u64 * 4,
         net.blocks.len() as u64 * 16,
@@ -677,14 +730,16 @@ impl NetLists {
     }
 }
 
-/// `net`'s lists as the patch shader reads them: controls, patches,
-/// owners, wire, wire sides, blocks.
+/// `net`'s lists as the patch shader reads them: controls (then a
+/// Catmull-Clark net's normals), patches, owners, wire, wire sides, blocks.
 fn net_bytes(net: &PatchNet) -> [Vec<u8>; 6] {
     // Chunk by chunk, so no list of references to every control is made.
+    // A Catmull-Clark net's normals follow its controls (`info_bytes`).
     let controls = net
         .controls
         .chunks()
         .iter()
+        .chain(net.normals.chunks())
         .flat_map(|c| flat(c.iter(), f32::to_le_bytes))
         .collect();
     let sides = net
@@ -795,10 +850,16 @@ fn info_bytes(draw: &PatchDraw, model: glam::DMat4, flip: bool) -> Vec<u8> {
     for c in draw.wire.to_array() {
         out.extend_from_slice(&(f32::from(c) / 255.).to_le_bytes());
     }
+    // A Catmull-Clark net's normals follow its controls (`net_bytes`).
+    let first_normal = if net.polygonal() {
+        net.controls.len() as u32
+    } else {
+        0
+    };
     for u in [
         net.wire.len() as u32,
         u32::from(flip),
-        0,
+        first_normal,
         wires_per_instance(net.level),
     ] {
         out.extend_from_slice(&u.to_le_bytes());
@@ -1015,7 +1076,7 @@ impl PatchGpu {
             .as_ref()
             .map(|u| flat(u.iter(), f32::to_le_bytes))
             .unwrap_or_default();
-        let (index, index_count) = pipelines.index(device, net.level, flip);
+        let (index, index_count) = pipelines.index(device, net.level, flip, net.polygonal());
         let (wire_index, wire_index_count) = pipelines.wire_index(device, net.level);
         let info = info_bytes(draw, model, flip);
         let info_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -1430,7 +1491,7 @@ pub struct PatchPipelines {
     cull_layout: wgpu::BindGroupLayout,
     cull_fill: wgpu::ComputePipeline,
     cull_wire: wgpu::ComputePipeline,
-    /// The fill's index list per (level, flip) and the wire's per level,
+    /// The fill's index list per (level, flip, polygonal) and the wire's per level,
     /// with their lengths: the same for every item, so made once.
     indices: std::sync::Mutex<IndexLists>,
     /// 0, 1, 2 ... `SMALL_CLUSTERS`: the clusters a small item draws (all
@@ -1448,7 +1509,7 @@ pub struct PatchPipelines {
 }
 #[derive(Default)]
 struct IndexLists {
-    fill: operandi_core::fxhash::FxHashMap<(u8, bool), (wgpu::Buffer, u32)>,
+    fill: operandi_core::fxhash::FxHashMap<(u8, bool, bool), (wgpu::Buffer, u32)>,
     wire: operandi_core::fxhash::FxHashMap<u8, (wgpu::Buffer, u32)>,
 }
 fn index_buffer(device: &wgpu::Device, label: &str, indices: &[u32]) -> (wgpu::Buffer, u32) {
@@ -1533,16 +1594,22 @@ impl PatchPipelines {
 }
 impl PatchPipelines {
     /// The fill's index list for one instance at `level` (`index_pattern`).
-    fn index(&self, device: &wgpu::Device, level: u8, flip: bool) -> (wgpu::Buffer, u32) {
+    fn index(
+        &self,
+        device: &wgpu::Device,
+        level: u8,
+        flip: bool,
+        polygonal: bool,
+    ) -> (wgpu::Buffer, u32) {
         let mut lists = self.indices.lock().unwrap_or_else(|e| e.into_inner());
         lists
             .fill
-            .entry((level, flip))
+            .entry((level, flip, polygonal))
             .or_insert_with(|| {
                 index_buffer(
                     device,
                     "Operandi patch indices",
-                    &index_pattern(level, flip),
+                    &index_pattern(level, flip, polygonal),
                 )
             })
             .clone()
@@ -1760,14 +1827,57 @@ impl PatchPipelines {
 mod tests {
     #[test]
     fn index_pattern_covers_each_patch_grid() {
-        let indices = super::index_pattern(2, false);
+        let indices = super::index_pattern(2, false, false);
         let per = super::per_instance(2);
         assert_eq!(indices.len() as u32, per * 4 * 6);
         assert!(indices.iter().all(|&i| i < per * 9));
         // The first quad winds as the polygon does: (0,0) (1,0) (1,1).
         assert_eq!(&indices[..3], &[0, 3, 4]);
-        let flipped = super::index_pattern(2, true);
+        let flipped = super::index_pattern(2, true, false);
         assert_eq!(&flipped[..3], &[0, 4, 3]);
+    }
+
+    /// A Catmull-Clark patch's four cells are cut as the stored surface
+    /// cuts its polygons: from the patch's corner to its middle (sample 4),
+    /// wound the same way round as the plain pattern.
+    #[test]
+    fn polygonal_index_pattern_cuts_each_cell_from_its_corner() {
+        let plain = super::index_pattern(2, false, false);
+        let fans = super::index_pattern(2, false, true);
+        assert_eq!(plain.len(), fans.len());
+        // Samples a * 3 + b; cells in (i, j) order: (0,0) (0,1) (1,0) (1,1),
+        // whose patch corners are samples 0, 2, 6 and 8.
+        for (cell, corner) in [(0, 0u32), (1, 2), (2, 6), (3, 8)] {
+            let at = cell * 6;
+            for t in [&fans[at..at + 3], &fans[at + 3..at + 6]] {
+                assert_eq!(t[0], corner, "cell {cell}");
+                assert!(t.contains(&4), "cell {cell}: through the middle");
+            }
+            // The same four samples as the plain cell, the same way round.
+            let set = |i: &[u32]| {
+                let mut s = i.to_vec();
+                s.sort_unstable();
+                s.dedup();
+                s
+            };
+            assert_eq!(set(&fans[at..at + 6]), set(&plain[at..at + 6]));
+            let area = |t: &[u32]| {
+                let p = |s: u32| ((s / 3) as i32, (s % 3) as i32);
+                let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
+                (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
+            };
+            for k in [0, 3] {
+                assert_eq!(
+                    area(&fans[at + k..at + k + 3]),
+                    area(&plain[at + k..at + k + 3])
+                );
+            }
+        }
+        let flipped = super::index_pattern(2, true, true);
+        assert_eq!(
+            (flipped[0], flipped[1], flipped[2]),
+            (fans[0], fans[2], fans[1])
+        );
     }
 
     #[test]

@@ -265,7 +265,8 @@ impl Operandi {
         shown()
             .map(|i| {
                 let sharers = sharers.get(&i.mesh.shared().addr()).copied().unwrap_or(1);
-                let (triangles, built) = self.resident_cache.weight(i, lean, sharers);
+                let edited = self.subdivision_cache.edited(i.id);
+                let (triangles, built) = self.resident_cache.weight(i, lean, edited, sharers);
                 (i.id, triangles, built)
             })
             .collect()

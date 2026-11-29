@@ -10,6 +10,11 @@ use std::sync::Arc;
 
 /// A Subdivision sheet of `n` × `n` quads.
 fn sheet(n: u32) -> operandi_core::Mesh {
+    sheet_of(n, Toggle::Subdivision)
+}
+
+/// A sheet of `n` × `n` quads of the kind `kind` gives plain polygons.
+fn sheet_of(n: u32, kind: Toggle) -> operandi_core::Mesh {
     let mut mesh = operandi_core::Mesh::default();
     for j in 0..=n {
         for i in 0..=n {
@@ -31,7 +36,7 @@ fn sheet(n: u32) -> operandi_core::Mesh {
             });
         }
     }
-    operandi_core::subdivision::toggle(&mesh, &[], Toggle::Subdivision).unwrap()
+    operandi_core::subdivision::toggle(&mesh, &[], kind).unwrap()
 }
 
 /// `count` items showing the one `mesh`, side by side.
@@ -259,20 +264,169 @@ fn the_memory_watch_counts_patches_lighter_than_their_triangles() {
     // 3,600 quads: 16 pieces of two triangles each stored, or four
     // patches each, a quarter of a triangle's weight a patch.
     assert_eq!(resident.triangles(it), (3_600 * 16 * 2, false));
-    assert_eq!(resident.weight(it, false, 1), (3_600 * 16 * 2, false));
-    assert_eq!(resident.weight(it, true, 1), (3_600, false));
+    assert_eq!(
+        resident.weight(it, false, false, 1),
+        (3_600 * 16 * 2, false)
+    );
+    assert_eq!(resident.weight(it, true, false, 1), (3_600, false));
     // Nine items showing it: a ninth of the patches each, and the looks
     // and placement each adds of its own.
-    assert_eq!(resident.weight(it, true, 9), (400 + 3_600 / 12 + 2, false));
+    assert_eq!(
+        resident.weight(it, true, false, 9),
+        (400 + 3_600 / 12 + 2, false)
+    );
     // Outside a big scene nothing is shared.
-    assert_eq!(resident.weight(it, false, 9), (3_600 * 16 * 2, false));
+    assert_eq!(
+        resident.weight(it, false, false, 9),
+        (3_600 * 16 * 2, false)
+    );
+
+    // Catmull-Clark polygons at level 2 weigh the same either way; the
+    // meshes being edited keep their stored surface in a big scene too.
+    let mesh = Shared::new(sheet_of(60, Toggle::CatmullClark));
+    let ids = instances(&mut a, &mesh, 2);
+    let it = item(&a, ids[0]);
+    let stored = (3_600 * 16 * 2, false);
+    assert_eq!(resident.weight(it, false, false, 1), stored);
+    assert_eq!(resident.weight(it, true, false, 1), (3_600, false));
+    assert_eq!(resident.weight(it, true, true, 1), stored);
+    let shared = (400 + 3_600 / 12 + 2, false);
+    assert_eq!(resident.weight(it, true, false, 9), shared);
 }
 
-/// The whole frame on a real (headless) card: nine small sheets of one
-/// mesh draw as patches from one build, no evaluated surface is made for
-/// those nobody edits, and the picture is the stored one's.
+/// Catmull-Clark meshes (every mesh of a scene brought in from USD) draw
+/// as patches in a big scene, sharing them as Subdivision meshes do,
+/// except the ones being edited, which keep the stored surface (it
+/// updates near a drag's points; the patches are built again whole).
 #[test]
-fn a_big_scene_draws_through_patches_and_makes_no_stored_surfaces() {
+fn a_big_scene_draws_catmull_clark_meshes_as_patches_unless_edited() {
+    use operandi_core::subdivision::{BoundaryRule, SubdivisionSettings};
+    let mut a = Operandi::empty();
+    let mesh = Shared::new(sheet_of(60, Toggle::CatmullClark));
+    let ids = instances(&mut a, &mesh, SHEETS);
+    let cache = &a.subdivision_cache;
+    // One short of a big scene: the stored surface.
+    plan(&a, 1, &ids, SHEETS - 1, &[]);
+    assert!(!cache.lean());
+    assert!(cache.patches(item(&a, ids[0])).is_none());
+    // A big one, the third sheet being edited.
+    plan(&a, 2, &ids, SHEETS, &[ids[2]]);
+    assert!(cache.lean());
+    assert!(cache.patches(item(&a, ids[2])).is_none());
+    assert!(cache.edited(ids[2]) && !cache.edited(ids[3]));
+    let nets: Vec<_> = ids
+        .iter()
+        .filter(|&&id| id != ids[2])
+        .map(|&id| cache.patches(item(&a, id)).unwrap())
+        .collect();
+    assert!(nets[0].polygonal());
+    assert!(nets.iter().all(|n| Arc::ptr_eq(n, &nets[0])));
+    assert_eq!(cache.patch_builds(), 1);
+    // Four patches a polygon, each the stored surface's four polygons.
+    assert_eq!(nets[0].patches.len(), 3_600 * 4);
+    assert_eq!(nets[0].triangles(), 3_600 * 16 * 2);
+    // Only the edited mesh has its surface made.
+    assert!(cache.smooth(item(&a, ids[2])).is_some());
+    assert!(cache.smooth(item(&a, ids[3])).is_none());
+    assert_eq!(cache.full_builds(), 1);
+    // No longer edited: it takes the others' patches.
+    plan(&a, 3, &ids, SHEETS, &[]);
+    let net = cache.patches(item(&a, ids[2])).unwrap();
+    assert!(Arc::ptr_eq(&net, &nets[0]));
+    assert_eq!(cache.patch_builds(), 1);
+
+    // Its geometry is then the patches and each polygon's look: no
+    // stored triangles.
+    let it = item(&a, ids[0]).clone();
+    let (geometry, ..) = a.resident_cache.item_patched(
+        &it,
+        glam::DMat4::IDENTITY,
+        None,
+        None,
+        Some(&net),
+        &Default::default(),
+        false,
+    );
+    assert!(geometry.fill.is_empty());
+    let draw = geometry.patches.as_ref().unwrap();
+    assert!(Arc::ptr_eq(&draw.net, &net));
+    assert_eq!(draw.looks.len(), 3_600);
+    assert_eq!(
+        a.resident_cache.weight(&it, true, false, 1),
+        (3_600, true),
+        "as counted before it was built"
+    );
+
+    // Another boundary rule is another surface; another level keeps the
+    // stored one.
+    let set = |a: &mut Operandi, id: u64, settings: SubdivisionSettings| {
+        let entry = a.editor.scene.items.iter_mut().find(|i| i.id == id);
+        entry.unwrap().subdivision = Some(settings);
+    };
+    set(
+        &mut a,
+        ids[5],
+        SubdivisionSettings {
+            boundary_rule: BoundaryRule::Smooth,
+            ..Default::default()
+        },
+    );
+    set(
+        &mut a,
+        ids[6],
+        SubdivisionSettings {
+            catmull_clark_level: 3,
+            ..Default::default()
+        },
+    );
+    let cache = &a.subdivision_cache;
+    let smooth = cache.patches(item(&a, ids[5])).unwrap();
+    assert!(!Arc::ptr_eq(&smooth, &nets[0]));
+    assert!(smooth.controls != nets[0].controls);
+    assert_eq!(cache.patch_builds(), 2);
+    assert!(cache.patches(item(&a, ids[6])).is_none());
+
+    // A mesh moved while nobody edits it (a deformer, a script): its
+    // patches are built again, the ones a fresh build gives.
+    let moved = Shared::new(bumped(&a, ids[7], 0.3));
+    let entry = a.editor.scene.items.iter_mut().find(|i| i.id == ids[7]);
+    entry.unwrap().mesh = moved.clone().into();
+    let cache = &a.subdivision_cache;
+    let own = cache.patches(item(&a, ids[7])).unwrap();
+    assert!(!Arc::ptr_eq(&own, &nets[0]));
+    assert_ne!(own.topology, nets[0].topology);
+    let (_, fresh) = operandi_core::subdivision::patches::PatchState::for_settings(
+        &moved,
+        &SubdivisionSettings::default(),
+    )
+    .unwrap();
+    assert!(own.controls == fresh.controls && own.normals == fresh.normals);
+    assert!(own.controls != nets[0].controls);
+}
+
+/// A long row of small sheets of one mesh, together just over the line
+/// from which a scene is a big one, seen close: the first few fill the
+/// view with cage polygons a few points across (so the fill shows between
+/// the wire), the rest run off into the distance.
+const ROW: usize = 36;
+fn row(a: &mut Operandi, kind: Toggle) -> Vec<u64> {
+    let mesh = Shared::new(sheet_of(30, kind));
+    let ids = instances(a, &mesh, ROW);
+    let each = operandi_core::subdivision::display_pieces(&mesh, &Default::default());
+    assert!(each * ROW as u64 >= PATCH_MIN_PIECES);
+    a.camera.view = crate::camera::View::Perspective;
+    a.frame(false);
+    a.camera.target = DVec3::new(0.6, 0., 0.);
+    a.camera.distance *= 0.06;
+    a.camera.yaw += 0.4;
+    a.camera.pitch -= 0.3;
+    ids
+}
+
+/// The row drawn as patches and from stored surfaces: the pictures, or
+/// `None` without a graphics device. `stored_items`: how many of the row
+/// draw from a stored surface even in the patch picture.
+fn row_pictures(kind: Toggle, name: &str, stored_items: usize) -> Option<(Vec<u8>, Vec<u8>)> {
     let picture = |patches: bool| {
         let state = super::performance_tests::headless_gpu()?;
         crate::subd_gpu::set_off(!patches);
@@ -281,25 +435,20 @@ fn a_big_scene_draws_through_patches_and_makes_no_stored_surfaces() {
         let mut a = Operandi::empty();
         a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
         a.selection_preferences.selection_xray = 0;
-        // The sheets' cage polygons are under two points across here.
         // Patch wire fades by the cage edge's length and the stored
         // surface's traced cage edges never fade (subd_gpu.rs
         // `vs_patch_edge`), so the surfaces are compared with Fade
         // Wireframe on Small Polygons off.
         a.viewport_preferences.fade_small_wire = false;
-        let ids = sheets(&mut a);
         // Nothing selected but the last made (the mesh being edited).
-        a.camera.view = crate::camera::View::Perspective;
-        a.frame(false);
-        a.camera.yaw += 0.4;
-        a.camera.pitch -= 0.3;
+        row(&mut a, kind);
         for _ in 0..3 {
             super::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
         }
         crate::subd_gpu::set_off(false);
         let gpu = a.viewport_gpu.as_ref().unwrap();
         if patches {
-            assert_eq!(gpu.patched_items(), SHEETS);
+            assert_eq!(gpu.patched_items(), ROW - stored_items);
             assert_eq!(a.subdivision_cache.patch_builds(), 1);
             // None but the mesh being edited (the last made): its point
             // dots sit on its surface.
@@ -307,32 +456,58 @@ fn a_big_scene_draws_through_patches_and_makes_no_stored_surfaces() {
         } else {
             assert_eq!(gpu.patched_items(), 0);
         }
-        let _ = ids;
         let (_, size, rgba) = gpu.read_views().into_iter().next()?;
         // For a person to look at, when OPERANDI_CAPTURE_DIR is set.
         if let Ok(dir) = std::env::var("OPERANDI_CAPTURE_DIR")
             && let Some(image) = image::RgbaImage::from_raw(size[0], size[1], rgba.clone())
         {
-            let name = if patches { "patches" } else { "stored" };
-            let _ = image.save(std::path::Path::new(&dir).join(format!("big scene {name}.png")));
+            let way = if patches { "patches" } else { "stored" };
+            let _ = image.save(std::path::Path::new(&dir).join(format!("{name} {way}.png")));
         }
         Some(rgba)
     };
-    let (Some(new), Some(old)) = (picture(true), picture(false)) else {
-        println!("no graphics device");
-        return;
-    };
+    Some((picture(true)?, picture(false)?))
+}
+
+/// `new` is `old` but for under 1% of the drawn pixels, and the fill
+/// shows: the sheets aren't all wire.
+fn same_picture(new: &[u8], old: &[u8]) {
     let differ = new
         .chunks(4)
         .zip(old.chunks(4))
         .filter(|(p, q)| p.iter().zip(*q).any(|(a, b)| a.abs_diff(*b) > 24))
         .count();
     let drawn = old.chunks(4).filter(|p| p[3] > 0).count();
+    println!("{differ} of {drawn} pixels differ by more than 24/255");
     assert!(drawn > 20_000, "the sheets weren't drawn: {drawn} pixels");
     assert!(
         differ * 100 < drawn,
         "{differ} of {drawn} pixels differ by more than 24/255"
     );
+}
+
+/// The whole frame on a real (headless) card: a row of small sheets of one
+/// mesh draws as patches from one build, no evaluated surface is made for
+/// those nobody edits, and the picture is the stored one's.
+#[test]
+fn a_big_scene_draws_through_patches_and_makes_no_stored_surfaces() {
+    let Some((new, old)) = row_pictures(Toggle::Subdivision, "big scene", 0) else {
+        println!("no graphics device");
+        return;
+    };
+    same_picture(&new, &old);
+}
+
+/// The same row of Catmull-Clark sheets: every one but the mesh being
+/// edited draws as patches, and the picture is the stored one's: the same
+/// points, shading and wire.
+#[test]
+fn a_big_scene_draws_catmull_clark_patches_as_the_stored_surface() {
+    let Some((new, old)) = row_pictures(Toggle::CatmullClark, "big scene catmull-clark", 1) else {
+        println!("no graphics device");
+        return;
+    };
+    same_picture(&new, &old);
 }
 
 /// The sheets on a graphics card, looked at from above one corner.

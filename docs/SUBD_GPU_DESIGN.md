@@ -89,8 +89,8 @@ drags and picking: roughly the same again.
 
 ### What stays on the old path (for now)
 
-- Catmull-Clark polygons (Shift+Tab) and mixed regions (SDV-14). See
-  "OpenSubdiv" below for their plan.
+- Catmull-Clark polygons (Shift+Tab) and mixed regions (SDV-14), outside
+  big scenes (see "Pass 3"). See "OpenSubdiv" below for their plan.
 - Material programs that read UV maps, and the Vertex Map style, until
   the per-patch UV corners are added (SDV-15 linear UVs are bilinear per
   patch, so they fit the same scheme).
@@ -239,7 +239,47 @@ Still provisional on the patch path:
 
 - Procedural patterns (per-corner colours) draw their base colour.
 - Locked polygons' wire keeps the plain colour; Transparency overrides
-  (see-through) and Advanced shadows don't draw the patches.
+  (see-through) don't draw the patches. (Advanced shadows do since Pass 3.)
 - Picking and rollover use the cage once the stored surface doesn't fit.
 - Tab time (~10 s at 4.5M polygons): the patch build and the cage's own
   geometry pass are not yet tuned.
+
+## Pass 3 (2026-11-29): big scenes
+
+A film set is thousands of small smooth meshes, many of them the same
+mesh shown again and again. Each was under `PATCH_MIN_PIECES`, so each
+kept a stored surface: tens of gigabytes together.
+
+- **Big scenes:** when the shown items' smooth pieces reach
+  `PATCH_MIN_PIECES` together, every mesh that can draws as patches,
+  whatever its own size (`SubdivisionCache::plan`), and only the meshes
+  being edited keep an evaluated surface (for picking and point dots).
+- **Small meshes:** up to `SMALL_CLUSTERS` clusters an item skips the
+  culling pass and binds two buffers instead of twenty.
+- **Shared:** items showing one mesh share one set of patches in memory
+  and on the card (`NetLists`); each adds only its looks, UVs and
+  placement.
+- **Shadows:** patches cast into Advanced's shadow map themselves
+  (`PATCH_SHADOW_SHADER`).
+- **Catmull-Clark (Shift+Tab) polygons:** scenes brought in from USD are
+  all this kind, so in a big scene they draw from the same lists
+  (`patches::polygonal`). At level 2 a patch is one quad of the first
+  Catmull-Clark step (one per cage corner, as a Tab patch is) and its nine
+  "controls" are the second step's points on it, taken from the very
+  refinement the stored surface uses and drawn as they are: four flat
+  quads, cut as the stored fill cuts them, each point with the normal the
+  stored surface shades it with (kept after the controls in the same
+  buffer; `PatchInfo.more.z` says where). So the picture is the stored
+  one's, at about 600 bytes a cage quad instead of 37 KB, shared by every
+  item showing the mesh.
+  - Only at level 2 (`POLYGONAL_LEVEL`, what every import has): the UVs
+    then work exactly as a Tab patch's. Other levels keep the stored
+    surface.
+  - Only in a big scene, and not for the meshes being edited: these
+    patches are built again whole when the mesh changes, where the stored
+    surface updates near the moved points. Small and medium Catmull-Clark
+    meshes edit exactly as before.
+  - A mesh with both smooth kinds in regions that don't touch keeps the
+    stored surface.
+  - Their wire fades on small polygons as Tab patch wire does (the stored
+    path never fades a subdivided cage edge).
