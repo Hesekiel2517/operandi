@@ -1,5 +1,6 @@
 # Milestone progress ledger
 
+- **No keyhole polygons, step 1: Merge (2026-11-29, branch drop-keyholes-1-merge):** Merge never makes a polygon with a hole. A selected region with holes is cut along two interior edge paths per hole (the second starting as far round the hole as it can, through interior points only) into ordinary polygons, as Path Slice and Drill already split holes: a ring merges into two polygons, each extra hole adds one, every piece stays selected. `merge_faces` alone refuses a region with a hole; `hole_free_pieces` does the cutting (Merge command and the Mesh Stack Merge operation). Deliberate difference from the reference (CMD-Q-HOLE decided, Jason 2026-11-29); oracle replay pins CMD-O-merge-ring-with-hole. Tests: core `merge_holes.rs` (5).
 - **Kits phase 2, step 2: reference-style kits and the port report (2026-11-28, branch kits-phase2-step2-check):**
   a kit folder may have kit.toml, index.cfg or both. index.cfg is read
   without running anything: `kit` id and version, `and`/`or` load
@@ -940,7 +941,8 @@
   selection echo lists every mode's own list; Select Between's rectangle
   and Select Symmetrical keep the reference's order; script picks don't
   mirror (SYM-SEL-07); Make Polygon from one point makes a one-point
-  polygon; Merge of a ring makes one keyhole polygon; Bevel builds an Inset
+  polygon; Merge of a ring makes one keyhole polygon (since 2026-11-29 two
+  ordinary polygons, CMD-Q-HOLE); Bevel builds an Inset
   past the centre (reverses M17-Q04). oracle_replay grades all of them
   exact. Provisional: SYM-Q-ORDER, CMD-Q-HOLE, MP06 storage.
 - **3D painting stage 6: layout, set, menus, preferences, UV painting,
