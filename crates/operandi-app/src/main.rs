@@ -3820,6 +3820,21 @@ impl Operandi {
                 "Cut Selection" | "Copy Selection" | "Paste Selection"
             ) || seen.insert(c.clone())
         });
+        // #133: over a panel's channel rows, Copy and Paste take the
+        // selected channels' values instead of the geometry.
+        if crate::form::rows::pointer_over_channels(ctx) {
+            for c in &mut commands {
+                match c.as_str() {
+                    "Copy Selection" if !self.editor.anim.selected_channels.is_empty() => {
+                        *c = "operandi.channel.copy".into();
+                    }
+                    "Paste Selection" if !self.editor.anim.channel_clipboard.is_empty() => {
+                        *c = "operandi.channel.paste".into();
+                    }
+                    _ => {}
+                }
+            }
+        }
         for c in commands {
             if pointer_over_view && viewport_buttons::hovered_view_action(&c) {
                 self.activate_view(hovered_view);
