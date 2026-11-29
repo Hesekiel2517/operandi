@@ -1,6 +1,6 @@
 //! Render passes (render_passes.rs): pass groups of channels, passes that
 //! store overrides, one active pass per group, edits while active going
-//! into the pass, undo, save/reopen at native version 70.
+//! into the pass, undo, save/reopen at native version 72.
 use glam::DVec3;
 use operandi_core::render_passes::ChannelAddr;
 use operandi_core::*;
@@ -239,12 +239,12 @@ fn deleting_an_item_drops_its_channels_from_every_pass() {
 }
 
 #[test]
-fn passes_save_and_reopen_at_version_70() {
+fn passes_save_and_reopen_at_version_72() {
     let (mut e, a, g) = scene();
     ok(&mut e, "operandi.pass.activate pass:Left");
     ok(&mut e, "operandi.pass.setRender pass:Plain value:false");
     let bytes = persistence::encode(&e.scene).unwrap();
-    assert_eq!(version(&bytes), 70);
+    assert_eq!(version(&bytes), 72);
     let back = persistence::decode(&bytes).unwrap();
     assert_eq!(back.render_passes, e.scene.render_passes);
     assert_eq!(back.item(a).unwrap().transform.translation.x, -5.);
@@ -252,10 +252,10 @@ fn passes_save_and_reopen_at_version_70() {
     assert_eq!(group.render_list().len(), 2);
     // A scene without passes keeps its older number.
     let plain = Editor::default();
-    assert!(version(&persistence::encode(&plain.scene).unwrap()) < 70);
-    // A v69 file can't hold passes.
+    assert!(version(&persistence::encode(&plain.scene).unwrap()) < 72);
+    // A v71 file can't hold passes.
     let mut doc: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    doc["version"] = 69.into();
+    doc["version"] = 71.into();
     assert!(persistence::decode(&serde_json::to_vec(&doc).unwrap()).is_err());
 }
 
