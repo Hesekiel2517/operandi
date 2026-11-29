@@ -124,9 +124,8 @@ fn par_t14_combined_families_are_distinct_steps_and_shared_grid() {
         assert_eq!(a.toolbox_rects[name].size(), first.size());
     }
     assert_eq!(first.height(), a.toolbox_rects["Cube"].height());
-    assert!(
-        (a.toolbox_rects["Scale"].right() - a.toolbox_rects["Category Create"].right()).abs() <= 1.
-    );
+    // TMB-06: the tabs float beside the bar, on the viewport side.
+    assert!(a.toolbox_rects["Category Create"].left() > a.toolbox_rects["Scale"].right());
     a.activate(Tool::Transform);
     let n = a.editor.history.undo.len();
     let r = a.viewport_rect;

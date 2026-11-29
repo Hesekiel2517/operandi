@@ -2365,6 +2365,13 @@ fn tables(r: &mut Commands) {
         None => CommandState::unless(Some("Unknown or unavailable tool set")),
     })
     .unwrap_or_else(|e| panic!("{e}"));
+    on_words(r, &["operandi.toolbox.mode"], |a, c| {
+        a.toolbar_mode_line(c.rest)
+    });
+    r.answer("operandi.toolbox.mode", |a, c| {
+        CommandState::lit(a.toolbar_mode_lit(c.rest).unwrap_or(false))
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
     on_words(r, &["operandi.toolbox.tab"], |a, c| {
         a.toolbox_tab_line(c.rest)
     });

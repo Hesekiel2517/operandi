@@ -197,8 +197,9 @@ pub fn install(source: &Path, kits_dir: &Path, replace: bool) -> Result<String> 
         }
         // ZIP entries carry no Unix permissions here: mark the declared
         // helpers runnable.
-        for imp in &manifest.importers {
-            for helper in imp.helper.values() {
+        let helpers = manifest.importers.iter().map(|i| &i.helper);
+        for table in helpers.chain(manifest.renderers.iter().map(|r| &r.helper)) {
+            for helper in table.values() {
                 make_runnable(&staging.join(helper))?;
             }
         }

@@ -132,6 +132,21 @@ fn flat_style(control: &Control, line: &str) -> ButtonStyle {
     }
 }
 
+/// The same look as one icon cell (TMB-04): an icon row's icon centred,
+/// a text button's initials.
+fn as_cell(style: ButtonStyle) -> ButtonStyle {
+    match style {
+        ButtonStyle::IconRow(icon) => ButtonStyle::Cell(icon),
+        ButtonStyle::Picture(texture) => ButtonStyle::PictureCell(texture),
+        ButtonStyle::TextRow | ButtonStyle::Centered => ButtonStyle::Initials,
+        cell => cell,
+    }
+}
+
+/// The gap that splits groups in Compact (TMB-03: a label in Open, a
+/// space in Compact).
+const COMPACT_GROUP_GAP: f32 = 8.;
+
 /// A control's icon: its own, or its tool's for a tool's line.
 fn control_icon(control: &Control, line: &str) -> Option<icons::Icon> {
     control
@@ -274,7 +289,61 @@ impl Operandi {
         });
         // Depth of folded sections being skipped.
         let mut skip = 0usize;
+        // TMB-03, TMB-04: Compact keeps the order and grouping as one
+        // column of icons; names and group labels hide.
+        let compact = self.toolbar.drawing_compact;
+        let mut drawn = false;
         for item in items {
+            if compact {
+                match item {
+                    // Folding is Open's: Compact shows every group.
+                    Item::Section { .. } | Item::SectionEnd | Item::Property(_) => continue,
+                    Item::Heading { .. } | Item::Separator => {
+                        if drawn {
+                            ui.add_space(COMPACT_GROUP_GAP);
+                        }
+                        continue;
+                    }
+                    // A field doesn't fit one icon wide (provisional: it
+                    // shows in Open only).
+                    Item::Widget(_) => continue,
+                    Item::Row(controls, _, _) => {
+                        for control in &controls {
+                            if control.widget.is_some() {
+                                continue;
+                            }
+                            let size = vec2(ui.available_width(), cell_height());
+                            if let Some(cf::FormRef::Inline(hold)) = &control.form {
+                                self.form_hold(
+                                    ui,
+                                    &control.tooltip,
+                                    &hold.controls,
+                                    IconMode::Icon,
+                                    size,
+                                );
+                            } else {
+                                self.form_button(ui, control, IconMode::Icon, Place::Column);
+                            }
+                        }
+                        drawn = true;
+                        continue;
+                    }
+                    Item::Button(control, _) => {
+                        self.form_button(ui, &control, IconMode::Icon, Place::Column);
+                        drawn = true;
+                        continue;
+                    }
+                    Item::Hold {
+                        tooltip, controls, ..
+                    } => {
+                        let size = vec2(ui.available_width(), cell_height());
+                        self.form_hold(ui, &tooltip, &controls, IconMode::Icon, size);
+                        drawn = true;
+                        continue;
+                    }
+                    _ => drawn = true,
+                }
+            }
             if skip > 0 {
                 match item {
                     Item::Section { .. } => skip += 1,
@@ -451,7 +520,10 @@ impl Operandi {
             self.form_rects.insert(line.to_owned(), rect);
             return;
         };
-        let response = match control.look {
+        // Compact: every button is one icon cell (TMB-04).
+        let compact = self.toolbar.drawing_compact;
+        let look = if compact { Look::Toolbox } else { control.look };
+        let response = match look {
             Look::Framed => {
                 let why = state.unavailable.as_deref();
                 let response = match place {
@@ -523,10 +595,12 @@ impl Operandi {
                     }
                     _ => None,
                 }
-                .or_else(|| control.icon.as_deref().and_then(icons::Icon::from_slug));
+                .or_else(|| control.icon.as_deref().and_then(icons::Icon::from_slug))
+                .or_else(|| compact.then(|| shown_icon(control, line, shown)).flatten());
                 let style = match (icons, icon) {
                     (IconMode::Icon, Some(icon)) => ButtonStyle::Cell(icon),
                     (IconMode::Both, Some(icon)) => ButtonStyle::IconRow(icon),
+                    _ if compact => ButtonStyle::Initials,
                     _ => ButtonStyle::TextRow,
                 };
                 let mut button = CommandButton {
@@ -539,6 +613,8 @@ impl Operandi {
                 };
                 if let Place::Row(w) = place {
                     button.size = vec2(w, height);
+                } else if compact {
+                    button.size = vec2(width, height);
                 }
                 let response = self.command_button(ui, button);
                 if let Some(tag) = shown_tag(shown) {
@@ -830,11 +906,17 @@ impl Operandi {
         } else {
             states.iter().find_map(|s| s.unavailable.clone())
         };
-        let button = CommandButton {
+        let mut button = CommandButton {
             active: states.iter().any(|s| s.on),
             unavailable: why.as_deref(),
             ..CommandButton::row(ui, line, label_of(face), flat_style(control, line))
         };
+        // TMB-14: a Button-Stack in Compact is its face's icon cell, with
+        // the same corner marker, hold and pick.
+        if self.toolbar.drawing_compact {
+            button.style = as_cell(button.style);
+            button.size = vec2(ui.available_width(), cell_height());
+        }
         let response = self.command_button(ui, button);
         self.form_rects
             .insert(format!("flyout:{key}"), response.rect);
@@ -985,6 +1067,7 @@ impl Operandi {
         let style = match (icons, icon) {
             (IconMode::Icon, Some(icon)) => ButtonStyle::Cell(icon),
             (IconMode::Both, Some(icon)) => ButtonStyle::IconRow(icon),
+            _ if self.toolbar.drawing_compact => ButtonStyle::Initials,
             _ => ButtonStyle::TextRow,
         };
         let why = if states.iter().any(|s| s.unavailable.is_none()) {
@@ -1153,7 +1236,7 @@ impl Operandi {
                 .find_map(|s| s.unavailable.clone())
                 .or_else(|| Some("Nothing in this menu can run now".to_owned()))
         };
-        let button = CommandButton {
+        let mut button = CommandButton {
             unavailable: why.as_deref(),
             shortcut: None,
             ..CommandButton::row(
@@ -1164,6 +1247,10 @@ impl Operandi {
                     .map_or(ButtonStyle::TextRow, ButtonStyle::IconRow),
             )
         };
+        if self.toolbar.drawing_compact {
+            button.style = as_cell(button.style);
+            button.size = vec2(ui.available_width(), cell_height());
+        }
         let response = self.command_button(ui, button);
         self.form_rects
             .insert(format!("menu:{label}"), response.rect);
