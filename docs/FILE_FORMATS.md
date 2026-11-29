@@ -111,6 +111,23 @@ Each mesh holds at most 100 million points and 100 million polygons
   samples RiggedSimple, RiggedFigure, CesiumMan, Fox and BrainStem
   (half way through the first animation, points within 4e-6 of the
   file's; `gltf_motion_tests::sample_skins_match_gltf_skinning`).
+- glTF export stage 3 (2026-11-29, `interchange/gltf_write_motion.rs`):
+  joints are nodes. A mesh whose stack is only Skin and Morph Influence
+  steps is written from its Base Mesh (`rig.export_bases`, recorded on the
+  evaluated copy): enabled Morph Influence steps as morph targets (Strength
+  as the mesh weight, `extras.targetNames`), the first enabled Skin step as
+  a skin (inverse bind matrix = setup world⁻¹ × mesh world; each vertex's
+  effective influences, the 8 strongest, renormalised, as
+  JOINTS_0/1 + WEIGHTS_0/1; unweighted points on an extra "<mesh> Rest"
+  joint under the mesh node). With the export's animation on (TL-83, the
+  same option as USD), every node is sampled once a frame (`animation::
+  pose`, no rig pieces) and written as LINEAR TRS tracks where it differs
+  from its written pose; scene-owned range markers become one animation
+  each (the first at scene times from 0, later ones from their start),
+  else the scene range is one. Round trip checked on the five skinned
+  Khronos samples (points within 1e-4 of glTF's skinning after export and
+  re-import) and the Khronos validator (no errors; the skinned-mesh-not-
+  root warning the originals carry too).
 - PLY reads ASCII and both binary byte orders: positions, per-vertex
   (`s`/`t`, `u`/`v`) or per-corner (`texcoord`) UVs and n-gon faces; other
   elements are skipped with a note. It writes every visible item as one mesh
@@ -159,8 +176,8 @@ Each mesh holds at most 100 million points and 100 million polygons
   only the first image (no mipmaps, layers or cube faces).
 - SVG is a fixed front view, not the current viewport camera.
 - Not carried: OBJ normals and lines/points on import, textures (except
-  glTF import), vertex colors (except glTF import), skins, morphs,
-  animation, glTF lines/points, FBX cameras/lights/
+  glTF import), vertex colors (except glTF import), skins, morphs and
+  animation (except glTF and USD), glTF lines/points, FBX cameras/lights/
   deformers, Alembic animation/curves/points/cameras/materials, PLY
   colours and normals. PDB not started.
 - PLY and Alembic carry no unit, so numbers are metres; FBX units come

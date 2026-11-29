@@ -1337,6 +1337,16 @@ impl Runtime {
                     .skin_bases
                     .insert(item.id, original.mesh.clone());
             }
+            if original
+                .mesh_stack
+                .as_ref()
+                .is_some_and(crate::skin::only_skin_and_morphs)
+            {
+                out.animation
+                    .rig
+                    .export_bases
+                    .insert(item.id, original.mesh.clone());
+            }
             let result = if current {
                 self.current(scene, original)
             } else {

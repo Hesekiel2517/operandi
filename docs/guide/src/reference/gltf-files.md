@@ -33,6 +33,8 @@ The import report lists what didn't come in. The common ones:
 - **Materials** are what the renderer shades with: base colour, alpha, metallic, roughness, normal map, occlusion, emission, clearcoat, sheen, transmission, specular and IOR. Pictures go inside the file. When a picture's channels don't match what glTF expects (roughness in the red channel, for example), Operandi writes a new picture that does.
 - **UV maps and colours.** Every UV map goes out, **Texture** first, and the **Color** map as the vertex colours.
 - **Lights.** Directional, point and spot lights go out; other kinds are left out and the export report says so.
+- **Joints, skins and morphs.** Joints go out as nodes. A mesh whose **Mesh Stack** holds only **Morph Influence** and **Skin** steps goes out in its rest shape: each **Morph Influence** step becomes a morph target with its **Strength** as the starting weight, and the **Skin** step a glTF skin, so other programs bend it as Operandi does. A point keeps its eight strongest joints. A **Skin** set to **Dual Quaternion** goes out blending linearly, as glTF does.
+- **Animation.** Moving items go out sampled once a frame. Each range marker on the **Timeline** becomes one animation named after it; with none, the whole scene range is one animation. Constraints and IK aren't baked in yet.
 
 The **File I/O** preferences choose what goes out: all items, the selection, or the selection with everything under it, and whether materials, geometry and tangents are written.
 

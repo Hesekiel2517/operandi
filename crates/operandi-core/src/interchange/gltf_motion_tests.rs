@@ -385,54 +385,128 @@ fn sample_skins_match_gltf_skinning() {
             continue;
         }
         let back = import(&path).unwrap();
-        let mut e = Editor {
-            scene: back.scene,
+        // Out again (OPERANDI_GLTF_OUT keeps the file) and back in.
+        let again = std::env::var("OPERANDI_GLTF_OUT")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::env::temp_dir())
+            .join(format!("{name}-again.glb"));
+        let e = Editor {
+            scene: back.scene.clone(),
             ..Default::default()
         };
-        let rate = e.scene.time.rate;
-        let first = e
-            .scene
-            .animation
-            .markers
-            .first()
-            .map(|m| (m.time, m.length));
-        let (start, length) = first.expect("an animation");
-        let frame = rate.frame_at(start) + rate.frame_at(length) / 2;
-        let t = (frame - rate.frame_at(start)) as f64 / rate.as_f64();
-        let tick = rate.tick_of(frame);
-        e.scene.time.current = tick;
-        animation::pose(&mut e.scene, tick);
-        let s = e.evaluated(crate::evaluate::Purpose::Final);
-        let ours: Vec<DVec3> = s
-            .items
-            .iter()
-            .filter(|i| i.is_mesh() && i.mesh_stack.is_some())
-            .flat_map(|i| {
-                let w = s.world_matrix(i.id).unwrap();
-                i.mesh
-                    .open()
-                    .vertices
-                    .iter()
-                    .map(move |&v| w.transform_point3(v))
-                    .collect::<Vec<_>>()
-            })
-            .collect();
-        let file = reference(&path, t + start.seconds());
-        let size = file.iter().fold(0f64, |a, p| a.max(p.abs().max_element()));
-        let step = (file.len() / 400).max(1);
-        let worst = file
-            .iter()
-            .step_by(step)
-            .map(|p| {
-                ours.iter()
-                    .map(|q| q.distance(*p))
-                    .fold(f64::INFINITY, f64::min)
-            })
-            .fold(0f64, f64::max);
-        println!(
-            "{name}: frame {frame}, {} points, worst {worst:.2e} of {size:.2}",
-            ours.len()
-        );
-        assert!(worst < 1e-3 * size.max(1.), "{name}: {worst}");
+        export(
+            &again,
+            &e.evaluated(crate::evaluate::Purpose::Final),
+            ExportFormat::Glb,
+        )
+        .unwrap();
+        for (label, scene) in [
+            ("import", back.scene),
+            ("again", import(&again).unwrap().scene),
+        ] {
+            let mut e = Editor {
+                scene,
+                ..Default::default()
+            };
+            let rate = e.scene.time.rate;
+            let first = e
+                .scene
+                .animation
+                .markers
+                .first()
+                .map(|m| (m.time, m.length));
+            let (start, length) = first.expect("an animation");
+            let frame = rate.frame_at(start) + rate.frame_at(length) / 2;
+            let t = (frame - rate.frame_at(start)) as f64 / rate.as_f64();
+            let tick = rate.tick_of(frame);
+            e.scene.time.current = tick;
+            animation::pose(&mut e.scene, tick);
+            let s = e.evaluated(crate::evaluate::Purpose::Final);
+            let ours: Vec<DVec3> = s
+                .items
+                .iter()
+                .filter(|i| i.is_mesh() && i.mesh_stack.is_some())
+                .flat_map(|i| {
+                    let w = s.world_matrix(i.id).unwrap();
+                    i.mesh
+                        .open()
+                        .vertices
+                        .iter()
+                        .map(move |&v| w.transform_point3(v))
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            let file = reference(&path, t + start.seconds());
+            let size = file.iter().fold(0f64, |a, p| a.max(p.abs().max_element()));
+            let step = (file.len() / 400).max(1);
+            let worst = file
+                .iter()
+                .step_by(step)
+                .map(|p| {
+                    ours.iter()
+                        .map(|q| q.distance(*p))
+                        .fold(f64::INFINITY, f64::min)
+                })
+                .fold(0f64, f64::max);
+            println!(
+                "{name} {label}: frame {frame}, {} points, worst {worst:.2e} of {size:.2}",
+                ours.len()
+            );
+            assert!(worst < 1e-3 * size.max(1.), "{name} {label}: {worst}");
+        }
     }
+}
+
+/// Out and back in: the morph target, the skin and both animations
+/// survive, and the strip bends the same.
+#[test]
+fn morphs_skins_and_animations_round_trip() {
+    let dir = std::env::temp_dir().join(format!("operandi-gltf-motion-rt-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("strip.gltf");
+    fs::write(&path, serde_json::to_vec(&strip()).unwrap()).unwrap();
+    let first = import(&path).unwrap().scene;
+    let e = Editor {
+        scene: first.clone(),
+        ..Default::default()
+    };
+    let out = dir.join("again.glb");
+    export(
+        &out,
+        &e.evaluated(crate::evaluate::Purpose::Final),
+        ExportFormat::Glb,
+    )
+    .unwrap();
+    let back = import(&out).unwrap();
+    let s = &back.scene;
+    let labels: Vec<&str> = s
+        .animation
+        .markers
+        .iter()
+        .map(|m| m.label.as_str())
+        .collect();
+    assert_eq!(labels, ["Bend", "Slide"]);
+    let strip = s.item(by_name(s, "Strip")).unwrap();
+    assert!(
+        strip
+            .mesh
+            .open()
+            .attributes
+            .relative_morphs
+            .contains_key("Lift")
+    );
+    for frame in [0, 12, 24, 48, 60, 72] {
+        let (a, b) = (points_at(&first, frame), points_at(s, frame));
+        // The file orders points by corner: match each to the nearest.
+        assert_eq!(a.len(), b.len());
+        for p in &a {
+            let d = b
+                .iter()
+                .map(|q| p.distance(*q))
+                .fold(f64::INFINITY, f64::min);
+            assert!(d < 1e-4, "frame {frame}: {p} is {d} from the nearest");
+        }
+    }
+    let _ = fs::remove_dir_all(&dir);
 }

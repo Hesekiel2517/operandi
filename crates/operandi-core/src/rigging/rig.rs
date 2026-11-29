@@ -63,6 +63,11 @@ pub struct Rig {
     /// (UsdSkel, §7).
     #[serde(skip)]
     pub skin_bases: BTreeMap<u64, crate::MeshSlot>,
+    /// On an evaluated copy: the Base mesh of each item whose stack is
+    /// only skins and Morph Influence steps, for exports that write those
+    /// as skins and morph targets (glTF).
+    #[serde(skip)]
+    pub export_bases: BTreeMap<u64, crate::MeshSlot>,
 }
 
 /// A user channel's value type (RG-53).

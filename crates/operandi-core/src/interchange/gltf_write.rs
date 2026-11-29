@@ -34,6 +34,9 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
+#[path = "gltf_write_motion.rs"]
+mod motion;
+
 /// Watts per lumen at 555 nm (the import's factor, gltf_scene.rs).
 const LUMENS_PER_WATT: f64 = 683.0;
 
@@ -69,6 +72,11 @@ pub(super) fn write(scene: &Scene, binary: bool, notes: &mut Vec<String>) -> Res
         tree: scene.shading_tree(),
         lines: 0,
         skipped: BTreeMap::new(),
+        vertex_points: HashMap::new(),
+        placed: Vec::new(),
+        skins: Vec::new(),
+        animations: Vec::new(),
+        motion_notes: BTreeSet::new(),
     };
     let turn = DMat4::from_mat3(options.file_to_scene().transpose());
     // Parents before children: items in list order, with a parent's node
@@ -89,6 +97,7 @@ pub(super) fn write(scene: &Scene, binary: bool, notes: &mut Vec<String>) -> Res
         let index = w.nodes.len();
         w.nodes.push(node);
         w.node_of.insert(id, index);
+        w.placed.push((id, parent));
         match parent.and_then(|p| w.node_of.get(&p).copied()) {
             Some(p) => {
                 let children = w.nodes[p]
@@ -110,6 +119,11 @@ pub(super) fn write(scene: &Scene, binary: bool, notes: &mut Vec<String>) -> Res
     if w.nodes.is_empty() {
         return Err("Nothing to export: no visible item has polygons".into());
     }
+    // Skins need every joint's node; animation every node.
+    w.skins(turn)?;
+    if options.usd_animation == super::UsdAnimation::On {
+        w.animations(turn)?;
+    }
     if w.lines > 0 {
         notes.push(format!("{} polyline(s) skipped in glTF", w.lines));
     }
@@ -126,9 +140,13 @@ pub(super) fn write(scene: &Scene, binary: bool, notes: &mut Vec<String>) -> Res
         mut used,
         pics,
         material_notes,
+        skins,
+        animations,
+        motion_notes,
         ..
     } = w;
     notes.extend(material_notes.into_lines());
+    notes.extend(motion_notes);
     notes.extend(pics.problems.iter().cloned());
     let mut root = json!({
         "asset": asset(),
@@ -187,6 +205,12 @@ pub(super) fn write(scene: &Scene, binary: bool, notes: &mut Vec<String>) -> Res
     }
     if !cameras.is_empty() {
         root["cameras"] = json!(cameras);
+    }
+    if !skins.is_empty() {
+        root["skins"] = json!(skins);
+    }
+    if !animations.is_empty() {
+        root["animations"] = json!(animations);
     }
     if !lights.is_empty() {
         used.insert("KHR_lights_punctual");
@@ -332,6 +356,14 @@ struct Writer<'s> {
     tree: std::borrow::Cow<'s, crate::shader_tree::ShaderTree>,
     lines: usize,
     skipped: BTreeMap<&'static str, usize>,
+    /// glTF mesh → the scene point each of its vertices came from.
+    vertex_points: HashMap<usize, Vec<u32>>,
+    /// Each node's item and the exported item it hangs under, in node
+    /// order.
+    placed: Vec<(u64, Option<u64>)>,
+    skins: Vec<Value>,
+    animations: Vec<Value>,
+    motion_notes: BTreeSet<String>,
 }
 
 impl Writer<'_> {
@@ -365,7 +397,7 @@ impl Writer<'_> {
                         .or_default() += 1;
                 }
             }
-        } else if !item.is_group_locator() {
+        } else if !item.is_group_locator() && !item.is_joint() {
             return Ok(None);
         }
         Ok(Some(node))
@@ -398,7 +430,10 @@ impl Writer<'_> {
     /// One mesh: unique corners (point, normal, every UV set, colour), one
     /// primitive per surface.
     fn write_mesh(&mut self, item: &Item, owner: &Item) -> Result<Option<Value>> {
-        let source = &owner.mesh;
+        // A skinned or morphed mesh goes out in its rest shape; the skin
+        // and morph targets move it (gltf_write_motion.rs).
+        let base = self.scene.animation.rig.export_bases.get(&owner.id);
+        let source = base.unwrap_or(&owner.mesh);
         let polyline: Vec<bool> = (0..source.faces.len())
             .map(|f| source.is_polyline(f))
             .collect();
@@ -458,6 +493,7 @@ impl Writer<'_> {
         let mut nrm: Vec<DVec3> = Vec::new();
         let mut tex: Vec<Vec<DVec2>> = vec![Vec::new(); sets];
         let mut col: Vec<DVec4> = Vec::new();
+        let mut points: Vec<u32> = Vec::new();
         let mut by_material: BTreeMap<Option<usize>, Vec<u32>> = BTreeMap::new();
         for f in wm.surface_faces() {
             let face = &mesh.faces[f];
@@ -519,6 +555,7 @@ impl Writer<'_> {
                 );
                 *key_of.entry(k).or_insert_with(|| {
                     pos.push(mesh.vertices[point as usize]);
+                    points.push(point);
                     nrm.push(n);
                     for (s, uv) in uvs.iter().enumerate() {
                         // V turned over to glTF's top-left origin.
@@ -630,7 +667,13 @@ impl Writer<'_> {
             }
             primitives.push(primitive);
         }
-        Ok(Some(json!({"name": owner.name, "primitives": primitives})))
+        let mut out = json!({"name": owner.name, "primitives": primitives});
+        if base.is_some() {
+            self.morph_targets(owner, mesh, &points, &mut out);
+            // Read by skins() for JOINTS_n / WEIGHTS_n.
+            self.vertex_points.insert(self.meshes.len(), points);
+        }
+        Ok(Some(out))
     }
 
     /// The glTF material for a surface on polygons tagged `tag`, shared by

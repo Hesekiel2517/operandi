@@ -127,9 +127,12 @@ impl Builder {
         while !self.bin.len().is_multiple_of(4) {
             self.bin.push(0);
         }
-        self.views.push(json!({
-            "buffer": 0, "byteOffset": offset, "byteLength": data.len(), "target": target
-        }));
+        let mut view = json!({"buffer": 0, "byteOffset": offset, "byteLength": data.len()});
+        // 0: data no vertex or index buffer reads (animation, skins).
+        if target != 0 {
+            view["target"] = json!(target);
+        }
+        self.views.push(view);
         let mut accessor = json!({
             "bufferView": self.views.len() - 1, "componentType": component,
             "count": count, "type": kind

@@ -469,3 +469,13 @@ pub fn weights_only(a: &Mesh, b: &Mesh) -> bool {
 pub fn only_skin(stack: &crate::mesh_stack::MeshStack) -> bool {
     !stack.ops.is_empty() && stack.ops.iter().all(|o| o.kind.type_id() == SKIN_OP)
 }
+
+/// Whether every op of `stack` is a skin or a Morph Influence step (the
+/// stack glTF writes as skins and morph targets).
+pub fn only_skin_and_morphs(stack: &crate::mesh_stack::MeshStack) -> bool {
+    !stack.ops.is_empty()
+        && stack.ops.iter().all(|o| {
+            let t = o.kind.type_id();
+            t == SKIN_OP || t == crate::meshop_morph_influence::MORPH_INFLUENCE_ID
+        })
+}
