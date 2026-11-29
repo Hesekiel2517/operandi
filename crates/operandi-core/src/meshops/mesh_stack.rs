@@ -1423,12 +1423,22 @@ mod tests {
     }
 
     #[test]
-    fn bevel_on_a_whole_closed_mesh_bevels_each_polygon() {
+    fn bevel_on_a_whole_closed_mesh_grows_it_when_grouped() {
+        // GitHub #85 (replacing MOQ-11's polygon-by-polygon fallback): as
+        // the tool, a grouped bevel of a whole closed mesh has no walls to
+        // build and only shifts; Group off still bevels each polygon.
         let s = stack(vec![
             OpKind::new("prim.cube.item").unwrap(),
             OpKind::new("poly.bevel.item").unwrap(),
         ]);
         let e = evaluate_stack(&empty(), &s);
+        assert_eq!(e.statuses, vec![OpStatus::Ok, OpStatus::Ok]);
+        assert_eq!(e.mesh.faces.len(), 6);
+        let mut per_polygon = s.clone();
+        let mut change = serde_json::Map::new();
+        change.insert("group".into(), false.into());
+        per_polygon.ops[1].kind = per_polygon.ops[1].kind.with_values(&change).unwrap();
+        let e = evaluate_stack(&empty(), &per_polygon);
         assert_eq!(e.statuses, vec![OpStatus::Ok, OpStatus::Ok]);
         assert_eq!(e.mesh.faces.len(), 6 * 5);
     }

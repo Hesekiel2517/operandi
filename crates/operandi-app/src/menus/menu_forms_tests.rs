@@ -341,6 +341,9 @@ fn snapshot_entries(entries: &[Entry], depth: usize, out: &mut String) {
 
 /// Menu `id`'s snapshot in every state.
 pub(crate) fn snapshot(id: &str) -> String {
+    // #88: a Mac writes shortcuts its own way (⇧⌘Z); the snapshots keep
+    // the input map's text on every platform.
+    crate::menu_chord_text::OTHER_SYSTEM_TEXT.with(|o| o.set(true));
     let ctx = Context::default();
     let mut out = String::new();
     for (state, a) in snapshot_states() {

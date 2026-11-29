@@ -1,8 +1,12 @@
 ## empty: File
-New
-Open…
+New {key n}
+Open… {key o}
+> Open Recent
+  No Recent Scenes (greyed: No recent scenes yet)
+  ---
+  Clear Menu (greyed: No recent scenes yet)
 Save {key s}
-Save As…
+Save As… {key S}
 > Current
   [x] Untitled
 ---
@@ -51,10 +55,14 @@ Set Project…
 Close Scene {key w}
 Close All… {key W}
 ## mesh: File
-New
-Open…
+New {key n}
+Open… {key o}
+> Open Recent
+  No Recent Scenes (greyed: No recent scenes yet)
+  ---
+  Clear Menu (greyed: No recent scenes yet)
 Save {key s}
-Save As…
+Save As… {key S}
 > Current
   [x] Untitled •
 ---
@@ -103,10 +111,14 @@ Set Project…
 Close Scene {key w}
 Close All… {key W}
 ## scenes: File
-New
-Open…
+New {key n}
+Open… {key o}
+> Open Recent
+  No Recent Scenes (greyed: No recent scenes yet)
+  ---
+  Clear Menu (greyed: No recent scenes yet)
 Save {key s}
-Save As…
+Save As… {key S}
 > Current
   [x] Untitled •
   Untitled (2)
@@ -156,10 +168,14 @@ Set Project…
 Close Scene {key w}
 Close All… {key W}
 ## tool: File
-New
-Open…
+New {key n}
+Open… {key o}
+> Open Recent
+  No Recent Scenes (greyed: No recent scenes yet)
+  ---
+  Clear Menu (greyed: No recent scenes yet)
 Save {key s}
-Save As…
+Save As… {key S}
 > Current
   [x] Untitled •
 ---
@@ -208,10 +224,14 @@ Set Project…
 Close Scene {key w}
 Close All… {key W}
 ## item: File
-New
-Open…
+New {key n}
+Open… {key o}
+> Open Recent
+  No Recent Scenes (greyed: No recent scenes yet)
+  ---
+  Clear Menu (greyed: No recent scenes yet)
 Save {key s}
-Save As…
+Save As… {key S}
 > Current
   [x] Untitled •
 ---
@@ -260,10 +280,14 @@ Set Project…
 Close Scene {key w}
 Close All… {key W}
 ## session: File
-New
-Open…
+New {key n}
+Open… {key o}
+> Open Recent
+  No Recent Scenes (greyed: No recent scenes yet)
+  ---
+  Clear Menu (greyed: No recent scenes yet)
 Save {key s}
-Save As…
+Save As… {key S}
 > Current
   [x] Untitled •
 ---
@@ -312,10 +336,14 @@ Set Project…
 Close Scene {key w}
 Close All… {key W}
 ## modal: File
-New (greyed: Finish the open dialog, menu or drag first)
-Open… (greyed: Finish the open dialog, menu or drag first)
+New (greyed: Finish the open dialog, menu or drag first) {key n}
+Open… (greyed: Finish the open dialog, menu or drag first) {key o}
+> Open Recent
+  No Recent Scenes (greyed: Finish the open dialog, menu or drag first)
+  ---
+  Clear Menu (greyed: Finish the open dialog, menu or drag first)
 Save (greyed: Finish the open dialog, menu or drag first) {key s}
-Save As… (greyed: Finish the open dialog, menu or drag first)
+Save As… (greyed: Finish the open dialog, menu or drag first) {key S}
 > Current
   [x] Untitled • (greyed: Finish the open dialog, menu or drag first)
 ---
@@ -364,10 +392,14 @@ Set Project… (greyed: Finish the open dialog, menu or drag first)
 Close Scene (greyed: Finish the open dialog, menu or drag first) {key w}
 Close All… (greyed: Finish the open dialog, menu or drag first) {key W}
 ## bound: File
-New
-Open…
+New {key n}
+Open… {key o}
+> Open Recent
+  No Recent Scenes (greyed: No recent scenes yet)
+  ---
+  Clear Menu (greyed: No recent scenes yet)
 Save {key s}
-Save As…
+Save As… {key S}
 > Current
   [x] Untitled •
 ---

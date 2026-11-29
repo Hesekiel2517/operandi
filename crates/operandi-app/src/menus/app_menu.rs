@@ -197,12 +197,21 @@ impl Operandi {
         for entry in entries {
             match entry {
                 Entry::Item(item) => {
-                    let label = if item.checked {
-                        format!("✔ {}", item.title)
+                    // #88: the shortcut at the entry's right end, dimmed
+                    // (UIC-22); a native-only key equivalent shows too.
+                    let (title, shortcut) = crate::menu_shortcut_text::split(&item.title);
+                    let shortcut = if shortcut.is_empty() {
+                        self.key_equivalent_shortcut(&item.command_key)
                     } else {
-                        item.title.clone()
+                        shortcut.to_owned()
                     };
-                    if ui.gated(item.why.as_deref(), Button::new(label)).clicked() {
+                    let label = if item.checked {
+                        format!("✔ {title}")
+                    } else {
+                        title.to_owned()
+                    };
+                    let button = Button::new(label).shortcut_text(shortcut);
+                    if ui.gated(item.why.as_deref(), button).clicked() {
                         self.menu_action(ctx, item.action);
                         ui.close();
                     }
@@ -330,7 +339,14 @@ mod tests {
         );
         a.bindings.insert("Move".into(), "Ctrl+M".into());
         let item = find(&a, &ctx, line_action(Tool::Move.label()));
-        assert!(item.title.contains("Ctrl+M"));
+        assert!(
+            item.title.ends_with(&format!(
+                "\t{}",
+                crate::menu_chord_text::chord_text("Ctrl+M")
+            )),
+            "{}",
+            item.title
+        );
         assert!(item.command_key.is_empty());
         for mode in [Mode::Vertex, Mode::Edge, Mode::Polygon, Mode::Item] {
             assert_eq!(
@@ -489,7 +505,7 @@ mod tests {
                 .label
                 .map(|label| format!("{prefix} {label}"))
                 .unwrap_or_else(|| prefix.into());
-            assert_eq!(item.title, format!("{title}{}", app.shortcut(prefix)));
+            assert_eq!(item.title, format!("{title}{}", app.menu_shortcut(prefix)));
         }
         assert!(app.editor == before);
         assert_eq!(
@@ -661,7 +677,7 @@ mod tests {
         }
         assert_eq!(
             find(&a, &ctx, mode_line(Mode::Edge)).title,
-            "Edges  [Ctrl+2] "
+            format!("Edges\t{}", crate::menu_chord_text::chord_text("Ctrl+2"))
         );
         a.show_bindings = true;
         assert!(!find(&a, &ctx, mode_line(Mode::Edge)).enabled);

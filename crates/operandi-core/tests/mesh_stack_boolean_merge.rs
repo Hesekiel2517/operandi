@@ -160,7 +160,9 @@ fn a_driver_with_its_own_stack_cuts_with_its_result() {
         &mut e,
         b,
         "poly.bevel.item",
-        json!({ "inset": 0.1, "shift": 0.1 }),
+        // Group off: each polygon gets its walls (a grouped bevel of a
+        // whole closed cube only grows it, GitHub #85).
+        json!({ "inset": 0.1, "shift": 0.1, "group": false }),
     );
     add(&mut e, a, BOOLEAN_OP, json!({ "mode": 2, "driver": b }));
     let r = result(&e, a);

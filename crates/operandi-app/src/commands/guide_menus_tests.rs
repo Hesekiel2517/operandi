@@ -38,13 +38,10 @@ fn guide_title(title: &str) -> String {
 /// A title with its key in brackets ("Redo  [Shift+Cmd+Z] ") split into
 /// the title and the key.
 fn split_key(title: &str) -> (String, Option<String>) {
-    match title
-        .trim_end()
-        .strip_suffix(']')
-        .and_then(|t| t.rsplit_once("  ["))
-    {
-        Some((name, key)) => (name.trim().to_owned(), Some(key.to_owned())),
-        None => (title.to_owned(), None),
+    // #88: a title carries its shortcut after a tab.
+    match crate::menu_shortcut_text::split(title) {
+        (name, "") => (name.to_owned(), None),
+        (name, key) => (name.trim().to_owned(), Some(key.to_owned())),
     }
 }
 
@@ -69,7 +66,7 @@ fn saved_chord(
     title: &str,
     keys: &std::collections::BTreeMap<String, String>,
 ) -> String {
-    let shows_as = |k: &&String| input::display_chord(k) == shown;
+    let shows_as = |k: &&String| crate::menu_chord_text::chord_text(k) == shown;
     keys.get(line)
         .filter(shows_as)
         .or_else(|| keys.get(title).filter(shows_as))
@@ -100,9 +97,10 @@ fn entries(
                 out.push_str(&format!("{pad}- **{} ▸**\n", guide_title(&menu.title)));
                 // Lists of open scenes or recent projects depend on what the
                 // user has open; describe them instead of listing them.
-                if menu.id == "menu.file.current" || menu.id.contains("recent") {
+                if menu.id == "menu.file.current" || menu.id.to_ascii_lowercase().contains("recent")
+                {
                     out.push_str(&format!(
-                        "{pad}  - the open scenes or recent projects, one entry each\n"
+                        "{pad}  - the open scenes, recent scenes or recent projects, one entry each\n"
                     ));
                 } else {
                     entries(&menu.entries, depth + 1, keys, out);
