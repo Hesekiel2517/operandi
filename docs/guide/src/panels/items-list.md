@@ -38,6 +38,9 @@ locators, groups) as a tree, with children under their parents. It is the
 
 Pressing **5** switches to Items mode, where clicks in the 3D view select
 whole items.
+**Shift+A** (**View > Frame Selection**) then fits every selected item in
+the view, where it sits in the scene, children of a group included. A
+camera, light or locator is framed by its position.
 
 ## Related
 
