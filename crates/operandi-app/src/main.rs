@@ -3003,6 +3003,9 @@ impl Operandi {
     }
     fn open(&mut self, path: PathBuf) {
         use std::io::Read;
+        if self.refuse_empty_file("Open", &path) {
+            return;
+        }
         let mut magic = [0u8; 4];
         let form = std::fs::File::open(&path)
             .and_then(|mut f| f.read_exact(&mut magic))
