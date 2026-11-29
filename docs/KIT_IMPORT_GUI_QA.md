@@ -1,7 +1,8 @@
 # Kit import options, progress and part picking — GUI check (about 5 minutes)
 
 QA build from branch `kit-import-progress`, with the STEP kit
-(`examples/kits/step_import`, built with `build-kit.sh`) installed and on.
+(https://github.com/operandi3d/operandi-kit-step, packed with its
+`package.sh`) installed and on.
 Use a STEP assembly of your own with a few sub-assemblies and some
 repeated parts.
 

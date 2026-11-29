@@ -72,8 +72,6 @@ pub mod skel_usd;
 mod skel_usd_tests;
 pub mod stage;
 #[cfg(all(test, feature = "usd"))]
-mod step_kit_tests;
-#[cfg(all(test, feature = "usd"))]
 mod tests;
 #[cfg(test)]
 mod tree_network_tests;

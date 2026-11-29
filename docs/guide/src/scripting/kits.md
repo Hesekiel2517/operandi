@@ -113,10 +113,12 @@ Parts that never work here: compiled plug-ins (`.lx`, `.dll`, `.dylib`,
 `.so` files), which are built for the reference app, and Perl or Lua
 scripts (Operandi runs Python only). Their authors can rewrite them as a
 helper program or in Python.
+
 ## Import STEP files with the STEP kit
 
-The STEP kit (`step_import`) reads `.step` and `.stp` files from CAD
-programs. Install and turn it on as above, then import a STEP file from
+The STEP kit (`step_import`, from
+https://github.com/operandi3d/operandi-kit-step) reads `.step` and `.stp`
+files from CAD programs. Install and turn it on as above, then import a STEP file from
 **File > Import**.
 
 - The assembly comes in as it was built: a group for each assembly, named
