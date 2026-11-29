@@ -96,13 +96,15 @@ fn act_c02_numeric_drop_then_target_refusal_preserves_original_owner() {
         if ellipsoid {
             assert_ne!(dropped.scene, e.scene);
         }
-        // Edge Bevel needs selected edges (Bevel and Extrude work on every
-        // polygon with nothing selected since PB-O-01 / PE-O-03).
+        // Chamfer Edit refuses this mesh's polygon sets and maps (Edge Bevel,
+        // the target here until 2026-11-29, carries them now; Bevel and
+        // Extrude work on every polygon with nothing selected since
+        // PB-O-01 / PE-O-03).
         let target_error = dropped
-            .dispatch(Command::Activate(Tool::EdgeBevel))
+            .dispatch(Command::Activate(Tool::Chamfer))
             .unwrap_err();
         assert_eq!(
-            e.dispatch(Command::Activate(Tool::EdgeBevel)).unwrap_err(),
+            e.dispatch(Command::Activate(Tool::Chamfer)).unwrap_err(),
             target_error
         );
         assert_preserved(&e, &before);
