@@ -34,6 +34,17 @@ Color Output**, a **Base Shader** and a **Base Material**, plus the
 - **Reorder**: drag a layer up or down.
 - **Right-click** a layer for its menu (instance, duplicate, delete and
   more).
+- **Place a texture**: on its **Texture Locator** tab, set **Position**,
+  **Rotation** and **Size**. The chain button on each group's first row
+  links X, Y and Z, as on an item's transform: off, same value, scale
+  together or add together.
+
+## In the 3D view
+
+Set a view's shading to **Texture** or **Advanced** to see the layers on
+the meshes. Image maps and procedural textures (such as **Checker** or
+**Noise**) are drawn pixel by pixel, so a pattern shows on a mesh with few
+polygons too, and on subdivision surfaces.
 
 ## Related
 

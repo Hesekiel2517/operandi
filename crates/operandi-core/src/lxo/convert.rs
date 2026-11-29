@@ -526,6 +526,14 @@ fn layer(
             }
         }
     }
+    // No keyhole polygons (Jason 2026-11-29): a polygon that repeats a
+    // point is held as degenerate until the mesh is complete, then split
+    // into ordinary polygons below.
+    let keyholes: BTreeSet<u32> = (0..mesh.faces.len())
+        .filter(|&f| !mesh.is_polyline(f) && crate::keyholes::repeats_a_point(&mesh.faces[f]))
+        .map(|f| f as u32)
+        .collect();
+    mesh.attributes.degenerate_faces.extend(&keyholes);
     // LEG-14: in format 4.x, bad geometry refuses this mesh only, with its
     // counts; nothing is repaired.
     if legacy && let Some(reason) = legacy_geometry_problems(&mesh) {
@@ -560,6 +568,9 @@ fn layer(
     // files still refuse them.
     let mut crossing = 0;
     for f in 0..mesh.faces.len() {
+        if keyholes.contains(&(f as u32)) {
+            continue;
+        }
         if let Err(e) = mesh.surface_triangles(f) {
             if legacy {
                 crossing += 1;
@@ -722,6 +733,14 @@ fn layer(
         report.omit(format!(
             "{name}: {broken_tags} broken or repeated polygon tag(s) not imported"
         ));
+    }
+    if !keyholes.is_empty() {
+        let (split, done) = crate::split_keyholes(&mesh)
+            .map_err(|e| err("invalid_or_unsupported_topology", &format!("{name}: {e}")))?;
+        mesh = split;
+        if let Some(note) = done.note(&name) {
+            report.omit(note);
+        }
     }
     Ok(Layer {
         id,
@@ -1272,6 +1291,7 @@ pub fn convert(mut raw: Raw<'_>, c: &mut Control<'_>, preset: bool) -> Result<Ca
             kit: None,
             instance_of: None,
             replicator: None,
+            falloff: None,
             multires: None,
             visible: source.channels.get("visible").and_then(Value::text) != Some("off"),
             parent: parents.get(&id).map(|p| u64::from(*p) + 1),
@@ -1317,6 +1337,7 @@ pub fn convert(mut raw: Raw<'_>, c: &mut Control<'_>, preset: bool) -> Result<Ca
             kit: None,
             instance_of: None,
             replicator: None,
+            falloff: None,
             multires: None,
             visible: true,
             parent: None,
@@ -1742,7 +1763,9 @@ fn legacy_geometry_problems(mesh: &Mesh) -> Option<String> {
     let mut uses: BTreeMap<(u32, u32), Vec<(u32, u32)>> = BTreeMap::new();
     let (mut repeated, mut zero_area) = (0, 0);
     for (f, face) in mesh.faces.iter().enumerate() {
-        if face.vertices.iter().collect::<BTreeSet<_>>().len() != face.vertices.len() {
+        if mesh.attributes.degenerate_faces.contains(&(f as u32)) {
+            // A keyhole, split into ordinary polygons later.
+        } else if face.vertices.iter().collect::<BTreeSet<_>>().len() != face.vertices.len() {
             repeated += 1;
         } else if mesh.normal(f) == DVec3::ZERO {
             zero_area += 1;

@@ -21,6 +21,13 @@ The **Input** page sets **Mouse Navigation** (which mouse gestures orbit,
 pan and zoom; the rows under it show the current ones), opens the **Input
 Map...** to change keys, and sets up a pen tablet.
 
+## Selection seen through surfaces
+
+**Transparency: Selection** on the **Selection** page sets how much of the
+selected points, edges and polygon outlines shows where a surface hides
+them, so you can see what is selected without turning the view. It starts
+at 50%; 0% hides them, 100% draws them as strongly as in front.
+
 ## Free Orbit and Free Cursor
 
 Two mouse options on the **Remapping** page, both off at first. Each
@@ -34,6 +41,13 @@ applies to every view.
   opposite edge when it reaches one, so the drag never runs out of room.
   It works for orbit, pan, zoom, tool handles and the drags that change a
   value; selecting, drawing and brush strokes stay under the pointer.
+
+## Smooth Navigation
+
+**Smooth Navigation** on the **Remapping** page, on at first, lets a turn
+of the mouse wheel glide the 3D and UV views into place over a few frames.
+Turn it off and each wheel turn lands at once: the view stops dead where
+the wheel puts it. The zoom is the same either way; only the glide goes.
 
 ## Trackball Rotation
 

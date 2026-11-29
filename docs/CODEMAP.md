@@ -41,7 +41,7 @@ at the top of `src/`.
 | `duplication/` | Duplicate, Radial, Replicator and mesh instances. |
 | `edges/` | Edge tools, bridges and chamfers. |
 | `geometry/` | The mesh, its topology memo, packing and subdivision surfaces. |
-| `kits/` | Kits: the `kit.toml` manifest, the Kits folder, installing, helper-program importers (docs/KITS.md). |
+| `kits/` | Kits: the `kit.toml` manifest, the Kits folder, installing, helper-program importers, kit commands (docs/KITS.md). |
 | `materials/` | Materials, shader tree, shader evaluation, MaterialX and OpenPBR. |
 | `meshops/` | The mesh stack (MeshOps) and the evaluation graph. |
 | `nodes/` | Node graphs, the node view and node materials. |
@@ -49,7 +49,7 @@ at the top of `src/`.
 | `polygons/` | Polygon and vertex tools: bevels, extrudes, cleanups, reductions. |
 | `primitives/` | Primitives: cones, ellipsoids, shapes, the teapot and plane items. |
 | `render/` | Render items: cameras, lights, environments, backdrops and outputs. |
-| `rigging/` | Rigs, skeletons, skins, IK and the pose tool. |
+| `rigging/` | Rigs, skeletons, skins, muscles, IK and the pose tool. |
 | `scene_items/` | The scene, its items, identities, projects, presets and statistics. |
 | `sculpting/` | Sculpting, multires, remeshing and the shared brush engine. |
 | `selections/` | Selection, selection sets, inference, locks and hides. |
@@ -71,7 +71,7 @@ at the top of `src/`.
 | `graphics/` | GPU drawing: scene buffers, subdivision, materials, grid, matcaps. |
 | `input_devices/` | Keyboard, mouse, tablet and 3D mouse input. |
 | `items/` | Item list, item properties, groups, mesh stack and replicators. |
-| `kits/` | The `operandi.kit.*` commands and loading kits at start-up. |
+| `kits/` | The `operandi.kit.*` commands, loading kits at start-up, and running kit commands. |
 | `materials/` | Shading panel, materials and display shading. |
 | `menus/` | Menus: app, native, help, modeling and pie menus. |
 | `nodes/` | Node editor, graph editor and MaterialX UI. |
@@ -113,7 +113,7 @@ at the top of `src/`.
 | Node View panel (registry kind, follows the Shader Tree selection, docks under the views) | `operandi-app/src/nodes/node_material_ui.rs`, `node_edit_ui.rs`, `panel_docking.rs` `reveal_registry_panel` |
 | Closing a registry panel (header ×, Close Panel, Node View toggle, window close) | `operandi-app/src/window_layout/panel_close.rs`, `node_view_open.rs` `toggle_node_view` |
 | Shader tree and materials | `operandi-core/src/materials/shader_tree.rs`, `shader_eval.rs`, `shader_wgsl.rs`, `material.rs`; MaterialX graphs `materialx/` (`cycles.rs` translation, `graph.rs`, the tree's own form `tree.rs` + `tree_library.rs`, docs/MATERIALX_GRAPHS.md); graph layers in the viewport `graph_view.rs` (+ `shader_func.rs`/`.wgsl`, `cycles_noise.rs`) |
-| Action centre, falloff, symmetry, snapping layers | `action_center.rs`, `selection_axes.rs` (Selection axes, Selection Border), `pivot_service.rs`, `falloff.rs`, `symmetry*.rs` (core); `snapping.rs` (app) |
+| Action centre, falloff, symmetry, snapping layers | `action_center.rs`, `selection_axes.rs` (Selection axes, Selection Border), `pivot_service.rs`, `item_pivots.rs` (Item mode's frames and channel edits), `falloff.rs`, `symmetry*.rs` (core); `snapping.rs` (app) |
 | App start-up, module list, top-level frame loop | `operandi-app/src/main.rs` |
 | Toolbox buttons, icons and tooltips per tool | `operandi-app/src/tools/tool_info.rs`, `toolbox.rs`, `icons.rs` |
 | Tool Properties panel | `operandi-app/src/tools/live_fields.rs` (live tools), `tool_form.rs` (field lists), `form/` (shared rows) |

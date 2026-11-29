@@ -505,6 +505,8 @@ impl Operandi {
         if let Some(r) = &record {
             self.editor.history.pending_records.0.push(r.clone());
         }
+        // Kit commands this app has on run through the bridge too.
+        self.share_kit_commands();
         let mut bridge = operandi_mcp::Bridge {
             editor: std::mem::take(&mut self.editor),
             attached: true,

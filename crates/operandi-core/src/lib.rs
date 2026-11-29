@@ -148,6 +148,9 @@ pub mod fxhash;
 pub mod interchange;
 pub mod lxo;
 pub use component_modes::{Mode, SetKind, SetRef};
+#[path = "polygons/keyholes.rs"]
+pub mod keyholes;
+pub use keyholes::{KeyholeSplit, repeats_a_point, split_keyholes};
 #[path = "geometry/mesh.rs"]
 pub mod mesh;
 #[path = "geometry/polygon_kind.rs"]
@@ -280,6 +283,8 @@ mod polygon_split;
 pub mod polygon_unify;
 pub use polygon_part::*;
 pub use polygon_unify::*;
+#[path = "rigging/acs3_biped.rs"]
+pub mod acs3_biped;
 #[path = "edges/bridge_commands.rs"]
 mod bridge_commands;
 #[path = "anim/channels.rs"]
@@ -406,6 +411,8 @@ pub mod animation;
 pub mod boolean;
 #[path = "anim/channel_sets.rs"]
 pub mod channel_sets;
+#[path = "anim/channel_state.rs"]
+pub mod channel_state;
 #[path = "selections/click_select.rs"]
 pub mod click_select;
 #[path = "slicing/drill.rs"]
@@ -428,6 +435,8 @@ pub mod ik_commands;
 pub mod ik_joint;
 #[path = "rigging/ik_switch.rs"]
 pub mod ik_switch;
+#[path = "kits/kit_commands.rs"]
+pub mod kit_commands;
 #[path = "kits/kit_folder.rs"]
 pub mod kit_folder;
 #[path = "kits/kit_import.rs"]
@@ -436,6 +445,12 @@ pub mod kit_import;
 pub mod kit_item;
 #[path = "kits/kit_manifest.rs"]
 pub mod kit_manifest;
+#[path = "kits/kit_reference.rs"]
+pub mod kit_reference;
+#[path = "kits/kit_render.rs"]
+pub mod kit_render;
+#[path = "anim/layer_channels.rs"]
+pub mod layer_channels;
 #[path = "meshops/mesh_stack.rs"]
 pub mod mesh_stack;
 #[path = "meshops/mesh_stack_builtin.rs"]
@@ -546,6 +561,8 @@ mod meshop_spline_deformer;
 mod meshop_text;
 #[path = "meshops/meshop_thicken.rs"]
 mod meshop_thicken;
+#[path = "meshops/meshop_tool_chain.rs"]
+pub mod meshop_tool_chain;
 #[path = "meshops/meshop_tool_pipe.rs"]
 pub mod meshop_tool_pipe;
 #[path = "meshops/meshop_transform_effector.rs"]
@@ -572,8 +589,16 @@ mod meshop_vortex;
 mod meshop_weight_influence;
 #[path = "meshops/meshop_wrap.rs"]
 pub mod meshop_wrap;
+#[path = "rigging/muscle.rs"]
+pub mod muscle;
+#[path = "rigging/muscle_commands.rs"]
+pub mod muscle_commands;
 #[path = "rigging/pose_tool.rs"]
 pub mod pose_tool;
+#[path = "kits/render_renderer.rs"]
+pub mod render_renderer;
+#[path = "kits/render_snapshot.rs"]
+pub mod render_snapshot;
 #[path = "rigging/rig.rs"]
 pub mod rig;
 #[path = "rigging/rig_commands.rs"]
@@ -746,6 +771,8 @@ pub use selection_sets::UseSetMode;
 mod selection_continuation;
 #[path = "selections/selection_neighbour_loop.rs"]
 mod selection_neighbour_loop;
+#[path = "selections/selection_polygon_loop.rs"]
+mod selection_polygon_loop;
 #[path = "selections/selection_symmetry.rs"]
 mod selection_symmetry;
 pub use editor::*;
@@ -782,6 +809,8 @@ pub mod element_center;
 #[path = "tools/haul.rs"]
 pub mod haul;
 pub use element_center::{CenterPress, element_axes, element_frame};
+#[path = "transforms/item_pivots.rs"]
+pub mod item_pivots;
 #[path = "transforms/pivot_service.rs"]
 pub mod pivot_service;
 #[path = "tools/preset_store.rs"]
@@ -930,6 +959,10 @@ pub use correspondence::*;
 #[path = "scene_items/identity.rs"]
 pub mod identity;
 pub use identity::*;
+
+#[path = "scene_items/identity_block.rs"]
+pub mod identity_block;
+pub use identity_block::LazyIdentity;
 
 #[path = "scene_items/identity_editor.rs"]
 mod identity_editor;

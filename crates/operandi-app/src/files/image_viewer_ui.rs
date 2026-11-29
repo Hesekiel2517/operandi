@@ -1040,6 +1040,7 @@ impl Operandi {
                     c.cancel();
                 }
                 let p = c.progress();
+                let kit_status = c.status();
                 let state = if c.cancelled() {
                     "Cancelling…"
                 } else if finishing {
@@ -1051,12 +1052,21 @@ impl Operandi {
                 } else if let Some(step) = p.step {
                     // Group D: the helper render after the main one.
                     step
+                } else if let Some(status) = &kit_status {
+                    // A kit renderer's own status line (`status:`).
+                    status.as_str()
                 } else if p.samples_total == 0 {
                     "Preparing…"
                 } else {
                     "Rendering"
                 };
-                let samples = if p.samples_total > 0 {
+                let samples = if kit_status.is_some() && p.samples_total > 0 {
+                    // A kit reports a share done, not samples.
+                    format!(
+                        " · {:.0} %",
+                        100. * p.samples_done as f32 / p.samples_total as f32
+                    )
+                } else if p.samples_total > 0 {
                     format!(" · sample {} of {}", p.samples_done, p.samples_total)
                 } else {
                     String::new()

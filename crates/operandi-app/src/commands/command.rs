@@ -346,7 +346,12 @@ impl Operandi {
                     .take()
                     .unwrap_or_else(|| "Ready".into());
             }
-            Some(Err(e)) => self.status = e,
+            // A refusal is the line's failure: scripts and kit commands
+            // (kit_command_run.rs) read it from `last_failure`.
+            Some(Err(e)) => {
+                self.last_failure = Some(e.clone());
+                self.status = e;
+            }
             None => return false,
         }
         true
@@ -750,7 +755,11 @@ impl Operandi {
         // The run-time registry: built-ins, the app's own and kits'.
         let found = self.commands.matching(filter);
         for e in &found {
-            eprintln!("[{}] {} — {}", e.area.label(), e.usage(), e.help);
+            let kit = self
+                .kit_command_named(e.name)
+                .map(|k| format!(" (kit {})", k.kit_name))
+                .unwrap_or_default();
+            eprintln!("[{}] {}{kit} — {}", e.area.label(), e.usage(), e.help);
         }
         self.status = if filter.is_empty() {
             let areas: Vec<String> = Area::ALL
@@ -768,7 +777,7 @@ impl Operandi {
         } else if found.is_empty() {
             format!("No command matches {filter}")
         } else {
-            let names: Vec<&str> = found.iter().map(|e| e.name).collect();
+            let names: Vec<String> = found.iter().map(|e| self.listed_name(e)).collect();
             format!("{} commands: {}", names.len(), names.join(", "))
         };
     }
@@ -779,7 +788,7 @@ impl Operandi {
         if args.len() > 2
             && let Some(command) = self.commands.find(&args[1..].join(" "))
         {
-            self.status = command.entry.describe();
+            self.status = self.describe_command(command);
             return;
         }
         if args.len() > 2 {
@@ -831,7 +840,7 @@ impl Operandi {
             // Every other command's usage and help come from the registry
             // (UIC-160).
             match self.commands.find(&args[1]) {
-                Some(command) => self.status = command.entry.describe(),
+                Some(command) => self.status = self.describe_command(command),
                 None => fail(self, "Unknown help topic; use help or command.list"),
             }
         } else {
@@ -965,7 +974,7 @@ impl Operandi {
                 "poly.setpart" => "Help: poly.setPart <name> (or name:<name>) assigns a part name to the selected polygons of the active visible mesh (every polygon when none are selected) in Polygon mode with no active tool. Group spaces with quotes or braces: poly.setPart {Road Part}. Bare poly.setPart opens the Polygon Set Part dialog. Blank names, clearing, queries and other arguments are unsupported.",
                 "poly.flip" => "poly.flip: reverse polygon winding (Sub-D faces too; not curves); no active tool or authored normals.",
                 "vert.set" => "Help: vert.set opens Set Vertex Position; vert.set axis:z value:2m [workPlane:false] [worldSpace:false] (named or by position) gives every affected point that coordinate.",
-                "poly.merge" => "Help: poly.merge (Polygon panel Merge, no default shortcut) merges each edge-connected region of two or more selected polygons of the active visible mesh into one polygon along its outer boundary, in Polygon mode with no active tool. Internal edges are removed and points left without edges are deleted; the merged polygon takes the lowest selected polygon's tags. Regions with holes or inconsistent winding are refused. It takes no arguments.",
+                "poly.merge" => "Help: poly.merge (Polygon panel Merge, no default shortcut) merges each edge-connected region of two or more selected polygons of the active visible mesh into one polygon along its outer boundary, in Polygon mode with no active tool. Internal edges are removed and points left without edges are deleted; the merged polygon takes the lowest selected polygon's tags. A region with holes is cut into a few ordinary polygons (a ring makes two; Operandi has no polygons with holes); inconsistent winding is refused. It takes no arguments.",
                 "tool.set" => "Help: tool.set <preset> <on|off|?>. IDs: prim.pen|cube|sphere|cylinder|ellipsoid|cone|toroid|capsule|arc|tube|makeVertex, poly.bevel|extrude|smshift|spikey|haul|sweep|reduct|inset|shift|loopSlice|knife, chamfer.edit, Thicken, Transform, TransformMove|Rotate|Scale, edge.bridge|extend|extrude|slide|crease|bevel|chamfer|relax|knife|addLoop|addPoint, vert.bevel|extrude|merge|tear|slide, *.Slide (vert.slide or edge.slide by mode), DragWeld, ElementMove, xfrm.push|smooth. Old ids (tweak, prim.torus, vert.create, vert.mergeTool, vert.weld, deform.*, slice.*) still work and are deprecated. Names: box or cube, prim.cube; smooth shift, poly.smshift.",
                 "tool.attr" => "Help: tool.attr poly.spikey factor <scalar|?>; tool.attr poly.smshift <shift|scale|maxAngle|thicken|sharp|angleWeight|bothSides> <value|?>. Shift is distance, scale factor (1 = 100 %) or %, maxAngle radians (or 30deg), others booleans. Percents are 0–1 (or 50%) and angles radians, as in scripts. Bridge: tool.attr edge.bridge <segments|twist|mode|remove|flip|orient|tension> <value|?>; tension is factor or percent. Edge Bevel/Chamfer: tool.attr edge.bevel|edge.chamfer <option> <value|?>, options as in the panel (stopAtEdge, useMat, matName…). Polygon Reduction: tool.attr poly.reduct <number|boundaryWeight|materialWeight|method>. Edge Extend: tool.attr edge.extend <offX|offY|offZ|rotX|rotY|rotZ|sclX|sclY|sclZ|segs|inset|shift|moveHandle|rotateHandle|scaleHandle|localHandle|planeHandle none/move/scale|hauling global/local|uvs none/u/v>. Other properties unsupported.",
                 "tool.reset" => "Help: tool.reset [owner] resets the active tool's values to the factory ones; the tool stays active (Edit > Reset Tool Attributes, Ctrl+D).",

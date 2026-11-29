@@ -205,7 +205,10 @@ fn headless_entries_carry_their_arguments() {
             assert!(!json.about.is_empty(), "{}", e.name);
         }
     }
-    assert_eq!(crate::command_exec::specs().count(), 354);
+    // Main's 362, operandi.kit.check (kits step 2), the three
+    // renderer-kit commands (operandi.render.renderer/renderers/snapshot)
+    // and the five operandi.muscle.* commands.
+    assert_eq!(crate::command_exec::specs().count(), 371);
 }
 
 #[test]

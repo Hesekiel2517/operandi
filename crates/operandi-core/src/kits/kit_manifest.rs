@@ -4,7 +4,10 @@
 //! the kit is (its id, which is also its command namespace), which kit
 //! contract it was written for ([`KIT_API_VERSION`]) and what it adds.
 //! Contract version 1 adds file importers run by a helper program
-//! ([`ImporterDecl`]); later versions add more kinds of parts.
+//! ([`ImporterDecl`]); version 2 adds commands made of command lines
+//! (`kit_commands::CommandDecl`); version 3 adds outside renderers run by
+//! a helper program ([`RendererDecl`], `kit_render`); later versions add
+//! more kinds of parts.
 //!
 //! The manifest is strict: an unknown field is refused, so a typo shows
 //! up when the kit is loaded rather than as a part that silently does
@@ -20,8 +23,14 @@ use std::path::{Component, Path};
 ///
 /// Bump it only when a manifest field or the helper protocol changes
 /// meaning (adding an optional field doesn't). Version 1: `[kit]` and
-/// `[[importer]]`, helper protocol 1 (docs/KITS.md).
-pub const KIT_API_VERSION: u32 = 1;
+/// `[[importer]]`, helper protocol 1 (docs/KITS.md). Version 2 adds
+/// `[[command]]` (`kit_commands`); version 3 adds `[[renderer]]` and
+/// helper protocol 2 (`kit_render`, docs/RENDER_SNAPSHOT.md). API 1 and 2
+/// kits load as before.
+pub const KIT_API_VERSION: u32 = 3;
+
+/// The first kit API with `[[renderer]]`.
+pub const RENDERER_API: u32 = 3;
 
 /// The manifest's file name, at the top of the kit's folder.
 pub const MANIFEST_FILE: &str = "kit.toml";
@@ -60,6 +69,12 @@ pub struct KitManifest {
     /// File types the kit can import (`[[importer]]` tables).
     #[serde(default, rename = "importer")]
     pub importers: Vec<ImporterDecl>,
+    /// Commands the kit adds (`[[command]]` tables, kit API 2).
+    #[serde(default, rename = "command")]
+    pub commands: Vec<crate::kit_commands::CommandDecl>,
+    /// Outside renderers the kit adds (`[[renderer]]` tables, kit API 3).
+    #[serde(default, rename = "renderer")]
+    pub renderers: Vec<RendererDecl>,
 }
 
 /// The `[kit]` table.
@@ -108,6 +123,124 @@ pub struct ImporterDecl {
 
 fn default_timeout() -> u64 {
     600
+}
+
+/// One `[[renderer]]` (kit API 3): an outside renderer the kit's helper
+/// program runs, one process per frame, reading a render snapshot
+/// (docs/RENDER_SNAPSHOT.md) and writing pictures back (`kit_render`).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RendererDecl {
+    /// Its id within the kit, shaped like a kit id; the full id is
+    /// `<kit id>.<name>` (`moonray.moonray`).
+    pub name: String,
+    /// What the Render item's Renderer choice shows (`MoonRay`).
+    pub label: String,
+    /// The scene form the helper reads: only `ors` (the default) so far;
+    /// `usd` is reserved.
+    #[serde(default = "default_snapshot")]
+    pub snapshot: String,
+    /// The outputs it can make, from [`crate::render_snapshot::OUTPUT_NAMES`];
+    /// `combined` is always implied.
+    #[serde(default = "default_outputs")]
+    pub outputs: Vec<String>,
+    /// Seconds one frame may take before the helper is stopped.
+    #[serde(default = "default_render_timeout")]
+    pub timeout_seconds: u64,
+    /// Seconds a cancelled helper gets to write what it has and exit.
+    #[serde(default = "default_cancel_grace")]
+    pub cancel_grace_seconds: u64,
+    /// The helper program per platform, as for `[importer.helper]`.
+    pub helper: BTreeMap<String, String>,
+}
+
+fn default_snapshot() -> String {
+    "ors".into()
+}
+fn default_outputs() -> Vec<String> {
+    vec!["combined".into()]
+}
+fn default_render_timeout() -> u64 {
+    MAX_TIMEOUT
+}
+fn default_cancel_grace() -> u64 {
+    5
+}
+
+/// Longest a renderer may ask for per frame: 7 days.
+const MAX_RENDER_TIMEOUT: u64 = 7 * MAX_TIMEOUT;
+/// Longest cancel grace: a minute.
+const MAX_CANCEL_GRACE: u64 = 60;
+
+impl RendererDecl {
+    /// The helper for `platform`, else the `any` one.
+    pub fn helper_for(&self, platform: &str) -> Option<&str> {
+        self.helper
+            .get(platform)
+            .or_else(|| self.helper.get("any"))
+            .map(String::as_str)
+    }
+
+    /// The outputs it makes, `combined` first and each once.
+    pub fn output_names(&self) -> Vec<String> {
+        let mut out = vec!["combined".to_owned()];
+        for o in &self.outputs {
+            if !out.contains(o) {
+                out.push(o.clone());
+            }
+        }
+        out
+    }
+
+    fn check(&self, api_version: u32) -> Result<()> {
+        let who = format!("Renderer \"{}\"", self.name);
+        if api_version < RENDERER_API {
+            return Err(format!(
+                "{who}: renderers need kit API {RENDERER_API} (api_version = {RENDERER_API})"
+            ));
+        }
+        if !id_shaped(&self.name) {
+            return Err(format!(
+                "{who}: name must be 1 to {MAX_ID_LEN} lower-case letters, digits or _, starting with a letter"
+            ));
+        }
+        if self.label.trim().is_empty() {
+            return Err(format!("{who} needs a label"));
+        }
+        match self.snapshot.as_str() {
+            "ors" => {}
+            "usd" => {
+                return Err(format!(
+                    "{who}: snapshot = \"usd\" isn't available yet; use \"ors\""
+                ));
+            }
+            other => {
+                return Err(format!("{who}: snapshot must be \"ors\", not \"{other}\""));
+            }
+        }
+        for o in &self.outputs {
+            if !crate::render_snapshot::OUTPUT_NAMES.contains(&o.as_str()) {
+                return Err(format!(
+                    "{who}: unknown output \"{o}\" (outputs come from: {})",
+                    crate::render_snapshot::OUTPUT_NAMES.join(", ")
+                ));
+            }
+        }
+        if self.timeout_seconds == 0 || self.timeout_seconds > MAX_RENDER_TIMEOUT {
+            return Err(format!(
+                "{who}: timeout_seconds must be 1 to {MAX_RENDER_TIMEOUT}"
+            ));
+        }
+        if self.cancel_grace_seconds > MAX_CANCEL_GRACE {
+            return Err(format!(
+                "{who}: cancel_grace_seconds must be 0 to {MAX_CANCEL_GRACE}"
+            ));
+        }
+        if self.helper.is_empty() {
+            return Err(format!("{who} names no helper"));
+        }
+        check_helpers(&self.helper)
+    }
 }
 
 /// Longest wait a manifest may ask for: a day.
@@ -198,30 +331,48 @@ impl KitManifest {
             if imp.helper.is_empty() {
                 return Err(format!("Importer \"{}\" names no helper", imp.label));
             }
-            for (platform, path) in &imp.helper {
-                if !PLATFORMS.contains(&platform.as_str()) {
-                    return Err(format!(
-                        "Unknown helper platform \"{platform}\" (use {})",
-                        PLATFORMS.join(", ")
-                    ));
-                }
-                check_inside(path)?;
+            check_helpers(&imp.helper)?;
+        }
+        let mut names = std::collections::BTreeSet::new();
+        for r in &self.renderers {
+            r.check(k.api_version)?;
+            if !names.insert(r.name.as_str()) {
+                return Err(format!("Two renderers are named \"{}\"", r.name));
             }
         }
-        Ok(())
+        crate::kit_commands::check_decls(k.api_version, &self.commands)
     }
+}
+
+/// A `[*.helper]` table's platform keys and paths.
+fn check_helpers(helper: &BTreeMap<String, String>) -> Result<()> {
+    for (platform, path) in helper {
+        if !PLATFORMS.contains(&platform.as_str()) {
+            return Err(format!(
+                "Unknown helper platform \"{platform}\" (use {})",
+                PLATFORMS.join(", ")
+            ));
+        }
+        check_inside(path)?;
+    }
+    Ok(())
+}
+
+/// Lower-case letters, digits and `_`, starting with a letter, at most
+/// [`MAX_ID_LEN`] long: the shape of kit ids and renderer names.
+fn id_shaped(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_ID_LEN
+        && id.starts_with(|c: char| c.is_ascii_lowercase())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
 /// A kit id: lower-case letters, digits and `_`, starting with a letter,
 /// not one of Operandi's own command namespaces.
 pub fn check_id(id: &str) -> Result<()> {
-    let shaped = !id.is_empty()
-        && id.len() <= MAX_ID_LEN
-        && id.starts_with(|c: char| c.is_ascii_lowercase())
-        && id
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-    if !shaped {
+    if !id_shaped(id) {
         return Err(format!(
             "Kit id \"{id}\" must be 1 to {MAX_ID_LEN} lower-case letters, digits or _, starting with a letter"
         ));

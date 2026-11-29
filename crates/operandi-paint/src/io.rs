@@ -6,7 +6,7 @@
 //! (floats are written as 16-bit), OpenEXR is always float, TGA and JPEG
 //! are 8-bit. Saving writes a temporary file beside the target and renames
 //! it over, so a failed save never leaves half a file.
-use crate::image::{Depth, Format, Layout, PaintImage, Pixels, Result};
+use crate::image::{Depth, Format, Layout, PaintImage, Result, Samples};
 use image::{DynamicImage, ImageBuffer, ImageFormat};
 use std::path::Path;
 
@@ -106,30 +106,30 @@ pub fn open_picture(path: &Path) -> image::ImageResult<DynamicImage> {
 
 fn from_dynamic(d: DynamicImage) -> PaintImage {
     let (width, height) = (d.width(), d.height());
-    let image = |format, depth, pixels| PaintImage {
-        width,
-        height,
-        format,
-        depth,
-        pixels,
+    let image = |format, depth: Depth, samples: Samples| {
+        debug_assert_eq!(samples.depth(), depth);
+        PaintImage::from_samples(width, height, format, samples)
+            .expect("a decoded image's samples match its size")
     };
     match d {
-        DynamicImage::ImageLuma8(b) => image(Format::Gray, Depth::U8, Pixels::U8(b.into_raw())),
-        DynamicImage::ImageRgb8(b) => image(Format::Rgb, Depth::U8, Pixels::U8(b.into_raw())),
-        DynamicImage::ImageRgba8(b) => image(Format::Rgba, Depth::U8, Pixels::U8(b.into_raw())),
-        DynamicImage::ImageLuma16(b) => image(Format::Gray, Depth::U16, Pixels::U16(b.into_raw())),
-        DynamicImage::ImageRgb16(b) => image(Format::Rgb, Depth::U16, Pixels::U16(b.into_raw())),
-        DynamicImage::ImageRgba16(b) => image(Format::Rgba, Depth::U16, Pixels::U16(b.into_raw())),
-        DynamicImage::ImageRgb32F(b) => image(Format::Rgb, Depth::F32, Pixels::F32(b.into_raw())),
-        DynamicImage::ImageRgba32F(b) => image(Format::Rgba, Depth::F32, Pixels::F32(b.into_raw())),
+        DynamicImage::ImageLuma8(b) => image(Format::Gray, Depth::U8, Samples::U8(b.into_raw())),
+        DynamicImage::ImageRgb8(b) => image(Format::Rgb, Depth::U8, Samples::U8(b.into_raw())),
+        DynamicImage::ImageRgba8(b) => image(Format::Rgba, Depth::U8, Samples::U8(b.into_raw())),
+        DynamicImage::ImageLuma16(b) => image(Format::Gray, Depth::U16, Samples::U16(b.into_raw())),
+        DynamicImage::ImageRgb16(b) => image(Format::Rgb, Depth::U16, Samples::U16(b.into_raw())),
+        DynamicImage::ImageRgba16(b) => image(Format::Rgba, Depth::U16, Samples::U16(b.into_raw())),
+        DynamicImage::ImageRgb32F(b) => image(Format::Rgb, Depth::F32, Samples::F32(b.into_raw())),
+        DynamicImage::ImageRgba32F(b) => {
+            image(Format::Rgba, Depth::F32, Samples::F32(b.into_raw()))
+        }
         // Grey with alpha has no format of its own here: RGBA keeps both.
         DynamicImage::ImageLumaA16(_) => {
             let b = d.into_rgba16();
-            image(Format::Rgba, Depth::U16, Pixels::U16(b.into_raw()))
+            image(Format::Rgba, Depth::U16, Samples::U16(b.into_raw()))
         }
         other => {
             let b = other.into_rgba8();
-            image(Format::Rgba, Depth::U8, Pixels::U8(b.into_raw()))
+            image(Format::Rgba, Depth::U8, Samples::U8(b.into_raw()))
         }
     }
 }
@@ -184,29 +184,29 @@ fn to_dynamic(image: &PaintImage, file: FileType) -> Result<DynamicImage> {
         FileType::Psd | FileType::Psb => unreachable!("written by psd.rs"),
     };
     let c = converted(image, format, depth);
-    Ok(match (c.format, c.pixels) {
-        (Format::Gray, Pixels::U8(v)) => {
+    Ok(match (c.format, c.samples()) {
+        (Format::Gray, Samples::U8(v)) => {
             DynamicImage::ImageLuma8(ImageBuffer::from_raw(w, h, v).ok_or_else(bad)?)
         }
-        (Format::Rgb, Pixels::U8(v)) => {
+        (Format::Rgb, Samples::U8(v)) => {
             DynamicImage::ImageRgb8(ImageBuffer::from_raw(w, h, v).ok_or_else(bad)?)
         }
-        (Format::Rgba, Pixels::U8(v)) => {
+        (Format::Rgba, Samples::U8(v)) => {
             DynamicImage::ImageRgba8(ImageBuffer::from_raw(w, h, v).ok_or_else(bad)?)
         }
-        (Format::Gray, Pixels::U16(v)) => {
+        (Format::Gray, Samples::U16(v)) => {
             DynamicImage::ImageLuma16(ImageBuffer::from_raw(w, h, v).ok_or_else(bad)?)
         }
-        (Format::Rgb, Pixels::U16(v)) => {
+        (Format::Rgb, Samples::U16(v)) => {
             DynamicImage::ImageRgb16(ImageBuffer::from_raw(w, h, v).ok_or_else(bad)?)
         }
-        (Format::Rgba, Pixels::U16(v)) => {
+        (Format::Rgba, Samples::U16(v)) => {
             DynamicImage::ImageRgba16(ImageBuffer::from_raw(w, h, v).ok_or_else(bad)?)
         }
-        (Format::Rgb, Pixels::F32(v)) => {
+        (Format::Rgb, Samples::F32(v)) => {
             DynamicImage::ImageRgb32F(ImageBuffer::from_raw(w, h, v).ok_or_else(bad)?)
         }
-        (Format::Rgba, Pixels::F32(v)) => {
+        (Format::Rgba, Samples::F32(v)) => {
             DynamicImage::ImageRgba32F(ImageBuffer::from_raw(w, h, v).ok_or_else(bad)?)
         }
         _ => return Err("That file type can't hold this image".into()),

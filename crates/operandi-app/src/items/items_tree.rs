@@ -67,6 +67,12 @@ impl Operandi {
     pub(super) fn items_body(&mut self, ui: &mut Ui, _area: Rect) {
         // The core's IL-07 filter holds the search; the list's search row
         // edits it.
+        // A popover copy beside the docked list (panel_popover.rs) keeps
+        // its own scroll, drag and rename state; the rows are the same.
+        let copy = tree_list::drawing_copy(ui.ctx());
+        if copy {
+            std::mem::swap(&mut self.items_tree, &mut self.items_tree_copy);
+        }
         {
             let f = &self.item_list.filter;
             let s = &mut self.items_tree.search;
@@ -106,12 +112,19 @@ impl Operandi {
             f.text_pattern = state.search.wildcard;
             f.text_case = state.search.match_case;
         }
-        // Rects for tests and the drag code elsewhere.
+        // Rects for tests and the drag code elsewhere: the copy the
+        // pointer is over (the docked one unless it is over the popover).
         let here = self.scenes.active_tab().id;
-        self.scene_rows.clear();
-        self.scene_root_rect = None;
-        self.scenes.drop_rects.clear();
-        for (key, _) in &state.rects {
+        let pointer_here = ui
+            .ctx()
+            .pointer_hover_pos()
+            .is_some_and(|p| ui.clip_rect().contains(p));
+        if !copy || pointer_here {
+            self.scene_rows.clear();
+            self.scene_root_rect = None;
+            self.scenes.drop_rects.clear();
+        }
+        for (key, _) in state.rects.iter().filter(|_| !copy || pointer_here) {
             let cell = state.cells.get(&(*key, NAME)).copied();
             match (*key, cell) {
                 (ItemKey::Item(s, id), Some(cell)) if s == here => {
@@ -127,6 +140,10 @@ impl Operandi {
             }
         }
         self.items_tree = state;
+        if copy {
+            std::mem::swap(&mut self.items_tree, &mut self.items_tree_copy);
+        }
+        self.items_drawn_rows = rows.clone();
         let order: Vec<u64> = rows
             .iter()
             .filter_map(|r| match r.key {
@@ -242,6 +259,7 @@ impl Operandi {
                 && item.texture.is_none()
                 && item.locator.is_none()
                 && item.environment.is_none()
+                && item.falloff.is_none()
                 && item.kit.is_none();
             row.style = NameStyle {
                 // CL-21: the render camera's row is bold, with its marker.
@@ -752,6 +770,49 @@ impl Operandi {
         self.item_solo = Some((id, others));
     }
 
+    /// #55 (UIC-75): items dragged from the 3D view and let go over the
+    /// Items list land as a drag inside the list would: on a row they're
+    /// parented to it, between rows they're put there. True when `pos` was
+    /// over a row and the selected items moved.
+    pub(super) fn drop_items_from_view(&mut self, pos: Pos2) -> bool {
+        let here = self.scenes.active_tab().id;
+        let keys: Vec<ItemKey> = self
+            .editor
+            .scene
+            .selected_items()
+            .into_iter()
+            .map(|id| ItemKey::Item(here, id))
+            .collect();
+        if keys.is_empty() {
+            return false;
+        }
+        // The docked list's rows, or an Items popover's (panel_popover.rs).
+        let popover = self
+            .panel_popover_open(crate::panel_popover::PopPanel::Kind(
+                crate::panel_registry::PanelKind::Items,
+            ))
+            .then_some(&self.items_tree_copy.rects);
+        let Some((key, rect)) = popover
+            .into_iter()
+            .chain([&self.items_tree.rects])
+            .flatten()
+            .find(|(_, r)| r.contains(pos))
+            .copied()
+        else {
+            return false;
+        };
+        let Some(index) = self.items_drawn_rows.iter().position(|r| r.key == key) else {
+            return false;
+        };
+        let t = ((pos.y - rect.top()) / rect.height().max(1.)).clamp(0., 1.);
+        let Some((at, _)) = tree_list::drop_zone(&self.items_drawn_rows, index, t, &keys) else {
+            self.status = "Can't drop an item into itself".into();
+            return true;
+        };
+        self.item_drop(&keys, at, false);
+        true
+    }
+
     /// UIC-143: dropping on a row parents the items to it (as its last
     /// children); between rows puts them there, at that row's level; below
     /// the last row or on a scene row makes them the last top-level items.
@@ -944,6 +1005,12 @@ fn rig_icon(kind: &str) -> icons::Icon {
 fn item_type_icon(item: &operandi_core::Item) -> icons::Icon {
     if item.backdrop.is_some() {
         icons::Icon::Polygon
+    } else if item.is_falloff() {
+        // MSF-03: falloff items are listed like any other item.
+        icons::Icon::Falloff
+    } else if operandi_core::muscle::is_muscle(item) {
+        // MU-01: a muscle is a mesh, but it reads as a muscle in the list.
+        icons::Icon::Muscle
     } else {
         icons::Icon::Cube
     }
@@ -1256,6 +1323,16 @@ mod tests {
             .find(|i| camera_light_ui::LocatorGlyph::of(i).is_none())
             .expect("a mesh item");
         assert_eq!(item_type_icon(mesh), icons::Icon::Cube);
+    }
+
+    #[test]
+    fn muscle_rows_use_the_muscle_icon() {
+        let mut scene = operandi_core::Scene::default();
+        let muscle = operandi_core::muscle_commands::add_from_picked(&mut scene).unwrap();
+        assert_eq!(
+            item_type_icon(scene.item(muscle).unwrap()),
+            icons::Icon::Muscle
+        );
     }
 }
 

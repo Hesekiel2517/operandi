@@ -1680,6 +1680,7 @@ impl Operandi {
                                             let t = crate::painting_viewer::texture_of(
                                                 ui.ctx(),
                                                 "paint-image-icon",
+                                                id,
                                                 px,
                                             );
                                             ui.painter().image(

@@ -44,11 +44,29 @@ impl ChannelKey {
             channel: channel.to_owned(),
         }
     }
-    /// `item:channel`, as commands take it.
+    /// Channel `channel` of shader-tree layer `id` (layer_channels.rs).
+    pub fn layer(id: crate::shader_tree::NodeId, channel: &str) -> Self {
+        ChannelKey::new(crate::layer_channels::key_item(id), channel)
+    }
+    /// The shader-tree layer this channel belongs to, if it is a layer's.
+    pub fn layer_id(&self) -> Option<crate::shader_tree::NodeId> {
+        crate::layer_channels::layer_of(self.item)
+    }
+    /// `item:channel` (`layer:id:channel` for a layer's), as commands take
+    /// it.
     pub fn text(&self) -> String {
-        format!("{}:{}", self.item, self.channel)
+        match self.layer_id() {
+            Some(id) => format!("layer:{id}:{}", self.channel),
+            None => format!("{}:{}", self.item, self.channel),
+        }
     }
     pub fn parse(text: &str) -> Result<Self> {
+        if let Some(rest) = text.trim().strip_prefix("layer:") {
+            let bad = || format!("A layer channel is layer:id:name, not \"{text}\"");
+            let (id, channel) = rest.split_once(':').ok_or_else(bad)?;
+            let id = id.trim().parse().map_err(|_| bad())?;
+            return Ok(ChannelKey::layer(id, channel.trim()));
+        }
         let (item, channel) = text
             .trim()
             .split_once(':')
@@ -526,6 +544,9 @@ impl Animation {
 /// transform axis, or a number, on/off, choice or colour component channel
 /// of its `item.channel` tables whose setter posing can apply.
 pub fn keyable(scene: &Scene, id: u64, name: &str) -> bool {
+    if let Some(layer) = crate::layer_channels::layer_of(id) {
+        return crate::layer_channels::keyable(scene, layer, name);
+    }
     // Rig piece and pivot channels (rig.rs).
     // Matrix outputs (RG-63) read but don't key.
     if name.starts_with("world.") || name.starts_with("local.") {
@@ -563,17 +584,39 @@ fn posable(c: &crate::Command) -> bool {
             | Command::EditLight { .. }
             | Command::EditCamera { .. }
             | Command::EditItemCommon { .. }
-    )
+    ) || crate::layer_channels::posable(c)
+        || muscle_values(c)
+}
+
+/// MU-14: a Muscle step's values (its Tension channel).
+fn muscle_values(c: &crate::Command) -> bool {
+    matches!(c, crate::Command::MeshOpSet { values, .. }
+        if values.len() == 1 && values.contains_key("tension"))
 }
 
 /// The keyable channel a property row's edit `command` sets (UIC-112):
-/// the item and channel name (a colour gives its three components). The
-/// app's shared row helpers ask this so every keyable row gets its light.
+/// its owner (an item, or a layer's [`ChannelKey::layer`] item) and
+/// channel name (a colour gives its three components). The app's shared
+/// row helpers ask this so every keyable row gets its light.
 pub fn channel_of_command(scene: &Scene, command: &crate::Command) -> Option<(u64, Vec<String>)> {
     use crate::Command;
-    let item = match command {
-        Command::EditLight { item, .. } | Command::EditCamera { item, .. } => *item,
-        Command::EditItemCommon { items, .. } => *items.first()?,
+    let (item, targets) = match command {
+        Command::EditLight { item, .. } | Command::EditCamera { item, .. } => {
+            (*item, vec![Target::Item(*item)])
+        }
+        Command::EditItemCommon { items, .. } => {
+            let item = *items.first()?;
+            (item, vec![Target::Item(item)])
+        }
+        // An environment's own channels, then its Environment Material's
+        // (GitHub #41): both edit through EditEnvironment.
+        Command::EditEnvironment { item, .. } => {
+            let env = scene.item(*item)?.environment.as_deref()?;
+            (
+                *item,
+                vec![Target::Item(*item), Target::Layer(env.material.id)],
+            )
+        }
         _ => return None,
     };
     // A setter's command and the row's are the same edit when their debug
@@ -612,34 +655,45 @@ pub fn channel_of_command(scene: &Scene, command: &crate::Command) -> Option<(u6
         Command::EditItemCommon { edit, .. } => {
             Some(format!("item/{}", path(&format!("{edit:?}"))))
         }
+        Command::EditEnvironment { edit, .. } => {
+            Some(format!("environment/{}", path(&format!("{edit:?}"))))
+        }
         _ => None,
     };
     let wanted = shape(command)?;
-    let target = Target::Item(item);
-    channels::TABLES
-        .iter()
-        .flat_map(|t| t.iter())
-        .filter(|c| (c.applies)(scene, target))
-        .find(|c| {
-            (c.get)(scene, target)
-                .and_then(|v| (c.set)(scene, target, v).ok())
-                .is_some_and(|cmd| shape(&cmd).as_ref() == Some(&wanted))
-        })
-        .and_then(|c| {
-            let names = if c.ty == ChannelType::Colour {
-                ["r", "g", "b"].map(|p| format!("{}.{p}", c.name)).to_vec()
-            } else {
-                vec![c.name.to_string()]
-            };
-            names
-                .iter()
-                .all(|n| keyable(scene, item, n))
-                .then_some((item, names))
-        })
+    targets.into_iter().find_map(|target| {
+        let owner = match target {
+            Target::Layer(id) => crate::layer_channels::key_item(id),
+            _ => item,
+        };
+        channels::TABLES
+            .iter()
+            .flat_map(|t| t.iter())
+            .filter(|c| (c.applies)(scene, target))
+            .find(|c| {
+                (c.get)(scene, target)
+                    .and_then(|v| (c.set)(scene, target, v).ok())
+                    .is_some_and(|cmd| shape(&cmd).as_ref() == Some(&wanted))
+            })
+            .and_then(|c| {
+                let names = if c.ty == ChannelType::Colour {
+                    ["r", "g", "b"].map(|p| format!("{}.{p}", c.name)).to_vec()
+                } else {
+                    vec![c.name.to_string()]
+                };
+                names
+                    .iter()
+                    .all(|n| keyable(scene, owner, n))
+                    .then_some((owner, names))
+            })
+    })
 }
 
 /// Every keyable channel of item `id`, transforms first.
 pub fn keyable_channels(scene: &Scene, id: u64) -> Vec<String> {
+    if let Some(layer) = crate::layer_channels::layer_of(id) {
+        return crate::layer_channels::names(scene, layer);
+    }
     if let Some(piece) = scene.animation.rig.piece(id) {
         return crate::rig::channel_names(piece);
     }
@@ -676,6 +730,9 @@ pub fn keyable_channels(scene: &Scene, id: u64) -> Vec<String> {
 
 /// Choice and on/off channels are stepped (TK-14).
 pub fn is_stepped(scene: &Scene, key: &ChannelKey) -> bool {
+    if let Some(layer) = key.layer_id() {
+        return crate::layer_channels::is_stepped(scene, layer, &key.channel);
+    }
     if transform_part(&key.channel).is_some() {
         return false;
     }
@@ -705,6 +762,9 @@ pub fn default_value(scene: &Scene, key: &ChannelKey) -> f64 {
 /// The value channel `key` holds now (its field: the evaluated value plus
 /// any pending edit).
 pub fn read(scene: &Scene, key: &ChannelKey) -> Option<f64> {
+    if let Some(layer) = key.layer_id() {
+        return crate::layer_channels::read(scene, layer, &key.channel);
+    }
     if let Some(v) = crate::rig::read(scene, key.item, &key.channel) {
         return v;
     }
@@ -749,6 +809,9 @@ fn split_component(name: &str) -> (&str, Option<usize>) {
 pub fn write(scene: &mut Scene, key: &ChannelKey, value: f64) -> Result<()> {
     if !value.is_finite() {
         return Err("Not a number".into());
+    }
+    if let Some(layer) = key.layer_id() {
+        return crate::layer_channels::write(scene, layer, &key.channel, value);
     }
     if let Some(r) = crate::rig::write(scene, key.item, &key.channel, value) {
         return r;
@@ -808,7 +871,8 @@ fn apply_quietly(scene: &mut Scene, command: crate::Command) -> Result<()> {
             .ok_or("Not a camera")?
             .apply(edit),
         Command::EditItemCommon { items, edit } => scene.apply_item_common(&items, &edit),
-        _ => Err("This channel can't hold keys yet".into()),
+        Command::MeshOpSet { op, values } => crate::muscle::pose_values(scene, op, &values),
+        other => crate::layer_channels::apply_quietly(scene, other),
     }
 }
 
@@ -1108,6 +1172,8 @@ pub struct AnimSession {
     pub key_time: Option<Tick>,
     /// UIC-119: channels picked by their row labels; `S` keys them.
     pub selected_channels: std::collections::BTreeSet<ChannelKey>,
+    /// #54: the channels last copied, by name, with their values.
+    pub channel_clipboard: Vec<(String, f64)>,
     /// TL-41: selected keys in the track row.
     pub selected_keys: std::collections::BTreeSet<(ChannelKey, Tick)>,
     /// TL-52: selected markers.

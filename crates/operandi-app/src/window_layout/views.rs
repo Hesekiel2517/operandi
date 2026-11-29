@@ -26,6 +26,9 @@ struct Views<'a> {
     window: Option<u32>,
     dock_tabs: bool,
     tab_row: Option<(egui_tiles::TileId, Vec<egui_tiles::TileId>)>,
+    /// A split's resize line was under the pointer or being dragged this
+    /// frame (#83): the next frame's views leave such presses alone.
+    resize_hot: std::cell::Cell<bool>,
 }
 
 impl egui_tiles::Behavior<Pane> for Views<'_> {
@@ -174,6 +177,27 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
         }
     }
 
+    /// The library's own line colours; noting whether a line is hovered
+    /// or dragged, so a press on it never reaches the view beside it
+    /// (#83, UIC-71: the frame's controls take their own presses).
+    fn resize_stroke(
+        &self,
+        style: &egui::Style,
+        resize_state: egui_tiles::ResizeState,
+    ) -> egui::Stroke {
+        use egui_tiles::ResizeState;
+        if resize_state != ResizeState::Idle {
+            self.resize_hot.set(true);
+        }
+        match resize_state {
+            ResizeState::Idle => {
+                egui::Stroke::new(self.gap_width(style), self.tab_bar_color(&style.visuals))
+            }
+            ResizeState::Hovering => style.visuals.widgets.hovered.fg_stroke,
+            ResizeState::Dragging => style.visuals.widgets.active.fg_stroke,
+        }
+    }
+
     /// The gap the layout's size checks count on (minimum sizes, VST-23).
     fn gap_width(&self, _style: &egui::Style) -> f32 {
         operandi_layout::GAP
@@ -185,6 +209,11 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
         let _ = self.count;
         egui_tiles::SimplificationOptions {
             all_panes_must_have_tabs: false,
+            // Compact narrows the left column and hides docked Tool
+            // Properties for the frame; its splits must stay as they are,
+            // to come back unchanged after drawing (toolbar_mode.rs).
+            join_nested_linear_containers: self.app.toolbar.popout_width.is_none(),
+            prune_single_child_containers: self.app.toolbar.popout_width.is_none(),
             ..Default::default()
         }
     }
@@ -349,8 +378,9 @@ pub(crate) fn side_column_divider_at(
     None
 }
 
-// D-07 / UIC-191: the horizontal strip is one row plus its grip and
-// padding. Use its point height for drawing, keeping the saved split shares.
+// D-07 / UIC-191: a docked strip is its tabs' width plus padding (always
+// vertical since TMB-02). Use that width for drawing, keeping the saved
+// split shares.
 struct FixedToolTabs {
     split: egui_tiles::TileId,
     row: egui_tiles::TileId,
@@ -358,32 +388,19 @@ struct FixedToolTabs {
 }
 
 impl FixedToolTabs {
-    /// `horizontal`: the strip is a row (fixed height in a top-to-bottom
-    /// split); otherwise a vertical strip (fixed width in a side-by-side
-    /// split). `size` is the tree's available size.
-    fn size_row(
-        tree: &mut egui_tiles::Tree<Pane>,
-        size: egui::Vec2,
-        horizontal: bool,
-    ) -> Option<Self> {
+    /// The strip's fixed width in its side-by-side split. `size` is the
+    /// tree's available size.
+    fn size_row(tree: &mut egui_tiles::Tree<Pane>, size: egui::Vec2) -> Option<Self> {
         let row = tree.tiles.find_pane(&Pane::ToolTabs)?;
         if !tree.tiles.is_visible(row) {
             return None;
         }
         let split = tree.tiles.parent_of(row)?;
-        let (dir, extent, row_height) = if horizontal {
-            (
-                egui_tiles::LinearDir::Vertical,
-                size.y,
-                toolbox::HORIZONTAL_TOOL_TABS_HEIGHT,
-            )
-        } else {
-            (
-                egui_tiles::LinearDir::Horizontal,
-                size.x,
-                toolbox::VERTICAL_TOOL_TABS_WIDTH,
-            )
-        };
+        let (dir, extent, row_height) = (
+            egui_tiles::LinearDir::Horizontal,
+            size.x,
+            toolbox::VERTICAL_TOOL_TABS_WIDTH,
+        );
         let height = Self::available_extent(tree, split, extent, dir)?;
         let egui_tiles::Tile::Container(egui_tiles::Container::Linear(linear)) =
             tree.tiles.get(split)?
@@ -839,7 +856,23 @@ impl Operandi {
             self.layouts.shares_at_press = Some(shares_before.clone());
         }
         let collapsed_before = left || right;
+        // Compact narrows the docked column to its icons for this frame
+        // only (toolbar_mode.rs).
+        let compact = (self.toolbar_mode() == crate::toolbar_mode::ToolbarMode::Compact
+            && !matches!(
+                self.panel_maximized,
+                Some(Pane::Toolbox | Pane::ToolProperties)
+            ))
+        .then(|| crate::toolbar_mode::lay_compact_column(tree))
+        .flatten();
+        // Only the tree that holds the toolbox says where its column is.
+        if tree.tiles.find_pane(&Pane::Toolbox).is_some() {
+            self.toolbar.popout_width = compact.as_ref().map(|(_, width)| *width);
+        }
         self.draw_tree(ui, tree, requests, count, None, true);
+        if let Some((column, _)) = compact {
+            crate::toolbar_mode::restore_compact_column(tree, column);
+        }
         // BARS (Jason, 2026-11-19: lost with docking): double-clicking the
         // divider between a side column and the rest collapses that
         // column; inner dividers keep plain resizing.
@@ -968,28 +1001,29 @@ impl Operandi {
         window: Option<u32>,
         dock_tabs: bool,
     ) {
-        // Some(true) / Some(false): a standalone strip docked as a row or
-        // a column; None: the stock strip inside the toolbox.
+        // Some: a standalone strip docked beside a panel; None: the
+        // toolbox's own strip.
         let fixed = self
             .layouts
             .tool_tabs_horizontal
             .filter(|_| window.is_none())
-            .and_then(|horizontal| FixedToolTabs::size_row(tree, ui.available_size(), horizontal));
+            .and_then(|_| FixedToolTabs::size_row(tree, ui.available_size()));
         let before = tree.clone();
         if dock_tabs && tree.dragged_id(ui.ctx()).is_some() {
             ui.ctx().stop_dragging();
         }
-        tree.ui(
-            &mut Views {
-                app: self,
-                requests,
-                count,
-                window,
-                dock_tabs,
-                tab_row: None,
-            },
-            ui,
-        );
+        let mut behavior = Views {
+            app: self,
+            requests,
+            count,
+            window,
+            dock_tabs,
+            tab_row: None,
+            resize_hot: Default::default(),
+        };
+        tree.ui(&mut behavior, ui);
+        let resize_hot = behavior.resize_hot.get();
+        self.resize_line_hot_now |= resize_hot;
         // UIC-155 / D-05: main-window tabs share the app's docking
         // gesture. Stop the library from applying its own drop.
         if dock_tabs && tree.dragged_id(ui.ctx()).is_some() {
@@ -1049,19 +1083,24 @@ impl Operandi {
         // A press on the Viewport Properties popover (which may hang over
         // another view) doesn't make that view active.
         let popover = self.corner.popover_rect;
+        // Nor does one on the tool bar's strip or pop-out floating over
+        // its edge (TMB-08).
         let pressed_here = ui.input(|i| {
             i.pointer.any_pressed()
-                && i.pointer
-                    .interact_pos()
-                    .is_some_and(|p| area.contains(p) && !popover.is_some_and(|r| r.contains(p)))
+                && i.pointer.interact_pos().is_some_and(|p| {
+                    area.contains(p)
+                        && !popover.is_some_and(|r| r.contains(p))
+                        && !self.over_toolbar_float(p)
+                })
         });
         // The wheel zooms the view under the pointer, which becomes the
         // active one, as the view keys do: no click first (Jason,
         // 2026-11-08).
+        let scroll = self.view_scroll(ui).y;
         let scrolled_here = view != self.active_view
             && !egui::Popup::is_any_open(ui.ctx())
             && ui.input(|i| {
-                i.smooth_scroll_delta.y != 0.
+                scroll != 0.
                     && i.pointer.hover_pos().is_some_and(|p| {
                         area.contains(p) && !popover.is_some_and(|r| r.contains(p))
                     })

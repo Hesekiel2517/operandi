@@ -245,19 +245,10 @@ impl ActionContext {
             .active()
             .ok_or("Select a mesh; empty item selection targets nothing")?;
         if scene.selection.mode == Mode::Item {
-            // IT-07: a child item's typed Move changes its own local channels.
-            if self != Self::default() {
-                // Spec: VAC-Q04
-                return Err(
-                    "This action center isn't supported for items yet; use None or World".into(),
-                );
-            }
-            // Preserve the admitted item-local Euler/scale workflow. No mesh
-            // centroid or component center is silently applied to item edits.
-            return Ok(ActionFrame {
-                center: item.transform.translation,
-                basis: DMat3::IDENTITY,
-            });
+            // Item mode takes every Action Center (AC-RULES v6, section
+            // 4): the frame of the primary item, from its own pivot, its
+            // parent or a fixed point (`item_pivots.rs`).
+            return crate::item_pivots::handle_frame(self, scene, None);
         }
         if !scene.shows(item) || scene.world_matrix(item.id)? != glam::DMat4::IDENTITY {
             return Err(
@@ -880,13 +871,18 @@ pub fn handle_edge(
 /// The selected point a handle sits on (see above).
 pub fn handle_vertex(base: &Scene, symmetry: crate::Symmetry, pick: HandlePick) -> Option<u32> {
     let mesh = &base.active()?.mesh;
-    let points: Vec<u32> = base
+    let mut points: Vec<u32> = base
         .selection
         .vertices
         .iter()
         .copied()
         .filter(|&v| (v as usize) < mesh.vertices.len())
         .collect();
+    // Vertex Bevel and Extrude with nothing selected work on every point
+    // (VE08, GitHub #93): the handle picks from all of them.
+    if points.is_empty() {
+        points = (0..mesh.vertices.len() as u32).collect();
+    }
     let side: BTreeSet<u32> = handle_side_points(base, symmetry, &points)
         .into_iter()
         .collect();
@@ -914,6 +910,9 @@ fn handle_box_centre(base: &Scene, symmetry: crate::Symmetry, edges: bool) -> Op
             .iter()
             .flat_map(|&(a, b)| [a, b])
             .collect()
+    } else if base.selection.vertices.is_empty() {
+        // Nothing selected: every point (VE08, GitHub #93).
+        (0..mesh.vertices.len() as u32).collect()
     } else {
         base.selection.vertices.clone()
     };

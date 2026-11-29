@@ -492,9 +492,11 @@ fn editor_rows_are_single_undo_steps_and_refusals_change_nothing() {
             .is_err()
     );
     // A corner point is a valid Vertex Bevel now (VX-B03); with no point
-    // selected it is still refused.
+    // selected it works on every point (GitHub #93), and starting changes
+    // nothing.
     e.scene.selection.vertices.clear();
-    assert!(e.dispatch(Command::Activate(Tool::VertexBevel)).is_err());
+    e.dispatch(Command::Activate(Tool::VertexBevel)).unwrap();
+    e.dispatch(Command::Cancel).unwrap();
     assert_eq!(e.history.undo.len(), history);
     assert_eq!(
         e.scene.active().unwrap().mesh,

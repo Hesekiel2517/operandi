@@ -2,18 +2,18 @@
 Cube
 Sphere
 Cylinder
-Transform  [Y] 
-Move  [W] 
-Rotate  [E] 
-Axis Rotate  [Alt+Shift+E] 
+Transform	Y
+Move	W
+Rotate	E
+Axis Rotate	Alt+Shift+E
 Tack Tool
 Topology Pen
 Retopo Sketch
-Scale  [R] 
-Element Move  [T] 
-Bevel  [B] 
+Scale	R
+Element Move	T
+Bevel	B
 Twist Bevel
-Extrude  [Shift+X] 
+Extrude	Shift+X
 Smooth Shift
 Thicken
 Bridge
@@ -22,18 +22,18 @@ Spike
 Cube
 Sphere
 Cylinder
-Transform  [Y] 
-Move  [W] 
-Rotate  [E] 
-Axis Rotate  [Alt+Shift+E] 
+Transform	Y
+Move	W
+Rotate	E
+Axis Rotate	Alt+Shift+E
 Tack Tool
 Topology Pen
 Retopo Sketch
-Scale  [R] 
-Element Move  [T] 
-Bevel  [B] 
+Scale	R
+Element Move	T
+Bevel	B
 Twist Bevel
-Extrude  [Shift+X] 
+Extrude	Shift+X
 Smooth Shift
 Thicken
 Bridge
@@ -42,18 +42,18 @@ Spike
 Cube
 Sphere
 Cylinder
-Transform  [Y] 
-Move  [W] 
-Rotate  [E] 
-Axis Rotate  [Alt+Shift+E] 
+Transform	Y
+Move	W
+Rotate	E
+Axis Rotate	Alt+Shift+E
 Tack Tool
 Topology Pen
 Retopo Sketch
-Scale  [R] 
-Element Move  [T] 
-Bevel  [B] 
+Scale	R
+Element Move	T
+Bevel	B
 Twist Bevel
-Extrude  [Shift+X] 
+Extrude	Shift+X
 Smooth Shift
 Thicken
 Bridge
@@ -62,18 +62,18 @@ Spike
 Cube
 Sphere
 Cylinder
-Transform  [Y] 
-[x] Move  [W] 
-Rotate  [E] 
-Axis Rotate  [Alt+Shift+E] 
+Transform	Y
+[x] Move	W
+Rotate	E
+Axis Rotate	Alt+Shift+E
 Tack Tool
 Topology Pen
 Retopo Sketch
-Scale  [R] 
-Element Move  [T] 
-Bevel  [B] 
+Scale	R
+Element Move	T
+Bevel	B
 Twist Bevel
-Extrude  [Shift+X] 
+Extrude	Shift+X
 Smooth Shift
 Thicken
 Bridge
@@ -82,18 +82,18 @@ Spike
 Cube
 Sphere
 Cylinder
-Transform  [Y] 
-Move  [W] 
-Rotate  [E] 
-Axis Rotate  [Alt+Shift+E] 
+Transform	Y
+Move	W
+Rotate	E
+Axis Rotate	Alt+Shift+E
 Tack Tool
 Topology Pen
 Retopo Sketch
-Scale  [R] 
-Element Move  [T] 
-Bevel  [B] 
+Scale	R
+Element Move	T
+Bevel	B
 Twist Bevel
-Extrude  [Shift+X] 
+Extrude	Shift+X
 Smooth Shift
 Thicken
 Bridge
@@ -102,18 +102,18 @@ Spike
 Cube
 Sphere
 Cylinder
-Transform  [Y] 
-Move  [W] 
-Rotate  [E] 
-Axis Rotate  [Alt+Shift+E] 
+Transform	Y
+Move	W
+Rotate	E
+Axis Rotate	Alt+Shift+E
 Tack Tool
 Topology Pen
 Retopo Sketch
-Scale  [R] 
-Element Move  [T] 
-Bevel  [B] 
+Scale	R
+Element Move	T
+Bevel	B
 Twist Bevel
-Extrude  [Shift+X] 
+Extrude	Shift+X
 Smooth Shift
 Thicken
 Bridge
@@ -122,18 +122,18 @@ Spike
 Cube (greyed: Finish the open dialog, menu or drag first)
 Sphere (greyed: Finish the open dialog, menu or drag first)
 Cylinder (greyed: Finish the open dialog, menu or drag first)
-Transform  [Y]  (greyed: Finish the open dialog, menu or drag first)
-Move  [W]  (greyed: Finish the open dialog, menu or drag first)
-Rotate  [E]  (greyed: Finish the open dialog, menu or drag first)
-Axis Rotate  [Alt+Shift+E]  (greyed: Finish the open dialog, menu or drag first)
+Transform	Y (greyed: Finish the open dialog, menu or drag first)
+Move	W (greyed: Finish the open dialog, menu or drag first)
+Rotate	E (greyed: Finish the open dialog, menu or drag first)
+Axis Rotate	Alt+Shift+E (greyed: Finish the open dialog, menu or drag first)
 Tack Tool (greyed: Finish the open dialog, menu or drag first)
 Topology Pen (greyed: Finish the open dialog, menu or drag first)
 Retopo Sketch (greyed: Finish the open dialog, menu or drag first)
-Scale  [R]  (greyed: Finish the open dialog, menu or drag first)
-Element Move  [T]  (greyed: Finish the open dialog, menu or drag first)
-Bevel  [B]  (greyed: Finish the open dialog, menu or drag first)
+Scale	R (greyed: Finish the open dialog, menu or drag first)
+Element Move	T (greyed: Finish the open dialog, menu or drag first)
+Bevel	B (greyed: Finish the open dialog, menu or drag first)
 Twist Bevel (greyed: Finish the open dialog, menu or drag first)
-Extrude  [Shift+X]  (greyed: Finish the open dialog, menu or drag first)
+Extrude	Shift+X (greyed: Finish the open dialog, menu or drag first)
 Smooth Shift (greyed: Finish the open dialog, menu or drag first)
 Thicken (greyed: Finish the open dialog, menu or drag first)
 Bridge (greyed: Finish the open dialog, menu or drag first)
@@ -142,18 +142,18 @@ Spike (greyed: Finish the open dialog, menu or drag first)
 Cube
 Sphere
 Cylinder
-Transform  [Y] 
-Move  [Ctrl+M] 
-Rotate  [E] 
-Axis Rotate  [Alt+Shift+E] 
+Transform	Y
+Move	Ctrl+M
+Rotate	E
+Axis Rotate	Alt+Shift+E
 Tack Tool
 Topology Pen
 Retopo Sketch
-Scale  [R] 
-Element Move  [T] 
-Bevel  [B] 
+Scale	R
+Element Move	T
+Bevel	B
 Twist Bevel
-Extrude  [Shift+X] 
+Extrude	Shift+X
 Smooth Shift
 Thicken
 Bridge

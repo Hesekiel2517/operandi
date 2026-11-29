@@ -1310,8 +1310,14 @@ mod history_widget_tests {
                 .filter(|(t, _)| t.starts_with("Undo"))
                 .collect::<Vec<_>>()
         );
+        // The toolbar button keeps its bracketed key; the menu entry paints
+        // its shortcut on its own at the right end (#88, UIC-315).
         assert!(
-            menu.iter().filter(|(text, _)| text == expected).count() >= 2,
+            menu.iter().any(|(text, _)| text == expected)
+                && menu.iter().any(|(text, _)| text == "Undo Begin Extrude")
+                && menu
+                    .iter()
+                    .any(|(text, _)| *text == crate::menu_chord_text::chord_text("Ctrl+U")),
             "toolbar and fallback popup must each paint the label: {menu:?}"
         );
     }
@@ -1483,7 +1489,8 @@ mod mode_availability_tests {
             let edge = menu
                 .iter()
                 .rev()
-                .find(|(t, _)| t == "Edges  [Ctrl+2] ")
+                // The menu entry: its label, its shortcut painted apart (#88).
+                .find(|(t, _)| t == "Edges")
                 .unwrap()
                 .1;
             frame(

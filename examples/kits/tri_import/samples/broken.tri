@@ -1,0 +1,3 @@
+# Line 3 has only eight numbers: the import fails with that line's number.
+0 0 0   1 0 0   1 0 1
+0 0 0   1 0 1   0 0

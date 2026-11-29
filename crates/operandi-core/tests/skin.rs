@@ -64,6 +64,7 @@ fn arm(w: f64, interpolation: u32) -> Arm {
             },
             selection: None,
             selops: Vec::new(),
+            falloffs: Vec::new(),
         }],
         next_id: 1,
     });
@@ -274,6 +275,7 @@ fn sk52_skinning_fifty_thousand_points_on_sixty_joints() {
             },
             selection: None,
             selops: Vec::new(),
+            falloffs: Vec::new(),
         }],
         next_id: 1,
     });

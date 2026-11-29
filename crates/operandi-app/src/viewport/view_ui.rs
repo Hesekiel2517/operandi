@@ -44,6 +44,12 @@ impl Operandi {
             if let Some(wait) = self.camera_view_settle_in() {
                 ui.ctx().request_repaint_after(wait);
             }
+            // A texture's shader compiling in the background: look again
+            // soon, so it shows when ready without a pointer move.
+            if self.viewport_gpu.as_ref().is_some_and(|g| g.compiling()) {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(30));
+            }
             let painter = ui.painter_at(r);
             match self.display.settings.drawing.background {
                 view_display::Background::None => {
@@ -977,6 +983,21 @@ impl Operandi {
                 .iter()
                 .map(|&id| (id, self.plain_wire_as(active_now.contains(&id))))
                 .collect();
+            // MU-41: muscles draw as wire only. A selected one takes the
+            // view's active wire colour; otherwise its Draw Options colour
+            // (CP-D07; a new muscle gets a red), else the usual wire.
+            let muscle_wire: std::collections::BTreeMap<u64, Color32> = display_scene
+                .items
+                .iter()
+                .filter(|i| operandi_core::muscle::is_muscle(i))
+                .map(|i| {
+                    let active = active_now.contains(&i.id);
+                    let own = (!active)
+                        .then(|| crate::item_extras_ui::draw_options_color(i))
+                        .flatten();
+                    (i.id, own.unwrap_or_else(|| self.plain_wire_as(active)))
+                })
+                .collect();
             let radii = self.point_radii();
             // Show Selections as drawn now (off while a brush hides it).
             let selections_drawn = self.shows_selections();
@@ -1125,6 +1146,12 @@ impl Operandi {
                             box_wire[&item.id],
                             &mut draw.overlay.edges,
                         );
+                        continue;
+                    }
+                    // MU-41: a muscle shows as wire, so the skin over it is
+                    // what you see.
+                    if let Some(&color) = muscle_wire.get(&item.id) {
+                        wire_strokes(&item.mesh, matrix, color, &mut draw.overlay.edges);
                         continue;
                     }
                     let (item, matrix) = placed(item, matrix);
@@ -1504,6 +1531,12 @@ impl Operandi {
             if let Some(gpu) = &mut self.viewport_gpu {
                 if resident_on {
                     gpu.retain_resident(&held);
+                }
+                // A painted image's changed tiles (undo, redo, UV-view
+                // strokes) go into the texture the views already have.
+                #[cfg(feature = "painting")]
+                for (key, rect, rgba) in self.resident_cache.take_painted_patches() {
+                    gpu.patch_painted(key, rect, &rgba);
                 }
                 let scale = ctx.pixels_per_point();
                 let drawable = [
@@ -2536,6 +2569,15 @@ impl Operandi {
                     Stroke::new(1.5f32, palette::lasso()),
                     egui::StrokeKind::Middle,
                 );
+            }
+            // The pointer shows what the navigation drag does (Leo,
+            // 2026-11-28): a drawn sign in place of the system pointer.
+            if let Some(g) = &self.navigation
+                && let input::GestureKind::Navigate(kind) = g.kind
+                && r.contains(g.last)
+            {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::None);
+                nav_cursor::draw(&painter, g.last, kind);
             }
             self.paint_weld_drag(&painter, r);
             if self.status.starts_with("Help:") {

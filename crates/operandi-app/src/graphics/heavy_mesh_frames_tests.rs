@@ -175,6 +175,7 @@ fn posing(side: u32) {
             },
             selection: None,
             selops: Vec::new(),
+            falloffs: Vec::new(),
         }],
         next_id: 1,
     });

@@ -390,7 +390,12 @@ pub fn sweep_geometry(
     // the surface stays one consistent piece: in chain order a start cap
     // runs with the first step's polygons, an end cap against the last's.
     if !full {
+        // GitHub #91: the start and end caps of an open profile meet the
+        // axis at the same feet (with no Offset), so they share those
+        // points and the edge between them, instead of each adding its own
+        // and leaving a doubled edge on the axis.
         for (chain, closed) in &profile.chains {
+            let mut feet: Vec<u32> = Vec::new();
             for (k, at_start, on) in [
                 (0, true, lathe.sweep.cap_start),
                 (rings - 1, false, lathe.sweep.cap_end),
@@ -404,8 +409,16 @@ pub fn sweep_geometry(
                     for &end in [chain[chain.len() - 1], chain[0]].iter() {
                         if !pole[end] {
                             let w = world_points[ring(k, end) as usize];
-                            mesh.vertices.push(local.transform_point3(c.foot(w)));
-                            vertices.push(mesh.vertices.len() as u32 - 1);
+                            let foot = c.foot(w);
+                            let shared = feet.iter().copied().find(|&f| {
+                                at_world(mesh.vertices[f as usize]).distance(foot) <= ON_AXIS
+                            });
+                            let f = shared.unwrap_or_else(|| {
+                                mesh.vertices.push(local.transform_point3(foot));
+                                feet.push(mesh.vertices.len() as u32 - 1);
+                                mesh.vertices.len() as u32 - 1
+                            });
+                            vertices.push(f);
                         }
                     }
                 }

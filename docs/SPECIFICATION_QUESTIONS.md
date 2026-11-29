@@ -1260,7 +1260,8 @@ From the spec-side replay of 2026-11-03 (behaviour note), rerun in
   or self-intersecting inner polygon when Bevel's Inset passes the centre
   (PB-C-01/04: PB-O-B4-square-inset0.5/0.6, rect-inset0.6, B5-L-inset0.6),
   a keyhole polygon that repeats two points when merging a ring with a
-  hole (CMD-P-05), and two coincident zero-area triangles at a chamfered
+  hole (CMD-P-05; since 2026-11-29 two ordinary polygons, CMD-Q-HOLE),
+  and two coincident zero-area triangles at a chamfered
   edge's interior end (EBC-B3-06). Operandi refuses all three because its
   meshes don't allow self-intersecting polygons, repeated corners or
   duplicate faces. Allowing them touches validation, triangulation and
@@ -2564,7 +2565,8 @@ defined; most keep Operandi's behaviour so far. Readings to confirm:
   just it (one undo step for the mode, one for the pick). Off, the click
   still opens the selection menu. Does the reference also select it?
 - **PREF-Q13 X-ray transparency.** Transparency: Selection is the hidden
-  selection's opacity, 0 % (today: hidden) by default; drawn on the
+  selection's opacity, 50 % by default (#69, 2026-11-28; it was 0 %, hidden,
+  which read as missing); drawn on the
   graphics card for selected points, edges and polygon wire. Handles: the
   hidden handle's opacity, 100 % (today: always drawn) by default; judged
   at each handle's middle, not while a drag changes the scene. Which way
@@ -4280,6 +4282,8 @@ picks the spec leaves open, all provisional:
   world positions, where the handle sits. `Scene::item_pivots` is the one
   place to switch to each item's own origin. One selected item still
   turns about itself.
+  *Replaced 2026-11-28 by AC-RULES v6 section 4: each item about its own
+  pivot (ACR-Q35).*
 - **MAM-Q09 Symmetry with several meshes.** Each mesh mirrors in its own
   space as before; the shared handle doesn't take Symmetry's side-of-the-
   first-pick adjustment that one mesh gets.
@@ -8520,6 +8524,9 @@ readings (numbering continues the spec's PNT-Q list where it named one):
 - **PNT-Q19** Live display re-sends the whole image to the GPU at most
   about 30 times a second during a stroke, not only the changed tiles
   (the stroke tracks the changed rectangle for that later).
+  *Closed 2026-11-27 (painting speed pass):* only changed 64 × 64 tiles go
+  to the card, every frame, in the 3D views, the UV view, the Image Viewer
+  and the Images list; undo and redo write back only the stroke's tiles.
 - **PNT-Q20** Only the paint target's mesh is painted, and only it hides
   texels (other meshes in front don't block the paint); every polygon of
   the mesh takes paint, not only those the target's material group covers.
@@ -8696,6 +8703,8 @@ stage 1's PNT-Q10 (the viewport shows a picked PSD layer).
   rectangle (and the mip pixels over it) into the texture, every frame; a
   UV-view stroke still sends whole pictures ~30 a second, and the Images
   viewer window updates at the release.
+  *Closed 2026-11-27:* the UV view's and viewer's textures take only the
+  changed tiles too (see PNT-Q19).
 - **PNT-Q59** Tool-choice flyouts: Fill / Linear / Radial Gradient, Blur
   / Sharp, Procedural / Sphere, and one Inks flyout (its items add or
   remove that ink). Line, Smudge and Lasso stand alone. Hold or
@@ -8774,14 +8783,20 @@ stage 1's PNT-Q10 (the viewport shows a picked PSD layer).
   undo, save/reopen, every export, subdivision and every command (tests
   `one_point_polygon`). Unclear: whether the reference draws it (Operandi
   draws only the point), and what tools such as Extrude do with it.
-- **CMD-Q-HOLE Merge with holes (provisional bridge choice).** Spec:
-  mesh-commands-2026-11-02 CMD-P-05. *Built:* a selected region with holes
-  merges into one keyhole polygon: the outer border, then each hole joined
-  by a doubled bridge along one removed interior edge (its two points
-  repeat). Of the candidate edges the highest-numbered is the bridge,
-  which gives the measured 10–14. Unclear: the reference's rule for the
-  bridge and for several holes (only one hole measured). The viewport
-  fills the keyhole and leaves the hole open.
+- **CMD-Q-HOLE Merge with holes. Decided (Jason, 2026-11-29): no keyhole
+  polygons, a deliberate difference from the reference.** Spec:
+  mesh-commands-2026-11-02 CMD-P-05. The reference merges a ring into one
+  keyhole polygon (the outer border, then the hole, joined by a doubled
+  bridge whose two points repeat). Operandi has no keyhole polygons, as a
+  former developer of the reference suggested on the forum: every tool
+  would otherwise have to allow for them. *Built:* a region with holes is
+  cut along two interior edge paths per hole (the second starting as far
+  round the hole as one reaches, through interior points only) into
+  ordinary polygons, the way Path Slice (PS-13) and Drill already split
+  holes, so a ring merges into two polygons and each extra hole adds one.
+  A region whose holes can't be cut that way is refused. Oracle replay
+  pins CMD-O-merge-ring-with-hole as a known departure (16/2 instead of
+  16/1).
 - **M17-Q04 reversed for plain Bevel (needs Jason's OK).** Spec:
   polygon-bevel-2026-11-02 PB-C-01/04. Jason chose earlier to refuse
   insets past the centre; this batch's brief asked for the reference's
@@ -10065,6 +10080,7 @@ BEHAVIOR-ACS-FEATURES v1 (ACS-xx there; ACSF here so they don't clash with the a
 - ACSF-Q04 ACS-22 module options (vertebrae, neck joints, twist joints) are one set for the rig, shared by both sides of a mirrored pair. Lowering a count that would delete bound joints is refused ("unbind it…"). Provisional.
 - ACSF-Q05 ACS-23/25 serial pieces: vertebrae and twist joints sit evenly in line along the line between two guides, as joints of the chain (so they take weights), not yet twist-spreading drivers; that waits for controllers. Provisional.
 - ACSF-Q06 ACS-34 Fit Guides to Mesh: the rig root goes to the mesh's floor at its bounds centre, Reference Size becomes its height, guides go to the Biped template, then each is centred inside the mesh by rays: spine and head front to back, arm joints up-down and front to back, leg joints across (from their own side) and front to back, the head top, fingertip and toe tip to the mesh's surface. Assumes a T pose facing +Z with the character's left on +X. Provisional.
+- ACSF-Q07 ACS3 port phase 1 (`acs3_biped.rs`, from ACS3's own source): ACSF-Q03 for the ACS3 Biped follows ACS3 (right guides drive their left twins, the whole matrix mirrored) when both sides or only centre guides moved; the moved side still leads when only one did. ACSF-Q05 follows ACS3: twist joints are leaves of their limb joint at i/(n+1), turned like it. Still ours: extra Neck Joints spread from Neck Seg 1 to the Head Base (ACS3's Biped neck has none), and Fit to Mesh's per-guide rays (ACS3 fits by hand); face, eye, finger and foot-pivot guides keep their template places relative to their parent. Provisional.
 
 - RG-Q90 Items list rig rows (rig-items-list): a piece row selects its item and stays marked; renaming stores the piece's own name (`operandi.rig.rename`, empty = the kind's label); the eye column is the piece's Enable; IK pieces delete with Remove IK. A skin row (SK-36) opens to its joint influences; its menu has Enable, Bake Weights, Duplicate and Freeze, Delete (Unbind, Setup only); Rename, Duplicate and plain Freeze (which must ask first) aren't there yet. Provisional.
 - RG-Q91 Flaky under load: `rig_phase4::rg06_only_items_downstream_of_a_change_are_evaluated` asserts a debug-build frame time (200 constrained items under 41.7 ms); with the Mac busy (load average ~53, 2026-11-23) it measured 45.9 and 56.6 ms and failed, and passes when the machine is quiet. Left as it is for now; the fix is to time the release build (or count evaluations instead of milliseconds). Open.
@@ -10262,7 +10278,7 @@ Built: what a press off the handle does under each Action Center (`ActionContext
 - ACR-Q16 A press that moves the centre first keeps what the tool did so far as its own step, as the old empty-space press did; section 7's "re-apply in the new frame" is for menu changes.
 - ACR-Q17 A placed centre snaps to the selection's own points, edges and polygons too (SN2-17 leaves what the tool moves out of a handle drag's targets; nothing moves while a centre is placed), and the search is at the pointer, not at the old centre's height above it.
 - ACR-Q18 Gone with VAC-Q02: a press on the selected element no longer puts a moved centre back (under None and Automatic every press places; under the others nothing moves).
-- ACR-Q19 Item mode is unchanged; its presses come with the Item-mode step.
+- ACR-Q19 Item mode is unchanged; its presses come with the Item-mode step. *Done in step 4: Item mode follows the same press rule.*
 - ACR-Q20 In a UV view with a UV tool on, Element picks the UV point or edge under every click (UVT-133 was one click).
 
 ## Solid Sketch handles (#45, 2026-11-27)
@@ -10283,6 +10299,49 @@ Built: the pivot service resolves a drag's base once into groups (`pivot_service
 - ACR-Q28 **Local handle on touching faces (Jason's hands-on check, 2026-11-27).** A wedge, its two sloped faces selected left then right, Local, Rotate. The faces share the ridge, so C-LOCAL makes them one cluster: the handle sits at the cluster's box middle with axes fitted to all its points (the longer left face dominates), and pick order plays no part. Jason expected the handle on the last-selected face with that face's own frame. The sheet says cluster centre and cluster frame; which to build is his call. Also open under the sheet's own wording: A-LOCAL's Z should be the cluster's normal vote itself, where the code takes the fitted direction nearest it (the review's A-LOCAL row). Steps 2 and 3 behave the same here. Tests: `ac_local_touching_faces.rs` (his expectation is the ignored one).
 - ACR-Q29 **Local's axes: the sheet's Z-normal against a typed Rotate case (2026-11-28, branch ac-rewrite-3b).** Jason's report: a cube's two opposite X walls, Local, Rotate, Symmetry off: the ring about the shared level direction leaned the walls opposite ways. Cause: AC-Q5 (the normal on the item axis nearest it) gave the wall facing −X the opposite Z. Built: A-LOCAL as AC-RULES v6 has it, Z on the normal at any tilt, X along the surface pointed to +X, Y = Z × X; AC-Q5 and ACS-12 ("Local Y is the island normal") are superseded. The recorded cases disagree with each other: ACS-H-local-x-pair-scale (Scale 2, 1.5, 1 typed, Symmetry X) was recorded with Z along the normal and now passes; ACS-HL-rotate-local-typedRY30 (Rotate Y 30 typed, Symmetry off) was recorded turning each island about its normal, which is Rotate Z under the sheet, and is now a known gap. Which is right for Rotate? Start: eight islands selected, Local, Rotate Y 30 typed. (Keeping Y on the normal at any tilt would also fix Jason's report and pass the Rotate case, but fail the Scale case and the sheet.)
 - ACR-Q30 **A-LOCAL details the sheet leaves open, provisional.** (a) Both in-surface directions as near X (a wall facing straight along X): the one nearer the item's Z, pointed to +Z, so the wall gets its level direction, as A-ELEM takes world Z there; still equal, the one of more spread (ACL-Q3). (b) Z on a cluster that isn't flat is the principal direction nearest the normal vote, not the vote itself: ACS-HL-scale-local-dragX and -rotate-local-dragRing were recorded that way on the bent strip (to 1e-3). (c) A vote that mostly cancels still falls back to the cluster's shape (FG-Q02). (d) "Nearest X" is the item's X (ACL-Q4), the sheet says world X; the two agree on an item that isn't turned.
+
+## Action Center rule sheet v6, step 4: Item mode (2026-11-28, branch ac-rewrite-4, provisional)
+
+Built: Item transforms go through the pivot service (`item_pivots.rs`): one frame per item, the items' pivots as the "points". Origin, Parent, Element, Screen and a placed centre turn items round that centre; every other centre is the item's own pivot. Axes: World / Work Plane / Screen as chosen, Parent the parent's, Selection / Element / Local / Pivot the item's own. Symmetry never applies. Presses follow `ActionContext::press` in Item mode too (answers ACR-Q19). VAC-Q04's refusal is gone.
+
+- ACR-Q31 **(none) in Item mode still writes the channels.** The sheet makes (none) C-AUTO + World axes, the same as Automatic. Built: with the default Action Center the values go straight into Position, Rotation and Scale as before (IT-07: one child item moves in its parent's space; Rotate adds to the three angles; Scale multiplies the item's own scale; MAM-Q10: several items move in the world). Automatic and every other Action Center use their centre and axes exactly. Kept because a World-axis uneven Scale of a turned item can't be stored (ACR-Q32), so the default Scale would stop working on any turned item. Should (none) follow the sheet anyway?
+- ACR-Q32 **An edit that would skew an item is refused.** Position, Rotation and Scale hold no skew. An uneven scale along axes turned from the item's own (Origin, Item World, Parent axes on a turned item), or a turn under an unevenly scaled parent, would need it. Built: the preview is refused with "<item> would be skewed: ..." and nothing moves; an even scale, and a scale along axes that line up with the item's own in any order, work. Alternatives: move the item and drop the skew (closest fit), or move its pivot only and leave its scale alone. Which? *Answered (Jason's card, 2026-11-28, relayed by the coordinator): step 4 merges with the refusal as built; skew support for items is a separate job afterwards.*
+- ACR-Q33 **Pivot's axes with several items.** A-PIVOT reads "the active item's own axes". Built: each item's own axes in Item mode (so Pivot and Item Local agree there); with the active item's axes for all, an uneven Scale would skew every item turned differently. Confirm.
+- ACR-Q34 **Screen before a press in Item mode** ("each item's own pivot until pressed"): `CenterMode::Screen` holds one point (ACR-Q11), so choosing Screen in Item mode puts it on the primary item's pivot; several items go round that point until a press places it.
+- ACR-Q35 **Several items with (none) or Automatic now turn and scale each about its own pivot** (the sheet's C-AUTO in Item mode). This replaces MAM-Q08's shared middle; the handle sits on the primary item. A press beside the items places one centre for all of them, which gives the old behaviour. That press now counts for one item too: with Rotate or Scale on, a press beside an item under (none) or Automatic puts the centre there and the item goes round it (before, the handle jumped to the press but the item turned in place).
+- ACR-Q36 **Details the sheet leaves open, provisional.** (a) A placed centre (C-AUTO's press, a typed centre) is one centre for every item, and stays where it was put after a Move step (in component modes the frame rides along, ACR-Q23); between drags the Item-mode frame is the Action Center's own answer, so Origin stays the origin. (b) A-ELEM uses each item's own axes, so in Item mode an Element pick only moves the centre. (c) An item's own axes under an unevenly scaled parent: X as it is, Y made square to it, Z = X × Y. (d) An item's pivot is its position, or its rig pivot (RG-14); with rig pieces the handle shows the rigged place and the edit is written to the item's own channels. (e) After a turn about another frame the three rotation angles are the set nearest the old values. (f) A Texture Locator's projection drag (PD-Q06) works under (none) only. (g) Tool presets in Item mode are unchanged (Axis Rotate keeps the user's centre).
+
+## Keyable Properties channels (GitHub #41, 2026-11-28, provisional)
+
+- KC-Q1 **Which state shows when several apply.** UIC-112 lists the states but not their order. Built: driven first (a key under a driven channel does nothing), then edited / key / animated, then driver, then none / constant. An animated channel that also feeds a link shows its key state, not the arrow.
+- KC-Q2 **Layer channel names.** A material or texture layer's settings key by their label in snake case (`diffuse_amount`), the same keys the node view wires into; the table channels keep their names (`opacity`). Provisional until the reference name map names material channels.
+
+- **MSF-B1 Per-op falloffs, step 1, provisional** (BEHAVIOR-MESHOP-FALLOFFS, #43; replaces MOQ-67). Falloff items (`Item::falloff`, v69) and a typed Falloffs slot (`MeshOp::falloffs`, a list of `{falloff, blend}` links) on the 50 MSF-07 op types (`FALLOFF_OPS`). One falloff per op for now: Add/Link replace. Weights are read in the falloff item's space; a new falloff copies the mesh item's transform and parent and is fitted to the op's Center/Size/Axis. Old Falloff steps convert on open; new ones are refused. Not yet: the Blend row for a second falloff, Strength, selection/vertex-map falloffs, UV and vertex map steps weighed (their rows say "Not shaped by falloffs yet"). Deformers get the slot too (MSF-08, provisional until Jason's OK): weight times Strength; an old Falloff step under a deformer moves into its slot on open.
+- **PRIM-Q05 Depth of a flat base seen end-on, provisional** (forum report 2026-11-28). Cube/Cylinder/Sphere: draw the base in a Top, Front or Right view, then drag again. The depth axis points at the viewer, so its handle has no screen length. Built: a drag anywhere (or on the end-on handle) moves the depth side by the vertical drag, up the screen toward the viewer, at the view's scale. Was a refusal ("Can't tell which Cube side..." / "viewed end-on"). Does the reference give depth in these views, and which way?
+
+## Steve's bug batch (GitHub #85 #86 #90-#93, 2026-11-28)
+
+- SBB-Q1 **Polygon tools from Vertex or Edge mode (#86) replaces SI-03.** A contributor reports the reference treats a polygon tool started in Vertex or Edge mode as working on every polygon, even with polygons selected earlier. Built: every polygon (as Polygon mode with nothing selected); the mode and its selection stay; Spike too. Sketch Extrude and Curve Extrude still refuse (SI-03). Research to confirm, and whether the path tools follow.
+- SBB-Q2 **Vertex Bevel with nothing selected (#93) replaces SI-12's refusal.** Built: every point, as Vertex Extrude (VE08). Research to confirm.
+- SBB-Q3 **Grouped Polygon Bevel on a whole closed mesh (#85).** Reported as growing in every direction. Built: no border, so no walls; the points shift along their normals and Inset does nothing. Research to confirm what Inset does there.
+
+## Muscles, demo slice (MUSCLES spec MU-01..51, 2026-11-29, branch muscle-deformer-demo, provisional)
+
+Built: the Muscle and Muscle Push Mesh Stack steps, Add Muscle, Attach Muscles, Set Rest, Add Arm Muscles and `operandi.muscle.query`. Where the spec left room:
+
+- MU-Q1 **Capsule profile.** MU-11 gives the values, not the curve. Built: the radius runs from Radius × End Radius at each end to Radius in the middle along a half sine wave, with a point at each tip; the bulge (MU-13) scales the middle fully and the ends not at all, along the same wave. Offset Start / Offset End move that end along the Start-End line toward the other end, as a percentage of the distance between them (0% or more; together at most 95%). End Radius is a fraction of Radius (default 35%).
+- MU-Q2 **Fatness limits.** The middle never gets thinner than 0.2 × or fatter than 5 × its rest radius, so a muscle whose ends nearly meet doesn't blow up. Tension adds its value to the factor (0.5 = half as fat again).
+- MU-Q3 **Rest Length when made.** Read with the scene in its setup pose when it has one (Setup mode's values), otherwise as it stands. Set Rest reads it as it stands now (MU-12), like Wrap's Rebind.
+- MU-Q4 **Tension keys (MU-14).** Mesh Stack values hold no keys yet (KC, "not yet keyable"). Built: the muscle item has a `muscleTension` channel that is the step's Tension; it keys through `operandi.key.set channels:<muscle>:muscleTension` and the channel list. The Tension row in Properties has no status light yet.
+- MU-Q5 **Add Muscle with one item picked.** MU-16 covers two and none. Built: with fewer than two items picked, two new locators are made as if nothing were picked; more than two use the first two. The command form (`operandi.muscle.add start: end:`) wants both or neither.
+- MU-Q6 **Push direction and fade.** MU-21 says "outward" and "fading smoothly". Built: straight away from the muscle's Start-End line; full at the muscle's surface and inside it, fading with a smoothstep to nothing at Reach beyond the surface; nothing past the tips. Weight Map scales it per point; Strength scales it all.
+- MU-Q7 **Jiggle numbers (MU-30).** Built: a damped spring on the fatness, run over the half second before the frame at eight sub-steps a frame, so any frame gives the same answer however you reach it (MU-31). Stiffness 0-100% maps to 2-12 Hz; Damping 0-100% to a damping ratio of 0.05-1; Jiggle scales how much of the spring's lag and overshoot is shown. The spring reads keyed motion only: dragging a joint by hand shows no jiggle.
+- MU-Q8 **Arm muscle placement (MU-40).** Sizes come from the rig's height. Each muscle's ends are new locators parented to the upper arm and forearm joints ("Bicep Start L" ...), so they can be moved by hand; placement is by proportion (bicep in front, tricep behind, ending on the point of the elbow), not fitted to the mesh. Running it again leaves arms that already have their muscles alone.
+- MU-Q9 **Out of renders (MU-41).** There was no per-item "wire only" or "not in renders" state for meshes. Built: a muscle draws as wireframe in the 3D view and is left out of Cycles renders; a Show in Renders checkbox on the Muscle step brings it back. The Items list eye still hides it everywhere.
+- MU-Q10 **Start and End pickers.** A new field kind lists every item (MU-10), where other steps' pickers list meshes or locators only.
+- MU-Q11 **Add Item.** Muscle sits in the Add Item browser's "Deformers" category (an IL-02 category that was hidden while it had nothing Operandi makes); Muscle is the only entry.
+- MU-Q12 **Icons.** Add Muscle, Attach Muscles, Set Rest and Add Arm Muscles use existing icons as placeholders (capsule, skin-mesh, update-rest-pose, biped-rig) until the studio icons Muscle and Attach Muscles are rendered and approved. *Update 2026-11-28:* studio icons `muscle` and `attach-muscles` rendered and wired (Add Muscle / Muscle step, Attach Muscles / Muscle Push step), awaiting Jason's visual approval; Set Rest and Add Arm Muscles keep their existing icons.
+- MU-Q13 **On the item (Jason, 2026-11-29).** A selected muscle shows its Muscle step in the item's Properties (in place of Subdivision), has the muscle icon in the Items list, and a new muscle gets a red wireframe colour through Draw Options (CP-D07), which the user can change; a selected muscle draws in the view's active wire colour. *Built.*
 
 ## Viewport zones and the Windows pie (2026-11-29, branch layout-pie-2, provisional)
 

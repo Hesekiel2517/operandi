@@ -101,32 +101,65 @@ pub(crate) fn format_text(px: &PaintImage) -> String {
     format!("{} {depth}", px.format.label())
 }
 
-/// An egui texture of `px`, made again only when its pixels change (the
-/// key holds the picture's address).
-pub(crate) fn texture_of(ctx: &Context, salt: &str, px: &Arc<PaintImage>) -> egui::TextureHandle {
-    let key = egui::Id::new((salt, Arc::as_ptr(px) as usize));
-    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
-        return t;
+/// An egui texture of `px`, one per `salt` and `slot` (which image it
+/// shows): when its pixels change, only the tiles that differ from the
+/// pixels it last showed are written (a 4K picture painted in the UV view
+/// sends a few tiles a frame, not 64 MB), and a picture of another size
+/// replaces it.
+pub(crate) fn texture_of(
+    ctx: &Context,
+    salt: &str,
+    slot: impl std::hash::Hash,
+    px: &Arc<PaintImage>,
+) -> egui::TextureHandle {
+    let key = egui::Id::new((salt, slot));
+    let shown = ctx.data(|d| d.get_temp::<(Arc<PaintImage>, egui::TextureHandle)>(key));
+    if let Some((was, mut t)) = shown {
+        if Arc::ptr_eq(&was, px) {
+            return t;
+        }
+        if let Some(tiles) = px.changed_tiles(&was) {
+            for (x0, y0, x1, y1) in crate::gpu_scene::tile_runs(px, &tiles) {
+                t.set_partial(
+                    [x0 as usize, y0 as usize],
+                    color_image(px, (x0, y0, x1, y1)),
+                    egui::TextureOptions::LINEAR,
+                );
+            }
+            ctx.data_mut(|d| d.insert_temp(key, (px.clone(), t.clone())));
+            return t;
+        }
     }
-    let (w, h) = (px.width as usize, px.height as usize);
-    let rgba: Vec<egui::Color32> = (0..w * h)
-        .map(|i| {
+    let whole = (0, 0, px.width.max(1) - 1, px.height.max(1) - 1);
+    let t = ctx.load_texture(
+        salt.to_owned(),
+        color_image(px, whole),
+        egui::TextureOptions::LINEAR,
+    );
+    ctx.data_mut(|d| d.insert_temp(key, (px.clone(), t.clone())));
+    t
+}
+
+/// Rectangle `rect` (x0, y0, x1, y1, inclusive) of `px` as 8-bit colours.
+fn color_image(px: &PaintImage, (x0, y0, x1, y1): (u32, u32, u32, u32)) -> egui::ColorImage {
+    let (w, h) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
+    let mut rgba = Vec::with_capacity(w * h);
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let i = (y * px.width + x) as usize;
             let c = px.get(i).map(|v| (v.clamp(0., 1.) * 255.).round() as u8);
-            if px.format.has_alpha() {
+            rgba.push(if px.format.has_alpha() {
                 egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])
             } else {
                 egui::Color32::from_rgb(c[0], c[1], c[2])
-            }
-        })
-        .collect();
-    let image = egui::ColorImage {
+            });
+        }
+    }
+    egui::ColorImage {
         size: [w, h],
         pixels: rgba,
         source_size: vec2(w as f32, h as f32),
-    };
-    let t = ctx.load_texture(salt.to_owned(), image, egui::TextureOptions::LINEAR);
-    ctx.data_mut(|d| d.insert_temp(key, t.clone()));
-    t
+    }
 }
 
 impl Operandi {
@@ -215,7 +248,7 @@ impl Operandi {
                     px.height,
                     format_text(px)
                 ));
-                let t = texture_of(ui.ctx(), "paint-viewer", px);
+                let t = texture_of(ui.ctx(), "paint-viewer", (v.image, v.layer), px);
                 let room = ui.available_size();
                 let aspect = px.width as f32 / px.height.max(1) as f32;
                 let size = if room.x / room.y.max(1.) > aspect {

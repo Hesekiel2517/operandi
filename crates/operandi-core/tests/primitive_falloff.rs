@@ -131,19 +131,17 @@ fn fit_falloff_to_shape_ramps_from_base_to_top() {
 }
 
 #[test]
-fn the_cylinder_op_follows_the_falloff_step_below_and_matches_the_tool() {
-    use crate::mesh_stack_tools::{add, ok, with_base};
+fn the_cylinder_op_follows_its_falloff_and_matches_the_tool() {
+    use crate::mesh_stack_tools::{add, add_falloff, ok, with_base};
     let (mut e, id) = with_base(Mesh::default());
-    e.dispatch(Command::SpatialFalloff(Some(ramp(0.75))))
-        .unwrap();
-    // The Falloff step takes a copy of the active falloff.
-    let op = add(&mut e, id, "falloff.meshop.item", serde_json::json!({}));
-    add(
+    let op = add(
         &mut e,
         id,
         "prim.cylinder.item",
         serde_json::json!({"falloffScale": 0, "sides": 12, "segments": 6, "makeUVs": false}),
     );
+    // The op's own falloff item (MSF-11: primitives stay shaped).
+    let f = add_falloff(&mut e, op, ramp(0.75));
     let op_mesh = ok(&e, id);
 
     let mut t = editor();
@@ -152,11 +150,11 @@ fn the_cylinder_op_follows_the_falloff_step_below_and_matches_the_tool() {
     live_cylinder(&mut t);
     assert_eq!(op_mesh.vertices, t.scene.active().unwrap().mesh.vertices);
 
-    // Clear the step's copy: the shape is round again.
-    e.dispatch(Command::SpatialFalloff(None)).unwrap();
-    let mut values = serde_json::Map::new();
-    values.insert("falloff".into(), serde_json::Value::Null);
-    e.dispatch(Command::MeshOpSet { op, values }).unwrap();
+    // Unlinked: the shape is round again.
+    e.dispatch(Command::MeshOpFalloff(Box::new(
+        operandi_core::meshop_tool_chain::FalloffEdit::Unlink { op, falloff: f },
+    )))
+    .unwrap();
     assert_ne!(ok(&e, id).vertices, op_mesh.vertices);
 }
 
@@ -174,6 +172,7 @@ fn an_old_primitive_ops_own_falloff_copy_is_read_and_ignored() {
             time: Default::default(),
             notes: Default::default(),
             falloff: None,
+            reads: &[],
         };
         def.run(&ctx, values).unwrap()
     };

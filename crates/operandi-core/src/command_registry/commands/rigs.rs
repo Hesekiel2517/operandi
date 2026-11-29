@@ -6,9 +6,9 @@ pub(super) const COMMANDS: &[Entry] = &[
     // by Lukasz Pazera, MIT). ACS-00: each is reachable over MCP.
     script("operandi.acs.rigAdd", Items, "New Biped Rig (ACS-10, ACS-12): a rig root with a Biped's guides in the Guide context, ready to fit to a character.")
         .on_editor(
-            "Add a Biped rig: a root Group Locator named name holding a Guides group with the Biped's guides (spine, head, arms and legs, left and right), height tall, standing at position facing +Z. One undo step; the rig is selected.",
+            "Add a Biped rig: a root Group Locator named name holding a Guides group with the Biped's guides (ACS3's Biped: spine, neck, head, jaw, eyes, shoulders, arms, fingers and legs with foot pivots, left and right), height tall, standing at position facing +Z. One undo step; the rig is selected.",
             &[
-            jopt("preset", "string", "biped (default; the only preset so far)."),
+            jopt("preset", "string", "biped (default: the ACS3 Biped) or simpleBiped (the 15-guide biped of older scenes)."),
             jopt("name", "string", "The root's name (default Biped)."),
             jopt("height", "number", "Reference size: the character's height in metres (default 1.8)."),
             jopt("position", "string", "Where its feet stand, x,y,z (default 0,0,0)."),
@@ -83,7 +83,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.acs.guideMirror from:left"),
     script("operandi.acs.guideMove", Items, "Moves a guide (ACS-30, ACS-31): with guide symmetry on, its twin on the other side follows mirrored.")
         .on_editor(
-            "Move a guide (an id or a role such as leg.L.knee) to a world position, one undo step; its child guides move with it. With symmetry on, the other side's twin follows and a centre guide stays on the centre plane.",
+            "Move a guide (an id or a role such as leg.L.shin) to a world position, one undo step; its child guides move with it. With symmetry on, the other side's twin follows and a centre guide stays on the centre plane.",
             &[
             jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
             jreq("guide", "string", "The guide's id or role."),
@@ -93,7 +93,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         )
         .undo()
         .operandi()
-        .example("operandi.acs.guideMove guide:leg.L.knee position:0.12,0.5,0.03"),
+        .example("operandi.acs.guideMove guide:leg.L.shin position:0.15,0.56,-0.03"),
     script("operandi.acs.guideReset", Items, "Reset Guides: every guide back to the Biped's proportions at the rig's reference size; deleted guides come back.")
         .on_editor(
             "Put the rig's guides back at the Biped template for its reference size, relative to the root, one undo step. Guides deleted by hand are made again.",
@@ -105,15 +105,15 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.acs.guideReset"),
     script("operandi.acs.options", Items, "Rig options (ACS-11, ACS-22): vertebrae, neck and twist joint counts, guide symmetry and reference size; a built skeleton rebuilds.")
         .on_editor(
-            "Set the rig's options, one undo step: spine (vertebrae 1-8), neck (1-4), upperArmTwist, forearmTwist, thighTwist, shinTwist (0-4, both sides), symmetry (guide symmetry) and referenceSize (scales the guides about the root). A built skeleton rebuilds to the new counts.",
+            "Set the rig's options, one undo step: spine (vertebrae: 2-15 on the ACS3 Biped, 1-8 on the Simple Biped), neck (1-4), upperArmTwist, forearmTwist, thighTwist, shinTwist (twist joints, both sides: 0-15, or 0-4 on the Simple Biped), symmetry (guide symmetry) and referenceSize (scales the guides about the root). A built skeleton rebuilds to the new counts.",
             &[
             jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
-            jopt("spine", "string", "Vertebrae between hips and chest, 1 to 8 (default 3); more or fewer steps it, as for the other counts."),
+            jopt("spine", "string", "Vertebrae between the spine root and the chest (default 3), each with its own guide on the ACS3 Biped; more or fewer steps it, as for the other counts."),
             jopt("neck", "string", "Neck joints, 1 to 4 (default 1)."),
-            jopt("upperArmTwist", "string", "Upper arm twist joints, 0 to 4."),
-            jopt("forearmTwist", "string", "Forearm twist joints, 0 to 4."),
-            jopt("thighTwist", "string", "Thigh twist joints, 0 to 4."),
-            jopt("shinTwist", "string", "Shin twist joints, 0 to 4."),
+            jopt("upperArmTwist", "string", "Upper arm twist joints (ACS3 Biped default 2)."),
+            jopt("forearmTwist", "string", "Forearm twist joints (default 2)."),
+            jopt("thighTwist", "string", "Thigh twist joints (default 2)."),
+            jopt("shinTwist", "string", "Shin twist joints (default 1)."),
             jopt("symmetry", "string", "Guide symmetry (ACS-31): true, false or toggle."),
             jopt("referenceSize", "number", "The character's height in metres; guides scale to it."),
         ],
@@ -132,6 +132,60 @@ pub(super) const COMMANDS: &[Entry] = &[
         .quiet()
         .operandi()
         .example("operandi.acs.query"),
+    // Muscles (muscle.rs, muscle_commands.rs; spec muscles-2026-11-28).
+    // Operandi's own names. MU-24: each is reachable over MCP.
+    script("operandi.muscle.add", Items, "Add Muscle (MU-16): a new mesh item whose Mesh Stack is a Muscle step, a capsule between two items that bulges as they come together.")
+        .on_editor(
+            "Add a muscle: a mesh item with a Muscle step running from start to end (any two items; default the first two selected, or two new locators 30 cm apart when nothing is selected). Its Rest Length is their distance now. One undo step; the muscle is selected.",
+            &[
+            jopt("start", "integer", "The item the muscle starts at (default the first selected item)."),
+            jopt("end", "integer", "The item it ends at (default the second selected item)."),
+        ],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.add start:4 end:5"),
+    script("operandi.muscle.addArmMuscles", Items, "Add Arm Muscles (MU-40): a bicep and a tricep on each arm of an ACS3 Biped, attached to every mesh bound to the rig.")
+        .on_editor(
+            "Add a bicep and a tricep to each arm of an ACS3 Biped whose skeleton is built, in a Muscles group under the rig, mirrored left and right, and attach them to every mesh bound to the rig. Arms that already have theirs are left alone. One undo step.",
+            &[jopt("rig", "integer", "The rig's root (default the selected rig, else the newest).")],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.addArmMuscles"),
+    script("operandi.muscle.attach", Items, "Attach Muscles (MU-23): the mesh's skin is pushed by the muscles, through a Muscle Push step after its skin step.")
+        .on_editor(
+            "Make a mesh ride muscles: adds them to the mesh's Muscle Push step, made right after its skin step the first time. Muscles it already has are left alone. One undo step.",
+            &[
+            jopt("item", "integer", "The mesh to push (default the last selected mesh that isn't a muscle)."),
+            jopt("muscles", "string", "Muscle item ids, comma separated (default the selected muscles)."),
+        ],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.attach item:3 muscles:7,8"),
+    script("operandi.muscle.query", Items, "Reads the scene's muscles and the meshes that ride them as JSON (UIC-163): values, length, fatness and radius now.")
+        .on_editor(
+            "Read muscles as JSON: muscles (item, name, op, values, length, start and end in world space, fatness, restRadius and radius at the middle, points; or problem) and skins (item, name, op, muscles, reach, strength, weightMap, afterSkin). item limits it to one.",
+            &[jopt("item", "integer", "Only this item.")],
+            crate::muscle_commands::run,
+        )
+        .query()
+        .quiet()
+        .operandi()
+        .example("operandi.muscle.query"),
+    script("operandi.muscle.setRest", Items, "Set Rest (MU-12): measures a muscle's Rest Length again from where its Start and End are now.")
+        .on_editor(
+            "Set the Rest Length of the muscles (items, default the selected muscles) to the distance between their Start and End now. One undo step.",
+            &[jopt("items", "string", "Muscle item ids, comma separated (default the selected muscles).")],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.setRest"),
     script("operandi.weight.adjust", Sculpt, "Adjust Weights (SK-42): adds Weight to a map over the selected points (or all), or sets it.")
         .on_editor(
             "Change a weight map over the points, one undo step: additive (default) adds weight (negative lowers), off sets it; normalize lowers the other maps so totals stay at most 100%.",

@@ -27,16 +27,23 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_STAMP: AtomicU64 = AtomicU64::new(1);
-static READ_OPENS: AtomicU64 = AtomicU64::new(0);
+thread_local! {
+    /// Per thread, so a test's count isn't moved by tests running beside
+    /// it in the same program (the counter was process-wide and
+    /// `packing_keeps_contents_and_stamp_and_counts_hidden_opens` failed
+    /// now and then).
+    static READ_OPENS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
 
 fn next_stamp() -> u64 {
     NEXT_STAMP.fetch_add(1, Ordering::Relaxed)
 }
 
-/// How many times a packed slot has been opened only to be read, since the
-/// program started. Tests compare it before and after the code they check.
+/// How many times a packed slot has been opened only to be read on this
+/// thread, since it started. Tests compare it before and after the code
+/// they check (each test runs on its own thread).
 pub fn read_opens() -> u64 {
-    READ_OPENS.load(Ordering::Relaxed)
+    READ_OPENS.with(|n| n.get())
 }
 
 pub struct MeshSlot {
@@ -112,7 +119,7 @@ impl MeshSlot {
     /// The open mesh's shared handle, opening a packed slot (counted).
     pub fn shared(&self) -> &Shared<Mesh> {
         self.open.get_or_init(|| {
-            READ_OPENS.fetch_add(1, Ordering::Relaxed);
+            READ_OPENS.with(|n| n.set(n.get() + 1));
             let packed = self
                 .packed
                 .as_ref()

@@ -13,8 +13,12 @@ decides scope, merges and releases.
 work. For a contributor's agent the minimum is the Modo rules in
 [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/CLEAN_ROOM.md](docs/CLEAN_ROOM.md)
 (nothing from reverse engineering Modo, nothing copied from it); keeping
-the stricter boundary is welcome. Where a rule names a folder, apply it to
-the matching place on your machine.
+the stricter boundary is welcome. A contributor's agent may read and reuse
+a Modo kit's code when its licence is GPL-compatible or the contributor
+wrote it (Foundry's own kits stay off-limits), and work that makes
+Operandi more like Modo needs no OK from the maintainer first unless it
+would break something (the maintainer, 2026-11-28). Where a rule names a
+folder, apply it to the matching place on your machine.
 
 **The job is working, tested modeling tools.** Checks and notes exist to
 support that, not to replace it. When in doubt, build the tool.
@@ -30,8 +34,10 @@ Never read, search, open or launch:
 
 - `<your study folder>` (the research project, Modo's guide, old research
   and SDK archives), or anything else outside this repo that holds Modo material;
-- the Modo application, its kits, preferences or SDK, and the Modo bridge's
-  data folder;
+- the Modo application, Foundry's own kits, Modo's preferences or SDK, and
+  the Modo bridge's data folder (a kit by someone else may be read when
+  its licence is GPL-compatible or its author brings it here; see
+  docs/CLEAN_ROOM.md);
 - the Modo user guide or HTML help (they were removed from this repo on
   2026-10-31; the Research side reads them and writes specs instead);
 - anything from reverse engineering Modo (decompiler or disassembler
@@ -121,7 +127,7 @@ Run the full tier once before calling a tool done, and again only if you
 change shared code after that. At merge time it runs on the branch with
 main merged in, and main moves only when it passes: `scripts/merge-check.sh`
 does that run (and the strict area dependency check, as CI does; see
-CONTRIBUTING.md step 5), plus the Cycles, USD and Python extras (they only build
+CONTRIBUTING.md step 6), plus the Cycles, USD and Python extras (they only build
 with `--features cycles` / `usd` / `python`, so plain `cargo test` skips
 them): each is compiled on its own, then the tests run twice, with Cycles
 and USD on and then with Python on. 3D
@@ -200,6 +206,12 @@ debug builds.
 - Geometry, selection, commands, undo and file formats live in
   `operandi-core` and are testable without a window or GPU. The app
   translates input and draws.
+- **No keyhole polygons** (the maintainer, 2026-11-29): a polygon never
+  repeats a point. A tool that would leave a hole inside a polygon splits
+  it into ordinary polygons (see `polygon_merge::hole_free_pieces` and Path
+  Slice's bridges); importers run `split_keyholes`. Don't add code that
+  makes, accepts or special-cases keyholes. `no_keyholes.rs` checks every
+  command. See docs/ARCHITECTURE.md.
 - Component edits change mesh data; item transforms change item state. Keep
   them apart.
 - Each tool category has its own lifecycle (activate, drag, handles, live
