@@ -1,0 +1,278 @@
+//! The values shown in kits' panels (`[[panel]]`, KIT-4: kits describe
+//! forms, the app draws them; docs/KITS.md).
+//!
+//! One table for every panel of every kit that is on, keyed
+//! `<kit id>.<panel id>`. The app draws a panel from it and writes the
+//! person's edits back; a kit's Python reads and sets it with
+//! `operandi.panel_get` / `operandi.panel_set`, which run
+//! `operandi.kit.panelGet` (a query, answered here) and
+//! `operandi.kit.panelSet`. The key `status` is the panel's status line
+//! ("Connected"). Values live while the kit is on; they aren't saved.
+use crate::Result;
+use crate::kit_manifest::{MeshOpField, PANEL_STATUS, PanelDecl};
+use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+/// One panel: what it shows and its values now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KitPanel {
+    pub kit: String,
+    /// The kit's name, for the window title.
+    pub kit_name: String,
+    pub decl: PanelDecl,
+    /// Values by field key, as JSON (numbers, booleans, choice indices,
+    /// text).
+    pub values: BTreeMap<String, Value>,
+    /// The status line's text, when the panel has one.
+    pub status: Option<String>,
+}
+
+impl KitPanel {
+    /// `<kit id>.<panel id>`.
+    pub fn id(&self) -> String {
+        panel_id(&self.kit, &self.decl.id)
+    }
+}
+
+struct Table {
+    panels: BTreeMap<String, KitPanel>,
+    /// Goes up on every change, so the app knows to redraw.
+    revision: u64,
+}
+
+static PANELS: Mutex<Table> = Mutex::new(Table {
+    panels: BTreeMap::new(),
+    revision: 0,
+});
+
+fn table() -> std::sync::MutexGuard<'static, Table> {
+    PANELS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A panel's full id.
+pub fn panel_id(kit: &str, panel: &str) -> String {
+    format!("{kit}.{panel}")
+}
+
+/// Kit `kit`'s panels are shown (it was turned on): each starts at its
+/// defaults, or keeps the values it had when the same panel is set up
+/// again with the same fields (a reload).
+pub fn set_kit_panels(kit: &str, kit_name: &str, decls: &[PanelDecl]) {
+    let mut t = table();
+    let old: BTreeMap<String, KitPanel> = t
+        .panels
+        .iter()
+        .filter(|(_, p)| p.kit == kit)
+        .map(|(id, p)| (id.clone(), p.clone()))
+        .collect();
+    t.panels.retain(|_, p| p.kit != kit);
+    for decl in decls {
+        let id = panel_id(kit, &decl.id);
+        let mut values = BTreeMap::new();
+        for f in &decl.fields {
+            let kept = old
+                .get(&id)
+                .and_then(|p| p.values.get(&f.key))
+                .filter(|v| crate::kit_meshop::check_value(f, v).is_ok())
+                .cloned();
+            let v = kept
+                .or_else(|| crate::kit_meshop::default_value(f).ok())
+                .unwrap_or(Value::Null);
+            values.insert(f.key.clone(), v);
+        }
+        let status = decl.status.as_ref().map(|s| {
+            old.get(&id)
+                .and_then(|p| p.status.clone())
+                .unwrap_or_else(|| s.clone())
+        });
+        t.panels.insert(
+            id,
+            KitPanel {
+                kit: kit.into(),
+                kit_name: kit_name.into(),
+                decl: decl.clone(),
+                values,
+                status,
+            },
+        );
+    }
+    t.revision += 1;
+}
+
+/// Kit `kit` went off: its panels go.
+pub fn forget_kit(kit: &str) {
+    let mut t = table();
+    let before = t.panels.len();
+    t.panels.retain(|_, p| p.kit != kit);
+    if t.panels.len() != before {
+        t.revision += 1;
+    }
+}
+
+/// Every panel shown, by id.
+pub fn panels() -> Vec<KitPanel> {
+    table().panels.values().cloned().collect()
+}
+
+/// One panel.
+pub fn panel(id: &str) -> Option<KitPanel> {
+    table().panels.get(id).cloned()
+}
+
+/// Changes so far (the app redraws when it moves).
+pub fn revision() -> u64 {
+    table().revision
+}
+
+/// `panel` as a full id; a bare panel id is looked up among every kit's
+/// panels when exactly one has it.
+fn resolve(t: &Table, panel: &str) -> Result<String> {
+    if t.panels.contains_key(panel) {
+        return Ok(panel.to_owned());
+    }
+    let mut matches = t
+        .panels
+        .values()
+        .filter(|p| p.decl.id == panel)
+        .map(KitPanel::id);
+    match (matches.next(), matches.next()) {
+        (Some(id), None) => Ok(id),
+        (Some(_), Some(_)) => Err(format!(
+            "Several kits have a panel {panel}; name it <kit>.{panel}"
+        )),
+        _ => Err(format!("No kit panel {panel} (is its kit on?)")),
+    }
+}
+
+/// Read value `key` (or `status`) of `panel`.
+pub fn get(panel: &str, key: &str) -> Result<Value> {
+    let t = table();
+    let id = resolve(&t, panel)?;
+    let p = &t.panels[&id];
+    if key == PANEL_STATUS {
+        return Ok(p.status.clone().map_or(Value::Null, Value::String));
+    }
+    p.values
+        .get(key)
+        .cloned()
+        .ok_or_else(|| format!("Panel {id} has no value {key}"))
+}
+
+/// Set value `key` of `panel` (`status` sets the status line). `value` is
+/// JSON, or text read as the field's kind ("0.5", "true", "2").
+pub fn set(panel: &str, key: &str, value: &Value) -> Result<()> {
+    let mut t = table();
+    let id = resolve(&t, panel)?;
+    let p = t.panels.get_mut(&id).expect("resolved");
+    if key == PANEL_STATUS {
+        if p.decl.status.is_none() {
+            return Err(format!("Panel {id} has no status line"));
+        }
+        let text = match value {
+            Value::String(s) => s.clone(),
+            Value::Null => String::new(),
+            other => other.to_string(),
+        };
+        if p.status.as_deref() != Some(text.as_str()) {
+            p.status = Some(text);
+            t.revision += 1;
+        }
+        return Ok(());
+    }
+    let field = p
+        .decl
+        .fields
+        .iter()
+        .find(|f| f.key == key)
+        .ok_or_else(|| format!("Panel {id} has no value {key}"))?;
+    let v = coerce(field, value)?;
+    if p.values.get(key) != Some(&v) {
+        p.values.insert(key.into(), v);
+        t.revision += 1;
+    }
+    Ok(())
+}
+
+/// `value` as field `f`'s kind: JSON of the right kind passes; text is
+/// read the way a command line gives it.
+pub fn coerce(f: &MeshOpField, value: &Value) -> Result<Value> {
+    let v = match (f.kind.as_str(), value) {
+        (_, Value::String(s)) if f.kind != "text" => {
+            let s = s.trim();
+            match f.kind.as_str() {
+                "check" => match s.to_ascii_lowercase().as_str() {
+                    "true" | "1" | "on" | "yes" => json!(true),
+                    "false" | "0" | "off" | "no" => json!(false),
+                    _ => return Err(format!("{} must be true or false", f.key)),
+                },
+                "count" | "choice" => match s.parse::<u64>() {
+                    Ok(n) => json!(n),
+                    // A choice may be named instead of numbered.
+                    Err(_) => match f.choices.iter().position(|c| c.eq_ignore_ascii_case(s)) {
+                        Some(i) if f.kind == "choice" => json!(i),
+                        _ => return Err(format!("{} must be a whole number", f.key)),
+                    },
+                },
+                _ => match s.parse::<f64>() {
+                    Ok(x) => json!(x),
+                    Err(_) => return Err(format!("{} must be a number", f.key)),
+                },
+            }
+        }
+        ("text", other) if !other.is_string() => match other {
+            Value::Null => json!(""),
+            o => json!(o.to_string()),
+        },
+        ("distance" | "angle" | "percent" | "number", Value::Number(n)) => {
+            json!(n.as_f64().unwrap_or(f64::NAN))
+        }
+        _ => value.clone(),
+    };
+    crate::kit_meshop::check_value(f, &v)?;
+    Ok(v)
+}
+
+/// The registry handler of `operandi.kit.panelGet`: a query changes
+/// nothing.
+pub fn run(
+    _: &mut crate::Editor,
+    _: &str,
+    _: &Map<String, Value>,
+) -> std::result::Result<Option<crate::Command>, String> {
+    Ok(None)
+}
+
+/// The answer to `operandi.kit.panelGet panel:<id> [key:<key>]`: one
+/// value as JSON, or with no key every value and the status.
+pub fn answer(
+    _: &crate::Editor,
+    name: &str,
+    a: &Map<String, Value>,
+) -> Option<std::result::Result<String, String>> {
+    if name != "operandi.kit.panelGet" {
+        return None;
+    }
+    let text = |k: &str| a.get(k).and_then(Value::as_str).map(str::trim);
+    let Some(panel) = text("panel").filter(|s| !s.is_empty()) else {
+        return Some(Err("operandi.kit.panelGet needs panel:<kit>.<panel>".into()));
+    };
+    Some(match text("key").filter(|s| !s.is_empty()) {
+        Some(key) => get(panel, key).map(|v| v.to_string()),
+        None => {
+            let t = table();
+            resolve(&t, panel).map(|id| {
+                let p = &t.panels[&id];
+                let mut all: Map<String, Value> = p
+                    .values
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect();
+                if let Some(s) = &p.status {
+                    all.insert(PANEL_STATUS.into(), json!(s));
+                }
+                Value::Object(all).to_string()
+            })
+        }
+    })
+}

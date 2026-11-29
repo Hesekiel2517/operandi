@@ -70,6 +70,10 @@ The item's tag of type kind ("" when it has none).
 
 Sets the item's tag of type kind; "" removes it (one undo step).
 
+### `operandi.scene_snapshot(geometry=None)`
+
+The evaluated scene for a bridge to an outside renderer, as a dict: render size, render camera, every mesh (id, name, parent, visible, world, revision), materials by tag and the environment. geometry: mesh ids (or "all") whose points, polygons, tags, UVs and normals come too.
+
 ### `operandi.post(fn, label="Kit", kit=None)`
 
 Runs fn() on Operandi's turn, as its own undo step named label. Any thread may post (a socket thread, a timer); fn itself may call everything in this module. Inside a kit's code kit= is known.
@@ -77,6 +81,14 @@ Runs fn() on Operandi's turn, as its own undo step named label. Any thread may p
 ### `operandi.every(seconds, fn, label="Kit", kit=None)`
 
 Calls fn() every `seconds` (at least 0.05) on Operandi's turn, each call its own undo step named label. Returns a Timer; a kit's timers stop when it is turned off.
+
+### `operandi.panel_set(panel, key, value)`
+
+Sets a value of a kit's panel ([[panel]] in kit.toml); key "status" sets its status line ("Connected"). panel is "<kit>.<panel>", or just the panel's id inside the kit's own code.
+
+### `operandi.panel_get(panel, key=None)`
+
+A value of a kit's panel (a number, True/False, a choice's index or text); "status" is its status line. Without key, every value as a dict.
 
 ## Queries
 
@@ -93,10 +105,12 @@ These commands answer a question and change nothing. Ask them with `operandi.que
 | `operandi.ik.query` | Reads IK solvers as JSON: chain joints' solved positions and rotations at a time, goal, pole, and whether the goal is met. | `operandi.ik.query` |
 | `operandi.item.list` | Reads every item (id, name, kind, parent, visible, selected, tags) as JSON; tag: (and value:) keep only the items with that tag. | `operandi.item.list tag:PLID` |
 | `operandi.kit.check` | Reads a kit written for the reference app (path: folder or .zip) without running anything and reports each part: works, partly, not yet (with the step) or never, where it came from, and the command names it uses that Operandi doesn't have. format:json gives the same report as JSON. | `operandi.kit.check path:/nonexistent/reference_kit` |
+| `operandi.kit.panelGet` | Reads a kit panel's values as JSON (panel:&lt;kit>.&lt;panel>, key: for one value; status is its status line). For kits' Python (operandi.panel_get). | `operandi.kit.panelGet panel:plasticity_link.link key:status` |
 | `operandi.multires.query` | Reads the active mesh's multiresolution levels as JSON. | `operandi.multires.query` |
 | `operandi.rig.query` | Reads the rig pieces (all, or one item's) with their channels, inputs, outputs and state, and the item's evaluated world, driven channels and pivot, as JSON. | `operandi.rig.query` |
 | `operandi.rig.schematic` | Reads the Schematic's nodes (items and rig pieces), their ports and wires as JSON. | `operandi.rig.schematic` |
 | `operandi.rig.workspaces` | Reads the Schematic workspaces and their node places as JSON. | `operandi.rig.workspaces` |
+| `operandi.scene.snapshot` | Reads the evaluated scene for a bridge to an outside renderer as JSON: render size, render camera, shown meshes with world matrix and revision, materials by tag, environment; geometry: adds points, polygons, tags, UVs and normals. | `operandi.scene.snapshot geometry:all` |
 | `operandi.skel.query` | Reads the skeleton's joints as JSON: parent, children, first child, world position, bone length and axes. | `operandi.skel.query` |
 | `operandi.skin.query` | Reads a bound mesh's skin as JSON: channels and joints; with vertex, its weights and deformed position at a time. | `operandi.skin.query vertex:0` |
 | `operandi.weight.query` | Reads weight maps as JSON: the mesh's maps, one map's values, or every map's value at a point. | `operandi.weight.query vertex:0` |

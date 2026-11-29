@@ -53,6 +53,7 @@ fn load_into(e: &mut Editor, root: &Path, on: &[&str]) -> kit_commands::CommandL
     let found = kit_folder::discover(root);
     let state = KitState {
         enabled: on.iter().map(|s| s.to_string()).collect(),
+        ..Default::default()
     };
     let load = kit_commands::load(&found, &state);
     kit_commands::set_kit_commands(e, load.commands.clone());

@@ -66,3 +66,76 @@ description = "Prints every setting."
 [[python.command]]
 name = "status"
 label = "Status"
+
+# -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
+
+[[menu]]
+path = "Plasticity/Connect"
+command = "plasticity_link.connect"
+
+[[menu]]
+path = "Plasticity/Refresh"
+command = "plasticity_link.refresh"
+
+[[menu]]
+path = "Plasticity/Push"
+command = "plasticity_link.push"
+
+[[menu]]
+path = "Plasticity/Live Link On"
+command = "plasticity_link.liveLink on:true"
+separator_before = true
+
+[[menu]]
+path = "Plasticity/Live Link Off"
+command = "plasticity_link.liveLink on:false"
+
+[[menu]]
+path = "Plasticity/Disconnect"
+command = "plasticity_link.disconnect"
+separator_before = true
+
+[[menu]]
+path = "Plasticity/Plasticity Panel"
+command = "layout.window hash:kit.plasticity_link.link"
+separator_before = true
+
+[[panel]]
+id = "link"
+label = "Plasticity Link"
+status = "Not connected"
+
+[[panel.field]]
+key = "server"
+label = "Server"
+kind = "text"
+default = "localhost:8980"
+
+[[panel.field]]
+key = "visible"
+label = "Only Visible"
+kind = "check"
+
+[[panel.button]]
+label = "Connect"
+command = "plasticity_link.connect"
+
+[[panel.button]]
+label = "Refresh"
+command = "plasticity_link.refresh"
+
+[[panel.button]]
+label = "Push"
+command = "plasticity_link.push"
+
+[[panel.button]]
+label = "Live Link On"
+command = "plasticity_link.liveLink on:true"
+
+[[panel.button]]
+label = "Live Link Off"
+command = "plasticity_link.liveLink on:false"
+
+[[panel.button]]
+label = "Disconnect"
+command = "plasticity_link.disconnect"

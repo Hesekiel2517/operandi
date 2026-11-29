@@ -1,0 +1,88 @@
+# Octane Live Bridge (kit)
+
+Renders the Operandi scene live in Octane Standalone (Octane X on the Mac).
+Operandi stays the source of the scene; Octane keeps a live copy, renders
+it and writes the picture back, and packs an ORBX on request.
+
+Port of the Modo kit **qkLiveBridge 0.8.9** by Leonard Billeke
+(MIT). The Octane side is the same Lua service; the Operandi side is the
+engine rewritten against plain scene data.
+
+**Status: stage 2 (kit API 2).** The kit runs inside Operandi: turn it
+on, start the service in Octane, then `octane_bridge.live on:true`. Every
+0.2 s the live link reads `operandi.scene_snapshot()` (render camera,
+materials, environment, meshes with their revision) and sends what changed.
+Geometry is only read again for meshes whose revision changed. The picture
+is `out/frame.png` in the bridge folder (`octane_bridge.status` names it);
+a kit panel that shows it comes with kit panels (KIT-4).
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `octane_bridge.live on:true` / `on:false` | starts or stops the live link |
+| `octane_bridge.sync` | sends the whole scene again (another Octane project) |
+| `octane_bridge.render action:pause\|resume\|restart` | render control |
+| `octane_bridge.export path:<file.orbx>` | packs an ORBX in Octane |
+| `octane_bridge.status` | service, link state, picture path |
+
+## Folder
+
+| Path | What |
+|---|---|
+| `kit.toml` | manifest (API 2: Python part, commands, bridge folder permission) |
+| `python/octane_bridge/__init__.py` | the kit module: start/stop and the commands |
+| `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
+| `octane/qkLiveBridge_service.lua` | the Octane side: reads batches, keeps the "qkLB ..." nodes in step, saves frames, exports ORBX (unchanged from qkLiveBridge) |
+| `octane/qkLiveBridge_start.lua` | starts the service in the open Octane project |
+| `python/octane_bridge/exchange.py` | the bridge folder: batches, status, heartbeat, mesh files |
+| `python/octane_bridge/objfile.py` | meshes as content-named OBJ files |
+| `python/octane_bridge/ops.py` | camera, film, material, environment ops from a snapshot |
+| `python/octane_bridge/sync.py` | what changed since the last batch |
+| `python/tests/` | `python3 -m unittest discover -s tests` from `python/` |
+| `PROTOCOL.md` | the published protocol (KIT-3) |
+
+## Octane setup
+
+1. In Octane, Preferences: set the Scripts path to this kit's `octane`
+   folder. Restart Octane once.
+2. **Script > qkLiveBridge_start**. It places a hidden service node in the
+   project and starts rendering "qkLB Render Target". Run it again after
+   opening another Octane project.
+
+Each user needs their own Octane licence. The kit uses only Octane's Lua
+scripting API in Octane's own process; it contains no OTOY SDK code.
+
+## Snapshot
+
+`operandi.scene_snapshot()` (the core query `operandi.scene.snapshot`)
+answers render size, the render camera (`world` rows with row 2 the
+camera's back, horizontal `fov`, `lens_shift`, `focus_distance`, `dof`,
+`aperture_radius`), materials by tag (albedo, roughness, metallic,
+specular, opacity and image files), the first environment image, and every
+mesh with `id`, `visible`, `world` and `revision`.
+`scene_snapshot(geometry=[ids])` adds points, polygons, tags, UVs and
+normals per polygon corner for those meshes. `Sync` also takes the
+physical camera form (`focal_length`, `aperture`, `film_fit`), which
+`tools/push_test_scene.py` uses.
+
+Not in the snapshot yet: lights, replicators as instances, animation and
+motion blur; the Octane service already handles them.
+
+## Not ported
+
+- **plugin_compat** and everything that reads the official Modo Octane
+  plugin (Octane overrides, plugin node trees, YT Bridge): that data comes
+  from OTOY's plugin and is not ours to ship; Operandi has no such plugin.
+- **The native Alembic writer** (Modo SDK plug-in): deformed meshes over
+  time will go through Operandi's own `operandi-alembic` instead.
+- **Render View and Compositor** as their own Qt UI: kits describe forms
+  (KIT-4). The picture moves into the kit panel. The compositor goes beyond
+  Modo and is raised separately.
+- **The Modo procedural OSL shaders**: their patterns come from a third-party
+  re-creation of Modo's textures; for Operandi they'll be generated from
+  Operandi's own procedural textures instead.
+
+Lights, replicators, animation, motion blur, render passes and ORBX export
+from Operandi follow on top of API 2; the Octane service already handles
+them.

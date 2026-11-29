@@ -54,6 +54,20 @@
   refused live switch restores the placed-centre marker. Behaviour is
   otherwise unchanged. Not yet: Item mode, the menu table, falloff side
   sampling, S-09's mirrored frame. Provisional: ACR-Q21..Q27.
+- **Kit Manager and kit UI (2026-11-28, branch kit-manager):** `.opkit`
+  packages (package-kit.sh writes them; macOS owns the type) open an
+  install dialog from Finder, a window drop or System > Install Kit…
+  (Install and Turn On / Install Only / Cancel, takes effect without a
+  restart). System > Kits… is the Kit Manager palette: on switch with a
+  trust question, adds/reaches/problems, Remove…, Show Folder, Reload,
+  Reset Import Options; hand-copied kits show as New, never on by
+  themselves. Kit API 2 `[[menu]]` (one Kits menu) and `[[panel]]`
+  (palettes with fields, buttons, a status line; `operandi.panel_set` /
+  `panel_get`); Plasticity and Octane kits use them. New commands
+  `operandi.kit.remove`, `.manager`, `.resetImportOptions`, `.panelSet`,
+  `.panelGet`. Provisional: panels float only (no docking), kit menu `key`
+  unused, kits can't add to Operandi's own menus. GUI list:
+  KIT_MANAGER_GUI_QA.md.
 - **Kit framework, slice 1 (2026-11-27, branch kits-framework-1):** kit
   API 1 (docs/KITS.md). `kit.toml` manifest with strict checks, a Kits
   folder in the data folder, `kits.toml` for which kits are on (off after

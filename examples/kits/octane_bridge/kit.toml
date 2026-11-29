@@ -1,0 +1,105 @@
+[kit]
+id = "octane_bridge"
+name = "Octane Live Bridge"
+version = "0.2.0"
+api_version = 2
+licence = "MIT"
+authors = ["Leonard Billeke"]
+description = "Renders the Operandi scene live in Octane Standalone through Octane's own script service (see README.md)."
+homepage = "https://github.com/Hesekiel2517/operandi/tree/main/examples/kits/octane_bridge"
+
+[python]
+path = "python"
+
+[permissions]
+# The bridge folder the Octane service reads and writes (PROTOCOL.md).
+folders = ["{cache}/OctaneRender/qkLiveBridge"]
+
+[[python.command]]
+name = "live"
+label = "Live"
+description = "on:true sends the scene to Octane and keeps it in step; on:false stops."
+args = ["on"]
+
+[[python.command]]
+name = "sync"
+label = "Sync"
+description = "Sends the whole scene again (after opening another Octane project)."
+
+[[python.command]]
+name = "render"
+label = "Render"
+description = "action:pause, resume or restart the render in Octane."
+args = ["action"]
+
+[[python.command]]
+name = "export"
+label = "Export ORBX"
+description = "Packs the scene in Octane as an ORBX file at path."
+args = ["path", "optimize"]
+
+[[python.command]]
+name = "status"
+label = "Status"
+description = "Whether the Octane service runs, the live link's state and where the picture is."
+
+# -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
+
+[[menu]]
+path = "Octane/Live Link On"
+command = "octane_bridge.live on:true"
+
+[[menu]]
+path = "Octane/Live Link Off"
+command = "octane_bridge.live on:false"
+
+[[menu]]
+path = "Octane/Sync Now"
+command = "octane_bridge.sync"
+separator_before = true
+
+[[menu]]
+path = "Octane/Restart Render"
+command = "octane_bridge.render action:restart"
+
+[[menu]]
+path = "Octane/Status"
+command = "octane_bridge.status"
+
+[[menu]]
+path = "Octane/Octane Panel"
+command = "layout.window hash:kit.octane_bridge.live"
+separator_before = true
+
+[[panel]]
+id = "live"
+label = "Octane Live Bridge"
+status = "Live link off"
+
+[[panel.button]]
+label = "Connect (Live On)"
+command = "octane_bridge.live on:true"
+
+[[panel.button]]
+label = "Disconnect (Live Off)"
+command = "octane_bridge.live on:false"
+
+[[panel.button]]
+label = "Sync Now"
+command = "octane_bridge.sync"
+
+[[panel.button]]
+label = "Pause Render"
+command = "octane_bridge.render action:pause"
+
+[[panel.button]]
+label = "Resume Render"
+command = "octane_bridge.render action:resume"
+
+[[panel.button]]
+label = "Restart Render"
+command = "octane_bridge.render action:restart"
+
+[[panel.button]]
+label = "Status"
+command = "octane_bridge.status"

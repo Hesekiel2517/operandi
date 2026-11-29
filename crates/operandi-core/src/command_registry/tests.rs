@@ -205,8 +205,9 @@ fn headless_entries_carry_their_arguments() {
             assert!(!json.about.is_empty(), "{}", e.name);
         }
     }
-    // Main's 362, operandi.kit.check (kits step 2) and operandi.item.list.
-    assert_eq!(crate::command_exec::specs().count(), 364);
+    // Main's 362, operandi.kit.check (kits step 2), operandi.item.list and
+    // the Kit Manager's panelGet and remove.
+    assert_eq!(crate::command_exec::specs().count(), 366);
 }
 
 #[test]

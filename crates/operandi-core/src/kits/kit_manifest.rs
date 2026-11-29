@@ -78,7 +78,94 @@ pub struct KitManifest {
     /// Mesh operations the Python part computes (`[[meshop]]`, API 2).
     #[serde(default, rename = "meshop")]
     pub meshops: Vec<MeshOpDecl>,
+    /// Entries in the Kits menu (`[[menu]]`, API 2).
+    #[serde(default, rename = "menu")]
+    pub menus: Vec<MenuDecl>,
+    /// Panels described as forms (`[[panel]]`, API 2; KIT-4).
+    #[serde(default, rename = "panel")]
+    pub panels: Vec<PanelDecl>,
 }
+
+/// The top-level menu kit entries go in. A `[[menu]]` path starting with
+/// it, or with no top menu at all, lands there.
+pub const KITS_MENU: &str = "Kits";
+
+/// Operandi's own top-level menus: kit API 2 doesn't add to them (a kit's
+/// entries go in the Kits menu), so a path starting with one is refused
+/// rather than quietly moved.
+const BUILT_IN_MENUS: [&str; 14] = [
+    "File", "Edit", "Select", "Item", "Geometry", "Texture", "Tools", "View", "Layout", "Animate",
+    "Render", "Window", "System", "Help",
+];
+
+/// One `[[menu]]`: an entry in the Kits menu running a command line
+/// (`Kits > Plasticity > Live Link`).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MenuDecl {
+    /// Submenus and the entry's label, split by `/`
+    /// (`Kits/Plasticity/Live Link`; the leading `Kits/` may be left out).
+    pub path: String,
+    /// The line it runs: one of the kit's own commands or an Operandi
+    /// command, with arguments (`plasticity_link.liveLink on:true`).
+    pub command: String,
+    /// A suggested key in the Input Map's words (`Ctrl+Shift+L`). Shown
+    /// on the entry; the person binds it in the Input Map.
+    #[serde(default)]
+    pub key: Option<String>,
+    /// A separator above the entry.
+    #[serde(default)]
+    pub separator_before: bool,
+}
+
+impl MenuDecl {
+    /// The submenus under the Kits menu, then the entry's label.
+    pub fn segments(&self) -> Vec<&str> {
+        let mut parts: Vec<&str> = self.path.split('/').map(str::trim).collect();
+        if parts.len() > 1 && parts[0] == KITS_MENU {
+            parts.remove(0);
+        }
+        parts
+    }
+}
+
+/// One `[[panel]]`: a form the app draws for the kit (KIT-4: kits
+/// describe forms, never pixels). Listed under Layout > Windows/Palettes.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PanelDecl {
+    /// lowerCamelCase letters and digits (`link`); the panel's full id is
+    /// `<kit id>.<id>`.
+    pub id: String,
+    /// The window's title.
+    pub label: String,
+    /// A status line at the top, with this text until the kit sets
+    /// another (`operandi.panel_set(panel, "status", text)`).
+    #[serde(default)]
+    pub status: Option<String>,
+    /// Its values, top to bottom (the kinds of `[[meshop.field]]` except
+    /// `item` and `items`).
+    #[serde(default, rename = "field")]
+    pub fields: Vec<MeshOpField>,
+    /// Buttons under the values.
+    #[serde(default, rename = "button")]
+    pub buttons: Vec<PanelButton>,
+}
+
+/// One `[[panel.button]]`: runs `command`, adding the panel's values for
+/// the arguments that command takes.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PanelButton {
+    pub label: String,
+    pub command: String,
+}
+
+/// The panel value key the status line answers to.
+pub const PANEL_STATUS: &str = "status";
+
+/// Field kinds a panel can't show (they pick items in a Mesh Stack).
+const NOT_IN_PANELS: [&str; 2] = ["item", "items"];
 
 /// One `[[meshop]]`: an op type in the Mesh Stack, type id
 /// `<kit id>.<name>.item`, computed by the Python part's function
@@ -331,6 +418,125 @@ impl KitManifest {
         Self::parse(&text)
     }
 
+    /// A `[[menu]]` command or `[[panel.button]]` line: the kit's own
+    /// command (arguments it declares) or an Operandi command.
+    fn check_line(&self, line: &str, what: &str) -> Result<()> {
+        let head = line
+            .split_whitespace()
+            .next()
+            .ok_or(format!("{what} needs a command"))?;
+        // One of the kit's command-line commands (`[[command]]`, any name).
+        if self
+            .commands
+            .iter()
+            .any(|c| c.name.eq_ignore_ascii_case(head))
+        {
+            return Ok(());
+        }
+        if let Some((ns, name)) = head.split_once('.')
+            && ns == self.kit.id
+        {
+            let python = self.python.as_ref().map_or(&[][..], |p| &p.commands[..]);
+            return if python.iter().any(|c| c.name == name) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "{what}: {head} isn't one of this kit's commands ([[command]] or [[python.command]])"
+                ))
+            };
+        }
+        if crate::command_registry::find(head).is_some() {
+            return Ok(());
+        }
+        Err(format!(
+            "{what}: {head} is neither one of this kit's commands nor an Operandi command"
+        ))
+    }
+
+    fn check_menus(&self) -> Result<()> {
+        let mut paths = std::collections::BTreeSet::new();
+        for m in &self.menus {
+            let parts = m.segments();
+            if parts.iter().any(|p| p.is_empty()) {
+                return Err(format!(
+                    "Menu \"{}\": every part of the path needs a name (Kits/Plasticity/Live Link)",
+                    m.path
+                ));
+            }
+            if BUILT_IN_MENUS.contains(&parts[0]) && parts[0] != KITS_MENU {
+                return Err(format!(
+                    "Menu \"{}\": kit API 2 adds entries to the {KITS_MENU} menu only",
+                    m.path
+                ));
+            }
+            if parts.len() > 4 {
+                return Err(format!(
+                    "Menu \"{}\" is nested too deep (at most 3 submenus)",
+                    m.path
+                ));
+            }
+            if !paths.insert(parts.join("/")) {
+                return Err(format!("Menu \"{}\" is listed twice", m.path));
+            }
+            self.check_line(&m.command, &format!("Menu \"{}\"", m.path))?;
+            if let Some(key) = &m.key
+                && (key.trim().is_empty() || key.len() > 32)
+            {
+                return Err(format!("Menu \"{}\": key \"{key}\" isn't a key", m.path));
+            }
+        }
+        Ok(())
+    }
+
+    fn check_panels(&self) -> Result<()> {
+        let mut ids = std::collections::BTreeSet::new();
+        for p in &self.panels {
+            let shaped = !p.id.is_empty()
+                && p.id.len() <= MAX_ID_LEN
+                && p.id.starts_with(|ch: char| ch.is_ascii_lowercase())
+                && p.id.chars().all(|ch| ch.is_ascii_alphanumeric());
+            if !shaped {
+                return Err(format!(
+                    "Panel \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case",
+                    p.id
+                ));
+            }
+            if !ids.insert(p.id.as_str()) {
+                return Err(format!("Panel {} is listed twice", p.id));
+            }
+            if p.label.trim().is_empty() {
+                return Err(format!("Panel {} needs a label", p.id));
+            }
+            let owner = format!("Panel {}", p.id);
+            for f in &p.fields {
+                if NOT_IN_PANELS.contains(&f.kind.as_str()) {
+                    return Err(format!(
+                        "{owner}: {} is a {}; panels can't pick items",
+                        f.key, f.kind
+                    ));
+                }
+                if f.key == PANEL_STATUS {
+                    return Err(format!(
+                        "{owner}: \"{PANEL_STATUS}\" is the status line's name; call the value something else"
+                    ));
+                }
+            }
+            check_fields(&owner, &p.fields)?;
+            if p.fields.is_empty() && p.buttons.is_empty() && p.status.is_none() {
+                return Err(format!(
+                    "{owner} shows nothing: give it a field, a button or a status"
+                ));
+            }
+            for b in &p.buttons {
+                if b.label.trim().is_empty() {
+                    return Err(format!("{owner}: a button needs a label"));
+                }
+                self.check_line(&b.command, &format!("{owner} button {}", b.label))?;
+            }
+        }
+        Ok(())
+    }
+
     fn check(&self) -> Result<()> {
         let k = &self.kit;
         check_id(&k.id)?;
@@ -346,10 +552,16 @@ impl KitManifest {
                 return Err(format!("[kit] needs a {field}"));
             }
         }
-        let api2 =
-            self.python.is_some() || !self.meshops.is_empty() || !self.permissions.is_empty();
+        let api2 = self.python.is_some()
+            || !self.meshops.is_empty()
+            || !self.menus.is_empty()
+            || !self.panels.is_empty()
+            || !self.permissions.is_empty();
         if api2 && k.api_version < 2 {
-            return Err("[python], [[meshop]] and [permissions] need api_version = 2".into());
+            return Err(
+                "[python], [[meshop]], [[menu]], [[panel]] and [permissions] need api_version = 2"
+                    .into(),
+            );
         }
         if let Some(py) = &self.python {
             check_inside(&py.path)?;
@@ -415,48 +627,10 @@ impl KitManifest {
                     op.name
                 ));
             }
-            let mut keys = std::collections::BTreeSet::new();
-            for field in &op.fields {
-                if field.key.is_empty()
-                    || !field
-                        .key
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || c == '_')
-                {
-                    return Err(format!(
-                        "Mesh operation {}: value \"{}\" must be letters, digits or _",
-                        op.name, field.key
-                    ));
-                }
-                if !keys.insert(field.key.as_str()) {
-                    return Err(format!(
-                        "Mesh operation {}: value {} is listed twice",
-                        op.name, field.key
-                    ));
-                }
-                if !FIELD_KINDS.contains(&field.kind.as_str()) {
-                    return Err(format!(
-                        "Mesh operation {}: {} has kind \"{}\"; use one of {}",
-                        op.name,
-                        field.key,
-                        field.kind,
-                        FIELD_KINDS.join(", ")
-                    ));
-                }
-                if field.kind == "choice" && field.choices.is_empty() {
-                    return Err(format!(
-                        "Mesh operation {}: choice {} lists no choices",
-                        op.name, field.key
-                    ));
-                }
-                if crate::kit_meshop::default_value(field).is_err() {
-                    return Err(format!(
-                        "Mesh operation {}: the default of {} doesn't fit a {}",
-                        op.name, field.key, field.kind
-                    ));
-                }
-            }
+            check_fields(&format!("Mesh operation {}", op.name), &op.fields)?;
         }
+        self.check_menus()?;
+        self.check_panels()?;
         let mut seen = std::collections::BTreeSet::new();
         for imp in &self.importers {
             if imp.label.trim().is_empty() {
@@ -499,6 +673,47 @@ impl KitManifest {
         }
         crate::kit_commands::check_decls(k.api_version, &self.commands)
     }
+}
+
+/// The values of a `[[meshop]]` or `[[panel]]`: keys unique and named
+/// like Python arguments, kinds known, defaults that fit. `owner` starts
+/// each message ("Mesh operation cable").
+fn check_fields(owner: &str, fields: &[MeshOpField]) -> Result<()> {
+    let mut keys = std::collections::BTreeSet::new();
+    for field in fields {
+        if field.key.is_empty()
+            || !field
+                .key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            return Err(format!(
+                "{owner}: value \"{}\" must be letters, digits or _",
+                field.key
+            ));
+        }
+        if !keys.insert(field.key.as_str()) {
+            return Err(format!("{owner}: value {} is listed twice", field.key));
+        }
+        if !FIELD_KINDS.contains(&field.kind.as_str()) {
+            return Err(format!(
+                "{owner}: {} has kind \"{}\"; use one of {}",
+                field.key,
+                field.kind,
+                FIELD_KINDS.join(", ")
+            ));
+        }
+        if field.kind == "choice" && field.choices.is_empty() {
+            return Err(format!("{owner}: choice {} lists no choices", field.key));
+        }
+        if crate::kit_meshop::default_value(field).is_err() {
+            return Err(format!(
+                "{owner}: the default of {} doesn't fit a {}",
+                field.key, field.kind
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// A kit id: lower-case letters, digits and `_`, starting with a letter,

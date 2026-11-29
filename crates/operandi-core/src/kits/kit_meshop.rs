@@ -129,7 +129,8 @@ pub fn default_value(f: &MeshOpField) -> Result<Value> {
     check_value(f, &v).map(|()| v)
 }
 
-fn check_value(f: &MeshOpField, v: &Value) -> Result<()> {
+/// Whether `v` fits field `f` (its kind, range and choices).
+pub fn check_value(f: &MeshOpField, v: &Value) -> Result<()> {
     let bad = || Err(format!("{} must be a {}", f.key, f.kind));
     match f.kind.as_str() {
         "distance" | "angle" | "percent" | "number" => match v.as_f64() {

@@ -2308,8 +2308,12 @@ fn tables(r: &mut Commands) {
             "operandi.kit.enable",
             "operandi.kit.install",
             "operandi.kit.list",
+            "operandi.kit.manager",
             "operandi.kit.openFolder",
+            "operandi.kit.panelSet",
             "operandi.kit.reload",
+            "operandi.kit.remove",
+            "operandi.kit.resetImportOptions",
         ],
         |a, c| a.kit_command(c.entry.name, c.rest),
     );

@@ -632,6 +632,8 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.item.list`** — Read the items as JSON: id, name, kind (mesh, groupLocator, locator, camera, light, backdrop, environment, kit), parent, visible, selected (the active item or selected with it) and tags {type: value}, in Items-list order. tag keeps the items that have a tag of that type; value also its value.
   - `tag` (string): Only items with a tag of this type.
   - `value` (string): With tag: only items whose tag has this value.
+- **`operandi.scene.snapshot`** — Read the evaluated scene as JSON (kit API 2, docs/KITS.md): render {width, height, samples}, camera {world rows, fov (horizontal degrees), projection, lens_shift, focus_distance, dof, aperture_radius}, materials {tag: values and image files}, environment {image, intensity} or null, meshes [{id, name, parent, visible, world, revision}]. geometry adds points, polygons, tags, uvs and normals (per polygon corner) for those meshes.
+  - `geometry` (string): Mesh item ids, comma-separated, or all: their evaluated geometry too.
 - **`mesh.new`** — Add an empty mesh item and make it active.
   - `name` (string): Name for the new mesh; default "Mesh" (numbered when taken).
 - **`select.item`** — Make an item the active (selected) item (the map's Select Item; was item.select, still accepted). Doesn't change the component mode; the select tool's item argument does the same in any mode.
@@ -1498,6 +1500,9 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.kit.check`** — Port report of a reference-style kit (folder or .zip with an index.cfg), read without running anything: parts with status works/partly/not yet/never, count, files and step, and the commands it uses, known and unknown. Text by default; format json for {kit, name, version, platform_ok, parts, notes, commands}.
   - `path` (string, required): The kit folder or .zip.
   - `format` (string): "text" (default) or "json".
+- **`operandi.kit.panelGet`** — Read a kit panel's values (docs/KITS.md, [[panel]]): with key, that value as JSON; without, every value and the status.
+  - `panel` (string, required): The panel, <kit id>.<panel id>.
+  - `key` (string): One value's key, or status.
 - **`operandi.statistics.count`** — Count a Statistics panel row (e.g. polygons.vertices:3) on the active meshes: "n (m selected)".
   - `row` (string, required): A Statistics row, e.g. polygons.vertices:3, edges.border:flat, polygons.part:Wheel.
 - **`operandi.statistics.select`** — Add (default), remove or select only a Statistics panel row's elements, one undo step.
