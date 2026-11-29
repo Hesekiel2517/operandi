@@ -286,3 +286,102 @@ fn the_popover_comes_back_where_it_was_after_a_restart() {
     assert!((back.min - left.min).length() < 1.5, "{back:?} vs {left:?}");
     assert!((back.size() - left.size()).length() < 1.5);
 }
+
+/// The tool bar's edge: the left column's divider with the views.
+fn edge(a: &Operandi) -> Pos2 {
+    let tools = leaf(a, Pane::Toolbox);
+    let view = leaf(a, Pane::Viewport(a.active_view));
+    pos2((tools.right() + view.left()) / 2., view.center().y)
+}
+
+fn drag_edge(a: &mut Operandi, ctx: &Context, to_x: f32) {
+    let from = edge(a);
+    let to = pos2(to_x, from.y);
+    hover(a, ctx, from);
+    draw(
+        a,
+        ctx,
+        SIZE,
+        vec![crate::tests::pointer(from, true, Modifiers::NONE)],
+    );
+    for step in 1..=10 {
+        hover(a, ctx, from.lerp(to, step as f32 / 10.));
+    }
+    draw(
+        a,
+        ctx,
+        SIZE,
+        vec![crate::tests::pointer(to, false, Modifiers::NONE)],
+    );
+    idle(a, ctx);
+}
+
+#[test]
+fn dragging_the_edge_inward_snaps_to_compact_then_collapsed_and_back() {
+    // TMB-13b.
+    let (mut a, ctx) = collapsed();
+    a.execute("operandi.toolbox.mode open");
+    idle(&mut a, &ctx);
+    let left = leaf(&a, Pane::Toolbox).left();
+    let open = a.capture_layout().unwrap();
+    drag_edge(&mut a, &ctx, left + 120.);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Compact, "{}", a.status);
+    drag_edge(&mut a, &ctx, left + 5.);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Collapsed);
+    drag_edge(&mut a, &ctx, left + 90.);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Compact);
+    drag_edge(&mut a, &ctx, left + 260.);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
+    // Back in Open the drag carries on resizing the bar.
+    let _ = open;
+    assert!(leaf(&a, Pane::Toolbox).width() >= 200.);
+}
+
+#[test]
+fn double_clicking_the_edge_toggles_collapsed_and_the_mode_before() {
+    // TMB-13c.
+    let (mut a, ctx) = collapsed();
+    a.execute("operandi.toolbox.mode compact");
+    idle(&mut a, &ctx);
+    let at = edge(&a);
+    let double = |a: &mut Operandi| {
+        hover(a, &ctx, at);
+        for _ in 0..2 {
+            for pressed in [true, false] {
+                draw(
+                    a,
+                    &ctx,
+                    SIZE,
+                    vec![crate::tests::pointer(at, pressed, Modifiers::NONE)],
+                );
+            }
+        }
+        idle(a, &ctx);
+    };
+    double(&mut a);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Collapsed, "{}", a.status);
+    assert!(!a.layouts.left_collapsed, "the bar didn't fold to a line");
+    // Past the double-click time before the next one.
+    for _ in 0..40 {
+        draw(&mut a, &ctx, SIZE, vec![]);
+    }
+    let at2 = edge(&a);
+    let mut a2 = a;
+    hover(&mut a2, &ctx, at2);
+    for _ in 0..2 {
+        for pressed in [true, false] {
+            draw(
+                &mut a2,
+                &ctx,
+                SIZE,
+                vec![crate::tests::pointer(at2, pressed, Modifiers::NONE)],
+            );
+        }
+    }
+    idle(&mut a2, &ctx);
+    assert_eq!(
+        a2.toolbar_mode(),
+        ToolbarMode::Compact,
+        "back to the mode before"
+    );
+}

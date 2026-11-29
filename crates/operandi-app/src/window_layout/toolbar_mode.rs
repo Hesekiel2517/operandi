@@ -164,6 +164,11 @@ pub(crate) struct ToolbarState {
     pub(crate) flyout_locked: bool,
     /// When the pointer was last over the strip or the pop-out.
     pub(crate) flyout_inside_at: f64,
+    /// A press on the tool bar's edge is being dragged (TMB-13b).
+    pub(crate) edge_drag: bool,
+    /// The mode a double-click on the edge goes back to from Collapsed
+    /// (TMB-13c).
+    pub(crate) last_wide: ToolbarMode,
 }
 
 impl Default for ToolbarState {
@@ -182,6 +187,8 @@ impl Default for ToolbarState {
             flyout_rect: None,
             flyout_locked: false,
             flyout_inside_at: f64::NEG_INFINITY,
+            edge_drag: false,
+            last_wide: ToolbarMode::Open,
         }
     }
 }
@@ -218,6 +225,10 @@ const POPOUT_HEIGHT: f32 = 560.;
 /// The Tool Properties popover's smallest size, and its corner grip.
 const POPOUT_MIN: Vec2 = vec2(180., 140.);
 const GRIP: f32 = 12.;
+
+/// How far past a mode's width the edge is dragged before it snaps
+/// (TMB-13b).
+const EDGE_SNAP: f32 = 30.;
 
 /// A strip control's height (the pin dot, the mode arrows).
 const CONTROL: f32 = 16.;
@@ -331,6 +342,9 @@ impl Operandi {
     /// TMB-05: only how the tool bar looks changes; the active tool and
     /// the shown tab stay.
     pub(crate) fn set_toolbar_mode(&mut self, mode: ToolbarMode) {
+        if self.layouts.toolbar_mode != ToolbarMode::Collapsed {
+            self.toolbar.last_wide = self.layouts.toolbar_mode;
+        }
         self.layouts.toolbar_mode = mode;
         self.status = format!("Tool bar: {}", mode.label());
     }
@@ -645,6 +659,67 @@ impl Operandi {
     /// Whether the tool tabs are pinned (the command's lit state).
     pub(crate) fn tabs_pinned(&self) -> bool {
         self.ui_preferences.tool_tabs_pinned
+    }
+
+    /// TMB-13c: a double-click on the tool bar's edge toggles Collapsed and
+    /// the mode it came from.
+    pub(crate) fn toggle_collapsed_line(&self) -> String {
+        let to = if self.toolbar_mode() == ToolbarMode::Collapsed {
+            self.toolbar.last_wide
+        } else {
+            ToolbarMode::Collapsed
+        };
+        format!("operandi.toolbox.mode {}", to.label().to_lowercase())
+    }
+
+    /// TMB-13b: dragging the tool bar's edge (the left column's divider
+    /// with the views) inward past Open's narrowest width snaps to
+    /// Compact, further in to Collapsed; dragging outward goes back. In
+    /// Open the divider resizes the bar as before until it stops at its
+    /// narrowest. `column_left` is the bar's left edge.
+    pub(crate) fn toolbar_edge_drag(
+        &mut self,
+        ui: &Ui,
+        tree: &egui_tiles::Tree<operandi_layout::Pane>,
+        column_left: f32,
+    ) {
+        let (pressed, down, pointer) = ui.input(|i| {
+            (
+                i.pointer
+                    .primary_pressed()
+                    .then(|| i.pointer.press_origin())
+                    .flatten(),
+                i.pointer.primary_down(),
+                i.pointer.interact_pos(),
+            )
+        });
+        if let Some(at) = pressed {
+            self.toolbar.edge_drag = ui.ctx().layer_id_at(at) == Some(ui.layer_id())
+                && crate::views::side_column_divider_at(tree, at) == Some("left");
+        }
+        if !down {
+            self.toolbar.edge_drag = false;
+            return;
+        }
+        let (true, Some(at)) = (self.toolbar.edge_drag, pointer) else {
+            return;
+        };
+        let x = at.x - column_left;
+        let open_min = operandi_layout::Pane::Toolbox.dock_min_size()[0];
+        let mode = self.toolbar_mode();
+        let to = match mode {
+            ToolbarMode::Open if x < open_min - EDGE_SNAP => ToolbarMode::Compact,
+            ToolbarMode::Compact if x < compact_width() * 0.5 => ToolbarMode::Collapsed,
+            ToolbarMode::Compact if x > open_min => ToolbarMode::Open,
+            ToolbarMode::Collapsed if x > collapsed_width() + EDGE_SNAP => ToolbarMode::Compact,
+            _ => mode,
+        };
+        if to != mode {
+            self.execute(&format!(
+                "operandi.toolbox.mode {}",
+                to.label().to_lowercase()
+            ));
+        }
     }
 
     /// Whether `at` is on the tool bar's strip or pop-out, which float

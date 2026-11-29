@@ -864,6 +864,16 @@ impl Operandi {
         if let Some((column, _)) = compact {
             crate::toolbar_mode::restore_compact_column(tree, column);
         }
+        // TMB-13b: dragging the tool bar's edge snaps its modes.
+        if let Some(left) = tree
+            .tiles
+            .find_pane(&Pane::Toolbox)
+            .filter(|&id| tree.tiles.is_visible(id))
+            .and_then(|id| tree.tiles.rect(id))
+            .map(|r| r.left())
+        {
+            self.toolbar_edge_drag(ui, tree, left);
+        }
         // BARS (Jason, 2026-11-19: lost with docking): double-clicking the
         // divider between a side column and the rest collapses that
         // column; inner dividers keep plain resizing.
@@ -882,7 +892,13 @@ impl Operandi {
             if let Some(shares) = self.layouts.shares_at_press.take() {
                 set_linear_shares(tree, &shares);
             }
-            self.execute(&format!("operandi.bar.collapse bar:{bar} on:true"));
+            // TMB-13c: on the tool bar's edge it toggles Collapsed.
+            if bar == "left" && tree.tiles.find_pane(&Pane::Toolbox).is_some() {
+                let line = self.toggle_collapsed_line();
+                self.execute(&line);
+            } else {
+                self.execute(&format!("operandi.bar.collapse bar:{bar} on:true"));
+            }
         } else if collapsed_before {
             // While a column is collapsed its hidden tiles keep their
             // shares, so it reopens exactly as wide as it was; the other

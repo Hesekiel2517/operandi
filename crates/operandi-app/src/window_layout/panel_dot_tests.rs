@@ -2454,6 +2454,36 @@ fn docking_double_click_collapse_and_reopen_keep_the_column_width() {
             pos2((view.right() + items.left()) / 2., view.center().y)
         };
         double_click(&mut a, &ctx, divider);
+        // TMB-13c: on the tool bar's edge it toggles the bar's Collapsed
+        // mode instead, and back; the columns keep their widths.
+        if side == "left" {
+            assert_eq!(
+                a.toolbar_mode(),
+                crate::toolbar_mode::ToolbarMode::Collapsed,
+                "{}",
+                a.status
+            );
+            assert!(!a.layouts.left_collapsed);
+            for _ in 0..40 {
+                frame(&mut a, &ctx, vec![], Modifiers::NONE);
+            }
+            let tools = dock_leaf(&a, Pane::Toolbox);
+            let view = dock_leaf(&a, Pane::Viewport(0));
+            double_click(
+                &mut a,
+                &ctx,
+                pos2((tools.right() + view.left()) / 2., view.center().y),
+            );
+            assert_eq!(a.toolbar_mode(), crate::toolbar_mode::ToolbarMode::Open);
+            let after = widths(&a);
+            for (pane, (was, now)) in panes.iter().zip(before.iter().zip(after)) {
+                assert!(
+                    (was - now).abs() < 1.5,
+                    "{pane:?} came back {now} wide, was {was}"
+                );
+            }
+            continue;
+        }
         let collapsed = if side == "left" {
             a.layouts.left_collapsed
         } else {

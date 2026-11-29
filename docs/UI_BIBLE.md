@@ -1030,8 +1030,9 @@ Added 2026-11-28, the maintainer's OK (Sylvain's proposal). The full rule
 set is TMB-01..42 in the build spec; rules bind as each build step lands.
 Step 1 (landed): TMB-01..08, TMB-21, TMB-22, TMB-24..26, TMB-28, TMB-29.
 - **TMB-01** The tool bar has modes: **Open** (default; icon and name per
-  button, group labels, Tool Properties below) and **Compact** (one column
-  of icons, Tool Properties as a pop-out). **Collapsed** comes with step 2.
+  button, group labels, Tool Properties below), **Compact** (one column
+  of icons, Tool Properties as a popover) and **Collapsed** (the tabs
+  only).
 - **TMB-02** No row of tabs along the top of the tool bar, anywhere: the
   vertical tab strip replaces it. A strip of its own docks only at a side
   of a panel; layouts saved with the top row open with the toolbox's own
@@ -1061,6 +1062,25 @@ Step 1 (landed): TMB-01..08, TMB-21, TMB-22, TMB-24..26, TMB-28, TMB-29.
   title strip drags it, its corner grip resizes it (never the window's
   size), and it comes back where and how big it was left; its circle
   drops the tool. It never moves the strip or the view.
+- Step 2 (landed): TMB-09..11, TMB-13, TMB-15, TMB-30, TMB-32.
+- **TMB-09..11 / TMB-30** Collapsed: only the tab strip, always shown in
+  its own column, the view after it. Hovering or clicking a tab opens its
+  tools beside the strip as one icon column; moving away closes it while
+  no tool was picked. Picking a tool adds its Tool Properties beside the
+  icons and keeps the pop-out until the tool is dropped; meanwhile other
+  tabs don't switch it.
+- **TMB-13** Switching: the strip's arrows step Open, Compact, Collapsed
+  and back; dragging the bar's edge inward past Open's narrowest snaps to
+  Compact, further to Collapsed, outward back; double-clicking the edge
+  toggles Collapsed and the mode before (it no longer folds the left
+  column to a line; the right column's edge still does); commands per
+  mode, no default keys.
+- **Pin dot** (the maintainer, 2026-11-28): the views' corner-dot look at
+  the top of the strip in Open and Compact; lit = pinned, the tabs stay
+  (TMB-25). `operandi.toolbox.pinTabs`.
+- **TMB-15 / TMB-32** Preferences > Defaults > UI: Tool Tab Hide Delay
+  (0.35 s, or Never), Compact Tool Name Delay (0.25 s), Button Stack Hold
+  Time (0.35 s).
 - TMB-41 (step 3) replaces the 2026-11-23 rule that tool tabs keep a fixed
   order.
 
