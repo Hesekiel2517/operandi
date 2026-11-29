@@ -124,6 +124,43 @@ fn import(a: &mut Operandi, path: &std::path::Path) {
     }
 }
 
+/// Instancing statistics for fix 2b: meshes shared between items, by
+/// content stamp (equal stamps mean equal contents; instances and copies
+/// that share a mesh share one).
+fn instancing_stats(a: &Operandi, name: &str) {
+    use std::collections::HashMap;
+    let scene = &a.editor.scene;
+    // stamp -> (items using it, polygons, smooth)
+    let mut groups: HashMap<u64, (usize, usize, bool)> = HashMap::new();
+    let (mut mesh_items, mut item_polygons, mut mirrored) = (0usize, 0usize, 0usize);
+    for i in &scene.items {
+        let polygons = i.mesh.faces.len();
+        if polygons == 0 {
+            continue;
+        }
+        mesh_items += 1;
+        item_polygons += polygons;
+        if scene.world_matrix(i.id).is_ok_and(|m| m.determinant() < 0.) {
+            mirrored += 1;
+        }
+        let smooth = !i.mesh.attributes.representations.is_empty() || i.subdivision.is_some();
+        let g = groups.entry(i.mesh.stamp()).or_insert((0, polygons, false));
+        g.0 += 1;
+        g.2 |= smooth;
+    }
+    let unique_polygons: usize = groups.values().map(|g| g.1).sum();
+    let smooth_unique = groups.values().filter(|g| g.2).count();
+    let smooth_items: usize = groups.values().filter(|g| g.2).map(|g| g.0).sum();
+    let mut largest: Vec<(usize, usize)> = groups.values().map(|g| (g.0, g.1)).collect();
+    largest.sort_unstable_by(|x, y| y.cmp(x));
+    largest.truncate(10);
+    println!(
+        "PERF {name}/instancing mesh_items={mesh_items} unique_meshes={} polygons_over_items={item_polygons} polygons_over_unique={unique_polygons} mirrored_items={mirrored} smooth_unique_meshes={smooth_unique} items_using_smooth={smooth_items}",
+        groups.len()
+    );
+    println!("PERF {name}/instancing largest_groups (instances, polygons)={largest:?}");
+}
+
 #[test]
 #[ignore = "opt-in big-scene measurement (OPERANDI_PERF_FILE)"]
 fn perf_big_scene() {
@@ -205,6 +242,23 @@ fn perf_big_scene() {
     for (list, used, reserved) in a.resident_cache.cache_bytes() {
         println!("PERF {name}/cache {list} used={used} reserved={reserved}");
     }
+    // What the memory watch measures per triangle held on the card (the
+    // prior it starts from is PRIOR_PER_TRIANGLE).
+    let held: u64 = a
+        .item_triangles()
+        .iter()
+        .filter(|&&(id, _, built)| built && !a.gpu_memory.stand_ins.contains(&id))
+        .map(|&(_, t, _)| t)
+        .sum();
+    if let Some(s) = a.gpu_memory.last {
+        println!(
+            "PERF {name}/per_held_triangle bytes={:.0} used={} held_triangles={held} budget={}",
+            s.used as f64 / held.max(1) as f64,
+            s.used,
+            s.budget
+        );
+    }
+    instancing_stats(&a, &name);
 
     let scene = &a.editor.scene;
     let by_id: std::collections::HashMap<u64, usize> = scene
