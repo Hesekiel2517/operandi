@@ -19,6 +19,7 @@ The entries of the **Window** menu, in order. A **▸** opens a submenu. Keys in
   - **Command History** · `operandi.panel.show kind:{Command History}`
   - **Vertex Normal Tools** · `operandi.panel.show kind:{Vertex Normal Tools}`
   - **Statistics** · `operandi.panel.show kind:{Statistics}`
+  - **Import Structure** · `operandi.panel.show kind:{Import Structure}`
   - **Node View** (**Ctrl+Shift+N**) · `operandi.window.nodeView`
 - **Diagnostics…** · `operandi.window.diagnostics`
 - **Frame Time** · `operandi.window.frameTime`
