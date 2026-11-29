@@ -209,7 +209,13 @@ pub fn segment_distance(p: Pos2, a: Pos2, b: Pos2) -> f32 {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FileShortcut {
+    /// Cmd+N (#88).
+    New,
+    /// Cmd+O (#88).
+    Open,
     Save,
+    /// Cmd+Shift+S (#88).
+    SaveAs,
     Close,
     /// Cmd+Shift+W.
     CloseAll,
@@ -241,7 +247,10 @@ fn fixed_file_action(
         return None;
     }
     match (key, mods.shift) {
+        (Key::N, false) => Some(FileShortcut::New),
+        (Key::O, false) => Some(FileShortcut::Open),
         (Key::S, false) => Some(FileShortcut::Save),
+        (Key::S, true) => Some(FileShortcut::SaveAs),
         (Key::W, true) => Some(FileShortcut::CloseAll),
         (Key::W, false) => Some(FileShortcut::Close),
         _ => None,
@@ -1305,9 +1314,23 @@ mod platform_tests {
                 fixed_file_action(Key::W, cmd | Modifiers::SHIFT, cmd_is_ctrl),
                 Some(FileShortcut::CloseAll)
             );
-            for extra in [Modifiers::ALT, Modifiers::SHIFT] {
-                assert_eq!(fixed_file_action(Key::S, cmd | extra, cmd_is_ctrl), None);
-            }
+            // #88: Shift+Cmd+S is Save As; New and Open are Cmd+N, Cmd+O.
+            assert_eq!(
+                fixed_file_action(Key::S, cmd | Modifiers::SHIFT, cmd_is_ctrl),
+                Some(FileShortcut::SaveAs)
+            );
+            assert_eq!(
+                fixed_file_action(Key::N, cmd, cmd_is_ctrl),
+                Some(FileShortcut::New)
+            );
+            assert_eq!(
+                fixed_file_action(Key::O, cmd, cmd_is_ctrl),
+                Some(FileShortcut::Open)
+            );
+            assert_eq!(
+                fixed_file_action(Key::S, cmd | Modifiers::ALT, cmd_is_ctrl),
+                None
+            );
             assert_eq!(
                 fixed_file_action(Key::W, cmd | Modifiers::ALT, cmd_is_ctrl),
                 None
