@@ -281,6 +281,12 @@ fn a_big_scene_draws_through_patches_and_makes_no_stored_surfaces() {
         let mut a = Operandi::empty();
         a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
         a.selection_preferences.selection_xray = 0;
+        // The sheets' cage polygons are under two points across here.
+        // Patch wire fades by the cage edge's length and the stored
+        // surface's traced cage edges never fade (subd_gpu.rs
+        // `vs_patch_edge`), so the surfaces are compared with Fade
+        // Wireframe on Small Polygons off.
+        a.viewport_preferences.fade_small_wire = false;
         let ids = sheets(&mut a);
         // Nothing selected but the last made (the mesh being edited).
         a.camera.view = crate::camera::View::Perspective;
@@ -302,7 +308,15 @@ fn a_big_scene_draws_through_patches_and_makes_no_stored_surfaces() {
             assert_eq!(gpu.patched_items(), 0);
         }
         let _ = ids;
-        gpu.read_views().into_iter().next().map(|(_, _, rgba)| rgba)
+        let (_, size, rgba) = gpu.read_views().into_iter().next()?;
+        // For a person to look at, when OPERANDI_CAPTURE_DIR is set.
+        if let Ok(dir) = std::env::var("OPERANDI_CAPTURE_DIR")
+            && let Some(image) = image::RgbaImage::from_raw(size[0], size[1], rgba.clone())
+        {
+            let name = if patches { "patches" } else { "stored" };
+            let _ = image.save(std::path::Path::new(&dir).join(format!("big scene {name}.png")));
+        }
+        Some(rgba)
     };
     let (Some(new), Some(old)) = (picture(true), picture(false)) else {
         println!("no graphics device");

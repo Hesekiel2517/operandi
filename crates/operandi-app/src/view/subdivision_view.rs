@@ -313,6 +313,7 @@ impl SubdivisionCache {
             .map(|(_, _, surface)| surface.clone())
     }
     /// Whether the scene is a big one (`plan`).
+    #[cfg(test)]
     pub fn lean(&self) -> bool {
         self.lean.get()
     }
