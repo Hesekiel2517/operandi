@@ -29,10 +29,11 @@ import operandi
 
 from .codec import ObjectType
 
-TAG_KIND = "PLKD"      # top | file | inbox | outbox | bake | group | item | preview
+TAG_KIND = "PLKD"      # top | file | inbox | outbox | bake | group | item | preview | baked
 TAG_ID = "PLID"        # Plasticity id
 TAG_FILE = "PLFN"      # Plasticity file name
 TAG_PUSHED = "PLOUT"   # stable id an Operandi mesh was pushed as
+TAG_BAKE = "PLBK"      # bake pair role: low (live) | high (frozen)
 
 if not hasattr(operandi, "put_items"):
     raise ImportError("Plasticity Link needs an Operandi with "
@@ -85,6 +86,9 @@ class Options:
         self.surface_angle = float(kw.get("surface_angle", self.angle))
         self.min_width = float(kw.get("min_width", 0.0))
         self.max_width = float(kw.get("max_width", 0.0))
+        # Bake pairs' low-poly faceting
+        self.lp_tolerance = float(kw.get("lp_tolerance", 0.02))
+        self.lp_angle = float(kw.get("lp_angle", 0.6))
         if self.import_mode not in IMPORT_MODES:
             raise ValueError("import_mode is one of " + ", ".join(IMPORT_MODES))
         if self.facet_shape not in FACET_SHAPES:
@@ -97,7 +101,7 @@ class Options:
             raise ValueError("hard_edge_angle is 0 to 180 degrees")
         for k in ("tolerance", "angle", "edge_tolerance", "edge_angle",
                   "surface_tolerance", "surface_angle", "min_width",
-                  "max_width"):
+                  "max_width", "lp_tolerance", "lp_angle"):
             if getattr(self, k, 0) < 0:
                 raise ValueError(k + " can't be below 0")
 
@@ -176,6 +180,8 @@ class Store:
         self.items = {}     # pid -> item id
         self.groups = {}    # pid -> item id
         self.preview = None
+        self.low = set()    # pids of bake pairs' live low-poly halves
+        self.names = {}     # item id -> name
         for it in operandi.items(tag=TAG_KIND, value="top"):
             self.top = it["id"]
             break
@@ -194,6 +200,9 @@ class Store:
                     continue  # a hand-edited tag: leave the item alone
                 (self.groups if kind == "group" else self.items)[pid] = \
                     it["id"]
+                self.names[it["id"]] = it["name"]
+                if kind == "item" and it["tags"].get(TAG_BAKE) == "low":
+                    self.low.add(pid)
 
     def tags(self, kind, pid=None):
         t = {TAG_FILE: self.filename, TAG_KIND: kind}
@@ -280,6 +289,8 @@ class Batch:
                 s.slots[kind] = item_id
             elif kind == "preview":
                 s.preview = item_id
+            elif kind == "bakes":
+                pass    # frozen copies: nothing tracks them
             else:
                 getattr(s, kind)[key] = item_id
 
@@ -375,6 +386,9 @@ def apply(filename, objects, opts, deleted=(), full=False, only=None):
         pid = data["id"]
         seen_items.add(pid)
         entry = {"name": data["name"] or "Solid"}
+        if pid in store.low:
+            # A bake pair's low-poly keeps the name bakers match on.
+            entry["name"] = _low_name(entry["name"])
         if data["vertices"] is not None and data["faces"] is not None:
             entry["weld"] = _weld(data["vertices"], data["faces"], None,
                                   data.get("normals"), data.get("groups"),
@@ -486,6 +500,61 @@ def refresh(session, opts):
 
 
 # -- selection ---------------------------------------------------------
+
+def _base_name(name):
+    for end in ("_low", "_high"):
+        if name.endswith(end):
+            return name[:-len(end)]
+    return name
+
+
+def _low_name(name):
+    return _base_name(name) + "_low"
+
+
+def make_bake_pairs(filename, pids):
+    """Each solid's current mesh is copied as <name>_high into the file's
+    Bake group (no PLID: refreshes never touch it); the solid itself
+    becomes <name>_low, still live. One undo step. Returns the pids."""
+    store = Store(filename)
+    batch = Batch(store)
+    batch.structure()
+    done = []
+    for pid in pids:
+        item_id = store.items.get(pid)
+        if item_id is None:
+            continue
+        base = _base_name(store.names.get(item_id, "Solid"))
+        high = {"kind": "mesh", "name": base + "_high", "mesh_from": item_id,
+                "tags": {TAG_FILE: filename, TAG_KIND: "baked",
+                         TAG_BAKE: "high"}}
+        batch.parent_of(high, ("bake", None))
+        batch.add(high, ("bakes", pid))
+        batch.add({"item": item_id, "name": base + "_low",
+                   "tags": {TAG_BAKE: "low"}}, ("items", pid))
+        done.append(pid)
+    batch.run("Plasticity Bake Pair")
+    return done
+
+
+def auto_uv(item_id):
+    """UVs for a mesh from its CAD borders: they are the seams of an
+    Unwrap, then the islands are packed."""
+    operandi.run("select.item", item=item_id)
+    operandi.run("operandi.groups.borders", tag=TAG_FACES, item=item_id)
+    operandi.run("uv.unwrap", seam=0)
+    operandi.run("uv.pack")
+
+
+def auto_uv_solid(filename, pid):
+    item_id = Store(filename).items.get(pid)
+    if item_id is None:
+        return
+    try:
+        auto_uv(item_id)
+    except operandi.CommandError as e:
+        print("Plasticity: no UVs for the low-poly {}: {}".format(pid, e))
+
 
 def selected_solids():
     """{filename: [pid, ...]} of the selected Plasticity meshes."""

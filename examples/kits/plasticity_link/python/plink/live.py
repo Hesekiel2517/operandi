@@ -38,6 +38,7 @@ class Link:
         self.filename = None
         self.message_id = 0
         self.pending_refacet = {}  # filename -> material ids by pid
+        self.pending_bake_uv = set()  # (filename, pid): unwrap when faceted
         self.only = None           # Refresh Selected: the ids to write
         self.live_only = None      # Live Link Selected: (filename, ids)
         self.version = None
@@ -100,15 +101,16 @@ class Link:
             self.live_only = None
         self.live = on
 
-    def refacet(self, filename, ids, materials=None, force=False):
-        """Facets ids again with the kit's settings. Right after a refresh
-        only when facets isn't tri (tri is what a refresh brings);
-        `force` (the Refacet command) always."""
+    def refacet(self, filename, ids, materials=None, force=False,
+                opts=None):
+        """Facets ids again with the kit's settings (or `opts`'). Right
+        after a refresh only when facets isn't tri (tri is what a refresh
+        brings); `force` (the Refacet command) always."""
         if not ids or (self.opts.max_sides <= 3 and not force):
             return
         self.pending_refacet[filename] = dict(materials or {})
         self.send(refacet_message(self.next_id(), filename, sorted(ids),
-                                  self.opts))
+                                  opts or self.opts))
 
     def put(self, filename, items):
         msg = _header(MessageType.PUT_SOME_1, self.next_id())
@@ -211,9 +213,17 @@ class Link:
                 item, offset = codec.decode_refacet_item(view, offset)
                 items.append(item)
             mats = self.pending_refacet.pop(filename, {})
-            self._post(lambda: scene.apply_refacet(filename, items, self.opts,
-                                                   mats),
-                       "Plasticity Refacet")
+            bake = {i["plasticity_id"] for i in items
+                    if (filename, i["plasticity_id"]) in self.pending_bake_uv}
+            self.pending_bake_uv -= {(filename, p) for p in bake}
+
+            def write():
+                scene.apply_refacet(filename, items, self.opts, mats)
+                # Bake pairs: the fresh low-poly gets its UVs (its CAD
+                # borders as seams), now that its geometry is in.
+                for pid in sorted(bake):
+                    scene.auto_uv_solid(filename, pid)
+            self._post(write, "Plasticity Refacet")
         elif kind == MessageType.PUT_SOME_1:
             _, offset = codec.read_u32(view, offset)
             code, offset = codec.read_u32(view, offset)

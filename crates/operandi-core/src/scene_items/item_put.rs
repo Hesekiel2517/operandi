@@ -70,6 +70,11 @@ pub struct ItemPut {
     /// that mesh). Giving `mesh` instead makes an instance an ordinary
     /// mesh again.
     pub instance_of: Option<PutRef>,
+    /// The mesh item gets its own copy of this item's mesh (normals, hard
+    /// edges, UVs and all): a snapshot that later edits of either don't
+    /// reach. Its transform too, unless position, rotation or scale are
+    /// given. Not with `mesh` or `instance_of`.
+    pub mesh_from: Option<PutRef>,
 }
 
 fn built_mesh(
@@ -145,6 +150,18 @@ impl PreparedPuts {
                 && k >= count
             {
                 return Err(format!("Entry {n}: parent entry {k} isn't in the list"));
+            }
+            if p.mesh_from.is_some() && (p.mesh.is_some() || p.instance_of.is_some()) {
+                return Err(format!(
+                    "Entry {n}: mesh_from goes without a mesh or instance_of"
+                ));
+            }
+            if let Some(PutRef::Entry(k)) = p.mesh_from
+                && (k >= count || k == n)
+            {
+                return Err(format!(
+                    "Entry {n}: mesh_from entry {k} isn't another entry"
+                ));
             }
             if let Some(PutRef::Entry(k)) = p.instance_of {
                 if k >= count || k == n {
@@ -282,7 +299,31 @@ impl Editor {
                     }
                 }
             }
-            // Instances last: their sources have their meshes now.
+            // Copies, then instances: their sources have their meshes now.
+            for (p, &id) in puts.iter().zip(&ids) {
+                let Some(r) = p.mesh_from else {
+                    continue;
+                };
+                let source = match r {
+                    PutRef::Item(s) => s,
+                    PutRef::Entry(k) => ids[k],
+                };
+                let src = e
+                    .scene
+                    .item(source)
+                    .filter(|i| i.is_mesh())
+                    .ok_or(format!("No mesh item {source} to copy"))?;
+                let (mesh, transform) = (src.mesh.clone(), src.transform.clone());
+                let item = e.scene.item_mut(id).expect("checked");
+                if !item.is_mesh() {
+                    return Err(format!("{} isn't a mesh", item.name));
+                }
+                item.mesh = mesh;
+                item.instance_of = None;
+                if p.position.is_none() && p.rotation.is_none() && p.scale.is_none() {
+                    item.transform = transform;
+                }
+            }
             for (p, &id) in puts.iter().zip(&ids) {
                 let Some(r) = p.instance_of else {
                     continue;

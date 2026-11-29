@@ -89,6 +89,11 @@ label = "Auto UV"
 description = "Unwraps the active mesh with its CAD borders as seams, then packs the islands."
 
 [[python.command]]
+name = "bakePair"
+label = "Create Bake Pair"
+description = "Each selected Plasticity mesh becomes <name>_high (frozen, in Bake) and <name>_low (live, faceted again as triangles with the low-poly quality, unwrapped)."
+
+[[python.command]]
 name = "tagParts"
 label = "Tag Parts per CAD Face"
 description = "Gives each CAD face of the active mesh its own Part tag."
@@ -169,6 +174,10 @@ command = "plasticity_link.tagParts"
 [[menu]]
 path = "Plasticity/Utilities/Selection Sets per CAD Face"
 command = "plasticity_link.selectionSets"
+
+[[menu]]
+path = "Plasticity/Game Assets/Create Bake Pair"
+command = "plasticity_link.bakePair"
 
 [[menu]]
 path = "Plasticity/Status"
@@ -309,6 +318,18 @@ key = "max_width"
 label = "Max Width"
 kind = "number"
 
+[[panel.field]]
+key = "lp_tolerance"
+label = "Low-Poly Tolerance"
+kind = "number"
+default = 0.02
+
+[[panel.field]]
+key = "lp_angle"
+label = "Low-Poly Angle (rad)"
+kind = "number"
+default = 0.6
+
 [[panel.button]]
 label = "Connect"
 command = "plasticity_link.connect"
@@ -380,3 +401,7 @@ command = "plasticity_link.tagParts"
 [[panel.button]]
 label = "Selection Sets"
 command = "plasticity_link.selectionSets"
+
+[[panel.button]]
+label = "Create Bake Pair"
+command = "plasticity_link.bakePair"

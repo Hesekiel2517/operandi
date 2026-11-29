@@ -82,7 +82,7 @@ PANEL_KEYS = [
     "z_up_to_y_up",
     "unit_scale", "facets", "preset", "facet_shape", "advanced",
     "edge_tolerance", "edge_angle", "surface_tolerance", "surface_angle",
-    "min_width", "max_width",
+    "min_width", "max_width", "lp_tolerance", "lp_angle",
 ]
 _panel_filled = False
 
@@ -358,6 +358,37 @@ def bevelBorders():
 def autoUV():
     """UVs from the CAD borders: they are the seams of an Unwrap of the
     active mesh, then the islands are packed."""
-    _groups("operandi.groups.borders", "Auto UV")
-    operandi.run("uv.unwrap", seam=0)
-    operandi.run("uv.pack")
+    _read_panel()
+    picked = [i["id"] for i in operandi.items() if i.get("selected")]
+    if not picked:
+        raise operandi.CommandError("Auto UV: select a Plasticity mesh")
+    try:
+        scene.auto_uv(picked[0])
+    except operandi.CommandError as e:
+        raise operandi.CommandError("Auto UV: {}".format(e))
+
+
+def bakePair():
+    """Each selected Plasticity mesh becomes a bake pair: <name>_high, its
+    mesh now, frozen in the file's Bake group; <name>_low, the solid
+    itself, faceted again from the CAD surface as triangles with the
+    low-poly quality (lp_tolerance, lp_angle) and unwrapped. The low-poly
+    stays live: Plasticity's changes still reach it."""
+    link = _need_link()
+    _read_panel()
+    by_file = scene.selected_solids()
+    if not by_file:
+        raise operandi.CommandError(
+            "Bake Pair: select the Plasticity meshes to pair")
+    s = dict(_settings)
+    s.pop("server", None)
+    s.update(facets="tri", advanced=False,
+             tolerance=_settings["lp_tolerance"],
+             angle=_settings["lp_angle"])
+    low = scene.Options(**s)
+    for filename, pids in by_file.items():
+        done = scene.make_bake_pairs(filename, pids)
+        link.pending_bake_uv.update((filename, p) for p in done)
+        link.refacet(filename, done, force=True, opts=low)
+        print("Plasticity: {} bake pair(s), low-poly faceting from "
+              "Plasticity...".format(len(done)))

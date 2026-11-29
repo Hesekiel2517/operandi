@@ -115,7 +115,9 @@ def put_items(entries, label="Put Items", instances=False):
     polygon's material tag), tags ({type: value}; "" removes), visible,
     position, rotation (radians, XYZ order) and scale ([x, y, z] each),
     instance_of (a mesh item's id) or instance_of_entry (an entry's
-    index): the item becomes a Mesh Instance showing that mesh.
+    index): the item becomes a Mesh Instance showing that mesh;
+    mesh_from or mesh_from_entry instead: it gets its own copy of that
+    mesh (normals, hard edges, UVs), which later edits don't share.
     instances=True finds copies among the entries' meshes (the same
     polygons, the points turned, moved, scaled or mirrored) and makes them
     instances of the first, placed by position, rotation and scale.

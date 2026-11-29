@@ -500,10 +500,12 @@ fn item_put_of(
 ) -> PyResult<operandi_core::item_put::ItemPut> {
     use operandi_core::item_put::{ItemPut, PutKind, PutParent, PutRef};
     use pyo3::exceptions::PyValueError;
-    const KEYS: [&str; 16] = [
+    const KEYS: [&str; 18] = [
         "item",
         "instance_of",
         "instance_of_entry",
+        "mesh_from",
+        "mesh_from_entry",
         "rotation",
         "scale",
         "kind",
@@ -710,6 +712,16 @@ fn item_put_of(
             (Some(_), Some(_)) => {
                 return Err(PyValueError::new_err(format!(
                     "entry {n}: give instance_of or instance_of_entry, not both"
+                )));
+            }
+            (Some(i), None) => Some(PutRef::Item(i.extract()?)),
+            (None, Some(k)) => Some(PutRef::Entry(k.extract()?)),
+            (None, None) => None,
+        },
+        mesh_from: match (get("mesh_from")?, get("mesh_from_entry")?) {
+            (Some(_), Some(_)) => {
+                return Err(PyValueError::new_err(format!(
+                    "entry {n}: give mesh_from or mesh_from_entry, not both"
                 )));
             }
             (Some(i), None) => Some(PutRef::Item(i.extract()?)),
