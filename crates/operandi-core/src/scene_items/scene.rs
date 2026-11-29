@@ -229,6 +229,14 @@ pub struct Item {
     /// stays empty. Native version 49.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<Box<crate::kit_item::KitItem>>,
+    /// Set for a VDB Volume item (volume.rs); its mesh stays empty. Native
+    /// version 69.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<Box<crate::volume::Volume>>,
+    /// Set for a Gaussian Splats item (splat_item.rs); its mesh stays
+    /// empty. Native version 70.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub splats: Option<Box<crate::splat_item::SplatItem>>,
     /// A Mesh Instance (mesh_instance.rs): the mesh item whose mesh this
     /// one shows and shares. Native version 51.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -517,6 +525,8 @@ impl Scene {
             hides_children: false,
             mesh_stack: None,
             kit: None,
+            volume: None,
+            splats: None,
             instance_of: None,
             replicator: None,
             falloff: None,
@@ -663,6 +673,26 @@ impl Scene {
                 rep.validate()?;
                 if !i.mesh.vertices.is_empty() || i.mesh_stack.is_some() {
                     return Err("An Instancer holds no mesh or Mesh Stack".into());
+                }
+            }
+            if let Some(volume) = &i.volume {
+                volume.validate()?;
+                if !i.mesh.vertices.is_empty() || i.mesh_stack.is_some() {
+                    return Err("A VDB Volume holds no mesh or Mesh Stack".into());
+                }
+            }
+            if let Some(splats) = &i.splats {
+                splats.validate()?;
+                if !i.mesh.vertices.is_empty() {
+                    return Err("A Gaussian Splats item holds no mesh".into());
+                }
+                // Its stack holds deformers only (splat_stack.rs, GS-Q2).
+                if i.mesh_stack.as_ref().is_some_and(|s| {
+                    s.ops
+                        .iter()
+                        .any(|o| !crate::splat_stack::takes_op(o.kind.type_id()))
+                }) {
+                    return Err(crate::splat_stack::NOT_A_DEFORMER.into());
                 }
             }
             if let Some(kit) = &i.kit {

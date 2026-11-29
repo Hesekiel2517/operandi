@@ -1066,7 +1066,17 @@ impl Operandi {
                     whole_selected: Default::default(),
                     whole_rollover: Default::default(),
                     topology,
+                    kinds: Vec::new(),
                 };
+                // VDB Volumes whose voxels are read (volume_ui.rs).
+                draw.kinds = crate::volume_ui::volume_draws(&mut self.volumes, display_scene);
+                // Gaussian Splats whose splats are read (splat_ui.rs).
+                draw.kinds.extend(crate::splat_ui::splat_draws(
+                    &mut self.splat_clouds,
+                    display_scene,
+                    &self.editor.scene,
+                    &self.editor.mesh_stack,
+                ));
                 if let Some((env, picture)) = env_light.clone() {
                     for look in &mut draw.looks {
                         look.env = env;

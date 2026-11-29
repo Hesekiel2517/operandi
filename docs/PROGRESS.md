@@ -1,5 +1,39 @@
 # Milestone progress ledger
 
+- **Deformers on Gaussian Splats (2026-11-28, branch gaussian-splats):**
+  the splat item takes deformer steps in its Mesh Stack (Bend, Twist,
+  Lattice, Magnet, effectors, Falloff ...), run on a point carrier per
+  chunk on every core; each splat's axes turn and stretch by the local
+  deformation (finite differences over the splat's own size), SH band 1
+  turns with it. Skin and Wrap through Make Proxy (a point mesh under the
+  item). Background deformation with the last result shown, Bake writes
+  deformed records. Provisional: GS-Q2. Tests: splat_deformers.rs, the
+  splat cache. Not yet: probes on 2M splats, GUI pass.
+- **Gaussian Splats (2026-11-28, branch gaussian-splats):** a Gaussian
+  Splats item (File > Import of a 3DGS `.ply`, or Add Item > Volumes) reads
+  the capture in the background and the viewport draws real Gaussians
+  through the item-kind hook: quads from the two largest covariance axes,
+  Gaussian falloff, SH band 1, small-splat smoothing, a back-to-front sort
+  on a worker thread, hidden behind meshes by the scene's depth. Display-
+  only cleanup (opacity, size, floaters, luma/saturation, colour key,
+  box/sphere crop) and Bake Cleanup to PLY (byte copies of the kept
+  records, full resolution). Channels (`gs*`), one undo step per change,
+  save/reopen (native version 70), box for framing. Ported from Leo's
+  GSplatKit (MIT). Not yet: Cycles, live proxy deformation (core binding
+  done), crop handles. Provisional: GS-Q1. GUI check:
+  docs/GAUSSIAN_SPLATS_GUI_QA.md.
+- **VDB Volumes, step 1 and 2 (2026-11-28, branch vdb-volume):** a VDB
+  Volume item (Add Item > Volumes) reads an OpenVDB file (vendored vdb-rs,
+  patched so damaged files are errors) in the background into an 8³ brick
+  atlas (half floats, density + temperature, stride under a memory cap),
+  and the viewport ray marches it on the graphics card with self-shadowing
+  and blackbody fire, stopping at the meshes' depth (method from Leo's
+  VDBKit, MIT). Channels, one undo step per change, save/reopen (native
+  version 69), box for framing. New generic hook for item kinds without a
+  mesh (`item_kinds_gpu.rs`: per-kind prepare, opaque and blended passes,
+  scene depth readable) for the Gaussian splat item to reuse. Not yet:
+  Cycles render, sequences, cage deform. Provisional: VDB-Q1. GUI check:
+  docs/VDB_VOLUME_GUI_QA.md.
 - **Kits phase 2, step 2: reference-style kits and the port report (2026-11-28, branch kits-phase2-step2-check):**
   a kit folder may have kit.toml, index.cfg or both. index.cfg is read
   without running anything: `kit` id and version, `and`/`or` load

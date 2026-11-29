@@ -20,6 +20,10 @@ ufbx = "0.11.5"
 # 3MF packages (interchange/zip.rs): deflate and CRC-32; MIT OR Apache-2.0.
 flate2 = "1"
 crc32fast = "1"
+# VDB Volume items (volume_bricks.rs): OpenVDB files through our copy of
+# vdb-rs (MIT, vendor/vdb-rs/OPERANDI.md); half floats for the atlas.
+vdb-rs = { path = "../../vendor/vdb-rs" }
+half = "2"
 # Bake output and UV padding of textures (bake/); MIT OR Apache-2.0.
 png = "0.18"
 # Alembic import and export (interchange/abc.rs): vendored Alembic and

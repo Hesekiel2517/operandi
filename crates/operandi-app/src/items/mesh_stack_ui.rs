@@ -896,7 +896,13 @@ impl TreeHooks<OpKey> for Hooks {
 impl Operandi {
     /// The Mesh Stack panel body (registered in panel_registry.rs).
     pub(super) fn mesh_stack_section(&mut self, ui: &mut Ui, _area: Rect) {
-        let Some(item) = self.editor.scene.active().filter(|i| i.is_mesh()).cloned() else {
+        let Some(item) = self
+            .editor
+            .scene
+            .active()
+            .filter(|i| i.takes_mesh_stack())
+            .cloned()
+        else {
             ui.add_space(6.);
             crate::form::rows::note(ui, "Select a mesh item to see its Mesh Stack.");
             return;
@@ -1131,7 +1137,11 @@ impl Operandi {
 
     /// The active mesh and its selected op row, when an op is selected.
     pub(super) fn selected_mesh_op(&self) -> Option<(operandi_core::scene::Item, u64)> {
-        let item = self.editor.scene.active().filter(|i| i.is_mesh())?;
+        let item = self
+            .editor
+            .scene
+            .active()
+            .filter(|i| i.takes_mesh_stack())?;
         let row = self.editor.meshop_row.filter(|r| r.item == item.id)?;
         Some((item.clone(), row.op?))
     }

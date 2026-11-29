@@ -19,7 +19,21 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = FALLOFF_ITEMS_VERSION;
+const CURRENT_VERSION: u32 = SPLATS_VERSION;
+/// Version 71: Gaussian Splats items (`Item::splats`, splat_item.rs). A
+/// v70 build would refuse the unknown field; a scene without one keeps its
+/// older number.
+const SPLATS_VERSION: u32 = 71;
+fn has_v71_splats(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| i.splats.is_some())
+}
+/// Version 70: VDB Volume items (`Item::volume`, volume.rs). A v69 build
+/// would refuse the unknown field; a scene without one keeps its older
+/// number.
+const VOLUME_VERSION: u32 = 70;
+fn has_v70_volumes(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| i.volume.is_some())
+}
 /// Version 69: falloff items and the Mesh Stack ops' Tool Chain links
 /// (`Item::falloff`, `MeshOp::falloffs`, meshop_tool_chain.rs). A v68
 /// build would refuse the unknown fields; a scene without either keeps
@@ -654,7 +668,11 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v69_falloffs(scene) {
+        version: if has_v71_splats(scene) {
+            SPLATS_VERSION
+        } else if has_v70_volumes(scene) {
+            VOLUME_VERSION
+        } else if has_v69_falloffs(scene) {
             FALLOFF_ITEMS_VERSION
         } else if has_v68_post_effects(scene) {
             POST_EFFECTS_VERSION
@@ -832,6 +850,12 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < SPLATS_VERSION && has_v71_splats(&doc.scene) {
+        return Err("Gaussian Splats require native version 71".into());
+    }
+    if doc.version < VOLUME_VERSION && has_v70_volumes(&doc.scene) {
+        return Err("VDB Volumes require native version 70".into());
     }
     if doc.version < FALLOFF_ITEMS_VERSION && has_v69_falloffs(&doc.scene) {
         return Err("Falloff items require native version 69".into());

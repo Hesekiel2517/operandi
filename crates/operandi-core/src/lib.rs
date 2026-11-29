@@ -30,6 +30,16 @@ pub mod paint_stroke;
 pub mod paint_tips;
 #[path = "selections/selection_inference.rs"]
 pub mod selection_inference;
+#[path = "splats/splat_cloud.rs"]
+pub mod splat_cloud;
+#[path = "splats/splat_deform.rs"]
+pub mod splat_deform;
+#[path = "splats/splat_filter.rs"]
+pub mod splat_filter;
+#[path = "splats/splat_sort.rs"]
+pub mod splat_sort;
+#[path = "splats/splat_stack.rs"]
+pub mod splat_stack;
 #[path = "uv/uv_atlas.rs"]
 pub mod uv_atlas;
 #[path = "uv/uv_box.rs"]
@@ -1020,8 +1030,18 @@ pub use solid_sketch_editor::{SketchEdit, SketchSession};
 pub mod solid_sketch_store;
 #[path = "curve_tools/solid_sketch_symmetry.rs"]
 pub mod solid_sketch_symmetry;
+#[path = "scene_items/splat_channels.rs"]
+mod splat_channels;
+#[path = "scene_items/splat_item.rs"]
+pub mod splat_item;
 #[path = "scene_items/statistics.rs"]
 pub mod statistics;
 #[path = "scene_items/statistics_edit.rs"]
 pub mod statistics_edit;
+#[path = "scene_items/volume.rs"]
+pub mod volume;
+#[path = "interchange/volume_bricks.rs"]
+pub mod volume_bricks;
+#[path = "scene_items/volume_channels.rs"]
+mod volume_channels;
 pub use sketch_extrude::*;
