@@ -49,9 +49,11 @@ pub struct Program {
     /// The UV map MeshUv reads: the first named one met, as the renderer
     /// picks it (`None`: the polygon's own UVs, else the first map).
     pub uv_map: Option<String>,
-    /// The one image-free subexpression the GPU can't evaluate (a
-    /// procedural pattern), evaluated per mesh corner and passed in as
-    /// `OpSp::slot` (0..1, interpolated across the polygon).
+    /// The one value the GPU can't evaluate itself, evaluated per mesh
+    /// corner and passed in as `OpSp::slot` (interpolated across the
+    /// polygon): a mesh colour or weight map's colour
+    /// (`Expr::Attribute`, read with `vertex_map_texture::corner_value`).
+    /// Its alpha comes in as `slot.w`.
     pub slot: Option<Expr>,
     /// Whether the value reads any image (else the CPU colour path is as
     /// good and cheaper).
@@ -71,7 +73,11 @@ pub struct Program {
 impl Program {
     /// Whether the GPU program is worth running instead of the CPU colour.
     pub fn per_pixel(&self) -> bool {
-        self.reads_images || self.reads_view || self.reads_graph || self.reads_pattern
+        self.reads_images
+            || self.reads_view
+            || self.reads_graph
+            || self.reads_pattern
+            || self.slot.is_some()
     }
 }
 
@@ -572,12 +578,31 @@ impl Gen<'_> {
                     format!("vec3<f32>({sp}.inc)"),
                 )
             }
-            // As `eval_at`: a point has no other view inputs, no mesh
-            // attributes and sees nothing around it (provisional in the
-            // viewport too).
-            Expr::Geometry(_) | Expr::Attribute { .. } => {
-                self.bind("zero".into(), "vec3<f32>", "vec3<f32>(0.0)".into())
+            // A mesh map: its colour and alpha come in per corner as the
+            // slot (alpha 0 where the mesh lacks the map, as the renderer
+            // exports it). One map per program.
+            Expr::Attribute { name, alpha } => {
+                let colour = Expr::Attribute {
+                    name: name.clone(),
+                    alpha: false,
+                };
+                match &self.slot {
+                    None => self.slot = Some(colour),
+                    Some(have) if *have == colour => {}
+                    Some(_) => {
+                        self.failed = true;
+                        return "vec3<f32>(0.0)".into();
+                    }
+                }
+                if *alpha {
+                    format!("vec3<f32>({sp}.slot.w)")
+                } else {
+                    format!("{sp}.slot.xyz")
+                }
             }
+            // As `eval_at`: a point has no other view inputs and sees
+            // nothing around it (provisional in the viewport too).
+            Expr::Geometry(_) => self.bind("zero".into(), "vec3<f32>", "vec3<f32>(0.0)".into()),
             Expr::Occlusion { .. } => self.bind("one".into(), "vec3<f32>", "vec3<f32>(1.0)".into()),
             Expr::LocatorIncidence(p) => {
                 let q = self.param([p[0], p[1], p[2], 0.]);
@@ -729,7 +754,7 @@ fn mix_name(m: Mix) -> &'static str {
 const PATTERN_WGSL: &str = include_str!("pattern.wgsl");
 
 const PRELUDE: &str = r#"
-struct OpSp { p: vec3<f32>, uv: vec2<f32>, n: vec3<f32>, slot: vec3<f32>, inc: f32 };
+struct OpSp { p: vec3<f32>, uv: vec2<f32>, n: vec3<f32>, slot: vec4<f32>, inc: f32 };
 fn op_affine(r0: vec4<f32>, r1: vec4<f32>, r2: vec4<f32>, p: vec3<f32>) -> vec3<f32> {
   return vec3<f32>(dot(r0.xyz, p) + r0.w, dot(r1.xyz, p) + r1.w, dot(r2.xyz, p) + r2.w);
 }
@@ -957,6 +982,37 @@ mod tests {
         let e = Expr::mix(Mix::Blend, Expr::scalar(0.5), below.clone(), below);
         let p = translate(&e, &mut |_| Some(0)).unwrap();
         assert_eq!(p.body.matches("op_tex(").count(), 1);
+    }
+
+    /// A mesh map comes in per corner as the slot (colour and alpha); a
+    /// second map in one program can't.
+    #[test]
+    fn mesh_maps_read_the_slot() {
+        let attr = |name: &str, alpha| Expr::Attribute {
+            name: name.into(),
+            alpha,
+        };
+        let one = Expr::mix(
+            Mix::Blend,
+            attr("color:Color", true),
+            Expr::scalar(0.8),
+            attr("color:Color", false),
+        );
+        let p = translate(&one, &mut |_| None).unwrap();
+        assert_eq!(p.slot, Some(attr("color:Color", false)));
+        assert!(p.per_pixel());
+        assert!(
+            p.body.contains("s0.slot.xyz") && p.body.contains("s0.slot.w"),
+            "{}",
+            p.body
+        );
+        let two = Expr::mix(
+            Mix::Multiply,
+            Expr::scalar(1.),
+            attr("color:A", false),
+            attr("color:B", false),
+        );
+        assert!(translate(&two, &mut |_| None).is_none());
     }
 
     #[test]

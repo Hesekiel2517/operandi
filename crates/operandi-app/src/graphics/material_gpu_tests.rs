@@ -528,7 +528,7 @@ struct Pt {{ p: vec4<f32>, uv: vec4<f32>, n: vec4<f32>, slot: vec4<f32> }};
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
   let q = pts[id.x];
   // eval_at has no view: incidence 0 (facing).
-  let s = OpSp(q.p.xyz, q.uv.xy, q.n.xyz, q.slot.xyz, 0.0);
+  let s = OpSp(q.p.xyz, q.uv.xy, q.n.xyz, q.slot, 0.0);
   outs[id.x * 2u] = vec4<f32>(op_material(1u, s, s, s, 0u), 0.0);
   let l = op_list({list_code}u, s, s, s, {list_base}u);
   outs[id.x * 2u + 1u] = vec4<f32>(l[2], l[0].x);

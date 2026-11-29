@@ -161,7 +161,9 @@ fn a_foreign_material_becomes_a_shader_tree_group() {
     );
     assert!(m.metallic.abs() < 1e-9);
     assert!((m.roughness - 0.25).abs() < 1e-6, "{}", m.roughness);
-    assert!(layers.is_empty());
+    // The quad has COLOR_0: only the vertex colour layer, no pictures.
+    assert_eq!(layers.len(), 1, "{layers:?}");
+    assert!(matches!(layers[0].source, TextureSource::VertexMap { .. }));
     assert!(back.scene.material("Paint").is_none(), "no flat copy");
 }
 
@@ -180,7 +182,23 @@ fn texture_sets_and_colours_come_in_per_corner() {
     assert_eq!(first[0][0], Some(DVec2::new(0., 0.)));
     let colours = &mesh.attributes.corner_colors[COLOR_MAP];
     assert_eq!(colours[0][0], Some(glam::DVec4::new(1., 0., 0., 1.)));
-    assert!(back.notes.iter().any(|n| n.contains("vertex colours")));
+    // glTF multiplies the base colour by COLOR_0: a Vertex Map Texture
+    // on the Diffuse Color, Multiply, at the top of the group.
+    let tree = &back.scene.shader_tree;
+    let layer = tree
+        .nodes
+        .iter()
+        .find(|n| matches!(&n.kind, NodeKind::Texture(t) if matches!(t.source, TextureSource::VertexMap { .. })))
+        .expect("a vertex colour layer");
+    assert_eq!(layer.layer.blend, crate::shader_tree::BlendMode::Multiply);
+    let NodeKind::Texture(t) = &layer.kind else {
+        unreachable!()
+    };
+    assert_eq!(t.effect, TextureEffect::DiffuseColor);
+    let TextureSource::VertexMap { map: Some(map), .. } = &t.source else {
+        panic!("{:?}", t.source)
+    };
+    assert_eq!(map.name, COLOR_MAP);
 }
 
 #[test]

@@ -3156,8 +3156,23 @@ impl<'a> Source<'a> {
         let program_id = program.as_ref().map_or(0, |p| p.id);
         // The item's own point and normal (`frames` are in item space).
         let to_local_normal = glam::DMat3::from_mat4(self.matrix).transpose();
+        let item_id = self.item.id;
         let corner_colour =
-            |local: DVec3, world_normal: DVec3, uv: [f64; 2], base: Color32| match &pattern {
+            |local: DVec3,
+             world_normal: DVec3,
+             uv: [f64; 2],
+             base: Color32,
+             corner: (&operandi_core::Mesh, usize, usize)| match &pattern {
+                // A mesh colour or weight map (Vertex Map Texture): the
+                // corner's value, alpha 0 where the mesh lacks the map.
+                Some(operandi_core::shader_eval::Expr::Attribute { name, .. }) if coloured => {
+                    let (mesh, face, k) = corner;
+                    let v = operandi_core::vertex_map_texture::corner_value(
+                        name, item_id, mesh, face, k, None,
+                    );
+                    let byte = |c: f64| (c.clamp(0., 1.) * 255.).round() as u8;
+                    Color32::from_rgba_premultiplied(byte(v[0]), byte(v[1]), byte(v[2]), byte(v[3]))
+                }
                 Some(e) => {
                     let at = operandi_core::shader_eval::ShadingPoint {
                         position: local.to_array(),
@@ -3291,7 +3306,7 @@ impl<'a> Source<'a> {
                             points[k],
                             n,
                             map,
-                            corner_colour(local, shading, uv, base),
+                            corner_colour(local, shading, uv, base, (&surface.mesh, piece, k)),
                             vertex_uv,
                             shade,
                         )
@@ -3346,7 +3361,13 @@ impl<'a> Source<'a> {
                     points[c],
                     n,
                     tint(self.map.color(mesh, f, c)),
-                    corner_colour(mesh.vertices[vertices[c] as usize], shading, uv, base),
+                    corner_colour(
+                        mesh.vertices[vertices[c] as usize],
+                        shading,
+                        uv,
+                        base,
+                        (mesh, f, c),
+                    ),
                     vertex_uv,
                     self.tint(f, Some(vertices[c])),
                 )

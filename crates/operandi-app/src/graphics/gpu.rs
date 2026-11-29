@@ -2995,7 +2995,7 @@ fn displaced(p0: vec3<f32>, n: vec3<f32>, c: vec4<f32>, uv: vec2<f32>, program: 
   if (code == 0u) { return p0; }
   let local = (place.local * vec4<f32>(p0, 1.0)).xyz;
   let ln = normalize((place.ln * vec4<f32>(normalize(n), 0.0)).xyz);
-  let s = OpSp(local, uv, ln, c.rgb, 0.0);
+  let s = OpSp(local, uv, ln, c, 0.0);
   let l = op_list(code, s, s, s, ins.z + {surface_rows}u);
   if (l[{displaced}].x < 0.5) { return p0; }
   return p0 + normalize(n) * l[{displacement}].x;
@@ -3019,7 +3019,7 @@ fn op_encode(c: vec3<f32>) -> vec3<f32> {
 // A material program's colour (image layers per pixel), gamma-encoded.
 // `flat` is the polygon's eye-facing normal; d* are the inputs' changes
 // across one pixel, for the image lookups' mip levels.
-fn material_base(in: FillOut, flat: vec3<f32>, dlx: vec3<f32>, dly: vec3<f32>, dux: vec2<f32>, duy: vec2<f32>, dsx: vec3<f32>, dsy: vec3<f32>) -> vec3<f32> {
+fn material_base(in: FillOut, flat: vec3<f32>, dlx: vec3<f32>, dly: vec3<f32>, dux: vec2<f32>, duy: vec2<f32>, dsx: vec4<f32>, dsy: vec4<f32>) -> vec3<f32> {
   let ins = op_instances[in.program];
   if (ins.x == 0u) { return in.color.rgb; }
   let s = op_points(in, flat, dlx, dly, dux, duy, dsx, dsy);
@@ -3030,7 +3030,7 @@ fn material_base(in: FillOut, flat: vec3<f32>, dlx: vec3<f32>, dly: vec3<f32>, d
 // pixel right and down. The shading normal is the one the CPU fold uses:
 // the corner normals when the material is smooth, else the polygon's; in
 // the item's own space.
-fn op_points(in: FillOut, flat: vec3<f32>, dlx: vec3<f32>, dly: vec3<f32>, dux: vec2<f32>, duy: vec2<f32>, dsx: vec3<f32>, dsy: vec3<f32>) -> array<OpSp, 3> {
+fn op_points(in: FillOut, flat: vec3<f32>, dlx: vec3<f32>, dly: vec3<f32>, dux: vec2<f32>, duy: vec2<f32>, dsx: vec4<f32>, dsy: vec4<f32>) -> array<OpSp, 3> {
   var sn = flat;
   if (length(in.normal) > 0.0) {
     var s = normalize(in.normal);
@@ -3043,9 +3043,9 @@ fn op_points(in: FillOut, flat: vec3<f32>, dlx: vec3<f32>, dly: vec3<f32>, dux: 
   if (cam.params.z > 0.5) { to_eye = normalize(cam.eye.xyz - in.world); }
   let inc = degrees(acos(clamp(dot(sn, to_eye), 0.0, 1.0)));
   return array<OpSp, 3>(
-    OpSp(in.local, in.uv, ln, in.color.rgb, inc),
-    OpSp(in.local + dlx, in.uv + dux, ln, in.color.rgb + dsx, inc),
-    OpSp(in.local + dly, in.uv + duy, ln, in.color.rgb + dsy, inc),
+    OpSp(in.local, in.uv, ln, in.color, inc),
+    OpSp(in.local + dlx, in.uv + dux, ln, in.color + dsx, inc),
+    OpSp(in.local + dly, in.uv + duy, ln, in.color + dsy, inc),
   );
 }
 @fragment fn fs_fill(in: FillOut) -> @location(0) vec4<f32> {
@@ -3060,7 +3060,7 @@ fn fill_rgb(in: FillOut, solid: bool) -> vec3<f32> {
   let dwx = dpdx(in.world); let dwy = dpdy(in.world);
   let dlx = dpdx(in.local); let dly = dpdy(in.local);
   let dux = dpdx(in.uv); let duy = dpdy(in.uv);
-  let dsx = dpdx(in.color.rgb); let dsy = dpdy(in.color.rgb);
+  let dsx = dpdx(in.color); let dsy = dpdy(in.color);
   var to_eye = -cam.forward.xyz;
   if (cam.params.z > 0.5) { to_eye = normalize(cam.eye.xyz - in.world); }
   // The polygon's own normal from the surface's slope, facing the eye

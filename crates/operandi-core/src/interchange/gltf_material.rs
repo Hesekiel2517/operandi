@@ -171,6 +171,37 @@ pub(super) fn flat(e: &Expr) -> Option<Flat> {
 /// the picture's own alpha, or fully): the rest, and that channel's read.
 /// A gamma on the channel (a data map read as colour) is left out: glTF's
 /// occlusion is read as plain numbers.
+/// The base colour under a Multiply by the `Color` vertex colour map (as
+/// the glTF import layers COLOR_0): glTF multiplies COLOR_0 in itself.
+fn strip_vertex_colour(e: &Expr) -> Option<&Expr> {
+    let colour_map = format!("color:{}", super::gltf_scene::COLOR_MAP);
+    let is_map =
+        |x: &Expr| matches!(x, Expr::Attribute { name, alpha: false } if *name == colour_map);
+    match e {
+        Expr::Mix {
+            mode: Mix::Multiply,
+            a,
+            b,
+            ..
+        } if is_map(b) => Some(a),
+        Expr::Mix {
+            mode: Mix::Blend,
+            a,
+            b,
+            ..
+        } => match &**b {
+            Expr::Mix {
+                mode: Mix::Multiply,
+                a: under,
+                b: map,
+                ..
+            } if is_map(map) && under == a => Some(a),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn split_occlusion(e: &Expr) -> Option<(&Expr, Read)> {
     let Expr::Mix {
         mode: Mix::Multiply,
@@ -447,9 +478,9 @@ pub(super) fn material(
     // An occlusion picture multiplied over the base colour (how a glTF
     // or texture set import layers it) goes back to glTF's own slot.
     let (base_expr, occlusion) = match get(p, Input::BaseColor) {
-        Some(e) => match split_occlusion(e) {
+        Some(e) => match split_occlusion(strip_vertex_colour(e).unwrap_or(e)) {
             Some((rest, ao)) => (Some(rest), Some(ao)),
-            None => (Some(e), None),
+            None => (Some(strip_vertex_colour(e).unwrap_or(e)), None),
         },
         None => (None, None),
     };

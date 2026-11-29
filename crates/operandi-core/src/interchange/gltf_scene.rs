@@ -146,6 +146,8 @@ pub(super) fn import(
         notes: BTreeSet::new(),
         skipped_primitives: 0,
         first_mesh: None,
+        groups: HashMap::new(),
+        coloured: BTreeSet::new(),
     };
     reader.read(turn)?;
     let Reader {
@@ -230,6 +232,10 @@ struct Reader<'a> {
     notes: BTreeSet<String>,
     skipped_primitives: usize,
     first_mesh: Option<u64>,
+    /// Polygon tag → the material group the import made for it.
+    groups: HashMap<String, u64>,
+    /// Tags whose group multiplies the base colour by COLOR_0.
+    coloured: BTreeSet<String>,
 }
 
 impl Reader<'_> {
@@ -595,6 +601,9 @@ impl Reader<'_> {
                     .collect(),
             };
             let material = self.tag(&primitive.material())?;
+            if colour.is_some() {
+                self.colour_layer(&material)?;
+            }
             let flip = |u: [f32; 2]| DVec2::new(f64::from(u[0]), 1.0 - f64::from(u[1]));
             for t in tris {
                 if t.iter().any(|&i| i as usize >= points.len()) {
@@ -682,12 +691,39 @@ impl Reader<'_> {
                     })
                     .collect(),
             );
-            self.notes.insert(format!(
-                "{name}: vertex colours kept as the '{COLOR_MAP}' map (not yet multiplied into the material)"
-            ));
         }
         built.validate().map_err(|e| format!("{name}: {e}"))?;
         Ok(Some(built))
+    }
+
+    /// glTF multiplies the base colour by COLOR_0: a Vertex Map Texture of
+    /// the colour map, Multiply, at the top of the tag's material group
+    /// (a mesh without the map gives it alpha 0: no effect).
+    fn colour_layer(&mut self, tag: &str) -> Result<()> {
+        use crate::shader_tree::{NewLayer, NodeKind, TextureEffect, TextureSource};
+        use crate::vertex_map_texture::{VertexMapKind, VertexMapRef};
+        let Some(&group) = self.groups.get(tag) else {
+            return Ok(());
+        };
+        if !self.coloured.insert(tag.to_owned()) {
+            return Ok(());
+        }
+        let tree = &mut self.scene.shader_tree;
+        let id = tree.add(NewLayer::VertexMap, Some(group))?;
+        if let Some(node) = tree.nodes.iter_mut().find(|n| n.id == id) {
+            node.name = "Vertex Colors".into();
+            node.layer.blend = BlendMode::Multiply;
+            if let NodeKind::Texture(t) = &mut node.kind {
+                t.effect = TextureEffect::DiffuseColor;
+                if let TextureSource::VertexMap { map, .. } = &mut t.source {
+                    *map = Some(VertexMapRef {
+                        name: COLOR_MAP.into(),
+                        kind: VertexMapKind::Color,
+                    });
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The polygon tag for a primitive's material, made the first time.
@@ -729,7 +765,9 @@ impl Reader<'_> {
         });
         match made {
             Ok((preset, notes)) => {
-                crate::preset::add_material_group(&mut self.scene, &preset.scene, &tag)?;
+                let group =
+                    crate::preset::add_material_group(&mut self.scene, &preset.scene, &tag)?;
+                self.groups.insert(tag.clone(), group);
                 let mut notes = notes;
                 notes.sort();
                 notes.dedup();
