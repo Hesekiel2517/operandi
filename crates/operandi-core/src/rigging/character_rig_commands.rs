@@ -277,6 +277,51 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
             e.resume_tool(tool);
             Ok(None)
         }
+        "operandi.acs.controllerTurn" => {
+            // Phase 2 step 1: an FK controller turned about a world axis
+            // through its own centre (the viewport drag's step, UIC-160).
+            let root = target_rig(&e.scene, a)?;
+            let rig = e.scene.character_rig(root).ok_or(NO_RIG)?;
+            let ctrl = match a.get("controller") {
+                Some(Value::Number(n)) => n.as_u64().ok_or("controller is an item id or a role")?,
+                Some(Value::String(t)) => match t.trim().parse::<u64>() {
+                    Ok(id) => id,
+                    Err(_) => rig
+                        .controller(t.trim())
+                        .ok_or_else(|| format!("No controller for {}", t.trim()))?,
+                },
+                _ => return Err("Give controller (an id or a joint role)".into()),
+            };
+            if !rig.controllers.iter().any(|p| p.item == ctrl) {
+                return Err(format!("{ctrl} isn't one of the rig's controllers"));
+            }
+            let axis = vec3(a, "axis")?.unwrap_or(DVec3::Z);
+            if axis.length_squared() < 1e-18 {
+                return Err("axis can't be zero".into());
+            }
+            let degrees = num(a, "degrees")?.ok_or("Give degrees")?;
+            e.anim_step("Turn Controller", |e| {
+                let world = e.scene.world_matrix(ctrl)?;
+                let (s, q, t) = world.to_scale_rotation_translation();
+                let q = glam::DQuat::from_axis_angle(axis.normalize(), degrees.to_radians()) * q;
+                let parent = e
+                    .scene
+                    .item(ctrl)
+                    .and_then(|i| i.parent)
+                    .and_then(|p| e.scene.world_matrix(p).ok())
+                    .unwrap_or(glam::DMat4::IDENTITY);
+                let local =
+                    parent.inverse() * glam::DMat4::from_scale_rotation_translation(s, q, t);
+                let (_, lq, _) = local.to_scale_rotation_translation();
+                let item = e.scene.item_mut(ctrl).ok_or("No such controller")?;
+                item.transform.rotation = item
+                    .transform
+                    .angles_for(lq.normalize())
+                    .map(crate::rig::clean);
+                Ok(degrees != 0.)
+            })?;
+            Ok(None)
+        }
         "operandi.acs.guideMove" => {
             let root = target_rig(&e.scene, a)?;
             let guide = guide_arg(&e.scene, root, a)?;

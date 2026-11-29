@@ -1,4 +1,4 @@
-<!-- help-ids: operandi.acs.rigAdd, operandi.acs.guideFit, operandi.acs.guideMove, operandi.acs.guideMirror, operandi.acs.guideReset, operandi.acs.options, operandi.acs.context, operandi.acs.build, operandi.acs.bind, operandi.acs.query ; template: tool ; since: 0.1.0 -->
+<!-- help-ids: operandi.acs.rigAdd, operandi.acs.guideFit, operandi.acs.guideMove, operandi.acs.guideMirror, operandi.acs.guideReset, operandi.acs.options, operandi.acs.context, operandi.acs.controllerTurn, operandi.acs.build, operandi.acs.bind, operandi.acs.query ; template: tool ; since: 0.1.0 -->
 # Auto Rig
 
 **Auto Rig** builds a biped skeleton for your character: you fit a set of guides to the character, build the skeleton from them and bind the mesh to it.
@@ -26,9 +26,17 @@ A rig shows a different face for each step. Pick one from the context flyout:
 | **Guide Context** | Only the rig's guides, to fit them. |
 | **Assemble Context**, **Meshes Context** | The skeleton in its setup pose. |
 | **Form Context** | The skeleton in its setup pose, for binding and weights. |
-| **Animate Context** | The animated pose (Setup off). |
+| **Animate Context** | The animated pose (Setup off), with the rig's controllers in place of its joints. |
 
 Switching context isn't an undo step, and the scene remembers it.
+
+## Controllers
+
+**Build Skeleton** also makes the rig's FK controllers, as ACS3 has them: a ring or box for each spine, neck, head, jaw, eye, shoulder, arm, hand, finger and leg joint, named the ACS3 way (`Left.Arm_Forearm (Ctrl)`), plus the Root controller, a flat box on the ground under the character. Each controller hangs from the one above it, so turning the upper arm swings the forearm and hand with it. The joints follow their controllers; twist and tip joints follow the joint they belong to.
+
+Switch to **Animate Context** to see them. With no tool active, press a controller to select it and drag around it to turn it about the view; the turn is one undo step. The Rotate tool works on a selected controller too. Building again moves the controllers onto the new joints and keeps their animation.
+
+The spine and shoulders are plain FK chains for now; ACS3's spline spine, IK limbs, foot roll and IK/FK switching come in later steps.
 
 ## Properties
 

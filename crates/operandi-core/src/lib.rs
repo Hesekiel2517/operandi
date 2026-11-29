@@ -321,6 +321,8 @@ pub use polygon_part::*;
 pub use polygon_unify::*;
 #[path = "rigging/acs3_biped.rs"]
 pub mod acs3_biped;
+#[path = "rigging/acs3_controllers.rs"]
+pub mod acs3_controllers;
 #[path = "edges/bridge_commands.rs"]
 mod bridge_commands;
 #[path = "anim/channels.rs"]

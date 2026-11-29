@@ -1132,6 +1132,11 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.acs.context`** — Switch the rig's context: guide shows only its guides, the others its skeleton; every context but animate is Setup mode. A view state saved with the scene: not an undo step.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
   - `context` (string, required): assembly, guide, meshes, form or animate.
+- **`operandi.acs.controllerTurn`** — Turn one of the rig's controllers by degrees about axis (a world direction, default 0,0,1) through its own centre, one undo step. The joint it drives, and the joints under that one, follow. Controllers show and pick in the Animate context.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string, required): The controller's id, or the role of the joint it drives (arm.L.forearm).
+  - `axis` (string): The world axis x,y,z to turn about (default 0,0,1).
+  - `degrees` (number, required): How far to turn, in degrees.
 - **`operandi.acs.guideFit`** — Fit the rig's guides to a character mesh (mesh, default the selected mesh), one undo step: the rig stands on the mesh's floor at its centre, its reference size becomes the mesh's height and the guides go to their places; with embed (default true) each guide moves into the middle of the mesh where it is (limb centres, head top, finger and toe tips). Best on a T-pose character facing +Z.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
   - `mesh` (integer): The character's mesh item (default the selected mesh).

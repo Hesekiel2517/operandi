@@ -19,7 +19,23 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = RENDER_PASSES_VERSION;
+const CURRENT_VERSION: u32 = RIG_CONTROLLERS_VERSION;
+/// Version 74: Auto Rig controllers (`CharacterRig::controllers` and
+/// Controller locators, acs3_controllers.rs). A v73 build would refuse the
+/// unknown field and locator kind.
+const RIG_CONTROLLERS_VERSION: u32 = 74;
+fn has_v74_controllers(scene: &Scene) -> bool {
+    scene
+        .animation
+        .rig
+        .characters
+        .iter()
+        .any(|c| !c.controllers.is_empty())
+        || scene
+            .items
+            .iter()
+            .any(|i| i.locator == Some(crate::locator::LocatorKind::Controller))
+}
 /// Version 73: render pass groups (`Scene::render_passes`,
 /// render_passes.rs). A v72 build would refuse the unknown field.
 /// (70-72 are the kit renderer, VDB Volumes and Gaussian Splats.)
@@ -682,7 +698,9 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v73_render_passes(scene) {
+        version: if has_v74_controllers(scene) {
+            RIG_CONTROLLERS_VERSION
+        } else if has_v73_render_passes(scene) {
             RENDER_PASSES_VERSION
         } else if has_v72_splats(scene) {
             SPLATS_VERSION
@@ -868,6 +886,9 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < RIG_CONTROLLERS_VERSION && has_v74_controllers(&doc.scene) {
+        return Err("Auto Rig controllers require native version 74".into());
     }
     if doc.version < RENDER_PASSES_VERSION && has_v73_render_passes(&doc.scene) {
         return Err("Render passes require native version 73".into());

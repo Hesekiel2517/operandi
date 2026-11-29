@@ -23,6 +23,9 @@ pub enum LocatorKind {
     /// A character rig's guide (ACS-30, character_rig.rs): a marker moved
     /// to fit the rig to a character. Native version 63.
     Guide,
+    /// A character rig's animation controller (acs3_controllers.rs): a
+    /// shape the animator moves; joints follow it. Native version 74.
+    Controller,
 }
 
 /// The new item's name, and the Add Item entry (GL-02).
