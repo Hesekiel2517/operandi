@@ -10406,3 +10406,11 @@ Built: one shared library of 16 1D profiles, pickers in Bevel, Edge Bevel / Edge
 - **MSS-Q02 Copies get their own items.** A mesh that appears in an edit (Duplicate, paste, Unmerge) and shares selection items with another mesh gets copies, so a copy's selection is its own. Linking an existing item on purpose (step 2) shares.
 - **MSS-Q03 Default Blend per kind.** New rows default to Add (v1.1, Steve Hill); Select Symmetric and Select Conditional Loop default to Override, because Add would keep the selection below as well as the mirror or the loops.
 - **MSS-Q04 Index buttons.** Set / Add / Remove / Clear edit the op's lowest Select by Index row (made at the bottom when there is none); Clear empties it instead of removing it, which counts as no selection (MSS-13). Script indices for `selop.edit` now count every row, the Select by Index included.
+
+## Work Plane button aligns to the selection (GitHub #142, 2026-11-29, branch workplane-fit-selection, provisional)
+
+No spec; built from Leo's report that the reference's Work Plane button aligns the work plane to the selection on a click.
+
+- **WP-FIT-Q1 Slanted selections.** Operandi's work plane is a major plane with a centre, so the fit takes the major plane nearest the selection's normal through the middle of its bounding box. The reference turns the plane onto the selection; that needs a rotated work plane in every drawing tool. *Provisional.*
+- **WP-FIT-Q2 Nothing selected.** Built: a click goes back to the automatic plane through the origin. *Provisional.*
+- **WP-FIT-Q3 Settings.** Built: right-click on the button opens Work Plane Settings (as Snapping's button). *Provisional.*

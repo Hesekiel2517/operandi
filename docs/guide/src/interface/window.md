@@ -64,9 +64,16 @@ numbers match the list below.
     grid works the same way.
 15. **Work Plane**: the plane that new shapes are drawn and placed on.
     Unless you fix it, Operandi turns it to face the view; here it is the
-    upright **XY** plane. It shows only while **Show Work Plane** is on
-    (in the settings that **Work Plane…** in the **Mode bar** opens, or
-    **Preferences > Display**), which is off in a new install.
+    upright **XY** plane. Click **Work Plane** in the **Mode bar** to lay
+    it on what you have selected: it moves to the middle of the selection
+    and turns to the main plane (XZ, YZ or XY) that faces it most, and
+    stays there until you change it. Click it with nothing selected to go
+    back to the automatic plane. The work plane can't yet tilt to a
+    slanted selection; it takes the nearest of the three. Right-click
+    **Work Plane** for its settings (**Align to Selection** and
+    **Reset / Automatic** are there too). The work plane shows only while
+    **Show Work Plane** is on (in those settings, or **Preferences >
+    Display**), which is off in a new install.
 16. **Axis marker**: shows which way X, Y and Z point. The line under it
     names the work plane (here **XY**, picked automatically).
 17. **Readout**: what is selected, how much the screen is drawing (**GL**),

@@ -1491,12 +1491,17 @@ impl Operandi {
         if snapping.secondary_clicked() {
             self.open_snapping_options();
         }
-        let workplane = icons::button(ui, icons::Icon::Workplane, "Work Plane…");
-        if ui
-            .add(workplane)
-            .on_hover_text("Work plane construction and display settings")
-            .clicked()
-        {
+        // Issue #142: a click aligns the work plane to the selection (back
+        // to automatic with nothing selected); a right-click opens its
+        // settings, as Snapping's button does.
+        let workplane = icons::button(ui, icons::Icon::Workplane, "Work Plane");
+        let workplane = ui.add(workplane).on_hover_text(
+            "Click: align the work plane to the selection (nothing selected: back to automatic). Right-click: Work Plane Settings",
+        );
+        if workplane.clicked() {
+            self.align_workplane_to_selection();
+        }
+        if workplane.secondary_clicked() {
             self.show_plane = !self.show_plane;
         }
         // DA-1: Drop Action, after Work Plane and before Render.
@@ -1757,6 +1762,18 @@ impl Operandi {
                         if axis != shown {
                             plane.plane = axis;
                             plane.fixed = true;
+                        }
+                        if rows::button(ui, "Align to Selection")
+                            .on_hover_text("Fix the work plane through the selection, in the major plane that faces it")
+                            .clicked()
+                        {
+                            if let Some(fitted) =
+                                operandi_core::workplane_fit::fit_workplane(&app.editor.scene)
+                            {
+                                plane = fitted;
+                            } else {
+                                app.status = "Nothing selected to align the work plane to".into();
+                            }
                         }
                         if rows::button(ui, "Reset / Automatic")
                             .on_hover_text("Back to the automatic plane through the origin")
