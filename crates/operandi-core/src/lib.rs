@@ -432,6 +432,8 @@ pub mod ik_joint;
 pub mod ik_switch;
 #[path = "kits/kit_commands.rs"]
 pub mod kit_commands;
+#[path = "kits/kit_fields.rs"]
+pub mod kit_fields;
 #[path = "kits/kit_folder.rs"]
 pub mod kit_folder;
 #[path = "kits/kit_import.rs"]

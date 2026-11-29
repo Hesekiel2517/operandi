@@ -128,6 +128,34 @@ impl ImporterDecl {
     }
 }
 
+/// One value a kit asks for: an `[[importer.option]]` row (the same
+/// fields as kit API 2's `[[meshop.field]]`, kit_fields.rs checks them).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeshOpField {
+    /// The saved name (`radius`).
+    pub key: String,
+    pub label: String,
+    /// One of [`FIELD_KINDS`].
+    pub kind: String,
+    /// The default; a kind's own default when left out.
+    #[serde(default)]
+    pub default: Option<toml::Value>,
+    /// `count`: the range (default 0 to 1000).
+    #[serde(default)]
+    pub min: Option<u32>,
+    #[serde(default)]
+    pub max: Option<u32>,
+    /// `choice`: the names (the value is the index).
+    #[serde(default)]
+    pub choices: Vec<String>,
+}
+
+/// The kinds a field may be.
+pub const FIELD_KINDS: [&str; 10] = [
+    "distance", "angle", "percent", "number", "count", "choice", "check", "text", "item", "items",
+];
+
 impl KitManifest {
     /// Read and check a manifest's text.
     pub fn parse(text: &str) -> Result<Self> {
