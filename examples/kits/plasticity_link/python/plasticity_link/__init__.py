@@ -78,7 +78,8 @@ CHOICES = {
 }
 PANEL_KEYS = [
     "server", "import_mode", "only_visible", "auto_refresh", "hard_edges",
-    "hard_edge_angle", "materials", "center_pivots", "z_up_to_y_up",
+    "hard_edge_angle", "materials", "center_pivots", "instances",
+    "z_up_to_y_up",
     "unit_scale", "facets", "preset", "facet_shape", "advanced",
     "edge_tolerance", "edge_angle", "surface_tolerance", "surface_angle",
     "min_width", "max_width",

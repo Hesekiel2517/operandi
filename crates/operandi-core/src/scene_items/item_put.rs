@@ -29,6 +29,15 @@ pub enum PutParent {
     Entry(usize),
 }
 
+/// An item a [`ItemPut::instance_of`] shows the mesh of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PutRef {
+    /// An item that exists.
+    Item(u64),
+    /// The item written by entry `n` of the same call.
+    Entry(usize),
+}
+
 /// One item to create or change.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemPut {
@@ -53,6 +62,14 @@ pub struct ItemPut {
     pub visible: Option<bool>,
     /// The item's position (its translation), e.g. a welded mesh's centre.
     pub position: Option<[f64; 3]>,
+    /// Its rotation: radians about X, then Y, then Z (XYZ order).
+    pub rotation: Option<[f64; 3]>,
+    /// Its scale per axis (a negative one mirrors).
+    pub scale: Option<[f64; 3]>,
+    /// Makes the mesh item a Mesh Instance of this one (it shows and shares
+    /// that mesh). Giving `mesh` instead makes an instance an ordinary
+    /// mesh again.
+    pub instance_of: Option<PutRef>,
 }
 
 fn built_mesh(
@@ -128,6 +145,16 @@ impl PreparedPuts {
                 && k >= count
             {
                 return Err(format!("Entry {n}: parent entry {k} isn't in the list"));
+            }
+            if let Some(PutRef::Entry(k)) = p.instance_of {
+                if k >= count || k == n {
+                    return Err(format!(
+                        "Entry {n}: instance_of entry {k} isn't another entry"
+                    ));
+                }
+                if p.mesh.is_some() {
+                    return Err(format!("Entry {n}: give a mesh or instance_of, not both"));
+                }
             }
             meshes.push(match p.mesh.take() {
                 Some(d) => {
@@ -216,11 +243,25 @@ impl Editor {
                     }
                     item.transform.translation = DVec3::from_array(at);
                 }
+                if let Some(r) = p.rotation {
+                    if !r.iter().all(|c| c.is_finite()) {
+                        return Err(format!("{}: the rotation isn't finite", item.name));
+                    }
+                    item.transform.set_rotation_order(crate::RotationOrder::Xyz);
+                    item.transform.rotation = DVec3::from_array(r);
+                }
+                if let Some(k) = p.scale {
+                    if !k.iter().all(|c| c.is_finite() && *c != 0.0) {
+                        return Err(format!("{}: the scale must be finite and not 0", item.name));
+                    }
+                    item.transform.scale = DVec3::from_array(k);
+                }
                 if let Some(mesh) = mesh {
                     if !item.is_mesh() {
                         return Err(format!("{} isn't a mesh", item.name));
                     }
                     item.mesh = MeshSlot::from(mesh);
+                    item.instance_of = None;
                     if let Some(m) = &p.material
                         && !materials.contains(m)
                     {
@@ -241,6 +282,28 @@ impl Editor {
                     }
                 }
             }
+            // Instances last: their sources have their meshes now.
+            for (p, &id) in puts.iter().zip(&ids) {
+                let Some(r) = p.instance_of else {
+                    continue;
+                };
+                let source = match r {
+                    PutRef::Item(s) => s,
+                    PutRef::Entry(k) => ids[k],
+                };
+                let src = e
+                    .scene
+                    .item(source)
+                    .filter(|i| i.is_mesh() && i.instance_of.is_none())
+                    .ok_or(format!("No mesh item {source} to instance"))?;
+                let mesh = src.mesh.clone();
+                let item = e.scene.item_mut(id).expect("checked");
+                if !item.is_mesh() || id == source {
+                    return Err(format!("{} can't be an instance", item.name));
+                }
+                item.instance_of = Some(source);
+                item.mesh = mesh;
+            }
             // The shader tree shows each material tag (ST-1).
             if !materials.is_empty() {
                 e.scene.map_materials_into_default_tree()?;
@@ -260,4 +323,145 @@ impl Editor {
         })?;
         Ok(ids)
     }
+}
+
+/// One mesh's points as the matcher sees them: in the world (the item's
+/// position added back).
+fn world_points(p: &ItemPut) -> Option<Vec<DVec3>> {
+    let m = p.mesh.as_ref()?;
+    let at = DVec3::from_array(p.position.unwrap_or([0.0; 3]));
+    Some(
+        m.points
+            .iter()
+            .map(|q| DVec3::from_array(*q) + at)
+            .collect(),
+    )
+}
+
+/// The linear part `m` and offset `t` with `m·a + t == b` for every point
+/// pair, when `m` is a rotation times a uniform scale (a mirror allowed)
+/// and every point lands within `tol` of the size.
+fn rigid_match(a: &[DVec3], b: &[DVec3]) -> Option<(glam::DMat3, DVec3)> {
+    use glam::DMat3;
+    let n = a.len();
+    if n < 3 || b.len() != n {
+        return None;
+    }
+    let ca = a.iter().copied().sum::<DVec3>() / n as f64;
+    let cb = b.iter().copied().sum::<DVec3>() / n as f64;
+    let outer = |u: DVec3, v: DVec3| DMat3::from_cols(u * v.x, u * v.y, u * v.z);
+    let mut aa = DMat3::ZERO;
+    let mut ba = DMat3::ZERO;
+    let mut size = 0.0f64;
+    for (p, q) in a.iter().zip(b) {
+        let (u, v) = (*p - ca, *q - cb);
+        aa += outer(u, u);
+        ba += outer(v, u);
+        size = size.max(u.length()).max(v.length());
+    }
+    if size <= 0.0 || aa.determinant().abs() < 1e-30 * size.powi(6) {
+        return None; // flat or a line: the turn isn't fixed by the points
+    }
+    let m = ba * aa.inverse();
+    if !m.is_finite() {
+        return None;
+    }
+    // A rotation times one scale: mᵀm = s²·I.
+    let mtm = m.transpose() * m;
+    let s2 = (mtm.x_axis.x + mtm.y_axis.y + mtm.z_axis.z) / 3.0;
+    if s2 <= 1e-24 {
+        return None;
+    }
+    let off = (mtm - DMat3::from_diagonal(DVec3::splat(s2))).to_cols_array();
+    if off.iter().any(|v| v.abs() > 1e-4 * s2) {
+        return None;
+    }
+    let t = cb - m * ca;
+    let tol = 1e-4 * size + 1e-7;
+    a.iter()
+        .zip(b)
+        .all(|(p, q)| (m * *p + t - *q).length() <= tol)
+        .then_some((m, t))
+}
+
+/// Splits `m` (rotation · uniform scale, maybe mirrored) into XYZ angles
+/// (radians) and a scale per axis, a mirror as a negative Z scale.
+fn rotation_and_scale(m: glam::DMat3) -> ([f64; 3], [f64; 3]) {
+    let det = m.determinant();
+    let s = det.abs().cbrt();
+    let mut r = m * (1.0 / s);
+    let mut scale = DVec3::splat(s);
+    if det < 0.0 {
+        r.z_axis = -r.z_axis;
+        scale.z = -s;
+    }
+    let q = glam::DQuat::from_mat3(&r).normalize();
+    (
+        crate::RotationOrder::Xyz.angles(q).to_array(),
+        scale.to_array(),
+    )
+}
+
+/// Mesh entries that are copies of an earlier one (the same polygons, the
+/// points turned, moved, scaled or mirrored) become Mesh Instances of it:
+/// their mesh goes, `instance_of` names the first, and their position,
+/// rotation and scale place it. A CAD program sends every copy of a part
+/// as its own mesh; a scene of instances is lighter and edits once.
+/// Returns how many entries became instances.
+pub fn find_instances(puts: &mut [ItemPut]) -> usize {
+    use std::collections::HashMap;
+    // Same polygons (and point count): the candidates for one source.
+    let mut buckets: HashMap<(usize, u64), Vec<usize>> = HashMap::new();
+    let mut found = 0;
+    let key = |p: &ItemPut| {
+        use std::hash::{Hash, Hasher};
+        let m = p.mesh.as_ref()?;
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        m.polygons.hash(&mut h);
+        Some((m.points.len(), h.finish()))
+    };
+    for n in 0..puts.len() {
+        if puts[n].kind != PutKind::Mesh || puts[n].instance_of.is_some() {
+            continue;
+        }
+        let Some(k) = key(&puts[n]) else {
+            continue;
+        };
+        let sources = buckets.entry(k).or_default();
+        let mut matched = None;
+        if let Some(b) = world_points(&puts[n]) {
+            for &s in sources.iter() {
+                let same_shape = puts[s].mesh.as_ref().map(|m| &m.polygons)
+                    == puts[n].mesh.as_ref().map(|m| &m.polygons)
+                    && puts[s].material == puts[n].material;
+                if !same_shape {
+                    continue;
+                }
+                let a = world_points(&puts[s]).expect("a source has a mesh");
+                if let Some((m, t)) = rigid_match(&a, &b) {
+                    matched = Some((s, m, t));
+                    break;
+                }
+            }
+        }
+        match matched {
+            Some((s, m, t)) => {
+                // The source's points are local + its position c: the
+                // copy is m·(local + c) + t, so it sits at m·c + t.
+                let c = DVec3::from_array(puts[s].position.unwrap_or([0.0; 3]));
+                let (rotation, scale) = rotation_and_scale(m);
+                let p = &mut puts[n];
+                p.mesh = None;
+                p.normals = None;
+                p.hard_edges = None;
+                p.instance_of = Some(PutRef::Entry(s));
+                p.position = Some((m * c + t).to_array());
+                p.rotation = Some(rotation);
+                p.scale = Some(scale);
+                found += 1;
+            }
+            None => sources.push(n),
+        }
+    }
+    found
 }

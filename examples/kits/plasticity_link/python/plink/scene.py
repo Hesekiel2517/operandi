@@ -65,6 +65,8 @@ class Options:
         self.hard_edge_angle = float(kw.get("hard_edge_angle", 25.0))
         self.materials = bool(kw.get("materials", True))
         self.center_pivots = bool(kw.get("center_pivots", False))
+        # Copies of one part come in as Mesh Instances of the first.
+        self.instances = bool(kw.get("instances", False))
         self.auto_refresh = bool(kw.get("auto_refresh", False))
         # Refacet
         self.facets = kw.get("facets", "ngon")   # ngon | quad | tri
@@ -257,11 +259,15 @@ class Batch:
                            else ("file", None))
             self.add(entry, (slot, None))
 
-    def run(self, label):
+    def run(self, label, instances=False):
         if not self.entries:
             return
         try:
-            ids = operandi.put_items(self.entries, label=label)
+            if instances:
+                ids = operandi.put_items(self.entries, label=label,
+                                         instances=True)
+            else:
+                ids = operandi.put_items(self.entries, label=label)
         except ValueError as e:
             raise operandi.CommandError("Plasticity: {}".format(e))
         s = self.store
@@ -399,7 +405,7 @@ def apply(filename, objects, opts, deleted=(), full=False, only=None):
         gone_preview = store.preview
     else:
         gone_preview = None
-    batch.run("Plasticity")
+    batch.run("Plasticity", instances=opts.instances)
 
     gone = [("items", pid) for pid in deleted if pid in store.items]
     gone += [("groups", pid) for pid in deleted if pid in store.groups]
@@ -454,7 +460,7 @@ def apply_refacet(filename, items, opts, materials=None):
         if opts.sync_materials and _material_tag(mat):
             entry["material"] = _material_tag(mat)
         batch.add(entry, ("items", it["plasticity_id"]))
-    batch.run("Plasticity Refacet")
+    batch.run("Plasticity Refacet", instances=opts.instances)
     return len(batch.entries)
 
 

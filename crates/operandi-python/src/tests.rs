@@ -634,6 +634,31 @@ fn the_plasticity_kit_refreshes_lives_and_pushes_with_a_fake_server() {
         e.scene.items.iter().any(|i| i.name == "Base")
             && !e.scene.items.iter().any(|i| i.name.ends_with("(preview)"))
     });
+    // Copies as instances: the two cubes (materials off, so their
+    // polygons carry one material) are one mesh and an instance of it.
+    for (key, value) in [("materials", "false"), ("instances", "true")] {
+        kit_jobs::push(command("option", &[("key", key), ("value", value)]));
+    }
+    kit_jobs::push(command("refresh", &[]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene.items.iter().any(|i| i.instance_of.is_some())
+    });
+    let copy = e
+        .scene
+        .items
+        .iter()
+        .find(|i| i.instance_of.is_some())
+        .unwrap();
+    let source = e.scene.item(copy.instance_of.unwrap()).unwrap();
+    assert_eq!(
+        (source.name.as_str(), copy.name.as_str()),
+        ("Base", "Hidden cap")
+    );
+    let shift = copy.transform.translation - source.transform.translation;
+    assert!(
+        (shift.x - 3.0).abs() + shift.y.abs() + shift.z.abs() < 1e-5,
+        "{shift}"
+    );
     kit_jobs::push(command(
         "option",
         &[("key", "import_mode"), ("value", "wrong")],

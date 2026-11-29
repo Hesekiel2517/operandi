@@ -498,10 +498,14 @@ fn item_put_of(
     n: usize,
     d: &Bound<'_, pyo3::types::PyDict>,
 ) -> PyResult<operandi_core::item_put::ItemPut> {
-    use operandi_core::item_put::{ItemPut, PutKind, PutParent};
+    use operandi_core::item_put::{ItemPut, PutKind, PutParent, PutRef};
     use pyo3::exceptions::PyValueError;
-    const KEYS: [&str; 12] = [
+    const KEYS: [&str; 16] = [
         "item",
+        "instance_of",
+        "instance_of_entry",
+        "rotation",
+        "scale",
         "kind",
         "name",
         "parent",
@@ -683,20 +687,37 @@ fn item_put_of(
         material: get("material")?.map(|v| v.extract()).transpose()?,
         tags,
         visible: get("visible")?.map(|v| v.extract()).transpose()?,
+        rotation: get("rotation")?.map(|v| v.extract()).transpose()?,
+        scale: get("scale")?.map(|v| v.extract()).transpose()?,
+        instance_of: match (get("instance_of")?, get("instance_of_entry")?) {
+            (Some(_), Some(_)) => {
+                return Err(PyValueError::new_err(format!(
+                    "entry {n}: give instance_of or instance_of_entry, not both"
+                )));
+            }
+            (Some(i), None) => Some(PutRef::Item(i.extract()?)),
+            (None, Some(k)) => Some(PutRef::Entry(k.extract()?)),
+            (None, None) => None,
+        },
     })
 }
 
 #[pyfunction]
+#[pyo3(signature = (label, entries, instances=false))]
 fn put_items(
     py: Python<'_>,
     label: String,
     entries: Vec<Bound<'_, pyo3::types::PyDict>>,
+    instances: bool,
 ) -> PyResult<(bool, Option<String>)> {
-    let puts = entries
+    let mut puts = entries
         .iter()
         .enumerate()
         .map(|(n, d)| item_put_of(py, n, d))
         .collect::<PyResult<Vec<_>>>()?;
+    if instances {
+        operandi_core::item_put::find_instances(&mut puts);
+    }
     // Built and checked here, on the script's thread: the app's turn only
     // puts them in the scene.
     let prepared = operandi_core::item_put::PreparedPuts::new(puts)
