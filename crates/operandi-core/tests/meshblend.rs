@@ -19,6 +19,8 @@
 //! 8. Convert freezes the result into an ordinary mesh (SB-53).
 //! 9. Random command sequences never panic, never loop, and every result
 //!    is a closed mesh of quads and triangles (ST-13, ST-10).
+//! 10. The app can read back which strip each result polygon belongs to
+//!     (viewport strip picking, #114).
 use glam::DVec3;
 use operandi_core::mesh_stack::{OpStatus, Runtime};
 use operandi_core::meshblend::{MeshBlendCommand, Recipe, Role, recipe_of};
@@ -534,4 +536,36 @@ fn a_strip_override_is_one_undo_step_and_saves() {
     assert_eq!(persistence::decode(&bytes).unwrap(), e.scene);
     e.dispatch(Command::Undo).unwrap();
     assert_eq!(recipe(&e, blend), before);
+}
+
+/// #114: the app turns a picked result polygon into a strip through the
+/// op's last run. Every polygon of the result has an entry, strip polygons
+/// name a listed strip, and the two boxes' one strip is named.
+#[test]
+fn the_result_polygons_strips_can_be_read_back() {
+    let (e, a, b, blend) = two_boxes();
+    let out = result(&e, blend);
+    let values = e
+        .scene
+        .item(blend)
+        .unwrap()
+        .mesh_stack
+        .as_ref()
+        .unwrap()
+        .ops[0]
+        .kind
+        .values();
+    let strips = operandi_core::meshblend::op::last_strips(&values);
+    let per = operandi_core::meshblend::op::last_polygon_strips(&values).unwrap();
+    assert_eq!(per.len(), out.mesh.faces.len());
+    assert_eq!(strips.len(), 1, "{strips:?}");
+    assert_eq!(strips[0].id, format!("{a}-{b}-0"));
+    let named = per.iter().filter(|s| **s == Some(0)).count();
+    assert!(named > 0);
+    assert!(
+        per.iter()
+            .all(|s| s.is_none_or(|i| (i as usize) < strips.len()))
+    );
+    // Surface polygons name none.
+    assert!(per.iter().any(|s| s.is_none()));
 }

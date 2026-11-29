@@ -493,6 +493,25 @@ impl Operandi {
                 .filter(|i| !item_picked.contains(i));
             let polygon_rollovers =
                 polygon_rollovers && self.editor.scene.selection.mode != Mode::Item;
+            // MeshBlend strips (#114): the selected strips, and with Pick
+            // Strips on the whole strip under the pointer (A-1, A-6).
+            let strip_hover = response
+                .hover_pos()
+                .filter(|_| {
+                    self.strip_pick.picking
+                        && self.navigation.is_none()
+                        && self.editor.session.live.is_none()
+                })
+                .and_then(|p| {
+                    self.strip_pick
+                        .strip_at(display_scene, &self.editor.scene, &self.camera, p, r)
+                });
+            let strip_marks: std::collections::HashMap<usize, Color32> = self
+                .strip_pick
+                .marks(display_scene, &self.editor.scene, strip_hover.as_deref())
+                .into_iter()
+                .collect();
+            let strip_item = self.strip_pick.item();
             for (
                 _,
                 id,
@@ -538,6 +557,10 @@ impl Operandi {
                 } else {
                     palette::solid()
                 };
+                let strip_mark = (strip_item == Some(*id))
+                    .then(|| strip_marks.get(fi).copied())
+                    .flatten();
+                let base = strip_mark.unwrap_or(base);
                 // Faces are flat on this path; the center stands for the face.
                 let fill = crate::display_shading::face_color(
                     *style,
@@ -546,7 +569,7 @@ impl Operandi {
                     to_eye(*center),
                     &view_basis,
                     &style_colors,
-                    mirror || selected || pre,
+                    mirror || selected || pre || strip_mark.is_some(),
                 );
                 let color = if self.editor.session.live.as_ref().is_some_and(|l| {
                     l.tool.is_primitive()
@@ -1342,6 +1365,22 @@ impl Operandi {
                             smooth.as_deref(),
                             &mut draw.overlay,
                         );
+                    }
+                    // MeshBlend strips, hovered and selected (#114).
+                    if strip_item == Some(item.id) && !strip_marks.is_empty() {
+                        draw.overlay_look = group;
+                        let mut marks: Vec<_> = strip_marks.iter().collect();
+                        marks.sort_unstable_by_key(|(f, _)| **f);
+                        for (&f, &color) in marks {
+                            crate::gpu_scene::highlight(
+                                item,
+                                matrix,
+                                f,
+                                smooth.as_deref(),
+                                color,
+                                &mut draw.overlay,
+                            );
+                        }
                     }
                     // PB-110: the material group a dragged material would
                     // land on, highlighted as a whole.

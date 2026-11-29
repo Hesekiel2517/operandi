@@ -37,6 +37,11 @@ mod mesh_paint_tests;
 mod mesh_stack_falloff_ui;
 #[path = "items/mesh_stack_ui.rs"]
 mod mesh_stack_ui;
+#[path = "items/meshblend_strip_pick.rs"]
+mod meshblend_strip_pick;
+#[cfg(test)]
+#[path = "items/meshblend_strip_pick_tests.rs"]
+mod meshblend_strip_pick_tests;
 #[path = "items/meshblend_ui.rs"]
 mod meshblend_ui;
 #[path = "nodes/node_edit_ui.rs"]
@@ -1315,6 +1320,8 @@ struct Operandi {
     item_list: item_list_ui::ItemListUi,
     /// A viewport press on an item that may become a drop.
     drop_drag: Option<drop_action_ui::DropDrag>,
+    /// MeshBlend Pick Strips and the strip selection (#114).
+    strip_pick: meshblend_strip_pick::StripPick,
     snapping: snapping::SnappingPreferences,
     /// Mesh Constraint's saved settings (MC-06), its popover's place while
     /// open, pinned (UIC-64) and entered (background_ui.rs).
@@ -2109,6 +2116,7 @@ impl Operandi {
             drop_action: Default::default(),
             item_list: Default::default(),
             drop_drag: None,
+            strip_pick: Default::default(),
             snapping: Default::default(),
             snapping_options: None,
             panel_popover: None,
@@ -4261,6 +4269,7 @@ impl eframe::App for Operandi {
         ctx.input(|i| self.main_window.observe_zoomed(i.viewport(), zoom));
         colour_field::begin_frame();
         self.sync_tag_shader_selection();
+        self.strip_pick.sync(&self.editor.scene);
         self.take_picker_color_units();
         self.poll_import();
         self.poll_choice(ctx);

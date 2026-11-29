@@ -1544,8 +1544,13 @@ impl Operandi {
             }
             if def.id() == operandi_core::meshblend::MESHBLEND_OP {
                 let status = evaluated.and_then(|e| e.statuses.get(index));
-                (blend_commands, blend_dragged) =
-                    crate::meshblend_ui::sections(ui, &self.editor.scene, item, status);
+                (blend_commands, blend_dragged) = crate::meshblend_ui::sections(
+                    ui,
+                    &self.editor.scene,
+                    item,
+                    status,
+                    &mut self.strip_pick,
+                );
             }
             if op.kind.takes_selection() {
                 rows::section(ui, "Selection", false, |ui| {

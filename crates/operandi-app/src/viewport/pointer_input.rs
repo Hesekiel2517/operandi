@@ -1441,6 +1441,11 @@ impl Operandi {
                             self.status="Drag an explicit handle. Overlapping handles require orbiting. Edit fields or Drop/Cancel to finish.".into();
                             input::GestureKind::Blocked
                         }
+                    } else if let Some(kind) =
+                        self.strip_press(pos, r, modifiers, press_time, double_click_delay)
+                    {
+                        // MeshBlend Pick Strips takes the press (#114).
+                        kind
                     } else if let Some(kind) = self.fill_press(pos, r, modifiers) {
                         kind
                     } else if modeling_menu::wants_menu(modifiers) {

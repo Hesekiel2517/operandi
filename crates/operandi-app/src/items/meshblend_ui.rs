@@ -8,8 +8,12 @@
 //! labels right-aligned, dropdowns for choices (UIC-113), checkboxes with
 //! their text on the right (UIC-115), full-width buttons (UIC-116).
 //! Strip settings are left out until strips exist (B2; UIC-117: features
-//! not built yet are left out, not greyed).
+//! not built yet are left out, not greyed). The strip rows are a list
+//! that shares its selection with viewport strip picking (#114,
+//! meshblend_strip_pick.rs; UIC-30..34).
 use crate::form::{Unit, rows};
+use crate::meshblend_strip_pick::StripPick;
+use crate::tree_list::ClickHow;
 use crate::unavailable::Gate;
 use eframe::egui::Ui;
 use operandi_core::Command;
@@ -24,6 +28,7 @@ pub(crate) fn sections(
     scene: &operandi_core::Scene,
     item: &Item,
     status: Option<&OpStatus>,
+    pick: &mut StripPick,
 ) -> (Vec<Command>, bool) {
     let mut out = Vec::new();
     let mut dragged = false;
@@ -160,6 +165,27 @@ pub(crate) fn sections(
     let strips = operandi_core::meshblend::op::last_strips(&values);
     if !strips.is_empty() {
         rows::section(ui, "MeshBlend Strips", false, |ui| {
+            // Q1 (#114): Pick Strips, lit while on (UIC-23); a text label
+            // until the icon studio has an icon for it.
+            if rows::toggle_button(ui, "Pick Strips", pick.picking)
+                .on_hover_text(
+                    "Click strips in the viewport to select them: Shift adds, Ctrl toggles, \
+                     double-click selects them all. Turns off when this item is deselected",
+                )
+                .clicked()
+            {
+                pick.picking = !pick.picking;
+            }
+            let order: Vec<String> = strips.iter().map(|s| s.id.clone()).collect();
+            // A-7: an edit of a selected strip applies to every selected
+            // strip (one undo step: the caller folds the commands).
+            let targets = |id: &str, pick: &StripPick| -> Vec<String> {
+                if pick.is_selected(id) {
+                    pick.selected.clone()
+                } else {
+                    vec![id.to_string()]
+                }
+            };
             for s in &strips {
                 let over = recipe.strips.iter().find(|o| o.id == s.id);
                 let on = over.is_some_and(|o| o.enabled);
@@ -169,18 +195,42 @@ pub(crate) fn sections(
                         .and_then(|n| n.parse().ok())
                         .unwrap_or(0);
                 let title = format!("{} / {} {}", name(s.items.0), name(s.items.1), n + 1);
-                rows::value(ui, "Strip", &title).on_hover_text(format!("Strip id {}", s.id));
+                let selected = pick.is_selected(&s.id);
+                let primary = pick.selected.first() == Some(&s.id);
+                let row = rows::selectable_value(
+                    ui,
+                    "Strip",
+                    &title,
+                    selected,
+                    primary,
+                    &format!(
+                        "Strip id {}. Click to select it; Shift+click selects a range, \
+                         Ctrl+click adds or removes it",
+                        s.id
+                    ),
+                );
+                if pick.reveal.as_deref() == Some(s.id.as_str()) {
+                    row.scroll_to_me(None);
+                    pick.reveal = None;
+                }
+                if row.clicked() {
+                    let how = ui.input(|i| ClickHow::from_modifiers(i.modifiers));
+                    pick.click_row(&order, &s.id, how);
+                }
                 let mut own = on;
                 if rows::check_d(
                     ui,
                     "Override Defaults",
                     &mut own,
                     false,
-                    "Give this strip its own Width and Profile (meshblend.strip)",
+                    "Give this strip its own Width and Profile; with several strips selected, \
+                     all of them (meshblend.strip)",
                 )
                 .changed()
                 {
-                    out.push(strip(blend, &s.id, Some(own), None, None));
+                    for id in targets(&s.id, pick) {
+                        out.push(strip(blend, &id, Some(own), None, None));
+                    }
                 }
                 let why = crate::unavailable::unless(
                     on,
@@ -195,11 +245,14 @@ pub(crate) fn sections(
                         recipe.strip_width,
                         Unit::Distance,
                         0.0..=1e9,
-                        "This strip's Strip Width (meshblend.strip width)",
+                        "This strip's Strip Width; with several strips selected, all of them \
+                         (meshblend.strip width)",
                     );
                     dragged |= r.dragged();
                     if r.changed() {
-                        out.push(strip(blend, &s.id, None, Some(w), None));
+                        for id in targets(&s.id, pick) {
+                            out.push(strip(blend, &id, Some(true), Some(w), None));
+                        }
                     }
                     let mut p = over.and_then(|o| o.profile).unwrap_or(recipe.strip_profile) * 100.;
                     let r = rows::number_d(
@@ -209,11 +262,14 @@ pub(crate) fn sections(
                         recipe.strip_profile * 100.,
                         Unit::Percent,
                         0.0..=200.0,
-                        "This strip's Strip Profile: 0 % chamfer, 100 % round (meshblend.strip profile)",
+                        "This strip's Strip Profile: 0 % chamfer, 100 % round; with several \
+                         strips selected, all of them (meshblend.strip profile)",
                     );
                     dragged |= r.dragged();
                     if r.changed() {
-                        out.push(strip(blend, &s.id, None, None, Some(p / 100.)));
+                        for id in targets(&s.id, pick) {
+                            out.push(strip(blend, &id, Some(true), None, Some(p / 100.)));
+                        }
                     }
                 });
             }

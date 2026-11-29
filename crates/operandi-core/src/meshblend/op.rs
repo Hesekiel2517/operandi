@@ -12,11 +12,19 @@ use crate::meshop_types::{Field, FieldKind, OpContext, OpDef, OpNote};
 use crate::{Mesh, Result};
 use std::sync::Arc;
 
-/// The strips each recipe last made, for the panel's strip list (keyed by
-/// a hash of the op's values; a cache, never saved).
-static STRIPS: std::sync::LazyLock<
-    std::sync::Mutex<std::collections::HashMap<u64, Vec<super::strips::StripInfo>>>,
-> = std::sync::LazyLock::new(Default::default);
+/// What one run made that the app reads back: the strips (the panel's
+/// list) and, per result polygon, its strip as an index into them
+/// (viewport strip picking, #114).
+#[derive(Clone, Default)]
+struct Made {
+    strips: Vec<super::strips::StripInfo>,
+    polygon_strip: Arc<[Option<u32>]>,
+}
+
+/// What each recipe last made (keyed by a hash of the op's values; a
+/// cache, never saved).
+static STRIPS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u64, Made>>> =
+    std::sync::LazyLock::new(Default::default);
 
 fn values_key(values: &serde_json::Value) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -29,8 +37,25 @@ fn values_key(values: &serde_json::Value) -> u64 {
 pub fn last_strips(values: &serde_json::Value) -> Vec<super::strips::StripInfo> {
     STRIPS
         .lock()
-        .map(|m| m.get(&values_key(values)).cloned().unwrap_or_default())
+        .map(|m| {
+            m.get(&values_key(values))
+                .map(|made| made.strips.clone())
+                .unwrap_or_default()
+        })
         .unwrap_or_default()
+}
+
+/// Per polygon of the result the MeshBlend op with these values last
+/// made, the strip it belongs to (an index into [`last_strips`]); `None`
+/// for surface polygons and corner patches. `None` overall before the op
+/// has run. The app checks the length against the mesh it picked on, so
+/// a result still being rebuilt (or changed by ops above) picks nothing.
+pub fn last_polygon_strips(values: &serde_json::Value) -> Option<Arc<[Option<u32>]>> {
+    STRIPS
+        .lock()
+        .ok()?
+        .get(&values_key(values))
+        .map(|made| made.polygon_strip.clone())
 }
 
 /// The saved type id.
@@ -130,7 +155,13 @@ impl OpDef for MeshBlendOp {
             if m.len() > 256 {
                 m.clear();
             }
-            m.insert(values_key(values), blend.strips.clone());
+            m.insert(
+                values_key(values),
+                Made {
+                    strips: blend.strips.clone(),
+                    polygon_strip: blend.origin.iter().map(|o| o.strip).collect(),
+                },
+            );
         }
         for n in blend.notes {
             if n.problem && failed.contains(&n.item) {
