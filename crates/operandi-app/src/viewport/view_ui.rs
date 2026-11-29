@@ -1231,6 +1231,17 @@ impl Operandi {
                     if whole {
                         draw.whole_selected.insert(item.id);
                     }
+                    // Lists given back (gpu_scene.rs `release`) leave the
+                    // card's copy the only one: if the card doesn't hold it
+                    // (it was made anew), the item is built again.
+                    if let Some(generation) = self.resident_cache.released(item.id)
+                        && !self
+                            .viewport_gpu
+                            .as_ref()
+                            .is_some_and(|gpu| gpu.holds(item.id, generation))
+                    {
+                        self.resident_cache.forget(item.id);
+                    }
                     let (geometry, generation, patch, placement) =
                         self.resident_cache.item_patched(
                             item,
@@ -1607,15 +1618,6 @@ impl Operandi {
                         &active,
                         crate::gpu_memory::list_budget(),
                     );
-                }
-                // A card that lost geometry whose lists are gone (it was
-                // made anew): built again next frame.
-                let lost = gpu.take_unfilled();
-                if !lost.is_empty() {
-                    for id in lost {
-                        self.resident_cache.forget(id);
-                    }
-                    ctx.request_repaint();
                 }
                 gpu.retain_backdrops(&self.backdrop_images.keys());
                 gpu.retain_skies(&self.sky_cache.keys());

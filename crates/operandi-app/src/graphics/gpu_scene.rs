@@ -2414,6 +2414,15 @@ impl Resident {
         self.items.get(&item).map(|e| e.geometry.clone())
     }
 
+    /// The generation of `item`'s geometry if its lists were given back:
+    /// the graphics card must hold it (else `forget`).
+    pub fn released(&self, item: u64) -> Option<u64> {
+        self.items
+            .get(&item)
+            .filter(|e| e.geometry.released)
+            .map(|e| e.generation)
+    }
+
     /// Drops `item`'s cached geometry: built again when next drawn (the
     /// graphics card lost the copy its lists were given back for).
     pub fn forget(&mut self, item: u64) {
@@ -4807,6 +4816,7 @@ mod tests {
         assert_eq!((again, resident.builds()), (first, 1));
         assert!(patch.is_none());
         assert!(resident.geometry(item.id).is_some_and(|g| g.released));
+        assert_eq!(resident.released(item.id), Some(first));
         // The card lost it: forgotten, then built again.
         resident.forget(item.id);
         let (g, next, _) = drawn(&mut resident, &item);

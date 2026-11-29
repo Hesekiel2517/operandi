@@ -125,11 +125,12 @@ fn a_new_card_gets_released_items_built_again() {
     assert!(a.resident_cache.geometry(first).unwrap().released);
     let builds = a.resident_cache.builds();
     // The card is made anew: it holds nothing, and the first item's lists
-    // are gone. The frame that finds out forgets it; the next builds it.
+    // are gone, so it is built again.
     let state = super::performance_tests::headless_gpu().expect("a second device");
     a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
-    picture(&mut a);
     let again = picture(&mut a);
+    assert_eq!(a.resident_cache.builds(), builds + 1);
+    picture(&mut a);
     assert_eq!(a.resident_cache.builds(), builds + 1);
     let most = before.iter().zip(&again).map(|(p, q)| p.abs_diff(*q)).max();
     assert!(most <= Some(2), "pictures differ by {most:?}/255");

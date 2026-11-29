@@ -778,8 +778,6 @@ pub struct ViewportGpu {
     /// Bytes of cached mesh geometry sent to the graphics card so far
     /// (Window > Frame Time).
     uploaded: u64,
-    /// `take_unfilled`.
-    unfilled: Vec<u64>,
     /// Subdivision patches' pipelines (subd_gpu.rs).
     /// `None` on a device below what patches need (`subd_gpu::supported`):
     /// subdivision then draws the ordinary way.
@@ -987,7 +985,6 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             samples,
             targets: Default::default(),
             uploaded: 0,
-            unfilled: Vec::new(),
         }
     }
     /// Writes a stroke's changed rectangle into painted picture `key`'s
@@ -1098,14 +1095,11 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 }
                 continue;
             }
-            // Its lists were given back after an upload (gpu_scene.rs
-            // `Resident::release`) this card no longer holds: nothing to
-            // send. The viewport forgets it and builds it again
-            // (`take_unfilled`).
-            if geometry.released {
-                self.unfilled.push(*id);
-                continue;
-            }
+            // (An item whose lists were given back after an upload,
+            // gpu_scene.rs `Resident::release`, never gets here: the
+            // viewport builds it again when the card doesn't hold it,
+            // view_ui.rs `holds`.)
+            debug_assert!(!geometry.released, "released geometry to upload");
             let new_highlight = || {
                 let highlight_bytes = edge_bytes(&geometry.highlight);
                 uploaded.set(uploaded.get() + highlight_bytes.len() as u64);
@@ -1284,12 +1278,6 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         self.resident
             .get(&item)
             .is_some_and(|b| b.generation == generation)
-    }
-    /// Items asked for whose lists had been given back while this card
-    /// doesn't hold them (a card made anew): the viewport forgets them
-    /// (`Resident::forget`) and draws again.
-    pub fn take_unfilled(&mut self) -> Vec<u64> {
-        std::mem::take(&mut self.unfilled)
     }
     /// Upload items whose geometry changed and drop ones no longer drawn.
     fn sync_resident(&mut self, world: &WorldDraw) {
