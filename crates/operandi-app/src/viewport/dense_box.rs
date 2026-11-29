@@ -109,6 +109,25 @@ pub(super) fn box_strokes(
     }
 }
 
+/// A muscle's wire colour: its own Draw Options colour whether or not
+/// it is selected (the view's "active" look also covers the last mesh
+/// touched, and its wire can be near black), lifted halfway to white
+/// while it is selected. Without a colour of its own, the view's wire.
+pub(super) fn muscle_wire_color(
+    own: Option<Color32>,
+    selected: bool,
+    plain: impl FnOnce() -> Color32,
+) -> Color32 {
+    match own {
+        Some(c) if selected => {
+            let lift = |v: u8| v + (255 - v) / 2;
+            Color32::from_rgb(lift(c.r()), lift(c.g()), lift(c.b()))
+        }
+        Some(c) => c,
+        None => plain(),
+    }
+}
+
 /// Every edge of `mesh` as a plain stroke: an item shown as wire only
 /// (a muscle, MU-41).
 pub(super) fn wire_strokes(
@@ -124,14 +143,33 @@ pub(super) fn wire_strokes(
     };
     for &(a, b) in mesh.edges().iter() {
         if let (Some(a), Some(b)) = (at(a), at(b)) {
-            crate::gpu_scene::stroke(out, a, b, false, color);
+            // A stroke with a width of its own keeps its colour and
+            // opacity. A plain one (width 0) is recoloured by the view's
+            // look: over a shaded style it takes the overlay's black, or
+            // fades out with the overlay, whatever colour it was given.
+            crate::gpu_scene::stroke_width(out, a, b, WIRE_ONLY_WIDTH, color);
         }
     }
 }
 
+/// The width, in points, of a wire-only item's strokes.
+const WIRE_ONLY_WIDTH: f32 = 1.;
+
 #[cfg(test)]
 mod dense_mesh_box_tests {
     use super::*;
+
+    /// A muscle keeps its own colour, selected or not, and never falls
+    /// back to the view's active wire while it has one.
+    #[test]
+    fn a_muscle_keeps_its_wire_colour_and_brightens_when_selected() {
+        let red = Color32::from_rgb(219, 68, 61);
+        let black = || Color32::BLACK;
+        assert_eq!(muscle_wire_color(Some(red), false, black), red);
+        let picked = muscle_wire_color(Some(red), true, black);
+        assert_eq!(picked, Color32::from_rgb(237, 161, 158));
+        assert_eq!(muscle_wire_color(None, true, black), Color32::BLACK);
+    }
 
     /// MU-41: a wire-only item is one stroke per edge and nothing else.
     #[test]
@@ -140,6 +178,13 @@ mod dense_mesh_box_tests {
         let mut out = Vec::new();
         wire_strokes(&mesh, glam::DMat4::IDENTITY, Color32::WHITE, &mut out);
         assert_eq!(out.len(), 12 * 6);
+        // Each stroke carries its own colour and a width of its own, so
+        // the view's look never recolours it (the shader only recolours
+        // strokes of width 0).
+        assert!(
+            out.iter()
+                .all(|v| v.width > 0. && v.color == Color32::WHITE)
+        );
     }
 
     /// A box's 8 corners, each with its 3 edges' first fifths: 24 strokes

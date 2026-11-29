@@ -303,6 +303,8 @@ mod i2_live_history;
 mod i2_origin_active_save_confirmation;
 #[path = "i2_review_fixes.rs"]
 mod i2_review_fixes;
+#[path = "identity_blocks.rs"]
+mod identity_blocks;
 #[path = "identity_positions.rs"]
 mod identity_positions;
 #[path = "ik_body.rs"]
@@ -802,6 +804,8 @@ mod sketch_extrude_drag_clean_spec;
 mod skin;
 #[path = "skin_bind.rs"]
 mod skin_bind;
+#[path = "skin_influence.rs"]
+mod skin_influence;
 #[path = "skin_weights.rs"]
 mod skin_weights;
 #[path = "slice_tools.rs"]

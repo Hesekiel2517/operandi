@@ -237,3 +237,49 @@ fn ik51_pose_tool_drag_pin_and_one_step() {
     let ctx = Context::default();
     let _ = crate::tests::draw(&mut a, &ctx, egui::vec2(1400., 900.), vec![]);
 }
+
+/// MU-61, MU-62: a locator joins the skin, and the Fill by Distance
+/// dialog runs one fill line for it.
+#[test]
+fn mu62_the_fill_by_distance_dialog_runs_one_fill_line() {
+    let (mut a, mesh) = rigged();
+    a.execute("operandi.anim.setup on:true");
+    a.execute(&format!(
+        "operandi.skin.bind items:{mesh} root:{} type:distance",
+        joints(&a)[0]
+    ));
+    assert!(operandi_core::skin_commands::skin_op(&a.editor.scene, mesh).is_ok());
+    let at = glam::DVec3::new(0.25, 0., 0.);
+    let bump = operandi_core::character_rig::add_locator(
+        &mut a.editor.scene,
+        operandi_core::locator::LocatorKind::Group,
+        "Bump",
+        None,
+        at,
+    )
+    .unwrap();
+    // The item, then the bound mesh (MU-61).
+    a.editor.scene.select_item(Some(bump));
+    a.editor.scene.toggle_item(mesh);
+    a.execute("operandi.skin.addInfluence");
+    let (_, v) = operandi_core::skin_commands::skin_op(&a.editor.scene, mesh).unwrap();
+    assert_eq!(v.joints.last(), Some(&bump), "{}", a.status);
+    a.execute("operandi.skin.fillByDistanceDialog");
+    let (d, target) = a.skeleton.fill.as_ref().expect("open");
+    let line = crate::influence_dialog_ui::fill_line(&d.values, target);
+    assert_eq!(line, "operandi.skin.fillByDistance radius:0.1");
+    let steps = a.editor.history.undo.len();
+    a.execute(&line.replace("radius:0.1", "radius:5"));
+    assert_eq!(a.editor.history.undo.len(), steps + 1, "{}", a.status);
+    let weights = &a
+        .editor
+        .scene
+        .item(mesh)
+        .unwrap()
+        .mesh
+        .attributes
+        .point_weights;
+    assert!(!weights["Bump"].is_empty());
+    let ctx = Context::default();
+    let _ = crate::tests::draw(&mut a, &ctx, egui::vec2(1400., 900.), vec![]);
+}

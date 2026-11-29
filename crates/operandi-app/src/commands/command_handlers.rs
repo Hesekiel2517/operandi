@@ -1935,6 +1935,7 @@ fn phrases(r: &mut Commands) {
     crate::pose_tool_ui::register(r);
     crate::skeleton_tool_ui::register(r);
     crate::bind_dialog_ui::register(r);
+    crate::influence_dialog_ui::register(r);
     crate::python_ui::register(r);
     crate::pie_forms::register(r);
     crate::panel_popover::register(r);
