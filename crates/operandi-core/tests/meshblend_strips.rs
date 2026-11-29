@@ -12,6 +12,10 @@
 //! 6. Plain polygons (Tab off) get strips too, and most of the cut faces
 //!    are quads again (pairing).
 //! 7. Same inputs in another order give the same result bit for bit (ST-09).
+//! 8. Every strip polygon of the result names its strip (an index into
+//!    `Blend::strips`); surface and corner polygons name none. Each strip's
+//!    polygons are one connected band, and the naming survives moving a
+//!    source and every output mode (MeshBlend brief, Part A step 1).
 use operandi_core::Mesh;
 use operandi_core::meshblend::check;
 use operandi_core::meshblend::{BlendSource, Input, Recipe, Role, evaluate};
@@ -330,4 +334,151 @@ fn strips_have_stable_ids_and_their_own_settings() {
         check::fingerprint(&off.mesh),
         check::fingerprint(&base.mesh)
     );
+}
+
+/// Per strip of `b`, the result polygons that name it. Also checks that
+/// only strip polygons name a strip, every index is in range and every
+/// strip has polygons.
+fn polygons_per_strip(b: &operandi_core::meshblend::Blend) -> Vec<Vec<usize>> {
+    let mut per = vec![Vec::new(); b.strips.len()];
+    for (f, o) in b.origin.iter().enumerate() {
+        if let Some(s) = o.strip {
+            assert_eq!(o.polygon, u32::MAX, "surface polygon {f} names strip {s}");
+            assert!((s as usize) < b.strips.len(), "strip {s} out of range");
+            per[s as usize].push(f);
+        }
+    }
+    for (s, list) in per.iter().enumerate() {
+        assert!(!list.is_empty(), "strip {} has no polygons", b.strips[s].id);
+    }
+    per
+}
+
+/// Whether `faces` of `mesh` are joined into one piece through shared edges.
+fn connected(mesh: &Mesh, faces: &[usize]) -> bool {
+    use std::collections::{HashMap, HashSet};
+    let mut by_edge: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
+    for &f in faces {
+        let v = &mesh.faces[f].vertices;
+        for k in 0..v.len() {
+            let (a, c) = (v[k], v[(k + 1) % v.len()]);
+            by_edge.entry((a.min(c), a.max(c))).or_default().push(f);
+        }
+    }
+    let mut seen = HashSet::from([faces[0]]);
+    let mut stack = vec![faces[0]];
+    while let Some(f) = stack.pop() {
+        let v = &mesh.faces[f].vertices;
+        for k in 0..v.len() {
+            let (a, c) = (v[k], v[(k + 1) % v.len()]);
+            for &g in &by_edge[&(a.min(c), a.max(c))] {
+                if seen.insert(g) {
+                    stack.push(g);
+                }
+            }
+        }
+    }
+    seen.len() == faces.len()
+}
+
+#[test]
+fn every_strip_polygon_names_its_strip() {
+    let b = evaluate(&recipe(&[1, 2], 0.1), &two_boxes()).unwrap();
+    assert_eq!(b.strips.len(), 1, "{:?}", b.strips);
+    let per = polygons_per_strip(&b);
+    // No corners with two sources: every strip polygon is the one strip's.
+    assert_eq!(per[0].len(), strips(&b));
+    assert!(connected(&b.mesh, &per[0]));
+}
+
+#[test]
+fn corner_patches_name_no_strip() {
+    let inputs = vec![
+        input(1, smooth(corpus::boxed([0.; 3], [1.; 3], [2; 3], false))),
+        input(
+            2,
+            smooth(corpus::boxed([0.6, 0.3, 0.], [1., 0.6, 0.6], [2; 3], false)),
+        ),
+        input(
+            3,
+            smooth(corpus::boxed([0., 0.3, 0.6], [0.6, 0.6, 1.], [2; 3], false)),
+        ),
+    ];
+    let b = evaluate(&recipe(&[1, 2, 3], 0.05), &inputs).unwrap();
+    assert_eq!(b.strips.len(), 3, "{:?}", b.strips);
+    let per = polygons_per_strip(&b);
+    for (s, list) in per.iter().enumerate() {
+        assert!(
+            connected(&b.mesh, list),
+            "strip {} is in pieces",
+            b.strips[s].id
+        );
+    }
+    let corners = b
+        .origin
+        .iter()
+        .filter(|o| o.polygon == u32::MAX && o.strip.is_none())
+        .count();
+    assert!(corners > 0, "no corner patches");
+}
+
+#[test]
+fn strip_names_survive_moving_a_source() {
+    // The post through a plate: two strips, 4-9-0 below and 4-9-1 above.
+    let inputs = vec![
+        input(
+            4,
+            corpus::boxed([0., 0., 0.], [2., 0.4, 2.], [8, 2, 8], false),
+        ),
+        input(9, corpus::cylinder([0., 0.4, 0.], 0.5, 1.0, 16, 4)),
+    ];
+    let mut moved = inputs.clone();
+    for p in &mut moved[1].mesh.vertices {
+        p.x += 0.01;
+    }
+    // The lowest point of each strip's polygons, by the strip's id.
+    let low_by_id = |b: &operandi_core::meshblend::Blend| {
+        let per = polygons_per_strip(b);
+        let mut out: Vec<(String, f64)> = per
+            .iter()
+            .enumerate()
+            .map(|(s, list)| {
+                let low = list
+                    .iter()
+                    .flat_map(|&f| b.mesh.faces[f].vertices.iter())
+                    .map(|&v| b.mesh.vertices[v as usize].y)
+                    .fold(f64::INFINITY, f64::min);
+                (b.strips[s].id.clone(), low)
+            })
+            .collect();
+        out.sort_by(|x, y| x.0.cmp(&y.0));
+        out
+    };
+    let before = low_by_id(&evaluate(&recipe(&[4, 9], 0.05), &inputs).unwrap());
+    let after = low_by_id(&evaluate(&recipe(&[4, 9], 0.05), &moved).unwrap());
+    assert_eq!(before.len(), 2);
+    for ((id0, y0), (id1, y1)) in before.iter().zip(&after) {
+        assert_eq!(id0, id1);
+        assert!((y0 - y1).abs() < 1e-6, "{id0} moved from y {y0} to {y1}");
+    }
+    // 4-9-0 is the lower join (ST-07 numbers from the lowest point).
+    assert!(before[0].1 < before[1].1, "{before:?}");
+}
+
+#[test]
+fn strip_names_hold_in_every_output_mode() {
+    for output in 1..=5 {
+        let mut r = recipe(&[1, 2], 0.1);
+        r.output = output;
+        let b = evaluate(&r, &two_boxes()).unwrap();
+        let per = polygons_per_strip(&b);
+        assert_eq!(per.len(), 1, "output {output}");
+        assert_eq!(per[0].len(), strips(&b), "output {output}");
+    }
+    let mut draft = recipe(&[1, 2], 0.1);
+    draft.output = 0;
+    let b = evaluate(&draft, &two_boxes()).unwrap();
+    assert!(b.origin.iter().all(|o| o.strip.is_none()));
+    let sharp = evaluate(&recipe(&[1, 2], 0.), &two_boxes()).unwrap();
+    assert!(sharp.origin.iter().all(|o| o.strip.is_none()));
 }

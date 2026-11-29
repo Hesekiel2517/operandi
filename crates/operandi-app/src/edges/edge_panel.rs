@@ -297,6 +297,9 @@ impl Operandi {
                 },
                 "usemat" => (o.use_material as u8).to_string(),
                 "matname" => o.material.clone(),
+                "profile" => o.profile.shape.as_ref().map_or("none".into(), |p| p.key()),
+                "reversedirection" => (o.profile.reverse_direction as u8).to_string(),
+                "reversedepth" => (o.profile.reverse_inset as u8).to_string(),
                 _ => "Unknown attribute; use help tool.attr".into(),
             };
             return;
@@ -391,6 +394,22 @@ impl Operandi {
                 }
                 "usemat" => o.use_material = flag()?,
                 "matname" => o.material = value.to_string(),
+                // PR-14: a built-in by its slug, a user profile as
+                // user:<file name>, or none.
+                "profile" => {
+                    o.profile.shape = if value.eq_ignore_ascii_case("none") {
+                        None
+                    } else {
+                        Some(
+                            crate::profile_library::profiles_1d(&self.profile_library.user)
+                                .into_iter()
+                                .find(|p| p.key().eq_ignore_ascii_case(value))
+                                .ok_or_else(|| format!("No 1D profile named {value}"))?,
+                        )
+                    }
+                }
+                "reversedirection" => o.profile.reverse_direction = flag()?,
+                "reversedepth" => o.profile.reverse_inset = flag()?,
                 _ => return Err("Unknown attribute; use help tool.attr".into()),
             }
             Ok(())

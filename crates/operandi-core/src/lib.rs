@@ -321,6 +321,8 @@ pub use polygon_part::*;
 pub use polygon_unify::*;
 #[path = "rigging/acs3_biped.rs"]
 pub mod acs3_biped;
+#[path = "rigging/acs3_controllers.rs"]
+pub mod acs3_controllers;
 #[path = "edges/bridge_commands.rs"]
 mod bridge_commands;
 #[path = "anim/channels.rs"]
@@ -581,6 +583,8 @@ mod meshop_rotate_effector;
 mod meshop_scene;
 #[path = "meshops/meshop_selection.rs"]
 pub mod meshop_selection;
+#[path = "meshops/meshop_selection_items.rs"]
+pub mod meshop_selection_items;
 #[path = "meshops/meshop_set_edge_weight.rs"]
 mod meshop_set_edge_weight;
 #[path = "meshops/meshop_set_rgb.rs"]
@@ -700,7 +704,12 @@ pub mod path_slice;
 pub use axis_slice::{AxisSlice, AxisSliceMode, axis_slice_bounds, axis_slice_planes};
 #[path = "scene_items/profile.rs"]
 pub mod profile;
-pub use profile::{ProfilePick, ProfilePoint, ProfileShape};
+pub use profile::{
+    CustomProfile, Profile, ProfileAxis, ProfileDimension, ProfileGroup, ProfilePick, ProfilePoint,
+    ProfileShape, ProfileSource,
+};
+#[path = "scene_items/profile_preset.rs"]
+pub mod profile_preset;
 #[path = "slicing/slice.rs"]
 pub mod slice;
 #[path = "geometry/slice_cut.rs"]

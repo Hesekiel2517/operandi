@@ -438,8 +438,7 @@ mod tests {
                 .unwrap()
                 .with_values(serde_json::json!({ "posY": 2.0 }).as_object().unwrap())
                 .unwrap(),
-            selection: None,
-            selops: Vec::new(),
+            selection: Vec::new(),
             falloffs: Vec::new(),
         };
         SplatDrive {

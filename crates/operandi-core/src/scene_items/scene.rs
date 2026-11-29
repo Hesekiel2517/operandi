@@ -408,6 +408,13 @@ pub struct Scene {
     /// native version 59.
     #[serde(default, skip_serializing_if = "crate::guides::Guides::is_default")]
     pub guides: crate::guides::Guides,
+    /// The Mesh Stack's selection items (meshop_selection_items.rs,
+    /// MSS-01). Saved only when there are any; native version 75.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::meshop_selection_items::SelectionItems::is_empty"
+    )]
+    pub selection_items: crate::meshop_selection_items::SelectionItems,
     /// The mesh that stays active while no mesh is selected (VP-04,
     /// last_mesh.rs). Not saved: a scene just opened has none.
     #[serde(skip)]
@@ -454,6 +461,7 @@ impl Default for Scene {
             time: Default::default(),
             animation: Default::default(),
             guides: Default::default(),
+            selection_items: Default::default(),
             last_mesh: Default::default(),
             index: Default::default(),
             material_pins: Default::default(),
@@ -565,6 +573,7 @@ impl Scene {
     }
     pub fn validate(&self) -> Result<()> {
         self.guides.validate()?;
+        self.selection_items.validate()?;
         self.animation.validate()?;
         self.validate_with_range_marker(&mut false)
     }
