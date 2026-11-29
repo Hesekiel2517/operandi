@@ -169,3 +169,59 @@ fn cube_end_on_views_take_a_depth_drag() {
 fn cylinder_end_on_views_take_a_depth_drag() {
     end_on_depth(Tool::Cylinder);
 }
+
+/// The forum's recording: zoomed far out (a 200 m grid), the base is
+/// hundreds of metres across and one metre is under a pixel. The depth
+/// handle must still show and drag, in perspective.
+fn zoomed_out_depth(tool: Tool) {
+    let (mut a, ctx) = setup(tool);
+    a.camera.distance *= 300.;
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let c = a.viewport_rect.center();
+    drag(&mut a, &ctx, c, c + vec2(80., 60.));
+    let r = a.viewport_rect;
+    let extent = |a: &Operandi| {
+        let p = &a.editor.session.live.as_ref().unwrap().params;
+        p.radial.map_or(p.size, |radial| radial.radius)
+    };
+    let label = tool.label();
+    // The construction plane follows the view: the flat axis is the depth.
+    let axis = (0..3)
+        .find(|&i| extent(&a)[i] == 0.)
+        .unwrap_or_else(|| panic!("{label}: the base is flat: {}", extent(&a)));
+    assert!(
+        extent(&a).max_element() > 50.,
+        "{label}: a big base: {}",
+        extent(&a)
+    );
+    let id = 4 + axis * 2;
+    let (_, _, end, _) = a
+        .handles(r)
+        .into_iter()
+        .find(|h| h.0 == id)
+        .unwrap_or_else(|| panic!("{label}: the depth handle {id} shows: {:?}", a.handles(r)));
+    let along = a
+        .axis_per_unit(
+            a.editor.session.live.as_ref().unwrap().params.position,
+            [DVec3::X, DVec3::Y, DVec3::Z][axis],
+            r,
+        )
+        .unwrap()
+        .0;
+    drag(&mut a, &ctx, end, end + along.normalized() * 50.);
+    assert!(
+        extent(&a)[axis] > 1.,
+        "{label}: the depth handle dragged ({})",
+        a.status
+    );
+}
+
+#[test]
+fn cube_depth_drags_zoomed_far_out() {
+    zoomed_out_depth(Tool::Box);
+}
+
+#[test]
+fn cylinder_depth_drags_zoomed_far_out() {
+    zoomed_out_depth(Tool::Cylinder);
+}

@@ -571,16 +571,13 @@ impl Operandi {
         direction: DVec3,
         r: Rect,
     ) -> Option<(Vec2, bool)> {
-        let (origin, _) = self.camera.project(at, r)?;
-        let (unit, _) = self.camera.project(at + direction, r)?;
-        let screen = unit - origin;
-        if screen.length() >= 1. {
+        let (screen, end_on) = self.axis_per_unit(at, direction, r)?;
+        if !end_on {
             return Some((screen, false));
         }
         let (_, _, up, forward) = self.camera.basis();
-        let (above, _) = self.camera.project(at + up, r)?;
-        let screen_up = above - origin;
-        if screen_up.length() < 1. {
+        let (screen_up, up_end_on) = self.axis_per_unit(at, up, r)?;
+        if up_end_on {
             return None;
         }
         let toward_viewer = direction.dot(-forward) >= 0.;
