@@ -150,6 +150,12 @@ pub(crate) struct ToolbarState {
     /// This frame hides part of the bar's column (views.rs keeps its
     /// splits as they are meanwhile).
     pub(crate) narrow_frame: bool,
+    /// The tab strip's right edge is being dragged (keeps it showing).
+    pub(crate) strip_drag: bool,
+    /// Open's width when that drag started.
+    pub(crate) strip_drag_open: Option<f32>,
+    /// Open's bar width the strip's edge asks for (applied next frame).
+    pub(crate) resize_to: Option<f32>,
     /// The bar's width when an edge drag started: Open's width to keep
     /// if the drag snaps to Compact.
     pub(crate) edge_drag_width: Option<f32>,
@@ -196,6 +202,9 @@ impl Default for ToolbarState {
             popout_width: None,
             laid_mode: None,
             narrow_frame: false,
+            strip_drag: false,
+            strip_drag_open: None,
+            resize_to: None,
             edge_drag_width: None,
             popout_rect: None,
             popout_at: None,
@@ -234,6 +243,8 @@ pub(crate) fn take_scroll_jump(ui: &Ui) -> Option<f32> {
 /// Open's width when a layout opened in Compact or Collapsed and has
 /// never been Open this session.
 pub(crate) const OPEN_DEFAULT: f32 = 245.;
+/// How wide the tab strip's draggable right edge is.
+const STRIP_EDGE_GRAB: f32 = 5.;
 /// A share that is as good as no width (Collapsed's hidden column).
 const SLIVER: f32 = 0.001;
 
@@ -495,6 +506,15 @@ impl Operandi {
         };
         if from == mode {
             match mode {
+                ToolbarMode::Open if self.toolbar.resize_to.is_some() => {
+                    let to = self.toolbar.resize_to.take().unwrap_or_default();
+                    if let Some(now) = bar_width(tree, bar)
+                        && (now - to).abs() > 0.25
+                    {
+                        set_bar_width(tree, bar, now, to);
+                    }
+                    self.toolbar.popout_width = Some(to);
+                }
                 ToolbarMode::Open => {
                     self.toolbar.popout_width = bar_width(tree, bar).or(self.toolbar.popout_width);
                 }
@@ -769,6 +789,61 @@ impl Operandi {
         self.ui_preferences.tool_tabs_pinned
     }
 
+    /// TMB-13 (Jason, 2026-11-29): the tab strip's right edge is the tool
+    /// bar's handle in every mode, with the resize cursor. Dragged, it
+    /// resizes Open's bar and snaps between the modes: inward past Open's
+    /// narrowest to Compact, further to Collapsed, outward back.
+    /// `column` is the bar.
+    pub(super) fn strip_edge(&mut self, ui: &Ui, strip: Rect, column: Rect) {
+        let edge = Rect::from_min_max(
+            pos2(strip.right() - STRIP_EDGE_GRAB, strip.top()),
+            strip.max,
+        );
+        let response = ui.interact(edge, ui.id().with("tool-tab-strip-edge"), Sense::drag());
+        self.toolbox_rects
+            .insert("Tool tab strip edge".into(), edge);
+        if response.hovered() || response.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+        }
+        self.toolbar.strip_drag = response.dragged();
+        if response.drag_started() {
+            self.toolbar.strip_drag_open = self.toolbar.popout_width;
+        }
+        let Some(at) = ui
+            .input(|i| i.pointer.interact_pos())
+            .filter(|_| response.dragged())
+        else {
+            return;
+        };
+        // The bar's width the pointer asks for: the strip keeps its place
+        // just outside the bar.
+        let width = at.x - column.left() - (strip.right() - column.right());
+        let open_min = operandi_layout::Pane::Toolbox.dock_min_size()[0];
+        let mode = self.toolbar_mode();
+        let to = match mode {
+            ToolbarMode::Open if width < open_min - EDGE_SNAP => ToolbarMode::Compact,
+            ToolbarMode::Open => {
+                self.toolbar.resize_to = Some(width.max(open_min));
+                return;
+            }
+            ToolbarMode::Compact if width < compact_width() * 0.5 => ToolbarMode::Collapsed,
+            ToolbarMode::Compact if width > open_min => ToolbarMode::Open,
+            ToolbarMode::Collapsed if width > collapsed_width() + EDGE_SNAP => ToolbarMode::Compact,
+            _ => mode,
+        };
+        if to != mode {
+            if mode == ToolbarMode::Open {
+                // Open's width before the drag is what Open comes back to.
+                self.toolbar.edge_drag_width = self.toolbar.strip_drag_open;
+                self.toolbar.resize_to = None;
+            }
+            self.execute(&format!(
+                "operandi.toolbox.mode {}",
+                to.label().to_lowercase()
+            ));
+        }
+    }
+
     /// TMB-13b: dragging the tool bar's edge (the left column's divider
     /// with the views) inward past Open's narrowest width snaps to
     /// Compact, further in to Collapsed; dragging outward goes back. In
@@ -894,6 +969,7 @@ impl Operandi {
         let dragging = self.dots.drag.is_some();
         // UI build mode shows every panel's drag pad, the strip's too.
         let shown = self.dots.build_mode
+            || self.toolbar.strip_drag
             || match hide_delay() {
                 None => true,
                 Some(delay) => {
@@ -981,6 +1057,9 @@ impl Operandi {
                         );
                     }
                 }
+                // TMB-13 (Jason, 2026-11-29): the strip's right edge is
+                // the bar's handle in every mode.
+                self.strip_edge(ui, full, column);
                 // UIC-193: the strip's own hover grip, on its layer.
                 if !self.is_floating(floating::Panel::Toolbox) {
                     let dot = crate::panel_dot::Dot::ToolTabs;

@@ -613,3 +613,61 @@ fn the_bar_opens_and_closes_cleanly_again_and_again() {
     }
     assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
 }
+
+fn drag_from(a: &mut Operandi, ctx: &Context, from: Pos2, to: Pos2) {
+    hover(a, ctx, from);
+    draw(
+        a,
+        ctx,
+        SIZE,
+        vec![crate::tests::pointer(from, true, Modifiers::NONE)],
+    );
+    for step in 1..=10 {
+        hover(a, ctx, from.lerp(to, step as f32 / 10.));
+    }
+    draw(
+        a,
+        ctx,
+        SIZE,
+        vec![crate::tests::pointer(to, false, Modifiers::NONE)],
+    );
+    idle(a, ctx);
+}
+
+#[test]
+fn the_strips_right_edge_is_the_handle_in_every_mode() {
+    // Jason, 2026-11-29: grab the tab strip's right edge in every mode.
+    let (mut a, ctx) = collapsed();
+    a.execute("operandi.toolbox.mode open");
+    idle(&mut a, &ctx);
+    let tools = leaf(&a, Pane::Toolbox);
+    let edge = |a: &Operandi| a.toolbox_rects["Tool tab strip edge"].center();
+    // Open: widening resizes the bar.
+    let at = edge(&a);
+    drag_from(&mut a, &ctx, at, at + vec2(60., 0.));
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
+    let wider = leaf(&a, Pane::Toolbox).width();
+    assert!(
+        (wider - (tools.width() + 60.)).abs() < 3.,
+        "{} -> {wider}",
+        tools.width()
+    );
+    // Inward: Compact, then Collapsed.
+    let at = edge(&a);
+    drag_from(&mut a, &ctx, at, pos2(tools.left() + 120., at.y));
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Compact, "{}", a.status);
+    let at = edge(&a);
+    drag_from(&mut a, &ctx, at, pos2(tools.left() + 5., at.y));
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Collapsed);
+    // Outward from Collapsed's strip edge, then from Compact's strip.
+    let at = a.toolbox_rects["Collapsed strip edge"].center();
+    drag_from(&mut a, &ctx, at, at + vec2(80., 0.));
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Compact);
+    let at = edge(&a);
+    drag_from(&mut a, &ctx, at, pos2(tools.left() + 320., at.y));
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
+    // Back in Open, the rest of the drag sizes the bar to the pointer.
+    let open = leaf(&a, Pane::Toolbox).width();
+    let release = tools.left() + 320. - (edge(&a).x - leaf(&a, Pane::Toolbox).right());
+    assert!((open - (release - tools.left())).abs() < 3., "{open}");
+}

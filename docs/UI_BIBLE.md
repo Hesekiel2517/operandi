@@ -1053,9 +1053,11 @@ TMB-32, TMB-43..45.
   way over (revised 2026-11-29). Hovering or clicking a tab opens its
   tools beside the strip, one tool per row with icon and name under the
   group headers, never two to a row; moving away closes it.
-- **TMB-13** Modes switch only by dragging the tool bar's edge: inward
-  past Open's narrowest width snaps to Compact, further to Collapsed,
-  outward reverses. No side tab, arrows, pin dot or double-click toggle
+- **TMB-13** Modes switch only by dragging the tool bar's edge, which is
+  the tab strip's right edge in every mode, with the resize cursor over it
+  (the maintainer, 2026-11-29): inward past Open's narrowest width snaps
+  to Compact, further to Collapsed, outward reverses; in Open it also
+  sizes the bar. No side tab, arrows, pin dot or double-click toggle
   (removed 2026-11-29, the maintainer). Mode commands stay for scripts
   and keys.
 - **TMB-15 / TMB-32** Preferences > Defaults > UI: Tool Tab Hide Delay

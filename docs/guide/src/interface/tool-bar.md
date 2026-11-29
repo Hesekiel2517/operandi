@@ -45,10 +45,11 @@ pick another one, which then shows on the button.
 
 ### Switch modes
 
-Drag the tool bar's edge toward the view: past its narrowest **Open**
-width it snaps to **Compact**, and further in to **Collapsed**. Drag
-outward to go back; in **Collapsed**, drag the tab strip's outer edge.
-**Layout > Tool Bar** has the three modes too.
+Drag the right edge of the tab strip; the pointer turns into a resize
+arrow over it. In **Open** this sizes the tool bar; drag inward past its
+narrowest width and it snaps to **Compact**, and further in to
+**Collapsed**. Drag outward to go back. **Layout > Tool Bar** has the
+three modes too.
 
 Switching keeps the tool you are using and the tab you are on. Each layout
 remembers its own mode, and layouts saved before the modes existed open in
