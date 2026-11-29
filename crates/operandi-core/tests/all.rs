@@ -303,6 +303,8 @@ mod i2_live_history;
 mod i2_origin_active_save_confirmation;
 #[path = "i2_review_fixes.rs"]
 mod i2_review_fixes;
+#[path = "identity_blocks.rs"]
+mod identity_blocks;
 #[path = "identity_positions.rs"]
 mod identity_positions;
 #[path = "ik_body.rs"]
