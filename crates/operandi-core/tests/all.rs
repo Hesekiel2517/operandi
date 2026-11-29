@@ -560,6 +560,8 @@ mod nits_batch_3;
 mod nits_batch_4;
 #[path = "nits_batch_5.rs"]
 mod nits_batch_5;
+#[path = "no_keyholes.rs"]
+mod no_keyholes;
 #[path = "numeric_session_guard.rs"]
 mod numeric_session_guard;
 #[cfg(operandi_specs)]
