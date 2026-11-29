@@ -263,7 +263,7 @@ so a bridge polling with `operandi.every` asks again only when a
 `revision` changed. `time:<seconds>` (Python `time=`) reads the scene
 at another moment, posed and evaluated, without moving the document's
 time; the answer's `time` gives current, fps, start and end. `examples/kits/octane_bridge` uses it. Code:
-`operandi-core/src/kits/scene_snapshot.rs`.
+`operandi-core/src/command_registry/scene_snapshot.rs`.
 
 **Following the viewport.** `operandi.view.camera`, in Python
 `operandi.view_camera()`, answers the active 3D view's eye in the same

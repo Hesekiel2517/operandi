@@ -1106,7 +1106,7 @@ Leonard Billeke; text in the kit's `LICENSE`).
 The Octane-side Lua service (`octane/`) is taken over unchanged; the
 Operandi side (`python/octane_bridge`) is rewritten from the kit's own
 engine against `operandi.scene.snapshot` (kit API 2,
-`operandi-core/src/kits/scene_snapshot.rs`). Pure Python standard
+`operandi-core/src/command_registry/scene_snapshot.rs`). Pure Python standard
 library, no new crate. The kit drives Octane Standalone only through Octane's Lua
 scripting API in Octane's own process (KIT-3) and contains no OTOY SDK
 code; users need their own Octane licence. Left out: data read from OTOY's

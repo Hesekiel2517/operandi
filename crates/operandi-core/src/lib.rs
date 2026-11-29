@@ -623,7 +623,7 @@ pub mod rig_list;
 pub mod rig_schematic;
 #[path = "rigging/rig_user_set.rs"]
 pub mod rig_user_set;
-#[path = "kits/scene_snapshot.rs"]
+#[path = "command_registry/scene_snapshot.rs"]
 pub mod scene_snapshot;
 #[path = "scene_items/scene_time.rs"]
 pub mod scene_time;
