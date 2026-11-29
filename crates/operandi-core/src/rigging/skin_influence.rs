@@ -197,13 +197,13 @@ pub fn fill_by_distance(
             ),
             None => format!("No item {influence}"),
         })?;
-    let at = skin::setup_world(scene, influence)?.transform_point3(DVec3::ZERO);
+    let body = body(scene, influence)?;
     let world = skin::setup_world(scene, mesh)?;
     let mut points = scene.item(mesh).ok_or("No mesh")?.mesh.open().clone();
     let own = v.maps[k].clone();
     let mut mine = std::collections::BTreeMap::new();
     for (p, rest) in points.vertices.iter().enumerate() {
-        let w = fade(world.transform_point3(*rest).distance(at), radius);
+        let w = fade(body.distance(world.transform_point3(*rest), radius), radius);
         if w > 0. {
             mine.insert(p as u32, w);
         }
@@ -232,6 +232,86 @@ pub fn fill_by_distance(
     maps.insert(own, mine);
     scene.item_mut(mesh).ok_or("No mesh")?.mesh = points.into();
     Ok(count)
+}
+
+/// What Fill by Distance measures to, in the setup pose: an item's
+/// origin; for a mesh, its edges, so a point beside any part of it is
+/// near it; for a muscle, the line from its Start to its End (its mesh
+/// is made by its Muscle step and its item usually sits at the world
+/// origin, far from the body it shows).
+enum Body {
+    Point(DVec3),
+    Lines {
+        lines: Vec<(DVec3, DVec3)>,
+        min: DVec3,
+        max: DVec3,
+    },
+}
+
+fn body(scene: &Scene, influence: u64) -> Result<Body> {
+    let world = skin::setup_world(scene, influence)?;
+    let item = scene.item(influence).ok_or("No such item")?;
+    let lines: Vec<(DVec3, DVec3)> =
+        if let Some((_, m)) = crate::muscle::muscle_op(scene, influence) {
+            let end = |id: u64| {
+                skin::setup_world(scene, id)
+                    .ok()
+                    .map(|w| w.transform_point3(DVec3::ZERO))
+            };
+            match (end(m.start), end(m.end)) {
+                (Some(a), Some(b)) => {
+                    let line = b - a;
+                    vec![(a + line * m.offset_start, b - line * m.offset_end)]
+                }
+                _ => Vec::new(),
+            }
+        } else if item.is_mesh() {
+            let mesh = item.mesh.open();
+            let at = |v: u32| {
+                mesh.vertices
+                    .get(v as usize)
+                    .map(|p| world.transform_point3(*p))
+            };
+            mesh.edges()
+                .iter()
+                .filter_map(|&(a, b)| Some((at(a)?, at(b)?)))
+                .collect()
+        } else {
+            Vec::new()
+        };
+    if lines.is_empty() {
+        return Ok(Body::Point(world.transform_point3(DVec3::ZERO)));
+    }
+    let (mut min, mut max) = (DVec3::MAX, DVec3::MIN);
+    for (a, b) in &lines {
+        min = min.min(*a).min(*b);
+        max = max.max(*a).max(*b);
+    }
+    Ok(Body::Lines { lines, min, max })
+}
+
+impl Body {
+    /// How far `p` is from the body; anything past `reach` may come back
+    /// as infinitely far.
+    fn distance(&self, p: DVec3, reach: f64) -> f64 {
+        match self {
+            Body::Point(at) => p.distance(*at),
+            Body::Lines { lines, min, max } => {
+                if p.cmplt(*min - reach).any() || p.cmpgt(*max + reach).any() {
+                    return f64::INFINITY;
+                }
+                lines
+                    .iter()
+                    .map(|(a, b)| {
+                        let ab = *b - *a;
+                        let t = ((p - *a).dot(ab) / ab.length_squared().max(1e-18)).clamp(0., 1.);
+                        p.distance_squared(*a + ab * t)
+                    })
+                    .fold(f64::INFINITY, f64::min)
+                    .sqrt()
+            }
+        }
+    }
 }
 
 /// MU-64: takes `influences` out of mesh `mesh`'s skin. Their weight maps

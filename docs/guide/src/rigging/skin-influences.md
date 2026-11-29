@@ -27,6 +27,8 @@ An item has no bone to measure from, so its weights come from you.
 
 Points within the Radius of the item get weight: all of it right at the item, fading smoothly to none at the Radius. The other influences give up exactly that much at each point, so every point still adds up to 100%. Filling again replaces the last fill, so try a Radius, look, and try another.
 
+The distance is measured from the item's origin for a locator or group, from the nearest edge of the shape for a mesh, and from the line between **Start** and **End** for a muscle.
+
 **By painting**
 
 Select the influence item. Its weight map is now the one the Vertex Map brushes paint, the same as selecting a joint.
