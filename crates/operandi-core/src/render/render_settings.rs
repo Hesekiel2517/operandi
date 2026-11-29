@@ -161,7 +161,7 @@ pub struct RenderSettings {
     /// renderer id, then setting key. Only values the user set are kept;
     /// the rest are the renderer's defaults. Kept for renderers that
     /// aren't chosen or installed, so switching back finds them again.
-    /// Native version 76; left out of files while empty.
+    /// Native version 77; left out of files while empty.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub renderer_settings: BTreeMap<String, BTreeMap<String, SettingValue>>,
 }

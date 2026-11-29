@@ -97,7 +97,7 @@ pub(super) fn grip_overlay(ui: &Ui, id: Id, panel: Rect, center: Pos2, fill: Col
     hovered
 }
 
-fn paint_handle(painter: &egui::Painter, center: Pos2, fill: Color32, opacity: f32) {
+pub(crate) fn paint_handle(painter: &egui::Painter, center: Pos2, fill: Color32, opacity: f32) {
     let fill = fill.gamma_multiply(opacity);
     painter.circle_filled(
         center,

@@ -103,9 +103,7 @@ fn process_hue_shift_renders_as_measured() {
 
 #[test]
 fn an_open_patch_is_zone_two() {
-    let got = centre(&patch(vec![TextureSource::Occlusion(Box::new(
-        Occlusion::default(),
-    ))]));
+    let got = centre(&patch(vec![TextureSource::Occlusion(Box::default())]));
     assert!(near(got, [1.; 3]), "{got:?}");
 }
 

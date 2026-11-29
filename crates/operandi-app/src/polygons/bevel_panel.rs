@@ -68,7 +68,7 @@ impl Operandi {
     /// Bevel's Apply, Profiles, Content Browse and Tool States rows, under
     /// its options.
     pub(super) fn bevel_extras(&self, l: &Live, f: &mut ToolForm<Parameters>) {
-        let profile = self.editor.bevel_profile;
+        let profile = self.editor.bevel_profile.clone();
         // A pick that changes the stage confirms pending text first and
         // then shows the values it brought in.
         fn confirmed(run: impl Fn(&mut Operandi) + 'static) -> impl Fn(&mut Operandi) + 'static {
@@ -79,25 +79,21 @@ impl Operandi {
                 }
             }
         }
-        let profiles: Vec<MenuEntry> = [
-            (None, "None"),
-            (Some(BevelProfile::Linear), "Original Linear"),
-            (Some(BevelProfile::Smooth), "Original Smooth"),
-        ]
-        .into_iter()
-        .map(|(shape, name)| {
-            MenuEntry::new(
-                name,
-                profile == shape,
-                confirmed(move |app| app.run(Command::BevelProfile(shape))),
-            )
-        })
-        .collect();
-        let title = match profile {
-            None => "None",
-            Some(BevelProfile::Linear) => "Original Linear",
-            Some(BevelProfile::Smooth) => "Original Smooth",
-        };
+        // PR-10/PR-11: the shared library, one menu row (the panel keeps
+        // one setting per row, UIC-110).
+        let profiles: Vec<MenuEntry> =
+            crate::profile_library::profile_choices(&self.profile_library.user)
+                .into_iter()
+                .map(|(shape, name)| {
+                    let picked = profile == shape;
+                    MenuEntry::new(
+                        &name,
+                        picked,
+                        confirmed(move |app| app.run(Command::BevelProfile(shape.clone()))),
+                    )
+                })
+                .collect();
+        let title = profile.as_ref().map_or("None", |p| p.label()).to_owned();
         let current = self.editor.bevel_state.clone();
         let mut states = vec![MenuEntry::new("None", current.is_none(), |app| {
             app.run(Command::BevelStateRecall(None))
@@ -123,12 +119,12 @@ impl Operandi {
                 Item::Menu {
                     key: "bevel_profile".into(),
                     label: "Profile".into(),
-                    shown: title.into(),
+                    shown: title,
                     entries: profiles,
                     disabled: None,
                 },
                 // Spec: BV-Q02
-                Item::Note("Built-in profile shapes: counts 2, 3, 4 and 8. Count 1 uses the sampled original shape.".into()),
+                Item::Note("Linear and Smooth take Segments 1, 2, 3, 4 or 8 (1 uses the sampled shape). Other profiles: Segments 1 follows the profile's own points; more spreads that many rings evenly along it.".into()),
             ],
         )
         .section(
@@ -213,7 +209,7 @@ mod tests {
             },
         );
         app.editor.bevel_state = Some("Original".into());
-        app.editor.bevel_profile = Some(BevelProfile::Smooth);
+        app.editor.bevel_profile = Some(operandi_core::ProfileShape::Smooth.into());
         app.save_bevel_recipes_at(&path).unwrap();
         let bytes = std::fs::read(&path).unwrap();
         let mut restarted = Operandi::empty();

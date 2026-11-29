@@ -4793,13 +4793,16 @@ mod ffi {
             .map(|l| l.ies.as_deref().and_then(|t| CString::new(t).ok()))
             .collect();
         // Light groups and gobo layers, kept alive for the call.
-        let light_extras: Vec<(
+        // Per light: its light group name, its gobo layer image paths, raw
+        // pointers to those paths, and each layer's blend mode and opacity.
+        type LightExtras = (
             Option<CString>,
             Vec<CString>,
             Vec<*const c_char>,
             Vec<u32>,
             Vec<f32>,
-        )> = s
+        );
+        let light_extras: Vec<LightExtras> = s
             .lights
             .iter()
             .flatten()

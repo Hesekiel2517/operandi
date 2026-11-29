@@ -611,7 +611,7 @@ fn renderer_settings_keep_only_what_differs_from_the_default() {
 }
 
 #[test]
-fn renderer_settings_save_reopen_and_need_version_76() {
+fn renderer_settings_save_reopen_and_need_version_77() {
     use operandi_core::persistence::{decode, encode};
     use operandi_core::render_settings::SettingValue;
     let mut scene = operandi_core::Scene::default();
@@ -632,23 +632,23 @@ fn renderer_settings_save_reopen_and_need_version_76() {
     let bytes = encode(&scene).unwrap();
     let text = String::from_utf8(bytes.clone()).unwrap();
     assert!(
-        text.contains("\"version\": 76"),
+        text.contains("\"version\": 77"),
         "{}",
         &text[..200.min(text.len())]
     );
     let back = decode(&bytes).unwrap();
     assert_eq!(back.render, scene.render);
     let mut doc: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    doc["version"] = 75.into();
+    doc["version"] = 76.into();
     let old = serde_json::to_vec(&doc).unwrap();
     assert_eq!(
         decode(&old).unwrap_err(),
-        "Renderer settings require native version 76"
+        "Renderer settings require native version 77"
     );
     // No settings: the file keeps its older version.
     scene.render.renderer_settings.clear();
     let plain = String::from_utf8(encode(&scene).unwrap()).unwrap();
-    assert!(!plain.contains("renderer_settings") && !plain.contains("\"version\": 76"));
+    assert!(!plain.contains("renderer_settings") && !plain.contains("\"version\": 77"));
 }
 
 #[cfg(unix)]
