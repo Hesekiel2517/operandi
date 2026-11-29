@@ -209,9 +209,10 @@ fn headless_entries_carry_their_arguments() {
     // commands (operandi.render.renderer/renderers/snapshot), the five
     // operandi.muscle.* commands, the three skin influence commands (MU-61,
     // MU-62, MU-64), operandi.muscle.addBodyMuscles and .mirror (MU-80,
-    // MU-82), the 29 render pass commands (#102) and
+    // MU-82), the 29 render pass commands (#102), the falloff rows'
+    // meshop.falloffLinkSet and meshop.falloffMove (#118) and
     // operandi.acs.controllerTurn (ACS3 port phase 2).
-    assert_eq!(crate::command_exec::specs().count(), 406);
+    assert_eq!(crate::command_exec::specs().count(), 408);
 }
 
 #[test]

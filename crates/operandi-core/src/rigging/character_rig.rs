@@ -225,7 +225,7 @@ pub struct CharacterRig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub joints: Vec<Part>,
     /// Animation controllers (ACS3 port phase 2, acs3_controllers.rs),
-    /// parents first; each role names the joint it drives. Native 74.
+    /// parents first; each role names the joint it drives. Native 76.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub controllers: Vec<Part>,
     /// The Controllers group under the root, once controllers exist.

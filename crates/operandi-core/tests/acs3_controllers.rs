@@ -190,17 +190,17 @@ fn rebuild_keeps_controllers_and_follows_the_counts() {
 }
 
 #[test]
-fn controllers_save_as_native_74_and_the_simple_biped_has_none() {
+fn controllers_save_as_native_76_and_the_simple_biped_has_none() {
     let e = built();
     let bytes = persistence::encode(&e.scene).unwrap();
     let doc: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(doc["version"], 74);
+    assert_eq!(doc["version"], 76);
     let back = persistence::decode(&bytes).unwrap();
     assert_eq!(back.character_rigs(), e.scene.character_rigs());
     let mut old = doc.clone();
-    old["version"] = 73.into();
+    old["version"] = 75.into();
     let msg = persistence::decode(&serde_json::to_vec(&old).unwrap()).unwrap_err();
-    assert!(msg.contains("version 74"), "{msg}");
+    assert!(msg.contains("version 76"), "{msg}");
     let mut s = Editor::default();
     ok(&mut s, "operandi.acs.rigAdd preset:simpleBiped");
     ok(&mut s, "operandi.acs.build");

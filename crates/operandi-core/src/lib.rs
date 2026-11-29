@@ -583,6 +583,8 @@ mod meshop_rotate_effector;
 mod meshop_scene;
 #[path = "meshops/meshop_selection.rs"]
 pub mod meshop_selection;
+#[path = "meshops/meshop_selection_items.rs"]
+pub mod meshop_selection_items;
 #[path = "meshops/meshop_set_edge_weight.rs"]
 mod meshop_set_edge_weight;
 #[path = "meshops/meshop_set_rgb.rs"]

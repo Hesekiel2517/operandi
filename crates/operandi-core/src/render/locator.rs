@@ -24,7 +24,7 @@ pub enum LocatorKind {
     /// to fit the rig to a character. Native version 63.
     Guide,
     /// A character rig's animation controller (acs3_controllers.rs): a
-    /// shape the animator moves; joints follow it. Native version 74.
+    /// shape the animator moves; joints follow it. Native version 76.
     Controller,
 }
 
