@@ -6,11 +6,16 @@
   "controls": [
     {
       "command": "scene.new",
-      "label": "New"
+      "label": "New",
+      "keyEquivalent": "n"
     },
     {
       "command": "scene.open",
-      "label": "Open…"
+      "label": "Open…",
+      "keyEquivalent": "o"
+    },
+    {
+      "form": "menu.file.openRecent"
     },
     {
       "command": "scene.save",
@@ -19,7 +24,8 @@
     },
     {
       "command": "scene.saveAs",
-      "label": "Save As…"
+      "label": "Save As…",
+      "keyEquivalent": "S"
     },
     {
       "form": "menu.file.current"

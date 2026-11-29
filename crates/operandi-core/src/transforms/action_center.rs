@@ -871,13 +871,18 @@ pub fn handle_edge(
 /// The selected point a handle sits on (see above).
 pub fn handle_vertex(base: &Scene, symmetry: crate::Symmetry, pick: HandlePick) -> Option<u32> {
     let mesh = &base.active()?.mesh;
-    let points: Vec<u32> = base
+    let mut points: Vec<u32> = base
         .selection
         .vertices
         .iter()
         .copied()
         .filter(|&v| (v as usize) < mesh.vertices.len())
         .collect();
+    // Vertex Bevel and Extrude with nothing selected work on every point
+    // (VE08, GitHub #93): the handle picks from all of them.
+    if points.is_empty() {
+        points = (0..mesh.vertices.len() as u32).collect();
+    }
     let side: BTreeSet<u32> = handle_side_points(base, symmetry, &points)
         .into_iter()
         .collect();
@@ -905,6 +910,9 @@ fn handle_box_centre(base: &Scene, symmetry: crate::Symmetry, edges: bool) -> Op
             .iter()
             .flat_map(|&(a, b)| [a, b])
             .collect()
+    } else if base.selection.vertices.is_empty() {
+        // Nothing selected: every point (VE08, GitHub #93).
+        (0..mesh.vertices.len() as u32).collect()
     } else {
         base.selection.vertices.clone()
     };

@@ -171,6 +171,33 @@ fn tube_waits_for_points() {
     assert_eq!(counts(&e), (20, 18));
 }
 
+/// GitHub #92: a new start begins a new tube. The last tube's settings
+/// carry over; its points don't.
+#[test]
+fn tube_starts_with_no_points_each_time() {
+    let mut e = editor();
+    e.dispatch(Command::ArmShape(ShapeKind::Tube)).unwrap();
+    let tube = TubeParameters {
+        points: tube_points(),
+        sides: 5,
+        radius: 0.3,
+        ..Default::default()
+    };
+    e.dispatch(Command::ConfigureShape(ShapeParameters::Tube(tube)))
+        .unwrap();
+    e.dispatch(Command::Drop).unwrap();
+    let made = counts(&e);
+    e.dispatch(Command::ArmShape(ShapeKind::Tube)).unwrap();
+    let ShapeParameters::Tube(again) = &e.session.shape.as_ref().unwrap().requested else {
+        panic!("not a tube");
+    };
+    assert!(again.points.is_empty(), "{:?}", again.points);
+    assert_eq!((again.sides, again.radius), (5, 0.3));
+    assert!(e.session.shape.as_ref().unwrap().preview.is_none());
+    e.dispatch(Command::Drop).unwrap();
+    assert_eq!(counts(&e), made, "nothing added");
+}
+
 #[test]
 fn another_tool_drops_the_shown_shape_first() {
     let mut e = editor();

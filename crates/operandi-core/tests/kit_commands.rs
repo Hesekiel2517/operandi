@@ -534,3 +534,68 @@ fn the_registry_takes_kit_commands_and_lets_them_go() {
     assert!(r.state(&Host, "macroTest.pair").is_none());
     assert!(r.find("poly.flip").is_some(), "built-ins are still found");
 }
+
+/// The getting-started tutorial's kit (docs/kits/getting-started.md),
+/// as a reader builds it: install the folder, turn it on, import its
+/// sample through the Python helper, weld with its command, undo. Skipped
+/// where there's no `python3` (its helper is a script).
+#[cfg(unix)]
+#[test]
+fn the_tutorial_kit_imports_and_welds() {
+    if std::process::Command::new("python3")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        eprintln!("skipped: no python3 for the tutorial kit's helper");
+        return;
+    }
+    let _t = INTERNING.lock().unwrap_or_else(|e| e.into_inner());
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/kits/tri_import");
+    let root = temp_dir("tutorial");
+    assert_eq!(
+        kit_folder::install(&example, &root, false).unwrap(),
+        "tri_import"
+    );
+    let state = KitState {
+        enabled: ["tri_import".to_string()].into(),
+        ..Default::default()
+    };
+    let found = kit_folder::discover(&root);
+    let importers = operandi_core::kit_import::load(&found, &state);
+    assert!(importers.problems.is_empty(), "{:?}", importers.problems);
+    let imported =
+        operandi_core::kit_import::run(&importers.importers[0], &example.join("samples/quad.tri"))
+            .unwrap();
+    assert_eq!(imported.notes, ["Read 2 triangles"]);
+    assert_eq!(imported.scene.items[0].name, "quad");
+    let mesh = &imported.scene.items[0].mesh;
+    assert_eq!((mesh.vertices.len(), mesh.faces.len()), (6, 2));
+
+    let err = operandi_core::kit_import::run(
+        &importers.importers[0],
+        &example.join("samples/broken.tri"),
+    )
+    .unwrap_err();
+    assert!(
+        err.ends_with("line 3: expected 9 numbers, found 8"),
+        "{err}"
+    );
+
+    let mut e = Editor {
+        scene: imported.scene,
+        ..Editor::default()
+    };
+    let load = load_into(&mut e, &root, &["tri_import"]);
+    assert!(load.problems.is_empty(), "{:?}", load.problems);
+    let steps = e.history.undo.len();
+    run(&mut e, "tri_import.weld").unwrap();
+    assert_eq!(
+        e.scene.items[0].mesh.vertices.len(),
+        4,
+        "shared corners weld"
+    );
+    assert_eq!(e.history.undo.len(), steps + 1);
+    e.dispatch(Command::Undo).unwrap();
+    assert_eq!(e.scene.items[0].mesh.vertices.len(), 6);
+}

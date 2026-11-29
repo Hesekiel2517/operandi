@@ -637,12 +637,13 @@ impl KitManifest {
             }
             if let Some(r) = &v.region {
                 let head = r.split_whitespace().next().unwrap_or("");
+                let python = self.python.as_ref().map_or(&[][..], |p| &p.commands[..]);
                 let own = head.split_once('.').is_some_and(|(ns, name)| {
-                    ns == self.kit.id && self.commands.iter().any(|c| c.name == name)
+                    ns == self.kit.id && python.iter().any(|c| c.name == name)
                 });
                 if !own {
                     return Err(format!(
-                        "{owner}: region \"{r}\" must be one of this kit's [[command]]s"
+                        "{owner}: region \"{r}\" must be one of this kit's [[python.command]]s"
                     ));
                 }
             }

@@ -68,6 +68,14 @@
   `.panelGet`. Provisional: panels float only (no docking), kit menu `key`
   unused, kits can't add to Operandi's own menus. GUI list:
   KIT_MANAGER_GUI_QA.md.
+- **Kit developer guide (2026-11-28, branch claude/project-thread-rdt0tn):**
+  "Making kits" section of the User Guide (docs/guide/src/kits/: getting
+  started, kit.toml reference by API version, importers, kit commands and
+  `operandi.kit.*`, packaging, troubleshooting, porting with
+  `operandi.kit.check`); docs/KITS.md is the contributor index. New tutorial kit
+  `examples/kits/tri_import` (Python helper + `tri_import.weld`), tested
+  end to end. Headless `vert.merge` now takes `range` and `keep` like the
+  typed line. Renderer kit pages come from the renderer-kit branch. Not yet: headless lines read units (`10cm`).
 - **Kit framework, slice 1 (2026-11-27, branch kits-framework-1):** kit
   API 1 (docs/KITS.md). `kit.toml` manifest with strict checks, a Kits
   folder in the data folder, `kits.toml` for which kits are on (off after

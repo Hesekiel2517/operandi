@@ -1196,6 +1196,7 @@ pub fn stand_in_manifest(report: &PortReport) -> crate::kit_manifest::KitManifes
         meshops: Vec::new(),
         menus: Vec::new(),
         panels: Vec::new(),
+        views: Vec::new(),
     }
 }
 

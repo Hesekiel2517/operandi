@@ -356,7 +356,7 @@ command = "ui_toy.push"
     bad(
         "region = \"ui_toy.push\"",
         "region = \"operandi.kit.reload\"",
-        "this kit's [[command]]s",
+        "this kit's [[python.command]]s",
     );
     bad("id = \"render\"", "id = \"Render\"", "letters and digits");
     bad(

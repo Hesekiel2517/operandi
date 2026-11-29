@@ -14,7 +14,7 @@ Clear Layout
 Recent Layouts…
 ---
 Lock Divider Dragging
-UI Build Mode  [Ctrl+Shift+L] 
+UI Build Mode	Ctrl+Shift+L
 ---
 > Windows/Palettes
   Toolbox
@@ -31,9 +31,9 @@ UI Build Mode  [Ctrl+Shift+L]
   Vertex Normal Tools
   Statistics
   Kit Manager
-  Node View  [Ctrl+Shift+N] 
+  Node View	Ctrl+Shift+N
   ---
-  Toggle Palettes  [`] 
+  Toggle Palettes	`
 ---
 Workbench
 Top Workbench
@@ -53,7 +53,7 @@ Clear Layout
 Recent Layouts…
 ---
 Lock Divider Dragging
-UI Build Mode  [Ctrl+Shift+L] 
+UI Build Mode	Ctrl+Shift+L
 ---
 > Windows/Palettes
   Toolbox
@@ -70,9 +70,9 @@ UI Build Mode  [Ctrl+Shift+L]
   Vertex Normal Tools
   Statistics
   Kit Manager
-  Node View  [Ctrl+Shift+N] 
+  Node View	Ctrl+Shift+N
   ---
-  Toggle Palettes  [`] 
+  Toggle Palettes	`
 ---
 Workbench
 Top Workbench
@@ -92,7 +92,7 @@ Clear Layout
 Recent Layouts…
 ---
 Lock Divider Dragging
-UI Build Mode  [Ctrl+Shift+L] 
+UI Build Mode	Ctrl+Shift+L
 ---
 > Windows/Palettes
   Toolbox
@@ -109,9 +109,9 @@ UI Build Mode  [Ctrl+Shift+L]
   Vertex Normal Tools
   Statistics
   Kit Manager
-  Node View  [Ctrl+Shift+N] 
+  Node View	Ctrl+Shift+N
   ---
-  Toggle Palettes  [`] 
+  Toggle Palettes	`
 ---
 Workbench
 Top Workbench
@@ -131,7 +131,7 @@ Clear Layout
 Recent Layouts…
 ---
 Lock Divider Dragging
-UI Build Mode  [Ctrl+Shift+L] 
+UI Build Mode	Ctrl+Shift+L
 ---
 > Windows/Palettes
   Toolbox
@@ -148,9 +148,9 @@ UI Build Mode  [Ctrl+Shift+L]
   Vertex Normal Tools
   Statistics
   Kit Manager
-  Node View  [Ctrl+Shift+N] 
+  Node View	Ctrl+Shift+N
   ---
-  Toggle Palettes  [`] 
+  Toggle Palettes	`
 ---
 Workbench
 Top Workbench
@@ -170,7 +170,7 @@ Clear Layout
 Recent Layouts…
 ---
 Lock Divider Dragging
-UI Build Mode  [Ctrl+Shift+L] 
+UI Build Mode	Ctrl+Shift+L
 ---
 > Windows/Palettes
   Toolbox
@@ -187,9 +187,9 @@ UI Build Mode  [Ctrl+Shift+L]
   Vertex Normal Tools
   Statistics
   Kit Manager
-  Node View  [Ctrl+Shift+N] 
+  Node View	Ctrl+Shift+N
   ---
-  Toggle Palettes  [`] 
+  Toggle Palettes	`
 ---
 Workbench
 Top Workbench
@@ -209,7 +209,7 @@ Clear Layout
 Recent Layouts…
 ---
 Lock Divider Dragging
-UI Build Mode  [Ctrl+Shift+L] 
+UI Build Mode	Ctrl+Shift+L
 ---
 > Windows/Palettes
   Toolbox
@@ -226,9 +226,9 @@ UI Build Mode  [Ctrl+Shift+L]
   Vertex Normal Tools
   Statistics
   Kit Manager
-  Node View  [Ctrl+Shift+N] 
+  Node View	Ctrl+Shift+N
   ---
-  Toggle Palettes  [`] 
+  Toggle Palettes	`
 ---
 Workbench
 Top Workbench
@@ -248,7 +248,7 @@ Clear Layout (greyed: Finish the open dialog, menu or drag first)
 Recent Layouts… (greyed: Finish the open dialog, menu or drag first)
 ---
 Lock Divider Dragging (greyed: Finish the open dialog, menu or drag first)
-UI Build Mode  [Ctrl+Shift+L]  (greyed: Finish the open dialog, menu or drag first)
+UI Build Mode	Ctrl+Shift+L (greyed: Finish the open dialog, menu or drag first)
 ---
 > Windows/Palettes
   Toolbox (greyed: Finish the open dialog, menu or drag first)
@@ -265,9 +265,9 @@ UI Build Mode  [Ctrl+Shift+L]  (greyed: Finish the open dialog, menu or drag fir
   Vertex Normal Tools (greyed: Finish the open dialog, menu or drag first)
   Statistics (greyed: Finish the open dialog, menu or drag first)
   Kit Manager (greyed: Finish the open dialog, menu or drag first)
-  Node View  [Ctrl+Shift+N]  (greyed: Finish the open dialog, menu or drag first)
+  Node View	Ctrl+Shift+N (greyed: Finish the open dialog, menu or drag first)
   ---
-  Toggle Palettes  [`]  (greyed: Finish the open dialog, menu or drag first)
+  Toggle Palettes	` (greyed: Finish the open dialog, menu or drag first)
 ---
 Workbench (greyed: Finish the open dialog, menu or drag first)
 Top Workbench (greyed: Finish the open dialog, menu or drag first)
@@ -287,7 +287,7 @@ Clear Layout
 Recent Layouts…
 ---
 Lock Divider Dragging
-UI Build Mode  [Ctrl+Shift+L] 
+UI Build Mode	Ctrl+Shift+L
 ---
 > Windows/Palettes
   Toolbox
@@ -304,9 +304,9 @@ UI Build Mode  [Ctrl+Shift+L]
   Vertex Normal Tools
   Statistics
   Kit Manager
-  Node View  [Ctrl+Shift+N] 
+  Node View	Ctrl+Shift+N
   ---
-  Toggle Palettes  [Ctrl+9] 
+  Toggle Palettes	Ctrl+9
 ---
 Workbench
 Top Workbench

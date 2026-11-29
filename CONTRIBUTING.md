@@ -243,9 +243,15 @@ contribute.
 **Making a kit** (an optional add-on, such as an importer for a new file
 type) doesn't need a change to Operandi at all: a kit lives in its own
 repository and people install it from a zip.
-[docs/KITS.md](docs/KITS.md) is the kit contract, and
-[`examples/kits/off_import`](examples/kits/off_import) is a small kit to
-start from.
+[docs/KITS.md](docs/KITS.md) leads to the kit developer guide (published in the User Guide as "Making kits"); its
+[getting-started tutorial](docs/guide/src/kits/getting-started.md) builds a kit end
+to end. Examples to start from:
+[`examples/kits/off_import`](examples/kits/off_import), a small importer
+kit, and [`examples/kits/command_macro`](examples/kits/command_macro),
+which adds commands with no helper program. Porting a kit written for the
+reference app? Run `operandi.kit.check path:{<kit folder>}` first: its
+report lists what already works and what doesn't yet (see
+[the porting page](docs/guide/src/kits/porting.md)).
 
 Don't commit build output (`target/`, `development/`), `.docx` files, your
 own scenes (`*.opscene` outside `fixtures/`), anything from Modo, or

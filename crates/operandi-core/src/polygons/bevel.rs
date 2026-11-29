@@ -387,7 +387,9 @@ fn bevel_draft(
     }) {
         return Err("Bevel spatial weights must be finite source-point weights in 0..1".into());
     }
-    let regions = source.polygon_regions(selected, grouped)?;
+    // GitHub #85: grouped, a whole closed surface is one region with no
+    // border; its points only shift (the box grows in every direction).
+    let regions = source.polygon_regions_allowing_closed(selected, grouped)?;
     if p.auto_weld
         && regions
             .iter()
