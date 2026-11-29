@@ -312,3 +312,33 @@ def status():
               "import {}".format(
                   _link.server, _link.filename or "(not listed yet)", live,
                   _link.opts.import_mode))
+
+
+# -- CAD utilities: whole CAD faces (the PLFG tag a refresh writes) ---------
+
+def _groups(command, label, **args):
+    _read_panel()
+    try:
+        operandi.run(command, tag=scene.TAG_FACES, **args)
+    except operandi.CommandError as e:
+        raise operandi.CommandError("{}: {}".format(label, e))
+
+
+def selectFaces():
+    """Grows the polygon selection to the whole CAD faces it touches."""
+    _groups("operandi.groups.select", "Select CAD Faces")
+
+
+def selectBorders():
+    """Selects the edges between CAD faces."""
+    _groups("operandi.groups.borders", "Select CAD Borders")
+
+
+def tagParts():
+    """A Part tag per CAD face (Face 0, Face 1 ...)."""
+    _groups("operandi.groups.parts", "Tag Parts")
+
+
+def selectionSets():
+    """A polygon selection set per CAD face."""
+    _groups("operandi.groups.sets", "Selection Sets")

@@ -30,6 +30,10 @@ plasticity_link.push                     the active mesh goes to Plasticity
 plasticity_link.pushOutbox               every mesh under Outbox goes to Plasticity
 plasticity_link.refacet facets:quad preset:fine shape:convex
                                          the selected meshes (or all) faceted again
+plasticity_link.selectFaces              the selected polygons grow to whole CAD faces
+plasticity_link.selectBorders            the edges between CAD faces
+plasticity_link.tagParts                 a Part tag per CAD face (Face 0, Face 1 ...)
+plasticity_link.selectionSets            a polygon selection set per CAD face
 plasticity_link.option key:import_mode value:fast
 plasticity_link.options                  every setting
 plasticity_link.status
@@ -58,7 +62,9 @@ right after a refresh unless `facets` is `tri`), materials come in as
 hidden. Items carry tags (`PLKD`, `PLID`, `PLFN`), so a refresh, a live
 update or a saved and reopened scene updates the same items; items
 without a `PLID` are never touched. A pushed mesh keeps its Plasticity id
-in `PLOUT`, so pushing again updates the same object.
+in `PLOUT`, so pushing again updates the same object. `PLFG` says which
+CAD face each polygon is, for the CAD utilities (`operandi.groups.*`); it
+holds until the mesh's polygons change, and a refresh writes it again.
 
 **Import modes:** `full` (normals and materials), `fast` (neither; hard
 edges still shade), `preview` (the whole file as one mesh, live edits
@@ -105,9 +111,9 @@ in `plasticity_settings.json` in this folder (`python/plink/config.py`):
 
 ## Not ported yet
 
-- Replicators for copies, bake pairs, and the CAD utilities
-  (select CAD faces and borders, part tags, live mirror, bevel on CAD
-  borders, auto UV, QR guides, selection sets, merge coplanar, cleanup).
+- Replicators for copies, bake pairs, and the other CAD utilities
+  (fillet-aware face selection, live mirror, bevel on CAD borders, auto
+  UV, QR guides, merge coplanar, cleanup).
 - A push sends the item's position, not its rotation or scale.
 
 ## Test without Plasticity

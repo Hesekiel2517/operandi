@@ -67,6 +67,26 @@ description = "Prints every setting."
 name = "status"
 label = "Status"
 
+[[python.command]]
+name = "selectFaces"
+label = "Select CAD Faces"
+description = "Grows the polygon selection to the whole CAD faces it touches."
+
+[[python.command]]
+name = "selectBorders"
+label = "Select CAD Borders"
+description = "Selects the edges between CAD faces of the active mesh."
+
+[[python.command]]
+name = "tagParts"
+label = "Tag Parts per CAD Face"
+description = "Gives each CAD face of the active mesh its own Part tag."
+
+[[python.command]]
+name = "selectionSets"
+label = "Selection Sets per CAD Face"
+description = "Makes a polygon selection set of each CAD face of the active mesh."
+
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
 # Panel fields are named like the settings (plink/config.py): every
 # command reads them first and keeps changes in plasticity_settings.json.
@@ -109,6 +129,23 @@ command = "plasticity_link.liveLink on:false"
 path = "Plasticity/Refacet"
 command = "plasticity_link.refacet"
 separator_before = true
+
+[[menu]]
+path = "Plasticity/Utilities/Select CAD Faces"
+command = "plasticity_link.selectFaces"
+separator_before = true
+
+[[menu]]
+path = "Plasticity/Utilities/Select CAD Borders"
+command = "plasticity_link.selectBorders"
+
+[[menu]]
+path = "Plasticity/Utilities/Tag Parts per CAD Face"
+command = "plasticity_link.tagParts"
+
+[[menu]]
+path = "Plasticity/Utilities/Selection Sets per CAD Face"
+command = "plasticity_link.selectionSets"
 
 [[menu]]
 path = "Plasticity/Status"
@@ -292,3 +329,19 @@ command = "plasticity_link.status"
 [[panel.button]]
 label = "Disconnect"
 command = "plasticity_link.disconnect"
+
+[[panel.button]]
+label = "Select CAD Faces"
+command = "plasticity_link.selectFaces"
+
+[[panel.button]]
+label = "Select CAD Borders"
+command = "plasticity_link.selectBorders"
+
+[[panel.button]]
+label = "Tag Parts"
+command = "plasticity_link.tagParts"
+
+[[panel.button]]
+label = "Selection Sets"
+command = "plasticity_link.selectionSets"

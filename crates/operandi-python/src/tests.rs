@@ -498,6 +498,16 @@ fn the_plasticity_kit_refreshes_lives_and_pushes_with_a_fake_server() {
         .find(|i| i.name == "Base")
         .expect("Base");
     assert_eq!(base.mesh.faces.len(), 6, "refaceted as quads");
+    // Which CAD face each polygon is (the fake's cube: one per side).
+    assert!(
+        base.common
+            .extras
+            .tags
+            .iter()
+            .any(|t| t.kind == "PLFG" && t.value == "0:1 1:1 2:1 3:1 4:1 5:1"),
+        "{:?}",
+        base.common.extras.tags
+    );
     // CAD faces meet at 90 degrees: every cube edge is hard.
     assert_eq!(
         operandi_core::vertex_normals::hard_edges(&base.mesh).len(),
@@ -515,6 +525,20 @@ fn the_plasticity_kit_refreshes_lives_and_pushes_with_a_fake_server() {
     let (file, name) = parent_name(&e, inbox);
     assert_eq!(name, "Bracket.plasticity");
     assert_eq!(parent_name(&e, file).1, "Plasticity");
+    // CAD utilities: the borders between the cube's faces are its edges.
+    let base_id = base.id;
+    e.scene.selection.item = Some(base_id);
+    kit_jobs::push(command("selectBorders", &[]));
+    wait(&mut e, &mut all, &|e| e.scene.selection.edges.len() == 12);
+    e.scene.selection.faces = vec![2];
+    kit_jobs::push(command("selectFaces", &[]));
+    kit_jobs::push(command("tagParts", &[]));
+    wait(&mut e, &mut all, &|e| {
+        e.scene
+            .item(base_id)
+            .is_some_and(|i| i.mesh.faces.iter().all(|f| f.part.is_some()))
+    });
+    assert_eq!(e.scene.selection.faces, [2], "one CAD face per quad");
     assert!(
         !e.scene
             .items

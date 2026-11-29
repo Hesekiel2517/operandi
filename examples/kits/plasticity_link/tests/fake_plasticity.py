@@ -92,7 +92,9 @@ def refacet(message_id, ids):
         pos, _, loops, faces = cube_buffers(0.0 if pid == 11 else 3.0)
         b += struct.pack("<II", pid, 2)
         for arr, fmt in ((faces, "i"), (pos, "f"), (loops, "i"),
-                         ([0.0] * len(pos), "f"), ([0, 24], "i"), ([0], "i")):
+                         ([0.0] * len(pos), "f"),
+                         ([v for i in range(6) for v in (i * 4, 4)], "i"),
+                         ([0], "i")):
             b += struct.pack("<I", len(arr)) + struct.pack(
                 "<{}{}".format(len(arr), fmt), *arr)
     return b

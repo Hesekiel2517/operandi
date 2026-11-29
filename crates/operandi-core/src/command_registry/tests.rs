@@ -206,8 +206,8 @@ fn headless_entries_carry_their_arguments() {
         }
     }
     // Main's 362, operandi.kit.check (kits step 2), operandi.item.list and
-    // the Kit Manager's panelGet and remove.
-    assert_eq!(crate::command_exec::specs().count(), 366);
+    // the Kit Manager's panelGet and remove, operandi.groups.* (4).
+    assert_eq!(crate::command_exec::specs().count(), 370);
 }
 
 #[test]

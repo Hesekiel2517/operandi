@@ -44,6 +44,56 @@ pub(super) const COMMANDS: &[Entry] = &[
         .args(&[opt("color", TEXT, N, None)])
         .undo()
         .query(),
+    script("operandi.groups.borders", Selection, "Selects the edges between a mesh's polygon groups (tag: the item tag that holds them, as a CAD bridge writes it; item: default the active item): the CAD borders.")
+        .on_editor(
+            "Select the edges between the polygon groups kept in an item tag (polygon_groups.rs).",
+            &[
+            jreq("tag", "string", "The item tag holding the groups (PLFG for Plasticity Link)."),
+            jopt("item", "integer", "The mesh item (default the active item)."),
+        ],
+            crate::polygon_groups::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.groups.borders tag:PLFG"),
+    script("operandi.groups.parts", Selection, "Gives each polygon group of a mesh its own Part tag (prefix: default \"Face \"; tag: the item tag that holds the groups).")
+        .on_editor(
+            "Set every polygon's Part tag to its group (prefix + group number), one undo step.",
+            &[
+            jreq("tag", "string", "The item tag holding the groups."),
+            jopt("item", "integer", "The mesh item (default the active item)."),
+            jopt("prefix", "string", "Part name before the group number (default \"Face \")."),
+        ],
+            crate::polygon_groups::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.groups.parts tag:PLFG"),
+    script("operandi.groups.select", Selection, "Grows the polygon selection to the whole polygon groups it touches (tag: the item tag that holds them): Select CAD Faces.")
+        .on_editor(
+            "Select every polygon of the groups the selected polygons belong to.",
+            &[
+            jreq("tag", "string", "The item tag holding the groups."),
+            jopt("item", "integer", "The mesh item (default the active item)."),
+        ],
+            crate::polygon_groups::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.groups.select tag:PLFG"),
+    script("operandi.groups.sets", Selection, "Makes a polygon selection set of each polygon group of a mesh (prefix: default \"Face \"), replacing earlier ones with the prefix.")
+        .on_editor(
+            "Make one polygon selection set per group (prefix + group number), one undo step; at most 1024 sets.",
+            &[
+            jreq("tag", "string", "The item tag holding the groups."),
+            jopt("item", "integer", "The mesh item (default the active item)."),
+            jopt("prefix", "string", "Set name before the group number (default \"Face \")."),
+        ],
+            crate::polygon_groups::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.groups.sets tag:PLFG"),
     script("operandi.item.list", Items, "Reads every item (id, name, kind, parent, visible, selected, tags) as JSON (UIC-163); tag: (and value:) keep only the items with that tag.")
         .on_editor(
             "Read the items as JSON: id, name, kind (mesh, groupLocator, locator, camera, light, backdrop, environment, kit), parent, visible and tags {type: value}, in Items-list order. tag keeps the items that have a tag of that type; value also its value.",
