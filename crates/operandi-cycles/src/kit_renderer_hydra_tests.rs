@@ -312,3 +312,102 @@ fn the_hydra_kit_renders_an_imported_usdz_material_s_maps() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The lit cube with its UVs in a named map ("Texture", as imported USD
+/// meshes keep them), plus a normal map layer reading `picture` when
+/// given one. The cube's front face faces the camera.
+fn normal_mapped_cube(picture: Option<&std::path::Path>) -> Editor {
+    use operandi_core::shader_tree::{NewLayer, NodeKind, ShaderTreeEdit, TextureEffect};
+    let mut e = lit_cube();
+    let item = e.scene.active_mut().unwrap();
+    let mut mesh = (*item.mesh).clone();
+    let corners: Vec<Vec<Option<glam::DVec2>>> = mesh
+        .faces
+        .iter()
+        .map(|f| {
+            f.vertices
+                .iter()
+                .map(|&v| {
+                    let p = mesh.vertices[v as usize];
+                    Some(glam::DVec2::new(p.x + 0.5, p.y + 0.5))
+                })
+                .collect()
+        })
+        .collect();
+    mesh.uv_maps.insert("Texture".into(), corners);
+    item.mesh = mesh.into();
+    if let Some(picture) = picture {
+        let layer = e.scene.shader_tree.next_id;
+        e.dispatch(Command::ShaderTree(ShaderTreeEdit::Add {
+            layer: NewLayer::ImageMap,
+            selected: Some(4),
+        }))
+        .unwrap();
+        e.dispatch(Command::ShaderTree(ShaderTreeEdit::SetImage {
+            node: layer,
+            image: Some((picture.to_string_lossy().into_owned(), 4, 4)),
+        }))
+        .unwrap();
+        let mut node = e.scene.shader_tree.get(layer).unwrap().clone();
+        let NodeKind::Texture(t) = &mut node.kind else {
+            panic!("an image map layer")
+        };
+        t.effect = TextureEffect::Normal;
+        e.scene.shader_tree.replace(node).unwrap();
+    }
+    e
+}
+
+#[test]
+fn the_hydra_kit_draws_a_normal_map_through_usd_preview_surface() {
+    // Apple's toy biplane: its normal map never reached Storm (nor
+    // Cycles). Storm reads it as UsdPreviewSurface's `normal` fed by a
+    // UsdUVTexture reading the picture raw as 2x − 1.
+    let Some(kits) = built_kit() else { return };
+    let dir = temp("normal-map");
+    // Every texel's normal leans well toward +X: the front face turns
+    // toward the light (or away), so its shade changes.
+    let picture = dir.join("lean_normal.png");
+    image::RgbImage::from_pixel(4, 4, image::Rgb([230, 128, 160]))
+        .save(&picture)
+        .unwrap();
+    let render = |e: &Editor, tag: &str| {
+        let scene = e.evaluated(operandi_core::evaluate::Purpose::Final);
+        let meshes = scene_meshes(&scene).unwrap();
+        let settings = final_settings(&scene, 64, 48, view(), &[]);
+        let names = vec!["combined".to_owned()];
+        let snap = snapshot::snapshot(&scene, &meshes, &settings, &names);
+        let (_, usda) = render_with_dump(&kits, &snap, &dir.join(tag));
+        let renderer = storm(&kits, &dir.join("caches"));
+        let prepared = snapshot::prepare(&scene, &meshes, &settings, &names);
+        let image = kit_renderer::render(
+            &renderer,
+            prepared,
+            &meshes,
+            &settings,
+            None,
+            &RenderControl::default(),
+        )
+        .unwrap();
+        let c = &image.rgba[(24 * 64 + 32) * 4..(24 * 64 + 32) * 4 + 4];
+        (usda, [c[0], c[1], c[2], c[3]])
+    };
+    let (_, flat) = render(&normal_mapped_cube(None), "flat");
+    let (usda, mapped) = render(&normal_mapped_cube(Some(&picture)), "mapped");
+    for wanted in [
+        "normal3f inputs:normal.connect",
+        "float4 inputs:scale = (2, 2, 2, 1)",
+        "float4 inputs:bias = (-1, -1, -1, 0)",
+        "token inputs:sourceColorSpace = \"raw\"",
+        "lean_normal.png@",
+    ] {
+        assert!(usda.contains(wanted), "no {wanted} in the stage:\n{usda}");
+    }
+    assert!(flat[3] > 0.99 && mapped[3] > 0.99, "{flat:?} {mapped:?}");
+    let luma = |c: [f32; 4]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    assert!(
+        (luma(flat) - luma(mapped)).abs() > 0.1 * luma(flat).max(1e-3),
+        "the normal map changes the front face's shade: {flat:?} vs {mapped:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
