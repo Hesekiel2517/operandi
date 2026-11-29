@@ -813,6 +813,8 @@ mod callback_tests {
                     hides_children: false,
                     mesh_stack: None,
                     kit: None,
+                    volume: None,
+                    splats: None,
                     instance_of: None,
                     replicator: None,
                     falloff: None,

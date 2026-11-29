@@ -40,14 +40,8 @@ mod tests;
 mod threemf;
 pub(crate) mod zip;
 
-/// Largest interchange file read. Text OBJ files of real models can be large;
-/// the mesh validator's point/face budget still applies after parsing.
-/// A text OBJ of 5 million polygons is about 500 MB, so this was raised
-/// from 512 MiB; it only stops a file far bigger than any real model from
-/// being read into memory whole.
-/// Raised from 4 GiB with scene Open (hidden-limits B7): a 50M polygon OBJ
-/// is 3-5 GB. What fits in memory is read.
-const MAX_IMPORT_BYTES: u64 = 256 << 30;
+/// The most bytes one imported file may have ([`crate::MAX_IMPORT_BYTES`]).
+pub(crate) use crate::MAX_IMPORT_BYTES;
 /// UV map that imported texture coordinates land in; the same name the
 /// primitives use, so tools that look for "Texture" find imported UVs.
 const UV_MAP: &str = crate::PRIMITIVE_UV_MAP;
@@ -394,6 +388,11 @@ pub fn import_with(path: &Path, usd: &UsdImportOptions) -> Result<Imported> {
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Mesh".into());
     let mut notes = Vec::new();
+    // A 3D Gaussian Splatting capture is a PLY too: it becomes a Gaussian
+    // Splats item that reads the file, not a mesh of loose points.
+    if ext == "ply" && crate::splat_cloud::is_splat_ply(&bytes) {
+        return import_splats(path, &bytes, &stem);
+    }
     let options = io_options();
     let turn = options.file_to_scene();
     let scaled = |mut meshes: Vec<RawMesh>, unit: FileUnit| {
@@ -440,6 +439,40 @@ pub fn import_with(path: &Path, usd: &UsdImportOptions) -> Result<Imported> {
         _ => return Err(format!("Operandi can't import .{ext} files")),
     };
     let scene = scene_from(meshes, &mut notes)?;
+    Ok(Imported { scene, notes })
+}
+
+/// A 3DGS `.ply` as a scene with one Gaussian Splats item showing it.
+fn import_splats(path: &Path, bytes: &[u8], stem: &str) -> Result<Imported> {
+    let mut splats = crate::splat_item::SplatItem {
+        file: std::path::absolute(path)
+            .unwrap_or_else(|_| path.to_path_buf())
+            .to_string_lossy()
+            .into_owned(),
+        ..Default::default()
+    };
+    let cloud = crate::splat_cloud::load(bytes, splats.source_key().options())?;
+    splats.bounds = crate::splat_item::cloud_bounds(&cloud);
+    let mut scene = Scene::default();
+    let id = scene.add_splats(splats)?;
+    if let Some(item) = scene.item_mut(id)
+        && !stem.trim().is_empty()
+    {
+        item.name = stem.to_owned();
+    }
+    scene.select_item(Some(id));
+    scene.validate()?;
+    let mut notes = vec![format!(
+        "Read as Gaussian Splats: {} splats",
+        cloud.total_count
+    )];
+    if cloud.step > 1 {
+        notes.push(format!(
+            "Showing every {}th splat ({}); raise Max Points to see more",
+            cloud.step,
+            cloud.splats.len()
+        ));
+    }
     Ok(Imported { scene, notes })
 }
 

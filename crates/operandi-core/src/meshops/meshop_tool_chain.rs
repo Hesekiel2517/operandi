@@ -454,6 +454,8 @@ impl Scene {
             light: None,
             texture: None,
             locator: None,
+            splats: None,
+            volume: None,
             environment: None,
             common: Default::default(),
             elements: Default::default(),
@@ -580,7 +582,8 @@ impl Editor {
         let op = self
             .scene
             .item_mut(r.item)
-            .filter(|i| i.is_mesh())
+            // Meshes and Gaussian Splats items (splat_stack.rs) have stacks.
+            .filter(|i| i.takes_mesh_stack())
             .and_then(|i| i.mesh_stack.as_mut())
             .and_then(|s| s.ops.iter_mut().find(|o| o.id == r.op))
             .ok_or("That mesh operation doesn't exist")?;

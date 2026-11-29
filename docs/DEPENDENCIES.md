@@ -1191,3 +1191,38 @@ GPL-3.0 (section 3.3). The heat solver adds faer 0.24.4 (MIT, see the
 operandi-uv entry above) as a direct dependency of `operandi-core`, with the
 same `default-features = false, features = ["std"]`; Cargo.lock gains no
 new package.
+
+## VDB Volumes (2026-11-28, branch vdb-volume)
+
+- **VDBKit** (<https://github.com/Hesekiel2517/VDBKit>, commit 6ef2928),
+  Copyright (c) 2026 Leonard Billeke, **MIT**
+  (`LICENSES/MIT-VDBKit.txt`; also in `NOTICE`). His own Modo kit, not
+  Foundry's. The brick atlas layout (`volume_bricks.rs`) and the ray
+  marcher with self-shadowing and blackbody fire (`volume_gpu.rs`) follow
+  it, rewritten in Rust and WGSL; both files credit it at the top.
+- **vdb-rs** 0.6.0 (Traverse Research, commit f146fc08), **MIT**,
+  vendored in `vendor/vdb-rs` with Operandi's changes listed in its
+  `OPERANDI.md` (no panics on damaged files, half-float and transform
+  fixes); `LICENSES/MIT-vdb-rs.txt`. It reads OpenVDB files.
+- New crates through it: `blosc-src` 0.3.8 (BSD-3-Clause; builds c-blosc
+  with LZ4, BSD-2-Clause, through `lz4-sys` 1.11.1, MIT), `bitvec` 1.1.1,
+  `funty` 2.0.0, `radium` 0.7.0, `tap` 1.0.1, `wyz` 0.5.1 (all MIT).
+  `half`, `bytemuck`, `byteorder`, `bitflags`, `flate2`, `log` and
+  `thiserror` 1 were already in the build.
+- Test fixtures `fixtures/volumes/sphere*.vdb` were made with OpenVDB's
+  Python module (MPL-2.0, a tool only; nothing of it is shipped).
+
+## Gaussian splats from GSplatKit (2026-11-28, `operandi-core/src/splats/`)
+
+`splat_cloud.rs`, `splat_filter.rs`, `splat_sort.rs` and `splat_deform.rs`
+are adapted from GSplatKit (github.com/Hesekiel2517/GSplatKit at commit
+eb5d12515a50067992cf1cb1480c8ed66c177210; Copyright (c) 2026 Leonard
+Billeke; MIT). Taken: the 3DGS PLY reader and record-copying writer
+(`source/gs_ply.hpp`), the cleanup filters and floater isolation
+(`gs_render.hpp`, `gs_ply.hpp`), the culled depth sort (`gs_render.hpp`)
+and the proxy-mesh binding with polar decomposition (`gs_deform.hpp`),
+moved from C++ to Rust and glam. Nothing from the kit's Modo SDK glue
+(`gsplat_item.cpp`, `gsplat_bake.cpp`, `lxserv/`) is used. The MIT text is
+in `LICENSES/MIT-GSplatKit.txt` and the notice is at the top
+of each file. The 3DGS file layout follows Kerbl et al. 2023 (a published
+format; no code of the reference implementation). No new crate.

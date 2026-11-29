@@ -30,12 +30,30 @@ pub mod paint_stroke;
 pub mod paint_tips;
 #[path = "selections/selection_inference.rs"]
 pub mod selection_inference;
+#[path = "splats/splat_cloud.rs"]
+pub mod splat_cloud;
+#[path = "splats/splat_deform.rs"]
+pub mod splat_deform;
+#[path = "splats/splat_filter.rs"]
+pub mod splat_filter;
+#[path = "splats/splat_sort.rs"]
+pub mod splat_sort;
 #[path = "uv/uv_atlas.rs"]
 pub mod uv_atlas;
 #[path = "uv/uv_box.rs"]
 pub mod uv_box;
 #[path = "uv/uv_charts.rs"]
 pub mod uv_charts;
+/// Largest file read whole: interchange imports, Gaussian Splats captures
+/// and VDB files. Text OBJ files of real models can be large;
+/// the mesh validator's point/face budget still applies after parsing.
+/// A text OBJ of 5 million polygons is about 500 MB, so this was raised
+/// from 512 MiB; it only stops a file far bigger than any real model from
+/// being read into memory whole.
+/// Raised from 4 GiB with scene Open (hidden-limits B7): a 50M polygon OBJ
+/// is 3-5 GB. What fits in memory is read.
+pub(crate) const MAX_IMPORT_BYTES: u64 = 256 << 30;
+
 pub use action_center::*;
 #[path = "transforms/align_tools.rs"]
 pub mod align_tools;
@@ -640,6 +658,8 @@ pub mod skin_bind;
 pub mod skin_commands;
 #[path = "rigging/skin_weights.rs"]
 pub mod skin_weights;
+#[path = "meshops/splat_stack.rs"]
+pub mod splat_stack;
 #[path = "anim/time_tick.rs"]
 pub mod time_tick;
 pub use boolean::{BooleanOp, BooleanOptions, BooleanProblem, DriveMesh};
@@ -1056,8 +1076,18 @@ pub use solid_sketch_editor::{SketchEdit, SketchSession};
 pub mod solid_sketch_store;
 #[path = "curve_tools/solid_sketch_symmetry.rs"]
 pub mod solid_sketch_symmetry;
+#[path = "scene_items/splat_channels.rs"]
+mod splat_channels;
+#[path = "scene_items/splat_item.rs"]
+pub mod splat_item;
 #[path = "scene_items/statistics.rs"]
 pub mod statistics;
 #[path = "scene_items/statistics_edit.rs"]
 pub mod statistics_edit;
+#[path = "scene_items/volume.rs"]
+pub mod volume;
+#[path = "scene_items/volume_bricks.rs"]
+pub mod volume_bricks;
+#[path = "scene_items/volume_channels.rs"]
+mod volume_channels;
 pub use sketch_extrude::*;

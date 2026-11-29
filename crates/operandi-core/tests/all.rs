@@ -271,6 +271,8 @@ mod flip_triple_integration;
 mod freeze_curves;
 #[path = "freeze_transforms.rs"]
 mod freeze_transforms;
+#[path = "gaussian_splats.rs"]
+mod gaussian_splats;
 #[path = "generator_ops.rs"]
 mod generator_ops;
 #[path = "gradient.rs"]
@@ -823,6 +825,10 @@ mod spike_numeric;
 #[cfg(operandi_specs)]
 #[path = "spikey_clean_spec.rs"]
 mod spikey_clean_spec;
+#[path = "splat_deformers.rs"]
+mod splat_deformers;
+#[path = "splat_items.rs"]
+mod splat_items;
 #[path = "stab01_history_policy.rs"]
 mod stab01_history_policy;
 #[path = "stab02_ownership.rs"]
@@ -922,6 +928,8 @@ mod uv_seams_symmetry;
 mod uv_tools_spec;
 #[path = "uv_transform_pipe.rs"]
 mod uv_transform_pipe;
+#[path = "vdb_volumes.rs"]
+mod vdb_volumes;
 #[path = "vertex_bevel_round.rs"]
 mod vertex_bevel_round;
 #[path = "vertex_map_falloff.rs"]
