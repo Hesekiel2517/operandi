@@ -229,6 +229,14 @@ pub struct Item {
     /// stays empty. Native version 49.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<Box<crate::kit_item::KitItem>>,
+    /// Set for a VDB Volume item (volume.rs); its mesh stays empty. Native
+    /// version 71.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<Box<crate::volume::Volume>>,
+    /// Set for a Gaussian Splats item (splat_item.rs); its mesh stays
+    /// empty. Native version 72.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub splats: Option<Box<crate::splat_item::SplatItem>>,
     /// A Mesh Instance (mesh_instance.rs): the mesh item whose mesh this
     /// one shows and shares. Native version 51.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -370,6 +378,13 @@ pub struct Scene {
     /// Named item groups (item_groups.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<crate::item_groups::ItemGroup>,
+    /// Render pass groups and their passes (render_passes.rs). Saved only
+    /// when there are any; native version 73.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::render_passes::RenderPasses::is_default"
+    )]
+    pub render_passes: crate::render_passes::RenderPasses,
     /// Item Drawing size (Preferences > Display > OpenGL): how large the
     /// views draw cameras and lights, as a multiple of their usual size.
     /// New scenes take the preference's value; 1 is not saved.
@@ -394,7 +409,7 @@ pub struct Scene {
     #[serde(default, skip_serializing_if = "crate::guides::Guides::is_default")]
     pub guides: crate::guides::Guides,
     /// The Mesh Stack's selection items (meshop_selection_items.rs,
-    /// MSS-01). Saved only when there are any; native version 71.
+    /// MSS-01). Saved only when there are any; native version 74.
     #[serde(
         default,
         skip_serializing_if = "crate::meshop_selection_items::SelectionItems::is_empty"
@@ -441,6 +456,7 @@ impl Default for Scene {
             render_camera: None,
             shader_tree: Default::default(),
             groups: Vec::new(),
+            render_passes: Default::default(),
             item_draw_size: 1.,
             time: Default::default(),
             animation: Default::default(),
@@ -525,6 +541,8 @@ impl Scene {
             hides_children: false,
             mesh_stack: None,
             kit: None,
+            volume: None,
+            splats: None,
             instance_of: None,
             replicator: None,
             falloff: None,
@@ -672,6 +690,26 @@ impl Scene {
                 rep.validate()?;
                 if !i.mesh.vertices.is_empty() || i.mesh_stack.is_some() {
                     return Err("An Instancer holds no mesh or Mesh Stack".into());
+                }
+            }
+            if let Some(volume) = &i.volume {
+                volume.validate()?;
+                if !i.mesh.vertices.is_empty() || i.mesh_stack.is_some() {
+                    return Err("A VDB Volume holds no mesh or Mesh Stack".into());
+                }
+            }
+            if let Some(splats) = &i.splats {
+                splats.validate()?;
+                if !i.mesh.vertices.is_empty() {
+                    return Err("A Gaussian Splats item holds no mesh".into());
+                }
+                // Its stack holds deformers only (splat_stack.rs, GS-Q2).
+                if i.mesh_stack.as_ref().is_some_and(|s| {
+                    s.ops
+                        .iter()
+                        .any(|o| !crate::splat_stack::takes_op(o.kind.type_id()))
+                }) {
+                    return Err(crate::splat_stack::NOT_A_DEFORMER.into());
                 }
             }
             if let Some(kit) = &i.kit {

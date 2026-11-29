@@ -367,7 +367,8 @@ fn bevel_and_smooth_shift_follow_their_falloff() {
 #[test]
 fn the_falloffs_slot_list_is_the_specs() {
     use operandi_core::meshop_tool_chain::{FALLOFF_OPS, takes_falloff};
-    assert_eq!(FALLOFF_OPS.len(), 64);
+    // The spec's 64, plus TypeOp's Rich Text and Text Modifier.
+    assert_eq!(FALLOFF_OPS.len(), 66);
     assert!(FALLOFF_OPS.windows(2).all(|w| w[0] < w[1]), "sorted");
     for id in FALLOFF_OPS {
         assert!(meshop_types::op_def(id).is_some(), "{id} is an op");

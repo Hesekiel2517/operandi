@@ -86,7 +86,12 @@ fn set_rgb_colours_the_points() {
 #[test]
 fn geodesic_weight_measures_along_edges() {
     let (mut e, id) = with_base(cube());
-    let op = add(&mut e, id, "pmodel.geodesic.mOp", json!({}));
+    let op = add(
+        &mut e,
+        id,
+        "pmodel.geodesic.mOp",
+        json!({ "advanced": false }),
+    );
     only(&mut e, op, "0");
     let m = ok(&e, id);
     let w = &m.attributes.point_weights["Geodesic"];
@@ -94,12 +99,30 @@ fn geodesic_weight_measures_along_edges() {
     assert_eq!(w[&0], 0.);
     assert_eq!(w.values().cloned().fold(0., f64::max), 1.);
     let (mut e, id) = with_base(cube());
-    let op = add(&mut e, id, "pmodel.geodesic.mOp", json!({ "invert": true }));
+    let op = add(
+        &mut e,
+        id,
+        "pmodel.geodesic.mOp",
+        json!({ "invert": true, "advanced": false }),
+    );
     only(&mut e, op, "0");
     assert_eq!(ok(&e, id).attributes.point_weights["Geodesic"][&0], 1.);
     let (mut e, id) = with_base(cube());
     add(&mut e, id, "pmodel.geodesic.mOp", json!({}));
     assert_eq!(ok(&e, id), cube(), "no start points, no map");
+}
+
+/// Advanced Solver (the default): the heat method across the polygons.
+#[test]
+fn geodesic_weight_advanced_measures_across_polygons() {
+    let (mut e, id) = with_base(cube());
+    let op = add(&mut e, id, "pmodel.geodesic.mOp", json!({}));
+    only(&mut e, op, "0");
+    let m = ok(&e, id);
+    let w = &m.attributes.point_weights["Geodesic"];
+    assert_eq!(w.len(), 8);
+    assert!(w[&0] < 1e-6, "the start point is nearest: {}", w[&0]);
+    assert!((w.values().cloned().fold(0., f64::max) - 1.).abs() < 1e-12);
 }
 
 #[test]

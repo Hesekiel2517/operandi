@@ -36,6 +36,9 @@
       "divider": ""
     },
     {
+      "form": "menu.select.conditional"
+    },
+    {
       "form": "menu.select.lassoStyle"
     },
     {

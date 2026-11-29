@@ -255,6 +255,8 @@ mod falloff_batch3;
 mod falloff_path;
 #[path = "falloff_pattern.rs"]
 mod falloff_pattern;
+#[path = "falloff_random.rs"]
+mod falloff_random;
 #[path = "falloff_reach.rs"]
 mod falloff_reach;
 #[path = "falloff_screen.rs"]
@@ -269,6 +271,8 @@ mod flip_triple_integration;
 mod freeze_curves;
 #[path = "freeze_transforms.rs"]
 mod freeze_transforms;
+#[path = "gaussian_splats.rs"]
+mod gaussian_splats;
 #[path = "generator_ops.rs"]
 mod generator_ops;
 #[path = "gradient.rs"]
@@ -281,6 +285,8 @@ mod group_material_extras;
 mod grow_shrink_keeps_tool;
 #[path = "haul.rs"]
 mod haul;
+#[path = "heat_geodesic.rs"]
+mod heat_geodesic;
 #[path = "heavy_mesh_bench.rs"]
 mod heavy_mesh_bench;
 #[path = "heavy_mesh_parallel.rs"]
@@ -715,6 +721,8 @@ mod render_item;
 mod render_outputs;
 #[path = "render_outputs_d.rs"]
 mod render_outputs_d;
+#[path = "render_passes.rs"]
+mod render_passes;
 #[path = "replicator.rs"]
 mod replicator;
 #[path = "rig_bake.rs"]
@@ -812,6 +820,8 @@ mod skin_influence;
 mod skin_weights;
 #[path = "slice_tools.rs"]
 mod slice_tools;
+#[path = "smart_inset.rs"]
+mod smart_inset;
 #[path = "smooth_shading.rs"]
 mod smooth_shading;
 #[path = "smooth_shift.rs"]
@@ -827,6 +837,10 @@ mod spike_numeric;
 #[cfg(operandi_specs)]
 #[path = "spikey_clean_spec.rs"]
 mod spikey_clean_spec;
+#[path = "splat_deformers.rs"]
+mod splat_deformers;
+#[path = "splat_items.rs"]
+mod splat_items;
 #[path = "stab01_history_policy.rs"]
 mod stab01_history_policy;
 #[path = "stab02_ownership.rs"]
@@ -851,6 +865,8 @@ mod symmetry_phase2;
 mod symmetry_phase3;
 #[path = "symmetry_selection.rs"]
 mod symmetry_selection;
+#[path = "taz_kits.rs"]
+mod taz_kits;
 #[path = "teapot_spec.rs"]
 mod teapot_spec;
 #[cfg(operandi_specs)]
@@ -895,6 +911,8 @@ mod tweak_oracles;
 mod twist_bevel;
 #[path = "twist_bevel_options.rs"]
 mod twist_bevel_options;
+#[path = "typeop_rich_text.rs"]
+mod typeop_rich_text;
 #[path = "undo_fold.rs"]
 mod undo_fold;
 #[path = "undo_marks.rs"]
@@ -922,6 +940,8 @@ mod uv_seams_symmetry;
 mod uv_tools_spec;
 #[path = "uv_transform_pipe.rs"]
 mod uv_transform_pipe;
+#[path = "vdb_volumes.rs"]
+mod vdb_volumes;
 #[path = "vertex_bevel_round.rs"]
 mod vertex_bevel_round;
 #[path = "vertex_map_falloff.rs"]

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "id": "menu.select.conditional",
+  "label": "Conditional",
+  "style": "menu",
+  "controls": [
+    {
+      "command": "Edges by Length...",
+      "label": "Edges by Length..."
+    },
+    {
+      "command": "Edges by Normal...",
+      "label": "Edges by Normal..."
+    },
+    {
+      "command": "Edges by Direction...",
+      "label": "Edges by Direction..."
+    },
+    {
+      "command": "Edges by Polygon Angle...",
+      "label": "Edges by Polygon Angle..."
+    },
+    {
+      "command": "Polygons by Area...",
+      "label": "Polygons by Area..."
+    },
+    {
+      "command": "Colinear by Angle...",
+      "label": "Colinear by Angle..."
+    },
+    {
+      "command": "Random Selection...",
+      "label": "Random Selection..."
+    }
+  ]
+}

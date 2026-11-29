@@ -56,6 +56,7 @@ fn old_symmetry(tool: Tool) -> symmetry_support::SymmetrySupport {
         | Tool::Smooth
         | Tool::Inset
         | Tool::Shift
+        | Tool::SmartInset
         | Tool::EdgeCrease
         | Tool::EdgeBevel
         | Tool::EdgeChamfer
@@ -97,6 +98,7 @@ fn old_multi_mesh(tool: Tool) -> bool {
             | Tool::Thicken
             | Tool::Inset
             | Tool::Shift
+            | Tool::SmartInset
             | Tool::Chamfer
             | Tool::Push
             | Tool::Smooth

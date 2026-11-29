@@ -16,7 +16,7 @@
 //! of the selection items it shared with its source, so editing the copy's
 //! selection never changes the original (Operandi's own).
 //!
-//! Old scenes (native version 70 and older) kept each op's Select by Index
+//! Old scenes (native version 73 and older) kept each op's Select by Index
 //! and selection ops inside the op. Reading one makes a link per row that
 //! carries its kind ([`SelLink::legacy`]); [`adopt_legacy`] then turns
 //! each into an item, in the same order and with the same settings.

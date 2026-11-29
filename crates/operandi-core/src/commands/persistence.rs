@@ -20,13 +20,13 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
 const CURRENT_VERSION: u32 = SELECTION_ITEMS_VERSION;
-/// Version 71: Mesh Stack selection items and links (`Scene::
+/// Version 74: Mesh Stack selection items and links (`Scene::
 /// selection_items`, `MeshOp::selection`, meshop_selection_items.rs). An
 /// op's own Select by Index and selection ops (older versions) are read
-/// and become items. A v70 build would refuse the unknown fields; a scene
+/// and become items. A v73 build would refuse the unknown fields; a scene
 /// with no selection rows keeps its older number.
-const SELECTION_ITEMS_VERSION: u32 = 71;
-fn has_v71_selection_items(scene: &Scene) -> bool {
+const SELECTION_ITEMS_VERSION: u32 = 74;
+fn has_v74_selection_items(scene: &Scene) -> bool {
     !scene.selection_items.is_empty()
         || scene.items.iter().any(|i| {
             i.mesh_stack
@@ -34,6 +34,27 @@ fn has_v71_selection_items(scene: &Scene) -> bool {
                 .flat_map(|s| &s.ops)
                 .any(|o| !o.selection.is_empty())
         })
+}
+/// Version 73: render pass groups (`Scene::render_passes`,
+/// render_passes.rs). A v72 build would refuse the unknown field.
+/// (70-72 are the kit renderer, VDB Volumes and Gaussian Splats.)
+const RENDER_PASSES_VERSION: u32 = 73;
+fn has_v73_render_passes(scene: &Scene) -> bool {
+    !scene.render_passes.is_default()
+}
+/// Version 72: Gaussian Splats items (`Item::splats`, splat_item.rs). A
+/// v71 build would refuse the unknown field; a scene without one keeps its
+/// older number.
+const SPLATS_VERSION: u32 = 72;
+fn has_v72_splats(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| i.splats.is_some())
+}
+/// Version 71: VDB Volume items (`Item::volume`, volume.rs). A v70 build
+/// would refuse the unknown field; a scene without one keeps its older
+/// number.
+const VOLUME_VERSION: u32 = 71;
+fn has_v71_volumes(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| i.volume.is_some())
 }
 /// Version 70: the Render item's Renderer choice (`RenderSettings::
 /// renderer`, renderer kits). A v69 build would refuse the unknown field;
@@ -212,7 +233,7 @@ const MESH_INSTANCE_VERSION: u32 = 51;
 fn has_v51_instances(scene: &Scene) -> bool {
     scene.items.iter().any(|i| i.instance_of.is_some())
 }
-/// Version 50: Mesh Stack selection ops inside an op (until version 71
+/// Version 50: Mesh Stack selection ops inside an op (until version 74
 /// made them items). Read back as inline rows: before 50 an op could hold
 /// only its own Select by Index, the first row.
 const SELECTION_OPS_VERSION: u32 = 50;
@@ -680,8 +701,14 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v71_selection_items(scene) {
+        version: if has_v74_selection_items(scene) {
             SELECTION_ITEMS_VERSION
+        } else if has_v73_render_passes(scene) {
+            RENDER_PASSES_VERSION
+        } else if has_v72_splats(scene) {
+            SPLATS_VERSION
+        } else if has_v71_volumes(scene) {
+            VOLUME_VERSION
         } else if has_v70_renderer(scene) {
             RENDERER_VERSION
         } else if has_v69_falloffs(scene) {
@@ -864,7 +891,16 @@ fn decode_document(
         return Err("These Render Outputs require native version 55".into());
     }
     if doc.version < SELECTION_ITEMS_VERSION && !doc.scene.selection_items.is_empty() {
-        return Err("Mesh Stack selection items require native version 71".into());
+        return Err("Mesh Stack selection items require native version 74".into());
+    }
+    if doc.version < RENDER_PASSES_VERSION && has_v73_render_passes(&doc.scene) {
+        return Err("Render passes require native version 73".into());
+    }
+    if doc.version < SPLATS_VERSION && has_v72_splats(&doc.scene) {
+        return Err("Gaussian Splats require native version 72".into());
+    }
+    if doc.version < VOLUME_VERSION && has_v71_volumes(&doc.scene) {
+        return Err("VDB Volumes require native version 71".into());
     }
     if doc.version < RENDERER_VERSION && has_v70_renderer(&doc.scene) {
         return Err("A kit renderer requires native version 70".into());

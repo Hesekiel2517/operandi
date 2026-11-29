@@ -397,10 +397,10 @@ fn an_old_scene_opens_with_its_selections_as_items() {
         ..Default::default()
     };
     assert_eq!(faces(&opened, id), 6 + 2);
-    // Saved again, it is a version 71 scene with items.
+    // Saved again, it is a version 74 scene with items.
     let again: serde_json::Value =
         serde_json::from_slice(&persistence::encode(&opened.scene).unwrap()).unwrap();
-    assert_eq!(again["version"], json!(71));
+    assert_eq!(again["version"], json!(74));
     assert!(again["scene"]["selection_items"]["items"].is_array());
 }
 
