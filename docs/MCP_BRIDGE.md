@@ -1576,6 +1576,12 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`hide.invert`** — Swap which elements of the active mesh are hidden, one undo step. No arguments.
 - **`unhide`** — Show every hidden element of the selected meshes (every mesh when none is selected), one undo step. No arguments.
 - **`operandi.render.addPerLightOutputs`** — Add one Light Path Expressions Render Output per renderable light, skipping lights that already have one. No arguments.
+- **`operandi.render.renderer`** — Set the scene's renderer to name (cycles, or a kit renderer's full id <kit>.<name>); name ? reads it.
+  - `name` (string, required): The renderer id, or ? to read it.
+- **`operandi.render.renderers`** — List the renderers as JSON: id, label, kit, available, missing, outputs. No arguments.
+- **`operandi.render.snapshot`** — Write the render snapshot (scene.json, scene.bin, materials/) for the current frame or frame into the folder path, without rendering. Needs a render camera.
+  - `path` (string, required): The folder to write (made if needed).
+  - `frame` (number): The frame (default the current one).
 - **`operandi.passGroup.create`** — Create a render pass group, one undo step; it becomes the group the pass table shows.
   - `name` (string): Its name (default Passes).
   - `channels` (string): item:name, layer:id:name or scene:name, comma separated (default the channel selection).
@@ -1680,12 +1686,6 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `path` (string, required): The .csv file.
   - `create` (boolean): Make passes the file names but the group lacks.
   - `dryRun` (boolean): Only report the changes.
-- **`operandi.render.renderer`** — Set the scene's renderer to name (cycles, or a kit renderer's full id <kit>.<name>); name ? reads it.
-  - `name` (string, required): The renderer id, or ? to read it.
-- **`operandi.render.renderers`** — List the renderers as JSON: id, label, kit, available, missing, outputs. No arguments.
-- **`operandi.render.snapshot`** — Write the render snapshot (scene.json, scene.bin, materials/) for the current frame or frame into the folder path, without rendering. Needs a render camera.
-  - `path` (string, required): The folder to write (made if needed).
-  - `frame` (number): The frame (default the current one).
 <!-- /command-args -->
 
 ### Commands made headless on 2026-11-11 (branch mcp-gaps)
