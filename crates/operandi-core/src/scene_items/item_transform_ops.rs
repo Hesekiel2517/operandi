@@ -113,6 +113,7 @@ pub fn decompose(m: DMat4, like: &Transform) -> Option<Transform> {
     }
     let mut out = like.clone();
     out.translation = m.w_axis.truncate();
+    out.shear = DVec3::ZERO;
     out.scale = scale;
     out.rotation = like.angles_for(DQuat::from_mat3(&rot).normalize());
     // Keep the old angles when the turn is the same (no 180-degree
@@ -290,13 +291,18 @@ impl Editor {
                 c.translation = b.transform_point3(c.translation);
                 c
             } else {
-                decompose(b * child.transform.matrix(), &child.transform).ok_or_else(|| {
-                    format!(
-                        "{name}: {} would shear under its non-uniform scale, Freeze {} skipped; try Freeze All on both",
-                        child.name,
-                        part.label()
-                    )
-                })?
+                // The plain channels where they hold it; a lean the baked
+                // part leaves goes into the child's shear (item_shear.rs).
+                let m = b * child.transform.matrix();
+                decompose(m, &child.transform)
+                    .or_else(|| crate::item_shear::from_matrix(m, &child.transform))
+                    .ok_or_else(|| {
+                        format!(
+                            "{name}: {} would be squashed flat, Freeze {} skipped",
+                            child.name,
+                            part.label()
+                        )
+                    })?
             };
             children.push((child.id, next));
         }

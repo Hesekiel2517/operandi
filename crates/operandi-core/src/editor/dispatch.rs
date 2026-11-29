@@ -1885,8 +1885,8 @@ impl Editor {
                     Command::DeleteItems(children) => {
                         let ids = self.scene.selected_items();
                         let locators = self.scene.environment_locators(&ids);
-                        let sheared = self.scene.delete_items(&ids, children)?;
-                        self.command_note = crate::item_delete::sheared_note(&sheared);
+                        let unplaced = self.scene.delete_items(&ids, children)?;
+                        self.command_note = crate::item_delete::unplaced_note(&unplaced);
                         self.scene.drop_environment_locators(&locators);
                         "Delete Item"
                     }
@@ -1995,8 +1995,8 @@ impl Editor {
                         self.scene.next_id = next + ids.len() as u64;
                         self.next_item_id = self.scene.next_id;
                         if parent.is_some() {
-                            // Keep the world position; a parent that would
-                            // need shear keeps the transform instead.
+                            // Keep the world position; under a parent
+                            // with no inverse the transform is kept instead.
                             if self.scene.set_parent(root, parent, true).is_err() {
                                 self.scene.set_parent(root, parent, false)?;
                             }

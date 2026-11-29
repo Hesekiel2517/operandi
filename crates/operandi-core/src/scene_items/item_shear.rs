@@ -127,6 +127,45 @@ pub fn from_matrix(m: DMat4, like: &Transform) -> Option<Transform> {
     Some(out)
 }
 
+/// `plain` when it makes `m` (channels worked out without a lean), else
+/// `m` as channels with its lean, in `plain`'s rotation order and with its
+/// scale signs. `plain` again for a matrix squashed flat.
+pub fn or_leaning(plain: Transform, m: DMat4) -> Transform {
+    let tolerance = 1e-9
+        * m.abs()
+            .to_cols_array()
+            .iter()
+            .fold(1., |a: f64, &b| a.max(b));
+    if plain.matrix().abs_diff_eq(m, tolerance) {
+        return plain;
+    }
+    from_matrix(m, &plain).unwrap_or(plain)
+}
+
+/// Whether `m`'s axes lean: they aren't square to each other. (A matrix
+/// squashed flat doesn't count.)
+pub fn leans(m: DMat4) -> bool {
+    split(DMat3::from_mat4(m), DVec3::ONE).is_some_and(|p| p.shear != DVec3::ZERO)
+}
+
+/// `m`'s turn and its shape (shear · scale), with `turn · shape` its
+/// linear part: what stays when an item is only turned, and what stays
+/// when it is only reshaped. `None` for a matrix squashed flat.
+pub fn turn_and_shape(m: DMat4) -> Option<(DMat3, DMat3)> {
+    let parts = split(DMat3::from_mat4(m), DVec3::ONE)?;
+    Some((parts.rotation, shape(parts.shear, parts.scale)))
+}
+
+/// The matrix with linear part `linear` at `position`.
+pub fn placed(linear: DMat3, position: DVec3) -> DMat4 {
+    DMat4::from_cols(
+        linear.x_axis.extend(0.),
+        linear.y_axis.extend(0.),
+        linear.z_axis.extend(0.),
+        position.extend(1.),
+    )
+}
+
 /// Which shear channel `name` is (0 = XY), any case.
 pub fn channel(name: &str) -> Option<usize> {
     CHANNELS
@@ -242,6 +281,31 @@ mod tests {
         let plain = from_matrix(t.matrix(), &Transform::default()).unwrap();
         assert!(plain.scale.x < 0. && plain.scale.y > 0. && plain.scale.z > 0.);
         assert!(close(plain.matrix(), t.matrix()));
+    }
+
+    #[test]
+    fn a_copys_transform_keeps_a_lean_and_a_mirror() {
+        let parent = Transform {
+            rotation: DVec3::new(0.4, -0.3, 1.2),
+            scale: DVec3::new(3., 1., 0.5),
+            ..Transform::default()
+        }
+        .matrix();
+        let world = Transform {
+            translation: DVec3::new(1., 2., 3.),
+            rotation: DVec3::new(0.1, 0.7, 0.),
+            scale: DVec3::new(-1., 2., 1.),
+            ..Transform::default()
+        }
+        .matrix();
+        // Turned inside an unevenly scaled parent, the copy leans.
+        let t = crate::duplicate_items::local_transform(parent, world).unwrap();
+        assert!(close(parent * t.matrix(), world));
+        assert!(t.shear != DVec3::ZERO && t.scale.x < 0., "{t:?}");
+        // At the root it doesn't.
+        let t = crate::duplicate_items::local_transform(DMat4::IDENTITY, world).unwrap();
+        assert!(close(t.matrix(), world));
+        assert_eq!(t.shear, DVec3::ZERO);
     }
 
     #[test]

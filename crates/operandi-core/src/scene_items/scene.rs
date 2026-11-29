@@ -1013,8 +1013,9 @@ impl Scene {
     }
     /// SEL-IT-01..03. Refuses a missing item, itself or a descendant as
     /// parent. Keeping the position decomposes the new local matrix into
-    /// translation, rotation (in the item's rotation order) and scale; shear
-    /// from a non-uniformly scaled parent can't be kept and is refused.
+    /// translation, rotation (in the item's rotation order) and scale; the
+    /// lean a non-uniformly scaled parent leaves goes into the item's shear
+    /// (item_shear.rs).
     pub fn set_parent(
         &mut self,
         item: u64,
@@ -1068,8 +1069,14 @@ impl Scene {
                     .iter()
                     .fold(1., |a: f64, &b| a.max(b)),
             ) {
-                self.items[index] = previous;
-                return Err("Keeping the position here would need shear; parent without keeping the position".into());
+                // The plain channels can't hold it: the item leans.
+                let Some(leaning) = crate::item_shear::from_matrix(local, &previous.transform)
+                else {
+                    self.items[index] = previous;
+                    return Err("Keeping the position here isn't possible: the item would be squashed flat; parent without keeping the position".into());
+                };
+                self.items[index].transform = leaning;
+                return Ok(());
             }
             self.items[index].transform = transform;
         }
@@ -1210,7 +1217,7 @@ impl Scene {
     }
     /// An item and all its descendants, root first, ready to go into
     /// another scene: the root is unparented with its world transform
-    /// (its local one when that would need shear).
+    /// (its local one under a parent with no inverse).
     pub fn branch(&self, root: u64) -> Result<Vec<Item>> {
         if !self.item(root).is_some() {
             return Err("Missing item".into());

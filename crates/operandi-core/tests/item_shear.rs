@@ -1,8 +1,15 @@
-//! Item shear, step 1 (docs/ITEM_SHEAR.md): an item holds a lean. It is
-//! part of the item's own matrix, so parents and children compose; the
-//! script commands set and read it; undo, redo and save/reopen agree; a
-//! scene that uses it saves as version 71; Reset All and Freeze know it;
-//! an aimed item keeps it.
+//! Item shear (docs/ITEM_SHEAR.md).
+//!
+//! Step 1: an item holds a lean. It is part of the item's own matrix, so
+//! parents and children compose; the script commands set and read it;
+//! undo, redo and save/reopen agree; a scene that uses it saves as version
+//! 71; Reset All and Freeze know it; an aimed item keeps it.
+//!
+//! Step 2: nothing is refused for want of a lean. Parent keeping position
+//! and the drop actions put it into the item's shear, and a leaning item
+//! keeps its lean through Match, Insert and Place. (Item-mode edits are in
+//! `ac_rules_step4.rs`, Freeze's children in `freeze_transforms.rs`,
+//! Delete and Group Locators in `group_locators.rs`.)
 use glam::{DMat3, DMat4, DVec3};
 use operandi_core::camera_props::TransformReset;
 use operandi_core::*;
@@ -277,4 +284,228 @@ fn an_aimed_item_keeps_its_lean() {
     };
     assert!(gram(aimed).abs_diff_eq(gram(plain), 1e-12));
     assert!(gram(aimed).y_axis.x.abs() > 0.5, "Y still leans toward X");
+}
+
+/// The lengths of a matrix's axes and the angles between them: what a
+/// turn or a move leaves alone.
+fn shape_of(m: DMat4) -> DMat3 {
+    let m = DMat3::from_mat4(m);
+    m.transpose() * m
+}
+
+/// A parent turned and unevenly scaled, and a turned item beside it.
+fn uneven_parent_and_item(e: &mut Editor) -> (u64, u64) {
+    let parent = add_cube(
+        e,
+        scene::Transform {
+            translation: DVec3::new(1., 0., 2.),
+            rotation: DVec3::new(0.2, 0.9, -0.4),
+            scale: DVec3::new(3., 1., 0.5),
+            ..Default::default()
+        },
+        None,
+    );
+    let item = add_cube(
+        e,
+        scene::Transform {
+            translation: DVec3::new(-2., 1., 0.),
+            rotation: DVec3::new(0.5, 0., 0.7),
+            scale: DVec3::new(1., 2., 1.),
+            ..Default::default()
+        },
+        None,
+    );
+    (parent, item)
+}
+
+#[test]
+fn parenting_in_place_under_an_uneven_parent_leans_the_item_and_back() {
+    let mut e = editor();
+    let (parent, item) = uneven_parent_and_item(&mut e);
+    let start = e.scene.clone();
+    let world = e.scene.world_matrix(item).unwrap();
+    e.dispatch(Command::SetParent {
+        item,
+        parent: Some(parent),
+        keep_position: true,
+    })
+    .unwrap();
+    assert!(e.scene.world_matrix(item).unwrap().abs_diff_eq(world, 1e-9));
+    let t = e.scene.item(item).unwrap().transform.clone();
+    assert!(t.shear.abs().max_element() > 0.1, "{t:?}");
+    e.scene.validate().unwrap();
+    // Save and reopen: the same lean, the same place.
+    let back = persistence::decode(&persistence::encode(&e.scene).unwrap()).unwrap();
+    assert_eq!(back.item(item).unwrap().transform, t);
+    // Out again, in place: square once more, exactly no lean.
+    e.dispatch(Command::SetParent {
+        item,
+        parent: None,
+        keep_position: true,
+    })
+    .unwrap();
+    let t = &e.scene.item(item).unwrap().transform;
+    assert_eq!(t.shear, DVec3::ZERO);
+    assert!(e.scene.world_matrix(item).unwrap().abs_diff_eq(world, 1e-9));
+    e.dispatch(Command::Undo).unwrap();
+    e.dispatch(Command::Undo).unwrap();
+    assert_eq!(e.scene.items, start.items);
+}
+
+#[test]
+fn a_leaning_item_keeps_its_lean_through_the_match_drops() {
+    let drop = |e: &mut Editor, action: DropAction, source: u64, destination: u64| {
+        e.dispatch(Command::DropAction {
+            action,
+            sources: vec![source],
+            destination,
+            ray: None,
+        })
+        .unwrap();
+    };
+    let mut e = editor();
+    let source = add_cube(&mut e, leaning(), None);
+    let destination = add_cube(
+        &mut e,
+        scene::Transform {
+            translation: DVec3::new(-4., 0., 1.),
+            rotation: DVec3::new(1., 0.2, 0.),
+            scale: DVec3::new(1., 3., 1.),
+            ..Default::default()
+        },
+        None,
+    );
+    let start = e.scene.clone();
+    let (s, d) = (
+        start.world_matrix(source).unwrap(),
+        start.world_matrix(destination).unwrap(),
+    );
+    let turn = |m: DMat4| item_shear::turn_and_shape(m).unwrap().0;
+
+    // Match Position: only moved.
+    drop(&mut e, DropAction::MatchPosition, source, destination);
+    let now = e.scene.world_matrix(source).unwrap();
+    assert!(now.w_axis.abs_diff_eq(d.w_axis, 1e-9));
+    assert!(DMat3::from_mat4(now).abs_diff_eq(DMat3::from_mat4(s), 1e-9));
+    assert_eq!(
+        e.scene.item(source).unwrap().transform.shear,
+        leaning().shear
+    );
+
+    // Match Rotation: the destination's turn, its own shape and place.
+    e.scene = start.clone();
+    drop(&mut e, DropAction::MatchRotation, source, destination);
+    let now = e.scene.world_matrix(source).unwrap();
+    assert!(now.w_axis.abs_diff_eq(s.w_axis, 1e-9));
+    assert!(turn(now).abs_diff_eq(turn(d), 1e-9));
+    assert!(shape_of(now).abs_diff_eq(shape_of(s), 1e-9));
+
+    // Match Scale: the destination's shape (no lean), its own turn.
+    e.scene = start.clone();
+    drop(&mut e, DropAction::MatchScale, source, destination);
+    let now = e.scene.world_matrix(source).unwrap();
+    assert!(turn(now).abs_diff_eq(turn(s), 1e-9));
+    assert!(shape_of(now).abs_diff_eq(shape_of(d), 1e-9));
+    assert_eq!(e.scene.item(source).unwrap().transform.shear, DVec3::ZERO);
+
+    // Match: all of it. And the other way round, a square item takes the
+    // leaning one's lean.
+    e.scene = start.clone();
+    drop(&mut e, DropAction::Match, source, destination);
+    assert!(e.scene.world_matrix(source).unwrap().abs_diff_eq(d, 1e-9));
+    e.scene = start.clone();
+    drop(&mut e, DropAction::Match, destination, source);
+    assert!(
+        e.scene
+            .world_matrix(destination)
+            .unwrap()
+            .abs_diff_eq(s, 1e-9)
+    );
+    e.scene.validate().unwrap();
+}
+
+#[test]
+fn insert_and_parent_in_place_keep_leaning_items_where_they_are() {
+    let mut e = editor();
+    let (parent, item) = uneven_parent_and_item(&mut e);
+    let child = add_cube(
+        &mut e,
+        scene::Transform {
+            translation: DVec3::new(0., 1., 0.),
+            rotation: DVec3::new(0., 0.3, 0.6),
+            ..Default::default()
+        },
+        Some(parent),
+    );
+    let worlds = |e: &Editor| [parent, item, child].map(|id| e.scene.world_matrix(id).unwrap());
+    let before = worlds(&e);
+    // Parent in Place: the item goes under the uneven parent and leans.
+    e.dispatch(Command::DropAction {
+        action: DropAction::ParentInPlace,
+        sources: vec![item],
+        destination: parent,
+        ray: None,
+    })
+    .unwrap();
+    assert_eq!(e.scene.item(item).unwrap().parent, Some(parent));
+    for (now, was) in worlds(&e).iter().zip(&before) {
+        assert!(now.abs_diff_eq(*was, 1e-9));
+    }
+    // Insert in Place: the leaning item goes between the parent and its
+    // child; nothing moves.
+    e.dispatch(Command::DropAction {
+        action: DropAction::InsertInPlace,
+        sources: vec![item],
+        destination: child,
+        ray: None,
+    })
+    .unwrap();
+    assert_eq!(e.scene.item(child).unwrap().parent, Some(item));
+    for (now, was) in worlds(&e).iter().zip(&before) {
+        assert!(now.abs_diff_eq(*was, 1e-9));
+    }
+    e.scene.validate().unwrap();
+}
+
+#[test]
+fn place_moves_a_leaning_item_without_changing_its_shape() {
+    let mut e = editor();
+    let ground = add_cube(&mut e, scene::Transform::default(), None);
+    e.scene.item_mut(ground).unwrap().mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::new(4., 2., 4.), 0)
+        .unwrap()
+        .into();
+    let source = add_cube(&mut e, leaning(), None);
+    let before = e.scene.world_matrix(source).unwrap();
+    // Straight down onto the ground's top face at (0.5, 1, 0.5).
+    let down = drop_action::Ray {
+        origin: DVec3::new(0.5, 10., 0.5),
+        direction: -DVec3::Y,
+    };
+    e.dispatch(Command::DropAction {
+        action: DropAction::Place,
+        sources: vec![source],
+        destination: ground,
+        ray: Some(down),
+    })
+    .unwrap();
+    let now = e.scene.world_matrix(source).unwrap();
+    assert!(
+        now.w_axis
+            .truncate()
+            .abs_diff_eq(DVec3::new(0.5, 1., 0.5), 1e-9)
+    );
+    assert!(DMat3::from_mat4(now).abs_diff_eq(DMat3::from_mat4(before), 1e-9));
+    // Place and Align turns it whole: its up goes onto the normal, its
+    // shape stays.
+    e.dispatch(Command::DropAction {
+        action: DropAction::PlaceAndAlign,
+        sources: vec![source],
+        destination: ground,
+        ray: Some(down),
+    })
+    .unwrap();
+    let now = e.scene.world_matrix(source).unwrap();
+    let (turn, _) = item_shear::turn_and_shape(now).unwrap();
+    assert!((turn * DVec3::Y).abs_diff_eq(DVec3::Y, 1e-9));
+    assert!(shape_of(now).abs_diff_eq(shape_of(before), 1e-9));
 }

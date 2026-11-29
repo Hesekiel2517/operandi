@@ -117,16 +117,15 @@ A press in the view works as it does on a mesh. Under **None** and **Automatic**
 
 With **None**, the values you drag or type go straight into the item's own **Position**, **Rotation** and **Scale**: **Rotate** adds to the three rotation angles and **Scale** multiplies the item's own scale. With one item selected, **Move** adds to its position, so a child item moves along its parent's directions. Several selected items each turn and scale about their own pivot and move together.
 
-### When an item would be skewed
+### When a scale leans an item
 
-An item stores a position, a rotation and a scale along its own three axes. That cannot hold a skew, the lean a box gets when you stretch it along a diagonal. So a scale by different amounts along axes that are turned away from the item's own is refused: the status line says the item would be skewed, and nothing moves.
+Scale an item by different amounts along axes that are turned away from its own, and the item leans: a box becomes a slanted box. That is the shape its polygons would take if you scaled them the same way, and the item lands exactly there. Choose **Origin**, turn a cube 45° and scale it along X to see it.
 
-Two ways round it:
+The lean is stored with the item, next to its position, rotation and scale. Children follow it, it is saved with the scene, and undo takes it away again. A turn can lean an item too, when its parent has been scaled unevenly.
 
-- Scale by the same amount on all three axes. That never skews anything, and the items still spread out from the center.
-- Use an Action Center with the item's own axes (**Local**, **Pivot** or **Selection**). Then the scale is the item's own.
+To stretch an item along its own axes instead, use an Action Center with the item's own axes (**Local**, **Pivot** or **Selection**). A scale by the same amount on all three axes never leans anything.
 
-A scale along axes that line up with the item's own, in any order, is fine. The same refusal can come up for a turn when an item's parent has been scaled unevenly.
+To take a lean out, use **Reset All** in **Item Transform**, or freeze it into the mesh with **Freeze All** (see [Reset and Freeze transforms](../modeling/reset-freeze-transforms.md)). A script reads and sets it as the channels `shearXY`, `shearXZ` and `shearYZ`.
 
 ## Press in the view to move the center
 

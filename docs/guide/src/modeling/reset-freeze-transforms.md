@@ -29,7 +29,9 @@ Each choice is one undo step for the whole selection. If nothing would change, n
 - Reset leaves children's own values alone, so they move along with their parent. Freeze adjusts each direct child so it stays where it was.
 - Freeze works on mesh items only. Other item types in the selection are skipped. With no mesh item selected, Operandi asks you to select one.
 - Locked items are skipped, and the status line says how many. When every selected item is locked, nothing happens and Operandi tells you so.
-- Freeze skips an item with a scale of zero, and an item whose child would end up sheared by a non-uniform scale. The status line names the item; **Freeze All** on both the parent and the child usually works.
+- Freeze skips an item with a scale of zero. The status line names the item.
+- Freezing only the rotation of an unevenly scaled parent can leave a turned child leaning. The child stays exactly where it was; **Freeze All** on the child takes the lean out.
+- **Reset All** and **Freeze All** also clear a lean an item picked up from an uneven scale (see [Action Centers](../interface/action-centers.md)).
 - Freezing a negative (mirrored) scale reverses the polygons so they still face outward. UVs, weights and materials are kept as they are.
 - Drop the active tool before you use Freeze.
 

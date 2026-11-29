@@ -18,10 +18,12 @@
 //! item are left out (`Scene::item_transform_targets`).
 //!
 //! The tool's values are a world edit of the item about that frame; it is
-//! then written into the item's Position, Rotation and Scale channels
-//! ([`transform_items`]). Those hold no skew, so an edit that would skew
-//! an item (stretching it along axes turned from its own) is refused and
-//! nothing moves (provisional, ACR-Q32).
+//! then written into the item's Position, Rotation, Shear and Scale
+//! channels ([`transform_items`]). An edit that stretches an item along
+//! axes turned from its own leans it: that goes into its Shear
+//! (item_shear.rs), so the item lands where its polygons would in a
+//! component mode. (It was refused before items could hold a lean,
+//! ACR-Q32.)
 //!
 //! The default Action Center ((none): no centre rule, World axes, no
 //! placed centre) keeps writing the values straight into the channels, as
@@ -30,11 +32,6 @@ use crate::pivot_service::PivotRequest;
 use crate::{ActionContext, ActionFrame, AxisOrientation, CenterMode, Parameters, Result};
 use crate::{Scene, Tool, Transform};
 use glam::{DMat3, DMat4, DQuat, DVec3};
-
-/// Why an edit that would skew an item is refused. Nothing changes and
-/// the status line says why (UIC-78).
-pub const SKEW: &str = "would be skewed: an item can't stretch along axes turned from its own. \
-     Scale evenly, or choose Local or Pivot axes";
 
 /// How an item's channels take the tool's values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -216,37 +213,27 @@ pub(crate) fn transform_items(
                 next.scale *= factors;
                 next
             }
-            ItemEdit::About => about(base, id, target.frame, (translate, angles, factors))
-                .map_err(|e| match e {
-                    Refused::Skew => format!("{} {SKEW}", before.name),
-                    Refused::Other(e) => e,
-                })?,
+            ItemEdit::About => about(base, id, target.frame, (translate, angles, factors))?,
         };
         scene.item_mut(id).ok_or("Missing item")?.transform = next;
     }
     Ok(())
 }
 
-enum Refused {
-    Skew,
-    Other(String),
-}
-
 /// Item `id`'s channels in `base` after the world edit `values` about
 /// `frame`: a point v goes to C + B·(R·((Bᵀ·(v − C))·s) + d), as a mesh
 /// point does in a component transform. The item's pivot takes that as a
-/// point; its rotation and scale take the edit's turn and stretch.
+/// point; its rotation, shear and scale take the edit's turn and stretch.
 fn about(
     base: &Scene,
     id: u64,
     frame: ActionFrame,
     (translate, angles, factors): (DVec3, DVec3, DVec3),
-) -> std::result::Result<Transform, Refused> {
-    let other = |e: String| Refused::Other(e);
-    let item = base.item(id).ok_or_else(|| other("Missing item".into()))?;
+) -> Result<Transform> {
+    let item = base.item(id).ok_or("Missing item")?;
     let before = &item.transform;
     let parent = match item.parent {
-        Some(parent) => base.world_matrix(parent).map_err(other)?,
+        Some(parent) => base.world_matrix(parent)?,
         None => DMat4::IDENTITY,
     };
     let turn = DMat3::from_quat(DQuat::from_euler(
@@ -260,12 +247,10 @@ fn about(
     let edit = b * turn * DMat3::from_diagonal(factors) * b.transpose();
     let to_parent = parent.inverse();
     if parent.determinant() == 0. || !to_parent.is_finite() {
-        return Err(other(
-            "The parent's transform can't be inverted (a zero scale)".into(),
-        ));
+        return Err("The parent's transform can't be inverted (a zero scale)".into());
     }
     let mut next = before.clone();
-    let pivot = base.item_pivot(id).map_err(other)?;
+    let pivot = base.item_pivot(id)?;
     // A plain Move leaves the turn and the scale alone, exactly.
     let moves_only = angles == DVec3::ZERO && factors == DVec3::ONE;
     let moved = if moves_only {
@@ -290,19 +275,17 @@ fn about(
     let columns = [linear.x_axis, linear.y_axis, linear.z_axis];
     let lengths = columns.map(DVec3::length);
     if lengths.iter().any(|l| !l.is_finite() || *l <= 1e-12) {
-        return Err(other("Scale can't be zero".into()));
+        return Err("Scale can't be zero".into());
     }
     let unit = [0, 1, 2].map(|i| columns[i] / lengths[i]);
-    // Channels hold a turn and a scale along the item's own axes: those
-    // axes must still be square to each other.
+    // Axes that are no longer square to each other lean: the item takes a
+    // shear (item_shear.rs).
     let skew = unit[0]
         .dot(unit[1])
         .abs()
         .max(unit[0].dot(unit[2]).abs())
         .max(unit[1].dot(unit[2]).abs());
-    if skew > 1e-7 {
-        return Err(Refused::Skew);
-    }
+    let leans = skew > 1e-7 || before.shear != DVec3::ZERO;
     // Each scale channel keeps its sign, except where a negative factor
     // (Negative Scale) flips the item axis lying along the factor's axis.
     let mut sign = before
@@ -322,27 +305,37 @@ fn about(
             sign[j] = -sign[j];
         }
     }
-    let rotation =
-        |sign: [f64; 3]| DMat3::from_cols(unit[0] * sign[0], unit[1] * sign[1], unit[2] * sign[2]);
-    if rotation(sign).determinant() < 0. {
-        sign[0] = -sign[0];
-    }
-    let rotation = rotation(sign);
+    let (rotation, scale, shear) = if leans {
+        let parts = crate::item_shear::split(linear, DVec3::from_array(sign))
+            .ok_or("Scale can't be zero")?;
+        (parts.rotation, parts.scale, parts.shear)
+    } else {
+        let rotation = |sign: [f64; 3]| {
+            DMat3::from_cols(unit[0] * sign[0], unit[1] * sign[1], unit[2] * sign[2])
+        };
+        if rotation(sign).determinant() < 0. {
+            sign[0] = -sign[0];
+        }
+        let scale = DVec3::new(
+            lengths[0] * sign[0],
+            lengths[1] * sign[1],
+            lengths[2] * sign[2],
+        );
+        (rotation(sign), scale, DVec3::ZERO)
+    };
     // A turn that leaves the item's rotation as it was keeps the channel
     // values exactly; otherwise the angles nearest the ones it had.
     if !rotation.abs_diff_eq(own, 1e-12) {
         next.rotation = nearest_angles(before, DQuat::from_mat3(&rotation).normalize());
     }
-    let scale = DVec3::new(
-        lengths[0] * sign[0],
-        lengths[1] * sign[1],
-        lengths[2] * sign[2],
-    );
     if !scale.abs_diff_eq(
         before.scale,
         1e-12 * before.scale.abs().max_element().max(1.),
     ) {
         next.scale = scale;
+    }
+    if !shear.abs_diff_eq(before.shear, 1e-12) {
+        next.shear = shear;
     }
     Ok(next)
 }
