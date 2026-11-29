@@ -1,13 +1,16 @@
-//! The STEP import kit (examples/kits/step_import) end to end: packed,
-//! installed, turned on, and a STEP assembly imported through its helper
-//! and this crate's USD reader. It lives here rather than in core's
-//! tests/kits.rs because the kit writes .usda, which only a `usd` build
-//! reads.
+//! The STEP import kit end to end: packed, installed, turned on, and a
+//! STEP assembly imported through its helper and this crate's USD reader,
+//! also with parts picked through `structure` and `include`. It lives here
+//! rather than in core's tests/kits.rs because the kit writes .usda, which
+//! only a `usd` build reads.
 //!
-//! Ignored: packing builds the kit's Python runtime (a download of about
-//! 150 MB the first time). Run by hand:
-//! `cargo test --locked -p operandi-usd --features usd -- step_kit --ignored`
-//! (needs scripts/build-usd.sh's library, like every test here).
+//! The kit lives in its own repository (github.com/operandi3d/operandi-kit-step).
+//! Point `OPERANDI_STEP_KIT` at a checkout of it whose runtime is built
+//! (its `build-kit.sh`); without it the test does nothing. Ignored, since
+//! packing copies the kit's 160 MB runtime. Run by hand:
+//! `OPERANDI_STEP_KIT=<kit checkout> cargo test --locked -p operandi-usd --features usd -- step_kit --ignored`
+//! (needs scripts/build-usd.sh's library, like every test here). Core's
+//! tests/kits.rs covers the kit protocol itself with small test kits.
 use operandi_core::kit_folder::{self, KitState};
 use operandi_core::kit_import;
 use operandi_core::kit_manifest::this_platform;
@@ -19,6 +22,17 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// The STEP kit checkout `OPERANDI_STEP_KIT` names, if any.
+fn kit_source() -> Option<PathBuf> {
+    let dir = PathBuf::from(std::env::var_os("OPERANDI_STEP_KIT")?);
+    assert!(
+        dir.join("kit.toml").is_file(),
+        "OPERANDI_STEP_KIT={} has no kit.toml",
+        dir.display()
+    );
+    Some(dir)
+}
+
 fn scratch(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("operandi-step-kit-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -28,9 +42,9 @@ fn scratch(tag: &str) -> PathBuf {
 
 /// Packs and installs the kit into `root`/Kits, turned on; returns the
 /// installed kit folder.
-fn install_kit(root: &Path) -> PathBuf {
+fn install_kit(source: &Path, root: &Path) -> PathBuf {
     let packed = Command::new(repo().join("scripts/package-kit.sh"))
-        .arg(repo().join("examples/kits/step_import"))
+        .arg(source)
         .arg(root)
         .status()
         .unwrap();
@@ -53,14 +67,11 @@ fn install_kit(root: &Path) -> PathBuf {
 /// the Python build-kit.sh put in the source folder (an installed kit's
 /// isn't runnable until its helper first runs, issue #84): three
 /// brackets, a post and a leg used twice.
-fn assembly(dir: &Path) -> PathBuf {
-    let python = repo().join(format!(
-        "examples/kits/step_import/bin/{}/python/bin/python3",
-        this_platform()
-    ));
+fn assembly(source: &Path, dir: &Path) -> PathBuf {
+    let python = source.join(format!("bin/{}/python/bin/python3", this_platform()));
     let made = Command::new(python)
         .arg("-I")
-        .arg(repo().join("examples/kits/step_import/helper/tests/fixtures.py"))
+        .arg(source.join("helper/tests/fixtures.py"))
         .arg(dir)
         .output()
         .unwrap();
@@ -72,21 +83,29 @@ fn assembly(dir: &Path) -> PathBuf {
     dir.join("assembly.step")
 }
 
-fn import(kits: &Path, step: &Path) -> interchange::Imported {
+fn importer(kits: &Path) -> kit_import::KitImporter {
     let mut state = KitState::default();
     state.enabled.insert("step_import".into());
     let report = kit_import::load(&kit_folder::discover(kits), &state);
     assert!(report.problems.is_empty(), "{:?}", report.problems);
-    kit_import::run(&report.importers[0], step).unwrap()
+    report.importers[0].clone()
+}
+
+fn import(kits: &Path, step: &Path) -> interchange::Imported {
+    kit_import::run(&importer(kits), step).unwrap()
 }
 
 #[test]
-#[ignore = "packs the STEP kit (downloads its Python runtime); run by hand (see the comment)"]
+#[ignore = "packs the STEP kit from OPERANDI_STEP_KIT; run by hand (see the comment)"]
 fn the_step_kit_imports_an_assembly_with_instances_and_creases() {
+    let Some(source) = kit_source() else {
+        eprintln!("OPERANDI_STEP_KIT isn't set: no STEP kit to test");
+        return;
+    };
     interchange::set_usd_importer(crate::import);
     let root = scratch("e2e");
-    let kit = install_kit(&root);
-    let step = assembly(&root);
+    install_kit(&source, &root);
+    let step = assembly(&source, &root);
 
     // Polygons: six parts, three unique; repeats are Mesh Instances.
     let imported = import(&root.join("Kits"), &step);
@@ -114,9 +133,30 @@ fn the_step_kit_imports_an_assembly_with_instances_and_creases() {
     }
     assert!(meshes.iter().all(|i| i.subdivision.is_none()));
 
-    // SubD: the cage is Catmull-Clark with full-weight creases.
-    std::fs::write(kit.join("settings.toml"), "subd = true\n").unwrap();
-    let imported = import(&root.join("Kits"), &step);
+    // Picking parts: `structure` lists them, `include` brings in only the
+    // chosen ones (here the post), and the emptied assemblies stay out.
+    let imp = importer(&root.join("Kits"));
+    assert!(imp.structure);
+    let watch = operandi_core::kit_progress::ImportWatch::new();
+    let tree = kit_import::read_structure(&imp, &step, &watch).unwrap();
+    assert_eq!(tree.parts(), 6);
+    let post = tree
+        .nodes
+        .iter()
+        .find(|n| n.name.starts_with("Post"))
+        .unwrap();
+    let mut options = imp.default_options();
+    options.insert("include".into(), serde_json::json!([post.id]));
+    let picked = kit_import::run_watched(&imp, &step, &options, &watch).unwrap();
+    let meshes = picked.scene.items.iter().filter(|i| i.is_mesh()).count();
+    assert_eq!(meshes, 1, "{:?}", picked.notes);
+    assert!(!picked.scene.items.iter().any(|i| i.name.starts_with("Leg")));
+
+    // SubD: the cage is Catmull-Clark with full-weight creases. The
+    // import option wins over settings.toml, so it's given as one.
+    let mut options = imp.default_options();
+    options.insert("subd".into(), serde_json::json!(true));
+    let imported = kit_import::run_watched(&imp, &step, &options, &watch).unwrap();
     let owners: Vec<_> = imported
         .scene
         .items

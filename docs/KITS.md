@@ -207,7 +207,10 @@ hint = "A Catmull-Clark cage, creased on hard edges."   # the tooltip
 ### Choosing parts
 
 An importer whose file holds an assembly can let the person pick parts
-before anything is imported. Put `structure = true` on the `[[importer]]`
+before anything is imported. The STEP kit
+([operandi3d/operandi-kit-step](https://github.com/operandi3d/operandi-kit-step),
+its own repository) is a full example: options, progress, `structure`
+and `include`. Put `structure = true` on the `[[importer]]`
 table; the helper then answers a second verb:
 
 ```text

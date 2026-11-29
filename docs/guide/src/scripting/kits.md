@@ -54,7 +54,9 @@ is stopped.
 ## Import STEP files with the STEP kit
 
 The STEP kit (`step_import`) reads `.step` and `.stp` files from CAD
-programs. Install and turn it on as above, then import a STEP file from
+programs. It comes from its own page,
+[operandi-kit-step](https://github.com/operandi3d/operandi-kit-step), as a
+zip per kind of computer. Install and turn it on as above, then import a STEP file from
 **File > Import**.
 
 - The assembly comes in as it was built: a group for each assembly, named
