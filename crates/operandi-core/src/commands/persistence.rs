@@ -19,7 +19,19 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = RIG_CONTROLLERS_VERSION;
+const CURRENT_VERSION: u32 = VOLUME_DEFORMERS_VERSION;
+/// Version 77: deformers and a proxy on VDB Volumes (`Item::mesh_stack`
+/// and `Volume::proxy` on a volume item, volume_stack.rs). A v76 build
+/// would refuse the stack (and the unknown field); a volume without
+/// either keeps its older number.
+const VOLUME_DEFORMERS_VERSION: u32 = 77;
+fn has_v77_volume_deformers(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| {
+        i.volume
+            .as_deref()
+            .is_some_and(|v| v.proxy != 0 || i.mesh_stack.is_some())
+    })
+}
 /// Version 76: Auto Rig controllers (`CharacterRig::controllers` and
 /// Controller locators, acs3_controllers.rs). A v75 build would refuse the
 /// unknown field and locator kind.
@@ -731,7 +743,9 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v76_controllers(scene) {
+        version: if has_v77_volume_deformers(scene) {
+            VOLUME_DEFORMERS_VERSION
+        } else if has_v76_controllers(scene) {
             RIG_CONTROLLERS_VERSION
         } else if has_v75_selection_items(scene) {
             SELECTION_ITEMS_VERSION
@@ -923,6 +937,9 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < VOLUME_DEFORMERS_VERSION && has_v77_volume_deformers(&doc.scene) {
+        return Err("Deformers on VDB Volumes require native version 77".into());
     }
     if doc.version < RIG_CONTROLLERS_VERSION && has_v76_controllers(&doc.scene) {
         return Err("Auto Rig controllers require native version 76".into());

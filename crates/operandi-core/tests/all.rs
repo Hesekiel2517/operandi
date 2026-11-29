@@ -946,6 +946,8 @@ mod uv_seams_symmetry;
 mod uv_tools_spec;
 #[path = "uv_transform_pipe.rs"]
 mod uv_transform_pipe;
+#[path = "vdb_deformers.rs"]
+mod vdb_deformers;
 #[path = "vdb_volumes.rs"]
 mod vdb_volumes;
 #[path = "vertex_bevel_round.rs"]

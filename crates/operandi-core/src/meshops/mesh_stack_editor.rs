@@ -153,8 +153,9 @@ impl Editor {
             .active()
             .filter(|i| i.takes_mesh_stack())
             .ok_or("Select a mesh item to add a mesh operation to")?;
-        // GS-Q2: a splat stack takes deformers only (splat_stack.rs).
-        if item.is_splats() && !crate::splat_stack::takes_op(type_id) {
+        // GS-Q2, VDB-Q2: splat and volume stacks take deformers only
+        // (splat_stack.rs, volume_stack.rs).
+        if item.deformers_only() && !crate::splat_stack::takes_op(type_id) {
             return Err(crate::splat_stack::NOT_A_DEFORMER.into());
         }
         let id = item.id;

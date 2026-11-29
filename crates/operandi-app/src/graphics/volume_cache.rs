@@ -3,7 +3,8 @@
 //! that shows it. Reading a big cache takes a second or more, so it runs
 //! on its own thread and the viewport draws the volume's box until the
 //! bricks are ready; an error is kept so it is shown once, not retried
-//! every frame.
+//! every frame. Each deformed item's field (volume_deform_cache.rs) is
+//! kept here too, so one poll collects both.
 use operandi_core::volume::VolumeSource;
 use operandi_core::volume_bricks::{Bricks, LoadOptions};
 use std::collections::BTreeMap;
@@ -31,6 +32,8 @@ struct Entry {
 pub struct VolumeCache {
     entries: BTreeMap<VolumeSource, Entry>,
     frame: u64,
+    /// Deformed items' fields (volume_stack.rs in the core).
+    pub deforms: crate::volume_deform_cache::VolumeDeforms,
 }
 
 impl VolumeCache {
@@ -38,7 +41,7 @@ impl VolumeCache {
     /// something did (the views redraw).
     pub fn poll(&mut self) -> bool {
         self.frame += 1;
-        let mut changed = false;
+        let mut changed = self.deforms.poll();
         for entry in self.entries.values_mut() {
             if let Some(rx) = &entry.pending {
                 match rx.try_recv() {
@@ -77,7 +80,7 @@ impl VolumeCache {
 
     /// Whether a file is still being read (the app keeps repainting).
     pub fn loading(&self) -> bool {
-        self.entries.values().any(|e| e.pending.is_some())
+        self.entries.values().any(|e| e.pending.is_some()) || self.deforms.running()
     }
 
     /// `source`'s state, starting to read it the first time it is asked.

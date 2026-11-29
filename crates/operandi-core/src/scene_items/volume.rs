@@ -11,8 +11,9 @@
 //! Steps, Emission, Temp Min / Max, Density Cutoff).
 //!
 //! Provisional (VDB-Q1 in docs/SPECIFICATION_QUESTIONS.md): channel names,
-//! defaults and the panel are Operandi's own; rendering in Cycles,
-//! sequences and cage deformation come later.
+//! defaults and the panel are Operandi's own; rendering in Cycles and
+//! sequences come later. Deformers and a proxy mesh bend the volume
+//! without touching its voxels (volume_stack.rs, VDB-Q2).
 use crate::Result;
 use crate::scene::{Item, Scene, Transform};
 use glam::{DMat4, DVec3};
@@ -120,6 +121,15 @@ pub struct Volume {
     /// before (or without) the file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bounds: Option<[DVec3; 2]>,
+    /// The proxy mesh item the volume follows (Skin, Wrap or any stack on
+    /// it), 0 for none (volume_stack.rs). Left out of the file when 0, so
+    /// a scene without one still opens in a version 71 build.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub proxy: u64,
+}
+
+fn is_zero(v: &u64) -> bool {
+    *v == 0
 }
 
 impl Default for Volume {
@@ -151,6 +161,7 @@ impl Default for Volume {
             exposure: 1.0,
             jitter: true,
             bounds: None,
+            proxy: 0,
         }
     }
 }
@@ -250,6 +261,18 @@ impl Volume {
             glam::DVec4::W,
         );
         DMat4::from_scale(DVec3::splat(self.unit_scale)) * swap * DMat4::from_translation(-centre)
+    }
+
+    /// The bricks' texel space (texel i's centre at i + 0.5, the box from
+    /// 0 to [`Bricks::texel_dims`](crate::volume_bricks::Bricks::texel_dims))
+    /// into the item's own space: what the viewport ray marches in, and
+    /// what the deformers' lattice is laid out in (volume_stack.rs).
+    pub fn box_to_item(&self, bricks: &crate::volume_bricks::Bricks) -> DMat4 {
+        let stride = f64::from(bricks.stride);
+        let texel_to_index = DMat4::from_translation(bricks.origin.as_dvec3())
+            * DMat4::from_scale(DVec3::splat(stride))
+            * DMat4::from_translation(DVec3::splat(-0.5));
+        self.placement(bricks.file_bounds) * bricks.index_to_world * texel_to_index
     }
 
     /// `file_bounds` placed in the item's space (the box of its corners).

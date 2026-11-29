@@ -1093,7 +1093,12 @@ impl Operandi {
                     kinds: Vec::new(),
                 };
                 // VDB Volumes whose voxels are read (volume_ui.rs).
-                draw.kinds = crate::volume_ui::volume_draws(&mut self.volumes, display_scene);
+                draw.kinds = crate::volume_ui::volume_draws(
+                    &mut self.volumes,
+                    display_scene,
+                    &self.editor.scene,
+                    &self.editor.mesh_stack,
+                );
                 // Gaussian Splats whose splats are read (splat_ui.rs).
                 draw.kinds.extend(crate::splat_ui::splat_draws(
                     &mut self.splat_clouds,

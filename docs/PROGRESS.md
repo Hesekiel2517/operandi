@@ -67,6 +67,15 @@
   GSplatKit (MIT). Not yet: Cycles, live proxy deformation (core binding
   done), crop handles. Provisional: GS-Q1. GUI check:
   docs/GAUSSIAN_SPLATS_GUI_QA.md.
+- **VDB Volumes: deformers (2026-11-29, branch vdb-deform, GitHub #135):**
+  a VDB Volume's Mesh Stack takes the deformers, as Gaussian Splats' does
+  (same carrier, so every deformer, falloff and proxy works the same; Make
+  Proxy for Skin/Wrap). The voxels stay as read: a 32-cell lattice over
+  the volume's box is deformed, inverted into a 64-cell field of rest
+  texels in the background, and the viewport ray marches the field's box,
+  looking each sample up through it. Native version 77 when a volume has
+  a stack or proxy. Not yet: Cycles, baking a deformed VDB. Provisional:
+  VDB-Q2. GUI check: docs/VDB_VOLUME_GUI_QA.md steps 10-11.
 - **VDB Volumes, step 1 and 2 (2026-11-28, branch vdb-volume):** a VDB
   Volume item (Add Item > Volumes) reads an OpenVDB file (vendored vdb-rs,
   patched so damaged files are errors) in the background into an 8³ brick

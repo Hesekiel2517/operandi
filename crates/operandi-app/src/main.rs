@@ -665,6 +665,8 @@ mod usd_import_dialog;
 mod usd_render_tests;
 #[path = "graphics/volume_cache.rs"]
 mod volume_cache;
+#[path = "graphics/volume_deform_cache.rs"]
+mod volume_deform_cache;
 #[path = "graphics/volume_gpu.rs"]
 mod volume_gpu;
 #[path = "items/volume_ui.rs"]
@@ -3227,7 +3229,7 @@ impl Operandi {
             // A VDB Volume frames by its box.
             if (!selection || selected_whole_item(scene, i.id))
                 && let Some(v) = i.volume.as_deref()
-                && let Some([lo, hi]) = volume_ui::volume_box(&self.volumes, v)
+                && let Some([lo, hi]) = volume_ui::volume_box(&self.volumes, i.id, v)
             {
                 points.extend((0..8).map(|k| {
                     i.transform.point(DVec3::new(

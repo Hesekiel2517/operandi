@@ -1643,7 +1643,11 @@ impl Editor {
                         self.scene.next_id = next;
                         self.scene.add_splat_proxy(item, points)?;
                         self.next_item_id = self.scene.next_id;
-                        "Make Splat Proxy"
+                        if self.scene.item(item).is_some_and(|i| i.is_volume()) {
+                            "Make Volume Proxy"
+                        } else {
+                            "Make Splat Proxy"
+                        }
                     }
                     Command::EditVolume { item, volume } => {
                         self.scene.refuse_locked(&[item])?;
