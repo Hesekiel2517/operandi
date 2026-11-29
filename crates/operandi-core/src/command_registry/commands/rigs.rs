@@ -317,18 +317,22 @@ pub(super) const COMMANDS: &[Entry] = &[
         .side_effect()
         .operandi()
         .example("operandi.render.cancelRange"),
-    script("operandi.view.playblast", Render, "Records the active 3D view over a frame range, HUD hidden, to a movie or an image sequence and opens it (TL-71); needs the running app.")
+    script("operandi.view.playblast", Render, "Records the active 3D view or a camera over a frame range, HUD hidden, to a versioned movie (.mp4 or .mov) or an image sequence and opens it (TL-71); needs the running app.")
         .on_editor(
-            "Record the active 3D view for frames start..end (default the current range) at scale 1, 0.5 or 0.25 to an image sequence in folder (default the project's renders/), then open it unless open is false; needs the running app.",
+            "Record frames start..end (default the current range) of the active 3D view, or through camera (render or an id) at its render size, times scale, to folder (default the project's renders/) as name (tokens <scene> <camera> <date> <time> <v>; never overwrites), then open it unless open is false; needs the running app.",
             &[
             jopt("start", "number", "First frame."),
             jopt("end", "number", "Last frame."),
             jopt("range", "string", "current (default) or scene."),
-            jopt("scale", "number", "1, 0.5 or 0.25 of the view's size (default 1)."),
+            jopt("camera", "string", "view (default: the view as it is), render (the render camera) or a camera's id: the movie is that camera's render picture."),
+            jopt("width", "number", "Picture width in pixels (with height; default the camera's render size, or the view's)."),
+            jopt("height", "number", "Picture height in pixels (with width)."),
+            jopt("scale", "number", "Multiplier on the picture size, 0.05 to 4 (default 1)."),
             jopt("folder", "string", "Folder to write to."),
-            jopt("name", "string", "File name before the frame number (default Playblast)."),
+            jopt("name", "string", "Name template (default <scene>_<camera>_v<v>; <v> is the next free version)."),
             jopt("open", "boolean", "Open the result in the system player after (default true)."),
-            jopt("format", "string", "movie (default: an .mp4, through ffmpeg when it is installed; else the images) or images (a PNG sequence)."),
+            jopt("format", "string", "mp4 (default; also movie), mov (ProRes) or images (a PNG sequence). A movie needs ffmpeg; without it the images are kept."),
+            jopt("keep", "boolean", "Keep the frames in <name>_frames beside the movie (default false)."),
         ],
             crate::anim_commands::run,
         )

@@ -1215,15 +1215,19 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `height` (integer): Height in pixels (with width).
   - `camera` (integer): Camera item (default the render camera).
 - **`operandi.render.cancelRange`** — Stop the running frame range render or playblast. No arguments.
-- **`operandi.view.playblast`** — Record the active 3D view for frames start..end (default the current range) at scale 1, 0.5 or 0.25 to an image sequence in folder (default the project's renders/), then open it unless open is false; needs the running app.
+- **`operandi.view.playblast`** — Record frames start..end (default the current range) of the active 3D view, or through camera (render or an id) at its render size, times scale, to folder (default the project's renders/) as name (tokens <scene> <camera> <date> <time> <v>; never overwrites), then open it unless open is false; needs the running app.
   - `start` (number): First frame.
   - `end` (number): Last frame.
   - `range` (string): current (default) or scene.
-  - `scale` (number): 1, 0.5 or 0.25 of the view's size (default 1).
+  - `camera` (string): view (default: the view as it is), render (the render camera) or a camera's id: the movie is that camera's render picture.
+  - `width` (number): Picture width in pixels (with height; default the camera's render size, or the view's).
+  - `height` (number): Picture height in pixels (with width).
+  - `scale` (number): Multiplier on the picture size, 0.05 to 4 (default 1).
   - `folder` (string): Folder to write to.
-  - `name` (string): File name before the frame number (default Playblast).
+  - `name` (string): Name template (default <scene>_<camera>_v<v>; <v> is the next free version).
   - `open` (boolean): Open the result in the system player after (default true).
-  - `format` (string): movie (default: an .mp4, through ffmpeg when it is installed; else the images) or images (a PNG sequence).
+  - `format` (string): mp4 (default; also movie), mov (ProRes) or images (a PNG sequence). A movie needs ffmpeg; without it the images are kept.
+  - `keep` (boolean): Keep the frames in <name>_frames beside the movie (default false).
 - **`operandi.key.offset`** — Move the selected keys by frames in time and by value, one undo step (GE-40/45).
   - `frames` (number): Frames to move by (default 0).
   - `value` (number): Value to add (default 0).
