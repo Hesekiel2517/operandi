@@ -975,6 +975,13 @@ fn build_mesh(raw: RawMesh, notes: &mut Vec<String>) -> Result<Option<Mesh>> {
 /// degenerate and non-manifold or mismatched edges as exceptions (both
 /// noted), then the mesh is validated.
 pub fn finish_mesh(mesh: &mut Mesh, name: &str, notes: &mut Vec<String>) -> Result<()> {
+    // No keyhole polygons (Jason 2026-11-29): a polygon whose doubled
+    // bridge edges fake a hole comes in as ordinary polygons.
+    let (split, report) = crate::split_keyholes(mesh)?;
+    if report.any() {
+        *mesh = split;
+        notes.extend(report.note(name));
+    }
     let degenerate: BTreeSet<u32> = (0..mesh.faces.len())
         .filter(|&f| {
             let face = &mesh.faces[f];

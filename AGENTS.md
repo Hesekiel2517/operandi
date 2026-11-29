@@ -127,7 +127,7 @@ Run the full tier once before calling a tool done, and again only if you
 change shared code after that. At merge time it runs on the branch with
 main merged in, and main moves only when it passes: `scripts/merge-check.sh`
 does that run (and the strict area dependency check, as CI does; see
-CONTRIBUTING.md step 5), plus the Cycles, USD and Python extras (they only build
+CONTRIBUTING.md step 6), plus the Cycles, USD and Python extras (they only build
 with `--features cycles` / `usd` / `python`, so plain `cargo test` skips
 them): each is compiled on its own, then the tests run twice, with Cycles
 and USD on and then with Python on. 3D
@@ -206,6 +206,12 @@ debug builds.
 - Geometry, selection, commands, undo and file formats live in
   `operandi-core` and are testable without a window or GPU. The app
   translates input and draws.
+- **No keyhole polygons** (the maintainer, 2026-11-29): a polygon never
+  repeats a point. A tool that would leave a hole inside a polygon splits
+  it into ordinary polygons (see `polygon_merge::hole_free_pieces` and Path
+  Slice's bridges); importers run `split_keyholes`. Don't add code that
+  makes, accepts or special-cases keyholes. `no_keyholes.rs` checks every
+  command. See docs/ARCHITECTURE.md.
 - Component edits change mesh data; item transforms change item state. Keep
   them apart.
 - Each tool category has its own lifecycle (activate, drag, handles, live

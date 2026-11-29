@@ -1,7 +1,9 @@
-//! Merge of a region with holes (CMD-P-05, CMD-O-merge-ring-with-hole): one
-//! keyhole polygon that walks the outer border and each hole, joined by a
-//! doubled bridge, so the bridge's two points appear twice. It must survive
-//! undo, save and reopen, drawing, subdivision and every command.
+//! Merge of a region with holes (CMD-P-05, CMD-O-merge-ring-with-hole).
+//! Operandi has no keyhole polygons (Jason 2026-11-29, a deliberate
+//! difference from the reference's one keyhole polygon): the region is cut
+//! along two interior edge paths per hole into ordinary polygons, none
+//! repeating a point, that tile it exactly. The result must survive undo,
+//! save and reopen, drawing, subdivision and every command.
 use glam::DVec3;
 use operandi_core::*;
 use serde_json::Map;
@@ -89,23 +91,39 @@ fn filled(m: &Mesh, f: usize) -> f64 {
         .sum()
 }
 
+/// Every polygon is ordinary (no repeated point) and they tile `area`
+/// (twice the area in XY), drawn with their holes open.
+fn ordinary_tiling(m: &Mesh, area: f64) {
+    m.validate().unwrap();
+    assert!(m.attributes.degenerate_faces.is_empty());
+    let mut total = 0.;
+    for f in 0..m.faces.len() {
+        let v = &m.faces[f].vertices;
+        let distinct: std::collections::BTreeSet<_> = v.iter().collect();
+        assert_eq!(
+            distinct.len(),
+            v.len(),
+            "polygon {f} repeats a point: {v:?}"
+        );
+        assert!(area2(m, f) > 0.);
+        assert!((filled(m, f) * 2. - area2(m, f)).abs() < 1e-9);
+        total += area2(m, f);
+    }
+    assert!(
+        (total - area).abs() < 1e-9,
+        "covered {total}, expected {area}"
+    );
+}
+
 #[test]
-fn a_ring_merges_into_the_measured_keyhole() {
+fn a_ring_merges_into_two_ordinary_polygons() {
     let e = merged(grid_with_holes(3, 3, &[(1, 1)]));
     let m = mesh(&e);
-    assert_eq!(m.faces.len(), 1);
-    assert_eq!(
-        m.faces[0].vertices,
-        vec![0, 1, 2, 3, 7, 11, 15, 14, 10, 6, 5, 9, 10, 14, 13, 12, 8, 4]
-    );
-    // The bridge 10-14 stays an edge; the other interior edges are gone.
-    assert!(m.edges().contains(&(10, 14)));
-    assert!(!m.edges().contains(&(1, 5)));
-    assert!((area2(m, 0) - 16.).abs() < 1e-9, "9 - 1 squares, twice");
-    assert!(
-        (filled(m, 0) - 8.).abs() < 1e-9,
-        "the triangles leave the hole open"
-    );
+    assert_eq!(m.faces.len(), 2);
+    ordinary_tiling(m, 16.);
+    // Both pieces stay selected; all 16 points stay.
+    assert_eq!(e.scene.selection.faces, vec![0, 1]);
+    assert_eq!(m.vertices.len(), 16);
     // Undo and redo.
     let mut e = e;
     let after = mesh(&e).clone();
@@ -116,19 +134,34 @@ fn a_ring_merges_into_the_measured_keyhole() {
 }
 
 #[test]
-fn two_holes_join_into_one_polygon() {
-    let e = merged(grid_with_holes(5, 3, &[(1, 1), (3, 1)]));
+fn a_wide_ring_keeps_only_the_cut_paths_inner_points() {
+    // 5 × 5 minus the middle: the ring is two quads wide, so its interior
+    // points are deleted except those on the two cut paths.
+    let e = merged(grid_with_holes(5, 5, &[(2, 2)]));
     let m = mesh(&e);
-    m.validate().unwrap();
-    assert_eq!(m.faces.len(), 1);
-    // 15 - 2 squares; two bridges, each two repeated points.
-    assert!((area2(m, 0) - 26.).abs() < 1e-9);
-    assert_eq!(m.faces[0].vertices.len(), 16 + 4 + 4 + 4);
-    assert!((filled(m, 0) - 13.).abs() < 1e-9);
+    assert_eq!(m.faces.len(), 2);
+    ordinary_tiling(m, 48.);
 }
 
 #[test]
-fn a_keyhole_survives_save_reopen_subdivision_and_every_command() {
+fn two_holes_merge_into_three_ordinary_polygons() {
+    let e = merged(grid_with_holes(5, 3, &[(1, 1), (3, 1)]));
+    let m = mesh(&e);
+    assert_eq!(m.faces.len(), 3);
+    ordinary_tiling(m, 26.);
+}
+
+#[test]
+fn merge_faces_alone_refuses_a_region_with_a_hole() {
+    let m = grid_with_holes(3, 3, &[(1, 1)]);
+    let all: Vec<u32> = (0..m.faces.len() as u32).collect();
+    let e = merge_faces(&m, &all).unwrap_err();
+    assert!(e.contains("a region with a hole"), "{e}");
+    assert_eq!(hole_free_pieces(&m, &all).len(), 2);
+}
+
+#[test]
+fn a_merged_ring_survives_save_reopen_subdivision_and_every_command() {
     let base = merged(grid_with_holes(3, 3, &[(1, 1)]));
     let dir = std::env::temp_dir().join(format!("merge-holes-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -146,7 +179,8 @@ fn a_keyhole_survives_save_reopen_subdivision_and_every_command() {
     }
     std::fs::remove_dir_all(&dir).ok();
     let settings = subdivision::SubdivisionSettings::default();
-    let smooth = subdivision::toggle(mesh(&base), &[0], subdivision::Toggle::Subdivision).unwrap();
+    let smooth =
+        subdivision::toggle(mesh(&base), &[0, 1], subdivision::Toggle::Subdivision).unwrap();
     subdivision::subdivide(&smooth, &settings).unwrap();
     subdivision::display_surface(&smooth, &settings).unwrap();
     let mut panics = Vec::new();

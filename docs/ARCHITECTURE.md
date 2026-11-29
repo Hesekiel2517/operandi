@@ -80,6 +80,15 @@ builds) and `fixtures/` (original test scenes).
   weights, morphs), polygon tags (material, part, selection sets).
   Topology-only results (`edges`, `edge_counts`, `validate`) are memoised per
   topology in `topology_cache.rs` so drag frames stay fast.
+- **No keyhole polygons (rule, the maintainer, 2026-11-29).** A polygon
+  never repeats a point, so it can't fake a hole with doubled "bridge"
+  edges. No tool may make one: a cut or merge that would leave a hole
+  inside a polygon splits it into ordinary polygons instead (Merge,
+  Booleans, Path Slice, Edge Slice and Drill all do). Importers convert
+  keyholes on the way in (`keyholes.rs`, `split_keyholes`): two straight
+  bridges per hole, triangles only as a fallback. Tools can therefore
+  assume every polygon is one simple outline. `tests/no_keyholes.rs` runs
+  every command and fails if one makes a keyhole.
 - **Scene** (`scene.rs`): items (meshes, groups, locators, cameras, lights,
   backdrops, environments, render item), their transforms and hierarchy,
   the shader tree, images and selection.
