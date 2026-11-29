@@ -764,6 +764,8 @@ pub use selection_sets::UseSetMode;
 mod selection_continuation;
 #[path = "selections/selection_neighbour_loop.rs"]
 mod selection_neighbour_loop;
+#[path = "selections/selection_polygon_loop.rs"]
+mod selection_polygon_loop;
 #[path = "selections/selection_symmetry.rs"]
 mod selection_symmetry;
 pub use editor::*;
