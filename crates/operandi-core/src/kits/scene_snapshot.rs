@@ -70,7 +70,10 @@ pub fn answer(
     if name != "operandi.scene.snapshot" {
         return None;
     }
-    Some(geometry_arg(a).map(|g| snapshot(&e.scene, &g).to_string()))
+    // What renders read: mesh stacks, deformers and animation at the
+    // current time, Replicators with their copies.
+    let scene = e.evaluated(crate::evaluate::Purpose::Final);
+    Some(geometry_arg(a).map(|g| snapshot(&scene, &g).to_string()))
 }
 
 /// Rows 0-2 the axes, row 3 the position (row-vector convention).
@@ -101,7 +104,13 @@ fn snapshot(scene: &crate::Scene, geometry: &Geometry) -> Value {
     let tree = scene.shading_tree();
     let mut materials: BTreeMap<String, Value> = BTreeMap::new();
     let mut meshes = Vec::new();
-    for item in scene.items.iter().filter(|i| i.is_mesh()) {
+    // A Replicator's copies come as scatters (one per Replicator and
+    // source mesh), not as one mesh each.
+    for item in scene
+        .items
+        .iter()
+        .filter(|i| i.is_mesh() && crate::replicator::copy_replicator(i.id).is_none())
+    {
         let visible = scene.shows(item);
         let Ok(world) = scene.world_matrix(item.id) else {
             continue;
@@ -114,6 +123,38 @@ fn snapshot(scene: &crate::Scene, geometry: &Geometry) -> Value {
             "world": rows(world),
             "revision": revision(scene, item),
         });
+        if let Some(source) = scene.instance_source(item.id)
+            && let Value::Object(o) = &mut m
+        {
+            o.insert("instance_of".into(), json!(source));
+        }
+        // Visible to camera and Cast Shadows, from the shader over its
+        // first polygon (the Octane object layer is per object).
+        if visible
+            && let Some(face) = item.mesh.faces.iter().next()
+            && let Value::Object(o) = &mut m
+        {
+            let ancestors = scene.item_ancestors(item.id);
+            let locators = scene.locator_frames(item.id);
+            let ctx = Context {
+                item: item.id,
+                ancestors: &ancestors,
+                material: &face.material,
+                part: face.part.as_deref(),
+                sets: &[],
+                locators: &locators,
+            };
+            let sh = tree.evaluate(&ctx).shader;
+            o.insert(
+                "render".into(),
+                json!({
+                    "camera": sh.visible_to_camera,
+                    "shadows": sh.cast_shadows,
+                    "reflection": sh.visible_to_reflection,
+                    "refraction": sh.visible_to_refraction,
+                }),
+            );
+        }
         // Each tag's surface, as the first item that uses it sees it.
         if visible {
             let ancestors = scene.item_ancestors(item.id);
@@ -152,8 +193,37 @@ fn snapshot(scene: &crate::Scene, geometry: &Geometry) -> Value {
         "materials": materials,
         "environment": environment(scene),
         "lights": lights(scene),
+        "scatters": scatters(scene),
         "meshes": meshes,
     })
+}
+
+/// Every shown Replicator's copies, by source mesh: `id` is
+/// "<replicator>|<source>", `source` the mesh item whose geometry they
+/// show (ask for it by that id), `matrices` each copy's world rows.
+fn scatters(scene: &crate::Scene) -> Value {
+    let mut out = Vec::new();
+    for rep in scene.items.iter().filter(|i| i.replicator.is_some()) {
+        if !scene.shows(rep) {
+            continue;
+        }
+        let mut by_source: BTreeMap<u64, Vec<Value>> = BTreeMap::new();
+        for copy in crate::replicator::copies(scene, rep.id, false) {
+            by_source
+                .entry(copy.source)
+                .or_default()
+                .push(rows(copy.world));
+        }
+        for (source, matrices) in by_source {
+            out.push(json!({
+                "id": format!("{}|{}", rep.id, source),
+                "replicator": rep.id,
+                "source": source,
+                "matrices": matrices,
+            }));
+        }
+    }
+    Value::Array(out)
 }
 
 /// Every light that takes part in a render: its kind (lower case, as the
@@ -522,7 +592,10 @@ mod tests {
             .expect("a light");
         let s = ask(&e, json!({}));
         let lights = s["lights"].as_array().expect("lights");
-        let l = lights.iter().find(|l| l["id"] == json!(id)).expect("listed");
+        let l = lights
+            .iter()
+            .find(|l| l["id"] == json!(id))
+            .expect("listed");
         assert_eq!(l["kind"], "area");
         assert_eq!(l["intensity"], json!(3.0), "Dissolve dims it");
         assert_eq!(l["width"], json!(2.0));
