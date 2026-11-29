@@ -93,6 +93,7 @@ in `plasticity_settings.json` in this folder (`python/plink/config.py`):
 | `hard_edge_angle` | `25` | Degrees between CAD faces for a hard edge |
 | `materials` | `true` | Material tags per Plasticity material |
 | `center_pivots` | `false` | Each item's centre at its geometry's centre |
+| `instances` | `false` | Copies of a part (turned, moved, scaled, mirrored) come in as Mesh Instances of the first |
 | `facets` | `ngon` | `ngon`, `quad` or `tri` (`tri` skips the refacet after a refresh) |
 | `preset` | `standard` | `draft`, `standard`, `fine`, `ultra`: sets `tolerance` and `angle` |
 | `tolerance`, `angle` | `0.005`, `0.35` | Facet chord tolerance (m) and angle (radians) |
@@ -104,7 +105,7 @@ in `plasticity_settings.json` in this folder (`python/plink/config.py`):
 
 ## Not ported yet
 
-- Instance and replicator detection, bake pairs, and the CAD utilities
+- Replicators for copies, bake pairs, and the CAD utilities
   (select CAD faces and borders, part tags, live mirror, bevel on CAD
   borders, auto UV, QR guides, selection sets, merge coplanar, cleanup).
 - A push sends the item's position, not its rotation or scale.

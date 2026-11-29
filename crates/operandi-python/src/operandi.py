@@ -101,7 +101,7 @@ def mesh_set(points, polygons=None, item=None):
         raise CommandError(text)
 
 
-def put_items(entries, label="Put Items"):
+def put_items(entries, label="Put Items", instances=False):
     """Creates and changes many items as one undo step and returns their
     ids, in order. Much faster than one command per item for a bridge
     bringing a whole file in. Each entry is a dict:
@@ -112,9 +112,15 @@ def put_items(entries, label="Put Items"):
     corner as array("f"), "indices": array("i"), "faces": array("i") face
     id per loop (left out: triangles), "scale": 1.0, "z_up_to_y_up":
     False}, welded into shared points by Operandi; material (every
-    polygon's material tag), tags ({type: value}; "" removes), visible.
+    polygon's material tag), tags ({type: value}; "" removes), visible,
+    position, rotation (radians, XYZ order) and scale ([x, y, z] each),
+    instance_of (a mesh item's id) or instance_of_entry (an entry's
+    index): the item becomes a Mesh Instance showing that mesh.
+    instances=True finds copies among the entries' meshes (the same
+    polygons, the points turned, moved, scaled or mirrored) and makes them
+    instances of the first, placed by position, rotation and scale.
     Any problem refuses the whole call."""
-    ok, text = _operandi.put_items(label, list(entries))
+    ok, text = _operandi.put_items(label, list(entries), instances)
     if not ok:
         raise CommandError(text)
     return [int(i) for i in text.split()] if text else []

@@ -657,3 +657,76 @@ fn welding_a_cad_mesh_keeps_its_normals_and_finds_its_hard_edges() {
     );
     assert_eq!(operandi_core::vertex_normals::hard_edges(mesh).len(), 1);
 }
+
+/// Copies of one part (turned, moved, scaled, mirrored) come in as Mesh
+/// Instances of the first, each where its own points were.
+#[test]
+fn copies_of_a_part_become_instances_placed_like_the_copies() {
+    use glam::{DMat3, DQuat, DVec3};
+    use operandi_core::item_put::{ItemPut, find_instances};
+    use operandi_core::script_mesh::MeshData;
+    // An uneven wedge, so no turn maps it onto itself.
+    let base: Vec<DVec3> = [
+        [0., 0., 0.],
+        [2., 0., 0.],
+        [0., 1., 0.],
+        [0., 0., 3.],
+        [0.5, 0.2, 0.1],
+    ]
+    .iter()
+    .map(|p| DVec3::from_array(*p))
+    .collect();
+    let polygons = vec![vec![0, 2, 1], vec![0, 1, 3], vec![0, 3, 2], vec![1, 2, 3]];
+    let put = |m: DMat3, t: DVec3, centre: Option<DVec3>| {
+        let world: Vec<DVec3> = base.iter().map(|p| m * *p + t).collect();
+        let c = centre.unwrap_or(DVec3::ZERO);
+        ItemPut {
+            mesh: Some(MeshData {
+                points: world.iter().map(|p| (*p - c).to_array()).collect(),
+                polygons: polygons.clone(),
+            }),
+            position: centre.map(|c| c.to_array()),
+            ..Default::default()
+        }
+    };
+    let turn = DMat3::from_quat(DQuat::from_euler(glam::EulerRot::XYZ, 0.3, -1.1, 2.0));
+    let mirror = DMat3::from_diagonal(DVec3::new(-1., 1., 1.));
+    let copies = [
+        (
+            DMat3::IDENTITY,
+            DVec3::ZERO,
+            Some(DVec3::new(0.5, 0.25, 0.75)),
+        ),
+        (DMat3::IDENTITY, DVec3::new(5., 0., 0.), None),
+        (turn, DVec3::new(0., 4., -2.), None),
+        (turn * 2.5, DVec3::new(1., 1., 1.), None),
+        (turn * mirror, DVec3::new(-3., 0., 0.), None),
+    ];
+    let mut puts: Vec<ItemPut> = copies.iter().map(|(m, t, c)| put(*m, *t, *c)).collect();
+    // A different part with the same polygons stays its own mesh.
+    let mut other = put(
+        DMat3::from_diagonal(DVec3::new(1., 2., 1.)),
+        DVec3::ZERO,
+        None,
+    );
+    other.name = Some("Stretched".into());
+    puts.push(other);
+    let want: Vec<Vec<DVec3>> = copies
+        .iter()
+        .map(|(m, t, _)| base.iter().map(|p| *m * *p + *t).collect())
+        .collect();
+    assert_eq!(find_instances(&mut puts), 4);
+    assert!(puts[5].instance_of.is_none() && puts[5].mesh.is_some());
+    let mut e = operandi_core::Editor::default();
+    let ids = e.put_items("Copies", puts).unwrap();
+    let source = e.scene.item(ids[0]).unwrap().clone();
+    for (k, id) in ids.iter().enumerate().take(5).skip(1) {
+        let item = e.scene.item(*id).unwrap();
+        assert_eq!(item.instance_of, Some(ids[0]), "copy {k}");
+        let world = e.scene.world_matrix(*id).unwrap();
+        for (p, w) in source.mesh.vertices.iter().zip(&want[k]) {
+            let got = world.transform_point3(*p);
+            assert!((got - *w).length() < 1e-6, "copy {k}: {got} for {w}");
+        }
+    }
+}

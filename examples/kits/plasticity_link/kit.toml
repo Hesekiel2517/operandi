@@ -175,6 +175,11 @@ label = "Centre Pivots"
 kind = "check"
 
 [[panel.field]]
+key = "instances"
+label = "Copies as Instances"
+kind = "check"
+
+[[panel.field]]
 key = "z_up_to_y_up"
 label = "Z Up to Y Up"
 kind = "check"

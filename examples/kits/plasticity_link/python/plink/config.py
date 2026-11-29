@@ -18,6 +18,7 @@ DEFAULTS = {
     "hard_edge_angle": 25.0,    # degrees, between CAD faces
     "materials": True,          # Plasticity_Mat_<id> material tags
     "center_pivots": False,     # item centre at its geometry's centre
+    "instances": False,         # copies of a part as Mesh Instances
     # Refacet
     "facets": "ngon",           # ngon | quad | tri
     "preset": "standard",       # draft | standard | fine | ultra
