@@ -8886,4 +8886,7 @@ mod replica_render_tests;
 mod snapshot_tests;
 
 #[cfg(test)]
+mod kit_renderer_hydra_tests;
+
+#[cfg(test)]
 mod kit_renderer_tests;

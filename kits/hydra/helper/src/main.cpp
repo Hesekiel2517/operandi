@@ -10,24 +10,36 @@
 //       Print a picture's size, how much of it is covered (alpha > 0.5),
 //       its mean colour and its centre pixel: the smoke tests read this.
 //
+//   operandi-hydra render <snapshot folder> <output folder>
+//       Renderer-kit helper protocol 2 (docs/guide/src/kits/renderers.md):
+//       read the render snapshot, build a USD stage from it in memory,
+//       render it with Storm and write combined.exr.
+//
 // docs/guide/src/kits/hydra.md describes the kit.
 #include "helper.h"
+#include "stage.h"
 
 #include <pxr/imaging/hio/image.h>
 #include <pxr/usd/usdGeom/camera.h>
 
 #include <cstdio>
+#include <filesystem>
+#include <pxr/usd/sdf/layer.h>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <sstream>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 using namespace operandi_hydra;
 
 namespace {
 
+namespace fs = std::filesystem;
+
 int usage() {
-    std::cerr << "usage: operandi-hydra usd <file.usd> <out.exr|out.png> [--width W] [--height H] "
+    std::cerr << "usage: operandi-hydra render <snapshot folder> <output folder>\n"
+                 "       operandi-hydra usd <file.usd> <out.exr|out.png> [--width W] [--height H] "
                  "[--camera /Path]\n"
                  "       operandi-hydra stats <image>\n";
     return 2;
@@ -85,6 +97,103 @@ int render_usd_file(int argc, char** argv) {
     return 0;
 }
 
+// Protocol lines go to stdout, one per line, flushed at once so Operandi
+// sees them while the frame renders.
+void say(const char* key, const std::string& text) {
+    std::cout << key << ": " << text << std::endl;
+}
+
+bool env_is(const char* name, const char* value) {
+    const char* v = std::getenv(name);
+    return v && std::strcmp(v, value) == 0;
+}
+
+int render_snapshot(int argc, char** argv) {
+    if (argc != 4) return usage();
+    const fs::path snapshot_dir = argv[2];
+    const fs::path output = argv[3];
+    const fs::path cancel = output / ".cancel";
+    auto cancelled = [&] { return fs::exists(cancel); };
+    std::error_code ec;
+    fs::create_directories(output, ec);
+
+    say("status", "Reading the snapshot");
+    Snapshot snapshot;
+    std::string error;
+    if (!read_snapshot(snapshot_dir.string(), &snapshot, &error)) {
+        std::cerr << "Storm (Hydra): " << error << "\n";
+        return 1;
+    }
+    say("status", "Building the USD stage");
+    BuildOptions options;
+    if (const char* cache = std::getenv("OPERANDI_KIT_CACHE")) options.cache_dir = cache;
+    BuiltScene scene;
+    if (!build_stage(snapshot, options, &scene, &error)) {
+        std::cerr << "Storm (Hydra): the snapshot couldn't be read: " << error << "\n";
+        return 1;
+    }
+    say("progress", "0.1");
+    for (const std::string& note : scene.notes) say("note", note);
+    if (env_is("OPERANDI_HYDRA_DUMP_USDA", "1")) {
+        // For opening in usdview: the exact stage Storm gets.
+        const fs::path dump = output / "scene.usda";
+        if (scene.stage->GetRootLayer()->Export(dump.string())) {
+            std::string where = dump.string();
+            // The output folder goes when the render ends, unless Operandi
+            // keeps it; then the copy in the kit cache is the one to open.
+            if (!env_is("OPERANDI_KEEP_RENDER_SNAPSHOT", "1") && !options.cache_dir.empty()) {
+                const fs::path kept = fs::path(options.cache_dir) / "last-scene.usda";
+                fs::create_directories(options.cache_dir, ec);
+                fs::copy_file(dump, kept, fs::copy_options::overwrite_existing, ec);
+                if (!ec) where = kept.string();
+            }
+            say("note", "USD stage written to " + where);
+        } else {
+            say("note", "The USD stage couldn't be written to " + dump.string());
+        }
+    }
+    if (cancelled()) {
+        std::cerr << "Cancelled before rendering\n";
+        return 0;
+    }
+
+    say("status", "Rendering with Storm");
+    RenderRequest request;
+    request.stage = scene.stage;
+    request.camera = scene.camera;
+    request.width = scene.width;
+    request.height = scene.height;
+    request.clear = scene.clear;
+    request.dome_visible = scene.dome_visible;
+    request.cancelled = cancelled;
+    request.progress = [](float p) {
+        std::ostringstream text;
+        text << 0.1f + 0.8f * p;
+        say("progress", text.str());
+    };
+    Picture picture;
+    if (!render_with_storm(request, &picture, &error)) {
+        std::cerr << "Storm (Hydra): " << error << "\n";
+        return 1;
+    }
+    say("status", "Writing the picture");
+    // Written under another name, then renamed: Operandi never sees half a
+    // file.
+    const fs::path partial = output / "combined.partial.exr";
+    if (!write_picture(picture, partial.string(), &error)) {
+        std::cerr << "Storm (Hydra): " << error << "\n";
+        return 1;
+    }
+    fs::rename(partial, output / "combined.exr", ec);
+    if (ec) {
+        std::cerr << "Storm (Hydra): couldn't save combined.exr: " << ec.message() << "\n";
+        return 1;
+    }
+    say("picture", "combined");
+    say("progress", "1");
+    return 0;
+}
+
 int image_stats(int argc, char** argv) {
     if (argc != 3) return usage();
     HioImageSharedPtr image = HioImage::OpenForReading(argv[2]);
@@ -134,6 +243,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return usage();
     setup_plugins(argv[0]);
     const std::string mode = argv[1];
+    if (mode == "render") return render_snapshot(argc, argv);
     if (mode == "usd") return render_usd_file(argc, argv);
     if (mode == "stats") return image_stats(argc, argv);
     return usage();

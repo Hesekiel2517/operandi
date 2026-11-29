@@ -14,7 +14,7 @@ fn view() -> View {
 
 /// A box with five Replicator copies, a subdivided box, every light kind
 /// and an image map on every surface.
-fn busy_scene(image: &std::path::Path) -> Editor {
+pub(super) fn busy_scene(image: &std::path::Path) -> Editor {
     let mut e = Editor::default();
     e.dispatch(Command::NewMesh).unwrap();
     e.scene.active_mut().unwrap().mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::splat(0.5), 0)

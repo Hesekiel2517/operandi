@@ -23,6 +23,8 @@ file(GLOB PYTHON_INCLUDE_DIR LIST_DIRECTORIES true ${LIBRARY_PACK}/python/includ
 add_executable(operandi-hydra
   src/main.cpp
   src/image_out.cpp
+  src/ors_reader.cpp
+  src/ors_stage.cpp
   src/plugins.cpp
   src/storm.cpp
 )

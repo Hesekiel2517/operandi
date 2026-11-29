@@ -1,0 +1,87 @@
+<!-- help-ids: ; template: concept ; since: 0.1.0 -->
+# Rendering with Storm (Hydra)
+
+**Storm (Hydra)** is a second renderer that comes with Operandi on the
+Mac. It draws a frame in a second or two, with real materials and
+environment lighting, so it suits quick material and lighting checks.
+Cycles stays the renderer for final pictures.
+
+Storm is the fast renderer that comes with OpenUSD, and Hydra is
+OpenUSD's way of talking to renderers. Operandi hands Storm the same
+evaluated scene it hands Cycles: deformers, the Mesh Stack, Replicators
+and render-level subdivision are already applied.
+
+## Render with Storm
+
+1. Select the **Render** item and open its **Settings** tab.
+2. Set **Renderer** to **Storm (Hydra)**.
+3. Press F9 (**Render**), or use **Render Range**.
+
+The picture comes into the Render window and is saved exactly as a
+Cycles render is. Rows only Cycles reads (the ray depths, Noise
+Threshold, the Global Illumination tab) grey out; frame size, camera,
+frame range and Render Outputs stay live.
+
+The scene keeps the choice, so it opens with Storm next time. Set
+**Renderer** back to **Cycles** for a final render.
+
+## What Storm shows
+
+| Part of the scene | In Storm |
+|---|---|
+| Meshes, UVs, smoothing | As Cycles gets them. Both sides of every polygon are drawn. |
+| Materials | From each material's OpenPBR values, as MaterialX: colours, roughness, metalness, coat, emission, opacity, and image maps with their UV set, repeat, rotation and wrap. |
+| Directional, point, spot, area and cylinder lights | Yes, with the same strength units as Cycles, but without shadows (see below). |
+| Photometric lights | Lit as point lights; Storm doesn't read the IES profile. |
+| The Environment | Its colours and gradients light the scene and show behind it; a lat-long picture is used as it is. |
+| Cameras | Perspective and orthographic, with film shift and clipping. |
+
+When something can't be carried over, the Render window lists it in the
+render's notes instead of guessing. Things to expect there:
+
+- **Shader Tree layers with no MaterialX form yet** (procedurals, layered
+  blends, bump): the material is drawn from its nearest flat values.
+- **No shadows**: in this version Storm lights every surface a light
+  faces, whatever stands in between.
+- **Glass and transmission** are rough: Storm has no refraction.
+- **Mesh lights** glow but don't light other surfaces.
+- **Depth of field, motion blur and panorama cameras** aren't drawn.
+- **Portal lights, light linking, and linear or no falloff** are left out.
+- **Physical Sky** is drawn from its four-colour approximation, without
+  the sun disc.
+
+Storm makes only the **Final Color** picture for now; other Render
+Outputs are left out, with a note naming them. The Render Preview
+keeps using Cycles.
+
+## Turning it off
+
+Storm comes in a kit called **hydra**, inside the app, and is on until
+you turn it off. To turn it off, run `operandi.kit.disable id:hydra`;
+`operandi.kit.enable id:hydra` turns it back on. `operandi.kit.list`
+shows it as "on, bundled". A scene set to Storm then says so when you
+press F9, and you can pick Cycles instead.
+
+On Windows and Linux the choice shows **Storm (Hydra) (not available on
+this computer)** for now.
+
+## For kit authors: seeing what Storm got
+
+Storm reads a USD stage the kit builds in memory from the render
+snapshot. To look at that stage:
+
+1. Start Operandi with `OPERANDI_HYDRA_DUMP_USDA=1` in its environment
+   (and `OPERANDI_KEEP_RENDER_SNAPSHOT=1` to keep the render's folders).
+2. Render. The render's notes say where `scene.usda` was written.
+3. Open it in any USD viewer. Without `OPERANDI_KEEP_RENDER_SNAPSHOT`,
+   the copy kept is `last-scene.usda` in the kit's cache folder.
+
+The kit's helper is its own program, `operandi-hydra`, under the Apache
+licence; it reads the snapshot described in [The render snapshot
+(ORS)](../kits/ors.md) and speaks [helper protocol 2](../kits/renderers.md).
+
+## Related
+
+- [Renderers and helper protocol 2](../kits/renderers.md)
+- [The render snapshot (ORS)](../kits/ors.md)
+- [Render passes](render-passes.md)

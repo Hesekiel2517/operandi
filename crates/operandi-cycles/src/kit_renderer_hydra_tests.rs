@@ -1,0 +1,256 @@
+//! The bundled Hydra kit (kits/hydra) end to end: a snapshot of a lit
+//! cube rendered by its helper with Storm, and the USD stage the helper
+//! builds from a snapshot. Needs the helper built
+//! (`scripts/build-hydra-helper.sh`, which needs Blender's library pack);
+//! where it isn't, these tests say so and pass, so CI without the pack
+//! skips them cleanly.
+use super::*;
+use operandi_core::camera_light::{LightKind, LightSettings};
+use operandi_core::kit_folder::{self, KitState};
+use operandi_core::kit_render::{self, KitRenderer};
+use operandi_core::render_snapshot::{self, Snapshot as OrsSnapshot};
+use operandi_core::{Command, Editor, Mesh, Transform};
+use std::path::PathBuf;
+
+/// The kit folder the build script lays out, when it's there.
+fn built_kit() -> Option<PathBuf> {
+    let kits = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../development/hydra/kit");
+    let helper = kits.join("hydra/bin/macos-aarch64/operandi-hydra");
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) && helper.is_file() {
+        Some(kits)
+    } else {
+        eprintln!("skipped: the Hydra helper isn't built (scripts/build-hydra-helper.sh)");
+        None
+    }
+}
+
+fn storm(kits: &std::path::Path, caches: &std::path::Path) -> KitRenderer {
+    // A bundled kit is on unless the user turned it off; this one is read
+    // as an ordinary kit, so turn it on.
+    let mut state = KitState::default();
+    state.enabled.insert("hydra".into());
+    let report = kit_render::load(&kit_folder::discover(kits), &state, caches);
+    assert!(report.problems.is_empty(), "{:?}", report.problems);
+    let renderer = report
+        .renderers
+        .into_iter()
+        .find(|r| r.id == "hydra.storm")
+        .expect("the kit's Storm renderer");
+    assert_eq!(renderer.label, "Storm (Hydra)");
+    renderer
+}
+
+fn temp(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("oc-hydra-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// A 1 m cube on the origin lit by one directional light from above and
+/// in front.
+fn lit_cube() -> Editor {
+    let mut e = Editor::default();
+    e.dispatch(Command::NewMesh).unwrap();
+    e.scene.active_mut().unwrap().mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 0).unwrap().into();
+    e.scene
+        .add_light(
+            LightSettings::new(LightKind::Directional),
+            Transform {
+                rotation: DVec3::new(-50f64, 30., 0.).map(f64::to_radians),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    e
+}
+
+fn view() -> View {
+    View::perspective(DVec3::new(0., 0., 4.), DVec3::X, DVec3::Y, -DVec3::Z, 0.4)
+}
+
+#[test]
+fn the_hydra_kit_renders_a_lit_cube_with_storm() {
+    let Some(kits) = built_kit() else { return };
+    let out = temp("render");
+    let renderer = storm(&kits, &out.join("caches"));
+    let e = lit_cube();
+    let meshes = scene_meshes(&e.scene).unwrap();
+    let settings = final_settings(&e.scene, 64, 48, view(), &[]);
+    let names = vec!["combined".to_owned()];
+    let prepared = snapshot::prepare(&e.scene, &meshes, &settings, &names);
+    let control = RenderControl::default();
+    let image =
+        kit_renderer::render(&renderer, prepared, &meshes, &settings, None, &control).unwrap();
+    assert_eq!((image.width, image.height), (64, 48));
+    assert_eq!(image.rgba.len(), 64 * 48 * 4);
+    let px = |x: usize, y: usize| &image.rgba[(y * 64 + x) * 4..(y * 64 + x) * 4 + 4];
+    // The cube covers the centre, lit; the picture isn't empty.
+    let centre = px(32, 24);
+    assert!(centre[3] > 0.99, "the cube covers the centre: {centre:?}");
+    assert!(
+        centre[0] + centre[1] + centre[2] > 0.05,
+        "the cube is lit: {centre:?}"
+    );
+    // The cube's front face is about 17 pixels across at 4 m.
+    let lit = image
+        .rgba
+        .chunks(4)
+        .filter(|p| p[0] + p[1] + p[2] > 0.01)
+        .count();
+    assert!(lit > 200, "only {lit} pixels have any light");
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+#[test]
+fn the_hydra_helper_builds_a_usd_stage_from_a_snapshot() {
+    let Some(kits) = built_kit() else { return };
+    let dir = temp("stage");
+    let e = lit_cube();
+    let meshes = scene_meshes(&e.scene).unwrap();
+    let settings = final_settings(&e.scene, 40, 30, view(), &[]);
+    let names = vec!["combined".to_owned()];
+    let snap = snapshot::finish(
+        snapshot::prepare(&e.scene, &meshes, &settings, &names),
+        &meshes,
+    );
+    let snap_dir = dir.join("snapshot");
+    let out_dir = dir.join("output");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    render_snapshot::write(&snap, &snap_dir).unwrap();
+    let helper = kits.join("hydra/bin/macos-aarch64/operandi-hydra");
+    let run = std::process::Command::new(&helper)
+        .arg("render")
+        .arg(&snap_dir)
+        .arg(&out_dir)
+        .env("OPERANDI_KIT_PROTOCOL", "2")
+        .env("OPERANDI_KIT_DIR", kits.join("hydra"))
+        .env("OPERANDI_KIT_CACHE", dir.join("cache"))
+        .env("OPERANDI_HYDRA_DUMP_USDA", "1")
+        .env("OPERANDI_KEEP_RENDER_SNAPSHOT", "1")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        run.status.success(),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    // The protocol lines Operandi reads.
+    assert!(stdout.contains("status: Rendering with Storm"), "{stdout}");
+    assert!(stdout.contains("picture: combined"), "{stdout}");
+    assert!(stdout.lines().any(|l| l == "progress: 1"), "{stdout}");
+    assert!(out_dir.join("combined.exr").is_file());
+    // The stage it rendered, as the dump option writes it.
+    let usda = std::fs::read_to_string(out_dir.join("scene.usda")).unwrap();
+    for wanted in [
+        "upAxis = \"Y\"",
+        "def Camera \"Camera\"",
+        "def Mesh \"G0_",
+        "def DistantLight \"L0_",
+        "bool inputs:normalize = 1",
+        "ND_open_pbr_surface_surfaceshader",
+        "UsdPreviewSurface",
+        "rel material:binding",
+        "uniform token subdivisionScheme = \"none\"",
+    ] {
+        assert!(usda.contains(wanted), "no {wanted} in the stage:\n{usda}");
+    }
+    // 12 triangles of the cube.
+    assert!(usda.contains("int[] faceVertexCounts = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_hydra_helper_reports_a_broken_snapshot_on_its_last_line() {
+    let Some(kits) = built_kit() else { return };
+    let dir = temp("broken");
+    std::fs::write(dir.join("scene.json"), b"{\"format\": \"something else\"}").unwrap();
+    let run = std::process::Command::new(kits.join("hydra/bin/macos-aarch64/operandi-hydra"))
+        .arg("render")
+        .arg(&dir)
+        .arg(dir.join("out"))
+        .output()
+        .unwrap();
+    assert!(!run.status.success());
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr
+            .lines()
+            .last()
+            .is_some_and(|l| l.contains("isn't an Operandi render snapshot")),
+        "{stderr}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Runs the helper on `snap` with the stage dump on; returns its stdout
+/// and the stage.
+fn render_with_dump(
+    kits: &std::path::Path,
+    snap: &OrsSnapshot,
+    dir: &std::path::Path,
+) -> (String, String) {
+    let snap_dir = dir.join("snapshot");
+    let out_dir = dir.join("output");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    render_snapshot::write(snap, &snap_dir).unwrap();
+    let run = std::process::Command::new(kits.join("hydra/bin/macos-aarch64/operandi-hydra"))
+        .arg("render")
+        .arg(&snap_dir)
+        .arg(&out_dir)
+        .env("OPERANDI_KIT_CACHE", dir.join("cache"))
+        .env("OPERANDI_HYDRA_DUMP_USDA", "1")
+        .env("OPERANDI_KEEP_RENDER_SNAPSHOT", "1")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&run.stdout).into_owned();
+    assert!(
+        run.status.success(),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert!(out_dir.join("combined.exr").is_file());
+    let usda = std::fs::read_to_string(out_dir.join("scene.usda")).unwrap();
+    (stdout, usda)
+}
+
+#[test]
+fn the_hydra_helper_carries_copies_every_light_kind_and_an_image_map() {
+    let Some(kits) = built_kit() else { return };
+    let dir = temp("busy");
+    // The image map's file isn't a real picture: Storm must carry on.
+    let image = dir.join("grid.png");
+    let e = super::snapshot_tests::busy_scene(&image);
+    let scene = e.evaluated(operandi_core::evaluate::Purpose::Final);
+    let meshes = scene_meshes(&scene).unwrap();
+    let settings = final_settings(&scene, 48, 36, view(), &[]);
+    let snap = snapshot::snapshot(&scene, &meshes, &settings, &["combined".to_owned()]);
+    let (stdout, usda) = render_with_dump(&kits, &snap, &dir);
+    // The Replicator's five copies and their original instance one class.
+    assert_eq!(usda.matches("instanceable = true").count(), 6, "{usda}");
+    assert!(
+        usda.contains("class \"Prototypes\"") || usda.contains("class \"P"),
+        "{usda}"
+    );
+    for wanted in [
+        "def DistantLight",
+        "def SphereLight",
+        "def RectLight",
+        "def CylinderLight",
+        "ShapingAPI",
+        "float inputs:shaping:cone:angle",
+        "ND_image_color3",
+        "UsdUVTexture",
+    ] {
+        assert!(usda.contains(wanted), "no {wanted} in the stage:\n{usda}");
+    }
+    // What Storm can't carry is said, not faked.
+    for note in [
+        "mesh lights only glow",
+        "Left out (no Storm equivalent): portal",
+    ] {
+        assert!(stdout.contains(note), "no note \"{note}\":\n{stdout}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
