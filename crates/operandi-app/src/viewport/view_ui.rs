@@ -2376,19 +2376,12 @@ impl Operandi {
                     kind == HandleKind::Rings
                         || (kind == HandleKind::Combined && (3..6).contains(&axis))
                 }) {
+                    // #156: a closed ring, no arrowhead.
                     let ring = self.rotation_ring(axis % 3, r);
                     painter.add(Shape::line(
-                        ring.clone(),
+                        ring,
                         Stroke::new(self.handle_preferences.line_width, color),
                     ));
-                    if ring.len() > 1 {
-                        handle_arrow_head(
-                            &painter,
-                            ring[ring.len() - 2],
-                            ring[ring.len() - 1],
-                            color,
-                        );
-                    }
                 } else {
                     if uniform {
                         // PH-31: a larger circle for uniform scale; only its

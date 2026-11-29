@@ -563,6 +563,9 @@ mod rig_tab_tests;
 mod rig_ui_tests;
 #[path = "rigging/rig_user_channels_ui.rs"]
 mod rig_user_channels_ui;
+#[cfg(test)]
+#[path = "view/rotate_ring_tests.rs"]
+mod rotate_ring_tests;
 #[path = "transforms/scale_offset_dialog.rs"]
 mod scale_offset_dialog;
 #[path = "files/scenes.rs"]

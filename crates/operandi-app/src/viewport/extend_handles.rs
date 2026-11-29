@@ -42,12 +42,12 @@ impl Operandi {
                 }
             }
             if shown.rotate
-                && let Some(end) = self.rotation_ring(axis, r).last()
+                && let Some(end) = self.ring_handle_end(axis, r)
             {
                 out.push((
                     3 + axis,
                     origin,
-                    *end,
+                    end,
                     format!("Rotate {}", ["X", "Y", "Z"][axis]),
                 ));
             }
