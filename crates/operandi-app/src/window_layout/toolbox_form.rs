@@ -99,12 +99,12 @@ pub(super) const BAKING_FORM: &str = "toolbox.game.baking";
 /// The Animation set's form (Jason, 2026-11-23).
 pub(super) const ANIMATION_FORM: &str = "toolbox.animation";
 
-/// How long a press on a tool flyout is held before its list opens.
-const HOLD_SECONDS: f64 = 0.35;
-/// How long a press on a hold cell is held before its menu opens: the
-/// same short hold as a flyout (N24, UIC-25; it was 0.8 s, long enough to
-/// seem not to work).
-const HOLD_CELL_SECONDS: f64 = HOLD_SECONDS;
+/// How long a press on a tool flyout or a hold cell is held before its
+/// list opens: Preferences > Defaults > UI > Button Stack Hold Time
+/// (TMB-32; 0.35 s by default, N24, UIC-25).
+fn hold_seconds() -> f64 {
+    crate::toolbar_mode::hold_seconds()
+}
 
 /// The shipped forms, with the user's copies from `layouts_folder`'s
 /// Forms folder on top (LAY-87).
@@ -148,7 +148,7 @@ fn as_cell(style: ButtonStyle) -> ButtonStyle {
 const COMPACT_GROUP_GAP: f32 = 8.;
 
 /// A control's icon: its own, or its tool's for a tool's line.
-fn control_icon(control: &Control, line: &str) -> Option<icons::Icon> {
+pub(super) fn control_icon(control: &Control, line: &str) -> Option<icons::Icon> {
     control
         .icon
         .as_deref()
@@ -292,8 +292,48 @@ impl Operandi {
         // TMB-03, TMB-04: Compact keeps the order and grouping as one
         // column of icons; names and group labels hide.
         let compact = self.toolbar.drawing_compact;
+        // The Collapsed pop-out (TMB-11, revised 2026-11-29): one tool per
+        // row, icon and name, under the same group headers.
+        let list = self.toolbar.drawing_list;
         let mut drawn = false;
         for item in items {
+            if list && skip == 0 {
+                let row = |ui: &Ui| vec2(ui.available_width(), row_height());
+                match &item {
+                    Item::Row(controls, _, _) => {
+                        for control in controls {
+                            if let Some(widget) = &control.widget {
+                                let width = ui.available_width();
+                                self.form_row_widget(ui, widget, width);
+                            } else if let Some(cf::FormRef::Inline(hold)) = &control.form {
+                                let size = row(ui);
+                                self.form_hold(
+                                    ui,
+                                    &control.tooltip,
+                                    &hold.controls,
+                                    IconMode::Both,
+                                    size,
+                                );
+                            } else {
+                                self.form_button(ui, control, IconMode::Both, Place::Column);
+                            }
+                        }
+                        continue;
+                    }
+                    Item::Button(control, _) => {
+                        self.form_button(ui, control, IconMode::Both, Place::Column);
+                        continue;
+                    }
+                    Item::Hold {
+                        tooltip, controls, ..
+                    } => {
+                        let size = row(ui);
+                        self.form_hold(ui, tooltip, controls, IconMode::Both, size);
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
             if compact {
                 match item {
                     // Folding is Open's: Compact shows every group.
@@ -941,12 +981,12 @@ impl Operandi {
             .unwrap_or(false);
         if response.is_pointer_button_down_on() && !open {
             let (now, pressed) = ui.input(|i| (i.time, i.pointer.press_start_time()));
-            if pressed.is_some_and(|t| now - t >= HOLD_SECONDS) {
+            if pressed.is_some_and(|t| now - t >= hold_seconds()) {
                 open = true;
                 ui.ctx().data_mut(|d| d.insert_temp(held_id, true));
             } else {
                 ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_secs_f64(HOLD_SECONDS));
+                    .request_repaint_after(std::time::Duration::from_secs_f64(hold_seconds()));
             }
         }
         if response.secondary_clicked() {
@@ -1022,7 +1062,7 @@ impl Operandi {
 
     /// A hold cell (`command_form::Style::Hold`, batch 7: the Create tab's
     /// Tube): a click runs the first of `controls`; a right-click or a
-    /// press held [`HOLD_CELL_SECONDS`] opens a menu of them all, each lit
+    /// press held the hold time opens a menu of them all, each lit
     /// from its answer. It wears the first lit command's icon (else the
     /// first's), lights while any is on and greys (with the first reason)
     /// only while none can run (UIC-223).
@@ -1094,7 +1134,7 @@ impl Operandi {
         ));
         let pressed_for = ui.input(|i| i.pointer.press_start_time().map(|t| i.time - t));
         let holding = response.is_pointer_button_down_on() && response.contains_pointer();
-        let held = holding && pressed_for.is_some_and(|t| t > HOLD_CELL_SECONDS);
+        let held = holding && pressed_for.is_some_and(|t| t > hold_seconds());
         // Remembered until the release, which then doesn't also run the
         // cell (N24: with the short hold, that release still counts as a
         // click).
@@ -1103,7 +1143,7 @@ impl Operandi {
             ui.ctx().data_mut(|d| d.insert_temp(held_id, true));
         }
         if holding && !held {
-            let left = HOLD_CELL_SECONDS - pressed_for.unwrap_or(0.) + 0.01;
+            let left = hold_seconds() - pressed_for.unwrap_or(0.) + 0.01;
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_secs_f64(left.max(0.01)));
         }

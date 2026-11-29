@@ -306,6 +306,8 @@ mod interchange_ui;
 mod item_common_ui;
 #[path = "items/item_extras_ui.rs"]
 mod item_extras_ui;
+#[path = "graphics/item_kinds_gpu.rs"]
+mod item_kinds_gpu;
 #[path = "items/item_list_ui.rs"]
 mod item_list_ui;
 #[path = "items/items_tree.rs"]
@@ -464,6 +466,8 @@ mod plane_handles_tests;
 #[cfg(test)]
 #[path = "create_tools/plane_teapot_tests.rs"]
 mod plane_teapot_tests;
+#[path = "anim/playblast_output.rs"]
+mod playblast_output;
 #[path = "tools/poly_haul_drag.rs"]
 mod poly_haul_drag;
 #[path = "polygons/polygon_align.rs"]
@@ -622,6 +626,12 @@ mod solid_sketch_ui;
 mod space_mouse;
 #[path = "polygons/spike_panel.rs"]
 mod spike_panel;
+#[path = "graphics/splat_cache.rs"]
+mod splat_cache;
+#[path = "graphics/splat_gpu.rs"]
+mod splat_gpu;
+#[path = "items/splat_ui.rs"]
+mod splat_ui;
 #[path = "items/statistics_ui.rs"]
 mod statistics_ui;
 #[path = "graphics/subd_gpu.rs"]
@@ -636,6 +646,8 @@ mod subdivide_tab_tests;
 mod subdivide_ui;
 #[path = "view/subdivision_view.rs"]
 mod subdivision_view;
+#[path = "polygons/taz_kits_dialog.rs"]
+mod taz_kits_dialog;
 #[path = "topology_tools/topology_mode.rs"]
 mod topology_mode;
 #[path = "topology_tools/topology_pen_ui.rs"]
@@ -649,6 +661,12 @@ mod usd_import_dialog;
 #[cfg(all(test, feature = "cycles", feature = "usd"))]
 #[path = "render/usd_render_tests.rs"]
 mod usd_render_tests;
+#[path = "graphics/volume_cache.rs"]
+mod volume_cache;
+#[path = "graphics/volume_gpu.rs"]
+mod volume_gpu;
+#[path = "items/volume_ui.rs"]
+mod volume_ui;
 // Pen-tablet input is read only on macOS; elsewhere the code is unused.
 #[path = "render/bake_dialogs.rs"]
 mod bake_dialogs;
@@ -740,6 +758,8 @@ mod tool_framing;
 mod tool_split;
 #[path = "window_layout/tool_tab_cycle.rs"]
 mod tool_tab_cycle;
+#[path = "window_layout/toolbar_collapsed.rs"]
+mod toolbar_collapsed;
 #[path = "window_layout/toolbar_mode.rs"]
 mod toolbar_mode;
 #[path = "window_layout/toolbox.rs"]
@@ -854,6 +874,10 @@ struct Operandi {
     value_presets: value_presets::ValuePresets,
     film_back_naming: Option<String>,
     subdivision_cache: subdivision_view::SubdivisionCache,
+    /// VDB Volumes' voxels, read in the background (volume_cache.rs).
+    volumes: volume_cache::VolumeCache,
+    /// Gaussian Splats clouds, read in the background (splat_cache.rs).
+    splat_clouds: splat_cache::SplatCache,
     /// Item geometry kept on the graphics card (CPU side).
     resident_cache: gpu_scene::Resident,
     /// Each mesh's edge list for edge picking, by item.
@@ -1124,6 +1148,8 @@ struct Operandi {
     uv_brush: Option<uv_ops_ui::UvBrush>,
     /// The open Select tab tool dialog (SL-xx).
     select_dialog: Option<select_tools_ui::SelectDialog>,
+    /// Heat Weight / Auto Part by Distance (Taz' kits).
+    kit_dialog: Option<taz_kits_dialog::KitDialog>,
     /// Retopo Sketch's stroke so far (world points on the background).
     retopo_stroke: Vec<DVec3>,
     /// Mesh Paint's click or stroke in progress (mesh_paint_ui.rs).
@@ -1294,6 +1320,8 @@ struct Operandi {
     vertex_normal_tools: vertex_normal_ui::VnState,
     /// The Statistics panel (statistics_ui.rs).
     statistics: Box<statistics_ui::StatsState>,
+    /// The Render Passes panel and pass batch renders (render_passes_ui.rs).
+    passes_ui: render_passes_ui::PassesUi,
     mesh_constraint_popover: Option<Pos2>,
     mesh_constraint_pinned: bool,
     mesh_constraint_entered: bool,
@@ -1824,6 +1852,8 @@ impl Operandi {
             value_presets: Default::default(),
             film_back_naming: None,
             subdivision_cache: Default::default(),
+            volumes: Default::default(),
+            splat_clouds: Default::default(),
             resident_cache: Default::default(),
             edge_cache: Default::default(),
             tweak_hover_cache: Default::default(),
@@ -1989,6 +2019,7 @@ impl Operandi {
             relax_mesh: None,
             uv_brush: None,
             select_dialog: None,
+            kit_dialog: None,
             retopo_stroke: Vec::new(),
             mesh_paint: Default::default(),
             mesh_paint_memory: None,
@@ -2082,6 +2113,7 @@ impl Operandi {
             mesh_constraint: Default::default(),
             vertex_normal_tools: Default::default(),
             statistics: Default::default(),
+            passes_ui: Default::default(),
             mesh_constraint_popover: None,
             mesh_constraint_pinned: false,
             mesh_constraint_entered: false,
@@ -3174,6 +3206,32 @@ impl Operandi {
             {
                 points.extend(corners);
             }
+            // Gaussian Splats frame by their box.
+            if (!selection || selected_whole_item(scene, i.id))
+                && let Some(s) = i.splats.as_deref()
+                && let Some([lo, hi]) = splat_ui::splat_box(&self.splat_clouds, s)
+            {
+                points.extend((0..8).map(|k| {
+                    i.transform.point(DVec3::new(
+                        if k & 1 == 0 { lo.x } else { hi.x },
+                        if k & 2 == 0 { lo.y } else { hi.y },
+                        if k & 4 == 0 { lo.z } else { hi.z },
+                    ))
+                }));
+            }
+            // A VDB Volume frames by its box.
+            if (!selection || selected_whole_item(scene, i.id))
+                && let Some(v) = i.volume.as_deref()
+                && let Some([lo, hi]) = volume_ui::volume_box(&self.volumes, v)
+            {
+                points.extend((0..8).map(|k| {
+                    i.transform.point(DVec3::new(
+                        if k & 1 == 0 { lo.x } else { hi.x },
+                        if k & 2 == 0 { lo.y } else { hi.y },
+                        if k & 4 == 0 { lo.z } else { hi.z },
+                    ))
+                }));
+            }
         }
         if points.is_empty() {
             self.status = "Nothing visible to frame".into();
@@ -3281,6 +3339,7 @@ impl Operandi {
             (self.curve_dialog.is_some(), "curve dialog"),
             (self.relax_mesh.is_some(), "Relax Mesh dialog"),
             (self.select_dialog.is_some(), "selection tool dialog"),
+            (self.kit_dialog.is_some(), "kit dialog"),
             (
                 self.env_preset_dialog.is_some(),
                 "Save Environment Preset dialog",
@@ -4069,6 +4128,7 @@ impl Operandi {
         self.curve_dialog_frame(ctx);
         self.relax_mesh_dialog(ctx);
         self.select_tools_dialog(ctx);
+        self.kit_dialogs(ctx);
         self.environment_preset_dialog(ctx);
         self.environment_drop_menu(ctx);
         self.remesh_dialogs(ctx);
@@ -4201,6 +4261,21 @@ impl eframe::App for Operandi {
         self.serve_mcp(ctx);
         self.poll_render(ctx);
         self.poll_preview(ctx);
+        // VDB Volumes read in the background: draw them once ready.
+        if self.volumes.poll() {
+            ctx.request_repaint();
+        }
+        if self.volumes.loading() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        // Gaussian Splats too; their background sorts land a frame or two
+        // later, so keep drawing while any are shown.
+        if self.splat_clouds.poll() {
+            ctx.request_repaint();
+        }
+        if self.splat_clouds.loading() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
         self.remember_action_context();
         self.settle_topology_pen();
         self.keep_awake_while_rendering();
@@ -4343,6 +4418,8 @@ mod preview;
 mod preview_ui;
 #[path = "create_tools/primitive_panel.rs"]
 mod primitive_panel;
+#[path = "render/render_passes_ui.rs"]
+mod render_passes_ui;
 #[path = "render/render_ui.rs"]
 mod render_ui;
 #[path = "anim/timeline.rs"]
@@ -4749,6 +4826,9 @@ mod render_kit_tests;
 #[path = "render/render_outputs_save_tests.rs"]
 mod render_outputs_save_tests;
 #[cfg(test)]
+#[path = "render/render_passes_ui_tests.rs"]
+mod render_passes_ui_tests;
+#[cfg(test)]
 #[path = "tools/reset_tool_tests.rs"]
 mod reset_tool_tests;
 #[cfg(test)]
@@ -4779,6 +4859,12 @@ mod slice_tools_tests;
 #[path = "view/snaps_panel_tests.rs"]
 mod snaps_panel_tests;
 #[cfg(test)]
+#[path = "graphics/splat_draw_tests.rs"]
+mod splat_draw_tests;
+#[cfg(test)]
+#[path = "selections/taz_kits_ui_tests.rs"]
+mod taz_kits_ui_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 #[path = "tools/tool_card_view_tests.rs"]
@@ -4800,6 +4886,9 @@ mod tool_speed_guard_tests;
 #[cfg(test)]
 #[path = "window_layout/tool_tab_cycle_tests.rs"]
 mod tool_tab_cycle_tests;
+#[cfg(test)]
+#[path = "window_layout/toolbar_collapsed_tests.rs"]
+mod toolbar_collapsed_tests;
 #[cfg(test)]
 #[path = "window_layout/toolbar_mode_tests.rs"]
 mod toolbar_mode_tests;
@@ -4829,6 +4918,9 @@ mod uv_editing_tests;
 #[cfg(test)]
 #[path = "render/viewport_transparency_capture_tests.rs"]
 mod viewport_transparency_capture_tests;
+#[cfg(test)]
+#[path = "graphics/volume_draw_tests.rs"]
+mod volume_draw_tests;
 #[cfg(test)]
 #[path = "deformers/weights_distortion_tests.rs"]
 mod weights_distortion_tests;

@@ -924,6 +924,7 @@ impl Operandi {
             samples: whole("samples", 1 << 20)?,
             path,
             camera,
+            pass: None,
         });
         let before = self.render.finished;
         self.begin_render(self.render.pixels_per_point, false);
@@ -1016,7 +1017,9 @@ fn panel_name(kind: panel_registry::PanelKind) -> &'static str {
         PanelKind::CommandHistory => "command_history",
         PanelKind::VertexNormalTools => "vertex_normal_tools",
         PanelKind::Statistics => "statistics",
+        PanelKind::RenderPasses => "render_passes",
         PanelKind::NodeView => "node_view",
+        PanelKind::ToolProperties => "tool_properties",
         // A layout's tab of a kind this build lacks (LAY-49).
         PanelKind::Missing(_) => "missing",
     }
