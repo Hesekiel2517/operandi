@@ -828,7 +828,7 @@ impl Operandi {
         // TMB-09: Collapsed is only the tab strip (toolbar_collapsed.rs).
         if self.toolbar_mode() == crate::toolbar_mode::ToolbarMode::Collapsed {
             self.toolbar.strip_rect = None;
-            self.toolbar.grip_rect = None;
+            self.toolbar.side_tab_rect = None;
             self.toolbar.popout_rect = None;
             return self.collapsed_toolbar(ui);
         }
@@ -1008,8 +1008,9 @@ impl Operandi {
             // bar on the viewport side; the tools keep the bar's width.
             self.tool_tab_strip(ui, categories, column);
         } else {
+            // One tab, no strip; the side tab still switches modes.
             self.toolbar.strip_rect = None;
-            self.toolbar.grip_rect = None;
+            self.side_tab(ui.ctx(), column.right(), column.center().y, false);
         }
         if combined && self.tool_properties_open && !compact_here {
             // Full width, like Tool Properties below it.

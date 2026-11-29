@@ -625,7 +625,9 @@ fn paint_selection_drags_stay_on_the_fast_path() {
         for _ in 0..2 {
             super::tests::draw(&mut a, &ctx, size, vec![]);
         }
-        let start = a.viewport_rect.center() - vec2(150., 60.);
+        // Clear of the tool bar's tab strip and side tab over the view's
+        // left edge (TMB-08, TMB-13a).
+        let start = a.viewport_rect.center() - vec2(110., 60.);
         let at = |k: f32| start + vec2(k * 30., k * 11.);
         super::tests::draw(
             &mut a,

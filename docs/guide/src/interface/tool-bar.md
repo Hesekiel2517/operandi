@@ -24,21 +24,22 @@ tabs; a tab opens its tools beside it.
    **Open** and **Compact** it shows while the pointer is over the tool
    bar and floats over the edge of the view, so the view never moves. It
    hides again a moment after the pointer leaves the tool bar and the
-   strip; a thin line marks the edge while it is hidden. On a touch screen
-   or pen tablet, tap that edge to show the tabs for a few seconds. In
-   **Collapsed** the strip is all of the tool bar and always shows.
-4. **Pin dot** (top of the strip, **Open** and **Compact**): click it to
-   pin the tabs so they stay showing; it lights up while they are pinned.
-   Click it again to let them hide.
-5. **Mode arrows** (under the pin dot): the left arrow makes the tool bar
-   narrower (**Open**, then **Compact**, then **Collapsed**); the right
-   arrow makes it wider again.
+   strip. The tabs start just under the view's header row. On a touch
+   screen or pen tablet, tap the tool bar's edge to show the tabs for a few
+   seconds. In **Collapsed** the strip is all of the tool bar and always
+   shows.
+4. **Side tab**: a small rounded tab sticking out of the tool bar's edge
+   (or the tab strip's, while it shows) at mid-height, always there. Its
+   in arrow makes the tool bar narrower (**Open**, then **Compact**, then
+   **Collapsed**) and its out arrow wider again. Below them, in **Open**
+   and **Compact**, the pin dot pins the tabs so they stay showing; it
+   lights up while they are pinned. Click it again to let them hide.
 6. **Tool Properties**: the active tool's settings. In **Open** they sit
    under the tools. In **Compact** they open as a popover when you pick a
    tool and stay until you drop the tool. Drag its title strip to move it
    and its bottom-right corner to resize it; it comes back where and how
    big you left it, even after a restart. Its circle drops the tool. In
-   **Collapsed** they sit beside the tools in the tab's pop-out.
+   **Collapsed** they sit beside the tool list in the tab's pop-out.
 
 Stacked buttons (the ones with a small corner mark) work the same in every
 mode: click to use the tool shown, hold the button or right-click it to
@@ -48,7 +49,7 @@ pick another one, which then shows on the button.
 
 ### Switch modes
 
-- Click the mode arrows at the top of the tab strip, or
+- Click the arrows on the side tab, or
 - choose **Layout > Tool Bar > Open**, **Compact** or **Collapsed**, or
 - drag the tool bar's edge toward the view's side: past its narrowest
   **Open** width it snaps to **Compact**, and further in to
@@ -64,7 +65,8 @@ command on its own steps to the next mode.
 
 ### Use a tool from the Collapsed tool bar
 
-1. Point at a tab (or click it). Its tools open beside the strip.
+1. Point at a tab (or click it). Its tools open beside the strip, with
+   their icons and names as in **Open**.
 2. Click a tool. Its **Tool Properties** appear beside the tools, and the
    pop-out stays open, even when you point at other tabs, until you drop
    the tool.

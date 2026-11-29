@@ -139,8 +139,8 @@ pub(crate) struct ToolbarState {
     /// The strip's rect this frame while it shows (tests, and presses on
     /// it stay off the view under it).
     pub(crate) strip_rect: Option<Rect>,
-    /// The grip line's rect this frame while the strip hides (TMB-07).
-    pub(crate) grip_rect: Option<Rect>,
+    /// The side tab's rect this frame (TMB-07, TMB-13a).
+    pub(crate) side_tab_rect: Option<Rect>,
     /// Compact this frame: the docked column narrowed to the icons, and
     /// the width it has in Open, which Tool Properties pops out at
     /// (views.rs).
@@ -177,7 +177,7 @@ impl Default for ToolbarState {
             last_inside: f64::NEG_INFINITY,
             touch_until: f64::NEG_INFINITY,
             strip_rect: None,
-            grip_rect: None,
+            side_tab_rect: None,
             popout_width: None,
             popout_rect: None,
             popout_at: None,
@@ -230,8 +230,11 @@ const GRIP: f32 = 12.;
 /// (TMB-13b).
 const EDGE_SNAP: f32 = 30.;
 
-/// A strip control's height (the pin dot, the mode arrows).
-const CONTROL: f32 = 16.;
+/// A side tab control's height (the arrows, the pin dot), the tab's
+/// width and its padding: just room for them (TMB-13a).
+const CONTROL: f32 = 18.;
+const SIDE_TAB_WIDTH: f32 = 16.;
+const SIDE_TAB_PAD: f32 = 5.;
 
 /// How tall a scroll cue at the top or bottom of the tool list is.
 const CUE_HEIGHT: f32 = 12.;
@@ -542,86 +545,98 @@ impl Operandi {
         }
     }
 
-    /// The controls at the head of the tab strip; returns the rest of
-    /// `strip`, for the tabs. `pin`: Jason's pin dot (2026-11-28), lit
-    /// while the tabs are pinned (no auto-hide; TMB-25's Never), in the
-    /// look of the views' corner dot; not in Collapsed, where the strip
-    /// always shows. Then the mode arrows (TMB-13a): the left one steps
-    /// Open, Compact, Collapsed; the right one steps back. Each runs its
-    /// command line (UIC-220).
-    pub(super) fn strip_controls(&mut self, ui: &mut Ui, strip: Rect, pin: bool) -> Rect {
-        let mut top = strip.top();
+    /// The side tab (TMB-13a, TMB-07; revised by the maintainer
+    /// 2026-11-28): a small rounded tab sticking out of the tool bar's
+    /// viewport-side edge at `edge_x`, centred on `mid_y`, always shown.
+    /// It holds the in arrow (narrower: Open, Compact, Collapsed), the out
+    /// arrow (back) and below them the pin dot (Jason, 2026-11-28; the
+    /// views' corner-dot look, lit while the tabs are pinned; not in
+    /// Collapsed, where the strip always shows). Just big enough for them.
+    /// Each runs its command line (UIC-220). Returns the tab's rect.
+    pub(super) fn side_tab(&mut self, ctx: &Context, edge_x: f32, mid_y: f32, pin: bool) -> Rect {
         let mode = self.toolbar_mode();
-        if pin {
-            let rect = Rect::from_min_size(pos2(strip.left(), top), vec2(strip.width(), CONTROL));
-            top = rect.bottom();
-            let pinned = self.ui_preferences.tool_tabs_pinned;
-            let response = ui.interact(rect, ui.id().with("tool-tabs-pin"), Sense::click());
-            self.toolbox_rects.insert("Pin tool tabs".into(), rect);
-            let fill = if pinned {
-                theme::panel_dot_active()
-            } else {
-                theme::panel_dot()
-            };
-            let opacity = if pinned || response.hovered() {
-                1.
-            } else {
-                0.6
-            };
-            crate::panel_dot::paint_handle(ui.painter(), rect.center(), fill, opacity);
-            let tip = if pinned {
-                "Tool tabs pinned: they stay showing. Click to let them hide when the pointer leaves the tool bar"
-            } else {
-                "Pin the tool tabs so they stay showing"
-            };
-            if response.on_hover_text(tip).clicked() {
-                self.execute(&format!("operandi.toolbox.pinTabs on:{}", !pinned));
-            }
-        }
-        let row = Rect::from_min_size(pos2(strip.left(), top), vec2(strip.width(), CONTROL));
-        top = row.bottom() + 2.;
-        let (left, right) = row.split_left_right_at_fraction(0.5);
-        for (narrower, rect, key) in [
-            (true, left, "Narrower tool bar"),
-            (false, right, "Wider tool bar"),
-        ] {
-            let to = mode.step(narrower);
-            let enabled = to != mode;
-            let response = ui.interact(
-                rect,
-                ui.id().with(key),
-                if enabled {
-                    Sense::click()
-                } else {
-                    Sense::hover()
-                },
-            );
-            self.toolbox_rects.insert(key.into(), rect);
-            let color = if !enabled {
-                chrome::disabled_text()
-            } else if response.hovered() {
-                chrome::active_text()
-            } else {
-                chrome::text()
-            };
-            let c = rect.center();
-            let (w, h) = (3., 4.);
-            let points = if narrower {
-                vec![c + vec2(-w, 0.), c + vec2(w, -h), c + vec2(w, h)]
-            } else {
-                vec![c + vec2(w, 0.), c + vec2(-w, h), c + vec2(-w, -h)]
-            };
-            ui.painter()
-                .add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
-            let tip = format!("{key}: {}", to.label());
-            if response.on_hover_text(tip).clicked() && enabled {
-                self.execute(&format!(
-                    "operandi.toolbox.mode {}",
-                    to.label().to_lowercase()
-                ));
-            }
-        }
-        Rect::from_min_max(pos2(strip.left(), top.min(strip.bottom())), strip.max)
+        let rows = if pin { 3. } else { 2. };
+        let size = vec2(SIDE_TAB_WIDTH, rows * CONTROL + 2. * SIDE_TAB_PAD);
+        let rect = Rect::from_min_size(pos2(edge_x, mid_y - size.y / 2.), size);
+        self.toolbar.side_tab_rect = Some(rect);
+        egui::Area::new(Id::new("toolbar-side-tab"))
+            .order(egui::Order::Middle)
+            .fixed_pos(rect.min)
+            .constrain(false)
+            .fade_in(false)
+            .show(ctx, |ui| {
+                ui.set_clip_rect(rect.expand(1.));
+                chrome::apply(ui);
+                ui.allocate_rect(rect, Sense::hover());
+                let corners = CornerRadius {
+                    ne: 7,
+                    se: 7,
+                    ..CornerRadius::ZERO
+                };
+                ui.painter().rect(
+                    rect,
+                    corners,
+                    chrome::header(),
+                    Stroke::new(1.0f32, chrome::border()),
+                    StrokeKind::Inside,
+                );
+                let mut top = rect.top() + SIDE_TAB_PAD;
+                for (narrower, key) in [(true, "Narrower tool bar"), (false, "Wider tool bar")] {
+                    let cell = Rect::from_min_size(pos2(rect.left(), top), vec2(rect.width(), CONTROL));
+                    top = cell.bottom();
+                    let to = mode.step(narrower);
+                    let enabled = to != mode;
+                    let response = ui.interact(
+                        cell,
+                        ui.id().with(key),
+                        if enabled { Sense::click() } else { Sense::hover() },
+                    );
+                    self.toolbox_rects.insert(key.into(), cell);
+                    let color = if !enabled {
+                        chrome::disabled_text()
+                    } else if response.hovered() {
+                        chrome::active_text()
+                    } else {
+                        chrome::text()
+                    };
+                    // In points toward the tool bar, out away from it.
+                    let c = cell.center();
+                    let (w, h) = (3., 4.);
+                    let points = if narrower {
+                        vec![c + vec2(-w, 0.), c + vec2(w, -h), c + vec2(w, h)]
+                    } else {
+                        vec![c + vec2(w, 0.), c + vec2(-w, h), c + vec2(-w, -h)]
+                    };
+                    ui.painter()
+                        .add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
+                    let tip = format!("{key}: {}", to.label());
+                    if response.on_hover_text(tip).clicked() && enabled {
+                        self.execute(&format!("operandi.toolbox.mode {}", to.label().to_lowercase()));
+                    }
+                }
+                if pin {
+                    let cell = Rect::from_min_size(pos2(rect.left(), top), vec2(rect.width(), CONTROL));
+                    let pinned = self.ui_preferences.tool_tabs_pinned;
+                    let response = ui.interact(cell, ui.id().with("tool-tabs-pin"), Sense::click());
+                    self.toolbox_rects.insert("Pin tool tabs".into(), cell);
+                    let fill = if pinned {
+                        theme::panel_dot_active()
+                    } else {
+                        theme::panel_dot()
+                    };
+                    let opacity = if pinned || response.hovered() { 1. } else { 0.6 };
+                    crate::panel_dot::paint_handle(ui.painter(), cell.center(), fill, opacity);
+                    let tip = if pinned {
+                        "Tool tabs pinned: they stay showing. Click to let them hide when the pointer leaves the tool bar"
+                    } else {
+                        "Pin the tool tabs so they stay showing"
+                    };
+                    if response.on_hover_text(tip).clicked() {
+                        self.execute(&format!("operandi.toolbox.pinTabs on:{}", !pinned));
+                    }
+                }
+            });
+        rect
     }
 
     /// `operandi.toolbox.pinTabs on:<bool>` (Jason, 2026-11-28): pin the
@@ -729,6 +744,7 @@ impl Operandi {
             self.toolbar.strip_rect,
             self.toolbar.popout_rect,
             self.toolbar.flyout_rect,
+            self.toolbar.side_tab_rect,
         ]
         .into_iter()
         .flatten()
@@ -777,8 +793,11 @@ impl Operandi {
         }
         let was_shown = self.toolbar.strip_rect.is_some();
         let pointer = ctx.input(|i| i.pointer.hover_pos());
+        let side_tab = self.toolbar.side_tab_rect;
         let inside = pointer.is_some_and(|p| {
-            column.contains(p) || (was_shown && strip.expand2(vec2(STRIP_GAP, 0.)).contains(p))
+            column.contains(p)
+                || (was_shown && strip.expand2(vec2(STRIP_GAP, 0.)).contains(p))
+                || side_tab.is_some_and(|r| r.contains(p))
         });
         if inside {
             self.toolbar.last_inside = now;
@@ -810,16 +829,13 @@ impl Operandi {
             // hidden: the tab cycle looks for a strip.
             self.toolbox_rects
                 .insert("Category strip (hidden)".into(), strip);
-            let grip = Rect::from_center_size(
-                pos2(column.right() - 2., column.center().y),
-                vec2(2., 40_f32.min(column.height())),
-            );
-            ui.painter().rect_filled(grip, 1., chrome::border());
-            self.toolbar.grip_rect = Some(grip);
+            // TMB-07: the side tab marks the bar's edge.
+            self.side_tab(&ctx, column.right(), column.center().y, true);
             return;
         }
-        self.toolbar.grip_rect = None;
         self.toolbar.strip_rect = Some(strip);
+        // The side tab rides on the strip's outer edge while it shows.
+        self.side_tab(&ctx, strip.right(), column.center().y, true);
         egui::Area::new(Id::new("toolbox-tab-strip"))
             .order(egui::Order::Middle)
             .fixed_pos(strip.min)
@@ -837,9 +853,7 @@ impl Operandi {
                 ui.set_clip_rect(strip);
                 chrome::apply(ui);
                 ui.painter().rect_filled(strip, 0., chrome::header());
-                // The pin dot and the mode arrows head the strip.
                 let full = strip;
-                let strip = self.strip_controls(ui, strip, true);
                 if strip.height() < categories.compact {
                     // A short bar scrolls its tabs (as the docked strip does).
                     let mut child = ui.new_child(UiBuilder::new().max_rect(strip));

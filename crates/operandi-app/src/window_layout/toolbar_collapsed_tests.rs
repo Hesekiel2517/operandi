@@ -90,12 +90,19 @@ fn hovering_a_tab_opens_its_tools_beside_the_strip_and_leaving_closes_it() {
     assert!(flyout.left() >= tools.right() - 1.);
     let list = a.toolbox_rects["Collapsed flyout tools"];
     assert!(a.form_rects.values().any(|r| list.contains_rect(*r)));
+    // TMB-11 (revised): icons and names, as in Open.
+    assert!(list.width() > 150., "{list:?}");
+    assert!(
+        a.form_rects
+            .values()
+            .any(|r| list.contains_rect(*r) && r.width() > 100.)
+    );
     // Another tab switches it.
     let edge = a.toolbox_rects["Category Edge"].center();
     hover(&mut a, &ctx, edge);
     assert_eq!(a.toolbar.flyout, Some(Category::Edge));
     // Moving away closes it.
-    let far = leaf(&a, Pane::Viewport(a.active_view)).center();
+    let far = leaf(&a, Pane::Viewport(a.active_view)).right_center() - vec2(60., 0.);
     for _ in 0..40 {
         hover(&mut a, &ctx, far);
     }
@@ -131,19 +138,27 @@ fn picking_a_tool_keeps_the_pop_out_with_its_properties_until_dropped() {
     );
     assert!(a.toolbar.flyout_locked);
     // Away and over other tabs: it stays, on the same tab.
-    let far = leaf(&a, Pane::Viewport(a.active_view)).center();
+    let far = leaf(&a, Pane::Viewport(a.active_view)).right_center() - vec2(60., 0.);
     for _ in 0..40 {
         hover(&mut a, &ctx, far);
     }
     let polygon = a.toolbox_rects["Category Polygon"].center();
     hover(&mut a, &ctx, polygon);
     assert_eq!(a.toolbar.flyout, Some(Category::Deform));
-    // Dropping the tool lets it go.
-    a.run(Command::Drop);
+    // Dropping the tool (Q) lets it go.
+    hover(&mut a, &ctx, far);
+    draw(&mut a, &ctx, SIZE, vec![crate::tests::key(Key::Q)]);
+    assert!(!a.tool_is_active(), "{line} dropped: {}", a.status);
     for _ in 0..40 {
         hover(&mut a, &ctx, far);
     }
-    assert!(a.toolbar.flyout.is_none());
+    assert!(
+        a.toolbar.flyout.is_none(),
+        "{line}: active {} {:?} far {far:?} rect {:?}",
+        a.tool_is_active(),
+        a.tool_properties_title(),
+        a.toolbar.flyout_rect
+    );
     assert!(!a.toolbar.flyout_locked);
 }
 
@@ -206,7 +221,7 @@ fn the_pin_dot_keeps_the_tabs_showing() {
     click(&mut a, &ctx, pin);
     assert!(a.tabs_pinned(), "{}", a.status);
     assert!(a.line_state("operandi.toolbox.pinTabs").unwrap().on);
-    let far = leaf(&a, Pane::Viewport(a.active_view)).center();
+    let far = leaf(&a, Pane::Viewport(a.active_view)).right_center() - vec2(60., 0.);
     for _ in 0..40 {
         hover(&mut a, &ctx, far);
     }
@@ -291,7 +306,8 @@ fn the_popover_comes_back_where_it_was_after_a_restart() {
 fn edge(a: &Operandi) -> Pos2 {
     let tools = leaf(a, Pane::Toolbox);
     let view = leaf(a, Pane::Viewport(a.active_view));
-    pos2((tools.right() + view.left()) / 2., view.center().y)
+    // Above the side tab, which sits at mid-height.
+    pos2((tools.right() + view.left()) / 2., view.top() + 120.)
 }
 
 fn drag_edge(a: &mut Operandi, ctx: &Context, to_x: f32) {

@@ -1043,8 +1043,8 @@ Step 1 (landed): TMB-01..08, TMB-21, TMB-22, TMB-24..26, TMB-28, TMB-29.
 - **TMB-05** Changing mode never changes the active tool or the shown tab.
 - **TMB-06..08** The strip sits on the viewport side and shows while the
   pointer is over the tool bar or the strip, hiding 0.35 s after it leaves
-  both. While hidden a thin grip line marks the bar's edge; a tap there on
-  a touch screen shows it for 4 s. It floats over the view's edge, below
+  both. While hidden the side tab (TMB-13) marks the bar's edge; a tap on
+  the edge on a touch screen shows it for 4 s. It floats over the view's edge, below
   the view's header row, and never moves the view; presses on it never
   reach the view.
 - **TMB-21 / TMB-22 / TMB-24** The mode is saved per layout; files without
@@ -1065,19 +1065,22 @@ Step 1 (landed): TMB-01..08, TMB-21, TMB-22, TMB-24..26, TMB-28, TMB-29.
 - Step 2 (landed): TMB-09..11, TMB-13, TMB-15, TMB-30, TMB-32.
 - **TMB-09..11 / TMB-30** Collapsed: only the tab strip, always shown in
   its own column, the view after it. Hovering or clicking a tab opens its
-  tools beside the strip as one icon column; moving away closes it while
+  tools beside the strip, icons and names as in Open (revised
+  2026-11-28); moving away closes it while
   no tool was picked. Picking a tool adds its Tool Properties beside the
   icons and keeps the pop-out until the tool is dropped; meanwhile other
   tabs don't switch it.
-- **TMB-13** Switching: the strip's arrows step Open, Compact, Collapsed
-  and back; dragging the bar's edge inward past Open's narrowest snaps to
+- **TMB-13** Switching: a small rounded side tab at the bar's (or the
+  shown strip's) edge, mid-height, always visible, just big enough for
+  the in/out arrows and the pin dot below them (revised 2026-11-28),
+  steps Open, Compact, Collapsed and back; dragging the bar's edge inward past Open's narrowest snaps to
   Compact, further to Collapsed, outward back; double-clicking the edge
   toggles Collapsed and the mode before (it no longer folds the left
   column to a line; the right column's edge still does); commands per
   mode, no default keys.
-- **Pin dot** (the maintainer, 2026-11-28): the views' corner-dot look at
-  the top of the strip in Open and Compact; lit = pinned, the tabs stay
-  (TMB-25). `operandi.toolbox.pinTabs`.
+- **Pin dot** (the maintainer, 2026-11-28): the views' corner-dot look,
+  on the side tab under the arrows in Open and Compact; lit = pinned, the
+  tabs stay (TMB-25). `operandi.toolbox.pinTabs`.
 - **TMB-15 / TMB-32** Preferences > Defaults > UI: Tool Tab Hide Delay
   (0.35 s, or Never), Compact Tool Name Delay (0.25 s), Button Stack Hold
   Time (0.35 s).

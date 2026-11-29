@@ -3,10 +3,11 @@
 - **Three-mode tool bar, step 2 (2026-11-29, branch claude/project-thread-40a6p6):**
   TMB-09..11, 13, 15, 30, 32. Collapsed (`toolbar_collapsed.rs`): the
   strip alone in a narrowed column; a hovered or clicked tab pops its
-  tools out beside it, closing when the pointer leaves, kept with Tool
-  Properties beside the icons while a tool picked there is active. The
-  strip's head has the pin dot (Jason; `operandi.toolbox.pinTabs`) and the
-  mode arrows. Edge drag snaps modes (Open's narrowest is the toolbox's
+  tools out beside it (icons and names), closing when the pointer leaves,
+  kept with Tool Properties beside the list while a tool picked there is
+  active. A small side tab at the bar's edge, mid-height, holds the in/out
+  arrows and the pin dot (Jason; `operandi.toolbox.pinTabs`), replacing
+  the grip line. Edge drag snaps modes (Open's narrowest is the toolbox's
   200 pt minimum); double-clicking the left edge toggles Collapsed (it
   used to fold the column to a line; provisional). Preferences > Defaults
   > UI: Tool Tab Hide Delay (Never), Compact Tool Name Delay, Button Stack

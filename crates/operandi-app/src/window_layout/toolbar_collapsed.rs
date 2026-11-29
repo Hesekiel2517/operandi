@@ -1,18 +1,20 @@
 //! The Collapsed tool bar (TMB-09, TMB-11, TMB-30; toolbar_mode.rs has
 //! the modes): only the tab strip, always shown in its own column, the
 //! view starting after it. Hovering or clicking a tab opens a pop-out
-//! beside the strip with that tab's tools as one icon column. Moving away
+//! beside the strip with that tab's tools, icons and names as in Open
+//! (revised 2026-11-28). Moving away
 //! closes it while no tool has been picked; picking a tool adds its Tool
 //! Properties beside the icons and keeps the pop-out open until the tool
 //! is dropped, and while it is kept, hovering other tabs doesn't switch
 //! it.
 use super::*;
-use crate::toolbar_mode::{STRIP_HIDE_SECONDS, compact_width};
+use crate::toolbar_mode::STRIP_HIDE_SECONDS;
 use theme::chrome;
 
-/// Tool Properties' width in the pop-out when the bar has never been
-/// open in this layout.
+/// Tool Properties' width in the pop-out, and the tool list's, when the
+/// bar has never been open in this layout.
 const PROPERTIES_WIDTH: f32 = 260.;
+const OPEN_WIDTH: f32 = 240.;
 /// How far outside the strip and the pop-out the pointer may stray before
 /// it counts as leaving.
 const SLACK: f32 = 8.;
@@ -39,8 +41,10 @@ impl Operandi {
             return;
         }
         let shown = self.category;
-        let tabs = self.strip_controls(ui, strip, false);
-        self.vertical_tool_tabs(ui, tabs, &categories);
+        self.vertical_tool_tabs(ui, strip, &categories);
+        // TMB-13a: the side tab sticks out of the strip's edge.
+        let edge = area.right() + toolbox::DOCK_PANEL_INSET;
+        self.side_tab(&ctx, edge, area.center().y, false);
         // A click on a tab shows it (TMB-10); a click or a hover opens its
         // pop-out unless one is kept for a tool (TMB-11, TMB-30).
         let clicked = self.category != shown;
@@ -91,10 +95,12 @@ impl Operandi {
         self.collapsed_flyout(&ctx, area, strip, tab);
     }
 
-    /// The pop-out beside the strip: the tab's tools as one icon column,
-    /// and Tool Properties beside them while a tool picked here is active.
+    /// The pop-out beside the strip: the tab's tools with their names, and
+    /// Tool Properties beside them while a tool picked here is active.
     fn collapsed_flyout(&mut self, ctx: &Context, area: Rect, strip: Rect, tab: toolbox::Category) {
-        let icons = compact_width();
+        // TMB-11 (revised 2026-11-28): the tools with their names, as wide
+        // as the bar in Open.
+        let icons = self.toolbar.popout_width.unwrap_or(OPEN_WIDTH);
         let properties = self
             .toolbar
             .flyout_locked
@@ -148,10 +154,7 @@ impl Operandi {
                     scroll = scroll.vertical_scroll_offset(offset);
                 }
                 let scrolled = scroll.show(&mut child, |ui| {
-                    ui.style_mut().interaction.tooltip_delay = crate::toolbar_mode::tooltip_delay();
-                    self.toolbar.drawing_compact = true;
                     self.draw_form(ui, form);
-                    self.toolbar.drawing_compact = false;
                 });
                 self.tool_scroll_cues(&child, &scrolled);
                 if properties.is_some() {
