@@ -5,6 +5,15 @@ Notable changes, newest first. The day-to-day build log is
 
 ## Unreleased
 
+- Muscles: Add Body Muscles gives a bound Biped arm, forearm, thigh,
+  calf and chest muscles on each side; Mirror Muscle makes or updates a
+  muscle's twin on the other side.
+- Muscles: Tension and Bulge have key status lights in Properties, and a
+  muscle with Jiggle wobbles live in the 3D view while you drag its ends
+  by hand (view only; renders and playback are unchanged).
+- Skin influences: any item (a locator, group, mesh or muscle) can move
+  part of a bound mesh next to its joints. Add Influence, then Fill by
+  Distance or paint its weights.
 - Muscles (first slice): a Muscle is a capsule between two items that
   bulges as they come together, with Tension and Jiggle; Attach Muscles
   makes it push a skinned mesh out. Add Arm Muscles gives a bound Biped

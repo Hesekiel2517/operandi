@@ -176,6 +176,7 @@
     - [Auto Rig](rigging/auto-rig.md)
     - [Muscles](rigging/muscles.md)
     - [Schematic](rigging/schematic.md)
+    - [Skin influences](rigging/skin-influences.md)
 - [Scripting and the test bridge](scripting/README.md)
     - [Python scripting](scripting/python.md)
     - [Python reference](scripting/python-reference.md)

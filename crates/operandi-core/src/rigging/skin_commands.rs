@@ -210,6 +210,8 @@ pub fn answer(e: &Editor, name: &str, a: &Args) -> Option<Result<String>> {
             .map(|(i, j)| {
                 json!({
                     "joint": j,
+                    // MU-60: a joint, or another kind of item.
+                    "kind": if skin::is_item_influence(&e.scene, *j) { "item" } else { "joint" },
                     "name": e.scene.item(*j).map(|it| it.name.clone()),
                     "map": v.maps[i],
                     "enable": v.enabled[i],
