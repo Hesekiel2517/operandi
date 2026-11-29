@@ -68,6 +68,8 @@ name = "status"
 label = "Status"
 
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
+# Panel fields are named like the settings (plink/config.py): every
+# command reads them first and keeps changes in plasticity_settings.json.
 
 [[menu]]
 path = "Plasticity/Connect"
@@ -76,10 +78,19 @@ command = "plasticity_link.connect"
 [[menu]]
 path = "Plasticity/Refresh"
 command = "plasticity_link.refresh"
+separator_before = true
+
+[[menu]]
+path = "Plasticity/Refresh Selected"
+command = "plasticity_link.refresh selected:true"
 
 [[menu]]
 path = "Plasticity/Push"
 command = "plasticity_link.push"
+
+[[menu]]
+path = "Plasticity/Push Outbox"
+command = "plasticity_link.pushOutbox"
 
 [[menu]]
 path = "Plasticity/Live Link On"
@@ -87,13 +98,26 @@ command = "plasticity_link.liveLink on:true"
 separator_before = true
 
 [[menu]]
+path = "Plasticity/Live Link Selected"
+command = "plasticity_link.liveLink on:true selected:true"
+
+[[menu]]
 path = "Plasticity/Live Link Off"
 command = "plasticity_link.liveLink on:false"
 
 [[menu]]
+path = "Plasticity/Refacet"
+command = "plasticity_link.refacet"
+separator_before = true
+
+[[menu]]
+path = "Plasticity/Status"
+command = "plasticity_link.status"
+separator_before = true
+
+[[menu]]
 path = "Plasticity/Disconnect"
 command = "plasticity_link.disconnect"
-separator_before = true
 
 [[menu]]
 path = "Plasticity/Plasticity Panel"
@@ -112,9 +136,113 @@ kind = "text"
 default = "localhost:8980"
 
 [[panel.field]]
-key = "visible"
+key = "import_mode"
+label = "Import"
+kind = "choice"
+choices = ["full", "fast", "preview"]
+
+[[panel.field]]
+key = "only_visible"
 label = "Only Visible"
 kind = "check"
+
+[[panel.field]]
+key = "auto_refresh"
+label = "Refresh on Save"
+kind = "check"
+
+[[panel.field]]
+key = "hard_edges"
+label = "Weld + Hard Edges"
+kind = "check"
+default = true
+
+[[panel.field]]
+key = "hard_edge_angle"
+label = "Hard Edge Angle (deg)"
+kind = "number"
+default = 25.0
+
+[[panel.field]]
+key = "materials"
+label = "Materials"
+kind = "check"
+default = true
+
+[[panel.field]]
+key = "center_pivots"
+label = "Centre Pivots"
+kind = "check"
+
+[[panel.field]]
+key = "z_up_to_y_up"
+label = "Z Up to Y Up"
+kind = "check"
+default = true
+
+[[panel.field]]
+key = "unit_scale"
+label = "Unit Scale"
+kind = "number"
+default = 1.0
+
+[[panel.field]]
+key = "facets"
+label = "Facets"
+kind = "choice"
+choices = ["ngon", "quad", "tri"]
+
+[[panel.field]]
+key = "preset"
+label = "Quality"
+kind = "choice"
+choices = ["draft", "standard", "fine", "ultra"]
+default = 1
+
+[[panel.field]]
+key = "facet_shape"
+label = "Facet Shape"
+kind = "choice"
+choices = ["cut", "convex", "any"]
+
+[[panel.field]]
+key = "advanced"
+label = "Advanced Tolerances"
+kind = "check"
+
+[[panel.field]]
+key = "edge_tolerance"
+label = "Edge Tolerance"
+kind = "number"
+default = 0.005
+
+[[panel.field]]
+key = "edge_angle"
+label = "Edge Angle (rad)"
+kind = "number"
+default = 0.35
+
+[[panel.field]]
+key = "surface_tolerance"
+label = "Surface Tolerance"
+kind = "number"
+default = 0.005
+
+[[panel.field]]
+key = "surface_angle"
+label = "Surface Angle (rad)"
+kind = "number"
+default = 0.35
+
+[[panel.field]]
+key = "min_width"
+label = "Min Width"
+kind = "number"
+
+[[panel.field]]
+key = "max_width"
+label = "Max Width"
+kind = "number"
 
 [[panel.button]]
 label = "Connect"
@@ -125,16 +253,36 @@ label = "Refresh"
 command = "plasticity_link.refresh"
 
 [[panel.button]]
+label = "Refresh Selected"
+command = "plasticity_link.refresh selected:true"
+
+[[panel.button]]
 label = "Push"
 command = "plasticity_link.push"
+
+[[panel.button]]
+label = "Push Outbox"
+command = "plasticity_link.pushOutbox"
 
 [[panel.button]]
 label = "Live Link On"
 command = "plasticity_link.liveLink on:true"
 
 [[panel.button]]
+label = "Live Link Selected"
+command = "plasticity_link.liveLink on:true selected:true"
+
+[[panel.button]]
 label = "Live Link Off"
 command = "plasticity_link.liveLink on:false"
+
+[[panel.button]]
+label = "Refacet"
+command = "plasticity_link.refacet"
+
+[[panel.button]]
+label = "Status"
+command = "plasticity_link.status"
 
 [[panel.button]]
 label = "Disconnect"
