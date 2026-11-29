@@ -50,6 +50,7 @@ pub(super) const COMMANDS: &[Entry] = &[
             &[
             jreq("tag", "string", "The item tag holding the groups (PLFG for Plasticity Link)."),
             jopt("item", "integer", "The mesh item (default the active item)."),
+            jopt("angle", "number", "Degrees: only borders where the groups meet at more than this, their edges' bends averaged by length (default 0: every border)."),
         ],
             crate::polygon_groups::run,
         )

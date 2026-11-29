@@ -222,7 +222,8 @@ class Link:
                 # Bake pairs: the fresh low-poly gets its UVs (its CAD
                 # borders as seams), now that its geometry is in.
                 for pid in sorted(bake):
-                    scene.auto_uv_solid(filename, pid)
+                    scene.auto_uv_solid(filename, pid,
+                                        self.opts.uv_seam_angle)
             self._post(write, "Plasticity Refacet")
         elif kind == MessageType.PUT_SOME_1:
             _, offset = codec.read_u32(view, offset)

@@ -89,6 +89,8 @@ class Options:
         # Bake pairs' low-poly faceting
         self.lp_tolerance = float(kw.get("lp_tolerance", 0.02))
         self.lp_angle = float(kw.get("lp_angle", 0.6))
+        # Auto UV's seams: CAD borders sharper than this (degrees)
+        self.uv_seam_angle = float(kw.get("uv_seam_angle", 45.0))
         if self.import_mode not in IMPORT_MODES:
             raise ValueError("import_mode is one of " + ", ".join(IMPORT_MODES))
         if self.facet_shape not in FACET_SHAPES:
@@ -99,6 +101,8 @@ class Options:
             raise ValueError("unit_scale must be above 0")
         if not 0 <= self.hard_edge_angle <= 180:
             raise ValueError("hard_edge_angle is 0 to 180 degrees")
+        if not 0 <= self.uv_seam_angle <= 180:
+            raise ValueError("uv_seam_angle is 0 to 180 degrees")
         for k in ("tolerance", "angle", "edge_tolerance", "edge_angle",
                   "surface_tolerance", "surface_angle", "min_width",
                   "max_width", "lp_tolerance", "lp_angle"):
@@ -537,21 +541,28 @@ def make_bake_pairs(filename, pids):
     return done
 
 
-def auto_uv(item_id):
-    """UVs for a mesh from its CAD borders: they are the seams of an
-    Unwrap, then the islands are packed."""
+def auto_uv(item_id, seam_angle=45.0):
+    """UVs for a mesh from its CAD borders: those sharper than seam_angle
+    (degrees; 0 every border) are the seams of an Unwrap, then the islands
+    are packed. A mesh with no border that sharp takes every border."""
     operandi.run("select.item", item=item_id)
-    operandi.run("operandi.groups.borders", tag=TAG_FACES, item=item_id)
+    try:
+        operandi.run("operandi.groups.borders", tag=TAG_FACES, item=item_id,
+                     angle=seam_angle)
+    except operandi.CommandError:
+        if seam_angle <= 0:
+            raise
+        operandi.run("operandi.groups.borders", tag=TAG_FACES, item=item_id)
     operandi.run("uv.unwrap", seam=0)
     operandi.run("uv.pack")
 
 
-def auto_uv_solid(filename, pid):
+def auto_uv_solid(filename, pid, seam_angle=45.0):
     item_id = Store(filename).items.get(pid)
     if item_id is None:
         return
     try:
-        auto_uv(item_id)
+        auto_uv(item_id, seam_angle)
     except operandi.CommandError as e:
         print("Plasticity: no UVs for the low-poly {}: {}".format(pid, e))
 
@@ -649,3 +660,64 @@ def push_active(session, opts, filename=None):
     stable = session.put(filename, [item]).get(item["key"], 0)
     pushed(item["item"], stable)
     return stable
+
+
+# -- Mirror (Live Instance) and Merge Coplanar ---------------------------
+
+AXES = ("x", "y", "z")
+
+
+def _world(item_id):
+    """The mesh's world rows (axes, then position), or None when hidden."""
+    snap = operandi.scene_snapshot()
+    for m in snap.get("meshes", []):
+        if m.get("id") == item_id:
+            return m["world"]
+    return None
+
+
+def mirror(item_ids, axis):
+    """Each mesh gets a Mesh Instance mirrored across the world plane
+    through the origin normal to `axis`: it shows the source's mesh, so
+    Plasticity's later changes reach it too. The mirror carries no
+    Plasticity tags, so a Refresh leaves it alone. A source turned or
+    scaled is refused (only its position is mirrored). Returns the new
+    items' ids."""
+    k = AXES.index(axis)
+    names = {i["id"]: i["name"] for i in operandi.items()}
+    entries = []
+    for item_id in item_ids:
+        world = _world(item_id)
+        if world is None:
+            raise operandi.CommandError(
+                "{} is hidden: show it to mirror it".format(
+                    names.get(item_id, item_id)))
+        axes = [row[:3] for row in world[:3]]
+        plain = all(abs(axes[r][c] - (1.0 if r == c else 0.0)) < 1e-6
+                    for r in range(3) for c in range(3))
+        if not plain:
+            raise operandi.CommandError(
+                "{} is turned or scaled: only an unturned mesh is "
+                "mirrored".format(names.get(item_id, item_id)))
+        position = list(world[3][:3])
+        position[k] = -position[k]
+        scale = [1.0, 1.0, 1.0]
+        scale[k] = -1.0
+        entries.append({
+            "kind": "mesh",
+            "name": "{} Mirror {}".format(names.get(item_id, "Mesh"),
+                                          axis.upper()),
+            "instance_of": item_id,
+            "position": position,
+            "scale": scale,
+        })
+    return operandi.put_items(entries, label="Plasticity Mirror")
+
+
+def merge_coplanar(item_ids):
+    """A live Merge Polygons operation on each mesh's stack: the flat
+    triangle fans of planar CAD faces become single polygons; its
+    Properties set the angle."""
+    for item_id in item_ids:
+        operandi.run("select.item", item=item_id)
+        operandi.run("meshop.create", type="pmodel.mergePolygons.item")

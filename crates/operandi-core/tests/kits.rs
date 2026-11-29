@@ -887,3 +887,53 @@ fn polygon_groups_select_faces_with_their_fillets() {
     .unwrap();
     assert_eq!(e.scene.selection.faces, [0]);
 }
+
+#[test]
+fn polygon_group_borders_can_keep_only_the_sharp_ones() {
+    use operandi_core::command_line::run_line;
+    use operandi_core::item_put::ItemPut;
+    use operandi_core::script_mesh::MeshData;
+    // A flat strip of three quads, the last bent up 90°: groups 0 | 1 | 2.
+    // 0 and 1 meet flat (a seam angle drops that border), 1 and 2 at 90°.
+    let points = vec![
+        [0., 0., 0.],
+        [0., 0., 1.],
+        [1., 0., 0.],
+        [1., 0., 1.],
+        [2., 0., 0.],
+        [2., 0., 1.],
+        [2., 1., 0.],
+        [2., 1., 1.],
+    ];
+    let polygons = vec![vec![0, 1, 3, 2], vec![2, 3, 5, 4], vec![4, 5, 7, 6]];
+    let mut e = operandi_core::Editor::default();
+    let ids = e
+        .put_items(
+            "Strip",
+            vec![ItemPut {
+                mesh: Some(MeshData { points, polygons }),
+                tags: vec![(
+                    "PLFG".into(),
+                    operandi_core::polygon_groups::encode(&[0, 1, 2]),
+                )],
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+    e.scene.selection.item = Some(ids[0]);
+    run_line(&mut e, "operandi.groups.borders tag:PLFG")
+        .unwrap()
+        .unwrap();
+    assert_eq!(e.scene.selection.edges, vec![(2, 3), (4, 5)]);
+    run_line(&mut e, "operandi.groups.borders tag:PLFG angle:45")
+        .unwrap()
+        .unwrap();
+    assert_eq!(e.scene.selection.edges, vec![(4, 5)]);
+    // Past every bend: nothing to select, and the selection stays.
+    assert!(
+        run_line(&mut e, "operandi.groups.borders tag:PLFG angle:120")
+            .unwrap()
+            .is_err()
+    );
+    assert_eq!(e.scene.selection.edges, vec![(4, 5)]);
+}

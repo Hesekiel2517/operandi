@@ -320,6 +320,11 @@ pub struct PanelDecl {
     /// Buttons under the values.
     #[serde(default, rename = "button")]
     pub buttons: Vec<PanelButton>,
+    /// The order of the sections its values and buttons name
+    /// (`sections = ["Connection", "Import"]`); every named section must be
+    /// listed. Left out: the order values, then buttons, first name them.
+    #[serde(default)]
+    pub sections: Vec<String>,
 }
 
 /// One `[[panel.field]]`: a value and how the panel shows it.
@@ -342,6 +347,10 @@ pub struct PanelField {
     /// `choice`: the names (the value is the index).
     #[serde(default)]
     pub choices: Vec<String>,
+    /// The foldable section the value sits in (`Connection`). Values and
+    /// buttons without one come first, with no bar.
+    #[serde(default)]
+    pub section: Option<String>,
 }
 
 /// What a `[[panel.field]]` kind may be.
@@ -356,6 +365,15 @@ pub const PANEL_FIELD_KINDS: [&str; 8] = [
 pub struct PanelButton {
     pub label: String,
     pub command: String,
+    /// The foldable section it sits in, as for a panel value
+    /// ([`PanelField::section`]); under that section's values.
+    #[serde(default)]
+    pub section: Option<String>,
+    /// A built-in icon drawn before the label, by its slug (`edge-bevel`,
+    /// the names the icon grid shows; UIC-314). An unknown slug shows the
+    /// label alone.
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 /// The panel value key the status line answers to.
@@ -873,6 +891,26 @@ impl KitManifest {
                 return Err(format!(
                     "{owner} shows nothing: give it a field, a button or a status"
                 ));
+            }
+            let sections = p
+                .fields
+                .iter()
+                .map(|f| &f.section)
+                .chain(p.buttons.iter().map(|b| &b.section));
+            for s in sections.flatten() {
+                if s.trim().is_empty() {
+                    return Err(format!("{owner}: a section needs a name"));
+                }
+                if !p.sections.is_empty() && !p.sections.contains(s) {
+                    return Err(format!(
+                        "{owner}: section \"{s}\" isn't in its sections list"
+                    ));
+                }
+            }
+            for (i, s) in p.sections.iter().enumerate() {
+                if p.sections[..i].contains(s) {
+                    return Err(format!("{owner}: section \"{s}\" is listed twice"));
+                }
             }
             for b in &p.buttons {
                 if b.label.trim().is_empty() {

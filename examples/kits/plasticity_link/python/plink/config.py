@@ -35,6 +35,8 @@ DEFAULTS = {
     # Bake pairs: the low-poly's facet chord tolerance and angle
     "lp_tolerance": 0.02,
     "lp_angle": 0.6,
+    # Auto UV: only CAD borders sharper than this (degrees) are seams
+    "uv_seam_angle": 45.0,
 }
 
 FILE = "plasticity_settings.json"
