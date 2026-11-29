@@ -664,6 +664,11 @@ mod topology_pen_ui;
 mod topology_tab;
 #[path = "topology_tools/topology_tools_ui.rs"]
 mod topology_tools_ui;
+#[path = "items/transform_target.rs"]
+mod transform_target;
+#[cfg(test)]
+#[path = "items/transform_target_tests.rs"]
+mod transform_target_tests;
 #[path = "files/usd_import_dialog.rs"]
 mod usd_import_dialog;
 #[cfg(all(test, feature = "cycles", feature = "usd"))]
