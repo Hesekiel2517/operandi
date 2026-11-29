@@ -283,3 +283,9 @@ kept a stored surface: tens of gigabytes together.
     stored surface.
   - Their wire fades on small polygons as Tab patch wire does (the stored
     path never fades a subdivided cage edge).
+- **Memory watch:** it reads the card before the first view of a scene
+  just opened draws, so it sizes the scene up itself
+  (`SubdivisionCache::patched`) and weighs the meshes as the patches they
+  will be; going by the last frame's answer boxed thousands of a film
+  set's items for memory they never took. Stand-ins come back as many a
+  reading as fit in half the room there is, not one.

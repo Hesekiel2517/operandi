@@ -1183,13 +1183,7 @@ impl Operandi {
                         .iter()
                         .filter(|i| resident.contains(&i.id)),
                     active_ids.iter().copied(),
-                    display_scene.shader_tree.nodes.iter().any(|n| {
-                        matches!(&n.kind, operandi_core::shader_tree::NodeKind::Texture(t)
-                        if matches!(
-                            t.source,
-                            operandi_core::shader_tree::TextureSource::Procedural(_)
-                        ))
-                    }),
+                    crate::subdivision_view::patterned(display_scene),
                     draw.needs_stored_fill(crate::gpu::LookGroup::Inactive),
                 );
                 // Show Selections (Viewport Properties > Visibility).

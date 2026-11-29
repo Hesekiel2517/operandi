@@ -117,14 +117,40 @@ fn a_big_scene_draws_its_small_smooth_meshes_as_patches() {
     // weighs its unbuilt meshes as stored until two frames after.
     let all = || ids.iter().map(|&id| item(&a, id));
     cache.plan(6, all(), std::iter::empty(), false, false);
-    assert!(cache.lean() && cache.patched());
+    assert!(cache.lean() && cache.patched(all(), false));
     cache.plan(7, all(), std::iter::empty(), false, true);
     cache.plan(7, all(), std::iter::empty(), false, false);
-    assert!(cache.lean() && !cache.patched());
+    assert!(cache.lean() && !cache.patched(all(), false));
     cache.plan(8, all(), std::iter::empty(), false, false);
-    assert!(!cache.patched());
+    assert!(!cache.patched(all(), false));
     cache.plan(9, all(), std::iter::empty(), false, false);
-    assert!(cache.patched());
+    assert!(cache.patched(all(), false));
+    assert!(!cache.patched(all(), true), "a procedural layer");
+}
+
+/// The memory watch reads the card before the first view of a scene just
+/// opened has drawn (view_ui.rs), so before any `plan`: it sizes the scene
+/// up itself. Weighing every mesh as a stored surface on that first
+/// reading boxed 3,018 of a film set's items, and 966,441 of another's,
+/// for memory they never took.
+#[test]
+fn a_big_scene_just_opened_is_weighed_as_patches_before_its_first_frame() {
+    let mut a = Operandi::empty();
+    let mesh = Shared::new(sheet_of(60, Toggle::CatmullClark));
+    let ids = instances(&mut a, &mesh, SHEETS + 1);
+    assert!(!a.subdivision_cache.lean(), "no view has drawn yet");
+    let weights = a.item_triangles();
+    let of = |id: u64| weights.iter().find(|w| w.0 == id).unwrap().1;
+    let shared = 3_600_u64.div_ceil(SHEETS as u64 + 1) + 3_600 / 12 + 2;
+    assert_eq!(of(ids[0]), shared, "its share of the patches and its own");
+    assert!(weights.iter().all(|w| !w.2), "nothing is built");
+    let stored = 3_600 * 16 * 2;
+    assert!(of(ids[0]) * 50 < stored);
+    // A small scene's meshes are weighed as they will draw: stored.
+    let mut a = Operandi::empty();
+    let ids = instances(&mut a, &mesh, 2);
+    let weights = a.item_triangles();
+    assert_eq!(weights.iter().find(|w| w.0 == ids[0]).unwrap().1, stored);
 }
 
 #[test]

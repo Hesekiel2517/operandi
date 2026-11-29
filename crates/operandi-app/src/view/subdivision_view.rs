@@ -370,15 +370,56 @@ impl SubdivisionCache {
         self.kept.borrow().contains(&id)
     }
     /// Whether a mesh not built yet will draw as patches if it can: the
-    /// scene is a big one, and no view this frame or the last drew its
-    /// other meshes from stored surfaces (shadows, a see-through
-    /// override). The memory watch weighs unbuilt meshes by it.
-    pub fn patched(&self) -> bool {
-        self.lean.get()
+    /// scene of the items `shown` is a big one (`big`), and no view this
+    /// frame or the last drew its other meshes from stored surfaces
+    /// (shadows, a see-through override). The memory watch weighs unbuilt
+    /// meshes by it, and reads the card before the first view of a scene
+    /// just opened has drawn, so this sizes the scene up itself: going by
+    /// the last `plan` weighed a film set's every mesh as a stored surface
+    /// on its first reading and boxed thousands of items for memory they
+    /// would never take (big-scene-perf, 2026-11-29).
+    pub fn patched<'a>(&self, shown: impl Iterator<Item = &'a Item>, patterned: bool) -> bool {
+        self.big(shown, patterned)
             && self
                 .stored
                 .get()
                 .is_none_or(|frame| frame + 1 < self.swept.get())
+    }
+    /// Whether the scene of the items `shown` is a big one: from
+    /// `subdivision::PATCH_MIN_PIECES` smooth pieces in all, or a fifth
+    /// under it once it is one (`plan`, which decides by this).
+    /// `patterned`: the scene has a procedural layer (`patterned`).
+    fn big<'a>(&self, shown: impl Iterator<Item = &'a Item>, patterned: bool) -> bool {
+        if patterned {
+            return false;
+        }
+        let least = operandi_core::subdivision::PATCH_MIN_PIECES;
+        let least = if self.lean.get() {
+            least / 5 * 4
+        } else {
+            least
+        };
+        let mut total = 0u64;
+        let mut pieces = self.pieces.borrow_mut();
+        for item in shown {
+            if total >= least {
+                break;
+            }
+            if !operandi_core::subdivision::has_smooth(&item.mesh) {
+                continue;
+            }
+            let settings = item.subdivision.clone().unwrap_or_default();
+            let stamp = item.mesh.stamp();
+            total += match pieces.get(&item.id) {
+                Some((s, k, n)) if *s == stamp && *k == settings => *n,
+                _ => {
+                    let n = operandi_core::subdivision::display_pieces(&item.mesh, &settings);
+                    pieces.insert(item.id, (stamp, settings, n));
+                    n
+                }
+            };
+        }
+        total >= least
     }
     /// Before the views draw: decide whether the scene is a big one, from
     /// the smooth pieces of the items `shown`. From
@@ -404,35 +445,7 @@ impl SubdivisionCache {
         if stored {
             self.stored.set(Some(frame));
         }
-        let least = operandi_core::subdivision::PATCH_MIN_PIECES;
-        let least = if self.lean.get() {
-            least / 5 * 4
-        } else {
-            least
-        };
-        let mut total = 0u64;
-        if !patterned {
-            let mut pieces = self.pieces.borrow_mut();
-            for item in shown {
-                if total >= least {
-                    break;
-                }
-                if !operandi_core::subdivision::has_smooth(&item.mesh) {
-                    continue;
-                }
-                let settings = item.subdivision.clone().unwrap_or_default();
-                let stamp = item.mesh.stamp();
-                total += match pieces.get(&item.id) {
-                    Some((s, k, n)) if *s == stamp && *k == settings => *n,
-                    _ => {
-                        let n = operandi_core::subdivision::display_pieces(&item.mesh, &settings);
-                        pieces.insert(item.id, (stamp, settings, n));
-                        n
-                    }
-                };
-            }
-        }
-        let lean = !patterned && total >= least;
+        let lean = self.big(shown, patterned);
         let kept: FxHashSet<u64> = kept.collect();
         let mut set = self.kept.borrow_mut();
         if lean != self.lean.get() || (lean && *set != kept) {
@@ -452,6 +465,15 @@ impl SubdivisionCache {
             used.clear();
         }
     }
+}
+
+/// Whether `scene` has a procedural layer, which patches can't colour
+/// yet: `SubdivisionCache::plan`'s `patterned`.
+pub fn patterned(scene: &operandi_core::Scene) -> bool {
+    use operandi_core::shader_tree::{NodeKind, TextureSource};
+    scene.shader_tree.nodes.iter().any(|n| {
+        matches!(&n.kind, NodeKind::Texture(t) if matches!(t.source, TextureSource::Procedural(_)))
+    })
 }
 
 /// A cage point with no place of its own on the surface.

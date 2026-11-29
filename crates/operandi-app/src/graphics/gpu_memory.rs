@@ -4,7 +4,8 @@
 //! use and budget, and when a scene comes close to the budget the heaviest
 //! items draw as bounding-box stand-ins, their geometry released from the
 //! card, instead of the app running out of memory. When there is room
-//! again they come back, lightest first. A line in the view says how many
+//! again they come back, lightest first, as many a reading as fit in half
+//! the room there is. A line in the view says how many
 //! items are stand-ins.
 //!
 //! The budget is the Metal device's recommended working set on macOS.
@@ -109,16 +110,31 @@ impl MemoryWatch {
                 estimate -= triangles as f64 * per;
             }
         } else if used < LOW * budget && !self.stand_ins.is_empty() {
-            // One back per reading, lightest first, if it fits.
+            // Back lightest first: the lightest if it fits, and with it as
+            // many more as fit in half the room there is. The estimate is
+            // a rough one, so a reading never fills all the room at once;
+            // one item a reading, as it was, left a film set's thousands
+            // of stand-ins waiting many minutes after memory was freed
+            // (big-scene-perf, 2026-11-29).
             let per = if per > 0. { per } else { f64::INFINITY };
-            let lightest = items
+            let room = RETURN * budget - used;
+            let mut waiting: Vec<(u64, u64)> = items
                 .iter()
                 .map(|&(id, t, _)| (id, t))
                 .filter(|(id, _)| self.stand_ins.contains(id))
-                .min_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
-            if let Some((id, triangles)) = lightest
-                && used + triangles as f64 * per < RETURN * budget
-            {
+                .collect();
+            waiting.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
+            let mut added = 0.;
+            for (k, (id, triangles)) in waiting.into_iter().enumerate() {
+                added += triangles as f64 * per;
+                let fits = if k == 0 {
+                    added < room
+                } else {
+                    added < room / 2.
+                };
+                if !fits {
+                    break;
+                }
                 self.stand_ins.remove(&id);
             }
         }
@@ -248,13 +264,25 @@ impl Operandi {
             .flatten();
         let scene = shown.as_ref().unwrap_or(&self.editor.scene);
         let hidden = scene.display_hidden();
-        let lean = self.subdivision_cache.patched();
         let shown = || {
             scene
                 .items
                 .iter()
                 .filter(|i| i.visible && !hidden.contains(&i.id))
         };
+        // This view's meshes not being edited draw see-through, from stored
+        // surfaces (gpu.rs `needs_stored_fill`): the cache knows it only
+        // once a view has drawn, which a scene opened as the app starts
+        // has not.
+        let mode = self
+            .editor
+            .inferred_mode()
+            .unwrap_or(self.editor.scene.selection.mode);
+        let stored = crate::gpu::Look::pair(&self.display, mode)[1].see_through();
+        let lean = !stored
+            && self
+                .subdivision_cache
+                .patched(shown(), crate::subdivision_view::patterned(scene));
         // How many shown items show each mesh: they share its patches.
         let mut sharers: operandi_core::fxhash::FxHashMap<usize, u64> = Default::default();
         if lean {
@@ -376,6 +404,45 @@ mod tests {
         // Deleted items stop being stand-ins.
         w.update(sample, &[(1, 1_000_000)], &none());
         assert!(w.stand_ins.is_empty());
+    }
+
+    #[test]
+    fn many_stand_ins_come_back_in_a_few_readings() {
+        // Ten thousand light stand-ins, a megabyte each at the measured
+        // cost, and 6.5 GB of room: one reading brings back the 3.3 GB
+        // that fit in half of it, the next ones half of what room is left,
+        // until use is over the 7 GB under which stand-ins return.
+        let items: Vec<(u64, u64)> = std::iter::once((0, 1_000_000))
+            .chain((1..=10_000).map(|id| (id, 1_000)))
+            .collect();
+        let mut w = MemoryWatch {
+            stand_ins: (1..=10_000).collect(),
+            ..Default::default()
+        };
+        let reading = |w: &mut MemoryWatch| {
+            // What the card holds once the returned ones are built.
+            let held = 1_000_000 + 1_000 * (10_000 - w.stand_ins.len() as u64);
+            w.update(
+                Sample {
+                    used: held * 1_024,
+                    budget: 10 * GB,
+                },
+                &items,
+                &none(),
+            );
+        };
+        reading(&mut w);
+        let after_one = 10_000 - w.stand_ins.len();
+        assert!((3_300..3_500).contains(&after_one), "{after_one}");
+        assert!(!w.stand_ins.contains(&1), "lightest (then lowest) first");
+        for _ in 0..4 {
+            reading(&mut w);
+        }
+        // It stays under the 7.5 GB a return may reach.
+        let back = 10_000 - w.stand_ins.len();
+        assert!(back > 6_000, "{back}");
+        let used = (1_000_000 + 1_000 * back as u64) * 1_024;
+        assert!((used as f64) < RETURN * (10 * GB) as f64);
     }
 
     #[test]

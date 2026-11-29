@@ -320,10 +320,15 @@ pub const PATCH_HIDDEN: u32 = 1;
 pub const PATCH_LOOK: usize = 6;
 pub const PATCH_FACETED: u32 = 2;
 
-/// An item's patches counted before they are built (`Resident::weight`):
-/// its mesh's stamp and the two display levels counted at, then the
-/// patches, their level, and whether they are Catmull-Clark ones.
-type PatchCount = (u64, (u8, u8), (u64, u8, bool));
+/// A mesh's patches counted before they are built (`Resident::weight`):
+/// the patches, their level, and whether they are Catmull-Clark ones.
+type PatchCount = (u64, u8, bool);
+/// The mesh `PatchCount` is of: its stamp and the two display levels
+/// counted at.
+type PatchCounted = (u64, (u8, u8));
+/// The most meshes `Resident::weight` remembers the patch counts of
+/// before it starts over (each edit of a mesh is a new stamp).
+const PATCH_COUNTS: usize = 1 << 16;
 
 /// What an item drawing shared patches adds of its own, in the memory
 /// watch's triangles (`Resident::weight`): a look per cage polygon here
@@ -1763,10 +1768,11 @@ pub struct Resident {
             (u64, operandi_core::subdivision::SubdivisionSettings, u64),
         >,
     >,
-    /// Patches of items not held here that would draw as patches
-    /// (`weight`), by item: the mesh's stamp and level they were counted
-    /// for.
-    patch_counts: std::sync::Mutex<operandi_core::fxhash::FxHashMap<u64, PatchCount>>,
+    /// Patches of meshes not held here that would draw as patches
+    /// (`weight`), by the mesh's stamp and the two display levels counted
+    /// at. By mesh, not by item: a set's million items show a few dozen
+    /// meshes, and counting one reads its every polygon.
+    patch_counts: std::sync::Mutex<operandi_core::fxhash::FxHashMap<PatchCounted, PatchCount>>,
     /// Items whose lists are held here (`release` gives them back).
     listed: operandi_core::fxhash::FxHashSet<u64>,
     /// Bytes of lists built since the last `release`.
@@ -2607,9 +2613,9 @@ impl Resident {
         let levels = (settings.subdivision_level, settings.catmull_clark_level);
         let stamp = item.mesh.stamp();
         let mut patches = self.patch_counts.lock().unwrap_or_else(|e| e.into_inner());
-        let (count, level, polygonal) = match patches.get(&item.id) {
-            Some((s, l, n)) if *s == stamp && *l == levels => *n,
-            _ => {
+        let (count, level, polygonal) = match patches.get(&(stamp, levels)) {
+            Some(n) => *n,
+            None => {
                 use operandi_core::subdivision::patches::{
                     POLYGONAL_LEVEL, Scheme, patch_count, scheme,
                 };
@@ -2620,7 +2626,10 @@ impl Resident {
                     Some(Scheme::Polygonal) => (patch_count(&item.mesh), POLYGONAL_LEVEL, true),
                     None => (0, 0, false),
                 };
-                patches.insert(item.id, (stamp, levels, n));
+                if patches.len() >= PATCH_COUNTS {
+                    patches.clear();
+                }
+                patches.insert((stamp, levels), n);
                 n
             }
         };
