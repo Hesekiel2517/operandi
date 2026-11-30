@@ -360,6 +360,38 @@ fn copies_left_out_past_the_real_limit() {
     assert_eq!(replicator::copies_left_out(&e.scene, rep), 3);
 }
 
+/// Bridges (operandi.scene.snapshot) get a Replicator's copies as one
+/// scatter per source mesh, not as one mesh each.
+#[test]
+fn the_scene_snapshot_gives_a_replicator_as_a_scatter() {
+    let mut e = editor();
+    run(&mut e, Tool::Array, |d| {
+        d.array.count = [3, 1, 2];
+        d.array.offset = DVec3::new(2., 1., 1.);
+    })
+    .unwrap();
+    let text = query_editor_line(&e, "operandi.scene.snapshot");
+    let s: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let scatters = s["scatters"].as_array().unwrap();
+    assert_eq!(scatters.len(), 1);
+    let proto = e.scene.items[0].id;
+    assert_eq!(scatters[0]["source"], serde_json::json!(proto));
+    assert_eq!(scatters[0]["matrices"].as_array().unwrap().len(), 5);
+    let meshes = s["meshes"].as_array().unwrap();
+    assert!(
+        meshes
+            .iter()
+            .all(|m| replicator::copy_replicator(m["id"].as_u64().unwrap()).is_none()),
+        "no copy is listed as a mesh"
+    );
+}
+
+fn query_editor_line(e: &Editor, name: &str) -> String {
+    operandi_core::scene_snapshot::answer(e, name, &serde_json::Map::new())
+        .expect("a query")
+        .expect("answered")
+}
+
 /// Issue #134: Add Item > Instancer makes an empty Replicator, alone
 /// selected, one undo step; it shows nothing until Point Source and
 /// Prototype are picked, and save/reopen keeps it.

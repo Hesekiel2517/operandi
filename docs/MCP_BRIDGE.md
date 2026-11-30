@@ -636,6 +636,30 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `action` (string, required): "select", "unselect" or "hide".
   - `pattern` (string): Name pattern with * and ? wildcards; default "*".
   - `limit_to_children` (boolean): Only descendants of the selected items; default false.
+- **`operandi.groups.borders`** — Select the edges between the polygon groups kept in an item tag (polygon_groups.rs).
+  - `tag` (string, required): The item tag holding the groups (PLFG for Plasticity Link).
+  - `item` (integer): The mesh item (default the active item).
+  - `angle` (number): Degrees: only borders where the groups meet at more than this, their edges' bends averaged by length (default 0: every border).
+- **`operandi.groups.parts`** — Set every polygon's Part tag to its group (prefix + group number), one undo step.
+  - `tag` (string, required): The item tag holding the groups.
+  - `item` (integer): The mesh item (default the active item).
+  - `prefix` (string): Part name before the group number (default "Face ").
+- **`operandi.groups.select`** — Select every polygon of the groups the selected polygons belong to; fillets:true adds the fillets next to them (a bent group between two or more others, angle: degrees of bend at least, default 5; ratio: its area at most this share of its largest neighbour's, default 0.06), again until none is left.
+  - `tag` (string, required): The item tag holding the groups.
+  - `item` (integer): The mesh item (default the active item).
+  - `fillets` (boolean): Add the fillets next to the faces.
+  - `angle` (number): With fillets: the least bend, degrees (default 5).
+  - `ratio` (number): With fillets: the largest area share of a neighbour (default 0.06).
+- **`operandi.groups.sets`** — Make one polygon selection set per group (prefix + group number), one undo step; at most 1024 sets.
+  - `tag` (string, required): The item tag holding the groups.
+  - `item` (integer): The mesh item (default the active item).
+  - `prefix` (string): Set name before the group number (default "Face ").
+- **`operandi.item.list`** — Read the items as JSON: id, name, kind (mesh, groupLocator, locator, camera, light, backdrop, environment, kit), parent, visible and tags {type: value}, in Items-list order. tag keeps the items that have a tag of that type; value also its value.
+  - `tag` (string): Only items with a tag of this type.
+  - `value` (string): With tag: only items whose tag has this value.
+- **`operandi.scene.snapshot`** — Read the evaluated scene as JSON (kit API 2, docs/KITS.md): time {current, fps, start, end} (seconds), render {width, height, samples}, camera {world rows, fov (horizontal degrees), projection, lens_shift, focus_distance, dof, aperture_radius}, materials {tag: values, image files and OSL texture shaders (albedo_osl, roughness_osl) for inputs that change across a surface}, environment {image, intensity} or {kind, zenith, sky, ground, nadir, horizon, sun, haze, intensity} or null, lights [{id, name, kind, world, intensity, color, shadows, sizes and angles}], scatters [{id, replicator, source, matrices}], outputs [{id, name, effect, max_depth, occlusion_range, cryptomatte, filename, format}], meshes [{id, name, parent, visible, world, revision, instance_of, render {camera, shadows, reflection, refraction}}]. It reads the scene renders read (mesh stacks, animation at the current time). geometry adds points, polygons, tags, uvs and normals (per polygon corner) for those meshes.
+  - `geometry` (string): Mesh item ids, comma-separated, or all: their evaluated geometry too.
+  - `time` (number): Seconds: the scene at that moment (posed and evaluated) rather than the current time; the document doesn't move.
 - **`mesh.new`** — Add an empty mesh item and make it active.
   - `name` (string): Name for the new mesh; default "Mesh" (numbered when taken).
 - **`select.item`** — Make an item the active (selected) item (the map's Select Item; was item.select, still accepted). Doesn't change the component mode; the select tool's item argument does the same in any mode.

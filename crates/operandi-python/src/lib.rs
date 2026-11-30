@@ -35,6 +35,7 @@ use std::time::{Duration, Instant};
 
 #[cfg(feature = "python")]
 mod embed;
+pub mod kit_jobs;
 #[cfg(feature = "python")]
 mod meshop;
 
@@ -103,6 +104,8 @@ pub enum Request {
         points: Vec<[f64; 3]>,
         polygons: Option<Vec<Vec<u32>>>,
     },
+    /// `operandi.put_items`: many items as one undo step (item_put.rs).
+    PutItems(String, operandi_core::item_put::PreparedPuts),
 }
 
 /// The answer to a [`Request`].
@@ -270,6 +273,8 @@ pub struct Source {
     /// Shown in tracebacks (a file path, or `<console>`).
     pub name: String,
     pub console: bool,
+    /// The undo label instead of "Script <file>" (a kit's job).
+    pub label: Option<String>,
 }
 
 impl Source {
@@ -278,6 +283,16 @@ impl Source {
             code: code.into(),
             name: name.into(),
             console: false,
+            label: None,
+        }
+    }
+    /// A kit's job (kit API 2): `label` names its undo step.
+    pub fn kit(code: impl Into<String>, kit: &str, label: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            name: format!("<kit {kit}>"),
+            console: false,
+            label: Some(label.into()),
         }
     }
     pub fn console(code: impl Into<String>) -> Self {
@@ -285,6 +300,7 @@ impl Source {
             code: code.into(),
             name: "<console>".into(),
             console: true,
+            label: None,
         }
     }
 }
@@ -302,12 +318,17 @@ pub struct Script {
     start: Option<u64>,
     /// The undo label for the whole script (UIC-227).
     label: String,
+    /// A kit's job: even one step takes `label`.
+    kit: bool,
     done: Option<Outcome>,
 }
 
 /// The undo label of a script: the file's name, or the console line.
 #[cfg_attr(not(feature = "python"), allow(dead_code))]
 fn label_of(source: &Source) -> String {
+    if let Some(label) = &source.label {
+        return label.clone();
+    }
     if source.console {
         let line: String = source
             .code
@@ -333,6 +354,7 @@ impl Script {
         #[cfg(feature = "python")]
         {
             let label = label_of(&source);
+            let kit = source.label.is_some();
             let (msgs, replies) = embed::start(source)?;
             Ok(Script {
                 msgs,
@@ -342,6 +364,7 @@ impl Script {
                 groups: Vec::new(),
                 start: None,
                 label,
+                kit,
                 done: None,
             })
         }
@@ -406,8 +429,10 @@ impl Script {
                 // UIC-227: the script is one undo step. One step already
                 // (a single command or group) keeps its own name.
                 let e = host.editor();
+                // A kit's job always carries the kit's label.
+                let least = if self.kit { 0 } else { 1 };
                 if let Some(mark) = self.start
-                    && e.steps_since(mark) > 1
+                    && e.steps_since(mark) > least
                 {
                     operandi_core::command_exec::fold_steps(e, mark, &self.label);
                 }
@@ -466,6 +491,12 @@ impl Script {
                 polygons,
             } => match host.editor().set_mesh_data(item, points, polygons) {
                 Ok(()) => Reply::Text(None),
+                Err(e) => Reply::Failed(e),
+            },
+            Request::PutItems(label, puts) => match host.editor().put_prepared(&label, puts) {
+                Ok(ids) => Reply::Text(Some(
+                    ids.iter().map(u64::to_string).collect::<Vec<_>>().join(" "),
+                )),
                 Err(e) => Reply::Failed(e),
             },
         }

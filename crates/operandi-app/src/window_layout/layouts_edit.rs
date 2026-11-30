@@ -848,6 +848,19 @@ impl Operandi {
         panel: Option<i64>,
     ) -> std::result::Result<(), String> {
         let pane = self.panel_pane(panel)?;
+        // A kit's [[view]] (kit_view.rs): kept in the slot as a kind this
+        // build draws only while the kit is on.
+        if let Some(id) = operandi_core::kit_panel::view_of_kind(kind.trim()) {
+            let view = operandi_core::kit_panel::kit_view(id)
+                .ok_or_else(|| format!("No kit view {id} (is its kit on?)"))?;
+            let kind = operandi_core::kit_panel::view_kind(id);
+            if self.slot_of(pane).kind == kind {
+                return Ok(());
+            }
+            self.show_slot_in(pane, &Slot::new(&kind), None)?;
+            self.status = format!("The panel shows {}", view.decl.label);
+            return Ok(());
+        }
         let Some(kind) = view_area_kind(kind) else {
             let side = panel_registry::REGISTRY
                 .iter()
@@ -1380,6 +1393,25 @@ impl Operandi {
                     &[("kind", kind), ("panel", &panel)],
                 ));
             }
+        }
+        // Kit views of the kits that are on (kit_view.rs).
+        let kit_views = operandi_core::kit_panel::kit_views();
+        if !kit_views.is_empty() {
+            ui.separator();
+            for v in kit_views {
+                let kind = operandi_core::kit_panel::view_kind(&v.id());
+                if ui
+                    .add(Button::selectable(current == kind, &v.decl.label))
+                    .on_hover_text(format!("From the {} kit", v.kit_name))
+                    .clicked()
+                {
+                    chosen = Some(line(
+                        "operandi.panel.kind",
+                        &[("kind", &kind), ("panel", &panel)],
+                    ));
+                }
+            }
+            ui.separator();
         }
         ui.menu_button("All Panels", |ui| {
             for category in panel_registry::Category::ALL {

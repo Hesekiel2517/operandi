@@ -99,6 +99,21 @@ pub(crate) fn kit_adds(m: &KitManifest) -> Vec<String> {
             labels.join(", ")
         ));
     }
+    if let Some(py) = &m.python
+        && !py.commands.is_empty()
+    {
+        let id = &m.kit.id;
+        let names: Vec<String> = py
+            .commands
+            .iter()
+            .map(|c| format!("{id}.{}", c.name))
+            .collect();
+        adds.push(format!("Python commands {}", names.join(", ")));
+    }
+    if !m.meshops.is_empty() {
+        let labels: Vec<&str> = m.meshops.iter().map(|o| o.label.as_str()).collect();
+        adds.push(format!("mesh operations {}", labels.join(", ")));
+    }
     if !m.menus.is_empty() {
         let paths: Vec<String> = m
             .menus
@@ -114,6 +129,9 @@ pub(crate) fn kit_adds(m: &KitManifest) -> Vec<String> {
     if !m.panels.is_empty() {
         let labels: Vec<&str> = m.panels.iter().map(|p| p.label.as_str()).collect();
         adds.push(format!("panels {}", labels.join(", ")));
+    }
+    if m.python.is_some() {
+        adds.push("a Python part (needs Python scripting)".into());
     }
     adds
 }
@@ -136,6 +154,9 @@ fn summary_lines(m: &KitManifest) -> Vec<String> {
     } else {
         format!("Adds {}", adds.join("; "))
     });
+    if !m.permissions.is_empty() {
+        lines.push(format!("Reaches: it {}", m.permissions.describe()));
+    }
     lines
 }
 
@@ -374,6 +395,17 @@ impl Operandi {
                     let adds = kit_adds(m);
                     if !adds.is_empty() {
                         rows.push(Row::message(&format!("Adds {}", adds.join("; "))));
+                    }
+                    if !m.permissions.is_empty() {
+                        rows.push(Row::message(&format!(
+                            "Reaches: it {}",
+                            m.permissions.describe()
+                        )));
+                    }
+                    if on && m.python.is_some() && !crate::python_switch::enabled() {
+                        rows.push(Row::message(
+                            "Problem: needs Python scripting (Preferences > Defaults > Application > Experimental)",
+                        ));
                     }
                     if let Some(r) = &kit.reference {
                         rows.push(Row::message(&r.summary()));

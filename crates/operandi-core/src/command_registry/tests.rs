@@ -213,9 +213,10 @@ fn headless_entries_carry_their_arguments() {
     // meshop.falloffLinkSet and meshop.falloffMove (#118),
     // operandi.acs.controllerTurn (ACS3 port phase 2),
     // operandi.render.rendererSetting (Hydra H2),
-    // operandi.passGroup.addItems / removeItems (#188), cable.simulate and
-    // operandi.kit.panelGet.
-    assert_eq!(crate::command_exec::specs().count(), 413);
+    // operandi.passGroup.addItems / removeItems (#188), cable.simulate,
+    // operandi.kit.panelGet, operandi.item.list (kit Python parts),
+    // operandi.groups.* (4) and operandi.scene.snapshot.
+    assert_eq!(crate::command_exec::specs().count(), 419);
 }
 
 #[test]
