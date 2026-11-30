@@ -4712,6 +4712,9 @@ mod file_chooser_tests;
 #[path = "files/file_error_tests.rs"]
 mod file_error_tests;
 #[cfg(test)]
+#[path = "view/gizmo_grab_tests.rs"]
+mod gizmo_grab_tests;
+#[cfg(test)]
 #[path = "graphics/grid_depth_tests.rs"]
 mod grid_depth_tests;
 #[cfg(test)]
