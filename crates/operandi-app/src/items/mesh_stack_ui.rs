@@ -1231,6 +1231,18 @@ impl Operandi {
         Some((item.clone(), row.op?))
     }
 
+    /// The mesh operation picked in the Items list, when it is also the
+    /// op selected in the mesh stack (#162: Delete then removes that
+    /// operation, not its mesh).
+    pub(super) fn picked_mesh_op_row(&self) -> Option<OpRef> {
+        let Some(crate::items_tree::ItemKey::MeshOp(_, item, op)) = self.rig_row else {
+            return None;
+        };
+        self.selected_mesh_op()
+            .is_some_and(|(i, o)| i.id == item && o == op)
+            .then_some(OpRef { item, op })
+    }
+
     /// The Properties panel body for the selected op: its own tab, or
     /// one of its falloffs' tabs (MSF-04).
     pub(super) fn mesh_op_properties_panel(&mut self, ui: &mut Ui, tab: &str) {
