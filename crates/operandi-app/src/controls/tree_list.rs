@@ -692,6 +692,10 @@ impl<K> Default for TreeState<K> {
 impl<K: Copy + Eq + Hash + Debug> TreeState<K> {
     /// Rows of this list are being dragged (another panel may take the
     /// drop, e.g. the preset browser's folders, PB-120).
+    /// The rows being dragged, while a drag is on.
+    pub(crate) fn dragged(&self) -> Option<&[K]> {
+        self.drag.as_deref()
+    }
     pub(crate) fn dragging(&self) -> bool {
         self.drag.is_some()
     }

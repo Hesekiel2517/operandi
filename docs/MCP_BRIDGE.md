@@ -1608,6 +1608,7 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.passGroup.create`** — Create a render pass group, one undo step; it becomes the group the pass table shows.
   - `name` (string): Its name (default Passes).
   - `channels` (string): item:name, layer:id:name or scene:name, comma separated (default the channel selection).
+  - `items` (string): Item ids or names for the group's Items (default none).
 - **`operandi.passGroup.delete`** — Delete a pass group, one undo step; the scene gets the base values back.
   - `group` (string): Group id or name (default the current group).
 - **`operandi.passGroup.rename`** — Rename a pass group, one undo step.
@@ -1622,6 +1623,15 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `group` (string): Group id or name (default the current group).
   - `channels` (string): The channels (default the channel selection).
   - `all` (boolean): Remove every channel.
+- **`operandi.passGroup.addItems`** — Add items to a pass group's item list, one undo step; ones already in it stay. channels: names channels of each item to add as well.
+  - `group` (string): Group id or name (default the current group).
+  - `items` (string): Item ids or names, comma separated (default the selected items).
+  - `channels` (string): Channel names to add for each item too, e.g. visible,pos.X (default none).
+- **`operandi.passGroup.removeItems`** — Remove items from a pass group's item list (all:true empties it), one undo step. channels:true also removes the group's channels of those items, as removeChannels does.
+  - `group` (string): Group id or name (default the current group).
+  - `items` (string): Item ids or names (default the selected items).
+  - `channels` (boolean): Also remove the group's channels of these items.
+  - `all` (boolean): Remove every item.
 - **`operandi.pass.create`** — Create a pass that stores nothing yet (it shows the base), one undo step.
   - `group` (string): Group id or name (default the current group).
   - `name` (string): Its name (default Pass).

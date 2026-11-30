@@ -4457,6 +4457,8 @@ mod palettes;
 #[cfg(test)]
 #[path = "window_layout/palettes_tests.rs"]
 mod palettes_tests;
+#[path = "render/pass_group_tree_ui.rs"]
+mod pass_group_tree_ui;
 #[path = "presets/preset_browser.rs"]
 mod preset_browser;
 #[path = "presets/preset_browser_ui.rs"]
@@ -4833,6 +4835,9 @@ mod numeric_tab_tests;
 #[cfg(test)]
 #[path = "presets/online_library_tests.rs"]
 mod online_library_tests;
+#[cfg(test)]
+#[path = "render/pass_group_tree_ui_tests.rs"]
+mod pass_group_tree_ui_tests;
 #[cfg(test)]
 #[path = "slicing/path_slice_tools_tests.rs"]
 mod path_slice_tools_tests;
