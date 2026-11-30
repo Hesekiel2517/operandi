@@ -3213,8 +3213,16 @@ fn scene_meshes_of(
         // Texture Locators as this item sees them.
         let locators = scene.locator_frames(item.id);
         // A normal map needs UVs; on a mesh without any it does nothing
-        // (G-07).
-        let has_uvs = mesh.faces.iter().any(|f| f.uv.is_some());
+        // (G-07). UVs are the polygons' own (legacy) or a named map's:
+        // imported USD meshes keep theirs in maps, and looking only at the
+        // polygons' own dropped every imported normal map.
+        let has_uvs = mesh.faces.iter().any(|f| f.uv.is_some())
+            || mesh
+                .uv_maps
+                .values()
+                .flatten()
+                .flatten()
+                .any(Option::is_some);
         let islands = operandi_core::vertex_map_texture::islands(&item.mesh);
         // Selection sets per cage polygon (G-01); a subdivided piece takes
         // its cage polygon's sets.
@@ -3440,7 +3448,12 @@ fn render_surface<'a>(
                 settings.subdivision_level = settings.subdivision_render_level;
                 settings.catmull_clark_level = settings.catmull_clark_render_level;
             }
-            subdivision::display_surface(cage, &settings).ok()
+            // With the cage's UV maps: image maps and normal maps read
+            // them on the subdivided surface too (a Sub-D mesh imported
+            // from USD rendered every map at UV 0 and lost its normal map).
+            subdivision::display_surface_edges(cage, &settings)
+                .ok()
+                .map(|(mesh, sources, _)| (mesh, sources))
         })
         .flatten();
     let Some((mesh, sources)) = evaluated else {
@@ -8275,6 +8288,52 @@ mod tests {
         assert_eq!(mapped[0].uvs.len(), mapped[0].triangles.len() * 3);
     }
 
+    #[test]
+    fn a_normal_map_reads_uvs_kept_in_a_named_map() {
+        // Apple's toy biplane (.usdz) rendered without its normal map in
+        // Cycles and Storm: imported meshes keep their UVs in named maps
+        // (primvars:st becomes "Texture"), and only the polygons' own
+        // UVs counted as "the mesh has UVs".
+        use operandi_core::shader_tree::{TextureEffect, TextureSource};
+        let mut scene = relief_scene(false, TextureEffect::Normal, |t| {
+            t.source = TextureSource::Constant {
+                color: [0.9, 0.5, 0.6],
+                value: 0.,
+            };
+        });
+        let item = scene.active_mut().unwrap();
+        let mut mesh = (*item.mesh).clone();
+        let corners: Vec<Vec<Option<glam::DVec2>>> = mesh
+            .faces
+            .iter()
+            .map(|f| {
+                f.vertices
+                    .iter()
+                    .map(|&v| {
+                        let p = mesh.vertices[v as usize];
+                        Some(glam::DVec2::new(p.x + 0.5, p.y + 0.5))
+                    })
+                    .collect()
+            })
+            .collect();
+        mesh.uv_maps.insert("Texture".into(), corners);
+        item.mesh = mesh.into();
+        let meshes = scene_meshes(&scene).unwrap();
+        let sh = meshes[0].shader.as_ref().expect("the normal map compiles");
+        assert!(sh.is_valid() && sh.normal_map >= 0);
+        assert_eq!(meshes[0].uvs.len(), meshes[0].triangles.len() * 3);
+        // The render snapshot carries it too (Hydra reads geometry_normal).
+        let view = View::perspective(DVec3::new(0., 0., 4.), DVec3::X, DVec3::Y, -DVec3::Z, 0.4);
+        let settings = Settings::studio(8, 8, view);
+        let s = snapshot::snapshot(&scene, &meshes, &settings, &["combined".into()]);
+        let m = &s.materials[s.meshes[0].material];
+        assert!(
+            m.openpbr.contains_key("geometry_normal"),
+            "{:?}",
+            m.openpbr.keys().collect::<Vec<_>>()
+        );
+    }
+
     /// Pixels that aren't the sky (the top-left corner's colour).
     #[cfg(feature = "cycles")]
     fn covered(image: &Image) -> usize {
@@ -8889,4 +8948,10 @@ mod replica_render_tests;
 mod snapshot_tests;
 
 #[cfg(test)]
+mod kit_renderer_hydra_tests;
+
+#[cfg(test)]
 mod kit_renderer_tests;
+
+#[cfg(test)]
+mod live_hydra_tests;

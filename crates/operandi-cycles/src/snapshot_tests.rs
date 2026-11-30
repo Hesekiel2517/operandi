@@ -14,7 +14,7 @@ fn view() -> View {
 
 /// A box with five Replicator copies, a subdivided box, every light kind
 /// and an image map on every surface.
-fn busy_scene(image: &std::path::Path) -> Editor {
+pub(super) fn busy_scene(image: &std::path::Path) -> Editor {
     let mut e = Editor::default();
     e.dispatch(Command::NewMesh).unwrap();
     e.scene.active_mut().unwrap().mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::splat(0.5), 0)
@@ -224,4 +224,146 @@ fn an_untouched_scene_renders_the_clay() {
     assert_eq!(s.materials.len(), 1);
     assert!(s.materials[0].materialx.is_none());
     assert!(s.instances.is_empty());
+}
+
+/// The maps an imported .usdz material ends up with (Apple's toy biplane,
+/// unpacked into `<name>_textures`): a colour map, an ambient occlusion
+/// map multiplied over it, and metalness and roughness maps reading one
+/// channel each. Each picture is a 4 × 4 PNG of one colour (sRGB bytes),
+/// written into `folder`; returns their paths in that order.
+pub(super) fn usdz_style_maps(
+    e: &mut Editor,
+    folder: &std::path::Path,
+    colour: [u8; 3],
+) -> [std::path::PathBuf; 4] {
+    use operandi_core::shader_tree::{BlendMode, Swizzle, TextureEffect};
+    std::fs::create_dir_all(folder).unwrap();
+    let maps = [
+        ("biplane_BaseColor.png", colour, TextureEffect::DiffuseColor),
+        ("biplane_AO.png", [255; 3], TextureEffect::DiffuseColor),
+        ("biplane_Metallic.png", [0; 3], TextureEffect::Metallic),
+        ("biplane_Roughness.png", [128; 3], TextureEffect::Roughness),
+    ];
+    let mut below = 4;
+    maps.map(|(name, rgb, effect)| {
+        let path = folder.join(name);
+        image::RgbImage::from_pixel(4, 4, image::Rgb(rgb))
+            .save(&path)
+            .unwrap();
+        let layer = e.scene.shader_tree.next_id;
+        // Each layer lands above the one before it.
+        e.dispatch(Command::ShaderTree(ShaderTreeEdit::Add {
+            layer: NewLayer::ImageMap,
+            selected: Some(below),
+        }))
+        .unwrap();
+        e.dispatch(Command::ShaderTree(ShaderTreeEdit::SetImage {
+            node: layer,
+            image: Some((path.to_string_lossy().into_owned(), 4, 4)),
+        }))
+        .unwrap();
+        let mut node = e.scene.shader_tree.get(layer).unwrap().clone();
+        let NodeKind::Texture(t) = &mut node.kind else {
+            panic!("an image map layer")
+        };
+        t.effect = effect;
+        let TextureSource::ImageMap { settings, .. } = &mut t.source else {
+            panic!("an image map")
+        };
+        if name != "biplane_BaseColor.png" {
+            settings.swizzle = Swizzle::Red;
+        }
+        if name == "biplane_AO.png" {
+            // Imported as a linear colour map: a gamma (MX-03).
+            settings.gamma = 2.2;
+            node.layer.blend = BlendMode::Multiply;
+        }
+        e.scene.shader_tree.replace(node).unwrap();
+        below = layer;
+        path
+    })
+}
+
+#[test]
+fn an_imported_usdz_material_keeps_its_maps_in_the_flat_form() {
+    // Storm rendered Apple's toy biplane grey: the occlusion layer over
+    // the colour and the one-channel data maps had no flat form, so each
+    // became a mid-grey constant.
+    let dir = temp("usdz-maps");
+    let mut e = Editor::default();
+    e.dispatch(Command::NewMesh).unwrap();
+    e.scene.active_mut().unwrap().mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 0).unwrap().into();
+    let [colour, _ao, metal, rough] =
+        usdz_style_maps(&mut e, &dir.join("biplane_textures"), [200, 30, 20]);
+    let scene = e.evaluated(Purpose::Final);
+    let meshes = scene_meshes(&scene).unwrap();
+    let settings = final_settings(&scene, 16, 16, view(), &[]);
+    let s = snapshot::snapshot(&scene, &meshes, &settings, &["combined".into()]);
+    let m = &s.materials[s.meshes[0].material];
+    let read = |key: &str| match m.openpbr.get(key) {
+        Some(Param::Image(r)) => r.clone(),
+        other => panic!("{key} isn't an image read: {other:?}"),
+    };
+    let base = read("base_color");
+    assert_eq!(base.image, colour.to_string_lossy());
+    assert_eq!(
+        (base.channel.as_str(), base.colour_space.as_str()),
+        ("rgb", "srgb")
+    );
+    let metalness = read("base_metalness");
+    assert_eq!(metalness.image, metal.to_string_lossy());
+    assert_eq!(metalness.channel, "r");
+    let roughness = read("specular_roughness");
+    assert_eq!(roughness.image, rough.to_string_lossy());
+    assert_eq!(roughness.channel, "r");
+    // The occlusion layer is left out of the flat form: approximate.
+    assert!(m.approximate);
+    assert_eq!(s.images.len(), 4);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_snapshot_carries_the_chosen_renderer_s_settings_only() {
+    use operandi_core::render_settings::SettingValue;
+    let mut e = Editor::default();
+    e.dispatch(Command::NewMesh).unwrap();
+    e.scene.active_mut().unwrap().mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 0).unwrap().into();
+    let set = |e: &mut Editor, renderer: &str, key: &str, v: SettingValue| {
+        e.scene
+            .render
+            .renderer_settings
+            .entry(renderer.into())
+            .or_default()
+            .insert(key.into(), v);
+    };
+    set(&mut e, "hydra.storm", "maxLights", SettingValue::Int(4));
+    set(
+        &mut e,
+        "moon.fast",
+        "mode",
+        SettingValue::Text("quick".into()),
+    );
+    let snap = |e: &Editor| {
+        let meshes = scene_meshes(&e.scene).unwrap();
+        let settings = final_settings(&e.scene, 16, 16, view(), &[]);
+        snapshot::snapshot(&e.scene, &meshes, &settings, &["combined".into()])
+    };
+    // Cycles chosen: nothing to send, and the key is left out of the file.
+    let s = snap(&e);
+    assert!(s.render.renderer_settings.is_empty());
+    let dir = temp("renderer-settings");
+    ors::write(&s, &dir).unwrap();
+    let json = std::fs::read_to_string(dir.join("scene.json")).unwrap();
+    assert!(!json.contains("renderer_settings"));
+    e.scene.render.renderer = "hydra.storm".into();
+    let s = snap(&e);
+    assert_eq!(
+        s.render.renderer_settings,
+        [("maxLights".to_owned(), SettingValue::Int(4))].into()
+    );
+    ors::write(&s, &dir).unwrap();
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("scene.json")).unwrap()).unwrap();
+    assert_eq!(json["render"]["renderer_settings"]["maxLights"], 4);
+    let _ = std::fs::remove_dir_all(&dir);
 }

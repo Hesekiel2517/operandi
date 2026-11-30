@@ -22,6 +22,13 @@ FEATURES=""
 if [ "${OPERANDI_USD:-0}" = 1 ]; then
     FEATURES="${FEATURES:+$FEATURES,}usd"
     [ -f development/usd/install/lib/liboperandi_usd.dylib ] || scripts/build-usd.sh
+    # The bundled Hydra renderer kit (Storm) shares that OpenUSD. Its
+    # build is incremental (seconds when nothing changed). OPERANDI_HYDRA=0
+    # leaves it out.
+    if [ "${OPERANDI_HYDRA:-1}" = 1 ]; then
+        scripts/build-hydra-helper.sh >/dev/null
+        HYDRA_KIT=development/hydra/kit/hydra
+    fi
 fi
 # Python scripting (preview) is built in once scripts/fetch-python.sh has
 # put CPython in development/python/python; OPERANDI_PYTHON_BUILD=1 runs
@@ -81,7 +88,7 @@ CYCLES_INSTALL=""
 [ "${OPERANDI_CYCLES:-0}" = 1 ] && CYCLES_INSTALL=development/cycles/install
 USD_INSTALL=""
 [ "${OPERANDI_USD:-0}" = 1 ] && USD_INSTALL=development/usd/install
-PROFILE="$PROFILE" USD_INSTALL="$USD_INSTALL" PYTHON_INSTALL="$PYTHON_INSTALL" assemble_app "$STAGED_BUNDLE" "$DEV_BUNDLE_NAME" "$DEV_BUNDLE_ID" 0.1.1 1 "$STAGE" $CYCLES_INSTALL
+PROFILE="$PROFILE" USD_INSTALL="$USD_INSTALL" HYDRA_KIT="${HYDRA_KIT:-}" PYTHON_INSTALL="$PYTHON_INSTALL" assemble_app "$STAGED_BUNDLE" "$DEV_BUNDLE_NAME" "$DEV_BUNDLE_ID" 0.1.1 1 "$STAGE" $CYCLES_INSTALL
 PLIST="$STAGED_BUNDLE/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Add :LSEnvironment dict' "$PLIST"
 # The window title names the build (commit and time) so QA can tell
@@ -95,6 +102,10 @@ if [ -n "$FEATURES" ]; then
     for lib in "$STAGED_BUNDLE"/Contents/Frameworks/*.dylib; do
         codesign --force --sign - "$lib"
     done
+fi
+# The Hydra kit's helper is code too.
+if [ -d "$STAGED_BUNDLE/Contents/Resources/kits" ]; then
+    find "$STAGED_BUNDLE/Contents/Resources/kits" -type f -perm -u+x -path '*/bin/*' -exec codesign --force --sign - {} +
 fi
 # Python's extension modules are code too.
 if [ -n "$PYTHON_INSTALL" ]; then
