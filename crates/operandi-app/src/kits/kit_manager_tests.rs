@@ -75,12 +75,21 @@ fn app(root: &Path) -> (Operandi, PathBuf) {
     (a, data)
 }
 
+/// Reading kits replaces the process-wide kit renderer table, which
+/// render_item_ui_tests and render_kit_tests set and read: take turns.
+fn kit_table_turn() -> std::sync::MutexGuard<'static, ()> {
+    crate::render_kit_tests::TABLE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
 fn state(data: &Path) -> KitState {
     KitState::read(&data.join("kits.toml"))
 }
 
 #[test]
 fn opening_a_package_asks_then_install_and_turn_on_trusts_it() {
+    let _turn = kit_table_turn();
     let root = temp("open");
     let (mut a, data) = app(&root);
     let pkg = package(&root, "toy_open", "1.0.0");
@@ -121,6 +130,7 @@ fn opening_a_package_asks_then_install_and_turn_on_trusts_it() {
 
 #[test]
 fn install_only_leaves_it_off_and_a_second_version_says_it_replaces() {
+    let _turn = kit_table_turn();
     let root = temp("only");
     let (mut a, data) = app(&root);
     a.ask_install_kit(&package(&root, "toy_only", "1.0.0"));
@@ -147,6 +157,7 @@ fn install_only_leaves_it_off_and_a_second_version_says_it_replaces() {
 
 #[test]
 fn a_package_that_cant_be_read_says_why() {
+    let _turn = kit_table_turn();
     let root = temp("bad");
     let (mut a, data) = app(&root);
     let dir = root.join("newer");
@@ -162,6 +173,7 @@ fn a_package_that_cant_be_read_says_why() {
 
 #[test]
 fn turning_off_and_on_adds_and_drops_the_menu_and_panel() {
+    let _turn = kit_table_turn();
     let root = temp("toggle");
     let (mut a, _data) = app(&root);
     a.ask_install_kit(&package(&root, "toy_toggle", "1.0.0"));
@@ -200,6 +212,7 @@ fn turning_off_and_on_adds_and_drops_the_menu_and_panel() {
 
 #[test]
 fn the_kits_menu_nests_by_path_with_separators() {
+    let _turn = kit_table_turn();
     let decl = |path: &str, sep: bool| crate::kit_ui::KitMenu {
         kit: "k".into(),
         decl: operandi_core::kit_manifest::MenuDecl {
@@ -244,6 +257,7 @@ fn the_kits_menu_nests_by_path_with_separators() {
 
 #[test]
 fn a_panel_button_runs_its_line_and_the_panel_shows_the_new_status() {
+    let _turn = kit_table_turn();
     let root = temp("panel");
     let (mut a, _data) = app(&root);
     a.ask_install_kit(&package(&root, "toy_panel", "1.0.0"));
@@ -278,6 +292,7 @@ fn a_panel_button_runs_its_line_and_the_panel_shows_the_new_status() {
 
 #[test]
 fn remove_stops_the_kit_deletes_its_folder_and_forgets_it() {
+    let _turn = kit_table_turn();
     let root = temp("remove");
     let (mut a, data) = app(&root);
     a.ask_install_kit(&package(&root, "toy_remove", "1.0.0"));
@@ -302,6 +317,7 @@ fn remove_stops_the_kit_deletes_its_folder_and_forgets_it() {
 
 #[test]
 fn a_kit_copied_in_by_hand_is_new_and_stays_off() {
+    let _turn = kit_table_turn();
     let root = temp("new");
     let (_, data) = app(&root);
     let dir = data.join("Kits/hand_kit");
@@ -335,6 +351,7 @@ fn a_kit_copied_in_by_hand_is_new_and_stays_off() {
 
 #[test]
 fn the_kit_manager_is_a_palette_opened_by_its_command() {
+    let _turn = kit_table_turn();
     let root = temp("window");
     let (mut a, _data) = app(&root);
     assert!(!a.palette_open(crate::kit_manager::WINDOW_HASH));
@@ -352,6 +369,7 @@ fn the_kit_manager_is_a_palette_opened_by_its_command() {
 /// type (merged into Info.plist beside .opscene).
 #[test]
 fn macos_bundle_declares_opkit() {
+    let _turn = kit_table_turn();
     let plist = include_str!("../../../../assets/macos/opkit-document-type.plist");
     for part in [
         "<string>org.operandi3d.opkit</string>",
@@ -540,6 +558,7 @@ fn a_view_area_slot_shows_a_kit_view() {
 /// panel's values as arguments: two meshes named from the fields.
 #[test]
 fn the_example_kits_panel_runs_its_kit_command_with_the_values() {
+    let _turn = kit_table_turn();
     let root = temp("example");
     let (mut a, _data) = app(&root);
     let src =
