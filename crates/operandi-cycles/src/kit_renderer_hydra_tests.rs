@@ -548,3 +548,54 @@ fn a_renderer_setting_reaches_storm() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_hydra_kit_draws_a_materialx_graph_s_colour_map() {
+    // Apple's baseball glove imported its material as a MaterialX graph,
+    // and Storm drew it plain white-grey: the snapshot's flat form held
+    // none of the graph's maps.
+    let Some(kits) = built_kit() else { return };
+    let dir = temp("graph-map");
+    let red = dir.join("leather_bc.png");
+    image::RgbImage::from_pixel(8, 8, image::Rgb([230, 20, 10]))
+        .save(&red)
+        .unwrap();
+    let mtlx = super::materialx_graph_tests::MAPPED_NOISE
+        .replace("/textures/leather_bc.png", &red.to_string_lossy());
+    let mut scene = super::materialx_graph_tests::square(&mtlx);
+    scene
+        .add_light(
+            LightSettings::new(LightKind::Directional),
+            Transform {
+                rotation: DVec3::new(-20f64, 10., 0.).map(f64::to_radians),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let meshes = scene_meshes(&scene).unwrap();
+    let settings = final_settings(&scene, 64, 48, view(), &[]);
+    let names = vec!["combined".to_owned()];
+    let snap = snapshot::snapshot(&scene, &meshes, &settings, &names);
+    let (_, usda) = render_with_dump(&kits, &snap, &dir);
+    assert!(
+        usda.contains(&format!("@{}@", red.display())) && usda.contains("UsdUVTexture"),
+        "the colour map isn't in the stage:\n{usda}"
+    );
+    let renderer = storm(&kits, &dir.join("caches"));
+    let prepared = snapshot::prepare(&scene, &meshes, &settings, &names);
+    let image = kit_renderer::render(
+        &renderer,
+        prepared,
+        &meshes,
+        &settings,
+        None,
+        &RenderControl::default(),
+    )
+    .unwrap();
+    let centre = &image.rgba[(24 * 64 + 32) * 4..(24 * 64 + 32) * 4 + 3];
+    assert!(
+        centre[0] > 0.05 && centre[0] > 1.8 * centre[1] && centre[0] > 1.8 * centre[2],
+        "the square is drawn with its red map: {centre:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

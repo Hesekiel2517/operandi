@@ -71,6 +71,10 @@ render's notes instead of guessing. Things to expect there:
   image layer that only changes the one below it, such as an ambient
   occlusion map multiplied over the colour (imported USD materials have
   these), is left out, and the image under it is drawn.
+- **Node Materials kept as MaterialX graphs** (an imported material
+  whose network Operandi can't turn into layers): Storm draws the
+  graph's plain values and image maps; an input that is computed some
+  other way (a noise, say) is left at its default.
 - **Materials with image maps** are drawn through USD's preview surface
   rather than MaterialX in this version: colour, roughness, metalness,
   coat, emission, opacity and normal maps all show, but OpenPBR's other

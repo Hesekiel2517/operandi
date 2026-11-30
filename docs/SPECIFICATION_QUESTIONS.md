@@ -9206,6 +9206,13 @@ Spec: `docs/BEHAVIOR-USD-IMPORT.md` (Operandi's own format choice; Blender
   colour maps; the report names them. Guide and proxy purpose meshes are
   left out and named; `resetXformStack` is read as an ordinary local
   transform, with a note.
+  Provisional (2026-11-29, hydra-h4): a constant `displayColor` on
+  polygons with no bound material now shades them, as Hydra draws it: a
+  Material Group per colour, tag `displayColor_RRGGBB` (8-bit sRGB hex),
+  base colour the linear value (Pixar's Kitchen Set came in grey). Bound
+  polygons and Materials: None keep the old behaviour. A per-point or
+  per-corner displayColor stays a colour map and doesn't tint unbound
+  polygons yet.
 - **USD-IQ14** (fixed in U6) Found while testing USD-T3: the exporter writes the
   imported roughness picture layer of a MaterialX material as a plain
   value ("Procedural or layered textures written as plain values"); base
