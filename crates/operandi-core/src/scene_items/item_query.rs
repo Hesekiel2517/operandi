@@ -34,7 +34,7 @@ pub fn kind(i: &crate::Item) -> &'static str {
 }
 
 /// `operandi.item.list [tag:<Type>] [value:<v>]`: id, name, kind, parent,
-/// visible and tags of each item, in Items-list order; with `tag`, only the
+/// visible, tags and item groups of each item, in Items-list order; with `tag`, only the
 /// items that have that tag (with `value`, that value too).
 pub fn answer(
     e: &crate::Editor,
@@ -79,6 +79,13 @@ pub fn answer(
                     "selected": e.scene.selection.item == Some(i.id)
                         || e.scene.selection.also.contains(&i.id),
                     "tags": tags,
+                    // The item groups it is in, by name (Groups panel).
+                    "groups": e
+                        .scene
+                        .groups_of(i.id)
+                        .into_iter()
+                        .filter_map(|g| e.scene.group(g).map(|g| g.name.clone()))
+                        .collect::<Vec<_>>(),
                 })
             })
             .collect();

@@ -213,8 +213,9 @@ fn headless_entries_carry_their_arguments() {
     // meshop.falloffLinkSet and meshop.falloffMove (#118) and
     // operandi.acs.controllerTurn (ACS3 port phase 2),
     // operandi.kit.panelGet, operandi.item.list (kit Python parts),
-    // operandi.groups.* (4) and operandi.scene.snapshot.
-    assert_eq!(crate::command_exec::specs().count(), 415);
+    // operandi.groups.* (4), operandi.scene.snapshot and
+    // operandi.scene.sample (exporters).
+    assert_eq!(crate::command_exec::specs().count(), 416);
 }
 
 #[test]
