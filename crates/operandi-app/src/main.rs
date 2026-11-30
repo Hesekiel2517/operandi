@@ -5160,6 +5160,9 @@ mod topology_pen_ui_tests;
 #[cfg(test)]
 #[path = "topology_tools/topology_tools_ui_tests.rs"]
 mod topology_tools_ui_tests;
+#[cfg(test)]
+#[path = "viewport/work_plane_tests.rs"]
+mod work_plane_tests;
 
 #[cfg(test)]
 #[path = "polygons/polygon_reduction_tests.rs"]

@@ -10468,3 +10468,11 @@ Built from Leo's feature request (no spec beyond IT-PHY-04): Duplicate Mode (Dup
 - TDM-Q01 **Which items, and where.** Every selected item is copied (before: only the primary one). Each copy keeps its source's parent and goes to the end of the item list, as Item > Duplicate does; a selected child is not re-parented under its parent's copy. *Provisional.*
 - TDM-Q02 **Instance of what.** Instance makes Mesh Instances of the mesh items (an instance of an instance points at the first source); items that can't be instanced (locators, lights, cameras) are copied. In Duplicate mode a copy of an instance stays an instance of the same source, as Item > Duplicate does today. *Provisional.*
 - TDM-Q03 **One setting for the session.** The mode is shared by the four tools and kept until quit (not saved, not per tool). Greyed in Vertex, Edge and Polygon mode, where Control+Shift copies polygons (HM-06). *Provisional.*
+
+## Work Plane button aligns to the selection (GitHub #142, 2026-11-29, branch workplane-fit-selection, provisional)
+
+No spec; built from Leo's report that the reference's Work Plane button aligns the work plane to the selection on a click.
+
+- **WP-FIT-Q1 Slanted selections.** Operandi's work plane is a major plane with a centre, so the fit takes the major plane nearest the selection's normal through the middle of its bounding box. The reference turns the plane onto the selection; that needs a rotated work plane in every drawing tool. *Provisional.*
+- **WP-FIT-Q2 Nothing selected.** Built: a click goes back to the automatic plane through the origin. *Provisional.*
+- **WP-FIT-Q3 Settings.** Built: right-click on the button opens Work Plane Settings (as Snapping's button). *Provisional.*

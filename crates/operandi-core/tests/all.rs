@@ -994,6 +994,8 @@ mod vertex_variation;
 mod weld_drag;
 #[path = "workflow.rs"]
 mod workflow;
+#[path = "workplane_fit.rs"]
+mod workplane_fit;
 
 /// Test files that build as their own program (`[[test]]` in Cargo.toml)
 /// because they count something process-wide, which every other test here

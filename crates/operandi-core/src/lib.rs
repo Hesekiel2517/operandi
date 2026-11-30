@@ -996,6 +996,8 @@ pub mod symmetry_sides;
 pub mod symmetry_support;
 #[path = "tools/tool_card.rs"]
 pub mod tool_card;
+#[path = "transforms/workplane_fit.rs"]
+pub mod workplane_fit;
 pub use shared::Shared;
 pub use symmetry::{Side, SymmetrizeSide, Symmetry};
 pub use tool_card::ToolCard;
