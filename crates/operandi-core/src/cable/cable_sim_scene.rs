@@ -663,6 +663,91 @@ pub fn place_pins(
     }
 }
 
+/// Arc length distance of every particle to the nearest of `sources`
+/// (Dijkstra).
+fn graph_distance(s: &RodSystem, sources: &[usize]) -> Vec<f64> {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    let mut nbr = vec![Vec::new(); s.x.len()];
+    for (g, &l) in s.seg.iter().zip(&s.l) {
+        nbr[g[0]].push((g[1], l));
+        nbr[g[1]].push((g[0], l));
+    }
+    let mut dist = vec![f64::INFINITY; s.x.len()];
+    // Distances are finite and non-negative: their bits order like them.
+    let mut heap = BinaryHeap::new();
+    for &i in sources {
+        dist[i] = 0.;
+        heap.push(Reverse((0f64.to_bits(), i)));
+    }
+    while let Some(Reverse((d, i))) = heap.pop() {
+        let d = f64::from_bits(d);
+        if d > dist[i] {
+            continue;
+        }
+        for &(j, l) in &nbr[i] {
+            if d + l < dist[j] {
+                dist[j] = d + l;
+                heap.push(Reverse((dist[j].to_bits(), j)));
+            }
+        }
+    }
+    dist
+}
+
+/// The Goal morph's target per particle at fractional sample k. The
+/// offset `delta` is given in the drawn pose ("move this piece 2 cm to the
+/// left") and travels with the cable: every particle follows the pins'
+/// rigid motions, weighted by arc length distance (closer is stronger),
+/// and its offset turns with them. A particle no pin reaches keeps its
+/// drawn place plus the offset.
+pub fn goal_targets(
+    s: &RodSystem,
+    pins: &[Pin],
+    poses: &[Vec<DMat4>],
+    rest: usize,
+    delta: &[DVec3],
+) -> impl Fn(f64) -> Vec<DVec3> + use<> {
+    let p = s.x.len();
+    let goal: Vec<DVec3> = s.x_rest.iter().zip(delta).map(|(x, d)| *x + *d).collect();
+    let mut w: Vec<Vec<f64>> = pins
+        .iter()
+        .map(|pin| {
+            graph_distance(s, &pin.particles)
+                .into_iter()
+                .map(|d| 1. / (d + 1e-6))
+                .collect()
+        })
+        .collect();
+    for i in 0..p {
+        let sum: f64 = w.iter().map(|wb| wb[i]).sum();
+        for wb in &mut w {
+            wb[i] /= sum.max(1e-30);
+        }
+    }
+    let rel: Vec<(Vec<DMat4>, DMat4)> = poses
+        .iter()
+        .map(|list| (list.clone(), safe_inv(list[rest.min(list.len() - 1)])))
+        .collect();
+    move |kf: f64| {
+        let mut out = vec![DVec3::ZERO; p];
+        let mut reached = vec![0.; p];
+        for (b, (list, inv_rest)) in rel.iter().enumerate() {
+            let m = pose_at(list, kf) * *inv_rest;
+            for i in 0..p {
+                out[i] += w[b][i] * m.transform_point3(goal[i]);
+                reached[i] += w[b][i];
+            }
+        }
+        for i in 0..p {
+            if reached[i] <= 0. {
+                out[i] = goal[i];
+            }
+        }
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

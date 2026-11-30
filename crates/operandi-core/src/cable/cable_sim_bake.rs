@@ -26,6 +26,59 @@ pub struct BakeInput<'a> {
     pub ignore_m: Ignore,
     /// Places the pins at fractional sample k.
     pub pose: &'a mut dyn FnMut(&mut RodSystem, f64),
+    /// The Goal morph, if the curves carry one.
+    pub goal: Option<Goal<'a>>,
+    /// Called after the settling and after every sample with (done,
+    /// total); false stops the bake.
+    pub progress: Option<&'a mut dyn FnMut(usize, usize) -> bool>,
+}
+
+/// The Goal morph's soft springs: they pull the cable towards the drawn
+/// shape plus the morph offset, strongest at the end of the range farther
+/// from the Rest Frame, and fade out towards the other end.
+pub struct Goal<'a> {
+    /// Target position per particle at fractional sample k.
+    pub target: &'a dyn Fn(f64) -> Vec<DVec3>,
+    /// The particles the morph moves.
+    pub mask: Vec<bool>,
+    pub strength: f64,
+    /// Fraction of the range over which the springs fade out.
+    pub fade: f64,
+    /// The sample the goal acts at (0 or N).
+    pub end_index: usize,
+    /// Hold keeps the springs on while storing; Hint lets go of them first,
+    /// so the cable stays in the chosen fold by physics alone.
+    pub hold: bool,
+}
+
+/// Sets the goal springs for fractional sample `kf` (off when `on` is
+/// false). At full strength an offset of one radius pulls with ten times
+/// the particle's weight.
+fn set_goal(
+    nw: &mut Newton,
+    s: &RodSystem,
+    goal: Option<&Goal>,
+    on: bool,
+    scale: f64,
+    kf: f64,
+    n: usize,
+) {
+    let Some(g) = goal.filter(|_| on) else {
+        nw.goal_k.fill(0.);
+        return;
+    };
+    let far = (kf - g.end_index as f64).abs() / n.max(1) as f64;
+    let fade = g.fade.max(1e-6);
+    let u = ((fade - far) / fade).clamp(0., 1.);
+    let a = g.strength * scale * u * u * (3. - 2. * u);
+    for i in 0..s.x.len() {
+        nw.goal_k[i] = if g.mask[i] {
+            a * 10. * s.mass[i] * 9.81 / s.radius[i]
+        } else {
+            0.
+        };
+    }
+    nw.goal_x = (g.target)(kf);
 }
 
 /// Poses (per sample, per particle), frames (per sample, per segment) and
@@ -53,7 +106,9 @@ fn relax(
 /// Bakes samples 0..=N. The cable is drawn at sample `rest`; the bake
 /// settles there first, then marches. Forward: back to sample 0 unstored,
 /// then 0..N stored in one pass. Otherwise from the rest sample to both
-/// sides, stored directly. `Ok(None)` when aborted.
+/// sides, stored directly. With a goal: first to the goal's end with the
+/// springs on (unstored), let go there unless the goal holds, then store
+/// the whole range from there. `Ok(None)` when aborted.
 pub fn bake(
     s: &mut RodSystem,
     e_axial: f64,
@@ -68,6 +123,8 @@ pub fn bake(
         ignore_p,
         ignore_m,
         pose,
+        goal,
+        mut progress,
     } = input;
     let mut nw = Newton::new(s, e_axial);
     let kr = rest.min(n);
@@ -115,6 +172,9 @@ pub fn bake(
     }
 
     // Settle in the drawn pose before anything is recorded.
+    let mut goal_on = goal.is_some();
+    let mut goal_scale = 1.;
+    set_goal(&mut nw, s, goal.as_ref(), goal_on, goal_scale, kr as f64, n);
     let keep = cfg.max_steps;
     cfg.max_steps = keep.max(3000);
     let settled = relax(&mut nw, s, cfg, &mut scene, &ignore_p, &ignore_m);
@@ -146,21 +206,46 @@ pub fn bake(
     }
     let settled = (s.x.clone(), s.q.clone(), nw.lam_s.clone());
 
-    let runs: Vec<(Vec<usize>, bool, bool)> = if forward {
+    // The runs: (samples, store?, restore the settled state first?, goal run?).
+    type Run = (Vec<usize>, bool, bool, bool);
+    let runs: Vec<Run> = if let Some(g) = goal.as_ref() {
+        let ge = g.end_index.min(n);
+        let to_goal: Vec<usize> = if ge >= kr {
+            (kr..=ge).collect()
+        } else {
+            (ge..=kr).rev().collect()
+        };
+        let other = if ge == 0 { n } else { 0 };
+        let back: Vec<usize> = if other >= ge {
+            (ge..=other).collect()
+        } else {
+            (other..=ge).rev().collect()
+        };
+        vec![(to_goal, false, false, true), (back, true, false, false)]
+    } else if forward {
         let mut r = Vec::new();
         if kr > 0 {
-            r.push(((0..=kr).rev().collect(), false, false));
+            r.push(((0..=kr).rev().collect(), false, false, false));
         }
-        r.push(((0..=n).collect(), true, false));
+        r.push(((0..=n).collect(), true, false, false));
         r
     } else {
         vec![
-            ((0..=kr).rev().collect(), true, false),
-            ((kr..=n).collect(), true, true),
+            ((0..=kr).rev().collect(), true, false, false),
+            ((kr..=n).collect(), true, true, false),
         ]
     };
+    let total = runs.iter().map(|r| r.0.len()).sum::<usize>() + 1;
+    let mut done = 0;
+    let mut tick = |progress: &mut Option<&mut dyn FnMut(usize, usize) -> bool>| {
+        done += 1;
+        progress.as_mut().is_none_or(|p| p(done, total))
+    };
+    if !tick(&mut progress) {
+        return Ok(None);
+    }
     let mut k_now = kr as f64;
-    for (seq, store, restore) in runs {
+    for (seq, store, restore, goal_run) in runs {
         if restore {
             s.x.clone_from(&settled.0);
             s.q.clone_from(&settled.1);
@@ -211,6 +296,7 @@ pub fn bake(
                         sc.carry(&mut s.x, which, t);
                     }
                 }
+                set_goal(&mut nw, s, goal.as_ref(), goal_on, goal_scale, kk, n);
                 match relax(&mut nw, s, cfg, &mut scene, &ignore_p, &ignore_m) {
                     Ok(r) => res = Some(r),
                     Err(Aborted) => return Ok(None),
@@ -230,6 +316,22 @@ pub fn bake(
                 poses[k].clone_from(&s.x);
                 frames[k].clone_from(&s.q);
             }
+            if !tick(&mut progress) {
+                return Ok(None);
+            }
+        }
+        if goal_run && goal.as_ref().is_some_and(|g| !g.hold) {
+            // Hint: let go of the springs in ten stages, each until
+            // convergence. The cable stays in the chosen fold, held only by
+            // the physics.
+            for stage in (0..=9).rev() {
+                goal_scale = stage as f64 / 10.;
+                set_goal(&mut nw, s, goal.as_ref(), goal_on, goal_scale, k_now, n);
+                if relax(&mut nw, s, cfg, &mut scene, &ignore_p, &ignore_m).is_err() {
+                    return Ok(None);
+                }
+            }
+            goal_on = false;
         }
     }
     Ok(Some((poses, frames, notes)))

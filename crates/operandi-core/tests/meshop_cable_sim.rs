@@ -272,3 +272,202 @@ fn cable_sim_refuses_what_it_cannot_bake() {
     set(&mut e, op, json!({ "frameEnd": 0 }));
     assert!(simulate(&e.scene, id, op.op, false).is_err());
 }
+
+/// The cable of [`setup`] with a Goal morph that pushes its middle 5 cm
+/// along +Z.
+fn goal_setup(mode: u32) -> (Editor, u64, mesh_stack_editor::OpRef) {
+    let mut m = cable(0.02);
+    let n = m.vertices.len();
+    let morph = (0..n as u32)
+        .map(|i| {
+            let u = i as f64 / (n - 1) as f64;
+            (
+                i,
+                DVec3::new(0., 0., 0.05 * (std::f64::consts::PI * u).sin()),
+            )
+        })
+        .collect();
+    m.attributes
+        .relative_morphs
+        .insert("cable_goal".into(), morph);
+    let (mut e, id) = with_base(m);
+    new_item(
+        &mut e,
+        cube_geometry(DVec3::ZERO, DVec3::splat(0.02)).unwrap(),
+    );
+    new_item(
+        &mut e,
+        cube_geometry(DVec3::new(0.3, 0., 0.), DVec3::splat(0.02)).unwrap(),
+    );
+    let op = add(
+        &mut e,
+        id,
+        "cable.sim",
+        json!({ "samples": 8, "frameEnd": 8, "radius": 0.003,
+                "goalMode": mode, "goalStrength": 1.0 }),
+    );
+    (e, id, op)
+}
+
+fn widest_z(m: &Mesh) -> f64 {
+    m.vertices.iter().map(|p| p.z.abs()).fold(0., f64::max)
+}
+
+#[test]
+fn cable_sim_goal_morph_pulls_the_cable_at_the_far_end_of_the_range() {
+    let (mut e, id, op) = goal_setup(2);
+    let report = simulate(&e.scene, id, op.op, false).unwrap();
+    assert!(
+        report.lines.iter().any(|l| l.contains("Goal from morph")
+            && l.contains("Hold")
+            && l.contains("End Frame")),
+        "{:?}",
+        report.lines
+    );
+    run(&mut e, op);
+    let ok = |e: &mut Editor, text: &str| {
+        command_line::run_line(e, text).expect("headless").unwrap();
+    };
+    ok(&mut e, "operandi.time.set frame:8");
+    let (m, s) = result(&e, id);
+    assert_eq!(s.last(), Some(&OpStatus::Ok), "{s:?}");
+    let far = widest_z(&m);
+    assert!(
+        far > 0.01,
+        "Hold keeps the cable in the morph's fold: {far}"
+    );
+    let (a, b) = ends(&m);
+    assert!(
+        a.distance(DVec3::new(0.005, 0., 0.)) < 1e-4,
+        "pins hold: {a}"
+    );
+    assert!(
+        b.distance(DVec3::new(0.295, 0., 0.)) < 1e-4,
+        "pins hold: {b}"
+    );
+    ok(&mut e, "operandi.time.set frame:0");
+    let near = widest_z(&result(&e, id).0);
+    assert!(
+        near < 0.5 * far,
+        "the goal fades towards the Rest Frame: {near} vs {far}"
+    );
+
+    // Goal off: the morph is ignored and the cable stays in its plane.
+    set(&mut e, op, json!({ "goalMode": 0 }));
+    let report = simulate(&e.scene, id, op.op, false).unwrap();
+    assert!(!report.lines.iter().any(|l| l.contains("Goal")));
+    run(&mut e, op);
+    ok(&mut e, "operandi.time.set frame:8");
+    assert!(widest_z(&result(&e, id).0) < 1e-3);
+}
+
+#[test]
+fn cable_sim_goal_hint_lets_go_before_storing() {
+    let (mut e, id, op) = goal_setup(1);
+    let report = simulate(&e.scene, id, op.op, false).unwrap();
+    assert!(
+        report.lines.iter().any(|l| l.contains("mode Hint")),
+        "{:?}",
+        report.lines
+    );
+    run(&mut e, op);
+    let (_, s) = result(&e, id);
+    assert_eq!(s.last(), Some(&OpStatus::Ok), "{s:?}");
+}
+
+/// [`setup`] with clamp B keyed from Y 0 at frame 0 to -0.1 at frame 8.
+fn driven() -> (Editor, u64, u64, mesh_stack_editor::OpRef) {
+    let (mut e, id, b, op) = setup(0.02);
+    let ok = |e: &mut Editor, text: &str| {
+        command_line::run_line(e, text).expect("headless").unwrap();
+    };
+    ok(&mut e, &format!("operandi.key.set channels:{b}:pos.Y"));
+    ok(&mut e, "operandi.time.set frame:8");
+    let mut t = e.scene.item(b).unwrap().transform.clone();
+    t.translation.y = -0.1;
+    e.dispatch(Command::ItemTransform {
+        item: b,
+        transform: t,
+    })
+    .unwrap();
+    ok(&mut e, &format!("operandi.key.set channels:{b}:pos.Y"));
+    ok(&mut e, "operandi.time.set frame:0");
+    (e, id, b, op)
+}
+
+#[test]
+fn cable_sim_driver_spreads_the_samples_and_plays_the_bake_back() {
+    let (mut e, id, b, op) = driven();
+    set(
+        &mut e,
+        op,
+        json!({ "driverItem": b, "driverChannel": "pos.Y", "inputMode": 2 }),
+    );
+    let report = simulate(&e.scene, id, op.op, false).unwrap();
+    let (d0, d1) = report.driver.expect("the driver's range");
+    assert!(d0.abs() < 1e-9 && (d1 + 0.1).abs() < 1e-9, "{d0} {d1}");
+    let times = &report.cache.as_ref().unwrap().times;
+    let fps = e.scene.time.rate.as_f64();
+    assert!(times[0].abs() < 1e-9 && (times[8] - 8. / fps).abs() < 1e-9);
+    assert!(times.windows(2).all(|w| w[1] > w[0]), "{times:?}");
+    run(&mut e, op);
+    let values = e.scene.item(id).unwrap().mesh_stack.as_ref().unwrap().ops[0]
+        .kind
+        .values();
+    assert!((values["driverEnd"].as_f64().unwrap() + 0.1).abs() < 1e-9);
+
+    // Playback reads the driver, not the time: at frame 0 move clamp B
+    // halfway by hand, and the cable's end follows.
+    let mut t = e.scene.item(b).unwrap().transform.clone();
+    t.translation.y = -0.05;
+    e.dispatch(Command::ItemTransform {
+        item: b,
+        transform: t,
+    })
+    .unwrap();
+    let (m, s) = result(&e, id);
+    assert_eq!(s.last(), Some(&OpStatus::Ok), "{s:?}");
+    let (_, end) = ends(&m);
+    assert!(
+        end.distance(DVec3::new(0.295, -0.05, 0.)) < 2e-3,
+        "the end follows the driver: {end}"
+    );
+}
+
+#[test]
+fn cable_sim_driver_must_change_monotonically() {
+    let (mut e, id, b, op) = setup(0.02);
+    set(
+        &mut e,
+        op,
+        json!({ "driverItem": b, "driverChannel": "pos.Y" }),
+    );
+    let err = simulate(&e.scene, id, op.op, false).err().unwrap();
+    assert!(err.to_string().contains("monotonically"), "{err}");
+    set(&mut e, op, json!({ "driverChannel": "nonsense" }));
+    let err = simulate(&e.scene, id, op.op, false).err().unwrap();
+    assert!(
+        err.to_string().contains("pos.Y"),
+        "lists the channels: {err}"
+    );
+    // Input Driver without a driver: refused at Simulate.
+    set(&mut e, op, json!({ "driverItem": 0, "inputMode": 2 }));
+    let err = simulate(&e.scene, id, op.op, false).err().unwrap();
+    assert!(err.to_string().contains("Driver"), "{err}");
+}
+
+#[test]
+fn cable_sim_bake_can_be_stopped_and_reports_progress() {
+    use operandi_core::meshop_cable_sim::{BakeWatch, simulate_watched};
+    let (e, id, _, op) = setup(0.02);
+    let watch = BakeWatch::default();
+    let report = simulate_watched(&e.scene, id, op.op, false, Some(&watch)).unwrap();
+    assert!(report.cache.is_some());
+    assert!((watch.fraction() - 1.).abs() < 1e-6, "{}", watch.fraction());
+    let watch = BakeWatch::default();
+    watch.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    let err = simulate_watched(&e.scene, id, op.op, false, Some(&watch))
+        .err()
+        .unwrap();
+    assert!(err.to_string().contains("stopped"), "{err}");
+}

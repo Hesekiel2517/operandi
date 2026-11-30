@@ -135,7 +135,7 @@ pub struct RodSystem {
     pub x: Vec<DVec3>,
     pub x_rest: Vec<DVec3>,
     pub radius: Vec<f64>,
-    #[allow(dead_code)] // the Goal morph (not ported yet) reads it
+    /// Mass per particle [kg]; the Goal morph's springs scale with it.
     pub mass: Vec<f64>,
     /// Inverse mass, 0 = pinned.
     pub w: Vec<f64>,
@@ -143,7 +143,7 @@ pub struct RodSystem {
     /// Rest length per segment.
     pub l: Vec<f64>,
     pub q: Vec<Q>,
-    #[allow(dead_code)] // the Goal morph (not ported yet) reads it
+    #[allow(dead_code)] // kept as the kit builds it; nothing reads it yet
     pub q_rest: Vec<Q>,
     /// Inverse inertia weight, 0 = pinned.
     pub wq: Vec<f64>,
@@ -155,7 +155,7 @@ pub struct RodSystem {
     pub alpha: Vec<[f64; 3]>,
     /// Per rod: particle indices in order.
     pub rods: Vec<Vec<usize>>,
-    #[allow(dead_code)] // the Goal morph (not ported yet) reads it
+    #[allow(dead_code)] // kept as the kit builds it; nothing reads it yet
     pub rod_segs: Vec<Vec<usize>>,
     /// Per rod: the input polyline it comes from.
     pub rod_source: Vec<usize>,
