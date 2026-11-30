@@ -1046,7 +1046,13 @@ counts, and its guide symmetry, from `Presets/Rigs/Biped.lxp`,
 `modules/spine.py`, `modules/base_twist.py`, `rs/guide_symmetry.py` and
 `rs/naming_schemes/standard.py`; the file carries the MIT notice.
 Phase 2 step 1, `acs3_controllers.rs` (also with the notice): the Biped
-preset's FK controllers (which joints, names, chains, shape kinds). Its
+preset's FK controllers (which joints, names, chains, shape kinds).
+Phase 2 step 2, `acs3_spline_spine.rs` (also with the notice): the Biped
+preset's Spine rig (Lower and Upper controllers, Tweaks, the Upper and
+Lower Item Influences with their linear falloffs, the output chain's
+Direction Constraints and up points, the chest output's turn), rebuilt
+from the preset's items and channel links with Operandi's own
+constraints. Its
 compiled plug-ins are not used, and nothing from the Modo SDK it builds
 against. Not a crate dependency. Credited in About, the Auto Rig tooltip,
 AUTHORS.md and the guide's Auto Rig page.

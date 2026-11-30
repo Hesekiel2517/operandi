@@ -1184,9 +1184,13 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.acs.context`** — Switch the rig's context: guide shows only its guides, the others its skeleton; every context but animate is Setup mode. A view state saved with the scene: not an undo step.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
   - `context` (string, required): assembly, guide, meshes, form or animate.
+- **`operandi.acs.controllerMove`** — Move one of the rig's controllers by offset (a world x,y,z), one undo step. The joints it drives follow; moving the spine's Lower (spine.C.lower) or Upper (spine.C.upper) controller bends the vertebrae between them. Controllers show and pick in the Animate context.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string, required): The controller's id, the role of the joint it drives (spine.C.chest), or spine.C.lower / spine.C.upper.
+  - `offset` (string, required): The world move x,y,z.
 - **`operandi.acs.controllerTurn`** — Turn one of the rig's controllers by angle (radians) about axis (a world direction, default 0,0,1) through its own centre, one undo step. The joint it drives, and the joints under that one, follow. Controllers show and pick in the Animate context.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
-  - `controller` (string, required): The controller's id, or the role of the joint it drives (arm.L.forearm).
+  - `controller` (string, required): The controller's id, the role of the joint it drives (arm.L.forearm), or spine.C.lower / spine.C.upper.
   - `axis` (string): The world axis x,y,z to turn about (default 0,0,1).
   - `angle` (number, required): How far to turn, in radians.
 - **`operandi.acs.guideFit`** — Fit the rig's guides to a character mesh (mesh, default the selected mesh), one undo step: the rig stands on the mesh's floor at its centre, its reference size becomes the mesh's height and the guides go to their places; with embed (default true) each guide moves into the middle of the mesh where it is (limb centres, head top, finger and toe tips). Best on a T-pose character facing +Z.
@@ -1212,7 +1216,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `shinTwist` (string): Shin twist joints (default 1).
   - `symmetry` (string): Guide symmetry (ACS-31): true, false or toggle.
   - `referenceSize` (number): The character's height in metres; guides scale to it.
-- **`operandi.acs.query`** — Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides and joints (role, id, name, side, parent, world position) and boundMeshes. rig limits it to one.
+- **`operandi.acs.query`** — Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now) and boundMeshes. rig limits it to one.
   - `rig` (integer): Only this rig.
 - **`operandi.muscle.add`** — Add a muscle: a mesh item with a Muscle step running from start to end (any two items; default the first two selected, or two new locators 30 cm apart when nothing is selected). Its Rest Length is their distance now. One undo step; the muscle is selected.
   - `start` (integer): The item the muscle starts at (default the first selected item).

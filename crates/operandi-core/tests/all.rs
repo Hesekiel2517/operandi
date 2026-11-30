@@ -43,6 +43,8 @@ mod ac_symmetry_rulebook;
 mod acs3_biped;
 #[path = "acs3_controllers.rs"]
 mod acs3_controllers;
+#[path = "acs3_spline_spine.rs"]
+mod acs3_spline_spine;
 #[path = "action_center_islands.rs"]
 mod action_center_islands;
 #[path = "action_center_local_axes.rs"]

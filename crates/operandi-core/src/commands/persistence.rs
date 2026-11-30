@@ -20,17 +20,28 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
 const CURRENT_VERSION: u32 = VOLUME_DEFORMERS_VERSION;
-/// Version 80: deformers and a proxy on VDB Volumes (`Item::mesh_stack`
-/// and `Volume::proxy` on a volume item, volume_stack.rs). A v79 build
+/// Version 81: deformers and a proxy on VDB Volumes (`Item::mesh_stack`
+/// and `Volume::proxy` on a volume item, volume_stack.rs). A v80 build
 /// would refuse the stack (and the unknown field); a volume without
 /// either keeps its older number.
-const VOLUME_DEFORMERS_VERSION: u32 = 80;
-fn has_v80_volume_deformers(scene: &Scene) -> bool {
+const VOLUME_DEFORMERS_VERSION: u32 = 81;
+fn has_v81_volume_deformers(scene: &Scene) -> bool {
     scene.items.iter().any(|i| {
         i.volume
             .as_deref()
             .is_some_and(|v| v.proxy != 0 || i.mesh_stack.is_some())
     })
+}
+/// Version 80: the Auto Rig's spline spine (`CharacterRig::spine_rig`,
+/// acs3_spline_spine.rs). A v79 build would refuse the unknown field.
+const SPLINE_SPINE_VERSION: u32 = 80;
+fn has_v80_spline_spine(scene: &Scene) -> bool {
+    scene
+        .animation
+        .rig
+        .characters
+        .iter()
+        .any(|c| !c.spine_rig.is_empty())
 }
 /// Version 79: settings added when the kit ports were completed (VDB
 /// Volume sequences, Gamma and Cache Frames; ...). A v78 build would
@@ -776,8 +787,10 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v80_volume_deformers(scene) {
+        version: if has_v81_volume_deformers(scene) {
             VOLUME_DEFORMERS_VERSION
+        } else if has_v80_spline_spine(scene) {
+            SPLINE_SPINE_VERSION
         } else if has_v79_port_gaps(scene) {
             PORT_GAPS_VERSION
         } else if has_v78_pass_items(scene) {
@@ -977,8 +990,11 @@ fn decode_document(
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
     }
-    if doc.version < VOLUME_DEFORMERS_VERSION && has_v80_volume_deformers(&doc.scene) {
-        return Err("Deformers on VDB Volumes require native version 80".into());
+    if doc.version < VOLUME_DEFORMERS_VERSION && has_v81_volume_deformers(&doc.scene) {
+        return Err("Deformers on VDB Volumes require native version 81".into());
+    }
+    if doc.version < SPLINE_SPINE_VERSION && has_v80_spline_spine(&doc.scene) {
+        return Err("The Auto Rig's spline spine requires native version 80".into());
     }
     if doc.version < PORT_GAPS_VERSION && has_v79_port_gaps(&doc.scene) {
         return Err("These settings require native version 79".into());
