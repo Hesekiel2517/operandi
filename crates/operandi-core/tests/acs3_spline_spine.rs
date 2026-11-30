@@ -327,7 +327,7 @@ fn rebuild_follows_guides_and_counts_and_keeps_ids() {
 }
 
 #[test]
-fn spline_spine_saves_as_native_77_and_reopens_posed_the_same() {
+fn spline_spine_saves_as_native_80_and_reopens_posed_the_same() {
     let mut e = built();
     ok(
         &mut e,
@@ -339,7 +339,7 @@ fn spline_spine_saves_as_native_77_and_reopens_posed_the_same() {
     );
     let bytes = persistence::encode(&e.scene).unwrap();
     let doc: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(doc["version"], 77);
+    assert_eq!(doc["version"], 80);
     let back = persistence::decode(&bytes).unwrap();
     assert_eq!(back.character_rigs(), e.scene.character_rigs());
     let r = rig(&e);
@@ -351,9 +351,9 @@ fn spline_spine_saves_as_native_77_and_reopens_posed_the_same() {
         assert!(a.abs_diff_eq(b, 1e-9), "{} differs after reopening", p.role);
     }
     let mut old = doc.clone();
-    old["version"] = 76.into();
+    old["version"] = 79.into();
     let msg = persistence::decode(&serde_json::to_vec(&old).unwrap()).unwrap_err();
-    assert!(msg.contains("version 77"), "{msg}");
+    assert!(msg.contains("version 80"), "{msg}");
 }
 
 #[test]

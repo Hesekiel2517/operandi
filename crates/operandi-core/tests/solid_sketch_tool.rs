@@ -260,14 +260,50 @@ fn existing_geometry_stays_and_the_sketch_owns_only_its_polygons() {
     add(&mut e, 0.);
     assert_eq!(faces(&e), 12);
     e.dispatch(Command::Drop).unwrap();
-    // Picking it up again rebuilds the layer from the nodes: the other 6
-    // polygons go, and the question says so.
+    let dropped = e.scene.active().unwrap().mesh.clone();
+    // #128 (Jason 2026-11-29, overriding spec 5.5): picking it up again
+    // rebuilds only the sketch's own polygons; the box's 6 stay.
     assert_eq!(solid_sketch_store::resume_question(&e), Some(6));
     start(&mut e);
-    assert_eq!(faces(&e), 6);
-    assert_eq!(session(&e).current(), Some(0));
-    e.dispatch(Command::Cancel).unwrap();
     assert_eq!(faces(&e), 12);
+    assert_eq!(session(&e).current(), Some(0));
+    let picked_up = e.scene.active().unwrap().mesh.clone();
+    for f in 0..6 {
+        let corners = |m: &Mesh| -> Vec<DVec3> {
+            m.faces[f]
+                .vertices
+                .iter()
+                .map(|&v| m.vertices[v as usize])
+                .collect()
+        };
+        assert_eq!(corners(&picked_up), corners(&dropped), "box polygon {f}");
+    }
+    // An edit rebuilds the sketch next to the box.
+    add(&mut e, 1.);
+    assert!(faces(&e) > 12);
+    e.dispatch(Command::Cancel).unwrap();
+    assert!(e.scene.active().unwrap().mesh == dropped);
+}
+
+/// #128: a sketch polygon edited after Drop is no longer the sketch's, so
+/// picking the sketch up leaves it as an ordinary polygon.
+#[test]
+fn picking_up_keeps_a_sketch_polygon_edited_since() {
+    let mut e = editor();
+    start(&mut e);
+    add(&mut e, 0.);
+    e.dispatch(Command::Drop).unwrap();
+    let made = faces(&e);
+    let item = e.scene.active_mut().unwrap();
+    let mut mesh = Mesh::clone(&item.mesh);
+    let v = mesh.faces[0].vertices[0] as usize;
+    mesh.vertices[v].y += 0.25;
+    item.mesh = mesh.into();
+    // The moved point belongs to several cage polygons; they all stay.
+    let edited = solid_sketch_store::resume_question(&e).unwrap();
+    assert!(edited > 0 && edited < made, "{edited} of {made}");
+    start(&mut e);
+    assert_eq!(faces(&e), made + edited);
 }
 
 #[test]

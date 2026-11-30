@@ -200,14 +200,14 @@ fn controllers_save_as_native_76_and_the_simple_biped_has_none() {
     let e = built();
     let bytes = persistence::encode(&e.scene).unwrap();
     let doc: Value = serde_json::from_slice(&bytes).unwrap();
-    // 77 with the spline spine (acs3_spline_spine.rs).
-    assert_eq!(doc["version"], 77);
+    // 80 with the spline spine (acs3_spline_spine.rs).
+    assert_eq!(doc["version"], 80);
     let back = persistence::decode(&bytes).unwrap();
     assert_eq!(back.character_rigs(), e.scene.character_rigs());
     let mut old = doc.clone();
     old["version"] = 75.into();
     let msg = persistence::decode(&serde_json::to_vec(&old).unwrap()).unwrap_err();
-    assert!(msg.contains("version 77"), "{msg}");
+    assert!(msg.contains("version 80"), "{msg}");
     // Without the spline spine's items a scene is still 76.
     let mut plain = e.scene.clone();
     plain.animation.rig.characters[0].spine_rig.clear();

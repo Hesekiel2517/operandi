@@ -233,7 +233,7 @@ pub struct CharacterRig {
     pub controllers_group: Option<u64>,
     /// The spline spine's own items (ACS3 port phase 2 step 2,
     /// acs3_spline_spine.rs): outputs, deformed points and their pins.
-    /// Never shown. Native 77.
+    /// Never shown. Native 80.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spine_rig: Vec<Part>,
 }

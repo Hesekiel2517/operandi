@@ -329,7 +329,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .ui()
         .operandi()
         .example("operandi.channel.copy channels:1:pos.X,1:pos.Y"),
-    script("operandi.channel.paste", Items, "Pastes the copied channel values onto channels: (default the selected channels; with none, the selected items' channels of the copied names): by name, else in order. One undo step (#54).")
+    script("operandi.channel.paste", Items, "Pastes the copied channel values onto channels: (default the selected items' selected channels; with none, the selected items' channels of the copied names): by name, else in order. One undo step (#54).")
         .on_editor(
             "Pastes copied channel values: by name, else in order; one undo step.",
             &[jopt("channels", "string", "item:name,... (default the selected channels, else the selected items).")],
@@ -343,7 +343,8 @@ pub(super) const COMMANDS: &[Entry] = &[
             "Selects a channel for keying (UIC-119), or clears the channel selection.",
             &[
             jopt("channel", "string", "item:name, or none."),
-            jopt("add", "boolean", "Toggle it in the selection (default false)."),
+            jopt("channels", "string", "item:name,... all selected, none toggled (a Shift-click range or label sweep, #133)."),
+            jopt("add", "boolean", "Toggle channel: in the selection, or add channels: to it (default false: replace)."),
         ],
             crate::anim_commands::run,
         )

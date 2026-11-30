@@ -1257,6 +1257,32 @@ impl super::Operandi {
         {
             session.moved = moved;
         }
+        // What moves with the handle doesn't hide targets behind it (the
+        // tester, 2026-11-30: the mesh being moved stopped a snap onto a
+        // point behind it): the hiding surface leaves out the items moved
+        // in Item mode, or the active mesh's polygons touching a moved
+        // point. Kept until the scene or what moves changes.
+        let fresh = self.snap_occluder.as_ref().is_some_and(|c| {
+            c.items == base.items
+                && c.mode == base.selection.mode
+                && c.moved == session.moved
+                && c.selected == base.selected_items()
+        });
+        if !fresh {
+            self.snap_occluder = Some(SnapOccluder {
+                items: base.items.clone(),
+                mode: base.selection.mode,
+                moved: session.moved.clone(),
+                selected: base.selected_items(),
+                surface: std::sync::Arc::new(crate::picking::Surface::with_smooth(
+                    &occluding_scene(base, &session.moved),
+                    None,
+                )),
+            });
+        }
+        if let (Some((world, _)), Some(cache)) = (session.targets.take(), &self.snap_occluder) {
+            session.targets = Some((world, cache.surface.clone()));
+        }
         self.snap_session = session;
     }
     /// The best target for a tool handle at `at` within the Outer Range.
@@ -1665,6 +1691,54 @@ fn is_moving_owner(
         }
         _ => false,
     }
+}
+
+/// The snap search's hiding surface without the geometry the handle moves
+/// (`Operandi::build_snap_session`), and what it was built from.
+pub(crate) struct SnapOccluder {
+    items: Vec<operandi_core::Item>,
+    mode: operandi_core::Mode,
+    moved: std::collections::BTreeSet<u32>,
+    selected: Vec<u64>,
+    surface: std::sync::Arc<crate::picking::Surface>,
+}
+
+/// `base` without what moves: in Item mode the selected items and their
+/// children; otherwise the active mesh's polygons touching a point in
+/// `moved`.
+fn occluding_scene(
+    base: &operandi_core::Scene,
+    moved: &std::collections::BTreeSet<u32>,
+) -> operandi_core::Scene {
+    let mut occluding = base.clone();
+    if base.selection.mode == operandi_core::Mode::Item {
+        let mut gone: std::collections::BTreeSet<u64> = base.selected_items().into_iter().collect();
+        loop {
+            let more: Vec<u64> = occluding
+                .items
+                .iter()
+                .filter(|i| i.parent.is_some_and(|p| gone.contains(&p)) && !gone.contains(&i.id))
+                .map(|i| i.id)
+                .collect();
+            if more.is_empty() {
+                break;
+            }
+            gone.extend(more);
+        }
+        occluding.items.retain(|i| !gone.contains(&i.id));
+    } else if !moved.is_empty()
+        && let Some(item) = occluding.active_mut()
+    {
+        let mesh = &mut *item.mesh;
+        let kept: Vec<_> = mesh
+            .faces
+            .iter()
+            .filter(|f| !f.vertices.iter().any(|v| moved.contains(v)))
+            .cloned()
+            .collect();
+        mesh.faces = kept.into();
+    }
+    occluding
 }
 
 #[cfg(test)]
