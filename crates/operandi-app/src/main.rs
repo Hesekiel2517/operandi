@@ -3919,6 +3919,12 @@ impl eframe::App for Operandi {
             let ctx = ctx.clone();
             std::sync::Arc::new(move || ctx.request_repaint())
         });
+        // MSS-32: a selection made on a stack's geometry is cleared once a
+        // background result shows its level changed.
+        self.editor.settle_stack_selection();
+        if let Some(note) = self.editor.stack_selection_note.take() {
+            self.status = note;
+        }
         // Interface Scale (ui_preferences.rs) before anything is laid out.
         ui_preferences::sync_zoom(ctx);
         let zoom = ctx.zoom_factor();

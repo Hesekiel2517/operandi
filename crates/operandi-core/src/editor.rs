@@ -230,6 +230,10 @@ pub struct Editor {
     /// What the last Reset or Freeze skipped, for the status line
     /// (item_transform_ops.rs, spec section 7).
     pub transform_note: Option<String>,
+    /// Why the selection on a Mesh Stack was cleared or not captured
+    /// (MSS-32, MSS-41, mesh_stack_selection.rs); the app shows and
+    /// clears it.
+    pub stack_selection_note: Option<String>,
 }
 pub const BACKDROP_NO_GEOMETRY: &str =
     "A Backdrop has no geometry to edit; select a mesh, or use Move, Rotate or Scale on it";

@@ -27,13 +27,43 @@ Index**, works on the whole mesh. A rule that picks nothing (a tag no
 polygon has, say) picks nothing, and the step then leaves the mesh as it
 is.
 
+## Selecting on the stack's result
+
+You don't need **Edit Base Mesh** to pick elements for a step. Select
+the mesh, switch to **Vertices**, **Edges** or **Polygons**, and pick in
+the viewport: you pick on the mesh the stack makes, not on its Base
+Mesh.
+
+Which version of the mesh you pick on depends on the row selected in
+the Mesh Stack:
+
+- **A step's row**: the mesh as it is after that step (the steps above
+  it are hidden while you select).
+- **The Base Mesh row**: the Base Mesh.
+- **No row**: the finished result.
+
+The selection remembers the row it was made on. Select another row and
+it's hidden until you go back. If a change at or below that row adds or
+removes elements, the selection is cleared and the status line says
+so. Undo and Redo bring selections back as usual.
+
+The selection is only for building steps: tools such as Bevel still
+can't edit the result directly. **Edit Base Mesh** keeps its own
+selection on the Base Mesh.
+
 ## Picking by number
 
-- With the mesh's elements selected in the matching mode (edges in
-  **Edges** mode for an Edge step), adding the step captures them as its
-  **Select by Index**. **Set**, **Add** and **Remove** change it later
-  (the lowest Select by Index row, or a new one at the bottom when the
-  step has none), and **Clear** empties it.
+- With elements selected in the matching mode (edges in **Edges** mode
+  for an Edge step), adding a step captures them as its **Select by
+  Index**, and the selection is cleared. The new step goes above the
+  selected row, so select on that row first. A selection made on another
+  row isn't captured, and the status line says why.
+- **Set**, **Add** and **Remove** change it later (the lowest Select by
+  Index row, or a new one at the bottom when the step has none), and
+  **Clear** empties it. They read the elements selected on the row
+  **below** the step: select that row, pick, then select the step again
+  and press **Set**. In **Edit Base Mesh** they read the Base Mesh's
+  selection.
 - **Select by Index**, **Select by Range**, **Select by Pattern** and
   **Select Randomly** count the step's own kind.
 

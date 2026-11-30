@@ -280,6 +280,12 @@ pub struct Selection {
     /// polygons here. `item`'s stay in the fields above. Native version 29.
     #[serde(default, skip_serializing_if = "crate::multi_active::no_others")]
     pub others: crate::multi_active::OtherComponents,
+    /// Components picked on a Mesh Stack's geometry (MSS-30..32,
+    /// mesh_stack_selection.rs): `item`'s selection while it shows its
+    /// stack's result. Not saved: a reopened scene starts without it
+    /// (provisional).
+    #[serde(skip)]
+    pub on_stack: Option<Box<crate::meshops::mesh_stack_selection::StackSelection>>,
 }
 /// How many world units one unit of an item's own space is, for turning
 /// world distances into the item's units. Uniform scale is assumed (the X

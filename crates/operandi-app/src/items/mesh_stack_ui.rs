@@ -1624,12 +1624,14 @@ impl Operandi {
                         (
                             "Set",
                             IndexEdit::Set,
-                            "Use the polygons selected on the Base Mesh",
+                            "Use the polygons selected at this operation's input (the row \
+                             below it), or in Edit Base Mesh",
                         ),
                         (
                             "Add",
                             IndexEdit::Add,
-                            "Add the polygons selected on the Base Mesh",
+                            "Add the polygons selected at this operation's input (the row \
+                             below it), or in Edit Base Mesh",
                         ),
                         (
                             "Remove",
@@ -1645,7 +1647,8 @@ impl Operandi {
                     rows::note(
                         ui,
                         "Polygon numbers can point at other polygons once an op below changes \
-                         the topology. Select polygons in Edit Base Mesh to set them.",
+                         the topology. To set them, select the row below this operation, pick \
+                         polygons in the viewport, then select this operation again.",
                     );
                     let active = self.editor.primitive_weights();
                     let (edit, open) =
