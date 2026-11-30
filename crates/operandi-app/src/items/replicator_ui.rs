@@ -161,7 +161,11 @@ impl Operandi {
                 .on_hover_text(
                     "The item copied; with a group, each point picks one of its meshes at random",
                 );
-                variants_rows(ui, &mut next, &geometry_names, &suggested);
+                // Weighted variants are parked (Leo, 2026-11-30): no button
+                // starts a list; a scene that already has one can still edit it.
+                if !next.variants.is_empty() {
+                    variants_rows(ui, &mut next, &geometry_names, &suggested);
+                }
                 crate::option_row::check(
                     ui,
                     "Use Source Transforms",
