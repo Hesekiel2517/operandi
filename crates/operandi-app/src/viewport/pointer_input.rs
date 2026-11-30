@@ -611,12 +611,12 @@ impl Operandi {
                         self.status="This tool/navigation context owns non-primary hauling; selection lasso is unavailable".into();
                         continue;
                     }
-                    if self.editor.scene.selection.mode == Mode::Item {
-                        if button == PointerButton::Secondary && self.mouse_region_click(pos, r) {
-                            continue;
-                        }
-                        self.status =
-                            "Lasso can't select items yet; select them in the Scenes list".into();
+                    // Items lasso too (the tester, 2026-11-29): right drag
+                    // the items it touches, middle drag through.
+                    if self.editor.scene.selection.mode == Mode::Item
+                        && button == PointerButton::Secondary
+                        && self.mouse_region_click(pos, r)
+                    {
                         continue;
                     }
                     self.run(Command::BeginSelection);
