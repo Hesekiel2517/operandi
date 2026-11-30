@@ -727,10 +727,17 @@ impl Operandi {
                         continue;
                     }
                     // A Create panel utility (Paste Tool, Ruler, Align…) takes
-                    // the press when it wants it.
+                    // the press when it wants it. Mesh Paint reads the tool
+                    // falloff, so a press on one of its handles moves the
+                    // falloff instead of painting (#46 point 9).
                     if self.utility.is_some()
                         && input::navigation(modifiers).is_none()
                         && !self.text_editor_focused(ui.ctx())
+                        && !(matches!(
+                            self.utility,
+                            Some(crate::create_utility::Utility::MeshPaint(_))
+                        ) && self.editor.spatial_falloff.is_some()
+                            && self.falloff_hit(pos, r).is_some())
                         && let Some(kind) = self.utility_press(pos, r, modifiers, false)
                     {
                         self.navigation = Some(input::Navigation {
@@ -1198,17 +1205,19 @@ impl Operandi {
                             && let Some(axis) = self.handle_hit(pos, r)
                         {
                             // IT-PHY-04: Ctrl+Shift on a handle duplicates the
-                            // item and drags the copy, leaving the original.
-                            // Provisional: a plain copy, not a linked instance.
+                            // selected items and drags the copies, leaving the
+                            // originals. Duplicate Mode (#184) picks plain
+                            // copies or Mesh Instances.
                             // HM-06: in Vertex/Edge/Polygon mode it copies the
                             // whole selected polygons into the same mesh.
                             let tool = l.tool;
+                            let mode = l.params.transform_duplicate;
                             let component = self.editor.scene.selection.mode != Mode::Item;
                             self.run(Command::Drop);
                             let copied = if component {
                                 self.run_ok(Command::DuplicateSelectedPolygons)
                             } else {
-                                self.run_ok(Command::DuplicateItem)
+                                self.run_ok(Command::DuplicateForDrag(mode))
                             };
                             let status = self.status.clone();
                             self.activate(tool);

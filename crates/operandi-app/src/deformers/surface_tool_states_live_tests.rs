@@ -269,7 +269,10 @@ fn displayed(a: &mut Operandi, ctx: &Context) -> Displayed {
         .iter()
         .filter(|n| n.role() == Role::ComboBox && rect(n).top() >= below)
         // Not Item Transform's Reset / Freeze action menus.
-        .filter(|n| n.value() != Some(crate::item_transform_ui::MENU_TEXT))
+        .filter(|n| {
+            !n.value()
+                .is_some_and(|v| crate::item_transform_ui::MENU_TEXTS.contains(&v))
+        })
         .filter_map(text)
         .collect();
     assert_eq!(combos.len(), 1, "one States popup button: {combos:?}");
@@ -333,7 +336,10 @@ fn choose_state(a: &mut Operandi, ctx: &Context, entry: &str) {
         .iter()
         .filter(|n| n.role() == Role::ComboBox && rect(n).top() >= below)
         // Not Item Transform's Reset / Freeze action menus.
-        .filter(|n| n.value() != Some(crate::item_transform_ui::MENU_TEXT))
+        .filter(|n| {
+            !n.value()
+                .is_some_and(|v| crate::item_transform_ui::MENU_TEXTS.contains(&v))
+        })
         .map(rect)
         .collect();
     assert_eq!(combo.len(), 1, "one States popup button");
@@ -601,7 +607,10 @@ fn choose_listed(a: &mut Operandi, ctx: &Context, known: &[&str], listed: &[&str
         .iter()
         .filter(|n| n.role() == Role::ComboBox && rect(n).top() >= below)
         // Not Item Transform's Reset / Freeze action menus.
-        .filter(|n| n.value() != Some(crate::item_transform_ui::MENU_TEXT))
+        .filter(|n| {
+            !n.value()
+                .is_some_and(|v| crate::item_transform_ui::MENU_TEXTS.contains(&v))
+        })
         .map(rect)
         .collect();
     assert_eq!(combo.len(), 1, "one States popup button");
@@ -885,7 +894,10 @@ fn inspect_states(a: &mut Operandi, ctx: &Context, known: &[&str], listed: &[&st
         .iter()
         .filter(|n| n.role() == Role::ComboBox && rect(n).top() >= below)
         // Not Item Transform's Reset / Freeze action menus.
-        .filter(|n| n.value() != Some(crate::item_transform_ui::MENU_TEXT))
+        .filter(|n| {
+            !n.value()
+                .is_some_and(|v| crate::item_transform_ui::MENU_TEXTS.contains(&v))
+        })
         .map(rect)
         .collect();
     assert_eq!(combo.len(), 1, "one States popup button");

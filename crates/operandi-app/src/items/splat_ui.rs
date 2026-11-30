@@ -194,6 +194,61 @@ impl Operandi {
         }
     }
 
+    /// The frames Bake Deform Sequence writes: the scene's time range.
+    fn splat_sequence_range(&self) -> (i64, i64) {
+        let t = &self.editor.scene.time;
+        (t.rate.frame_at(t.start), t.rate.frame_at(t.end))
+    }
+
+    /// Bake Deform Sequence…: asks for the base name, next to the source.
+    pub(super) fn request_bake_splat_sequence(&mut self, item: u64) {
+        let Some(splats) = self.splats_of(item) else {
+            return;
+        };
+        let stem = std::path::Path::new(splats.file.trim())
+            .file_stem()
+            .map_or_else(|| "splats".into(), |s| s.to_string_lossy().into_owned());
+        let folder = self.splat_folder(item);
+        if !self.choose(
+            crate::file_chooser::Choose::SaveSplats {
+                folder,
+                name: format!("{stem}_deformed.ply"),
+            },
+            crate::file_chooser::Purpose::BakeSplatSequence(item),
+        ) {
+            self.status = "No file panel is available to choose where to bake".into();
+        }
+    }
+
+    /// Writes item `item` deformed at every frame of the time range as
+    /// `<name>.0000.ply`, `<name>.0001.ply` ... next to `path`. The scene
+    /// doesn't change (no undo step).
+    pub(super) fn bake_splat_sequence_to(&mut self, item: u64, path: PathBuf) {
+        let (first, last) = self.splat_sequence_range();
+        let written = operandi_core::splat_bake_sequence::bake_sequence(
+            &self.editor,
+            item,
+            first,
+            last,
+            &path,
+            |_| true,
+        );
+        self.status = match written {
+            Ok(frames) if frames.is_empty() => "Bake Deform Sequence: no frames".into(),
+            Ok(frames) => {
+                let folder = path
+                    .parent()
+                    .map_or_else(String::new, |p| p.display().to_string());
+                format!(
+                    "Baked {} frames ({first}-{last}, {} splats each) to {folder}",
+                    frames.len(),
+                    frames[0].kept
+                )
+            }
+            Err(e) => format!("Bake Deform Sequence: {e}"),
+        };
+    }
+
     pub(super) fn splat_properties(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
         let Some(current) = item.splats.as_deref().cloned() else {
             return;
@@ -421,6 +476,7 @@ impl Operandi {
             }
         });
         let mut make_proxy = false;
+        let mut bake_sequence = false;
         crate::form::rows::section(ui, "Deform", true, |ui| {
             crate::form::rows::note(
                 ui,
@@ -454,6 +510,15 @@ impl Operandi {
             {
                 next.proxy = 0;
             }
+            let (first, last) = self.splat_sequence_range();
+            if crate::option_row::button(ui, "Bake Deform Sequence...")
+                .on_hover_text(format!(
+                    "Write the deformed splats as one PLY per frame, frames {first} to {last} (the current range)"
+                ))
+                .clicked()
+            {
+                bake_sequence = true;
+            }
             if let Some(problem) = self.splat_clouds.deform_problem(item.id) {
                 crate::form::rows::note(ui, &problem);
             } else if self.splat_clouds.deforming(item.id) {
@@ -482,6 +547,9 @@ impl Operandi {
         }
         if bake {
             self.request_bake_splats(item.id);
+        }
+        if bake_sequence {
+            self.request_bake_splat_sequence(item.id);
         }
         if make_proxy {
             match &state {
