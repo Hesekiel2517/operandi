@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 The Operandi contributors
+#
+# operandi-hydra: the Hydra renderer kit's helper program. A separate
+# program under Apache-2.0 (kits/hydra/LICENSE), not part of Operandi's
+# GPL code: it links only OpenUSD (TOST-1.0) from Blender's library pack.
+#
+#   cmake -S kits/hydra/helper -B <build> -DLIBRARY_PACK=<Blender library pack folder>
+#
+# scripts/build-hydra-helper.sh wraps this.
+
+cmake_minimum_required(VERSION 3.16)
+project(operandi_hydra CXX)
+
+if(NOT LIBRARY_PACK)
+  message(FATAL_ERROR "Set LIBRARY_PACK to a Blender library pack folder (e.g. lib/macos_arm64)")
+endif()
+
+set(USD_ROOT ${LIBRARY_PACK}/usd)
+find_library(USD_LIBRARY NAMES usd_ms PATHS ${USD_ROOT}/lib NO_DEFAULT_PATH REQUIRED)
+file(GLOB PYTHON_INCLUDE_DIR LIST_DIRECTORIES true ${LIBRARY_PACK}/python/include/python3*)
+
+add_executable(operandi-hydra
+  src/delegates.cpp
+  src/main.cpp
+  src/image_out.cpp
+  src/live.cpp
+  src/ors_reader.cpp
+  src/ors_stage.cpp
+  src/plugins.cpp
+  src/shadows.cpp
+  src/storm.cpp
+)
+target_include_directories(operandi-hydra PRIVATE
+  ${USD_ROOT}/include
+  ${LIBRARY_PACK}/tbb/include
+  ${LIBRARY_PACK}/materialx/include
+  # Blender's OpenUSD is built with Python support, so its headers include
+  # Python's. The helper never runs Python.
+  ${PYTHON_INCLUDE_DIR}
+)
+set_target_properties(operandi-hydra PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+# OpenUSD's own headers trip these; the helper's code doesn't.
+target_compile_options(operandi-hydra PRIVATE -Wno-inconsistent-missing-override -Wno-deprecated-declarations)
+target_link_libraries(operandi-hydra PRIVATE ${USD_LIBRARY})
+if(APPLE)
+  target_link_libraries(operandi-hydra PRIVATE "-framework Foundation" "-framework Metal")
+endif()
+
+# Blender's OpenUSD leaves Python's symbols for the host program to
+# provide, and they must exist when the library loads. Pull just those in
+# from the pack's static Python; nothing calls them.
+if(NOT WIN32)
+  file(GLOB PYTHON_STATIC ${LIBRARY_PACK}/python/lib/libpython3*.a)
+  if(PYTHON_STATIC)
+    execute_process(COMMAND nm -u ${USD_LIBRARY} OUTPUT_VARIABLE _nm_out)
+    string(REGEX MATCHALL "[^\n]+" _nm_lines "${_nm_out}")
+    set(_python_symbols "")
+    foreach(line ${_nm_lines})
+      string(STRIP "${line}" line)
+      string(REGEX REPLACE "^U +" "" line "${line}")
+      if(line MATCHES "^_?_?Py")
+        if(APPLE)
+          list(APPEND _python_symbols "-Wl,-u,${line}")
+        else()
+          list(APPEND _python_symbols "-Wl,--undefined=${line}")
+        endif()
+      endif()
+    endforeach()
+    target_link_libraries(operandi-hydra PRIVATE ${_python_symbols} ${PYTHON_STATIC})
+    if(APPLE)
+      target_link_libraries(operandi-hydra PRIVATE "-framework CoreFoundation" z)
+    else()
+      target_link_libraries(operandi-hydra PRIVATE dl util pthread m)
+    endif()
+  endif()
+endif()
+
+# Where libusd_ms is found at run time, in order:
+#  - inside Operandi.app, the kit is Contents/Resources/kits/hydra and the
+#    helper bin/macos-aarch64/operandi-hydra in it, so the app's own copy
+#    in Contents/Frameworks is five folders up (one copy for app and helper);
+#  - a standalone kit carries lib/ beside bin/;
+#  - the build folder (tests) uses the pack directly.
+if(APPLE)
+  set_target_properties(operandi-hydra PROPERTIES
+    BUILD_RPATH "${USD_ROOT}/lib;${LIBRARY_PACK}/tbb/lib;${LIBRARY_PACK}/materialx/lib;${LIBRARY_PACK}/openimageio/lib;${LIBRARY_PACK}/openexr/lib;${LIBRARY_PACK}/imath/lib;${LIBRARY_PACK}/opensubdiv/lib;${LIBRARY_PACK}/openvdb/lib;${LIBRARY_PACK}/opencolorio/lib;${LIBRARY_PACK}/openjph/lib"
+    INSTALL_RPATH "@executable_path/../../../../../Frameworks;@executable_path/../../lib")
+endif()
+
+install(TARGETS operandi-hydra RUNTIME DESTINATION bin)

@@ -34,15 +34,19 @@ pub enum SubdivideMethod {
     SdsSubdivide,
     #[default]
     CatmullClark,
+    /// Beyond Modo (after Taz's subdivide kit): Loop's triangle scheme,
+    /// `loop_subdivide.rs`. Triangles only.
+    Loop,
 }
 
 impl SubdivideMethod {
     /// Dialog order (SUB-30).
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Faceted,
         Self::Smooth,
         Self::SdsSubdivide,
         Self::CatmullClark,
+        Self::Loop,
     ];
     /// Dialog label.
     pub fn label(self) -> &'static str {
@@ -51,6 +55,7 @@ impl SubdivideMethod {
             Self::Smooth => "Smooth",
             Self::SdsSubdivide => "SDS Subdivide",
             Self::CatmullClark => "Catmull-Clark",
+            Self::Loop => "Loop",
         }
     }
     /// `poly.subdivide <type>` word. `flat`, `smooth` and `ccsds` come from
@@ -62,6 +67,8 @@ impl SubdivideMethod {
             Self::Smooth => "smooth",
             Self::SdsSubdivide => "sds",
             Self::CatmullClark => "ccsds",
+            // Operandi's word (beyond Modo).
+            Self::Loop => "loop",
         }
     }
     /// A `type:` value: the script word, the dialog label, or the dialog
@@ -412,7 +419,10 @@ pub fn subdivided_polygon_count(
 ) -> u64 {
     let faces = working_faces(mesh, selected);
     let untouched = (mesh.faces.len() - faces.len()) as u64;
-    let keeps_triangles = matches!(method, SubdivideMethod::Faceted | SubdivideMethod::Smooth);
+    let keeps_triangles = matches!(
+        method,
+        SubdivideMethod::Faceted | SubdivideMethod::Smooth | SubdivideMethod::Loop
+    );
     // The polygons being subdivided: triangles, and the corners of the rest.
     let (mut triangles, mut corners) = (0u64, 0u64);
     for &f in &faces {
@@ -482,6 +492,11 @@ pub fn subdivide_polygons(
     let faces = working_faces(mesh, selected);
     if faces.is_empty() {
         return Err("No polygons to subdivide".into());
+    }
+    if options.method == SubdivideMethod::Loop
+        && faces.iter().any(|&f| mesh.faces[f].vertices.len() != 3)
+    {
+        return Err(crate::loop_subdivide::LOOP_TRIANGLES_ONLY.into());
     }
     let corners: usize = faces.iter().map(|&f| mesh.faces[f].vertices.len()).sum();
     // No fixed polygon cap (Jason, 2026-11-12): the editor checks the
@@ -640,8 +655,22 @@ pub fn subdivide_polygons(
         })
         .collect();
 
-    // Original points: only the Catmull-Clark methods move them.
+    // Loop places its own edge points (3/8, 1/8).
+    let edge_points = if method == SubdivideMethod::Loop {
+        crate::loop_subdivide::loop_edge_points(mesh, &patch.edges, &patch.edge_faces)
+    } else {
+        edge_points
+    };
+    // Original points: only the Catmull-Clark methods and Loop move them.
     let mut vertices = mesh.vertices.clone();
+    if method == SubdivideMethod::Loop {
+        crate::loop_subdivide::loop_vertex_points(
+            mesh,
+            &patch.edges,
+            &|e| patch.interior(e),
+            &mut vertices,
+        );
+    }
     if catmull {
         let valence = valences(mesh);
         #[derive(Clone, Copy, Default)]

@@ -25,6 +25,7 @@ The top line of the menu shows the center and the axis in use. The **Center** an
 | **Selection** | Middle of the box around the selection. | Follow the selection's shape |
 | **Origin** | The world origin. | World |
 | **Local** | Each connected piece about its own middle. | Each piece's own |
+| **Part ▸** | Each part about a spot on its own box: the middle, or the middle of its bottom, top, back, front, left or right side (see below). | World |
 | **Parent** | The parent item's position. | The parent item's |
 | **Pivot** | The item's own position. | The item's own, turned with the item |
 | **Pivot Center Parent Axis** | The item's own position. | The parent item's |
@@ -174,6 +175,27 @@ The axes come from what you picked:
 - **Y** (green) is the direction left over.
 
 Until you pick something, the handle is at the world origin with the World axes. A point or an edge with no polygons has no normal, so it gets the World axes too.
+
+## Part
+
+**Part** turns and scales every part of what the tool moves about a spot on that part's own bounding box. Choose the spot and what counts as a part in the **Part** submenu:
+
+| Box position | The spot |
+| --- | --- |
+| **Center** | The middle of the part's box. |
+| **Bottom**, **Top** | The middle of the box's lowest or highest side (world Y). |
+| **Back**, **Front** | The middle of the box's back or front side (world Z). |
+| **Left**, **Right** | The middle of the box's left or right side (world X). |
+
+| Source | A part is |
+| --- | --- |
+| **Selection Island** | Each connected piece of the selection; with nothing selected, each connected piece of the mesh. |
+| **Part Tag** | Every polygon with the same part tag, even when they don't touch. Untagged polygons make one part. |
+| **All Selected** | Everything the tool moves, in one box. |
+
+The box is measured in world space, so **Bottom** is always the lowest point, even on a turned item. The axes are the ones the menu's **Axis** submenu sets (World to start with). The handle sits on the part you selected last.
+
+To scale a row of crates taller without lifting any of them off the floor: select them, choose **Part ▸ Bottom**, and drag **Scale** up.
 
 ## Pivot
 

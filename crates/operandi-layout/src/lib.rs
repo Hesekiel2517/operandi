@@ -13,6 +13,7 @@ use egui_tiles::{Tile, TileId, Tiles, Tree};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod edge_dock;
 mod window;
 pub use window::*;
 
@@ -110,6 +111,30 @@ pub struct Window {
 }
 
 impl Window {
+    /// A floating panel of registry tabs only (a floated tab, and any tabs
+    /// that joined it): `Some(alone)`, where `alone` says it holds just one.
+    pub fn registry_tabs(&self) -> Option<bool> {
+        let panes = panes_of(&self.tree);
+        (!panes.is_empty() && panes.iter().all(|p| matches!(p, Pane::DockTab(_))))
+            .then_some(panes.len() == 1)
+    }
+
+    /// The panes that share a tab row with at least one other.
+    pub fn tabbed_panes(&self) -> Vec<Pane> {
+        self.tree
+            .tiles
+            .iter()
+            .filter_map(|(_, tile)| match tile {
+                Tile::Container(egui_tiles::Container::Tabs(tabs)) if tabs.children.len() > 1 => {
+                    Some(tabs.children.iter())
+                }
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|id| self.tree.tiles.get_pane(id).copied())
+            .collect()
+    }
+
     /// Dock arrangements with registry or side panels are saved by the layout.
     pub fn has_dock_panels(&self) -> bool {
         panes_of(&self.tree)
@@ -836,6 +861,74 @@ impl Layout {
             finish_dock(tree, source);
         }
         Ok(new)
+    }
+
+    /// Move a tile staged in the main window's tiles (a tile of the main
+    /// tree, or a detached one from `new_dock_tab` or `import_dock_tile`)
+    /// into floating window `window`, as a tab at `at` of its tab row. A
+    /// window holding one panel gets a tab row; a row of tabs joins tab by
+    /// tab, since tab rows never nest. A sidebar group or the tool bar
+    /// can't become a tab.
+    pub fn dock_tile_in_window(
+        &mut self,
+        source: TileId,
+        window: u32,
+        at: usize,
+    ) -> Result<(), String> {
+        use egui_tiles::{Container, Tabs};
+        if self.main.root == Some(source) {
+            return Err("The main window needs at least one panel".into());
+        }
+        let mut moved = Vec::new();
+        subtree_panes(&self.main.tiles, source, &mut moved);
+        if moved.iter().any(|pane| {
+            matches!(
+                pane,
+                Pane::Items | Pane::Properties | Pane::Toolbox | Pane::ToolTabs
+            )
+        }) {
+            return Err("A tab group can't go inside this tab row; dock it beside instead".into());
+        }
+        let (sources, front) = match self.main.tiles.get(source) {
+            Some(Tile::Container(Container::Tabs(tabs))) => (
+                tabs.children.clone(),
+                tabs.active
+                    .and_then(|active| tabs.children.iter().position(|&id| id == active))
+                    .unwrap_or(0),
+            ),
+            Some(_) => (vec![source], 0),
+            None => return Err("The source panel moved".into()),
+        };
+        let main = &mut self.main;
+        let tree = &mut self
+            .windows
+            .iter_mut()
+            .find(|w| w.id == window)
+            .ok_or("No floating window")?
+            .tree;
+        let root = tree.root.ok_or("No floating panel")?;
+        let new = sources
+            .iter()
+            .map(|&id| copy_dock_tile(&main.tiles, id, &mut tree.tiles))
+            .collect::<Result<Vec<_>, _>>()?;
+        let active = *new.get(front).ok_or("The source has no tabs")?;
+        if let Some(Tile::Container(Container::Tabs(tabs))) = tree.tiles.get_mut(root) {
+            let index = at.min(tabs.children.len());
+            tabs.children.splice(index..index, new);
+            tabs.set_active(active);
+        } else {
+            let mut tabs = Tabs::new(vec![root]);
+            let index = at.min(1);
+            tabs.children.splice(index..index, new);
+            tabs.set_active(active);
+            tree.root = Some(
+                tree.tiles
+                    .insert_new(Tile::Container(Container::Tabs(tabs))),
+            );
+        }
+        finish_dock(main, source);
+        self.maximized = None;
+        Ok(())
     }
 
     pub fn reorder_window_tab(
@@ -1740,6 +1833,19 @@ fn copy_dock_tile(from: &Tiles<Pane>, id: TileId, to: &mut Tiles<Pane>) -> Resul
         }
     };
     Ok(to.insert_new(tile))
+}
+
+/// Every pane at or under `id`.
+fn subtree_panes(tiles: &Tiles<Pane>, id: TileId, out: &mut Vec<Pane>) {
+    match tiles.get(id) {
+        Some(Tile::Pane(pane)) => out.push(*pane),
+        Some(Tile::Container(container)) => {
+            for &child in container.children() {
+                subtree_panes(tiles, child, out);
+            }
+        }
+        None => {}
+    }
 }
 
 fn dock_contains(tree: &Tree<Pane>, source: TileId, mut target: TileId) -> bool {
