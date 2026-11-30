@@ -231,6 +231,11 @@ pub struct CharacterRig {
     /// The Controllers group under the root, once controllers exist.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controllers_group: Option<u64>,
+    /// The spline spine's own items (ACS3 port phase 2 step 2,
+    /// acs3_spline_spine.rs): outputs, deformed points and their pins.
+    /// Never shown. Native 80.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spine_rig: Vec<Part>,
 }
 
 fn yes() -> bool {
@@ -256,6 +261,7 @@ impl CharacterRig {
             .iter()
             .chain(&self.joints)
             .chain(&self.controllers)
+            .chain(&self.spine_rig)
             .find(|p| p.item == item)
             .map(|p| p.role.as_str())
     }
@@ -826,6 +832,7 @@ pub fn add_biped(
         joints: Vec::new(),
         controllers: Vec::new(),
         controllers_group: None,
+        spine_rig: Vec::new(),
     });
     Ok(root)
 }
@@ -957,6 +964,9 @@ pub fn hidden_by_context(scene: &Scene, id: u64) -> bool {
             || (c.context == RigContext::Animate
                 && !c.controllers.is_empty()
                 && c.joints.iter().any(|p| p.item == id))
+            // The spline spine's helpers never show (ACS3 keeps them in
+            // its hidden Rig folder).
+            || c.spine_rig.iter().any(|p| p.item == id)
     })
 }
 

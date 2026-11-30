@@ -329,6 +329,8 @@ pub use polygon_unify::*;
 pub mod acs3_biped;
 #[path = "rigging/acs3_controllers.rs"]
 pub mod acs3_controllers;
+#[path = "rigging/acs3_spline_spine.rs"]
+pub mod acs3_spline_spine;
 #[path = "edges/bridge_commands.rs"]
 mod bridge_commands;
 #[path = "anim/channels.rs"]

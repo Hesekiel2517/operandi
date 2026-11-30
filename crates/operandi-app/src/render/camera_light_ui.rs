@@ -956,7 +956,20 @@ impl Operandi {
     /// as world-space marks, or `None` when it draws none here: not a
     /// glyph item, its Show option or Visible setting hides it, or the view
     /// looks through it. Drawing and viewport picking (#130) share it.
+    #[cfg(test)]
     pub(crate) fn glyph_marks(&self, item: &operandi_core::Item, r: Rect) -> Option<Vec<Mark>> {
+        self.glyph_marks_posed(item, r, &std::cell::OnceCell::new())
+    }
+
+    /// [`Self::glyph_marks`] sharing one rig evaluation (`posed`, filled at
+    /// the first controller) across many items: Auto Rig controllers draw
+    /// where the rig puts them (the spine's Tweaks ride on the spline spine).
+    pub(crate) fn glyph_marks_posed(
+        &self,
+        item: &operandi_core::Item,
+        r: Rect,
+        posed: &std::cell::OnceCell<operandi_core::rig_eval::RigResult>,
+    ) -> Option<Vec<Mark>> {
         let scene = &self.editor.scene;
         if !scene.shows(item) {
             return None;
@@ -1019,7 +1032,8 @@ impl Operandi {
             }
             // ACS3 port phase 2: an Auto Rig controller's shape.
             _ if item.locator == Some(operandi_core::locator::LocatorKind::Controller) => {
-                self.controller_marks(item.id)
+                let posed = posed.get_or_init(|| operandi_core::rig_eval::evaluate(scene));
+                self.controller_marks(item.id, posed)
             }
             // ACS-30: a character rig's guide.
             _ if item.locator == Some(operandi_core::locator::LocatorKind::Guide) => {
@@ -1103,6 +1117,8 @@ impl Operandi {
         // layer uses them (provisional, TL-Q20: all of them would clutter),
         // or all of them with Show Texture Locators on.
         let shown_locators = self.layer_shown_locators();
+        // The rig is evaluated once, at the first controller drawn (ACS3 port).
+        let posed = std::cell::OnceCell::new();
         for item in scene.items.iter().filter(|i| scene.shows(i)) {
             if let Some(settings) = item.texture_locator() {
                 if self.brush_hides_locators() {
@@ -1232,7 +1248,7 @@ impl Operandi {
                 continue;
             }
             let selected = scene.selection.item == Some(item.id);
-            let Some(marks) = self.glyph_marks(item, r) else {
+            let Some(marks) = self.glyph_marks_posed(item, r, &posed) else {
                 continue;
             };
             // A light: a dot in its own colour at its centre.
