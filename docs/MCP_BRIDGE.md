@@ -542,7 +542,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `workPlane` (boolean): Along the work plane's axis from its centre (default false).
   - `worldSpace` (boolean): A world coordinate (default false).
 - **`poly.subdivide`** — Subdivide the selected polygons (all when none), one undo step (BRQ-10). Options not given take the Subdivide dialog's Reset values (Catmull-Clark, fractal 0, max angle 89.5°, Smooth All), not the last used.
-  - `type` (string): Method: "ccsds" (Catmull-Clark, the default; the SDS Subdivide button), "flat" (Faceted), "smooth" or "sds" (the dialog's SDS Subdivide).
+  - `type` (string): Method: "ccsds" (Catmull-Clark, the default; the SDS Subdivide button), "flat" (Faceted), "smooth", "sds" (the dialog's SDS Subdivide) or "loop" (Loop, triangles only; beyond Modo).
   - `fractal` (number): Fractal, 0-1 (default 0).
   - `maxangle` (number): Max Smoothing Angle, radians (default 89.5°).
   - `linear` (boolean): Linear UVs (default false).
@@ -1142,9 +1142,13 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.acs.context`** — Switch the rig's context: guide shows only its guides, the others its skeleton; every context but animate is Setup mode. A view state saved with the scene: not an undo step.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
   - `context` (string, required): assembly, guide, meshes, form or animate.
+- **`operandi.acs.controllerMove`** — Move one of the rig's controllers by offset (a world x,y,z), one undo step. The joints it drives follow; moving the spine's Lower (spine.C.lower) or Upper (spine.C.upper) controller bends the vertebrae between them. Controllers show and pick in the Animate context.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string, required): The controller's id, the role of the joint it drives (spine.C.chest), or spine.C.lower / spine.C.upper.
+  - `offset` (string, required): The world move x,y,z.
 - **`operandi.acs.controllerTurn`** — Turn one of the rig's controllers by angle (radians) about axis (a world direction, default 0,0,1) through its own centre, one undo step. The joint it drives, and the joints under that one, follow. Controllers show and pick in the Animate context.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
-  - `controller` (string, required): The controller's id, or the role of the joint it drives (arm.L.forearm).
+  - `controller` (string, required): The controller's id, the role of the joint it drives (arm.L.forearm), or spine.C.lower / spine.C.upper.
   - `axis` (string): The world axis x,y,z to turn about (default 0,0,1).
   - `angle` (number, required): How far to turn, in radians.
 - **`operandi.acs.guideFit`** — Fit the rig's guides to a character mesh (mesh, default the selected mesh), one undo step: the rig stands on the mesh's floor at its centre, its reference size becomes the mesh's height and the guides go to their places; with embed (default true) each guide moves into the middle of the mesh where it is (limb centres, head top, finger and toe tips). Best on a T-pose character facing +Z.
@@ -1170,7 +1174,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `shinTwist` (string): Shin twist joints (default 1).
   - `symmetry` (string): Guide symmetry (ACS-31): true, false or toggle.
   - `referenceSize` (number): The character's height in metres; guides scale to it.
-- **`operandi.acs.query`** — Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides and joints (role, id, name, side, parent, world position) and boundMeshes. rig limits it to one.
+- **`operandi.acs.query`** — Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now) and boundMeshes. rig limits it to one.
   - `rig` (integer): Only this rig.
 - **`operandi.muscle.add`** — Add a muscle: a mesh item with a Muscle step running from start to end (any two items; default the first two selected, or two new locators 30 cm apart when nothing is selected). Its Rest Length is their distance now. One undo step; the muscle is selected.
   - `start` (integer): The item the muscle starts at (default the first selected item).
@@ -1271,6 +1275,8 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `open` (boolean): Open the result in the system player after (default true).
   - `format` (string): mp4 (default; also movie), mov (ProRes) or images (a PNG sequence). A movie needs ffmpeg; without it the images are kept.
   - `keep` (boolean): Keep the frames in <name>_frames beside the movie (default false).
+  - `step` (number): Record every step-th frame, 1 to 100 (default 1); the movie plays at the scene rate divided by it.
+  - `burnIn` (boolean): Burn the frame number into the movie's lower left corner (default false; needs ffmpeg's drawtext, skipped with a note when it has none).
 - **`operandi.key.offset`** — Move the selected keys by frames in time and by value, one undo step (GE-40/45).
   - `frames` (number): Frames to move by (default 0).
   - `value` (number): Value to add (default 0).
@@ -1362,7 +1368,8 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `channels` (string): item:name,... (default the selected channels, else the selected items).
 - **`operandi.channel.select`** — Selects a channel for keying (UIC-119), or clears the channel selection.
   - `channel` (string): item:name, or none.
-  - `add` (boolean): Toggle it in the selection (default false).
+  - `channels` (string): item:name,... all selected, none toggled (a Shift-click range or label sweep, #133).
+  - `add` (boolean): Toggle channel: in the selection, or add channels: to it (default false: replace).
 - **`operandi.key.select`** — Selects keys in the track row (TL-41).
   - `keys` (string): Keys as item:name@frame,....
   - `mode` (string): replace, add, remove, all or clear (default replace).
@@ -1607,6 +1614,7 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.passGroup.create`** — Create a render pass group, one undo step; it becomes the group the pass table shows.
   - `name` (string): Its name (default Passes).
   - `channels` (string): item:name, layer:id:name or scene:name, comma separated (default the channel selection).
+  - `items` (string): Item ids or names for the group's Items (default none).
 - **`operandi.passGroup.delete`** — Delete a pass group, one undo step; the scene gets the base values back.
   - `group` (string): Group id or name (default the current group).
 - **`operandi.passGroup.rename`** — Rename a pass group, one undo step.
@@ -1621,6 +1629,15 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `group` (string): Group id or name (default the current group).
   - `channels` (string): The channels (default the channel selection).
   - `all` (boolean): Remove every channel.
+- **`operandi.passGroup.addItems`** — Add items to a pass group's item list, one undo step; ones already in it stay. channels: names channels of each item to add as well.
+  - `group` (string): Group id or name (default the current group).
+  - `items` (string): Item ids or names, comma separated (default the selected items).
+  - `channels` (string): Channel names to add for each item too, e.g. visible,pos.X (default none).
+- **`operandi.passGroup.removeItems`** — Remove items from a pass group's item list (all:true empties it), one undo step. channels:true also removes the group's channels of those items, as removeChannels does.
+  - `group` (string): Group id or name (default the current group).
+  - `items` (string): Item ids or names (default the selected items).
+  - `channels` (boolean): Also remove the group's channels of these items.
+  - `all` (boolean): Remove every item.
 - **`operandi.pass.create`** — Create a pass that stores nothing yet (it shows the base), one undo step.
   - `group` (string): Group id or name (default the current group).
   - `name` (string): Its name (default Pass).
@@ -1672,6 +1689,9 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `width` (integer): Picture width (with height).
   - `height` (integer): Picture height (with width).
   - `camera` (integer): Camera item id.
+  - `frames` (boolean): Render every pass over the current frame range, <name>_<pass>_<frame>.<format> (default false: one picture at the current time).
+  - `start` (number): First frame (renders frames; default the current range's).
+  - `end` (number): Last frame (renders frames; default the current range's).
   - `cancel` (boolean): Stop the running batch.
 - **`operandi.passCombo.categories`** — Set the combination categories, in order, one undo step.
   - `groups` (string): Group ids or names, comma separated, or all.

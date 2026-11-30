@@ -13,10 +13,10 @@
 //! Region, Antialiasing Filter, the Geometry and Displacement rows, and
 //! the frame size's value presets and link (UIC-55/56, which the form
 //! doesn't have yet).
-use super::*;
 use crate::form::Unit;
 use crate::form::rows::{check_d, choice_d, number_d};
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::render_settings::{
     Caustics, MAX_DEPTH, MAX_FRAME, MAX_LOCAL_PHOTONS, MAX_TOTAL_PHOTONS, PANEL_MAX_SAMPLES,
     RenderSettings,
@@ -45,7 +45,7 @@ impl Operandi {
     }
 
     /// The rows of the Render item's `tab`.
-    pub(super) fn render_item_rows(&mut self, ui: &mut Ui, tab: &str) {
+    pub(crate) fn render_item_rows(&mut self, ui: &mut Ui, tab: &str) {
         let idle = self.editor.session.live.is_none();
         let before = self.editor.scene.render.clone();
         let mut s = before.clone();

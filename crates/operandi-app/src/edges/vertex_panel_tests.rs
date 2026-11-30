@@ -1,8 +1,8 @@
 //! M3 Vertex panel: headless panel, shortcut, click and command routing.
 //! Geometry oracles live in `operandi-core/tests/m3_vertex_tools.rs`.
-use super::tests::{draw, key, pointer};
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 
 /// How far in from the view's left edge a lasso starts: past the tool
 /// tabs, which sit flush against that edge (Sylvain, 2026-11-30).

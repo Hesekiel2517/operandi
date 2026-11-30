@@ -9,7 +9,7 @@
 //! There is no Kits window yet: kits are listed, installed and turned on
 //! with these commands (typed, or from a script). Turning a kit on is the
 //! user's explicit "I trust this kit" step, since a kit can run programs.
-use super::*;
+use crate::*;
 use operandi_core::kit_folder::{self, FoundKit, KitState};
 use operandi_core::kit_import;
 use operandi_core::kit_render;
@@ -24,7 +24,7 @@ impl Operandi {
     /// Read the Kits folder and put the importers of the kits that are on
     /// in the import table and their commands in the registry. Says so on the status line when one that's on
     /// can't load.
-    pub(super) fn load_kits(&mut self) {
+    pub(crate) fn load_kits(&mut self) {
         let problems = self.reload_kits();
         if !problems.is_empty() {
             self.status = format!("{} — operandi.kit.list lists the kits", problems.join("; "));
@@ -50,7 +50,7 @@ impl Operandi {
     }
 
     /// `operandi.kit.list|install|enable|disable|reload|openFolder`.
-    pub(super) fn kit_command(&mut self, name: &str, rest: &str) {
+    pub(crate) fn kit_command(&mut self, name: &str, rest: &str) {
         match self.kit_command_result(name, rest) {
             Ok(m) => self.status = m,
             Err(m) => {

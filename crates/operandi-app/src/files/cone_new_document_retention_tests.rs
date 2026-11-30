@@ -15,8 +15,8 @@
 //! Cross-document map retention is unresolved and is not tested as policy.
 //! Expected geometry comes from a separate Editor given the same parameters:
 //! an integration comparison of two routes into one kernel, not a reference.
-use super::tests::draw;
-use super::*;
+use crate::tests::draw;
+use crate::*;
 use egui::accesskit::{self, Role, Toggled};
 use operandi_core::{ConeCap, ConeParameters, Mesh, PolygonRepresentation, scene::Transform};
 

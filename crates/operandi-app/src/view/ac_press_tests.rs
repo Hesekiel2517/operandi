@@ -2,8 +2,8 @@
 //! does under each Action Center (GitHub #32, #39). Element picks on every
 //! press; Automatic, None and Screen place the centre on every press;
 //! every other centre stays put; a handle always wins.
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 

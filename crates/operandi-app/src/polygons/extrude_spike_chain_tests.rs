@@ -25,8 +25,8 @@
 //! is integration evidence between two routes into one kernel, not independent
 //! geometry parity. No native input, display-scale, persistence or native
 //! history payload claim is made here.
-use super::tests::{draw, key, pointer};
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 use egui::accesskit::{self, Role};
 use operandi_core::{ExtrudeMode, ExtrudeUvs, Mesh};
 

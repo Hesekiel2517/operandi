@@ -28,8 +28,8 @@
 //! (UIC-313).
 //!
 //! Provisional choices are logged in SPECIFICATION_QUESTIONS.md (PM-Q*).
-use super::*;
 use crate::form::command_form::IconMode;
+use crate::*;
 use std::f32::consts::TAU;
 
 /// The shipped pies' ids (their form files are `assets/forms/<id>.json`).
@@ -286,7 +286,7 @@ pub fn slot_at(offset: Vec2) -> Option<usize> {
 /// Slot `i`'s button, `width` wide (at least `BUTTON.x`). A wider button
 /// keeps its inner edge and grows away from the centre; the top and bottom
 /// ones grow both ways.
-pub(super) fn label_rect(center: Pos2, i: usize, width: f32) -> Rect {
+pub(crate) fn label_rect(center: Pos2, i: usize, width: f32) -> Rect {
     let at = SLOT_AT[i % SLOTS];
     let r = Rect::from_center_size(center + at, BUTTON);
     let grow = (width - BUTTON.x).max(0.);
@@ -567,19 +567,23 @@ fn center_named(name: &str) -> Option<ActionContext> {
         "selection auto axis" => world(CenterMode::SelectionAutoAxis),
         "origin" => world(CenterMode::Origin),
         "local" => ActionContext::LOCAL,
+        // Beyond Modo (Taz's PartActionCenter): each part about the middle
+        // of its own box; the Action Center menu picks the box side.
+        "part" => world(CenterMode::Part(Default::default())),
         _ => return None,
     })
 }
 
 /// The Action Center menu's name for `context`, when it is one of the
 /// choices that set it directly (a workbench pipe preset puts it back).
-pub(super) fn center_name(context: &ActionContext) -> Option<&'static str> {
+pub(crate) fn center_name(context: &ActionContext) -> Option<&'static str> {
     [
         "automatic",
         "selection",
         "selection auto axis",
         "origin",
         "local",
+        "part",
     ]
     .into_iter()
     .find(|n| center_named(n).as_ref() == Some(context))
@@ -610,7 +614,7 @@ fn mode_named(name: &str) -> Option<Mode> {
 
 impl Operandi {
     /// Whether an entry can run now, and the state it shows.
-    pub(super) fn pie_status(&self, command: &str) -> Status {
+    pub(crate) fn pie_status(&self, command: &str) -> Status {
         let unknown = self.line_state(command).is_none();
         let (why, mark) = self.pie_state(command);
         Status {
@@ -622,7 +626,7 @@ impl Operandi {
     /// A slot's state in the pies open now (`open`: their ids). A sub-pie
     /// slot can open its pie unless that pie is missing or already open
     /// (UIC-310).
-    pub(super) fn slot_status<'a>(
+    pub(crate) fn slot_status<'a>(
         &self,
         entry: &Entry,
         mut open: impl Iterator<Item = &'a str>,
@@ -637,7 +641,7 @@ impl Operandi {
         }
     }
     /// Why an entry is greyed now (`None` = it can run).
-    pub(super) fn pie_unavailable(&self, command: &str) -> Option<String> {
+    pub(crate) fn pie_unavailable(&self, command: &str) -> Option<String> {
         if self.line_state(command).is_none() {
             return Some(format!(
                 "Unknown command: {}. This slot does nothing until a command has that name.",
@@ -822,7 +826,7 @@ impl Operandi {
     /// centres) and open pies by name. None of these is an undo step except
     /// an action-centre change, which follows `Command::ActionContext`.
     /// Returns false for other commands.
-    pub(super) fn execute_pie_command(&mut self, lowered: &str) -> bool {
+    pub(crate) fn execute_pie_command(&mut self, lowered: &str) -> bool {
         // The shipped pies' old action names ("Pie: View Direction") still
         // open them; from the command line a pie opens tapped, waiting for
         // a click.
@@ -937,7 +941,7 @@ impl Operandi {
 
     /// Open `pie` at the pointer. `key`: the held key, or `None` to open
     /// tapped. Closes any other popup.
-    pub(super) fn open_pie(&mut self, ctx: &Context, pie: Pie, key: Option<(Key, Option<Key>)>) {
+    pub(crate) fn open_pie(&mut self, ctx: &Context, pie: Pie, key: Option<(Key, Option<Key>)>) {
         let pointer = ctx.input(|i| i.pointer.latest_pos());
         self.open_pie_at(ctx, pie, key, pointer);
     }
@@ -965,7 +969,7 @@ impl Operandi {
 
     /// A pie's key pressed: open it. True when the key was taken (opened,
     /// or refused for a conflicting binding).
-    pub(super) fn pie_keys(&mut self, ctx: &Context) -> bool {
+    pub(crate) fn pie_keys(&mut self, ctx: &Context) -> bool {
         if self.has_modal()
             || self.text_editor_focused(ctx)
             || native_menu::tracking()
@@ -1093,7 +1097,7 @@ impl Operandi {
     }
 
     /// While a pie is open it owns keys and clicks. True when one is open.
-    pub(super) fn pie_input(&mut self, ctx: &Context) -> bool {
+    pub(crate) fn pie_input(&mut self, ctx: &Context) -> bool {
         let Some(mut open) = self.pie.take() else {
             return false;
         };
@@ -1163,7 +1167,7 @@ impl Operandi {
     }
 
     /// Draw the open pie (and open one asked for by id).
-    pub(super) fn pie_window(&mut self, ctx: &Context) {
+    pub(crate) fn pie_window(&mut self, ctx: &Context) {
         self.pie_import_dialog(ctx);
         if let Some(id) = self.pie_request.take() {
             match self.pie_named(&id) {

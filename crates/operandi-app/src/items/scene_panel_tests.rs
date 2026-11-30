@@ -1,6 +1,6 @@
 //! Scenes list and item Properties: delete, transforms and history.
-use super::tests::{box_app, draw, key, pointer};
-use super::*;
+use crate::tests::{box_app, draw, key, pointer};
+use crate::*;
 
 #[test]
 fn par_t13_scene_keyboard_owns_object_not_components_and_history_roundtrip() {
@@ -399,6 +399,46 @@ fn ctrl_shift_handle_drag_moves_a_copy() {
     assert_eq!(a.editor.scene.selection.item, Some(items[1].id));
     assert!(items[1].transform.translation.x.abs() > 1e-6);
     assert_eq!(items[1].mesh, original.mesh);
+}
+/// #184: with Duplicate Mode set to Instance, the same drag moves a Mesh
+/// Instance of the original, and the original stays.
+#[test]
+fn ctrl_shift_handle_drag_in_instance_mode_moves_an_instance() {
+    use operandi_core::transform_duplicate::TransformDuplicate;
+    let mut a = box_app();
+    a.run(Command::Mode(Mode::Item));
+    let original = a.editor.scene.items[0].clone();
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let size = vec2(1440., 900.);
+    a.activate(Tool::Move);
+    let mut p = a.editor.session.live.as_ref().unwrap().params.clone();
+    p.transform_duplicate = TransformDuplicate::Instance;
+    a.run(Command::Preview(p));
+    for _ in 0..2 {
+        draw(&mut a, &ctx, size, vec![]);
+    }
+    let r = a.viewport_rect;
+    let handle = a.handles(r).into_iter().find(|h| h.0 == 0).unwrap();
+    let start = handle.2;
+    let end = start + vec2(40., 0.);
+    let mods = Modifiers::CTRL | Modifiers::SHIFT;
+    draw(&mut a, &ctx, size, vec![pointer(start, true, mods)]);
+    draw(
+        &mut a,
+        &ctx,
+        size,
+        vec![Event::PointerMoved(start + vec2(20., 0.))],
+    );
+    draw(&mut a, &ctx, size, vec![Event::PointerMoved(end)]);
+    draw(&mut a, &ctx, size, vec![pointer(end, false, mods)]);
+    a.run(Command::Drop);
+    let items = &a.editor.scene.items;
+    assert_eq!(items.len(), 2, "{}", a.status);
+    assert_eq!(items[0].transform, original.transform);
+    assert_eq!(items[1].instance_of, Some(original.id));
+    assert_eq!(a.editor.scene.selection.item, Some(items[1].id));
+    assert!(items[1].transform.translation.x.abs() > 1e-6);
 }
 /// Jason, 2026-11-03 (provisional): the center handle moves freely in the
 /// view plane, and a press away from the model puts the center there and

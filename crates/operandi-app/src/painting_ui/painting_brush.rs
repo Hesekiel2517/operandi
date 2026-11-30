@@ -15,11 +15,11 @@
 //! - Every setting is a command line (UIC-160): the toolbox buttons run
 //!   `operandi.paint.airbrush` …, Tool Properties rows run
 //!   `operandi.paint.set <name>:<value>`.
-use super::*;
 use crate::command_handlers::Commands;
 use crate::painting::word;
 use crate::theme::viewport as palette;
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::brush_engine::{DabPlace, Spacing, Tip, TipKind, TipShape};
 use operandi_core::command_registry::{self as table, Area, ArgType, Unit};
 use operandi_core::command_runtime::{Call, CommandState, HostHandler};

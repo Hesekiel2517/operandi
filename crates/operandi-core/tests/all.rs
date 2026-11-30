@@ -43,6 +43,8 @@ mod ac_symmetry_rulebook;
 mod acs3_biped;
 #[path = "acs3_controllers.rs"]
 mod acs3_controllers;
+#[path = "acs3_spline_spine.rs"]
+mod acs3_spline_spine;
 #[path = "action_center_islands.rs"]
 mod action_center_islands;
 #[path = "action_center_local_axes.rs"]
@@ -232,6 +234,8 @@ mod editor_color;
 mod ellipsoid_clean_spec;
 #[path = "ellipsoid_numeric.rs"]
 mod ellipsoid_numeric;
+#[path = "empty_files.rs"]
+mod empty_files;
 #[path = "empty_mesh_item_transform.rs"]
 mod empty_mesh_item_transform;
 #[path = "env_texture_locator.rs"]
@@ -523,6 +527,8 @@ mod meshop_part_tag;
 mod meshop_polygon_type;
 #[path = "meshop_radial_sweep.rs"]
 mod meshop_radial_sweep;
+#[path = "meshop_screw.rs"]
+mod meshop_screw;
 #[path = "meshop_selection_items.rs"]
 mod meshop_selection_items;
 #[path = "meshop_selops_batch2.rs"]
@@ -613,6 +619,8 @@ mod paint_uv;
 mod parity_mesh_tools;
 #[path = "parity_selection.rs"]
 mod parity_selection;
+#[path = "part_action_center.rs"]
+mod part_action_center;
 #[path = "patch_live.rs"]
 mod patch_live;
 #[cfg(operandi_specs)]
@@ -832,6 +840,8 @@ mod skin_weights;
 mod slice_tools;
 #[path = "smart_inset.rs"]
 mod smart_inset;
+#[path = "smooth_curvature_flow.rs"]
+mod smooth_curvature_flow;
 #[path = "smooth_shading.rs"]
 mod smooth_shading;
 #[path = "smooth_shift.rs"]
@@ -859,6 +869,10 @@ mod stab02_ownership;
 mod stab02c_activation;
 #[path = "statistics.rs"]
 mod statistics;
+#[path = "straight_skeleton.rs"]
+mod straight_skeleton;
+#[path = "subdivide_loop.rs"]
+mod subdivide_loop;
 #[path = "subdivision_commands.rs"]
 mod subdivision_commands;
 #[path = "symmetrize_tool.rs"]
@@ -906,6 +920,8 @@ mod topology_cleanup;
 mod topology_pen;
 #[path = "topology_tools.rs"]
 mod topology_tools;
+#[path = "transform_duplicate.rs"]
+mod transform_duplicate;
 #[path = "transform_steps.rs"]
 mod transform_steps;
 #[path = "transformed_component_tools.rs"]

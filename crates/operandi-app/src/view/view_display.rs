@@ -842,7 +842,7 @@ impl Presets {
         };
         let bytes = serde_json::to_vec_pretty(&file).map_err(io::Error::other)?;
         let temp = path.with_extension(format!("json.tmp-{}", std::process::id()));
-        super::resource_write::write_bytes(path, &temp, &bytes)
+        crate::resource_write::write_bytes(path, &temp, &bytes)
     }
 }
 

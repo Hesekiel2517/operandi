@@ -1,5 +1,5 @@
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 use operandi_core::{Mesh, scene::Transform};
 
 fn fresh() -> Operandi {

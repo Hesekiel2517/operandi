@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 /// What to ask the user for.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Choose {
+pub(crate) enum Choose {
     /// An existing scene or LXO file, starting in `folder`.
     Open { folder: PathBuf },
     /// An interchange file (OBJ, STL, glTF/GLB, GEO) to import.
@@ -101,11 +101,11 @@ pub(super) enum Choose {
 }
 
 /// Shows a panel; `None` when cancelled.
-pub(super) type Chooser = fn(Choose) -> Option<PathBuf>;
+pub(crate) type Chooser = fn(Choose) -> Option<PathBuf>;
 
 /// What to do with the chosen path.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Purpose {
+pub(crate) enum Purpose {
     SaveAs,
     Open,
     /// File > Import: into the current scene (`scene.importReference`).
@@ -128,6 +128,8 @@ pub(super) enum Purpose {
     SplatFile(u64),
     /// Bake Cleanup to PLY… on Gaussian Splats item `0`.
     BakeSplats(u64),
+    /// Bake Deform Sequence… on Gaussian Splats item `0` (the base name).
+    BakeSplatSequence(u64),
     /// Preview > Options > Save Image.
     PreviewImage,
     /// Render window Save Image... (IV-36).
@@ -194,14 +196,14 @@ pub(super) enum Purpose {
 /// panel run from inside the frame update let winit receive events (a window
 /// resize) while it was still handling the frame, which aborted the app.
 /// The app polls this each frame and acts when the user answers.
-pub(super) struct Pending {
+pub(crate) struct Pending {
     pub purpose: Purpose,
     future: std::pin::Pin<Box<dyn std::future::Future<Output = Option<PathBuf>>>>,
 }
 /// Tests: a stand-in native panel that stays open until the test puts an
 /// answer here (`Some(None)` is Cancel).
 #[cfg(test)]
-pub(super) type HeldAnswer = std::rc::Rc<std::cell::RefCell<Option<Option<PathBuf>>>>;
+pub(crate) type HeldAnswer = std::rc::Rc<std::cell::RefCell<Option<Option<PathBuf>>>>;
 
 #[cfg(test)]
 impl Pending {
@@ -250,11 +252,11 @@ fn readable(scene: bool) -> Vec<String> {
 }
 
 /// What Load Image… on an environment offers.
-pub(super) const ENVIRONMENT_IMAGE_EXTENSIONS: &[&str] =
+pub(crate) const ENVIRONMENT_IMAGE_EXTENSIONS: &[&str] =
     &["hdr", "exr", "png", "jpg", "jpeg", "tif", "tiff"];
 
 /// Show the native panel for `request` without blocking.
-pub(super) fn start(request: Choose, purpose: Purpose) -> Pending {
+pub(crate) fn start(request: Choose, purpose: Purpose) -> Pending {
     use rfd::AsyncFileDialog as D;
     let path = |h: Option<rfd::FileHandle>| h.map(|h| h.path().to_path_buf());
     let future: std::pin::Pin<Box<dyn std::future::Future<Output = Option<PathBuf>>>> =
@@ -584,7 +586,7 @@ pub(super) fn start(request: Choose, purpose: Purpose) -> Pending {
 
 /// Split a suggested path into the folder to start in and the file name.
 /// A path ending in a separator (or naming an existing folder) is a folder.
-pub(super) fn split(suggested: &str) -> (PathBuf, String) {
+pub(crate) fn split(suggested: &str) -> (PathBuf, String) {
     let path = Path::new(suggested);
     if suggested.ends_with('/') || path.is_dir() {
         return (path.to_path_buf(), String::new());
@@ -597,11 +599,11 @@ pub(super) fn split(suggested: &str) -> (PathBuf, String) {
     (folder, name)
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// Ask for a path. Returns false when there is no panel (the caller shows
     /// its typed-path dialog instead). The answer arrives through `chosen`,
     /// now for a stand-in, or from `poll_choice` for the native sheet.
-    pub(super) fn choose(&mut self, request: Choose, purpose: Purpose) -> bool {
+    pub(crate) fn choose(&mut self, request: Choose, purpose: Purpose) -> bool {
         #[cfg(test)]
         if let Some(answer) = &self.held_panel {
             if self.choosing.is_none() {
@@ -626,7 +628,7 @@ impl super::Operandi {
     }
 
     /// Called every frame: finish a native panel once it closes.
-    pub(super) fn poll_choice(&mut self, ctx: &eframe::egui::Context) {
+    pub(crate) fn poll_choice(&mut self, ctx: &eframe::egui::Context) {
         let Some(pending) = &mut self.choosing else {
             return;
         };
@@ -637,6 +639,11 @@ impl super::Operandi {
                 self.choosing = None;
                 match answer {
                     Some(path) => self.chosen(purpose, path),
+                    // The panel was answered but handed over no file (our
+                    // rfd patch, vendor/rfd/OPERANDI-PATCH.md).
+                    None if rfd::operandi::take_unreadable_choice() => {
+                        self.choice_unreadable(purpose)
+                    }
                     None => self.choice_cancelled(purpose),
                 }
                 ctx.request_repaint();
@@ -651,6 +658,46 @@ impl super::Operandi {
             self.cancel_image_saves();
         }
         let _ = purpose;
+    }
+
+    /// The panel was answered with a file macOS couldn't hand over: an
+    /// online-only Dropbox or iCloud Drive file it failed to download
+    /// (2026-11-29; this used to crash the app). Nothing happens, as for
+    /// Cancel, and a dialog says why.
+    fn choice_unreadable(&mut self, purpose: Purpose) {
+        self.choice_cancelled(purpose);
+        self.status = "The file panel didn't hand over the chosen file".into();
+        self.report_file_error(
+            "Couldn't Use the Chosen File",
+            "macOS didn't hand over the file you chose, so nothing was opened \
+             or saved.\n\nIf it's an online-only file in Dropbox or iCloud \
+             Drive, download it first (in Finder: right-click it and choose \
+             Make Available Offline), then choose it again."
+                .into(),
+        );
+    }
+
+    /// Open and Import refuse a file of 0 bytes with a dialog that says
+    /// why. That's what an online-only Dropbox file is on disk until it's
+    /// downloaded (Leo, 2026-11-29), and there is nothing in it to open.
+    pub(crate) fn refuse_empty_file(&mut self, verb: &str, path: &Path) -> bool {
+        let empty = std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == 0);
+        if !empty {
+            return false;
+        }
+        self.status = format!("{verb} {}: the file is empty", path.display());
+        self.report_file_error(
+            verb,
+            format!(
+                "Couldn't {} {}: the file is empty (0 bytes).\n\nIf it's an \
+                 online-only file in Dropbox or iCloud Drive, download it first \
+                 (in Finder: right-click it and choose Make Available Offline), \
+                 then try again.",
+                verb.to_lowercase(),
+                path.display()
+            ),
+        );
+        true
     }
 
     fn chosen(&mut self, purpose: Purpose, path: PathBuf) {
@@ -700,6 +747,7 @@ impl super::Operandi {
             // Not copied either: captures are often gigabytes.
             Purpose::SplatFile(item) => self.splat_file_chosen(item, path),
             Purpose::BakeSplats(item) => self.bake_splats_to(item, path),
+            Purpose::BakeSplatSequence(item) => self.bake_splat_sequence_to(item, path),
             Purpose::PreviewImage => self.preview_save_to(path),
             Purpose::ViewerSave(d) => self.viewer_save_to(&path, d),
             Purpose::ViewerLoad => self.viewer_load(&path),
@@ -862,6 +910,44 @@ mod tests {
                 .iter()
                 .any(|extension| extension.eq_ignore_ascii_case("opscene"))
         );
+    }
+
+    /// Leo (2026-11-29): choosing an online-only Dropbox file crashed the
+    /// app. A panel answered without a file now changes nothing and says
+    /// why instead.
+    #[test]
+    fn a_panel_answer_without_a_file_explains_itself_and_changes_nothing() {
+        let mut a = crate::Operandi::empty();
+        let before = a.editor.scene.clone();
+        a.choice_unreadable(Purpose::Open);
+        let error = a.file_error.as_ref().expect("a dialog explains it");
+        assert!(error.1.contains("Dropbox"), "{}", error.1);
+        assert!(a.path.is_none());
+        assert_eq!(a.editor.scene, before);
+        // No panel has failed here, so the flag is clear.
+        assert!(!rfd::operandi::take_unreadable_choice());
+    }
+
+    /// Leo (2026-11-29): an online-only Dropbox file is 0 bytes on disk.
+    /// Opening or importing one says so and leaves the scene alone.
+    #[test]
+    fn opening_or_importing_an_empty_file_says_why() {
+        let dir = std::env::temp_dir().join(format!("operandi-empty-open-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["empty.opscene", "empty.lxo", "empty.obj"] {
+            let path = dir.join(name);
+            std::fs::write(&path, b"").unwrap();
+            let mut a = crate::Operandi::empty();
+            let before = a.editor.scene.clone();
+            a.open(path.clone());
+            let error = a.file_error.take().expect("Open explains it");
+            assert!(error.1.contains("empty (0 bytes)"), "{name}: {}", error.1);
+            assert!(a.import_job.is_none() && a.path.is_none(), "{name}");
+            assert!(!a.import_into_current(&path, Default::default(), None));
+            assert!(a.file_error.is_some(), "{name}: Import explains it");
+            assert_eq!(a.editor.scene, before, "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

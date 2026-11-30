@@ -212,10 +212,10 @@ impl crate::prefs_file::PrefsFile for UnitsPreferences {
     }
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// The work plane point under `pos` (`Camera::plane_point`), rounded by
     /// Coordinate Rounding along the plane's two axes.
-    pub(super) fn work_point(
+    pub(crate) fn work_point(
         &self,
         pos: eframe::egui::Pos2,
         r: eframe::egui::Rect,
@@ -249,7 +249,7 @@ impl super::Operandi {
         Some(q)
     }
     /// Preferences > Input > Distance Units.
-    pub(super) fn distance_units_page(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn distance_units_page(&mut self, ui: &mut egui::Ui) {
         let before = self.units_preferences;
         let d = &mut self.units_preferences.distance;
         let dd = UnitsPreferences::default();
@@ -401,7 +401,7 @@ impl super::Operandi {
         self.save_units(before);
     }
     /// Preferences > Input > Grid and Work Plane (and Viewport Fit Factor).
-    pub(super) fn grid_page(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn grid_page(&mut self, ui: &mut egui::Ui) {
         let before = self.units_preferences;
         let u = &mut self.units_preferences;
         let d = UnitsPreferences::default();
@@ -503,14 +503,14 @@ impl super::Operandi {
     }
     /// A Color Unit System chosen in the colour picker's Options is the
     /// same preference: save it.
-    pub(super) fn take_picker_color_units(&mut self) {
+    pub(crate) fn take_picker_color_units(&mut self) {
         if let Some(units) = crate::value_display::take_picked_color_units() {
             let before = self.units_preferences;
             self.units_preferences.color_units = units;
             self.save_units(before);
         }
     }
-    pub(super) fn save_units(&mut self, before: UnitsPreferences) {
+    pub(crate) fn save_units(&mut self, before: UnitsPreferences) {
         if self.units_preferences == before {
             return;
         }

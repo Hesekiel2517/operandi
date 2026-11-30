@@ -70,6 +70,9 @@ pub struct Parameters {
     /// Scale's Negative Scale option: item scales may go below zero
     /// (IT-04/05). Off refuses them and leaves the item as it was.
     pub negative_scale: bool,
+    /// Move / Rotate / Scale / Transform's Duplicate Mode (#184): what a
+    /// Ctrl+Shift handle drag copies the selected items as.
+    pub transform_duplicate: crate::transform_duplicate::TransformDuplicate,
     /// Scale Absolute and Size Absolute (snaps-precision B, C): the Scale
     /// tool's absolute handles. `None` is the plain Scale tool.
     pub absolute_handles: Option<crate::AbsoluteHandles>,
@@ -174,6 +177,7 @@ impl Default for Parameters {
             vertex_merge_keep_small: false,
             vertex_merge_test_morphs: false,
             negative_scale: false,
+            transform_duplicate: Default::default(),
             absolute_handles: None,
             edge_weight_additive: false,
             tweak: None,

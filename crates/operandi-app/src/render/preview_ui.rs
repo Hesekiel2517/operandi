@@ -110,7 +110,7 @@ pub(crate) struct PreviewState {
     image_pan: Vec2,
     settings_open: bool,
     /// Where the picture went last frame, in points (for tests and picks).
-    pub(super) picture_rect: Rect,
+    pub(crate) picture_rect: Rect,
     /// The picture area's size in device pixels last frame.
     area_pixels: [u32; 2],
     pub(crate) error: Option<String>,
@@ -806,6 +806,10 @@ impl Operandi {
         if !self.preview.open {
             return;
         }
+        // Shown in a viewport zone instead (window_pie.rs): never both.
+        if self.registry_panel_open(crate::panel_registry::PanelKind::Preview) {
+            return;
+        }
         let saved = self.preview.saved;
         // Opening size and place only, so a resize isn't fought (floating.rs).
         let (size, position) =
@@ -856,6 +860,36 @@ impl Operandi {
                 self.preview_status_click();
             }
         });
+    }
+
+    /// The Preview docked in a viewport zone (`PanelKind::Preview`,
+    /// window_pie.rs): the same render, header and settings as its own
+    /// window, drawn in the zone; its window stays shut meanwhile. Showing
+    /// it starts the Preview as opening its window does.
+    pub(crate) fn preview_panel(&mut self, ui: &mut Ui) {
+        if !self.preview.open {
+            if !operandi_cycles::available() {
+                ui.label("This build has no Cycles renderer");
+                return;
+            }
+            self.open_preview();
+        }
+        self.preview.focus = false;
+        let rect = ui.max_rect();
+        ui.painter().rect_filled(rect, 0., Color32::BLACK);
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(rect)
+                .id_salt("preview-zone"),
+        );
+        self.preview_ui(&mut child);
+        let ctx = ui.ctx().clone();
+        if self.preview.settings_open {
+            self.preview_settings_window(&ctx);
+        }
+        if std::mem::take(&mut self.preview.autostart) {
+            self.preview_status_click();
+        }
     }
 
     fn preview_ui(&mut self, ui: &mut Ui) {

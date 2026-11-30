@@ -6,9 +6,9 @@
 //! one being changed, else on the work plane, and go through the snapping
 //! layer. Every change is a `Command::Preview`, so each press-to-release
 //! is one tweak while the tool is on, and Drop records one undo step.
-use super::*;
 use crate::duplicate_view::DupDrag;
 use crate::path_tool_panel::{PathMode, lens};
+use crate::*;
 use operandi_core::curve_fit;
 use operandi_core::curves::{bezier_anchors, bezier_points};
 use operandi_core::path_tools::{PathKind, PathTool};
@@ -157,7 +157,7 @@ impl Operandi {
     }
 
     /// A primary press with a path tool live.
-    pub(super) fn path_tool_press(
+    pub(crate) fn path_tool_press(
         &mut self,
         pos: Pos2,
         r: Rect,
@@ -205,7 +205,7 @@ impl Operandi {
     }
 
     /// Pointer moved while a path drag is held.
-    pub(super) fn path_tool_drag(&mut self, drag: &DupDrag, pos: Pos2, r: Rect) {
+    pub(crate) fn path_tool_drag(&mut self, drag: &DupDrag, pos: Pos2, r: Rect) {
         let Some(tool) = self.path_tool() else {
             return;
         };
@@ -251,7 +251,7 @@ impl Operandi {
     }
 
     /// Release of a path drag: a Sketch stroke becomes the path.
-    pub(super) fn path_tool_release(&mut self, drag: &DupDrag, r: Rect) {
+    pub(crate) fn path_tool_release(&mut self, drag: &DupDrag, r: Rect) {
         let DupDrag::PathStroke { points } = drag else {
             return;
         };
@@ -275,7 +275,7 @@ impl Operandi {
     }
 
     /// The path and its points over the view.
-    pub(super) fn draw_path_tool(&self, painter: &egui::Painter, r: Rect) {
+    pub(crate) fn draw_path_tool(&self, painter: &egui::Painter, r: Rect) {
         let Some(tool) = self.path_tool() else {
             return;
         };

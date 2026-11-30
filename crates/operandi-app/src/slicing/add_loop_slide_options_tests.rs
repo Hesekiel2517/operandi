@@ -1,8 +1,8 @@
 //! Tool audit Tier 1: Add Loop / Add Point tool properties in the viewport
 //! and command line. Geometry rules are tested in operandi-core
 //! (tests/add_loop_slide_options.rs).
-use super::tests::box_app;
-use super::*;
+use crate::tests::box_app;
+use crate::*;
 
 fn rect() -> Rect {
     Rect::from_min_size(Pos2::ZERO, vec2(800., 600.))

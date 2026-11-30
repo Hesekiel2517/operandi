@@ -214,7 +214,9 @@ contribute.
    shared piece (a type, a helper) down into the area both sides already
    use, or ask the other area's type for the answer through a method
    instead of reaching into it. The file and its module name can stay the
-   same; only its folder and its `#[path]` line change. If the link is
+   same; only its folder and its `mod` line (in the area's `mod.rs`, or
+   its `#[path]` line at the root for the areas not converted yet) change.
+   If the link is
    really needed, say so in the pull request; only the maintainer adds
    lines to `scripts/area-deps-baseline.txt`. When the check reports
    *stale* baseline lines, your change removed an old link: run

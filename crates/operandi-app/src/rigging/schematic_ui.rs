@@ -6,8 +6,8 @@
 //! undo, scripts and the bridge agree. Pan and zoom are the view's own,
 //! per page, for the session (SC-68). A floating window (UIC-183),
 //! hidden with the animation switch.
-use super::*;
 use crate::command_handlers::Commands;
+use crate::*;
 use operandi_core::command_registry::{self as table, Area};
 use operandi_core::rig_schematic::{self, Schematic, WORLD};
 use operandi_core::schematic_layout::{ADD, Metrics};
@@ -80,6 +80,11 @@ pub(crate) fn register(r: &mut Commands) {
         |a, _| {
             if !crate::anim_switch::enabled() {
                 a.status = "Animation is off (OPERANDI_ANIMATION=0 in the environment)".into();
+                return;
+            }
+            // Docked (the Windows pie): it shows there, not in a window.
+            if a.registry_panel_open(crate::panel_registry::PanelKind::Schematic) {
+                a.status = "The Schematic is docked in the main window".into();
                 return;
             }
             a.schematic.open = !a.schematic.open;
@@ -182,8 +187,13 @@ fn page_name(page: PageId) -> &'static str {
 }
 
 impl Operandi {
-    pub(super) fn schematic_window(&mut self, ctx: &Context) {
+    pub(crate) fn schematic_window(&mut self, ctx: &Context) {
         if !self.schematic.open || !crate::anim_switch::enabled() {
+            return;
+        }
+        // Docked in the main window: shown there instead (window_pie.rs).
+        if self.registry_panel_open(crate::panel_registry::PanelKind::Schematic) {
+            self.schematic.open = false;
             return;
         }
         const PLACE: &str = "schematic";
@@ -220,6 +230,15 @@ impl Operandi {
         self.palettes.places.insert(PLACE.into(), place);
         if !shown.open {
             self.schematic.open = false;
+        }
+    }
+
+    /// The Schematic as a docked panel (`PanelKind::Schematic`).
+    pub(crate) fn schematic_panel(&mut self, ui: &mut Ui) {
+        if crate::anim_switch::enabled() {
+            self.schematic_ui(ui);
+        } else {
+            ui.label("Animation is off (OPERANDI_ANIMATION=0 in the environment)");
         }
     }
 

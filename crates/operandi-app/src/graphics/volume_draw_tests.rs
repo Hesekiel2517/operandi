@@ -1,7 +1,7 @@
 //! A VDB Volume draws in the viewport (volume_gpu.rs), and geometry in
 //! front of it hides it: the ray march stops at the meshes' depth.
-use super::*;
 use crate::camera::View;
+use crate::*;
 use operandi_core::channels::{self, Target};
 use operandi_core::item_list::AddItemKind;
 
@@ -25,7 +25,7 @@ fn floor(y: f64) -> operandi_core::Mesh {
 /// The Top view's picture of a floor at `y`, with or without the fixture
 /// sphere volume (1.1 m across, at the origin).
 fn picture(y: f64, volume: bool) -> Option<Vec<u8>> {
-    let state = super::performance_tests::headless_gpu()?;
+    let state = crate::performance_tests::headless_gpu()?;
     let ctx = Context::default();
     theme::install(&ctx);
     let mut a = Operandi::empty();
@@ -55,7 +55,7 @@ fn picture(y: f64, volume: bool) -> Option<Vec<u8>> {
     a.camera.target = DVec3::ZERO;
     a.camera.distance = 3.;
     for _ in 0..3 {
-        super::tests::draw(&mut a, &ctx, vec2(600., 400.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(600., 400.), vec![]);
     }
     let views = a.viewport_gpu.as_ref().unwrap().read_views();
     // The biggest view is the viewport (smaller ones are previews).

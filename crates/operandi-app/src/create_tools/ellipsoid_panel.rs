@@ -1,12 +1,12 @@
 //! EA-012 numeric subset in the admitted row order, using shared field ownership.
-use super::*;
+use crate::*;
 
 use crate::form::Unit;
 use crate::primitive_panel::{plain, plain_vector, polygon_type, uv_map, whole};
 use crate::tool_form::{self as tf, Button, ToolFields, ToolForm};
 
 /// Ellipsoid's Tool Properties (EA-012 numeric subset, admitted row order).
-pub(super) struct EllipsoidFields;
+pub(crate) struct EllipsoidFields;
 
 impl ToolFields for EllipsoidFields {
     type P = EllipsoidParameters;

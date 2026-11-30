@@ -6,8 +6,8 @@
 //! through the same command the Item > Transform menu and scripts use
 //! (buttons, menus and commands share one operation). Shear is hidden until
 //! there is a shear channel (section 10 Q6).
-use super::*;
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::camera_props::TransformReset;
 
 /// The new Freeze's tooltip (section 10 Q1): unlike Geometry > Subdivision
@@ -27,7 +27,7 @@ pub(crate) fn line(action: &str, part: TransformReset) -> String {
 impl Operandi {
     /// The Reset dropdown (every item type) and, on a mesh item, the
     /// Freeze dropdown, at the foot of the Item Transform section.
-    pub(super) fn transform_action_rows(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
+    pub(crate) fn transform_action_rows(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
         let targets = self.transform_targets();
         let all_locked = !targets.is_empty() && targets.iter().all(|i| i.is_locked());
         // Greyed with a reason (unavailable.rs): a live tool, or every
