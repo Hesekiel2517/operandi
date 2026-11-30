@@ -1296,10 +1296,48 @@ pub enum Sample {
     SelectBetween,
     /// Shortest Path: two selected corners, a stepped path between new.
     SelectShortestPath,
+    /// Conditional Loop: part of a band selected, stopping at a dark mark.
+    SelectConditionalLoop,
+    /// Conditional Loop Tool: the same with a pointer.
+    SelectConditionalLoopTool,
+    /// Convert to Vertices: a selected top face, its corners new.
+    ConvertToVertices,
+    /// Convert to Edges: a selected top face, its edges new.
+    ConvertToEdges,
+    /// Convert to Polygons: selected corners, the face between new.
+    ConvertToPolygons,
+    /// Coplanar Polygons Tool: the level tiles selected, raised ones not, a pointer.
+    SelectCoplanarTool,
+    /// Coplanar Edges: edges on the level part of a grid selected.
+    SelectCoplanarEdges,
+    /// Colinear Vertices: points in a line selected, one off it not.
+    SelectColinear,
+    /// Diagonal: the diagonal tiles of a grid selected.
+    SelectDiagonal,
+    /// Sharp: a roof's ridge selected.
+    SelectSharp,
+    /// Assign Selection Set: selected tiles and a plus.
+    SelectionSetAssign,
+    /// Create Selection Set Group: selected tiles and a new block.
+    SelectionSetGroup,
+    /// Use Selection Set: an arrow down onto selected tiles.
+    SelectionSetUse,
+    /// Delete Selection Set: selected tiles struck through.
+    SelectionSetDelete,
+    /// Lazy Selection: a pointer trailing a few selected tiles.
+    SelectLazy,
+    /// Center X: a block with a red arrow back to the middle.
+    CenterX,
+    /// Center Y: a block with a green arrow back to the middle.
+    CenterY,
+    /// Center Z: a block with a blue arrow back to the middle.
+    CenterZ,
+    /// Center All: three axis arrows into the middle.
+    CenterAll,
 }
 
 impl Sample {
-    pub const ALL: [Sample; 505] = [
+    pub const ALL: [Sample; 524] = [
         Sample::Cube,
         Sample::SelectedFace,
         Sample::Sphere,
@@ -1805,6 +1843,25 @@ impl Sample {
         Sample::SelectSymmetrical,
         Sample::SelectBetween,
         Sample::SelectShortestPath,
+        Sample::SelectConditionalLoop,
+        Sample::SelectConditionalLoopTool,
+        Sample::ConvertToVertices,
+        Sample::ConvertToEdges,
+        Sample::ConvertToPolygons,
+        Sample::SelectCoplanarTool,
+        Sample::SelectCoplanarEdges,
+        Sample::SelectColinear,
+        Sample::SelectDiagonal,
+        Sample::SelectSharp,
+        Sample::SelectionSetAssign,
+        Sample::SelectionSetGroup,
+        Sample::SelectionSetUse,
+        Sample::SelectionSetDelete,
+        Sample::SelectLazy,
+        Sample::CenterX,
+        Sample::CenterY,
+        Sample::CenterZ,
+        Sample::CenterAll,
     ];
 
     /// File stem and icon slug.
@@ -2315,6 +2372,25 @@ impl Sample {
             Sample::SelectSymmetrical => "select-symmetrical",
             Sample::SelectBetween => "select-between",
             Sample::SelectShortestPath => "select-shortest-path",
+            Sample::SelectConditionalLoop => "select-conditional-loop",
+            Sample::SelectConditionalLoopTool => "select-conditional-loop-tool",
+            Sample::ConvertToVertices => "convert-to-vertices",
+            Sample::ConvertToEdges => "convert-to-edges",
+            Sample::ConvertToPolygons => "convert-to-polygons",
+            Sample::SelectCoplanarTool => "select-coplanar-tool",
+            Sample::SelectCoplanarEdges => "select-coplanar-edges",
+            Sample::SelectColinear => "select-colinear",
+            Sample::SelectDiagonal => "select-diagonal",
+            Sample::SelectSharp => "select-sharp",
+            Sample::SelectionSetAssign => "selection-set-assign",
+            Sample::SelectionSetGroup => "selection-set-group",
+            Sample::SelectionSetUse => "selection-set-use",
+            Sample::SelectionSetDelete => "selection-set-delete",
+            Sample::SelectLazy => "select-lazy",
+            Sample::CenterX => "center-x",
+            Sample::CenterY => "center-y",
+            Sample::CenterZ => "center-z",
+            Sample::CenterAll => "center-all",
         }
     }
 
@@ -4156,6 +4232,66 @@ fn sliced_cube(tag_of: impl Fn(usize, DVec3) -> &'static str) -> Result<Mesh> {
             DVec3::new(h, edges[band + 1] - gap, h),
             |n| tag_of(band, n),
         )?);
+    }
+    merge(parts)
+}
+
+/// Tiles of an `n` by `n` square, each `(i, j, top tag, lift)`; a lift
+/// raises that tile off the level ones.
+fn lifted_tiles(n: usize, cells: &[(usize, usize, &'static str, f64)]) -> Result<Mesh> {
+    let step = 1. / n as f64;
+    let gap = 0.035;
+    let mut parts = vec![tagged_box(
+        DVec3::new(-0.5, -0.16, -0.5),
+        DVec3::new(0.5, -0.08, 0.5),
+        CLAY,
+        CLAY,
+        CLAY,
+    )?];
+    for &(i, j, tag, lift) in cells {
+        let x = -0.5 + step * i as f64;
+        let z = -0.5 + step * j as f64;
+        parts.push(tagged_box(
+            DVec3::new(x + gap, -0.08, z + gap),
+            DVec3::new(x + step - gap, 0.02 + lift, z + step - gap),
+            tag,
+            CLAY,
+            CLAY,
+        )?);
+    }
+    merge(parts)
+}
+
+/// A small Ink arrow pointing down-left at the picture's middle: "click
+/// here", for the tool versions of selection commands.
+fn click_arrow() -> Result<Mesh> {
+    arrow(flat(0.5, 0.62), flat(0.2, 0.28), 0.045, "Ink")
+}
+
+/// A cube with its top face tagged `top`, its visible top corners and
+/// edges as balls and tubes tagged `corners` and `edges` (None: left out).
+fn marked_cube(top: &'static str, corners: Option<&str>, edges: Option<&str>) -> Result<Mesh> {
+    let h = 0.42;
+    let mut parts = vec![box_by_normal(
+        DVec3::new(-h, -h, -h),
+        DVec3::new(h, h, h),
+        |n| if n == DVec3::Y { top } else { CLAY },
+    )?];
+    let y = h + 0.005;
+    let ring = [
+        DVec3::new(-h, y, -h),
+        DVec3::new(h, y, -h),
+        DVec3::new(h, y, h),
+        DVec3::new(-h, y, h),
+        DVec3::new(-h, y, -h),
+    ];
+    if let Some(tag) = edges {
+        parts.push(tube(&ring, 0.04, 10, tag)?);
+    }
+    if let Some(tag) = corners {
+        for &p in &ring[..4] {
+            parts.push(ball(p, 0.075, tag)?);
+        }
     }
     merge(parts)
 }
@@ -10624,6 +10760,158 @@ fn sample_mesh(sample: Sample) -> Result<Mesh> {
             (1, 0) | (1, 1) | (2, 1) | (2, 2) | (3, 2) => "New",
             _ => CLAY,
         })?,
+        Sample::SelectConditionalLoop | Sample::SelectConditionalLoopTool => {
+            // The band selected round one face, stopping at a dark mark
+            // on the corner.
+            let mut parts = vec![sliced_cube(|band, n| {
+                if band == 1 && n.x > 0.5 {
+                    "Selected"
+                } else {
+                    CLAY
+                }
+            })?];
+            parts.push(tube(
+                &[DVec3::new(0.49, -0.2, 0.49), DVec3::new(0.49, 0.2, 0.49)],
+                0.05,
+                10,
+                "Ink",
+            )?);
+            if sample == Sample::SelectConditionalLoopTool {
+                parts.push(click_arrow()?);
+            }
+            merge(parts)?
+        }
+        Sample::ConvertToVertices => marked_cube("Selected", Some("New"), None)?,
+        Sample::ConvertToEdges => marked_cube("Selected", None, Some("New"))?,
+        Sample::ConvertToPolygons => marked_cube("New", Some("Selected"), None)?,
+        Sample::SelectCoplanarTool | Sample::SelectCoplanarEdges => {
+            let raised = [(3, 0), (3, 1), (2, 0)];
+            let mut cells = Vec::new();
+            for i in 0..4 {
+                for j in 0..4 {
+                    let up = raised.contains(&(i, j));
+                    let tag = if up || sample == Sample::SelectCoplanarEdges {
+                        CLAY
+                    } else {
+                        "Selected"
+                    };
+                    cells.push((i, j, tag, if up { 0.16 } else { 0. }));
+                }
+            }
+            let mut parts = vec![lifted_tiles(4, &cells)?];
+            if sample == Sample::SelectCoplanarEdges {
+                // The lines between the level tiles.
+                let y = 0.03;
+                for k in [-0.25, 0.0, 0.25] {
+                    parts.push(tube(
+                        &[DVec3::new(-0.5, y, k), DVec3::new(0.0, y, k)],
+                        0.03,
+                        8,
+                        "Selected",
+                    )?);
+                    parts.push(tube(
+                        &[DVec3::new(k, y, -0.0), DVec3::new(k, y, 0.5)],
+                        0.03,
+                        8,
+                        "Selected",
+                    )?);
+                }
+            } else {
+                parts.push(click_arrow()?);
+            }
+            merge(parts)?
+        }
+        Sample::SelectColinear => {
+            let mut parts = vec![plate(0.5)?];
+            for k in 0..4 {
+                let t = -0.36 + 0.24 * f64::from(k);
+                parts.push(ball(DVec3::new(t, 0.07, -t), 0.12, "Selected")?);
+            }
+            parts.push(ball(DVec3::new(0.2, 0.07, 0.3), 0.12, CLAY)?);
+            parts.push(tube(
+                &[DVec3::new(-0.46, 0.0, 0.46), DVec3::new(0.46, 0.0, -0.46)],
+                0.03,
+                8,
+                "Ink",
+            )?);
+            merge(parts)?
+        }
+        Sample::SelectDiagonal => tile_grid(4, |i, j| if i == j { "Selected" } else { CLAY })?,
+        Sample::SelectSharp => {
+            // A roof: a block whose top pinches to a ridge along Z.
+            let roof = deformed(
+                box_by_normal(
+                    DVec3::new(-0.45, -0.4, -0.45),
+                    DVec3::new(0.45, 0.3, 0.45),
+                    |_| CLAY,
+                )?,
+                |v| {
+                    if v.y > 0.0 {
+                        DVec3::new(v.x * 0.04, v.y, v.z)
+                    } else {
+                        v
+                    }
+                },
+            );
+            merge(vec![
+                roof,
+                tube(
+                    &[DVec3::new(0.0, 0.31, -0.47), DVec3::new(0.0, 0.31, 0.47)],
+                    0.045,
+                    10,
+                    "Selected",
+                )?,
+            ])?
+        }
+        Sample::SelectionSetAssign
+        | Sample::SelectionSetGroup
+        | Sample::SelectionSetUse
+        | Sample::SelectionSetDelete => {
+            let mut parts = vec![deformed(
+                tile_grid(3, |i, j| if (i + j) % 2 == 0 { "Selected" } else { CLAY })?,
+                |v| v * 0.85 + DVec3::new(-0.08, 0., -0.08),
+            )];
+            let at = flat(0.3, 0.4);
+            match sample {
+                Sample::SelectionSetAssign => parts.extend(plus(at, 0.38, "New")?),
+                Sample::SelectionSetGroup => parts.push(block(at + toward(0.2), 0.3, "New")?),
+                Sample::SelectionSetUse => {
+                    parts.push(arrow(flat(0.3, 0.7), flat(0.05, 0.2), 0.06, "Selected")?)
+                }
+                _ => parts.push(strike(flat(-0.45, -0.25), flat(0.45, 0.3))?),
+            }
+            merge(parts)?
+        }
+        Sample::SelectLazy => {
+            let mut parts = vec![tile_grid(4, |i, j| match (i, j) {
+                (0, 3) | (1, 2) | (1, 3) | (2, 2) => "Selected",
+                _ => CLAY,
+            })?];
+            parts.push(click_arrow()?);
+            merge(parts)?
+        }
+        Sample::CenterX | Sample::CenterY | Sample::CenterZ | Sample::CenterAll => {
+            // The selection centred on the axis line; a Clay ghost where
+            // it was.
+            let axes: &[(DVec3, &str)] = match sample {
+                Sample::CenterX => &[(DVec3::X, "Axis X")],
+                Sample::CenterY => &[(DVec3::Y, "Axis Y")],
+                Sample::CenterZ => &[(DVec3::Z, "Axis Z")],
+                _ => &[
+                    (DVec3::X, "Axis X"),
+                    (DVec3::Y, "Axis Y"),
+                    (DVec3::Z, "Axis Z"),
+                ],
+            };
+            let mut parts = vec![block(DVec3::ZERO, 0.46, "Selected")?];
+            for &(d, tag) in axes {
+                parts.push(tube(&[-d * 0.5, d * 0.5], 0.04, 10, tag)?);
+            }
+            if let [(d, _)] = axes {
+                parts.push(block(*d * 0.36, 0.28, CLAY)?);
+            }
+            merge(parts)?
+        }
         Sample::LayoutPaint => {
             let pal: Vec<(f64, f64)> = (0..20)
                 .map(|k| {
