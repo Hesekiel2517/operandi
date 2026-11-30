@@ -1684,10 +1684,131 @@ fn general_with(
     } else {
         collapse_rounds(mesh, &is_sel, &inside, &mut out, &mut defs)
     };
+    // Issue #220 (a stepped block, Round, the end face's outline and the
+    // long edges across the width all bevelled): where a polygon's inside
+    // corner turns between two strips (the end face at an inside step) and
+    // a third strip runs between them on the other side (the inside step's
+    // cove), the two strips' sides used to meet at one mitre point while
+    // their other sides stayed a cove's width apart, so each strip's end
+    // ran slantwise and the rounds pinched to a point at the corner. Here
+    // the polygon's corner opens into two points, each straight across its
+    // strip from the strip's other side, with a round between them about
+    // the old mitre point (tangent to both strips' sides, the cove's
+    // outline offset by the width): the strips sweep around the cove as
+    // one even band and the corner fills as a grid. A corner where the
+    // strips' other sides already meet (the end face's outline alone, a
+    // picture frame's mitre) or that turns outward is left as it was.
+    let mut swept: BTreeMap<(usize, u32), (u32, u32)> = BTreeMap::new();
+    let mut swept_rows: Vec<((u32, u32), Vec<u32>)> = Vec::new();
+    if !chamfer && !square && shaped.is_none() {
+        let keys: Vec<(usize, u32)> = inside.keys().copied().collect();
+        for (fi, v) in keys {
+            if strips_at(v) < 3 {
+                continue;
+            }
+            let Some(c) = corners[&v].iter().find(|c| c.face == fi).copied() else {
+                continue;
+            };
+            let (a, b) = (c.prev, c.next);
+            // The strip's point at `v` on the polygon across edge (v, o).
+            let other_side = |o: u32| -> Option<u32> {
+                let across = if o == a {
+                    face_of.get(&(v, o))?
+                } else {
+                    face_of.get(&(o, v))?
+                };
+                let d = corners[&v].iter().find(|d| d.face == *across)?;
+                if is_sel(v, d.prev) && is_sel(v, d.next) {
+                    inside.get(&(d.face, v)).copied()
+                } else {
+                    let s = if d.prev == o { d.next } else { d.prev };
+                    on_edge.get(&(v, s)).copied()
+                }
+            };
+            let (Some(oa), Some(ob)) = (other_side(a), other_side(b)) else {
+                continue;
+            };
+            if oa == ob {
+                continue;
+            }
+            let (Some(ua), Some(ub)) =
+                ((p(a) - p(v)).try_normalize(), (p(b) - p(v)).try_normalize())
+            else {
+                continue;
+            };
+            let normal = newell(mesh, fi);
+            if (ua + ub).dot(ua.cross(normal) + normal.cross(ub)) > 1e-12 {
+                continue;
+            }
+            let id = inside[&(fi, v)];
+            let mitre = out.vertices[id as usize];
+            let (sa, sb) = (
+                (out.vertices[oa as usize] - mitre).dot(ua),
+                (out.vertices[ob as usize] - mitre).dot(ub),
+            );
+            let (qa, qb) = (mitre + ua * sa, mitre + ub * sb);
+            let small = 1e-6 * width;
+            if sa <= small
+                || sb <= small
+                || (qa - p(v)).dot(ua) >= p(a).distance(p(v)) - small
+                || (qb - p(v)).dot(ub) >= p(b).distance(p(v)) - small
+            {
+                continue;
+            }
+            // A point of polygon `fi` in its corner's frame (for UVs).
+            let frame = |q: DVec3| -> Def {
+                let (x, ea, eb) = (q - p(v), p(a) - p(v), p(b) - p(v));
+                let (aa, ab, bb) = (ea.dot(ea), ea.dot(eb), eb.dot(eb));
+                let det = aa * bb - ab * ab;
+                let (ta, tb) = if det.abs() > 1e-12 * aa * bb {
+                    (
+                        (x.dot(ea) * bb - x.dot(eb) * ab) / det,
+                        (x.dot(eb) * aa - x.dot(ea) * ab) / det,
+                    )
+                } else {
+                    (0., 0.)
+                };
+                Def::Inside {
+                    face: fi,
+                    v,
+                    a,
+                    b,
+                    ta,
+                    tb,
+                }
+            };
+            out.vertices[id as usize] = qa;
+            defs.insert(id, frame(qa));
+            let id_b = push(&mut out, qb)?;
+            defs.insert(id_b, frame(qb));
+            let mut ids = Vec::new();
+            for (k, q) in profile(mitre, qa, qb, rows, depth, false, None)
+                .into_iter()
+                .enumerate()
+            {
+                let r = push(&mut out, q)?;
+                defs.insert(
+                    r,
+                    Def::Row {
+                        first: id,
+                        last: id_b,
+                        t: (k + 1) as f64 / rows as f64,
+                    },
+                );
+                ids.push(r);
+            }
+            swept.insert((fi, v), (id, id_b));
+            swept_rows.push(((id, id_b), ids));
+        }
+    }
     // The point a polygon corner at a touched point uses next to `edge_to`.
     let corner_point = |c: &Corner, v: u32, toward: u32| -> u32 {
         if is_sel(v, c.prev) && is_sel(v, c.next) {
-            inside[&(c.face, v)]
+            match swept.get(&(c.face, v)) {
+                Some(&(qa, _)) if toward == c.prev => qa,
+                Some(&(_, qb)) => qb,
+                None => inside[&(c.face, v)],
+            }
         } else if is_sel(v, toward) {
             let other = if toward == c.next { c.prev } else { c.next };
             on_edge[&(v, other)]
@@ -1697,7 +1818,7 @@ fn general_with(
     };
     // Strip ends: at each end of a selected edge, the F1-side and F2-side
     // points with the profile rows between them, shared by pair.
-    let mut row_cache: BTreeMap<(u32, u32), Vec<u32>> = BTreeMap::new();
+    let mut row_cache: BTreeMap<(u32, u32), Vec<u32>> = swept_rows.into_iter().collect();
     let mut ends: BTreeMap<(u32, u32, u32), Vec<u32>> = BTreeMap::new();
     // Corner Pattern None (the tester's Maya picture, 2026-11-24): where two
     // split lines run into a point between two strips, the outline between
@@ -1945,7 +2066,15 @@ fn general_with(
             };
             let (sp, sn) = (is_sel(v, c.prev), is_sel(v, c.next));
             match (sp, sn) {
-                (true, true) => cycle.push(inside[&(fi, v)]),
+                (true, true) => match swept.get(&(fi, v)) {
+                    // Issue #220: the corner opened around a cove.
+                    Some(&(qa, qb)) => {
+                        cycle.push(qa);
+                        cycle.extend(row_cache[&(qa, qb)].iter().copied());
+                        cycle.push(qb);
+                    }
+                    None => cycle.push(inside[&(fi, v)]),
+                },
                 (true, false) => cycle.push(on_edge[&(v, c.next)]),
                 (false, true) => cycle.push(on_edge[&(v, c.prev)]),
                 (false, false) => match (on_edge.get(&(v, c.prev)), on_edge.get(&(v, c.next))) {
@@ -2000,6 +2129,9 @@ fn general_with(
         local.insert(id, v);
     }
     for (&(_, v), &id) in &inside {
+        local.insert(id, v);
+    }
+    for (&(_, v), &(_, id)) in &swept {
         local.insert(id, v);
     }
     for (&(a, _), ids) in &row_cache {

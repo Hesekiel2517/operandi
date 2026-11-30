@@ -190,6 +190,8 @@ mod edge_bevel_corner_data;
 mod edge_bevel_corner_pattern;
 #[path = "edge_bevel_hole.rs"]
 mod edge_bevel_hole;
+#[path = "edge_bevel_inner_corner.rs"]
+mod edge_bevel_inner_corner;
 #[path = "edge_bevel_l_shape.rs"]
 mod edge_bevel_l_shape;
 #[path = "edge_bevel_loop_slide.rs"]
