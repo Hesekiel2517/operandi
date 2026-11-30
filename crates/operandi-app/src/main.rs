@@ -526,6 +526,11 @@ mod python_ui_tests;
 #[cfg(feature = "qa")]
 #[path = "commands/qa.rs"]
 mod qa;
+#[path = "create_tools/radius_feedback.rs"]
+mod radius_feedback;
+#[cfg(test)]
+#[path = "create_tools/radius_feedback_tests.rs"]
+mod radius_feedback_tests;
 #[path = "controls/range_labels.rs"]
 mod range_labels;
 #[path = "files/recent_scenes.rs"]
@@ -1384,6 +1389,8 @@ struct Operandi {
     snap_preset: Option<(SnapPreset, ActionContext)>,
     /// Planar Rotate Snap's rest direction and axis points.
     planar: viewport::precision_handles::PlanarState,
+    /// The footprint the current radius drag sets (#42, radius_feedback.rs).
+    radius_feedback: Option<radius_feedback::RadiusFeedback>,
     /// The snapping key held since it toggled (SN-02).
     snap_hold: Option<snapping::Hold>,
     /// Vertex targets for the current drag (SN-09).
@@ -2169,6 +2176,7 @@ impl Operandi {
             )),
             snap_preset: None,
             planar: Default::default(),
+            radius_feedback: None,
             snap_hold: None,
             snap_session: Default::default(),
             snap_service: Default::default(),
