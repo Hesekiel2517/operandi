@@ -6,11 +6,13 @@
 #   scripts/test-hydra-helper.sh
 set -eu
 cd "$(dirname "$0")/.."
+EXE=""
 case "$(uname)" in
     Darwin) KIT_PLATFORM=macos-$(uname -m | sed 's/arm64/aarch64/') ;;
+    MINGW* | MSYS* | CYGWIN*) KIT_PLATFORM=windows-x86_64; EXE=.exe ;;
     *) KIT_PLATFORM=$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m) ;;
 esac
-HELPER=development/hydra/kit/hydra/bin/$KIT_PLATFORM/operandi-hydra
+HELPER=development/hydra/kit/hydra/bin/$KIT_PLATFORM/operandi-hydra$EXE
 [ -x "$HELPER" ] || { echo "Build the helper first: scripts/build-hydra-helper.sh"; exit 1; }
 OUT="${TMPDIR:-/tmp}/operandi-hydra-smoke-$$"
 mkdir -p "$OUT"

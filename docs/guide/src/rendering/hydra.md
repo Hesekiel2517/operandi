@@ -2,7 +2,7 @@
 # Rendering with Storm (Hydra)
 
 **Storm (Hydra)** is a second renderer that comes with Operandi on the
-Mac and on Linux (x86_64). It draws a frame in a second or two, with real materials and
+Mac and on Linux (x86_64), and builds for Windows (x64) too. It draws a frame in a second or two, with real materials and
 environment lighting, so it suits quick material and lighting checks.
 Cycles stays the renderer for final pictures.
 
@@ -147,8 +147,9 @@ shows Wireframe. The choice isn't saved with the scene or the layout.
 `operandi.view.hydra on:true` (or `on:false`; bare toggles) does the
 same from a script for the active view.
 
-Storm in the viewport works on the Mac and on Linux; on Windows for now,
-or with the Hydra kit turned off, the Display menu doesn't list it.
+Storm in the viewport works on the Mac and on Linux, and on Windows where
+the kit is installed; with the Hydra kit turned off, or where Storm can't
+run, the Display menu doesn't list it.
 
 ## Turning it off
 
@@ -158,8 +159,13 @@ you turn it off. To turn it off, run `operandi.kit.disable id:hydra`;
 shows it as "on, bundled". A scene set to Storm then says so when you
 press F9, and you can pick Cycles instead.
 
-On Windows the choice shows **Storm (Hydra) (not available on this
-computer)** for now.
+On Windows, Storm draws with OpenGL 4.5 on the graphics card (Vulkan if
+OpenGL can't start). The Windows download doesn't carry the Hydra kit
+yet, so for now the choice shows **Storm (Hydra) (not available on this
+computer)** there unless you built the kit yourself (see the kit's
+README). A computer with no graphics driver (Microsoft Basic Display
+Adapter, as in many virtual machines) can't run Storm, and the error
+says so.
 
 On Linux, Storm draws with OpenGL on the graphics card without a window,
 so it also works over SSH or with no desktop running. It needs Mesa's

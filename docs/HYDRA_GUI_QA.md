@@ -123,3 +123,31 @@ kit with `scripts/build-hydra-helper.sh`, then run Operandi with
 4. **Edit live.** Move the cube: the shadow follows on the next picture.
 5. **Restart.** `pkill operandi-hydra`: the corner says **Storm stopped**;
    **Restart** brings the picture back.
+
+# Hydra H5 (Windows) — checks (about 15 minutes)
+
+On a Windows x64 PC, in Git Bash with Visual Studio 2022's C++ build
+tools. Build the kit with `scripts/build-hydra-helper.sh`. On a PC with a
+real graphics card skip step 1. On a VM with only "Microsoft Basic
+Display Adapter" Storm can't draw at all; for testing, use Mesa's
+software OpenGL:
+
+1. **Mesa (VM only, testing only).** Extract mesa-dist-win's
+   `mesa3d-<version>-release-msvc.7z` somewhere outside the repo, copy
+   its `x64/opengl32.dll` and `x64/libgallium_wgl.dll` into
+   `development/hydra/kit/hydra/bin/windows-x86_64/`, and
+   `export GALLIUM_DRIVER=llvmpipe`. Never commit them.
+2. **Smoke test.** `scripts/test-hydra-helper.sh` passes (red cube).
+3. **Tests.** `cargo test --locked --workspace -- hydra` and
+   `-- storm`: the real-helper tests pass, including
+   `the_hydra_kit_draws_storm_shadows_off_the_mac` and
+   `a_live_storm_session_follows_the_camera_and_the_scene`.
+4. **No GPU message.** Without step 1 on the VM, `operandi-hydra.exe usd
+   kits/hydra/helper/tests/cube.usda out.png` fails with "OpenGL can't
+   start … Vulkan can't start either"; Operandi lists the renderer as
+   "(not available on this computer)".
+5. **GUI.** Run Operandi with
+   `OPERANDI_BUNDLED_KITS=$PWD/development/hydra/kit` (and its own
+   `OPERANDI_DEV_DATA`), then do the Linux list's steps 1-5 (F9 with a
+   shadow, Storm view, edit live, restart: end `operandi-hydra.exe` in
+   Task Manager).

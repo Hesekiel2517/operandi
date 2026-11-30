@@ -19,6 +19,10 @@ endif()
 set(USD_ROOT ${LIBRARY_PACK}/usd)
 find_library(USD_LIBRARY NAMES usd_ms PATHS ${USD_ROOT}/lib NO_DEFAULT_PATH REQUIRED)
 file(GLOB PYTHON_INCLUDE_DIR LIST_DIRECTORIES true ${LIBRARY_PACK}/python/include/python3*)
+if(WIN32)
+  # Windows packs keep Python in python/<version>/include.
+  file(GLOB PYTHON_INCLUDE_DIR LIST_DIRECTORIES true ${LIBRARY_PACK}/python/3*/include)
+endif()
 
 add_executable(operandi-hydra
   src/delegates.cpp
@@ -54,6 +58,20 @@ if(APPLE)
 elseif(UNIX)
   # gpu.cpp opens libEGL at run time.
   target_link_libraries(operandi-hydra PRIVATE dl)
+elseif(WIN32)
+  # gpu.cpp: a hidden window's WGL context.
+  target_link_libraries(operandi-hydra PRIVATE opengl32 gdi32 user32)
+  # gpu.cpp asks the Vulkan loader for a device (opened at run time).
+  target_include_directories(operandi-hydra PRIVATE ${LIBRARY_PACK}/vulkan/include)
+  # OpenUSD's headers want these (as Blender builds them), and Python's
+  # and TBB's headers ask the linker for their import libraries by name.
+  target_compile_definitions(operandi-hydra PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN
+                             _USE_MATH_DEFINES)
+  target_compile_options(operandi-hydra PRIVATE /bigobj /Zc:__cplusplus /permissive- /W1)
+  file(GLOB PYTHON_LIB_DIR LIST_DIRECTORIES true ${LIBRARY_PACK}/python/3*/libs)
+  target_link_directories(operandi-hydra PRIVATE ${PYTHON_LIB_DIR} ${LIBRARY_PACK}/tbb/lib)
+  # The pack is built against the release C runtime.
+  set_property(TARGET operandi-hydra PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
 endif()
 
 # Blender's OpenUSD leaves Python's symbols for the host program to
@@ -96,7 +114,8 @@ endif()
 #  - a standalone kit carries lib/ beside bin/;
 #  - the build folder (tests) uses the pack directly.
 # On Linux a kit always carries lib/ beside bin/ (build-hydra-helper.sh
-# copies libusd_ms and what it loads there).
+# copies libusd_ms and what it loads there). Windows has no search path:
+# the build script puts usd_ms.dll and what it loads beside the helper.
 set(_pack_rpath "${USD_ROOT}/lib;${LIBRARY_PACK}/tbb/lib;${LIBRARY_PACK}/materialx/lib;${LIBRARY_PACK}/openimageio/lib;${LIBRARY_PACK}/openexr/lib;${LIBRARY_PACK}/imath/lib;${LIBRARY_PACK}/opensubdiv/lib;${LIBRARY_PACK}/openvdb/lib;${LIBRARY_PACK}/opencolorio/lib;${LIBRARY_PACK}/openjph/lib")
 if(APPLE)
   set_target_properties(operandi-hydra PROPERTIES

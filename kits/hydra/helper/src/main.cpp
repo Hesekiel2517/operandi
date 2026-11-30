@@ -40,6 +40,11 @@
 #include <iostream>
 #include <sstream>
 
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 PXR_NAMESPACE_USING_DIRECTIVE
 using namespace operandi_hydra;
 
@@ -291,6 +296,11 @@ int image_stats(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     if (argc < 2) return usage();
+#if defined(_WIN32)
+    // Lines end in \n, as on the other platforms (Operandi reads them;
+    // a \r would end up in the `frames:` path).
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
     setup_plugins(argv[0]);
     const std::string mode = argv[1];
     if (mode == "render") return render_snapshot(argc, argv);

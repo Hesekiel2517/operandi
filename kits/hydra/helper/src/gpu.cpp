@@ -12,12 +12,31 @@
 // libEGL is opened at run time with dlopen rather than linked, so the
 // helper builds without EGL's development headers and still starts (and
 // says why it can't draw) on a machine without EGL.
+//
+// On Windows the context is WGL's, on a hidden window that is never shown
+// (WGL has no window-free context). When OpenGL 4.5 can't start there (no
+// vendor OpenGL driver, e.g. Microsoft's basic display adapter or a remote
+// session without the GPU), the helper tries Vulkan (HgiVulkan) instead.
 #include "helper.h"
 
 #include <pxr/imaging/hgi/hgi.h>
+#include <pxr/imaging/hgi/tokens.h>
 
 #if defined(__linux__)
 #include <dlfcn.h>
+#endif
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+// Only the types: the Vulkan loader is opened at run time.
+#define VK_NO_PROTOTYPES
+#include <vulkan/vulkan.h>
 #endif
 
 #include <cstdint>
@@ -176,6 +195,120 @@ bool make_headless_gl_context(std::string* error) {
 }
 #endif
 
+#if defined(_WIN32)
+// WGL_ARB_create_context and WGL_ARB_create_context_profile values.
+constexpr int WGL_CONTEXT_MAJOR_VERSION_ARB = 0x2091;
+constexpr int WGL_CONTEXT_MINOR_VERSION_ARB = 0x2092;
+constexpr int WGL_CONTEXT_PROFILE_MASK_ARB = 0x9126;
+constexpr int WGL_CONTEXT_COMPATIBILITY_PROFILE_BIT_ARB = 0x00000002;
+using CreateContextAttribs = HGLRC(WINAPI*)(HDC, HGLRC, const int*);
+
+std::string error_code() {
+    return "error " + std::to_string(unsigned(GetLastError()));
+}
+
+// Make an OpenGL 4.5 compatibility context current on this thread, on a
+// hidden 1x1 window (Hydra draws into its own framebuffers; the window's
+// default framebuffer only stands in, as the EGL surface does on Linux).
+// The window and context live as long as the process.
+bool make_hidden_window_gl_context(std::string* error) {
+    const HINSTANCE instance = GetModuleHandleW(nullptr);
+    WNDCLASSW wc = {};
+    wc.style = CS_OWNDC;
+    wc.lpfnWndProc = DefWindowProcW;
+    wc.hInstance = instance;
+    wc.lpszClassName = L"OperandiHydraGL";
+    if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+        *error = "OpenGL can't start: no window class (" + error_code() + ")";
+        return false;
+    }
+    // Never shown: WS_POPUP without WS_VISIBLE.
+    HWND window = CreateWindowExW(0, wc.lpszClassName, L"operandi-hydra", WS_POPUP, 0, 0, 1, 1,
+                                  nullptr, nullptr, instance, nullptr);
+    if (!window) {
+        *error = "OpenGL can't start: no hidden window (" + error_code() + ")";
+        return false;
+    }
+    HDC dc = GetDC(window);
+    PIXELFORMATDESCRIPTOR pfd = {};
+    pfd.nSize = sizeof pfd;
+    pfd.nVersion = 1;
+    pfd.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+    pfd.iPixelType = PFD_TYPE_RGBA;
+    pfd.cColorBits = 32;
+    pfd.cDepthBits = 24;
+    pfd.cStencilBits = 8;
+    pfd.iLayerType = PFD_MAIN_PLANE;
+    const int format = ChoosePixelFormat(dc, &pfd);
+    if (!format || !SetPixelFormat(dc, format, &pfd)) {
+        *error = "OpenGL can't start: no OpenGL pixel format (" + error_code() + ")";
+        return false;
+    }
+    // A plain context first: wglCreateContextAttribsARB, which asks for a
+    // version, is only reachable through a current context.
+    HGLRC legacy = wglCreateContext(dc);
+    if (!legacy || !wglMakeCurrent(dc, legacy)) {
+        *error = "OpenGL can't start: no OpenGL context (" + error_code() + ")";
+        return false;
+    }
+    const auto create = reinterpret_cast<CreateContextAttribs>(
+        reinterpret_cast<void*>(wglGetProcAddress("wglCreateContextAttribsARB")));
+    if (!create) {
+        wglMakeCurrent(nullptr, nullptr);
+        wglDeleteContext(legacy);
+        *error = "OpenGL can't start: this graphics driver has no modern OpenGL (Microsoft's "
+                 "basic display driver, or a session without the graphics card?)";
+        return false;
+    }
+    const int attributes[] = {WGL_CONTEXT_MAJOR_VERSION_ARB, 4, WGL_CONTEXT_MINOR_VERSION_ARB, 5,
+                              WGL_CONTEXT_PROFILE_MASK_ARB,
+                              WGL_CONTEXT_COMPATIBILITY_PROFILE_BIT_ARB, 0};
+    HGLRC context = create(dc, nullptr, attributes);
+    wglMakeCurrent(nullptr, nullptr);
+    wglDeleteContext(legacy);
+    if (!context) {
+        *error = "OpenGL can't start: this graphics driver has no OpenGL 4.5";
+        return false;
+    }
+    if (!wglMakeCurrent(dc, context)) {
+        *error = "OpenGL can't start: the OpenGL 4.5 context won't start (" + error_code() + ")";
+        return false;
+    }
+    return true;
+}
+
+// Whether a Vulkan driver with a graphics card is installed. Asked before
+// HgiVulkan starts: without one, HgiVulkan fails its own checks and goes
+// on with a broken device (it crashes rather than saying so).
+bool vulkan_has_a_device() {
+    HMODULE loader = LoadLibraryW(L"vulkan-1.dll");
+    if (!loader) return false;
+    const auto get = reinterpret_cast<PFN_vkGetInstanceProcAddr>(
+        reinterpret_cast<void*>(GetProcAddress(loader, "vkGetInstanceProcAddr")));
+    const auto create = get ? reinterpret_cast<PFN_vkCreateInstance>(
+                                  get(nullptr, "vkCreateInstance"))
+                            : nullptr;
+    if (!create) return false;
+    VkApplicationInfo app = {};
+    app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+    app.apiVersion = VK_API_VERSION_1_2;
+    VkInstanceCreateInfo info = {};
+    info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    info.pApplicationInfo = &app;
+    VkInstance instance = VK_NULL_HANDLE;
+    if (create(&info, nullptr, &instance) != VK_SUCCESS) return false;
+    const auto enumerate = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(
+        get(instance, "vkEnumeratePhysicalDevices"));
+    const auto destroy =
+        reinterpret_cast<PFN_vkDestroyInstance>(get(instance, "vkDestroyInstance"));
+    uint32_t devices = 0;
+    const bool any = enumerate && enumerate(instance, &devices, nullptr) == VK_SUCCESS &&
+                     devices > 0;
+    if (destroy) destroy(instance, nullptr);
+    return any;
+}
+#endif
+
 }  // namespace
 
 HgiUniquePtr make_hgi(std::string* error) {
@@ -186,6 +319,18 @@ HgiUniquePtr make_hgi(std::string* error) {
     static const bool gl = make_headless_gl_context(&gl_error);
     if (!gl) {
         *error = gl_error;
+        return nullptr;
+    }
+#elif defined(_WIN32)
+    // OpenGL first (as usdview); Vulkan only when OpenGL can't start.
+    static std::string gl_error;
+    static const bool gl = make_hidden_window_gl_context(&gl_error);
+    if (!gl) {
+        if (vulkan_has_a_device()) {
+            HgiUniquePtr vulkan = Hgi::CreateNamedHgi(HgiTokens->Vulkan);
+            if (vulkan && vulkan->IsBackendSupported()) return vulkan;
+        }
+        *error = gl_error + ". Vulkan can't start either (no Vulkan graphics driver).";
         return nullptr;
     }
 #endif

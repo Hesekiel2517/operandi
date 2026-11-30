@@ -12,19 +12,21 @@ use operandi_core::{Command, Editor, Mesh, Transform};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 /// The helper in a built Hydra kit folder, for this platform
-/// (`bin/<os>-<arch>/operandi-hydra`).
+/// (`bin/<os>-<arch>/operandi-hydra`, `.exe` on Windows).
 fn hydra_helper(kits: &std::path::Path) -> PathBuf {
     kits.join(format!(
-        "hydra/bin/{}/operandi-hydra",
-        operandi_core::kit_manifest::this_platform()
+        "hydra/bin/{}/operandi-hydra{}",
+        operandi_core::kit_manifest::this_platform(),
+        std::env::consts::EXE_SUFFIX
     ))
 }
 
 /// Where the Hydra helper builds (scripts/build-hydra-helper.sh): Apple
-/// silicon Macs and x86_64 Linux.
+/// silicon Macs, x86_64 Linux and x64 Windows.
 const HYDRA_PLATFORM: bool = cfg!(any(
     all(target_os = "macos", target_arch = "aarch64"),
-    all(target_os = "linux", target_arch = "x86_64")
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "windows", target_arch = "x86_64")
 ));
 
 fn built_kit() -> Option<PathBuf> {

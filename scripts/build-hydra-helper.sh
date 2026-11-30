@@ -23,10 +23,18 @@
 # is a real folder: libusd_ms.so and every library it loads in turn,
 # copied from the pack (their own search path is $ORIGIN), plus OpenUSD's
 # plugin descriptions in lib/usd. Nothing comes from Operandi's GPL USD
-# bridge. Windows comes later (Hydra step H5).
+# bridge.
+#
+# On Windows (x64, from Git Bash, with Visual Studio's C++ build tools) the
+# helper is bin/windows-x86_64/operandi-hydra.exe, with usd_ms.dll and
+# every DLL it loads in turn beside it (Windows finds DLLs next to the
+# program), copied from the pack by scripts/gather-cycles-libs.py, and
+# OpenUSD's plugin descriptions in usd/ there too.
 set -eu
 cd "$(dirname "$0")/.."
 HERE="$PWD"
+# Git Bash on Windows: CMake needs C:/... paths, not /c/...
+command -v cygpath >/dev/null 2>&1 && HERE="$(cygpath -m "$PWD")"
 case "$(uname)" in
     Darwin)
         PLATFORM=macos_$(uname -m | sed 's/x86_64/x64/')
@@ -37,12 +45,24 @@ case "$(uname)" in
         PLATFORM=linux_x64
         KIT_PLATFORM=linux-x86_64
         ;;
-    *) echo "build-hydra-helper.sh supports macOS and Linux for now"; exit 1 ;;
+    MINGW* | MSYS* | CYGWIN*)
+        PLATFORM=windows_x64
+        KIT_PLATFORM=windows-x86_64
+        if ! command -v cmake >/dev/null 2>&1; then
+            # Visual Studio Build Tools ship CMake but don't put it on the PATH.
+            VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+            if [ -x "$VSWHERE" ]; then
+                VS="$(cygpath -u "$("$VSWHERE" -latest -products '*' -property installationPath | tr -d '\r')")"
+                PATH="$VS/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin:$PATH"
+            fi
+        fi
+        ;;
+    *) echo "build-hydra-helper.sh supports macOS, Linux and Windows"; exit 1 ;;
 esac
 
 PACK="${OPERANDI_LIBRARY_PACK:-}"
 if [ -z "$PACK" ]; then
-    for root in "$HERE" "$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"; do
+    for root in "$PWD" "$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"; do
         if [ -d "$root/development/cycles/src/lib/$PLATFORM/usd" ]; then
             PACK="$root/development/cycles/src/lib/$PLATFORM"
             break
@@ -62,6 +82,10 @@ BUILD="$ROOT/build"
 KIT="$ROOT/kit/hydra"
 GENERATOR=""
 command -v ninja >/dev/null 2>&1 && GENERATOR="-G Ninja"
+# On Windows, Ninja only finds the compiler inside a Visual Studio developer
+# prompt; otherwise CMake's default Visual Studio generator finds it itself.
+[ "$KIT_PLATFORM" = windows-x86_64 ] && [ -z "${VCINSTALLDIR:-}" ] && GENERATOR=""
+case "$KIT_PLATFORM" in windows-*) PACK="$(cygpath -m "$PACK")" ;; esac
 # shellcheck disable=SC2086
 cmake -S kits/hydra/helper -B "$BUILD" $GENERATOR \
     -DCMAKE_BUILD_TYPE=Release \
@@ -70,8 +94,25 @@ cmake --build "$BUILD" --config Release --target operandi-hydra
 
 rm -rf "$KIT"
 mkdir -p "$KIT/bin/$KIT_PLATFORM" "$KIT/materialx"
-cp "$BUILD/operandi-hydra" "$KIT/bin/$KIT_PLATFORM/operandi-hydra"
-if [ "$(uname)" = Darwin ]; then
+if [ "$KIT_PLATFORM" = windows-x86_64 ]; then
+    # Visual Studio's generator builds into Release/; Ninja into the folder.
+    EXE="$BUILD/Release/operandi-hydra.exe"
+    [ -f "$EXE" ] || EXE="$BUILD/operandi-hydra.exe"
+    BIN="$KIT/bin/$KIT_PLATFORM"
+    cp "$EXE" "$BIN/operandi-hydra.exe"
+    # usd_ms.dll and what it loads in turn (MaterialX, OpenImageIO, TBB,
+    # Python's DLL...), found in the pack. System DLLs (KERNEL32, OpenGL,
+    # the C runtime...) stay the system's.
+    PYTHON=python3
+    "$PYTHON" -c "" >/dev/null 2>&1 || PYTHON=python
+    "$PYTHON" scripts/gather-cycles-libs.py "$BIN/operandi-hydra.exe" "$PACK" "$BIN"
+    # OpenUSD's own plugin descriptions (file formats, schemas): usd_ms
+    # finds them in usd/ next to itself.
+    cp -R "$PACK/usd/lib/usd" "$BIN/usd"
+    cp -R "$PACK/usd/plugin/usd" "$KIT/usd-plugins"
+    cp -R "$PACK/materialx/libraries" "$KIT/materialx/libraries"
+elif [ "$(uname)" = Darwin ]; then
+    cp "$BUILD/operandi-hydra" "$KIT/bin/$KIT_PLATFORM/operandi-hydra"
     # The build folder's search paths point into the pack; the kit's own say
     # "the app's Frameworks" or "lib/ beside bin/".
     for rpath in $(otool -l "$KIT/bin/$KIT_PLATFORM/operandi-hydra" | awk '/LC_RPATH/{getline; getline; print $2}'); do
@@ -85,6 +126,7 @@ if [ "$(uname)" = Darwin ]; then
     cp -R "$PACK/materialx/libraries" "$KIT/materialx/libraries"
     ln -s "$HERE/development/usd/install/lib" "$KIT/lib"
 else
+    cp "$BUILD/operandi-hydra" "$KIT/bin/$KIT_PLATFORM/operandi-hydra"
     # The kit's own search path only: lib/ beside bin/.
     patchelf --set-rpath '$ORIGIN/../../lib' "$KIT/bin/$KIT_PLATFORM/operandi-hydra" 2>/dev/null ||
         { echo "patchelf is needed (e.g. apt install patchelf)"; exit 1; }
