@@ -678,3 +678,76 @@ fn cmd_c_and_cmd_v_over_properties_copy_and_paste_channels() {
         a.status
     );
 }
+
+/// Presses on `from`'s label and drags to each of `to` in turn, then lets go.
+fn sweep_labels(a: &mut Operandi, ctx: &Context, from: Pos2, to: &[Pos2], modifiers: Modifiers) {
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers,
+    };
+    let _ = draw_held(a, ctx, SIZE, vec![Event::PointerMoved(from)], modifiers);
+    let _ = draw_held(a, ctx, SIZE, vec![button(from, true)], modifiers);
+    for &p in to {
+        // In small steps, as a real drag sends them.
+        for t in [0.5, 1.] {
+            let at = from + (p - from) * t;
+            let _ = draw_held(a, ctx, SIZE, vec![Event::PointerMoved(at)], modifiers);
+        }
+    }
+    let end = *to.last().unwrap_or(&from);
+    let _ = draw_held(a, ctx, SIZE, vec![button(end, false)], modifiers);
+    frames(a, ctx, 2);
+}
+
+/// #133 follow-up (Leo): press a channel label in Item Transform and drag
+/// over the rows: the rows from the press to the pointer are selected,
+/// dragging back lets go of the rows left, a drag from a selected label
+/// sweeps once it reaches another row, and Cmd adds to the selection.
+#[test]
+fn dragging_over_channel_labels_selects_the_rows_passed() {
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let (mut a, id) = items_app();
+    crate::ui_inventory::take_rects();
+    frames(&mut a, &ctx, 3);
+    let rects = crate::ui_inventory::take_rects();
+    let at = |n: &str| {
+        rects
+            .get(&format!("channel {id}:{n}"))
+            .unwrap_or_else(|| panic!("{n}: {:?}", rects.keys()))
+            .center()
+    };
+    let names = |a: &Operandi| {
+        let mut v: Vec<String> = a
+            .editor
+            .anim
+            .selected_channels
+            .iter()
+            .map(|k| k.channel.clone())
+            .collect();
+        v.sort();
+        v
+    };
+    sweep_labels(&mut a, &ctx, at("pos.X"), &[at("pos.Z")], Modifiers::NONE);
+    assert_eq!(names(&a), ["pos.X", "pos.Y", "pos.Z"], "{}", a.status);
+    // From the selected Position X down to Rotation X, then back to Y.
+    sweep_labels(
+        &mut a,
+        &ctx,
+        at("pos.X"),
+        &[at("rot.X"), at("pos.Y")],
+        Modifiers::NONE,
+    );
+    assert_eq!(names(&a), ["pos.X", "pos.Y"]);
+    // Cmd adds the Scale rows to it.
+    sweep_labels(
+        &mut a,
+        &ctx,
+        at("scl.X"),
+        &[at("scl.Z"), at("scl.Y")],
+        Modifiers::COMMAND,
+    );
+    assert_eq!(names(&a), ["pos.X", "pos.Y", "scl.X", "scl.Y"]);
+}
