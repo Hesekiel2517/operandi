@@ -36,6 +36,19 @@ fn paint_padlock(painter: &egui::Painter, centre: Pos2, color: Color32) {
     painter.add(egui::Shape::line(shackle, Stroke::new(1.6f32, color)));
 }
 
+/// A small gear (#162): eight teeth around a ring.
+fn paint_gear(painter: &egui::Painter, centre: Pos2, color: Color32) {
+    for i in 0..8 {
+        let a = std::f32::consts::TAU * i as f32 / 8.;
+        let d = vec2(a.cos(), a.sin());
+        painter.line_segment(
+            [centre + d * 3.2, centre + d * 5.4],
+            Stroke::new(1.8f32, color),
+        );
+    }
+    painter.circle_stroke(centre, 3.4, Stroke::new(1.6f32, color));
+}
+
 /// Items-list zebra stripes: even rows plain, odd rows a touch lighter.
 pub(crate) fn row_fill(row: usize) -> Color32 {
     if row % 2 == 1 {
@@ -231,6 +244,9 @@ pub(crate) enum Badge {
     /// An item whose kit isn't installed (KIT-1): a "?" in the error
     /// colour; the row's tooltip names the kit.
     MissingKit,
+    /// A mesh with mesh operations (#162): a small gear. Placeholder
+    /// drawing, not a studio icon.
+    MeshStack,
     /// The paint target (PNT-13): the paintbrush beside the Image Map
     /// layer painting goes into. Reuses the generator's paint icon.
     #[cfg(feature = "painting")]
@@ -676,6 +692,10 @@ impl<K> Default for TreeState<K> {
 impl<K: Copy + Eq + Hash + Debug> TreeState<K> {
     /// Rows of this list are being dragged (another panel may take the
     /// drop, e.g. the preset browser's folders, PB-120).
+    /// The rows being dragged, while a drag is on.
+    pub(crate) fn dragged(&self) -> Option<&[K]> {
+        self.drag.as_deref()
+    }
     pub(crate) fn dragging(&self) -> bool {
         self.drag.is_some()
     }
@@ -1363,6 +1383,10 @@ fn body<K: Copy + Eq + Hash + Debug + 'static>(
                         let r = egui::Rect::from_min_size(pos2(x, at.y - 7.), vec2(14., 14.));
                         icons::paint(ui, r, icons::Icon::PaintTarget);
                         x += 16.;
+                    }
+                    Badge::MeshStack => {
+                        paint_gear(&painter, at + vec2(5., 0.), color);
+                        x += 13.;
                     }
                     Badge::MissingKit => {
                         painter.text(

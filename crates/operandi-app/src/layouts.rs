@@ -966,6 +966,8 @@ impl Operandi {
             uv_tab,
         });
         let mut views = self.views.clone();
+        // Viewport zones are kept per layout on their own (window_pie.rs).
+        self.strip_zones(&mut views);
         views.windows.retain(|w| !self.app_wide_window(w));
         let tabs = |group: &PanelGroup| Frame::Tabs {
             tabs: group
