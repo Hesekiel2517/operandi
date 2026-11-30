@@ -103,6 +103,49 @@ Outputs:
 Other Render Outputs are left out, with a note naming them. The Render
 Preview keeps using Cycles.
 
+## Storm in the viewport
+
+A 3D view can be drawn live by Storm instead of Operandi's own shading:
+real materials and image maps, the Environment's light, and the scene's
+lights, while you model. Cycles stays the renderer for shadows, bounced
+light, reflections and glass.
+
+1. Open the view's **Display** menu (the button naming the shading
+   style in the view's header).
+2. Pick **Storm**, under the shading styles.
+
+The Display button then says **Storm**. Operandi's grid, the selected
+items' wire, points, edges, the selection and every tool handle still
+draw on top, and they hide behind Storm's surfaces just as they hide
+behind Operandi's own. Selecting and picking work as always: they use
+Operandi's geometry, not Storm's picture.
+
+- **Tumbling** sends Storm only the camera, so it stays smooth.
+  **Editing** sends only what changed: a moved item sends its place, an
+  edited mesh sends that mesh, a changed light or Environment sends the
+  lights or the world. Adding or deleting items or changing materials
+  sends the whole scene again.
+- **While it starts**, the view's lower-left corner says "Storm:
+  Starting Storm…" with the seconds waited, until the first picture.
+  After that it just says **Storm**; hover it to see what Storm can't
+  draw of this scene (for example "Storm can't draw shadows on macOS
+  yet … use Cycles for shadows").
+- **A scene with no lights** is lit from the camera in this view so you
+  can see it (the note says so). A render (F9) with Storm stays black,
+  as the scene asks.
+- **If Storm stops** (it runs as its own program, so a crash never takes
+  Operandi down), the corner says **Storm stopped** with the reason on
+  hover, and a **Restart** button starts it again.
+- **To go back**, pick any shading style in the Display menu.
+
+Each view has its own choice: one view can show Storm while another
+shows Wireframe. The choice isn't saved with the scene or the layout.
+`operandi.view.hydra on:true` (or `on:false`; bare toggles) does the
+same from a script for the active view.
+
+Storm in the viewport is on the Mac only for now; on other computers,
+or with the Hydra kit turned off, the Display menu doesn't list it.
+
 ## Turning it off
 
 Storm comes in a kit called **hydra**, inside the app, and is on until

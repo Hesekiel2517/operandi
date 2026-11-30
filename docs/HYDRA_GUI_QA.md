@@ -62,3 +62,45 @@ Mac only.
    the settings as JSON; `operandi.render.rendererSetting key:maxLights
    value:8` sets one; with Cycles chosen it says Cycles has no renderer
    settings of its own.
+
+# Hydra H4 — GUI check (about 10 minutes)
+
+QA build from branch `hydra-h4` (`OPERANDI_CYCLES=1 scripts/bundle-dev.sh`).
+Mac only.
+
+1. **The entry.** In a 3D view, open the **Display** menu: **Storm** is
+   listed under the shading styles, after a separator. Pick it: the
+   Display button says **Storm**, the lower-left corner says "Storm:
+   Starting Storm… N s", then the view shows Storm's picture (a few
+   seconds the first time) and the corner says **Storm**.
+2. **Overlays.** In Item mode, select an item: its wire draws over
+   Storm's picture in the selection colour. The grid shows around
+   objects but not through them. Switch to Polygons and select a few:
+   the selection fills and edges show. Move tool handles draw and drag
+   as usual.
+3. **Tumbling.** Orbit, pan and zoom with the usual keys: smooth, Storm's
+   picture follows (it may trail by a frame while the camera moves).
+4. **Edits.** Move an item: Storm shows it moved. Bevel a few polygons:
+   the change shows when the tool updates. Change a material's colour in
+   the Shader Tree: Storm shows it (the whole scene is sent again, a
+   little slower). Undo: Storm follows.
+5. **Notes.** Hover **Storm** in the corner: it lists what Storm can't
+   draw (in a scene with a directional light: "Storm can't draw shadows
+   on macOS yet … use Cycles for shadows"). In a scene with no lights,
+   it says the view is lit from the camera.
+6. **Back.** Pick **Default** in the Display menu: Operandi's own shading
+   returns. `operandi.view.hydra` in the command entry toggles Storm
+   again.
+7. **Two views.** Split the view (View ▸ Split View); turn Storm on in one
+   only: the other keeps its own style. Close the Storm view: nothing
+   else changes.
+8. **Restart.** With Storm on, quit its helper from Activity Monitor
+   (`operandi-hydra`): the corner says **Storm stopped** (hover for why)
+   and shows **Restart**; Operandi keeps working. Click **Restart**: the
+   picture comes back.
+9. **Big scene.** Import the Kitchen Set
+   (`~/Developer/Operandi-Content/usd-samples/kitchen-set/Kitchen_set/Kitchen_set.usd`),
+   turn Storm on, tumble: note how it feels (the measured numbers are in
+   the H4 report).
+10. **Kit off.** `operandi.kit.disable id:hydra`: Storm leaves the view and
+    the Display menu. `operandi.kit.enable id:hydra` brings the entry back.

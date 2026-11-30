@@ -459,7 +459,12 @@ fn read_line(shared: &Mutex<Shared>, line: &str) {
             }
         }
         "scene" => lock(shared).notes.clear(),
-        "note" if !rest.is_empty() => lock(shared).notes.push(rest.to_owned()),
+        "note" if !rest.is_empty() => {
+            let mut s = lock(shared);
+            if !s.notes.iter().any(|n| n == rest) {
+                s.notes.push(rest.to_owned());
+            }
+        }
         "status" => lock(shared).status = rest.to_owned(),
         "error" => {
             let mut s = lock(shared);

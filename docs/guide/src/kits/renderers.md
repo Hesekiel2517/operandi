@@ -214,6 +214,57 @@ to never copy or re-encode one:
 - A Render Range sends the same paths and fingerprints every frame for
   images that didn't change.
 
+### Live sessions
+
+A helper can also draw a 3D view live (Hydra's Storm does, for the
+Storm shading mode). Operandi starts it once per view as
+
+```text
+<helper> live <session folder>
+```
+
+with the same environment as `render`, and keeps it running. It sends
+one JSON object per line on the helper's stdin:
+
+| `cmd` | Fields | Meaning |
+|---|---|---|
+| `scene` | `seq`, `snapshot` | The whole scene: a snapshot folder ([ORS](ors.md)). |
+| `update` | `seq`, `snapshot`, `meshes`, `transforms`, `lights`, `world` | Only what changed. `snapshot` (may be empty) holds the edited meshes, in the order of `meshes`, which names each one's index in the scene's `meshes[]`; their `material` still indexes the scene's materials (the update carries none). `transforms` is `[[index, 12 numbers], ...]` for meshes that only moved (row-major 3×4, as in ORS). `lights` / `world` say the update's lights or world replace the scene's. |
+| `view` | `seq`, `width`, `height`, `eye`, `right`, `up`, `forward`, `orthographic`, `half`, `near`, `far` | The view's camera, looking along `forward` with `up` up. `half` is the tangents of half the horizontal and vertical field of view (perspective) or half the picture's width and height in metres (orthographic). `far` 0 asks the helper to fit it to the scene. |
+| `quit` | | Leave (end of input does too). |
+
+Operandi sends `scene` again, never an `update`, when meshes are added
+or removed, materials or copies change, or a mesh or light that copies
+or glowing lights depend on changes. Only the newest `view` matters: a
+helper should skip views that queued up while it drew.
+
+The helper answers on stdout, a line each:
+
+| Line | Meaning |
+|---|---|
+| `frames: <path>` | The pictures file (below). A new path when it has to grow; reopen it. |
+| `frame: <slot> <sequence>` | A new picture in that slot. |
+| `applied: <seq>` | That edit's snapshot folder has been read (Operandi deletes it). |
+| `scene: <seq>` | The notes after it are that scene's (Operandi drops the old ones). |
+| `note:`, `status:` | As for `render`. An empty `status:` once drawing. |
+| `error: <text>` | An edit it couldn't make; Operandi sends the whole scene next. |
+
+The **pictures file** is shared memory: the helper maps it, Operandi
+reads it. It starts with `OPHYLIV1`, a `u32` version (1), a `u32` slot
+count (2) and a `u64` slot capacity in bytes. From byte 32, each slot
+has a 64-byte header: `u64` sequence (odd while the helper writes the
+slot), `u32` width, `u32` height, `u64` view `seq`, `u64` scene `seq`,
+`u64` offset of its pixels, `u32` 1 when the renderer says the picture
+is finished. The pixels are `width × height` RGBA bytes (premultiplied,
+sRGB-encoded, top row first) followed by as many little-endian `f32`
+distances along the view axis in metres (`f32::MAX` where nothing was
+drawn). Write the slots in turn, set the sequence odd, write, set it
+even, then print the `frame:` line; Operandi keeps a picture only if
+the sequence is the announced one before and after it reads.
+
+If the helper exits, Operandi says so in the view, with its last
+stderr lines, and offers to start it again.
+
 ## What the user sees
 
 The Render item's **Settings** tab starts with the **Renderer** choice.
@@ -264,9 +315,9 @@ going through Render each time.
 
 ## Coming later
 
-Live, progressive frames into the Preview, a change feed instead of a
-whole snapshot per frame, renderer-owned materials, items and nodes, and
-USD snapshots.
+Live frames into the Render Preview pane (live sessions already draw
+3D views), renderer-owned materials, items and nodes, and USD
+snapshots.
 
 ## Related
 

@@ -636,6 +636,13 @@ mod splat_gpu;
 mod splat_ui;
 #[path = "items/statistics_ui.rs"]
 mod statistics_ui;
+#[path = "graphics/storm_gpu.rs"]
+mod storm_gpu;
+#[path = "render/storm_view.rs"]
+mod storm_view;
+#[cfg(test)]
+#[path = "render/storm_view_tests.rs"]
+mod storm_view_tests;
 #[path = "graphics/subd_gpu.rs"]
 mod subd_gpu;
 #[cfg(test)]
@@ -866,6 +873,9 @@ struct Operandi {
     backdrop_images: backdrop_ui::Images,
     /// Environment pictures decoded for the view's sky and lighting.
     sky_cache: environment_gpu::SkyCache,
+    /// Hydra H4: the views in the Storm shading mode and their live
+    /// sessions (storm_view.rs), by view key.
+    storm_views: storm_view::StormViews,
     /// A camera/light Properties number being dragged or typed: item, field
     /// key and shown value (camera_light_ui.rs).
     locator_draft: Option<(u64, &'static str, f64)>,
@@ -1851,6 +1861,7 @@ impl Operandi {
             muscle_live: Default::default(),
             backdrop_images: Default::default(),
             sky_cache: Default::default(),
+            storm_views: Default::default(),
             locator_draft: None,
             film_backs: Default::default(),
             value_presets: Default::default(),

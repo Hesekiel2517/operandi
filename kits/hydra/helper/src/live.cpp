@@ -35,6 +35,7 @@
 #include <pxr/usd/sdf/changeBlock.h>
 #include <pxr/usd/usdGeom/bboxCache.h>
 #include <pxr/usd/usdGeom/tokens.h>
+#include <pxr/usd/usdLux/lightAPI.h>
 #include <pxr/usdImaging/usdImagingGL/engine.h>
 
 #include <fcntl.h>
@@ -407,8 +408,13 @@ private:
             stage_ready_ = true;
             if (!engine_) make_engine();
             apply_settings(snapshot);
+            lighting_dirty_ = true;
             std::cout << "scene: " << seq << std::endl;
             for (const std::string& note : scene_.notes) say("note", note);
+            if (scene_.casts_shadows && hgi_->GetAPIName() == HgiTokens->Metal) {
+                say("note", "Storm can't draw shadows on macOS yet (an OpenUSD limit); use "
+                            "Cycles for shadows");
+            }
             bounds_dirty_ = true;
             return true;
         }
@@ -450,8 +456,14 @@ private:
             }
         }
         }
-        if (flag_at(edit, "lights", false)) live_rebuild_lights(snapshot.json, &scene_);
-        if (flag_at(edit, "world", false)) live_rebuild_world(snapshot.json, options_, &scene_);
+        if (flag_at(edit, "lights", false)) {
+            live_rebuild_lights(snapshot.json, &scene_);
+            lighting_dirty_ = true;
+        }
+        if (flag_at(edit, "world", false)) {
+            live_rebuild_world(snapshot.json, options_, &scene_);
+            lighting_dirty_ = true;
+        }
         scene_seq_ = seq;
         bounds_dirty_ = true;
         return true;
@@ -469,11 +481,38 @@ private:
         GlfSimpleMaterial material;
         // The scene's own lights only, as a final render (F9) has them.
         engine_->SetLightingState(none, material, GfVec4f(0, 0, 0, 1));
-        const bool metal = hgi_->GetAPIName() == HgiTokens->Metal;
-        if (scene_.casts_shadows && metal) {
-            say("note", "Storm can't draw shadows on macOS yet (an OpenUSD limit); use "
-                        "Cycles for shadows");
+    }
+
+    // The scene's own lights, as a final render (F9) has them. A view of a
+    // scene with no lights and no world would be black: it gets a light
+    // at the camera instead (a modelling convenience, said in a note; a
+    // render stays black), as `operandi-hydra usd` previews do.
+    void set_lighting() {
+        lighting_dirty_ = false;
+        bool lights = false;
+        for (const UsdPrim& prim : scene_.stage->Traverse()) {
+            if (prim.HasAPI<UsdLuxLightAPI>() && prim.IsActive()) {
+                lights = true;
+                break;
+            }
         }
+        const UsdPrim world = scene_.stage->GetPrimAtPath(SdfPath("/World/Environment"));
+        const bool has_world = world && world.IsActive();
+        clear_ = scene_.clear;
+        if (!has_world) clear_[3] = 0.0f;
+        GlfSimpleLightVector extra;
+        GfVec4f ambient(0, 0, 0, 1);
+        if (!lights) {
+            GlfSimpleLight light;
+            light.SetIsCameraSpaceLight(true);
+            light.SetPosition(GfVec4f(0, 0, 0, 1));
+            extra.push_back(light);
+            ambient = GfVec4f(0.05f, 0.05f, 0.05f, 1.0f);
+            say("note", "The scene has no lights: the view is lit from the camera (a render "
+                        "would be black)");
+        }
+        GlfSimpleMaterial material;
+        engine_->SetLightingState(extra, material, ambient);
     }
 
     void apply_settings(const Snapshot& snapshot) {
@@ -522,12 +561,13 @@ private:
             size_[0] = w;
             size_[1] = h;
         }
+        if (lighting_dirty_) set_lighting();
         engine_->SetCameraState(view_.view, view_.projection);
         UsdImagingGLRenderParams render;
         render.enableLighting = true;
         render.enableSceneLights = true;
         render.enableSceneMaterials = true;
-        render.clearColor = scene_.clear;
+        render.clearColor = clear_;
         render.colorCorrectionMode = HdxColorCorrectionTokens->disabled;
         render.cullStyle = UsdImagingGLCullStyle::CULL_STYLE_NOTHING;
         engine_->Render(scene_.stage->GetPseudoRoot(), render);
@@ -622,6 +662,10 @@ private:
     ViewState view_;
     int size_[2] = {0, 0};
     bool bounds_dirty_ = true;
+    bool lighting_dirty_ = true;
+    // What's behind everything: the scene's clear, see-through where the
+    // scene has no world, so the view's own background shows.
+    GfVec4f clear_{0, 0, 0, 0};
     GfVec3d centre_{0};
     double radius_ = 1.0;
     SrgbTable srgb_;
