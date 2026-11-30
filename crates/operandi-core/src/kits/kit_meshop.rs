@@ -258,7 +258,7 @@ fn field_check(field: &Field, v: &Value) -> Result<()> {
             c.iter().map(|x| x.to_string()).collect(),
         ),
         FieldKind::Check => ("check", None, None, Vec::new()),
-        FieldKind::Text => ("text", None, None, Vec::new()),
+        FieldKind::Text | FieldKind::LongText | FieldKind::Font => ("text", None, None, Vec::new()),
         FieldKind::Item | FieldKind::AnyItem => ("item", None, None, Vec::new()),
         FieldKind::Items | FieldKind::Hidden => ("items", None, None, Vec::new()),
     };

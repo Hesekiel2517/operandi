@@ -542,7 +542,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `workPlane` (boolean): Along the work plane's axis from its centre (default false).
   - `worldSpace` (boolean): A world coordinate (default false).
 - **`poly.subdivide`** — Subdivide the selected polygons (all when none), one undo step (BRQ-10). Options not given take the Subdivide dialog's Reset values (Catmull-Clark, fractal 0, max angle 89.5°, Smooth All), not the last used.
-  - `type` (string): Method: "ccsds" (Catmull-Clark, the default; the SDS Subdivide button), "flat" (Faceted), "smooth" or "sds" (the dialog's SDS Subdivide).
+  - `type` (string): Method: "ccsds" (Catmull-Clark, the default; the SDS Subdivide button), "flat" (Faceted), "smooth", "sds" (the dialog's SDS Subdivide) or "loop" (Loop, triangles only; beyond Modo).
   - `fractal` (number): Fractal, 0-1 (default 0).
   - `maxangle` (number): Max Smoothing Angle, radians (default 89.5°).
   - `linear` (boolean): Linear UVs (default false).
@@ -1295,6 +1295,8 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `open` (boolean): Open the result in the system player after (default true).
   - `format` (string): mp4 (default; also movie), mov (ProRes) or images (a PNG sequence). A movie needs ffmpeg; without it the images are kept.
   - `keep` (boolean): Keep the frames in <name>_frames beside the movie (default false).
+  - `step` (number): Record every step-th frame, 1 to 100 (default 1); the movie plays at the scene rate divided by it.
+  - `burnIn` (boolean): Burn the frame number into the movie's lower left corner (default false; needs ffmpeg's drawtext, skipped with a note when it has none).
 - **`operandi.key.offset`** — Move the selected keys by frames in time and by value, one undo step (GE-40/45).
   - `frames` (number): Frames to move by (default 0).
   - `value` (number): Value to add (default 0).
@@ -1386,7 +1388,8 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `channels` (string): item:name,... (default the selected channels, else the selected items).
 - **`operandi.channel.select`** — Selects a channel for keying (UIC-119), or clears the channel selection.
   - `channel` (string): item:name, or none.
-  - `add` (boolean): Toggle it in the selection (default false).
+  - `channels` (string): item:name,... all selected, none toggled (a Shift-click range or label sweep, #133).
+  - `add` (boolean): Toggle channel: in the selection, or add channels: to it (default false: replace).
 - **`operandi.key.select`** — Selects keys in the track row (TL-41).
   - `keys` (string): Keys as item:name@frame,....
   - `mode` (string): replace, add, remove, all or clear (default replace).
@@ -1625,12 +1628,16 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.render.renderer`** — Set the scene's renderer to name (cycles, or a kit renderer's full id <kit>.<name>); name ? reads it.
   - `name` (string, required): The renderer id, or ? to read it.
 - **`operandi.render.renderers`** — List the renderers as JSON: id, label, kit, available, missing, outputs. No arguments.
+- **`operandi.render.rendererSetting`** — Set one of the scene's kit renderer's own settings: key is the setting's key, value its new value (true/false, a number or text, as the setting takes). Without value, list the settings as JSON or read key's value.
+  - `key` (string): The setting's key (from the list).
+  - `value` (string): The new value; leave out to read.
 - **`operandi.render.snapshot`** — Write the render snapshot (scene.json, scene.bin, materials/) for the current frame or frame into the folder path, without rendering. Needs a render camera.
   - `path` (string, required): The folder to write (made if needed).
   - `frame` (number): The frame (default the current one).
 - **`operandi.passGroup.create`** — Create a render pass group, one undo step; it becomes the group the pass table shows.
   - `name` (string): Its name (default Passes).
   - `channels` (string): item:name, layer:id:name or scene:name, comma separated (default the channel selection).
+  - `items` (string): Item ids or names for the group's Items (default none).
 - **`operandi.passGroup.delete`** — Delete a pass group, one undo step; the scene gets the base values back.
   - `group` (string): Group id or name (default the current group).
 - **`operandi.passGroup.rename`** — Rename a pass group, one undo step.
@@ -1645,6 +1652,15 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `group` (string): Group id or name (default the current group).
   - `channels` (string): The channels (default the channel selection).
   - `all` (boolean): Remove every channel.
+- **`operandi.passGroup.addItems`** — Add items to a pass group's item list, one undo step; ones already in it stay. channels: names channels of each item to add as well.
+  - `group` (string): Group id or name (default the current group).
+  - `items` (string): Item ids or names, comma separated (default the selected items).
+  - `channels` (string): Channel names to add for each item too, e.g. visible,pos.X (default none).
+- **`operandi.passGroup.removeItems`** — Remove items from a pass group's item list (all:true empties it), one undo step. channels:true also removes the group's channels of those items, as removeChannels does.
+  - `group` (string): Group id or name (default the current group).
+  - `items` (string): Item ids or names (default the selected items).
+  - `channels` (boolean): Also remove the group's channels of these items.
+  - `all` (boolean): Remove every item.
 - **`operandi.pass.create`** — Create a pass that stores nothing yet (it shows the base), one undo step.
   - `group` (string): Group id or name (default the current group).
   - `name` (string): Its name (default Pass).
@@ -1696,6 +1712,9 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `width` (integer): Picture width (with height).
   - `height` (integer): Picture height (with width).
   - `camera` (integer): Camera item id.
+  - `frames` (boolean): Render every pass over the current frame range, <name>_<pass>_<frame>.<format> (default false: one picture at the current time).
+  - `start` (number): First frame (renders frames; default the current range's).
+  - `end` (number): Last frame (renders frames; default the current range's).
   - `cancel` (boolean): Stop the running batch.
 - **`operandi.passCombo.categories`** — Set the combination categories, in order, one undo step.
   - `groups` (string): Group ids or names, comma separated, or all.

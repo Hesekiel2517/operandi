@@ -322,17 +322,20 @@ impl Operandi {
     }
 
     /// Right-click menu for a docked panel group's header or one of its
-    /// tabs: float the group; on a tab of a group with several, Close Tab
-    /// (UIC-156). Returns the tab to close.
+    /// tabs (`tab`): Float Panel floats the group; on a tab, Float Tab
+    /// floats just that tab and, in a group with several, Close Tab closes
+    /// it (UIC-156). Returns the tab to close.
     pub(super) fn panel_header_menu(
         &mut self,
         response: &Response,
         panel: Panel,
-        close: Option<crate::panel_registry::PanelKind>,
+        tab: Option<crate::panel_registry::PanelKind>,
     ) -> Option<crate::panel_registry::PanelKind> {
         let mut closed = None;
+        let source = tab.map(|kind| crate::panel_dot::TabSource::Panel(panel, kind));
+        let close = tab.filter(|_| self.sidebar_group(panel).tabs.len() > 1);
         response.context_menu(|ui| {
-            self.panel_dock_menu(ui, crate::panel_dot::Dot::Side(panel));
+            self.panel_dock_menu(ui, crate::panel_dot::Dot::Side(panel), source);
             if let Some(kind) = close
                 && ui.button("Close Tab").clicked()
             {

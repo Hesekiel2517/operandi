@@ -116,7 +116,7 @@ fn p_unpack(c: u32) -> vec4<f32> { return unpack4x8unorm(c); }
     let q3 = (prev + here) * 0.5;
     out.uv = here * (1.0 - u) * (1.0 - v) + q1 * u * (1.0 - v) + middle * u * v + q3 * (1.0 - u) * v;
   }
-  if (place.sel.x > 0.5) { out.color = place.sel_fill; out.map = vec4<f32>(out.map.rgb, 0.0); out.program = 0u; }
+  if (place.sel.x > 0.5) { out.color = mix(out.color, place.sel_fill, place.sel.w); out.map = vec4<f32>(out.map.rgb, 0.0); out.program = 0u; }
   return out;
 }
 fn p_curve(a: vec3<f32>, m: vec3<f32>, b: vec3<f32>, t: f32) -> vec3<f32> {
@@ -1149,6 +1149,9 @@ pub struct PatchPipelines {
     pipeline_layout: wgpu::PipelineLayout,
     samples: u32,
     pub edges: wgpu::RenderPipeline,
+    /// Item mode's silhouette mask (selected, rollover;
+    /// item_outline_gpu.rs), from the plain fill's vertex stage.
+    pub outline_mask: [wgpu::RenderPipeline; 2],
     cull_layout: wgpu::BindGroupLayout,
     cull_fill: wgpu::ComputePipeline,
     cull_wire: wgpu::ComputePipeline,
@@ -1205,6 +1208,14 @@ impl PatchPipelines {
         Self {
             fill: make("vs_patch_fill", "fs_fill", true),
             edges: make("vs_patch_edge", "fs", false),
+            outline_mask: crate::item_outline_gpu::mask_pipelines(
+                device,
+                &pipeline_layout,
+                samples,
+                &shader,
+                "vs_patch_fill",
+                &[],
+            ),
             material_fill: None,
             pipeline_layout,
             samples,

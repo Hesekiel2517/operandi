@@ -322,9 +322,11 @@ fn part_002_cancel_escape_and_list_choice_leave_scene_and_history_exact() {
                             | "Front"
                             | "Right"
                             | "Material"
-                            | crate::item_transform_ui::MENU_TEXT
                     )
                 )
+                && !n
+                    .value()
+                    .is_some_and(|v| crate::item_transform_ui::MENU_TEXTS.contains(&v))
         })
         .expect("existing-name list")
         .clone();
@@ -370,9 +372,11 @@ fn part_002_cancel_escape_and_list_choice_leave_scene_and_history_exact() {
                             | "Front"
                             | "Right"
                             | "Material"
-                            | crate::item_transform_ui::MENU_TEXT
                     )
                 )
+                && !n
+                    .value()
+                    .is_some_and(|v| crate::item_transform_ui::MENU_TEXTS.contains(&v))
         })
         .unwrap()
         .clone();

@@ -51,6 +51,7 @@ fn user_form(a: &mut Operandi, id: &str, label: &str, controls: Vec<Control>) {
             slot: None,
             columns: None,
             workbench: false,
+            compact_keys: false,
             controls,
         })
         .unwrap();
@@ -252,6 +253,7 @@ fn form_editor_names_a_live_list_as_one_item() {
         slot: None,
         columns: None,
         workbench: false,
+        compact_keys: false,
         controls: vec![both],
     };
     assert!(form.check().is_err());

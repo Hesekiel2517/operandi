@@ -133,6 +133,12 @@ impl Operandi {
         let strip = ui.interact(header, id.with("header"), Sense::click());
         strip.context_menu(|ui| {
             self.menu_owned_input = true;
+            // UIC-156: a panel on its own (a floated tab is one) floats
+            // and docks from its header, with or without UI build mode.
+            if let Pane::DockTab(key) = pane {
+                self.panel_dock_menu(ui, crate::panel_dot::Dot::Tab(key), None);
+                ui.separator();
+            }
             if ui.button("Close Panel").clicked() {
                 self.request_close_panel(kind);
                 ui.close();

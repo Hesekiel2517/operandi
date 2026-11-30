@@ -72,7 +72,7 @@ pub fn replicating(p: &crate::DuplicateParameters) -> bool {
 }
 
 /// The mesh item `id` shows: its own, or its instance chain's source.
-fn shown_mesh_source(scene: &Scene, id: u64) -> u64 {
+pub(crate) fn shown_mesh_source(scene: &Scene, id: u64) -> u64 {
     scene.instance_source(id).unwrap_or(id)
 }
 
@@ -98,7 +98,7 @@ pub fn copier_sources(scene: &Scene) -> Vec<u64> {
 }
 
 /// Names after `base` that aren't taken, like Duplicate: "Name (2)", ...
-fn copy_name(base: &str, taken: &mut BTreeSet<String>) -> String {
+pub(crate) fn copy_name(base: &str, taken: &mut BTreeSet<String>) -> String {
     let name = (2..)
         .map(|n| format!("{base} ({n})"))
         .find(|n| !taken.contains(n))

@@ -391,3 +391,68 @@ fn query_editor_line(e: &Editor, name: &str) -> String {
         .expect("a query")
         .expect("answered")
 }
+
+/// Issue #134: Add Item > Instancer makes an empty Replicator, alone
+/// selected, one undo step; it shows nothing until Point Source and
+/// Prototype are picked, and save/reopen keeps it.
+#[test]
+fn add_item_makes_an_empty_instancer() {
+    let mut e = editor();
+    let proto = e.scene.items[0].id;
+    e.dispatch(Command::AddItem(item_list::AddItemKind::Replicator))
+        .unwrap();
+    assert_eq!(e.scene.items.len(), 2);
+    let rep = rep_id(&e);
+    let item = e.scene.item(rep).unwrap();
+    assert_eq!(item.name, "Instancer");
+    assert!(!item.is_mesh());
+    assert_eq!(item.replicator.as_deref(), Some(&Replicator::default()));
+    assert_eq!(e.scene.selection.item, Some(rep), "alone selected");
+    assert!(
+        shown_copies(&e, Purpose::Final).is_empty(),
+        "nothing picked"
+    );
+
+    // Undo takes it away; redo brings it back.
+    e.dispatch(Command::Undo).unwrap();
+    assert_eq!(e.scene.items.len(), 1);
+    e.dispatch(Command::Redo).unwrap();
+    assert_eq!(rep_id(&e), rep);
+
+    // A cloud of two points and the prototype picked: two copies.
+    e.dispatch(Command::NewMesh).unwrap();
+    let cloud = e.scene.active().unwrap().id;
+    e.scene.item_mut(cloud).unwrap().mesh = replicator::cloud(&[
+        Transform::default(),
+        Transform {
+            translation: DVec3::X * 3.,
+            ..Default::default()
+        },
+    ])
+    .into();
+    let settings = Replicator {
+        point_source: cloud,
+        prototype: proto,
+        ..Default::default()
+    };
+    e.dispatch(Command::SetReplicator {
+        item: rep,
+        settings: Box::new(settings.clone()),
+    })
+    .unwrap();
+    assert_eq!(shown_copies(&e, Purpose::Final).len(), 2);
+
+    let back = persistence::decode(&persistence::encode(&e.scene).unwrap()).unwrap();
+    assert_eq!(
+        back.item(rep).unwrap().replicator.as_deref(),
+        Some(&settings)
+    );
+    // An empty one saves and reopens too.
+    e.dispatch(Command::AddItem(item_list::AddItemKind::Replicator))
+        .unwrap();
+    let back = persistence::decode(&persistence::encode(&e.scene).unwrap()).unwrap();
+    assert_eq!(
+        back.items.iter().filter(|i| i.replicator.is_some()).count(),
+        2
+    );
+}
