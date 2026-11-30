@@ -121,15 +121,15 @@ fn hovering_a_tab_opens_its_tools_beside_the_strip_and_leaving_closes_it() {
     assert!(flyout.left() >= tools.right() - 1.);
     let list = a.toolbox_rects["Collapsed flyout tools"].expand(1.);
     assert!(a.form_rects.values().any(|r| list.contains_rect(*r)));
-    // Sylvain, 2026-11-30: icon cells three to a row (a button without an
-    // icon gets a whole row), the pop-out only as wide as that.
-    let grid = crate::toolbar_collapsed::popout_grid_width();
-    assert!((flyout.width() - grid).abs() < 1., "{flyout:?} vs {grid}");
+    // TMB-11 (the maintainer, 2026-11-30): icons and names, one tool per
+    // row, the pop-out a quarter narrower than the bar in Open.
+    let want = a.collapsed_list_width();
+    assert!((flyout.width() - want).abs() < 1., "{flyout:?} vs {want}");
+    assert!(list.width() > 150., "{list:?}");
     assert!(
         a.form_rects
             .values()
-            .filter(|r| list.contains_rect(**r))
-            .any(|r| r.width() < list.width() / 2.)
+            .any(|r| list.contains_rect(*r) && r.width() > 100.)
     );
     // Another tab switches it.
     let edge = a.toolbox_rects["Category Edge"].center();
@@ -409,70 +409,55 @@ fn a_tool_properties_panel_elsewhere_is_the_only_one() {
     assert!(a.toolbar.popout_rect.is_none(), "the panel is the only one");
 }
 
-/// The pop-out's cells for its tools, top to bottom then left to right.
-fn cells(a: &Operandi) -> Vec<Rect> {
-    let list = a.toolbox_rects["Collapsed flyout tools"].expand(1.);
-    // Icon cells only: a button without an icon has a whole row.
-    let mut cells: Vec<Rect> = a
-        .form_rects
-        .values()
-        .copied()
-        .filter(|r| list.contains_rect(*r) && r.width() < list.width() / 2.)
-        .collect();
-    cells.sort_by_key(|p| (p.top() as i32, p.left() as i32));
-    cells
-}
-
 #[test]
-fn the_pop_out_is_a_grid_of_icons_three_to_a_row_without_headers() {
-    // Sylvain, 2026-11-30 (revising TMB-11): every tool an icon cell,
-    // three to a row, its name in the tooltip; groups split by a thin
-    // line, not their headers.
+fn the_pop_out_lists_one_tool_per_row_with_its_name_under_the_headers() {
+    // TMB-11 (revised 2026-11-29, kept by the maintainer 2026-11-30): even
+    // the Create tab's primitives, which Open puts four to a row, get a
+    // row each with icon and name.
     let (mut a, ctx) = collapsed();
     let create = a.toolbox_rects["Category Create"].center();
     hover(&mut a, &ctx, create);
     idle(&mut a, &ctx);
-    let cells = cells(&a);
-    assert!(cells.len() > 20, "{} cells", cells.len());
-    // At most three on a row, of one size.
-    let mut rows: Vec<Vec<Rect>> = Vec::new();
-    for c in &cells {
-        match rows.last_mut() {
-            Some(row) if (row[0].top() - c.top()).abs() < 1. => row.push(*c),
-            _ => rows.push(vec![*c]),
-        }
-    }
-    assert!(rows.iter().all(|r| r.len() <= 3));
-    assert!(rows.iter().any(|r| r.len() == 3));
-    let size = cells[0].size();
-    assert!(
-        cells
-            .iter()
-            .all(|c| (c.width() - size.x).abs() < 1. && (c.height() - size.y).abs() < 1.),
-        "one cell size"
-    );
-    // Cube, Sphere and Ellipsoid share the first row.
-    let (cube, sphere) = (a.toolbox_rects["Cube"], a.toolbox_rects["Sphere"]);
-    assert!((cube.top() - sphere.top()).abs() < 1. && sphere.left() > cube.right());
-    // No group headers.
-    let list = a.toolbox_rects["Collapsed flyout tools"];
-    assert!(
-        a.toolbox_rects
-            .get("Primitives")
-            .is_none_or(|h| !list.intersects(*h))
-    );
-    // A group starts on a new row, further down than a plain row gap: the
-    // line and its room.
-    let gaps: Vec<f32> = rows
-        .windows(2)
-        .map(|w| w[1][0].top() - w[0][0].bottom())
+    let list = a.toolbox_rects["Collapsed flyout tools"].expand(1.);
+    let rows: Vec<Rect> = a
+        .form_rects
+        .values()
+        .copied()
+        .filter(|r| list.contains_rect(*r))
         .collect();
-    let plain = gaps.iter().copied().fold(f32::INFINITY, f32::min);
     assert!(
-        gaps.iter()
-            .any(|g| *g >= plain + 2. * crate::toolbox_form::GRID_DIVIDER_PAD - 2.),
-        "{gaps:?}"
+        rows.len() > 5,
+        "{} rows; list {list:?}; some {:?}",
+        rows.len(),
+        a.form_rects.iter().take(4).collect::<Vec<_>>()
     );
+    for r in &rows {
+        assert!(r.width() > list.width() - 20., "a full-width row: {r:?}");
+    }
+    let header = a.toolbox_rects["Primitives"];
+    assert!(list.contains_rect(header), "the group header shows");
+    let cube = a.toolbox_rects["Cube"];
+    assert!(cube.top() > header.bottom());
+    // Cube and Sphere are on rows of their own.
+    let sphere = a.toolbox_rects["Sphere"];
+    assert!(sphere.top() >= cube.bottom() - 0.5, "{cube:?} {sphere:?}");
+}
+
+#[test]
+fn the_pop_out_is_a_quarter_narrower_than_the_bar_in_open() {
+    // The maintainer, 2026-11-30: "20-30% less wide" than the pop-out
+    // was, which was as wide as the bar in Open.
+    let (mut a, ctx) = collapsed();
+    let open = a
+        .toolbar
+        .popout_width
+        .expect("the bar's width in Open is remembered");
+    let edge = a.toolbox_rects["Category Edge"].center();
+    hover(&mut a, &ctx, edge);
+    idle(&mut a, &ctx);
+    let flyout = a.toolbar.flyout_rect.expect("the pop-out");
+    let share = flyout.width() / open;
+    assert!((0.7..=0.8).contains(&share), "{flyout:?} vs Open's {open}");
 }
 
 #[test]
@@ -508,7 +493,19 @@ fn the_pop_out_sits_in_front_of_its_tab_inside_the_view() {
                 "{tab}: moved into the view"
             );
         }
-        // Only as tall as its tools, when they fit.
+        // Only as tall as its tools, when they fit (one tool per row,
+        // Create's are taller than the view and scroll).
+        let content = a
+            .toolbar
+            .flyout_content
+            .iter()
+            .find(|(t, _)| {
+                format!("Category {}", a.category_tab_label(*t)) == format!("Category {tab}")
+            })
+            .map_or(0., |(_, h)| *h);
+        if content + 2. * inset > flyout.height() + 0.5 {
+            continue;
+        }
         let list = a.toolbox_rects["Collapsed flyout tools"].expand(1.);
         let bottom = a
             .form_rects
@@ -861,31 +858,6 @@ fn compact_s_tabs_sit_flush_against_the_icons_with_a_grip() {
     let grip = a.toolbox_rects["Tool tab strip edge"];
     assert!((grip.width() - crate::toolbar_mode::STRIP_EDGE_GRAB).abs() < 0.5);
     assert!((grip.right() - strip.right()).abs() < 0.5);
-}
-
-#[test]
-fn a_button_without_an_icon_takes_a_whole_row_with_its_name() {
-    // Sylvain, 2026-11-30: no initials cell; an ordinary button across the
-    // pop-out, in its place among the icons.
-    let (mut a, ctx) = collapsed();
-    let create = a.toolbox_rects["Category Create"].center();
-    hover(&mut a, &ctx, create);
-    idle(&mut a, &ctx);
-    let list = a.toolbox_rects["Collapsed flyout tools"];
-    let snaps = a.toolbox_rects["Snaps and Precision"];
-    assert!(
-        list.expand(1.).contains_rect(snaps),
-        "{snaps:?} in {list:?}"
-    );
-    assert!(
-        snaps.width() > list.width() - 2.,
-        "a whole row: {snaps:?} in {list:?}"
-    );
-    // The icon before it (Dimensions) is above it, the one after (Mesh
-    // Paint) below: the order is kept.
-    let (dims, paint) = (a.toolbox_rects["Dimensions"], a.toolbox_rects["Mesh Paint"]);
-    assert!(dims.bottom() <= snaps.top() + 0.5 && paint.top() >= snaps.bottom() - 0.5);
-    assert!(paint.width() < list.width() / 2., "icons stay cells");
 }
 
 #[test]

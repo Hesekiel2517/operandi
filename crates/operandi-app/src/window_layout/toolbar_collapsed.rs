@@ -1,8 +1,9 @@
 //! The Collapsed tool bar (TMB-09, TMB-11, TMB-30; toolbar_mode.rs has
 //! the modes): only the tab strip, always shown in its own column, the
 //! view starting after it. Hovering or clicking a tab opens a pop-out
-//! in front of that tab with its tools as a grid of icons, three to a row
-//! (Sylvain, 2026-11-30), kept inside the view below its header. Moving away
+//! in front of that tab (Sylvain, 2026-11-30), kept inside the view below
+//! its header, with its tools one to a row: icon and name by default, or
+//! the layout's button look (the maintainer, 2026-11-30). Moving away
 //! closes it while no tool has been picked; picking a tool adds its Tool
 //! Properties beside the icons and keeps the pop-out open until the tool
 //! is dropped, and while it is kept, hovering other tabs doesn't switch
@@ -11,18 +12,14 @@ use super::*;
 use crate::toolbar_mode::STRIP_HIDE_SECONDS;
 use theme::chrome;
 
-/// Tool Properties' width in the pop-out when the bar has never been open
-/// in this layout.
+/// Tool Properties' width in the pop-out, and the tool list's base, when
+/// the bar has never been open in this layout.
 const PROPERTIES_WIDTH: f32 = 260.;
-
-/// The pop-out's tool grid width: three square icon cells and their gaps,
-/// inside the pop-out's inset.
-pub(crate) fn popout_grid_width() -> f32 {
-    let cells = crate::toolbox_form::GRID_COLUMNS as f32;
-    toolbox::cell_height() * cells
-        + crate::toolbox_form::GRID_GAP * (cells - 1.)
-        + 2. * toolbox::DOCK_PANEL_INSET
-}
+const OPEN_WIDTH: f32 = 240.;
+/// The pop-out's tool list with names is this share of the bar's width in
+/// Open: about a quarter narrower than it was (the maintainer,
+/// 2026-11-30: "20-30% less wide").
+pub(crate) const LIST_SHARE: f32 = 0.75;
 /// How far outside the strip and the pop-out the pointer may stray before
 /// it counts as leaving.
 const SLACK: f32 = 8.;
@@ -206,13 +203,12 @@ impl Operandi {
         self.collapsed_flyout(&ctx, area, strip, tab);
     }
 
-    /// The pop-out beside the strip: the tab's tools as a grid of icons,
-    /// and Tool Properties beside them while a tool picked here is active.
+    /// The pop-out beside the strip: the tab's tools one to a row, and
+    /// Tool Properties beside them while a tool picked here is active.
     fn collapsed_flyout(&mut self, ctx: &Context, area: Rect, strip: Rect, tab: toolbox::Category) {
         let inset = toolbox::DOCK_PANEL_INSET;
-        // Sylvain, 2026-11-30 (revising TMB-11's names-and-icons list):
-        // three icon cells to a row, each as wide as it is tall.
-        let icons = popout_grid_width();
+        let look = self.collapsed_look();
+        let icons = self.collapsed_list_width();
         let properties = self
             .toolbar
             .flyout_locked
@@ -297,9 +293,23 @@ impl Operandi {
                     scroll = scroll.vertical_scroll_offset(offset);
                 }
                 let scrolled = scroll.show(&mut child, |ui| {
-                    self.toolbar.drawing_grid = true;
+                    // TMB-11 (the maintainer, 2026-11-30): one tool per
+                    // row under the group headers, with names; icons
+                    // only, it is Compact's column of cells.
+                    let icons_only = look == crate::toolbar_mode::BarButtons::Icons;
+                    self.toolbar.drawing_popout = true;
+                    self.toolbar.drawing_list = !icons_only;
+                    self.toolbar.drawing_compact = icons_only;
+                    self.toolbar.bar_icons = Some(look.icon_mode());
+                    if icons_only {
+                        ui.style_mut().interaction.tooltip_delay =
+                            crate::toolbar_mode::tooltip_delay();
+                    }
                     self.draw_form(ui, form);
-                    self.toolbar.drawing_grid = false;
+                    self.toolbar.drawing_popout = false;
+                    self.toolbar.drawing_list = false;
+                    self.toolbar.drawing_compact = false;
+                    self.toolbar.bar_icons = None;
                 });
                 let height = scrolled.content_size.y;
                 match self
@@ -323,5 +333,22 @@ impl Operandi {
                     self.tool_properties_panel(ui, props, false);
                 }
             });
+    }
+
+    /// The Collapsed pop-out's button look in this layout (icon and name
+    /// by default).
+    pub(crate) fn collapsed_look(&self) -> crate::toolbar_mode::BarButtons {
+        self.bar_buttons(crate::toolbar_mode::ToolbarMode::Collapsed)
+            .unwrap_or(crate::toolbar_mode::BarButtons::IconsText)
+    }
+
+    /// The pop-out's tool list width, its insets included: a quarter
+    /// narrower than the bar in Open with names (the maintainer,
+    /// 2026-11-30), one icon cell wide with icons only.
+    pub(crate) fn collapsed_list_width(&self) -> f32 {
+        match self.collapsed_look() {
+            crate::toolbar_mode::BarButtons::Icons => crate::toolbar_mode::compact_width(),
+            _ => (self.toolbar.popout_width.unwrap_or(OPEN_WIDTH) * LIST_SHARE).round(),
+        }
     }
 }

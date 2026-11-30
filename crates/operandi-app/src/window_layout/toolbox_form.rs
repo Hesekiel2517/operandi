@@ -143,14 +143,18 @@ fn as_cell(style: ButtonStyle) -> ButtonStyle {
     }
 }
 
+/// The same look as a row with its name only (the maintainer,
+/// 2026-11-30: Text only): no icon or picture.
+fn as_text(style: ButtonStyle) -> ButtonStyle {
+    match style {
+        ButtonStyle::IconRow(_) | ButtonStyle::Picture(_) => ButtonStyle::TextRow,
+        other => other,
+    }
+}
+
 /// The gap that splits groups in Compact (TMB-03: a label in Open, a
 /// space in Compact).
 const COMPACT_GROUP_GAP: f32 = 8.;
-/// The Collapsed pop-out's grid (Sylvain, 2026-11-30): cells to a row,
-/// the gap between cells, and the room above and below a group's line.
-pub(super) const GRID_COLUMNS: usize = 3;
-pub(super) const GRID_GAP: f32 = 2.;
-
 /// How far outside a button and the options panel it opened the pointer
 /// may stray before the panel closes.
 const LEAVE_SLACK: f32 = 6.;
@@ -162,7 +166,6 @@ fn pointer_left(ui: &Ui, button: Rect, panel: Rect) -> bool {
     ui.input(|i| i.pointer.hover_pos())
         .is_some_and(|p| !button.union(panel).expand(LEAVE_SLACK).contains(p))
 }
-pub(super) const GRID_DIVIDER_PAD: f32 = 5.;
 
 /// A control's icon: its own, or its tool's for a tool's line.
 pub(super) fn control_icon(control: &Control, line: &str) -> Option<icons::Icon> {
@@ -305,17 +308,26 @@ impl Operandi {
         let items = cf::plan(&self.forms, id, self.form_level(), &|l| {
             self.line_enabled(l)
         });
-        if self.toolbar.drawing_grid {
-            return self.draw_form_grid(ui, items);
-        }
         // Depth of folded sections being skipped.
         let mut skip = 0usize;
         // TMB-03, TMB-04: Compact keeps the order and grouping as one
         // column of icons; names and group labels hide.
         let compact = self.toolbar.drawing_compact;
-        // The Collapsed pop-out (TMB-11, revised 2026-11-29): one tool per
-        // row, icon and name, under the same group headers.
+        // The Collapsed pop-out (TMB-11, revised 2026-11-29 and the
+        // maintainer, 2026-11-30): one tool per row under the same group
+        // headers, with icon and name, or the name only.
         let list = self.toolbar.drawing_list;
+        // Compact's or the pop-out's button look (the maintainer,
+        // 2026-11-30): icon, icon and name, or name.
+        let bar_icons =
+            self.toolbar
+                .bar_icons
+                .unwrap_or(if list { IconMode::Both } else { IconMode::Icon });
+        let bar_height = if bar_icons == IconMode::Icon {
+            cell_height()
+        } else {
+            row_height()
+        };
         let mut drawn = false;
         for item in items {
             if list && skip == 0 {
@@ -332,24 +344,24 @@ impl Operandi {
                                     ui,
                                     &control.tooltip,
                                     &hold.controls,
-                                    IconMode::Both,
+                                    bar_icons,
                                     size,
                                 );
                             } else {
-                                self.form_button(ui, control, IconMode::Both, Place::Column);
+                                self.form_button(ui, control, bar_icons, Place::Column);
                             }
                         }
                         continue;
                     }
                     Item::Button(control, _) => {
-                        self.form_button(ui, control, IconMode::Both, Place::Column);
+                        self.form_button(ui, control, bar_icons, Place::Column);
                         continue;
                     }
                     Item::Hold {
                         tooltip, controls, ..
                     } => {
                         let size = row(ui);
-                        self.form_hold(ui, tooltip, controls, IconMode::Both, size);
+                        self.form_hold(ui, tooltip, controls, bar_icons, size);
                         continue;
                     }
                     _ => {}
@@ -373,32 +385,32 @@ impl Operandi {
                             if control.widget.is_some() {
                                 continue;
                             }
-                            let size = vec2(ui.available_width(), cell_height());
+                            let size = vec2(ui.available_width(), bar_height);
                             if let Some(cf::FormRef::Inline(hold)) = &control.form {
                                 self.form_hold(
                                     ui,
                                     &control.tooltip,
                                     &hold.controls,
-                                    IconMode::Icon,
+                                    bar_icons,
                                     size,
                                 );
                             } else {
-                                self.form_button(ui, control, IconMode::Icon, Place::Column);
+                                self.form_button(ui, control, bar_icons, Place::Column);
                             }
                         }
                         drawn = true;
                         continue;
                     }
                     Item::Button(control, _) => {
-                        self.form_button(ui, &control, IconMode::Icon, Place::Column);
+                        self.form_button(ui, &control, bar_icons, Place::Column);
                         drawn = true;
                         continue;
                     }
                     Item::Hold {
                         tooltip, controls, ..
                     } => {
-                        let size = vec2(ui.available_width(), cell_height());
-                        self.form_hold(ui, &tooltip, &controls, IconMode::Icon, size);
+                        let size = vec2(ui.available_width(), bar_height);
+                        self.form_hold(ui, &tooltip, &controls, bar_icons, size);
                         drawn = true;
                         continue;
                     }
@@ -511,161 +523,75 @@ impl Operandi {
         }
     }
 
-    /// The Collapsed pop-out (Sylvain, 2026-11-30): every tool as an icon
-    /// cell, as in Compact (names in the tooltips, Shift/Ctrl variants
-    /// kept), three to a row. Groups are split by a thin full-width line
-    /// instead of their headers; fields don't fit a cell and are left out,
-    /// as in Compact.
-    fn draw_form_grid(&mut self, ui: &mut Ui, items: Vec<Item>) {
-        enum Cell {
-            Button(Box<Control>),
-            Hold(String, Vec<Control>),
-            Flyout(String, usize, Vec<Control>),
-            Menu(String, String, Option<String>, Vec<Control>),
-        }
-        let mut groups: Vec<Vec<Cell>> = vec![Vec::new()];
-        for item in items {
-            match item {
-                Item::Section { .. } | Item::Separator | Item::Heading { .. } => {
-                    groups.push(Vec::new());
-                }
-                Item::Button(control, _) => {
-                    groups.last_mut().expect("one").push(Cell::Button(control))
-                }
-                Item::Row(controls, _, _) => {
-                    for control in controls {
-                        let cell = match &control.form {
-                            _ if control.widget.is_some() => continue,
-                            Some(cf::FormRef::Inline(hold)) => {
-                                Cell::Hold(control.tooltip.clone(), hold.controls.clone())
-                            }
-                            _ => Cell::Button(Box::new(control)),
-                        };
-                        groups.last_mut().expect("one").push(cell);
-                    }
-                }
-                Item::Hold {
-                    tooltip, controls, ..
-                } => groups
-                    .last_mut()
-                    .expect("one")
-                    .push(Cell::Hold(tooltip, controls)),
-                Item::Flyout {
-                    key,
-                    face,
-                    controls,
-                } => groups
-                    .last_mut()
-                    .expect("one")
-                    .push(Cell::Flyout(key, face, controls)),
-                Item::Menu {
-                    label,
-                    tooltip,
-                    icon,
-                    controls,
-                } => groups
-                    .last_mut()
-                    .expect("one")
-                    .push(Cell::Menu(label, tooltip, icon, controls)),
-                Item::SectionEnd
-                | Item::Widget(_)
-                | Item::Space(_)
-                | Item::Property(_)
-                | Item::Missing(_) => {}
-            }
-        }
+    /// A stacked button's or a menu's face and size in Compact's column
+    /// for the bar's button look (TMB-14; the maintainer, 2026-11-30):
+    /// an icon cell, an icon row, or a row with the name only.
+    fn bar_face(&self, ui: &Ui, style: ButtonStyle) -> (ButtonStyle, Vec2) {
         let width = ui.available_width();
-        let cell = vec2(
-            ((width - GRID_GAP * (GRID_COLUMNS as f32 - 1.)) / GRID_COLUMNS as f32).floor(),
-            cell_height(),
-        );
-        let was_compact = std::mem::replace(&mut self.toolbar.drawing_compact, true);
-        ui.spacing_mut().item_spacing = vec2(GRID_GAP, GRID_GAP);
-        for (n, group) in groups.into_iter().filter(|g| !g.is_empty()).enumerate() {
-            if n > 0 {
-                // A thin line across the whole pop-out between groups.
-                ui.add_space(GRID_DIVIDER_PAD - GRID_GAP);
-                let (line, _) = ui.allocate_exact_size(vec2(width, 1.), Sense::hover());
-                let across = line.x_range().expand(crate::toolbox::DOCK_PANEL_INSET);
-                ui.painter().hline(
-                    across,
-                    line.center().y,
-                    Stroke::new(1.0f32, theme::chrome::border()),
-                );
-                ui.add_space(GRID_DIVIDER_PAD - GRID_GAP);
-            }
-            // A button with no icon of its own would only show its
-            // initials: it gets a whole row as an ordinary button with its
-            // name instead (Sylvain, 2026-11-30), in its place in the
-            // order; the icons around it keep filling rows of three.
-            let wide = |c: &Cell| match c {
-                Cell::Button(control) => control
-                    .command
-                    .as_deref()
-                    .is_some_and(|line| control_icon(control, line).is_none()),
-                Cell::Menu(_, _, icon, _) => icon.is_none(),
-                Cell::Hold(..) | Cell::Flyout(..) => false,
-            };
-            let mut runs: Vec<Vec<Cell>> = Vec::new();
-            for c in group {
-                let alone = wide(&c);
-                match runs.last_mut() {
-                    Some(run) if !alone && !run.first().is_some_and(wide) => run.push(c),
-                    _ => runs.push(vec![c]),
-                }
-            }
-            for run in runs {
-                if run.first().is_some_and(wide) {
-                    self.toolbar.drawing_compact = false;
-                    for c in &run {
-                        match c {
-                            Cell::Button(control) => {
-                                self.form_button(ui, control, IconMode::Both, Place::Column)
-                            }
-                            Cell::Menu(label, tooltip, icon, controls) => {
-                                self.form_menu(ui, label, tooltip, icon.as_deref(), controls)
-                            }
-                            Cell::Hold(..) | Cell::Flyout(..) => {}
-                        }
+        match self.toolbar.bar_icons.unwrap_or(IconMode::Icon) {
+            IconMode::Icon => (as_cell(style), vec2(width, cell_height())),
+            IconMode::Both => (style, vec2(width, row_height())),
+            IconMode::Text => (as_text(style), vec2(width, row_height())),
+        }
+    }
+
+    /// The width a column of `forms`' buttons needs to show every name
+    /// whole with `icons` (Both or Text): Compact's column with names
+    /// (the maintainer, 2026-11-30), its insets included, never narrower
+    /// than one icon cell. A form with "Keys in Compact" makes room for
+    /// its keys too.
+    pub(super) fn bar_fit_width(&self, ui: &Ui, forms: &[&str], icons: IconMode) -> f32 {
+        let font = FontId::proportional(crate::typography::STANDARD_SIZE);
+        let measure = |text: &str| {
+            ui.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE))
+                .size()
+                .x
+        };
+        let mut widest = 0f32;
+        for id in forms {
+            let keys = self.forms.get(id).is_some_and(|f| f.compact_keys);
+            let items = cf::plan(&self.forms, id, self.form_level(), &|l| {
+                self.line_enabled(l)
+            });
+            for item in items {
+                let controls = match item {
+                    Item::Button(control, _) => vec![*control],
+                    Item::Row(controls, _, _)
+                    | Item::Hold { controls, .. }
+                    | Item::Flyout { controls, .. } => controls,
+                    Item::Menu { label, .. } => {
+                        widest = widest.max(measure(&label));
+                        continue;
                     }
-                    self.toolbar.drawing_compact = true;
-                    continue;
-                }
-                let mut cells = run.into_iter().peekable();
-                while cells.peek().is_some() {
-                    let row: Vec<Cell> = cells.by_ref().take(GRID_COLUMNS).collect();
-                    ui.horizontal(|ui| {
-                        for c in &row {
-                            ui.allocate_ui_with_layout(cell, Layout::top_down(Align::Min), |ui| {
-                                ui.set_width(cell.x);
-                                match c {
-                                    Cell::Button(control) => self.form_button(
-                                        ui,
-                                        control,
-                                        IconMode::Icon,
-                                        Place::Row(cell.x),
-                                    ),
-                                    Cell::Hold(tooltip, controls) => {
-                                        self.form_hold(ui, tooltip, controls, IconMode::Icon, cell)
-                                    }
-                                    Cell::Flyout(key, face, controls) => {
-                                        self.form_flyout(ui, key, *face, controls)
-                                    }
-                                    Cell::Menu(label, tooltip, icon, controls) => self.form_menu(
-                                        ui,
-                                        label,
-                                        tooltip,
-                                        icon.as_deref(),
-                                        controls,
-                                    ),
-                                }
-                            });
-                        }
-                    });
+                    _ => continue,
+                };
+                for control in controls.iter().filter(|c| c.widget.is_none()) {
+                    let Some(line) = control.command.as_deref() else {
+                        continue;
+                    };
+                    let name = match tool_info::by_name(&line.to_lowercase()) {
+                        Some(tool) if control.label.is_empty() => tool.label(),
+                        _ => shown_label(control, line, None),
+                    };
+                    let mut width = measure(name);
+                    if keys {
+                        let key = self
+                            .bindings
+                            .get(control.shortcut.as_deref().unwrap_or(line))
+                            .filter(|b| !b.is_empty())
+                            .map_or(0., |b| measure(&crate::input::display_chord(b)) + 12.);
+                        width += key;
+                    }
+                    widest = widest.max(width);
                 }
             }
         }
-        self.toolbar.drawing_compact = was_compact;
+        let lead = match icons {
+            IconMode::Both => crate::toolbox::row_text(),
+            _ => 8.,
+        };
+        (lead + widest.ceil() + 8. + 2. * crate::toolbox::DOCK_PANEL_INSET)
+            .max(crate::toolbar_mode::compact_width())
     }
 
     /// The escape hatch's custom widgets (`command_form::WIDGETS`).
@@ -818,7 +744,7 @@ impl Operandi {
                 let style = match (icons, icon) {
                     (IconMode::Icon, Some(icon)) => ButtonStyle::Cell(icon),
                     (IconMode::Both, Some(icon)) => ButtonStyle::IconRow(icon),
-                    _ if compact => ButtonStyle::Initials,
+                    (IconMode::Icon, None) if compact => ButtonStyle::Initials,
                     _ => ButtonStyle::TextRow,
                 };
                 let mut button = CommandButton {
@@ -1132,8 +1058,7 @@ impl Operandi {
         // TMB-14: a Button-Stack in Compact is its face's icon cell, with
         // the same corner marker, hold and pick.
         if self.toolbar.drawing_compact {
-            button.style = as_cell(button.style);
-            button.size = vec2(ui.available_width(), cell_height());
+            (button.style, button.size) = self.bar_face(ui, button.style);
         }
         let response = self.command_button(ui, button);
         self.form_rects
@@ -1290,7 +1215,7 @@ impl Operandi {
         let style = match (icons, icon) {
             (IconMode::Icon, Some(icon)) => ButtonStyle::Cell(icon),
             (IconMode::Both, Some(icon)) => ButtonStyle::IconRow(icon),
-            _ if self.toolbar.drawing_compact => ButtonStyle::Initials,
+            (IconMode::Icon, None) if self.toolbar.drawing_compact => ButtonStyle::Initials,
             _ => ButtonStyle::TextRow,
         };
         let why = if states.iter().any(|s| s.unavailable.is_none()) {
@@ -1479,8 +1404,7 @@ impl Operandi {
             )
         };
         if self.toolbar.drawing_compact {
-            button.style = as_cell(button.style);
-            button.size = vec2(ui.available_width(), cell_height());
+            (button.style, button.size) = self.bar_face(ui, button.style);
         }
         let response = self.command_button(ui, button);
         self.form_rects

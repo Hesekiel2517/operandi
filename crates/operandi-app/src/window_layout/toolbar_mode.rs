@@ -69,6 +69,115 @@ impl ToolbarMode {
     }
 }
 
+/// How the tool bar's buttons look in Compact or in Collapsed's pop-out
+/// (the maintainer, 2026-11-30; TMB-03, TMB-11): set separately for each
+/// mode, per layout, in the Form Editor (`operandi.toolbox.buttons`).
+/// Open keeps each form's own look.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BarButtons {
+    /// The icon alone, the name in the tooltip (Compact's default).
+    Icons,
+    /// The icon, then the name (Collapsed's default).
+    IconsText,
+    /// The name alone.
+    Text,
+}
+
+impl BarButtons {
+    /// In the order the Form Editor lists them.
+    pub(crate) const ALL: [Self; 3] = [Self::Icons, Self::IconsText, Self::Text];
+
+    /// The name the Form Editor shows.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Icons => "Icons only",
+            Self::IconsText => "Icons + Text",
+            Self::Text => "Text only",
+        }
+    }
+
+    /// The command's and the layout file's word.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Self::Icons => "icons",
+            Self::IconsText => "both",
+            Self::Text => "text",
+        }
+    }
+
+    pub(crate) fn named(word: &str) -> Option<Self> {
+        let word = word.trim();
+        Self::ALL
+            .into_iter()
+            .find(|b| b.word().eq_ignore_ascii_case(word) || b.label().eq_ignore_ascii_case(word))
+    }
+
+    /// The forms' icon mode that draws this look.
+    pub(crate) fn icon_mode(self) -> crate::form::command_form::IconMode {
+        use crate::form::command_form::IconMode;
+        match self {
+            Self::Icons => IconMode::Icon,
+            Self::IconsText => IconMode::Both,
+            Self::Text => IconMode::Text,
+        }
+    }
+}
+
+/// A layout's button looks, one for Compact and one for Collapsed (the
+/// maintainer, 2026-11-30): saved with the layout next to its mode
+/// (TMB-21); files without them get the defaults, today's looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct BarButtonStyles {
+    pub(crate) compact: BarButtons,
+    pub(crate) collapsed: BarButtons,
+}
+
+impl Default for BarButtonStyles {
+    fn default() -> Self {
+        Self {
+            compact: BarButtons::Icons,
+            collapsed: BarButtons::IconsText,
+        }
+    }
+}
+
+impl BarButtonStyles {
+    /// The look for `mode`; Open has none of its own (`None`).
+    pub(crate) fn of(self, mode: ToolbarMode) -> Option<BarButtons> {
+        match mode {
+            ToolbarMode::Open => None,
+            ToolbarMode::Compact => Some(self.compact),
+            ToolbarMode::Collapsed => Some(self.collapsed),
+        }
+    }
+
+    /// The layout file's words: none for a default, so files stay as
+    /// they were.
+    pub(crate) fn compact_file_word(self) -> Option<String> {
+        let default = Self::default().compact;
+        (self.compact != default).then(|| self.compact.word().to_owned())
+    }
+
+    pub(crate) fn collapsed_file_word(self) -> Option<String> {
+        let default = Self::default().collapsed;
+        (self.collapsed != default).then(|| self.collapsed.word().to_owned())
+    }
+
+    /// A layout file's looks: the default for a missing word or one this
+    /// build doesn't know.
+    pub(crate) fn from_file(compact: Option<&str>, collapsed: Option<&str>) -> Self {
+        let default = Self::default();
+        Self {
+            compact: compact
+                .and_then(BarButtons::named)
+                .unwrap_or(default.compact),
+            collapsed: collapsed
+                .and_then(BarButtons::named)
+                .unwrap_or(default.collapsed),
+        }
+    }
+}
+
 /// The tool bar's timings (TMB-15, TMB-32; Preferences > Defaults > UI).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Timing {
@@ -189,9 +298,15 @@ pub(crate) struct ToolbarState {
     /// The form being drawn is Collapsed's pop-out: one tool per row
     /// (toolbox_form.rs).
     pub(crate) drawing_list: bool,
-    /// The form being drawn is Collapsed's pop-out as a grid of icon cells,
-    /// three to a row (toolbox_form.rs `draw_form_grid`).
-    pub(crate) drawing_grid: bool,
+    /// The form being drawn is Collapsed's pop-out: its buttons show no
+    /// keys (they stay in the tooltips; Sylvain, 2026-11-30).
+    pub(crate) drawing_popout: bool,
+    /// The look of the buttons being drawn in Compact or in Collapsed's
+    /// pop-out (`BarButtons`; Open draws each form's own).
+    pub(crate) bar_icons: Option<crate::form::command_form::IconMode>,
+    /// Compact's column width for its button look with names, fitted to
+    /// the widest name in the set's tabs (`None`: icons only).
+    pub(crate) compact_fit: Option<f32>,
     /// Collapsed: each tab's pop-out content height, as last drawn, so the
     /// pop-out is only as tall as its tools and opens in place.
     pub(crate) flyout_content: Vec<(crate::toolbox::Category, f32)>,
@@ -237,7 +352,9 @@ impl Default for ToolbarState {
             popout_size: None,
             drawing_compact: false,
             drawing_list: false,
-            drawing_grid: false,
+            drawing_popout: false,
+            bar_icons: None,
+            compact_fit: None,
             flyout_content: Vec::new(),
             collapsed_floating: false,
             collapsed_strip: None,
@@ -545,7 +662,7 @@ impl Operandi {
                 };
                 let guess = if now < compact_width() * 0.5 {
                     ToolbarMode::Collapsed
-                } else if now <= compact_width() + 2. {
+                } else if now <= self.compact_bar_width() + 2. {
                     ToolbarMode::Compact
                 } else {
                     ToolbarMode::Open
@@ -569,10 +686,11 @@ impl Operandi {
                     self.toolbar.popout_width = bar_width(tree, bar).or(self.toolbar.popout_width);
                 }
                 ToolbarMode::Compact => {
+                    let want = self.compact_bar_width();
                     if let Some(now) = bar_width(tree, bar)
-                        && (now - compact_width()).abs() > 0.5
+                        && (now - want).abs() > 0.5
                     {
-                        set_bar_width(tree, bar, now, compact_width());
+                        set_bar_width(tree, bar, now, want);
                     }
                 }
                 ToolbarMode::Collapsed => {}
@@ -590,7 +708,7 @@ impl Operandi {
         }
         let to = match mode {
             ToolbarMode::Open => self.toolbar.popout_width.unwrap_or(OPEN_DEFAULT),
-            ToolbarMode::Compact => compact_width(),
+            ToolbarMode::Compact => self.compact_bar_width(),
             ToolbarMode::Collapsed => 0.,
         };
         if set_bar_width(tree, bar, now, to).is_some() {
@@ -640,6 +758,90 @@ impl Operandi {
         let b =
             operandi_core::command_args::bind("operandi.toolbox.mode", &args, &["mode"]).ok()?;
         Some(ToolbarMode::named(b[0]?)? == self.toolbar_mode())
+    }
+
+    /// The look of the tool bar's buttons in `mode` in this layout (the
+    /// maintainer, 2026-11-30); `None` in Open, where each form keeps its
+    /// own.
+    pub(crate) fn bar_buttons(&self, mode: ToolbarMode) -> Option<BarButtons> {
+        self.layouts.bar_buttons.of(mode)
+    }
+
+    /// Sets the look of the buttons in Compact or Collapsed for this
+    /// layout. Only how the bar looks changes (TMB-05).
+    pub(crate) fn set_bar_buttons(&mut self, mode: ToolbarMode, look: BarButtons) {
+        match mode {
+            ToolbarMode::Open => return,
+            ToolbarMode::Compact => self.layouts.bar_buttons.compact = look,
+            ToolbarMode::Collapsed => self.layouts.bar_buttons.collapsed = look,
+        }
+        // The pop-out's remembered heights were for the old look.
+        self.toolbar.flyout_content.clear();
+        self.status = format!("Tool bar: {} in {}", look.label(), mode.label());
+    }
+
+    /// `operandi.toolbox.buttons mode:<compact|collapsed>
+    /// style:<icons|both|text>` (the maintainer, 2026-11-30).
+    pub(crate) fn bar_buttons_line(&mut self, rest: &str) {
+        let parsed = command::tokens(rest)
+            .map_err(|e| e.to_string())
+            .and_then(|args| {
+                operandi_core::command_args::bind(
+                    "operandi.toolbox.buttons",
+                    &args,
+                    &["mode", "style"],
+                )
+                .map(|b| (b[0].map(str::to_owned), b[1].map(str::to_owned)))
+                .map_err(|e| e.to_string())
+            });
+        let (mode, style) = match parsed {
+            Ok(words) => words,
+            Err(e) => {
+                self.status = e;
+                return;
+            }
+        };
+        let mode = match mode.as_deref().map(ToolbarMode::named) {
+            Some(Some(m @ (ToolbarMode::Compact | ToolbarMode::Collapsed))) => m,
+            _ => {
+                self.status = format!(
+                    "operandi.toolbox.buttons: mode: is compact or collapsed, not {}",
+                    mode.as_deref().unwrap_or("missing")
+                );
+                return;
+            }
+        };
+        let Some(look) = style.as_deref().and_then(BarButtons::named) else {
+            self.status = format!(
+                "operandi.toolbox.buttons: style: is icons, both or text, not {}",
+                style.as_deref().unwrap_or("missing")
+            );
+            return;
+        };
+        self.set_bar_buttons(mode, look);
+    }
+
+    /// Whether `operandi.toolbox.buttons <rest>` names the look showing.
+    pub(crate) fn bar_buttons_lit(&self, rest: &str) -> Option<bool> {
+        let args = command::tokens(rest).ok()?;
+        let b = operandi_core::command_args::bind(
+            "operandi.toolbox.buttons",
+            &args,
+            &["mode", "style"],
+        )
+        .ok()?;
+        let mode = ToolbarMode::named(b[0]?)?;
+        Some(self.bar_buttons(mode)? == BarButtons::named(b[1]?)?)
+    }
+
+    /// Compact's column width: one icon cell, or with names, as wide as
+    /// the widest name in the set's tabs needs (the maintainer,
+    /// 2026-11-30), measured as the bar draws (`compact_fit`).
+    pub(crate) fn compact_bar_width(&self) -> f32 {
+        match self.layouts.bar_buttons.compact {
+            BarButtons::Icons => compact_width(),
+            _ => self.toolbar.compact_fit.unwrap_or_else(compact_width),
+        }
     }
 
     /// Compact's Tool Properties (Jason, 2026-11-28): a popover, as

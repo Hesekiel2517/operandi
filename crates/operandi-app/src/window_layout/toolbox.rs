@@ -219,7 +219,7 @@ pub(super) fn cell_icon() -> f32 {
     sized(32.)
 }
 /// Where a row's text starts, just right of its icon.
-fn row_text() -> f32 {
+pub(super) fn row_text() -> f32 {
     row_icon() + 6.
 }
 thread_local! {
@@ -683,7 +683,7 @@ impl Operandi {
         // The Collapsed pop-out never draws keys on its buttons: a cell
         // has no room beside its icon, nor a named row beside a long name
         // (Sylvain, 2026-11-30); they stay in the tooltips.
-        let keys = !self.toolbar.drawing_grid
+        let keys = !self.toolbar.drawing_popout
             && (!self.toolbar.drawing_compact || self.toolbar.compact_keys);
         let binding = button
             .shortcut
@@ -782,6 +782,10 @@ impl Operandi {
             Stroke::new(1.0f32, chrome::border()),
             StrokeKind::Inside,
         );
+        // Text only (the maintainer, 2026-11-30): Compact's or the
+        // Collapsed pop-out's buttons with their names alone.
+        let text_only =
+            !icon_only && self.toolbar.bar_icons == Some(crate::form::command_form::IconMode::Text);
         let icon_rect = if icon_only {
             Rect::from_center_size(rect.center(), vec2(cell_icon(), cell_icon()))
         } else {
@@ -790,7 +794,9 @@ impl Operandi {
                 vec2(row_icon(), row_icon()),
             )
         };
-        icons::paint(ui, icon_rect, tool_info::info(tool).icon);
+        if !text_only {
+            icons::paint(ui, icon_rect, tool_info::info(tool).icon);
+        }
         if let Some(tag) = face.tag {
             paint_corner_tag(ui, rect, tag, active);
         }
@@ -800,18 +806,23 @@ impl Operandi {
             chrome::text()
         };
         if !icon_only {
+            let x = if text_only { 8. } else { row_text() };
             ui.painter().text(
-                rect.left_center() + vec2(row_text(), 0.),
+                rect.left_center() + vec2(x, 0.),
                 Align2::LEFT_CENTER,
                 face.label,
                 crate::typography::standard_font(),
                 text,
             );
         }
-        // The Collapsed pop-out draws no keys (they stay in the tooltips).
+        // The Collapsed pop-out draws no keys (they stay in the
+        // tooltips), nor does Compact with names unless the form asks
+        // (TMB-13; the maintainer, 2026-11-30).
+        let named_compact =
+            self.toolbar.drawing_compact && !icon_only && !self.toolbar.compact_keys;
         if let Some(binding) = face
             .binding
-            .filter(|_| !self.toolbar.drawing_grid)
+            .filter(|_| !self.toolbar.drawing_popout && !named_compact)
             .and_then(|action| self.bindings.get(action))
             .filter(|s| !s.is_empty())
         {
@@ -955,7 +966,23 @@ impl Operandi {
             0.
         };
         let drawer_bottom = (body.bottom() - props_height - divider).max(body.top());
-        let icons = crate::toolbar_mode::compact_width() - 2. * DOCK_PANEL_INSET;
+        // Compact's buttons with names: the column fits the widest name
+        // in the set's tabs (the maintainer, 2026-11-30).
+        let compact_look = self
+            .bar_buttons(crate::toolbar_mode::ToolbarMode::Compact)
+            .unwrap_or(crate::toolbar_mode::BarButtons::Icons);
+        self.toolbar.compact_fit =
+            (compact_look != crate::toolbar_mode::BarButtons::Icons).then(|| {
+                let forms: Vec<&str> = self
+                    .layouts
+                    .tool_set
+                    .tabs()
+                    .into_iter()
+                    .map(form_for)
+                    .collect();
+                self.bar_fit_width(ui, &forms, compact_look.icon_mode())
+            });
+        let icons = self.compact_bar_width() - 2. * DOCK_PANEL_INSET;
         // The strip runs down the whole bar (TMB-06).
         let column = if compact_here {
             Rect::from_min_max(
@@ -1081,8 +1108,10 @@ impl Operandi {
                     ui.style_mut().interaction.tooltip_delay = crate::toolbar_mode::tooltip_delay();
                 }
                 self.toolbar.drawing_compact = compact;
+                self.toolbar.bar_icons = compact.then(|| compact_look.icon_mode());
                 self.draw_form(ui, form);
                 self.toolbar.drawing_compact = false;
+                self.toolbar.bar_icons = None;
             });
             self.tool_scroll_cues(ui, &scrolled);
         }

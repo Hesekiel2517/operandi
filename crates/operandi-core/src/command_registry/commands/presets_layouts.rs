@@ -298,6 +298,12 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.panel.show kind:{Shader Tree}")
         .ui(),
     // The three-mode tool bar (TMB-13d, TMB-27): bindable, no default keys.
+    // The maintainer, 2026-11-30: each layout's button look in Compact and Collapsed.
+    script("operandi.toolbox.buttons", Tools, "Sets how the tool bar's buttons look in mode: compact or collapsed, for this layout: style: icons (the icon alone, the name in the tooltip), both (icon and name) or text (the name alone). Compact shows icons and Collapsed both until changed; Open keeps each form's own look. The Form Editor shows the same choice.")
+        .operandi()
+        .args(&[arg("mode", ArgType::Choice(&["compact", "collapsed"]), N), arg("style", ArgType::Choice(&["icons", "both", "text"]), N)])
+        .example("operandi.toolbox.buttons compact both")
+        .ui(),
     script("operandi.toolbox.mode", Tools, "Shows the tool bar in mode: open (icon and name per button, group labels, the Transform row; Tool Properties below), compact (one column of icons; Tool Properties as a popover while a tool is active) or collapsed (only the tab strip; a tab opens its tools beside it); bare steps to the next mode, from collapsed back to open. The active tool and the shown tab stay; each layout remembers its mode.")
         .operandi()
         .args(&[opt("mode", ArgType::Choice(&["open", "compact", "collapsed"]), N, None)])

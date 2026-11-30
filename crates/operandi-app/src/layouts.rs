@@ -240,6 +240,8 @@ pub(super) struct Live {
     mode_bar_bottom: bool,
     /// The tool bar's mode (TMB-21).
     toolbar_mode: crate::toolbar_mode::ToolbarMode,
+    /// Its buttons' look in Compact and in Collapsed (toolbar_mode.rs).
+    bar_buttons: crate::toolbar_mode::BarButtonStyles,
 }
 
 /// Layout switching and dock state.
@@ -263,6 +265,9 @@ pub(super) struct Layouts {
     pub(crate) mode_bar_bottom: bool,
     /// The tool bar's mode in this layout (TMB-21, toolbar_mode.rs).
     pub(crate) toolbar_mode: crate::toolbar_mode::ToolbarMode,
+    /// The tool bar's buttons' look in Compact and in Collapsed in this
+    /// layout (the maintainer, 2026-11-30; toolbar_mode.rs).
+    pub(crate) bar_buttons: crate::toolbar_mode::BarButtonStyles,
     /// The dock tree's split sizes at the last primary press (views.rs).
     pub(crate) shares_at_press: Option<crate::views::LinearShares>,
     /// The mode bar's grip last frame (tests) and a drag Esc cancelled.
@@ -490,6 +495,7 @@ impl Layouts {
             tool_tabs_horizontal: None,
             mode_bar_bottom: false,
             toolbar_mode: Default::default(),
+            bar_buttons: Default::default(),
             shares_at_press: None,
             #[cfg(test)]
             mode_bar_rect: None,
@@ -1008,6 +1014,8 @@ impl Operandi {
                 group_piece: self.layouts.group_piece.clone(),
                 mode_bar_bottom: self.layouts.mode_bar_bottom,
                 toolbar_mode: self.layouts.toolbar_mode.file_name(),
+                compact_buttons: self.layouts.bar_buttons.compact_file_word(),
+                collapsed_buttons: self.layouts.bar_buttons.collapsed_file_word(),
                 ..base.clone()
             });
         }
@@ -1035,6 +1043,8 @@ impl Operandi {
             group_piece: self.layouts.group_piece.clone(),
             mode_bar_bottom: self.layouts.mode_bar_bottom,
             toolbar_mode: self.layouts.toolbar_mode.file_name(),
+            compact_buttons: self.layouts.bar_buttons.compact_file_word(),
+            collapsed_buttons: self.layouts.bar_buttons.collapsed_file_word(),
             ..base.clone()
         })
     }
@@ -1217,6 +1227,10 @@ impl Operandi {
             group_piece: doc.group_piece.clone(),
             mode_bar_bottom: doc.mode_bar_bottom,
             toolbar_mode: crate::toolbar_mode::ToolbarMode::from_file(doc.toolbar_mode.as_deref()),
+            bar_buttons: crate::toolbar_mode::BarButtonStyles::from_file(
+                doc.compact_buttons.as_deref(),
+                doc.collapsed_buttons.as_deref(),
+            ),
         });
         self.note_layout_windows();
         if let Some(line) = doc.open_command.as_deref().map(str::trim)
@@ -1279,6 +1293,7 @@ impl Operandi {
             group_piece: self.layouts.group_piece.take(),
             mode_bar_bottom: self.layouts.mode_bar_bottom,
             toolbar_mode: self.layouts.toolbar_mode,
+            bar_buttons: self.layouts.bar_buttons,
         }
     }
 
@@ -1311,6 +1326,7 @@ impl Operandi {
         self.layouts.group_piece = live.group_piece;
         self.layouts.mode_bar_bottom = live.mode_bar_bottom;
         self.layouts.toolbar_mode = live.toolbar_mode;
+        self.layouts.bar_buttons = live.bar_buttons;
         // The new tree has its mode's width already (toolbar_mode.rs).
         self.toolbar.laid_mode = None;
         let view = if self.views.views().contains(&live.active_view) {
