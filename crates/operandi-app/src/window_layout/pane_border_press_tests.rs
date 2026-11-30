@@ -18,18 +18,20 @@ fn setup() -> (Operandi, Context) {
     (a, ctx)
 }
 
-/// A point on the line between the toolbox column and the 3D view, at mid
-/// height: 3 points inside the view, where the line's grab still reaches.
+/// A point on the line between the 3D view and the right-hand panels, at
+/// mid height: 3 points inside the view, where the line's grab still
+/// reaches. (The toolbox column's line no longer drags: the tab strip's
+/// edge sizes the tool bar, Jason 2026-11-29.)
 fn line(a: &Operandi) -> Pos2 {
     let tree = &a.views.main;
-    let toolbox = tree
+    let items = tree
         .tiles
-        .find_pane(&Pane::Toolbox)
+        .find_pane(&Pane::Items)
         .and_then(|id| tree.tiles.rect(id))
-        .expect("the toolbox is docked");
+        .expect("the Items list is docked");
     let view = a.viewport_rect;
-    assert!(view.left() - toolbox.right() < 3., "{toolbox:?} {view:?}");
-    pos2(view.left() + 3., view.center().y)
+    assert!(items.left() - view.right() < 3., "{items:?} {view:?}");
+    pos2(view.right() - 3., view.center().y)
 }
 
 /// Hover, press, drag `dx` over two frames, release.
@@ -54,22 +56,22 @@ fn dragging_a_pane_border_both_ways_never_runs_the_tool() {
     a.activate(Tool::Box);
     draw(&mut a, &ctx, SIZE, vec![]);
     let before = a.editor.scene.clone();
-    let left = a.viewport_rect.left();
-    // The issue's steps: right first, then (tool active) back left.
-    let at = line(&a);
-    drag(&mut a, &ctx, at, 60.);
-    assert_eq!(a.editor.scene, before, "the drag right made nothing");
-    assert!(
-        a.viewport_rect.left() > left + 30.,
-        "the border moved right"
-    );
-    let wider = a.viewport_rect.left();
+    let right = a.viewport_rect.right();
+    // The issue's steps: one way first, then (tool active) back.
     let at = line(&a);
     drag(&mut a, &ctx, at, -60.);
     assert_eq!(a.editor.scene, before, "the drag left made nothing");
     assert!(
-        a.viewport_rect.left() < wider - 30.,
+        a.viewport_rect.right() < right - 30.,
         "the border moved left"
+    );
+    let narrower = a.viewport_rect.right();
+    let at = line(&a);
+    drag(&mut a, &ctx, at, 60.);
+    assert_eq!(a.editor.scene, before, "the drag right made nothing");
+    assert!(
+        a.viewport_rect.right() > narrower + 30.,
+        "the border moved right"
     );
     assert!(
         a.editor
