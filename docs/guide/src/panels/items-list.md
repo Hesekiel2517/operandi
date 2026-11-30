@@ -11,7 +11,7 @@ locators, groups) as a tree, with children under their parents. It is the
 
 | Part | What it does |
 |---|---|
-| **Add Item ▾** | Adds a new item; the arrow lists every kind (mesh, camera, light, locator, group and more). |
+| **Add Item ▾** | Adds a new item; the arrow lists every kind (mesh, camera, light, locator, group, Instancer and more). |
 | **Select**, **Filter**, **Sel** | Select items by type, show only some kinds of item, and show only the selected items. |
 | **Notes**, **F** | Show the items' notes column; **F** is a filter field to find items by name. |
 | Eye column | Click to hide or show an item; drag down the column to change several. |
