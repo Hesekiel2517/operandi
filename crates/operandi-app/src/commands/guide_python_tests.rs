@@ -10,7 +10,7 @@
 //!
 //! - Every ```python block in the Scripting pages runs in the app as a
 //!   script and must finish without an error (with the `python` feature;
-//!   `scripts/merge-check.sh` runs those). A block that can't run in a test
+//!   CI's "macOS + Python" job runs those). A block that can't run in a test
 //!   (it needs a file, or shows an error on purpose) is fenced
 //!   ```python,norun instead.
 use std::path::{Path, PathBuf};
