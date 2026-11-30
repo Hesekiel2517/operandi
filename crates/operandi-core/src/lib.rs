@@ -99,10 +99,14 @@ pub use clipboard::{Clipboard, PastePlacement};
 pub mod text;
 #[path = "typeop/typeop_document.rs"]
 pub mod typeop_document;
+#[path = "typeop/typeop_docx.rs"]
+pub mod typeop_docx;
 #[path = "typeop/typeop_effect.rs"]
 pub mod typeop_effect;
 #[path = "typeop/typeop_fonts.rs"]
 pub mod typeop_fonts;
+#[path = "typeop/typeop_hyphen.rs"]
+pub mod typeop_hyphen;
 #[path = "typeop/typeop_layout.rs"]
 pub mod typeop_layout;
 #[path = "typeop/typeop_op.rs"]

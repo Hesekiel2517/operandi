@@ -33,7 +33,7 @@ of runs, each with its own `text`, `font`, `size` or `sizeFactor`,
 
 | Name | What it does | Default |
 |---|---|---|
-| **Source** | **Text** uses the **Text** value; **File** reads a `.md`, `.txt` or `.json` file. | Text |
+| **Source** | **Text** uses the **Text** value; **File** reads a `.md`, `.txt` or `.json` file, or a Word `.docx` (paragraphs, alignment, bold, italic, sizes and fonts). | Text |
 | **Text File** | The file **File** reads. Change **Reload File** after you edit the file. | empty |
 | **Font**, **Bold Font**, **Italic Font**, **Bold Italic Font** | The four fonts the formatting picks from: a font name (`Helvetica Bold`), a font file path, or `path::N` for face N of a collection. Empty uses DejaVu Sans. An unknown name falls back with a note that suggests close names. | DejaVu Sans |
 | **Size** | Capital height. | 0.1 m |
@@ -42,8 +42,13 @@ of runs, each with its own `text`, `font`, `size` or `sizeFactor`,
 | **Line Spacing** | Baseline to baseline, in multiples of the line's size. | 1.6 |
 | **Tracking** | Extra space after each letter, in fractions of the size. | 0 |
 | **Ligatures** | Uses the font's ligatures (fi, fl ...). A ligature counts as one letter. | On |
+| **Hyphenate** | A word that doesn't fit at the end of a line breaks at a hyphenation point, with a hyphen, instead of moving whole to the next line. Needs a **Frame Width**. | Off |
+| **Hyphenation Language** | `de_DE`, `en_US`, `fr`, `es` or `it_IT` (a code naming only the language, such as `de` or `de_CH`, takes that language), or the path of a `hyph_*.dic` file from LibreOffice for other languages. | de_DE |
 | **Frame Height**, **Next Frame X/Y** | Lines below Frame Height flow into a next frame, offset by Next Frame X and Y. | 0 m |
 | **Resolution** | How finely curves in the letters are followed. | 1 |
+| **Variable Font**, **Weight**, **Width** | For a variable font (Lora ships with Operandi; type `Lora` as the font), draws the letters at this weight (400 regular, 700 bold) and width (100 % normal). The letters stay where they are. A font without a weight axis says so in a note. | Off, 400, 100 |
+| **Effector Weight** | Added to Weight times each letter's effector activation, so a falloff or a type-on makes letters bolder one by one. | 0 |
+| **Weight Step** | Weights are rounded to this step; each step is drawn once and reused. | 25 |
 | **Output** | **Faces** (flat letters facing +Z), **Solid** (front, back and walls, **Depth** thick), **Curves** (the letters' outlines) or **Points** (one point per letter). | Faces |
 | **Write Weight Maps** | Adds the maps below, one value per letter, so deformers move letters whole. | On |
 | **Write Selection Sets** | Adds a polygon set per letter, word and line (`TypeChar_0007`, `TypeWord_002`, `TypeLine_000`). | On |
@@ -69,7 +74,9 @@ The **Effector** moves letters by an activation from 0 to 1:
   **Falloffs** slot, measured at each letter's middle.
 
 **Offset**, **Rotation** and **Scale** are the full move, times the
-activation. **Invert** swaps 0 and 1 (Scale 0% with Invert grows
+activation. **Effector Tracking** adds space after each letter, times its
+activation, so the letters after it on its line move aside (the lines
+don't wrap again). **Invert** swaps 0 and 1 (Scale 0% with Invert grows
 letters out of nothing). **Transform Pivot** moves each **Character**,
 or each **Word**, **Line**, **Block** or **All** as one body, about the
 middle of its bounding box. **Effector Space** says whether it moves the

@@ -1180,6 +1180,25 @@ Oblique, Bold Oblique), ships inside core (`typeop/fonts/`). Bitstream Vera
 licence with DejaVu's public-domain changes, GPL-compatible; text in
 `docs/licenses/DejaVu-fonts/LICENSE`.
 
+### TypeOp additions (2026-11-30): hyphenation, Lora, .docx
+
+- Hyphenation (`typeop/typeop_hyphen.rs`) reads LibreOffice/Hunspell
+  pattern files with Liang's method, written anew (no Pyphen or libhyphen
+  code). Shipped pattern files, each with its README in
+  `docs/licenses/hyphenation/`: `hyph_de_DE.dic` (LGPL 2 or later; from
+  the TeX tables, LPPL), `hyph_en_US.dic` (BSD-style / TeX hyphen.tex
+  terms, unmodified file name), `hyph_fr.dic` (LGPL), `hyph_es.dic`
+  (GPL-3.0+ / LGPL-3.0+ / MPL-1.1, used under GPL-3.0+) and
+  `hyph_it_IT.dic` (LGPL). All GPL-3.0-compatible; taken from the TypeOp
+  kit's bundled set.
+- Lora variable font (`typeop/fonts/Lora-Variable.ttf`), SIL Open Font
+  Licence 1.1 (`docs/licenses/Lora-font/LICENSE`), as the TypeOp kit
+  ships it. Fonts under the OFL may be bundled with software of any
+  licence; the font itself stays OFL.
+- `.docx` reading (`typeop/typeop_docx.rs`) follows the kit's
+  `docx_import.py` (MIT) with the zip reader and roxmltree already in the
+  tree. No new crate.
+
 ## Yoshiaki Tazaki's kits (2026-11-28, branch taz-kits)
 
 Ported with the author's agreement from https://github.com/tazee. Only the
