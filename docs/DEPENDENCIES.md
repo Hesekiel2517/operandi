@@ -1206,6 +1206,25 @@ its source and keeps its notice.
   K. Crane, C. Weischedel, M. Wardetzky, "Geodesics in Heat", ACM TOG 32(5),
   2013. No libigl code is used.
 
+Second batch (2026-11-30, branch taz-kits-2):
+
+- Part Action Center (`transforms/part_action_center.rs`): PartActionCenter
+  at 64b9929, MPL-2.0 (part sources and box positions).
+- Smooth's Curvature Flow method (`deformers/laplacian_smooth.rs`): laplacian
+  at 81d80ba, MPL-2.0 (implicit cotangent smoothing, mass recomputed per
+  step, falloff blend, closed pieces refitted to their old size). The kit
+  calls libigl (MPL-2.0) and Eigen; neither is used: the solver is written
+  from M. Desbrun, M. Meyer, P. Schröder, A. Barr, "Implicit Fairing of
+  Irregular Meshes using Diffusion and Curvature Flow", SIGGRAPH 1999, with
+  faer (already listed).
+- Lasso Within Selection (`operandi-app/src/viewport/within_lasso.rs`):
+  SelectWithinSelection at 697d2ce, MPL-2.0.
+- Subdivide's Loop method (`polygons/loop_subdivide.rs`): only the idea of
+  the subdivide kit (b9b3e73, Apache-2.0, which calls OpenSubdiv); the
+  rules are written from C. Loop, "Smooth Subdivision Surfaces Based on
+  Triangles", MSc thesis, University of Utah, 1987. No kit or OpenSubdiv
+  code is used, so the file is Operandi's own (GPL-3.0-or-later).
+
 The MPL-2.0 files carry the MPL header; the licence text is in
 `LICENSES/MPL-2.0.txt`. MPL-2.0 is file-level copyleft and compatible with
 GPL-3.0 (section 3.3). The heat solver adds faer 0.24.4 (MIT, see the

@@ -1104,6 +1104,9 @@ fn menu_commands(r: &mut Commands) {
     on_words(r, &["operandi.lasso.partial"], |a, c| {
         set_flag(a, c.rest, |a| &mut a.lasso_partial)
     });
+    on_words(r, &["operandi.lasso.within"], |a, c| {
+        set_flag(a, c.rest, |a| &mut a.lasso_within)
+    });
     on_words(r, &["operandi.view.hydra"], |a, c| match on_word(c.rest) {
         Ok(on) => {
             let now = on.unwrap_or(!a.storm_on(a.active_view));
@@ -1485,6 +1488,10 @@ fn select_answers(r: &mut Commands) {
     .unwrap_or_else(|e| panic!("{e}"));
     r.answer("operandi.lasso.partial", |a, _| {
         CommandState::lit(a.lasso_partial)
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    r.answer("operandi.lasso.within", |a, _| {
+        CommandState::lit(a.lasso_within)
     })
     .unwrap_or_else(|e| panic!("{e}"));
 }

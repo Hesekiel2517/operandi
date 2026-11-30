@@ -2748,6 +2748,10 @@ impl Operandi {
                     ui.selectable_value(&mut self.lasso_style, style, style.label());
                 }
                 ui.checkbox(&mut self.lasso_partial, "Partial");
+                ui.checkbox(&mut self.lasso_within, "Within Selection")
+                    .on_hover_text(
+                        "A lasso keeps only the selected elements it encloses, in front and behind",
+                    );
                 ui.weak("Facing-only lasso; no depth occlusion");
             });
             if !self.view_passive {

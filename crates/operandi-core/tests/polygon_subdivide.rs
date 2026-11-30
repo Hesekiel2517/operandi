@@ -993,7 +993,11 @@ fn polygon_count_estimate_is_exact() {
         ],
         &[&[0, 1, 2, 3], &[1, 4, 2], &[3, 2, 5, 6, 7], &[8, 9, 10, 11]],
     );
-    for method in SubdivideMethod::ALL {
+    // Loop takes triangles only (its count is checked in subdivide_loop.rs).
+    for method in SubdivideMethod::ALL
+        .into_iter()
+        .filter(|m| *m != SubdivideMethod::Loop)
+    {
         for selected in [&[][..], &[1, 2][..]] {
             let mut current = m.clone();
             let mut sel = selected.to_vec();

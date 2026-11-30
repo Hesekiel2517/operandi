@@ -5101,3 +5101,12 @@ Beyond Modo, ported with the author's agreement (licences in docs/DEPENDENCIES.m
 - Auto Part by Distance... (Geometry > Polygon menu; the Polygon tab is full): pieces whose bounding boxes lie within Search Distance (in XZ, XY, YZ or 3D) share a part, numbered or random names with Prefix and Seed.
 - Random falloff (`falloff.random`): a random weight per element, selection island or Part tag; Seed (1074), Bipolar.
 - Not ported yet: PartActionCenter (waits for the action-centre rework), CurveToPolyline, SelectWithinSelection, UVTransform.
+
+## 2026-11-30 — Taz's kits, second batch (branch taz-kits-2)
+
+Beyond Modo, ported with the author's agreement (licences in docs/DEPENDENCIES.md).
+- Part Action Center (Action Center ▸ Part, `action center part`, MCP `action_center {mode: part, box, source}`): each part scales and turns about a spot on its own world box (Center, Bottom, Top, Back, Front, Left, Right); parts by Selection Island, Part Tag or All Selected; tool axes (World by default). Not built: the kit's View position (needs the camera in core), the box overlay; Smooth Shift's Scale treats Part as Local.
+- Smooth: new Method row, Curvature Flow (implicit cotangent smoothing, faer): unselected points hold the surface, closed whole pieces keep their size, any Strength up to 100 is stable, falloff blends. Mesh Stack Smooth op still Average only.
+- Subdivide: Loop method (dialog, `poly.subdivide loop`, Mesh Stack Subdivide type 4): triangles into four, Loop's rules, selection outline and borders by the border rule; non-triangles refused. UVs split straight; edge weights not used.
+- Select > Lasso Style > Within Selection (`operandi.lasso.within`, also in the view's lasso menu): a plain lasso keeps only the selected elements it encloses, through, in any shading.
+- Left out on purpose: CurveToPolyline (Freeze already does fixed spans and angle refinement), UVTransform (the transform tools already work on UVs in the UV view), triangulate / decimate / parameterize / approximate (Triple, Quadric Reduce, LSCM/ABF/SLIM cover them; approximate is a CGAL research tool), skeleton (worth a project of its own). GUI check pending (no GUI pass from the cloud).

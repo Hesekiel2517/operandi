@@ -6,6 +6,10 @@ impl Operandi {
         // Half a point of tolerance: invisible on screen, but a hand-drawn
         // loop drops from thousands of points to a few dozen.
         let region = lasso::simplify(&lasso::outline(self.lasso_style, path), 0.5);
+        if self.lasso_within && !mods.shift && !mods.ctrl {
+            self.finish_lasso_within(&region, middle, r);
+            return;
+        }
         let result = self.lasso_hits(&region, middle, r);
         match result {
             Ok(meshes) => {
@@ -42,6 +46,16 @@ impl Operandi {
         middle: bool,
         r: Rect,
     ) -> operandi_core::Result<Vec<(u64, Vec<Component>)>> {
+        self.lasso_hits_with(region, middle, false, r)
+    }
+    /// `lasso_hits`; `through` takes what is hidden too, in any shading.
+    pub(super) fn lasso_hits_with(
+        &self,
+        region: &[Pos2],
+        middle: bool,
+        through: bool,
+        r: Rect,
+    ) -> operandi_core::Result<Vec<(u64, Vec<Component>)>> {
         if !lasso::valid(region) {
             return Err("Lasso requires a nonzero-area shape".into());
         }
@@ -70,7 +84,7 @@ impl Operandi {
         }
         meshes
             .into_iter()
-            .map(|item| Ok((item.id, self.lasso_mesh(item, region, middle, r)?)))
+            .map(|item| Ok((item.id, self.lasso_mesh(item, region, middle, through, r)?)))
             .collect()
     }
     /// One mesh's components inside the lasso `region` (see `lasso_hits`).
@@ -79,15 +93,17 @@ impl Operandi {
         item: &operandi_core::Item,
         region: &[Pos2],
         middle: bool,
+        through: bool,
         r: Rect,
     ) -> operandi_core::Result<Vec<Component>> {
         let partial = self.lasso_partial || self.lasso_partial_held;
         // Shaded/right culls; shaded/middle through; Wireframe reverses it.
         // Polygon Selection and Lasso: Ignore Shading Style (preferences).
         let prefs = self.selection_preferences;
-        let cull = prefs
-            .polygon_selection
-            .lasso_culls(self.wireframe_view() && !prefs.lasso_ignore_shading, middle);
+        let cull = !through
+            && prefs
+                .polygon_selection
+                .lasso_culls(self.wireframe_view() && !prefs.lasso_ignore_shading, middle);
         // Where the points show (on a smooth surface, not its cage).
         let world: Vec<_> = self
             .shown_points(item)

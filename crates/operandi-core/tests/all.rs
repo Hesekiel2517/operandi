@@ -613,6 +613,8 @@ mod paint_uv;
 mod parity_mesh_tools;
 #[path = "parity_selection.rs"]
 mod parity_selection;
+#[path = "part_action_center.rs"]
+mod part_action_center;
 #[path = "patch_live.rs"]
 mod patch_live;
 #[cfg(operandi_specs)]
@@ -832,6 +834,8 @@ mod skin_weights;
 mod slice_tools;
 #[path = "smart_inset.rs"]
 mod smart_inset;
+#[path = "smooth_curvature_flow.rs"]
+mod smooth_curvature_flow;
 #[path = "smooth_shading.rs"]
 mod smooth_shading;
 #[path = "smooth_shift.rs"]
@@ -859,6 +863,8 @@ mod stab02_ownership;
 mod stab02c_activation;
 #[path = "statistics.rs"]
 mod statistics;
+#[path = "subdivide_loop.rs"]
+mod subdivide_loop;
 #[path = "subdivision_commands.rs"]
 mod subdivision_commands;
 #[path = "symmetrize_tool.rs"]

@@ -753,6 +753,8 @@ mod painting_uv_tests;
 #[cfg(feature = "painting")]
 #[path = "painting_ui/painting_viewer.rs"]
 mod painting_viewer;
+#[path = "window_layout/part_center_menu.rs"]
+mod part_center_menu;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[path = "input_devices/tablet.rs"]
 mod tablet;
@@ -1480,6 +1482,9 @@ struct Operandi {
     lasso_style: lasso::Style,
     lasso_partial: bool,
     lasso_partial_held: bool,
+    /// Lasso within selection (beyond Modo, Taz's SelectWithinSelection):
+    /// a plain lasso keeps only the selected elements it encloses, through.
+    lasso_within: bool,
     selection_context_requested: bool,
     /// A Command-press waiting for its release to open the modeling menu.
     modeling_menu_pressed: bool,
@@ -2211,6 +2216,7 @@ impl Operandi {
             lasso_style: lasso::Style::default(),
             lasso_partial: false,
             lasso_partial_held: false,
+            lasso_within: false,
             selection_context_requested: false,
             modeling_menu_pressed: false,
             last_component_press: None,

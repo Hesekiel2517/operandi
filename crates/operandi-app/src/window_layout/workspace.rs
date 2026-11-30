@@ -1405,6 +1405,7 @@ impl Operandi {
                 ActionContext::LOCAL,
             )
             .on_hover_text("Each connected piece about its own centre, with axes from its own polygons");
+            self.part_center_menu(ui, current);
             // The rulebook's item rows (ACS table, pivot_service.rs): one
             // centre rule plus one axis rule each. Tooltips per UIC-04.
             for (label, center, axis, tip) in [
