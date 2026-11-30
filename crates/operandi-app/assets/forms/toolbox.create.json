@@ -391,7 +391,7 @@
     },
     {
       "command": "Snaps and Precision",
-      "icon": "snaps-precision",
+      "compactIcon": "snaps-precision",
       "label": "Snaps and Precision",
       "look": "tall",
       "noShortcut": true,

@@ -1386,10 +1386,74 @@ pub enum Sample {
     EdgeUnbevel,
     /// Edge Subdivide: a selected edge with new points along it.
     EdgeSubdivide,
+    /// Triple Fan: a selected quad split into a fan of new triangles round a new middle point.
+    PolyTripleFan,
+    /// Flip: a selected face with its new normal pointing down into it.
+    PolyFlip,
+    /// Flip It: a selected half and its new mirror across a red line.
+    PolyFlipIt,
+    /// Flip It Origin: the same mirrored about a dark origin point.
+    PolyFlipItOrigin,
+    /// Merge: two faces become one new face, the old edge dashed.
+    PolyMerge,
+    /// Remove: a selected tile struck out.
+    PolyRemove,
+    /// Collapse: a face's corners pulled into a new point.
+    PolyCollapse,
+    /// Collapse Selection: a selected patch pulled into one new point.
+    PolyCollapseSelection,
+    /// Spin Quad: two selected tiles with a turning arrow.
+    PolySpinQuad,
+    /// Unify: tiles whose normals all point up.
+    PolyUnify,
+    /// Quadruple: a selected face cut in four by new lines.
+    PolyQuadruple,
+    /// Align: a tipped face laid flat on the selected one.
+    PolyAlign,
+    /// Merge Instance: a cyan instance wireframe joining a solid cube.
+    MergeInstance,
+    /// Topology Mode: a new wire grid over a clay surface.
+    TopologyMode,
+    /// Constrain to Background: new points pressed onto a clay ball.
+    ConstrainBackground,
+    /// Soft Selection: a soft bump with a selected middle.
+    SoftSelection,
+    /// Hair Guide: new curves growing from a plate.
+    HairGuide,
+    /// Live Deformers: a bump with a new bone over it.
+    LiveDeformers,
+    /// Lock Borders: a selected border with a padlock.
+    LockBorders,
+    /// Lock Corners: selected corners with a padlock.
+    LockCorners,
+    /// Clear Mask: masked dark tiles struck out.
+    MaskClear,
+    /// Bake Falloff: tiles darkening along a falloff, a new arrow onto them.
+    MaskBakeFalloff,
+    /// Duplicate Tools: a block and its new copy with a paint drop.
+    DuplicateTools,
+    /// Copy to Morph: a ball and its new squashed shape.
+    CopyToMorph,
+    /// Convert to Multiresolution: a cube becoming a new faceted ball.
+    ConvertMultires,
+    /// Background to Multiresolution: a clay ball with a new faceted one in front.
+    BackgroundMultires,
+    /// Heat Weight: a limb warming red round a new bone.
+    HeatWeight,
+    /// FBX export: a page with a red band and an arrow out.
+    ExportFbx,
+    /// glTF Binary export: a page with a blue band and an arrow out.
+    ExportGlb,
+    /// glTF export: a page with a cyan band and an arrow out.
+    ExportGltf,
+    /// OBJ export: a page with a dark band and an arrow out.
+    ExportObj,
+    /// USDZ export: a page with a yellow band and an arrow out.
+    ExportUsdz,
 }
 
 impl Sample {
-    pub const ALL: [Sample; 550] = [
+    pub const ALL: [Sample; 582] = [
         Sample::Cube,
         Sample::SelectedFace,
         Sample::Sphere,
@@ -1940,6 +2004,38 @@ impl Sample {
         Sample::EdgeRemove,
         Sample::EdgeUnbevel,
         Sample::EdgeSubdivide,
+        Sample::PolyTripleFan,
+        Sample::PolyFlip,
+        Sample::PolyFlipIt,
+        Sample::PolyFlipItOrigin,
+        Sample::PolyMerge,
+        Sample::PolyRemove,
+        Sample::PolyCollapse,
+        Sample::PolyCollapseSelection,
+        Sample::PolySpinQuad,
+        Sample::PolyUnify,
+        Sample::PolyQuadruple,
+        Sample::PolyAlign,
+        Sample::MergeInstance,
+        Sample::TopologyMode,
+        Sample::ConstrainBackground,
+        Sample::SoftSelection,
+        Sample::HairGuide,
+        Sample::LiveDeformers,
+        Sample::LockBorders,
+        Sample::LockCorners,
+        Sample::MaskClear,
+        Sample::MaskBakeFalloff,
+        Sample::DuplicateTools,
+        Sample::CopyToMorph,
+        Sample::ConvertMultires,
+        Sample::BackgroundMultires,
+        Sample::HeatWeight,
+        Sample::ExportFbx,
+        Sample::ExportGlb,
+        Sample::ExportGltf,
+        Sample::ExportObj,
+        Sample::ExportUsdz,
     ];
 
     /// File stem and icon slug.
@@ -2495,6 +2591,38 @@ impl Sample {
             Sample::EdgeRemove => "edge-remove",
             Sample::EdgeUnbevel => "edge-unbevel",
             Sample::EdgeSubdivide => "edge-subdivide",
+            Sample::PolyTripleFan => "poly-triple-fan",
+            Sample::PolyFlip => "poly-flip",
+            Sample::PolyFlipIt => "poly-flip-it",
+            Sample::PolyFlipItOrigin => "poly-flip-it-origin",
+            Sample::PolyMerge => "poly-merge",
+            Sample::PolyRemove => "poly-remove",
+            Sample::PolyCollapse => "poly-collapse",
+            Sample::PolyCollapseSelection => "poly-collapse-selection",
+            Sample::PolySpinQuad => "poly-spin-quad",
+            Sample::PolyUnify => "poly-unify",
+            Sample::PolyQuadruple => "poly-quadruple",
+            Sample::PolyAlign => "poly-align",
+            Sample::MergeInstance => "merge-instance",
+            Sample::TopologyMode => "topology-mode",
+            Sample::ConstrainBackground => "constrain-background",
+            Sample::SoftSelection => "soft-selection",
+            Sample::HairGuide => "hair-guide",
+            Sample::LiveDeformers => "live-deformers",
+            Sample::LockBorders => "lock-borders",
+            Sample::LockCorners => "lock-corners",
+            Sample::MaskClear => "mask-clear",
+            Sample::MaskBakeFalloff => "mask-bake-falloff",
+            Sample::DuplicateTools => "duplicate-tools",
+            Sample::CopyToMorph => "copy-to-morph",
+            Sample::ConvertMultires => "convert-multires",
+            Sample::BackgroundMultires => "background-multires",
+            Sample::HeatWeight => "heat-weight",
+            Sample::ExportFbx => "export-fbx",
+            Sample::ExportGlb => "export-glb",
+            Sample::ExportGltf => "export-gltf",
+            Sample::ExportObj => "export-obj",
+            Sample::ExportUsdz => "export-usdz",
         }
     }
 
@@ -4443,6 +4571,55 @@ fn wire_quads(skip: &[(i32, i32)]) -> Result<Vec<Mesh>> {
         }
     }
     Ok(parts)
+}
+
+/// A flat face on the work plate, `half` across, tagged.
+fn plate_face(cx: f64, cz: f64, half: f64, tag: &str) -> Result<Mesh> {
+    tagged_box(
+        DVec3::new(cx - half, -0.05, cz - half),
+        DVec3::new(cx + half, -0.0, cz + half),
+        tag,
+        CLAY,
+        CLAY,
+    )
+}
+
+/// A file page in the symbol plane with a coloured band and a cube on it,
+/// and a new arrow out to the right: an export.
+fn export_page(band: &'static str) -> Result<Mesh> {
+    let page = [
+        (-0.42, -0.5),
+        (0.18, -0.5),
+        (0.18, 0.3),
+        (-0.04, 0.52),
+        (-0.42, 0.52),
+    ];
+    let mut parts = vec![slab(&page, 0.08, CLAY)?];
+    parts.push(slab(
+        &[(-0.42, -0.5), (0.18, -0.5), (0.18, -0.26), (-0.42, -0.26)],
+        0.1,
+        band,
+    )?);
+    parts.push(deformed(block(DVec3::ZERO, 0.24, CLAY)?, |v| {
+        v + DVec3::new(-0.12, 0.08, 0.12)
+    }));
+    parts.push(arrow(
+        DVec3::new(0.08, 0.0, 0.18),
+        DVec3::new(0.58, 0.0, 0.18),
+        0.06,
+        "New",
+    )?);
+    symbol(parts)
+}
+
+/// A soft bump like `soft_patch`'s, every quad tagged `tag`.
+fn soft_patch_tagged(height: f64, tag: &'static str) -> Result<Mesh> {
+    heightfield(
+        32,
+        0.55,
+        move |x, z| height * 1.4 * bell((x * x + z * z).sqrt(), 0.3),
+        move |_, _| tag,
+    )
 }
 
 fn sample_mesh(sample: Sample) -> Result<Mesh> {
@@ -11319,6 +11496,289 @@ fn sample_mesh(sample: Sample) -> Result<Mesh> {
             }
             merge(parts)?
         }
+        Sample::PolyTripleFan => {
+            let s = 0.36;
+            let mut parts = vec![plate(0.5)?, plate_face(0., 0., s, "Selected")?];
+            for (x, z) in [(-s, -s), (s, -s), (s, s), (-s, s)] {
+                parts.push(wire((0., 0.), (x, z), "New")?);
+            }
+            parts.push(dot(0., 0., "New")?);
+            merge(parts)?
+        }
+        Sample::PolyFlip => merge(vec![
+            plate(0.5)?,
+            plate_face(0., 0., 0.36, "Selected")?,
+            arrow(
+                DVec3::new(0., 0.55, 0.),
+                DVec3::new(0., 0.03, 0.),
+                0.06,
+                "New",
+            )?,
+        ])?,
+        Sample::PolyFlipIt | Sample::PolyFlipItOrigin => {
+            let mut parts = vec![
+                tagged_box(
+                    DVec3::new(-0.46, -0.3, -0.3),
+                    DVec3::new(-0.06, 0.2, 0.3),
+                    "Selected",
+                    "Selected",
+                    CLAY,
+                )?,
+                tagged_box(
+                    DVec3::new(0.06, -0.3, -0.3),
+                    DVec3::new(0.46, 0.2, 0.3),
+                    "New",
+                    "New",
+                    CLAY,
+                )?,
+                tube(
+                    &[DVec3::new(0., -0.3, 0.45), DVec3::new(0., -0.3, -0.45)],
+                    0.035,
+                    10,
+                    "Axis X",
+                )?,
+            ];
+            if sample == Sample::PolyFlipItOrigin {
+                parts.push(ball(DVec3::new(0., -0.3, 0.), 0.1, "Ink")?);
+            }
+            merge(parts)?
+        }
+        Sample::PolyMerge => {
+            let mut parts = vec![plate(0.5)?, plate_face(0., 0., 0.38, "New")?];
+            parts.extend(dashed(
+                DVec3::new(0., 0.02, -0.38),
+                DVec3::new(0., 0.02, 0.38),
+                3,
+            )?);
+            merge(parts)?
+        }
+        Sample::PolyRemove => merge(vec![
+            tile_grid(3, |i, j| if (i, j) == (1, 1) { "Selected" } else { CLAY })?,
+            strike(flat(-0.25, -0.15), flat(0.25, 0.2))?,
+        ])?,
+        Sample::PolyCollapse | Sample::PolyCollapseSelection => {
+            let s = 0.36;
+            let mut parts = vec![plate(0.5)?];
+            if sample == Sample::PolyCollapse {
+                for (a, b) in [
+                    ((-s, -s), (s, -s)),
+                    ((s, -s), (s, s)),
+                    ((s, s), (-s, s)),
+                    ((-s, s), (-s, -s)),
+                ] {
+                    parts.push(wire(a, b, CLAY)?);
+                }
+            } else {
+                parts.push(plate_face(0., 0., s, "Selected")?);
+            }
+            for (x, z) in [(-s, -s), (s, -s), (s, s), (-s, s)] {
+                parts.push(plate_arrow((x, z), (x * 0.35, z * 0.35), "Ink")?);
+            }
+            parts.push(dot(0., 0., "New")?);
+            merge(parts)?
+        }
+        Sample::PolySpinQuad => {
+            let mut parts = vec![plate(0.5)?];
+            parts.push(plate_face(-0.2, 0., 0.18, "Selected")?);
+            parts.push(plate_face(0.2, 0., 0.18, "Selected")?);
+            parts.extend(turn_arrow(DVec3::new(0., 0.2, 0.), 0.2, "Ink")?);
+            merge(parts)?
+        }
+        Sample::PolyUnify => {
+            let mut parts = vec![plate(0.5)?];
+            for (x, z) in [(-0.28, 0.28), (0., 0.), (0.28, -0.28)] {
+                parts.push(plate_face(x, z, 0.13, CLAY)?);
+                parts.push(arrow(
+                    DVec3::new(x, 0.02, z),
+                    DVec3::new(x, 0.42, z),
+                    0.035,
+                    "New",
+                )?);
+            }
+            merge(parts)?
+        }
+        Sample::PolyQuadruple => merge(vec![
+            plate(0.5)?,
+            plate_face(0., 0., 0.38, "Selected")?,
+            wire((-0.38, 0.), (0.38, 0.), "New")?,
+            wire((0., -0.38), (0., 0.38), "New")?,
+        ])?,
+        Sample::PolyAlign => {
+            let ghost = deformed(plate_face(0., 0., 0.3, CLAY)?, |v| {
+                glam::DQuat::from_rotation_x(0.45) * v + DVec3::new(0., 0.4, 0.)
+            });
+            merge(vec![
+                plate(0.5)?,
+                plate_face(0., 0., 0.34, "Selected")?,
+                ghost,
+                arrow(
+                    DVec3::new(0.3, 0.42, 0.3),
+                    DVec3::new(0.3, 0.06, 0.3),
+                    0.035,
+                    "Ink",
+                )?,
+            ])?
+        }
+        Sample::MergeInstance => {
+            let mut parts = vec![block(DVec3::new(0.2, 0., 0.2), 0.5, CLAY)?];
+            for (a, b) in visible_cube_edges(DVec3::new(-0.25, 0.1, -0.25), 0.4) {
+                parts.push(tube(&[a, b], 0.025, 8, "New")?);
+            }
+            merge(parts)?
+        }
+        Sample::TopologyMode => {
+            let mut parts = vec![soft_patch_tagged(0.3, CLAY)?];
+            for k in -2..=2 {
+                let t = 0.2 * f64::from(k);
+                let y = |x: f64, z: f64| 0.3 * 1.4 * bell((x * x + z * z).sqrt(), 0.3) + 0.04;
+                let row: Vec<DVec3> = (0..=10)
+                    .map(|i| {
+                        let x = -0.45 + 0.09 * f64::from(i);
+                        DVec3::new(x, y(x, t), t)
+                    })
+                    .collect();
+                let col: Vec<DVec3> = (0..=10)
+                    .map(|i| {
+                        let z = -0.45 + 0.09 * f64::from(i);
+                        DVec3::new(t, y(t, z), z)
+                    })
+                    .collect();
+                parts.push(tube(&row, 0.02, 8, "New")?);
+                parts.push(tube(&col, 0.02, 8, "New")?);
+            }
+            merge(parts)?
+        }
+        Sample::ConstrainBackground => {
+            let mut parts = vec![ball(DVec3::new(0., -0.15, 0.), 0.4, CLAY)?];
+            for (x, z) in [(-0.2, 0.15), (0.15, -0.2), (0.12, 0.18)] {
+                let d = DVec3::new(x, 0.32, z).normalize();
+                let on = DVec3::new(0., -0.15, 0.) + d * 0.42;
+                parts.push(ball(on, 0.065, "New")?);
+            }
+            parts.push(arrow(
+                DVec3::new(0., 0.55, 0.),
+                DVec3::new(0., 0.3, 0.),
+                0.04,
+                "Ink",
+            )?);
+            merge(parts)?
+        }
+        Sample::SoftSelection => soft_patch(0.3)?,
+        Sample::HairGuide => {
+            let mut parts = vec![plate(0.5)?];
+            for (x, z, lean) in [
+                (-0.25, 0.2, 0.15),
+                (0.05, 0.25, 0.2),
+                (0.25, -0.05, 0.18),
+                (-0.1, -0.2, 0.12),
+            ] {
+                let pts = [
+                    DVec3::new(x, -0.05, z),
+                    DVec3::new(x + lean * 0.3, 0.2, z),
+                    DVec3::new(x + lean, 0.45, z - 0.05),
+                ];
+                parts.push(tube(&through(&pts, 8), 0.03, 8, "New")?);
+            }
+            merge(parts)?
+        }
+        Sample::LiveDeformers => merge(vec![
+            soft_patch_tagged(0.25, CLAY)?,
+            bone(
+                DVec3::new(-0.35, 0.45, 0.),
+                DVec3::new(0.35, 0.45, 0.),
+                0.1,
+                "New",
+            )?,
+        ])?,
+        Sample::LockBorders | Sample::LockCorners => {
+            let mut parts = vec![plate(0.5)?];
+            let (h, y) = (0.45, -0.02);
+            let ring = [
+                DVec3::new(-h, y, -h),
+                DVec3::new(h, y, -h),
+                DVec3::new(h, y, h),
+                DVec3::new(-h, y, h),
+                DVec3::new(-h, y, -h),
+            ];
+            if sample == Sample::LockBorders {
+                parts.push(tube(&ring, 0.045, 10, "Selected")?);
+            } else {
+                for &p in &ring[..4] {
+                    parts.push(ball(p, 0.09, "Selected")?);
+                }
+            }
+            parts.extend(padlock(DVec3::new(0., 0.2, 0.), 0.5)?);
+            merge(parts)?
+        }
+        Sample::MaskClear => merge(vec![
+            tile_grid(4, |i, _| if i < 2 { "Ink" } else { CLAY })?,
+            strike(flat(-0.4, -0.15), flat(0.3, 0.3))?,
+        ])?,
+        Sample::MaskBakeFalloff => {
+            let mut cells = Vec::new();
+            for i in 0..4 {
+                for j in 0..4 {
+                    let tag = if i == 0 { "Ink" } else { CLAY };
+                    cells.push((i, j, tag, 0.12 - 0.04 * i as f64));
+                }
+            }
+            merge(vec![
+                lifted_tiles(4, &cells)?,
+                arrow(flat(0.3, 0.7), flat(0.0, 0.2), 0.05, "New")?,
+            ])?
+        }
+        Sample::DuplicateTools => {
+            let mut parts = vec![
+                block(DVec3::new(-0.2, -0.1, -0.2), 0.4, CLAY)?,
+                block(DVec3::new(0.2, -0.1, 0.2), 0.4, "New")?,
+            ];
+            parts.push(ink_drop(DVec3::new(0.2, 0.32, 0.2), 0.3)?);
+            merge(parts)?
+        }
+        Sample::CopyToMorph => merge(vec![
+            ball(DVec3::new(-0.25, 0.1, -0.25), 0.24, CLAY)?,
+            deformed(ball(DVec3::ZERO, 0.24, "New")?, |v| {
+                DVec3::new(v.x * 1.25, v.y * 0.6, v.z * 1.25) + DVec3::new(0.25, -0.15, 0.25)
+            }),
+            arrow(
+                DVec3::new(-0.1, 0.25, 0.1),
+                DVec3::new(0.15, 0.12, 0.35),
+                0.03,
+                "Ink",
+            )?,
+        ])?,
+        Sample::ConvertMultires => merge(vec![
+            block(DVec3::new(-0.25, 0.1, -0.25), 0.34, CLAY)?,
+            faceted_ball(DVec3::new(0.22, -0.12, 0.22), 0.3, 10, 6, "New")?,
+            arrow(
+                DVec3::new(-0.15, 0.35, 0.1),
+                DVec3::new(0.1, 0.2, 0.35),
+                0.03,
+                "Ink",
+            )?,
+        ])?,
+        Sample::BackgroundMultires => merge(vec![
+            ball(DVec3::new(-0.2, 0.05, -0.2), 0.36, CLAY)?,
+            faceted_ball(DVec3::new(0.25, -0.15, 0.25), 0.26, 10, 6, "New")?,
+        ])?,
+        Sample::HeatWeight => {
+            let path = [flat(-0.55, -0.3), flat(0., -0.1), flat(0.5, -0.3)];
+            let limb = tube_with(&through(&path, 12), |_| 0.2, 24, "Axis X")?;
+            merge(vec![
+                limb,
+                bone(
+                    flat(-0.5, -0.3) + toward(0.35),
+                    flat(0.45, -0.25) + toward(0.35),
+                    0.08,
+                    "New",
+                )?,
+            ])?
+        }
+        Sample::ExportFbx => export_page("Axis X")?,
+        Sample::ExportGlb => export_page("Axis Z")?,
+        Sample::ExportGltf => export_page("New")?,
+        Sample::ExportObj => export_page("Ink")?,
+        Sample::ExportUsdz => export_page("Selected")?,
         Sample::LayoutPaint => {
             let pal: Vec<(f64, f64)> = (0..20)
                 .map(|k| {

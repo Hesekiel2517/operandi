@@ -33,7 +33,7 @@
         "controls": [
           {
             "command": "Drop",
-            "icon": "vertex-drop-weld",
+            "compactIcon": "vertex-drop-weld",
             "label": "Drop Weld",
             "look": "button"
           }
@@ -55,97 +55,97 @@
     },
     {
       "command": "New Vertex",
-      "icon": "vertex-create",
+      "compactIcon": "vertex-create",
       "label": "New Vertex...",
       "tooltip": "New Vertex... · vert.new{binding}"
     },
     {
       "command": "Make",
-      "icon": "vertex-make-polygon",
+      "compactIcon": "vertex-make-polygon",
       "label": "Make Polygon",
       "tooltip": "Make Polygon · poly.make{binding}"
     },
     {
       "command": "Show Vertices",
-      "icon": "vertex-show",
+      "compactIcon": "vertex-show",
       "look": "check",
       "tooltip": "On: this view draws every point in every mode. Off: the Display menu's Show Vertices setting decides · view3d.showVertices"
     },
     {
       "command": "Vertex Split",
-      "icon": "vertex-split",
+      "compactIcon": "vertex-split",
       "label": "Split",
       "tooltip": "Split · vert.split{binding}"
     },
     {
       "command": "Vertex Split Edge",
-      "icon": "vertex-split-edge",
+      "compactIcon": "vertex-split-edge",
       "label": "Split Edge",
       "tooltip": "Split Edge · vert.splitEdge{binding}"
     },
     {
       "command": "Split",
-      "icon": "polygon-split",
+      "compactIcon": "polygon-split",
       "label": "Split Polygon",
       "tooltip": "Split Polygon · poly.split{binding}"
     },
     {
       "command": "Vertex Set Position",
-      "icon": "vertex-set-position",
+      "compactIcon": "vertex-set-position",
       "label": "Set Position...",
       "tooltip": "Set Position... · vert.set{binding}"
     },
     {
       "command": "Vertex Align",
-      "icon": "vertex-align",
+      "compactIcon": "vertex-align",
       "label": "Align...",
       "tooltip": "Align... · vert.align{binding}"
     },
     {
       "command": "Vertex Merge",
-      "icon": "vertex-merge",
+      "compactIcon": "vertex-merge",
       "label": "Merge...",
       "tooltip": "Merge... · vert.merge{binding}"
     },
     {
       "command": "Vertex Join",
-      "icon": "vertex-join",
+      "compactIcon": "vertex-join",
       "label": "Join...",
       "tooltip": "Join... · vert.join{binding}"
     },
     {
       "command": "Vertex Join Averaged",
-      "icon": "vertex-join-averaged",
+      "compactIcon": "vertex-join-averaged",
       "label": "Join Averaged",
       "tooltip": "Join Averaged · vert.join average:true{binding}"
     },
     {
       "command": "Vertex Collapse",
-      "icon": "vertex-collapse",
+      "compactIcon": "vertex-collapse",
       "label": "Collapse",
       "tooltip": "Collapse · vert.collapse{binding}"
     },
     {
       "command": "Vertex Remove",
-      "icon": "vertex-remove",
+      "compactIcon": "vertex-remove",
       "label": "Remove",
       "tooltip": "Remove · vert.remove{binding}"
     },
     {
       "command": "Vertex Remove Edge",
-      "icon": "vertex-remove-edge",
+      "compactIcon": "vertex-remove-edge",
       "label": "Remove Edge",
       "tooltip": "Remove Edge · vert.removeEdge{binding}"
     },
     {
       "command": "Reorder Index",
-      "icon": "vertex-reorder-index",
+      "compactIcon": "vertex-reorder-index",
       "label": "Reorder Index...",
       "tooltip": "Reorder Index... · vert.reorder{binding}"
     },
     {
       "command": "Sync Index Order",
-      "icon": "vertex-sync-index",
+      "compactIcon": "vertex-sync-index",
       "tooltip": "Sync Index Order · vert.syncOrder{binding}"
     }
   ]
