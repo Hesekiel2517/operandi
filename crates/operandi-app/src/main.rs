@@ -310,6 +310,8 @@ mod item_extras_ui;
 mod item_kinds_gpu;
 #[path = "items/item_list_ui.rs"]
 mod item_list_ui;
+#[path = "graphics/item_outline_gpu.rs"]
+mod item_outline_gpu;
 #[path = "items/items_tree.rs"]
 mod items_tree;
 #[path = "input_devices/key_toggles.rs"]
@@ -4271,6 +4273,8 @@ impl eframe::App for Operandi {
         let zoom = ctx.zoom_factor();
         ctx.input(|i| self.main_window.observe_zoomed(i.viewport(), zoom));
         colour_field::begin_frame();
+        // Selection Fill Opacity / Selection Style for every view's drawing.
+        theme::set_selection_fill(self.selection_preferences.fill_percent());
         self.sync_tag_shader_selection();
         self.take_picker_color_units();
         self.poll_import();
@@ -4742,6 +4746,9 @@ mod inset_shift_tests;
 #[path = "items/item_list_header_tests.rs"]
 mod item_list_header_tests;
 #[cfg(test)]
+#[path = "viewport/item_outline_tests.rs"]
+mod item_outline_tests;
+#[cfg(test)]
 #[path = "viewport/item_rollover_tests.rs"]
 mod item_rollover_tests;
 #[cfg(test)]
@@ -4810,6 +4817,9 @@ mod perf_view_tests;
 #[cfg(test)]
 #[path = "render/perspective_camera_key_tests.rs"]
 mod perspective_camera_key_tests;
+#[cfg(test)]
+#[path = "viewport/pick_glyphs_tests.rs"]
+mod pick_glyphs_tests;
 #[cfg(test)]
 #[path = "render/picture_capture_tests.rs"]
 mod picture_capture_tests;

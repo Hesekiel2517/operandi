@@ -6,8 +6,8 @@
 //! Provisional choices, logged in docs/SPECIFICATION_QUESTIONS.md:
 //! - CL-Q09: the shapes are simple white wireframes (camera: a box body and
 //!   a frustum sized by its film and lens; directional light: a disc and
-//!   arrows along its light direction). Clicks in a viewport don't pick
-//!   them yet; select them in the Items list.
+//!   arrows along its light direction). In Item mode a click on one picks
+//!   it (#130, viewport/pick_glyphs.rs).
 //! - CL-Q11: Camera view looks through the render camera. Navigating moves
 //!   the camera item; each press-to-release (or wheel step) is one undo
 //!   step, written when the button is released. Roll and focal-length
@@ -952,6 +952,144 @@ impl Operandi {
         );
     }
 
+    /// The lines a camera, light or locator item draws in this view (`r`)
+    /// as world-space marks, or `None` when it draws none here: not a
+    /// glyph item, its Show option or Visible setting hides it, or the view
+    /// looks through it. Drawing and viewport picking (#130) share it.
+    pub(crate) fn glyph_marks(&self, item: &operandi_core::Item, r: Rect) -> Option<Vec<Mark>> {
+        let scene = &self.editor.scene;
+        if !scene.shows(item) {
+            return None;
+        }
+        let drawing = &self.display.settings.drawing;
+        let through = self.camera.through.then(|| self.through_camera()).flatten();
+        let through_light = self.through_light();
+        let grow = scene.item_draw_size;
+        if item.camera.is_none() && item.light.is_none() && item.locator.is_none() {
+            return None;
+        }
+        let selected = scene.selection.item == Some(item.id);
+        // CP-D01: Visible Default follows Show Cameras / Show Lights /
+        // Show Locators (GL-11), Yes always draws, No never.
+        let kind_shown = if item.camera.is_some() {
+            drawing.cameras
+        } else if item.light.is_some() {
+            drawing.lights
+        } else {
+            drawing.locators
+        };
+        if !scene.drawn_in_viewport(item.id, kind_shown) {
+            return None;
+        }
+        Some(match (&item.camera, &item.light) {
+            (Some(camera), _) if through != Some(item.id) => {
+                let world = scene.world_matrix(item.id).ok()?;
+                // Display Size 0: a constant size on screen.
+                let at = world.transform_point3(DVec3::ZERO);
+                let size = if camera.stored.display_size > 0.0 {
+                    camera.stored.display_size
+                } else {
+                    let mpp = self.camera.metres_per_pixel(at, r)?;
+                    mpp * defaults::CAMERA_GLYPH_POINTS
+                };
+                // CP-V10 Set Focus Distance: the frustum ends where
+                // renders focus.
+                let focus = scene.camera_focus_distance(item.id);
+                if focus.is_some_and(|d| d != camera.focus_distance) {
+                    let mut shown = camera.clone();
+                    shown.focus_distance = focus.unwrap_or(camera.focus_distance);
+                    camera_marks(world, &shown, size * grow, selected)
+                } else {
+                    camera_marks(world, camera, size * grow, selected)
+                }
+            }
+            (_, Some(light)) if through_light != Some(item.id) => {
+                let world = scene.world_matrix(item.id).ok()?;
+                if grow == 1. {
+                    light_marks(world, light, selected)
+                } else {
+                    let mut grown = light.clone();
+                    grown.stored.display_size *= grow;
+                    light_marks(world, &grown, selected)
+                }
+            }
+            _ if item.locator == Some(operandi_core::locator::LocatorKind::IkGoal) => {
+                let world = scene.world_matrix(item.id).ok()?;
+                ik_goal_marks(world, ik_goal_size(scene, item.id))
+            }
+            // ACS3 port phase 2: an Auto Rig controller's shape.
+            _ if item.locator == Some(operandi_core::locator::LocatorKind::Controller) => {
+                self.controller_marks(item.id)
+            }
+            // ACS-30: a character rig's guide.
+            _ if item.locator == Some(operandi_core::locator::LocatorKind::Guide) => {
+                let at = operandi_core::character_rig::world_pos(scene, item.id);
+                let mpp = self.camera.metres_per_pixel(at, r)?;
+                crate::character_rig_ui::guide_item_marks(
+                    scene,
+                    item.id,
+                    mpp * defaults::GROUP_LOCATOR_GLYPH_POINTS * 0.6 * grow,
+                )
+            }
+            _ if item.is_joint() => {
+                let world = scene.world_matrix(item.id).ok()?;
+                let at = world.w_axis.truncate();
+                let mpp = self.camera.metres_per_pixel(at, r)?;
+                let kids: Vec<DVec3> = operandi_core::skeleton::children(scene, item.id)
+                    .into_iter()
+                    .filter_map(|c| scene.world_matrix(c).ok())
+                    .map(|m| m.w_axis.truncate())
+                    .collect();
+                let mut marks = joint_marks(
+                    world,
+                    &kids,
+                    mpp * defaults::GROUP_LOCATOR_GLYPH_POINTS * 0.5 * grow,
+                );
+                // IK-43: a selected limited joint shows its allowed arcs.
+                if selected
+                    && let Some(ik) =
+                        operandi_core::ik_joint::settings(scene, item.id).filter(|j| j.limited())
+                {
+                    let size = kids.first().map_or(mpp * 30., |c| c.distance(at) * 0.4);
+                    let parent = item
+                        .parent
+                        .and_then(|p| scene.world_matrix(p).ok())
+                        .unwrap_or(glam::DMat4::IDENTITY);
+                    marks.extend(limit_fan_marks(parent, at, ik, size));
+                }
+                marks
+            }
+            _ if item.is_group_locator() => {
+                let world = scene.world_matrix(item.id).ok()?;
+                // A constant size on screen, like a camera at Display
+                // Size 0 (GL-10).
+                let at = world.transform_point3(DVec3::ZERO);
+                let mpp = self.camera.metres_per_pixel(at, r)?;
+                group_locator_marks(world, mpp * defaults::GROUP_LOCATOR_GLYPH_POINTS * grow)
+            }
+            _ => return None,
+        })
+    }
+
+    /// The Texture Locators of the texture layers selected in the Shader
+    /// Tree (TL-Q20). Only while the Shader Tree is in front (#151): its
+    /// selection lingers when another panel is shown, and the locators
+    /// stayed drawn with Show Texture Locators off.
+    pub(super) fn layer_shown_locators(&self) -> Vec<u64> {
+        if !self.shading_tab() {
+            return Vec::new();
+        }
+        let tree = &self.editor.scene.shader_tree;
+        self.shading
+            .selected
+            .iter()
+            .filter_map(|&id| match &tree.get(id)?.kind {
+                operandi_core::shader_tree::NodeKind::Texture(t) => t.locator,
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Draw every visible camera and light this view shows (CL-Q16). The
     /// selected one uses the selection colour; the camera this view looks
     /// through is not drawn.
@@ -960,25 +1098,11 @@ impl Operandi {
         self.draw_pose_handles(painter, r);
         let scene = &self.editor.scene;
         let drawing = &self.display.settings.drawing;
-        let through = self.camera.through.then(|| self.through_camera()).flatten();
-        // Light view: the light the view looks through isn't drawn either.
-        let through_light = self.through_light();
         let projector = self.camera.projector(r);
-        // Item Drawing size (Preferences > Display): camera and light
-        // glyphs draw this much larger.
-        let grow = scene.item_draw_size;
         // Texture Locators draw when selected, or when a selected Shading
         // layer uses them (provisional, TL-Q20: all of them would clutter),
         // or all of them with Show Texture Locators on.
-        let shown_locators: Vec<u64> = self
-            .shading
-            .selected
-            .iter()
-            .filter_map(|&id| match &scene.shader_tree.get(id)?.kind {
-                operandi_core::shader_tree::NodeKind::Texture(t) => t.locator,
-                _ => None,
-            })
-            .collect();
+        let shown_locators = self.layer_shown_locators();
         for item in scene.items.iter().filter(|i| scene.shows(i)) {
             if let Some(settings) = item.texture_locator() {
                 if self.brush_hides_locators() {
@@ -1107,129 +1231,17 @@ impl Operandi {
                 continue;
             }
             let selected = scene.selection.item == Some(item.id);
-            // CP-D01: Visible Default follows Show Cameras / Show Lights /
-            // Show Locators (GL-11), Yes always draws, No never.
-            let kind_shown = if item.camera.is_some() {
-                drawing.cameras
-            } else if item.light.is_some() {
-                drawing.lights
-            } else {
-                drawing.locators
-            };
-            if !scene.drawn_in_viewport(item.id, kind_shown) {
+            let Some(marks) = self.glyph_marks(item, r) else {
                 continue;
-            }
-            let marks = match (&item.camera, &item.light) {
-                (Some(camera), _) if through != Some(item.id) => {
-                    let Ok(world) = scene.world_matrix(item.id) else {
-                        continue;
-                    };
-                    // Display Size 0: a constant size on screen.
-                    let at = world.transform_point3(DVec3::ZERO);
-                    let size = if camera.stored.display_size > 0.0 {
-                        camera.stored.display_size
-                    } else {
-                        let Some(mpp) = self.camera.metres_per_pixel(at, r) else {
-                            continue;
-                        };
-                        mpp * defaults::CAMERA_GLYPH_POINTS
-                    };
-                    // CP-V10 Set Focus Distance: the frustum ends where
-                    // renders focus.
-                    let focus = scene.camera_focus_distance(item.id);
-                    if focus.is_some_and(|d| d != camera.focus_distance) {
-                        let mut shown = camera.clone();
-                        shown.focus_distance = focus.unwrap_or(camera.focus_distance);
-                        camera_marks(world, &shown, size * grow, selected)
-                    } else {
-                        camera_marks(world, camera, size * grow, selected)
-                    }
-                }
-                (_, Some(light)) if through_light != Some(item.id) => {
-                    let Ok(world) = scene.world_matrix(item.id) else {
-                        continue;
-                    };
-                    // A dot in the light's own colour at its centre.
-                    if let Some((c, _)) = projector.project(world.transform_point3(DVec3::ZERO)) {
-                        let [r, g, b] = light.color.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8);
-                        painter.circle_filled(c, 2.5, Color32::from_rgb(r, g, b));
-                    }
-                    if grow == 1. {
-                        light_marks(world, light, selected)
-                    } else {
-                        let mut grown = light.clone();
-                        grown.stored.display_size *= grow;
-                        light_marks(world, &grown, selected)
-                    }
-                }
-                _ if item.locator == Some(operandi_core::locator::LocatorKind::IkGoal) => {
-                    let Ok(world) = scene.world_matrix(item.id) else {
-                        continue;
-                    };
-                    ik_goal_marks(world, ik_goal_size(scene, item.id))
-                }
-                // ACS3 port phase 2: an Auto Rig controller's shape.
-                _ if item.locator == Some(operandi_core::locator::LocatorKind::Controller) => {
-                    self.controller_marks(item.id)
-                }
-                // ACS-30: a character rig's guide.
-                _ if item.locator == Some(operandi_core::locator::LocatorKind::Guide) => {
-                    let at = operandi_core::character_rig::world_pos(scene, item.id);
-                    let Some(mpp) = self.camera.metres_per_pixel(at, r) else {
-                        continue;
-                    };
-                    crate::character_rig_ui::guide_item_marks(
-                        scene,
-                        item.id,
-                        mpp * defaults::GROUP_LOCATOR_GLYPH_POINTS * 0.6 * grow,
-                    )
-                }
-                _ if item.is_joint() => {
-                    let Ok(world) = scene.world_matrix(item.id) else {
-                        continue;
-                    };
-                    let at = world.w_axis.truncate();
-                    let Some(mpp) = self.camera.metres_per_pixel(at, r) else {
-                        continue;
-                    };
-                    let kids: Vec<DVec3> = operandi_core::skeleton::children(scene, item.id)
-                        .into_iter()
-                        .filter_map(|c| scene.world_matrix(c).ok())
-                        .map(|m| m.w_axis.truncate())
-                        .collect();
-                    let mut marks = joint_marks(
-                        world,
-                        &kids,
-                        mpp * defaults::GROUP_LOCATOR_GLYPH_POINTS * 0.5 * grow,
-                    );
-                    // IK-43: a selected limited joint shows its allowed arcs.
-                    if selected
-                        && let Some(ik) = operandi_core::ik_joint::settings(scene, item.id)
-                            .filter(|j| j.limited())
-                    {
-                        let size = kids.first().map_or(mpp * 30., |c| c.distance(at) * 0.4);
-                        let parent = item
-                            .parent
-                            .and_then(|p| scene.world_matrix(p).ok())
-                            .unwrap_or(glam::DMat4::IDENTITY);
-                        marks.extend(limit_fan_marks(parent, at, ik, size));
-                    }
-                    marks
-                }
-                _ if item.is_group_locator() => {
-                    let Ok(world) = scene.world_matrix(item.id) else {
-                        continue;
-                    };
-                    // A constant size on screen, like a camera at Display
-                    // Size 0 (GL-10).
-                    let at = world.transform_point3(DVec3::ZERO);
-                    let Some(mpp) = self.camera.metres_per_pixel(at, r) else {
-                        continue;
-                    };
-                    group_locator_marks(world, mpp * defaults::GROUP_LOCATOR_GLYPH_POINTS * grow)
-                }
-                _ => continue,
             };
+            // A light: a dot in its own colour at its centre.
+            if let Some(light) = &item.light
+                && let Ok(world) = scene.world_matrix(item.id)
+                && let Some((c, _)) = projector.project(world.transform_point3(DVec3::ZERO))
+            {
+                let [r, g, b] = light.color.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8);
+                painter.circle_filled(c, 2.5, Color32::from_rgb(r, g, b));
+            }
             let color = if selected {
                 theme::viewport::selection()
             } else {

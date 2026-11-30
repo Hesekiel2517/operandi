@@ -19,13 +19,15 @@ tabs; a tab opens its tools beside it.
    scroll bar in either mode: scroll the tools with the mouse wheel, or
    drag them up and down. A small arrow at the top or bottom means there
    are more tools that way; click it to scroll a page. A button
-   without an icon shows its initials.
+   without an icon shows its initials. **Compact** leaves the keys off
+   its buttons; to show them, open the tab's form in the **Form Editor**
+   and turn on **Keys in Compact**.
 3. **Tool Tabs**: a strip of tabs on the side facing the views. In
    **Open** and **Compact** it shows while the pointer is over the tool
    bar and floats over the edge of the view, so the view never moves. It
-   hides again a moment after the pointer leaves the tool bar and the
-   strip, leaving a thin line at the bar's edge; turn **Auto-Hide Tool
-   Tabs** off in Preferences to keep them showing. The tabs start just
+   can also hide a moment after the pointer leaves the tool bar and the
+   strip, leaving a thin line at the bar's edge: turn on **Auto-Hide
+   Tool Tabs** in Preferences for that (it is off at first). The tabs start just
    under the view's header row. On a touch
    screen or pen tablet, tap the tool bar's edge to show the tabs for a few
    seconds. In **Collapsed** the strip is all of the tool bar: it always shows,
@@ -46,10 +48,14 @@ pick another one, which then shows on the button.
 ### Switch modes
 
 Drag the right edge of the tab strip; the pointer turns into a resize
-arrow over it. In **Open** this sizes the tool bar; drag inward past its
-narrowest width and it snaps to **Compact**, and further in to
-**Collapsed**. Drag outward to go back. **Layout > Tool Bar** has the
-three modes too.
+arrow over it. This edge is the tool bar's only handle: the line between
+the tool bar and the view doesn't drag. In **Open** dragging the edge
+sizes the tool bar; drag inward past its narrowest width and it snaps to
+**Compact**, and further in to **Collapsed**. Drag outward to go back.
+Each snap takes about the same travel, and one drag can go all the way
+and turn back without letting go. On the way through, the drag holds in
+**Compact** for a moment, so it's easy to stop there. **Layout > Tool
+Bar** has the three modes too.
 
 Switching keeps the tool you are using and the tab you are on. Each layout
 remembers its own mode, and layouts saved before the modes existed open in
@@ -84,7 +90,7 @@ own Tool Properties back.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| **Auto-Hide Tool Tabs** | The tabs show while the pointer is over the tool bar and hide again after it leaves. Off keeps them showing. | On |
+| **Auto-Hide Tool Tabs** | The tabs show while the pointer is over the tool bar and hide again after it leaves. Off keeps them showing. | Off |
 | **Tool Tab Hide Delay** | How long the tabs stay after the pointer leaves the tool bar. | 0.35 s |
 | **Compact Tool Name Delay** | How soon a tool in the **Compact** tool bar shows its name. | 250 ms |
 | **Button Stack Hold Time** | How long to hold a stacked button before its list opens. | 350 ms |
