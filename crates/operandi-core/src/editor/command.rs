@@ -357,8 +357,9 @@ pub enum Command {
         item: u64,
         splats: Box<crate::splat_item::SplatItem>,
     },
-    /// A proxy mesh for Gaussian Splats `item`: a child mesh item of these
-    /// points (in the item's space), set as its Proxy, one undo step.
+    /// A proxy mesh for Gaussian Splats or VDB Volume `item`: a child mesh
+    /// item of these points (in the item's space), set as its Proxy, one
+    /// undo step.
     MakeSplatProxy {
         item: u64,
         points: Vec<glam::DVec3>,

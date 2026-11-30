@@ -19,7 +19,19 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = PORT_GAPS_VERSION;
+const CURRENT_VERSION: u32 = VOLUME_DEFORMERS_VERSION;
+/// Version 80: deformers and a proxy on VDB Volumes (`Item::mesh_stack`
+/// and `Volume::proxy` on a volume item, volume_stack.rs). A v79 build
+/// would refuse the stack (and the unknown field); a volume without
+/// either keeps its older number.
+const VOLUME_DEFORMERS_VERSION: u32 = 80;
+fn has_v80_volume_deformers(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| {
+        i.volume
+            .as_deref()
+            .is_some_and(|v| v.proxy != 0 || i.mesh_stack.is_some())
+    })
+}
 /// Version 79: settings added when the kit ports were completed (VDB
 /// Volume sequences, Gamma and Cache Frames; ...). A v78 build would
 /// refuse the unknown fields; a scene that leaves them at their defaults
@@ -764,7 +776,9 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v79_port_gaps(scene) {
+        version: if has_v80_volume_deformers(scene) {
+            VOLUME_DEFORMERS_VERSION
+        } else if has_v79_port_gaps(scene) {
             PORT_GAPS_VERSION
         } else if has_v78_pass_items(scene) {
             PASS_GROUP_ITEMS_VERSION
@@ -962,6 +976,9 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < VOLUME_DEFORMERS_VERSION && has_v80_volume_deformers(&doc.scene) {
+        return Err("Deformers on VDB Volumes require native version 80".into());
     }
     if doc.version < PORT_GAPS_VERSION && has_v79_port_gaps(&doc.scene) {
         return Err("These settings require native version 79".into());
