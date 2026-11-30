@@ -696,6 +696,8 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         "typeop.richtext.item" => "text",
         "typeop.modifier.item" => "transform",
         "prim.arc.item" => "arc",
+        // Placeholder icon until the icon studio has a screw (#185).
+        "qk.screws" => "cylinder",
         "poly.bevel.item" => "bevel",
         "poly.smshift.item" => "smooth-shift",
         "subdivide.tool.item" => "subdivide-smooth",

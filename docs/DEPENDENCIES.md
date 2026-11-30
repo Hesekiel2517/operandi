@@ -1051,6 +1051,18 @@ compiled plug-ins are not used, and nothing from the Modo SDK it builds
 against. Not a crate dependency. Credited in About, the Auto Rig tooltip,
 AUTHORS.md and the guide's Auto Rig page.
 
+## qk screws (2026-11-30, Screw op; GitHub #185)
+
+The Screw Mesh Stack op (`operandi-core/src/meshops/meshop_screw.rs`,
+`screw_parts.rs`, `screw_heads.rs`, `screw_marks.rs`, `screw_catalog.json`)
+is ported from **qk screws 3.0**, part of Leonard's own qk CAD kit
+(Quadratkollektiv, version 1.66.6), contributed by its author under
+Operandi's licence. Ported: the catalog, the ISO thread body, the
+procedural and hex heads, nut, washer and standoff shells and the stroke
+font for markings. Not ported: its modelled OBJ heads, its Shader Tree
+material setup and its batch exporter. Nothing from the Modo SDK or
+Foundry. Not a crate dependency.
+
 ## Curve fitting from VectorCraft (2026-11-17)
 
 `crates/operandi-core/src/curve_tools/curve_fit.rs` is adapted from VectorCraft

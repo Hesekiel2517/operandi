@@ -587,6 +587,8 @@ mod meshop_radial_sweep;
 mod meshop_rotate_effector;
 #[path = "meshops/meshop_scene.rs"]
 mod meshop_scene;
+#[path = "meshops/meshop_screw.rs"]
+pub mod meshop_screw;
 #[path = "meshops/meshop_selection.rs"]
 pub mod meshop_selection;
 #[path = "meshops/meshop_selection_items.rs"]
@@ -667,6 +669,12 @@ pub mod scene_time;
 pub mod schematic_layout;
 #[path = "rigging/schematic_pages.rs"]
 pub mod schematic_pages;
+#[path = "meshops/screw_heads.rs"]
+mod screw_heads;
+#[path = "meshops/screw_marks.rs"]
+mod screw_marks;
+#[path = "meshops/screw_parts.rs"]
+pub mod screw_parts;
 #[path = "meshops/script_mesh.rs"]
 pub mod script_mesh;
 #[path = "rigging/skeleton.rs"]

@@ -5112,3 +5112,10 @@ Beyond Modo, ported with the author's agreement (licences in docs/DEPENDENCIES.m
 - Auto Part by Distance... (Geometry > Polygon menu; the Polygon tab is full): pieces whose bounding boxes lie within Search Distance (in XZ, XY, YZ or 3D) share a part, numbered or random names with Prefix and Seed.
 - Random falloff (`falloff.random`): a random weight per element, selection island or Part tag; Seed (1074), Bipolar.
 - Not ported yet: PartActionCenter (waits for the action-centre rework), CurveToPolyline, SelectWithinSelection, UVTransform.
+
+## 2026-11-30 — Screw op (branch screw-meshop, GitHub #185)
+
+Beyond Modo: ported from Leonard's own qk screws kit (docs/DEPENDENCIES.md).
+- Screw Mesh Stack op (`qk.screws`, Add Operator > Create > Primitives): screw, hex nut, washer, hex standoff, large washer; M1–M12, M2.5, ST2.9–ST4.8; 19 heads, 5 ends, norm check / snap, pivot, resolution, SubD / Catmull-Clark support edges, raised head markings, surface → material, position / rotation, Replace Input. Designation and norm hints as notes on the row.
+- Geometry matches the kit's Python core on 14 reference parts (point and polygon counts, volume, bounds). One fix over the kit: end faces wider than the thread root (ST sizes with Dog Point or Threaded Pin) left open edges; they now take the root radius.
+- Not ported: modelled OBJ heads, the Shader Tree material button, the batch exporter. Placeholder icon: cylinder. Guide: modeling/screw.md.

@@ -51,6 +51,7 @@
         - [Capsule](modeling/capsule.md)
         - [Text](modeling/text.md)
         - [Rich Text](modeling/rich-text.md)
+        - [Screw](modeling/screw.md)
         - [Arc](modeling/arc.md)
         - [Tube](modeling/tube.md)
         - [Solid Sketch](modeling/solid-sketch.md)
