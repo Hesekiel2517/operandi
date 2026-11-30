@@ -207,6 +207,8 @@ impl Operandi {
             root.style.unsaved = dirty;
             root.accepts_children = true;
             root.fixed = true;
+            // The current scene renames in place (the tester, 2026-11-30).
+            root.renamable = current && self.editor.session.live.is_none();
             root.tip = Some(if current {
                 "The current scene. Drop an item here to unparent it.".into()
             } else {
@@ -593,6 +595,13 @@ impl Operandi {
                     self.run(Command::SelectItems(family));
                 }
             }
+            // Double-clicking the current scene's name renames it.
+            TreeEvent::DoubleClick(ItemKey::Scene(s))
+                if s == here && self.editor.session.live.is_none() =>
+            {
+                let name = self.scene_row_name(self.scenes.active);
+                self.items_tree.start_rename(ItemKey::Scene(s), &name);
+            }
             TreeEvent::DoubleClick(_) => {}
             TreeEvent::Disclosure { key, subtree } => self.item_disclosure(key, subtree),
             TreeEvent::Attributes(_) => {}
@@ -605,6 +614,10 @@ impl Operandi {
                     quoted(&name)
                 ));
             }
+            TreeEvent::Rename {
+                key: ItemKey::Scene(s),
+                name,
+            } if s == here => self.rename_scene(&name),
             TreeEvent::Rename { key, name } => {
                 if let ItemKey::Item(s, id) = key
                     && s == here
@@ -1208,6 +1221,24 @@ impl TreeHooks<ItemKey> for ItemsHooks<'_> {
         let index = |s: u64| self.app.scenes.tabs.iter().position(|t| t.id == s);
         match key {
             ItemKey::Scene(s) => {
+                // The current scene's row renames (the tester, 2026-11-30).
+                if s == here {
+                    self.app.menu_owned_input = true;
+                    if ui
+                        .gated(
+                            crate::unavailable::unless(
+                                self.app.editor.session.live.is_none(),
+                                crate::unavailable::TOOL_ACTIVE,
+                            ),
+                            Button::new("Rename…"),
+                        )
+                        .clicked()
+                    {
+                        _rename();
+                        ui.close();
+                    }
+                    ui.separator();
+                }
                 if let Some(i) = index(s) {
                     self.action = self.action.take().or(self.app.scene_row_menu_ui(ui, i));
                 }

@@ -1084,6 +1084,9 @@ struct Operandi {
     rig_row: Option<items_tree::ItemKey>,
     /// The Items list's scene root row: collapsed, and where it was drawn.
     scene_collapsed: bool,
+    /// While a rename of a never-saved scene opens Save As: the name it
+    /// suggests (`rename_scene`).
+    scene_save_name: Option<String>,
     scene_root_rect: Option<Rect>,
     show_plane: bool,
     show_diagnostics: bool,
@@ -1495,6 +1498,9 @@ struct Operandi {
     /// a plain lasso keeps only the selected elements it encloses, through.
     lasso_within: bool,
     selection_context_requested: bool,
+    /// Menu entries that can't apply to the selection, by label, with why
+    /// (`not_applicable_now`), set when a selection menu opens.
+    menu_not_applicable: std::collections::BTreeMap<&'static str, String>,
     /// A Command-press waiting for its release to open the modeling menu.
     modeling_menu_pressed: bool,
     /// Edge mode: time and place of the last ordinary select press, so the
@@ -2001,6 +2007,7 @@ impl Operandi {
             open_skins: Default::default(),
             rig_row: None,
             scene_collapsed: false,
+            scene_save_name: None,
             scene_root_rect: None,
             show_plane: false,
             show_diagnostics: false,
@@ -2229,6 +2236,7 @@ impl Operandi {
             lasso_partial_held: false,
             lasso_within: false,
             selection_context_requested: false,
+            menu_not_applicable: Default::default(),
             modeling_menu_pressed: false,
             last_component_press: None,
             select_press_hit: false,
