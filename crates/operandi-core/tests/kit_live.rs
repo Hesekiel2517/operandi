@@ -154,10 +154,10 @@ fn a_session_sends_the_scene_once_then_only_changes_and_keeps_the_newest_picture
     // Both pictures arrive before anyone looks: only the second is kept.
     until("the second picture", || s.state() == LiveState::Running);
     let frame = loop {
-        if let Some(f) = s.take_frame() {
-            if f.colour(0, 0)[0] == 200 {
-                break f;
-            }
+        if let Some(f) = s.take_frame()
+            && f.colour(0, 0)[0] == 200
+        {
+            break f;
         }
         std::thread::sleep(Duration::from_millis(5));
     };
