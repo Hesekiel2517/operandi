@@ -10418,3 +10418,14 @@ Built from the public LWO2/LWOB format documents; nothing here claims Modo parit
 - LWO-Q04 **Pivots.** A layer's pivot becomes the item position and points are stored relative to it (world places kept); a child's position is its pivot less its parent's. Export writes the item's world position as the pivot and bakes rotation and scale into the points. *Provisional.*
 - LWO-Q05 **LWO3.** Geometry chunks are read as LWO2's; surfaces come in by name with default settings and clips by their first still name. *Provisional: no public LWO3 document was used.*
 
+## LightWave LWS scene export and import (no spec; 2026-11-30, branch lws-scenes, provisional)
+
+Built from the public LWSC version 3 scene document; nothing here claims Modo parity.
+
+- LWS-Q01 **Object path.** Export writes the object file's absolute path in `LoadObjectLayer`; import tries that path, then beside the scene, then `Objects` beside it or one level up. *Provisional.*
+- LWS-Q02 **Zoom Factor.** Read as 2 × focal length / film width (1 / tan of half the horizontal field of view); import sets Film Fit to Horizontal. *Provisional.*
+- LWS-Q03 **Light intensity.** 100 % (1.0) means a new Operandi light of that kind's default intensity. *Provisional: no physical unit match.*
+- LWS-Q04 **Light colour.** Written and read as sRGB 0..1 (version 3); older files' 0..255 are divided by 255. *Provisional.*
+- LWS-Q05 **Spotlight cone.** `ConeAngle` is the half angle and `EdgeAngle` the soft edge, both degrees. Linear falloff (1) comes in as inverse distance. *Provisional.*
+- LWS-Q06 **Animation.** Export keys every frame of the scene range with linear spans; import keeps only the first key of each channel, with a note. *Provisional.*
+

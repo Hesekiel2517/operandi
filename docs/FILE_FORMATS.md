@@ -117,6 +117,15 @@ Each mesh holds at most 100 million points and 100 million polygons
   procedural layers, bump, envelopes, NORM maps, smoothing groups, LWO3
   surface settings. Provisional: LWO-Q01..Q05. Corpus check:
   `OPERANDI_LWO_DIR=<folder> cargo test --locked --workspace -- lwo_local_corpus --ignored --nocapture`.
+- LightWave LWS scenes (2026-11-30, `interchange/lws.rs`) export LWSC 3:
+  meshes as layers of an .lwo beside the scene (each in its own space,
+  `lwo_write::Places::Local`), Group Locators as null objects, lights
+  (distant, point, spot, linear for Cylinder, area) and cameras, each with
+  its local position, HPB rotation and scale, parent and visibility. An
+  animated scene gets a key per frame. Import reads the objects through the
+  LWO reader, nulls, lights, cameras, parents, pivots, the first motion key
+  (ZXY order: LightWave's HPB mirrored), frame rate and range. Provisional:
+  LWS-Q01..Q06.
 - Alembic (Ogawa) reads polygon and subdivision meshes at their first
   sample with transforms baked and `uv` as Texture; it writes one polygon
   mesh per visible item with UVs. Alembic's clockwise winding is reversed

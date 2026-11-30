@@ -130,8 +130,19 @@ struct Surf {
     images: Vec<Picture>,
 }
 
+/// How items' places go into the layers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Places {
+    /// A standalone object: world points, the item's world position as
+    /// the layer pivot, the nearest mesh item above as the parent layer.
+    World,
+    /// The object of an LWS scene, which holds the transforms: each
+    /// layer's points in its item's own space, pivot zero, no parents.
+    Local,
+}
+
 /// The LWO file for a scene.
-pub(super) fn write(scene: &Scene, report: &mut ExportReport) -> Result<Vec<u8>> {
+pub(super) fn write(scene: &Scene, report: &mut ExportReport, places: Places) -> Result<Vec<u8>> {
     let turn = io_options().file_to_scene().transpose();
     let items: Vec<&crate::Item> = scene.items.iter().filter(|i| i.is_mesh()).collect();
     if items.iter().all(|i| i.mesh.faces.is_empty()) {
@@ -173,7 +184,10 @@ pub(super) fn write(scene: &Scene, report: &mut ExportReport) -> Result<Vec<u8>>
     let mut notes = BTreeSet::new();
     let mut baked = 0usize;
     for (n, item) in items.iter().enumerate() {
-        let world = scene.world_matrix(item.id)?;
+        let world = match places {
+            Places::World => scene.world_matrix(item.id)?,
+            Places::Local => glam::DMat4::IDENTITY,
+        };
         let (scale, rotation, _) = world.to_scale_rotation_translation();
         if (scale - DVec3::ONE).abs().max_element() > 1e-9
             || rotation.angle_between(glam::DQuat::IDENTITY) > 1e-9
@@ -191,7 +205,9 @@ pub(super) fn write(scene: &Scene, report: &mut ExportReport) -> Result<Vec<u8>>
             .u16(u16::from(!item.visible))
             .vec(pivot)
             .s0(&item.name);
-        if let Some(p) = parent.and_then(|p| layer_of.get(&p)) {
+        if places == Places::World
+            && let Some(p) = parent.and_then(|p| layer_of.get(&p))
+        {
             l.u16(*p as u16);
         }
         out.chunk(b"LAYR", l);

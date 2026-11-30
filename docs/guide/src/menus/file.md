@@ -41,6 +41,7 @@ The entries of the **File** menu, in order. A **▸** opens a submenu. Keys in b
   - **STEP (.step)…** · `scene.saveAs format:step export:true`
   - **IGES (.iges)…** · `scene.saveAs format:iges export:true`
   - **LWO (.lwo)…** · `scene.saveAs format:lwo export:true`
+  - **LWS Scene (.lws)…** · `scene.saveAs format:lws export:true`
 - **Export Material as MaterialX…** · `operandi.materialx.export`
 - **Load Preset…** · `preset.do`
 - **Save Item Preset…** · `preset.saveAs`

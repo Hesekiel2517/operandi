@@ -861,19 +861,55 @@ pub(super) fn import(
     turn: DMat3,
     notes: &mut Vec<String>,
 ) -> Result<Scene> {
+    let mut scene = Scene::default();
+    let mut more = BTreeSet::new();
+    let placed = add_object(&mut scene, bytes, path, turn, &mut more)?;
+    let first = placed.iter().find(|p| p.has_faces).map(|p| p.item);
+    if first.is_none() {
+        return Err("The file has no polygons to import; current document preserved".into());
+    }
+    scene.select_item(first);
+    scene.validate()?;
+    notes.extend(more);
+    Ok(scene)
+}
+
+/// A layer that became an item.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Placed {
+    /// The layer's number in the file (`LAYR`).
+    pub number: u16,
+    /// Its place among the file's layers, from 0.
+    pub order: usize,
+    pub item: u64,
+    /// The layer's pivot (scene space): the item's position before any
+    /// parent is subtracted.
+    pub pivot: DVec3,
+    pub has_faces: bool,
+}
+
+/// Add a LightWave object's surfaces and layers to `scene` (each layer an
+/// item, parented as the file says). Layers with no polygons are left out
+/// unless another layer is under them.
+pub(super) fn add_object(
+    scene: &mut Scene,
+    bytes: &[u8],
+    path: &Path,
+    turn: DMat3,
+    notes: &mut BTreeSet<String>,
+) -> Result<Vec<Placed>> {
     let stem = path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Mesh".into());
     let mut file = parse(bytes)?;
     let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
-    let mut scene = Scene::default();
     let mut found_pictures: BTreeMap<u32, Option<PathBuf>> = BTreeMap::new();
     // Material groups, in the file's surface order.
     for name in file.surface_order.clone() {
         let surf = file.surfaces[&name].clone();
         surface(
-            &mut scene,
+            scene,
             &name,
             &surf,
             &file.clips,
@@ -884,9 +920,7 @@ pub(super) fn import(
     }
     let single = file.layers.len() == 1;
     let parents: BTreeSet<u16> = file.layers.iter().filter_map(|l| l.parent).collect();
-    // Layer number → (item id, world pivot).
-    let mut placed: BTreeMap<u16, (u64, DVec3)> = BTreeMap::new();
-    let mut first = None;
+    let mut placed: Vec<Placed> = Vec::new();
     let mut wanted_parents: Vec<(u64, u16)> = Vec::new();
     let layers = std::mem::take(&mut file.layers);
     for (n, layer) in layers.into_iter().enumerate() {
@@ -917,33 +951,31 @@ pub(super) fn import(
         item.visible = !hidden;
         item.transform.translation = pivot;
         let id = item.id;
-        if has_faces {
-            first.get_or_insert(id);
-        }
-        placed.entry(number).or_insert((id, pivot));
+        placed.push(Placed {
+            number,
+            order: n,
+            item: id,
+            pivot,
+            has_faces,
+        });
         if let Some(p) = parent {
             wanted_parents.push((id, p));
         }
     }
     for (id, p) in wanted_parents {
-        let Some(&(parent, parent_pivot)) = placed.get(&p) else {
+        let Some(parent) = placed.iter().find(|l| l.number == p).copied() else {
             continue;
         };
-        if parent == id || ancestors(&scene, parent).contains(&id) {
+        if parent.item == id || ancestors(scene, parent.item).contains(&id) {
             continue;
         }
         if let Some(item) = scene.items.iter_mut().find(|i| i.id == id) {
-            item.parent = Some(parent);
-            item.transform.translation -= parent_pivot;
+            item.parent = Some(parent.item);
+            item.transform.translation -= parent.pivot;
         }
     }
-    if first.is_none() {
-        return Err("The file has no polygons to import; current document preserved".into());
-    }
-    scene.select_item(first);
-    scene.validate()?;
     notes.extend(file.notes);
-    Ok(scene)
+    Ok(placed)
 }
 
 fn ancestors(scene: &Scene, mut id: u64) -> Vec<u64> {
