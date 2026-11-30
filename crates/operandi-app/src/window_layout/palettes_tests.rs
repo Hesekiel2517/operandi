@@ -530,3 +530,42 @@ fn an_open_palette_lets_an_idle_app_rest() {
         "an idle frame with a palette open asks for the next one in {delay:?}"
     );
 }
+
+#[test]
+fn a_dialog_in_the_main_window_takes_the_floating_windows_off_the_top() {
+    // A floating window on top covered Preferences, out of reach; while a
+    // dialog is open the floating windows are plain windows.
+    let root = data_root();
+    let (mut a, ctx) = app(&root);
+    a.execute("layout.window hash:groups open:true");
+    let frame = |a: &mut Operandi| {
+        let mut input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)),
+            focused: true,
+            ..Default::default()
+        };
+        input.viewports.entry(ViewportId::ROOT).or_default().focused = Some(true);
+        let _ = ctx.run(input, |ctx| {
+            a.begin_input(ctx);
+            a.update_floating_level(ctx);
+            a.compose(ctx);
+        });
+    };
+    for _ in 0..3 {
+        frame(&mut a);
+    }
+    assert!(a.floating_on_top, "no dialog: the palette stays on top");
+    a.open_preferences();
+    for _ in 0..3 {
+        frame(&mut a);
+    }
+    assert!(
+        !a.floating_on_top,
+        "Preferences open: palettes are plain windows"
+    );
+    a.show_preferences = false;
+    for _ in 0..3 {
+        frame(&mut a);
+    }
+    assert!(a.floating_on_top, "Preferences closed: back on top");
+}
