@@ -10374,6 +10374,38 @@ Built: the Muscle and Muscle Push Mesh Stack steps, Add Muscle, Attach Muscles, 
 - MU-Q12 **Icons.** Add Muscle, Attach Muscles, Set Rest and Add Arm Muscles use existing icons as placeholders (capsule, skin-mesh, update-rest-pose, biped-rig) until the studio icons Muscle and Attach Muscles are rendered and approved. *Update 2026-11-28:* studio icons `muscle` and `attach-muscles` rendered and wired (Add Muscle / Muscle step, Attach Muscles / Muscle Push step), awaiting Jason's visual approval; Set Rest and Add Arm Muscles keep their existing icons.
 - MU-Q13 **On the item (Jason, 2026-11-29).** A selected muscle shows its Muscle step in the item's Properties (in place of Subdivision), has the muscle icon in the Items list, and a new muscle gets a red wireframe colour through Draw Options (CP-D07), which the user can change; a muscle always draws in that colour, lifted halfway to white while selected (changed 2026-11-29: the view's active wire colour made a selected or last-touched muscle near black). *Built.*
 
+## Viewport zones and the Windows pie (2026-11-29, branch layout-pie-2, provisional)
+
+Built on Leo's request (window_pie.rs): three fixed zones around the view
+area, each on or off with a content the user picks, and a pie
+(`pie.windows`) that toggles them and switches layouts.
+
+- **WIN-PIE-Q1 Zones, sizes, defaults.** Leo's: Left Viewport about 40% of
+  the views' width and as tall as them; Right Viewport about 22% of the
+  width and the full height; Lower Viewport about 35% of the height, under
+  the Left one and the views but not the Right one. Defaults: Preview,
+  Mesh Stack, Schematic. Built: zones are dock-tree panes beside the view
+  area, never in its frame tree (LAY-Q11); closing one gives the views
+  exactly their room back. Provisional: after any zone change the open
+  zones go back to these sizes (a divider drag on another zone is lost);
+  one content shows in one zone at a time; a side-column panel a zone
+  shows leaves its tab group meanwhile; the zones and their contents are
+  kept per layout in `window-zones.json` in the data folder, not in the
+  layout files; in a layout already docked by hand (side columns in the
+  dock tree) the zones go around the whole tree. Until Jason's side-column
+  rework says where these kinds live.
+- **WIN-PIE-Q2 Key: Option+Space (Alt+Space).** Leo chose Alt+Space for
+  this pie (2026-11-29). UIC-63 gives Alt+Space to the quick-access
+  popover, which isn't built yet; the popover would need another key.
+  **Needs the maintainer's decision.**
+- **WIN-PIE-Q3 The strip and the pie's slots.** Each zone, and each view
+  while a zone is open, has a row of content icons from the existing
+  icon set (placeholders until the icon studio has zone icons: cube,
+  uv-unwrap, eye, render, stacked, schematic, tree-node-material,
+  tree-shader, hierarchy). On the views only 3D View and UV View act (in
+  place); the rest are greyed. The pie: W/E/S the zones, N, NE, SE, SW,
+  NW the first five layouts (Operandi ships three: Model, Animate, UV).
+
 ## Muscles, stage 2 part A: any item drives the skin (MU-60..66, 2026-11-29, branch muscles-stage2-a-item-influences, provisional)
 
 Built: the skin step takes any item with a place as an influence; `operandi.skin.addInfluence`, `fillByDistance` (and its dialog) and `removeInfluence`. Where the spec left room:

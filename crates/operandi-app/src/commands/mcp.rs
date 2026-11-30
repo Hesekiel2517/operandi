@@ -1020,6 +1020,9 @@ fn panel_name(kind: panel_registry::PanelKind) -> &'static str {
         PanelKind::RenderPasses => "render_passes",
         PanelKind::NodeView => "node_view",
         PanelKind::ToolProperties => "tool_properties",
+        PanelKind::Schematic => "schematic",
+        PanelKind::Preview => "preview",
+        PanelKind::Render => "render",
         // A layout's tab of a kind this build lacks (LAY-49).
         PanelKind::Missing(_) => "missing",
     }

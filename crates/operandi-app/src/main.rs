@@ -678,6 +678,8 @@ mod volume_cache;
 mod volume_gpu;
 #[path = "items/volume_ui.rs"]
 mod volume_ui;
+#[path = "window_layout/window_pie.rs"]
+mod window_pie;
 // Pen-tablet input is read only on macOS; elsewhere the code is unused.
 #[path = "render/bake_dialogs.rs"]
 mod bake_dialogs;
@@ -1362,6 +1364,8 @@ struct Operandi {
     absolute_open: bool,
     /// The read-only node graph window (NM-15).
     graph_window: node_material_ui::GraphWindow,
+    /// What the Windows pie docked and split (window_pie.rs).
+    window_pie: window_pie::WindowPie,
     /// The Snaps and Precision panel is open (snaps_panel.rs).
     snaps_open: bool,
     /// The preset browser (preset_browser.rs), boxed: Operandi is big.
@@ -2141,6 +2145,7 @@ impl Operandi {
             absolute: Default::default(),
             absolute_open: false,
             graph_window: Default::default(),
+            window_pie: Default::default(),
             snaps_open: false,
             preset_browser: Box::new(preset_browser::PresetBrowser::new(
                 std::env::temp_dir().join("operandi-thumbs"),
@@ -4084,6 +4089,7 @@ impl Operandi {
         self.palettes_frame(ctx);
         self.dot_requests();
         self.close_panel_requests();
+        self.zone_requests();
         self.render_window(ctx);
         self.node_view_frame();
         self.preview_window(ctx);
@@ -5035,6 +5041,9 @@ mod pie_engine_tests;
 #[cfg(test)]
 #[path = "menus/pie_menu_tests.rs"]
 mod pie_menu_tests;
+#[cfg(test)]
+#[path = "window_layout/window_pie_tests.rs"]
+mod window_pie_tests;
 
 #[cfg(test)]
 #[path = "files/bridge_recovery_save_tests.rs"]

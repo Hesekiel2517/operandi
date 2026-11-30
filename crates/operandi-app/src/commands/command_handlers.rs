@@ -1490,7 +1490,7 @@ fn select_answers(r: &mut Commands) {
 }
 
 /// Why Render and Preview are greyed in a build without Cycles.
-const NO_CYCLES: &str = "This build has no Cycles renderer";
+pub(crate) const NO_CYCLES: &str = "This build has no Cycles renderer";
 
 fn form_editor(r: &mut Commands) {
     on_words(r, FORM_COMMANDS, |a, c| {
@@ -1955,6 +1955,7 @@ fn phrases(r: &mut Commands) {
     crate::python_ui::register(r);
     crate::pie_forms::register(r);
     crate::panel_popover::register(r);
+    crate::window_pie::register(r);
     crate::form_icons::register(r);
     on_words(r, &["view.topologyMode"], |a, c| {
         a.set_topology_mode(c.rest)
