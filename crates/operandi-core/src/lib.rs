@@ -481,6 +481,8 @@ pub mod kit_folder;
 pub mod kit_import;
 #[path = "scene_items/kit_item.rs"]
 pub mod kit_item;
+#[path = "kits/kit_live.rs"]
+pub mod kit_live;
 #[path = "kits/kit_manifest.rs"]
 pub mod kit_manifest;
 #[path = "kits/kit_reference.rs"]
@@ -489,6 +491,8 @@ pub mod kit_reference;
 pub mod kit_render;
 #[path = "anim/layer_channels.rs"]
 pub mod layer_channels;
+#[path = "kits/live_delta.rs"]
+pub mod live_delta;
 #[path = "meshops/mesh_stack.rs"]
 pub mod mesh_stack;
 #[path = "meshops/mesh_stack_builtin.rs"]

@@ -20,6 +20,12 @@ The buttons are at the left of the **Mode bar**. **Alt+Shift+Space** steps to th
 Before you click, what a click would pick lights up under the pointer. In
 **Items** mode the whole item lights up.
 
+In **Items** mode a click on a camera, light or locator in the viewport
+selects it too: click any line of its shape. Its shape is drawn over the
+meshes, so it is picked even when a mesh is behind it. Only shapes the view
+draws can be picked: turn on **Show Cameras**, **Show Lights** or **Show
+Locators** in the view's options (**O**) to see them.
+
 ## Selecting with the mouse
 
 | Do this | To |
