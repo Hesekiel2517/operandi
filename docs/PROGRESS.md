@@ -5127,3 +5127,8 @@ Beyond Modo, ported with the author's agreement (licences in docs/DEPENDENCIES.m
 - Subdivide: Loop method (dialog, `poly.subdivide loop`, Mesh Stack Subdivide type 4): triangles into four, Loop's rules, selection outline and borders by the border rule; non-triangles refused. UVs split straight; edge weights not used.
 - Select > Lasso Style > Within Selection (`operandi.lasso.within`, also in the view's lasso menu): a plain lasso keeps only the selected elements it encloses, through, in any shading.
 - Left out on purpose: CurveToPolyline (Freeze already does fixed spans and angle refinement), UVTransform (the transform tools already work on UVs in the UV view), triangulate / decimate / parameterize / approximate (Triple, Quadric Reduce, LSCM/ABF/SLIM cover them; approximate is a CGAL research tool), skeleton (worth a project of its own). GUI check pending (no GUI pass from the cloud).
+## 2026-11-30 — Straight Skeleton (branch taz-skeleton)
+
+Beyond Modo, after the idea of Taz's skeleton kit (docs/DEPENDENCIES.md).
+- Straight Skeleton... (Geometry > Polygon menu, `poly.skeleton`): each flat piece of the selected polygons (all with none selected), holes included. Skeleton: one polygon per outline edge. Roof: raised by Scale × distance from the outline, Maximum Height cuts it flat. Inset: the outline moved in by Offset without overlaps, the inner part raised by Shift. Offset Copy: new polygons at the offset (Steps copies), the piece kept. One undo step; the new polygons end up selected.
+- Not ported: the kit's Offset mode (moving the existing points onto the offset), outward offsets, the Mesh Stack operator, a live tool with handles. Provisional: UVs of new points are blended by distance from the owning polygon's corners.

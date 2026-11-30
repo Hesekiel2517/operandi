@@ -360,8 +360,13 @@ pub use polygon_subdivide::{
     SubdivideBoundary, SubdivideMethod, SubdivideOptions, SubdivideOutcome, SubdividePreset,
     UnsubdivideOptions, UnsubdividePreset,
 };
+#[path = "polygons/skeleton_tool.rs"]
+pub mod skeleton_tool;
+pub use skeleton_tool::{SkeletonMode, SkeletonOptions, SkeletonOutcome, skeleton_geometry};
 #[path = "polygons/polygon_triple.rs"]
 pub mod polygon_triple;
+#[path = "polygons/straight_skeleton.rs"]
+pub mod straight_skeleton;
 pub use polygon_triple::*;
 #[path = "polygons/mesh_cleanup.rs"]
 pub mod mesh_cleanup;

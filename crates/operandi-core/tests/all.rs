@@ -867,6 +867,8 @@ mod stab02_ownership;
 mod stab02c_activation;
 #[path = "statistics.rs"]
 mod statistics;
+#[path = "straight_skeleton.rs"]
+mod straight_skeleton;
 #[path = "subdivide_loop.rs"]
 mod subdivide_loop;
 #[path = "subdivision_commands.rs"]

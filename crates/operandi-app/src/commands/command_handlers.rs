@@ -2081,6 +2081,9 @@ fn phrases(r: &mut Commands) {
     on_words(r, &["operandi.autoPart"], |a, c| {
         a.kit_dialog_line(taz_kits_dialog::KitDialogKind::AutoPart, c.rest)
     });
+    on_words(r, &["poly.skeleton"], |a, c| {
+        a.kit_dialog_line(taz_kits_dialog::KitDialogKind::Skeleton, c.rest)
+    });
     on(r, &["select.shortestPath"], |a, _| a.shortest_path());
     on(r, &["select.conditionalLoop"], |a, _| a.conditional_loop());
     on(r, &["select.lazyState"], |a, _| {

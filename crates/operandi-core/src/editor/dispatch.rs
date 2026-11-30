@@ -125,6 +125,9 @@ impl Editor {
         if let Command::AutoPart(options) = cmd {
             return self.auto_part(options).map(|_| ());
         }
+        if let Command::Skeleton(options) = cmd {
+            return self.straight_skeleton(options);
+        }
         if let Command::Tack(t) = cmd {
             return self.tack(t);
         }
