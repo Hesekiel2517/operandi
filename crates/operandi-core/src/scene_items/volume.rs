@@ -140,11 +140,11 @@ pub struct Volume {
     /// The proxy mesh item the volume follows (Skin, Wrap or any stack on
     /// it), 0 for none (volume_stack.rs). Left out of the file when 0, so
     /// a scene without one still opens in a version 71 build.
-    #[serde(skip_serializing_if = "is_zero")]
+    #[serde(skip_serializing_if = "is_no_item")]
     pub proxy: u64,
 }
 
-fn is_zero(v: &u64) -> bool {
+fn is_no_item(v: &u64) -> bool {
     *v == 0
 }
 
