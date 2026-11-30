@@ -161,6 +161,49 @@ fn kit_state_round_trips_and_defaults_to_nothing_on() {
     assert_eq!(KitState::read(&path), state);
 }
 
+#[test]
+fn bundled_kits_are_on_until_turned_off_and_an_installed_kit_replaces_one() {
+    let root = temp_dir("bundled");
+    let (user, app) = (root.join("Kits"), root.join("Bundled"));
+    for (dir, id) in [
+        (&app, "hydra"),
+        (&app, "extra"),
+        (&user, "extra"),
+        (&user, "alpha"),
+    ] {
+        std::fs::create_dir_all(dir.join(id)).unwrap();
+        std::fs::write(dir.join(id).join("kit.toml"), manifest(id, "abc1", "h")).unwrap();
+    }
+    let found = kit_folder::discover_all(&user, Some(&app));
+    let listed: Vec<(String, bool)> = found.iter().map(|k| (k.id(), k.bundled)).collect();
+    // The user's "extra" replaces the bundled one; "hydra" comes from the app.
+    assert_eq!(
+        listed,
+        [
+            ("alpha".to_owned(), false),
+            ("extra".to_owned(), false),
+            ("hydra".to_owned(), true)
+        ]
+    );
+    let hydra = &found[2];
+    let alpha = &found[0];
+    let mut state = KitState::default();
+    assert!(state.is_on(hydra), "a bundled kit starts on");
+    assert!(!state.is_on(alpha), "an installed kit starts off");
+    assert!(state.set_on(hydra, false));
+    assert!(!state.is_on(hydra));
+    assert!(!state.set_on(hydra, false), "already off");
+    assert!(state.set_on(alpha, true));
+    // The choice is kept, and a file from before bundled kits still reads.
+    let path = root.join("kits.toml");
+    state.write(&path).unwrap();
+    assert_eq!(KitState::read(&path), state);
+    std::fs::write(&path, "enabled = [\"alpha\"]\n").unwrap();
+    let old = KitState::read(&path);
+    assert!(old.is_on(alpha) && old.is_on(hydra));
+    assert_eq!(kit_folder::discover_all(&user, None).len(), 2);
+}
+
 /// A kit folder at `dir/<id>` holding `kit.toml` and a helper script.
 fn make_kit(root: &Path, id: &str, ext: &str, script: &str) -> PathBuf {
     let dir = root.join(id);

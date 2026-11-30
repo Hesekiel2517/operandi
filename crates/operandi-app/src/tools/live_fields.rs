@@ -633,6 +633,29 @@ impl Operandi {
         }
     }
 
+    /// #184 Duplicate Mode: what Ctrl+Shift on a handle copies the selected
+    /// items as. Items mode only; a component drag copies polygons (HM-06),
+    /// so it's greyed there (UIC-117).
+    fn duplicate_mode_field(&self) -> tf::Field<Parameters> {
+        use operandi_core::transform_duplicate::TransformDuplicate;
+        let options: Vec<(TransformDuplicate, &str)> = TransformDuplicate::ALL
+            .iter()
+            .map(|m| (*m, m.label()))
+            .collect();
+        pick(
+            "transform_duplicate",
+            "Duplicate Mode",
+            &options,
+            |p| p.transform_duplicate,
+            |p, m| p.transform_duplicate = m,
+        )
+        .enabled_if(
+            self.editor.scene.selection.mode == Mode::Item,
+            "Ctrl+Shift in Vertex, Edge or Polygon mode copies the selected polygons",
+        )
+        .tip("What Ctrl+Shift dragging a handle makes before it moves: Duplicate copies the selected items, Instance makes Mesh Instances of the selected meshes. The originals stay where they are.")
+    }
+
     fn center_axis_note(&self) -> String {
         format!(
             "Center: {} · Axis: {}",
@@ -832,13 +855,17 @@ impl Operandi {
                     .tip("Slide this UV map's UVs along their UV edges instead of the points"),
                 );
             }
-            Tool::EdgeBevel | Tool::EdgeChamfer => {
-                edge_bevel_form(p, &mut f, live.tool == Tool::EdgeBevel)
-            }
+            Tool::EdgeBevel | Tool::EdgeChamfer => edge_bevel_form(
+                p,
+                &mut f,
+                live.tool == Tool::EdgeBevel,
+                &self.profile_library.user,
+            ),
             Tool::Inset => {
                 f.field(dist("inset", "Inset", |p| p.inset, |p, v| p.inset = v))
                     .note("Each polygon gets a smaller copy inside it; negative grows. Nothing selected insets every polygon.");
             }
+            Tool::SmartInset => smart_inset_form(p, &mut f),
             Tool::Shift => {
                 f.field(dist("shift", "Shift", |p| p.shift, |p, v| p.shift = v))
                     .note("Each polygon moves along its own normal on new points, joined by side polygons. Nothing selected shifts every polygon.");
@@ -931,7 +958,8 @@ impl Operandi {
                     |p| p.scale_delta,
                     |p, a, v| p.scale_delta[a] = v,
                 );
-                f.note(self.center_axis_note())
+                f.field(self.duplicate_mode_field())
+                    .note(self.center_axis_note())
                     .note("Scale, Rotate, then Move");
             }
             // Size Absolute (snaps-precision C): Absolute is the base size,
@@ -1038,6 +1066,7 @@ impl Operandi {
                         },
                     );
                 }
+                f.field(self.duplicate_mode_field());
                 f.note(self.center_axis_note()).note(
                     if self.editor.scene.selection.mode == Mode::Item {
                         "Editing item transform"
@@ -1585,7 +1614,12 @@ pub(super) fn interpolation(key: &str) -> tf::Field<Parameters> {
 
 /// Edge Bevel / Edge Chamfer properties (EBC-D-01/02). Options the specs
 /// haven't measured are shown greyed out at their Reset values.
-fn edge_bevel_form(p: &Parameters, f: &mut Form, bevel: bool) {
+fn edge_bevel_form(
+    p: &Parameters,
+    f: &mut Form,
+    bevel: bool,
+    user: &[std::sync::Arc<operandi_core::CustomProfile>],
+) {
     use operandi_core::{CornerPattern, EdgeBevelMode, EdgeBevelShape, EdgeEnd};
     f.field(
         pick(
@@ -1631,7 +1665,10 @@ fn edge_bevel_form(p: &Parameters, f: &mut Form, bevel: bool) {
     // UIC-92 / UIC-117: rows that don't apply grey in place. Square and
     // Sharp ignore Level, Segments and Depth (EBS-03); Depth only moves the
     // middle points, which Round Level 0 / Segments 1 doesn't have (EBS-02).
-    let round = p.edge_bevel.shape == EdgeBevelShape::Round;
+    // PR-21: a picked profile replaces Edge Shape and keeps Segments and
+    // Depth live.
+    let profiled = p.edge_bevel.profile.active();
+    let round = profiled || p.edge_bevel.shape == EdgeBevelShape::Round;
     let corner_shape = "Square and Sharp ignore this; they always run through the original edge";
     // Segments (the tester, 2026-11-25, Round Level replaced by Segments;
     // counting fixed by the maintainer, 2026-11-26): the rows of polygons
@@ -1649,7 +1686,7 @@ fn edge_bevel_form(p: &Parameters, f: &mut Form, bevel: bool) {
             |p, n| p.chamfer.segments = n,
         )
         .enabled_if(round, corner_shape)
-        .tip("Rows of polygons across the bevel. 1 is one flat strip"),
+        .tip("Rows of polygons across the bevel. 1 is one flat strip; with a profile, 1 follows the profile's own points"),
     );
     let shape = pick(
         "edge-bevel-shape",
@@ -1662,20 +1699,60 @@ fn edge_bevel_form(p: &Parameters, f: &mut Form, bevel: bool) {
         |p| p.edge_bevel.shape,
         |p, s| p.edge_bevel.shape = s,
     )
+    // UIC-117: greyed, not hidden, while a profile sets the shape.
+    .enabled_if(!profiled, "The profile sets the shape; pick Profile None to use Edge Shape")
     .tip("Square and Sharp: two flat strips meeting at the original edge, at any Level. Sharp is measured the same as Square so far (EBS-05).");
     let depth_why = if !round {
         corner_shape
     } else {
         "Segments 1 is one flat strip; raise Segments to use Depth"
     };
-    f.field(shape).field(
+    let no_profile = "Pick a profile first";
+    // PR-11/PR-12: the shared library and its switches, one per row
+    // (UIC-110), switches greyed until a profile is picked (UIC-117).
+    let choices = crate::profile_library::profile_choices(user);
+    f.field(shape)
+        .field(
+            pick(
+                "edge-bevel-profile",
+                "Profile",
+                &choices
+                    .iter()
+                    .map(|(shape, name)| (shape.clone(), name.as_str()))
+                    .collect::<Vec<_>>(),
+                |p| p.edge_bevel.profile.shape.clone(),
+                |p, shape| p.edge_bevel.profile.shape = shape,
+            )
+            .tip("Shape the strip with a profile from the library instead of Edge Shape; None goes back to Edge Shape"),
+        )
+        .field(
+            check(
+                "edge_bevel_profile_reverse",
+                "Reverse Direction",
+                |p| p.edge_bevel.profile.reverse_direction,
+                |p, on| p.edge_bevel.profile.reverse_direction = on,
+            )
+            .enabled_if(profiled, no_profile)
+            .tip("Read the profile from the other side of the strip"),
+        )
+        .field(
+            check(
+                "edge_bevel_profile_flip",
+                "Reverse Depth",
+                |p| p.edge_bevel.profile.reverse_inset,
+                |p, on| p.edge_bevel.profile.reverse_inset = on,
+            )
+            .enabled_if(profiled, no_profile)
+            .tip("Flip the profile's bulge: a round becomes a cove, a groove a ridge"),
+        )
+        .field(
         plain(
             "chamfer_depth",
             "Depth (%)",
             |p| p.chamfer.depth,
             |p, v| p.chamfer.depth = v,
         )
-        .enabled_if(round && p.chamfer.segments >= 2, depth_why)
+        .enabled_if(round && (profiled || p.chamfer.segments >= 2), depth_why)
         .tip("100% is the full round profile; lower values flatten it toward a straight chamfer"),
     );
     if bevel {
@@ -1937,6 +2014,87 @@ fn tweak_form(p: &Parameters, f: &mut Form) {
 /// spec's order with a half-row between its groups (UIC-107): size, twist,
 /// shape, ring spacing, bend. Values are kept in range as they're entered.
 /// Settings with no effect grey out in place (UIC-92, UIC-117).
+/// Smart Inset (Taz' Smart Inset kit): Mode, Offset, and each mode's own
+/// options.
+fn smart_inset_form(p: &Parameters, f: &mut Form) {
+    use operandi_core::SmartInsetMode;
+    let options: Vec<(SmartInsetMode, &str)> = SmartInsetMode::ALL
+        .iter()
+        .map(|&m| (m, m.label()))
+        .collect();
+    f.field(
+        pick(
+            "smart_inset_mode",
+            "Mode",
+            &options,
+            |p| p.smart_inset.mode,
+            |p, m| p.smart_inset.mode = m,
+        )
+        .tip("Safe: corners stop before they collide. Padding: edges move in parallel; concave polygons can split into islands"),
+    )
+    .field(
+        dist(
+            "smart_inset_offset",
+            "Offset",
+            |p| p.smart_inset.offset,
+            |p, v| p.smart_inset.offset = v.max(0.),
+        )
+        .tip("How far the edges move inward; Smart Inset never grows"),
+    );
+    match p.smart_inset.mode {
+        SmartInsetMode::Safe => {
+            f.field(
+                dist(
+                    "smart_inset_threshold",
+                    "Threshold",
+                    |p| p.smart_inset.threshold,
+                    |p, v| p.smart_inset.threshold = v.max(0.),
+                )
+                .tip("How far short of a collision a corner stops"),
+            )
+            .field(
+                check(
+                    "smart_inset_merge",
+                    "Merge",
+                    |p| p.smart_inset.merge,
+                    |p, on| p.smart_inset.merge = on,
+                )
+                .tip("Merge neighbouring inner corners that end up close together"),
+            )
+            .field(
+                dist(
+                    "smart_inset_merge_distance",
+                    "Merge Distance",
+                    |p| p.smart_inset.merge_distance,
+                    |p, v| p.smart_inset.merge_distance = v.max(0.),
+                )
+                .enabled_if(p.smart_inset.merge, "Turn on Merge first"),
+            );
+        }
+        SmartInsetMode::Padding => {
+            f.field(
+                check(
+                    "smart_inset_connect",
+                    "Connect",
+                    |p| p.smart_inset.connect,
+                    |p, on| p.smart_inset.connect = on,
+                )
+                .tip("Join each island to the outline with side polygons"),
+            )
+            .field(
+                check(
+                    "smart_inset_flat",
+                    "Flat",
+                    |p| p.smart_inset.flat,
+                    |p, on| p.smart_inset.flat = on,
+                )
+                .tip("Concave corners move straight in from their edge instead of along the corner's bisector"),
+            );
+        }
+    }
+    f.note("From Taz' Smart Inset kit. Nothing selected insets every polygon.");
+}
+
 fn twist_bevel_form(p: &Parameters, f: &mut Form) {
     use operandi_core::{TwistAxis, TwistBevelOptions};
     fn tb(p: &mut Parameters, edit: impl FnOnce(&mut TwistBevelOptions)) {

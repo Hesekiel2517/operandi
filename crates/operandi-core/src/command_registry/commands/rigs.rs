@@ -56,6 +56,20 @@ pub(super) const COMMANDS: &[Entry] = &[
         .ui()
         .operandi()
         .example("operandi.acs.context context:form"),
+    script("operandi.acs.controllerTurn", Items, "Turn Controller (ACS3 port phase 2): an Auto Rig FK controller turns about a world axis through its centre; its joints follow.")
+        .on_editor(
+            "Turn one of the rig's controllers by angle (radians) about axis (a world direction, default 0,0,1) through its own centre, one undo step. The joint it drives, and the joints under that one, follow. Controllers show and pick in the Animate context.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jreq("controller", "string", "The controller's id, or the role of the joint it drives (arm.L.forearm)."),
+            jopt("axis", "string", "The world axis x,y,z to turn about (default 0,0,1)."),
+            jreq("angle", "number", "How far to turn, in radians."),
+        ],
+            crate::character_rig_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.controllerTurn controller:arm.L.forearm axis:0,0,1 angle:0.5"),
     script("operandi.acs.guideFit", Items, "Fit Guides to Mesh (ACS-34): the rig takes the mesh's height and place, and each guide moves into the middle of its limb.")
         .on_editor(
             "Fit the rig's guides to a character mesh (mesh, default the selected mesh), one undo step: the rig stands on the mesh's floor at its centre, its reference size becomes the mesh's height and the guides go to their places; with embed (default true) each guide moves into the middle of the mesh where it is (limb centres, head top, finger and toe tips). Best on a T-pose character facing +Z.",
@@ -132,6 +146,81 @@ pub(super) const COMMANDS: &[Entry] = &[
         .quiet()
         .operandi()
         .example("operandi.acs.query"),
+    // Muscles (muscle.rs, muscle_commands.rs; spec muscles-2026-11-28).
+    // Operandi's own names. MU-24: each is reachable over MCP.
+    script("operandi.muscle.add", Items, "Add Muscle (MU-16): a new mesh item whose Mesh Stack is a Muscle step, a capsule between two items that bulges as they come together.")
+        .on_editor(
+            "Add a muscle: a mesh item with a Muscle step running from start to end (any two items; default the first two selected, or two new locators 30 cm apart when nothing is selected). Its Rest Length is their distance now. One undo step; the muscle is selected.",
+            &[
+            jopt("start", "integer", "The item the muscle starts at (default the first selected item)."),
+            jopt("end", "integer", "The item it ends at (default the second selected item)."),
+        ],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.add start:4 end:5"),
+    script("operandi.muscle.addArmMuscles", Items, "Add Arm Muscles (MU-40): a bicep and a tricep on each arm of an ACS3 Biped, attached to every mesh bound to the rig.")
+        .on_editor(
+            "Add a bicep and a tricep to each arm of an ACS3 Biped whose skeleton is built, in a Muscles group under the rig, mirrored left and right, and attach them to every mesh bound to the rig. Arms that already have theirs are left alone. One undo step.",
+            &[jopt("rig", "integer", "The rig's root (default the selected rig, else the newest).")],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.addArmMuscles"),
+    script("operandi.muscle.addBodyMuscles", Items, "Add Body Muscles (MU-80): arm, forearm, thigh, calf and chest muscles on each side of an ACS3 Biped, attached to every mesh bound to the rig.")
+        .on_editor(
+            "Add a bicep, tricep, forearm top and underside, front and back thigh, calf and pectoral to each side of an ACS3 Biped whose skeleton is built, in a Muscles group under the rig, sized to the rig, mirrored left and right, and attach them to every mesh bound to the rig. Muscles that are already there are left alone, so it never makes doubles. One undo step.",
+            &[jopt("rig", "integer", "The rig's root (default the selected rig, else the newest).")],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.addBodyMuscles"),
+    script("operandi.muscle.attach", Items, "Attach Muscles (MU-23): the mesh's skin is pushed by the muscles, through a Muscle Push step after its skin step.")
+        .on_editor(
+            "Make a mesh ride muscles: adds them to the mesh's Muscle Push step, made right after its skin step the first time. Muscles it already has are left alone. One undo step.",
+            &[
+            jopt("item", "integer", "The mesh to push (default the last selected mesh that isn't a muscle)."),
+            jopt("muscles", "string", "Muscle item ids, comma separated (default the selected muscles)."),
+        ],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.attach item:3 muscles:7,8"),
+    script("operandi.muscle.mirror", Items, "Mirror Muscle (MU-82): makes the selected muscle's twin on the other side, or brings the twin up to date.")
+        .on_editor(
+            "Make each muscle's twin on the other side of its rig (the world's X = 0 without a rig): the same values between the mirrored Start and End. A twin that already exists (the same name with _L and _R swapped) is updated instead, and its anchors moved. A new twin is attached to the meshes the muscle pushes. One undo step.",
+            &[
+            jopt("item", "integer", "One muscle item (default the selected muscles)."),
+            jopt("muscles", "string", "Muscle item ids, comma separated (default the selected muscles)."),
+        ],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.mirror item:7"),
+    script("operandi.muscle.query", Items, "Reads the scene's muscles and the meshes that ride them as JSON (UIC-163): values, length, fatness and radius now.")
+        .on_editor(
+            "Read muscles as JSON: muscles (item, name, op, values, length, start and end in world space, fatness, restRadius and radius at the middle, points; or problem) and skins (item, name, op, muscles, reach, strength, weightMap, afterSkin). item limits it to one.",
+            &[jopt("item", "integer", "Only this item.")],
+            crate::muscle_commands::run,
+        )
+        .query()
+        .quiet()
+        .operandi()
+        .example("operandi.muscle.query"),
+    script("operandi.muscle.setRest", Items, "Set Rest (MU-12): measures a muscle's Rest Length again from where its Start and End are now.")
+        .on_editor(
+            "Set the Rest Length of the muscles (items, default the selected muscles) to the distance between their Start and End now. One undo step.",
+            &[jopt("items", "string", "Muscle item ids, comma separated (default the selected muscles).")],
+            crate::muscle_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.muscle.setRest"),
     script("operandi.weight.adjust", Sculpt, "Adjust Weights (SK-42): adds Weight to a map over the selected points (or all), or sets it.")
         .on_editor(
             "Change a weight map over the points, one undo step: additive (default) adds weight (negative lowers), off sets it; normalize lowers the other maps so totals stay at most 100%.",
@@ -317,18 +406,24 @@ pub(super) const COMMANDS: &[Entry] = &[
         .side_effect()
         .operandi()
         .example("operandi.render.cancelRange"),
-    script("operandi.view.playblast", Render, "Records the active 3D view over a frame range, HUD hidden, to a movie or an image sequence and opens it (TL-71); needs the running app.")
+    script("operandi.view.playblast", Render, "Records the active 3D view or a camera over a frame range, HUD hidden, to a versioned movie (.mp4 or .mov) or an image sequence and opens it (TL-71); needs the running app.")
         .on_editor(
-            "Record the active 3D view for frames start..end (default the current range) at scale 1, 0.5 or 0.25 to an image sequence in folder (default the project's renders/), then open it unless open is false; needs the running app.",
+            "Record frames start..end (default the current range) of the active 3D view, or through camera (render or an id) at its render size, times scale, to folder (default the project's renders/) as name (tokens <scene> <camera> <date> <time> <v>; never overwrites), then open it unless open is false; needs the running app.",
             &[
             jopt("start", "number", "First frame."),
             jopt("end", "number", "Last frame."),
             jopt("range", "string", "current (default) or scene."),
-            jopt("scale", "number", "1, 0.5 or 0.25 of the view's size (default 1)."),
+            jopt("camera", "string", "view (default: the view as it is), render (the render camera) or a camera's id: the movie is that camera's render picture."),
+            jopt("width", "number", "Picture width in pixels (with height; default the camera's render size, or the view's)."),
+            jopt("height", "number", "Picture height in pixels (with width)."),
+            jopt("scale", "number", "Multiplier on the picture size, 0.05 to 4 (default 1)."),
             jopt("folder", "string", "Folder to write to."),
-            jopt("name", "string", "File name before the frame number (default Playblast)."),
+            jopt("name", "string", "Name template (default <scene>_<camera>_v<v>; <v> is the next free version)."),
             jopt("open", "boolean", "Open the result in the system player after (default true)."),
-            jopt("format", "string", "movie (default: an .mp4, through ffmpeg when it is installed; else the images) or images (a PNG sequence)."),
+            jopt("format", "string", "mp4 (default; also movie), mov (ProRes) or images (a PNG sequence). A movie needs ffmpeg; without it the images are kept."),
+            jopt("keep", "boolean", "Keep the frames in <name>_frames beside the movie (default false)."),
+            jopt("step", "number", "Record every step-th frame, 1 to 100 (default 1); the movie plays at the scene rate divided by it."),
+            jopt("burnIn", "boolean", "Burn the frame number into the movie's lower left corner (default false; needs ffmpeg's drawtext, skipped with a note when it has none)."),
         ],
             crate::anim_commands::run,
         )

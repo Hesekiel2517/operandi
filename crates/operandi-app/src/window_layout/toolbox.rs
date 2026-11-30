@@ -165,6 +165,40 @@ impl Operandi {
     }
 }
 
+/// The form a toolbox tab draws.
+pub(super) fn form_for(shown: Category) -> &'static str {
+    use crate::toolbox_form as forms;
+    match shown {
+        Category::Create => forms::CREATE_FORM,
+        Category::Select => forms::SELECT_FORM,
+        Category::Deform => forms::DEFORM_FORM,
+        Category::Sculpt => forms::SCULPT_FORM,
+        Category::Duplicate => forms::DUPLICATE_FORM,
+        Category::Edit => forms::EDIT_FORM,
+        Category::Curve => forms::CURVE_FORM,
+        Category::Topology => forms::TOPOLOGY_FORM,
+        Category::Uv => forms::UV_FORM,
+        Category::Rig => forms::RIG_FORM,
+        Category::Vertex => forms::VERTEX_FORM,
+        Category::Edge => forms::EDGE_FORM,
+        Category::Polygon => forms::POLYGON_FORM,
+        Category::Workbench => crate::workbench::TOOLBOX_WORKBENCH,
+        Category::Setup => forms::SETUP_FORM,
+        Category::Constraints => forms::CONSTRAINTS_FORM,
+        Category::InverseKinematics => forms::IK_FORM,
+        Category::Weighting => forms::WEIGHTING_FORM,
+        Category::GameVertexMap => forms::GAME_VERTEX_MAP_FORM,
+        Category::Baking => forms::BAKING_FORM,
+        Category::Animation => forms::ANIMATION_FORM,
+        #[cfg(feature = "painting")]
+        Category::Paint => forms::PAINT_FORM,
+        #[cfg(feature = "painting")]
+        Category::VertexMaps => forms::VERTEX_MAPS_FORM,
+        #[cfg(feature = "painting")]
+        Category::PaintUtilities => forms::PAINT_UTILITIES_FORM,
+    }
+}
+
 /// Toolbox sizes (Jason, 2026-11-01: icons were far too small next to the
 /// reference). Rows are tall enough for a near-full-height icon; grid cells
 /// keep their height and draw the icon larger.
@@ -346,23 +380,34 @@ impl Category {
 }
 // PAR-014a–d: appearance choices calibrated at actual scale, not a conversion
 // of the handoff's approximate screenshot pixels. Preserve the old grid band.
-const CATEGORY_HIT_WIDTH: f32 = 22.;
+pub(super) const CATEGORY_HIT_WIDTH: f32 = 22.;
 /// The message line's strip under Tool Properties.
 pub(crate) const MESSAGE_LINE_HEIGHT: f32 = 18.;
 pub(super) const DOCK_PANEL_INSET: f32 = 4.;
-pub(super) const HORIZONTAL_TOOL_TABS_HEIGHT: f32 = CATEGORY_HIT_WIDTH + 2. * DOCK_PANEL_INSET;
 /// A docked vertical strip is as wide as its tabs plus padding, like the
 /// horizontal one is one row high (Jason, 2026-11-19).
 pub(super) const VERTICAL_TOOL_TABS_WIDTH: f32 = CATEGORY_HIT_WIDTH + 2. * DOCK_PANEL_INSET;
 const CATEGORY_BAND: f32 = 22.;
 const CATEGORY_FONT_SIZE: f32 = crate::typography::STANDARD_SIZE;
 
-struct CategoryTabs {
+pub(super) struct CategoryTabs {
     entries: Vec<(Category, f32)>,
     gaps: f32,
     labels: f32,
-    compact: f32,
+    /// The strip's length with each tab just its label plus a little room.
+    pub(super) compact: f32,
     natural: f32,
+}
+
+impl CategoryTabs {
+    pub(super) fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// The tabs, in strip order.
+    pub(super) fn entries(&self) -> impl Iterator<Item = Category> + '_ {
+        self.entries.iter().map(|&(c, _)| c)
+    }
 }
 
 fn category_color(active: bool) -> Color32 {
@@ -451,6 +496,30 @@ pub(super) enum ButtonStyle {
     /// Grid cell with a picture from disk centred (an icon-only workbench
     /// button, provisional LAY-Q54); shortcut in the bottom-right corner.
     PictureCell(TextureId),
+    /// Grid cell for a button without an icon in the Compact tool bar
+    /// (TMB-04): the label's initials centred; the name is in the tooltip.
+    /// Provisional until every toolbox command has an icon.
+    Initials,
+}
+
+/// A label's initials for an [`ButtonStyle::Initials`] cell: the first
+/// letters of its first two words ("Mesh Cleanup" MC), or a single
+/// word's first two letters ("Bridge" Br).
+pub(super) fn initials(label: &str) -> String {
+    let words: Vec<&str> = label
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    match words.as_slice() {
+        [] => String::new(),
+        [word] => word.chars().take(2).collect(),
+        [first, second, ..] => first
+            .chars()
+            .take(1)
+            .chain(second.chars().take(1))
+            .collect::<String>()
+            .to_uppercase(),
+    }
 }
 
 /// A toolbox button for anything that is not a [`Tool`] (commands, dialogs,
@@ -590,6 +659,15 @@ impl Operandi {
                     row_label(row_text());
                 }
             }
+            ButtonStyle::Initials => {
+                painter.text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    initials(button.label),
+                    font,
+                    text,
+                );
+            }
             ButtonStyle::Centered => {
                 painter.text(
                     rect.center(),
@@ -600,13 +678,17 @@ impl Operandi {
                 );
             }
         }
+        // Jason, 2026-11-29: Compact's buttons show no keys unless the
+        // form asks for them.
+        let keys = !self.toolbar.drawing_compact || self.toolbar.compact_keys;
         let binding = button
             .shortcut
+            .filter(|_| keys)
             .and_then(|action| self.bindings.get(action))
             .filter(|b| !b.is_empty());
         if let Some(binding) = binding {
             let (at, align) = match button.style {
-                ButtonStyle::Cell(_) | ButtonStyle::PictureCell(_) => {
+                ButtonStyle::Cell(_) | ButtonStyle::PictureCell(_) | ButtonStyle::Initials => {
                     (rect.right_bottom() - vec2(3., 2.), Align2::RIGHT_BOTTOM)
                 }
                 ButtonStyle::IconRow(_) | ButtonStyle::TextRow | ButtonStyle::Picture(_) => {
@@ -747,16 +829,30 @@ impl Operandi {
         chrome::apply(ui);
         self.help_region(ui.max_rect(), crate::help_mode::TOOLBOX);
         self.follow_tab_set();
+        // TMB-09: Collapsed is only the tab strip (toolbar_collapsed.rs).
+        if self.toolbar_mode() == crate::toolbar_mode::ToolbarMode::Collapsed {
+            self.toolbar.strip_rect = None;
+            self.toolbar.grip_rect = None;
+            self.toolbar.popout_rect = None;
+            return self.collapsed_toolbar(ui);
+        }
+        self.toolbar.flyout = None;
+        self.toolbar.flyout_rect = None;
         let mut panel = ui.max_rect().expand(4.);
         let combined = !self.layouts.mixed_dock;
         let area = ui.available_rect_before_wrap();
+        let compact = self.toolbar_mode() == crate::toolbar_mode::ToolbarMode::Compact;
         // Jason, 2026-11-01: a deliberate step away from the reference layout
         // (PAR-014). The rows shared by every tab (transforms, Mesh Cleanup,
         // New Mesh) span the full width at the top; the tabs sit on the LEFT,
         // spanning only the part they switch, and look like tabs: the active
         // one joins the content, the others are darker and set back.
-        let top = ui
-            .scope_builder(UiBuilder::new().max_rect(area), |ui| {
+        // TMB-28: the Transform row, Mesh Cleanup and New Mesh show only in
+        // Open; their keys work in every mode.
+        let top = if compact {
+            Rect::from_min_max(area.min, pos2(area.right(), area.top() - 4.))
+        } else {
+            ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
                 // Shared by every tab, so it spans the full panel width.
                 let width = (ui.available_width() - 6.) / 4.;
                 ui.horizontal(|ui| {
@@ -804,7 +900,8 @@ impl Operandi {
                 });
             })
             .response
-            .rect;
+            .rect
+        };
         let body = Rect::from_min_max(pos2(area.left(), top.bottom() + 4.), area.max);
         // A set with one tab (or none) draws no strip (Jason, 2026-11-23).
         let categories = (self.layouts.tool_tabs_horizontal.is_none())
@@ -840,15 +937,42 @@ impl Operandi {
                 .map_or(row_height(), |r| r.height())
                 + ui.spacing().item_spacing.y
         };
-        let divider = if combined && self.tool_properties_open {
+        // Compact (Jason, 2026-11-28): the tool bar is its icon column
+        // only; Tool Properties pops out beside it while a tool is active.
+        // TMB-44: with a Tool Properties panel elsewhere the bar has none.
+        let props_away = self.tool_properties_elsewhere();
+        let compact_here = (compact || props_away) && combined && self.panel_maximized.is_none();
+        let props_height = if compact_here { 0. } else { props_height };
+        let divider = if combined && self.tool_properties_open && !compact_here {
             tool_split::DIVIDER_HEIGHT
         } else {
             0.
         };
         let drawer_bottom = (body.bottom() - props_height - divider).max(body.top());
-        if combined && !self.is_floating(floating::Panel::Toolbox) {
+        let icons = crate::toolbar_mode::compact_width() - 2. * DOCK_PANEL_INSET;
+        // The strip runs down the whole bar (TMB-06).
+        let column = if compact_here {
+            Rect::from_min_max(
+                panel.min,
+                pos2(
+                    (body.left() + icons + DOCK_PANEL_INSET).min(panel.right()),
+                    panel.bottom(),
+                ),
+            )
+        } else {
+            panel
+        };
+        if combined && !self.is_floating(floating::Panel::Toolbox) && !compact_here {
             panel.max.y = drawer_bottom;
         }
+        let column = if compact {
+            column
+        } else {
+            Rect::from_min_max(
+                panel.min,
+                pos2(panel.right(), panel.bottom().min(drawer_bottom + 4.)),
+            )
+        };
         self.panel_dot(
             ui,
             crate::panel_dot::Dot::Side(floating::Panel::Toolbox),
@@ -858,6 +982,25 @@ impl Operandi {
         let mut list_rect = Rect::from_min_max(body.min, pos2(body.right(), drawer_bottom));
         let props_rect =
             Rect::from_min_max(pos2(body.left(), body.bottom() - props_height), body.max);
+        if compact_here && compact {
+            list_rect.max.x = (body.left() + icons).min(body.right());
+        }
+        // Tool Properties' pop-out, as wide as the bar is in Open.
+        let popout_width = if self.layouts.mixed_dock {
+            Some(
+                self.toolbar
+                    .popout_width
+                    .unwrap_or(crate::toolbar_mode::OPEN_DEFAULT),
+            )
+        } else {
+            compact_here.then_some(panel.width())
+        };
+        match popout_width.filter(|_| compact && !props_away) {
+            Some(width) => {
+                self.tool_properties_popout(ui, column, width);
+            }
+            None => self.toolbar.popout_rect = None,
+        }
         if combined {
             for (pane, rect) in [
                 (Pane::Toolbox, list_rect),
@@ -871,44 +1014,15 @@ impl Operandi {
             }
         }
         if let Some(categories) = &categories {
-            // UIC-196: the stock projection keeps the original band and
-            // tool positions. The projected tabs have their own hover grip.
-            let tabs = Rect::from_min_max(
-                pos2(body.right() - CATEGORY_HIT_WIDTH, body.top()),
-                pos2(body.right(), drawer_bottom),
-            );
-            if !self.is_floating(floating::Panel::Toolbox) {
-                self.panel_dot(
-                    ui,
-                    crate::panel_dot::Dot::ToolTabs,
-                    tabs,
-                    Some(crate::panel_dot::header_edge(tabs, 16.)),
-                );
-            }
-            // Paint before the form so selection replaces the tools in this frame.
-            self.vertical_tool_tabs(ui, tabs, categories);
-            let scale = ui.ctx().pixels_per_point();
-            list_rect.max.x = ((body.right() - CATEGORY_BAND) * scale).round() / scale;
-            let edge = list_rect.right() + 0.5;
-            let shown = self.shown_category().unwrap_or(self.category);
-            let open = self
-                .toolbox_rects
-                .get(&format!(
-                    "Category {} surface",
-                    self.category_tab_label(shown)
-                ))
-                .copied()
-                .unwrap_or(Rect::from_min_max(tabs.min, tabs.min));
-            for (from, to) in [(body.top(), open.top()), (open.bottom(), tabs.bottom())] {
-                if to > from {
-                    ui.painter().line_segment(
-                        [pos2(edge, from), pos2(edge, to)],
-                        Stroke::new(1.0f32, chrome::border()),
-                    );
-                }
-            }
+            // TMB-02, TMB-06: the toolbox's own strip floats beside the
+            // bar on the viewport side; the tools keep the bar's width.
+            self.tool_tab_strip(ui, categories, column);
+        } else {
+            // One tab: no strip.
+            self.toolbar.strip_rect = None;
+            self.toolbar.grip_rect = None;
         }
-        if combined && self.tool_properties_open {
+        if combined && self.tool_properties_open && !compact_here {
             // Full width, like Tool Properties below it.
             let line = Rect::from_min_max(
                 pos2(body.left(), list_rect.bottom()),
@@ -934,56 +1048,44 @@ impl Operandi {
         list.set_clip_rect(list.clip_rect().intersect(list_rect));
         {
             let ui = &mut list;
-            ScrollArea::vertical()
+            // Jason, 2026-11-28: no scroll bar; the wheel, or dragging the
+            // tools up and down, scrolls them, and an arrow at the top or
+            // bottom shows there are more (toolbar_mode.rs).
+            let jump = crate::toolbar_mode::take_scroll_jump(ui);
+            let mut area = ScrollArea::vertical()
                 .id_salt("toolbox-body")
                 .auto_shrink([false, false])
                 .max_height(list_rect.height())
-                .show(ui, |ui| {
-                    // Every tab is a form (layouts stage 3, toolbox_form.rs):
-                    // each form draws its own section headers.
-                    use crate::toolbox_form as forms;
-                    // Every set has at least one tab now.
-                    let Some(shown) = self.shown_category() else {
-                        return;
-                    };
-                    let form = match shown {
-                        Category::Create => forms::CREATE_FORM,
-                        Category::Select => forms::SELECT_FORM,
-                        Category::Deform => forms::DEFORM_FORM,
-                        Category::Sculpt => forms::SCULPT_FORM,
-                        Category::Duplicate => forms::DUPLICATE_FORM,
-                        Category::Edit => forms::EDIT_FORM,
-                        Category::Curve => forms::CURVE_FORM,
-                        Category::Topology => forms::TOPOLOGY_FORM,
-                        Category::Uv => forms::UV_FORM,
-                        Category::Rig => forms::RIG_FORM,
-                        Category::Vertex => forms::VERTEX_FORM,
-                        Category::Edge => forms::EDGE_FORM,
-                        Category::Polygon => forms::POLYGON_FORM,
-                        Category::Workbench => crate::workbench::TOOLBOX_WORKBENCH,
-                        Category::Setup => forms::SETUP_FORM,
-                        Category::Constraints => forms::CONSTRAINTS_FORM,
-                        Category::InverseKinematics => forms::IK_FORM,
-                        Category::Weighting => forms::WEIGHTING_FORM,
-                        Category::GameVertexMap => forms::GAME_VERTEX_MAP_FORM,
-                        Category::Baking => forms::BAKING_FORM,
-                        Category::Animation => forms::ANIMATION_FORM,
-                        #[cfg(feature = "painting")]
-                        Category::Paint => forms::PAINT_FORM,
-                        #[cfg(feature = "painting")]
-                        Category::VertexMaps => forms::VERTEX_MAPS_FORM,
-                        #[cfg(feature = "painting")]
-                        Category::PaintUtilities => forms::PAINT_UTILITIES_FORM,
-                    };
-                    self.draw_form(ui, form);
-                });
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
+            if let Some(offset) = jump {
+                area = area.vertical_scroll_offset(offset);
+            }
+            let scrolled = area.show(ui, |ui| {
+                // Every tab is a form (layouts stage 3, toolbox_form.rs):
+                // each form draws its own section headers.
+                // Every set has at least one tab now.
+                let Some(shown) = self.shown_category() else {
+                    return;
+                };
+                let form = form_for(shown);
+                // TMB-03, TMB-04: Compact draws the same form as one
+                // column of icons (toolbox_form.rs).
+                // TMB-15: a Compact tool shows its name sooner.
+                if compact {
+                    ui.style_mut().interaction.tooltip_delay = crate::toolbar_mode::tooltip_delay();
+                }
+                self.toolbar.drawing_compact = compact;
+                self.draw_form(ui, form);
+                self.toolbar.drawing_compact = false;
+            });
+            self.tool_scroll_cues(ui, &scrolled);
         }
-        if combined {
+        if combined && !compact_here {
             self.tool_properties_panel(ui, props_rect, !self.is_floating(floating::Panel::Toolbox));
         }
     }
 
-    fn tool_categories(&self, ui: &Ui) -> CategoryTabs {
+    pub(super) fn tool_categories(&self, ui: &Ui) -> CategoryTabs {
         // The set decides the tabs (Jason, 2026-11-23).
         let categories = self.layouts.tool_set.tabs();
         let entries: Vec<_> = categories
@@ -1020,7 +1122,12 @@ impl Operandi {
     }
 
     // UIC-100: retain the original rotated type, outline and active edge.
-    fn vertical_tool_tabs(&mut self, ui: &mut Ui, tabs: Rect, categories: &CategoryTabs) {
+    pub(super) fn vertical_tool_tabs(
+        &mut self,
+        ui: &mut Ui,
+        tabs: Rect,
+        categories: &CategoryTabs,
+    ) {
         let pixels = ui.ctx().pixels_per_point();
         ui.scope_builder(UiBuilder::new().max_rect(tabs), |ui| {
             ui.spacing_mut().item_spacing.y = 2.;
@@ -1101,7 +1208,6 @@ impl Operandi {
         chrome::apply(ui);
         let area = ui.max_rect();
         self.help_region(area, crate::help_mode::TOOLBOX);
-        let horizontal = self.layouts.tool_tabs_horizontal == Some(true);
         self.panel_dot(
             ui,
             crate::panel_dot::Dot::ToolTabs,
@@ -1116,148 +1222,28 @@ impl Operandi {
         if categories.entries.len() <= 1 {
             return;
         }
-        if horizontal {
-            let row = Rect::from_min_max(
-                area.min,
-                pos2(area.right(), area.top() + CATEGORY_HIT_WIDTH),
-            );
-            self.horizontal_tool_tabs(ui, row, &categories);
+        // TMB-02: always a vertical strip.
+        let strip = Rect::from_min_max(
+            area.min,
+            pos2(
+                (area.left() + CATEGORY_HIT_WIDTH).min(area.right()),
+                area.bottom(),
+            ),
+        );
+        if strip.height() < categories.compact {
+            let mut child = ui.new_child(UiBuilder::new().max_rect(strip));
+            child.set_clip_rect(child.clip_rect().intersect(strip));
+            ScrollArea::vertical()
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(&mut child, |ui| {
+                    let tabs = Rect::from_min_size(
+                        ui.cursor().min,
+                        vec2(strip.width(), categories.compact),
+                    );
+                    self.vertical_tool_tabs(ui, tabs, &categories);
+                });
         } else {
-            let strip = Rect::from_min_max(
-                area.min,
-                pos2(
-                    (area.left() + CATEGORY_HIT_WIDTH).min(area.right()),
-                    area.bottom(),
-                ),
-            );
-            if strip.height() < categories.compact {
-                let mut child = ui.new_child(UiBuilder::new().max_rect(strip));
-                child.set_clip_rect(child.clip_rect().intersect(strip));
-                ScrollArea::vertical()
-                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                    .show(&mut child, |ui| {
-                        let tabs = Rect::from_min_size(
-                            ui.cursor().min,
-                            vec2(strip.width(), categories.compact),
-                        );
-                        self.vertical_tool_tabs(ui, tabs, &categories);
-                    });
-            } else {
-                self.vertical_tool_tabs(ui, strip, &categories);
-            }
-        }
-    }
-
-    fn horizontal_tool_tabs(&mut self, ui: &mut Ui, row: Rect, categories: &CategoryTabs) {
-        let mut visible = row;
-        let mut offset = 0.;
-        if categories.natural > row.width() {
-            let arrow_width = 16_f32.min(row.width() / 3.);
-            visible.min.x += arrow_width;
-            visible.max.x -= arrow_width;
-            let limit = categories.natural - visible.width();
-            let id = ui.id().with("tool-tabs-scroll");
-            offset = ui
-                .data(|data| data.get_temp::<f32>(id))
-                .unwrap_or(0.)
-                .clamp(0., limit);
-            // A tab opened from the keyboard scrolls into sight
-            // (tool_tab_cycle.rs).
-            let reveal = ui.data_mut(|d| d.remove_temp::<bool>(crate::tool_tab_cycle::reveal_id()));
-            if reveal == Some(true) {
-                let mut start = 0.;
-                for &(category, length) in &categories.entries {
-                    let width = (length + 10.).max(46.);
-                    if self.shown_category() == Some(category) {
-                        offset = offset
-                            .max(start + width - visible.width())
-                            .min(start)
-                            .clamp(0., limit);
-                        break;
-                    }
-                    start += width + 2.;
-                }
-            }
-            for (direction, glyph, label, rect) in [
-                (
-                    -1.,
-                    "‹",
-                    "Scroll tool tabs left",
-                    Rect::from_min_max(row.min, pos2(visible.left(), row.bottom())),
-                ),
-                (
-                    1.,
-                    "›",
-                    "Scroll tool tabs right",
-                    Rect::from_min_max(pos2(visible.right(), row.top()), row.max),
-                ),
-            ] {
-                let can_scroll = if direction < 0. {
-                    offset > 0.
-                } else {
-                    offset < limit
-                };
-                let response = ui.put(
-                    rect,
-                    Button::new(glyph).sense(if can_scroll {
-                        Sense::click()
-                    } else {
-                        Sense::hover()
-                    }),
-                );
-                self.toolbox_rects.insert(label.into(), rect);
-                if response.on_hover_text(label).clicked() {
-                    offset = (offset + direction * visible.width() * 0.8).clamp(0., limit);
-                }
-            }
-            ui.data_mut(|data| data.insert_temp(id, offset));
-        }
-        let mut child = ui.new_child(UiBuilder::new().id_salt("tool-tabs-row").max_rect(visible));
-        child.set_clip_rect(child.clip_rect().intersect(visible));
-        let mut left = visible.left() - offset;
-        // D-07: explicit positions keep a single row. The clipped viewport
-        // controls both painting and hit testing; only the arrows move it.
-        for &(category, length) in &categories.entries {
-            let width = (length + 10.).max(46.);
-            let rect = Rect::from_min_size(pos2(left, row.top()), vec2(width, row.height()));
-            left = rect.right() + 2.;
-            let hit = rect.intersect(visible);
-            if !hit.is_positive() {
-                continue;
-            }
-            let label = self.category_tab_label(category);
-            let response = child.interact(hit, child.id().with(label), Sense::click());
-            let active = self.shown_category() == Some(category);
-            let fill = if active {
-                chrome::background()
-            } else if response.hovered() {
-                chrome::hover()
-            } else {
-                chrome::header()
-            };
-            child.painter().rect(
-                rect,
-                3.,
-                fill,
-                Stroke::new(1_f32, chrome::border()),
-                StrokeKind::Inside,
-            );
-            // UIC-01/02: the active edge and neutral tab text match the strip.
-            if active {
-                child.painter().hline(
-                    rect.x_range(),
-                    rect.top() + 1.,
-                    Stroke::new(2_f32, chrome::active()),
-                );
-            }
-            let ink = child.painter().text(
-                rect.center(),
-                Align2::CENTER_CENTER,
-                label,
-                FontId::proportional(CATEGORY_FONT_SIZE),
-                category_color(active),
-            );
-            self.category_response(&child, category, response, hit, rect, ink);
+            self.vertical_tool_tabs(ui, strip, &categories);
         }
     }
 

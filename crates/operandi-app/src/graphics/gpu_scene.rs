@@ -252,6 +252,47 @@ pub struct ItemGeometry {
     /// Some polygon's material has cut-outs, so its shadow is lighter
     /// (VM-Q10).
     pub cut: bool,
+    /// The lists above were given back once the graphics card held them
+    /// (`Resident::release`): they are empty, and the item draws from the
+    /// card's copy until it is built again.
+    pub released: bool,
+}
+
+impl ItemGeometry {
+    /// This geometry without its lists (`released`).
+    fn husk(&self) -> Self {
+        Self {
+            built: self.built,
+            patches: self.patches.clone(),
+            clear: self.clear,
+            cut: self.cut,
+            released: true,
+            ..Default::default()
+        }
+    }
+
+    /// The bytes its lists hold (reserved, not just used).
+    pub fn bytes(&self) -> u64 {
+        use std::mem::size_of;
+        let ranges = self.fill_ranges.capacity()
+            + self.edge_ranges.capacity()
+            + self.highlight_ranges.capacity();
+        (self.fill.capacity() * size_of::<WorldVertex>()
+            + (self.edges.capacity() + self.highlight.capacity()) * size_of::<EdgeVertex>()
+            + ranges * size_of::<std::ops::Range<usize>>()) as u64
+    }
+
+    /// Gives back the room the lists grew into while being built: up to
+    /// half again of a big scene's viewport copy (big-scene-perf: 0.9 of
+    /// 3.3 GB on 1,000 items of 2,000 quads).
+    fn shrink(&mut self) {
+        self.fill.shrink_to_fit();
+        self.edges.shrink_to_fit();
+        self.highlight.shrink_to_fit();
+        self.fill_ranges.shrink_to_fit();
+        self.edge_ranges.shrink_to_fit();
+        self.highlight_ranges.shrink_to_fit();
+    }
 }
 
 /// An item's Subdivision polygons as patches (docs/SUBD_GPU_DESIGN.md):
@@ -324,8 +365,8 @@ struct Key {
     subdivision: Option<operandi_core::subdivision::SubdivisionSettings>,
     /// The default material's smoothing (SS-01): corner normals depend on it.
     smoothing: SmoothingSettings,
-    /// The colour theme (theme::generation): a Preferences colour change
-    /// rebuilds the colours baked into the geometry.
+    /// The viewport colours (theme::viewport_generation): a Preferences
+    /// change of one rebuilds the colours baked into the geometry.
     palette: u64,
     /// The scene's material colors and flat materials.
     materials: LooksRef,
@@ -1522,7 +1563,23 @@ struct Entry {
     matrix: DMat4,
     geometry: Arc<ItemGeometry>,
     generation: u64,
+    /// Corners in the fill as built (its lists may have been given back).
+    fill_corners: usize,
+    /// The frame (`begin_frame`) an edit last rebuilt or patched it: its
+    /// mesh or polygon selection changed, nothing else. Such an item keeps
+    /// its lists for the next edit to patch (`Resident::release`).
+    edited: Option<u64>,
 }
+
+/// Frames an edited item nobody has selected keeps its lists after its last
+/// edit: a deformer or posed skin changes it every frame of playback, and
+/// patching the lists is cheaper than building them again each time.
+const WARM_FRAMES: u64 = 30;
+
+/// Bytes of freshly built lists (`Resident::pending_bytes`) past which the
+/// viewport uploads what it has built so far and gives the lists back,
+/// mid-frame: what a frame that builds a whole big scene holds at once.
+pub const RELEASE_BYTES: u64 = 256 << 20;
 
 /// Where cached geometry built at placement `built` must move to sit at
 /// `now`: drawn through this matrix on the graphics card (gpu.rs), so a
@@ -1681,6 +1738,24 @@ pub struct Resident {
     /// Whether an item kept its old geometry through a matrix this frame
     /// because the budget ran out (the viewport asks for another frame).
     deferred: bool,
+    /// Triangle counts of items not held here (`triangles`), by item: the
+    /// mesh's content stamp and subdivision settings they were counted
+    /// for. Counting a subdivided mesh is a pass over its polygons, and the
+    /// GL readout and the memory watch ask for every item's each frame
+    /// (big-scene-perf: over half of ALab's orbit frame, its stand-ins
+    /// being subdivided).
+    counted: std::sync::Mutex<
+        operandi_core::fxhash::FxHashMap<
+            u64,
+            (u64, operandi_core::subdivision::SubdivisionSettings, u64),
+        >,
+    >,
+    /// Items whose lists are held here (`release` gives them back).
+    listed: operandi_core::fxhash::FxHashSet<u64>,
+    /// Bytes of lists built since the last `release`.
+    pending: u64,
+    /// Items whose lists were given back so far (tests).
+    releases: u64,
 }
 
 /// Polygons a frame rebuilds, at most, for items that only moved
@@ -2074,7 +2149,7 @@ impl Resident {
             selected: selection,
             subdivision: (smooth.is_some() || patches.is_some())
                 .then(|| item.subdivision.clone().unwrap_or_default()),
-            palette: crate::theme::generation(),
+            palette: crate::theme::viewport_generation(),
             materials: self.materials.clone(),
             elements: item.elements.clone(),
             show_locked: show_locked(),
@@ -2102,22 +2177,31 @@ impl Resident {
                 self.settle_budget = self.settle_budget.saturating_sub(faces);
             }
         }
+        // An edit: the item's mesh and/or polygon selection changed,
+        // nothing else. Its lists are then kept for the next edit to patch
+        // (`release`); an item built for any other reason gives them back
+        // once the graphics card holds them.
+        let edited = self.items.get(&item.id).is_some_and(|entry| {
+            entry.key.patched == key.patched
+                && entry.matrix.to_cols_array() == matrix.to_cols_array()
+                && entry.key.subdivision == key.subdivision
+                && entry.key.smoothing == key.smoothing
+                && entry.key.palette == key.palette
+                && entry.key.materials == key.materials
+                && entry.key.elements == key.elements
+                && entry.key.show_locked == key.show_locked
+                && entry.key.tints == key.tints
+        });
         // Points moved and/or the polygon selection changed, nothing else:
         // rewrite only the polygons near the moved points and those whose
         // selection state changed (a paint-select drag adds one at a time).
         // Patches: moved points come with the updated net (its changed
         // chunks go up); a selection change rewrites the changed polygons'
-        // looks.
-        if let Some(entry) = self.items.get_mut(&item.id)
-            && entry.key.patched == key.patched
-            && entry.matrix.to_cols_array() == matrix.to_cols_array()
-            && entry.key.subdivision == key.subdivision
-            && entry.key.smoothing == key.smoothing
-            && entry.key.palette == key.palette
-            && entry.key.materials == key.materials
-            && entry.key.elements == key.elements
-            && entry.key.show_locked == key.show_locked
-            && entry.key.tints == key.tints
+        // looks. Lists given back can't be patched: built again below,
+        // once, and kept.
+        if edited
+            && let Some(entry) = self.items.get_mut(&item.id)
+            && !entry.geometry.released
             // Weight edits don't move points: the weight tint rebuilds.
             && key.tints.weights.as_ref().is_none_or(|name| {
                 entry.key.mesh.attributes.point_weights.get(name)
@@ -2189,6 +2273,7 @@ impl Resident {
                 self.patched_polygons += dirty.len() as u64;
                 entry.generation = self.next_generation;
                 entry.key = key;
+                entry.edited = self.settle_pass.or(Some(0));
                 return (
                     entry.geometry.clone(),
                     entry.generation,
@@ -2209,13 +2294,17 @@ impl Resident {
         self.full_builds += 1;
         self.next_generation = fresh_generation();
         let generation = self.next_generation;
+        self.listed.insert(item.id);
+        self.pending += geometry.bytes();
         self.items.insert(
             item.id,
             Entry {
                 key,
                 matrix,
+                fill_corners: geometry.fill.len(),
                 geometry: geometry.clone(),
                 generation,
+                edited: edited.then(|| self.settle_pass.unwrap_or(0)),
             },
         );
         (geometry, generation, None, glam::Mat4::IDENTITY)
@@ -2242,6 +2331,175 @@ impl Resident {
         self.full_builds
     }
 
+    /// Whether any item's lists are held (`release` may give some back).
+    pub fn lists_held(&self) -> bool {
+        !self.listed.is_empty()
+    }
+
+    /// Bytes of lists built since the last `release`: the viewport uploads
+    /// and releases every few hundred megabytes while it builds a big
+    /// scene (view_ui.rs).
+    pub fn pending_bytes(&self) -> u64 {
+        self.pending
+    }
+
+    /// Gives back the lists of the items the graphics card now holds
+    /// (`holds(item, generation)`): after the upload they are only read to
+    /// patch an edit, and they were over half of a big scene's memory
+    /// (about 1.2 to 2.2 KB a quad here beside the card's 1 KB;
+    /// big-scene-perf, 2026-11-29).
+    ///
+    /// Kept, so drags, brushes and posed skins still patch: the `active`
+    /// meshes' lists, and those of an item an edit rebuilt or patched in
+    /// the last `WARM_FRAMES` frames (`Entry::edited`), up to `budget`
+    /// bytes in all, the most recently edited first (that one always).
+    /// The first edit of an item whose lists are gone builds it once more.
+    pub fn release(
+        &mut self,
+        holds: impl Fn(u64, u64) -> bool,
+        active: &std::collections::HashSet<u64>,
+        budget: u64,
+    ) {
+        self.pending = 0;
+        if self.listed.is_empty() {
+            return;
+        }
+        let now = self.settle_pass.unwrap_or(0);
+        // (last edit, latest first; bytes; item) of those worth keeping.
+        let mut wanted = Vec::new();
+        let mut go = Vec::new();
+        for &id in &self.listed {
+            match self.items.get(&id) {
+                Some(e) if !e.geometry.released => {
+                    let warm = e
+                        .edited
+                        .is_some_and(|at| now.saturating_sub(at) <= WARM_FRAMES);
+                    if warm || active.contains(&id) {
+                        wanted.push((std::cmp::Reverse(e.edited), e.geometry.bytes(), id));
+                    } else {
+                        go.push(id);
+                    }
+                }
+                _ => go.push(id),
+            }
+        }
+        wanted.sort_unstable();
+        let mut kept = 0u64;
+        for (i, &(_, bytes, id)) in wanted.iter().enumerate() {
+            if i > 0 && kept.saturating_add(bytes) > budget {
+                go.push(id);
+            } else {
+                kept = kept.saturating_add(bytes);
+            }
+        }
+        for id in go {
+            match self.items.get_mut(&id) {
+                Some(e) if !e.geometry.released => {
+                    // Not on the card yet: asked again next time.
+                    if !holds(id, e.generation) {
+                        continue;
+                    }
+                    e.geometry = Arc::new(e.geometry.husk());
+                    self.releases += 1;
+                }
+                _ => {}
+            }
+            self.listed.remove(&id);
+        }
+    }
+
+    /// The item's cached geometry as it is now (after a `release`, without
+    /// its lists).
+    pub fn geometry(&self, item: u64) -> Option<Arc<ItemGeometry>> {
+        self.items.get(&item).map(|e| e.geometry.clone())
+    }
+
+    /// The generation of `item`'s geometry if its lists were given back:
+    /// the graphics card must hold it (else `forget`).
+    pub fn released(&self, item: u64) -> Option<u64> {
+        self.items
+            .get(&item)
+            .filter(|e| e.geometry.released)
+            .map(|e| e.generation)
+    }
+
+    /// Drops `item`'s cached geometry: built again when next drawn (the
+    /// graphics card lost the copy its lists were given back for).
+    pub fn forget(&mut self, item: u64) {
+        self.items.remove(&item);
+        self.listed.remove(&item);
+    }
+
+    /// How many items' lists have been given back (tests).
+    #[cfg(test)]
+    pub fn releases(&self) -> u64 {
+        self.releases
+    }
+
+    /// Bytes the cached geometry takes in all (each shared copy once): the
+    /// memory watch counts it with the card's (gpu_memory.rs), since on
+    /// Apple silicon both come out of the same memory. One pass over the
+    /// items, read every quarter second.
+    pub fn bytes(&self) -> u64 {
+        let mut seen = std::collections::HashSet::new();
+        self.items
+            .values()
+            .filter(|e| seen.insert(Arc::as_ptr(&e.geometry)))
+            .map(|e| e.geometry.bytes())
+            .sum()
+    }
+
+    /// Bytes the cached geometry holds, as (name, used, reserved) per list,
+    /// over every item (perf_big_scenes_tests.rs).
+    #[cfg(test)]
+    pub fn cache_bytes(&self) -> Vec<(&'static str, usize, usize)> {
+        use std::mem::size_of;
+        let mut out = vec![
+            ("fill", 0, 0),
+            ("edges", 0, 0),
+            ("highlight", 0, 0),
+            ("ranges", 0, 0),
+        ];
+        let mut seen = std::collections::HashSet::new();
+        for e in self.items.values() {
+            if !seen.insert(Arc::as_ptr(&e.geometry)) {
+                continue;
+            }
+            let g = &e.geometry;
+            let w = size_of::<WorldVertex>();
+            let s = size_of::<EdgeVertex>();
+            let r = size_of::<std::ops::Range<usize>>();
+            for (k, used, cap) in [
+                (0, g.fill.len() * w, g.fill.capacity() * w),
+                (1, g.edges.len() * s, g.edges.capacity() * s),
+                (2, g.highlight.len() * s, g.highlight.capacity() * s),
+                (
+                    3,
+                    (g.fill_ranges.len() + g.edge_ranges.len() + g.highlight_ranges.len()) * r,
+                    (g.fill_ranges.capacity()
+                        + g.edge_ranges.capacity()
+                        + g.highlight_ranges.capacity())
+                        * r,
+                ),
+            ] {
+                out[k].1 += used;
+                out[k].2 += cap;
+            }
+        }
+        out.push(("items", self.items.len(), seen.len()));
+        // Items drawn through GPU patches (subd_gpu.rs), and their triangles.
+        let patched = self
+            .items
+            .values()
+            .filter_map(|e| e.geometry.patches.as_ref());
+        out.push((
+            "patched_items/triangles",
+            patched.clone().count(),
+            patched.map(|p| p.net.triangles() as usize).sum(),
+        ));
+        out
+    }
+
     /// Triangles in `item`'s cached fill: what the views draw for it
     /// (subdivision included). `None` when the item isn't held here, or the
     /// fill was built for another mesh, subdivision level or hidden
@@ -2257,9 +2515,30 @@ impl Resident {
                 .as_ref()
                 .is_none_or(|s| *s == item.subdivision.clone().unwrap_or_default());
         current.then_some(
-            (e.geometry.fill.len() / 3) as u64
+            (e.fill_corners / 3) as u64
                 + e.geometry.patches.as_ref().map_or(0, |p| p.net.triangles()),
         )
+    }
+
+    /// The triangles the views draw for `item` and whether they are held
+    /// here (`drawn_triangles`); otherwise counted from its polygons,
+    /// remembered until its mesh or subdivision settings change.
+    pub fn triangles(&self, item: &Item) -> (u64, bool) {
+        if let Some(t) = self.drawn_triangles(item) {
+            return (t, true);
+        }
+        let settings = item.subdivision.clone().unwrap_or_default();
+        let stamp = item.mesh.stamp();
+        let mut counted = self.counted.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((s, k, t)) = counted.get(&item.id)
+            && *s == stamp
+            && *k == settings
+        {
+            return (*t, false);
+        }
+        let t = operandi_core::subdivision::drawn_triangles(&item.mesh, &settings);
+        counted.insert(item.id, (stamp, settings, t));
+        (t, false)
     }
 
     /// Cage polygons rewritten by patches so far (Frame Time).
@@ -2313,6 +2592,7 @@ impl Resident {
             return;
         }
         self.items.retain(|id, _| live.contains(id));
+        self.listed.retain(|id| live.contains(id));
         self.dots.retain(|id, _| live.contains(id));
         self.seams.retain(|id, _| live.contains(id));
     }
@@ -2330,7 +2610,7 @@ impl Resident {
     ) -> (Arc<Vec<EdgeVertex>>, u64, glam::Mat4) {
         let key = SeamKey {
             mesh: MeshRef(item.mesh.shared().clone()),
-            palette: crate::theme::generation(),
+            palette: crate::theme::viewport_generation(),
         };
         if let Some(entry) = self.seams.get(&item.id)
             && entry.key == key
@@ -2395,7 +2675,7 @@ impl Resident {
             all,
             selected: selected.to_vec(),
             mirror: mirror.clone(),
-            palette: crate::theme::generation(),
+            palette: crate::theme::viewport_generation(),
             radii: radii.map(f32::to_bits),
             elements: item.elements.clone(),
             locked: locked_points && show_locked(),
@@ -3194,7 +3474,7 @@ impl<'a> Source<'a> {
         // Selected polygons tint their vertex-map colors (Vertex Map style
         // has no other fill to show the selection). A polygon whose fill is
         // a highlight colour is marked for the shader (`marked`).
-        let selected = self.state(f).0;
+        let selected = self.filled(f).0;
         let highlight = self.highlighted(f);
         let tint = |map: Color32| {
             let map = match lit_base {
@@ -3476,23 +3756,44 @@ impl<'a> Source<'a> {
     /// Whether polygon `f` fills with a highlight colour (selection,
     /// symmetry selection or locked; see `base`).
     fn highlighted(&self, f: usize) -> bool {
-        let (selected, mirrored) = self.state(f);
+        let (selected, mirrored) = self.filled(f);
         selected || mirrored || self.locked(f)
     }
 
+    /// `state` for the fill: whether polygon `f` fills as selected and as
+    /// a symmetry selection. Neither with Selection Style Wires Only or a
+    /// Selection Fill Opacity of 0 (the wire highlight still follows
+    /// `state`).
+    fn filled(&self, f: usize) -> (bool, bool) {
+        if palette::selection_fill_strength() > 0. {
+            self.state(f)
+        } else {
+            (false, false)
+        }
+    }
+
     fn base(&self, f: usize) -> Color32 {
-        match self.state(f) {
-            (_, true) => palette::mirror_selection(),
-            (true, _) => palette::selection_fill(),
-            _ if self.locked(f) => palette::locked(),
-            _ => self.look(f).unwrap_or_else(palette::solid),
+        // A selection fill under full opacity mixes with the colour the
+        // polygon has unselected (images and patterns show as their base
+        // colour while it is selected).
+        let under = || {
+            if self.locked(f) {
+                palette::locked()
+            } else {
+                self.look(f).unwrap_or_else(palette::solid)
+            }
+        };
+        match self.filled(f) {
+            (_, true) => palette::selection_fill_over(palette::mirror_selection(), under()),
+            (true, _) => palette::selection_fill_over(palette::selection_fill(), under()),
+            _ => under(),
         }
     }
 
     /// A polygon's procedural colour expression, unless it is selected
     /// (the selection fill wins) or has none.
     fn pattern(&self, f: usize) -> Option<operandi_core::shader_eval::Expr> {
-        let (selected, mirrored) = self.state(f);
+        let (selected, mirrored) = self.filled(f);
         if selected || mirrored {
             return None;
         }
@@ -3508,7 +3809,7 @@ impl<'a> Source<'a> {
     /// A polygon's material program, unless it is selected or locked (the
     /// selection and locked fills win) or its colour reads no image.
     fn program(&self, f: usize) -> Option<Arc<Instance>> {
-        let (selected, mirrored) = self.state(f);
+        let (selected, mirrored) = self.filled(f);
         if selected || mirrored || self.locked(f) {
             return None;
         }
@@ -3774,6 +4075,7 @@ fn build(
             wire: palette::wireframe(),
         }));
     }
+    out.shrink();
     out
 }
 
@@ -4484,6 +4786,160 @@ mod tests {
     /// A whole-item drag reuses the geometry through a matrix that lands
     /// it where a rebuild would; outside a drag, a mirroring change, or a
     /// mesh edit at a new placement, it rebuilds.
+    /// A box item and a copy of it with one point moved (same polygons).
+    fn box_and_moved() -> (Item, Item) {
+        let mut scene = operandi_core::Scene::default();
+        scene.new_mesh().unwrap();
+        scene.items[0].mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 1).unwrap().into();
+        let item = scene.items[0].clone();
+        let mut moved = item.clone();
+        let mut mesh = (*moved.mesh).clone();
+        mesh.vertices[0] += DVec3::new(0.1, 0.2, 0.3);
+        moved.mesh = mesh.into();
+        (item, moved)
+    }
+    fn drawn(resident: &mut Resident, item: &Item) -> (Arc<ItemGeometry>, u64, Option<Patch>) {
+        resident.item(
+            item,
+            DMat4::IDENTITY,
+            None,
+            None,
+            &SmoothingSettings::default(),
+        )
+    }
+
+    #[test]
+    fn lists_go_back_once_the_card_holds_them() {
+        let (item, _) = box_and_moved();
+        let none = std::collections::HashSet::new();
+        let mut resident = Resident::default();
+        let (g, first, _) = drawn(&mut resident, &item);
+        assert!(!g.released && resident.lists_held());
+        assert_eq!(resident.pending_bytes(), g.bytes());
+        assert_eq!(resident.bytes(), g.bytes());
+        // Not on the card yet: kept.
+        resident.release(|_, _| false, &none, u64::MAX);
+        assert_eq!((resident.releases(), resident.pending_bytes()), (0, 0));
+        assert!(resident.lists_held());
+        // Uploaded: the lists go, the counts and the generation stay, and
+        // drawing it again builds nothing.
+        resident.release(
+            |id, generation| (id, generation) == (item.id, first),
+            &none,
+            u64::MAX,
+        );
+        assert_eq!(resident.releases(), 1);
+        assert!(!resident.lists_held());
+        assert_eq!(resident.bytes(), 0);
+        assert_eq!(resident.drawn_triangles(&item), Some(12));
+        let (husk, again, patch) = drawn(&mut resident, &item);
+        assert!(husk.released && husk.fill.is_empty() && husk.fill_ranges.is_empty());
+        assert_eq!((again, resident.builds()), (first, 1));
+        assert!(patch.is_none());
+        assert!(resident.geometry(item.id).is_some_and(|g| g.released));
+        assert_eq!(resident.released(item.id), Some(first));
+        // The card lost it: forgotten, then built again.
+        resident.forget(item.id);
+        let (g, next, _) = drawn(&mut resident, &item);
+        assert!(!g.released && next != first);
+        assert_eq!(resident.builds(), 2);
+    }
+
+    #[test]
+    fn an_edit_builds_released_lists_once_and_keeps_them_warm() {
+        let (item, moved) = box_and_moved();
+        let none = std::collections::HashSet::new();
+        let mut resident = Resident::default();
+        resident.begin_frame(1);
+        drawn(&mut resident, &item);
+        resident.release(|_, _| true, &none, u64::MAX);
+        assert_eq!(resident.releases(), 1);
+        // The first edit can't patch lists that are gone: one build, equal
+        // to a fresh one.
+        resident.begin_frame(2);
+        let (g, _, patch) = drawn(&mut resident, &moved);
+        assert!(patch.is_none() && !g.released);
+        assert_eq!(resident.builds(), 2);
+        assert_eq!(g.fill, drawn(&mut Resident::default(), &moved).0.fill);
+        // Its lists stay for the frames after an edit (a posed skin changes
+        // every frame), so the next edit patches.
+        resident.begin_frame(2 + WARM_FRAMES);
+        resident.release(|_, _| true, &none, u64::MAX);
+        assert_eq!(resident.releases(), 1);
+        let (g, _, patch) = drawn(&mut resident, &item);
+        assert!(patch.is_some() && !g.released);
+        assert_eq!((resident.builds(), resident.patches()), (2, 1));
+        // Then they go.
+        resident.begin_frame(3 + 2 * WARM_FRAMES);
+        resident.release(|_, _| true, &none, u64::MAX);
+        assert_eq!(resident.releases(), 2);
+        assert!(!resident.lists_held());
+        assert_eq!(resident.drawn_triangles(&item), Some(12));
+    }
+
+    #[test]
+    fn active_meshes_keep_their_lists_within_the_budget() {
+        let mut scene = operandi_core::Scene::default();
+        for _ in 0..3 {
+            scene.new_mesh().unwrap();
+        }
+        for item in &mut scene.items {
+            item.mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 1).unwrap().into();
+        }
+        let ids: Vec<u64> = scene.items.iter().map(|i| i.id).collect();
+        let active: std::collections::HashSet<u64> = ids.iter().copied().collect();
+        let mut resident = Resident::default();
+        let one = drawn(&mut resident, &scene.items[0]).0.bytes();
+        drawn(&mut resident, &scene.items[1]);
+        drawn(&mut resident, &scene.items[2]);
+        // Never edited, but selected: kept for their first edit to patch,
+        // however many frames pass.
+        resident.begin_frame(1_000);
+        resident.release(|_, _| true, &active, u64::MAX);
+        assert_eq!(resident.releases(), 0);
+        // A point of the second moves: a patch.
+        let mut moved = scene.items[1].clone();
+        let mut mesh = (*moved.mesh).clone();
+        mesh.vertices[0] += DVec3::X;
+        moved.mesh = mesh.into();
+        assert!(drawn(&mut resident, &moved).2.is_some());
+        // Room for two: the edited one first, then one of the others.
+        resident.release(|_, _| true, &active, 2 * one);
+        assert_eq!(resident.releases(), 1);
+        assert!(!resident.geometry(ids[1]).unwrap().released);
+        // No room at all: the last edited still stays.
+        resident.release(|_, _| true, &active, 0);
+        assert_eq!(resident.releases(), 2);
+        assert!(!resident.geometry(ids[1]).unwrap().released);
+        // No longer selected, and its edit long ago: gone too.
+        resident.begin_frame(2_000);
+        resident.release(|_, _| true, &std::collections::HashSet::new(), u64::MAX);
+        assert_eq!(resident.releases(), 3);
+        assert!(!resident.lists_held());
+    }
+
+    #[test]
+    fn a_rebuild_that_is_not_an_edit_is_not_kept_warm() {
+        // Moved to a new place (settled, not live): the same mesh built
+        // again at the new placement, which no edit asked for.
+        let (item, _) = box_and_moved();
+        let none = std::collections::HashSet::new();
+        let mut resident = Resident::default();
+        drawn(&mut resident, &item);
+        resident.release(|_, _| true, &none, u64::MAX);
+        let (g, ..) = resident.item(
+            &item,
+            DMat4::from_translation(DVec3::X),
+            None,
+            None,
+            &SmoothingSettings::default(),
+        );
+        assert!(!g.released);
+        assert_eq!(resident.builds(), 2);
+        resident.release(|_, _| true, &none, u64::MAX);
+        assert_eq!(resident.releases(), 2);
+    }
+
     #[test]
     fn placement_drags_reuse_geometry_through_a_delta() {
         let mut scene = operandi_core::Scene::default();
@@ -4761,6 +5217,49 @@ mod tests {
         let mut out = ItemGeometry::default();
         rollover(&scene.items[0], DMat4::IDENTITY, 0, None, &mut out);
         assert!(!out.fill.is_empty() && out.fill.iter().all(|v| v.map.a() == 0));
+    }
+
+    /// Selection Fill Opacity mixes the selection fill with the polygon's
+    /// own colour; Wires Only (0) leaves it unfilled and unmarked, so the
+    /// material shows, while the wire highlight stays.
+    #[test]
+    fn selection_fill_opacity_mixes_and_wires_only_leaves_the_material() {
+        let scene = tagged_scene();
+        let build = |selection: Option<(bool, BTreeSet<u32>, BTreeSet<u32>)>| {
+            let mut resident = Resident::default();
+            resident.set_materials(MaterialLooks::of(&scene));
+            resident
+                .item(
+                    &scene.items[0],
+                    DMat4::IDENTITY,
+                    selection,
+                    None,
+                    &SmoothingSettings::default(),
+                )
+                .0
+        };
+        let picked = || Some((false, BTreeSet::from([0u32]), BTreeSet::new()));
+        let colour = |g: &ItemGeometry| g.fill[g.fill_ranges[0].clone()][0];
+        let red = colour(&build(None)).color;
+        assert_ne!(red, palette::selection_fill());
+
+        crate::theme::set_selection_fill(50);
+        let half = build(picked());
+        let v = colour(&half);
+        assert_eq!(v.color, red.lerp_to_gamma(palette::selection_fill(), 0.5));
+        assert_eq!(v.map.a(), 0, "still a highlight");
+
+        crate::theme::set_selection_fill(0);
+        let wires = build(picked());
+        let v = colour(&wires);
+        assert_eq!(v.color, red, "the material's own colour");
+        assert_eq!(v.map.a(), 255, "not marked as a highlight");
+        assert!(
+            !wires.highlight.is_empty(),
+            "the selected polygon's wire still draws in the selection colour"
+        );
+        crate::theme::set_selection_fill(100);
+        assert_eq!(colour(&build(picked())).color, palette::selection_fill());
     }
 
     /// A linear colour as the gamma-encoded vertex colour.

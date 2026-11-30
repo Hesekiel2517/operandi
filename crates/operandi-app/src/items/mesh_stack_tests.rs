@@ -549,7 +549,11 @@ fn select_by_plane_position_and_normal_fields_are_separate() {
     let values = |a: &Operandi| {
         let stack = a.editor.scene.items[0].mesh_stack.as_ref().unwrap();
         let o = stack.ops.iter().find(|o| o.id == op).unwrap();
-        match o.selops[0].kind {
+        match o.selection_rows(&a.editor.scene.selection_items)[0]
+            .clone()
+            .unwrap()
+            .kind
+        {
             SelKind::Plane {
                 x,
                 y,
@@ -559,7 +563,7 @@ fn select_by_plane_position_and_normal_fields_are_separate() {
                 nz,
                 ..
             } => [x, y, z, nx, ny, nz],
-            ref k => panic!("{k:?}"),
+            k => panic!("{k:?}"),
         }
     };
     let field = |a: &mut Operandi, name: &str| {
@@ -634,4 +638,86 @@ fn merge_meshes_switches_toggle_from_the_panel() {
         }
         assert_eq!(value(&a, key), !before, "{label}: {}", a.status);
     }
+}
+
+/// MU-16 (Jason, 2026-11-29): selecting a muscle item shows its Muscle
+/// step in Properties with the Items list in front; no trip to the Mesh
+/// Stack tab.
+#[test]
+fn a_selected_muscle_shows_its_muscle_step_in_item_properties() {
+    let mut a = Operandi::empty();
+    a.run(Command::AddItem(
+        operandi_core::item_list::AddItemKind::Muscle,
+    ));
+    let ctx = Context::default();
+    theme::install(&ctx);
+    for _ in 0..3 {
+        draw(&mut a, &ctx, SIZE, vec![]);
+    }
+    assert_ne!(a.property_tabs(), [crate::mesh_stack_ui::MESH_OP_TAB]);
+    crate::ui_inventory::take_rects();
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let rects = crate::ui_inventory::take_rects();
+    for row in ["Radius", "Tension", "Jiggle", "Set Rest"] {
+        assert!(rects.contains_key(row), "{row}: {:?}", rects.keys());
+    }
+    // A plain mesh keeps Subdivision; a muscle has no use for it.
+    assert!(!rects.contains_key("Subdivision Level"));
+}
+
+/// A primitive tool on a Mesh Stack item leaves the stack's result on the
+/// graphics card: the result's polygons aren't the tool's, so none take
+/// the new-polygon colour and nothing is projected on the CPU each frame
+/// (Steve's 1.5M-polygon Array with the Cube tool, 2026-11-29). A plain
+/// mesh still draws the tool's polygons itself.
+#[test]
+fn a_primitive_tool_on_a_stacked_mesh_leaves_its_result_on_the_graphics_card() {
+    let (mut a, ctx, _) = stacked();
+    a.activate(Tool::Box);
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let shown = a
+        .editor
+        .shown_display()
+        .expect("the stack's result is shown");
+    assert_eq!(a.primitive_live_item(&shown), None);
+
+    let mut plain = Operandi::empty();
+    plain.run(Command::NewMesh);
+    plain.activate(Tool::Box);
+    draw(&mut plain, &ctx, SIZE, vec![]);
+    let plain_id = plain.editor.scene.items[0].id;
+    let scene = plain.editor.scene.clone();
+    assert_eq!(plain.primitive_live_item(&scene), Some(plain_id));
+}
+
+/// Probe: frame time with the Cube tool live on a big stacked scene.
+/// `OPERANDI_PROBE_SCENE=<scene.opscene> cargo test --release -p operandi-app
+/// cube_tool_frames_on_a_big_stack -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn cube_tool_frames_on_a_big_stack() {
+    let Ok(path) = std::env::var("OPERANDI_PROBE_SCENE") else {
+        return;
+    };
+    let mut a = Operandi::empty();
+    a.force_resident = true;
+    a.execute(&format!("OPEN {path}"));
+    let ctx = Context::default();
+    theme::install(&ctx);
+    for _ in 0..3 {
+        draw(&mut a, &ctx, SIZE, vec![]);
+    }
+    let time = |a: &mut Operandi| {
+        let t = std::time::Instant::now();
+        for k in 0..5 {
+            let at = pos2(700. + k as f32 * 7., 450.);
+            draw(a, &ctx, SIZE, vec![Event::PointerMoved(at)]);
+        }
+        t.elapsed() / 5
+    };
+    let idle = time(&mut a);
+    a.activate(Tool::Box);
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let live = time(&mut a);
+    eprintln!("frame: no tool {idle:?}, Cube tool live {live:?}");
 }

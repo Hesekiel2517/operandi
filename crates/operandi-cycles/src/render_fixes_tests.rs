@@ -304,10 +304,12 @@ fn glass_shadow_is_even_and_tinted_without_direct_caustics() {
     // colour once through the solid (F4), so the shadow is about the lit
     // floor times the colour.
     let tint = [1.0, 0.5, 0.25];
-    let mut scene = Scene::default();
     // A new scene's settings: refraction caustics on (F5), which must not
     // focus light under the glass either.
-    scene.render = operandi_core::render_settings::RenderSettings::new_scene();
+    let mut scene = Scene {
+        render: operandi_core::render_settings::RenderSettings::new_scene(),
+        ..Default::default()
+    };
     scene.render.direct_caustics.enabled = false;
     scene
         .add_light(

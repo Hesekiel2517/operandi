@@ -245,6 +245,8 @@ pub(super) const COMMANDS: &[Entry] = &[
         .modo("tool.set poly.inset on").tool(),
     action("Shift", Tools, "Starts Shift.")
         .modo("tool.set poly.shift on").tool(),
+    action("Smart Inset", Tools, "Starts Smart Inset: an inset that never crosses itself (Safe) or splits into islands (Padding). From Taz' Smart Inset kit.")
+        .operandi().tool(),
     action("Curve Slice", Tools, "Starts Curve Slice.")
         .modo("tool.set {Curve Slice} on").tool(),
     action("Pen Slice", Tools, "Starts Pen Slice.")

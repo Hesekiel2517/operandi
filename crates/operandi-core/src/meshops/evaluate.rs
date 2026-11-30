@@ -52,7 +52,10 @@ pub fn evaluate<'a>(
     let rigged = if scene.animation.rig.pieces.is_empty() {
         None
     } else {
-        crate::rig_eval::apply(scene, &eval.rig(scene), purpose == Purpose::Final)
+        // A jiggling muscle poses the document at other times (muscle.rs),
+        // so the copy remembers it.
+        let keep = purpose == Purpose::Final || crate::muscle::any_jiggle(scene);
+        crate::rig_eval::apply(scene, &eval.rig(scene), keep)
     };
     let base = rigged.as_ref().unwrap_or(scene);
     let shown = match purpose {

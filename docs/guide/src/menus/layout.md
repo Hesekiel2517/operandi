@@ -18,6 +18,10 @@ The entries of the **Layout** menu, in order. A **▸** opens a submenu. Keys in
 - **Recent Layouts…** · `operandi.layout.switcher`
 - **Lock Divider Dragging** · `layout.lockDividers`
 - **UI Build Mode** (**Control+Shift+L**) · `operandi.layout.buildMode`
+- **Tool Bar ▸**
+  - **Open** · `operandi.toolbox.mode open`
+  - **Compact** · `operandi.toolbox.mode compact`
+  - **Collapsed** · `operandi.toolbox.mode collapsed`
 - **Windows/Palettes ▸**
   - **Toolbox** · `layout.window hash:toolbox`
   - **Items** (**5**) · `layout.window hash:items`

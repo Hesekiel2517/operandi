@@ -442,7 +442,7 @@ impl TypedOp for SubdivideOp {
         finite(&[o.angle], "Max. Smoothing Angle")?;
         let method = *crate::SubdivideMethod::ALL
             .get(o.method as usize)
-            .ok_or("Subdivide type must be 0 to 3")?;
+            .ok_or("Subdivide type must be 0 to 4")?;
         let boundary = *crate::polygon_subdivide::SubdivideBoundary::ALL
             .get(o.boundary as usize)
             .ok_or("Subdivide boundary must be 0 to 2")?;
@@ -611,7 +611,13 @@ pub(crate) fn builtin() -> Vec<Arc<dyn OpDef>> {
                 choice(
                     "type",
                     "Method",
-                    &["Faceted", "Smooth", "SDS Subdivide", "Catmull-Clark"],
+                    &[
+                        "Faceted",
+                        "Smooth",
+                        "SDS Subdivide",
+                        "Catmull-Clark",
+                        "Loop",
+                    ],
                 ),
                 max_angle("angle"),
                 check("linearUV", "Linear UVs"),
@@ -640,7 +646,10 @@ pub(crate) fn builtin() -> Vec<Arc<dyn OpDef>> {
         ),
     ]);
     table.extend(crate::meshop_text::entries());
+    table.extend(crate::typeop_op::entries());
+    table.extend(crate::typeop_effect::entries());
     table.extend(crate::meshop_arc::entries());
+    table.extend(crate::meshop_screw::entries());
     // Ops that read other items (Boolean, Merge Meshes).
     table.extend(crate::mesh_stack_items::entries());
     table.extend(crate::meshblend::op::entries());
@@ -715,5 +724,6 @@ pub(crate) fn builtin() -> Vec<Arc<dyn OpDef>> {
     table.extend(crate::meshop_curve_winding::entries());
     table.extend(crate::generator_ops::entries());
     table.extend(crate::skin::entries());
+    table.extend(crate::muscle::entries());
     table
 }

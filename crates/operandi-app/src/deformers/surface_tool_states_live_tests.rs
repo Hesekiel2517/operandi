@@ -269,7 +269,10 @@ fn displayed(a: &mut Operandi, ctx: &Context) -> Displayed {
         .iter()
         .filter(|n| n.role() == Role::ComboBox && rect(n).top() >= below)
         // Not Item Transform's Reset / Freeze action menus.
-        .filter(|n| n.value() != Some(crate::item_transform_ui::MENU_TEXT))
+        .filter(|n| {
+            !n.value()
+                .is_some_and(|v| crate::item_transform_ui::MENU_TEXTS.contains(&v))
+        })
         .filter_map(text)
         .collect();
     assert_eq!(combos.len(), 1, "one States popup button: {combos:?}");
@@ -333,7 +336,10 @@ fn choose_state(a: &mut Operandi, ctx: &Context, entry: &str) {
         .iter()
         .filter(|n| n.role() == Role::ComboBox && rect(n).top() >= below)
         // Not Item Transform's Reset / Freeze action menus.
-        .filter(|n| n.value() != Some(crate::item_transform_ui::MENU_TEXT))
+        .filter(|n| {
+            !n.value()
+                .is_some_and(|v| crate::item_transform_ui::MENU_TEXTS.contains(&v))
+        })
         .map(rect)
         .collect();
     assert_eq!(combo.len(), 1, "one States popup button");
@@ -391,7 +397,7 @@ fn thicken_on_live_tool_state_save_recall_reset_then_cancel() {
     assert!(a.editor.surface_states.is_empty(), "isolated session store");
 
     // First ordinary viewport click starts the live stage.
-    let at = a.viewport_rect.left_top() + vec2(20., 60.);
+    let at = a.viewport_rect.left_top() + vec2(60., 60.);
     click_at(&mut a, &ctx, at);
     let stage_a = assert_stage(&a, &source, state_a(), "live A");
     assert_ne!(stage_a, source);
@@ -601,7 +607,10 @@ fn choose_listed(a: &mut Operandi, ctx: &Context, known: &[&str], listed: &[&str
         .iter()
         .filter(|n| n.role() == Role::ComboBox && rect(n).top() >= below)
         // Not Item Transform's Reset / Freeze action menus.
-        .filter(|n| n.value() != Some(crate::item_transform_ui::MENU_TEXT))
+        .filter(|n| {
+            !n.value()
+                .is_some_and(|v| crate::item_transform_ui::MENU_TEXTS.contains(&v))
+        })
         .map(rect)
         .collect();
     assert_eq!(combo.len(), 1, "one States popup button");
@@ -668,7 +677,7 @@ fn thicken_on_live_tool_state_rename_delete_then_default_reset_and_cancel() {
     let selected = |a: &Operandi| a.editor.surface_state.get("Thicken").cloned();
 
     // Live stage A, then save A and the sentinel C through the panel.
-    let at = a.viewport_rect.left_top() + vec2(20., 60.);
+    let at = a.viewport_rect.left_top() + vec2(60., 60.);
     click_at(&mut a, &ctx, at);
     let stage_a = assert_stage(&a, &source, p_a, "live A");
     expand_tool_states(&mut a, &ctx);
@@ -885,7 +894,10 @@ fn inspect_states(a: &mut Operandi, ctx: &Context, known: &[&str], listed: &[&st
         .iter()
         .filter(|n| n.role() == Role::ComboBox && rect(n).top() >= below)
         // Not Item Transform's Reset / Freeze action menus.
-        .filter(|n| n.value() != Some(crate::item_transform_ui::MENU_TEXT))
+        .filter(|n| {
+            !n.value()
+                .is_some_and(|v| crate::item_transform_ui::MENU_TEXTS.contains(&v))
+        })
         .map(rect)
         .collect();
     assert_eq!(combo.len(), 1, "one States popup button");

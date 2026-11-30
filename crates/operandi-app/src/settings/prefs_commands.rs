@@ -534,6 +534,7 @@ pub(crate) enum Stored {
 /// Group fields whose stored units differ from the map's. A test reads
 /// the pages for every Percent and Angle row and checks it's listed.
 pub(crate) const UNITS: &[(&str, Stored)] = &[
+    ("selection.selection_fill_opacity", Stored::Percent100),
     ("selection.selection_xray", Stored::Percent100),
     ("units.preferred_bias", Stored::Percent100),
     ("display.workplane_opacity", Stored::Percent100),
@@ -601,6 +602,7 @@ pub(crate) fn ranges() -> Vec<(&'static str, &'static str, f64, f64)> {
         r!("selection", "hit_size", s::HIT_SIZE_RANGE),
         r!("selection", "point_priority", s::POINT_PRIORITY_RANGE),
         r!("selection", "selection_xray", 0..=100),
+        r!("selection", "selection_fill_opacity", 0..=100),
         r!("units", "inch_cutoff", 0..=10_000),
         r!("units", "meters_per_game_unit", 0.0001..=10_000.),
         r!("units", "fixed_increment", 1e-6..=1e6),
@@ -633,6 +635,8 @@ pub(crate) fn ranges() -> Vec<(&'static str, &'static str, f64, f64)> {
         r!("application", "interval_minutes", u::INTERVAL_RANGE),
         r!("application", "revisions", u::REVISION_RANGE),
         r!("ui", "popup_transparency", 0..=90),
+        r!("ui", "compact_tooltip_ms", 0..=2000),
+        r!("ui", "stack_hold_ms", 50..=2000),
         r!(
             "renderWindow",
             "max_render_slots",

@@ -16,6 +16,9 @@ struct Target {
     depth: wgpu::Texture,
     multisampled: Option<wgpu::Texture>,
     id: TextureId,
+    /// Item mode's silhouette mask, made when the view first outlines an
+    /// item (item_outline_gpu.rs).
+    outline: Option<crate::item_outline_gpu::OutlineTarget>,
 }
 /// How one group of items draws in a view (view_display.rs): its style,
 /// overlay and smoothing, as the shader's `Look` uniform.
@@ -305,7 +308,7 @@ pub struct WorldDraw {
     /// casts).
     pub key_light: KeyLight,
     pub shadows: bool,
-    /// Selection x-ray (Preferences > Selection > Transparency: Selection):
+    /// Selection x-ray (Preferences > Selection > Hidden Selection Opacity):
     /// the items (the active meshes) whose hidden selection shows through
     /// surfaces. The opacity is `camera[23]`; 0 draws no x-ray.
     pub xray_items: Vec<u64>,
@@ -321,6 +324,14 @@ pub struct WorldDraw {
     /// selected item is but in the rollover colours; a selected item
     /// shows selected.
     pub whole_rollover: std::collections::BTreeSet<u64>,
+    /// Items drawn with their silhouette outline in the selection colour
+    /// (Item mode, Item Highlight Outline or Outline + Style; UIC-316,
+    /// UIC-01), and the item under the pointer outlined in the rollover
+    /// colour (item_outline_gpu.rs).
+    pub outlined: std::collections::BTreeSet<u64>,
+    pub outlined_rollover: std::collections::BTreeSet<u64>,
+    /// That outline's width in pixels.
+    pub outline_width: f32,
     /// Image layers drawn per pixel (gpu_scene.rs `GpuMaterials`).
     pub materials: Option<std::sync::Arc<crate::gpu_scene::GpuMaterials>>,
     /// HDRI stage 3: the picture whose blurred copy the Advanced style's
@@ -329,6 +340,9 @@ pub struct WorldDraw {
     /// MT7 Topology Mode (topology_mode.rs): the active group's wire and
     /// the active meshes' points draw over everything (no depth test).
     pub topology: bool,
+    /// Items of kinds that aren't meshes, for their renderers
+    /// (item_kinds_gpu.rs): VDB Volumes.
+    pub kinds: Vec<crate::item_kinds_gpu::KindDraw>,
 }
 /// The Advanced style's light: the view's own light (camera-fixed), or
 /// with Show Scene Lighting the first rendering scene light.
@@ -468,6 +482,9 @@ struct Selected {
     mesh: bool,
     fill_colour: Color32,
     wire_colour: Color32,
+    /// How much of `fill_colour` covers the polygons' own colour, 0-1
+    /// (Selection Fill Opacity); 1 for the rollover.
+    fill_strength: f32,
 }
 impl Selected {
     const NONE: Selected = Selected {
@@ -476,6 +493,7 @@ impl Selected {
         mesh: false,
         fill_colour: Color32::TRANSPARENT,
         wire_colour: Color32::TRANSPARENT,
+        fill_strength: 1.,
     };
     fn bytes(&self) -> Vec<u8> {
         let unit = |c: Color32| c.to_array().map(|v| f32::from(v) / 255.);
@@ -483,7 +501,7 @@ impl Selected {
             f32::from(u8::from(self.fill)),
             f32::from(u8::from(self.wire)),
             f32::from(u8::from(self.mesh)),
-            0.,
+            self.fill_strength,
         ]
         .into_iter()
         .chain(unit(self.fill_colour))
@@ -722,6 +740,10 @@ pub struct ViewportGpu {
     /// Selection x-ray: the hidden parts of selected strokes and points.
     xray_edges: wgpu::RenderPipeline,
     xray_dots: wgpu::RenderPipeline,
+    /// Item mode's silhouette (item_outline_gpu.rs): the resident fills'
+    /// mask pipelines (selected, rollover) and the outline drawn from it.
+    outline_mask: [wgpu::RenderPipeline; 2],
+    item_outline: crate::item_outline_gpu::OutlinePipeline,
     shadow_pass: wgpu::RenderPipeline,
     /// See-through casters' lighter shadows (`shadow_clear_pipeline`).
     shadow_clear_pass: wgpu::RenderPipeline,
@@ -773,6 +795,10 @@ pub struct ViewportGpu {
     grid: crate::grid::Renderer,
     backdrops: crate::backdrop_gpu::Renderer,
     sky: crate::environment_gpu::Renderer,
+    /// Hydra H4: Storm's picture in views in the Storm shading mode.
+    storm: crate::storm_gpu::Renderer,
+    /// Item kinds that aren't meshes (item_kinds_gpu.rs): VDB Volumes.
+    kinds: Vec<Box<dyn crate::item_kinds_gpu::KindRenderer>>,
     /// One render target per view (views.rs), by view key.
     targets: std::collections::BTreeMap<u32, Target>,
     /// Bytes of cached mesh geometry sent to the graphics card so far
@@ -873,6 +899,20 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         let grid = crate::grid::Renderer::new(device, samples);
         let backdrops = crate::backdrop_gpu::Renderer::new(device, samples);
         let sky = crate::environment_gpu::Renderer::new(device, samples);
+        let storm = crate::storm_gpu::Renderer::new(device, samples);
+        let kind_targets = crate::item_kinds_gpu::Targets {
+            color: wgpu::TextureFormat::Rgba8Unorm,
+            depth: wgpu::TextureFormat::Depth32Float,
+            samples,
+        };
+        let kinds: Vec<Box<dyn crate::item_kinds_gpu::KindRenderer>> = vec![
+            Box::new(crate::volume_gpu::Renderer::new(
+                device,
+                &state.queue,
+                kind_targets,
+            )),
+            Box::new(crate::splat_gpu::Renderer::new(device, kind_targets)),
+        ];
         let placement_layout = placement_layout(device);
         let (shadow_sample_layout, patch_scene_layout, shadow_pass_layout, shadow_pass) =
             shadow_pipeline(device, &placement_layout);
@@ -892,9 +932,11 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             clear: world_clear,
             clear_over: world_clear_over,
             glass: world_glass,
+            outline_mask,
             layout: world_layout,
         } = world_pipelines(device, samples, &shadow_sample_layout, &placement_layout);
         let identity = Placement::new(device, &state.queue, &placement_layout);
+        let item_outline = crate::item_outline_gpu::OutlinePipeline::new(device, samples);
 
         let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("Operandi shadow compare"),
@@ -956,6 +998,8 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             grid,
             backdrops,
             sky,
+            storm,
+            kinds,
             state,
             triangles,
             outlines,
@@ -967,6 +1011,8 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             topology_dots,
             xray_edges,
             xray_dots,
+            outline_mask,
+            item_outline,
             world_clear,
             world_clear_over,
             world_glass,
@@ -1081,73 +1127,13 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
     pub fn uploaded_bytes(&self) -> u64 {
         self.uploaded
     }
-    /// Upload items whose geometry changed and drop ones no longer drawn.
-    fn sync_resident(&mut self, world: &WorldDraw) {
-        self.sync_materials(world);
-        for look in &world.looks {
-            self.matcaps.ensure(&self.state.queue, look.matcap);
-        }
+    /// Uploads the items whose geometry changed (a new generation), whole
+    /// or only a drag's changed blocks. Returns the bytes sent.
+    fn sync_items(&mut self, items: &[WorldItem]) -> u64 {
         let device = &self.state.device;
         let queue = &self.state.queue;
-        let layout = &self.placement_layout;
         let uploaded = std::cell::Cell::new(0u64);
-        // Upload strokes on a new generation; set their placement always.
-        let strokes = |map: &mut operandi_core::fxhash::FxHashMap<u64, Strokes>,
-                       id: u64,
-                       generation: u64,
-                       count: usize,
-                       matrix: glam::Mat4,
-                       stride: u64,
-                       bytes: &dyn Fn() -> Vec<u8>,
-                       label: &str| {
-            if map.get(&id).is_none_or(|b| b.generation != generation) {
-                let bytes = bytes();
-                uploaded.set(uploaded.get() + bytes.len() as u64);
-                let buffer =
-                    VertexChunks::new(device, label, &bytes, stride, wgpu::BufferUsages::VERTEX);
-                let placement = map
-                    .remove(&id)
-                    .map(|b| b.placement)
-                    .unwrap_or_else(|| Placement::new(device, queue, layout));
-                map.insert(
-                    id,
-                    Strokes {
-                        generation,
-                        buffer,
-                        count: count as u32,
-                        placement,
-                    },
-                );
-            }
-            if let Some(b) = map.get_mut(&id) {
-                b.placement.set(queue, matrix, glam::DMat4::IDENTITY);
-            }
-        };
-        for (id, generation, dots, matrix, _) in &world.dots {
-            strokes(
-                &mut self.dot_buffers,
-                *id,
-                *generation,
-                dots.len(),
-                *matrix,
-                DOT_STRIDE,
-                &|| dot_bytes(dots),
-                "Operandi resident points",
-            );
-        }
-        for (id, generation, seams, matrix) in &world.seams {
-            strokes(
-                &mut self.seam_buffers,
-                *id,
-                *generation,
-                seams.len(),
-                *matrix,
-                EDGE_STRIDE,
-                &|| edge_bytes(seams),
-                "Operandi resident UV seams",
-            );
-        }
-        for (id, generation, geometry, patch, _, matrix) in &world.items {
+        for (id, generation, geometry, patch, _, matrix) in items {
             let current = self.resident.get(id).map(|b| b.generation);
             if current == Some(*generation) {
                 if let Some(b) = self.resident.get_mut(id) {
@@ -1155,6 +1141,11 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 }
                 continue;
             }
+            // (An item whose lists were given back after an upload,
+            // gpu_scene.rs `Resident::release`, never gets here: the
+            // viewport builds it again when the card doesn't hold it,
+            // view_ui.rs `holds`.)
+            debug_assert!(!geometry.released, "released geometry to upload");
             let new_highlight = || {
                 let highlight_bytes = edge_bytes(&geometry.highlight);
                 uploaded.set(uploaded.get() + highlight_bytes.len() as u64);
@@ -1313,15 +1304,107 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 },
             );
         }
+        uploaded.get()
+    }
+    /// Uploads `items` now, ahead of `draw`, and sends the writes on their
+    /// way: the viewport does it every few hundred megabytes of a big
+    /// scene's first frame, then gives the lists back
+    /// (gpu_scene.rs `Resident::release`), so the frame never holds the
+    /// whole scene three times over (its lists, the queue's staging copies
+    /// and the card's buffers; big-scene-perf, 2026-11-29).
+    pub fn upload(&mut self, items: &[WorldItem]) {
+        let sent = self.sync_items(items);
+        self.uploaded += sent;
+        // The queue keeps each write's staging copy until the next
+        // submission: an empty one lets them go.
+        self.state.queue.submit(std::iter::empty());
+    }
+    /// Whether the card holds `item`'s geometry at `generation`.
+    pub fn holds(&self, item: u64, generation: u64) -> bool {
+        self.resident
+            .get(&item)
+            .is_some_and(|b| b.generation == generation)
+    }
+    /// Upload items whose geometry changed and drop ones no longer drawn.
+    fn sync_resident(&mut self, world: &WorldDraw) {
+        self.sync_materials(world);
+        for look in &world.looks {
+            self.matcaps.ensure(&self.state.queue, look.matcap);
+        }
+        let sent = self.sync_items(&world.items);
+        let device = &self.state.device;
+        let queue = &self.state.queue;
+        let layout = &self.placement_layout;
+        let uploaded = std::cell::Cell::new(sent);
+        // Upload strokes on a new generation; set their placement always.
+        let strokes = |map: &mut operandi_core::fxhash::FxHashMap<u64, Strokes>,
+                       id: u64,
+                       generation: u64,
+                       count: usize,
+                       matrix: glam::Mat4,
+                       stride: u64,
+                       bytes: &dyn Fn() -> Vec<u8>,
+                       label: &str| {
+            if map.get(&id).is_none_or(|b| b.generation != generation) {
+                let bytes = bytes();
+                uploaded.set(uploaded.get() + bytes.len() as u64);
+                let buffer =
+                    VertexChunks::new(device, label, &bytes, stride, wgpu::BufferUsages::VERTEX);
+                let placement = map
+                    .remove(&id)
+                    .map(|b| b.placement)
+                    .unwrap_or_else(|| Placement::new(device, queue, layout));
+                map.insert(
+                    id,
+                    Strokes {
+                        generation,
+                        buffer,
+                        count: count as u32,
+                        placement,
+                    },
+                );
+            }
+            if let Some(b) = map.get_mut(&id) {
+                b.placement.set(queue, matrix, glam::DMat4::IDENTITY);
+            }
+        };
+        for (id, generation, dots, matrix, _) in &world.dots {
+            strokes(
+                &mut self.dot_buffers,
+                *id,
+                *generation,
+                dots.len(),
+                *matrix,
+                DOT_STRIDE,
+                &|| dot_bytes(dots),
+                "Operandi resident points",
+            );
+        }
+        for (id, generation, seams, matrix) in &world.seams {
+            strokes(
+                &mut self.seam_buffers,
+                *id,
+                *generation,
+                seams.len(),
+                *matrix,
+                EDGE_STRIDE,
+                &|| edge_bytes(seams),
+                "Operandi resident UV seams",
+            );
+        }
         // Whole selected items: the selection is a uniform, not geometry.
         let fill_colour = crate::theme::viewport::selection_fill();
         let wire_colour = crate::theme::viewport::selection();
+        // Selection Style Wires Only / Fill Opacity 0: no fill, the wire
+        // highlight stays (Preferences > Selection > Highlight).
+        let fill_strength = crate::theme::viewport::selection_fill_strength();
         let selected_as = |fill: bool, wire: bool| Selected {
-            fill,
+            fill: fill && fill_strength > 0.,
             wire,
             mesh: true,
             fill_colour,
             wire_colour,
+            fill_strength,
         };
         // Item mode's rollover: the same look in the rollover colours.
         let rollover_as = |fill: bool, wire: bool| Selected {
@@ -1330,6 +1413,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             mesh: true,
             fill_colour: crate::theme::viewport::rollover_face(),
             wire_colour: crate::theme::viewport::rollover(),
+            fill_strength: 1.,
         };
         for (id, ..) in &world.items {
             let Some(b) = self.resident.get_mut(id) else {
@@ -1482,6 +1566,11 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         }
         self.cameras.remove(&view);
         self.looks.remove(&view);
+        self.storm.forget(view);
+    }
+    /// Free a view's Storm picture (its Storm shading mode turned off).
+    pub fn forget_storm(&mut self, view: u32) {
+        self.storm.forget(view);
     }
     pub fn sample_count(&self) -> u32 {
         self.samples
@@ -1498,6 +1587,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         backdrops: &crate::backdrop_gpu::Frame,
         sky: Option<&crate::environment_gpu::SkyDraw>,
         world: Option<&WorldDraw>,
+        storm: Option<&crate::storm_gpu::StormDraw>,
     ) -> TextureId {
         let size = size.map(|x| x.clamp(1, 8192));
         if let Some(world) = world {
@@ -1616,9 +1706,10 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                     | wgpu::TextureUsages::COPY_SRC,
                 1,
             );
+            // Read by item kinds' blended pass (item_kinds_gpu.rs).
             let depth = make(
                 wgpu::TextureFormat::Depth32Float,
-                wgpu::TextureUsages::RENDER_ATTACHMENT,
+                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                 self.samples,
             );
             let multisampled = (self.samples > 1).then(|| {
@@ -1641,6 +1732,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                     depth,
                     multisampled,
                     id,
+                    outline: None,
                 },
             );
         }
@@ -1672,9 +1764,14 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             .backdrops
             .prepare(&self.state.device, &self.state.queue, backdrops);
         // HDRI stage 2: the environment picture behind everything.
-        let sky = sky.map(|s| {
+        let sky = sky.filter(|_| storm.is_none()).map(|s| {
             self.sky
                 .prepare(&self.state.device, &self.state.queue, &backdrops_camera, s)
+        });
+        // Hydra H4: Storm's picture and depth, under everything else.
+        let storm = storm.map(|s| {
+            self.storm
+                .prepare(&self.state.device, &self.state.queue, view, s)
         });
         let tb = buffer(triangles);
         let eb = buffer(edges);
@@ -1732,6 +1829,27 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             self.behind = BehindGpu::new(&self.state.device, grown);
             self.rebuild_scene_group();
         }
+        // Item mode's silhouette (UIC-316): the view's mask, made the
+        // first time it outlines something, and this frame's colours.
+        let outlining =
+            world.filter(|w| !(w.outlined.is_empty() && w.outlined_rollover.is_empty()));
+        if let Some(world) = outlining {
+            let target = self.targets.get_mut(&view).expect("target allocated above");
+            let outline = target.outline.get_or_insert_with(|| {
+                crate::item_outline_gpu::OutlineTarget::new(
+                    &self.state.device,
+                    &self.item_outline,
+                    size,
+                    self.samples,
+                )
+            });
+            outline.write(
+                &self.state.queue,
+                crate::theme::viewport::selection(),
+                crate::theme::viewport::rollover(),
+                world.outline_width,
+            );
+        }
         let target = self.targets.get(&view).expect("target allocated above");
         let cv = target.color.create_view(&Default::default());
         let dv = target.depth.create_view(&Default::default());
@@ -1739,6 +1857,34 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             .multisampled
             .as_ref()
             .map(|t| t.create_view(&Default::default()));
+        // Item kinds that aren't meshes (item_kinds_gpu.rs): this frame's
+        // bindings and compute work, before the passes.
+        if let Some(world) = world {
+            for kind in &mut self.kinds {
+                let items: Vec<&crate::item_kinds_gpu::KindDraw> = world
+                    .kinds
+                    .iter()
+                    .filter(|d| d.kind == kind.kind())
+                    .collect();
+                kind.prepare(
+                    &crate::item_kinds_gpu::Frame {
+                        device: &self.state.device,
+                        queue: &self.state.queue,
+                        view,
+                        camera: &world.camera,
+                        size,
+                        depth: &dv,
+                        targets: crate::item_kinds_gpu::Targets {
+                            color: wgpu::TextureFormat::Rgba8Unorm,
+                            depth: wgpu::TextureFormat::Depth32Float,
+                            samples: self.samples,
+                        },
+                        items: &items,
+                    },
+                    &mut encoder,
+                );
+            }
+        }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Operandi modeling viewport"),
@@ -1766,6 +1912,9 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             });
             if let Some(sky) = &sky {
                 self.sky.draw(&mut pass, sky);
+            }
+            if let Some(storm) = &storm {
+                self.storm.draw(&mut pass, storm);
             }
             match &backdrops {
                 // Original-compatible A5 (Perspective): the pictures first,
@@ -1832,6 +1981,12 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                         p.draw_fill(&mut pass, if b.whole { 1 } else { 0 });
                     }
                 }
+                // Item kinds' solid parts (item_kinds_gpu.rs).
+                for kind in &self.kinds {
+                    kind.draw_opaque(&mut pass, view);
+                }
+                pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+                pass.set_bind_group(2, &self.scene_group, &[]);
                 // The grid, now that every solid polygon has its depth:
                 // only where the plane is nearer than what is drawn. It
                 // writes no depth, so wires and see-through surfaces
@@ -1958,6 +2113,34 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 }
             }
         }
+        // Item kinds' blended parts (VDB Volumes), after every surface and
+        // before the wire: no depth attachment, the scene's depth is read
+        // in their shaders (item_kinds_gpu.rs).
+        if world.is_some() && self.kinds.iter().any(|k| k.blends(view)) {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Operandi item kinds, blended"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: mv.as_ref().unwrap_or(&cv),
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            for kind in &self.kinds {
+                kind.draw_blended(&mut pass, view);
+            }
+        }
+        if let Some(world) = outlining
+            && let Some(outline) = &target.outline
+        {
+            self.outline_mask_pass(world, view, outline, &dv, &mut encoder);
+        }
         {
             // A separate pass also marks the depth attachment read-only. The
             // surface buffer is the sole visibility oracle for every outline.
@@ -2083,6 +2266,14 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                         b.buffer.draw(&mut pass, 0..b.count);
                     }
                 }
+                // Item mode's silhouette over the wire (UIC-316): its own
+                // group 0, so the camera's goes back for what follows.
+                if outlining.is_some()
+                    && let Some(outline) = &target.outline
+                {
+                    self.item_outline.draw(&mut pass, outline);
+                    pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+                }
             }
             pass.set_pipeline(&self.outlines);
             eb.draw(&mut pass, 0..edges.len() as u32);
@@ -2204,6 +2395,86 @@ impl ShadowMap {
 }
 
 impl ViewportGpu {
+    /// Item mode's silhouette mask (item_outline_gpu.rs): the outlined
+    /// items' fills, wherever they show (depth-tested against `depth`, not
+    /// written), red for selected and green for the rollover.
+    fn outline_mask_pass(
+        &self,
+        world: &WorldDraw,
+        view: u32,
+        outline: &crate::item_outline_gpu::OutlineTarget,
+        depth: &wgpu::TextureView,
+        encoder: &mut wgpu::CommandEncoder,
+    ) {
+        let (attachment, resolve) = outline.views();
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Operandi item outline mask"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &attachment,
+                depth_slice: None,
+                resolve_target: resolve.as_ref(),
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: depth,
+                depth_ops: (!self.read_only_depth).then_some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+        });
+        let looks = &self.looks[&view];
+        for (channel, items) in [&world.outlined, &world.outlined_rollover]
+            .into_iter()
+            .enumerate()
+        {
+            if items.is_empty() {
+                continue;
+            }
+            let drawn = || {
+                world.items.iter().filter_map(|(id, _, _, _, group, _)| {
+                    let k = shown(*group)?;
+                    items
+                        .contains(id)
+                        .then(|| self.resident.get(id).map(|b| (b, k)))
+                        .flatten()
+                })
+            };
+            pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+            pass.set_bind_group(2, &self.scene_group, &[]);
+            pass.set_pipeline(&self.outline_mask[channel]);
+            let mut runs = Runs::default();
+            for (b, k) in drawn() {
+                if b.fill_count > 0 {
+                    runs.push(
+                        &self.fill_arena,
+                        &b.fill,
+                        0..b.fill_count,
+                        Some(&looks[k].1),
+                        self.fill_placement(b),
+                    );
+                }
+            }
+            runs.draw(&mut pass, 1, 3);
+            // Subdivision patches: the clusters culled for this view.
+            if let Some(patches) = &self.patch_pipelines {
+                pass.set_pipeline(&patches.outline_mask[channel]);
+                pass.set_bind_group(2, &self.patch_scene_group, &[]);
+                for (b, k) in drawn() {
+                    if let Some(p) = &b.patches {
+                        pass.set_bind_group(1, &looks[k].1, &[]);
+                        p.draw_fill(&mut pass, 0);
+                    }
+                }
+            }
+        }
+    }
     /// Write this view's shadow uniform and, when it draws shadows, render
     /// the shown meshes' depth from the key light into the shadow map.
     fn shadow_pass(&mut self, world: &WorldDraw, encoder: &mut wgpu::CommandEncoder) {
@@ -2890,8 +3161,9 @@ struct Shadow { light: mat4x4<f32>, key: vec4<f32>, params: vec4<f32> };
 // Where the item's cached geometry is drawn (gpu.rs Placement): identity
 // unless a drag moved the whole item since it was built.
 // sel (gpu.rs Selected): x = fill as a whole selected item, y = strokes as
-// its selection highlight, z = mesh wire (the wire fade applies); sel_fill
-// and sel_wire are those colours.
+// its selection highlight, z = mesh wire (the wire fade applies), w = how
+// much of sel_fill covers the polygon's own colour; sel_fill and sel_wire
+// are those colours.
 struct Placement { m: mat4x4<f32>, n: mat4x4<f32>, local: mat4x4<f32>, ln: mat4x4<f32>, sel: vec4<f32>, sel_fill: vec4<f32>, sel_wire: vec4<f32> };
 @group(3) @binding(0) var<uniform> place: Placement;
 //{materials}
@@ -3004,7 +3276,7 @@ fn fill_vertex(p0: vec3<f32>, n: vec3<f32>, c: vec4<f32>, m: vec4<f32>, uv: vec2
   out.local = (place.local * vec4<f32>(p, 1.0)).xyz; out.uv = uv; out.program = program;
   // A whole selected item: every polygon in the selection fill, marked as
   // a highlight, without its material program (gpu_scene.rs Source::base).
-  if (place.sel.x > 0.5) { out.color = place.sel_fill; out.map = vec4<f32>(m.rgb, 0.0); out.program = 0u; }
+  if (place.sel.x > 0.5) { out.color = mix(c, place.sel_fill, place.sel.w); out.map = vec4<f32>(m.rgb, 0.0); out.program = 0u; }
   return out;
 }
 // sRGB encoding (egui's), so a program's linear colour lights like the
@@ -3353,6 +3625,9 @@ struct DotOut { @builtin(position) position: vec4<f32>, @location(0) color: vec4
   if (dot(in.corner, in.corner) > 1.0) { discard; }
   return vec4<f32>(in.color.rgb, in.color.a * cam.view.w);
 }
+// Item mode's silhouette mask (item_outline_gpu.rs): the pipeline's write
+// mask picks the channel.
+@fragment fn fs_outline_mask() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }
 "#;
 
 /// Pipelines for geometry kept on the graphics card; the shader projects
@@ -3568,6 +3843,18 @@ fn world_pipelines(
         clear: clear(false),
         clear_over: clear(true),
         glass: glass_pipelines(device, &layout, samples, &shader),
+        outline_mask: crate::item_outline_gpu::mask_pipelines(
+            device,
+            &layout,
+            samples,
+            &shader,
+            "vs_fill",
+            &[wgpu::VertexBufferLayout {
+                array_stride: FILL_STRIDE,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &fill_attributes,
+            }],
+        ),
         layout,
     }
 }
@@ -4057,11 +4344,24 @@ struct WorldPipelines {
     clear: wgpu::RenderPipeline,
     clear_over: wgpu::RenderPipeline,
     glass: [wgpu::RenderPipeline; GLASS_PASSES],
+    outline_mask: [wgpu::RenderPipeline; 2],
     layout: wgpu::PipelineLayout,
 }
 
 #[cfg(test)]
 mod tests {
+    /// A whole selected item's fill strength (Selection Fill Opacity)
+    /// reaches the shader as `place.sel.w`.
+    #[test]
+    fn whole_selected_items_send_the_fill_strength() {
+        let s = super::Selected {
+            fill: true,
+            fill_strength: 0.4,
+            ..super::Selected::NONE
+        };
+        let w = f32::from_le_bytes(s.bytes()[12..16].try_into().unwrap());
+        assert!((w - 0.4).abs() < 1e-6);
+    }
     use super::Look;
 
     /// The packers write the layout they always did, on one core or many

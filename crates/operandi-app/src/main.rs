@@ -62,6 +62,8 @@ mod node_view_open_tests;
 mod node_view_panel_tests;
 #[path = "controls/popup_title.rs"]
 mod popup_title;
+#[path = "items/rich_text_editor_ui.rs"]
+mod rich_text_editor_ui;
 #[path = "view/snaps_panel.rs"]
 mod snaps_panel;
 #[path = "transforms/symmetrize_panel.rs"]
@@ -294,6 +296,8 @@ mod image_viewer_ui;
 mod import;
 #[path = "files/import_into.rs"]
 mod import_into;
+#[path = "rigging/influence_dialog_ui.rs"]
+mod influence_dialog_ui;
 #[path = "input_devices/input.rs"]
 mod input;
 #[path = "settings/input_map_editor.rs"]
@@ -304,8 +308,12 @@ mod interchange_ui;
 mod item_common_ui;
 #[path = "items/item_extras_ui.rs"]
 mod item_extras_ui;
+#[path = "graphics/item_kinds_gpu.rs"]
+mod item_kinds_gpu;
 #[path = "items/item_list_ui.rs"]
 mod item_list_ui;
+#[path = "graphics/item_outline_gpu.rs"]
+mod item_outline_gpu;
 #[path = "items/items_tree.rs"]
 mod items_tree;
 #[path = "input_devices/key_toggles.rs"]
@@ -385,6 +393,8 @@ mod multires_ui;
 #[cfg(test)]
 #[path = "sculpting/multires_ui_tests.rs"]
 mod multires_ui_tests;
+#[path = "rigging/muscle_live_ui.rs"]
+mod muscle_live_ui;
 #[path = "input_devices/native.rs"]
 mod native;
 #[path = "menus/native_menu.rs"]
@@ -464,6 +474,8 @@ mod plane_handles_tests;
 #[cfg(test)]
 #[path = "create_tools/plane_teapot_tests.rs"]
 mod plane_teapot_tests;
+#[path = "anim/playblast_output.rs"]
+mod playblast_output;
 #[path = "tools/poly_haul_drag.rs"]
 mod poly_haul_drag;
 #[path = "polygons/polygon_align.rs"]
@@ -493,10 +505,15 @@ mod prefs_checkbox_tests;
 mod prefs_commands;
 #[path = "settings/prefs_file.rs"]
 mod prefs_file;
+#[cfg(test)]
+#[path = "create_tools/primitive_depth_drag_tests.rs"]
+mod primitive_depth_drag_tests;
 #[path = "create_tools/primitive_input.rs"]
 mod primitive_input;
 #[path = "presets/profile_browser.rs"]
 mod profile_browser;
+#[path = "presets/profile_library.rs"]
+mod profile_library;
 #[path = "files/project_files.rs"]
 mod project_files;
 #[path = "presets/project_presets.rs"]
@@ -619,8 +636,21 @@ mod solid_sketch_ui;
 mod space_mouse;
 #[path = "polygons/spike_panel.rs"]
 mod spike_panel;
+#[path = "graphics/splat_cache.rs"]
+mod splat_cache;
+#[path = "graphics/splat_gpu.rs"]
+mod splat_gpu;
+#[path = "items/splat_ui.rs"]
+mod splat_ui;
 #[path = "items/statistics_ui.rs"]
 mod statistics_ui;
+#[path = "graphics/storm_gpu.rs"]
+mod storm_gpu;
+#[path = "render/storm_view.rs"]
+mod storm_view;
+#[cfg(test)]
+#[path = "render/storm_view_tests.rs"]
+mod storm_view_tests;
 #[path = "graphics/subd_gpu.rs"]
 mod subd_gpu;
 #[cfg(test)]
@@ -633,6 +663,8 @@ mod subdivide_tab_tests;
 mod subdivide_ui;
 #[path = "view/subdivision_view.rs"]
 mod subdivision_view;
+#[path = "polygons/taz_kits_dialog.rs"]
+mod taz_kits_dialog;
 #[path = "topology_tools/topology_mode.rs"]
 mod topology_mode;
 #[path = "topology_tools/topology_pen_ui.rs"]
@@ -646,6 +678,14 @@ mod usd_import_dialog;
 #[cfg(all(test, feature = "cycles", feature = "usd"))]
 #[path = "render/usd_render_tests.rs"]
 mod usd_render_tests;
+#[path = "graphics/volume_cache.rs"]
+mod volume_cache;
+#[path = "graphics/volume_gpu.rs"]
+mod volume_gpu;
+#[path = "items/volume_ui.rs"]
+mod volume_ui;
+#[path = "window_layout/window_pie.rs"]
+mod window_pie;
 // Pen-tablet input is read only on macOS; elsewhere the code is unused.
 #[path = "render/bake_dialogs.rs"]
 mod bake_dialogs;
@@ -721,6 +761,8 @@ mod painting_uv_tests;
 #[cfg(feature = "painting")]
 #[path = "painting_ui/painting_viewer.rs"]
 mod painting_viewer;
+#[path = "window_layout/part_center_menu.rs"]
+mod part_center_menu;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[path = "input_devices/tablet.rs"]
 mod tablet;
@@ -737,6 +779,10 @@ mod tool_framing;
 mod tool_split;
 #[path = "window_layout/tool_tab_cycle.rs"]
 mod tool_tab_cycle;
+#[path = "window_layout/toolbar_collapsed.rs"]
+mod toolbar_collapsed;
+#[path = "window_layout/toolbar_mode.rs"]
+mod toolbar_mode;
 #[path = "window_layout/toolbox.rs"]
 mod toolbox;
 #[path = "controls/tree_list.rs"]
@@ -833,10 +879,15 @@ struct Operandi {
     /// The kit commands registered in `commands` (kit_command_run.rs).
     kits: kit_command_run::KitsLoaded,
     surface_cache: picking::SurfaceCache,
+    /// MU-71: the muscles' live wobble in the 3D view (muscle_live_ui.rs).
+    muscle_live: muscle_live_ui::MuscleLive,
     /// Decoded Backdrop pictures, by file path (backdrop_ui.rs).
     backdrop_images: backdrop_ui::Images,
     /// Environment pictures decoded for the view's sky and lighting.
     sky_cache: environment_gpu::SkyCache,
+    /// Hydra H4: the views in the Storm shading mode and their live
+    /// sessions (storm_view.rs), by view key.
+    storm_views: storm_view::StormViews,
     /// A camera/light Properties number being dragged or typed: item, field
     /// key and shown value (camera_light_ui.rs).
     locator_draft: Option<(u64, &'static str, f64)>,
@@ -847,6 +898,10 @@ struct Operandi {
     value_presets: value_presets::ValuePresets,
     film_back_naming: Option<String>,
     subdivision_cache: subdivision_view::SubdivisionCache,
+    /// VDB Volumes' voxels, read in the background (volume_cache.rs).
+    volumes: volume_cache::VolumeCache,
+    /// Gaussian Splats clouds, read in the background (splat_cache.rs).
+    splat_clouds: splat_cache::SplatCache,
     /// Item geometry kept on the graphics card (CPU side).
     resident_cache: gpu_scene::Resident,
     /// Each mesh's edge list for edge picking, by item.
@@ -875,6 +930,7 @@ struct Operandi {
     environment: app_environment::AppEnvironment,
     bevel_ui: bevel_panel::BevelUi,
     profile_browser: profile_browser::ProfileBrowser,
+    profile_library: profile_library::ProfileLibrary,
     import_job: Option<import::ImportJob>,
     import_ready: Option<import::PreparedImport>,
     import_message: Option<String>,
@@ -1082,6 +1138,8 @@ struct Operandi {
     tool_split_total: f32,
     /// The shortest the tool drawer may be: what its tab strip needs.
     tool_list_min: f32,
+    /// The three-mode tool bar's hover strip (toolbar_mode.rs).
+    toolbar: toolbar_mode::ToolbarState,
     /// The tool list / Tool Properties divider's grab rect and layer.
     tool_divider_rect: Rect,
     tool_divider_layer: Option<egui::LayerId>,
@@ -1115,6 +1173,8 @@ struct Operandi {
     uv_brush: Option<uv_ops_ui::UvBrush>,
     /// The open Select tab tool dialog (SL-xx).
     select_dialog: Option<select_tools_ui::SelectDialog>,
+    /// Heat Weight / Auto Part by Distance (Taz' kits).
+    kit_dialog: Option<taz_kits_dialog::KitDialog>,
     /// Retopo Sketch's stroke so far (world points on the background).
     retopo_stroke: Vec<DVec3>,
     /// Mesh Paint's click or stroke in progress (mesh_paint_ui.rs).
@@ -1193,6 +1253,9 @@ struct Operandi {
     /// Op rows whose Tool Chain is shown the other way from the default
     /// (open when the op has a falloff, else closed), as (item, op).
     mesh_stack_toggled: std::collections::HashSet<(u64, u64)>,
+    /// The open text editor window for an op's long text (#160;
+    /// rich_text_editor_ui.rs).
+    text_editor: Option<rich_text_editor_ui::TextEditorWindow>,
     /// The op the Add Tool Chain browser adds to.
     add_falloff_target: Option<operandi_core::mesh_stack_editor::OpRef>,
     /// The Add browsers (AB-01, AB-24): Add Operator, Add Selection and
@@ -1292,6 +1355,8 @@ struct Operandi {
     vertex_normal_tools: vertex_normal_ui::VnState,
     /// The Statistics panel (statistics_ui.rs).
     statistics: Box<statistics_ui::StatsState>,
+    /// The Render Passes panel and pass batch renders (render_passes_ui.rs).
+    passes_ui: render_passes_ui::PassesUi,
     mesh_constraint_popover: Option<Pos2>,
     mesh_constraint_pinned: bool,
     mesh_constraint_entered: bool,
@@ -1317,6 +1382,8 @@ struct Operandi {
     absolute_open: bool,
     /// The read-only node graph window (NM-15).
     graph_window: node_material_ui::GraphWindow,
+    /// What the Windows pie docked and split (window_pie.rs).
+    window_pie: window_pie::WindowPie,
     /// The Snaps and Precision panel is open (snaps_panel.rs).
     snaps_open: bool,
     /// The preset browser (preset_browser.rs), boxed: Operandi is big.
@@ -1435,6 +1502,9 @@ struct Operandi {
     lasso_style: lasso::Style,
     lasso_partial: bool,
     lasso_partial_held: bool,
+    /// Lasso within selection (beyond Modo, Taz's SelectWithinSelection):
+    /// a plain lasso keeps only the selected elements it encloses, through.
+    lasso_within: bool,
     selection_context_requested: bool,
     /// A Command-press waiting for its release to open the modeling menu.
     modeling_menu_pressed: bool,
@@ -1769,6 +1839,7 @@ impl Operandi {
         app.load_bevel_recipes();
         app.profile_browser =
             profile_browser::ProfileBrowser::load(&app.environment.paths().profile_browser());
+        app.reload_profiles();
         app.finish_layout_migration(&cc.egui_ctx);
         app.load_projects();
         app.load_recent_scenes();
@@ -1814,13 +1885,17 @@ impl Operandi {
             commands: command_handlers::registry(),
             kits: Default::default(),
             surface_cache: Default::default(),
+            muscle_live: Default::default(),
             backdrop_images: Default::default(),
             sky_cache: Default::default(),
+            storm_views: Default::default(),
             locator_draft: None,
             film_backs: Default::default(),
             value_presets: Default::default(),
             film_back_naming: None,
             subdivision_cache: Default::default(),
+            volumes: Default::default(),
+            splat_clouds: Default::default(),
             resident_cache: Default::default(),
             edge_cache: Default::default(),
             tweak_hover_cache: Default::default(),
@@ -1965,10 +2040,12 @@ impl Operandi {
             tool_split_seen: None,
             tool_split_total: 1.,
             tool_list_min: tool_split::LIST_MIN_HEIGHT,
+            toolbar: Default::default(),
             tool_divider_rect: Rect::NOTHING,
             tool_divider_layer: None,
             bevel_ui: Default::default(),
             profile_browser: Default::default(),
+            profile_library: Default::default(),
             category: Default::default(),
             utility: None,
             sculpt: Default::default(),
@@ -1985,6 +2062,7 @@ impl Operandi {
             relax_mesh: None,
             uv_brush: None,
             select_dialog: None,
+            kit_dialog: None,
             retopo_stroke: Vec::new(),
             mesh_paint: Default::default(),
             mesh_paint_memory: None,
@@ -2023,6 +2101,7 @@ impl Operandi {
             mesh_stack_gesture: None,
             mesh_stack_falloff: None,
             mesh_stack_toggled: Default::default(),
+            text_editor: None,
             add_falloff_target: None,
             add_browsers: Default::default(),
             vertex_weld: false,
@@ -2081,6 +2160,7 @@ impl Operandi {
             mesh_constraint: Default::default(),
             vertex_normal_tools: Default::default(),
             statistics: Default::default(),
+            passes_ui: Default::default(),
             mesh_constraint_popover: None,
             mesh_constraint_pinned: false,
             mesh_constraint_entered: false,
@@ -2090,6 +2170,7 @@ impl Operandi {
             absolute: Default::default(),
             absolute_open: false,
             graph_window: Default::default(),
+            window_pie: Default::default(),
             snaps_open: false,
             preset_browser: Box::new(preset_browser::PresetBrowser::new(
                 std::env::temp_dir().join("operandi-thumbs"),
@@ -2160,6 +2241,7 @@ impl Operandi {
             lasso_style: lasso::Style::default(),
             lasso_partial: false,
             lasso_partial_held: false,
+            lasso_within: false,
             selection_context_requested: false,
             modeling_menu_pressed: false,
             last_component_press: None,
@@ -2861,7 +2943,7 @@ impl Operandi {
         self.editor = Editor {
             bevel_states: self.editor.bevel_states.clone(),
             bevel_state: self.editor.bevel_state.clone(),
-            bevel_profile: self.editor.bevel_profile,
+            bevel_profile: self.editor.bevel_profile.clone(),
             ..Default::default()
         };
         self.editor
@@ -2965,6 +3047,9 @@ impl Operandi {
     }
     fn open(&mut self, path: PathBuf) {
         use std::io::Read;
+        if self.refuse_empty_file("Open", &path) {
+            return;
+        }
         let mut magic = [0u8; 4];
         let form = std::fs::File::open(&path)
             .and_then(|mut f| f.read_exact(&mut magic))
@@ -3021,7 +3106,7 @@ impl Operandi {
         self.editor = Editor {
             bevel_states: self.editor.bevel_states.clone(),
             bevel_state: self.editor.bevel_state.clone(),
-            bevel_profile: self.editor.bevel_profile,
+            bevel_profile: self.editor.bevel_profile.clone(),
             scene: scene.clone(),
             ..Default::default()
         };
@@ -3179,6 +3264,33 @@ impl Operandi {
             {
                 points.extend(corners);
             }
+            // Gaussian Splats frame by their box.
+            if (!selection || selected_whole_item(scene, i.id))
+                && let Some(s) = i.splats.as_deref()
+                && let Some([lo, hi]) = splat_ui::splat_box(&self.splat_clouds, s)
+            {
+                points.extend((0..8).map(|k| {
+                    i.transform.point(DVec3::new(
+                        if k & 1 == 0 { lo.x } else { hi.x },
+                        if k & 2 == 0 { lo.y } else { hi.y },
+                        if k & 4 == 0 { lo.z } else { hi.z },
+                    ))
+                }));
+            }
+            // A VDB Volume frames by its box.
+            if (!selection || selected_whole_item(scene, i.id))
+                && let Some(v) = i.volume.as_deref()
+                && let Some([lo, hi]) =
+                    volume_ui::volume_box(&self.volumes, v, scene.time.current_frame())
+            {
+                points.extend((0..8).map(|k| {
+                    i.transform.point(DVec3::new(
+                        if k & 1 == 0 { lo.x } else { hi.x },
+                        if k & 2 == 0 { lo.y } else { hi.y },
+                        if k & 4 == 0 { lo.z } else { hi.z },
+                    ))
+                }));
+            }
         }
         if points.is_empty() {
             self.status = "Nothing visible to frame".into();
@@ -3266,6 +3378,7 @@ impl Operandi {
             ),
             (self.mesh_cleanup.is_some(), "Mesh Cleanup dialog"),
             (self.set_part.is_some(), "Set Part dialog"),
+            (self.saving_profile(), "Save Profile Preset dialog"),
             (self.selection_set.is_some(), "Selection Set dialog"),
             (self.set_position.is_some(), "Set Position dialog"),
             (self.vertex_dialog.is_some(), "vertex dialog"),
@@ -3286,6 +3399,7 @@ impl Operandi {
             (self.curve_dialog.is_some(), "curve dialog"),
             (self.relax_mesh.is_some(), "Relax Mesh dialog"),
             (self.select_dialog.is_some(), "selection tool dialog"),
+            (self.kit_dialog.is_some(), "kit dialog"),
             (
                 self.env_preset_dialog.is_some(),
                 "Save Environment Preset dialog",
@@ -3762,6 +3876,21 @@ impl Operandi {
                 "Cut Selection" | "Copy Selection" | "Paste Selection"
             ) || seen.insert(c.clone())
         });
+        // #133: over a panel's channel rows, Copy and Paste take the
+        // selected channels' values instead of the geometry.
+        if crate::form::rows::pointer_over_channels(ctx) {
+            for c in &mut commands {
+                match c.as_str() {
+                    "Copy Selection" if !self.editor.anim.selected_channels.is_empty() => {
+                        *c = "operandi.channel.copy".into();
+                    }
+                    "Paste Selection" if !self.editor.anim.channel_clipboard.is_empty() => {
+                        *c = "operandi.channel.paste".into();
+                    }
+                    _ => {}
+                }
+            }
+        }
         for c in commands {
             if pointer_over_view && viewport_buttons::hovered_view_action(&c) {
                 self.activate_view(hovered_view);
@@ -4013,6 +4142,7 @@ impl Operandi {
         self.palettes_frame(ctx);
         self.dot_requests();
         self.close_panel_requests();
+        self.zone_requests();
         self.render_window(ctx);
         self.node_view_frame();
         self.preview_window(ctx);
@@ -4052,11 +4182,13 @@ impl Operandi {
         self.workspace_dialogs(ctx);
         self.backdrop_clip_chooser(ctx);
         self.gradient_editor_window(ctx);
+        self.text_editor_window(ctx);
         self.about_window(ctx);
         self.project_dialog_window(ctx);
         self.dialogs(ctx);
         self.mesh_cleanup_dialog(ctx);
         self.set_part_dialog(ctx);
+        self.save_profile_dialog(ctx);
         self.selection_set_dialog(ctx);
         self.preset_dialog_window(ctx);
         self.set_position_dialog(ctx);
@@ -4076,6 +4208,7 @@ impl Operandi {
         self.curve_dialog_frame(ctx);
         self.relax_mesh_dialog(ctx);
         self.select_tools_dialog(ctx);
+        self.kit_dialogs(ctx);
         self.environment_preset_dialog(ctx);
         self.environment_drop_menu(ctx);
         self.remesh_dialogs(ctx);
@@ -4201,6 +4334,8 @@ impl eframe::App for Operandi {
         let zoom = ctx.zoom_factor();
         ctx.input(|i| self.main_window.observe_zoomed(i.viewport(), zoom));
         colour_field::begin_frame();
+        // Selection Fill Opacity / Selection Style for every view's drawing.
+        theme::set_selection_fill(self.selection_preferences.fill_percent());
         self.sync_tag_shader_selection();
         self.take_picker_color_units();
         self.poll_import();
@@ -4209,6 +4344,21 @@ impl eframe::App for Operandi {
         self.serve_mcp(ctx);
         self.poll_render(ctx);
         self.poll_preview(ctx);
+        // VDB Volumes read in the background: draw them once ready.
+        if self.volumes.poll() {
+            ctx.request_repaint();
+        }
+        if self.volumes.loading() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        // Gaussian Splats too; their background sorts land a frame or two
+        // later, so keep drawing while any are shown.
+        if self.splat_clouds.poll() {
+            ctx.request_repaint();
+        }
+        if self.splat_clouds.loading() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
         self.remember_action_context();
         self.settle_topology_pen();
         self.keep_awake_while_rendering();
@@ -4337,6 +4487,8 @@ mod palettes;
 #[cfg(test)]
 #[path = "window_layout/palettes_tests.rs"]
 mod palettes_tests;
+#[path = "render/pass_group_tree_ui.rs"]
+mod pass_group_tree_ui;
 #[path = "presets/preset_browser.rs"]
 mod preset_browser;
 #[path = "presets/preset_browser_ui.rs"]
@@ -4351,6 +4503,8 @@ mod preview;
 mod preview_ui;
 #[path = "create_tools/primitive_panel.rs"]
 mod primitive_panel;
+#[path = "render/render_passes_ui.rs"]
+mod render_passes_ui;
 #[path = "render/render_ui.rs"]
 mod render_ui;
 #[path = "anim/timeline.rs"]
@@ -4655,6 +4809,9 @@ mod inset_shift_tests;
 #[path = "items/item_list_header_tests.rs"]
 mod item_list_header_tests;
 #[cfg(test)]
+#[path = "viewport/item_outline_tests.rs"]
+mod item_outline_tests;
+#[cfg(test)]
 #[path = "viewport/item_rollover_tests.rs"]
 mod item_rollover_tests;
 #[cfg(test)]
@@ -4694,6 +4851,9 @@ mod light_view_tests;
 #[path = "tools/link_button_tests.rs"]
 mod link_button_tests;
 #[cfg(test)]
+#[path = "graphics/list_release_tests.rs"]
+mod list_release_tests;
+#[cfg(test)]
 #[path = "tools/mini_properties_tests.rs"]
 mod mini_properties_tests;
 #[cfg(test)]
@@ -4705,6 +4865,9 @@ mod numeric_tab_tests;
 #[cfg(test)]
 #[path = "presets/online_library_tests.rs"]
 mod online_library_tests;
+#[cfg(test)]
+#[path = "render/pass_group_tree_ui_tests.rs"]
+mod pass_group_tree_ui_tests;
 #[cfg(test)]
 #[path = "slicing/path_slice_tools_tests.rs"]
 mod path_slice_tools_tests;
@@ -4720,6 +4883,9 @@ mod perf_view_tests;
 #[cfg(test)]
 #[path = "render/perspective_camera_key_tests.rs"]
 mod perspective_camera_key_tests;
+#[cfg(test)]
+#[path = "viewport/pick_glyphs_tests.rs"]
+mod pick_glyphs_tests;
 #[cfg(test)]
 #[path = "render/picture_capture_tests.rs"]
 mod picture_capture_tests;
@@ -4748,8 +4914,14 @@ mod primitive_ui_tests;
 #[path = "render/render_item_ui_tests.rs"]
 mod render_item_ui_tests;
 #[cfg(test)]
+#[path = "render/render_kit_tests.rs"]
+mod render_kit_tests;
+#[cfg(test)]
 #[path = "render/render_outputs_save_tests.rs"]
 mod render_outputs_save_tests;
+#[cfg(test)]
+#[path = "render/render_passes_ui_tests.rs"]
+mod render_passes_ui_tests;
 #[cfg(test)]
 #[path = "tools/reset_tool_tests.rs"]
 mod reset_tool_tests;
@@ -4781,6 +4953,12 @@ mod slice_tools_tests;
 #[path = "view/snaps_panel_tests.rs"]
 mod snaps_panel_tests;
 #[cfg(test)]
+#[path = "graphics/splat_draw_tests.rs"]
+mod splat_draw_tests;
+#[cfg(test)]
+#[path = "selections/taz_kits_ui_tests.rs"]
+mod taz_kits_ui_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 #[path = "tools/tool_card_view_tests.rs"]
@@ -4802,6 +4980,12 @@ mod tool_speed_guard_tests;
 #[cfg(test)]
 #[path = "window_layout/tool_tab_cycle_tests.rs"]
 mod tool_tab_cycle_tests;
+#[cfg(test)]
+#[path = "window_layout/toolbar_collapsed_tests.rs"]
+mod toolbar_collapsed_tests;
+#[cfg(test)]
+#[path = "window_layout/toolbar_mode_tests.rs"]
+mod toolbar_mode_tests;
 #[path = "window_layout/toolbox_form.rs"]
 mod toolbox_form;
 #[cfg(test)]
@@ -4828,6 +5012,9 @@ mod uv_editing_tests;
 #[cfg(test)]
 #[path = "render/viewport_transparency_capture_tests.rs"]
 mod viewport_transparency_capture_tests;
+#[cfg(test)]
+#[path = "graphics/volume_draw_tests.rs"]
+mod volume_draw_tests;
 #[cfg(test)]
 #[path = "deformers/weights_distortion_tests.rs"]
 mod weights_distortion_tests;
@@ -4874,6 +5061,9 @@ mod mesh_stack_tests;
 #[path = "viewport/meshop_handles_tests.rs"]
 mod meshop_handles_tests;
 #[cfg(test)]
+#[path = "items/rich_text_editor_tests.rs"]
+mod rich_text_editor_tests;
+#[cfg(test)]
 #[path = "view/snap_service_tests.rs"]
 mod snap_service_tests;
 #[cfg(test)]
@@ -4902,6 +5092,9 @@ mod smooth_shift_picking_freshness_tests;
 mod performance_tests;
 
 #[cfg(test)]
+#[path = "tools/perf_big_scenes_tests.rs"]
+mod perf_big_scenes_tests;
+#[cfg(test)]
 #[path = "tools/perf_snapshot_tests.rs"]
 mod perf_snapshot_tests;
 
@@ -4911,6 +5104,9 @@ mod pie_engine_tests;
 #[cfg(test)]
 #[path = "menus/pie_menu_tests.rs"]
 mod pie_menu_tests;
+#[cfg(test)]
+#[path = "window_layout/window_pie_tests.rs"]
+mod window_pie_tests;
 
 #[cfg(test)]
 #[path = "files/bridge_recovery_save_tests.rs"]

@@ -1104,6 +1104,16 @@ fn menu_commands(r: &mut Commands) {
     on_words(r, &["operandi.lasso.partial"], |a, c| {
         set_flag(a, c.rest, |a| &mut a.lasso_partial)
     });
+    on_words(r, &["operandi.lasso.within"], |a, c| {
+        set_flag(a, c.rest, |a| &mut a.lasso_within)
+    });
+    on_words(r, &["operandi.view.hydra"], |a, c| match on_word(c.rest) {
+        Ok(on) => {
+            let now = on.unwrap_or(!a.storm_on(a.active_view));
+            a.set_storm(now);
+        }
+        Err(e) => a.status = e,
+    });
     on_words(r, &["operandi.view.showLocked"], |a, c| {
         set_flag(a, c.rest, |a| &mut a.show_locked)
     });
@@ -1303,7 +1313,16 @@ fn handle_style_named(rest: &str) -> Option<crate::handle_preferences::HandleDet
 /// View's answers (menus as forms): the active view's state, as the
 /// old View menu read it.
 fn view_answers(r: &mut Commands) {
-    let lit: [(&str, StateHandler); 6] = [
+    let lit: [(&str, StateHandler); 7] = [
+        ("operandi.view.hydra", |a, _| {
+            if crate::storm_view::available().is_some() {
+                CommandState::lit(a.storm_on(a.active_view))
+            } else {
+                CommandState::unless(Some(
+                    "Needs the Hydra kit, on, on a computer it runs on (the Mac for now)",
+                ))
+            }
+        }),
         ("operandi.view.showLocked", |a, _| {
             CommandState::lit(a.show_locked)
         }),
@@ -1471,10 +1490,14 @@ fn select_answers(r: &mut Commands) {
         CommandState::lit(a.lasso_partial)
     })
     .unwrap_or_else(|e| panic!("{e}"));
+    r.answer("operandi.lasso.within", |a, _| {
+        CommandState::lit(a.lasso_within)
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
 }
 
 /// Why Render and Preview are greyed in a build without Cycles.
-const NO_CYCLES: &str = "This build has no Cycles renderer";
+pub(crate) const NO_CYCLES: &str = "This build has no Cycles renderer";
 
 fn form_editor(r: &mut Commands) {
     on_words(r, FORM_COMMANDS, |a, c| {
@@ -1935,9 +1958,11 @@ fn phrases(r: &mut Commands) {
     crate::pose_tool_ui::register(r);
     crate::skeleton_tool_ui::register(r);
     crate::bind_dialog_ui::register(r);
+    crate::influence_dialog_ui::register(r);
     crate::python_ui::register(r);
     crate::pie_forms::register(r);
     crate::panel_popover::register(r);
+    crate::window_pie::register(r);
     crate::form_icons::register(r);
     on_words(r, &["view.topologyMode"], |a, c| {
         a.set_topology_mode(c.rest)
@@ -2020,6 +2045,28 @@ fn phrases(r: &mut Commands) {
         on_words(r, &["select.edgeDiagonal"], |a, c| {
             a.select_tool_line(K::Diagonal, c.rest)
         });
+        // Taz' conditional selection kits.
+        on_words(r, &["operandi.select.edgeLength"], |a, c| {
+            a.select_tool_line(K::EdgesByLength, c.rest)
+        });
+        on_words(r, &["operandi.select.edgeNormal"], |a, c| {
+            a.select_tool_line(K::EdgesByNormal, c.rest)
+        });
+        on_words(r, &["operandi.select.edgeDirection"], |a, c| {
+            a.select_tool_line(K::EdgesByDirection, c.rest)
+        });
+        on_words(r, &["operandi.select.polygonArea"], |a, c| {
+            a.select_tool_line(K::PolygonsByArea, c.rest)
+        });
+        on_words(r, &["operandi.select.random"], |a, c| {
+            a.select_tool_line(K::RandomSelection, c.rest)
+        });
+        on_words(r, &["operandi.select.edgePolygonAngle"], |a, c| {
+            a.select_tool_line(K::EdgesByPolygonAngle, c.rest)
+        });
+        on_words(r, &["operandi.select.vertexColinearAngle"], |a, c| {
+            a.select_tool_line(K::ColinearByAngle, c.rest)
+        });
         on(r, &["coplanar polygons tool"], |a, _| {
             a.select_tool_line(K::CoplanarPolygons, "")
         });
@@ -2027,6 +2074,16 @@ fn phrases(r: &mut Commands) {
             a.select_tool_line(K::ConditionalLoop, "")
         });
     }
+    // Taz' kits that edit the mesh (taz_kits_dialog.rs).
+    on_words(r, &["operandi.heatWeight"], |a, c| {
+        a.kit_dialog_line(taz_kits_dialog::KitDialogKind::HeatWeight, c.rest)
+    });
+    on_words(r, &["operandi.autoPart"], |a, c| {
+        a.kit_dialog_line(taz_kits_dialog::KitDialogKind::AutoPart, c.rest)
+    });
+    on_words(r, &["poly.skeleton"], |a, c| {
+        a.kit_dialog_line(taz_kits_dialog::KitDialogKind::Skeleton, c.rest)
+    });
     on(r, &["select.shortestPath"], |a, _| a.shortest_path());
     on(r, &["select.conditionalLoop"], |a, _| a.conditional_loop());
     on(r, &["select.lazyState"], |a, _| {
@@ -2154,6 +2211,7 @@ fn phrases(r: &mut Commands) {
             "path" => Some(Falloff::Path(Default::default())),
             "image" => Some(Falloff::Image(Default::default())),
             "coplanar" => Some(Falloff::Coplanar(Default::default())),
+            "random" => Some(Falloff::Random(Default::default())),
             _ => None,
         };
         a.run(Command::SpatialFalloff(falloff));
@@ -2363,6 +2421,20 @@ fn tables(r: &mut Commands) {
     r.answer("operandi.toolbox.set", |a, c| match tool_set(c.rest) {
         Some(set) => CommandState::lit(set == a.layouts.tool_set),
         None => CommandState::unless(Some("Unknown or unavailable tool set")),
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    on_words(r, &["operandi.toolbox.mode"], |a, c| {
+        a.toolbar_mode_line(c.rest)
+    });
+    r.answer("operandi.toolbox.mode", |a, c| {
+        CommandState::lit(a.toolbar_mode_lit(c.rest).unwrap_or(false))
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    on_words(r, &["operandi.toolbox.pinTabs"], |a, c| {
+        a.pin_tabs_line(c.rest)
+    });
+    r.answer("operandi.toolbox.pinTabs", |a, _| {
+        CommandState::lit(a.tabs_pinned())
     })
     .unwrap_or_else(|e| panic!("{e}"));
     on_words(r, &["operandi.toolbox.tab"], |a, c| {

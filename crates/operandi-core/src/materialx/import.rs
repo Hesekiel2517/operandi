@@ -58,6 +58,12 @@ pub struct Img {
     pub rotate: f64,
     /// The image node, for layer names and notes.
     pub node: String,
+    /// The UV map the picture reads (`None` = the layer's default); glTF
+    /// names a texture coordinate set per texture.
+    pub uv_map: Option<String>,
+    /// A UV offset in tiles (glTF's KHR_texture_transform offset), kept
+    /// on the layer's locator as its Tile Offset.
+    pub offset: [f64; 2],
 }
 
 /// An input's value: a constant, or image layers (bottom first) over an
@@ -317,16 +323,36 @@ impl Scope<'_> {
                     other => other,
                 })
             }
-            "add" => {
+            "add" | "subtract" => {
+                let subtract = node.category == "subtract";
                 let a = self.need(node, "in1", &[0.])?;
                 let b = self.need(node, "in2", &[0.])?;
                 let (mut img, c) = match (a, b) {
                     (Src::Const(_), Src::Const(_)) => return self.arithmetic(node, size),
-                    (Src::Const(c), img) | (img, Src::Const(c)) => (img, c),
+                    (img, Src::Const(c)) if subtract => (img, c.iter().map(|v| -v).collect()),
+                    (Src::Const(c), img) | (img, Src::Const(c)) if !subtract => (img, c),
                     _ => return Err(refuse(node)),
                 };
                 let c = fit(c, 3);
                 let i = img.single_mut().ok_or_else(|| refuse(node))?;
+                // A picture read as 2x − 1 is a tangent-space normal map,
+                // as UsdUVTexture's scale 2 and bias −1 are (above): the
+                // way MaterialX graphs from USD tools decode normals.
+                let near = |x: f64, y: f64| (x - y).abs() < 1e-6;
+                if i.normal.is_none()
+                    && i.channel.is_none()
+                    && !i.invert
+                    && !i.negate.iter().any(|n| *n)
+                    && near(i.scale, 2.)
+                    && c.iter().all(|v| near(*v, -1.))
+                {
+                    i.scale = 1.;
+                    i.normal = Some(1.);
+                    return Ok(img);
+                }
+                if subtract {
+                    return Err(refuse(node));
+                }
                 // 1 − v on the negated channels finishes a flip.
                 let fits = (0..3).all(|k| c[k] == if i.negate[k] { 1. } else { 0. });
                 if !i.negate.iter().any(|n| *n) || !fits {
@@ -484,6 +510,8 @@ impl Scope<'_> {
             repeat,
             rotate,
             node: node.name.clone(),
+            uv_map: None,
+            offset: [0., 0.],
         };
         if node.category == "UsdUVTexture" {
             img.channel = match output.unwrap_or("rgb") {
@@ -693,6 +721,77 @@ pub fn surface(doc: &Document, material: Option<&str>, folder: &Path) -> Result<
     Ok((name, out))
 }
 
+/// [`surface`] as far as simple chains read it: a surface input (or the
+/// displacement) whose network isn't simple is left at its default and
+/// named in a note, rather than refusing the whole material. For
+/// renderers that take only flat values and image reads (the Hydra kit's
+/// render snapshot form); never for import, where such a material stays
+/// a graph.
+pub fn surface_partial(
+    doc: &Document,
+    material: Option<&str>,
+    folder: &Path,
+) -> Result<(String, Surface)> {
+    let first = match surface(doc, material, folder) {
+        Ok(read) => return Ok(read),
+        Err(e) => e,
+    };
+    let mats = materials(doc);
+    let mat = match material {
+        Some(name) => mats.iter().find(|m| m.name == name).copied(),
+        None => mats.first().copied(),
+    };
+    let Some(mat) = mat else { return Err(first) };
+    let target = |name: &str| {
+        mat.input(name)
+            .and_then(|p| p.nodename.clone())
+            .and_then(|n| doc.elements.iter().position(|e| e.name == n))
+    };
+    let Some(shader) = target("surfaceshader") else {
+        return Err(first);
+    };
+    // Whether a port reads as a simple chain on its own.
+    let readable = |port: &Port| {
+        let mut scratch = Vec::new();
+        let mut scope = Scope {
+            doc,
+            graph: None,
+            interface: None,
+            folder,
+            notes: &mut scratch,
+            depth: 0,
+        };
+        scope.port(port).is_ok()
+    };
+    let mut edited = doc.clone();
+    let mut left_out = Vec::new();
+    edited.elements[shader].inputs.retain(|port| {
+        let keep = readable(port);
+        if !keep {
+            left_out.push(port.name.clone());
+        }
+        keep
+    });
+    if let Some(d) = target("displacementshader")
+        && !doc.elements[d].inputs.iter().all(readable)
+    {
+        left_out.push("displacement".into());
+        if let Some(m) = edited.elements.iter_mut().find(|e| e.name == mat.name) {
+            m.inputs.retain(|p| p.name != "displacementshader");
+        }
+    }
+    if left_out.is_empty() {
+        return Err(first);
+    }
+    let (name, mut out) = surface(&edited, Some(&mat.name), folder).map_err(|_| first)?;
+    out.notes.push(format!(
+        "{}: left at its default (no flat form): {}",
+        mat.name,
+        left_out.join(", ")
+    ));
+    Ok((name, out))
+}
+
 /// The value of an OpenPBR input from a resolved source.
 fn value_of(p: Param, src: &[f64]) -> Value {
     match p.kind() {
@@ -860,8 +959,37 @@ fn konst(src: &Src) -> Option<f64> {
 /// gltf_pbr to OpenPBR (MX-02; MaterialX has no such graph, OPM-Q05):
 /// Operandi's own table from the public glTF 2.0 material model.
 fn gltf_inputs(scope: &mut Scope, shader: &Element, out: &mut Surface) -> Result<()> {
+    let i = resolved(scope, shader)?;
+    gltf_map(i, out, scope.notes)
+}
+
+/// A glTF material's inputs, named as MaterialX's `gltf_pbr` names them
+/// (`base_color`, `metallic`, `alpha_mode`...), as an OpenPBR surface. The
+/// glTF importer builds the inputs from the file itself (interchange
+/// `gltf_scene`); the MaterialX importer from a `gltf_pbr` shader.
+/// Inputs the map leaves out take `gltf_pbr`'s defaults, which are glTF's
+/// (base colour white, metallic and roughness 1).
+pub fn gltf_surface(inputs: BTreeMap<String, Src>) -> Result<Surface> {
+    let mut all = BTreeMap::new();
+    for (name, port) in stdlib::defaults("gltf_pbr") {
+        if let Some(v) = &port.value {
+            all.insert(name, Src::Const(numbers(v).unwrap_or_default()));
+        }
+    }
+    all.extend(inputs);
+    let mut out = Surface::default();
+    let mut notes = Vec::new();
+    gltf_map(all, &mut out, &mut notes)?;
+    out.notes.extend(notes);
+    Ok(out)
+}
+
+fn gltf_map(
+    mut i: BTreeMap<String, Src>,
+    out: &mut Surface,
+    notes: &mut Vec<String>,
+) -> Result<()> {
     use Param::*;
-    let mut i = resolved(scope, shader)?;
     let mut take = |name: &str| i.remove(name);
     for (name, p) in [
         ("base_color", BaseColor),
@@ -940,7 +1068,7 @@ fn gltf_inputs(scope: &mut Scope, shader: &Element, out: &mut Surface) -> Result
     {
         set(out, GeometryOpacity, a);
         if mode == 1. {
-            scope.notes.push("alpha MASK used as plain opacity".into());
+            notes.push("alpha MASK used as plain opacity".into());
         }
     }
     if let Some(o) = take("occlusion")
@@ -953,7 +1081,7 @@ fn gltf_inputs(scope: &mut Scope, shader: &Element, out: &mut Surface) -> Result
         .and_then(konst)
         .is_some_and(|r| r != 0.)
     {
-        scope.notes.push("anisotropy_rotation left out".into());
+        notes.push("anisotropy_rotation left out".into());
     }
     Ok(())
 }
@@ -1155,6 +1283,18 @@ fn layers_preset(
     size_of: &dyn Fn(&Path) -> Option<(u32, u32)>,
 ) -> Result<(Preset, Vec<String>)> {
     let (name, surface) = surface(doc, material, folder)?;
+    surface_preset(&name, &surface, size_of)
+}
+
+/// An OpenPBR surface as a Material preset of layers (MX-03), or
+/// `NEEDS_NODES` when it isn't simple. Shared by the MaterialX and glTF
+/// importers.
+pub fn surface_preset(
+    name: &str,
+    surface: &Surface,
+    size_of: &dyn Fn(&Path) -> Option<(u32, u32)>,
+) -> Result<(Preset, Vec<String>)> {
+    let name = name.to_owned();
     let mut notes = surface.notes.clone();
     // Every picture must have an effect before anything is built (MX-04).
     for (p, src) in &surface.images {
@@ -1181,7 +1321,8 @@ fn layers_preset(
     };
     let mut nodes = vec![node(1, None, &name, NodeKind::Group(GroupMask::default()))];
     let mut next = 2;
-    let mut repeats: Vec<(u64, [f64; 2], f64)> = Vec::new();
+    type Placement = (u64, [f64; 2], f64, Option<String>, [f64; 2]);
+    let mut repeats: Vec<Placement> = Vec::new();
     let mut add = |nodes: &mut Vec<Node>,
                    scene: &mut Scene,
                    notes: &mut Vec<String>,
@@ -1219,8 +1360,12 @@ fn layers_preset(
             opacity,
             ..Layer::default()
         };
-        if img.repeat != [1., 1.] || img.rotate != 0. {
-            repeats.push((next, img.repeat, img.rotate));
+        if img.repeat != [1., 1.]
+            || img.rotate != 0.
+            || img.uv_map.is_some()
+            || img.offset != [0., 0.]
+        {
+            repeats.push((next, img.repeat, img.rotate, img.uv_map.clone(), img.offset));
         }
         next += 1;
         nodes.push(n);
@@ -1307,7 +1452,7 @@ fn layers_preset(
     let mut next_item = scene.next_id;
     scene.give_layers_locators(&mut next_item)?;
     scene.next_id = scene.next_id.max(next_item);
-    for (layer, repeat, rotate) in repeats {
+    for (layer, repeat, rotate, uv_map, offset) in repeats {
         let locator = scene.shader_tree.nodes.iter().find_map(|n| match &n.kind {
             NodeKind::Texture(t) if n.id == layer => t.locator,
             _ => None,
@@ -1317,6 +1462,10 @@ fn layers_preset(
         {
             l.repeat = repeat;
             l.uv_rotation = rotate;
+            if uv_map.is_some() {
+                l.uv_map = uv_map;
+            }
+            l.tile_offset = offset;
         }
     }
     scene.validate()?;

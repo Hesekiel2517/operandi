@@ -25,6 +25,9 @@ pub enum CenterMode {
     Screen(PickedPoint),
     /// Each connected piece about its own centre (F7).
     Local,
+    /// Each part about a spot on its own world bounding box (beyond Modo,
+    /// after Taz's PartActionCenter kit; `part_action_center.rs`).
+    Part(crate::PartCenter),
     /// The parent item's pivot (its world position; the world origin
     /// without a parent). Rulebook ACS table, `pivot_service.rs`.
     Parent,
@@ -63,6 +66,7 @@ impl CenterMode {
             Self::Element(_) => "Element",
             Self::Screen(_) => "Screen",
             Self::Local => "Local",
+            Self::Part(_) => "Part",
             Self::Parent => "Parent",
             Self::Pivot => "Pivot",
         }

@@ -169,6 +169,11 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Out {
         }
         "operandi.channel.select" => {
             let add = flag(a, "add")?.unwrap_or(false);
+            // #133: a range or sweep of rows, all selected (no toggling).
+            if let Some(list) = channels_arg(a)? {
+                e.select_channels(&list, add);
+                return Ok(None);
+            }
             match text(a, "channel") {
                 None | Some("none") => e.select_channel(None, add),
                 Some(k) => e.select_channel(Some(ChannelKey::parse(k)?), add),
@@ -176,14 +181,22 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Out {
         }
         "operandi.channel.copy" => {
             let list = channels_or_selected(e, a)?;
-            e.copy_channels(&list)?;
+            let n = e.copy_channels(&list)?;
+            e.anim.note = Some(format!(
+                "Copied {n} channel{}",
+                if n == 1 { "" } else { "s" }
+            ));
         }
         "operandi.channel.paste" => {
             let list = match channels_arg(a)? {
                 Some(list) => list,
-                None => e.anim.selected_channels.iter().cloned().collect(),
+                // #133: the selected channels of the selected items, so a
+                // channel selection left on the copied item doesn't take
+                // the paste after another item is selected.
+                None => e.selected_channels_on_selected_items(),
             };
             e.paste_channels(&list)?;
+            e.anim.note = Some("Pasted channels".into());
         }
         "operandi.key.select" => {
             let how = match text(a, "mode").unwrap_or("replace") {
@@ -513,21 +526,64 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Out {
                 });
             } else {
                 let scale = number(a, "scale")?.unwrap_or(1.);
-                if ![1., 0.5, 0.25].contains(&scale) {
-                    return Err("scale is 1, 0.5 or 0.25".into());
+                if !(0.05..=4.).contains(&scale) {
+                    return Err("scale is between 0.05 and 4".into());
                 }
+                let whole_arg = |k: &str| -> Result<Option<u32>, String> {
+                    Ok(number(a, k)?.map(|f| f.round().clamp(16., 16_384.) as u32))
+                };
+                let size = match (whole_arg("width")?, whole_arg("height")?) {
+                    (Some(w), Some(h)) => Some([w, h]),
+                    (None, None) => None,
+                    _ => return Err("Give both width and height, or neither".into()),
+                };
+                let camera = match text(a, "camera").unwrap_or("view") {
+                    "view" | "" => None,
+                    "render" => {
+                        if e.scene.render_camera().is_none() {
+                            return Err("The scene has no render camera".into());
+                        }
+                        Some(animation::PlayblastCamera::Render)
+                    }
+                    id => {
+                        let id: u64 = id.parse().map_err(|_| {
+                            format!("camera is view, render or a camera's id, not {id}")
+                        })?;
+                        if !e
+                            .scene
+                            .items
+                            .iter()
+                            .any(|i| i.id == id && i.camera.is_some())
+                        {
+                            return Err(format!("Item {id} is not a camera"));
+                        }
+                        Some(animation::PlayblastCamera::Item(id))
+                    }
+                };
                 e.anim.requests.push(animation::AnimRequest::Playblast {
                     start,
                     end,
                     scale: scale as f32,
                     folder,
-                    name: text(a, "name").unwrap_or("Playblast").to_owned(),
+                    name: text(a, "name").unwrap_or_default().to_owned(),
                     open: flag(a, "open")?.unwrap_or(true),
-                    movie: match text(a, "format").unwrap_or("movie") {
-                        "movie" | "mp4" => true,
-                        "images" | "png" => false,
-                        other => return Err(format!("format is movie or images, not {other}")),
+                    format: match text(a, "format").unwrap_or("movie") {
+                        "movie" | "mp4" => animation::PlayblastFormat::Mp4,
+                        "mov" | "prores" => animation::PlayblastFormat::Mov,
+                        "images" | "png" => animation::PlayblastFormat::Images,
+                        other => {
+                            return Err(format!("format is mp4, mov or images, not {other}"));
+                        }
                     },
+                    camera,
+                    size,
+                    keep: flag(a, "keep")?.unwrap_or(false),
+                    step: match number(a, "step")? {
+                        None => 1,
+                        Some(f) if (1. ..=100.).contains(&f.round()) => f.round() as u32,
+                        Some(_) => return Err("step is a whole number from 1 to 100".into()),
+                    },
+                    burn_in: flag(a, "burnIn")?.unwrap_or(false),
                 });
             }
         }

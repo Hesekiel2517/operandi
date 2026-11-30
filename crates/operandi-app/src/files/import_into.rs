@@ -147,6 +147,9 @@ impl Operandi {
         rest_at: Option<glam::DVec3>,
         kit_options: Option<&operandi_core::kit_import::OptionValues>,
     ) -> bool {
+        if self.refuse_empty_file("Import", path) {
+            return false;
+        }
         let name = crate::preset_browser::folder_name(path);
         let (scene, notes) = match read_scene_file_with(path, kit_options) {
             Ok(r) => r,

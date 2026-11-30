@@ -12,6 +12,13 @@
 use super::*;
 use operandi_core::kit_folder::{self, FoundKit, KitState};
 use operandi_core::kit_import;
+use operandi_core::kit_render;
+
+/// Where kits keep their caches between renders (`OPERANDI_KIT_CACHE`):
+/// beside the Kits folder, so installing or removing a kit leaves it.
+fn kit_cache_root(kits: &std::path::Path) -> std::path::PathBuf {
+    kits.parent().unwrap_or(kits).join("Kit Caches")
+}
 
 impl Operandi {
     /// Read the Kits folder and put the importers of the kits that are on
@@ -27,11 +34,17 @@ impl Operandi {
     /// Read the Kits folder again; returns the problems found.
     fn reload_kits(&mut self) -> Vec<String> {
         let paths = self.environment.paths();
-        let found = kit_folder::discover(&paths.kits());
+        let found = kit_folder::discover_all(&paths.kits(), paths.bundled_kits().as_deref());
         let state = KitState::read(&paths.kit_state());
         let report = kit_import::load(&found, &state);
         kit_import::replace_kit_importers(&paths.kits(), report.importers);
         let mut problems = report.problems;
+        // Renderer kits (kit API 3): the Renderer choice's kit entries,
+        // and the snapshot builder `operandi.render.snapshot` uses.
+        operandi_cycles::kit_renderer::install();
+        let renderers = kit_render::load(&found, &state, &kit_cache_root(&paths.kits()));
+        kit_render::set_kit_renderers(renderers.renderers);
+        problems.extend(renderers.problems);
         problems.extend(self.load_kit_commands(&found, &state));
         problems
     }
@@ -51,10 +64,12 @@ impl Operandi {
         let tokens = command::tokens(rest)?;
         let bind = |names: &[&str]| operandi_core::command_args::bind(name, &tokens, names);
         let kits_dir = self.environment.paths().kits();
+        let bundled_dir = self.environment.paths().bundled_kits();
+        let discover = || kit_folder::discover_all(&kits_dir, bundled_dir.as_deref());
         let state_path = self.environment.paths().kit_state();
         match name {
             "operandi.kit.list" => {
-                let found = kit_folder::discover(&kits_dir);
+                let found = discover();
                 if found.is_empty() {
                     return Ok(format!(
                         "No kits installed (Kits folder: {})",
@@ -74,7 +89,8 @@ impl Operandi {
                 let replace = b[1].is_some_and(|v| v.eq_ignore_ascii_case("true") || v == "1");
                 let id = kit_folder::install(std::path::Path::new(path), &kits_dir, replace)?;
                 let state = KitState::read(&state_path);
-                if state.enabled.contains(&id) {
+                let installed = discover().into_iter().find(|k| k.id() == id && !k.bundled);
+                if installed.as_ref().is_some_and(|k| state.is_on(k)) {
                     // Replacing a kit that's on: pick up its new parts.
                     let problems = self.reload_kits();
                     return Ok(with_problems(format!("Kit {id} updated"), &problems));
@@ -87,7 +103,7 @@ impl Operandi {
                 let b = bind(&["id"])?;
                 let id = b[0].ok_or(format!("{name} needs id:<kit id>"))?.to_owned();
                 let on = name == "operandi.kit.enable";
-                let found = kit_folder::discover(&kits_dir);
+                let found = discover();
                 let kit = found.iter().find(|k| k.id() == id);
                 let mut state = KitState::read(&state_path);
                 if on {
@@ -98,9 +114,12 @@ impl Operandi {
                     if kit.reference.as_ref().is_some_and(|r| !r.platform_ok) {
                         return Err(format!("Kit {id} is not for this platform"));
                     }
-                    state.enabled.insert(id.clone());
-                } else if !state.enabled.remove(&id) {
-                    return Ok(format!("Kit {id} is already off"));
+                    state.set_on(kit, true);
+                } else if !kit.is_some_and(|k| state.set_on(k, false)) {
+                    // A kit that's gone may still be listed as on.
+                    if !state.enabled.remove(&id) {
+                        return Ok(format!("Kit {id} is already off"));
+                    }
                 }
                 state.write(&state_path)?;
                 let problems = self.reload_kits();
@@ -123,6 +142,17 @@ impl Operandi {
                     }
                     if !commands.is_empty() {
                         adds.push(format!("commands {}", commands.join(", ")));
+                    }
+                    let renderers: Vec<String> = kit_render::kit_renderers()
+                        .iter()
+                        .filter(|r| r.kit_id == id)
+                        .map(|r| r.choice_label())
+                        .collect();
+                    if !renderers.is_empty() {
+                        adds.push(format!(
+                            "the Render item's Renderer offers {}",
+                            renderers.join(", ")
+                        ));
                     }
                     // A reference-style kit adds nothing yet (step 2).
                     if let Some(r) = kit.and_then(|k| k.reference.as_ref()) {
@@ -167,10 +197,11 @@ fn describe(kit: &FoundKit, state: &KitState, problems: &[(String, String)]) -> 
             format!("{id} {} (not for this platform)", m.kit.version)
         }
         Ok(m) => {
-            let on = if state.enabled.contains(&id) {
-                "on"
-            } else {
-                "off"
+            let on = match (state.is_on(kit), kit.bundled) {
+                (true, true) => "on, bundled",
+                (false, true) => "off, bundled",
+                (true, false) => "on",
+                (false, false) => "off",
             };
             let types: Vec<String> = m
                 .importers
@@ -185,6 +216,14 @@ fn describe(kit: &FoundKit, state: &KitState, problems: &[(String, String)]) -> 
             if !m.commands.is_empty() {
                 let names: Vec<&str> = m.commands.iter().map(|c| c.name.as_str()).collect();
                 adds.push_str(&format!(", commands {}", names.join(" ")));
+            }
+            if !m.renderers.is_empty() {
+                let names: Vec<String> = m
+                    .renderers
+                    .iter()
+                    .map(|r| format!("{id}.{}", r.name))
+                    .collect();
+                adds.push_str(&format!(", renderers {}", names.join(" ")));
             }
             let left_out: Vec<&str> = problems
                 .iter()

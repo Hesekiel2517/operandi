@@ -26,11 +26,21 @@ pub enum AddItemKind {
     /// Shader Tree's Environments section (ENVIRONMENT-PLACEMENT §3.5).
     /// It never shows in the Item List (§1).
     Environment,
+    /// A VDB Volume (volume.rs), with no file yet.
+    Volume,
+    /// A Gaussian Splats item (splat_item.rs), with no file yet.
+    Splats,
+    /// MU-16: a mesh item with a Muscle step (muscle.rs), between the
+    /// first two items picked or two new locators.
+    Muscle,
+    /// An empty Instancer (Replicator, replicator.rs): Point Source and
+    /// Prototype are picked in its Properties tab (issue #134).
+    Replicator,
 }
 
 impl AddItemKind {
     /// Every kind, for scripts and tests.
-    pub const ALL: [AddItemKind; 14] = [
+    pub const ALL: [AddItemKind; 18] = [
         AddItemKind::Backdrop,
         AddItemKind::Camera,
         AddItemKind::Environment,
@@ -45,6 +55,10 @@ impl AddItemKind {
         AddItemKind::Light(LightKind::Point),
         AddItemKind::Light(LightKind::Portal),
         AddItemKind::Light(LightKind::Spot),
+        AddItemKind::Splats,
+        AddItemKind::Volume,
+        AddItemKind::Muscle,
+        AddItemKind::Replicator,
     ];
     /// The menu entry, which is also the new item's name (IL-03 point 2).
     pub fn label(self) -> &'static str {
@@ -55,6 +69,10 @@ impl AddItemKind {
             AddItemKind::Light(kind) => kind.item_name(),
             AddItemKind::GroupLocator => crate::locator::GROUP_LOCATOR_NAME,
             AddItemKind::Environment => crate::environment::ENVIRONMENT_NAME,
+            AddItemKind::Volume => crate::volume::VOLUME_NAME,
+            AddItemKind::Splats => crate::splat_item::SPLATS_NAME,
+            AddItemKind::Muscle => "Muscle",
+            AddItemKind::Replicator => crate::replicator::INSTANCER_NAME,
         }
     }
     /// Script key (provisional, IL-CMD), e.g. "mesh", "light.spot".
@@ -75,6 +93,13 @@ impl AddItemKind {
             // Provisional (GL-Q2).
             AddItemKind::GroupLocator => "locator.group",
             AddItemKind::Environment => "environment",
+            // Provisional (VDB-Q1).
+            AddItemKind::Volume => "volume.vdb",
+            // Provisional (GS-Q1).
+            AddItemKind::Splats => "splats.gaussian",
+            AddItemKind::Muscle => "muscle",
+            // The saved and scripted name stays "replicator" (brand renames).
+            AddItemKind::Replicator => "replicator",
         }
     }
     pub fn from_key(key: &str) -> Option<Self> {

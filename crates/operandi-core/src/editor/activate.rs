@@ -177,6 +177,10 @@ impl Editor {
             } else {
                 DVec3::ZERO
             },
+            // #184: the session's last Duplicate Mode.
+            transform_duplicate: *self
+                .presets
+                .get::<crate::transform_duplicate::TransformDuplicatePreset>(),
             ..Default::default()
         };
         // Bend v2 (BN-02, BN-24 revised): the pivot is the action centre
@@ -345,7 +349,7 @@ impl Editor {
                 }
             }
         }
-        if matches!(t, Tool::Inset | Tool::Shift) {
+        if matches!(t, Tool::Inset | Tool::Shift | Tool::SmartInset) {
             if self.scene.selection.mode != Mode::Polygon {
                 return Err(format!("{} works in Polygon mode", t.label()));
             }

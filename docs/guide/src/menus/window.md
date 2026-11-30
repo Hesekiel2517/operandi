@@ -20,7 +20,12 @@ The entries of the **Window** menu, in order. A **▸** opens a submenu. Keys in
   - **Vertex Normal Tools** · `operandi.panel.show kind:{Vertex Normal Tools}`
   - **Statistics** · `operandi.panel.show kind:{Statistics}`
   - **Import Structure** · `operandi.panel.show kind:{Import Structure}`
+  - **Render Passes** · `operandi.panel.show kind:{Render Passes}`
+  - **Tool Properties** (**K**) · `operandi.panel.show kind:{Tool Properties}`
   - **Node View** (**Ctrl+Shift+N**) · `operandi.window.nodeView`
+  - **Schematic** · `operandi.panel.show kind:{Schematic}`
+  - **Preview** (**F8**) · `operandi.panel.show kind:{Preview}`
+  - **Render** (**F9**) · `operandi.panel.show kind:{Render}`
 - **Diagnostics…** · `operandi.window.diagnostics`
 - **Frame Time** · `operandi.window.frameTime`
 - **MCP Bridge** · `operandi.mcp.bridge`

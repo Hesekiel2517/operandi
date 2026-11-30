@@ -36,9 +36,8 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
         self.app.views.title_of(*pane).into()
     }
 
-    /// The grab hand on every tab: a tab reorders along its own row any
-    /// time; only dragging it out waits for UI build mode (Jason,
-    /// 2026-11-23).
+    /// The grab hand on every tab: a tab reorders along its own row, or
+    /// drags out to float or dock, at any time (UIC-156).
     fn tab_hover_cursor_icon(&self) -> egui::CursorIcon {
         egui::CursorIcon::Grab
     }
@@ -49,6 +48,16 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
         _tile: egui_tiles::TileId,
         pane: &mut Pane,
     ) -> egui_tiles::UiResponse {
+        // A viewport zone and the views beside one wear a strip of content
+        // icons on top (window_pie.rs).
+        let mut strip_body;
+        let ui: &mut Ui = match self.app.zone_strip(ui, *pane) {
+            Some(body) => {
+                strip_body = ui.new_child(UiBuilder::new().max_rect(body));
+                &mut strip_body
+            }
+            None => ui,
+        };
         // 3D and UV views draw alike; a UV pane's view shows UV space.
         if let Some(view) = pane.view_key() {
             self.app.view_pane(ui, view);
@@ -147,6 +156,30 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
                     ui.close();
                 }
             });
+        } else if let Some(&Pane::DockTab(key)) = tiles.get_pane(&tile_id)
+            && let Some((group, _)) = &self.tab_row
+        {
+            // UIC-156: a registry tab in a tab row (a floating panel's, or
+            // the dock tree's) floats and closes from its menu.
+            let source = crate::panel_dot::TabSource::Tree {
+                window: self.window,
+                row: *group,
+                tile: tile_id,
+            };
+            let name = self.app.views.title_of(Pane::DockTab(key));
+            response.context_menu(|ui| {
+                self.app.menu_owned_input = true;
+                if ui.button("Float Tab").clicked() {
+                    self.app.request_float_tab(source);
+                    ui.close();
+                }
+                if let Some(kind) = layouts::kind_named(&name)
+                    && ui.button("Close Tab").clicked()
+                {
+                    self.app.request_close_panel(kind);
+                    ui.close();
+                }
+            });
         }
         response
     }
@@ -199,6 +232,11 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
         let _ = self.count;
         egui_tiles::SimplificationOptions {
             all_panes_must_have_tabs: false,
+            // Compact narrows the left column and hides docked Tool
+            // Properties for the frame; its splits must stay as they are,
+            // to come back unchanged after drawing (toolbar_mode.rs).
+            join_nested_linear_containers: !self.app.toolbar.narrow_frame,
+            prune_single_child_containers: !self.app.toolbar.narrow_frame,
             ..Default::default()
         }
     }
@@ -363,8 +401,9 @@ pub(crate) fn side_column_divider_at(
     None
 }
 
-// D-07 / UIC-191: the horizontal strip is one row plus its grip and
-// padding. Use its point height for drawing, keeping the saved split shares.
+// D-07 / UIC-191: a docked strip is its tabs' width plus padding (always
+// vertical since TMB-02). Use that width for drawing, keeping the saved
+// split shares.
 struct FixedToolTabs {
     split: egui_tiles::TileId,
     row: egui_tiles::TileId,
@@ -372,32 +411,19 @@ struct FixedToolTabs {
 }
 
 impl FixedToolTabs {
-    /// `horizontal`: the strip is a row (fixed height in a top-to-bottom
-    /// split); otherwise a vertical strip (fixed width in a side-by-side
-    /// split). `size` is the tree's available size.
-    fn size_row(
-        tree: &mut egui_tiles::Tree<Pane>,
-        size: egui::Vec2,
-        horizontal: bool,
-    ) -> Option<Self> {
+    /// The strip's fixed width in its side-by-side split. `size` is the
+    /// tree's available size.
+    fn size_row(tree: &mut egui_tiles::Tree<Pane>, size: egui::Vec2) -> Option<Self> {
         let row = tree.tiles.find_pane(&Pane::ToolTabs)?;
         if !tree.tiles.is_visible(row) {
             return None;
         }
         let split = tree.tiles.parent_of(row)?;
-        let (dir, extent, row_height) = if horizontal {
-            (
-                egui_tiles::LinearDir::Vertical,
-                size.y,
-                toolbox::HORIZONTAL_TOOL_TABS_HEIGHT,
-            )
-        } else {
-            (
-                egui_tiles::LinearDir::Horizontal,
-                size.x,
-                toolbox::VERTICAL_TOOL_TABS_WIDTH,
-            )
-        };
+        let (dir, extent, row_height) = (
+            egui_tiles::LinearDir::Horizontal,
+            size.x,
+            toolbox::VERTICAL_TOOL_TABS_WIDTH,
+        );
         let height = Self::available_extent(tree, split, extent, dir)?;
         let egui_tiles::Tile::Container(egui_tiles::Container::Linear(linear)) =
             tree.tiles.get(split)?
@@ -585,7 +611,11 @@ impl Operandi {
                 self.environment.title(),
                 self.views.window_title(&tree)
             );
-            let title_bar = dock_tabs.then(|| self.views.window_title(&tree));
+            // UIC-156: a floating panel of tabs has one header. Alone, the
+            // panel's own header; with company, the tab row. No title
+            // strip above either.
+            let tabs_only = self.dots.tab_windows.contains_key(&id);
+            let title_bar = (dock_tabs && !tabs_only).then(|| self.views.window_title(&tree));
             let spec = floating::OsWindow {
                 id: viewport_id,
                 title,
@@ -600,6 +630,9 @@ impl Operandi {
                     .show(ctx, |ui| {
                         if let Some(title) = &title_bar {
                             app.dock_window_title(ui, floating::DockWindow::Tree(id), title);
+                        }
+                        if tabs_only {
+                            app.dock_float_tabs(ui, id);
                         }
                         let mut body = ui
                             .new_child(UiBuilder::new().max_rect(ui.available_rect_before_wrap()));
@@ -719,6 +752,9 @@ impl Operandi {
                                 if l.dir == egui_tiles::LinearDir::Horizontal
                         )
                 });
+        let collapsed_bar = self.toolbar_mode() == crate::toolbar_mode::ToolbarMode::Collapsed
+            && !self.is_floating(floating::Panel::Toolbox)
+            && tree.tiles.find_pane(&Pane::Toolbox).is_some();
         let mut hidden: Vec<_> = tree
             .tiles
             .iter()
@@ -727,8 +763,12 @@ impl Operandi {
                     return None;
                 };
                 let hide = match pane {
+                    // Collapsed (Jason, 2026-11-29): the view takes the
+                    // whole width; the strip floats over its edge.
                     Pane::Toolbox => toolbox,
-                    Pane::ToolProperties => left,
+                    // TMB-44: a Tool Properties panel elsewhere is the
+                    // only one.
+                    Pane::ToolProperties => left || self.tool_properties_elsewhere(),
                     Pane::ToolTabs => strip_in_left,
                     Pane::Items => items,
                     Pane::Properties => properties,
@@ -853,7 +893,52 @@ impl Operandi {
             self.layouts.shares_at_press = Some(shares_before.clone());
         }
         let collapsed_before = left || right;
+        // The bar's column takes its mode's width when the mode changes
+        // and keeps it (toolbar_mode.rs). For the frame, Tool Properties
+        // hides in Compact and Collapsed, and Collapsed hides the column:
+        // its strip floats over the views instead.
+        // TMB-13: the strip edge's drag, whichever mode is showing.
+        self.strip_edge_gesture(ui.ctx(), ui.max_rect().left());
+        let mode = self.toolbar_mode();
+        let bar = crate::toolbar_mode::bar_column(tree).filter(|_| {
+            !matches!(
+                self.panel_maximized,
+                Some(Pane::Toolbox | Pane::ToolProperties)
+            )
+        });
+        let mut hid = Vec::new();
+        if let Some(bar) = &bar {
+            self.lay_bar(tree, bar);
+            use crate::toolbar_mode::ToolbarMode;
+            if mode != ToolbarMode::Open && tree.tiles.is_visible(bar.props) {
+                tree.tiles.set_visible(bar.props, false);
+                hid.push(bar.props);
+            }
+            if mode == ToolbarMode::Collapsed && tree.tiles.is_visible(bar.split) {
+                tree.tiles.set_visible(bar.split, false);
+                hid.push(bar.split);
+            }
+        }
+        self.toolbar.narrow_frame = !hid.is_empty();
+        let laid = bar.is_some();
         self.draw_tree(ui, tree, requests, count, None, true);
+        for id in hid {
+            tree.tiles.set_visible(id, true);
+        }
+        // Collapsed: the strip floats over the views' left edge.
+        // (When the column couldn't be hidden, the bar's own pane shows
+        // the strip instead.)
+        if collapsed_bar && laid {
+            self.collapsed_float(ui);
+        } else if tree.tiles.find_pane(&Pane::Toolbox).is_some()
+            && self.toolbar_mode() != crate::toolbar_mode::ToolbarMode::Collapsed
+        {
+            self.toolbar.flyout = None;
+            self.toolbar.flyout_rect = None;
+        }
+        // Jason, 2026-11-29: the bar's divider with the views is inert;
+        // the strip's edge sizes the bar.
+        self.block_bar_divider(ui, tree);
         // BARS (Jason, 2026-11-19: lost with docking): double-clicking the
         // divider between a side column and the rest collapses that
         // column; inner dividers keep plain resizing.
@@ -943,8 +1028,16 @@ impl Operandi {
     }
 
     fn draw_registry_dock_tab(&mut self, ui: &mut Ui, key: u32, area: Rect, body: Rect) {
-        let name = self.views.title_of(Pane::DockTab(key));
+        let pane = Pane::DockTab(key);
+        let name = self.views.title_of(pane);
         let kind = layouts::kind_named(&name).unwrap_or(panel_registry::PanelKind::Missing(0));
+        // UIC-156: in a floating panel's tab row the tab is the header
+        // (its menu has Float Tab and Close Tab).
+        if self.dots.tabbed.contains(&pane) {
+            self.panel_dot(ui, crate::panel_dot::Dot::Tab(key), area, None);
+            self.registry_panel_body(ui, area, body, kind, &name);
+            return;
+        }
         let header = Rect::from_min_size(body.min, vec2(body.width(), 22.));
         ui.painter()
             .rect_filled(header, 0., theme::workspace::tab_strip());
@@ -955,7 +1048,20 @@ impl Operandi {
             crate::typography::standard_font(),
             theme::text(),
         );
-        self.registry_tab_close(ui, kind, Pane::DockTab(key), header, area);
+        // Alone in a floating panel, the header is also the handle that
+        // drags it back to a tab row or a dock target (under the header's
+        // own click and menu, which sit on top).
+        if let Some(&window) = self.dots.dock_windows.get(&pane)
+            && self.dots.tab_windows.get(&window) == Some(&true)
+        {
+            let source = floating::DockWindow::Tree(window);
+            let handle = ui.interact(header, Id::new(("float-tab-handle", key)), Sense::drag());
+            #[cfg(test)]
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(Id::new(("dock-title-test", source)), header));
+            self.track_dock_title(&handle, source);
+        }
+        self.registry_tab_close(ui, kind, pane, header, area);
         self.panel_dot(
             ui,
             crate::panel_dot::Dot::Tab(key),
@@ -982,13 +1088,13 @@ impl Operandi {
         window: Option<u32>,
         dock_tabs: bool,
     ) {
-        // Some(true) / Some(false): a standalone strip docked as a row or
-        // a column; None: the stock strip inside the toolbox.
+        // Some: a standalone strip docked beside a panel; None: the
+        // toolbox's own strip.
         let fixed = self
             .layouts
             .tool_tabs_horizontal
             .filter(|_| window.is_none())
-            .and_then(|horizontal| FixedToolTabs::size_row(tree, ui.available_size(), horizontal));
+            .and_then(|_| FixedToolTabs::size_row(tree, ui.available_size()));
         let before = tree.clone();
         if dock_tabs && tree.dragged_id(ui.ctx()).is_some() {
             ui.ctx().stop_dragging();
@@ -1064,11 +1170,15 @@ impl Operandi {
         // A press on the Viewport Properties popover (which may hang over
         // another view) doesn't make that view active.
         let popover = self.corner.popover_rect;
+        // Nor does one on the tool bar's strip or pop-out floating over
+        // its edge (TMB-08).
         let pressed_here = ui.input(|i| {
             i.pointer.any_pressed()
-                && i.pointer
-                    .interact_pos()
-                    .is_some_and(|p| area.contains(p) && !popover.is_some_and(|r| r.contains(p)))
+                && i.pointer.interact_pos().is_some_and(|p| {
+                    area.contains(p)
+                        && !popover.is_some_and(|r| r.contains(p))
+                        && !self.over_toolbar_float(p)
+                })
         });
         // The wheel zooms the view under the pointer, which becomes the
         // active one, as the view keys do: no click first (Jason,

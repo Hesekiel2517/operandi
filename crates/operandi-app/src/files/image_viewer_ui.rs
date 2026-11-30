@@ -107,6 +107,8 @@ pub(crate) struct ViewerState {
     texture_options: TextureOptions,
     /// A slot whose cache file couldn't be read: not tried every frame.
     load_failed: Option<u64>,
+    /// IV-05 Pass: the strip shows only this pass's renders (`None`: all).
+    pub pass: Option<String>,
 }
 
 impl Default for ViewerState {
@@ -128,6 +130,7 @@ impl Default for ViewerState {
             drag: None,
             texture_options: TextureOptions::LINEAR,
             load_failed: None,
+            pass: None,
         }
     }
 }
@@ -875,6 +878,10 @@ impl Operandi {
         if !self.render.open {
             return;
         }
+        // Shown in a viewport zone instead (window_pie.rs): never both.
+        if self.registry_panel_open(crate::panel_registry::PanelKind::Render) {
+            return;
+        }
         if self.render.viewer.transform.is_none() {
             self.render.viewer.transform = Some(self.render.prefs.default_view);
         }
@@ -907,7 +914,9 @@ impl Operandi {
                     self.viewer_key(key);
                 }
             }
-            self.render_window_panels(ctx);
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ctx, |ui| self.render_window_panels(ui));
             self.save_image_dialog(ctx);
             let (inner, outer) = ctx.input(|i| (i.viewport().inner_rect, i.viewport().outer_rect));
             let v = &mut self.render.viewer;
@@ -936,21 +945,37 @@ impl Operandi {
         });
     }
 
-    fn render_window_panels(&mut self, ctx: &egui::Context) {
+    /// The Render window docked in a viewport zone (`PanelKind::Render`,
+    /// window_pie.rs): the same state and controls as its own window, drawn
+    /// in the zone; its window stays shut meanwhile.
+    pub(crate) fn render_panel(&mut self, ui: &mut egui::Ui) {
+        if self.render.viewer.transform.is_none() {
+            self.render.viewer.transform = Some(self.render.prefs.default_view);
+        }
+        self.ensure_loaded();
+        self.refresh_post();
+        let rect = ui.max_rect();
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).id_salt("render-zone"));
+        self.render_window_panels(&mut child);
+        let ctx = ui.ctx().clone();
+        self.save_image_dialog(&ctx);
+    }
+
+    fn render_window_panels(&mut self, ui: &mut egui::Ui) {
         let hide = self.render.viewer.hide_all;
         if !hide {
-            egui::TopBottomPanel::top("iv-controls").show(ctx, |ui| {
+            egui::TopBottomPanel::top("iv-controls").show_inside(ui, |ui| {
                 self.render_controls(ui);
                 ui.add_space(2.);
                 self.viewer_header(ui);
             });
-            egui::TopBottomPanel::bottom("iv-readout").show(ctx, |ui| self.pixel_readout(ui));
+            egui::TopBottomPanel::bottom("iv-readout").show_inside(ui, |ui| self.pixel_readout(ui));
             if self.render.viewer.saved.show_strip {
                 let r = egui::SidePanel::left("iv-strip")
                     .resizable(true)
                     .default_width(self.render.viewer.saved.strip_width)
                     .width_range(80.0..=400.0)
-                    .show(ctx, |ui| self.history_strip(ui));
+                    .show_inside(ui, |ui| self.history_strip(ui));
                 let w = r.response.rect.width().round();
                 if (w - self.render.viewer.saved.strip_width).abs() >= 1. {
                     self.render.viewer.saved.strip_width = w;
@@ -962,7 +987,7 @@ impl Operandi {
                     .resizable(true)
                     .default_width(self.render.viewer.saved.panel_width)
                     .width_range(160.0..=600.0)
-                    .show(ctx, |ui| self.viewer_side_panel(ui));
+                    .show_inside(ui, |ui| self.viewer_side_panel(ui));
                 let w = r.response.rect.width().round();
                 if (w - self.render.viewer.saved.panel_width).abs() >= 1. {
                     self.render.viewer.saved.panel_width = w;
@@ -972,7 +997,7 @@ impl Operandi {
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::color(ColorId::ImageViewerBackground)))
-            .show(ctx, |ui| self.viewer_picture(ui));
+            .show_inside(ui, |ui| self.viewer_picture(ui));
     }
 
     /// Render, Render Region and Region, or Pause/Finish/Cancel while it
@@ -1018,6 +1043,7 @@ impl Operandi {
                     c.cancel();
                 }
                 let p = c.progress();
+                let kit_status = c.status();
                 let state = if c.cancelled() {
                     "Cancelling…"
                 } else if finishing {
@@ -1029,12 +1055,21 @@ impl Operandi {
                 } else if let Some(step) = p.step {
                     // Group D: the helper render after the main one.
                     step
+                } else if let Some(status) = &kit_status {
+                    // A kit renderer's own status line (`status:`).
+                    status.as_str()
                 } else if p.samples_total == 0 {
                     "Preparing…"
                 } else {
                     "Rendering"
                 };
-                let samples = if p.samples_total > 0 {
+                let samples = if kit_status.is_some() && p.samples_total > 0 {
+                    // A kit reports a share done, not samples.
+                    format!(
+                        " · {:.0} %",
+                        100. * p.samples_done as f32 / p.samples_total as f32
+                    )
+                } else if p.samples_total > 0 {
                     format!(" · sample {} of {}", p.samples_done, p.samples_total)
                 } else {
                     String::new()
@@ -1150,15 +1185,44 @@ impl Operandi {
                 self.render.shown = shown;
                 self.render.texture_stale = true;
             }
-            // Pass and Stereo come in later stages: shown greyed.
+            // Pass: the render passes the strip holds (render passes,
+            // render_passes_ui.rs); picking one shows its newest render
+            // and narrows the strip to it.
+            let passes = self.render.history.pass_names();
+            let mut pick = self.render.viewer.pass.clone();
             ui.gated_ui(
-                Some("Pass: picks a render pass (comes in a later stage)"),
+                crate::unavailable::unless(
+                    !passes.is_empty(),
+                    "Pass: no render in the strip comes from a pass render",
+                ),
                 |ui| {
                     egui::ComboBox::from_id_salt("iv-pass")
-                        .selected_text("Pass: All")
-                        .show_ui(ui, |_| {})
+                        .selected_text(format!("Pass: {}", pick.as_deref().unwrap_or("All")))
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut pick, None, "All");
+                            for n in &passes {
+                                ui.selectable_value(&mut pick, Some(n.clone()), n);
+                            }
+                        })
+                        .response
+                        .on_hover_text("Pass: show the renders of one render pass")
                 },
             );
+            if pick != self.render.viewer.pass {
+                self.render.viewer.pass = pick.clone();
+                if let Some(p) = pick
+                    && let Some(id) = self
+                        .render
+                        .history
+                        .slots
+                        .iter()
+                        .find(|s| s.pass.as_deref() == Some(p.as_str()))
+                        .map(|s| s.id)
+                {
+                    self.click_slot(id, false);
+                }
+            }
+            // Stereo comes in a later stage: shown greyed.
             ui.gated_ui(
                 Some("Stereo: picks an eye (comes in a later stage)"),
                 |ui| {
@@ -1296,7 +1360,15 @@ impl Operandi {
                 if self.render.history.slots.is_empty() && !self.render.busy() {
                     ui.weak("Renders appear here");
                 }
-                let ids: Vec<u64> = self.render.history.slots.iter().map(|s| s.id).collect();
+                let pass = self.render.viewer.pass.clone();
+                let ids: Vec<u64> = self
+                    .render
+                    .history
+                    .slots
+                    .iter()
+                    .filter(|s| pass.is_none() || s.pass == pass)
+                    .map(|s| s.id)
+                    .collect();
                 for (i, id) in ids.into_iter().enumerate() {
                     self.slot_tile(ui, i + 1, id);
                 }

@@ -373,6 +373,18 @@ fn glyph_button(ui: &mut Ui, glyph: Glyph, selected: bool, tip: &str) -> egui::R
     response.on_hover_text(tip)
 }
 
+/// The Preview's note when the scene renders with a kit's renderer: the
+/// Preview keeps using Cycles until kit previews come (slice B).
+pub(crate) fn preview_kit_note(scene: &operandi_core::Scene) -> Option<String> {
+    let id = &scene.render.renderer;
+    (!operandi_core::kit_render::is_built_in(id)).then(|| {
+        format!(
+            "Preview uses Cycles; {} previews come in a later update.",
+            operandi_core::kit_render::label_of(id)
+        )
+    })
+}
+
 impl Operandi {
     /// F8 / Preview button: open the Preview, or bring it to the front.
     /// It never closes it.
@@ -794,6 +806,10 @@ impl Operandi {
         if !self.preview.open {
             return;
         }
+        // Shown in a viewport zone instead (window_pie.rs): never both.
+        if self.registry_panel_open(crate::panel_registry::PanelKind::Preview) {
+            return;
+        }
         let saved = self.preview.saved;
         // Opening size and place only, so a resize isn't fought (floating.rs).
         let (size, position) =
@@ -844,6 +860,36 @@ impl Operandi {
                 self.preview_status_click();
             }
         });
+    }
+
+    /// The Preview docked in a viewport zone (`PanelKind::Preview`,
+    /// window_pie.rs): the same render, header and settings as its own
+    /// window, drawn in the zone; its window stays shut meanwhile. Showing
+    /// it starts the Preview as opening its window does.
+    pub(crate) fn preview_panel(&mut self, ui: &mut Ui) {
+        if !self.preview.open {
+            if !operandi_cycles::available() {
+                ui.label("This build has no Cycles renderer");
+                return;
+            }
+            self.open_preview();
+        }
+        self.preview.focus = false;
+        let rect = ui.max_rect();
+        ui.painter().rect_filled(rect, 0., Color32::BLACK);
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(rect)
+                .id_salt("preview-zone"),
+        );
+        self.preview_ui(&mut child);
+        let ctx = ui.ctx().clone();
+        if self.preview.settings_open {
+            self.preview_settings_window(&ctx);
+        }
+        if std::mem::take(&mut self.preview.autostart) {
+            self.preview_status_click();
+        }
     }
 
     fn preview_ui(&mut self, ui: &mut Ui) {
@@ -1207,6 +1253,11 @@ impl Operandi {
         let left = match &self.preview.error {
             Some(e) => e.clone(),
             None => preview::status_text(status, done, total),
+        };
+        // Renderer kits slice A: the Preview stays Cycles.
+        let left = match preview_kit_note(&self.editor.scene) {
+            Some(note) => format!("{left} · {note}"),
+            None => left,
         };
         let color = Color32::from_gray(200);
         let font = egui::FontId::proportional(12.);

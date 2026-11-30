@@ -238,7 +238,9 @@ fn split_with_caps_closes_both_sides_of_a_closed_ring() {
 #[test]
 fn a_profile_decides_the_loops_scaled_to_the_ring_and_pushed_in() {
     let mut e = fixture();
-    set(&mut e, |o| o.profile.shape = Some(ProfileShape::TSlot));
+    set(&mut e, |o| {
+        o.profile.shape = Some(ProfileShape::TSlot.into())
+    });
     // Eight profile points: eight loops of four points, 3 x 8 new quads.
     assert_eq!(counts(&e), (48, 33));
     assert_eq!(params(&e).slice.loop_slice.count(), 1);
@@ -285,7 +287,7 @@ fn reverse_direction_reads_the_profile_from_the_other_side() {
     let deep_at = |reverse: bool| {
         let mut e = fixture();
         set(&mut e, |o| {
-            o.profile.shape = Some(ProfileShape::SawNotch);
+            o.profile.shape = Some(ProfileShape::SawNotch.into());
             o.profile.reverse_direction = reverse;
         });
         let up = mesh(&e).normal(0).y.signum();

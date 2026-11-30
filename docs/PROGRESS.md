@@ -1,5 +1,91 @@
 # Milestone progress ledger
 
+- **Duplicate Mode on the transform tools (GitHub #184, 2026-11-30, branch move-duplicate-mode):** Move, Rotate, Scale and Transform show **Duplicate Mode** (Duplicate / Instance) in Tool Properties, greyed outside Items mode. Control+Shift on a handle in Items mode (IT-PHY-04) now copies every selected item, not only the primary one (`Command::DuplicateForDrag`, new `duplication/transform_duplicate.rs`); Instance makes Mesh Instances of the mesh items and copies the rest. The copies are selected and dragged; the originals stay. The mode is remembered for the session across the four tools (`TransformDuplicatePreset`). Component modes unchanged (HM-06 copies polygons). Tests: core `transform_duplicate.rs` (4), app `ctrl_shift_handle_drag_in_instance_mode_moves_an_instance`. Provisional: TDM-Q01..Q03. Guide: duplicate/duplicate-mode.md.
+- **Hydra H4 fixes: graph materials and displayColor in Storm (2026-11-29, branch hydra-h4):** Apple's baseball glove drew white in Storm (F9 and the view): its material imports as a MaterialX graph and the snapshot's flat form held only the layers' grey. The flat form now reads a graph's plain inputs (`materialx::import::surface_partial`: constants and image chains, other inputs left at their defaults), and a picture read as 2x − 1 (Reality Composer's normal decode, as UsdUVTexture's scale 2 bias −1) imports as a normal map, so the glove now comes in as layers. Pixar's Kitchen Set was grey everywhere (Cycles too): constant displayColor was dropped on import; on polygons with no material it now becomes a Material Group per colour (USD-IQ13, provisional). Tests: core `a_picture_read_as_2x_minus_1_is_a_normal_map`, `a_partial_surface_keeps_the_simple_inputs_of_a_graph`; cycles `a_materialx_graph_s_simple_inputs_reach_the_snapshot_s_flat_form`, `the_hydra_kit_draws_a_materialx_graph_s_colour_map` (helper-gated); usd `polygons_and_their_maps_come_across` (extended).
+- **Hydra H4: Storm shading mode in the 3D view (2026-11-29, branch hydra-h4, on hydra-h2):** Display ▸ **Storm** (after the styles; only with the Hydra kit on and its helper runnable, so Mac only) draws the view live with Storm; Operandi's grid, selection wire, points and handles draw over it, depth-tested against Storm's per-pixel distance; picking unchanged. Live helper sessions (`operandi-hydra live`, renderers.md "Live sessions"): one helper per view keeps its USD stage and Hydra engine, takes the whole scene once and then deltas (`live_delta`: camera only while tumbling; moved meshes' transforms, edited meshes, lights, world; whole scene for shape/material changes), returns premultiplied sRGB + depth through a double-buffered shared file (seqlock; newest picture wins). Snapshots are built off the UI thread from F9's evaluated data (`snapshot::live`, viewport-level subdivision). Crash: corner says "Storm stopped" with the reason and a Restart button. `operandi.view.hydra on:`. Orbit (release, headless M-series GPU, 1280×720 pt view): toy biplane 5.9 ms per camera step at 1×, 11.6 ms at Retina 2×; Kitchen Set (1313 items, 276k polygons) 41 ms at 1×, 50 ms at 2×, first picture 4.4 s. Provisional: an unlit scene is lit from the camera in the view only (note); the mode isn't saved with the layout; materials or added items resend the whole scene; no Storm shadows on Metal. Tests: core `kit_live` (unit + 3 stand-in), `live_delta` (6), cycles `live_hydra_tests` (real helper), app `storm_view_tests` (5, one on a headless GPU with the real helper) + `storm_orbit_frame_time` (ignored). Guide: rendering/hydra.md, kits/renderers.md. GUI check: docs/HYDRA_GUI_QA.md (H4).
+- **Hydra H2: normal maps, Storm settings and outputs (2026-11-29, branch hydra-h2):** imported USD normal maps now reach Cycles and Storm (the render side only counted the polygons' own UVs, and Sub-D render surfaces dropped UV maps). The hydra kit's helper lists the installed Hydra render delegates (`operandi-hydra list`; manifest `discover = true`, generic for any kit), one Renderer entry each; each delegate's declared render settings become rows under Renderer (saved per renderer, native v76, sent as ORS `render.renderer_settings`; `operandi.render.rendererSetting`). Storm writes Depth, Shading/Geometric Normal and Segment ID; no UV or albedo AOV. Storm shadows: not possible on Metal (OpenUSD 26.08's hgiMetal can't bind Storm's shadow texture array), left off. Guide: rendering/hydra.md, kits/renderers.md, kits/ors.md. GUI check: docs/HYDRA_GUI_QA.md (H2).
+- **Hydra H0 + H1: Storm through the renderer slot (2026-11-29, branch hydra-h0-h1):** a bundled renderer kit, **hydra** (`kits/hydra`), on by default in Mac QA apps: Renderer ▸ **Storm (Hydra)** (`hydra.storm`) renders F9 and Render Range with OpenUSD's Storm through Metal, headless, in about 2 s. Its helper `operandi-hydra` (C++, Apache-2.0, a separate program linking only the app's own `libusd_ms`) reads the ORS snapshot, builds a USD stage in memory (camera, meshes with normals and UVs, Replicator copies as instances, lights to UsdLux units, the world as a baked dome, materials as OpenPBR MaterialX plus a UsdPreviewSurface twin) and writes `combined.exr`; `OPERANDI_HYDRA_DUMP_USDA=1` writes the stage as `scene.usda`. Bundled kits (`kit_folder::discover_all`, `KitState::disabled`) are on until turned off; an installed kit with the same id replaces one. Left out with notes: shadows (Storm's shadow pass isn't reachable through the engine yet), IES profiles, mesh lights lighting, DOF, panoramas, portal lights, light linking, non-inverse-square falloff, outputs other than Final Color, Shader Tree layers with no MaterialX form (drawn from the flat values). Not yet: Windows/Linux (H5), the release script (only `bundle-dev.sh` adds the kit). Tests: `scripts/test-hydra-helper.sh`, operandi-cycles `kit_renderer_hydra_tests` (4, skip without the built helper), core `kits.rs` bundled kits. Guide: rendering/hydra.md. GUI check: docs/HYDRA_GUI_QA.md.
+- **Pick cameras, lights and locators in the viewport (GitHub #130, 2026-11-29, branch pick-locator-items):** in Item mode a click within 6 points of a camera's, light's, Group Locator's or other locator's drawn lines (or inside an arrow head) selects it, through the same click path as meshes (Shift adds, Ctrl removes, Redirect applies). Drawing and picking share one function for a glyph's lines (`glyph_marks`, taken out of `draw_locators`), so only what a view draws picks: Show Cameras / Lights / Locators, Visible and the looked-through camera or light apply, and Select No is passed over. A glyph wins over a mesh behind it (provisional, CL-Q09). Not yet: drag and lasso selection, and the hover highlight, for glyphs. Tests: app `pick_glyphs_tests.rs` (4). Guide: selection/selection-modes.md.
+- **Mesh Stack selection items, step 1 (2026-11-29, branch meshop-selections-1):** selection ops are items of the scene (`Scene::selection_items`, new `meshops/meshop_selection_items.rs`), linked into each op's Selection input as an ordered list (`MeshOp::selection: Vec<SelLink>`, bottom first) whose links carry the row's own Enable, Invert and Blend Mode (MSS-01, 10-15). An op's own Select by Index is now one of those rows. Evaluation unchanged in meaning: no row that counts = whole mesh, a rule that picks nothing = nothing. New rows default to Add (v1.1). Old scenes convert on open (native version 75). Deleting an op or mesh deletes the selection items nothing else uses; copied meshes get their own (MSS-22). Not yet: the Mesh Stack list rows, Existing and "shared by N" (step 2). Tests: core `meshop_selection_items.rs` (9). Provisional: MSS-Q01..Q04. Guide: panels/mesh-stack-selections.md.
+- **Tool bar drag fixes (2026-11-29, branch claude/project-thread-40a6p6):** Jason's notes on step 2. The strip edge's drag belongs to the bar (`strip_edge_gesture`), so one drag goes through every mode and back; each snap needs the same 40 pt travel, counted from where the drag entered its mode; passing through, it holds 0.3 s in Compact; the bar's divider with the views is inert (`block_bar_divider`). Auto-Hide Tool Tabs is off by default. Compact hides button keys unless the form's `compactKeys` ("Keys in Compact") is on. Guide: the Toolbox help id lives only on interface/tool-bar.md (fixes the guide publish).
+- **Three-mode tool bar, step 2 (2026-11-29, branch claude/project-thread-40a6p6):**
+  TMB-09..11, 13, 15, 30, 32. Collapsed (`toolbar_collapsed.rs`): the
+  strip alone in a narrowed column; a hovered or clicked tab pops its
+  tools out beside it (icons and names), closing when the pointer leaves,
+  kept with Tool Properties beside the list while a tool picked there is
+  active. Modes switch by dragging the bar's edge (Jason, 2026-11-29: no side
+  tab, arrows, pin dot or double-click); Auto-Hide Tool Tabs is a
+  preference. Edge drag snaps modes (Open's narrowest is the toolbox's
+  200 pt minimum); double-clicking the left edge toggles Collapsed (it
+  used to fold the column to a line; provisional). Preferences > Defaults
+  > UI: Auto-Hide Tool Tabs, Tool Tab Hide Delay, Compact Tool Name Delay, Button Stack
+  Hold Time; the pin and the popover's place are saved there too.
+  TMB-43..45: Tool Properties is a panel kind (`PanelKind::ToolProperties`,
+  "+" > Properties); while one is in a group or a dock tab the tool bar
+  shows none. Provisional: the docked Tool Properties pane moved away from
+  the toolbox doesn't count yet. Guide: interface/tool-bar.md.
+
+- **MeshBlend strip picking, step 1: every strip polygon knows its strip (2026-11-29, branch meshblend-strip-ids):** the strip builder tags each strip quad with its strip (`Strips::strip`, an index into `Strips::strips`), and the evaluator's `Origin` carries it as `strip: Option<u32>` through tidying, edge flips and triangle pairing, in every output mode. Surface and corner polygons name none; Draft and sharp joins name none. This is what viewport strip picking (step 2) turns a picked polygon into a strip id with. No UI yet. Tests: core `meshblend_strips.rs` (4 new).
+- **Mesh Stack: several falloffs per operation (GitHub #118, 2026-11-29, branch meshstack-falloff-stack):** an op's Falloffs row stacks falloff rows: Add Falloff and Link put a new row on top instead of replacing, and the same falloff can't be linked twice into one op. Each row (`ChainLink`) has its own Enable, Invert and Blend (new Override, then Add, Subtract, Multiply, Min, Max), kept on the link so a shared falloff blends its own way per op. Evaluation is one function over a slice of rows (`blend_rows`, ready for groups): bottom first, weight clamped, then inverted, then blended, clamped after each step; no row on = the op is unshaped. New bottom rows get Override, rows above Add. Panel: the eye on a falloff row is its Enable, rows drag to reorder (onto the Falloffs row = top), and the falloff's tab gains a Falloff Row section (Blend greyed with its reason on the bottom row that's on, UIC-92/117). Commands `meshop.falloffLinkSet`, `meshop.falloffMove`. Native v74 only when a row uses a new setting; old scenes open and evaluate as before. Tests: core `meshop_falloff_stack.rs` (8), app `mesh_stack_falloff_tests.rs` (2 new). Guide: panels/mesh-stack-falloffs.md.
+- **Muscles stage 2, part C (2026-11-29, branch muscles-stage2-c-body-muscles, on top of part B):** `operandi.muscle.addBodyMuscles` (MU-80, MU-81): per side Bicep, Tricep, Forearm_Top, Forearm_Under, Thigh_Front, Thigh_Back, Calf, Pectoral on a bound ACS3 Biped, from one table (`BODY_MUSCLES` in new `rigging/muscle_rig.rs`; Add Arm Muscles is its first two rows and moved there), anchors offset from the bones in character heights, attached to every bound mesh, only missing ones added, one undo. `operandi.muscle.mirror` (MU-82): makes or updates a muscle's twin (`_L`/`_R` swapped, else " Mirror"), across the rig root's X = 0 or the world's, using the other side's rig joints or mirrored anchor locators, from the setup pose. Rig tab buttons with placeholder icons (biped-rig, muscle) until the studio ones are rendered. MU-83: `mu83_build_the_body_demo_scene` (ignored test) writes the second demo scene, a biped with a capsule stand-in body, the full set and a keyed flex; the GIF is Mac work. Tests: core `muscle.rs` mu80 (2), mu81, mu82 (3). Provisional: MU-Q40..Q44. GUI check: docs/MUSCLES_BODY_GUI_QA.md.
+- **Muscles stage 2, part B (2026-11-29, branch muscles-stage2-b-leftovers):** MU-70 Tension and Bulge on the Muscle step show the channel status light (UIC-112) in Properties; Bulge is a new channel, `muscleBulge`, next to `muscleTension`, and both key through `operandi.meshop.set` like any posed value. MU-71 live jiggle on hand moves: `muscle::LiveJiggle` is a view-only spring per muscle on the wall clock; only the 3D view's drawing evaluates inside `LiveJiggle::frame` (app `rigging/muscle_live_ui.rs`), with playback stopped and out of Setup, and it redraws until still (fades out 0.5 s after the last move). Playing, scrubbing, renders, exports and the bridge are untouched (MU-31). MU-72: scripted hand test `mu72_add_arm_muscles_in_use` found nothing; the eyes-and-mouse list is docs/MUSCLES_ARM_GUI_QA.md, still to be run on the Mac. Tests: core `muscle.rs` mu70, mu71 (3), mu72. Provisional: MU-Q30..Q33.
+- **Muscles stage 2, part A: any item drives the skin (2026-11-29, branch muscles-stage2-a-item-influences):** a skin's influences can be any item with a place (locator, group, mesh, muscle), moving their points by the item's move from its setup pose, never by its shape (MU-60, MU-63). Joints still come in as links; other items are read as two matrices each through `OpDef::scene_reads`, so an influence never waits on that item's own stack. Commands: `operandi.skin.addInfluence` (Setup mode, empty map named after the item), `.fillByDistance` (smooth fade to Radius, taken out of the other influences), `.removeInfluence` (share goes back; joints too). Rig tab ▸ Skin: Add Influence, Fill by Distance (dialog). Items list: Skin row influences show the item's own icon; their menu gains Fill by Distance… and Remove Influence. `operandi.skin.query` says joint or item per influence. Code: `rigging/skin_influence.rs`, `skin.rs`. Tests: core `skin_influence.rs` (12), app (2). Not yet: studio icon for Add Influence (placeholder). Provisional: MU-Q20..Q26. Guide: rigging/skin-influences.md. GUI check: docs/SKIN_INFLUENCES_GUI_QA.md.
+- **No keyhole polygons, step 3: cleanup (2026-11-29, branch drop-keyholes-3-cleanup):** the drawing triangulation's keyhole branch is gone; a polygon that repeats a point has no surface. Nothing makes or keeps keyholes any more (steps 1 and 2).
+- **No keyhole polygons, step 2: imports and the rule (2026-11-29, branch drop-keyholes-2-imports):** a file polygon that repeats points to fake holes (a keyhole) comes in as ordinary polygons: the doubled bridge edges are dropped, then each hole is cut out with two straight bridges between existing corners (a polygon with one hole becomes two), triangles only when no bridges fit, left out only when the outline can't be read; one import note counts them. `split_keyholes` (`polygons/keyholes.rs`) runs in every importer: OBJ, FBX, glTF, PLY, STL, USD and the rest through `finish_mesh`, LXO (Modo 16/17 profile, formats 2-4 and Operandi's own LXE). Before, OBJ-style files kept them as protected polygons tools wouldn't edit and format 2-4 LXO refused or skipped the mesh. The rule (no tool makes a keyhole, importers convert them) is in docs/ARCHITECTURE.md, AGENTS.md and CONTRIBUTING.md. Tests: core `no_keyholes.rs` (6), including one that runs every headless command on a ring in each mode and fails if any polygon repeats a point.
+- **No keyhole polygons, step 1: Merge (2026-11-29, branch drop-keyholes-1-merge):** Merge never makes a polygon with a hole. A selected region with holes is cut along two interior edge paths per hole (the second starting as far round the hole as it can, through interior points only) into ordinary polygons, as Path Slice and Drill already split holes: a ring merges into two polygons, each extra hole adds one, every piece stays selected. `merge_faces` alone refuses a region with a hole; `hole_free_pieces` does the cutting (Merge command and the Mesh Stack Merge operation). Deliberate difference from the reference (CMD-Q-HOLE decided, Jason 2026-11-29); oracle replay pins CMD-O-merge-ring-with-hole. Tests: core `merge_holes.rs` (5).
+- **Muscles, demo slice (2026-11-29, branch muscle-deformer-demo):** a muscle is a mesh item with a **Muscle** step (`operandi.muscle.item`): a capsule between any two items that gets fatter as they come together (Bulge), with Tension (keyable as the item's `muscleTension` channel), a saved Rest Length with Set Rest, and a deterministic Jiggle (Stiffness, Damping). **Muscle Push** (`operandi.musclePush.item`) goes after a skin and pushes its points out by each muscle's gain in radius, fading over Reach; nothing is bound. Commands: `operandi.muscle.add` (Add Item ▸ Deformers ▸ Muscle, Rig tab), `.attach`, `.setRest`, `.addArmMuscles` (bicep and tricep per arm on a bound ACS3 Biped, under a "Muscles" group), `.query` (MCP reads). Muscles draw as wire and stay out of renders. New Mesh Stack hooks: `OpDef::scene_reads` (numbers a step reads from other items, cached with its inputs), `created_in`, `uses_time_with`; field kind `AnyItem`. Code: `rigging/muscle.rs`, `rigging/muscle_commands.rs`. Tests: core `muscle.rs` (22). Not yet: studio icons (placeholders), status light on the Tension row, jiggle while dragging by hand, muscles for legs and torso, collisions, any item as a skin influence (MU-02). Provisional: MU-Q1..Q12. Guide: rigging/muscles.md. GUI check: docs/MUSCLES_GUI_QA.md.
+- **Three-mode tool bar, step 1: Open and Compact (2026-11-28, branch claude/project-thread-40a6p6):**
+  TMB-01..08, 21, 22, 24..26, 28, 29. `operandi.toolbox.mode open|compact`
+  (bare toggles; Layout > Tool Bar), saved per layout (`toolbar_mode` in
+  the layout file, Open when absent). The top row of tool tabs is gone
+  (shipped Model and Animate, and old files on load; a strip of its own
+  docks only at a side). The toolbox's own strip floats over the view's
+  edge, below its header row, showing while the pointer is over the bar
+  and 0.35 s after (tests use Never); grip line while hidden, edge tap
+  shows it 4 s. Compact: one icon column, groups split by a gap, Transform
+  row hidden; the docked column narrows to the icons and Tool Properties
+  hides; it is a draggable popover while a tool is active, remembered
+  where it was left this session (Jason's change to TMB-29; the tree
+  changes for the frame only, `toolbar_mode.rs`). No scroll bar in the
+  tool list in either mode: wheel or drag, arrows when more is off screen. Provisional:
+  text-only buttons show initials; form fields (widgets) hide in Compact;
+  strip hide delay not a preference yet (step 2). Guide:
+  interface/tool-bar.md.
+
+- **Deformers on Gaussian Splats (2026-11-28, branch gaussian-splats):**
+  the splat item takes deformer steps in its Mesh Stack (Bend, Twist,
+  Lattice, Magnet, effectors, Falloff ...), run on a point carrier per
+  chunk on every core; each splat's axes turn and stretch by the local
+  deformation (finite differences over the splat's own size), SH band 1
+  turns with it. Skin and Wrap through Make Proxy (a point mesh under the
+  item). Background deformation with the last result shown, Bake writes
+  deformed records. Provisional: GS-Q2. Tests: splat_deformers.rs, the
+  splat cache. Not yet: probes on 2M splats, GUI pass.
+- **Gaussian Splats (2026-11-28, branch gaussian-splats):** a Gaussian
+  Splats item (File > Import of a 3DGS `.ply`, or Add Item > Volumes) reads
+  the capture in the background and the viewport draws real Gaussians
+  through the item-kind hook: quads from the two largest covariance axes,
+  Gaussian falloff, SH band 1, small-splat smoothing, a back-to-front sort
+  on a worker thread, hidden behind meshes by the scene's depth. Display-
+  only cleanup (opacity, size, floaters, luma/saturation, colour key,
+  box/sphere crop) and Bake Cleanup to PLY (byte copies of the kept
+  records, full resolution). Channels (`gs*`), one undo step per change,
+  save/reopen (native version 70), box for framing. Ported from Leo's
+  GSplatKit (MIT). Not yet: Cycles, live proxy deformation (core binding
+  done), crop handles. Provisional: GS-Q1. GUI check:
+  docs/GAUSSIAN_SPLATS_GUI_QA.md.
+- **VDB Volumes, step 1 and 2 (2026-11-28, branch vdb-volume):** a VDB
+  Volume item (Add Item > Volumes) reads an OpenVDB file (vendored vdb-rs,
+  patched so damaged files are errors) in the background into an 8³ brick
+  atlas (half floats, density + temperature, stride under a memory cap),
+  and the viewport ray marches it on the graphics card with self-shadowing
+  and blackbody fire, stopping at the meshes' depth (method from Leo's
+  VDBKit, MIT). Channels, one undo step per change, save/reopen (native
+  version 69), box for framing. New generic hook for item kinds without a
+  mesh (`item_kinds_gpu.rs`: per-kind prepare, opaque and blended passes,
+  scene depth readable) for the Gaussian splat item to reuse. Not yet:
+  Cycles render, sequences, cage deform. Provisional: VDB-Q1. GUI check:
+  docs/VDB_VOLUME_GUI_QA.md.
 - **Kits phase 2, step 2: reference-style kits and the port report (2026-11-28, branch kits-phase2-step2-check):**
   a kit folder may have kit.toml, index.cfg or both. index.cfg is read
   without running anything: `kit` id and version, `and`/`or` load
@@ -27,6 +113,7 @@
 
 - **Keyable Properties channels (GitHub #41, 2026-11-28, branch claude/project-thread-vrw7tu):** materials and shader layers key: a layer's table channels (Enable, Invert, Opacity, Blend) and every Properties setting (`Node::channels`, named in snake case like the node view's keys), under `layer:<id>:<name>` keys (`layer_channels.rs`; the key's item is the layer id tagged with bit 52). Environments key their own channels and their material's. The status light's state comes from one core function (`channel_state.rs`), which adds Driver (a ring with an arrow; the channel feeds a link) and node-wire Driven for layers; `operandi.channel.state` reads every keyable channel's value and state. Show Label and Label Offset rows got their lights. Not yet keyable: Render item and render output settings, Mesh Stack operations, MeshBlend, gradients. Tests: core `layer_channel_keys.rs` (7). Provisional: KC-Q1, KC-Q2. Guide: animation/channel-status-lights.md.
 - **Action Center rule sheet v6, step 4: Item mode (2026-11-28, branch ac-rewrite-4):** Item transforms go through the pivot service: `Resolved::item_targets` has one frame per item the tool moves (`item_pivots.rs`), and Move, Rotate, Scale and Transform's preview, handle and presses read it. Origin, Parent, Element, Screen and a placed centre turn items round that centre; every other centre is the item's own pivot; Selection, Element, Local and Pivot axes are the item's own, Parent the parent's. The world edit is written into the item's channels (rotation angles nearest the old ones); an edit that would skew an item is refused. Symmetry never applies; locked items and children of selected parents stay out. Visible changes: every Action Center now works in Item mode (they were refused); several items under (none) turn about their own pivots, not their shared middle (MAM-Q08); a child item's handle sits at its world position. Not yet: the menu table and the Item World / Item Local / Item Parent entries (step 5; their pairs already work). Tests: core `ac_rules_step4.rs` (18), app `ac_item_press_tests.rs` (5). Provisional: ACR-Q31..Q36. Guide: interface/action-centers.md, "In Items mode".
+- **Playblast+ in the Playblast (2026-11-28, branch playblast-plus):** Leonard's Modo kit Playblast+ carried over as Operandi's own (`playblast_output.rs`, docs/DEPENDENCIES.md). `operandi.view.playblast` now names movies `<scene>_<camera>_v###` from a token template and never overwrites; picks the best encoder ffmpeg has (libx264, else VideoToolbox / Media Foundation / NVENC), writes ProRes .mov too, logs to `<name>.ffmpeg.log`; records ranges that start below 0 as movies; `camera:render|<id>` looks through a camera and writes its render picture at its exact render size (or `width`/`height`) times `scale` (0.05-4), the view's camera put back after; Camera view crops to the render frame; `keep` keeps the frames. Provisional: a picture larger than the on-screen view is scaled up from it (no offscreen capture yet); frame counter, audio and action batches not carried over. Guide page `animation/playblast.md`. GUI pass still to do.
 - **Painting speed, batch 2: 4K and 8K images (2026-11-27, branch painting-speed):**
   painted images are 64 × 64 copy-on-write tiles (`operandi-paint/src/tile.rs`),
   so a press copies nothing and undo/redo keep and write back only the
@@ -41,6 +128,29 @@
   the live app's frames cost about 4× the probe's, still to find.
   `scripts/check-no-painting.sh` compiles again (painting-only rendered
   icons and PaintSize gated).
+- **Rich Text editor window, font lists, ops in the Items list (2026-11-29, branch richtext-editor-fonts; #160, #161, #162):**
+  Edit Text… opens a resizable editor on the op's text with B/I, heading
+  and material buttons (Markdown marks, `typeop_markup.rs`); applies on
+  Apply/Cmd+Enter/close or Live after a pause, one undo step each
+  (UIC-51). Font rows are dropdowns of the shipped and installed fonts
+  (UIC-42 filter). Mesh ops list under their mesh in the Items list with
+  a gear badge; click shows the op's Properties, eye enables, Delete
+  removes the op. Provisional: editor floats inside the main window
+  (UIC-183), edits Markdown source rather than WYSIWYG; gear is drawn,
+  not a studio icon.
+- **TypeOp Rich Text, stages 1-3 (2026-11-28, branch typeop-kit):** the
+  TypeOp kit (Leonard Billeke, MIT) ported as Mesh Stack ops `typeop.richtext.item`
+  and `typeop.modifier.item` (`operandi-core/src/typeop/`). Markdown subset
+  and TypeOp JSON, four font slots (names, paths, DejaVu Sans shipped),
+  rustybuzz kerning and ligatures, wrap, left/centre/right/justify, frame
+  flow, Faces/Solid/Curves/Points, run materials, letter/word/line sets,
+  per-letter weight maps, block transforms with rotation override,
+  built-in effector (time type-on, Falloff step below, pivot units), Text
+  Modifier steps (selector, own falloff, randomize), text on a linked
+  curve. Provisional: Text Modifier acts in mesh space after block
+  transforms; random picks use Operandi's own hash. Not yet: variable
+  fonts, morphing, grid/quad caps, hyphenation, docx, the editor window,
+  scatter bake. Guide: modeling/rich-text.md.
 - **Local's axes as the rule sheet has them (2026-11-28, branch ac-rewrite-3b, on step 3):** Jason's report: a cube's opposite X walls under Local leaned opposite ways about the direction they share. A-LOCAL now: Z the cluster's normal at any tilt, X along the surface nearest the item's X and pointed to +X, Y = Z × X (`piece_axes`; AC-Q5's "normal on the nearest item axis" is gone). Opposite walls share their X, so the red ring turns them the same way; typed and dragged tests on X walls, Z walls and top+bottom (`ac_local_opposite_walls.rs`, `ac_local_walls_tests.rs`). Visible change: under Local blue is now the normal everywhere (a floor polygon had Y up). Rulebook: the Local Scale case recorded with Z on the normal passes; the typed Local Rotate Y 30 case is a known gap (ACR-Q29). Provisional: ACR-Q29, ACR-Q30.
 - **Action Center rule sheet v6, step 3: one pivot service (2026-11-27, branch ac-rewrite-3):**
   `PivotRequest::resolve` answers once per drag base with the handle and,
@@ -940,7 +1050,8 @@
   selection echo lists every mode's own list; Select Between's rectangle
   and Select Symmetrical keep the reference's order; script picks don't
   mirror (SYM-SEL-07); Make Polygon from one point makes a one-point
-  polygon; Merge of a ring makes one keyhole polygon; Bevel builds an Inset
+  polygon; Merge of a ring makes one keyhole polygon (since 2026-11-29 two
+  ordinary polygons, CMD-Q-HOLE); Bevel builds an Inset
   past the centre (reverses M17-Q04). oracle_replay grades all of them
   exact. Provisional: SYM-Q-ORDER, CMD-Q-HOLE, MP06 storage.
 - **3D painting stage 6: layout, set, menus, preferences, UV painting,
@@ -4985,3 +5096,39 @@ Design: docs/MATERIALX_GRAPHS.md (stages 1-5).
 - Render window ▸ Image Processing tab: Bloom (Threshold, Intensity, Radius as a share of the width, Tint) and Glare (Threshold, Intensity, Streaks 2/4/6/8, Angle, Length, Tint), on the linear picture before the view transform (`operandi_core::post_effects`, multi-threaded: Gaussian pyramid for Bloom, four-tap streak passes for Glare). Off by default; saved with the scene as `RenderSettings::post` (native v68). Each change is one "Render Settings" undo step and re-applies at once: the Recent Frames cache keeps the picture as rendered.
 - Final Color only; Save Image... in picture formats (PNG, JPEG, TIFF, Targa, BMP) and renders saved to Pictures / an MCP path include them; float files (EXR, Multilayer, HDR) stay as rendered (Jason, BG-Q4). `render_settings_get/set` take `bloom_*` / `glare_*`. Live renders show them while applying costs under 60 ms.
 - Jason 2026-11-27: BG-Q1 approved as built; Q3, Q5..Q8 kept as built (Q8 later); BG-Q2: the Final Color output's own Bloom rows are removed; an old scene's output Bloom becomes the tab's Bloom on open (`Scene::move_old_output_bloom`). GUI check: docs/BLOOM_GLARE_GUI_QA.md. Guide: rendering/image-processing.md.
+
+## 2026-11-29 — Shared profile library, Slice 1 (branch profile-library)
+
+- One library (`scene_items/profile.rs`, PR-10/PR-43): Bevel's two shapes and Loop Slice's five, plus Operandi's own starter shapes (PR-41, Jason OK'd 2026-11-29): 16 1D profiles in Basic and Grooves. Linear and Smooth keep their exact Bevel numbers and counts 1/2/3/4/8. Bevel, Edge Bevel, Edge Chamfer and Loop Slice pick from it; Bevel's Content Browse shows Basic / Grooves / My Profiles with thumbnails, Ctrl/Cmd-click un-picks (PR-11).
+- Edge Bevel / Edge Chamfer: Profile, Reverse Direction, Reverse Depth rows (PR-21); Edge Shape greys while a profile is picked; `tool.attr edge.bevel profile <slug|user:name|none>`, `reversedirection`, `reversedepth`.
+- Save Profile Preset… (PR-50..PR-54): Items list > Presets, or drop an item on a Preset Browser folder. Dialog: Name, Axis, Dimension, Label, Caption, Centering (guessed from the curve). Writes `<name>.opprofile` (Presets/Profiles by default); every picker lists it at once. 2D profiles save but no tool reads them yet (Slice 2).
+- Provisional: PR-Q05, PR-Q06, PR-Q08, EBC-Q-PRF1 (docs/SPECIFICATION_QUESTIONS.md). Guide: modeling/profiles.md (+ Bevel, Edge Bevel rows). GUI check: docs/PROFILES_GUI_QA.md.
+## 2026-11-28 — Taz's kits (branch taz-kits)
+
+Beyond Modo, ported with the author's agreement (licences in docs/DEPENDENCIES.md).
+- Smart Inset (`poly.smartInset`): Safe (bisector inset, stops before collisions, optional Merge) and Padding (parallel offset, concave polygons split into islands, Connect, Flat); live preview, Offset handle, Tool Properties, UVs and tags kept, one undo step. Provisional: Padding's merge tolerance is relative to polygon size. Placeholder icon: ScaleOffset.
+- Geodesic Weight's Advanced Solver now uses the heat method (distances across polygons, not only along edges). New Heat Weight... (Setup > Weighting): weight map from surface distance to the selection, Maximum Distance, Falloff Shape, Value, Invert.
+- Conditional selection (Select > Conditional menu; the Select tab is full): Edges by Length / Normal / Direction / Polygon Angle, Polygons by Area, Colinear by Angle, Random Selection; each with Deselect, world-space measures.
+- Auto Part by Distance... (Geometry > Polygon menu; the Polygon tab is full): pieces whose bounding boxes lie within Search Distance (in XZ, XY, YZ or 3D) share a part, numbered or random names with Prefix and Seed.
+- Random falloff (`falloff.random`): a random weight per element, selection island or Part tag; Seed (1074), Bipolar.
+- Not ported yet: PartActionCenter (waits for the action-centre rework), CurveToPolyline, SelectWithinSelection, UVTransform.
+
+## 2026-11-30 — Screw op (branch screw-meshop, GitHub #185)
+
+Beyond Modo: ported from Leonard's own qk screws kit (docs/DEPENDENCIES.md).
+- Screw Mesh Stack op (`qk.screws`, Add Operator > Create > Primitives): screw, hex nut, washer, hex standoff, large washer; M1–M12, M2.5, ST2.9–ST4.8; 19 heads, 5 ends, norm check / snap, pivot, resolution, SubD / Catmull-Clark support edges, raised head markings, surface → material, position / rotation, Replace Input. Designation and norm hints as notes on the row.
+- Geometry matches the kit's Python core on 14 reference parts (point and polygon counts, volume, bounds). One fix over the kit: end faces wider than the thread root (ST sizes with Dog Point or Threaded Pin) left open edges; they now take the root radius.
+- Not ported: modelled OBJ heads, the Shader Tree material button, the batch exporter. Placeholder icon: cylinder. Guide: modeling/screw.md.
+## 2026-11-30 — Taz's kits, second batch (branch taz-kits-2)
+
+Beyond Modo, ported with the author's agreement (licences in docs/DEPENDENCIES.md).
+- Part Action Center (Action Center ▸ Part, `action center part`, MCP `action_center {mode: part, box, source}`): each part scales and turns about a spot on its own world box (Center, Bottom, Top, Back, Front, Left, Right); parts by Selection Island, Part Tag or All Selected; tool axes (World by default). Not built: the kit's View position (needs the camera in core), the box overlay; Smooth Shift's Scale treats Part as Local.
+- Smooth: new Method row, Curvature Flow (implicit cotangent smoothing, faer): unselected points hold the surface, closed whole pieces keep their size, any Strength up to 100 is stable, falloff blends. Mesh Stack Smooth op still Average only.
+- Subdivide: Loop method (dialog, `poly.subdivide loop`, Mesh Stack Subdivide type 4): triangles into four, Loop's rules, selection outline and borders by the border rule; non-triangles refused. UVs split straight; edge weights not used.
+- Select > Lasso Style > Within Selection (`operandi.lasso.within`, also in the view's lasso menu): a plain lasso keeps only the selected elements it encloses, through, in any shading.
+- Left out on purpose: CurveToPolyline (Freeze already does fixed spans and angle refinement), UVTransform (the transform tools already work on UVs in the UV view), triangulate / decimate / parameterize / approximate (Triple, Quadric Reduce, LSCM/ABF/SLIM cover them; approximate is a CGAL research tool), skeleton (worth a project of its own). GUI check pending (no GUI pass from the cloud).
+## 2026-11-30 — Straight Skeleton (branch taz-skeleton)
+
+Beyond Modo, after the idea of Taz's skeleton kit (docs/DEPENDENCIES.md).
+- Straight Skeleton... (Geometry > Polygon menu, `poly.skeleton`): each flat piece of the selected polygons (all with none selected), holes included. Skeleton: one polygon per outline edge. Roof: raised by Scale × distance from the outline, Maximum Height cuts it flat. Inset: the outline moved in by Offset without overlaps, the inner part raised by Shift. Offset Copy: new polygons at the offset (Steps copies), the piece kept. One undo step; the new polygons end up selected.
+- Not ported: the kit's Offset mode (moving the existing points onto the offset), outward offsets, the Mesh Stack operator, a live tool with handles. Provisional: UVs of new points are blended by distance from the owning polygon's corners.

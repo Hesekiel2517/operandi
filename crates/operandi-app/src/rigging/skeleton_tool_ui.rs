@@ -43,6 +43,9 @@ pub(crate) struct SkeletonTool {
     pub(crate) current: Option<u64>,
     /// The open Bind dialog (bind_dialog_ui.rs).
     pub(crate) bind: Option<form::Dialog>,
+    /// The open Fill by Distance dialog and the mesh and influence it is
+    /// for, if the Skin list's menu named them (influence_dialog_ui.rs).
+    pub(crate) fill: Option<(form::Dialog, String)>,
     /// The item selected last frame, for SK-40.
     pub(crate) seen: Option<u64>,
 }
@@ -65,6 +68,7 @@ impl Default for SkeletonTool {
             preserve: false,
             current: None,
             bind: None,
+            fill: None,
             seen: None,
         }
     }
@@ -83,6 +87,10 @@ pub(crate) struct SkelDrag {
     pub(crate) normal: DVec3,
     /// A character rig's guide (character_rig_ui.rs) rather than a joint.
     pub(crate) guide: bool,
+    /// An Auto Rig controller (character_rig_ui.rs): the drag turns it
+    /// about the view direction, by the angle the pointer sweeps around
+    /// its centre on screen; the radians applied so far.
+    pub(crate) turn: Option<std::cell::Cell<f64>>,
 }
 
 pub(crate) fn register(r: &mut Commands) {
@@ -204,6 +212,7 @@ impl Operandi {
             anchor: self.joint_world(joint)?,
             normal: self.camera.ray(pos, r).1,
             guide: false,
+            turn: None,
         })
     }
 
@@ -306,6 +315,35 @@ impl Operandi {
         if pos.distance(start) < 2. || self.editor.scene.item(d.joint).is_none() {
             return;
         }
+        if let Some(done) = &d.turn {
+            let Some((c, _)) = self.camera.projector(r).project(d.anchor) else {
+                return;
+            };
+            let (a, b) = (start - c, pos - c);
+            if a.length() < 1. || b.length() < 1. {
+                return;
+            }
+            // Screen y points down: a clockwise sweep on screen turns the
+            // controller clockwise as seen, about the ray away from the eye.
+            let swept = f64::from(a.angle()) - f64::from(b.angle());
+            let swept = (swept + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
+                - std::f64::consts::PI;
+            let step = swept - done.get();
+            if step.abs() < 1e-6 {
+                return;
+            }
+            let line = format!(
+                "operandi.acs.controllerTurn controller:{} axis:{} angle:{}",
+                d.joint,
+                xyz(d.normal),
+                step
+            );
+            match operandi_core::command_line::run_line(&mut self.editor, &line) {
+                Some(Err(e)) => self.status = e,
+                _ => done.set(done.get() + step),
+            }
+            return;
+        }
         let Some(to) = self.drag_point(d, pos, r) else {
             return;
         };
@@ -373,6 +411,7 @@ impl Operandi {
     /// The Skeleton tool's options (SK-12..16), while it is on.
     pub(super) fn skeleton_window(&mut self, ctx: &Context) {
         self.bind_dialog(ctx);
+        self.fill_by_distance_dialog(ctx);
         self.joint_selects_its_map();
         self.pose_window(ctx);
         if !self.skeleton_active() {

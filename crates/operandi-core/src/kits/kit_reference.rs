@@ -169,7 +169,11 @@ impl KitFiles {
                 path.display()
             ));
         }
-        let list = crate::kit_folder::unwrap_top_folder(crate::interchange::zip::read(&bytes)?);
+        let list: Vec<(String, Vec<u8>)> =
+            crate::kit_folder::unwrap_top_folder(crate::interchange::zip::read_with_modes(&bytes)?)
+                .into_iter()
+                .map(|(n, b, _)| (n, b))
+                .collect();
         Ok(Self::from_list(list))
     }
 
@@ -1191,6 +1195,7 @@ pub fn stand_in_manifest(report: &PortReport) -> crate::kit_manifest::KitManifes
         },
         importers: Vec::new(),
         commands: Vec::new(),
+        renderers: Vec::new(),
     }
 }
 

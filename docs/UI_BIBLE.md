@@ -6,12 +6,17 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
 
 - Every rule has an ID (**UIC-01** ...). Cite it in specs, code comments,
   PRs and reviews: "breaks UIC-21".
-- New UI follows these rules. Any departure needs the maintainer's OK.
+- New UI follows these rules. Any departure needs the maintainer's OK,
+  given in review: build it, say in the pull request which rule it
+  departs from and why, and don't wait for an answer before starting.
+  The reviewer keeps it or asks you to change it.
 - Tags:
   - **[ref]** the convention itself (the behaviour Operandi copies).
   - **[OP]** an Operandi detail where the convention is silent. Sensible
     default, revisable after the maintainer tries it.
-  - **[Q]** open; ask the maintainer.
+  - **[Q]** open. Pick a sensible default, mark it in the code, mention
+    it in the pull request and carry on; the maintainer settles it in
+    review.
 - Where a detailed Operandi spec already exists, it holds the details and
   this file only states the convention: colour field =
   `ui-architecture-2026-11-07/07-COLOR-NAVIGATION.md` (CN rules), modifier
@@ -255,9 +260,13 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
 - **UIC-62** A popover closes when the pointer leaves it; no click needed.
   [ref] Tolerance: leaving by more than 8 px [OP]. A pop-up opened from a
   field (colour picker, value presets) follows the same rule.
-- **UIC-63** Holding Alt+Space anywhere opens the quick-access popover, with
-  sections for transform, selection, action centre, tool options,
-  symmetry, falloff, snapping and work plane. [ref]
+- **UIC-63** Alt+Space (Option+Space on macOS) opens the **Windows pie**
+  (fold-away Left/Right/Lower viewport zones and layout switching, PR #129).
+  The quick-access popover (sections for transform, selection, action
+  centre, tool options, symmetry, falloff, snapping and work plane) gets
+  its own key when it is built. Like every default key, both can be
+  changed in the keyboard shortcut editor. [ref] (the maintainer, 2026-11-29;
+  replaces "Alt+Space opens the quick-access popover".)
 - **UIC-64** A small circle at a popover's top right pins it: it stays open
   when the pointer leaves. Clicking the circle again closes it. Pinned
   popovers come back on the next launch. [ref]
@@ -378,6 +387,11 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   Builders don't add a "drop the tool first" guard to a panel or command;
   if one seems needed, log a spec question. [OP] (Jason 2026-11-27, from
   issue #36.)
+- **UIC-316** Item mode: a selected item shows only its outer silhouette
+  outline in accent (UIC-01); no fill tint, interior edges keep their
+  normal colour; rollover outlines in the rollover colour. Preferences >
+  Selection > Item Highlight can bring back the fill/wire style. [OP]
+  (Jason 2026-11-30.)
 
 ## 8. Dialogs (command option boxes)
 
@@ -786,6 +800,24 @@ type icons and names; the selected rows darker with names in accent.
   tab **out** of its row (to dock or float it) still needs UI build mode,
   like every other panel move. Tool tabs (Create, Select…) are not
   reorderable.
+  Change (the maintainer, 2026-11-29; may be revisited): tabs can leave
+  their panel **outside UI build mode**. Dragging a tab out of its tab row
+  and releasing it outside the panel floats that tab as its own window. A
+  tab's right-click menu reads **Float Panel** (floats the whole group),
+  **Float Tab** (floats just that tab; greyed on a one-tab group), Dock at
+  Left/Right/Top/Bottom, Close Tab. A floated tab docks back like any
+  floating panel and is saved with the layout. This overrides the 11-23
+  note above and UIC-71 for tabs only; other panel moves still need UI
+  build mode.
+  Addition (the maintainer, 2026-11-29): a floated tab's window has **one
+  header**, the panel's own: no title strip above it and no tab row. A tab
+  dropped on a floating panel of tabs joins it; the window then shows a
+  tab row in place of the header, and goes back to the one header when it
+  is down to one tab. Tabs move between floating and docked panels at any
+  time: a tab of a floating panel drags to a docked tab row, a dock guide
+  target, another floating panel, or out to float alone, and a lone
+  floated tab drags the same way by its header. Title strips of other
+  floating windows still need UI build mode.
 - **UIC-157** **Plumbing:** every panel kind registers itself once in a
   panel-type registry (name, category, how to create it). The + menu, the
   layout save/load and any later "new window" command all read that
@@ -981,6 +1013,8 @@ until then the current behaviour stays. 1: UIC-190, 191, 195, 196, 198,
   order: Model, UV, Brush (sculpting + painting), Setup, Animation,
   Workbench, Game. A set with one form shows it without a tab strip; a
   set with no tools shows an empty toolbox with a short note (UIC-209).
+  Update (2026-11-28, TMB-02): the tabs are a vertical strip beside the
+  toolbox, never a row along the top.
 - **UIC-198** Every way of switching runs one command, `layout.restore`.
   Switching back shows a layout exactly as it was left. [ref]
 - **UIC-199** Changes are remembered automatically. Save Layout, Save
@@ -1022,6 +1056,75 @@ until then the current behaviour stays. 1: UIC-190, 191, 195, 196, 198,
   [ref]
 - **UIC-216** Shipped forms are read-only; user edits are kept separately,
   win, and can be reverted. [ref]
+
+### The three-mode tool bar (TMB rules)
+Added 2026-11-28, the maintainer's OK (Sylvain's proposal). The full rule
+set is TMB-01..45 in the build spec; rules bind as each build step lands.
+Steps 1 and 2: TMB-01..11, TMB-13, TMB-15, TMB-21..26, TMB-28..30,
+TMB-32, TMB-43..45.
+- **TMB-01** The tool bar has modes: **Open** (default; icon and name per
+  button, group labels, Tool Properties below), **Compact** (one column
+  of icons, Tool Properties as a popover) and **Collapsed** (the tabs
+  only).
+- **TMB-02** No row of tabs along the top of the tool bar, anywhere: the
+  vertical tab strip replaces it. A strip of its own docks only at a side
+  of a panel; layouts saved with the top row open with the toolbox's own
+  strip. Updates UIC-197 (the set buttons stay in the tool set bar).
+- **TMB-03 / TMB-04** Compact keeps Open's order and grouping (groups split
+  by a gap instead of a label) and is one icon wide: never two buttons on
+  a row. A button without an icon shows its initials (provisional).
+- **TMB-05** Changing mode never changes the active tool or the shown tab.
+- **TMB-06..08** The strip sits on the viewport side and shows while the
+  pointer is over the tool bar or the strip, hiding 0.35 s after it leaves
+  both. While hidden a thin grip line marks the bar's edge; a tap there on
+  a touch screen shows it for 4 s. It floats over the view's edge, below
+  the view's header row, and never moves the view; presses on it never
+  reach the view.
+- **TMB-09..11** Collapsed: only the tab strip, always shown, floating
+  over the view's left edge under its header row; the view slides all the
+  way over (revised 2026-11-29). Hovering or clicking a tab opens its
+  tools beside the strip, one tool per row with icon and name under the
+  group headers, never two to a row; moving away closes it.
+- **TMB-13** Modes switch only by dragging the tool bar's edge, which is
+  the tab strip's right edge in every mode, with the resize cursor over it
+  (the maintainer, 2026-11-29): inward past Open's narrowest width snaps
+  to Compact, further to Collapsed, outward reverses; in Open it also
+  sizes the bar. No side tab, arrows, pin dot or double-click toggle
+  (removed 2026-11-29, the maintainer). Mode commands stay for scripts
+  and keys. One drag passes every mode and can turn back without a
+  release; each snap takes the same travel; a drag passing through holds
+  in Compact for a moment; the divider between the bar and the views
+  doesn't drag or light up (the maintainer, 2026-11-29). Compact's
+  buttons show no keys unless the form's "Keys in Compact" is on.
+- **TMB-15 / TMB-32** Preferences > Defaults > UI: Tool Tab Hide Delay
+  (0.35 s), Compact Tool Name Delay (0.25 s), Button Stack Hold Time
+  (0.35 s).
+- **TMB-21 / TMB-22 / TMB-24** The mode is saved per layout; files without
+  one open in Open.
+- **TMB-23 / TMB-26** No "tool bar style" preference and no second code
+  path for an old style.
+- **TMB-25** Preferences has an "Auto-hide tool tabs" switch, on by
+  default; off keeps the tabs always visible (revised 2026-11-29, the
+  maintainer).
+- **TMB-28** The Transform row, Mesh Cleanup and New Mesh show only in
+  Open; their keys work in every mode.
+- **TMB-29 / TMB-30** In Compact the tool bar is its icon column only and
+  the view gets the room; only the views beside the bar take or give
+  width, the other panels keep theirs and stay resizable. In Compact and
+  Collapsed, picking a tool opens Tool Properties in a popover (UIC-181's
+  look) as wide as the bar is in Open, shown while a tool is active and
+  gone when it is dropped (no roll-off); Collapsed's pop-out closes. Its
+  title strip drags it, its corner grip resizes it, and it comes back
+  where and how big it was left; its circle drops the tool (revised
+  2026-11-28/29, the maintainer).
+- **TMB-43..45** (added 2026-11-29) Tool Properties is also a panel
+  kind: a tab in any panel group (beside Items), torn off, docked or
+  floated; one at a time. While it is anywhere in the layout it is the
+  only place properties show: the tool bar shows none in any mode, and
+  the popover is skipped. Picking a tool never switches tabs to bring it
+  forward.
+- TMB-41 (step 3) replaces the 2026-11-23 rule that tool tabs keep a fixed
+  order.
 
 ### Builder rule where the reference is silent
 - **UIC-209** A missing panel kind shows an empty named panel; an unknown

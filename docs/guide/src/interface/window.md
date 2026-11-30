@@ -1,4 +1,4 @@
-<!-- help-ids: Interface, 3D View, Toolbox, operandi.help.whatsThis, viewport.split, viewport.maximize, viewport.detach, operandi.viewport.close ; template: panel ; since: 0.1.0 -->
+<!-- help-ids: Interface, 3D View, operandi.help.whatsThis, viewport.split, viewport.maximize, viewport.detach, operandi.viewport.close ; template: panel ; since: 0.1.0 -->
 # Interface
 
 The Operandi window has the same parts every time you open it: tools on
@@ -19,18 +19,23 @@ numbers match the list below.
    **Setup**, **Animation**, **Workbench**, **Game**). Click one to fill the
    **Tool Tabs** with that kind of work's tools. The rest of the window
    stays as it is.
-3. **Tool Tabs**: click a tab (**Create**, **Select**, **Deform**, …) to
-   fill the **Toolbox** with that family of tools. Drag a tab along the row
-   to put the tabs in the order you like. From the keyboard,
-   **Control+Tab** opens the next tab to the right and
-   **Control+Shift+Tab** the one to the left; at the end of the row they
-   wrap round to the other end. The tab opens as soon as you press the
-   keys, and the tool you are using stays active.
+3. **Tool Tabs**: a strip of tabs (**Create**, **Select**, **Deform**, …)
+   beside the **Toolbox**, on the side facing the views. It shows while
+   the pointer is over the tool bar, floating over the edge of the view,
+   and hides again a moment after you move away; a thin line marks the
+   edge while it is hidden. Click a tab to fill the **Toolbox** with that
+   family of tools. From the keyboard, **Control+Tab** opens the next tab
+   down and **Control+Shift+Tab** the one above; at the end they wrap
+   round to the other end. The tab opens as soon as you press the keys,
+   even while the strip is hidden, and the tool you are using stays
+   active. See [The tool bar](tool-bar.md).
 4. **Panel-group tabs**: click a tab (**Items**, **Shader Tree**,
    **Groups**, **Mesh Stack**) to choose which list fills this panel; the
    **+** adds another one.
 5. **Transform tools**: **Transform**, **Move**, **Rotate** and **Scale**,
-   the tools you use most. Their keys are **Y**, **W**, **E** and **R**.
+   the tools you use most. Their keys are **Y**, **W**, **E** and **R**,
+   and they work in every tool bar mode, though this row shows only in
+   **Open**.
    Every tool set shares this one row; the **Setup** and **Animation** sets
    add **World** and **Local** (where the tools pivot) just below it.
 6. **View dot**: drag it to move this view or tear it off into its own
@@ -116,6 +121,31 @@ still don't select while a tool is on: select first, then pick the tool.
 A floating window (a floated panel, a torn-off view, **Preview**, **Render**)
 stays in front of Operandi's main window, so clicking the main window never
 hides it. Switch to another app and that app can cover it.
+
+### Float one tab of a panel
+
+A panel with several tabs (**Items**, **Shader Tree**, **Groups**, …) can
+give up one tab to a window of its own, at any time:
+
+- Drag the tab out of its panel and let go. It opens as a floating window
+  where you let go; the panel's other tabs stay where they are. While you
+  drag, a guide shows over the panels: let go on one of its arrows to dock
+  the tab there instead. Dragging sideways along the tab row only reorders
+  the tabs, and **Esc** cancels.
+- Or right-click the tab and choose **Float Tab**. **Float Panel**, above
+  it, floats the whole panel with all its tabs. **Float Tab** is greyed on
+  a panel's only tab: **Float Panel** does the same thing there.
+
+A floated tab has one header, with its name and a **×**. Drag another tab
+onto the floating window and it joins it: the window then shows a tab row
+instead, and you can drag tabs along it, out of it, or right-click one for
+**Float Tab** and **Close Tab**.
+
+To put a floated tab back, drag it by its header (or, in a floating window
+with several, by its tab) onto the tab row it came from, onto any other tab
+row, or onto a guide arrow. You can also right-click its header and choose
+one of the **Dock at** entries, or close its window: it docks at the right
+of the main window.
 
 ### Dock a panel
 

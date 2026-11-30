@@ -9,10 +9,26 @@ Copyright (c) 2026 Andreas Rånman. Licensed MIT OR Apache-2.0; used here
 under the MIT licence (LICENSES/MIT-lxoxide.txt). The PRVW preview header
 layout in crates/operandi-core/src/preset/modo.rs is adapted from it.
 
+VDBKit (https://github.com/Hesekiel2517/VDBKit), commit 6ef2928
+Copyright (c) 2026 Leonard Billeke. MIT licence (LICENSES/MIT-VDBKit.txt).
+The VDB Volume's brick atlas and viewport ray marching
+(crates/operandi-core/src/interchange/volume_bricks.rs,
+crates/operandi-app/src/graphics/volume_gpu.rs) follow its method.
+
+GSplatKit (https://github.com/Hesekiel2517/GSplatKit), commit eb5d125
+Copyright (c) 2026 Leonard Billeke. MIT licence (LICENSES/MIT-GSplatKit.txt).
+The Gaussian splat reader, cleanup filters, depth sort and proxy
+deformation (crates/operandi-core/src/splats/) are adapted from it.
+
+vdb-rs 0.6.0 (https://github.com/Traverse-Research/vdb-rs), vendored with
+changes in vendor/vdb-rs. Copyright (c) 2023 Traverse Research BV. MIT
+licence (LICENSES/MIT-vdb-rs.txt).
+
 Auto Character System (https://github.com/lukpazera/AutoCharacterSystem)
 Copyright (c) 2024 Lukasz Pazera. Licensed MIT (LICENSES/MIT-AutoCharacterSystem.txt).
 Operandi's Auto Rig (crates/operandi-core/src/rigging/character_rig*.rs,
 crates/operandi-core/src/rigging/acs3_biped.rs,
+crates/operandi-core/src/rigging/acs3_controllers.rs,
 crates/operandi-app/src/rigging/character_rig_ui.rs) is ported from it:
 its code and its Biped preset's data are carried over to Rust (from
 commit 6805cdf6), with this notice.

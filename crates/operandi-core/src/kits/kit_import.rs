@@ -201,8 +201,7 @@ pub fn load(kits: &[FoundKit], state: &KitState) -> LoadReport {
     for found in kits {
         let id = found.id();
         // Off, or a reference-style kit not for this platform: not loaded.
-        if !state.enabled.contains(&id) || found.reference.as_ref().is_some_and(|r| !r.platform_ok)
-        {
+        if !state.is_on(found) || found.reference.as_ref().is_some_and(|r| !r.platform_ok) {
             continue;
         }
         let manifest = match &found.manifest {

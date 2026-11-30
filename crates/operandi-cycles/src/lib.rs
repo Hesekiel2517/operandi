@@ -10,7 +10,10 @@
 use glam::{DMat4, DVec3};
 use operandi_core::Result;
 
+pub mod kit_outputs;
+pub mod kit_renderer;
 mod outputs;
+pub mod snapshot;
 use operandi_core::camera_light::{
     AreaShape, LightFalloff, LightKind, LightSettings, LinkMode, Projection, ShadowType,
 };
@@ -67,6 +70,13 @@ pub struct RenderMesh {
     /// The Segment ID output's colour for this piece
     /// (`render_outputs::segment_color`).
     pub segment_color: [f32; 3],
+    /// The item it comes from (a light's glowing surface: the light).
+    /// Cycles doesn't read it; render snapshots name items by it.
+    pub item_id: u64,
+    /// The surface the shader tree gave these polygons, as Cycles' shader
+    /// was compiled from it (`None`: the studio clay). Cycles doesn't read
+    /// it; render snapshots take their materials from it (KIT-2).
+    pub principled: Option<std::sync::Arc<Principled>>,
 }
 
 impl RenderMesh {
@@ -1684,6 +1694,8 @@ pub fn light_volumes(scene: &Scene) -> Result<Vec<RenderMesh>> {
             asset_name: item.name.clone(),
             material_name: item.name.clone(),
             segment_color: operandi_core::render_outputs::segment_color(item.id, ""),
+            item_id: item.id,
+            principled: None,
             shader: Some(RenderShader {
                 ops: Vec::new(),
                 inputs: [-1; Input::COUNT],
@@ -2245,6 +2257,10 @@ struct Live {
     /// The rendered area so far (the region, or the whole picture), linear
     /// RGBA, top row first.
     preview: Vec<f32>,
+    /// A kit renderer's own status line (`status:` lines).
+    status: Option<String>,
+    /// A kit renderer's notes for the user (`note:` lines and its own).
+    notes: Vec<String>,
 }
 
 const RUN: u32 = 0;
@@ -2301,13 +2317,44 @@ impl RenderControl {
         (live.progress.preview_generation > seen && !live.preview.is_empty())
             .then(|| (live.progress.preview_generation, live.preview.clone()))
     }
-    #[cfg_attr(not(feature = "cycles"), allow(dead_code))]
     fn report_progress(&self, done: u32, total: u32, paused: bool) {
         if let Ok(mut live) = self.live.lock() {
             live.progress.samples_done = done.min(total);
             live.progress.samples_total = total;
             live.progress.paused = paused;
         }
+    }
+    /// A kit renderer's progress: `fraction` (0..1) of `total` samples.
+    pub fn report_fraction(&self, fraction: f32, total: u32) {
+        let done = (fraction.clamp(0.0, 1.0) * total as f32).round() as u32;
+        self.report_progress(done, total, false);
+    }
+    /// A kit renderer's status line.
+    pub fn set_status(&self, status: Option<String>) {
+        if let Ok(mut live) = self.live.lock() {
+            live.status = status;
+        }
+    }
+    pub fn status(&self) -> Option<String> {
+        self.live.lock().ok().and_then(|l| l.status.clone())
+    }
+    /// A note for the user, shown with the render's notes when it ends.
+    pub fn add_note(&self, note: String) {
+        if let Ok(mut live) = self.live.lock()
+            && !live.notes.contains(&note)
+        {
+            live.notes.push(note);
+        }
+    }
+    pub fn notes(&self) -> Vec<String> {
+        self.live
+            .lock()
+            .map(|l| l.notes.clone())
+            .unwrap_or_default()
+    }
+    /// A kit renderer's in-progress picture of the rendered area.
+    pub fn show_preview(&self, rgba: &[f32]) {
+        self.report_preview(rgba);
     }
     /// Names the render step that follows the main render (shown with
     /// the progress); `None` back to the main render.
@@ -2316,7 +2363,6 @@ impl RenderControl {
             live.progress.step = step;
         }
     }
-    #[cfg_attr(not(feature = "cycles"), allow(dead_code))]
     fn report_preview(&self, rgba: &[f32]) {
         if let Ok(mut live) = self.live.lock() {
             // A later step's own picture isn't the render's.
@@ -2425,6 +2471,33 @@ impl Settings {
         };
         2.0 * half.atan()
     }
+}
+
+/// A final render's settings for `scene` at `width` × `height` through
+/// `view`, making `outputs`: the scene's lights and world only (render
+/// fix F3) and its Render item rows. F9, Render Range and render
+/// snapshots all start from this; callers then set threads, overrides and
+/// the outputs' extras (`prepare_outputs`).
+pub fn final_settings(
+    scene: &Scene,
+    width: u32,
+    height: u32,
+    view: View,
+    outputs: &[operandi_core::render_outputs::RenderOutput],
+) -> Settings {
+    let mut settings = Settings::studio(width, height, view)
+        .with_only_scene_lights(scene)
+        .with_scene_world(scene);
+    settings.passes = output_passes(outputs);
+    settings.values = output_values(outputs);
+    settings.ao_distance = ao_distance(outputs);
+    let r = &scene.render;
+    settings.samples = r.samples;
+    // RI-Q05: the Final Color output's Denoising row.
+    settings.denoise = scene.render_denoise();
+    settings.adaptive_threshold = r.adaptive_threshold as f32;
+    settings.rays = Rays::from_render(r);
+    settings
 }
 
 /// The scene's render camera as a Cycles view for a picture of `aspect`
@@ -2897,6 +2970,8 @@ pub fn light_meshes(scene: &Scene, render_level: bool) -> Result<Vec<RenderMesh>
                     asset_name: item.name.clone(),
                     material_name: item.name.clone(),
                     segment_color: operandi_core::render_outputs::segment_color(item.id, ""),
+                    item_id: item.id,
+                    principled: None,
                 });
             }
             LightKind::Mesh => {
@@ -2928,6 +3003,8 @@ pub fn light_meshes(scene: &Scene, render_level: bool) -> Result<Vec<RenderMesh>
                         mesh.transform = Some(transform_rows(m * placed));
                     }
                     mesh.shader = Some(shader.clone());
+                    mesh.principled = None;
+                    mesh.item_id = item.id;
                     mesh.uvs.clear();
                     out.push(mesh);
                 }
@@ -3086,7 +3163,9 @@ fn scene_meshes_of(
         .iter()
         .filter(|i| scene.shows(i) && i.is_mesh() && !prototypes.contains(&i.id))
     {
-        if item.mesh.faces.is_empty() {
+        // MU-41: a muscle stays out of renders unless its step says
+        // Show in Renders.
+        if item.mesh.faces.is_empty() || operandi_core::muscle::hidden_in_render(item) {
             continue;
         }
         let world: DMat4 = scene.world_matrix(item.id)?;
@@ -3106,6 +3185,7 @@ fn scene_meshes_of(
                 r.asset_name = item.name.clone();
                 r.segment_color =
                     operandi_core::render_outputs::segment_color(item.id, &r.material_name);
+                r.item_id = item.id;
                 out.push(r);
             }
             continue;
@@ -3133,8 +3213,16 @@ fn scene_meshes_of(
         // Texture Locators as this item sees them.
         let locators = scene.locator_frames(item.id);
         // A normal map needs UVs; on a mesh without any it does nothing
-        // (G-07).
-        let has_uvs = mesh.faces.iter().any(|f| f.uv.is_some());
+        // (G-07). UVs are the polygons' own (legacy) or a named map's:
+        // imported USD meshes keep theirs in maps, and looking only at the
+        // polygons' own dropped every imported normal map.
+        let has_uvs = mesh.faces.iter().any(|f| f.uv.is_some())
+            || mesh
+                .uv_maps
+                .values()
+                .flatten()
+                .flatten()
+                .any(Option::is_some);
         let islands = operandi_core::vertex_map_texture::islands(&item.mesh);
         // Selection sets per cage polygon (G-01); a subdivided piece takes
         // its cage polygon's sets.
@@ -3198,10 +3286,13 @@ fn scene_meshes_of(
                                 shader.output_groups = bits;
                                 shader
                             });
+                            let kept = principled.clone().map(std::sync::Arc::new);
                             groups.push((
                                 principled,
                                 RenderMesh {
                                     shader,
+                                    item_id: item.id,
+                                    principled: kept,
                                     transform: Some(transform_rows(world)),
                                     name: item.name.clone(),
                                     asset_name: asset_name.clone(),
@@ -3357,7 +3448,12 @@ fn render_surface<'a>(
                 settings.subdivision_level = settings.subdivision_render_level;
                 settings.catmull_clark_level = settings.catmull_clark_render_level;
             }
-            subdivision::display_surface(cage, &settings).ok()
+            // With the cage's UV maps: image maps and normal maps read
+            // them on the subdivided surface too (a Sub-D mesh imported
+            // from USD rendered every map at UV 0 and lost its normal map).
+            subdivision::display_surface_edges(cage, &settings)
+                .ok()
+                .map(|(mesh, sources, _)| (mesh, sources))
         })
         .flatten();
     let Some((mesh, sources)) = evaluated else {
@@ -4697,13 +4793,16 @@ mod ffi {
             .map(|l| l.ies.as_deref().and_then(|t| CString::new(t).ok()))
             .collect();
         // Light groups and gobo layers, kept alive for the call.
-        let light_extras: Vec<(
+        // Per light: its light group name, its gobo layer image paths, raw
+        // pointers to those paths, and each layer's blend mode and opacity.
+        type LightExtras = (
             Option<CString>,
             Vec<CString>,
             Vec<*const c_char>,
             Vec<u32>,
             Vec<f32>,
-        )> = s
+        );
+        let light_extras: Vec<LightExtras> = s
             .lights
             .iter()
             .flatten()
@@ -8189,6 +8288,52 @@ mod tests {
         assert_eq!(mapped[0].uvs.len(), mapped[0].triangles.len() * 3);
     }
 
+    #[test]
+    fn a_normal_map_reads_uvs_kept_in_a_named_map() {
+        // Apple's toy biplane (.usdz) rendered without its normal map in
+        // Cycles and Storm: imported meshes keep their UVs in named maps
+        // (primvars:st becomes "Texture"), and only the polygons' own
+        // UVs counted as "the mesh has UVs".
+        use operandi_core::shader_tree::{TextureEffect, TextureSource};
+        let mut scene = relief_scene(false, TextureEffect::Normal, |t| {
+            t.source = TextureSource::Constant {
+                color: [0.9, 0.5, 0.6],
+                value: 0.,
+            };
+        });
+        let item = scene.active_mut().unwrap();
+        let mut mesh = (*item.mesh).clone();
+        let corners: Vec<Vec<Option<glam::DVec2>>> = mesh
+            .faces
+            .iter()
+            .map(|f| {
+                f.vertices
+                    .iter()
+                    .map(|&v| {
+                        let p = mesh.vertices[v as usize];
+                        Some(glam::DVec2::new(p.x + 0.5, p.y + 0.5))
+                    })
+                    .collect()
+            })
+            .collect();
+        mesh.uv_maps.insert("Texture".into(), corners);
+        item.mesh = mesh.into();
+        let meshes = scene_meshes(&scene).unwrap();
+        let sh = meshes[0].shader.as_ref().expect("the normal map compiles");
+        assert!(sh.is_valid() && sh.normal_map >= 0);
+        assert_eq!(meshes[0].uvs.len(), meshes[0].triangles.len() * 3);
+        // The render snapshot carries it too (Hydra reads geometry_normal).
+        let view = View::perspective(DVec3::new(0., 0., 4.), DVec3::X, DVec3::Y, -DVec3::Z, 0.4);
+        let settings = Settings::studio(8, 8, view);
+        let s = snapshot::snapshot(&scene, &meshes, &settings, &["combined".into()]);
+        let m = &s.materials[s.meshes[0].material];
+        assert!(
+            m.openpbr.contains_key("geometry_normal"),
+            "{:?}",
+            m.openpbr.keys().collect::<Vec<_>>()
+        );
+    }
+
     /// Pixels that aren't the sky (the top-left corner's colour).
     #[cfg(feature = "cycles")]
     fn covered(image: &Image) -> usize {
@@ -8798,3 +8943,15 @@ mod patch_render_tests;
 
 #[cfg(test)]
 mod replica_render_tests;
+
+#[cfg(test)]
+mod snapshot_tests;
+
+#[cfg(test)]
+mod kit_renderer_hydra_tests;
+
+#[cfg(test)]
+mod kit_renderer_tests;
+
+#[cfg(test)]
+mod live_hydra_tests;

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "menu.layout.toolBar",
+  "label": "Tool Bar",
+  "style": "menu",
+  "controls": [
+    {
+      "command": "operandi.toolbox.mode open",
+      "label": "Open",
+      "tooltip": "Icon and name per button, group labels and the Transform row; Tool Properties below the tools"
+    },
+    {
+      "command": "operandi.toolbox.mode compact",
+      "label": "Compact",
+      "tooltip": "One column of icons; Tool Properties as a popover while a tool is active"
+    },
+    {
+      "command": "operandi.toolbox.mode collapsed",
+      "label": "Collapsed",
+      "tooltip": "Only the tab strip; a tab opens its tools beside it"
+    }
+  ]
+}

@@ -86,6 +86,25 @@ To try it, install the example kit from the source,
 `operandi.kit.install path:{<source folder>/examples/kits/command_macro}`,
 and turn it on with `operandi.kit.enable id:command_macro`.
 
+## Renderers from kits
+
+A kit can add an outside renderer. Once the kit is on, pick it in the
+Render item's **Settings** tab, in the **Renderer** choice at the top
+(or with `operandi.render.renderer name:<kit>.<renderer>`). **Render**
+(F9), **Render Range** and the bridge then render through it, and its
+pictures land in the Render window and save as Cycles renders do. The
+rows only Cycles uses grey out but keep their values; Render Outputs the
+renderer can't make are skipped, and the status line names them. The
+**Preview** still uses Cycles for now.
+
+A scene saved with a kit's renderer opens on a computer without the kit:
+the Renderer choice shows the renderer's name in red, the scene saves it
+back unchanged, and Render tells you to turn the kit on or pick another
+renderer. To try it, install the example kit from the source,
+`operandi.kit.install path:{<source folder>/examples/kits/snapshot_preview}`
+(run its `build-kit.sh` first), and turn it on with
+`operandi.kit.enable id:snapshot_preview`.
+
 ## Kits written for the reference app
 
 Some kits were written for the reference app that Operandi follows, not
@@ -250,6 +269,7 @@ before you start; it covers licences and how changes get in.
 This version has none of the following:
 
 - a **Kits** window or menu (kits are managed with the commands above);
+- live previews from a kit's renderer in the Preview pane;
 - kits that export, add panels or mesh operations, or draw and edit kit
   items;
 - any part of a kit written for the reference app working (the check

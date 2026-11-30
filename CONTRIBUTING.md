@@ -160,9 +160,12 @@ contribute.
 
 ## Making a change
 
-1. Open or pick an issue first for anything bigger than a small fix, so we
-   agree on scope. (Work that makes Operandi more like Modo can start
-   without waiting for an OK; see "Modo" above.)
+1. For anything bigger than a small fix, open an issue yourself (or pick
+   an existing one) and comment "claimed" on it, so nobody else builds the
+   same thing. Then start. You don't need to wait for a reply: write down
+   the scope you're going for in the issue, and the pull request is where
+   we agree on it. (If you have Triage access, also assign the issue to
+   yourself.)
 2. Work on a branch named for the feature (for example `edge-slide`),
    started from `main`.
 3. For a tool: read its spec, write 5–8 acceptance criteria (including empty
@@ -175,13 +178,19 @@ contribute.
    file with a one-line description and what connects to what, and
    [docs/DATA_MODEL.md](docs/DATA_MODEL.md) shows what a scene is made of
    (items, meshes, channels, materials, undo and the `.opscene` file).
-4. Interface work follows the project's UI conventions,
+4. Operandi has no keyhole polygons (polygons that repeat points to fake
+   a hole with doubled "bridge" edges). Tools must never make one: split a
+   polygon with a hole into ordinary polygons instead. Importers convert
+   them. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+5. Interface work follows the project's UI conventions,
    [docs/UI_BIBLE.md](docs/UI_BIBLE.md). Read the section for what you're
    changing before you start, and mention the rule numbers (UIC-nn) when
-   your change makes or breaks one. Departures need the maintainer's OK.
+   your change makes or breaks one. A departure needs the maintainer's
+   OK, but that OK comes in review: build it, say in the pull request
+   which rule you departed from and why, and carry on.
    Anything a user can see or do needs its User Guide page in the same
    pull request (UIC-300; [docs/guide/RULES.md](docs/guide/RULES.md)).
-5. Run the checks with the pinned toolchain:
+6. Run the checks with the pinned toolchain:
 
    ```bash
    cargo fmt --check
@@ -212,7 +221,7 @@ contribute.
    `python3 scripts/area-deps.py --write-baseline` and commit the shorter
    baseline (its diff should only remove lines).
 
-6. New icons come only from the icon studio in
+7. New icons come only from the icon studio in
    [`tools/icon-studio`](tools/icon-studio): small 3D scenes rendered with
    Cycles, so the set keeps one look (same camera, lights and materials).
    Final icons are never hand-drawn, hand-edited or imported. The old flat generator in
@@ -223,7 +232,7 @@ contribute.
    so your feature has a button, but say so in the pull request ("placeholder
    icon: <name>"). It will be replaced with a studio icon so the whole set
    keeps one consistent look.
-7. Add new dependencies with their licences to
+8. Add new dependencies with their licences to
    [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
    Put each new tool or command in its own new file. Each shared list that
    has to know about it (module lists, `tests/all.rs`, the command name
@@ -233,12 +242,31 @@ contribute.
    their changes don't clash. Tests check the sorted lists and name any
    entry that's out of place; [AGENTS.md](AGENTS.md) ("Code") lists which
    lists are sorted and which keep a user-visible order.
-8. If an AI coding tool helped, end each commit message with a
+9. If an AI coding tool helped, end each commit message with a
    `Co-Authored-By` line for it (for example
    `Co-Authored-By: Claude <noreply@anthropic.com>`) and name the tool in
    the pull request.
-9. Open a pull request and fill in its checklist. Jason reviews and merges;
+10. Open a pull request and fill in its checklist. Jason reviews and merges;
    `main` only changes through reviewed pull requests.
+
+### What you don't need to wait for
+
+Make the call yourself, note it in the pull request, and keep going:
+
+- opening your own issues and pull requests (draft pull requests are
+  welcome early);
+- small design decisions the issue or spec doesn't settle (pick the
+  sensible answer and list it under "Decisions I made" in the pull request);
+- UI bible departures (flag them in the pull request; see step 5);
+- placeholder icons (see step 7);
+- pushing your branch to your own fork.
+
+What does need the maintainer: merging into `main` (only the maintainer
+can push there), adding a dependency or code whose licence isn't clearly
+GPL-3.0-compatible, and anything touching the Modo rules above. Those
+limits don't bend: GPL-3.0-or-later with a DCO sign-off on every commit,
+nothing from reverse engineering Modo or copied from it, and no Foundry
+material.
 
 **Making a kit** (an optional add-on, such as an importer for a new file
 type) doesn't need a change to Operandi at all: a kit lives in its own
