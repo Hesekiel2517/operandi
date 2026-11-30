@@ -56,6 +56,7 @@ These are the keys Operandi starts with. You can change any of them in the **Inp
 | Axis Rotate | **Alt+Shift+E** |
 | Scale | **R** |
 | Drop | **Q** |
+| Mini Properties | **Space** |
 | Select Next Mode | **Alt+Shift+Space** |
 | Undo | **Ctrl+Z** |
 | Cut Selection | **Ctrl+X** |

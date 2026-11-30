@@ -260,12 +260,13 @@ fn every_parser_name_is_in_the_registry() {
     names.extend(pie_menu::OLD_ACTIONS.iter().map(|(c, _, _)| c.to_string()));
     names.extend(input::NAV_LOCK_HIDE_ACTIONS.iter().map(|c| c.to_string()));
     // The Input Map: every action is a command, except the Image Viewer's
-    // keys, which only that window handles.
+    // keys, which only that window handles, and the Mini Properties key,
+    // which the app runs as `attr.formPopover` at the pointer (UIC-66).
     names.extend(
         input::ACTIONS
             .iter()
             .map(|(a, _)| a.to_string())
-            .filter(|a| !a.starts_with("Image Viewer:")),
+            .filter(|a| !a.starts_with("Image Viewer:") && a != mini_properties::ACTION),
     );
     let missing: BTreeSet<String> = names
         .iter()

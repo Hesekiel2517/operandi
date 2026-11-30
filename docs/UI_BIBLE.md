@@ -281,6 +281,10 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   Its bottom-right corner drags to resize it; it keeps its top-left corner
   while you drag, and opens at that size until you quit. (the maintainer,
   2026-11-24, issue #8.)
+  Its key is the Input Map's **Mini Properties** action: **Space** by
+  default, but remappable like any other key, and plain Space can be bound
+  to any action (for example Space for Select Next Mode and Shift+Space
+  for Items). Whatever key opens it closes it. (the maintainer, 2026-11-30.)
 
 ## 7. Viewports, windows, drag and drop
 

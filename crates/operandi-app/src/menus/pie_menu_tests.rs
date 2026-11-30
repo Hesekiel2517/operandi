@@ -385,22 +385,22 @@ fn pie_on_a_used_key_conflicts() {
     assert!(a.status.contains("conflict"), "{}", a.status);
 }
 
-/// Ctrl+Space binds and records; plain Space stays reserved.
+/// Ctrl+Space and plain Space both bind and record (UIC-66, 2026-11-30).
 #[test]
-fn ctrl_space_is_a_chord_plain_space_is_not() {
+fn ctrl_space_and_plain_space_are_chords() {
     assert!(input::matches_chord(
         "Ctrl+Space",
         Key::Space,
         Modifiers::CTRL
     ));
-    assert!(input::chord("Space").is_none());
+    assert!(input::matches_chord("Space", Key::Space, Modifiers::NONE));
     assert_eq!(
         input_map_editor::capture(&[key_event(Key::Space, true, Modifiers::CTRL)], &[]),
         Some(input_map_editor::Captured::Chord("Ctrl+Space".into()))
     );
     assert_eq!(
         input_map_editor::capture(&[key_event(Key::Space, true, Modifiers::NONE)], &[]),
-        Some(input_map_editor::Captured::Reserved)
+        Some(input_map_editor::Captured::Chord("Space".into()))
     );
     // The factory keys.
     let d = input::default_bindings();
