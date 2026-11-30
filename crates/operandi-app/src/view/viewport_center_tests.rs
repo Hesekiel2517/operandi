@@ -1,5 +1,5 @@
 //! VAC native input adapter tests use synthetic egui events, not OS gestures.
-use super::*;
+use crate::*;
 use operandi_core::Mesh;
 fn fixture() -> Operandi {
     let mut app = Operandi::empty();

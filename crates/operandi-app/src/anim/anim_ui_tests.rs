@@ -1,8 +1,8 @@
 //! Animation in the app (BEHAVIOR-TIME-KEYS, BEHAVIOR-TIMELINE): the
 //! Items-mode keys, the status light, playback, the timeline strip, the
 //! Animate layout, and per-document keys and undo.
-use super::*;
 use crate::tests::{box_app, draw, draw_held};
+use crate::*;
 use operandi_core::animation::{self, ChannelKey};
 
 const SIZE: egui::Vec2 = egui::vec2(1400., 900.);
@@ -241,27 +241,155 @@ fn render_frame_range_and_playblast_queue_their_jobs() {
     assert!(a.editor.anim.progress.is_none());
 }
 
-/// TL-71: a playblast's frames become an .mp4 through ffmpeg (skipped
-/// when ffmpeg isn't installed), and the frames folder goes.
+/// TL-71: a playblast's frames (numbered from 0, whatever the start
+/// frame) become an .mp4 through ffmpeg with the best encoder it has
+/// (skipped when ffmpeg isn't installed); the frames folder goes, and
+/// ffmpeg's log is beside the movie.
 #[test]
 fn playblast_frames_encode_to_a_movie() {
-    if crate::anim_ui::ffmpeg().is_none() {
+    let Some(ffmpeg) = crate::anim_ui::ffmpeg() else {
         eprintln!("no ffmpeg here; movie encode skipped");
         return;
-    }
+    };
     let dir = std::env::temp_dir().join(format!("operandi-movie-{}", std::process::id()));
-    let frames = dir.join(".Ball-frames");
+    let frames = dir.join(".Ball_v001-frames");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&frames).unwrap();
     for f in 0..4u8 {
         let img = image::RgbaImage::from_pixel(33, 21, image::Rgba([f * 60, 100, 200, 255]));
-        img.save(crate::anim_ui::frame_path(&frames, "Ball", f as i64))
+        img.save(frames.join(format!("Ball_v001_{f:05}.png")))
             .unwrap();
     }
-    let movie = dir.join("Ball.mp4");
-    let out = crate::anim_ui::encode_movie(&frames, "Ball", 0, 24., &movie).unwrap();
-    assert!(std::fs::metadata(&out).unwrap().len() > 0);
+    let movie = dir.join("Ball_v001.mp4");
+    let (out, codec) = crate::playblast_output::encode(
+        &ffmpeg,
+        &frames,
+        "Ball_v001",
+        24.,
+        &movie,
+        crate::playblast_output::EncodeOptions {
+            size: [33, 21],
+            keep: false,
+            burn_in: Some(crate::playblast_output::BurnIn { first: 10, step: 2 }),
+        },
+    )
+    .unwrap();
+    assert!(std::fs::metadata(&out).unwrap().len() > 0, "{codec}");
     assert!(!frames.exists(), "the frames folder goes");
+    assert!(dir.join("Ball_v001.ffmpeg.log").is_file());
+    // The next playblast of the same name doesn't overwrite it.
+    assert_eq!(
+        crate::playblast_output::resolve_name(&dir, "Ball_v<v>", "s", "c"),
+        "Ball_v002"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Playblast+ in Operandi: through the render camera at an exact size,
+/// from a negative start frame, into a versioned frames folder; Cancel
+/// puts the view's camera back.
+#[test]
+fn playblast_looks_through_a_camera_at_an_exact_size() {
+    let ctx = Context::default();
+    let (mut a, _) = items_app();
+    a.execute("item.add camera");
+    assert!(a.editor.scene.render_camera().is_some(), "{}", a.status);
+    frames(&mut a, &ctx, 1);
+    let dir = std::env::temp_dir().join(format!("operandi-pb-cam-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(!a.camera.through);
+    a.execute(&format!(
+        "operandi.view.playblast start:-3 end:2 camera:render width:640 height:360 scale:0.5 format:images open:false folder:{{{}}}",
+        dir.display()
+    ));
+    frames(&mut a, &ctx, 1);
+    let job = a
+        .anim_ui
+        .job
+        .as_ref()
+        .unwrap_or_else(|| panic!("{}", a.status));
+    assert_eq!(job.target, Some([320, 180]));
+    assert_eq!(job.aspect, Some(640. / 360.));
+    assert_eq!(job.frames.len(), 6);
+    assert!(
+        job.folder.ends_with("untitled_Camera_v001_frames"),
+        "{}",
+        job.folder.display()
+    );
+    assert!(job.folder.is_dir());
+    assert!(
+        a.camera.through,
+        "the view looks through the camera meanwhile"
+    );
+    a.execute("operandi.render.cancelRange");
+    frames(&mut a, &ctx, 1);
+    assert!(a.anim_ui.job.is_none());
+    assert!(!a.camera.through, "the view's own camera is back");
+    // A second playblast takes the next version.
+    a.execute(&format!(
+        "operandi.view.playblast camera:render format:images open:false folder:{{{}}}",
+        dir.display()
+    ));
+    frames(&mut a, &ctx, 1);
+    let job = a.anim_ui.job.as_ref().unwrap();
+    assert!(
+        job.folder.ends_with("untitled_Camera_v002_frames"),
+        "{}",
+        job.folder.display()
+    );
+    a.execute("operandi.render.cancelRange");
+    frames(&mut a, &ctx, 1);
+    // Playblast+'s frame step: every third frame, the movie's rate a third.
+    a.execute(&format!(
+        "operandi.view.playblast start:-3 end:4 step:3 burnIn:true format:images open:false folder:{{{}}}",
+        dir.display()
+    ));
+    frames(&mut a, &ctx, 1);
+    let job = a
+        .anim_ui
+        .job
+        .as_ref()
+        .unwrap_or_else(|| panic!("{}", a.status));
+    assert_eq!(job.frames, vec![-3, 0, 3]);
+    assert_eq!(job.step, 3);
+    assert!(job.burn_in);
+    let rate = a.editor.scene.time.rate.as_f64();
+    assert!((job.fps - rate / 3.).abs() < 1e-9, "{}", job.fps);
+    a.execute("operandi.render.cancelRange");
+    frames(&mut a, &ctx, 1);
+    // Bad arguments are refused before anything changes.
+    for bad in [
+        "camera:99999",
+        "width:100",
+        "scale:9",
+        "format:gif",
+        "step:0",
+        "step:101",
+    ] {
+        a.execute(&format!("operandi.view.playblast open:false {bad}"));
+        frames(&mut a, &ctx, 1);
+        assert!(a.anim_ui.job.is_none(), "{bad}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The view's own crop: the Camera view's render frame without the
+/// dimmed band, scaled to the exact size asked for.
+#[test]
+fn playblast_frames_are_cropped_and_sized_exactly() {
+    let img = egui::ColorImage::new([200, 100], vec![egui::Color32::RED; 200 * 100]);
+    let dir = std::env::temp_dir().join(format!("operandi-pb-crop-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("f.png");
+    let rect = crate::camera_props_ui::frame_rect_for(
+        Rect::from_min_size(Pos2::ZERO, egui::vec2(200., 100.)),
+        1.,
+    );
+    let size = crate::anim_ui::save_view(&img, rect, 1., 1., Some([64, 64]), &path).unwrap();
+    assert_eq!(size, [64, 64]);
+    assert_eq!(image::image_dimensions(&path).unwrap(), (64, 64));
+    let size = crate::anim_ui::save_view(&img, rect, 1., 0.5, None, &path).unwrap();
+    assert_eq!(size, [50, 50]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -502,4 +630,51 @@ fn graph_editor_speed_probe() {
     }
     let per = started.elapsed().as_secs_f64() * 1000. / count as f64;
     println!("GE-X7: {n} curves x 1000 keys, graph shown {shown}: {per:.2} ms per frame");
+}
+
+/// #133: with the pointer over Properties' channel rows, Cmd+C copies the
+/// selected channels' values and Cmd+V pastes them onto the item selected
+/// since.
+#[test]
+fn cmd_c_and_cmd_v_over_properties_copy_and_paste_channels() {
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let (mut a, id) = items_app();
+    a.editor.scene.item_mut(id).unwrap().transform.translation = glam::DVec3::new(1., 2., 3.);
+    crate::ui_inventory::take_rects();
+    frames(&mut a, &ctx, 3);
+    let rects = crate::ui_inventory::take_rects();
+    let row = *rects
+        .get("Rotation Order")
+        .unwrap_or_else(|| panic!("the item's Properties rows: {:?}", rects.keys()));
+    a.execute(&format!(
+        "operandi.channel.select channels:{id}:pos.X,{id}:pos.Y,{id}:pos.Z"
+    ));
+    let _ = draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(row.center())]);
+    assert!(crate::form::rows::pointer_over_channels(&ctx));
+    let _ = draw(&mut a, &ctx, SIZE, vec![Event::Copy]);
+    assert_eq!(a.editor.anim.channel_clipboard.len(), 3, "{}", a.status);
+    assert!(a.editor.clipboard.is_none(), "no geometry copied");
+    // Another item, then Cmd+V over Properties.
+    a.run(Command::NewMesh);
+    a.run(Command::Mode(Mode::Item));
+    let b = a.editor.scene.active().unwrap().id;
+    assert_ne!(b, id);
+    frames(&mut a, &ctx, 2);
+    let _ = draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![
+            Event::PointerMoved(row.center()),
+            Event::Paste(String::new()),
+        ],
+    );
+    let read = |n: &str| animation::read(&a.editor.scene, &ChannelKey::new(b, n)).unwrap();
+    assert_eq!(
+        [read("pos.X"), read("pos.Y"), read("pos.Z")],
+        [1., 2., 3.],
+        "{}",
+        a.status
+    );
 }

@@ -702,6 +702,22 @@ impl Editor {
                 scene.active_mut().unwrap().mesh = output.mesh.into();
                 scene.selection.faces = output.selected;
             }
+            Tool::SmartInset => {
+                let selected = scene.selection.faces.clone();
+                let item = scene.active().ok_or("Select a mesh")?;
+                // World distances on the item's own units, as Inset.
+                let scale = crate::scene::uniform_scale(scene.world_matrix(item.id)?);
+                let o = &p.smart_inset;
+                let local = crate::SmartInsetParameters {
+                    offset: o.offset / scale,
+                    threshold: o.threshold / scale,
+                    merge_distance: o.merge_distance / scale,
+                    ..*o
+                };
+                let output = crate::smart_inset_geometry(&item.mesh, &selected, &local)?;
+                scene.active_mut().unwrap().mesh = output.mesh.into();
+                scene.selection.faces = output.selected;
+            }
             Tool::PolyHaul => {
                 let selected = scene.selection.faces.clone();
                 let item = scene.active().ok_or("Select a mesh for Poly Haul")?;
@@ -808,6 +824,9 @@ impl Editor {
                 let pivot = match (live.placed_centre, self.action_context.center) {
                     (Some(at), _) => point(to_local.transform_point3(at)),
                     (None, C::Local) => crate::SmoothShiftPivot::Local,
+                    // Part (beyond Modo): each piece about its own centre,
+                    // as Local; Smooth Shift doesn't read the box spot yet.
+                    (None, C::Part(_)) => crate::SmoothShiftPivot::Local,
                     (None, C::None | C::Selection | C::SelectionAutoAxis | C::Automatic)
                         if mirrored =>
                     {
@@ -1023,7 +1042,7 @@ impl Editor {
                     p.group_polygons,
                     &p.bevel,
                     weights.as_deref(),
-                    self.bevel_profile,
+                    self.bevel_profile.as_ref(),
                 )
                 .map_err(|e| format!("Bevel Shift/Inset: {e}"))?;
                 let topology_changed = result.mesh != *item.mesh;

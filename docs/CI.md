@@ -14,12 +14,40 @@ and by hand from the repo's Actions tab.
 - Only runs Jason starts himself (his pushes and pull requests) use his
   machines. A push or pull request by anyone else runs on GitHub's machines
   (Mac at 10x minutes), so contributors' code never runs on Jason's.
-- Cycles isn't built; the `cycles` feature stays off.
+- Cycles and USD aren't built; their features stay off. They're the Mac
+  merge check's job (below).
+- **macOS + Python** (2026-11-29): clippy and every test with
+  `--features operandi-app/python`, on GitHub's Mac, with the same pinned
+  CPython the app bundles (`scripts/fetch-python.sh`). This used to be the
+  Mac merge check's second test run.
+- Pushes to `merge-train/...` branches run CI too, so a merge train
+  (`scripts/merge-train.sh --push`) gets a cloud result.
 - The Linux job also runs `scripts/area-deps.py --check --strict`, and
   so does `scripts/merge-check.sh`: either fails when a branch adds an area
   link against the flow inside a dependency cycle (see
   [AREA_DEPENDENCIES.md](AREA_DEPENDENCIES.md); what to do is in
   CONTRIBUTING.md, step 5).
+
+## The merge check: cloud half and Mac half
+
+Since 2026-11-29 a merge needs two green results for the same commit:
+
+| Where | What | Why there |
+|---|---|---|
+| Cloud CI (this file's jobs) | fmt, area dependencies, clippy and every test of the plain build (Mac and Linux); clippy and every test with Python (Mac) | Needs nothing of Jason's; runs in parallel with other PRs |
+| `scripts/merge-check.sh` on Jason's Mac | fmt, area dependencies, then clippy and every test with Cycles and USD on | Cycles and USD libraries, the private spec tests and the real Apple GPU are only there |
+| Nightly (`scripts/nightly.sh`) | Cycles alone and USD alone, each with every test; monkey sessions | Catches a feature that only breaks on its own, within a day |
+
+The Mac half used to build the workspace six ways (plain clippy, each
+extra alone, a Cycles+USD and a Python test build) and run every test
+twice; now it's two builds and one test run. A docs-only branch
+(Markdown, `docs/guide/`, `.github/`) skips the Mac half.
+
+**Merge trains.** `scripts/merge-train.sh [--push] <branch or PR number> ...`
+merges approved branches together onto `origin/main` (without touching any
+checkout), saves the result as `merge-train/<time>`, optionally pushes it so
+cloud CI runs on it, and runs the Mac half on it once. On success it prints
+the fast-forward push for main; on failure, the two halves to try next.
 
 ## The Mac runner
 

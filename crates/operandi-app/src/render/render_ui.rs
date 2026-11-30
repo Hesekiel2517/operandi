@@ -73,6 +73,8 @@ pub(crate) struct Job {
     pub(crate) triangles: u64,
     pub(crate) camera: String,
     scene: String,
+    /// The render pass it renders (`RenderOverrides::pass`).
+    pass: Option<String>,
 }
 
 impl Job {
@@ -103,6 +105,9 @@ pub(crate) struct RenderOverrides {
     pub path: Option<PathBuf>,
     /// Render through this camera instead of the render camera.
     pub camera: Option<u64>,
+    /// The render pass (or combination) it renders, for the Image
+    /// Viewer's Pass list (render_passes_ui.rs).
+    pub pass: Option<String>,
 }
 
 /// A finished render, for MCP `render` / `render_status`.
@@ -869,6 +874,7 @@ impl Operandi {
             triangles,
             camera,
             scene: self.scene_label(),
+            pass: overrides.pass.clone(),
         });
         let notes: Vec<String> = note.into_iter().chain(output_notes).collect();
         Ok((!notes.is_empty()).then(|| notes.join(" · ")))
@@ -949,6 +955,7 @@ impl Operandi {
                     kind: SlotKind::Render,
                     locked: false,
                     scene: job.scene.clone(),
+                    pass: job.pass.clone(),
                     time: image_viewer::now(),
                     width: image.width,
                     height: image.height,

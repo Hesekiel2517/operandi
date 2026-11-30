@@ -14,7 +14,12 @@
   Command History
   Vertex Normal Tools
   Statistics
+  Render Passes
+  Tool Properties
   Node View	Ctrl+Shift+N
+  Schematic
+  Preview
+  Render
 ---
 Diagnostics…
 Frame Time
@@ -38,7 +43,12 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
+  Render Passes
+  Tool Properties
   Node View	Ctrl+Shift+N
+  Schematic
+  Preview
+  Render
 ---
 Diagnostics…
 Frame Time
@@ -62,7 +72,12 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
+  Render Passes
+  Tool Properties
   Node View	Ctrl+Shift+N
+  Schematic
+  Preview
+  Render
 ---
 Diagnostics…
 Frame Time
@@ -86,7 +101,12 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
+  Render Passes
+  Tool Properties
   Node View	Ctrl+Shift+N
+  Schematic
+  Preview
+  Render
 ---
 Diagnostics…
 Frame Time
@@ -110,7 +130,12 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
+  Render Passes
+  Tool Properties
   Node View	Ctrl+Shift+N
+  Schematic
+  Preview
+  Render
 ---
 Diagnostics…
 Frame Time
@@ -134,7 +159,12 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
+  Render Passes
+  Tool Properties
   Node View	Ctrl+Shift+N
+  Schematic
+  Preview
+  Render
 ---
 Diagnostics…
 Frame Time
@@ -158,7 +188,12 @@ Standard
   Command History (greyed: Finish the open dialog, menu or drag first)
   Vertex Normal Tools (greyed: Finish the open dialog, menu or drag first)
   Statistics (greyed: Finish the open dialog, menu or drag first)
+  Render Passes (greyed: Finish the open dialog, menu or drag first)
+  Tool Properties (greyed: Finish the open dialog, menu or drag first)
   Node View	Ctrl+Shift+N (greyed: Finish the open dialog, menu or drag first)
+  Schematic (greyed: Finish the open dialog, menu or drag first)
+  Preview (greyed: Finish the open dialog, menu or drag first)
+  Render (greyed: Finish the open dialog, menu or drag first)
 ---
 Diagnostics… (greyed: Finish the open dialog, menu or drag first)
 Frame Time (greyed: Finish the open dialog, menu or drag first)
@@ -182,7 +217,12 @@ Standard (greyed: Finish the open dialog, menu or drag first)
   Command History
   Vertex Normal Tools
   Statistics
+  Render Passes
+  Tool Properties
   Node View	Ctrl+Shift+N
+  Schematic
+  Preview
+  Render
 ---
 Diagnostics…
 Frame Time

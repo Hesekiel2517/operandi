@@ -1,6 +1,6 @@
 //! `operandi.kit.*` from the command line: install, turn on, import, turn
 //! off (docs/KITS.md).
-use super::*;
+use crate::*;
 use std::path::{Path, PathBuf};
 
 fn temp(tag: &str) -> PathBuf {

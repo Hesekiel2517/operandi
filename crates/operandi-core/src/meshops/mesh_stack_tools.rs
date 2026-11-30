@@ -740,6 +740,7 @@ impl TypedOp for EdgeChamferOp {
                 support: 0.,
                 loop_slide: true,
                 corner: crate::edge_bevel::CornerPattern::Patch,
+                profile: Default::default(),
             },
         };
         let r = crate::edge_bevel::edge_bevel_with(ctx.input, &chosen_edges(ctx), &settings, None)?;
@@ -2042,6 +2043,7 @@ impl TypedOp for SmoothOp {
             "Strength and Sharp Angle",
         )?;
         let o = crate::deform::SmoothOptions {
+            method: crate::deform::SmoothMethod::Average,
             strength: self.strn,
             iterations: self.iter,
             lock_boundary: self.lock_bound,

@@ -11,12 +11,12 @@
 //!
 //! macOS only: the Command key. Elsewhere Ctrl+click already removes from the
 //! selection, so no gesture is taken over there.
-use super::*;
 use crate::unavailable::Gate;
+use crate::*;
 
 /// What a menu entry does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Entry {
+pub(crate) enum Entry {
     /// A named action from the input map (input.rs ACTIONS), run like its
     /// shortcut.
     Action(&'static str, &'static str),
@@ -38,7 +38,7 @@ pub(super) enum Entry {
 use Entry::*;
 
 impl Entry {
-    pub(super) fn label(self) -> Option<&'static str> {
+    pub(crate) fn label(self) -> Option<&'static str> {
         match self {
             Action(label, _) | Missing(label) | Unparent(label, _) => Some(label),
             AddLoop => Some("Add Loop"),
@@ -52,7 +52,7 @@ impl Entry {
 
 /// The submenu's title and entries for a selection mode, in the measured
 /// order (POP-PHY-02, 04, 06, 09).
-pub(super) fn entries(mode: Mode) -> (&'static str, &'static [Entry]) {
+pub(crate) fn entries(mode: Mode) -> (&'static str, &'static [Entry]) {
     match mode {
         Mode::Polygon => (
             "Modeling Operations",
@@ -165,7 +165,7 @@ pub(super) fn entries(mode: Mode) -> (&'static str, &'static [Entry]) {
 /// True when a viewport press should open the menu instead of selecting:
 /// a plain Command click (no Shift, which is Fill; no Alt, which navigates;
 /// no Ctrl).
-pub(super) fn wants_menu(modifiers: Modifiers) -> bool {
+pub(crate) fn wants_menu(modifiers: Modifiers) -> bool {
     modifiers.mac_cmd && !modifiers.shift && !modifiers.alt && !modifiers.ctrl
 }
 
@@ -210,7 +210,7 @@ impl Operandi {
     }
 
     /// Run a chosen entry, as its row or shortcut does.
-    pub(super) fn run_entry(&mut self, entry: Entry) {
+    pub(crate) fn run_entry(&mut self, entry: Entry) {
         match entry {
             Action(_, action) => self.execute(action),
             AddLoop => {
@@ -238,7 +238,7 @@ impl Operandi {
     }
 
     /// Draw the menu while it is open; runs the chosen entry.
-    pub(super) fn modeling_menu(&mut self, ui: &Ui) {
+    pub(crate) fn modeling_menu(&mut self, ui: &Ui) {
         let request = std::mem::take(&mut self.modeling_menu_requested);
         let (title, list) = entries(self.editor.scene.selection.mode);
         let mut chosen = None;

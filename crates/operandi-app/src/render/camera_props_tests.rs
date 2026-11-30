@@ -2,8 +2,8 @@
 //! camera's tabs and rows, Sync to View, Resolution Override reaching
 //! renders, the Background Image in Camera view and renders, and saved
 //! Film Back presets.
-use super::tests::{box_app, draw};
-use super::*;
+use crate::tests::{box_app, draw};
+use crate::*;
 use operandi_core::camera_light::CameraEdit;
 
 const SIZE: Vec2 = vec2(1440., 2600.);

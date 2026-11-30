@@ -13,8 +13,9 @@
 //! Depth 0% keeps them flat on the chord. The construction itself is in
 //! `edge_bevel_junctions` (specifications/edge-bevel-chamfer-2026-11-02);
 //! this module holds the options and the entry points. UV maps follow the
-//! shared provisional rule in `corner_uv`; meshes with other per-corner data
-//! are refused for now.
+//! shared provisional rule in `corner_uv`; corner weights, colors and typed
+//! maps are interpolated the same way, and new polygons join their
+//! template polygon's sets.
 use crate::topology::edge_key;
 use crate::{Mesh, Result};
 use std::collections::{BTreeMap, BTreeSet};
@@ -129,6 +130,11 @@ pub struct EdgeBevelOptions {
     /// Edge Bevel: how corners where strips meet are filled (Patch, the
     /// measured fill, by default). Edge Chamfer ignores it.
     pub corner: CornerPattern,
+    /// A profile from the shared library (PR-11, PR-21): it replaces the
+    /// Round/Square/Sharp shape across the strip. `reverse_inset` is the
+    /// panel's Reverse Depth; Keep Aspect and Inset aren't used here
+    /// (Depth already sets the bulge).
+    pub profile: crate::ProfilePick,
 }
 impl Default for EdgeBevelOptions {
     fn default() -> Self {
@@ -144,6 +150,7 @@ impl Default for EdgeBevelOptions {
             support: 0.,
             loop_slide: true,
             corner: CornerPattern::Balanced,
+            profile: crate::ProfilePick::default(),
         }
     }
 }
@@ -277,6 +284,7 @@ pub fn edge_bevel_with(
             options: EdgeBevelOptions {
                 shape: EdgeBevelShape::Square,
                 support: 0.,
+                profile: Default::default(),
                 ..settings.options.clone()
             },
             ..settings.clone()
@@ -298,12 +306,17 @@ pub fn edge_bevel_with(
     // Vertex normal maps are carried (`edge_bevel_junctions`): a mesh with
     // hard edges always has one, and refusing it left Edge Bevel doing
     // nothing on such meshes (forum report, 2026-11-22).
-    if crate::corner_uv::has_uncarried_corner_data_besides_normals(mesh)
-        || !mesh.attributes.polygon_sets.is_empty()
-        || !mesh.attributes.extrude_edge_uses.is_empty()
-    {
+    // Corner weights, colors, typed maps and polygon sets are carried too
+    // (`edge_bevel_junctions`); a mesh with weights or colors refused here
+    // left Edge Bevel doing nothing on it (tester's report, 2026-11-29).
+    if mesh.faces.iter().any(|f| f.uv.is_some()) {
         return Err(format!(
-            "{what} cannot yet remap corner weights, colors or polygon sets; nothing changed"
+            "{what} cannot yet remap legacy per-polygon UVs; nothing changed"
+        ));
+    }
+    if !mesh.attributes.extrude_edge_uses.is_empty() {
+        return Err(format!(
+            "{what} cannot yet remap Thicken's shared-edge records; nothing changed"
         ));
     }
     if weights.is_some_and(|w| w.len() != mesh.vertices.len()) {
@@ -486,4 +499,60 @@ impl crate::PresetKey for EdgeBevelToolPreset {
 pub enum EdgeChamferToolPreset {}
 impl crate::PresetKey for EdgeChamferToolPreset {
     type Value = EdgeBevelPreset;
+}
+/// The picked profile laid across a strip (PR-21): `rows` + 1 points from
+/// the first side (0, 0) to the second (1, 1), in the strip's corner frame
+/// where (1, 0) is the far corner of the parallelogram on the two sides (so
+/// Round bulges toward the original edge, Cove away from it). The profile is
+/// turned and scaled so its first point lands on (0, 0) and its last on
+/// (1, 1); a groove's depth goes into the surface. Rows 1 uses the
+/// profile's own points (at most 64 rows), any other count resamples it
+/// evenly (provisional, EBC-Q-PRF1). `None` with no profile picked.
+pub fn strip_profile(pick: &crate::ProfilePick, rows: u32) -> Option<Vec<glam::DVec2>> {
+    use glam::DVec2;
+    let shape = pick.shape.as_ref()?;
+    let mut points = shape.points();
+    if shape.shape().map(|s| s.group()) == Some(crate::ProfileGroup::Grooves) {
+        for q in &mut points {
+            q.y = -q.y;
+        }
+    }
+    let (&a, &b) = (points.first()?, points.last()?);
+    let chord = b - a;
+    if chord.length_squared() < 1e-18 {
+        return None;
+    }
+    // z' = (z - a) (1 + i) / (b - a), as complex numbers.
+    let target = DVec2::ONE;
+    let scale = DVec2::new(
+        target.x * chord.x + target.y * chord.y,
+        target.y * chord.x - target.x * chord.y,
+    ) / chord.length_squared();
+    let mut graph: Vec<DVec2> = points
+        .iter()
+        .map(|&q| {
+            let z = q - a;
+            DVec2::new(z.x * scale.x - z.y * scale.y, z.x * scale.y + z.y * scale.x)
+        })
+        .collect();
+    if pick.reverse_direction {
+        graph.reverse();
+        for q in &mut graph {
+            *q = DVec2::new(1. - q.y, 1. - q.x);
+        }
+    }
+    if pick.reverse_inset {
+        for q in &mut graph {
+            *q = DVec2::new(q.y, q.x);
+        }
+    }
+    let graph = if rows <= 1 && graph.len() <= 65 {
+        graph
+    } else {
+        crate::profile::resample(&graph, rows.clamp(1, 64) as usize + 1)
+    };
+    let mut graph = graph;
+    graph[0] = DVec2::ZERO;
+    *graph.last_mut().unwrap() = DVec2::ONE;
+    Some(graph)
 }

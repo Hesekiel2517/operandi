@@ -15,7 +15,7 @@
 //!
 //! Space is a fixed key that runs [`SPACE_LINE`]: the Input Map binds
 //! action names, not command lines, so it isn't rebindable yet.
-use super::*;
+use crate::*;
 
 /// MP-01: what Space runs (the registry's Space binding).
 pub(crate) const SPACE_LINE: &str =
@@ -48,7 +48,7 @@ pub struct MiniProperties {
 impl Operandi {
     /// `attr.formPopover` (MP-01). Only `form:MiniProps` exists. `open`
     /// opens or closes; left out, it toggles.
-    pub(super) fn form_popover(&mut self, args: &[String]) -> std::result::Result<(), String> {
+    pub(crate) fn form_popover(&mut self, args: &[String]) -> std::result::Result<(), String> {
         let mut form = None;
         let mut open = None;
         for a in args {
@@ -112,7 +112,7 @@ impl Operandi {
     }
 
     /// MP-02: whether the active tool marks fields for the short view.
-    pub(super) fn mini_shows_tool(&self) -> bool {
+    pub(crate) fn mini_shows_tool(&self) -> bool {
         use panels::ToolPanel as T;
         match self.tool_panel_kind() {
             T::Utility => self.tool_has_mini::<create_utility::UtilityFields>(),
@@ -157,7 +157,7 @@ impl Operandi {
     }
 
     /// Draws the pop-over when open; returns where it was drawn.
-    pub(super) fn mini_properties_window(&mut self, ctx: &Context) -> Option<Rect> {
+    pub(crate) fn mini_properties_window(&mut self, ctx: &Context) -> Option<Rect> {
         let MiniProperties {
             at,
             moved,
@@ -277,7 +277,7 @@ impl Operandi {
 impl Operandi {
     /// `select.nextMode` / Select Next Mode (Alt+Shift+Space, UIC-66):
     /// Vertices → Edges → Polygons → Vertices; Items goes to Vertices.
-    pub(super) fn select_next_mode(&mut self) {
+    pub(crate) fn select_next_mode(&mut self) {
         self.run(Command::Mode(match self.editor.scene.selection.mode {
             Mode::Vertex => Mode::Edge,
             Mode::Edge => Mode::Polygon,

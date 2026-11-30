@@ -14,12 +14,21 @@ The entries of the **Select** menu, in order. A **▸** opens a submenu. Keys in
   - **Part** · `operandi.select.polygonTagType type:part`
   - **Smoothing Group (no smoothing group tags yet)** · `operandi.select.polygonTagType type:smoothingGroup`
   - **Selection Set** · `operandi.select.polygonTagType type:selectionSet`
+- **Conditional ▸**
+  - **Edges by Length...** · `Edges by Length...`
+  - **Edges by Normal...** · `Edges by Normal...`
+  - **Edges by Direction...** · `Edges by Direction...`
+  - **Edges by Polygon Angle...** · `Edges by Polygon Angle...`
+  - **Polygons by Area...** · `Polygons by Area...`
+  - **Colinear by Angle...** · `Colinear by Angle...`
+  - **Random Selection...** · `Random Selection...`
 - **Lasso Style ▸**
   - **Freeform** · `operandi.lasso.style style:freeform`
   - **Rectangle** · `operandi.lasso.style style:rectangle`
   - **Circle** · `operandi.lasso.style style:circle`
   - **Ellipse** · `operandi.lasso.style style:ellipse`
   - **Partial** · `operandi.lasso.partial`
+  - **Within Selection** · `operandi.lasso.within`
 - **Close Loop** (**Shift+]**) · `Close Loop`
 - **Grow** (**Shift+Up Arrow**) · `Grow`
 - **Shrink** (**Shift+Down Arrow**) · `Shrink`

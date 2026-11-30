@@ -345,6 +345,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("Poly Haul", ""),
     ("Inset", ""),
     ("Shift", ""),
+    ("Smart Inset", ""),
     ("Sketch Extrude", "Alt+B"),
     ("Extrude", "Shift+X"),
     // M2 Edge tools. Shift+X is shared with polygon
@@ -618,6 +619,10 @@ pub const ACTIONS: &[(&str, &str)] = &[
     // Layouts stage 2 (UIC-18, LAY-32): "Ctrl" is the real Control key on
     // macOS (Cmd+Shift+Tab and Cmd+` are the system's).
     (crate::pie_menu::LAYOUTS_LINE, "Ctrl+`"),
+    // The Windows pie (window_pie.rs): Option+Space, as Leo asked
+    // (2026-11-29). Deviates from UIC-63, which gives Alt+Space to the
+    // quick-access popover (not built yet); WIN-PIE-Q2 asks the maintainer.
+    (crate::window_pie::PIE_LINE, "Alt+Space"),
     // Ctrl+Shift+Tab pages the tool tabs now (tool-tab-cycling v1.1,
     // Jason 2026-11-25): the switcher keeps Layout > Recent Layouts….
     ("Layout Switcher", ""),
@@ -1113,7 +1118,7 @@ pub fn available(action: &str, mode: operandi_core::Mode, live: bool) -> bool {
         "Sync Index Order" => mode == operandi_core::Mode::Polygon,
         // KEY-02: B is Polygon Bevel only in Polygon mode.
         "Bevel" => mode == operandi_core::Mode::Polygon,
-        "Inset" | "Shift" | "Twist Bevel" => mode == operandi_core::Mode::Polygon,
+        "Inset" | "Shift" | "Smart Inset" | "Twist Bevel" => mode == operandi_core::Mode::Polygon,
         "Edge Extrude" | "Extend" | "Slide" | "Edge Weight" | "Edge Bevel" | "Edge Chamfer"
         | "Edge Relax" => mode == operandi_core::Mode::Edge,
         "Grow Quads" | "Fill Quads" | "Edge Split" | "Split Normals" | "Edge Spin" | "Join"

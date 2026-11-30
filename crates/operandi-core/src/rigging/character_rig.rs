@@ -224,6 +224,18 @@ pub struct CharacterRig {
     /// The bind skeleton's joints, parents before children (ACS-40).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub joints: Vec<Part>,
+    /// Animation controllers (ACS3 port phase 2, acs3_controllers.rs),
+    /// parents first; each role names the joint it drives. Native 76.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controllers: Vec<Part>,
+    /// The Controllers group under the root, once controllers exist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub controllers_group: Option<u64>,
+    /// The spline spine's own items (ACS3 port phase 2 step 2,
+    /// acs3_spline_spine.rs): outputs, deformed points and their pins.
+    /// Never shown. Native 80.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spine_rig: Vec<Part>,
 }
 
 fn yes() -> bool {
@@ -237,10 +249,19 @@ impl CharacterRig {
     pub fn joint(&self, role: &str) -> Option<u64> {
         self.joints.iter().find(|p| p.role == role).map(|p| p.item)
     }
+    /// The controller that drives joint `role`.
+    pub fn controller(&self, role: &str) -> Option<u64> {
+        self.controllers
+            .iter()
+            .find(|p| p.role == role)
+            .map(|p| p.item)
+    }
     pub fn role_of(&self, item: u64) -> Option<&str> {
         self.guides
             .iter()
             .chain(&self.joints)
+            .chain(&self.controllers)
+            .chain(&self.spine_rig)
             .find(|p| p.item == item)
             .map(|p| p.role.as_str())
     }
@@ -250,6 +271,7 @@ impl CharacterRig {
         item == self.root
             || item == self.guides_group
             || self.skeleton_group == Some(item)
+            || self.controllers_group == Some(item)
             || self.role_of(item).is_some()
     }
     /// The skeleton's root joint (the hips).
@@ -808,6 +830,9 @@ pub fn add_biped(
         skeleton_group: None,
         guides,
         joints: Vec::new(),
+        controllers: Vec::new(),
+        controllers_group: None,
+        spine_rig: Vec::new(),
     });
     Ok(root)
 }
@@ -878,6 +903,10 @@ pub fn sync(scene: &mut Scene, before: &Scene) {
     for c in &mut characters {
         c.guides.retain(|p| exists(scene, p.item));
         c.joints.retain(|p| exists(scene, p.item));
+        c.controllers.retain(|p| exists(scene, p.item));
+        if c.controllers_group.is_some_and(|g| !exists(scene, g)) {
+            c.controllers_group = None;
+        }
         if c.skeleton_group.is_some_and(|g| !exists(scene, g)) {
             c.skeleton_group = None;
         }
@@ -929,6 +958,15 @@ pub fn hidden_by_context(scene: &Scene, id: u64) -> bool {
     scene.animation.rig.characters.iter().any(|c| {
         (!c.context.shows_guides() && c.guides.iter().any(|p| p.item == id))
             || (!c.context.shows_skeleton() && c.joints.iter().any(|p| p.item == id))
+            // Controllers show in Animate only; there they stand in for
+            // the joints (ACS3's Animate context shows its controllers).
+            || (c.context != RigContext::Animate && c.controllers.iter().any(|p| p.item == id))
+            || (c.context == RigContext::Animate
+                && !c.controllers.is_empty()
+                && c.joints.iter().any(|p| p.item == id))
+            // The spline spine's helpers never show (ACS3 keeps them in
+            // its hidden Rig folder).
+            || c.spine_rig.iter().any(|p| p.item == id)
     })
 }
 
@@ -1271,6 +1309,9 @@ pub fn build_skeleton(scene: &mut Scene, root: u64) -> Result<(usize, usize, usi
     let c = scene.character_rig_mut(root).expect("checked");
     c.skeleton_group = Some(group);
     c.joints = joints;
+    if c.is_acs3() {
+        crate::acs3_controllers::build(scene, root)?;
+    }
     Ok((made, moved, removed))
 }
 

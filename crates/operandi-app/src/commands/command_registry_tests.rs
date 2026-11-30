@@ -102,6 +102,7 @@ fn every_registry_tool_id_is_a_tool() {
         "falloff.image",
         "falloff.path",
         "falloff.curvature",
+        "falloff.random",
     ] {
         expected.insert(id.to_ascii_lowercase());
     }
@@ -249,8 +250,16 @@ fn every_parser_name_is_in_the_registry() {
             .iter()
             .map(|(c, _)| c.to_string()),
     );
-    names.extend(preset_ui::COMMANDS.iter().map(|(c, _)| c.to_string()));
-    names.extend(materialx_ui::COMMANDS.iter().map(|(c, _)| c.to_string()));
+    names.extend(
+        crate::presets::preset_ui::COMMANDS
+            .iter()
+            .map(|(c, _)| c.to_string()),
+    );
+    names.extend(
+        crate::nodes::materialx_ui::COMMANDS
+            .iter()
+            .map(|(c, _)| c.to_string()),
+    );
     names.extend(
         selection_set_dialog::COMMANDS
             .iter()

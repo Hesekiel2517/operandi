@@ -622,7 +622,7 @@ impl Operandi {
                 self.editor = Editor {
                     bevel_states: self.editor.bevel_states.clone(),
                     bevel_state: self.editor.bevel_state.clone(),
-                    bevel_profile: self.editor.bevel_profile,
+                    bevel_profile: self.editor.bevel_profile.clone(),
                     scene: scene.clone(),
                     ..Default::default()
                 };
@@ -924,6 +924,7 @@ impl Operandi {
             samples: whole("samples", 1 << 20)?,
             path,
             camera,
+            pass: None,
         });
         let before = self.render.finished;
         self.begin_render(self.render.pixels_per_point, false);
@@ -1016,7 +1017,12 @@ fn panel_name(kind: panel_registry::PanelKind) -> &'static str {
         PanelKind::CommandHistory => "command_history",
         PanelKind::VertexNormalTools => "vertex_normal_tools",
         PanelKind::Statistics => "statistics",
+        PanelKind::RenderPasses => "render_passes",
         PanelKind::NodeView => "node_view",
+        PanelKind::ToolProperties => "tool_properties",
+        PanelKind::Schematic => "schematic",
+        PanelKind::Preview => "preview",
+        PanelKind::Render => "render",
         // A layout's tab of a kind this build lacks (LAY-49).
         PanelKind::Missing(_) => "missing",
     }

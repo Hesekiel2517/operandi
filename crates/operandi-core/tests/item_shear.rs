@@ -3,7 +3,7 @@
 //! Step 1: an item holds a lean. It is part of the item's own matrix, so
 //! parents and children compose; the script commands set and read it;
 //! undo, redo and save/reopen agree; a scene that uses it saves as version
-//! 71; Reset All and Freeze know it; an aimed item keeps it.
+//! 81; Reset All and Freeze know it; an aimed item keeps it.
 //!
 //! Step 2: nothing is refused for want of a lean. Parent keeping position
 //! and the drop actions put it into the item's shear, and a leaning item
@@ -172,15 +172,15 @@ fn the_channel_command_sets_and_reads_it_in_one_undo_step() {
 }
 
 #[test]
-fn a_skewed_scene_saves_as_version_71_and_reopens_the_same() {
+fn a_skewed_scene_saves_as_version_81_and_reopens_the_same() {
     let mut e = editor();
     let id = add_cube(&mut e, scene::Transform::default(), None);
     let plain = persistence::encode(&e.scene).unwrap();
-    assert!(version(&plain) < 71, "no skew, no new number");
+    assert!(version(&plain) < 81, "no skew, no new number");
     assert!(!String::from_utf8_lossy(&plain).contains("\"shear\""));
     e.scene.item_mut(id).unwrap().transform = leaning();
     let bytes = persistence::encode(&e.scene).unwrap();
-    assert_eq!(version(&bytes), 71);
+    assert_eq!(version(&bytes), 81);
     let back = persistence::decode(&bytes).unwrap();
     assert_eq!(back.item(id).unwrap().transform, leaning());
     assert_eq!(
@@ -189,9 +189,9 @@ fn a_skewed_scene_saves_as_version_71_and_reopens_the_same() {
     );
     // An older number on a file that holds a skew is refused.
     let mut doc: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    doc["version"] = 70.into();
+    doc["version"] = 80.into();
     let err = persistence::decode(&serde_json::to_vec(&doc).unwrap()).unwrap_err();
-    assert!(err.contains("71"), "{err}");
+    assert!(err.contains("81"), "{err}");
 }
 
 #[test]

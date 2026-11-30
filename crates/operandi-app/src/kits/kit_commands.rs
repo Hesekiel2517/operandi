@@ -9,7 +9,7 @@
 //! There is no Kits window yet: kits are listed, installed and turned on
 //! with these commands (typed, or from a script). Turning a kit on is the
 //! user's explicit "I trust this kit" step, since a kit can run programs.
-use super::*;
+use crate::*;
 use operandi_core::kit_folder::{self, FoundKit, KitState};
 use operandi_core::kit_import;
 use operandi_core::kit_render;
@@ -24,7 +24,7 @@ impl Operandi {
     /// Read the Kits folder and put the importers of the kits that are on
     /// in the import table and their commands in the registry. Says so on the status line when one that's on
     /// can't load.
-    pub(super) fn load_kits(&mut self) {
+    pub(crate) fn load_kits(&mut self) {
         let problems = self.reload_kits();
         if !problems.is_empty() {
             self.status = format!("{} — operandi.kit.list lists the kits", problems.join("; "));
@@ -34,7 +34,7 @@ impl Operandi {
     /// Read the Kits folder again; returns the problems found.
     fn reload_kits(&mut self) -> Vec<String> {
         let paths = self.environment.paths();
-        let found = kit_folder::discover(&paths.kits());
+        let found = kit_folder::discover_all(&paths.kits(), paths.bundled_kits().as_deref());
         let state = KitState::read(&paths.kit_state());
         let report = kit_import::load(&found, &state);
         kit_import::replace_kit_importers(&paths.kits(), report.importers);
@@ -50,7 +50,7 @@ impl Operandi {
     }
 
     /// `operandi.kit.list|install|enable|disable|reload|openFolder`.
-    pub(super) fn kit_command(&mut self, name: &str, rest: &str) {
+    pub(crate) fn kit_command(&mut self, name: &str, rest: &str) {
         match self.kit_command_result(name, rest) {
             Ok(m) => self.status = m,
             Err(m) => {
@@ -64,10 +64,12 @@ impl Operandi {
         let tokens = command::tokens(rest)?;
         let bind = |names: &[&str]| operandi_core::command_args::bind(name, &tokens, names);
         let kits_dir = self.environment.paths().kits();
+        let bundled_dir = self.environment.paths().bundled_kits();
+        let discover = || kit_folder::discover_all(&kits_dir, bundled_dir.as_deref());
         let state_path = self.environment.paths().kit_state();
         match name {
             "operandi.kit.list" => {
-                let found = kit_folder::discover(&kits_dir);
+                let found = discover();
                 if found.is_empty() {
                     return Ok(format!(
                         "No kits installed (Kits folder: {})",
@@ -87,7 +89,8 @@ impl Operandi {
                 let replace = b[1].is_some_and(|v| v.eq_ignore_ascii_case("true") || v == "1");
                 let id = kit_folder::install(std::path::Path::new(path), &kits_dir, replace)?;
                 let state = KitState::read(&state_path);
-                if state.enabled.contains(&id) {
+                let installed = discover().into_iter().find(|k| k.id() == id && !k.bundled);
+                if installed.as_ref().is_some_and(|k| state.is_on(k)) {
                     // Replacing a kit that's on: pick up its new parts.
                     let problems = self.reload_kits();
                     return Ok(with_problems(format!("Kit {id} updated"), &problems));
@@ -100,7 +103,7 @@ impl Operandi {
                 let b = bind(&["id"])?;
                 let id = b[0].ok_or(format!("{name} needs id:<kit id>"))?.to_owned();
                 let on = name == "operandi.kit.enable";
-                let found = kit_folder::discover(&kits_dir);
+                let found = discover();
                 let kit = found.iter().find(|k| k.id() == id);
                 let mut state = KitState::read(&state_path);
                 if on {
@@ -111,9 +114,12 @@ impl Operandi {
                     if kit.reference.as_ref().is_some_and(|r| !r.platform_ok) {
                         return Err(format!("Kit {id} is not for this platform"));
                     }
-                    state.enabled.insert(id.clone());
-                } else if !state.enabled.remove(&id) {
-                    return Ok(format!("Kit {id} is already off"));
+                    state.set_on(kit, true);
+                } else if !kit.is_some_and(|k| state.set_on(k, false)) {
+                    // A kit that's gone may still be listed as on.
+                    if !state.enabled.remove(&id) {
+                        return Ok(format!("Kit {id} is already off"));
+                    }
                 }
                 state.write(&state_path)?;
                 let problems = self.reload_kits();
@@ -191,10 +197,11 @@ fn describe(kit: &FoundKit, state: &KitState, problems: &[(String, String)]) -> 
             format!("{id} {} (not for this platform)", m.kit.version)
         }
         Ok(m) => {
-            let on = if state.enabled.contains(&id) {
-                "on"
-            } else {
-                "off"
+            let on = match (state.is_on(kit), kit.bundled) {
+                (true, true) => "on, bundled",
+                (false, true) => "off, bundled",
+                (true, false) => "on",
+                (false, false) => "off",
             };
             let types: Vec<String> = m
                 .importers

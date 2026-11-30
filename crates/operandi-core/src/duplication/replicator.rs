@@ -40,6 +40,8 @@ pub const SCALE_MAP: &str = "Replica Scale";
 pub const MEMBER_MAP: &str = "Replica Member";
 /// RP-6: what a Replica tool says with nothing to copy.
 pub const NOTHING_TO_REPLICATE: &str = "Select an item to instance";
+/// The name of an Instancer made from Add Item (issue #134).
+pub const INSTANCER_NAME: &str = "Instancer";
 /// Most copies one Replicator shows. Copies are drawn and rendered as
 /// instances, so this is far above any one point cloud; past it the
 /// Replicator panel says how many points are left out (hidden-limits A4,
@@ -828,6 +830,50 @@ pub(crate) fn freeze(
     scene.items.extend(new_items);
     scene.sync_instances(None);
     Ok(group)
+}
+
+impl Scene {
+    /// Add Item > Instancer (issue #134): an empty Replicator at the end of
+    /// the item list, at the origin, with no Point Source or Prototype yet
+    /// (picked in Properties; it shows nothing until both are set). The
+    /// selection is left alone. Returns its id.
+    pub fn add_replicator(&mut self) -> Result<u64> {
+        if self.next_id >= u64::MAX - 1 || self.items.len() >= crate::MAX_SCENE_ITEMS {
+            return Err("Scene item/identity budget exhausted".into());
+        }
+        let name = self.free_name(INSTANCER_NAME);
+        let id = self.next_id;
+        self.next_id += 1;
+        self.items.push(Item {
+            id,
+            name,
+            visible: true,
+            transform: Transform::default(),
+            mesh: Mesh::default().into(),
+            parent: None,
+            source_id: None,
+            source_display_name: None,
+            subdivision: None,
+            backdrop: None,
+            camera: None,
+            light: None,
+            texture: None,
+            locator: None,
+            falloff: None,
+            environment: None,
+            common: Default::default(),
+            elements: Default::default(),
+            hides_children: false,
+            mesh_stack: None,
+            kit: None,
+            volume: None,
+            splats: None,
+            instance_of: None,
+            replicator: Some(Box::default()),
+            multires: None,
+        });
+        Ok(id)
+    }
 }
 
 // ---------------------------------------------------------- editor

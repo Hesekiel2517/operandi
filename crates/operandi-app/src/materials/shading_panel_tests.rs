@@ -1,7 +1,7 @@
 //! Shading tab (ST-1): rows, selection, eye, opacity drag, drag to parent,
 //! Add Layer, delete, undo and save.
-use super::tests::{box_app, draw, key, pointer};
-use super::*;
+use crate::tests::{box_app, draw, key, pointer};
+use crate::*;
 use operandi_core::shader_tree::{NewLayer, NodeKind};
 
 const SIZE: Vec2 = vec2(1440., 900.);

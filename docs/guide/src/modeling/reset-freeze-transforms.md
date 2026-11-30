@@ -6,7 +6,7 @@
 ## How to use
 
 1. Select the items you want to change in the **Items** list or the view.
-2. Open **Item > Transform**.
+2. Open **Item > Transform**, or click **Reset** or **Freeze** at the end of **Item Transform** in **Properties**.
 3. Choose a **Reset** entry to move the items back to identity, or a **Freeze** entry to bake the transform into their geometry.
 
 Each choice is one undo step for the whole selection. If nothing would change, no undo step is added.

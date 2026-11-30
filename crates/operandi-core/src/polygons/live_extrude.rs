@@ -196,7 +196,7 @@ impl Editor {
                 identity_base: Some(stage.base.identities.clone()),
                 identity_preview: Some((
                     stage.plan.clone(),
-                    stage.begun.identities.meshes[&item].to_owned_value(),
+                    (*stage.begun.identities.meshes[&item]).clone(),
                 )),
                 params: p,
                 applied: true,

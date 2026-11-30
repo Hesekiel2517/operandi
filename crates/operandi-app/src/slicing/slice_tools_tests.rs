@@ -1,6 +1,6 @@
 //! Edit tab and the Slice tools' viewport gestures (toolbox-panels-2026-11-06).
-use super::tests::{draw, key, pointer};
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 
 /// A 2 x 2 grid of unit quads in XZ, seen from the top.
 fn grid_app(ctx: &Context) -> Operandi {
@@ -17,7 +17,7 @@ fn grid_app(ctx: &Context) -> Operandi {
         for i in 0..2u32 {
             let v = j * 3 + i;
             mesh.faces
-                .push(super::tests::face(vec![v, v + 3, v + 4, v + 1]));
+                .push(crate::tests::face(vec![v, v + 3, v + 4, v + 1]));
         }
     }
     a.editor.scene.active_mut().unwrap().mesh = mesh.into();
@@ -285,7 +285,7 @@ fn loop_slice_options_grey_by_the_spec_table() {
     // A profile lights up its switches and, with Keep Aspect on, greys
     // Inset; Keep Aspect off gives Inset back.
     let profile = loop_slice_greyed(&a, |o| {
-        o.profile.shape = Some(operandi_core::ProfileShape::TSlot)
+        o.profile.shape = Some(operandi_core::ProfileShape::TSlot.into())
     });
     // LS-Q13 (Jason, 2026-11-16): the profile sets the loops, so Current,
     // Count and Position grey too (and the Uniform button, below).
@@ -303,13 +303,13 @@ fn loop_slice_options_grey_by_the_spec_table() {
         ]
     );
     let by_hand = loop_slice_greyed(&a, |o| {
-        o.profile.shape = Some(operandi_core::ProfileShape::TSlot);
+        o.profile.shape = Some(operandi_core::ProfileShape::TSlot.into());
         o.profile.keep_aspect = false;
     });
     assert!(!by_hand.contains(&"Inset".into()));
     // Every greyed row says why (UIC-117).
     let mut p = operandi_core::Parameters::default();
-    p.slice.loop_slice.profile.shape = Some(operandi_core::ProfileShape::VGroove);
+    p.slice.loop_slice.profile.shape = Some(operandi_core::ProfileShape::VGroove.into());
     let mut f = crate::tool_form::ToolForm::new();
     a.slice_form(Tool::LoopSlice, &p, &mut f);
     assert!(
@@ -321,29 +321,28 @@ fn loop_slice_options_grey_by_the_spec_table() {
 }
 
 #[test]
-fn loop_slice_profile_list_is_none_then_operandis_own_shapes() {
-    let labels: Vec<&str> = crate::edit_panel::profile_options()
-        .iter()
-        .map(|o| o.1)
-        .collect();
-    assert_eq!(
-        labels,
-        [
-            "None",
-            "Round Groove",
-            "V Groove",
-            "Square Slot",
-            "T Slot",
-            "Saw Notch"
-        ]
-    );
+fn loop_slice_profile_list_is_none_then_the_shared_library() {
+    // PR-10/PR-22: Loop Slice reads the one shared library, grooves too.
+    let options = crate::edit_panel::profile_options(&[]);
+    let labels: Vec<&str> = options.iter().map(|o| o.1.as_str()).collect();
+    assert_eq!(labels[0], "None");
+    assert_eq!(labels.len(), 1 + operandi_core::ProfileShape::ALL.len());
+    for groove in [
+        "Round Groove",
+        "V Groove",
+        "Square Slot",
+        "T Slot",
+        "Saw Notch",
+    ] {
+        assert!(labels.contains(&groove), "{groove}");
+    }
 }
 
 #[test]
 fn loop_slice_uniform_button_greys_while_a_profile_sets_the_loops() {
     let ctx = Context::default();
     let a = grid_app(&ctx);
-    let uniform_enabled = |shape: Option<operandi_core::ProfileShape>| {
+    let uniform_enabled = |shape: Option<operandi_core::Profile>| {
         let mut p = operandi_core::Parameters::default();
         p.slice.loop_slice.profile.shape = shape;
         let mut f = crate::tool_form::ToolForm::new();
@@ -360,6 +359,6 @@ fn loop_slice_uniform_button_greys_while_a_profile_sets_the_loops() {
     };
     assert!(uniform_enabled(None));
     assert!(!uniform_enabled(Some(
-        operandi_core::ProfileShape::RoundGroove
+        operandi_core::ProfileShape::RoundGroove.into()
     )));
 }

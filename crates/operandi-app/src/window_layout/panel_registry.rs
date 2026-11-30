@@ -41,6 +41,23 @@ pub enum PanelKind {
     /// The Statistics panel (statistics_ui.rs): counts by group, +/− to
     /// select them.
     Statistics,
+    /// Render passes (render_passes_ui.rs): the pass table and
+    /// combinations.
+    RenderPasses,
+    /// Tool Properties as a panel of its own (TMB-43): a tab in any panel
+    /// group, torn off, docked or floated. While one is anywhere in the
+    /// layout, the tool bar shows no Tool Properties (TMB-44).
+    ToolProperties,
+    /// The Schematic (schematic_ui.rs), docked in the main window: the
+    /// Windows pie puts it under the views (window_pie.rs). Its own window
+    /// stays shut while it is docked.
+    Schematic,
+    /// The Preview, docked in a viewport zone (window_pie.rs); its own
+    /// window stays shut while it is.
+    Preview,
+    /// The Render window, docked in a viewport zone (window_pie.rs); its
+    /// own window stays shut while it is.
+    Render,
     /// A tab whose kind a layout file names but this build doesn't have
     /// (LAY-49, UIC-209): an empty panel showing the name its group keeps
     /// at this index (`PanelGroup::missing`). Never offered by "+".
@@ -158,10 +175,40 @@ pub static REGISTRY: &[PanelType] = &[
         draw: |a, ui, rect| a.statistics_panel(ui, rect),
     },
     PanelType {
+        kind: PanelKind::RenderPasses,
+        name: "Render Passes",
+        category: Category::Editors,
+        draw: |a, ui, rect| a.render_passes_panel(ui, rect),
+    },
+    PanelType {
+        kind: PanelKind::ToolProperties,
+        name: "Tool Properties",
+        category: Category::Properties,
+        draw: |a, ui, rect| a.tool_properties_panel(ui, rect, false),
+    },
+    PanelType {
         kind: PanelKind::NodeView,
         name: "Node View",
         category: Category::Editors,
         draw: |a, ui, rect| a.node_view_body(ui, rect),
+    },
+    PanelType {
+        kind: PanelKind::Schematic,
+        name: "Schematic",
+        category: Category::Editors,
+        draw: |a, ui, _| a.schematic_panel(ui),
+    },
+    PanelType {
+        kind: PanelKind::Preview,
+        name: "Preview",
+        category: Category::Editors,
+        draw: |a, ui, _| a.preview_panel(ui),
+    },
+    PanelType {
+        kind: PanelKind::Render,
+        name: "Render",
+        category: Category::Editors,
+        draw: |a, ui, _| a.render_panel(ui),
     },
 ];
 
@@ -364,8 +411,8 @@ pub enum TabAction {
 impl Operandi {
     /// Draws a group's tab strip (UIC-155/156): tabs with cut-off names,
     /// a ▾ for tabs that don't fit, then "+". Returns each shown tab's
-    /// response (the caller adds its right-click menu: Float, Close Tab)
-    /// and what the user asked for.
+    /// response (the caller adds its right-click menu: Float Panel, Float
+    /// Tab, Close Tab) and what the user asked for.
     pub(super) fn group_tabs(
         group: &mut PanelGroup,
         ui: &mut Ui,
@@ -554,6 +601,8 @@ mod tests {
             PanelKind::NodeView,
             PanelKind::VertexNormalTools,
             PanelKind::Statistics,
+            PanelKind::RenderPasses,
+            PanelKind::ToolProperties,
         ] {
             assert_eq!(REGISTRY.iter().filter(|t| t.kind == kind).count(), 1);
         }

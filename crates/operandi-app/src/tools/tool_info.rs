@@ -2,9 +2,9 @@
 //! the command line names it. Add a tool here and its toolbox button,
 //! `tool.set` ID and typed names all follow. Its behavior (geometry, handles,
 //! panel fields) lives with the tool, not here.
-use super::*;
+use crate::*;
 
-pub(super) struct ToolInfo {
+pub(crate) struct ToolInfo {
     pub tool: Tool,
     pub icon: icons::Icon,
     /// Toolbox tooltip, before the shared shortcut/drop text.
@@ -15,7 +15,7 @@ pub(super) struct ToolInfo {
     pub names: &'static [&'static str],
 }
 
-pub(super) const TOOLS: [ToolInfo; 63] = [
+pub(crate) const TOOLS: [ToolInfo; 64] = [
     ToolInfo {
         tool: Tool::Box,
         icon: icons::Icon::Cube,
@@ -78,6 +78,14 @@ pub(super) const TOOLS: [ToolInfo; 63] = [
         tooltip: "Move each selected polygon along its own normal on new points (all when none are selected)",
         command_id: "poly.shift",
         names: &["shift"],
+    },
+    // Taz' Smart Inset kit. Placeholder icon: ScaleOffset (no studio icon yet).
+    ToolInfo {
+        tool: Tool::SmartInset,
+        icon: icons::Icon::ScaleOffset,
+        tooltip: "Inset that never crosses itself (Safe) or splits concave polygons into islands (Padding); from Taz' Smart Inset kit",
+        command_id: "poly.smartInset",
+        names: &["smart inset"],
     },
     ToolInfo {
         tool: Tool::SketchExtrude,

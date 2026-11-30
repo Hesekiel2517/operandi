@@ -1,13 +1,29 @@
-//! Local original profile library. Navigation is presentation state; only an
-//! explicit shape click returns a modeling selection to the caller. No scene
-//! conversion, external preset decoder or proprietary library is implied.
-use super::*;
+//! Bevel's Content Browse: the shared profile library as folders (PR-10,
+//! PR-11): Basic and Grooves (Operandi's own shapes) and My Profiles (saved
+//! with Save Profile Preset…, PR-53). Navigation is presentation state; only
+//! an explicit click returns a modeling selection to the caller. Ctrl-click
+//! (Cmd on a Mac) on the picked profile un-picks it (PR-11).
 use crate::unavailable::Gate;
+use crate::*;
+use operandi_core::Profile;
 #[derive(Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Folder {
     #[default]
     Library,
-    Original,
+    Basic,
+    Grooves,
+    User,
+}
+
+impl Folder {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Library => "Profiles",
+            Self::Basic => "Basic",
+            Self::Grooves => "Grooves",
+            Self::User => "My Profiles",
+        }
+    }
 }
 #[derive(Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Presentation {
@@ -17,7 +33,7 @@ enum Presentation {
 }
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub(super) struct ProfileBrowser {
+pub(crate) struct ProfileBrowser {
     folder: Folder,
     view: Presentation,
     search: String,
@@ -41,7 +57,7 @@ impl ProfileBrowser {
             self.folder = folder;
         }
     }
-    pub(super) fn load(path: &std::path::Path) -> Self {
+    pub(crate) fn load(path: &std::path::Path) -> Self {
         std::fs::metadata(path)
             .ok()
             .filter(|m| m.len() <= 8192)
@@ -51,7 +67,7 @@ impl ProfileBrowser {
             .map(|b| b.browser)
             .unwrap_or_default()
     }
-    pub(super) fn save(&self, path: &std::path::Path) -> Result<()> {
+    pub(crate) fn save(&self, path: &std::path::Path) -> Result<()> {
         if self.search.len() > 1024 {
             return Err("Profile search exceeds 1024 bytes".into());
         }
@@ -67,14 +83,17 @@ impl ProfileBrowser {
         })
         .map_err(|e| e.to_string())?;
         let temp = path.with_extension(format!("tmp-{}", std::process::id()));
-        super::resource_write::write_bytes(path, &temp, &data).map_err(|e| e.to_string())
+        crate::resource_write::write_bytes(path, &temp, &data).map_err(|e| e.to_string())
     }
-    pub(super) fn show(
+    /// Draws the browser. Returns `Some(pick)` when a profile was clicked
+    /// (`Some(None)`: the picked one Ctrl/Cmd-clicked, so none).
+    pub(crate) fn show(
         &mut self,
         ui: &mut Ui,
         editors: &mut std::collections::HashSet<Id>,
-        selected: Option<BevelProfile>,
-    ) -> Option<BevelProfile> {
+        selected: Option<&Profile>,
+        user: &[std::sync::Arc<operandi_core::CustomProfile>],
+    ) -> Option<Option<Profile>> {
         if self.history.is_empty() {
             self.history.push(self.folder);
         }
@@ -121,89 +140,147 @@ impl ProfileBrowser {
         });
         let response = ui.add(
             TextEdit::singleline(&mut self.search)
-                .hint_text("Find original profiles")
+                .hint_text("Find profiles")
                 .char_limit(256),
         );
         editors.insert(response.id);
         crate::numeric_tab::register(ui, &response, Some(&self.search));
         let mut choice = None;
-        match self.folder {
+        let entries: Vec<(Profile, String)> = match self.folder {
             Folder::Library => {
-                ui.weak("Local Profile Library");
-                if ui.button("Original Shapes").clicked() {
-                    self.navigate(Folder::Original);
-                }
-            }
-            Folder::Original => {
-                ui.weak("Local Profile Library / Original Shapes");
-                let filter = self.search.to_lowercase();
-                let entries = [
-                    (BevelProfile::Linear, "Original Linear"),
-                    (BevelProfile::Smooth, "Original Smooth"),
-                ];
-                let grid = self.view == Presentation::Grid;
-                let mut cards = |ui: &mut Ui| {
-                    for (shape, name) in entries {
-                        if !name.to_lowercase().contains(&filter) {
-                            continue;
-                        }
-                        ui.vertical(|ui| {
-                            let size = if grid {
-                                vec2(92., 60.)
-                            } else {
-                                vec2(ui.available_width(), 34.)
-                            };
-                            let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-                            let visuals = ui
-                                .style()
-                                .interact_selectable(&response, selected == Some(shape));
-                            ui.painter().rect_filled(rect, 2., visuals.bg_fill);
-                            let points = shape
-                                .samples(&BevelOptions::default())
-                                .expect("Library shape has a bounded default sample count");
-                            let plot = rect.shrink(5.);
-                            let positions: Vec<_> = points
-                                .iter()
-                                .map(|p| {
-                                    pos2(
-                                        plot.left() + p.x as f32 * plot.width(),
-                                        plot.bottom() - p.y as f32 * plot.height(),
-                                    )
-                                })
-                                .collect();
-                            ui.painter().add(Shape::line(
-                                positions,
-                                Stroke::new(1.5_f32, visuals.fg_stroke.color),
-                            ));
-                            let click = response.on_hover_text(name).clicked();
-                            let label = ui.selectable_label(selected == Some(shape), name);
-                            if click || label.clicked() {
-                                choice = Some(shape);
-                            }
-                        });
+                ui.weak("Profiles");
+                for folder in [Folder::Basic, Folder::Grooves, Folder::User] {
+                    if ui.button(folder.label()).clicked() {
+                        self.navigate(folder);
                     }
-                };
-                if grid {
-                    ui.horizontal_wrapped(&mut cards);
-                } else {
-                    cards(ui);
                 }
+                Vec::new()
+            }
+            Folder::Basic | Folder::Grooves => {
+                let group = if self.folder == Folder::Basic {
+                    operandi_core::ProfileGroup::Basic
+                } else {
+                    operandi_core::ProfileGroup::Grooves
+                };
+                operandi_core::ProfileShape::ALL
+                    .into_iter()
+                    .filter(|s| s.group() == group)
+                    .map(|s| (Profile::from(s), String::new()))
+                    .collect()
+            }
+            Folder::User => user
+                .iter()
+                .filter(|p| p.dimension == operandi_core::ProfileDimension::OneD)
+                .map(|p| (Profile::Custom(p.clone()), p.caption.clone()))
+                .collect(),
+        };
+        if self.folder != Folder::Library {
+            ui.weak(format!("Profiles / {}", self.folder.label()));
+            if entries.is_empty() {
+                ui.weak("No profiles here yet. Draw a curve, then right-click its item > Presets > Save Profile Preset…");
             }
         }
-        ui.weak("Original local shapes only. Scene Item conversion and external preset decoding are unavailable.");
+        let filter = self.search.to_lowercase();
+        let grid = self.view == Presentation::Grid;
+        let unpick = ui.input(|i| i.modifiers.command);
+        let mut cards = |ui: &mut Ui| {
+            for (shape, caption) in &entries {
+                let name = shape.label();
+                if !name.to_lowercase().contains(&filter) {
+                    continue;
+                }
+                let picked = selected == Some(shape);
+                ui.vertical(|ui| {
+                    let size = if grid {
+                        vec2(92., 60.)
+                    } else {
+                        vec2(ui.available_width(), 34.)
+                    };
+                    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+                    let visuals = ui.style().interact_selectable(&response, picked);
+                    ui.painter().rect_filled(rect, 2., visuals.bg_fill);
+                    draw_profile(ui, rect.shrink(5.), shape, visuals.fg_stroke.color);
+                    let tip = if caption.is_empty() {
+                        name.to_owned()
+                    } else {
+                        format!("{name}: {caption}")
+                    };
+                    let click = response.on_hover_text(tip).clicked();
+                    let label = ui.selectable_label(picked, name);
+                    if click || label.clicked() {
+                        choice = Some(if picked && unpick {
+                            None
+                        } else {
+                            Some(shape.clone())
+                        });
+                    }
+                });
+            }
+        };
+        if grid {
+            ui.horizontal_wrapped(&mut cards);
+        } else {
+            cards(ui);
+        }
         choice
     }
 }
+
+/// A profile's thumbnail (PR-53): its points fitted into `plot`, y up.
+pub(crate) fn draw_profile(ui: &Ui, plot: Rect, profile: &Profile, colour: Color32) {
+    let points = profile.points();
+    let (lo, hi) = points.iter().fold(
+        (glam::DVec2::splat(f64::MAX), glam::DVec2::splat(f64::MIN)),
+        |(lo, hi), &p| (lo.min(p), hi.max(p)),
+    );
+    // Basic shapes fill their unit box; grooves sit under a surface line.
+    let lo = lo.min(glam::DVec2::ZERO);
+    let hi = hi.max(glam::DVec2::new(
+        1.,
+        if profile
+            .shape()
+            .is_some_and(|s| s.group() == operandi_core::ProfileGroup::Grooves)
+        {
+            0.
+        } else {
+            1.
+        },
+    ));
+    let span = (hi - lo).max(glam::DVec2::splat(1e-9));
+    let grooves = profile
+        .shape()
+        .is_some_and(|s| s.group() == operandi_core::ProfileGroup::Grooves);
+    let at = |p: glam::DVec2| {
+        let t = (p - lo) / span;
+        // Grooves read downwards (depth into the surface).
+        let y = if grooves { t.y } else { 1. - t.y };
+        pos2(
+            plot.left() + t.x as f32 * plot.width(),
+            plot.top() + y as f32 * plot.height(),
+        )
+    };
+    let mut line: Vec<Pos2> = points.iter().map(|&p| at(p)).collect();
+    if grooves {
+        // The surface either side of the groove.
+        line.insert(0, at(glam::DVec2::new(0., 0.)));
+        line.push(at(glam::DVec2::new(1., 0.)));
+    }
+    ui.painter()
+        .add(Shape::line(line, Stroke::new(1.5_f32, colour)));
+}
 impl Operandi {
-    pub(super) fn profile_browser_panel(&mut self, ui: &mut Ui) {
+    pub(crate) fn profile_browser_panel(&mut self, ui: &mut Ui) {
         let before = serde_json::to_vec(&self.profile_browser).ok();
-        let choice =
-            self.profile_browser
-                .show(ui, &mut self.text_editors, self.editor.bevel_profile);
+        let choice = self.profile_browser.show(
+            ui,
+            &mut self.text_editors,
+            self.editor.bevel_profile.as_ref(),
+            &self.profile_library.user,
+        );
         if let Some(shape) = choice
             && self.confirm_fields()
         {
-            self.run(Command::BevelProfile(Some(shape)));
+            self.run(Command::BevelProfile(shape));
             self.clear_fields();
         }
         if before != serde_json::to_vec(&self.profile_browser).ok()
@@ -232,15 +309,15 @@ mod tests {
         let path = root.join("profile-browser.json");
         let temp = path.with_extension(format!("tmp-{}", std::process::id()));
         let mut browser = ProfileBrowser {
-            folder: Folder::Original,
+            folder: Folder::Basic,
             view: Presentation::Grid,
             search: "é".repeat(512),
-            history: vec![Folder::Library, Folder::Original],
+            history: vec![Folder::Library, Folder::Basic],
             cursor: 1,
         };
         browser.save(&path).unwrap();
         let restored = ProfileBrowser::load(&path);
-        assert!(restored.folder == Folder::Original && restored.view == Presentation::Grid);
+        assert!(restored.folder == Folder::Basic && restored.view == Presentation::Grid);
         assert_eq!(restored.search, browser.search);
         assert!(restored.history.is_empty());
         assert_eq!(restored.cursor, 0);
@@ -281,11 +358,11 @@ mod tests {
     fn navigation_branches_without_modeling_state() {
         let mut b = ProfileBrowser::default();
         b.history.push(Folder::Library);
-        b.navigate(Folder::Original);
+        b.navigate(Folder::Basic);
         assert_eq!(b.cursor, 1);
         b.cursor = 0;
         b.folder = b.history[0];
-        b.navigate(Folder::Original);
+        b.navigate(Folder::Basic);
         assert_eq!(b.history.len(), 2);
         b.navigate(Folder::Library);
         assert_eq!(b.history.len(), 3);

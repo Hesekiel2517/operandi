@@ -1,0 +1,124 @@
+#!/bin/sh
+# A merge train (Jason, 2026-11-29): several approved branches merged
+# together on top of main and checked once, instead of one merge check
+# each. If the train passes, main fast-forwards to it in one push, and
+# every branch in it lands.
+#
+#   scripts/merge-train.sh [--push] <branch> [<branch> ...]
+#
+# A <branch> is a local branch, a branch on origin (origin/<name> or just
+# <name>), or a pull request number (#123 or 123).
+#
+# 1. Fetches main and the branches, and merges them one by one, in the
+#    order given, on top of origin/main. The merges are made without
+#    touching any checkout (git merge-tree), so it's safe to run from the
+#    main checkout or any worktree. A conflict stops the train and names the
+#    branch: leave it out, or merge main into that branch first.
+# 2. Saves the result as the local branch merge-train/<date-time>. With
+#    --push, it also pushes that branch so cloud CI runs on it (ci.yml
+#    runs on merge-train/** pushes); the Mac check's last line then shows
+#    CI's result for it.
+# 3. Runs scripts/merge-check.sh on that commit (the Mac half; a second
+#    check waits for the first, as always).
+#
+# When it passes and cloud CI is green, main moves with (after "merge it"):
+#   git push origin <train commit>:main
+# which is a fast-forward, so a push that isn't one is refused.
+#
+# When it fails, it prints the two halves to try next (split and bisect).
+set -eu
+cd "$(dirname "$0")/.."
+
+PUSH=""
+if [ "${1:-}" = --push ]; then
+    PUSH=1
+    shift
+fi
+if [ $# -lt 1 ]; then
+    echo "usage: scripts/merge-train.sh [--push] <branch> [<branch> ...]" >&2
+    exit 2
+fi
+if ! git merge-tree --write-tree HEAD HEAD >/dev/null 2>&1; then
+    echo "merge-train: this git is too old for 'git merge-tree --write-tree' (needs 2.38 or later)." >&2
+    exit 1
+fi
+
+git fetch -q origin main
+# Local main must be origin/main (merge-check.sh compares against main).
+if [ "$(git rev-parse main)" != "$(git rev-parse origin/main)" ]; then
+    echo "merge-train: local main isn't origin/main; update it first (git -C <main checkout> merge --ff-only origin/main)." >&2
+    exit 1
+fi
+
+NAME=$(git config user.name)
+EMAIL=$(git config user.email)
+TIP=$(git rev-parse origin/main)
+LANDED=""
+for want in "$@"; do
+    if printf '%s' "$want" | grep -Eq '^#?[0-9]+$'; then
+        pr=${want#\#}
+        git fetch -q origin "refs/pull/$pr/head"
+        sha=$(git rev-parse FETCH_HEAD)
+        label="pull request #$pr"
+    else
+        if git rev-parse -q --verify "refs/heads/$want" >/dev/null; then
+            sha=$(git rev-parse "refs/heads/$want")
+        else
+            git fetch -q origin "refs/heads/${want#origin/}"
+            sha=$(git rev-parse FETCH_HEAD)
+        fi
+        label="$want"
+    fi
+    if git merge-base --is-ancestor "$sha" "$TIP"; then
+        echo "merge-train: $label is already in the train or main; skipping it."
+        continue
+    fi
+    if ! tree=$(git merge-tree --write-tree --messages "$TIP" "$sha"); then
+        echo "merge-train: $label conflicts with main or an earlier branch in the train:" >&2
+        printf '%s\n' "$tree" | sed 1d >&2
+        echo "merge-train: leave it out, or merge main into it first." >&2
+        exit 1
+    fi
+    tree=$(printf '%s\n' "$tree" | head -1)
+    TIP=$(printf 'Merge %s into the merge train\n\nSigned-off-by: %s <%s>\n' "$label" "$NAME" "$EMAIL" |
+        git commit-tree "$tree" -p "$TIP" -p "$sha")
+    LANDED="$LANDED $want"
+    echo "merge-train: + $label ($(git rev-parse --short "$sha"))"
+done
+if [ -z "$LANDED" ]; then
+    echo "merge-train: nothing to merge; every branch is already in main."
+    exit 0
+fi
+
+TRAIN="merge-train/$(date +%Y-%m-%d-%H%M%S)"
+git branch "$TRAIN" "$TIP"
+echo "merge-train: $TRAIN is $(git rev-parse --short "$TIP"):$LANDED"
+if [ -n "$PUSH" ]; then
+    git push -q origin "$TRAIN"
+    echo "merge-train: pushed $TRAIN; cloud CI runs on it."
+fi
+
+if OPERANDI_MERGE_CHECK_COMMIT="$TRAIN" scripts/merge-check.sh; then
+    echo
+    echo "merge-train: passed. Once cloud CI is green and Jason says \"merge it\":"
+    echo "  git push origin $(git rev-parse "$TIP"):main"
+else
+    status=$?
+    # shellcheck disable=SC2086
+    set -- $LANDED
+    if [ $# -gt 1 ]; then
+        half=$((($# + 1) / 2))
+        first=""
+        second=""
+        i=0
+        for b in "$@"; do
+            i=$((i + 1))
+            if [ "$i" -le "$half" ]; then first="$first $b"; else second="$second $b"; fi
+        done
+        echo
+        echo "merge-train: failed. Split it and try each half:"
+        echo "  scripts/merge-train.sh$first"
+        echo "  scripts/merge-train.sh$second"
+    fi
+    exit "$status"
+fi

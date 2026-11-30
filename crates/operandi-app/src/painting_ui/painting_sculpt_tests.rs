@@ -1,8 +1,8 @@
 //! Painting stage 7 in the app: sculpt mask brushes, the mask's controls,
 //! and painting tips on sculpt brushes, through the Sculpt tab's buttons
 //! and real pointer drags (PNT-151, 246, 260).
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 use operandi_core::SculptBrush;
 use std::sync::Arc;
 
@@ -57,7 +57,7 @@ fn app() -> (Operandi, Context) {
 }
 
 fn frame(a: &mut Operandi, ctx: &Context, events: Vec<Event>) {
-    super::tests::draw(a, ctx, SIZE, events);
+    crate::tests::draw(a, ctx, SIZE, events);
     a.keep_sculpt_exclusive();
 }
 
@@ -200,9 +200,9 @@ fn ctrl_mask_paint_erases_and_the_mask_shows_red() {
         pressed,
         modifiers: ctrl,
     };
-    super::tests::draw_held(&mut a, &ctx, SIZE, vec![ev(c, true)], ctrl);
+    crate::tests::draw_held(&mut a, &ctx, SIZE, vec![ev(c, true)], ctrl);
     for k in 1..6 {
-        super::tests::draw_held(
+        crate::tests::draw_held(
             &mut a,
             &ctx,
             SIZE,
@@ -210,7 +210,7 @@ fn ctrl_mask_paint_erases_and_the_mask_shows_red() {
             ctrl,
         );
     }
-    super::tests::draw_held(&mut a, &ctx, SIZE, vec![ev(c + vec2(10., 0.), false)], ctrl);
+    crate::tests::draw_held(&mut a, &ctx, SIZE, vec![ev(c + vec2(10., 0.), false)], ctrl);
     let mask = a.editor.scene.paint.masks.get(&id).unwrap();
     assert!(
         mask[at(20, 20)] < 0.5,

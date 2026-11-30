@@ -1,0 +1,183 @@
+<!-- help-ids: ; template: concept ; since: 0.1.0 -->
+# Rendering with Storm (Hydra)
+
+**Storm (Hydra)** is a second renderer that comes with Operandi on the
+Mac. It draws a frame in a second or two, with real materials and
+environment lighting, so it suits quick material and lighting checks.
+Cycles stays the renderer for final pictures.
+
+Storm is the fast renderer that comes with OpenUSD, and Hydra is
+OpenUSD's way of talking to renderers. Operandi hands Storm the same
+evaluated scene it hands Cycles: deformers, the Mesh Stack, Replicators
+and render-level subdivision are already applied.
+
+## Render with Storm
+
+1. Select the **Render** item and open its **Settings** tab.
+2. Set **Renderer** to **Storm (Hydra)**.
+3. Press F9 (**Render**), or use **Render Range**.
+
+The picture comes into the Render window and is saved exactly as a
+Cycles render is. Rows only Cycles reads (the ray depths, Noise
+Threshold, the Global Illumination tab) grey out; frame size, camera,
+frame range and Render Outputs stay live.
+
+The scene keeps the choice, so it opens with Storm next time. Set
+**Renderer** back to **Cycles** for a final render.
+
+## Other Hydra renderers
+
+The **Renderer** choice lists every Hydra renderer installed beside the
+kit, each with "(Hydra)" after its name. Storm is always there. A
+renderer that is installed but can't run on this computer shows as
+"(not available on this computer)".
+
+## Storm's settings
+
+With a Hydra renderer chosen, a **Renderer Settings** section appears
+right under **Renderer**. Its rows are the settings the renderer itself
+declares, so they differ from renderer to renderer. For Storm:
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Enable Tiny Prim Culling** | Skips objects too small to see in the frame. | Off |
+| **Maximum Number of Lights** | The most lights Storm uses; the rest are left out. | 16 |
+| **Step Size when Raymarching Volume** and **… for Lighting Computation** | How finely Storm steps through volumes. | 1, 10 |
+| **Maximum Memory for a Volume Field Texture in Mb …** | Memory per volume field. | 128 |
+| **Maximum Memory Target, in MB, of Calculated Cubemap Texture for Dome Light** | Memory for the Environment's lighting picture; 0 lets Storm choose. | 0 |
+| **Enable Exposure Compensation** | Storm's own exposure compensation. | On |
+
+The scene keeps each renderer's own values, so switching to Cycles and
+back finds them again. `operandi.render.rendererSetting` sets and lists
+them from a script.
+
+## What Storm shows
+
+| Part of the scene | In Storm |
+|---|---|
+| Meshes, UVs, smoothing | As Cycles gets them. Both sides of every polygon are drawn. |
+| Materials | From each material's OpenPBR values, as MaterialX (with image maps, as USD's preview surface; see below): colours, roughness, metalness, coat, emission, opacity, and image maps with their UV set, repeat, rotation and wrap. |
+| Directional, point, spot, area and cylinder lights | Yes, with the same strength units as Cycles, without shadows on the Mac (see below). |
+| Normal maps | Yes, including those of imported USD materials. |
+| Photometric lights | Lit as point lights; Storm doesn't read the IES profile. |
+| The Environment | Its colours and gradients light the scene and show behind it; a lat-long picture is used as it is. |
+| Cameras | Perspective and orthographic, with film shift and clipping. |
+
+When something can't be carried over, the Render window lists it in the
+render's notes instead of guessing. Things to expect there:
+
+- **Shader Tree layers with no MaterialX form yet** (procedurals, layered
+  blends, bump): the material is drawn from its nearest flat values. An
+  image layer that only changes the one below it, such as an ambient
+  occlusion map multiplied over the colour (imported USD materials have
+  these), is left out, and the image under it is drawn.
+- **Node Materials kept as MaterialX graphs** (an imported material
+  whose network Operandi can't turn into layers): Storm draws the
+  graph's plain values and image maps; an input that is computed some
+  other way (a noise, say) is left at its default.
+- **Materials with image maps** are drawn through USD's preview surface
+  rather than MaterialX in this version: colour, roughness, metalness,
+  coat, emission, opacity and normal maps all show, but OpenPBR's other
+  lobes (sheen, subsurface, thin film) don't.
+- **No shadows on the Mac**: Storm lights every surface a light faces,
+  whatever stands in between, and the render's notes say "Storm can't
+  draw shadows on macOS yet". Storm's shadow maps don't draw with the
+  Mac's Metal graphics in this version of OpenUSD; use Cycles for
+  shadows. On Windows and Linux, once Storm ships there, directional
+  lights cast shadows (other lights still don't). We'll check the Mac
+  again when Operandi updates its OpenUSD.
+- **Glass and transmission** are rough: Storm has no refraction.
+- **Mesh lights** glow but don't light other surfaces.
+- **Depth of field, motion blur and panorama cameras** aren't drawn.
+- **Portal lights, light linking, and linear or no falloff** are left out.
+- **Physical Sky** is drawn from its four-colour approximation, without
+  the sun disc.
+
+## Render Outputs
+
+Besides **Final Color** (and **Alpha**), Storm makes these Render
+Outputs:
+
+| Render Output | From Storm |
+|---|---|
+| **Depth** | Distance from the camera along its view axis; the background is far away. |
+| **Shading Normal**, **Geometric Normal** | The world-space normal of the surface Storm drew. |
+| **Segment ID** | Each item's segment colour. |
+
+Other Render Outputs are left out, with a note naming them. The Render
+Preview keeps using Cycles.
+
+## Storm in the viewport
+
+A 3D view can be drawn live by Storm instead of Operandi's own shading:
+real materials and image maps, the Environment's light, and the scene's
+lights, while you model. Cycles stays the renderer for shadows, bounced
+light, reflections and glass.
+
+1. Open the view's **Display** menu (the button naming the shading
+   style in the view's header).
+2. Pick **Storm**, under the shading styles.
+
+The Display button then says **Storm**. Operandi's grid, the selected
+items' wire, points, edges, the selection and every tool handle still
+draw on top, and they hide behind Storm's surfaces just as they hide
+behind Operandi's own. Selecting and picking work as always: they use
+Operandi's geometry, not Storm's picture.
+
+- **Tumbling** sends Storm only the camera, so it stays smooth.
+  **Editing** sends only what changed: a moved item sends its place, an
+  edited mesh sends that mesh, a changed light or Environment sends the
+  lights or the world. Adding or deleting items or changing materials
+  sends the whole scene again.
+- **While it starts**, the view's lower-left corner says "Storm:
+  Starting Storm…" with the seconds waited, until the first picture.
+  After that it just says **Storm**; hover it to see what Storm can't
+  draw of this scene (for example "Storm can't draw shadows on macOS
+  yet … use Cycles for shadows").
+- **A scene with no lights** is lit from the camera in this view so you
+  can see it (the note says so). A render (F9) with Storm stays black,
+  as the scene asks.
+- **If Storm stops** (it runs as its own program, so a crash never takes
+  Operandi down), the corner says **Storm stopped** with the reason on
+  hover, and a **Restart** button starts it again.
+- **To go back**, pick any shading style in the Display menu.
+
+Each view has its own choice: one view can show Storm while another
+shows Wireframe. The choice isn't saved with the scene or the layout.
+`operandi.view.hydra on:true` (or `on:false`; bare toggles) does the
+same from a script for the active view.
+
+Storm in the viewport is on the Mac only for now; on other computers,
+or with the Hydra kit turned off, the Display menu doesn't list it.
+
+## Turning it off
+
+Storm comes in a kit called **hydra**, inside the app, and is on until
+you turn it off. To turn it off, run `operandi.kit.disable id:hydra`;
+`operandi.kit.enable id:hydra` turns it back on. `operandi.kit.list`
+shows it as "on, bundled". A scene set to Storm then says so when you
+press F9, and you can pick Cycles instead.
+
+On Windows and Linux the choice shows **Storm (Hydra) (not available on
+this computer)** for now.
+
+## For kit authors: seeing what Storm got
+
+Storm reads a USD stage the kit builds in memory from the render
+snapshot. To look at that stage:
+
+1. Start Operandi with `OPERANDI_HYDRA_DUMP_USDA=1` in its environment
+   (and `OPERANDI_KEEP_RENDER_SNAPSHOT=1` to keep the render's folders).
+2. Render. The render's notes say where `scene.usda` was written.
+3. Open it in any USD viewer. Without `OPERANDI_KEEP_RENDER_SNAPSHOT`,
+   the copy kept is `last-scene.usda` in the kit's cache folder.
+
+The kit's helper is its own program, `operandi-hydra`, under the Apache
+licence; it reads the snapshot described in [The render snapshot
+(ORS)](../kits/ors.md) and speaks [helper protocol 2](../kits/renderers.md).
+
+## Related
+
+- [Renderers and helper protocol 2](../kits/renderers.md)
+- [The render snapshot (ORS)](../kits/ors.md)
+- [Render passes](render-passes.md)

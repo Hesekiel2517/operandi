@@ -3,7 +3,7 @@
 //! and edges; the shading normal is the patch's own (from its slopes)
 //! instead of the average of the pieces around each point, so lit pixels
 //! may differ slightly.
-use super::*;
+use crate::*;
 
 fn wavy(n: u32) -> operandi_core::Mesh {
     let mut mesh = operandi_core::Mesh::default();
@@ -45,7 +45,7 @@ fn picture_with_representation(
     patches: bool,
     expect_patches: bool,
 ) -> Option<(Vec<u8>, [u32; 2], Option<u64>)> {
-    let state = super::performance_tests::headless_gpu()?;
+    let state = crate::performance_tests::headless_gpu()?;
     crate::subd_gpu::set_off(!patches);
     crate::subd_gpu::set_min_pieces(0);
     let ctx = Context::default();
@@ -66,7 +66,7 @@ fn picture_with_representation(
     a.camera.pitch -= 0.3;
     setup(&mut a);
     for _ in 0..3 {
-        super::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
     }
     crate::subd_gpu::set_off(false);
     assert_eq!(
@@ -239,7 +239,7 @@ fn resident_megabytes() -> f64 {
 #[test]
 #[ignore = "opt-in benchmark of the reference subdivided sphere"]
 fn subdivided_sphere_orbit() {
-    use super::perf_drags_tests::{Bench, ms, one, report};
+    use crate::perf_drags_tests::{Bench, ms, one, report};
     let pair = |key: &str, default: [u32; 2]| -> [u32; 2] {
         std::env::var(key)
             .ok()
@@ -251,7 +251,7 @@ fn subdivided_sphere_orbit() {
     };
     let [segments, rings] = pair("OPERANDI_GLOBE", [3000, 1500]);
     let [w, h] = pair("OPERANDI_BENCH_SIZE", [1600, 1000]);
-    let state = super::performance_tests::headless_gpu().expect("graphics device");
+    let state = crate::performance_tests::headless_gpu().expect("graphics device");
     let ctx = Context::default();
     theme::install(&ctx);
     let b = Bench {
@@ -309,7 +309,7 @@ fn subdivided_sphere_orbit() {
         for _ in 0..frames {
             a.camera.yaw += std::f64::consts::TAU / frames as f64;
             let t = std::time::Instant::now();
-            std::hint::black_box(super::tests::draw(a, &b.ctx, b.size, vec![]));
+            std::hint::black_box(crate::tests::draw(a, &b.ctx, b.size, vec![]));
             cpu.push(ms(t));
             let t = std::time::Instant::now();
             let _ = b
@@ -338,7 +338,7 @@ fn subdivided_sphere_orbit() {
             }
             a.editor.scene.active_mut().unwrap().mesh = mesh.clone().into();
             let t = std::time::Instant::now();
-            std::hint::black_box(super::tests::draw(&mut a, &b.ctx, b.size, vec![]));
+            std::hint::black_box(crate::tests::draw(&mut a, &b.ctx, b.size, vec![]));
             cpu.push(ms(t));
             let t = std::time::Instant::now();
             let _ = b
@@ -364,7 +364,7 @@ fn subdivided_sphere_orbit() {
 /// from the start.
 #[test]
 fn selecting_polygons_patches_only_their_looks() {
-    let Some(state) = super::performance_tests::headless_gpu() else {
+    let Some(state) = crate::performance_tests::headless_gpu() else {
         println!("no graphics device");
         return;
     };
@@ -386,12 +386,12 @@ fn selecting_polygons_patches_only_their_looks() {
     a.camera.pitch -= 0.3;
     a.run(Command::Mode(Mode::Polygon));
     for _ in 0..2 {
-        super::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
     }
     let builds = a.resident_cache.builds();
     a.editor.scene.selection.faces = vec![100, 101, 117, 5];
     for _ in 0..2 {
-        super::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
     }
     assert_eq!(
         a.resident_cache.builds(),
@@ -419,7 +419,7 @@ fn selecting_polygons_patches_only_their_looks() {
 /// the picture matches the moved mesh drawn from scratch.
 #[test]
 fn moving_points_updates_the_patches_in_place() {
-    let Some(state) = super::performance_tests::headless_gpu() else {
+    let Some(state) = crate::performance_tests::headless_gpu() else {
         println!("no graphics device");
         return;
     };
@@ -438,7 +438,7 @@ fn moving_points_updates_the_patches_in_place() {
     a.camera.yaw += 0.4;
     a.camera.pitch -= 0.3;
     for _ in 0..2 {
-        super::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
     }
     let (builds, updates) = (a.resident_cache.builds(), a.subdivision_cache.updates());
     let lift = |mesh: &mut operandi_core::Mesh, step: f64| {
@@ -450,9 +450,9 @@ fn moving_points_updates_the_patches_in_place() {
     for _ in 0..3 {
         lift(&mut moved, 0.05);
         a.editor.scene.active_mut().unwrap().mesh = moved.clone().into();
-        super::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
     }
-    super::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
+    crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
     assert_eq!(a.resident_cache.builds(), builds, "a drag rebuilt the item");
     // Each frame updates the patches (and the stored surface picking reads).
     assert!(
@@ -576,7 +576,7 @@ fn image_layers_match_the_frozen_surface(patches: bool) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let path = root.join("fixtures/viewport-image-textures/image-layers.opscene");
     let picture_of = |frozen: bool| -> Option<(Vec<u8>, [u32; 2])> {
-        let state = super::performance_tests::headless_gpu()?;
+        let state = crate::performance_tests::headless_gpu()?;
         crate::subd_gpu::set_min_pieces(0);
         crate::subd_gpu::set_off(!patches);
         let ctx = Context::default();
@@ -637,7 +637,7 @@ fn image_layers_match_the_frozen_surface(patches: bool) {
                     .into();
         }
         for _ in 0..3 {
-            super::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
+            crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
         }
         crate::subd_gpu::set_off(false);
         if !frozen {
@@ -680,7 +680,7 @@ fn image_layers_match_the_frozen_surface(patches: bool) {
 /// the picture matches a fresh draw of the creased mesh.
 #[test]
 fn a_crease_on_drawn_patches_makes_them_again() {
-    let Some(state) = super::performance_tests::headless_gpu() else {
+    let Some(state) = crate::performance_tests::headless_gpu() else {
         println!("no graphics device");
         return;
     };
@@ -699,7 +699,7 @@ fn a_crease_on_drawn_patches_makes_them_again() {
     a.camera.yaw += 0.4;
     a.camera.pitch -= 0.3;
     for _ in 0..2 {
-        super::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
     }
     let crease = |m: &mut operandi_core::Mesh| {
         for (a, b) in [(120u32, 121u32), (121, 122), (137, 138)] {
@@ -712,7 +712,7 @@ fn a_crease_on_drawn_patches_makes_them_again() {
     crease(&mut creased);
     a.editor.scene.active_mut().unwrap().mesh = creased.clone().into();
     for _ in 0..2 {
-        super::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
     }
     let (_, size, after) = a.viewport_gpu.as_ref().unwrap().read_views().remove(0);
     let Some((fresh, _, _)) = picture(

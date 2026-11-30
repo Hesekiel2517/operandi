@@ -5,7 +5,7 @@
 //! `Command::SelectTool` (select_tools.rs): one undo step that changes only
 //! the selection. Dialogs use the shared dialog (UIC-80..99) and keep their
 //! last values (UIC-95).
-use super::*;
+use crate::*;
 use operandi_core::DetriangulateOptions;
 use operandi_core::select_tools::{
     COLINEAR_DISTANCE, COPLANAR_FLATNESS, ConditionalLoopOptions, CoplanarPolygonOptions,
@@ -14,7 +14,7 @@ use operandi_core::select_tools::{
 
 /// Which dialog is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum SelectDialogKind {
+pub(crate) enum SelectDialogKind {
     Sharp,
     CoplanarEdges,
     Colinear,
@@ -22,6 +22,43 @@ pub(super) enum SelectDialogKind {
     ConditionalLoop,
     /// SL-50: live; each change re-runs from the start polygons.
     CoplanarPolygons,
+    /// Taz' conditional selection kits (select_conditional.rs).
+    EdgesByLength,
+    EdgesByNormal,
+    EdgesByDirection,
+    PolygonsByArea,
+    RandomSelection,
+    EdgesByPolygonAngle,
+    ColinearByAngle,
+}
+
+const COMPARE: [&str; 3] = ["Less Than", "Range", "Greater Than"];
+
+/// A Compare from a dialog's `compare`, `value`, `min` and `max` rows.
+fn compare(v: &form::Values) -> operandi_core::select_conditional::Compare {
+    use operandi_core::select_conditional::Compare;
+    match v.choice("compare") {
+        0 => Compare::Less(v.number("value")),
+        2 => Compare::Greater(v.number("value")),
+        _ => Compare::Range(v.number("min"), v.number("max")),
+    }
+}
+
+/// The Compare rows of a conditional kit, in `unit`.
+fn compare_rows(unit: form::Unit, value: f64, min: f64, max: f64, what: &str) -> Vec<form::Row> {
+    use form::Row;
+    vec![
+        Row::choice("compare", "Operator", &COMPARE, 1),
+        Row::number("value", what, unit, value)
+            .range(0., 1e9)
+            .tip("Less Than and Greater Than compare with this"),
+        Row::number("min", "Minimum", unit, min)
+            .range(0., 1e9)
+            .tip("Range: from"),
+        Row::number("max", "Maximum", unit, max)
+            .range(0., 1e9)
+            .tip("Range: to"),
+    ]
 }
 impl SelectDialogKind {
     fn title(self) -> &'static str {
@@ -32,11 +69,69 @@ impl SelectDialogKind {
             Self::Diagonal => "Select Diagonal Edges",
             Self::ConditionalLoop => "Conditional Loop Tool",
             Self::CoplanarPolygons => "Coplanar Polygons Tool",
+            Self::EdgesByLength => "Select Edges by Length",
+            Self::EdgesByNormal => "Select Edges by Normal",
+            Self::EdgesByDirection => "Select Edges by Direction",
+            Self::PolygonsByArea => "Select Polygons by Area",
+            Self::RandomSelection => "Random Selection",
+            Self::EdgesByPolygonAngle => "Select Edges by Polygon Angle",
+            Self::ColinearByAngle => "Select Colinear Points by Angle",
         }
     }
     fn rows(self) -> Vec<form::Row> {
         use form::{Row, Unit};
+        let deselect = || {
+            Row::check("deselect", "Deselect", false)
+                .tip("Take the matching elements out of the selection instead")
+        };
         match self {
+            Self::EdgesByLength => {
+                let mut rows = compare_rows(Unit::Distance, 0.1, 0., 1., "Length");
+                rows.push(deselect());
+                rows
+            }
+            Self::EdgesByNormal => vec![
+                Row::number("tolerance", "Tolerance", Unit::Angle, 0.)
+                    .range(0., 180.)
+                    .tip("Most angle between an edge's normal and the last selected edge's"),
+                Row::choice("open_edges", "Open Edges", &["Polygon Normal", "Outward"], 1)
+                    .tip("A border edge's normal: its polygon's, or out of the polygon across the edge"),
+                deselect(),
+            ],
+            Self::EdgesByDirection => vec![
+                Row::number("tolerance", "Tolerance", Unit::Angle, 0.)
+                    .range(0., 90.)
+                    .tip("Most angle between an edge and the last selected edge, either way along it"),
+                deselect(),
+            ],
+            Self::PolygonsByArea => {
+                let mut rows = compare_rows(Unit::Scalar, 0.01, 0., 1., "Area");
+                rows.push(deselect());
+                rows
+            }
+            Self::RandomSelection => vec![
+                Row::number("seed", "Seed", Unit::Count, 0.).range(0., 4.29e9),
+                Row::number("percentage", "Percentage", Unit::Percent, 50.)
+                    .range(0., 100.)
+                    .tip("About this share of the current mode's elements is picked"),
+                deselect(),
+            ],
+            Self::EdgesByPolygonAngle => {
+                let mut rows = vec![
+                    Row::check("convex", "Convex", true).tip("Ridges: the polygons fall away from the edge"),
+                    Row::check("concave", "Concave", false).tip("Valleys: the polygons rise from the edge"),
+                ];
+                rows.extend(compare_rows(Unit::Angle, 30., 30., 180., "Angle"));
+                rows[2] = Row::choice("compare", "Operator", &COMPARE, 2);
+                rows.push(deselect());
+                rows
+            }
+            Self::ColinearByAngle => vec![
+                Row::number("angle", "Angle", Unit::Angle, 1.)
+                    .range(0., 180.)
+                    .tip("Most bend where a point's two edges meet; polylines count too"),
+                deselect(),
+            ],
             Self::Sharp => vec![
                 Row::number("min", "Minimum Angle", Unit::Angle, SHARP_MIN).range(0., 180.),
                 Row::number("max", "Maximum Angle", Unit::Angle, SHARP_MAX)
@@ -114,9 +209,9 @@ impl SelectDialogKind {
 }
 
 /// The open dialog.
-pub(super) struct SelectDialog {
-    pub(super) kind: SelectDialogKind,
-    pub(super) form: form::Dialog,
+pub(crate) struct SelectDialog {
+    pub(crate) kind: SelectDialogKind,
+    pub(crate) form: form::Dialog,
     /// Coplanar Polygons: the start polygons, the values last run and how
     /// many undo steps the dialog has added (Cancel takes them back).
     start: Vec<u32>,
@@ -165,6 +260,42 @@ impl SelectDialog {
                 start: self.start.clone(),
                 options: self.coplanar(),
             },
+            kit => {
+                use operandi_core::select_conditional::{
+                    ConditionalRule as R, ConditionalSelect, OpenEdges,
+                };
+                let rule = match kit {
+                    SelectDialogKind::EdgesByLength => R::EdgeLength(compare(v)),
+                    SelectDialogKind::EdgesByNormal => R::EdgeNormal {
+                        tolerance: v.number("tolerance"),
+                        open_edges: if v.choice("open_edges") == 0 {
+                            OpenEdges::PolygonNormal
+                        } else {
+                            OpenEdges::Outward
+                        },
+                    },
+                    SelectDialogKind::EdgesByDirection => R::EdgeDirection {
+                        tolerance: v.number("tolerance"),
+                    },
+                    SelectDialogKind::PolygonsByArea => R::PolygonArea(compare(v)),
+                    SelectDialogKind::RandomSelection => R::Random {
+                        seed: v.number("seed").round().clamp(0., u32::MAX as f64) as u32,
+                        percentage: v.number("percentage"),
+                    },
+                    SelectDialogKind::EdgesByPolygonAngle => R::EdgePolygonAngle {
+                        compare: compare(v),
+                        convex: v.bool("convex"),
+                        concave: v.bool("concave"),
+                    },
+                    _ => R::ColinearAngle {
+                        angle: v.number("angle"),
+                    },
+                };
+                SelectRequest::Conditional(ConditionalSelect {
+                    rule,
+                    deselect: v.bool("deselect"),
+                })
+            }
         }
     }
     fn coplanar(&self) -> CoplanarPolygonOptions {
@@ -184,27 +315,53 @@ fn parse_args(
     values: &mut form::Values,
     rest: &str,
 ) -> std::result::Result<(), String> {
-    let rows = kind.rows();
+    parse_form_args(kind.title(), &kind.rows(), values, rest)
+}
+
+/// `name:value` arguments over a dialog's values, keyed by its rows
+/// (numbers, checkboxes, choices by number or name, text).
+pub(crate) fn parse_form_args(
+    title: &str,
+    rows: &[form::Row],
+    values: &mut form::Values,
+    rest: &str,
+) -> std::result::Result<(), String> {
     for arg in rest.split_whitespace() {
         let (key, value) = operandi_core::command_line::named(arg);
         let Some(key) = key else {
             return Err(format!(
                 "{}: arguments are name:value, not \"{arg}\"",
-                kind.title()
+                title
             ));
         };
         let row = rows
             .iter()
             .find(|r| r.key.eq_ignore_ascii_case(key))
-            .ok_or_else(|| format!("{}: unknown argument \"{arg}\"", kind.title()))?;
-        let parsed = match values.get(&row.key) {
-            Some(form::Value::Bool(_)) => {
+            .ok_or_else(|| format!("{}: unknown argument \"{arg}\"", title))?;
+        let parsed = match (values.get(&row.key), &row.kind) {
+            (Some(form::Value::Bool(_)), _) => {
                 form::Value::Bool(operandi_core::command_args::boolean(key, value)?)
             }
+            // A choice by its number or its name (`compare:range`).
+            (Some(form::Value::Choice(_)), form::Kind::Choice(options)) => {
+                let squash = |s: &str| s.to_ascii_lowercase().replace([' ', '_', '-'], "");
+                let index = value.parse::<usize>().ok().or_else(|| {
+                    options.iter().position(|o| {
+                        squash(o) == squash(value) || squash(o).starts_with(&squash(value))
+                    })
+                });
+                match index {
+                    Some(i) if i < options.len() => form::Value::Choice(i),
+                    _ => {
+                        return Err(format!("{}: {key} is one of {}", title, options.join(", ")));
+                    }
+                }
+            }
+            (Some(form::Value::Text(_)), _) => form::Value::Text(value.to_owned()),
             _ => form::Value::Number(
                 value
                     .parse::<f64>()
-                    .map_err(|_| format!("{}: {key} must be a number", kind.title()))?,
+                    .map_err(|_| format!("{}: {key} must be a number", title))?,
             ),
         };
         values.set(&row.key, parsed);
@@ -215,7 +372,7 @@ fn parse_args(
 impl Operandi {
     /// A "..." button: open its dialog with the last values. With
     /// arguments (a script line) it runs at once with them.
-    pub(super) fn select_tool_line(&mut self, kind: SelectDialogKind, rest: &str) {
+    pub(crate) fn select_tool_line(&mut self, kind: SelectDialogKind, rest: &str) {
         if self.select_dialog.is_some() {
             return;
         }
@@ -290,7 +447,7 @@ impl Operandi {
     }
 
     /// The open dialog, once per frame.
-    pub(super) fn select_tools_dialog(&mut self, ctx: &Context) {
+    pub(crate) fn select_tools_dialog(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.select_dialog.take() else {
             return;
         };
@@ -326,18 +483,18 @@ impl Operandi {
 
     /// Conditional Loop (SL-60): the button runs with the starting values
     /// and Loop From: Last.
-    pub(super) fn conditional_loop(&mut self) {
+    pub(crate) fn conditional_loop(&mut self) {
         self.run_select_tool(SelectRequest::ConditionalLoop(Default::default()));
     }
 
     /// Shortest Path (SL-01).
-    pub(super) fn shortest_path(&mut self) {
+    pub(crate) fn shortest_path(&mut self) {
         self.run_select_tool(SelectRequest::ShortestPath);
     }
 
     /// Lazy Selection and Shortest Path Mode: global toggles kept with the
     /// selection preferences.
-    pub(super) fn toggle_selection_preference(&mut self, lazy: bool) {
+    pub(crate) fn toggle_selection_preference(&mut self, lazy: bool) {
         let p = &mut self.selection_preferences;
         let (name, on) = if lazy {
             p.lazy_selection = !p.lazy_selection;
@@ -358,7 +515,7 @@ impl Operandi {
     /// SL-03 (provisional, SL-Q6): with Shortest Path Mode on, a Shift+click
     /// that added an element also adds the path to it from the element
     /// selected before. Call after the click's selection change.
-    pub(super) fn shortest_path_after_click(&mut self, shift: bool, ctrl: bool) {
+    pub(crate) fn shortest_path_after_click(&mut self, shift: bool, ctrl: bool) {
         if !self.selection_preferences.shortest_path_mode || !shift || ctrl {
             return;
         }

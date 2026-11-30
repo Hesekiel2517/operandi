@@ -28,8 +28,8 @@
 //! `ex_002_actual_panel_uv_map_selector_retains_v_after_deselection` test uses
 //! the same quad plus an empty Texture UV definition; its own comment states
 //! that fixture and what it does and does not establish.
-use super::tests::{draw, key, pointer};
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 use egui::accesskit::{self, Role};
 use operandi_core::{ExtrudeMode, ExtrudeUvs, Mesh};
 

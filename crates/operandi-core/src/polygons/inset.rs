@@ -203,7 +203,7 @@ pub fn shift_geometry(source: &Mesh, selected: &[u32], shift: f64) -> Result<Ins
 }
 
 /// Least-squares affine map from a polygon's plane to its corner UVs.
-struct Affine {
+pub(crate) struct Affine {
     origin: DVec3,
     u: DVec3,
     v: DVec3,
@@ -213,7 +213,7 @@ struct Affine {
     b: DVec2,
 }
 impl Affine {
-    fn fit(m: &Mesh, f: usize, uvs: &[Option<DVec2>]) -> Option<Self> {
+    pub(crate) fn fit(m: &Mesh, f: usize, uvs: &[Option<DVec2>]) -> Option<Self> {
         let ring = &m.faces[f].vertices;
         let normal = m.normal(f).try_normalize()?;
         let u = normal.any_orthonormal_vector();
@@ -255,7 +255,7 @@ impl Affine {
             b: pick(solve(2)),
         })
     }
-    fn at(&self, q: DVec3) -> DVec2 {
+    pub(crate) fn at(&self, q: DVec3) -> DVec2 {
         let d = q - self.origin;
         self.c + self.a * d.dot(self.u) + self.b * d.dot(self.v)
     }

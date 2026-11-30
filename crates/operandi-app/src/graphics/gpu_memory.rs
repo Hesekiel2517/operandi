@@ -21,6 +21,16 @@ const LOW: f64 = 0.70;
 const RETURN: f64 = 0.75;
 /// How often the card is asked (cheap, but not every frame).
 const EVERY: Duration = Duration::from_millis(250);
+/// Bytes one drawn triangle is expected to take before any are held to
+/// measure from: the card's copy of the fill and wire, about 1 KB a plain
+/// quad (three 52-byte fill corners a triangle, and a 360-byte stroke for
+/// each side two quads share). The viewport's own lists no longer count:
+/// they go back once uploaded (gpu_scene.rs `Resident::release`; with
+/// them it was about 2.2 KB a quad, big-scene-perf 2026-11-28). Opening a
+/// big scene plans its stand-ins with it, so the first frame no longer
+/// builds every item before the first reading (it ran past 150 GB on a
+/// 17,000-item scene).
+const PRIOR_PER_TRIANGLE: f64 = 600.;
 
 /// The card's memory now, in bytes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,9 +53,19 @@ impl MemoryWatch {
     /// estimated from the items the card holds now, so one reading can
     /// replace as many items as it takes. The meshes being edited
     /// (`keep`) are never stand-ins.
+    #[cfg(test)]
     pub fn update(&mut self, sample: Sample, items: &[(u64, u64)], keep: &BTreeSet<u64>) {
+        let items: Vec<(u64, u64, bool)> = items.iter().map(|&(id, t)| (id, t, true)).collect();
+        self.plan(sample, &items, keep);
+    }
+
+    /// `update`, where some items aren't built yet (`.2` false: a scene
+    /// just opened, or items just shown). Those count at the bytes per
+    /// triangle measured from the built ones (`PRIOR_PER_TRIANGLE` while
+    /// none are), so the heaviest become stand-ins before they are built.
+    pub fn plan(&mut self, sample: Sample, items: &[(u64, u64, bool)], keep: &BTreeSet<u64>) {
         self.last = Some(sample);
-        let present: BTreeSet<u64> = items.iter().map(|&(id, _)| id).collect();
+        let present: BTreeSet<u64> = items.iter().map(|&(id, _, _)| id).collect();
         self.stand_ins
             .retain(|id| present.contains(id) && !keep.contains(id));
         if sample.budget == 0 {
@@ -54,17 +74,29 @@ impl MemoryWatch {
         }
         let budget = sample.budget as f64;
         let used = sample.used as f64;
-        let held: u64 = items
-            .iter()
-            .filter(|(id, _)| !self.stand_ins.contains(id))
-            .map(|&(_, t)| t)
-            .sum();
-        // Bytes per triangle; nothing to go on with no triangles held.
-        let per = if held > 0 { used / held as f64 } else { 0. };
+        let drawn = |built: bool| -> u64 {
+            items
+                .iter()
+                .filter(|&&(id, _, b)| b == built && !self.stand_ins.contains(&id))
+                .map(|&(_, t, _)| t)
+                .sum()
+        };
+        let (held, pending) = (drawn(true), drawn(false));
+        // Bytes per triangle, from what the card holds; before anything is
+        // held, the prior.
+        let per = if held > 0 {
+            used / held as f64
+        } else if pending > 0 {
+            PRIOR_PER_TRIANGLE
+        } else {
+            0.
+        };
+        // What use will be once the views have built every item shown.
+        let used = used + pending as f64 * per;
         if used > HIGH * budget && per > 0. {
             let mut heaviest: Vec<(u64, u64)> = items
                 .iter()
-                .copied()
+                .map(|&(id, t, _)| (id, t))
                 .filter(|(id, t)| *t > 0 && !self.stand_ins.contains(id) && !keep.contains(id))
                 .collect();
             heaviest.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
@@ -81,7 +113,7 @@ impl MemoryWatch {
             let per = if per > 0. { per } else { f64::INFINITY };
             let lightest = items
                 .iter()
-                .copied()
+                .map(|&(id, t, _)| (id, t))
                 .filter(|(id, _)| self.stand_ins.contains(id))
                 .min_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
             if let Some((id, triangles)) = lightest
@@ -137,6 +169,26 @@ pub fn sample(device: &egui_wgpu::wgpu::Device) -> Option<Sample> {
     })
 }
 
+/// Half the computer's memory (read once); no limit when unknown.
+fn half_the_memory() -> u64 {
+    static HALF: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *HALF.get_or_init(|| {
+        let total = sysinfo::System::new().ok().map_or(0, |mut s| {
+            s.refresh_memory_specifics(sysinfo::MemoryRefreshKind::nothing().with_ram());
+            s.total_memory()
+        });
+        if total == 0 { u64::MAX } else { total / 2 }
+    })
+}
+
+/// Bytes of built lists the viewport keeps for edits to patch
+/// (gpu_scene.rs `Resident::release`): an eighth of the computer's memory,
+/// 2 GB at least. The meshes being edited rarely come near it; a scene
+/// with thousands of meshes selected would.
+pub fn list_budget() -> u64 {
+    (half_the_memory() / 4).max(2 << 30)
+}
+
 #[cfg(not(target_os = "macos"))]
 pub fn sample(_device: &egui_wgpu::wgpu::Device) -> Option<Sample> {
     None
@@ -145,7 +197,7 @@ pub fn sample(_device: &egui_wgpu::wgpu::Device) -> Option<Sample> {
 impl Operandi {
     /// Once a frame: read the card (every `EVERY`) and update the
     /// stand-ins from the items the views draw.
-    pub(super) fn watch_gpu_memory(&mut self) {
+    pub(crate) fn watch_gpu_memory(&mut self) {
         let Some(gpu) = &self.viewport_gpu else {
             return;
         };
@@ -155,6 +207,22 @@ impl Operandi {
         let Some(sample) = sample(&gpu.state.device) else {
             return;
         };
+        // On Apple silicon the card's memory is the computer's: count the
+        // viewport's own copy of the geometry too (gpu_scene.rs `bytes`),
+        // and keep the budget to half the computer's memory, and to what
+        // the geometry holds now plus what is still available: the scene
+        // itself, undo, the system and other apps need the rest (a
+        // 100,000-item scene held 19 GB before its first frame, and the
+        // card's own budget alone let the app pass 70 GB on a 64 GB Mac,
+        // big-scene-perf 2026-11-28).
+        let used = sample.used + self.resident_cache.bytes();
+        let sample = Sample {
+            used,
+            budget: sample
+                .budget
+                .min(half_the_memory())
+                .min(used.saturating_add(crate::free_memory::free_bytes())),
+        };
         let items = self.item_triangles();
         let keep = self
             .editor
@@ -162,12 +230,13 @@ impl Operandi {
             .shown_active_meshes()
             .into_iter()
             .collect();
-        self.gpu_memory.update(sample, &items, &keep);
+        self.gpu_memory.plan(sample, &items, &keep);
     }
 
     /// Each drawn item's triangles, counted as `drawn_triangles` counts
-    /// them (a lookup per item for those on the card).
-    fn item_triangles(&self) -> Vec<(u64, u64)> {
+    /// them (a lookup per item for those on the card), and whether it is
+    /// built (on the card) yet.
+    pub(crate) fn item_triangles(&self) -> Vec<(u64, u64, bool)> {
         let shown = self
             .editor
             .scene
@@ -183,13 +252,8 @@ impl Operandi {
             .iter()
             .filter(|i| i.visible && !hidden.contains(&i.id))
             .map(|i| {
-                let triangles = self.resident_cache.drawn_triangles(i).unwrap_or_else(|| {
-                    operandi_core::subdivision::drawn_triangles(
-                        &i.mesh,
-                        &i.subdivision.clone().unwrap_or_default(),
-                    )
-                });
-                (i.id, triangles)
+                let (triangles, built) = self.resident_cache.triangles(i);
+                (i.id, triangles, built)
             })
             .collect()
     }
@@ -298,6 +362,57 @@ mod tests {
         // Deleted items stop being stand-ins.
         w.update(sample, &[(1, 1_000_000)], &none());
         assert!(w.stand_ins.is_empty());
+    }
+
+    #[test]
+    fn items_not_built_yet_are_planned_before_they_are_built() {
+        // A scene just opened: nothing on the card, 40M triangles to build
+        // against a 10 GB budget at the prior's 0.6 KB a triangle.
+        let mut w = MemoryWatch::default();
+        let items = [
+            (1, 20_000_000, false),
+            (2, 15_000_000, false),
+            (3, 4_000_000, false),
+            (4, 1_000_000, false),
+        ];
+        let empty = Sample {
+            used: 0,
+            budget: 10 * GB,
+        };
+        w.plan(empty, &items, &none());
+        assert_eq!(
+            w.stand_ins,
+            BTreeSet::from([1, 2]),
+            "the heaviest wait as boxes"
+        );
+        // A small scene keeps everything.
+        let mut w = MemoryWatch::default();
+        w.plan(
+            empty,
+            &[(1, 2_000_000, false), (2, 1_000_000, true)],
+            &none(),
+        );
+        assert!(w.stand_ins.is_empty());
+    }
+
+    #[test]
+    fn items_not_built_count_at_the_measured_cost() {
+        // 1M triangles held in 3 GB (3 KB each): 2M more would reach 9 of
+        // 10 GB, so the bigger pending item waits.
+        let mut w = MemoryWatch::default();
+        w.plan(
+            Sample {
+                used: 3 * GB,
+                budget: 10 * GB,
+            },
+            &[
+                (1, 1_000_000, true),
+                (2, 1_500_000, false),
+                (3, 500_000, false),
+            ],
+            &none(),
+        );
+        assert_eq!(w.stand_ins, BTreeSet::from([2]));
     }
 
     #[test]

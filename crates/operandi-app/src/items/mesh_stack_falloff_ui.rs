@@ -6,13 +6,53 @@
 //! it, beside the op's own tab (MSF-04); a falloff item picked in the
 //! Items list shows the same rows on its Falloff tab.
 //!
-//! One falloff per op for now (MSF-22): adding or linking one replaces the
-//! op's falloff. The slot is typed (MSF-06): only ops whose type declares a
-//! Falloffs slot show it, and it takes falloff items only.
-use super::*;
-use crate::tree_list::{RowIcon, TreeRow};
+//! Several falloffs per op (GitHub #118): the Falloffs row lists every
+//! falloff linked into the op, top to bottom as they stack (the bottom
+//! one is evaluated first), then (Add Falloff), which adds a row on top.
+//! Each row has its own Enable (the eye, as op rows), Invert and Blend,
+//! shown on the falloff's tab in Properties; rows drag to reorder. The
+//! slot is typed (MSF-06): only ops whose type declares a Falloffs slot
+//! show it, and it takes falloff items only.
+use crate::tree_list::{Cell, RowIcon, TreeRow};
+use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::mesh_stack_editor::OpRef;
-use operandi_core::meshop_tool_chain::{FalloffEdit, FalloffKind, takes_falloff};
+use operandi_core::meshop_tool_chain::{
+    ChainLink, FalloffBlend, FalloffEdit, FalloffKind, takes_falloff,
+};
+
+/// Why a row's Blend is greyed (F-4): the bottom row that's on starts the
+/// weight. Shared with the list's tooltip.
+const BLEND_UNUSED: &str = "Unused: this is the bottom falloff that's on, so it starts the weight \
+                            and its Blend changes nothing";
+/// Why a row's Invert and Blend are greyed while it's off.
+const ROW_OFF: &str = "Turn Enable on to use this falloff row";
+
+/// Whether `row` is the bottom row that's on (its Blend is unused, F-4).
+fn starts_weight(rows: &[ChainLink], row: &ChainLink) -> bool {
+    row.enable
+        && rows
+            .iter()
+            .find(|l| l.enable)
+            .is_some_and(|l| l.falloff == row.falloff)
+}
+
+/// A row's tooltip summary: "Add", "Subtract, inverted", "Off".
+fn row_summary(rows: &[ChainLink], row: &ChainLink) -> String {
+    if !row.enable {
+        return "Off: skipped".into();
+    }
+    let blend = if starts_weight(rows, row) {
+        "Starts the weight"
+    } else {
+        row.blend.label()
+    };
+    if row.invert {
+        format!("{blend}, inverted")
+    } else {
+        blend.to_owned()
+    }
+}
 
 /// The Add browser for an op's Tool Chain.
 pub(crate) const ADD_FALLOFF: &str = "add-falloff";
@@ -206,12 +246,13 @@ impl Operandi {
         chain.icon = RowIcon::Icon(crate::icons::Icon::Falloff);
         chain.fixed = true;
         chain.tip = Some(
-            "The falloff that shapes this operation (only this one, and any other \
-             operation it is linked to)"
+            "The falloffs that shape this operation, stacked: the bottom one starts the weight \
+             and each one above blends in. Drag a falloff to reorder"
                 .into(),
         );
         rows.push(chain);
-        for link in &op.falloffs {
+        // Top to bottom as they stack: the last row is evaluated first.
+        for link in op.falloffs.iter().rev() {
             let name = self
                 .editor
                 .scene
@@ -221,6 +262,15 @@ impl Operandi {
             let mut row = TreeRow::new(OpKey::Falloff(item, op.id, link.falloff), 2, name, 2);
             row.icon = RowIcon::Icon(crate::icons::Icon::Falloff);
             row.fixed = true;
+            // F-8: drag within the op's Falloffs to reorder.
+            row.draggable = true;
+            // F-2: the row's Enable, as an op row's (UIC-01 eye).
+            row.cells[0] = Cell::Toggle {
+                on: link.enable,
+                tip: "On or off · off skips this falloff".into(),
+                dimmed: false,
+            };
+            row.style.dimmed = !link.enable;
             let picked = self.mesh_stack_falloff == Some((OpRef { item, op: op.id }, link.falloff))
                 && self.editor.meshop_row
                     == Some(operandi_core::mesh_stack_editor::OpRow {
@@ -233,10 +283,11 @@ impl Operandi {
                 tree_list::Selected::No
             };
             let users = self.editor.scene.falloff_users(link.falloff).len();
+            let summary = row_summary(&op.falloffs, link);
             row.tip = Some(if users > 1 {
-                format!("Shared: shapes {users} operations")
+                format!("{summary} · Shared: shapes {users} operations")
             } else {
-                "Its settings are on its own tab in Properties".into()
+                format!("{summary} · Its settings are on its own tab in Properties")
             });
             rows.push(row);
         }
@@ -246,8 +297,8 @@ impl Operandi {
         add.tip = Some(if op.falloffs.is_empty() {
             "Add a falloff: a new one fitted to this operation, or one already in the scene".into()
         } else {
-            "Replace this operation's falloff with a new or existing one (one per operation for \
-             now)"
+            "Add another falloff on top: a new one fitted to this operation, or one already in \
+             the scene"
                 .into()
         });
         rows.push(add);
@@ -273,14 +324,14 @@ impl Operandi {
             && let Some(edit) = picked_edit(&id, op)
         {
             self.run(Command::MeshOpFalloff(Box::new(edit)));
-            // The new falloff's tab comes up.
+            // The new falloff's tab comes up: it's the new top row.
             if let Some(f) = self
                 .editor
                 .scene
                 .item(op.item)
                 .and_then(|i| i.mesh_stack.as_ref())
                 .and_then(|s| s.index_of(op.op).map(|n| &s.ops[n]))
-                .and_then(|o| o.falloffs.first())
+                .and_then(|o| o.falloffs.last())
                 .map(|l| l.falloff)
             {
                 self.pick_op_falloff(op, f);
@@ -332,6 +383,64 @@ impl Operandi {
             })
             .unwrap_or_default();
         let layers = item.falloff.as_ref().expect("checked").layers.clone();
+        // F-2: this falloff's row under the op it's shown for.
+        let chain: Vec<ChainLink> = op
+            .and_then(|r| {
+                let s = scene.item(r.item)?.mesh_stack.as_ref()?;
+                Some(s.ops[s.index_of(r.op)?].falloffs.clone())
+            })
+            .unwrap_or_default();
+        let link = chain.iter().find(|l| l.falloff == falloff).copied();
+        let mut row_edit = None;
+        if let (Some(op), Some(link)) = (op, link) {
+            rows::section(ui, "Falloff Row", false, |ui| {
+                let (mut enable, mut invert, mut blend) = (link.enable, link.invert, link.blend);
+                rows::check_d(
+                    ui,
+                    "Enable",
+                    &mut enable,
+                    true,
+                    "Use this falloff in this operation; off skips it (the eye in the list)",
+                );
+                let off = crate::unavailable::unless(link.enable, ROW_OFF);
+                ui.gated_ui(off, |ui| {
+                    rows::check_d(
+                        ui,
+                        "Invert",
+                        &mut invert,
+                        false,
+                        "Use 1 minus this falloff's weight, in this operation only",
+                    );
+                });
+                // UIC-92/117: greyed in place, never hidden, with its reason.
+                let unused = crate::unavailable::first([
+                    off,
+                    crate::unavailable::unless(!starts_weight(&chain, &link), BLEND_UNUSED),
+                ]);
+                ui.gated_ui(unused, |ui| {
+                    let options: Vec<(FalloffBlend, &str)> =
+                        FalloffBlend::ALL.map(|b| (b, b.label())).to_vec();
+                    rows::choice_d(
+                        ui,
+                        "Blend",
+                        &mut blend,
+                        &FalloffBlend::Add,
+                        &options,
+                        "How this falloff combines with the ones below it: Override uses only \
+                         this one; Add, Subtract, Multiply, Min and Max combine, kept to 0-100 %",
+                    );
+                });
+                if (enable, invert, blend) != (link.enable, link.invert, link.blend) {
+                    row_edit = Some(FalloffEdit::SetRow {
+                        op,
+                        falloff,
+                        enable: (enable != link.enable).then_some(enable),
+                        invert: (invert != link.invert).then_some(invert),
+                        blend: (blend != link.blend).then_some(blend),
+                    });
+                }
+            });
+        }
         let mut next = None;
         let mut unlink = false;
         let mut select = false;
@@ -385,6 +494,9 @@ impl Operandi {
                 layers,
             })));
             self.editor.history.undo_fold = previous;
+        }
+        if let Some(edit) = row_edit {
+            self.run(Command::MeshOpFalloff(Box::new(edit)));
         }
         if unlink && let Some(op) = op {
             self.run(Command::MeshOpFalloff(Box::new(FalloffEdit::Unlink {

@@ -25,6 +25,11 @@
       "shortcut": "Inset"
     },
     {
+      "command": "Smart Inset",
+      "label": "Smart Inset",
+      "shortcut": "Smart Inset"
+    },
+    {
       "command": "Bridge",
       "label": "Bridge",
       "shortcut": "Bridge"
@@ -33,6 +38,16 @@
       "command": "Set Part",
       "label": "Set Part...",
       "shortcut": "Set Part"
+    },
+    {
+      "command": "Auto Part by Distance...",
+      "label": "Auto Part by Distance...",
+      "shortcut": "Auto Part by Distance..."
+    },
+    {
+      "command": "Straight Skeleton...",
+      "label": "Straight Skeleton...",
+      "shortcut": "Straight Skeleton..."
     },
     {
       "command": "Detriangulate",

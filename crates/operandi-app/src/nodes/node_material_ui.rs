@@ -8,7 +8,7 @@
 //! renders read, never a copy). The graphs and every
 //! edit live in `operandi_core::node_graph` / `node_material`; this file
 //! draws them and turns clicks into `Command::ShaderTree` edits.
-use super::*;
+use crate::*;
 use operandi_core::node_graph::{Exposed, GraphNode, StoredGraph, ValueKind};
 use operandi_core::shader_tree::{Node, NodeId, NodeKind, ShaderTree, ShaderTreeEdit};
 
@@ -39,7 +39,7 @@ pub(crate) struct GraphWindow {
 
 impl Operandi {
     /// Add Layer ▸ Import Node Material…: a node graph file (NM-05).
-    pub(super) fn request_import_node_material(&mut self) {
+    pub(crate) fn request_import_node_material(&mut self) {
         let selected = self.shading.selected.last().copied();
         // Where the last imported graph's pictures are, else home.
         let folder = self
@@ -64,7 +64,7 @@ impl Operandi {
 
     /// Imports the graphs in `path` (all or nothing, NM-T4), each as a Node
     /// Material layer placed next to `selected`.
-    pub(super) fn import_node_graph_from(
+    pub(crate) fn import_node_graph_from(
         &mut self,
         path: &std::path::Path,
         selected: Option<NodeId>,
@@ -152,7 +152,7 @@ impl Operandi {
     /// The Node Material layer's own rows (NM-14): its graph, then one
     /// control per exposed input. Edits go into `edited` (overrides).
     /// True while a drag continues.
-    pub(super) fn node_material_rows(&mut self, ui: &mut Ui, edited: &mut Node) -> bool {
+    pub(crate) fn node_material_rows(&mut self, ui: &mut Ui, edited: &mut Node) -> bool {
         let NodeKind::NodeMaterial(m) = &mut edited.kind else {
             return false;
         };
@@ -244,7 +244,7 @@ impl Operandi {
 
     /// Properties for a graph row in the Nodes section (NM-04): its shared
     /// defaults, what uses it and where it came from.
-    pub(super) fn node_graph_properties(&mut self, ui: &mut Ui, id: u64) {
+    pub(crate) fn node_graph_properties(&mut self, ui: &mut Ui, id: u64) {
         let tree = &self.editor.scene.shader_tree;
         let Some(graph) = tree.node_graphs.get(id).cloned() else {
             ui.weak("Select a layer in the shader tree");
@@ -304,7 +304,7 @@ impl Operandi {
         }
     }
 
-    pub(super) fn open_graph_window(&mut self, graph: u64, layer: Option<NodeId>) {
+    pub(crate) fn open_graph_window(&mut self, graph: u64, layer: Option<NodeId>) {
         let w = &mut self.graph_window;
         if w.graph != Some(graph) || w.group.is_some() {
             w.selected = None;
@@ -320,7 +320,7 @@ impl Operandi {
 
     /// Show as Nodes: Material Group `group`'s node view, in the Node View
     /// panel.
-    pub(super) fn open_group_nodes(&mut self, group: NodeId) {
+    pub(crate) fn open_group_nodes(&mut self, group: NodeId) {
         let w = &mut self.graph_window;
         if w.group != Some(group) {
             w.selected = None;
@@ -357,7 +357,7 @@ impl Operandi {
 
     /// After the panels drew: bring the Node View to the front, docking it
     /// under the views the first time (the dock tree is back in `views`).
-    pub(super) fn node_view_frame(&mut self) {
+    pub(crate) fn node_view_frame(&mut self) {
         if std::mem::take(&mut self.graph_window.reveal)
             && let Err(e) = self.reveal_registry_panel(crate::panel_registry::PanelKind::NodeView)
         {

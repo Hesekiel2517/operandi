@@ -3,15 +3,15 @@
 //! clears (FO-15, FO-20..23, FO-Q10); every option lives in Tool Properties,
 //! one section per layer under the active tool (FO-10..14, `FalloffFields`).
 //! Every change goes through the falloff commands, so a live tool re-applies.
-use super::*;
 use crate::form::Unit;
 use crate::tool_form::{self as tf, ToolFields, ToolForm};
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::{
     AirbrushFalloff, CoplanarFalloff, CurvatureFalloff, CylinderFalloff, ElementFalloff,
     FalloffShape, FalloffSymmetric, ImageFalloff, LassoFalloff, LassoStyle, MixMode, NoiseFalloff,
-    PathFalloff, ScreenFalloff, SelectionFalloff, SoftSelectionFalloff, TweakConnect, TweakMode,
-    VertexMapFalloff, VertexMapMode,
+    PathFalloff, RandomFalloff, RandomSource, ScreenFalloff, SelectionFalloff,
+    SoftSelectionFalloff, TweakConnect, TweakMode, VertexMapFalloff, VertexMapMode,
 };
 
 /// FO-30: the Shape choices, in menu order.
@@ -124,12 +124,12 @@ pub(crate) fn shape_fields<P: 'static>(
 /// The falloff stack as Tool Properties edits it: layer 0 is the active
 /// falloff with its own Mix Mode, then the layers added on top.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct FalloffP {
-    pub(super) layers: Vec<(Falloff, MixMode)>,
+pub(crate) struct FalloffP {
+    pub(crate) layers: Vec<(Falloff, MixMode)>,
 }
 
 impl FalloffP {
-    pub(super) fn of(editor: &operandi_core::Editor) -> Option<Self> {
+    pub(crate) fn of(editor: &operandi_core::Editor) -> Option<Self> {
         let first = editor.spatial_falloff?;
         let mut layers = vec![(first, editor.spatial_falloff_mix)];
         layers.extend(editor.added_falloffs.iter().copied());
@@ -139,7 +139,7 @@ impl FalloffP {
 
 /// The section title of a layer (FO-10: `<Type> Falloff`). Sections keep
 /// their fold state per title, so layers of one type fold together.
-pub(super) fn section_name(f: Falloff) -> &'static str {
+pub(crate) fn section_name(f: Falloff) -> &'static str {
     match f {
         Falloff::Linear(_) => "Linear Falloff",
         Falloff::Radial(_) => "Radial Falloff",
@@ -156,6 +156,7 @@ pub(super) fn section_name(f: Falloff) -> &'static str {
         Falloff::Image(_) => "Image Falloff",
         Falloff::Path(_) => "Path Falloff",
         Falloff::Curvature(_) => "Curvature Falloff",
+        Falloff::Random(_) => "Random Falloff",
         Falloff::Invert => "Invert Falloff",
     }
 }
@@ -185,7 +186,8 @@ fn shape_of(f: Falloff) -> FalloffShape {
         | Falloff::Noise(_)
         | Falloff::Image(_)
         | Falloff::Path(_)
-        | Falloff::Curvature(_) => FalloffShape::default(),
+        | Falloff::Curvature(_)
+        | Falloff::Random(_) => FalloffShape::default(),
     }
 }
 fn set_shape_of(f: &mut Falloff, shape: FalloffShape) {
@@ -205,7 +207,8 @@ fn set_shape_of(f: &mut Falloff, shape: FalloffShape) {
         | Falloff::Noise(_)
         | Falloff::Image(_)
         | Falloff::Path(_)
-        | Falloff::Curvature(_) => {}
+        | Falloff::Curvature(_)
+        | Falloff::Random(_) => {}
     }
 }
 
@@ -1169,6 +1172,59 @@ fn layer_items(app: &Operandi, i: usize, f: Falloff) -> Vec<tf::Item<FalloffP>> 
                 .tip("How strongly bumps (up) and dips (down) move away from half weight; negative swaps them"),
             );
         }
+        // Beyond Modo: Taz's RandomFalloff kit.
+        Falloff::Random(_) => {
+            let sources: Vec<(RandomSource, &str)> =
+                RandomSource::ALL.iter().map(|&s| (s, s.label())).collect();
+            fields.push(
+                tf::choice(
+                    &format!("falloff{i}_random_source"),
+                    "Source",
+                    &sources,
+                    move |p: &FalloffP| match layer(p, i) {
+                        Falloff::Random(f) => f.source,
+                        _ => RandomSource::Element,
+                    },
+                    move |p, s| {
+                        if let Some(Falloff::Random(f)) = layer_mut(p, i) {
+                            f.source = s;
+                        }
+                    },
+                )
+                .tip("What shares one random weight: each selected element, each connected piece, or each Part tag"),
+            );
+            fields.push(
+                tf::count(
+                    &format!("falloff{i}_random_seed"),
+                    "Seed",
+                    (0., u32::MAX as f64),
+                    "Seed must be a whole number, 0 or more",
+                    move |p: &FalloffP| match layer(p, i) {
+                        Falloff::Random(f) => f.seed as f64,
+                        _ => 0.,
+                    },
+                    move |p, v| {
+                        if let Some(Falloff::Random(f)) = layer_mut(p, i) {
+                            f.seed = v;
+                        }
+                    },
+                )
+                .tip("Another seed draws other weights; the same seed draws the same ones"),
+            );
+            fields.push(
+                tf::check(
+                    &format!("falloff{i}_random_bipolar"),
+                    "Bipolar",
+                    move |p: &FalloffP| matches!(layer(p, i), Falloff::Random(f) if f.bipolar),
+                    move |p, on| {
+                        if let Some(Falloff::Random(f)) = layer_mut(p, i) {
+                            f.bipolar = on;
+                        }
+                    },
+                )
+                .tip("Weights from -1 to 1 instead of 0 to 1, so some points move the other way"),
+            );
+        }
         // FO-33: no options and no Mix Mode.
         Falloff::Invert => {}
     }
@@ -1255,7 +1311,7 @@ fn layer_items(app: &Operandi, i: usize, f: Falloff) -> Vec<tf::Item<FalloffP>> 
 
 /// Tool Properties: one section per falloff layer, in stack order, under
 /// the active tool's rows, or alone when no tool is open (FO-10, FO-16).
-pub(super) struct FalloffFields;
+pub(crate) struct FalloffFields;
 
 impl ToolFields for FalloffFields {
     type P = FalloffP;
@@ -1298,7 +1354,7 @@ impl ToolFields for FalloffFields {
 
 /// The first Selection layer of the stack and where it is (0 = the active
 /// falloff), for the right-click Steps gesture (FO-46).
-pub(super) fn selection_layer(editor: &operandi_core::Editor) -> Option<(usize, SelectionFalloff)> {
+pub(crate) fn selection_layer(editor: &operandi_core::Editor) -> Option<(usize, SelectionFalloff)> {
     let p = FalloffP::of(editor)?;
     p.layers.iter().enumerate().find_map(|(i, (f, _))| match f {
         Falloff::Selection(s) => Some((i, *s)),
@@ -1308,7 +1364,7 @@ pub(super) fn selection_layer(editor: &operandi_core::Editor) -> Option<(usize, 
 
 /// The first Soft Selection layer of the stack and where it is, for the
 /// right-drag Radius gesture (FO-47, FO-Q05).
-pub(super) fn soft_selection_layer(
+pub(crate) fn soft_selection_layer(
     editor: &operandi_core::Editor,
 ) -> Option<(usize, SoftSelectionFalloff)> {
     let p = FalloffP::of(editor)?;
@@ -1319,7 +1375,7 @@ pub(super) fn soft_selection_layer(
 }
 
 /// Set Soft Selection layer `i`'s Radius (the right-drag gesture).
-pub(super) fn set_soft_selection_radius(app: &mut Operandi, i: usize, radius: f64) {
+pub(crate) fn set_soft_selection_radius(app: &mut Operandi, i: usize, radius: f64) {
     if let Some((_, mut s)) = soft_selection_layer(&app.editor).filter(|(at, _)| *at == i)
         && s.radius != radius
     {
@@ -1329,7 +1385,7 @@ pub(super) fn set_soft_selection_radius(app: &mut Operandi, i: usize, radius: f6
 }
 
 /// Set Selection layer `i`'s Steps (the right-click gesture).
-pub(super) fn set_selection_steps(app: &mut Operandi, i: usize, steps: u32) {
+pub(crate) fn set_selection_steps(app: &mut Operandi, i: usize, steps: u32) {
     if let Some((_, mut s)) = selection_layer(&app.editor).filter(|(at, _)| *at == i) {
         s.steps = steps;
         set_layer(app, i, Falloff::Selection(s));
@@ -1338,7 +1394,7 @@ pub(super) fn set_selection_steps(app: &mut Operandi, i: usize, steps: u32) {
 
 /// FO-04: Cylinder chosen while a tool is open fits the selection's
 /// bounding box (Linear and Radial keep their last settings, FAL-M-03).
-pub(super) fn fitted_on_choose(editor: &operandi_core::Editor, f: Falloff) -> Falloff {
+pub(crate) fn fitted_on_choose(editor: &operandi_core::Editor, f: Falloff) -> Falloff {
     match f {
         Falloff::Cylinder(c) if editor.session.live.is_some() => {
             c.auto_size(&editor.scene).map_or(f, Falloff::Cylinder)
@@ -1351,7 +1407,7 @@ impl Operandi {
     /// The context-bar Falloff menu: choose a type (replacing the stack),
     /// Add one on top, or Clear Falloffs (FO-15, FO-20..23). Options are
     /// in Tool Properties (FO-Q10).
-    pub(super) fn falloff_menu(&mut self, ui: &mut Ui) {
+    pub(crate) fn falloff_menu(&mut self, ui: &mut Ui) {
         self.menu_owned_input = true;
         let enabled = self
             .editor
@@ -1372,7 +1428,7 @@ impl Operandi {
                 if ui.selectable_label(current.is_none(), "(none)").clicked() {
                     next = None;
                 }
-                let kinds: [(Falloff, &str); 16] = [
+                let kinds: [(Falloff, &str); 17] = [
                     (
                         self.editor.linear_falloff_preset.into(),
                         "A ramp from Start (full) to End (none)",
@@ -1404,6 +1460,10 @@ impl Operandi {
                     (
                         Falloff::Curvature(CurvatureFalloff::default()),
                         "Weights from how sharply the surface bends",
+                    ),
+                    (
+                        Falloff::Random(RandomFalloff::default()),
+                        "A random weight per element, connected piece or Part tag",
                     ),
                     (
                         Falloff::VertexMap(VertexMapFalloff::default()),
@@ -1505,7 +1565,7 @@ impl Operandi {
     }
 
     /// FO-21: what Add offers, built types only, in the spec's order.
-    pub(super) fn add_choices(&self) -> [Falloff; 16] {
+    pub(crate) fn add_choices(&self) -> [Falloff; 17] {
         [
             Falloff::Invert,
             Falloff::from(self.editor.linear_falloff_preset),
@@ -1516,6 +1576,7 @@ impl Operandi {
             Falloff::Element(ElementFalloff::default()),
             Falloff::Noise(NoiseFalloff::default()),
             Falloff::Curvature(CurvatureFalloff::default()),
+            Falloff::Random(RandomFalloff::default()),
             Falloff::VertexMap(VertexMapFalloff::default()),
             Falloff::Path(PathFalloff::default()),
             Falloff::Lasso(LassoFalloff::default()),
@@ -1529,7 +1590,7 @@ impl Operandi {
 
     /// The first Element layer of the stack (FO-45), whose options the
     /// press-to-pick uses.
-    pub(super) fn element_falloff(&self) -> Option<ElementFalloff> {
+    pub(crate) fn element_falloff(&self) -> Option<ElementFalloff> {
         FalloffP::of(&self.editor)?
             .layers
             .iter()
@@ -1541,7 +1602,7 @@ impl Operandi {
 
     /// Esc over a view with no tool edit in progress clears the falloff
     /// (FO-02), as it does Constrain to Background.
-    pub(super) fn escape_clears_falloff(&self) -> bool {
+    pub(crate) fn escape_clears_falloff(&self) -> bool {
         self.editor.spatial_falloff.is_some()
             && !self.editor.session.live.as_ref().is_some_and(|l| l.applied)
             && self
@@ -1557,7 +1618,7 @@ impl Operandi {
 
     /// VM-02: the selected weight map of the active mesh, which the Vertex
     /// Map falloff reads and the Vertex Map Tools paint.
-    pub(super) fn weight_map_row(&mut self, ui: &mut Ui) {
+    pub(crate) fn weight_map_row(&mut self, ui: &mut Ui) {
         self.vertex_map_row(ui, false);
     }
 

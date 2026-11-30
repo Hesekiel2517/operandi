@@ -119,6 +119,15 @@ impl Editor {
         if let Command::RelaxMesh(options) = cmd {
             return self.relax_mesh(options);
         }
+        if let Command::HeatWeight(options) = cmd {
+            return self.heat_weight(options);
+        }
+        if let Command::AutoPart(options) = cmd {
+            return self.auto_part(options).map(|_| ());
+        }
+        if let Command::Skeleton(options) = cmd {
+            return self.straight_skeleton(options);
+        }
         if let Command::Tack(t) = cmd {
             return self.tack(t);
         }
@@ -1085,6 +1094,19 @@ impl Editor {
             Command::ActivateDeform(preset) => self.activate_preset(preset.id())?,
             Command::ActivatePreset(name) => self.activate_preset(&name)?,
             Command::Preview(p) => {
+                // #184: the transform tools' Duplicate Mode sticks for the
+                // session (transform_duplicate.rs).
+                if self
+                    .session
+                    .live
+                    .as_ref()
+                    .is_some_and(|l| l.tool.transforms_items())
+                {
+                    *self
+                        .presets
+                        .get_mut::<crate::transform_duplicate::TransformDuplicatePreset>() =
+                        p.transform_duplicate;
+                }
                 if let Err(error) = self.preview(p, false) {
                     if let Some(live) = self.session.live.as_mut()
                         && (matches!(live.tool, Tool::Bevel | Tool::TwistBevel | Tool::Extrude)
@@ -1528,8 +1550,17 @@ impl Editor {
                             AddItemKind::Environment => {
                                 self.scene.add_environment()?;
                             }
+                            AddItemKind::Volume => {
+                                self.scene.add_volume(Default::default())?;
+                            }
+                            AddItemKind::Splats => {
+                                self.scene.add_splats(Default::default())?;
+                            }
                             AddItemKind::Muscle => {
                                 crate::muscle_commands::add_from_picked(&mut self.scene)?;
+                            }
+                            AddItemKind::Replicator => {
+                                self.scene.add_replicator()?;
                             }
                         }
                         let id = self.scene.items.last().map(|i| i.id);
@@ -1548,7 +1579,10 @@ impl Editor {
                             AddItemKind::Light(_) => "New Light",
                             AddItemKind::GroupLocator => "New Group Locator",
                             AddItemKind::Environment => "New Environment",
+                            AddItemKind::Volume => "New VDB Volume",
+                            AddItemKind::Splats => "New Gaussian Splats",
                             AddItemKind::Muscle => "Add Muscle",
+                            AddItemKind::Replicator => "New Instancer",
                         }
                     }
                     Command::ItemPattern { query, action } => {
@@ -1606,6 +1640,52 @@ impl Editor {
                         next = self.scene.next_id;
                         self.next_item_id = next;
                         label
+                    }
+                    Command::EditSplats { item, splats } => {
+                        self.scene.refuse_locked(&[item])?;
+                        let mut splats = *splats;
+                        // A new file or read settings: read where the splats
+                        // are, so the item frames before the viewport has
+                        // read them. A file that can't be read keeps its
+                        // old box; the viewport says why.
+                        let old = self.scene.item(item).and_then(|i| i.splats.as_deref());
+                        if old.is_some_and(|o| o.source_key() != splats.source_key()) {
+                            splats.bounds = crate::splat_item::read(&splats)
+                                .ok()
+                                .and_then(|c| crate::splat_item::cloud_bounds(&c));
+                        }
+                        self.scene.set_splats(item, splats)?;
+                        "Gaussian Splats"
+                    }
+                    Command::MakeSplatProxy { item, points } => {
+                        self.scene.refuse_locked(&[item])?;
+                        let next = self.scene.next_id.max(self.next_item_id);
+                        self.scene.next_id = next;
+                        self.scene.add_splat_proxy(item, points)?;
+                        self.next_item_id = self.scene.next_id;
+                        "Make Splat Proxy"
+                    }
+                    Command::EditVolume { item, volume } => {
+                        self.scene.refuse_locked(&[item])?;
+                        let mut volume = *volume;
+                        // A new file or grid: read where the volume is
+                        // (its header only), so it frames and shows its
+                        // box before the viewport has read the voxels.
+                        let old = self.scene.item(item).and_then(|i| i.volume.as_deref());
+                        if old.is_some_and(|o| o.source_key() != volume.source_key()) {
+                            volume.bounds = crate::volume::file_space_bounds(&volume)
+                                .map(|b| volume.placed_bounds(b));
+                        } else if let Some(o) = old
+                            && o.bounds.is_some()
+                            && (o.unit_scale != volume.unit_scale
+                                || o.center != volume.center
+                                || o.axis_order != volume.axis_order)
+                        {
+                            volume.bounds = crate::volume::file_space_bounds(&volume)
+                                .map(|b| volume.placed_bounds(b));
+                        }
+                        self.scene.set_volume(item, volume)?;
+                        "VDB Volume"
                     }
                     Command::EditEnvironment { item, edit } => {
                         if let crate::environment::EnvironmentEdit::SunLight(Some(sun)) = &edit {
@@ -1901,6 +1981,19 @@ impl Editor {
                     Command::DuplicateHierarchy => {
                         self.duplicate_hierarchy()?;
                         "Duplicate Hierarchy"
+                    }
+                    Command::DuplicateForDrag(mode) => {
+                        let made = crate::transform_duplicate::duplicate_for_drag(
+                            &mut self.scene,
+                            self.next_item_id,
+                            mode,
+                        )?;
+                        self.next_item_id = self.scene.next_id;
+                        if made.len() == 1 {
+                            "Duplicate Item"
+                        } else {
+                            "Duplicate Items"
+                        }
                     }
                     Command::DuplicateItem => {
                         let id = self

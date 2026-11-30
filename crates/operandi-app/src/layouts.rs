@@ -966,6 +966,8 @@ impl Operandi {
             uv_tab,
         });
         let mut views = self.views.clone();
+        // Viewport zones are kept per layout on their own (window_pie.rs).
+        self.strip_zones(&mut views);
         views.windows.retain(|w| !self.app_wide_window(w));
         let tabs = |group: &PanelGroup| Frame::Tabs {
             tabs: group
@@ -1309,6 +1311,8 @@ impl Operandi {
         self.layouts.group_piece = live.group_piece;
         self.layouts.mode_bar_bottom = live.mode_bar_bottom;
         self.layouts.toolbar_mode = live.toolbar_mode;
+        // The new tree has its mode's width already (toolbar_mode.rs).
+        self.toolbar.laid_mode = None;
         let view = if self.views.views().contains(&live.active_view) {
             live.active_view
         } else {

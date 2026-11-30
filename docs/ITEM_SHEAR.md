@@ -63,7 +63,7 @@ How each requirement is met:
 |---|---|
 | Parents and children | The lean is part of the item's own matrix; the hierarchy multiplies matrices as now. |
 | Keyable | Three more channels, `shearXY`, `shearXZ`, `shearYZ` (the names our LXO reader already sees; provisional), default 0. |
-| .opscene | A `shear` field, left out when zero. A scene that uses it saves as native version 71; older builds refuse it cleanly. No migration. |
+| .opscene | A `shear` field, left out when zero. A scene that uses it saves as native version 81; older builds refuse it cleanly. No migration. |
 | USD | Export: a skewed item writes one `xformOp:transform` matrix (matrix samples when animated) instead of translate / rotate / scale ops. Import: a skewed matrix becomes channels instead of being dropped. |
 | LXO | A stack that multiplies out to a skew imports as channels (no more baking into points). A shear item in the file itself needs Research first (question below). |
 | Properties | Three rows **Shear XY / XZ / YZ** under Scale Factor in Item Transform: vector rows (UIC-114) with status lights (UIC-112), always shown (UIC-117). Reset ▾ and Freeze ▾ gain **Shear** (UIC-116; already in the freeze spec). |

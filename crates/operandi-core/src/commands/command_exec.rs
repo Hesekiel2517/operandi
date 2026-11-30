@@ -1489,7 +1489,7 @@ fn subdivide_args(a: &Map<String, Value>) -> Result<(crate::SubdivideOptions, u3
     let mut o = crate::SubdivideOptions::default();
     if let Some(t) = opt_str(a, "type")? {
         o.method = SubdivideMethod::parse(t).ok_or(format!(
-            "Unknown subdivision type \"{t}\"; use ccsds, flat, smooth or sds"
+            "Unknown subdivision type \"{t}\"; use ccsds, flat, smooth, sds or loop"
         ))?;
     }
     if let Some(v) = a.get("fractal") {

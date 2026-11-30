@@ -33,6 +33,11 @@ pub(crate) fn item_catalog() -> crate::add_browser::Catalog {
             AddItemKind::Camera => "render",
             AddItemKind::Muscle => "muscle",
             AddItemKind::Mesh => "tree-mesh",
+            // Placeholder icon: tree-environment (VDB Volume).
+            AddItemKind::Volume => "tree-environment",
+            // Placeholder icon: tree-environment (Gaussian Splats).
+            AddItemKind::Splats => "tree-environment",
+            AddItemKind::Replicator => "replica-clone",
         }),
     };
     let items = vec!["Items".to_string()];
@@ -70,7 +75,7 @@ pub(crate) const TOP: [Entry; 3] = [
 
 /// IL-02 categories that have something Operandi can make, in the spec's
 /// order (alphabetical).
-pub(crate) const CATEGORIES: [(&str, &[Entry]); 3] = [
+pub(crate) const CATEGORIES: [(&str, &[Entry]); 5] = [
     // MU-16: Muscle is Operandi's own entry in this IL-02 category.
     ("Deformers", &[("Muscle", AddItemKind::Muscle)]),
     (
@@ -88,15 +93,26 @@ pub(crate) const CATEGORIES: [(&str, &[Entry]); 3] = [
         ],
     ),
     ("Locators", &[("Group Locator", AddItemKind::GroupLocator)]),
+    // Issue #134: an empty Instancer (Replicator), as in Modo's Add Item.
+    // The category is provisional (IL-Q5).
+    ("Particles", &[("Instancer", AddItemKind::Replicator)]),
+    (
+        "Volumes",
+        &[
+            ("Gaussian Splats", AddItemKind::Splats),
+            ("VDB Volume", AddItemKind::Volume),
+        ],
+    ),
 ];
 
-/// Every entry whose label contains `find` (case-insensitive), in menu
-/// order.
+/// Every entry whose label or script key contains `find`
+/// (case-insensitive), in menu order. The key lets the old names still
+/// find their entry ("replicator" finds Instancer).
 pub(crate) fn find_entries(find: &str) -> Vec<Entry> {
     let find = find.trim().to_lowercase();
     TOP.iter()
         .chain(CATEGORIES.iter().flat_map(|(_, e)| e.iter()))
-        .filter(|(label, _)| label.to_lowercase().contains(&find))
+        .filter(|(label, kind)| label.to_lowercase().contains(&find) || kind.key().contains(&find))
         .copied()
         .collect()
 }
@@ -182,7 +198,7 @@ fn type_checkboxes(ui: &mut Ui, ticks: &mut TypeTicks) {
 pub(crate) const COMMANDS: [(&str, &str); 3] = [
     (
         "item.create",
-        "Help: item.create <type> (old spelling item.add) adds one item after the selected item, alone selected (Add Item); an environment goes last, so it is the newest. Types: mesh, camera, backdrop, environment, light.area, light.cylinder, light.directional, light.dome, light.mesh, light.photometric, light.point, light.portal, light.spot.",
+        "Help: item.create <type> (old spelling item.add) adds one item after the selected item, alone selected (Add Item); an environment goes last, so it is the newest. Types: mesh, camera, backdrop, environment, light.area, light.cylinder, light.directional, light.dome, light.mesh, light.photometric, light.point, light.portal, light.spot, replicator (an empty Instancer).",
     ),
     (
         "item.pattern",
@@ -195,10 +211,10 @@ pub(crate) const COMMANDS: [(&str, &str); 3] = [
     ),
 ];
 
-impl super::Operandi {
+impl crate::Operandi {
     /// Run an item.create / item.pattern line or its help. False when `text`
     /// isn't one.
-    pub(super) fn item_list_canonical(&mut self, text: &str) -> bool {
+    pub(crate) fn item_list_canonical(&mut self, text: &str) -> bool {
         let Ok(args) = crate::command::tokens(text) else {
             return false;
         };
@@ -245,7 +261,7 @@ impl super::Operandi {
     /// IL-00 tool row (UIC-132, UIC-150): Add Item ▾ on the left; Select,
     /// Filter and the toggles on the right, then the funnel, which opens
     /// the list's search row (IL-07, UIC-40).
-    pub(super) fn item_list_header(&mut self, ui: &mut Ui) {
+    pub(crate) fn item_list_header(&mut self, ui: &mut Ui) {
         let mut state = std::mem::take(&mut self.items_tree);
         let mut rects: Vec<(&'static str, egui::Rect)> = Vec::new();
         crate::tree_list::tool_row(ui, &mut state, true, |ui, side| {
@@ -400,7 +416,7 @@ impl super::Operandi {
     }
     /// IL-03: make one item of `kind`; on success it goes to the top of
     /// Recent (IL-04).
-    pub(super) fn add_item(&mut self, kind: AddItemKind) {
+    pub(crate) fn add_item(&mut self, kind: AddItemKind) {
         if self.run_ok(Command::AddItem(kind)) {
             if kind == AddItemKind::Environment {
                 self.reveal_new_environment();
@@ -524,7 +540,12 @@ mod tests {
         let tops: Vec<_> = TOP.iter().map(|(l, _)| *l).collect();
         assert_eq!(tops, ["Backdrop Item", "Camera", "Mesh"]);
         let names: Vec<_> = CATEGORIES.iter().map(|(n, _)| *n).collect();
-        assert_eq!(names, ["Deformers", "Lights", "Locators"]);
+        // Volumes came back with the VDB Volume (IL-Q4: an entry returns
+        // when Operandi can make its type).
+        assert_eq!(
+            names,
+            ["Deformers", "Lights", "Locators", "Particles", "Volumes"]
+        );
         // Entries in each category are alphabetical (IL-02).
         for (name, entries) in CATEGORIES {
             let got: Vec<_> = entries.iter().map(|(l, _)| l.to_lowercase()).collect();
@@ -559,7 +580,10 @@ mod tests {
         );
         // Types Operandi can't make aren't listed at all.
         assert!(find_entries("vortex").is_empty());
-        assert!(find_entries("instancer").is_empty());
+        // Issue #134: the Instancer, by its name and by the old one.
+        let instancer = [("Instancer", AddItemKind::Replicator)];
+        assert_eq!(find_entries("instancer"), instancer);
+        assert_eq!(find_entries("Replicator"), instancer);
     }
 
     #[test]

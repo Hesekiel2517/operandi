@@ -2,16 +2,16 @@
 //! the copies' random variation. Each change is one undo step
 //! (`Command::SetReplicator`); a field drag ends as one step too. Rows use
 //! the option-row layout of the other item tabs (UIC-87, UIC-100).
-use super::*;
 use crate::unavailable::Gate;
+use crate::*;
 
-pub(super) const REPLICATOR_TAB: &str = "Instancer";
+pub(crate) const REPLICATOR_TAB: &str = "Instancer";
 
 impl Operandi {
     /// G8 RP-3: `scene` (the shown scene) with Replicators' copies as wire
     /// boxes unless this view's Replicators option shades them; `None`
     /// when nothing changes.
-    pub(super) fn boxed_replicas(
+    pub(crate) fn boxed_replicas(
         &self,
         scene: &operandi_core::Scene,
     ) -> Option<operandi_core::Scene> {
@@ -32,7 +32,7 @@ impl Operandi {
         })
     }
 
-    pub(super) fn replicator_properties(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
+    pub(crate) fn replicator_properties(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
         let Some(current) = item.replicator.as_deref().cloned() else {
             return;
         };
@@ -40,17 +40,26 @@ impl Operandi {
         let scene = &self.editor.scene;
         let left_out = operandi_core::replicator::copies_left_out(scene, item.id);
         // Point Source: any mesh item. Prototype: a mesh item or a group.
-        let meshes: Vec<(u64, String)> = scene
-            .items
-            .iter()
-            .filter(|i| i.is_mesh())
-            .map(|i| (i.id, i.name.clone()))
+        // "(none)" (id 0) first, for an Instancer made empty from Add Item
+        // (issue #134).
+        let none = || std::iter::once((0, "(none)".to_string()));
+        let meshes: Vec<(u64, String)> = none()
+            .chain(
+                scene
+                    .items
+                    .iter()
+                    .filter(|i| i.is_mesh())
+                    .map(|i| (i.id, i.name.clone())),
+            )
             .collect();
-        let prototypes: Vec<(u64, String)> = scene
-            .items
-            .iter()
-            .filter(|i| (i.is_mesh() || i.is_group_locator()) && i.id != item.id)
-            .map(|i| (i.id, i.name.clone()))
+        let prototypes: Vec<(u64, String)> = none()
+            .chain(
+                scene
+                    .items
+                    .iter()
+                    .filter(|i| (i.is_mesh() || i.is_group_locator()) && i.id != item.id)
+                    .map(|i| (i.id, i.name.clone())),
+            )
             .collect();
         crate::form::rows::section(ui, REPLICATOR_TAB, true, |ui| {
             ui.gated_ui(None, |ui| {

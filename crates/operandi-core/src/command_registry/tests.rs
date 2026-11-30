@@ -205,10 +205,16 @@ fn headless_entries_carry_their_arguments() {
             assert!(!json.about.is_empty(), "{}", e.name);
         }
     }
-    // Main's 362, operandi.kit.check (kits step 2), the three
-    // renderer-kit commands (operandi.render.renderer/renderers/snapshot)
-    // and the five operandi.muscle.* commands.
-    assert_eq!(crate::command_exec::specs().count(), 371);
+    // Main's 362, operandi.kit.check (kits step 2), the three renderer-kit
+    // commands (operandi.render.renderer/renderers/snapshot), the five
+    // operandi.muscle.* commands, the three skin influence commands (MU-61,
+    // MU-62, MU-64), operandi.muscle.addBodyMuscles and .mirror (MU-80,
+    // MU-82), the 29 render pass commands (#102), the falloff rows'
+    // meshop.falloffLinkSet and meshop.falloffMove (#118),
+    // operandi.acs.controllerTurn and .controllerMove (ACS3 port phase 2),
+    // operandi.render.rendererSetting (Hydra H2) and
+    // operandi.passGroup.addItems / removeItems (#188).
+    assert_eq!(crate::command_exec::specs().count(), 412);
 }
 
 #[test]

@@ -6,7 +6,7 @@ use std::{
 };
 
 #[derive(Clone, Debug)]
-pub(super) struct AppEnvironment {
+pub(crate) struct AppEnvironment {
     paths: AppPaths,
     title: String,
     // Keep native paths as OS strings, including non-Unicode file names.
@@ -15,13 +15,13 @@ pub(super) struct AppEnvironment {
     /// the last app (or copied environment) using it goes away. They used
     /// to pile up by the hundred thousand (test speed, 2026-11-16).
     #[cfg(test)]
-    pub(super) scratch: Option<std::sync::Arc<ScratchRoot>>,
+    pub(crate) scratch: Option<std::sync::Arc<ScratchRoot>>,
 }
 
 /// A test data folder, removed on drop.
 #[cfg(test)]
 #[derive(Debug)]
-pub(super) struct ScratchRoot(pub PathBuf);
+pub(crate) struct ScratchRoot(pub PathBuf);
 #[cfg(test)]
 impl Drop for ScratchRoot {
     fn drop(&mut self) {
@@ -168,7 +168,7 @@ fn default_library() -> PathBuf {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct AppPaths {
+pub(crate) struct AppPaths {
     data_root: PathBuf,
     /// Where the Operandi Library pack is unzipped (F1).
     library: PathBuf,
@@ -248,6 +248,17 @@ impl AppPaths {
     /// The Kits folder: one folder per installed kit (docs/KITS.md).
     pub fn kits(&self) -> PathBuf {
         self.data_root.join("Kits")
+    }
+    /// The kits shipped inside the app (Hydra): `Contents/Resources/kits`
+    /// in a macOS app, or `OPERANDI_BUNDLED_KITS` (development runs). On
+    /// until the user turns one off.
+    pub fn bundled_kits(&self) -> Option<PathBuf> {
+        if let Some(dir) = std::env::var_os("OPERANDI_BUNDLED_KITS") {
+            return Some(PathBuf::from(dir));
+        }
+        let exe = std::env::current_exe().ok()?;
+        let dir = exe.parent()?.parent()?.join("Resources/kits");
+        dir.is_dir().then_some(dir)
     }
     /// Which kits are on.
     pub fn kit_state(&self) -> PathBuf {
