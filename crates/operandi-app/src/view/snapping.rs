@@ -1693,6 +1693,54 @@ fn is_moving_owner(
     }
 }
 
+/// The snap search's hiding surface without the geometry the handle moves
+/// (`Operandi::build_snap_session`), and what it was built from.
+pub(crate) struct SnapOccluder {
+    items: Vec<operandi_core::Item>,
+    mode: operandi_core::Mode,
+    moved: std::collections::BTreeSet<u32>,
+    selected: Vec<u64>,
+    surface: std::sync::Arc<crate::picking::Surface>,
+}
+
+/// `base` without what moves: in Item mode the selected items and their
+/// children; otherwise the active mesh's polygons touching a point in
+/// `moved`.
+fn occluding_scene(
+    base: &operandi_core::Scene,
+    moved: &std::collections::BTreeSet<u32>,
+) -> operandi_core::Scene {
+    let mut occluding = base.clone();
+    if base.selection.mode == operandi_core::Mode::Item {
+        let mut gone: std::collections::BTreeSet<u64> = base.selected_items().into_iter().collect();
+        loop {
+            let more: Vec<u64> = occluding
+                .items
+                .iter()
+                .filter(|i| i.parent.is_some_and(|p| gone.contains(&p)) && !gone.contains(&i.id))
+                .map(|i| i.id)
+                .collect();
+            if more.is_empty() {
+                break;
+            }
+            gone.extend(more);
+        }
+        occluding.items.retain(|i| !gone.contains(&i.id));
+    } else if !moved.is_empty()
+        && let Some(item) = occluding.active_mut()
+    {
+        let mesh = &mut *item.mesh;
+        let kept: Vec<_> = mesh
+            .faces
+            .iter()
+            .filter(|f| !f.vertices.iter().any(|v| moved.contains(v)))
+            .cloned()
+            .collect();
+        mesh.faces = kept.into();
+    }
+    occluding
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1799,52 +1847,4 @@ mod tests {
         );
         std::fs::remove_dir_all(&dir).ok();
     }
-}
-
-/// The snap search's hiding surface without the geometry the handle moves
-/// (`Operandi::build_snap_session`), and what it was built from.
-pub(crate) struct SnapOccluder {
-    items: Vec<operandi_core::Item>,
-    mode: operandi_core::Mode,
-    moved: std::collections::BTreeSet<u32>,
-    selected: Vec<u64>,
-    surface: std::sync::Arc<crate::picking::Surface>,
-}
-
-/// `base` without what moves: in Item mode the selected items and their
-/// children; otherwise the active mesh's polygons touching a point in
-/// `moved`.
-fn occluding_scene(
-    base: &operandi_core::Scene,
-    moved: &std::collections::BTreeSet<u32>,
-) -> operandi_core::Scene {
-    let mut occluding = base.clone();
-    if base.selection.mode == operandi_core::Mode::Item {
-        let mut gone: std::collections::BTreeSet<u64> = base.selected_items().into_iter().collect();
-        loop {
-            let more: Vec<u64> = occluding
-                .items
-                .iter()
-                .filter(|i| i.parent.is_some_and(|p| gone.contains(&p)) && !gone.contains(&i.id))
-                .map(|i| i.id)
-                .collect();
-            if more.is_empty() {
-                break;
-            }
-            gone.extend(more);
-        }
-        occluding.items.retain(|i| !gone.contains(&i.id));
-    } else if !moved.is_empty()
-        && let Some(item) = occluding.active_mut()
-    {
-        let mesh = &mut *item.mesh;
-        let kept: Vec<_> = mesh
-            .faces
-            .iter()
-            .filter(|f| !f.vertices.iter().any(|v| moved.contains(v)))
-            .cloned()
-            .collect();
-        mesh.faces = kept.into();
-    }
-    occluding
 }
