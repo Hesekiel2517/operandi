@@ -403,6 +403,11 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi()
         .args(&[opt("on", BOOL, N, None)])
         .ui(),
+    // Beyond Modo, after Taz's SelectWithinSelection kit.
+    script("operandi.lasso.within", Selection, "Lasso within selection: a lasso without Shift or Ctrl keeps only the selected elements it encloses, in front and behind; bare toggles.")
+        .operandi()
+        .args(&[opt("on", BOOL, N, None)])
+        .ui(),
     script("operandi.view.hydra", ViewportOptions, "Draws the active view live with Storm, the Hydra kit's renderer (Hydra H4); bare toggles.")
         .operandi()
         .args(&[opt("on", BOOL, N, None)])

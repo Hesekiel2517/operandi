@@ -268,8 +268,9 @@ impl Bridge {
                             "polygon": {"type": "integer"}
                         }}
                     }, "additionalProperties": false},
-                    "action_center": {"type": "object", "description": "Run this call under this Action Center (the earlier one comes back after): mode none, auto, selection, selection_auto_axis, border, element or screen (both need center [x, y, z], world metres: a manual centre), origin or local; axis world (default; selection for selection_auto_axis), selection, xz, yz, xy, or element with normal [x, y, z]. Parent and Pivot aren't built and are refused.", "properties": {
-                        "mode": {"type": "string"}, "center": vec3, "axis": {"type": "string"}, "normal": vec3
+                    "action_center": {"type": "object", "description": "Run this call under this Action Center (the earlier one comes back after): mode none, auto, selection, selection_auto_axis, border, element or screen (both need center [x, y, z], world metres: a manual centre), origin, local, or part (each part about a spot on its own world box: box center, bottom, top, back, front, left or right; source island, partTag or allSel); axis world (default; selection for selection_auto_axis), selection, xz, yz, xy, or element with normal [x, y, z]. Parent and Pivot aren't built and are refused.", "properties": {
+                        "mode": {"type": "string"}, "center": vec3, "axis": {"type": "string"}, "normal": vec3,
+                        "box": {"type": "string"}, "source": {"type": "string"}
                     }, "required": ["mode"], "additionalProperties": false},
                     "falloffs": {"type": "array", "description": "Run the tool under this falloff stack instead of the current one (the falloff from before comes back after the call): the first is the falloff, the rest stack on top. vertexMap weighs each point by the selected weight map (command_run select.vertexMap / vertMap.new); invert turns the weight so far into 1 - weight. Tools without falloff refuse it.", "items": {"type": "object", "properties": {
                         "type": {"enum": ["linear", "radial", "cylinder", "vertexMap", "invert", "selection", "softSelection", "element", "coplanar", "noise", "curvature"]},
@@ -380,7 +381,7 @@ impl Bridge {
                 "panel_show",
                 "Running app only: bring a side panel to the front of its tab group so a viewport_capture or a screen shot shows it, as clicking its tab does; a panel that was closed is added back to its group (Properties to the lower group, the others to the upper). Panel layout only: no undo step, no scene change, never opens a dialog. Answers each group's tabs and which is in front.",
                 json!({"type": "object", "properties": {
-                    "panel": {"enum": PANEL_NAMES, "description": "items (Items list), shader_tree (Shader Tree), groups, properties, mesh_stack (Mesh Stack), preset_browser (Preset Browser), uv_maps (UV Maps), command_history (Command History), vertex_normal_tools (Vertex Normal Tools), statistics (Statistics), render_passes (Render Passes), tool_properties (Tool Properties), node_view (Node View)."}
+                    "panel": {"enum": PANEL_NAMES, "description": "items (Items list), shader_tree (Shader Tree), groups, properties, mesh_stack (Mesh Stack), preset_browser (Preset Browser), uv_maps (UV Maps), command_history (Command History), vertex_normal_tools (Vertex Normal Tools), statistics (Statistics), render_passes (Render Passes), tool_properties (Tool Properties), node_view (Node View), schematic (Schematic), preview (Preview), render (Render)."}
                 }, "required": ["panel"], "additionalProperties": false}),
             ),
             def(
@@ -997,7 +998,7 @@ pub const SHADING_STYLES: [&str; 10] = [
 
 /// Side panels `panel_show` names (the app's panel registry; a test there
 /// keeps the two alike).
-pub const PANEL_NAMES: [&str; 13] = [
+pub const PANEL_NAMES: [&str; 16] = [
     "items",
     "shader_tree",
     "groups",
@@ -1011,6 +1012,9 @@ pub const PANEL_NAMES: [&str; 13] = [
     "render_passes",
     "tool_properties",
     "node_view",
+    "schematic",
+    "preview",
+    "render",
 ];
 
 /// Settings `shader_layer_set` and `shader_layer_add` share.
@@ -1355,7 +1359,11 @@ fn action_center(v: Option<&Value>) -> Result<Option<operandi_core::ActionContex
         Some(Value::Object(o)) => o,
         Some(_) => return Err("action_center is an object {mode, center?, axis?, normal?}".into()),
     };
-    crate::commands::check_keys("action_center", o, &["mode", "center", "axis", "normal"])?;
+    crate::commands::check_keys(
+        "action_center",
+        o,
+        &["mode", "center", "axis", "normal", "box", "source"],
+    )?;
     let mode = o
         .get("mode")
         .and_then(Value::as_str)
@@ -1378,6 +1386,22 @@ fn action_center(v: Option<&Value>) -> Result<Option<operandi_core::ActionContex
         "border" | "selection_border" => CenterMode::SelectionBorder,
         "origin" => CenterMode::Origin,
         "local" => CenterMode::Local,
+        "part" => {
+            let word = |key: &str| o.get(key).and_then(Value::as_str);
+            let position = match word("box") {
+                None => Default::default(),
+                Some(w) => operandi_core::PartBox::parse(w).ok_or(format!(
+                    "Unknown part box {w}; use center, bottom, top, back, front, left or right"
+                ))?,
+            };
+            let source = match word("source") {
+                None => Default::default(),
+                Some(w) => operandi_core::PartSource::parse(w).ok_or(format!(
+                    "Unknown part source {w}; use island, partTag or allSel"
+                ))?,
+            };
+            CenterMode::Part(operandi_core::PartCenter { position, source })
+        }
         "parent" => CenterMode::Parent,
         "pivot" | "pivot_center_parent_axis" => CenterMode::Pivot,
         "element" => CenterMode::Element(point()?),
@@ -1387,10 +1411,16 @@ fn action_center(v: Option<&Value>) -> Result<Option<operandi_core::ActionContex
         }
         _ => {
             return Err(format!(
-                "Unknown action center mode {mode}; use none, auto, selection, selection_auto_axis, border, element, screen, origin, local, parent, pivot or pivot_center_parent_axis"
+                "Unknown action center mode {mode}; use none, auto, selection, selection_auto_axis, border, element, screen, origin, local, part, parent, pivot or pivot_center_parent_axis"
             ));
         }
     };
+    if !matches!(center, CenterMode::Part(_)) && (o.contains_key("box") || o.contains_key("source"))
+    {
+        return Err(format!(
+            "action_center {mode} takes no box or source; they go with part"
+        ));
+    }
     if !matches!(center, CenterMode::Element(_) | CenterMode::Screen(_)) && o.contains_key("center")
     {
         return Err(format!(
