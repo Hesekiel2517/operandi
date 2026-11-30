@@ -643,6 +643,7 @@ pub(crate) fn builtin() -> Vec<Arc<dyn OpDef>> {
     table.extend(crate::typeop_op::entries());
     table.extend(crate::typeop_effect::entries());
     table.extend(crate::meshop_arc::entries());
+    table.extend(crate::meshop_screw::entries());
     // Ops that read other items (Boolean, Merge Meshes).
     table.extend(crate::mesh_stack_items::entries());
     table.extend(crate::meshblend::op::entries());
