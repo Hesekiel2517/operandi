@@ -14,6 +14,7 @@
     - [Mesh Stack selections](panels/mesh-stack-selections.md)
     - [Tool steps in the Mesh Stack](panels/mesh-stack-tool-steps.md)
     - [Shader Tree](panels/shader-tree.md)
+    - [Vertex Maps](panels/vertex-maps.md)
     - [Preferences](panels/preferences.md)
     - [Pie menus](interface/pie-menus.md)
     - [Viewport zones](interface/windows-pie.md)

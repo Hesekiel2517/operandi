@@ -1014,6 +1014,7 @@ fn panel_name(kind: panel_registry::PanelKind) -> &'static str {
         PanelKind::MeshStack => "mesh_stack",
         PanelKind::PresetBrowser => "preset_browser",
         PanelKind::UvMaps => "uv_maps",
+        PanelKind::VertexMaps => "vertex_maps",
         PanelKind::CommandHistory => "command_history",
         PanelKind::VertexNormalTools => "vertex_normal_tools",
         PanelKind::Statistics => "statistics",

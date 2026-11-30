@@ -1344,6 +1344,8 @@ struct Operandi {
     vertex_normal_tools: vertex_normal_ui::VnState,
     /// The Statistics panel (statistics_ui.rs).
     statistics: Box<statistics_ui::StatsState>,
+    /// The Vertex Maps panel (vertex_maps_ui.rs, #147).
+    vertex_maps: Box<vertex_maps_ui::VertexMapsPanel>,
     /// The Render Passes panel and pass batch renders (render_passes_ui.rs).
     passes_ui: render_passes_ui::PassesUi,
     mesh_constraint_popover: Option<Pos2>,
@@ -2149,6 +2151,7 @@ impl Operandi {
             mesh_constraint: Default::default(),
             vertex_normal_tools: Default::default(),
             statistics: Default::default(),
+            vertex_maps: Default::default(),
             passes_ui: Default::default(),
             mesh_constraint_popover: None,
             mesh_constraint_pinned: false,
@@ -4492,6 +4495,8 @@ mod render_ui;
 mod timeline;
 #[path = "view/trackball_offer.rs"]
 mod trackball_offer;
+#[path = "items/vertex_maps_ui.rs"]
+mod vertex_maps_ui;
 #[path = "items/vertex_normal_ui.rs"]
 mod vertex_normal_ui;
 #[path = "view/view_display.rs"]
@@ -5182,6 +5187,9 @@ mod statistics_ui_tests;
 #[cfg(test)]
 #[path = "polygons/subdivision_tests.rs"]
 mod subdivision_tests;
+#[cfg(test)]
+#[path = "items/vertex_maps_ui_tests.rs"]
+mod vertex_maps_ui_tests;
 
 #[cfg(test)]
 #[path = "polygons/polygon_remove_tests.rs"]
