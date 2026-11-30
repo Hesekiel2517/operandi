@@ -675,6 +675,14 @@ folder picker (macOS NSOpenPanel/NSSavePanel; native dialogs on Windows and
 Linux too, untested there). On macOS it adds only `block2` 0.6.2 (MIT); the
 other AppKit bindings were already in use. Exact versions are in Cargo.lock.
 
+Online-only Dropbox files (2026-11-29): rfd 0.17.2 (MIT, Bartłomiej Maryńczak and
+the rfd contributors) is vendored in `vendor/rfd` with a small patch
+(`operandi.patch`, explained in `OPERANDI-PATCH.md`): when the macOS panel
+answers OK without a file URL, it resolves to no answer instead of
+panicking in the panel's callback, which crashed the app. The workspace uses
+it through `[patch.crates-io]`; the version and licence are unchanged, and
+its MIT text (`LICENSE`) is kept beside it.
+
 `operandi-core` adds three crates for interchange import/export (2026-11-02):
 `gltf` 1.4.1 (MIT OR Apache-2.0; with `gltf-json`/`gltf-derive` 1.4.1, same
 license) for reading glTF/GLB, built without its `import` feature so no image
