@@ -350,6 +350,11 @@ impl Editor {
                 .unwrap_or_default(),
             ..Default::default()
         };
+        // One mesh's trouble never stops the others (the tester, 2026-11-29:
+        // one shape that couldn't take the bevel cancelled it on all 16):
+        // that mesh stays as it was and the rest go ahead. Only when no mesh
+        // takes it is it refused.
+        let mut skipped: Vec<String> = Vec::new();
         let result: Result<()> = (|| {
             for &id in targets {
                 // Built on the meshes already done, so each run's scene
@@ -361,8 +366,13 @@ impl Editor {
                 if extrude {
                     live.identity_preview = caps.previews.remove(&id).flatten();
                 }
-                self.preview_one(p.clone(), apply)
-                    .map_err(|e| format!("{}: {e}", base.mesh_name(id)))?;
+                if let Err(e) = self.preview_one(p.clone(), apply) {
+                    skipped.push(format!("{}: {e}", base.mesh_name(id)));
+                    if skipped.len() == targets.len() {
+                        return Err(skipped.join("; "));
+                    }
+                    continue;
+                }
                 if extrude {
                     let faces = &self.scene.selection.faces;
                     let live = self.session.live.as_ref().ok_or("No active tool")?;
@@ -383,6 +393,9 @@ impl Editor {
         scene.validate()?;
         self.scene = scene;
         self.multi_fresh.extend(targets.iter().copied());
+        if !skipped.is_empty() {
+            self.command_note = Some(format!("Left as they were: {}", skipped.join("; ")));
+        }
         if extrude {
             self.multi_extrude = Some(Box::new(caps));
         }
