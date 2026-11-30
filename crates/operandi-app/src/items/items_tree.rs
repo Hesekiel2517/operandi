@@ -38,8 +38,23 @@ pub(crate) const NAME: usize = 2;
 
 /// UIC-150: visibility and edit-mode state columns, then Name; no value
 /// columns. The world/local space column is left out until reference
-/// spaces exist (UIC-117; TREE-Q01).
-pub(crate) fn spec() -> TreeSpec {
+/// spaces exist (UIC-117; TREE-Q01). In Items mode the edit column is the
+/// transform target (#146): a cross on every item, lit on the one the
+/// tools move and turn about.
+pub(crate) fn spec(mode: Mode) -> TreeSpec {
+    let target = if mode == Mode::Item {
+        Column::state(
+            Heading::Cross,
+            "Transform target: the item the tools move and turn about. \
+             Click to make an item the target; the other selected items stay selected",
+        )
+    } else {
+        Column::state(
+            Heading::Icon(crate::icons::Icon::MeshEditMono),
+            "Edit mode: the active mesh, the one component tools work on. \
+             Click to make an item the active mesh",
+        )
+    };
     TreeSpec {
         id: "items-tree",
         columns: vec![
@@ -48,11 +63,7 @@ pub(crate) fn spec() -> TreeSpec {
                 "Visibility · click to show or hide, drag down to set several, \
                  Alt+click to show only this one",
             ),
-            Column::state(
-                Heading::Icon(crate::icons::Icon::MeshEditMono),
-                "Edit mode: the active mesh, the one component tools work on. \
-                 Click to make an item the active mesh",
-            ),
+            target,
             Column::name(),
         ],
         own_search: true,
@@ -90,7 +101,7 @@ impl Operandi {
             self.item_list.filter.text = self.items_tree.search.open.then(String::new);
             self.items_tree.search.text.clear();
         }
-        let spec = spec();
+        let spec = spec(self.editor.scene.selection.mode);
         let rows = self.item_rows();
         if let Some(id) = self.rename_item.take() {
             let here = self.scenes.active_tab().id;
@@ -320,8 +331,15 @@ impl Operandi {
                 .into(),
                 dimmed: under_hidden,
             };
+            // #146: in Items mode any item can be the transform target.
+            if s.mode == Mode::Item {
+                row.cells[EDIT] = Cell::Toggle {
+                    on: s.item == Some(id),
+                    tip: "The transform target".into(),
+                    dimmed: false,
+                };
             // N18: only meshes can be the active (editable) mesh.
-            if item.is_mesh() {
+            } else if item.is_mesh() {
                 row.cells[EDIT] = Cell::Toggle {
                     on: s.item == Some(id),
                     tip: "The active mesh (edit mode)".into(),
@@ -619,7 +637,9 @@ impl Operandi {
                 column,
                 solo,
             } if s == here => {
-                if column == EDIT {
+                if column == EDIT && self.editor.scene.selection.mode == Mode::Item {
+                    self.make_transform_target(id);
+                } else if column == EDIT {
                     self.run(Command::SelectItem(Some(id)));
                 } else if solo {
                     self.item_solo(id);
@@ -1494,7 +1514,7 @@ mod tests {
 
     #[test]
     fn items_columns_follow_uic_150() {
-        let s = spec();
+        let s = spec(Mode::Polygon);
         s.check_shape().unwrap();
         assert_eq!(s.columns[EYE].heading, Heading::Eye);
         assert_eq!(s.columns[NAME].kind, tree_list::ColumnKind::Name);

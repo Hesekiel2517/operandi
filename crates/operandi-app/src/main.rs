@@ -93,6 +93,9 @@ mod ac_rules_step1_tests;
 mod ac_rules_step3_tests;
 #[path = "view/action_center_click.rs"]
 mod action_center_click;
+#[cfg(test)]
+#[path = "view/action_center_keys_tests.rs"]
+mod action_center_keys_tests;
 #[path = "files/app_environment.rs"]
 mod app_environment;
 #[path = "menus/app_menu.rs"]
@@ -240,6 +243,9 @@ mod flip_it_dialog;
 mod form;
 #[path = "window_layout/form_app.rs"]
 mod form_app;
+#[cfg(test)]
+#[path = "view/frame_selection_tests.rs"]
+mod frame_selection_tests;
 #[path = "graphics/frame_stats.rs"]
 mod frame_stats;
 #[path = "graphics/free_memory.rs"]
@@ -578,6 +584,9 @@ mod rig_tab_tests;
 mod rig_ui_tests;
 #[path = "rigging/rig_user_channels_ui.rs"]
 mod rig_user_channels_ui;
+#[cfg(test)]
+#[path = "view/rotate_ring_tests.rs"]
+mod rotate_ring_tests;
 #[path = "transforms/scale_offset_dialog.rs"]
 mod scale_offset_dialog;
 #[path = "files/scenes.rs"]
@@ -683,6 +692,11 @@ mod topology_pen_ui;
 mod topology_tab;
 #[path = "topology_tools/topology_tools_ui.rs"]
 mod topology_tools_ui;
+#[path = "items/transform_target.rs"]
+mod transform_target;
+#[cfg(test)]
+#[path = "items/transform_target_tests.rs"]
+mod transform_target_tests;
 #[path = "files/usd_import_dialog.rs"]
 mod usd_import_dialog;
 #[cfg(all(test, feature = "cycles", feature = "usd"))]
@@ -3225,9 +3239,6 @@ impl Operandi {
         if self.uv_view_frame(selection) {
             return;
         }
-        fn selected_whole_item(scene: &operandi_core::Scene, id: u64) -> bool {
-            scene.selection.item == Some(id) && scene.selection.mode == Mode::Item
-        }
         // Frame what the views show: an open tool's preview included, and
         // for items with a Mesh Stack their result (AR-01), not their Base
         // Mesh, which may be empty.
@@ -3239,14 +3250,33 @@ impl Operandi {
             .flatten();
         let framing_tool = tool_points.is_some();
         let mut points = tool_points.unwrap_or_default();
+        // #164: Items mode frames every selected item; the component modes
+        // the selection on the active mesh.
+        let whole_items: std::collections::HashSet<u64> = if scene.selection.mode == Mode::Item {
+            scene.selected_items().into_iter().collect()
+        } else {
+            Default::default()
+        };
+        let selected_whole_item = |id: u64| whole_items.contains(&id);
         for i in scene
             .items
             .iter()
             .filter(|i| !framing_tool && scene.shows(i))
         {
-            if selection && Some(i.id) != scene.selection.item {
+            let targeted = if scene.selection.mode == Mode::Item {
+                selected_whole_item(i.id)
+            } else {
+                Some(i.id) == scene.selection.item
+            };
+            if selection && !targeted {
                 continue;
             }
+            // #164: where the item really is, its parents' moves included.
+            let world = scene.world_matrix(i.id).ok();
+            let place = |v: DVec3| match world {
+                Some(m) => m.transform_point3(v),
+                None => i.transform.point(v),
+            };
             if selection {
                 let selected = &scene.selection;
                 match selected.mode {
@@ -3254,13 +3284,13 @@ impl Operandi {
                         selected
                             .vertices
                             .iter()
-                            .map(|&v| i.transform.point(i.mesh.vertices[v as usize])),
+                            .map(|&v| place(i.mesh.vertices[v as usize])),
                     ),
                     Mode::Edge => {
                         for &(a, b) in &selected.edges {
                             points.extend([
-                                i.transform.point(i.mesh.vertices[a as usize]),
-                                i.transform.point(i.mesh.vertices[b as usize]),
+                                place(i.mesh.vertices[a as usize]),
+                                place(i.mesh.vertices[b as usize]),
                             ]);
                         }
                     }
@@ -3270,21 +3300,22 @@ impl Operandi {
                                 i.mesh.faces[f as usize]
                                     .vertices
                                     .iter()
-                                    .map(|&v| i.transform.point(i.mesh.vertices[v as usize])),
+                                    .map(|&v| place(i.mesh.vertices[v as usize])),
                             );
                         }
                     }
-                    Mode::Item => {
-                        points.extend(i.mesh.vertices.iter().map(|&v| i.transform.point(v)))
-                    }
+                    // An item with no points (a camera, light or
+                    // locator) frames by its position.
+                    Mode::Item if i.mesh.vertices.is_empty() => points.push(place(DVec3::ZERO)),
+                    Mode::Item => points.extend(i.mesh.vertices.iter().map(|&v| place(v))),
                 }
             } else {
-                points.extend(i.mesh.vertices.iter().map(|&v| i.transform.point(v)));
+                points.extend(i.mesh.vertices.iter().map(|&v| place(v)));
             }
             // BD-42: view fitting includes the Backdrops this view draws
             // (unless Include Backdrops in Viewport Fitting is off).
             if self.viewport_preferences.backdrop_fitting
-                && (!selection || selected_whole_item(scene, i.id))
+                && (!selection || selected_whole_item(i.id))
                 && self.display.settings.drawing.backdrops
                 && i.backdrop
                     .as_ref()
@@ -3294,12 +3325,12 @@ impl Operandi {
                 points.extend(corners);
             }
             // Gaussian Splats frame by their box.
-            if (!selection || selected_whole_item(scene, i.id))
+            if (!selection || selected_whole_item(i.id))
                 && let Some(s) = i.splats.as_deref()
                 && let Some([lo, hi]) = splat_ui::splat_box(&self.splat_clouds, s)
             {
                 points.extend((0..8).map(|k| {
-                    i.transform.point(DVec3::new(
+                    place(DVec3::new(
                         if k & 1 == 0 { lo.x } else { hi.x },
                         if k & 2 == 0 { lo.y } else { hi.y },
                         if k & 4 == 0 { lo.z } else { hi.z },
@@ -3307,13 +3338,13 @@ impl Operandi {
                 }));
             }
             // A VDB Volume frames by its box.
-            if (!selection || selected_whole_item(scene, i.id))
+            if (!selection || selected_whole_item(i.id))
                 && let Some(v) = i.volume.as_deref()
                 && let Some([lo, hi]) =
                     volume_ui::volume_box(&self.volumes, i.id, v, scene.time.current_frame())
             {
                 points.extend((0..8).map(|k| {
-                    i.transform.point(DVec3::new(
+                    place(DVec3::new(
                         if k & 1 == 0 { lo.x } else { hi.x },
                         if k & 2 == 0 { lo.y } else { hi.y },
                         if k & 4 == 0 { lo.z } else { hi.z },

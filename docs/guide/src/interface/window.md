@@ -111,6 +111,11 @@ When a tool is active, two more parts appear: the **Tool handles** in the
 leave the tool. [Bevel (polygons)](../modeling/polygon-bevel.md) shows
 both.
 
+**Rotate** and **Transform** show a closed ring for each axis. While you
+drag one ring, the other rings turn with it, so the handle shows the turn
+as it happens; when you let go, the rings line up with the axes again,
+ready for the next drag.
+
 A tool stays on while you use the rest of the window. Change a value in
 **Properties**, click a button in the **Items** list or the **Mesh
 Stack**, or press **N** for a new mesh: if the tool has already changed

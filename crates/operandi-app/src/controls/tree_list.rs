@@ -109,6 +109,9 @@ pub(crate) enum Heading {
     /// give [`Cell::Check`], which may also be mixed. First used by Import
     /// Structure (kit_structure_ui.rs).
     Check,
+    /// #146: the transform target's cross, painted (placeholder until the
+    /// icon studio has one).
+    Cross,
     Word(&'static str),
 }
 
@@ -189,7 +192,11 @@ impl TreeSpec {
                 }
                 (
                     ColumnKind::Value,
-                    Heading::Eye | Heading::Glyph(_) | Heading::Icon(_) | Heading::Check,
+                    Heading::Eye
+                    | Heading::Glyph(_)
+                    | Heading::Icon(_)
+                    | Heading::Check
+                    | Heading::Cross,
                 ) => {
                     return Err(format!("{}: a value column has an icon header", self.id));
                 }
@@ -1115,6 +1122,7 @@ fn header_row<K>(
             Heading::Eye => theme::list_eye(ui, cell.shrink(1.), true, false),
             Heading::Check => paint_check(ui, cell, true, false),
             Heading::Icon(i) => icons::paint_in(ui, cell.shrink(2.5), i, palette::header_text()),
+            Heading::Cross => paint_cross(ui.painter(), cell, palette::header_text()),
             Heading::Glyph(g) => {
                 ui.painter().text(
                     cell.center(),
@@ -1701,6 +1709,20 @@ fn paint_toggle(ui: &Ui, painter: &Painter, cell: Rect, heading: Heading, on: bo
             };
             icons::paint_in(ui, cell.shrink(2.5), i, tint);
         }
+        // #146: lit like the active mesh's icon (N18).
+        Heading::Cross => {
+            let tint = if on {
+                palette::active_mesh()
+            } else {
+                palette::glyphs().gamma_multiply(0.45)
+            };
+            let tint = if dimmed {
+                tint.gamma_multiply(0.5)
+            } else {
+                tint
+            };
+            paint_cross(painter, cell, tint);
+        }
         Heading::Glyph(g) | Heading::Word(g) => {
             painter.text(
                 cell.center(),
@@ -1714,6 +1736,23 @@ fn paint_toggle(ui: &Ui, painter: &Painter, cell: Rect, heading: Heading, on: bo
                 },
             );
         }
+    }
+}
+
+/// #146: a move cross (four arms with arrow tips) filling `cell`'s
+/// middle. A painted placeholder until the icon studio renders one.
+fn paint_cross(painter: &Painter, cell: Rect, color: Color32) {
+    let c = cell.center();
+    let arm = (cell.width().min(cell.height()) * 0.5 - 2.5).max(3.);
+    let tip = arm * 0.35;
+    let stroke = Stroke::new(1.4_f32, color);
+    for d in [vec2(1., 0.), vec2(-1., 0.), vec2(0., 1.), vec2(0., -1.)] {
+        let end = c + d * arm;
+        painter.line_segment([c, end], stroke);
+        let back = end - d * tip;
+        let side = d.rot90() * tip * 0.8;
+        painter.line_segment([end, back + side], stroke);
+        painter.line_segment([end, back - side], stroke);
     }
 }
 
