@@ -142,6 +142,7 @@ at the top of `src/`.
 | 3D painting (painting builds only): images, image commands, PSD | `operandi-paint/src/` (pixels, blend, io, psd), `operandi-core/src/painting/paint.rs`, `operandi-app/src/painting_ui/painting.rs`; vendored `vendor/craft-psd` |
 | MCP bridge | `operandi-mcp/src/bridge.rs`, `operandi-app/src/commands/mcp.rs` |
 | Python scripting (interpreter, `operandi` module, Script Console, switch) | `operandi-python/src/` (`lib.rs`, `embed.rs`, `operandi.py`), `operandi-app/src/commands/python_ui.rs`, `python_switch.rs`, `operandi-core/src/meshops/script_mesh.rs` |
+| Python Mesh Op (script op, sandbox, trust gate, `pymeshop_*` bridge tools, Properties) | `operandi-core/src/meshops/meshop_python.rs`, `python_presets/`, `operandi-python/src/meshop.rs`, `meshop_runtime.py`, `operandi-mcp/src/pymeshop.rs`, `operandi-app/src/items/python_meshop_ui.rs` |
 | Command records, History/Results logs, Command History panel (`cmds.batch`, `cmds.undoTo`, `history.*`) | `operandi-core/src/commands/command_record.rs`, `operandi-app/src/commands/command_history.rs`, `command_history_ui.rs` |
 
 ## Adding a tool: the usual file list

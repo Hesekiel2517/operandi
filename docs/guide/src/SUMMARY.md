@@ -194,6 +194,7 @@
 - [Scripting and the test bridge](scripting/README.md)
     - [Python scripting](scripting/python.md)
     - [Python reference](scripting/python-reference.md)
+    - [Python Mesh Op](scripting/python-mesh-op.md)
     - [Kits and extensions](scripting/kits.md)
     - [Making kits](kits/README.md)
         - [Getting started](kits/getting-started.md)

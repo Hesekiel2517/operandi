@@ -12,6 +12,9 @@ serde_json.workspace = true
 # builds without a Python to link against still compile.
 pyo3 = { version = "=0.30.1", optional = true }
 
+[dev-dependencies]
+glam.workspace = true
+
 [features]
 # Embed CPython (scripts/fetch-python.sh, or PYO3_PYTHON for development).
 # Without it the crate builds and every script reports that Python isn't

@@ -590,6 +590,10 @@ mod meshop_polygon_type;
 mod meshop_primitive_slice;
 #[path = "meshops/meshop_push_influence.rs"]
 mod meshop_push_influence;
+#[path = "meshops/meshop_python.rs"]
+pub mod meshop_python;
+#[path = "meshops/meshop_python_data.rs"]
+pub mod meshop_python_data;
 #[path = "meshops/meshop_radial_sweep.rs"]
 mod meshop_radial_sweep;
 #[path = "meshops/meshop_rotate_effector.rs"]

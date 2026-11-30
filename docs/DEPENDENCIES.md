@@ -1327,3 +1327,20 @@ whose notices are kept here:
 - Copyright (c) 2026 Leonard Billeke (PassMonkey, MIT)
 
 Source: https://github.com/Hesekiel2517/passmonkey (LICENSE). No new crate.
+
+## Python Mesh Op sandbox from pyMop (2026-11-30, `operandi-python/src/meshop_runtime.py`)
+
+The Python Mesh Op's sandbox follows the design of pyMop's `sandbox.py`
+(Python Mesh Operator for Modo, version 2.7.2; Copyright (c) 2020
+ShawnFrueh; MIT): an explicit namespace, builtins without the escape
+hatches, a guarded `__import__` with an allow list, and static refusal of
+double-underscore attribute access. Its module allow list and removed
+builtins are taken from it (pruned: no Modo modules, no `time`). The code
+is rewritten for Operandi; nothing of pyMop's Modo mesh API, operator,
+editor, utilities or AI glue is used, and the shipped example scripts
+(`operandi-core/src/meshops/python_presets/`) are new, written for
+Operandi's own `run(mesh, channels)` API. The MCP tools (`pymeshop_*`,
+`operandi-mcp/src/pymeshop.rs`) follow the shape of pyMop's agent loop
+(list, get, validate, set code, channels, presets), again rewritten. The
+MIT text is in `LICENSES/MIT-pyMop.txt` and at the top of
+`meshop_runtime.py`. No new crate.

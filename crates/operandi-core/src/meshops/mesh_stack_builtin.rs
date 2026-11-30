@@ -725,5 +725,6 @@ pub(crate) fn builtin() -> Vec<Arc<dyn OpDef>> {
     table.extend(crate::generator_ops::entries());
     table.extend(crate::skin::entries());
     table.extend(crate::muscle::entries());
+    table.extend(crate::meshop_python::entries());
     table
 }

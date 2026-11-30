@@ -509,6 +509,9 @@ impl Bridge {
                 json!({"type": "object", "properties": {"count": {"type": "integer", "minimum": 1}}}),
             ),
         ]
+        .into_iter()
+        .chain(crate::pymeshop::definitions())
+        .collect()
     }
 
     /// MCP `tools/call`. Returns structured JSON, or an error message that
@@ -673,6 +676,7 @@ impl Bridge {
                 Ok(out)
             }
             "subdivision_set" => self.staged(|e| crate::shading::subdivision_set(e, args)),
+            py if py.starts_with("pymeshop_") => crate::pymeshop::call(self, py, args),
             app if APP_TOOLS.contains(&app) => Err(format!("{app} {APP_ONLY}")),
             "undo" | "redo" => {
                 let count = opt_u64(args, "count")?.unwrap_or(1);
@@ -695,7 +699,7 @@ impl Bridge {
         }
     }
 
-    fn staged(&mut self, f: impl FnOnce(&mut Editor) -> Result<()>) -> Result<Value> {
+    pub(crate) fn staged(&mut self, f: impl FnOnce(&mut Editor) -> Result<()>) -> Result<Value> {
         let mut staged = self.editor.clone();
         f(&mut staged)?;
         // Frame renders and playblasts (TL-70/71) need the app's renderer

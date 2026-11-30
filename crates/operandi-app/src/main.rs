@@ -62,6 +62,8 @@ mod node_view_open_tests;
 mod node_view_panel_tests;
 #[path = "controls/popup_title.rs"]
 mod popup_title;
+#[path = "items/python_meshop_ui.rs"]
+mod python_meshop_ui;
 #[path = "items/rich_text_editor_ui.rs"]
 mod rich_text_editor_ui;
 #[path = "view/snaps_panel.rs"]
@@ -4537,6 +4539,7 @@ fn main() -> eframe::Result {
     let environment = app_environment::AppEnvironment::capture();
     // Crash files go to <data folder>/crashes (OPERANDI_DEV_DATA for QA apps).
     bug_report::install_panic_hook(environment.paths().crashes());
+    operandi_python::setup_meshops(environment.paths().data_root(), python_switch::enabled());
     // Bulk thumbnail re-render (PB-114 look change): no window opens.
     let args = command_line_words(std::env::args_os().skip(1));
     if args.first().map(String::as_str) == Some("--rerender-thumbnails") {
