@@ -473,8 +473,8 @@ Built:
 - IT-PHY-01: changing the rotation order (Properties) keeps the angles, so
   the item turns. Only XYZ and ZXY exist in Operandi.
 - IT-PHY-04: Ctrl+Shift dragging an item handle moves a copy and leaves the
-  original. Provisional: the copy is independent, not a linked instance
-  (Operandi has no instances).
+  original. The transform tools' Duplicate Mode (#184, TDM-Q01..Q03) picks
+  an ordinary copy (default) or a Mesh Instance.
 - SEL-PHY-03: Shift+Cmd on a polygon outside a selected perimeter selects
   the row between it and the last pick; inside a perimeter it still fills.
 - AL-PHY-02…04: Add Loop Shift-click is an ordinary click, Ctrl-click the
@@ -1435,8 +1435,9 @@ Built from the docs-only v0 spec. Every value below lives in
   the film frame with a small "up" triangle (0.3 m scale). Directional light:
   a disc with a 1 m arrow and four short rays along its direction. White,
   selection colour when selected (theme colour "Cameras and Lights").
-  Clicking a shape in a view doesn't select it yet; use the Items list.
-  Items rows show placeholder line glyphs until generated icons exist.
+  In Item mode a click within 6 points of a shape's line selects it
+  (#130, 2026-11-29); shapes win over meshes behind them, as they draw on
+  top (provisional). Items rows show placeholder line glyphs until generated icons exist.
 - CL-Q11 Camera view / undo. The view menu's "Camera" looks through the
   render camera (the one chosen with Make Render Camera, else the first
   camera). Orbit, pan and dolly use the normal mappings and move the camera
@@ -2564,7 +2565,8 @@ defined; most keep Operandi's behaviour so far. Readings to confirm:
   movement on a point, edge or polygon switches to its mode and selects
   just it (one undo step for the mode, one for the pick). Off, the click
   still opens the selection menu. Does the reference also select it?
-- **PREF-Q13 X-ray transparency.** Transparency: Selection is the hidden
+- **PREF-Q13 X-ray transparency.** Transparency: Selection (labelled Hidden
+  Selection Opacity since 2026-11-29, same saved key) is the hidden
   selection's opacity, 50 % by default (#69, 2026-11-28; it was 0 %, hidden,
   which read as missing); drawn on the
   graphics card for selected points, edges and polygon wire. Handles: the
@@ -2785,6 +2787,11 @@ Decided 2026-11-06 (settled defaults, not provisional):
   (Deformers, Dynamics, Falloffs, Forces, Particles, Procedural, Volumes,
   Other) are gone, and so is Show unsupported. An entry returns when
   Operandi can make its type.
+- **IL-Q5 Instancer in Add Item (issue #134, 2026-11-29, provisional).**
+  Particles returns with one entry, Instancer (key `replicator`): an
+  empty Replicator at the origin, no Point Source or Prototype ("(none)"
+  in Properties) until picked, undo step "New Instancer". Is Particles the
+  right category, and should a selected mesh become its Prototype?
 
 Provisional:
 
@@ -4058,8 +4065,8 @@ provisional.
 - Row icon (Jason, 2026-11-08): a little blue folder (painted
   placeholder, theme colour `items.group_locator_icon`); the Texture
   Group's folder stays in the row's text colour.
-- Viewport picking: like cameras and lights (CL-Q09), clicking a Group
-  Locator's shape in a view doesn't select it; use the Items list.
+- Viewport picking: like cameras and lights (CL-Q09), a click on a Group
+  Locator's shape selects it in Item mode (#130).
 
 ## Multiple active meshes, stage 1 (2026-11-08, branch multi-active-meshes)
 
@@ -6308,6 +6315,7 @@ Built to the most conservative reading; each is provisional and easy to change.
 - **SS-Q14** "Don't ask again" on the pick-up question is kept with the dialog settings (UIC-95 memory), not yet in the Preferences window. Clearing it needs a Preferences row.
 - **SS-Q15** (spec Q15) Hidden args `tension`, `material`, `part`, `uvmap`, `uvProj`, `cenU`, `cenV`, `rotU` are accepted by `tool.attr solid.sketch`, stored with the sketch and unused.
 - **SS-Q16** (spec Q16) Symmetry is ignored.
+- **SS-Q17** (spec 5.5, #128) Override, Jason 2026-11-29: picking a stored sketch up again rebuilds only the sketch's own polygons; the layer's other geometry stays (the spec rebuilds the whole layer). The sketch's polygons are the ones matching its cage point for point; one edited since Drop stays as an ordinary polygon.
 
 ## Draw point modes, repeat transform, drag snap (specs draw-edit-repeat-snap-2026-11-13) — 2026-11-13 (branch draw-edit-repeat-snap)
 
@@ -6322,6 +6330,7 @@ Built to the most conservative reading; each is provisional.
 - **DSN-Q6** (DSN-Q2) No hysteresis: leaving Inner Range lets the point go.
 - **DSN-Q7** (DSN-Q4) Pen has no Straight Line / Right Angle / World Axis targets in Operandi yet, so DSN-11 has nothing to act on.
 - **DSN-Q8** With snapping off, a dragged or placed Curve/B-Spline/Bezier point still joins another mesh point within 8 px (the existing join for Draw Patch). Should it, given DSN-T03/T06?
+- **DRW-Q150** (#150, Leo 2026-11-29; beyond CV-20, needs Jason's OK) A plain click on a Curve, B-Spline or Bezier in Polygons mode, with no tool on, turns on that Draw tool in Edit mode on it (Preferences > Selection: Selecting a Curve Opens Its Tool, default on). In Edit mode a plain click past its points leaves the tool and selects as usual. Shift/Ctrl clicks, the lasso and clicks under a modeling tool never open it. *Provisional.*
 ## Direct Caustics and Absorption Distance — 2026-11-13 (branch whiskey-caustics), provisional
 
 - **DC-Q01 Light kinds.** Spot, point, area and directional lights all cast
@@ -9206,6 +9215,13 @@ Spec: `docs/BEHAVIOR-USD-IMPORT.md` (Operandi's own format choice; Blender
   colour maps; the report names them. Guide and proxy purpose meshes are
   left out and named; `resetXformStack` is read as an ordinary local
   transform, with a note.
+  Provisional (2026-11-29, hydra-h4): a constant `displayColor` on
+  polygons with no bound material now shades them, as Hydra draws it: a
+  Material Group per colour, tag `displayColor_RRGGBB` (8-bit sRGB hex),
+  base colour the linear value (Pixar's Kitchen Set came in grey). Bound
+  polygons and Materials: None keep the old behaviour. A per-point or
+  per-corner displayColor stays a colour map and doesn't tint unbound
+  polygons yet.
 - **USD-IQ14** (fixed in U6) Found while testing USD-T3: the exporter writes the
   imported roughness picture layer of a MaterialX material as a plain
   value ("Procedural or layered textures written as plain values"); base
@@ -10339,6 +10355,8 @@ No spec; behaviour follows Leonard Billeke's PassMonkey kit (render_passes.rs).
 - RP-Q4 Batch renders name files `<name>_<pass>.<ext>` (combinations: names joined with " + "), png or exr, in the project's renders folder; the batch leaves no undo step when the scene ends as it started.
 - RP-Q5 The Image Viewer's Pass list narrows the strip to one pass's renders; strip number keys still count every slot.
 - RP-Q6 Rec leaves out selection, lock, label, tooltip, user tag, pick-walk, drop, redirect and target channels, and scene time.
+- RP-Q11 Items of a pass group (GitHub #188): an ordered item list saved with the group (native version 78). Membership changes no value; it feeds the Channels picker, Passes From Items with nothing selected, and selecting the group's items. Removing an item keeps its channels unless asked (`channels:true`); deleting an item drops it.
+- RP-Q12 Pass groups show in the Groups panel below the item groups, each with Passes / Items / Channels under it; clicking a pass activates it, its eye shows the active one. Drag and drop: items from the Items list or the 3D view, and channels by their label in Properties or the Channels panel, join the pass group they are let go over, anywhere on its rows (items go to Items, channels to Channels).
 
 ## Steve's bug batch (GitHub #85 #86 #90-#93, 2026-11-28)
 
@@ -10363,6 +10381,38 @@ Built: the Muscle and Muscle Push Mesh Stack steps, Add Muscle, Attach Muscles, 
 - MU-Q11 **Add Item.** Muscle sits in the Add Item browser's "Deformers" category (an IL-02 category that was hidden while it had nothing Operandi makes); Muscle is the only entry.
 - MU-Q12 **Icons.** Add Muscle, Attach Muscles, Set Rest and Add Arm Muscles use existing icons as placeholders (capsule, skin-mesh, update-rest-pose, biped-rig) until the studio icons Muscle and Attach Muscles are rendered and approved. *Update 2026-11-28:* studio icons `muscle` and `attach-muscles` rendered and wired (Add Muscle / Muscle step, Attach Muscles / Muscle Push step), awaiting Jason's visual approval; Set Rest and Add Arm Muscles keep their existing icons.
 - MU-Q13 **On the item (Jason, 2026-11-29).** A selected muscle shows its Muscle step in the item's Properties (in place of Subdivision), has the muscle icon in the Items list, and a new muscle gets a red wireframe colour through Draw Options (CP-D07), which the user can change; a muscle always draws in that colour, lifted halfway to white while selected (changed 2026-11-29: the view's active wire colour made a selected or last-touched muscle near black). *Built.*
+
+## Viewport zones and the Windows pie (2026-11-29, branch layout-pie-2, provisional)
+
+Built on Leo's request (window_pie.rs): three fixed zones around the view
+area, each on or off with a content the user picks, and a pie
+(`pie.windows`) that toggles them and switches layouts.
+
+- **WIN-PIE-Q1 Zones, sizes, defaults.** Leo's: Left Viewport about 40% of
+  the views' width and as tall as them; Right Viewport about 22% of the
+  width and the full height; Lower Viewport about 35% of the height, under
+  the Left one and the views but not the Right one. Defaults: Preview,
+  Mesh Stack, Schematic. Built: zones are dock-tree panes beside the view
+  area, never in its frame tree (LAY-Q11); closing one gives the views
+  exactly their room back. Provisional: after any zone change the open
+  zones go back to these sizes (a divider drag on another zone is lost);
+  one content shows in one zone at a time; a side-column panel a zone
+  shows leaves its tab group meanwhile; the zones and their contents are
+  kept per layout in `window-zones.json` in the data folder, not in the
+  layout files; in a layout already docked by hand (side columns in the
+  dock tree) the zones go around the whole tree. Until Jason's side-column
+  rework says where these kinds live.
+- **WIN-PIE-Q2 Key: Option+Space (Alt+Space).** Leo chose Alt+Space for
+  this pie (2026-11-29). UIC-63 gives Alt+Space to the quick-access
+  popover, which isn't built yet; the popover would need another key.
+  **Needs the maintainer's decision.**
+- **WIN-PIE-Q3 The strip and the pie's slots.** Each zone, and each view
+  while a zone is open, has a row of content icons from the existing
+  icon set (placeholders until the icon studio has zone icons: cube,
+  uv-unwrap, eye, render, stacked, schematic, tree-node-material,
+  tree-shader, hierarchy). On the views only 3D View and UV View act (in
+  place); the rest are greyed. The pie: W/E/S the zones, N, NE, SE, SW,
+  NW the first five layouts (Operandi ships three: Model, Animate, UV).
 
 ## Muscles, stage 2 part A: any item drives the skin (MU-60..66, 2026-11-29, branch muscles-stage2-a-item-influences, provisional)
 
@@ -10414,3 +10464,15 @@ No spec; built from Leo's report that the reference's Work Plane button aligns t
 - **WP-FIT-Q1 Slanted selections.** Operandi's work plane is a major plane with a centre, so the fit takes the major plane nearest the selection's normal through the middle of its bounding box. The reference turns the plane onto the selection; that needs a rotated work plane in every drawing tool. *Provisional.*
 - **WP-FIT-Q2 Nothing selected.** Built: a click goes back to the automatic plane through the origin. *Provisional.*
 - **WP-FIT-Q3 Settings.** Built: right-click on the button opens Work Plane Settings (as Snapping's button). *Provisional.*
+
+## Hydra kit, Storm shadows (2026-11-29, branch hydra-h2, provisional)
+
+- HY-Q01 **Storm shadows off on the Mac.** Storm's shadow maps don't draw with Metal in OpenUSD 26.08, so the helper turns them on only when Hgi isn't Metal (OpenGL or Vulkan: Windows and Linux), for distant lights only, and on the Mac notes "Storm can't draw shadows on macOS yet". The non-Mac path hasn't been run (Storm ships on the Mac only so far). *Provisional.* TODO: recheck Storm shadows on Metal at the next OpenUSD update.
+
+## Duplicate Mode on the transform tools (GitHub #184, 2026-11-30, branch move-duplicate-mode, provisional)
+
+Built from Leo's feature request (no spec beyond IT-PHY-04): Duplicate Mode (Duplicate / Instance) on Move, Rotate, Scale and Transform; Control+Shift on a handle in Items mode copies the selected items that way and drags the copies.
+
+- TDM-Q01 **Which items, and where.** Every selected item is copied (before: only the primary one). Each copy keeps its source's parent and goes to the end of the item list, as Item > Duplicate does; a selected child is not re-parented under its parent's copy. *Provisional.*
+- TDM-Q02 **Instance of what.** Instance makes Mesh Instances of the mesh items (an instance of an instance points at the first source); items that can't be instanced (locators, lights, cameras) are copied. In Duplicate mode a copy of an instance stays an instance of the same source, as Item > Duplicate does today. *Provisional.*
+- TDM-Q03 **One setting for the session.** The mode is shared by the four tools and kept until quit (not saved, not per tool). Greyed in Vertex, Edge and Polygon mode, where Control+Shift copies polygons (HM-06). *Provisional.*

@@ -10,8 +10,8 @@ Mac only.
 2. Pick **Storm (Hydra)** and press F9. Within a few seconds the Render
    window shows the cube lit by the light, the Environment's grey
    gradient behind it, framed exactly as a Cycles render of the same
-   camera. The status line's notes include "Storm draws no shadows in
-   this version".
+   camera. The status line's notes include "Storm can't draw shadows on
+   macOS yet (an OpenUSD limit); use Cycles for shadows".
 3. Give the cube a red material with an image map on its colour (any
    PNG) and render again: the cube is red with the image on it.
 4. Turn on Render Range over 3 frames with the cube keyed moving: three
@@ -23,3 +23,84 @@ Mac only.
 6. Quit, start Operandi with `OPERANDI_HYDRA_DUMP_USDA=1` in its
    environment, render with Storm: a note names `last-scene.usda` in the
    kit cache folder; it opens in a USD viewer and shows the same scene.
+
+# Hydra H2 — GUI check (about 10 minutes)
+
+QA build from branch `hydra-h2` (`OPERANDI_CYCLES=1 scripts/bundle-dev.sh`).
+Mac only.
+
+1. **Normal maps (imported USD).** Import Apple's toy biplane
+   (`~/Developer/Operandi-Content/usd-samples/apple/toy_biplane_realistic.usdz`),
+   F9 with Cycles: the paint shows its small dents and scratches. Pick
+   **Storm (Hydra)**, F9: the same dents show. (Reference pictures:
+   `development/hydra/qa/biplane-normal-{cycles,storm}.png` in the
+   worktree.)
+2. **The Renderer list.** Render item ▸ **Settings** ▸ **Renderer**: Storm
+   (Hydra) is listed once, as before. (Another Hydra renderer, if you have
+   one installed beside the kit, shows as "<name> (Hydra)".)
+3. **Storm's settings.** With **Storm (Hydra)** chosen, a **Renderer
+   Settings** section sits right under **Renderer** with six rows (Enable
+   Tiny Prim Culling, Maximum Number of Lights, two volume Step Size rows,
+   two memory rows, Enable Exposure Compensation). Labels are Title Case,
+   right-aligned; long ones end in "…" and show in full in the tooltip.
+   Switch to **Cycles**: the section goes away.
+4. **A setting changes the render.** Back on Storm, set **Maximum Number of
+   Lights** to 0, F9: the cube is black (no lights). Ctrl+Z puts 16 back
+   (one undo step); F9 lights it again. The status circle shows a
+   non-default value while it's 0.
+5. **Saved with the scene.** Set Maximum Number of Lights to 4, save,
+   reopen: still 4. Switch to Cycles and back to Storm: still 4.
+6. **Outputs.** Add Render Outputs **Depth**, **Shading Normal**,
+   **Segment ID** and **UV Coordinates**, render with Storm: Depth,
+   Shading Normal and Segment ID come back filled (Depth dark near the
+   camera, Segment flat colours per item); the notes say Storm doesn't
+   make UV Coordinates, which stays empty.
+7. **No shadows (known).** A cube over a plane under a directional light
+   renders without a shadow in Storm; the notes still say "Storm draws no
+   shadows in this version".
+8. **Script.** `operandi.render.rendererSetting` (with Storm chosen) prints
+   the settings as JSON; `operandi.render.rendererSetting key:maxLights
+   value:8` sets one; with Cycles chosen it says Cycles has no renderer
+   settings of its own.
+
+# Hydra H4 — GUI check (about 10 minutes)
+
+QA build from branch `hydra-h4` (`OPERANDI_CYCLES=1 scripts/bundle-dev.sh`).
+Mac only.
+
+1. **The entry.** In a 3D view, open the **Display** menu: **Storm** is
+   listed under the shading styles, after a separator. Pick it: the
+   Display button says **Storm**, the lower-left corner says "Storm:
+   Starting Storm… N s", then the view shows Storm's picture (a few
+   seconds the first time) and the corner says **Storm**.
+2. **Overlays.** In Item mode, select an item: its wire draws over
+   Storm's picture in the selection colour. The grid shows around
+   objects but not through them. Switch to Polygons and select a few:
+   the selection fills and edges show. Move tool handles draw and drag
+   as usual.
+3. **Tumbling.** Orbit, pan and zoom with the usual keys: smooth, Storm's
+   picture follows (it may trail by a frame while the camera moves).
+4. **Edits.** Move an item: Storm shows it moved. Bevel a few polygons:
+   the change shows when the tool updates. Change a material's colour in
+   the Shader Tree: Storm shows it (the whole scene is sent again, a
+   little slower). Undo: Storm follows.
+5. **Notes.** Hover **Storm** in the corner: it lists what Storm can't
+   draw (in a scene with a directional light: "Storm can't draw shadows
+   on macOS yet … use Cycles for shadows"). In a scene with no lights,
+   it says the view is lit from the camera.
+6. **Back.** Pick **Default** in the Display menu: Operandi's own shading
+   returns. `operandi.view.hydra` in the command entry toggles Storm
+   again.
+7. **Two views.** Split the view (View ▸ Split View); turn Storm on in one
+   only: the other keeps its own style. Close the Storm view: nothing
+   else changes.
+8. **Restart.** With Storm on, quit its helper from Activity Monitor
+   (`operandi-hydra`): the corner says **Storm stopped** (hover for why)
+   and shows **Restart**; Operandi keeps working. Click **Restart**: the
+   picture comes back.
+9. **Big scene.** Import the Kitchen Set
+   (`~/Developer/Operandi-Content/usd-samples/kitchen-set/Kitchen_set/Kitchen_set.usd`),
+   turn Storm on, tumble: note how it feels (the measured numbers are in
+   the H4 report).
+10. **Kit off.** `operandi.kit.disable id:hydra`: Storm leaves the view and
+    the Display menu. `operandi.kit.enable id:hydra` brings the entry back.
