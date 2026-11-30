@@ -708,7 +708,7 @@ impl Operandi {
             })
             .unwrap_or(DVec3::ZERO)
     }
-    pub(super) fn rotation_ring(&self, axis: usize, r: Rect) -> Vec<Pos2> {
+    pub(crate) fn rotation_ring(&self, axis: usize, r: Rect) -> Vec<Pos2> {
         let center = self.transform_handle_center();
         let Some((_, depth)) = self.camera.project(center, r) else {
             return vec![];
@@ -733,7 +733,11 @@ impl Operandi {
             / (r.height() as f64 * 0.9);
         let u = self.handle_axis((axis + 1) % 3);
         let v = self.handle_axis((axis + 2) % 3);
-        (0..=40)
+        // A full circle (the tester, 2026-11-30: the rings stopped short at
+        // 300°). It starts and ends at 300°, where the arrow and the ring's
+        // grab point have always been: at 0° they'd sit on the next axis's
+        // Move arrow tip.
+        (-8..=40)
             .filter_map(|i| {
                 let angle = i as f64 * std::f64::consts::TAU / 48.;
                 self.camera
