@@ -686,6 +686,8 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         "operandi.skin.item" => "skin-mesh",
         "operandi.muscle.item" => "muscle",
         "operandi.musclePush.item" => "attach-muscles",
+        // Placeholder until the studio renders its own icon.
+        "python.meshop.item" => "script-action",
         "prim.sphere.item" => "sphere",
         "prim.cylinder.item" => "cylinder",
         "prim.cone.item" => "cone",
@@ -1541,6 +1543,17 @@ impl Operandi {
                     muscle_section(ui, &self.editor.scene, item.id, op_id, &mut changes)
             {
                 self.status = e;
+            }
+            if def.id() == operandi_core::meshop_python::PYTHON_MESHOP {
+                let status = evaluated.and_then(|e| e.statuses.get(index));
+                dragged |= crate::python_meshop_ui::sections(
+                    ui,
+                    item.id,
+                    op_id,
+                    &values,
+                    status,
+                    &mut changes,
+                );
             }
             if def.id() == operandi_core::meshblend::MESHBLEND_OP {
                 let status = evaluated.and_then(|e| e.statuses.get(index));

@@ -1462,6 +1462,17 @@ impl Runtime {
         self.lock().chains.insert(item.id, chain);
         Some(out)
     }
+    /// The cached result of op `index` in `item`'s stack (the mesh after
+    /// it), from the last evaluation; `None` before one. The bridge reads
+    /// a Python Mesh Op's own result with it (meshop_python.rs).
+    pub fn op_result(&self, item: u64, index: usize) -> Option<Shared<Mesh>> {
+        let s = self.lock();
+        s.chains
+            .get(&item)?
+            .entries
+            .get(index)
+            .map(|e| e.output.clone())
+    }
     /// Forget results of items that are gone (SAFE-15: deleting an item
     /// frees its cache) and of items that no longer have a stack.
     pub fn retain(&self, scene: &crate::Scene) {

@@ -32,3 +32,8 @@ crates/operandi-core/src/rigging/acs3_controllers.rs,
 crates/operandi-app/src/rigging/character_rig_ui.rs) is ported from it:
 its code and its Biped preset's data are carried over to Rust (from
 commit 6805cdf6), with this notice.
+
+pyMop, Python Mesh Operator for Modo (version 2.7.2)
+Copyright (c) 2020 ShawnFrueh. MIT licence (LICENSES/MIT-pyMop.txt).
+The Python Mesh Op's sandbox
+(crates/operandi-python/src/meshop_runtime.py) follows its sandbox.py.
