@@ -1334,10 +1334,62 @@ pub enum Sample {
     CenterZ,
     /// Center All: three axis arrows into the middle.
     CenterAll,
+    /// Drop Weld: two points pulled onto a selected one.
+    VertexDropWeld,
+    /// Make Polygon: four selected points with a new face between.
+    VertexMakePolygon,
+    /// Show Vertices: a cube with its corners marked.
+    VertexShow,
+    /// Vertex Split: a selected point split in two.
+    VertexSplit,
+    /// Split Edge: an edge opened at a selected point.
+    VertexSplitEdge,
+    /// Split: a face cut between two selected corners.
+    PolygonSplit,
+    /// Set Position: a selected point on a crosshair.
+    VertexSetPosition,
+    /// Align: points pulled onto one line.
+    VertexAlign,
+    /// Join: two selected points joined by a new edge.
+    VertexJoin,
+    /// Join Averaged: two points meeting halfway.
+    VertexJoinAveraged,
+    /// Collapse: four points pulled into a new one.
+    VertexCollapse,
+    /// Remove: a selected point struck out.
+    VertexRemove,
+    /// Remove Edge: a point on an edge struck out, the edge kept.
+    VertexRemoveEdge,
+    /// Reorder Index: points with a turning arrow.
+    VertexReorderIndex,
+    /// Sync Index Order: two rows of points linked one to one.
+    VertexSyncIndex,
+    /// Grow Quads: a selected edge with a new row of quads past it.
+    EdgeGrowQuads,
+    /// Fill Quads: a selected border with new quads inside.
+    EdgeFillQuads,
+    /// Set Position: a selected edge on a crosshair.
+    EdgeSetPosition,
+    /// Edge Split: a selected edge opened in two.
+    EdgeSplit,
+    /// Edge Spin: a selected diagonal with a turning arrow.
+    EdgeSpin,
+    /// Join: two selected edges meeting in one.
+    EdgeJoin,
+    /// Join Averaged: two edges and a selected one halfway.
+    EdgeJoinAveraged,
+    /// Edge Collapse: an edge pulled into a new point.
+    EdgeCollapse,
+    /// Edge Remove: a selected edge struck out.
+    EdgeRemove,
+    /// Unbevel: a cut corner with its sharp edge new.
+    EdgeUnbevel,
+    /// Edge Subdivide: a selected edge with new points along it.
+    EdgeSubdivide,
 }
 
 impl Sample {
-    pub const ALL: [Sample; 524] = [
+    pub const ALL: [Sample; 550] = [
         Sample::Cube,
         Sample::SelectedFace,
         Sample::Sphere,
@@ -1862,6 +1914,32 @@ impl Sample {
         Sample::CenterY,
         Sample::CenterZ,
         Sample::CenterAll,
+        Sample::VertexDropWeld,
+        Sample::VertexMakePolygon,
+        Sample::VertexShow,
+        Sample::VertexSplit,
+        Sample::VertexSplitEdge,
+        Sample::PolygonSplit,
+        Sample::VertexSetPosition,
+        Sample::VertexAlign,
+        Sample::VertexJoin,
+        Sample::VertexJoinAveraged,
+        Sample::VertexCollapse,
+        Sample::VertexRemove,
+        Sample::VertexRemoveEdge,
+        Sample::VertexReorderIndex,
+        Sample::VertexSyncIndex,
+        Sample::EdgeGrowQuads,
+        Sample::EdgeFillQuads,
+        Sample::EdgeSetPosition,
+        Sample::EdgeSplit,
+        Sample::EdgeSpin,
+        Sample::EdgeJoin,
+        Sample::EdgeJoinAveraged,
+        Sample::EdgeCollapse,
+        Sample::EdgeRemove,
+        Sample::EdgeUnbevel,
+        Sample::EdgeSubdivide,
     ];
 
     /// File stem and icon slug.
@@ -2391,6 +2469,32 @@ impl Sample {
             Sample::CenterY => "center-y",
             Sample::CenterZ => "center-z",
             Sample::CenterAll => "center-all",
+            Sample::VertexDropWeld => "vertex-drop-weld",
+            Sample::VertexMakePolygon => "vertex-make-polygon",
+            Sample::VertexShow => "vertex-show",
+            Sample::VertexSplit => "vertex-split",
+            Sample::VertexSplitEdge => "vertex-split-edge",
+            Sample::PolygonSplit => "polygon-split",
+            Sample::VertexSetPosition => "vertex-set-position",
+            Sample::VertexAlign => "vertex-align",
+            Sample::VertexJoin => "vertex-join",
+            Sample::VertexJoinAveraged => "vertex-join-averaged",
+            Sample::VertexCollapse => "vertex-collapse",
+            Sample::VertexRemove => "vertex-remove",
+            Sample::VertexRemoveEdge => "vertex-remove-edge",
+            Sample::VertexReorderIndex => "vertex-reorder-index",
+            Sample::VertexSyncIndex => "vertex-sync-index",
+            Sample::EdgeGrowQuads => "edge-grow-quads",
+            Sample::EdgeFillQuads => "edge-fill-quads",
+            Sample::EdgeSetPosition => "edge-set-position",
+            Sample::EdgeSplit => "edge-split",
+            Sample::EdgeSpin => "edge-spin",
+            Sample::EdgeJoin => "edge-join",
+            Sample::EdgeJoinAveraged => "edge-join-averaged",
+            Sample::EdgeCollapse => "edge-collapse",
+            Sample::EdgeRemove => "edge-remove",
+            Sample::EdgeUnbevel => "edge-unbevel",
+            Sample::EdgeSubdivide => "edge-subdivide",
         }
     }
 
@@ -4294,6 +4398,51 @@ fn marked_cube(top: &'static str, corners: Option<&str>, edges: Option<&str>) ->
         }
     }
     merge(parts)
+}
+
+/// A point on the work plate at (x, z): its ball, tagged.
+fn dot(x: f64, z: f64, tag: &str) -> Result<Mesh> {
+    ball(DVec3::new(x, 0.03, z), 0.085, tag)
+}
+
+/// An edge on the work plate from (x0, z0) to (x1, z1), tagged.
+fn wire(a: (f64, f64), b: (f64, f64), tag: &str) -> Result<Mesh> {
+    tube(
+        &[DVec3::new(a.0, 0.01, a.1), DVec3::new(b.0, 0.01, b.1)],
+        0.035,
+        10,
+        tag,
+    )
+}
+
+/// An arrow over the work plate from (x0, z0) to (x1, z1).
+fn plate_arrow(a: (f64, f64), b: (f64, f64), tag: &str) -> Result<Mesh> {
+    arrow(
+        DVec3::new(a.0, 0.06, a.1),
+        DVec3::new(b.0, 0.06, b.1),
+        0.03,
+        tag,
+    )
+}
+
+/// The work plate under a small mesh: a square of 2 by 2 quads drawn as
+/// Clay edges and points, with `skip` points left out.
+fn wire_quads(skip: &[(i32, i32)]) -> Result<Vec<Mesh>> {
+    let s = 0.36;
+    let mut parts = vec![plate(0.5)?];
+    for k in -1..=1 {
+        let t = s * f64::from(k);
+        parts.push(wire((-s, t), (s, t), CLAY)?);
+        parts.push(wire((t, -s), (t, s), CLAY)?);
+    }
+    for i in -1..=1 {
+        for j in -1..=1 {
+            if !skip.contains(&(i, j)) {
+                parts.push(dot(s * f64::from(i), s * f64::from(j), CLAY)?);
+            }
+        }
+    }
+    Ok(parts)
 }
 
 fn sample_mesh(sample: Sample) -> Result<Mesh> {
@@ -10909,6 +11058,264 @@ fn sample_mesh(sample: Sample) -> Result<Mesh> {
             }
             if let [(d, _)] = axes {
                 parts.push(block(*d * 0.36, 0.28, CLAY)?);
+            }
+            merge(parts)?
+        }
+        Sample::VertexDropWeld => {
+            let mut parts = vec![plate(0.5)?];
+            parts.push(dot(0.25, 0.25, "Selected")?);
+            for (x, z) in [(-0.35, 0.2), (0.2, -0.35)] {
+                parts.push(dot(x, z, CLAY)?);
+                parts.push(plate_arrow(
+                    (x, z),
+                    (0.25 + (x - 0.25) * 0.35, 0.25 + (z - 0.25) * 0.35),
+                    "Ink",
+                )?);
+            }
+            merge(parts)?
+        }
+        Sample::VertexMakePolygon => {
+            let s = 0.33;
+            let mut parts = vec![plate(0.5)?];
+            parts.push(tagged_box(
+                DVec3::new(-s, -0.05, -s),
+                DVec3::new(s, -0.01, s),
+                "New",
+                "New",
+                "New",
+            )?);
+            for (x, z) in [(-s, -s), (s, -s), (s, s), (-s, s)] {
+                parts.push(dot(x, z, "Selected")?);
+            }
+            merge(parts)?
+        }
+        Sample::VertexShow => marked_cube(CLAY, Some("Ink"), None)?,
+        Sample::VertexSplit => {
+            let mut parts = wire_quads(&[(0, 0)])?;
+            parts.push(dot(-0.07, -0.07, "Selected")?);
+            parts.push(dot(0.09, 0.09, "New")?);
+            merge(parts)?
+        }
+        Sample::VertexSplitEdge => {
+            let mut parts = vec![plate(0.5)?];
+            parts.push(wire((-0.45, 0.0), (-0.1, 0.0), CLAY)?);
+            parts.push(wire((0.1, 0.0), (0.45, 0.0), CLAY)?);
+            parts.push(dot(-0.1, 0.0, "Selected")?);
+            parts.push(dot(0.1, 0.0, "New")?);
+            merge(parts)?
+        }
+        Sample::PolygonSplit => {
+            let s = 0.36;
+            let mut parts = vec![plate(0.5)?];
+            for (a, b) in [
+                ((-s, -s), (s, -s)),
+                ((s, -s), (s, s)),
+                ((s, s), (-s, s)),
+                ((-s, s), (-s, -s)),
+            ] {
+                parts.push(wire(a, b, CLAY)?);
+            }
+            parts.push(wire((-s, -s), (s, s), "New")?);
+            parts.push(dot(-s, -s, "Selected")?);
+            parts.push(dot(s, s, "Selected")?);
+            parts.push(dot(s, -s, CLAY)?);
+            parts.push(dot(-s, s, CLAY)?);
+            merge(parts)?
+        }
+        Sample::VertexSetPosition | Sample::EdgeSetPosition => {
+            let mut parts = vec![plate(0.5)?];
+            parts.extend(locator(DVec3::new(0.0, 0.2, 0.0), 0.42, "Ink")?);
+            if sample == Sample::VertexSetPosition {
+                parts.push(ball(DVec3::new(0.0, 0.2, 0.0), 0.12, "Selected")?);
+            } else {
+                parts.push(tube(
+                    &[DVec3::new(-0.3, 0.2, 0.3), DVec3::new(0.3, 0.2, -0.3)],
+                    0.06,
+                    10,
+                    "Selected",
+                )?);
+            }
+            merge(parts)?
+        }
+        Sample::VertexAlign => {
+            let mut parts = vec![plate(0.5)?, wire((-0.45, 0.0), (0.45, 0.0), "Ink")?];
+            for x in [-0.33, 0.0, 0.33] {
+                parts.push(dot(x, 0.0, "Selected")?);
+            }
+            for (x, z) in [(-0.33, 0.32), (0.33, -0.32)] {
+                parts.push(dot(x, z, CLAY)?);
+                parts.push(plate_arrow((x, z), (x, z * 0.3), "Ink")?);
+            }
+            merge(parts)?
+        }
+        Sample::VertexJoin => {
+            let mut parts = vec![plate(0.5)?];
+            parts.push(wire((-0.33, 0.25), (0.33, -0.25), "New")?);
+            parts.push(dot(-0.33, 0.25, "Selected")?);
+            parts.push(dot(0.33, -0.25, "Selected")?);
+            merge(parts)?
+        }
+        Sample::VertexJoinAveraged => {
+            let mut parts = vec![plate(0.5)?];
+            for (x, z) in [(-0.38, 0.28), (0.38, -0.28)] {
+                parts.push(dot(x, z, CLAY)?);
+                parts.push(plate_arrow((x, z), (x * 0.35, z * 0.35), "Ink")?);
+            }
+            parts.push(dot(0.0, 0.0, "Selected")?);
+            merge(parts)?
+        }
+        Sample::VertexCollapse | Sample::EdgeCollapse => {
+            let mut parts = vec![plate(0.5)?];
+            if sample == Sample::EdgeCollapse {
+                parts.push(wire((-0.38, 0.0), (0.38, 0.0), "Selected")?);
+                for x in [-0.38, 0.38] {
+                    parts.push(plate_arrow((x, 0.12), (x * 0.3, 0.12), "Ink")?);
+                }
+            } else {
+                for (x, z) in [(-0.38, 0.0), (0.38, 0.0), (0.0, -0.38), (0.0, 0.38)] {
+                    parts.push(dot(x, z, CLAY)?);
+                    parts.push(plate_arrow((x, z), (x * 0.35, z * 0.35), "Ink")?);
+                }
+            }
+            parts.push(dot(0.0, 0.0, "New")?);
+            merge(parts)?
+        }
+        Sample::VertexRemove => {
+            let mut parts = wire_quads(&[(0, 0)])?;
+            parts.push(dot(0.0, 0.0, "Selected")?);
+            parts.push(strike(flat(-0.3, -0.2), flat(0.3, 0.2))?);
+            merge(parts)?
+        }
+        Sample::VertexRemoveEdge => {
+            let mut parts = vec![plate(0.5)?, wire((-0.42, 0.0), (0.42, 0.0), CLAY)?];
+            parts.push(dot(-0.42, 0.0, CLAY)?);
+            parts.push(dot(0.42, 0.0, CLAY)?);
+            parts.push(dot(0.0, 0.0, "Selected")?);
+            parts.push(strike(flat(-0.22, -0.18), flat(0.22, 0.18))?);
+            merge(parts)?
+        }
+        Sample::VertexReorderIndex => {
+            let mut parts = vec![plate(0.5)?];
+            for (x, z) in [(-0.3, 0.3), (0.3, 0.3), (0.3, -0.3), (-0.3, -0.3)] {
+                parts.push(dot(x, z, "Selected")?);
+            }
+            parts.extend(turn_arrow(DVec3::new(0.0, 0.15, 0.0), 0.22, "Ink")?);
+            merge(parts)?
+        }
+        Sample::VertexSyncIndex => {
+            let mut parts = vec![plate(0.5)?];
+            for k in 0..3 {
+                let x = -0.3 + 0.3 * f64::from(k);
+                parts.push(dot(x, -0.3, "Selected")?);
+                parts.push(dot(x, 0.3, "New")?);
+                parts.push(wire((x, -0.2), (x, 0.2), "Ink")?);
+            }
+            merge(parts)?
+        }
+        Sample::EdgeGrowQuads => {
+            let mut cells = Vec::new();
+            for i in 0..4 {
+                for j in 0..2 {
+                    cells.push((i, j, CLAY, 0.));
+                }
+                cells.push((i, 2, "New", 0.));
+            }
+            merge(vec![
+                lifted_tiles(4, &cells)?,
+                tube(
+                    &[DVec3::new(-0.5, 0.04, 0.0), DVec3::new(0.5, 0.04, 0.0)],
+                    0.04,
+                    10,
+                    "Selected",
+                )?,
+            ])?
+        }
+        Sample::EdgeFillQuads => {
+            let mut cells = Vec::new();
+            for i in 0..4 {
+                for j in 0..4 {
+                    let inner = (1..3).contains(&i) && (1..3).contains(&j);
+                    cells.push((i, j, if inner { "New" } else { CLAY }, 0.));
+                }
+            }
+            let (h, y) = (0.25, 0.04);
+            let ring = [
+                DVec3::new(-h, y, -h),
+                DVec3::new(h, y, -h),
+                DVec3::new(h, y, h),
+                DVec3::new(-h, y, h),
+                DVec3::new(-h, y, -h),
+            ];
+            merge(vec![
+                lifted_tiles(4, &cells)?,
+                tube(&ring, 0.04, 10, "Selected")?,
+            ])?
+        }
+        Sample::EdgeSplit => {
+            let mut parts = vec![plate(0.5)?];
+            parts.push(wire((-0.4, -0.06), (0.4, -0.06), "Selected")?);
+            parts.push(wire((-0.4, 0.06), (0.4, 0.06), "New")?);
+            for x in [-0.4, 0.4] {
+                parts.push(dot(x, 0.0, CLAY)?);
+            }
+            merge(parts)?
+        }
+        Sample::EdgeSpin => {
+            let s = 0.36;
+            let mut parts = vec![plate(0.5)?];
+            for (a, b) in [
+                ((-s, -s), (s, -s)),
+                ((s, -s), (s, s)),
+                ((s, s), (-s, s)),
+                ((-s, s), (-s, -s)),
+            ] {
+                parts.push(wire(a, b, CLAY)?);
+            }
+            parts.push(wire((-s, s), (s, -s), "Selected")?);
+            parts.extend(turn_arrow(DVec3::new(0.0, 0.2, 0.0), 0.2, "Ink")?);
+            merge(parts)?
+        }
+        Sample::EdgeJoin => {
+            let mut parts = vec![plate(0.5)?];
+            parts.push(wire((-0.4, -0.3), (0.0, 0.0), "Selected")?);
+            parts.push(wire((-0.4, 0.3), (0.0, 0.0), "Selected")?);
+            parts.push(wire((0.0, 0.0), (0.42, 0.0), "New")?);
+            parts.push(dot(0.0, 0.0, "New")?);
+            merge(parts)?
+        }
+        Sample::EdgeJoinAveraged => {
+            let mut parts = vec![plate(0.5)?];
+            parts.push(wire((-0.4, -0.32), (0.4, -0.32), CLAY)?);
+            parts.push(wire((-0.4, 0.32), (0.4, 0.32), CLAY)?);
+            parts.push(wire((-0.4, 0.0), (0.4, 0.0), "Selected")?);
+            for z in [-0.32, 0.32] {
+                parts.push(plate_arrow((0.0, z), (0.0, z * 0.4), "Ink")?);
+            }
+            merge(parts)?
+        }
+        Sample::EdgeRemove => {
+            let mut parts = wire_quads(&[])?;
+            parts.push(wire((0.0, -0.36), (0.0, 0.36), "Selected")?);
+            parts.push(strike(flat(-0.3, -0.2), flat(0.3, 0.2))?);
+            merge(parts)?
+        }
+        Sample::EdgeUnbevel => merge(vec![
+            retagged(bevelled_cube(0.4)?, "New", "Selected"),
+            tube(
+                &[DVec3::new(-0.5, 0.5, 0.5), DVec3::new(0.5, 0.5, 0.5)],
+                0.04,
+                10,
+                "New",
+            )?,
+        ])?,
+        Sample::EdgeSubdivide => {
+            let mut parts = vec![plate(0.5)?];
+            parts.push(wire((-0.42, 0.0), (0.42, 0.0), "Selected")?);
+            for x in [-0.42, 0.42] {
+                parts.push(dot(x, 0.0, CLAY)?);
+            }
+            for x in [-0.14, 0.14] {
+                parts.push(dot(x, 0.0, "New")?);
             }
             merge(parts)?
         }
