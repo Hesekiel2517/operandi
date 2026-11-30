@@ -363,6 +363,7 @@ fn a_reference_style_kit_installs_lists_and_turns_on() {
     // On: it adds nothing.
     let state = KitState {
         enabled: ["demotools".to_owned()].into(),
+        ..Default::default()
     };
     assert!(
         operandi_core::kit_import::load(&found, &state)

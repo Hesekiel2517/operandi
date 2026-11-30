@@ -190,7 +190,7 @@ pub fn load(kits: &[FoundKit], state: &KitState, cache_root: &Path) -> LoadRepor
     let mut report = LoadReport::default();
     for found in kits {
         let id = found.id();
-        if !state.enabled.contains(&id) {
+        if !state.is_on(found) {
             continue;
         }
         // A broken manifest is already reported by the importers' load.

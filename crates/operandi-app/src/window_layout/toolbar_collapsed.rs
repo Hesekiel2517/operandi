@@ -46,29 +46,23 @@ impl Operandi {
                 self.collapsed_toolbar(&mut child);
                 self.toolbar.collapsed_floating = false;
                 // TMB-13b, c: the strip's outer edge is the bar's edge:
-                // dragging it outward goes back to Compact, a double-click
-                // to the mode before.
+                // dragging it outward goes back to Compact, then Open.
                 if let Some(strip) = self.toolbar.collapsed_strip {
                     let edge = Rect::from_min_max(
                         pos2(strip.right(), strip.top()),
                         pos2(strip.right() + EDGE_GRAB, strip.bottom()),
                     );
-                    let response = ui.interact(
-                        edge,
-                        Id::new("collapsed-strip-edge"),
-                        Sense::click_and_drag(),
-                    );
-                    if response.hovered() || response.dragged() {
+                    let response =
+                        ui.interact(edge, Id::new("collapsed-strip-edge"), Sense::drag());
+                    if response.hovered() {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                     }
                     self.toolbox_rects
                         .insert("Collapsed strip edge".into(), edge);
-                    if response.dragged()
-                        && ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| {
-                            p.x > column.left() + crate::toolbar_mode::collapsed_width() + 30.
-                        })
-                    {
-                        self.execute("operandi.toolbox.mode compact");
+                    // The drag itself runs in strip_edge_gesture, so it
+                    // goes on through Compact to Open in one go.
+                    if response.drag_started() {
+                        self.start_strip_drag(0.);
                     }
                 }
             });

@@ -1042,6 +1042,7 @@ thread_local! {
     static OVERRIDES: [std::cell::Cell<Option<Color32>>; COUNT] =
         const { [const { std::cell::Cell::new(None) }; COUNT] };
     static GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static VIEWPORT_GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static INSTALLED: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX) };
     /// How strongly the selection fill covers selected polygons, in
     /// percent (Preferences > Selection > Highlight); 0 draws no fill.
@@ -1126,11 +1127,36 @@ pub fn override_of(id: ColorId) -> Option<Color32> {
 /// Accent followers keep explicit colours even when they match Accent.
 pub fn set_override(id: ColorId, value: Option<Color32>) {
     let value = value.filter(|c| id.follows_accent_by_default() || *c != id.entry().default);
-    OVERRIDES.with(|o| {
-        if o[id as usize].replace(value) != value {
-            GENERATION.with(|g| g.set(g.get() + 1));
-        }
-    });
+    if override_of(id) == value {
+        return;
+    }
+    let before = viewport_colors();
+    OVERRIDES.with(|o| o[id as usize].set(value));
+    GENERATION.with(|g| g.set(g.get() + 1));
+    // Interface colours (panels, text, the Items List) don't reach the
+    // viewport's geometry: dragging one in the picker mustn't rebuild every
+    // mesh each frame. An Accent change still does when a viewport colour
+    // follows it.
+    if viewport_colors() != before {
+        VIEWPORT_GENERATION.with(|g| g.set(g.get() + 1));
+    }
+}
+/// Whether the viewport bakes colour `entry` into item geometry (or could:
+/// the item editor colours tint items).
+fn reaches_viewport(entry: &ColorEntry) -> bool {
+    entry.key.starts_with("viewport.") || entry.key.starts_with("items.tag_")
+}
+fn viewport_colors() -> Vec<Color32> {
+    COLORS
+        .iter()
+        .filter(|e| reaches_viewport(e))
+        .map(|e| color(e.id))
+        .collect()
+}
+/// Changes whenever a colour the viewport draws geometry with changes;
+/// the viewport's geometry caches key on it (`generation` is any colour).
+pub fn viewport_generation() -> u64 {
+    VIEWPORT_GENERATION.with(|g| g.get())
 }
 /// Replaces every override at once (load a scheme, reset all).
 pub fn set_overrides(all: &std::collections::BTreeMap<ColorId, Color32>) {
