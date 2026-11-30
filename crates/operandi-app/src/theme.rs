@@ -1050,13 +1050,14 @@ thread_local! {
 }
 
 /// Sets the selection fill's strength in percent (Selection Fill Opacity,
-/// 0 for Wires Only). A change moves the colour generation, so geometry
-/// with the fill baked in is built again.
+/// 0 for Wires Only). A change moves the colour generation and the
+/// viewport generation, so geometry with the fill baked in is built again.
 pub fn set_selection_fill(percent: u8) {
     let percent = percent.min(100);
     SELECTION_FILL.with(|c| {
         if c.replace(percent) != percent {
             GENERATION.with(|g| g.set(g.get() + 1));
+            VIEWPORT_GENERATION.with(|g| g.set(g.get() + 1));
         }
     });
 }
@@ -1183,12 +1184,15 @@ mod tests {
         );
         assert_eq!(selection_fill_strength(), 1.);
         assert_eq!(selection_fill_over(fill, under), fill);
-        let g = super::generation();
+        let (g, v) = (super::generation(), super::viewport_generation());
         super::set_selection_fill(25);
         assert_ne!(super::generation(), g, "a change rebuilds baked fills");
-        let g = super::generation();
+        // The viewport's geometry caches key on the viewport generation.
+        assert_ne!(super::viewport_generation(), v, "and reaches the viewport");
+        let (g, v) = (super::generation(), super::viewport_generation());
         super::set_selection_fill(25);
         assert_eq!(super::generation(), g, "the same value changes nothing");
+        assert_eq!(super::viewport_generation(), v);
         assert_eq!(
             selection_fill_over(fill, under),
             under.lerp_to_gamma(fill, 0.25)
