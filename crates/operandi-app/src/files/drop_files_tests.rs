@@ -1,8 +1,8 @@
 //! MN-07: drag and drop gaps. A picture dropped on a mesh becomes a
 //! texture of that surface's material, several files drop at once, and
 //! items dragged from a 3D view join a group in the Groups list.
-use super::tests::{box_app, draw, pointer};
-use super::*;
+use crate::tests::{box_app, draw, pointer};
+use crate::*;
 use operandi_core::shader_tree::{NodeKind, TextureSource};
 
 const SIZE: Vec2 = vec2(1440., 900.);

@@ -3,7 +3,7 @@
 //!
 //! `OPERANDI_VT_DIR=<folder> cargo test --release -p operandi-app
 //! viewport_transparency_capture -- --ignored --nocapture`
-use super::*;
+use crate::*;
 
 /// Two cubes: a red one behind (at `behind`), and at the origin one whose
 /// material is Diffuse Amount 0, Transparent Amount `amount` and
@@ -64,7 +64,7 @@ fn viewport_transparency_capture() {
         ("half", [1., 1., 1.], 0.5, true),
         ("opaque", [1., 1., 1.], 0., true),
     ] {
-        let state = super::performance_tests::headless_gpu().expect("graphics device");
+        let state = crate::performance_tests::headless_gpu().expect("graphics device");
         let mut a = Operandi::empty();
         a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
         a.viewport_preferences.material_transparency = on;
@@ -88,7 +88,7 @@ fn viewport_transparency_capture() {
         a.editor.scene.select_item(None);
         a.frame(false);
         for _ in 0..3 {
-            super::tests::draw(&mut a, &ctx, vec2(1200., 800.), vec![]);
+            crate::tests::draw(&mut a, &ctx, vec2(1200., 800.), vec![]);
         }
         let (_, [w, h], rgba) = a.viewport_gpu.as_ref().unwrap().read_views().remove(0);
         // Over the viewport's grey, as the window shows it.
@@ -120,7 +120,7 @@ fn viewport_transparency_capture() {
 fn wall_shadow(amount: f64, transparency_on: bool) -> Option<f64> {
     use crate::view_display::{Overlay, Style};
     use operandi_core::shader_tree::NodeKind;
-    let state = super::performance_tests::headless_gpu()?;
+    let state = crate::performance_tests::headless_gpu()?;
     let mut a = Operandi::empty();
     a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
     a.viewport_preferences.material_transparency = transparency_on;
@@ -166,7 +166,7 @@ fn wall_shadow(amount: f64, transparency_on: bool) -> Option<f64> {
     let ctx = Context::default();
     theme::install(&ctx);
     for _ in 0..3 {
-        super::tests::draw(&mut a, &ctx, vec2(800., 800.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(800., 800.), vec![]);
     }
     let (_, _, rgba) = a.viewport_gpu.as_ref().unwrap().read_views().remove(0);
     // Wall pixels: red with little green (the grey cube and the glass over
@@ -211,7 +211,7 @@ fn see_through_materials_cast_lighter_shadows() {
 fn refracted_wall(ior: f64) -> Option<Vec<u8>> {
     use crate::view_display::{Overlay, Style};
     use operandi_core::shader_tree::NodeKind;
-    let state = super::performance_tests::headless_gpu()?;
+    let state = crate::performance_tests::headless_gpu()?;
     let mut a = Operandi::empty();
     a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
     a.viewport_preferences.material_transparency = true;
@@ -280,7 +280,7 @@ fn refracted_wall(ior: f64) -> Option<Vec<u8>> {
     let ctx = Context::default();
     theme::install(&ctx);
     for _ in 0..3 {
-        super::tests::draw(&mut a, &ctx, vec2(600., 600.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(600., 600.), vec![]);
     }
     let (_, _, rgba) = a.viewport_gpu.as_ref().unwrap().read_views().remove(0);
     Some(rgba)
@@ -320,7 +320,7 @@ fn displaced_cube_pixels(value: f64) -> Option<usize> {
     use operandi_core::shader_tree::{
         Layer, Node, NodeKind, TextureEffect, TextureLayer, TextureSource,
     };
-    let state = super::performance_tests::headless_gpu()?;
+    let state = crate::performance_tests::headless_gpu()?;
     let mut a = Operandi::empty();
     a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
     for group in [
@@ -379,7 +379,7 @@ fn displaced_cube_pixels(value: f64) -> Option<usize> {
     let ctx = Context::default();
     theme::install(&ctx);
     for _ in 0..3 {
-        super::tests::draw(&mut a, &ctx, vec2(600., 600.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(600., 600.), vec![]);
     }
     let (_, _, rgba) = a.viewport_gpu.as_ref().unwrap().read_views().remove(0);
     Some(rgba.chunks(4).filter(|p| p[3] > 200).count())
@@ -403,7 +403,7 @@ fn displacement_moves_the_surface_in_advanced() {
 
 /// The empty perspective view's pixels with Draw Faded Grid on or off.
 fn grid_pixels(fade: bool) -> Option<Vec<u8>> {
-    let state = super::performance_tests::headless_gpu()?;
+    let state = crate::performance_tests::headless_gpu()?;
     let mut a = Operandi::empty();
     a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
     a.display.settings.drawing.faded_grid = fade;
@@ -411,7 +411,7 @@ fn grid_pixels(fade: bool) -> Option<Vec<u8>> {
     let ctx = Context::default();
     theme::install(&ctx);
     for _ in 0..3 {
-        super::tests::draw(&mut a, &ctx, vec2(800., 600.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(800., 600.), vec![]);
     }
     Some(a.viewport_gpu.as_ref().unwrap().read_views().remove(0).2)
 }
@@ -458,7 +458,7 @@ fn checker_cube(subdivided: bool) {
     use crate::view_display::{Overlay, Style};
     use operandi_core::procedural::{Pattern, ProceduralKind};
     use operandi_core::shader_tree::{NewLayer, NodeKind, ShaderTreeEdit, TextureSource};
-    let Some(state) = super::performance_tests::headless_gpu() else {
+    let Some(state) = crate::performance_tests::headless_gpu() else {
         return;
     };
     let mut a = Operandi::empty();
@@ -526,7 +526,7 @@ fn checker_cube(subdivided: bool) {
     let ctx = Context::default();
     theme::install(&ctx);
     for _ in 0..3 {
-        super::tests::draw(&mut a, &ctx, vec2(1200., 800.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(1200., 800.), vec![]);
     }
     let (_, [w, h], rgba) = a.viewport_gpu.as_ref().unwrap().read_views().remove(0);
     if let Ok(dir) = std::env::var("OPERANDI_CAPTURE_DIR") {
@@ -568,7 +568,7 @@ fn checker_cube(subdivided: bool) {
 fn a_new_textures_shader_compiles_without_holding_up_frames() {
     use operandi_core::procedural::ProceduralKind;
     use operandi_core::shader_tree::{NewLayer, ShaderTreeEdit};
-    let Some(state) = super::performance_tests::headless_gpu() else {
+    let Some(state) = crate::performance_tests::headless_gpu() else {
         return;
     };
     let mut a = Operandi::empty();
@@ -589,13 +589,13 @@ fn a_new_textures_shader_compiles_without_holding_up_frames() {
     theme::install(&ctx);
     let size = vec2(1200., 800.);
     for _ in 0..2 {
-        super::tests::draw(&mut a, &ctx, size, vec![]);
+        crate::tests::draw(&mut a, &ctx, size, vec![]);
     }
     a.run(Command::ShaderTree(ShaderTreeEdit::Add {
         layer: NewLayer::Procedural(ProceduralKind::Noise),
         selected: None,
     }));
-    super::tests::draw(&mut a, &ctx, size, vec![]);
+    crate::tests::draw(&mut a, &ctx, size, vec![]);
     let gpu = a.viewport_gpu.as_ref().unwrap();
     assert!(gpu.compiling(), "the module compiles in the background");
     // It arrives within a while, and the views stop waiting.
@@ -603,6 +603,6 @@ fn a_new_textures_shader_compiles_without_holding_up_frames() {
     while a.viewport_gpu.as_ref().unwrap().compiling() {
         assert!(start.elapsed().as_secs() < 30, "the compile never arrived");
         std::thread::sleep(std::time::Duration::from_millis(20));
-        super::tests::draw(&mut a, &ctx, size, vec![]);
+        crate::tests::draw(&mut a, &ctx, size, vec![]);
     }
 }

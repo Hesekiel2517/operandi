@@ -1,9 +1,9 @@
 //! MN-06: number field gaps. Detents while dragging (UIC-54), the link
 //! button on Item Transform's X/Y/Z groups (UIC-56), Enter with modifiers
 //! (UIC-57) and click-to-step on every field (MN-06.4).
-use super::tests::{box_app, draw, draw_held, pointer};
-use super::*;
 use crate::link_mode::LinkMode;
+use crate::tests::{box_app, draw, draw_held, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 
@@ -22,7 +22,7 @@ fn click(a: &mut Operandi, ctx: &Context, at: Pos2, modifiers: Modifiers) {
 
 /// Tool Properties field `key`'s mini-slider arrows (UIC-53).
 fn arrows(a: &Operandi, key: &str) -> Rect {
-    super::tests::arrows_rect(a, key)
+    crate::tests::arrows_rect(a, key)
 }
 
 fn moving() -> Operandi {

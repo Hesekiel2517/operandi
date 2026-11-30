@@ -12,8 +12,8 @@
 //!   Tools' machinery on a hidden weight map the meshes borrow for the
 //!   stroke; the release turns it into one `PaintEdit::Mask` undo step and
 //!   gives the meshes back unchanged. The mask shows red over the surface.
-use super::*;
 use crate::painting::word;
+use crate::*;
 use operandi_core::SculptBrush;
 use operandi_core::command_registry::{self as table, Area, ArgType, Unit};
 use operandi_core::command_runtime::{Call, CommandState, HostHandler};

@@ -1,7 +1,7 @@
 //! Inset and Shift (no toolbox buttons): reachable from the command line,
 //! `tool.set`, the modeling menu and the viewport handle (tool audit Tier 1).
-use super::tests::box_app;
-use super::*;
+use crate::tests::box_app;
+use crate::*;
 
 fn rect() -> Rect {
     Rect::from_min_size(Pos2::ZERO, vec2(800., 600.))

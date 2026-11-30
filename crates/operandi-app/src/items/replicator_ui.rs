@@ -2,16 +2,16 @@
 //! the copies' random variation. Each change is one undo step
 //! (`Command::SetReplicator`); a field drag ends as one step too. Rows use
 //! the option-row layout of the other item tabs (UIC-87, UIC-100).
-use super::*;
 use crate::unavailable::Gate;
+use crate::*;
 
-pub(super) const REPLICATOR_TAB: &str = "Instancer";
+pub(crate) const REPLICATOR_TAB: &str = "Instancer";
 
 impl Operandi {
     /// G8 RP-3: `scene` (the shown scene) with Replicators' copies as wire
     /// boxes unless this view's Replicators option shades them; `None`
     /// when nothing changes.
-    pub(super) fn boxed_replicas(
+    pub(crate) fn boxed_replicas(
         &self,
         scene: &operandi_core::Scene,
     ) -> Option<operandi_core::Scene> {
@@ -32,7 +32,7 @@ impl Operandi {
         })
     }
 
-    pub(super) fn replicator_properties(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
+    pub(crate) fn replicator_properties(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
         let Some(current) = item.replicator.as_deref().cloned() else {
             return;
         };

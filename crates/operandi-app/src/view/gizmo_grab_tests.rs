@@ -1,7 +1,7 @@
 //! Every part of the transform gizmo grabs a handle (the tester,
 //! 2026-11-30): no dead spots along arrows and rings.
-use super::tests::draw;
-use super::*;
+use crate::tests::draw;
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 

@@ -278,14 +278,14 @@ pub struct PreferencesUi {
     pub confirm_reset: bool,
 }
 
-impl super::Operandi {
-    pub(super) fn open_preferences(&mut self) {
+impl crate::Operandi {
+    pub(crate) fn open_preferences(&mut self) {
         self.show_preferences = true;
         self.preferences_ui.schemes = None;
         self.preferences_ui.color_status = None;
     }
     /// Settings apply and save as they change; Close or Escape dismisses.
-    pub(super) fn preferences_window(&mut self, ctx: &egui::Context) {
+    pub(crate) fn preferences_window(&mut self, ctx: &egui::Context) {
         if !self.show_preferences {
             return;
         }
@@ -766,7 +766,7 @@ impl super::Operandi {
         self.status = message;
     }
 
-    pub(super) fn import_color_scheme(&mut self, source: &std::path::Path) {
+    pub(crate) fn import_color_scheme(&mut self, source: &std::path::Path) {
         let paths = self.environment.paths();
         let message = match color_theme::import_scheme(source, &paths.color_schemes()) {
             Ok((scheme, colors, count)) => {
@@ -787,7 +787,7 @@ impl super::Operandi {
         self.color_status(message);
     }
 
-    pub(super) fn export_color_scheme(&mut self, mut path: std::path::PathBuf) {
+    pub(crate) fn export_color_scheme(&mut self, mut path: std::path::PathBuf) {
         if path.extension().is_none() {
             path.set_extension("json");
         }
@@ -807,10 +807,10 @@ impl PreferencesUi {
     }
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// Put one page's preferences back to factory values, apply and save
     /// them. Pages that share a file keep the other pages' values.
-    pub(super) fn reset_page(&mut self, page: Page) {
+    pub(crate) fn reset_page(&mut self, page: Page) {
         let paths = self.environment.paths().clone();
         let mut errors = Vec::new();
         let mut note = |r: std::io::Result<()>| {
@@ -989,7 +989,7 @@ impl super::Operandi {
     }
     /// Every page back to factory values (Edit > Reset Preferences…). The
     /// input map, saved colour schemes and viewport presets are kept.
-    pub(super) fn reset_all_preferences(&mut self) {
+    pub(crate) fn reset_all_preferences(&mut self) {
         for page in Page::ALL {
             self.reset_page(page);
         }
@@ -1016,7 +1016,7 @@ impl super::Operandi {
         self.clear_fields();
     }
     /// Reset Preferences… confirmation.
-    pub(super) fn reset_preferences_dialog(&mut self, ctx: &egui::Context) {
+    pub(crate) fn reset_preferences_dialog(&mut self, ctx: &egui::Context) {
         if !self.preferences_ui.confirm_reset {
             return;
         }

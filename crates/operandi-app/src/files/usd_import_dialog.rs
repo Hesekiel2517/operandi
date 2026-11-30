@@ -10,16 +10,16 @@
 //! tooltip (UIC-82, UIC-119), values come back as last OK'd (UIC-95), and
 //! rows that can't work yet stay in place greyed with their reason
 //! (UIC-92, UIC-117) rather than disappearing.
-use super::*;
+use crate::*;
 use operandi_core::interchange::{self, UsdImportOptions, UsdMaterials};
 
-pub(super) struct UsdImportDialog {
-    pub(super) path: PathBuf,
-    pub(super) form: form::Dialog,
+pub(crate) struct UsdImportDialog {
+    pub(crate) path: PathBuf,
+    pub(crate) form: form::Dialog,
 }
 
 /// The dialog's title (UIC-81).
-pub(super) const TITLE: &str = "Import USD";
+pub(crate) const TITLE: &str = "Import USD";
 
 const UP_AXES: [&str; 3] = ["From File", "Y", "Z"];
 /// Unit labels and metres per unit (`None`: the file's metersPerUnit).
@@ -35,7 +35,7 @@ const MATERIALS: [&str; 3] = ["MaterialX", "Preview Surface", "None"];
 const INSTANCES: [&str; 2] = ["Instances", "Copies"];
 
 /// The command the dialog's OK runs (a placeholder name, docs/BEHAVIOR-USD-IMPORT.md).
-pub(super) const COMMAND: &str = "operandi.usd.import";
+pub(crate) const COMMAND: &str = "operandi.usd.import";
 const HELP: &str = "Help: operandi.usd.import [filename:<file.usd*>] [upAxis:file|y|z] [units:file|m|cm|mm|in|ft] [materials:materialx|preview|none] [cameras:true|false] [lights:true|false] [graphs:true|false] [graphsFile:<file.json>] [instances:instances|copies] opens a USD file as a new unsaved scene with those import options (defaults: the file's up axis and units, MaterialX first) and shows the import report. Without a filename it opens the file panel.";
 /// Argument values, in the dialog's choice order.
 const UP_ARGS: [&str; 3] = ["file", "y", "z"];
@@ -44,7 +44,7 @@ const MATERIAL_ARGS: [&str; 3] = ["materialx", "preview", "none"];
 const INSTANCE_ARGS: [&str; 2] = ["instances", "copies"];
 
 /// The command line for importing `path` with the dialog's `values`.
-pub(super) fn command_line(path: &std::path::Path, values: &form::Values) -> String {
+pub(crate) fn command_line(path: &std::path::Path, values: &form::Values) -> String {
     let at = |list: &[&'static str], i: usize| list.get(i).copied().unwrap_or(list[0]);
     format!(
         "{COMMAND} filename:{} upAxis:{} units:{} materials:{} cameras:{} lights:{} graphs:{} instances:{}{}",
@@ -63,7 +63,7 @@ pub(super) fn command_line(path: &std::path::Path, values: &form::Values) -> Str
     )
 }
 
-pub(super) fn rows() -> Vec<form::Row> {
+pub(crate) fn rows() -> Vec<form::Row> {
     use form::{Row, When};
     let units: Vec<&str> = UNITS.iter().map(|(label, _)| *label).collect();
     vec![
@@ -108,7 +108,7 @@ pub(super) fn rows() -> Vec<form::Row> {
 
 /// The import options the dialog's values give. Pictures packed in a
 /// .usdz go to `textures` (the project's folder for them) when set.
-pub(super) fn options(values: &form::Values, textures: Option<PathBuf>) -> UsdImportOptions {
+pub(crate) fn options(values: &form::Values, textures: Option<PathBuf>) -> UsdImportOptions {
     UsdImportOptions {
         up_axis: match values.choice("upAxis") {
             1 => Some('Y'),
@@ -135,7 +135,7 @@ pub(super) fn options(values: &form::Values, textures: Option<PathBuf>) -> UsdIm
 impl Operandi {
     /// Ask the import options for USD file `path` (its import follows OK).
     /// Callers have already passed unsaved-work protection (Open/Import).
-    pub(super) fn ask_usd_import(&mut self, path: PathBuf) {
+    pub(crate) fn ask_usd_import(&mut self, path: PathBuf) {
         if self.has_modal() {
             self.status = "Close the open dialog before importing USD".into();
             return;
@@ -149,7 +149,7 @@ impl Operandi {
     /// Where a .usdz's pictures are unpacked: the project's source images
     /// folder, in a folder named after the file; `None` (beside the file)
     /// without a project.
-    pub(super) fn usd_texture_folder(&self, path: &std::path::Path) -> Option<PathBuf> {
+    pub(crate) fn usd_texture_folder(&self, path: &std::path::Path) -> Option<PathBuf> {
         let stem = path.file_stem()?.to_string_lossy().into_owned();
         self.project_folder(crate::project_files::SOURCE_IMAGES)
             .map(|f| f.join(stem))
@@ -158,7 +158,7 @@ impl Operandi {
     /// `operandi.usd.import` (placeholder name): open a USD file with the
     /// import options given; without a filename, the file panel (whose
     /// USD files ask the dialog).
-    pub(super) fn usd_canonical(&mut self, args: &[String]) -> bool {
+    pub(crate) fn usd_canonical(&mut self, args: &[String]) -> bool {
         let Some(first) = args.first().map(|a| a.to_ascii_lowercase()) else {
             return false;
         };
@@ -255,7 +255,7 @@ impl Operandi {
     }
 
     /// One frame of the open USD import dialog.
-    pub(super) fn usd_import_dialog(&mut self, ctx: &Context) {
+    pub(crate) fn usd_import_dialog(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.usd_import.take() else {
             return;
         };

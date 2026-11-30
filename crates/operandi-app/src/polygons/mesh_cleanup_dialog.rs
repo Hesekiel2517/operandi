@@ -1,6 +1,6 @@
 //! Mesh Cleanup options dialog and `mesh.cleanup` (mesh-cleanup-2026-11-05):
 //! all twelve options run through one core command.
-use super::*;
+use crate::*;
 
 const LABELS: [&str; 12] = [
     "Remove Floating Vertices",
@@ -33,7 +33,7 @@ const KEYS: [&str; 12] = [
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct CleanupOptions {
+pub(crate) struct CleanupOptions {
     version: u8,
     flags: [bool; 12],
 }
@@ -47,7 +47,7 @@ impl Default for CleanupOptions {
     }
 }
 impl CleanupOptions {
-    pub(super) fn load(path: &std::path::Path) -> Self {
+    pub(crate) fn load(path: &std::path::Path) -> Self {
         std::fs::read(path)
             .ok()
             .and_then(|b| serde_json::from_slice::<Self>(&b).ok())
@@ -91,7 +91,7 @@ impl CleanupOptions {
         Ok(Self { version: 1, flags })
     }
 }
-pub(super) struct CleanupDialog {
+pub(crate) struct CleanupDialog {
     target: CleanupTarget,
     form: form::Dialog,
 }
@@ -116,7 +116,7 @@ fn rows(flags: &[bool; 12]) -> Vec<form::Row> {
         .collect()
 }
 impl Operandi {
-    pub(super) fn open_mesh_cleanup(&mut self) {
+    pub(crate) fn open_mesh_cleanup(&mut self) {
         if self.has_modal() {
             self.status = "Close the open dialog before Mesh Cleanup".into();
             return;
@@ -147,7 +147,7 @@ impl Operandi {
             });
         }
     }
-    pub(super) fn mesh_cleanup_command(&mut self, args: &[String]) {
+    pub(crate) fn mesh_cleanup_command(&mut self, args: &[String]) {
         if self.has_modal() {
             self.status = "Close the open dialog before Mesh Cleanup".into();
             return;
@@ -163,7 +163,7 @@ impl Operandi {
             Err(error) => self.status = error,
         }
     }
-    pub(super) fn mesh_cleanup_dialog(&mut self, ctx: &Context) {
+    pub(crate) fn mesh_cleanup_dialog(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.mesh_cleanup.take() else {
             return;
         };

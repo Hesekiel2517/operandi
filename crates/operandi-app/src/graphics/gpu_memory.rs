@@ -197,7 +197,7 @@ pub fn sample(_device: &egui_wgpu::wgpu::Device) -> Option<Sample> {
 impl Operandi {
     /// Once a frame: read the card (every `EVERY`) and update the
     /// stand-ins from the items the views draw.
-    pub(super) fn watch_gpu_memory(&mut self) {
+    pub(crate) fn watch_gpu_memory(&mut self) {
         let Some(gpu) = &self.viewport_gpu else {
             return;
         };

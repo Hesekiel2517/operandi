@@ -1,6 +1,6 @@
 //! Create panel Edit, Merge, Align and Measure groups driven through the
 //! toolbox buttons and viewport clicks with synthetic egui events.
-use super::*;
+use crate::*;
 use operandi_core::Mesh;
 
 fn frame(a: &mut Operandi, ctx: &Context, events: Vec<Event>) {

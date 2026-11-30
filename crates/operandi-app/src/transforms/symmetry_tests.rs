@@ -1,7 +1,7 @@
 //! Symmetry from the command line and the input map (SYM-ST-01, SYM-SEL-01,
 //! SYM-SZ-01). Geometry rules are tested in operandi-core.
-use super::tests::box_app;
-use super::*;
+use crate::tests::box_app;
+use crate::*;
 
 #[test]
 fn symmetry_words_select_symmetrical_and_symmetrize() {

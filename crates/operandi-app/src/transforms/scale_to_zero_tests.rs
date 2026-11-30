@@ -1,7 +1,7 @@
 //! GitHub #24: the Scale tool's handles reach 0% (they stopped at 0.1%),
 //! and a drag that starts at 0 can grow again.
-use super::tests::box_app;
-use super::*;
+use crate::tests::box_app;
+use crate::*;
 
 fn rect() -> Rect {
     Rect::from_min_size(Pos2::ZERO, vec2(800., 600.))

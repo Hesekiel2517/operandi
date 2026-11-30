@@ -1,11 +1,11 @@
 //! Falloff batch 3 (falloff spec 2026-11-15): Cylinder in Tool Properties
 //! and the view, per-axis handles (FO-40..42), drawing by click-drag
 //! (FO-05) and Use World Transforms (FO-35).
-use super::tests::{box_app, draw};
-use super::*;
 use crate::falloff_panel::{FalloffFields, FalloffP};
+use crate::tests::{box_app, draw};
 use crate::tool_form::{Item, ToolFields};
 use crate::viewport::falloff_view::FalloffHandle;
+use crate::*;
 use operandi_core::CylinderFalloff;
 
 const SIZE: Vec2 = vec2(1440., 900.);

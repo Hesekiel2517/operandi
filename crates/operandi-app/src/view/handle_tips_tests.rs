@@ -1,6 +1,6 @@
 //! MN-09 in the view: the hovered handle's tooltip comes from the table.
-use super::tests::{box_app, draw};
-use super::*;
+use crate::tests::{box_app, draw};
+use crate::*;
 use operandi_core::LinearFalloff;
 
 const SIZE: Vec2 = vec2(1440., 900.);

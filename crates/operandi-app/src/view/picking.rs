@@ -82,7 +82,7 @@ struct Part {
 type Rank = (usize, usize);
 
 #[derive(Default)]
-pub(super) struct Surface {
+pub(crate) struct Surface {
     /// Visible items' parts in scene order.
     parts: Vec<std::sync::Arc<Part>>,
     /// Item id -> index in `parts`.
@@ -122,7 +122,7 @@ const KEPT: usize = 2;
 /// One item's part, with what it was built from.
 type KeptPart = (PartKey, std::sync::Arc<Part>);
 #[derive(Default)]
-pub(super) struct SurfaceCache {
+pub(crate) struct SurfaceCache {
     // Interior mutability so click handlers (which borrow the app
     // immutably) share it instead of building a fresh surface per click.
     // The last `KEPT` surfaces, the latest first.
@@ -303,7 +303,7 @@ pub(crate) fn limit(items: &[u64]) -> Option<&[u64]> {
     (!items.is_empty()).then_some(items)
 }
 /// Convert a screen-space span fraction to its world-space fraction.
-pub(super) fn span_world_parameter(camera: &Camera, t: f32, za: f64, zb: f64) -> f64 {
+pub(crate) fn span_world_parameter(camera: &Camera, t: f32, za: f64, zb: f64) -> f64 {
     let t = t as f64;
     if camera.view == crate::camera::View::Perspective {
         (t / zb) / ((1. - t) / za + t / zb)

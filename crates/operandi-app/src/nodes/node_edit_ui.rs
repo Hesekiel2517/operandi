@@ -4,8 +4,8 @@
 //! Tree, undo and redo show here at once (NE-17, UIC-244). Every gesture
 //! ends as a named command (UIC-160): `operandi.nodes.*` for the node
 //! view's own changes, and the Properties edit for a layer's values (NE-01).
-use super::*;
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::node_view::{self, NodeEdit, Target};
 use operandi_core::node_view_board::{Board, NodeBox, Role, Value};
 use operandi_core::node_view_commands::target_text;
@@ -121,7 +121,7 @@ pub(crate) fn board_canvas(
     board: &Board,
     tree: &operandi_core::shader_tree::ShaderTree,
     group: NodeId,
-    w: &mut super::node_material_ui::GraphWindow,
+    w: &mut crate::node_material_ui::GraphWindow,
     out: &mut Vec<BoardAction>,
 ) {
     let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
@@ -678,7 +678,7 @@ pub(crate) fn board_values(
     ui: &mut Ui,
     board: &Board,
     tree: &operandi_core::shader_tree::ShaderTree,
-    w: &mut super::node_material_ui::GraphWindow,
+    w: &mut crate::node_material_ui::GraphWindow,
     out: &mut Vec<BoardAction>,
 ) {
     let Some(b) = w.board.selected.as_deref().and_then(|n| board.get(n)) else {

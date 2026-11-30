@@ -11,9 +11,9 @@
 //! tags, plus an unrelated tagged box. The expected scene is authored
 //! literally from the fixture's expected result in Operandi's documented
 //! layout (outer points in source order, new point last).
-use super::tests::{draw, key, pointer};
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 use egui::accesskit::{self, Role};
 use operandi_core::Mesh;
 use std::collections::BTreeMap;
