@@ -18,7 +18,7 @@ use crate::picking::Surface;
 use crate::tree_list::ClickHow;
 use eframe::egui::{Color32, Modifiers, Pos2, Rect};
 use operandi_core::Scene;
-use operandi_core::meshblend::op::{last_polygon_strips, last_strips};
+use operandi_core::meshblend::op::{last_corner_strips, last_polygon_strips, last_strips};
 use std::sync::Arc;
 
 /// How far apart (points) two presses may be and still double-click.
@@ -196,8 +196,9 @@ impl StripPick {
 
     /// The result polygons to highlight, with their colours: the selected
     /// strips in the selection colour, the hovered one in the rollover
-    /// colour (A-1, A-6). Empty when the drawn result and the last run
-    /// disagree.
+    /// colour (A-1, A-6), and a corner patch in the selection colour when
+    /// every strip it joins is selected. Empty when the drawn result and
+    /// the last run disagree.
     pub(crate) fn marks(
         &self,
         display: &Scene,
@@ -221,9 +222,24 @@ impl StripPick {
             return Vec::new();
         };
         let strips = last_strips(&v);
+        // A corner patch shows selected once every strip it joins is
+        // selected (Sylvain, 2026-11-30); it never shows the hover, and
+        // picking still passes over it (A-10).
+        let corners = last_corner_strips(&v).filter(|c| c.len() == per.len());
+        let all_selected = |joins: &[u32]| {
+            !joins.is_empty()
+                && joins.iter().all(|&j| {
+                    strips
+                        .get(j as usize)
+                        .is_some_and(|s| self.is_selected(&s.id))
+                })
+        };
         let mut out = Vec::new();
         for (face, s) in per.iter().enumerate() {
             let Some(id) = s.and_then(|s| strips.get(s as usize)).map(|s| &s.id) else {
+                if corners.as_ref().is_some_and(|c| all_selected(&c[face])) {
+                    out.push((face, crate::theme::viewport::selection()));
+                }
                 continue;
             };
             if hover == Some(id.as_str()) {

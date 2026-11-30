@@ -15,6 +15,8 @@
 //!    surface polygon only clears, and never selects result polygons
 //!    (A-9).
 //! 7. Edits of several selected strips are one undo step (A-7).
+//! 8. A corner patch shows selected only while every strip it joins is
+//!    selected; never on hover (A-10).
 use super::*;
 use crate::meshblend_strip_pick::StripPick;
 use crate::tree_list::ClickHow;
@@ -311,4 +313,51 @@ fn widths_of_several_strips_undo_in_one_step() {
         .unwrap()
         .1;
     assert_eq!(undone, before);
+}
+
+/// Corner patches light up, in the selection colour, once every strip
+/// they join is selected, and only then; hovering never lights them
+/// (A-10).
+#[test]
+fn a_corner_patch_shows_selected_with_all_its_strips() {
+    let (mut a, blend, _) = blended(&[
+        ([0.; 3], [1.; 3]),
+        ([0.6, 0.3, 0.], [1., 0.6, 0.6]),
+        ([0., 0.3, 0.6], [0.6, 0.6, 1.]),
+    ]);
+    let v = values(&a, blend);
+    let corners = operandi_core::meshblend::op::last_corner_strips(&v).unwrap();
+    let corner_faces: Vec<usize> = (0..corners.len())
+        .filter(|&f| !corners[f].is_empty())
+        .collect();
+    assert!(!corner_faces.is_empty());
+    let shown = display(&a);
+    let lit = |a: &Operandi, hover: Option<&str>| -> Vec<usize> {
+        a.strip_pick
+            .marks(&shown, &a.editor.scene, hover)
+            .into_iter()
+            .map(|(f, _)| f)
+            .collect()
+    };
+    let ids: Vec<String> = last_strips(&v).into_iter().map(|s| s.id).collect();
+    // One strip selected, or hovered: no corner.
+    a.strip_pick.selected = vec![ids[0].clone()];
+    assert!(corner_faces.iter().all(|f| !lit(&a, None).contains(f)));
+    a.strip_pick.selected.clear();
+    assert!(
+        corner_faces
+            .iter()
+            .all(|f| !lit(&a, Some(&ids[0])).contains(f))
+    );
+    // All of them: every corner polygon too, in the selection colour.
+    a.strip_pick.select_all(&a.editor.scene);
+    let marks = a.strip_pick.marks(&shown, &a.editor.scene, None);
+    for f in &corner_faces {
+        assert!(
+            marks
+                .iter()
+                .any(|(m, c)| m == f && *c == crate::theme::viewport::selection()),
+            "corner polygon {f}"
+        );
+    }
 }

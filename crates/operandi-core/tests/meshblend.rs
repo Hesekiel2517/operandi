@@ -569,3 +569,65 @@ fn the_result_polygons_strips_can_be_read_back() {
     // Surface polygons name none.
     assert!(per.iter().any(|s| s.is_none()));
 }
+
+/// #114: a corner patch's polygons name the strips the patch joins, so
+/// the app can light it once they are all selected. Three boxes meeting
+/// make corners joining three strips; no other polygon names any.
+#[test]
+fn corner_patches_name_the_strips_they_join() {
+    let mut e = Editor::default();
+    let a = mesh(&mut e, boxed([0.; 3]));
+    let b = mesh(
+        &mut e,
+        smooth(operandi_core::meshblend_spike::corpus::boxed(
+            [0.6, 0.3, 0.],
+            [1., 0.6, 0.6],
+            [2, 2, 2],
+            false,
+        )),
+    );
+    let c = mesh(
+        &mut e,
+        smooth(operandi_core::meshblend_spike::corpus::boxed(
+            [0., 0.3, 0.6],
+            [0.6, 0.6, 1.],
+            [2, 2, 2],
+            false,
+        )),
+    );
+    e.scene.select_item(Some(a));
+    e.scene.toggle_item(b);
+    e.scene.toggle_item(c);
+    e.dispatch(Command::MeshBlend(MeshBlendCommand::New))
+        .unwrap();
+    let blend = e.scene.selection.item.unwrap();
+    let out = result(&e, blend);
+    let values = e
+        .scene
+        .item(blend)
+        .unwrap()
+        .mesh_stack
+        .as_ref()
+        .unwrap()
+        .ops[0]
+        .kind
+        .values();
+    let strips = operandi_core::meshblend::op::last_strips(&values);
+    let per = operandi_core::meshblend::op::last_polygon_strips(&values).unwrap();
+    let corners = operandi_core::meshblend::op::last_corner_strips(&values).unwrap();
+    assert_eq!(corners.len(), out.mesh.faces.len());
+    assert_eq!(strips.len(), 3, "{strips:?}");
+    let named: Vec<&Vec<u32>> = corners.iter().filter(|c| !c.is_empty()).collect();
+    assert!(!named.is_empty(), "the boxes meet in corner patches");
+    for c in &named {
+        assert!(c.len() >= 2, "{c:?}");
+        assert!(c.windows(2).all(|w| w[0] < w[1]));
+        assert!(c.iter().all(|&s| (s as usize) < strips.len()));
+    }
+    // Strip polygons name no corner strips.
+    for (f, s) in per.iter().enumerate() {
+        if s.is_some() {
+            assert!(corners[f].is_empty());
+        }
+    }
+}

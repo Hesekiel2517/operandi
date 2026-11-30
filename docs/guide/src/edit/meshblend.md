@@ -78,6 +78,10 @@ in the list is selected too and scrolls into view.
 - Click anywhere else, including the result's other polygons and the
   corner patches where strips meet, to clear the strip selection.
 
+A corner patch, where three strips meet, isn't a strip of its own, so it
+never lights up under the pointer. It shows selected once every strip
+that meets there is selected, for example after a double-click.
+
 Rows in **MeshBlend Strips** select the same strips, as in other lists:
 click one, Shift+click for a range, Ctrl+click to add or remove one.
 Selected strips show in the selection color in every 3D view.
