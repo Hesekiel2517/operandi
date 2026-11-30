@@ -326,6 +326,10 @@ mod key_toggles;
 mod kit_command_run;
 #[path = "kits/kit_commands.rs"]
 mod kit_commands;
+#[path = "kits/kit_manager.rs"]
+mod kit_manager;
+#[path = "kits/kit_ui.rs"]
+mod kit_ui;
 #[path = "selections/lasso.rs"]
 mod lasso;
 #[path = "window_layout/layout.rs"]
@@ -880,6 +884,10 @@ struct Operandi {
     commands: std::rc::Rc<command_handlers::Commands>,
     /// The kit commands registered in `commands` (kit_command_run.rs).
     kits: kit_command_run::KitsLoaded,
+    /// The install dialog and the Kit Manager (kit_manager.rs).
+    kit_manager: kit_manager::KitManager,
+    /// The Kits menu's entries and kit panels (kit_ui.rs).
+    kit_ui: kit_ui::KitUi,
     surface_cache: picking::SurfaceCache,
     /// MU-71: the muscles' live wobble in the 3D view (muscle_live_ui.rs).
     muscle_live: muscle_live_ui::MuscleLive,
@@ -1882,6 +1890,8 @@ impl Operandi {
         Self {
             commands: command_handlers::registry(),
             kits: Default::default(),
+            kit_manager: Default::default(),
+            kit_ui: Default::default(),
             surface_cache: Default::default(),
             muscle_live: Default::default(),
             backdrop_images: Default::default(),
@@ -3368,6 +3378,7 @@ impl Operandi {
             ),
             (self.mesh_cleanup.is_some(), "Mesh Cleanup dialog"),
             (self.set_part.is_some(), "Set Part dialog"),
+            (self.kit_manager.dialog_open(), "kit dialog"),
             (self.saving_profile(), "Save Profile Preset dialog"),
             (self.selection_set.is_some(), "Selection Set dialog"),
             (self.set_position.is_some(), "Set Position dialog"),
@@ -4176,6 +4187,7 @@ impl Operandi {
         self.dialogs(ctx);
         self.mesh_cleanup_dialog(ctx);
         self.set_part_dialog(ctx);
+        self.kit_manager_dialogs(ctx);
         self.save_profile_dialog(ctx);
         self.selection_set_dialog(ctx);
         self.preset_dialog_window(ctx);
@@ -4814,6 +4826,9 @@ mod kit_command_run_tests;
 #[cfg(test)]
 #[path = "kits/kit_commands_tests.rs"]
 mod kit_commands_tests;
+#[cfg(test)]
+#[path = "kits/kit_manager_tests.rs"]
+mod kit_manager_tests;
 #[cfg(test)]
 #[path = "kits/kit_reference_tests.rs"]
 mod kit_reference_tests;

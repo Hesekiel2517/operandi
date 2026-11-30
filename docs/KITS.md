@@ -1,8 +1,10 @@
 # Operandi kit developer guide
 
 A kit is an optional add-on for Operandi: a folder with a `kit.toml`
-manifest and the files it needs. People install it from a zip and turn it
-on themselves. This guide is for kit authors, including contributors
+manifest and the files it needs. People install it from an `.opkit`
+package (double-click, a drop on the window, or System > Install Kit…,
+which shows what it adds first) and turn it on themselves; the Kit
+Manager (System > Kits…) lists, turns on and off and removes kits. This guide is for kit authors, including contributors
 working from a fork with their own AI assistant: everything you need is
 here and in `examples/kits/`.
 
@@ -15,6 +17,7 @@ The user guide's page for people installing kits is
 |---|---|---|
 | 1 | add file types to **File > Import**, read by a helper program the kit ships | [Importers](guide/src/kits/importers.md) |
 | 2 | add commands made of command lines Operandi already runs | [Kit commands](guide/src/kits/commands.md) |
+| 2 | add entries to a Kits menu and panels with values and buttons (`[[menu]]`, `[[panel]]`) | [Kit menus and panels](guide/src/kits/ui.md) |
 | 3 | add an outside renderer to the Render item's **Renderer** choice, run by a helper program that reads a render snapshot | [Renderers](guide/src/kits/renderers.md), [The render snapshot](guide/src/kits/ors.md) |
 
 Kits written for an older API keep working unchanged: an
@@ -35,11 +38,13 @@ Modo "the reference app", as the whole User Guide does.
    Operandi runs a helper, output formats, writing and testing helpers.
 4. **[Kit commands](guide/src/kits/commands.md)**: arguments, undo, queries, names,
    and the `operandi.kit.*` commands that manage kits.
-5. **[Packaging, licences and shipping](guide/src/kits/packaging.md)**: the zip,
+5. **[Kit menus and panels](guide/src/kits/ui.md)**: `[[menu]]`, `[[panel]]`,
+   and reading and setting panel values.
+6. **[Packaging, licences and shipping](guide/src/kits/packaging.md)**: the `.opkit` package and the install dialog,
    signing, licences, a checklist before you publish.
-6. **[Troubleshooting](guide/src/kits/troubleshooting.md)**: every error message,
+7. **[Troubleshooting](guide/src/kits/troubleshooting.md)**: every error message,
    what causes it, how to fix it.
-7. **[Porting a Modo kit](guide/src/kits/porting.md)**: `operandi.kit.check` and
+8. **[Porting a Modo kit](guide/src/kits/porting.md)**: `operandi.kit.check` and
    its port report, what works today, porting by hand.
 8. **[Renderers and helper protocol 2](guide/src/kits/renderers.md)**: the
    `[[renderer]]` table, protocol 2, cancel, outputs and cheap textures.
@@ -76,7 +81,8 @@ They now live here:
 | File | What |
 |---|---|
 | `crates/operandi-core/src/kits/kit_manifest.rs` | `kit.toml`, `KIT_API_VERSION`, the checks |
-| `crates/operandi-core/src/kits/kit_folder.rs` | Finding kits, `kits.toml`, installing |
+| `crates/operandi-core/src/kits/kit_folder.rs` | Finding kits, `kits.toml` (on, and seen), packages (`.opkit`), installing, removing |
+| `crates/operandi-core/src/kits/kit_panel.rs` | Kit panels' values (`operandi.kit.panelGet`) |
 | `crates/operandi-core/src/kits/kit_import.rs` | The importer table, helper protocol 1 |
 | `crates/operandi-core/src/kits/kit_reference.rs` | Modo-style kits: index.cfg, imports, conditions, `PART_RULES`, the port report |
 | `crates/operandi-core/src/kits/kit_commands.rs` | `[[command]]` tables, their checks, the kit command table (one per editor, `Editor::added_commands`), running them headless |
@@ -89,12 +95,18 @@ They now live here:
 | `crates/operandi-cycles/src/kit_renderer.rs`, `kit_outputs.rs` | Running a kit renderer, its pictures back into Render Outputs |
 | `crates/operandi-app/src/kits/kit_commands.rs` | `operandi.kit.*`, loading kits at start-up |
 | `crates/operandi-app/src/kits/kit_command_run.rs` | Kit commands in the app's registry, running their lines |
+| `crates/operandi-app/src/kits/kit_manager.rs` | The install dialog, the Kit Manager, new kits |
+| `crates/operandi-app/src/kits/kit_ui.rs` | The Kits menu, kit panels as palettes |
+| `assets/macos/opkit-document-type.plist` | The `.opkit` file type on macOS |
 | `scripts/package-kit.sh` | Packaging |
 
 Tests: `crates/operandi-core/tests/kits.rs` (manifest, folder, importers),
 `kit_commands.rs` (commands, and the tutorial kit end to end),
 `kit_reference.rs` (Modo-style kits); in the app,
 `kit_command_run_tests.rs` runs `command_macro` typed, from a script and
+over the MCP bridge; `kit_packages.rs` (core) and `kit_manager_tests.rs`
+(app) cover packages, the install dialog, the Kit Manager, menus and
+panels.
 over the MCP bridge. Renderer kits: `kit_renderers.rs` in core (manifest,
 table, protocol 2 with stand-in helpers), `snapshot_tests.rs` and the
 opt-in `kit_renderer_tests.rs` (the example kit end to end) in

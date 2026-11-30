@@ -68,6 +68,7 @@ These commands answer a question and change nothing. Ask them with `operandi.que
 | `operandi.ik.jointQuery` | Reads a joint's IK settings and limits as JSON (angles in degrees). | `operandi.ik.jointQuery joint:4` |
 | `operandi.ik.query` | Reads IK solvers as JSON: chain joints' solved positions and rotations at a time, goal, pole, and whether the goal is met. | `operandi.ik.query` |
 | `operandi.kit.check` | Reads a kit written for the reference app (path: folder or .zip) without running anything and reports each part: works, partly, not yet (with the step) or never, where it came from, and the command names it uses that Operandi doesn't have. format:json gives the same report as JSON. | `operandi.kit.check path:/nonexistent/reference_kit` |
+| `operandi.kit.panelGet` | Reads a kit panel's values as JSON (panel:&lt;kit>.&lt;panel>, key: for one value; status is its status line). | `operandi.kit.panelGet panel:command_macro.pair key:status` |
 | `operandi.multires.query` | Reads the active mesh's multiresolution levels as JSON. | `operandi.multires.query` |
 | `operandi.muscle.query` | Reads the scene's muscles and the meshes that ride them as JSON: values, length, fatness and radius now. | `operandi.muscle.query` |
 | `operandi.render.renderers` | Lists the renderers the Renderer choice offers as JSON: id, label, kit, available on this computer, missing, outputs. | `operandi.render.renderers` |

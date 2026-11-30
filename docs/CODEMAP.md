@@ -73,7 +73,7 @@ at the top of `src/`.
 | `graphics/` | GPU drawing: scene buffers, subdivision, materials, grid, matcaps. |
 | `input_devices/` | Keyboard, mouse, tablet and 3D mouse input. |
 | `items/` | Item list, item properties, groups, mesh stack and replicators. |
-| `kits/` | The `operandi.kit.*` commands, loading kits at start-up, and running kit commands. |
+| `kits/` | The `operandi.kit.*` commands, loading kits at start-up, running kit commands, the install dialog and Kit Manager, the Kits menu and kit panels. |
 | `materials/` | Shading panel, materials and display shading. |
 | `menus/` | Menus: app, native, help, modeling and pie menus. |
 | `nodes/` | Node editor, graph editor and MaterialX UI. |

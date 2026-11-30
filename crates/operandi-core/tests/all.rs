@@ -355,6 +355,8 @@ mod join_symmetry;
 mod kit_commands;
 #[path = "kit_live.rs"]
 mod kit_live;
+#[path = "kit_packages.rs"]
+mod kit_packages;
 #[path = "kit_reference.rs"]
 mod kit_reference;
 #[path = "kit_renderers.rs"]

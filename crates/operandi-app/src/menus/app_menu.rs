@@ -162,6 +162,8 @@ impl Operandi {
         }
         #[cfg(feature = "painting")]
         self.painting_menus(&mut menus, &item);
+        // Kits that are on add the Kits menu (kit_ui.rs, KIT-4).
+        self.kit_menus(&mut menus, &item);
         menus
     }
     /// The in-window menu bar (Windows, Linux): every menu of

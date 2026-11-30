@@ -1554,6 +1554,9 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.kit.check`** — Port report of a reference-style kit (folder or .zip with an index.cfg), read without running anything: parts with status works/partly/not yet/never, count, files and step, and the commands it uses, known and unknown. Text by default; format json for {kit, name, version, platform_ok, parts, notes, commands}.
   - `path` (string, required): The kit folder or .zip.
   - `format` (string): "text" (default) or "json".
+- **`operandi.kit.panelGet`** — Read a kit panel's values (docs/KITS.md, [[panel]]): with key, that value as JSON; without, every value and the status.
+  - `panel` (string, required): The panel, <kit id>.<panel id>.
+  - `key` (string): One value's key, or status.
 - **`operandi.statistics.count`** — Count a Statistics panel row (e.g. polygons.vertices:3) on the active meshes: "n (m selected)".
   - `row` (string, required): A Statistics row, e.g. polygons.vertices:3, edges.border:flat, polygons.part:Wheel.
 - **`operandi.statistics.select`** — Add (default), remove or select only a Statistics panel row's elements, one undo step.

@@ -37,6 +37,8 @@ pub(super) enum Choose {
     NodeGraph { folder: PathBuf },
     /// A Python script to run (Run Script…).
     Script { folder: PathBuf },
+    /// A kit package to install (Install Kit…): .opkit or .zip.
+    KitPackage { folder: PathBuf },
     /// A JSON colour scheme to import.
     LoadColorScheme { folder: PathBuf },
     /// Where to export the current colours as JSON.
@@ -162,6 +164,8 @@ pub(super) enum Purpose {
     ImportNodeGraph(Option<operandi_core::shader_tree::NodeId>),
     /// Run Script…: run the chosen .py file.
     RunScript,
+    /// Install Kit…: show what the chosen package adds, then install it.
+    InstallKit,
     /// File > Import MaterialX…: new layers go directly above layer `0`,
     /// or at the top of the shader tree.
     ImportMaterialX(Option<operandi_core::shader_tree::NodeId>),
@@ -398,6 +402,14 @@ pub(super) fn start(request: Choose, purpose: Purpose) -> Pending {
                     .set_title("Run Script")
                     .set_directory(folder)
                     .add_filter("Python scripts", &["py", "PY"])
+                    .pick_file();
+                Box::pin(async move { path(f.await) })
+            }
+            Choose::KitPackage { folder } => {
+                let f = D::new()
+                    .set_title("Install Kit")
+                    .set_directory(folder)
+                    .add_filter("Kit packages", &["opkit", "OPKIT", "zip", "ZIP"])
                     .pick_file();
                 Box::pin(async move { path(f.await) })
             }
@@ -773,6 +785,7 @@ impl super::Operandi {
             Purpose::LoadPreset(group) => self.load_preset_from(path, group, true),
             Purpose::ImportNodeGraph(selected) => self.import_node_graph_from(&path, selected),
             Purpose::RunScript => self.python_run_file(&path),
+            Purpose::InstallKit => self.ask_install_kit(&path),
             Purpose::ExportPie => self.export_pie_chosen(path),
             Purpose::ImportPie => self.import_pie_chosen(path),
             Purpose::FormIcon => self.form_icon_chosen(path),

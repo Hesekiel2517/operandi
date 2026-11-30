@@ -526,6 +526,8 @@ pub mod kit_item;
 pub mod kit_live;
 #[path = "kits/kit_manifest.rs"]
 pub mod kit_manifest;
+#[path = "kits/kit_panel.rs"]
+pub mod kit_panel;
 #[path = "kits/kit_reference.rs"]
 pub mod kit_reference;
 #[path = "kits/kit_render.rs"]

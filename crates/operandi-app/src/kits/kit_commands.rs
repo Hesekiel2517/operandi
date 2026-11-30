@@ -6,9 +6,10 @@
 //! Kit commands (kit API 2) are registered when kits are read:
 //! kit_command_run.rs.
 //!
-//! There is no Kits window yet: kits are listed, installed and turned on
-//! with these commands (typed, or from a script). Turning a kit on is the
-//! user's explicit "I trust this kit" step, since a kit can run programs.
+//! The Kit Manager window and the install dialog (kit_manager.rs) run
+//! these same commands, so a script can do everything they do. Turning a
+//! kit on is the user's explicit "I trust this kit" step, since a kit can
+//! run programs.
 use super::*;
 use operandi_core::kit_folder::{self, FoundKit, KitState};
 use operandi_core::kit_import;
@@ -26,8 +27,19 @@ impl Operandi {
     /// can't load.
     pub(super) fn load_kits(&mut self) {
         let problems = self.reload_kits();
-        if !problems.is_empty() {
-            self.status = format!("{} — operandi.kit.list lists the kits", problems.join("; "));
+        let paths = self.environment.paths();
+        let found = kit_folder::discover(&paths.kits());
+        let new = crate::kit_manager::new_kits(&found, &KitState::read(&paths.kit_state()));
+        let mut parts = problems;
+        if !new.is_empty() {
+            // Copied in by hand: shown, never turned on by themselves.
+            parts.push(match new.len() {
+                1 => "1 new kit found — System > Kits…".to_owned(),
+                n => format!("{n} new kits found — System > Kits…"),
+            });
+        }
+        if !parts.is_empty() {
+            self.status = parts.join("; ");
         }
     }
 
@@ -46,6 +58,7 @@ impl Operandi {
         kit_render::set_kit_renderers(renderers.renderers);
         problems.extend(renderers.problems);
         problems.extend(self.load_kit_commands(&found, &state));
+        self.sync_kit_ui(&found, &state);
         problems
     }
 
@@ -85,10 +98,17 @@ impl Operandi {
             }
             "operandi.kit.install" => {
                 let b = bind(&["path", "replace"])?;
-                let path = b[0].ok_or(format!("{name} needs path:<kit .zip or folder>"))?;
+                let Some(path) = b[0] else {
+                    // Install Kit…: ask for a package, then show it.
+                    return self.choose_kit_package();
+                };
                 let replace = b[1].is_some_and(|v| v.eq_ignore_ascii_case("true") || v == "1");
                 let id = kit_folder::install(std::path::Path::new(path), &kits_dir, replace)?;
-                let state = KitState::read(&state_path);
+                let mut state = KitState::read(&state_path);
+                if state.known.insert(id.clone()) {
+                    state.write(&state_path)?;
+                }
+                self.kit_manager.stale();
                 let installed = discover().into_iter().find(|k| k.id() == id && !k.bundled);
                 if installed.as_ref().is_some_and(|k| state.is_on(k)) {
                     // Replacing a kit that's on: pick up its new parts.
@@ -115,11 +135,20 @@ impl Operandi {
                         return Err(format!("Kit {id} is not for this platform"));
                     }
                     state.set_on(kit, true);
+                    state.known.insert(id.clone());
                 } else if !kit.is_some_and(|k| state.set_on(k, false)) {
                     // A kit that's gone may still be listed as on.
                     if !state.enabled.remove(&id) {
+                        if kit.is_some() && state.known.insert(id.clone()) {
+                            // Leaving a new kit off is a choice too: no longer new.
+                            state.write(&state_path)?;
+                            self.kit_manager.stale();
+                        }
                         return Ok(format!("Kit {id} is already off"));
                     }
+                    state.known.insert(id.clone());
+                } else {
+                    state.known.insert(id.clone());
                 }
                 state.write(&state_path)?;
                 let problems = self.reload_kits();
@@ -176,6 +205,34 @@ impl Operandi {
                     message.push_str(&format!(", {} commands", self.kits.commands.len()));
                 }
                 Ok(with_problems(message, &problems))
+            }
+            "operandi.kit.remove" => {
+                let b = bind(&["id"])?;
+                let id = b[0].ok_or(format!("{name} needs id:<kit id>"))?.to_owned();
+                if !kits_dir.join(&id).is_dir() {
+                    return Err(format!("No kit {id} in the Kits folder"));
+                }
+                // Off first, so its commands, menus and panels leave.
+                let mut state = KitState::read(&state_path);
+                let was_on = state.enabled.contains(&id);
+                state.forget(&id);
+                state.write(&state_path)?;
+                if was_on {
+                    self.reload_kits();
+                }
+                kit_folder::remove(&kits_dir, &id)?;
+                let problems = self.reload_kits();
+                Ok(with_problems(format!("Removed kit {id}"), &problems))
+            }
+            "operandi.kit.manager" => {
+                self.toggle_palette(crate::kit_manager::WINDOW_HASH);
+                Ok(self.status.clone())
+            }
+            "operandi.kit.panelSet" => {
+                let b = bind(&["panel", "key", "value"])?;
+                let panel = b[0].ok_or(format!("{name} needs panel:<kit>.<panel>"))?;
+                let key = b[1].ok_or(format!("{name} needs key:<value key>"))?;
+                self.kit_panel_set(panel, key, b[2].unwrap_or(""))
             }
             "operandi.kit.openFolder" => {
                 std::fs::create_dir_all(&kits_dir).map_err(|e| e.to_string())?;
