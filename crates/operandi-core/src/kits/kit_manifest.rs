@@ -349,33 +349,6 @@ fn default_meshop_folder() -> String {
     "Kits".into()
 }
 
-/// One `[[meshop.field]]`: a value and how the Properties panel shows it.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct MeshOpField {
-    /// The saved name (`radius`).
-    pub key: String,
-    pub label: String,
-    /// One of [`FIELD_KINDS`].
-    pub kind: String,
-    /// The default; a kind's own default when left out.
-    #[serde(default)]
-    pub default: Option<toml::Value>,
-    /// `count`: the range (default 0 to 1000).
-    #[serde(default)]
-    pub min: Option<u32>,
-    #[serde(default)]
-    pub max: Option<u32>,
-    /// `choice`: the names (the value is the index).
-    #[serde(default)]
-    pub choices: Vec<String>,
-}
-
-/// What a `[[meshop.field]]` kind may be.
-pub const FIELD_KINDS: [&str; 10] = [
-    "distance", "angle", "percent", "number", "count", "choice", "check", "text", "item", "items",
-];
-
 /// `[python]`: the kit's Python part, run on Operandi's Python thread
 /// once the kit is on. Operandi puts `<kit>/<path>` on `sys.path`, imports
 /// the module named like the kit's id and calls its `start(kit)`.
@@ -1060,7 +1033,11 @@ impl KitManifest {
                     op.name
                 ));
             }
-            check_fields(&format!("Mesh operation {}", op.name), &op.fields)?;
+            check_fields(
+                &format!("Mesh operation {}", op.name),
+                &op.fields,
+                &FIELD_KINDS,
+            )?;
         }
         self.check_menus()?;
         self.check_panels()?;
@@ -1233,47 +1210,6 @@ impl KitManifest {
         }
         Ok(())
     }
-}
-
-/// The values of a `[[meshop]]`: keys unique and named
-/// like Python arguments, kinds known, defaults that fit. `owner` starts
-/// each message ("Mesh operation cable").
-fn check_fields(owner: &str, fields: &[MeshOpField]) -> Result<()> {
-    let mut keys = std::collections::BTreeSet::new();
-    for field in fields {
-        if field.key.is_empty()
-            || !field
-                .key
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_')
-        {
-            return Err(format!(
-                "{owner}: value \"{}\" must be letters, digits or _",
-                field.key
-            ));
-        }
-        if !keys.insert(field.key.as_str()) {
-            return Err(format!("{owner}: value {} is listed twice", field.key));
-        }
-        if !FIELD_KINDS.contains(&field.kind.as_str()) {
-            return Err(format!(
-                "{owner}: {} has kind \"{}\"; use one of {}",
-                field.key,
-                field.kind,
-                FIELD_KINDS.join(", ")
-            ));
-        }
-        if field.kind == "choice" && field.choices.is_empty() {
-            return Err(format!("{owner}: choice {} lists no choices", field.key));
-        }
-        if crate::kit_meshop::default_value(field).is_err() {
-            return Err(format!(
-                "{owner}: the default of {} doesn't fit a {}",
-                field.key, field.kind
-            ));
-        }
-    }
-    Ok(())
 }
 
 /// Checks `[[meshop.field]]` or `[[importer.option]]` tables: keys are
