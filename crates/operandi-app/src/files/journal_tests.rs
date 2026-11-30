@@ -1,7 +1,7 @@
 //! The crash-recovery journal forces each write to disk (~100 ms on macOS),
 //! so it must not write every frame of a drag (Jason, 2026-11-01).
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 use std::time::{Duration, Instant};
 
 /// Runs the journal as if the interval had passed, after any write

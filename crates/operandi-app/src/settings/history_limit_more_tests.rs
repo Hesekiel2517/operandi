@@ -1,6 +1,6 @@
 //! Command feedback still reports edits when a new step trims an old one.
-use super::tests::box_app;
-use super::*;
+use crate::tests::box_app;
+use crate::*;
 
 fn full_history() -> Operandi {
     let mut a = box_app();

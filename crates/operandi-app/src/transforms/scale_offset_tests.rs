@@ -5,9 +5,9 @@
 //! rhombus inset and the rich square); none is produced by running the
 //! operation. Geometry itself is covered by the core test targets; native
 //! input, display scale and GUI save/relaunch remain separate gates.
-use super::tests::{draw, key, pointer};
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 use egui::accesskit::{self, Role};
 use glam::{DVec2, DVec4};
 

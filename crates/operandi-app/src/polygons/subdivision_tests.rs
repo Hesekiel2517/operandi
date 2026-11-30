@@ -1,7 +1,7 @@
 //! Subdivision in the app: Tab / Shift+Tab over the viewport, the command
 //! line and menu, and drawing a smooth mesh.
-use super::tests::{draw, key};
-use super::*;
+use crate::tests::{draw, key};
+use crate::*;
 use operandi_core::PolygonRepresentation;
 
 fn app() -> Operandi {

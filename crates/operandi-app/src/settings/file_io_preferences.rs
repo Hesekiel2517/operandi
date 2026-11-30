@@ -170,9 +170,9 @@ pub fn save_rgba(
     }
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// Preferences > File I/O.
-    pub(super) fn file_io_page(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn file_io_page(&mut self, ui: &mut egui::Ui) {
         let before = self.file_io_preferences.clone();
         let f = &mut self.file_io_preferences;
         egui::ScrollArea::vertical()

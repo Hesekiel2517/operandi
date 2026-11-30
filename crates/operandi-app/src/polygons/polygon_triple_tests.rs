@@ -8,9 +8,9 @@
 //!
 //! Fixture: the admitted original adjacent quads (face 0 selected) with
 //! independently authored corner UVs/tags, plus an unrelated tagged box.
-use super::tests::{draw, pointer};
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 use egui::accesskit::{self, Role};
 use glam::DVec2;
 use operandi_core::Mesh;
@@ -373,7 +373,7 @@ fn polygon_commands_draw_in_specified_group_and_order() {
 /// menu run the same lines).
 #[test]
 fn triple_fan_collapse_selection_and_axis_rotate_run_from_their_lines() {
-    let mut a = super::tests::box_app();
+    let mut a = crate::tests::box_app();
     a.run(Command::Mode(Mode::Polygon));
     let faces = a.editor.scene.active().unwrap().mesh.faces.len();
     let corner = a.editor.scene.active().unwrap().mesh.faces[0].vertices[0];
@@ -405,7 +405,7 @@ fn triple_fan_collapse_selection_and_axis_rotate_run_from_their_lines() {
 /// one open Curve in the active mesh.
 #[test]
 fn tack_topology_pen_and_retopo_sketch_start_from_their_lines() {
-    let mut a = super::tests::box_app();
+    let mut a = crate::tests::box_app();
     a.run(Command::Mode(Mode::Polygon));
     a.execute("tack tool");
     assert!(
@@ -444,7 +444,7 @@ fn tack_topology_pen_and_retopo_sketch_start_from_their_lines() {
 /// their sets, and a polygon can be in both.
 #[test]
 fn retopo_edge_lock_and_flow_add_the_selection_to_their_sets() {
-    let mut a = super::tests::box_app();
+    let mut a = crate::tests::box_app();
     a.run(Command::Mode(Mode::Polygon));
     a.editor.scene.selection.faces = vec![0, 1];
     a.execute("retopo edge lock");
@@ -474,7 +474,7 @@ fn retopo_edge_lock_and_flow_add_the_selection_to_their_sets() {
 /// undo step, so the mesh keeps one set.
 #[test]
 fn retopo_edge_flow_takes_over_the_old_retopoflow_set() {
-    let mut a = super::tests::box_app();
+    let mut a = crate::tests::box_app();
     a.run(Command::Mode(Mode::Polygon));
     let sets = |a: &Operandi| {
         a.editor

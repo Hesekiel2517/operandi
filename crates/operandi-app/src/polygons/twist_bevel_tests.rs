@@ -1,8 +1,8 @@
 //! Twist Bevel in the app (twist-bevel-2026-11-15): its names, the
 //! toolbox and Tools menu, the panel, the handles and the session rules it
 //! shares with Bevel (TA-01..07).
-use super::tests::box_app;
-use super::*;
+use crate::tests::box_app;
+use crate::*;
 use viewport::twist_bevel_handles::*;
 
 fn rect() -> Rect {
@@ -319,5 +319,9 @@ fn symmetry_mirrors_through_the_editor() {
 /// The credits name the ideas (spec section 10).
 #[test]
 fn credits_line_is_in_about() {
-    assert!(about::IDEA_CREDITS.iter().any(|c| c.contains("FUSION")));
+    assert!(
+        crate::files::about::IDEA_CREDITS
+            .iter()
+            .any(|c| c.contains("FUSION"))
+    );
 }

@@ -1,0 +1,11 @@
+//! The `slicing` area (docs/CODEMAP.md). Its files used to be included
+//! from the crate root with `#[path]`; the root re-exports them, so
+//! `crate::<module>` paths still work.
+
+pub mod axis_slice;
+pub mod boolean;
+pub mod dicer;
+pub mod drill;
+pub mod path_slice;
+pub mod slice;
+pub(crate) mod support_edges;

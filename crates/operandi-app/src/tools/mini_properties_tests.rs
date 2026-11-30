@@ -1,6 +1,6 @@
 //! Mini Properties' size (MP-03, UIC-66, issue #8).
-use super::tests::{box_app, draw, pointer};
-use super::*;
+use crate::tests::{box_app, draw, pointer};
+use crate::*;
 
 /// Issue #8: with an item selected and no tool, Mini Properties showed
 /// only about two rows (Name and part of Item Transform) in a pop-over too

@@ -6,11 +6,11 @@
 //! Provisional for v1: the list shows only the selected mesh (Single item
 //! view, MO-28); Add Operator is a menu, not the preset browser (MO-15); no
 //! Ghosted/Hide/Filter header buttons yet (MO-25), no Defer/Pause (MO-29).
-use super::*;
 use crate::tree_list::{
     Cell, Column, DropAt, Heading, RowIcon, Selected, TreeEvent, TreeHooks, TreeRow, TreeSpec,
 };
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::mesh_stack::{OpKind, OpStatus, op_defs};
 use operandi_core::mesh_stack_editor::{IndexEdit, OpRef, OpRow, SelOpEdit};
 use operandi_core::meshop_selection::{Blend, SelKind, SelOp};
@@ -915,7 +915,7 @@ impl TreeHooks<OpKey> for Hooks {
 
 impl Operandi {
     /// The Mesh Stack panel body (registered in panel_registry.rs).
-    pub(super) fn mesh_stack_section(&mut self, ui: &mut Ui, _area: Rect) {
+    pub(crate) fn mesh_stack_section(&mut self, ui: &mut Ui, _area: Rect) {
         let Some(item) = self
             .editor
             .scene
@@ -1223,7 +1223,7 @@ impl Operandi {
     }
 
     /// The active mesh and its selected op row, when an op is selected.
-    pub(super) fn selected_mesh_op(&self) -> Option<(operandi_core::scene::Item, u64)> {
+    pub(crate) fn selected_mesh_op(&self) -> Option<(operandi_core::scene::Item, u64)> {
         let item = self
             .editor
             .scene
@@ -1236,7 +1236,7 @@ impl Operandi {
     /// The mesh operation picked in the Items list, when it is also the
     /// op selected in the mesh stack (#162: Delete then removes that
     /// operation, not its mesh).
-    pub(super) fn picked_mesh_op_row(&self) -> Option<OpRef> {
+    pub(crate) fn picked_mesh_op_row(&self) -> Option<OpRef> {
         let Some(crate::items_tree::ItemKey::MeshOp(_, item, op)) = self.rig_row else {
             return None;
         };
@@ -1247,7 +1247,7 @@ impl Operandi {
 
     /// The Properties panel body for the selected op: its own tab, or
     /// one of its falloffs' tabs (MSF-04).
-    pub(super) fn mesh_op_properties_panel(&mut self, ui: &mut Ui, tab: &str) {
+    pub(crate) fn mesh_op_properties_panel(&mut self, ui: &mut Ui, tab: &str) {
         let Some((item, op)) = self.selected_mesh_op() else {
             return;
         };

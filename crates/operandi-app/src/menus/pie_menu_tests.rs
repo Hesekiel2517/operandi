@@ -1,9 +1,9 @@
 //! Pie menus, stage 1 (pie_menu.rs): opening on a key, flicking, tapping,
 //! clicking, Esc, toggles, choices, disabled and empty slots, and the
 //! input map's conflict warning.
-use super::*;
 use crate::pie_menu::{self, Mark, Outcome, Pie};
 use crate::tests::{box_app, draw, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1200., 800.);
 

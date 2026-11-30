@@ -3,8 +3,8 @@
 //! Shift+Backspace removes edges and polygons but keeps their points
 //! (Edge Remove, Remove). Item mode deletes items, asking first before the
 //! scene's only mesh item goes.
-use super::tests::draw;
-use super::*;
+use crate::tests::draw;
+use crate::*;
 use operandi_core::{EdgeCommand, Mesh, RadialParameters, edge_command_geometry, globe_geometry};
 
 const SIZE: Vec2 = vec2(1440., 900.);

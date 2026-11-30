@@ -1,7 +1,7 @@
 //! Synthetic panel, command and keyboard routes; native interaction is separate.
-use super::tests::{draw, key, pointer};
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 use glam::DVec2;
 use operandi_core::Mesh;
 fn fixture() -> Operandi {

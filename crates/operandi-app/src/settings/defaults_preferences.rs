@@ -299,16 +299,16 @@ pub(crate) fn thousands(n: u64) -> String {
     out
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// Start-up action centre and axis, at launch and for each new scene.
-    pub(super) fn apply_tool_defaults(&mut self) {
+    pub(crate) fn apply_tool_defaults(&mut self) {
         self.editor.action_context = self
             .defaults_preferences
             .action_context(self.editor.scene.selection.mode);
     }
     /// Keep the action centre and axis in use for Last Selected (saved
     /// only when they change; called once per frame).
-    pub(super) fn remember_action_context(&mut self) {
+    pub(crate) fn remember_action_context(&mut self) {
         let item = self.editor.scene.selection.mode == Mode::Item;
         let (center, axis) = DefaultsPreferences::remembered(self.editor.action_context);
         let d = &mut self.defaults_preferences;
@@ -340,7 +340,7 @@ impl super::Operandi {
     /// on. Nothing selected in a component mode means the tools act on the
     /// whole mesh, so it reads "All 482 Polygons"; otherwise "3 of 482
     /// Polygons".
-    pub(super) fn selection_summary(&self) -> String {
+    pub(crate) fn selection_summary(&self) -> String {
         let scene = &self.editor.scene;
         let s = &scene.selection;
         // Just the selected count ("3 Polygons"), or "All Polygons" when
@@ -372,7 +372,7 @@ impl super::Operandi {
     }
     /// `item`'s edges, cached per mesh: listing them costs several ms on a
     /// large mesh, too much to repeat every frame.
-    pub(super) fn mesh_edges(
+    pub(crate) fn mesh_edges(
         &self,
         item: &operandi_core::scene::Item,
     ) -> std::sync::Arc<Vec<(u32, u32)>> {
@@ -394,13 +394,13 @@ impl super::Operandi {
     /// remembered number, not a pass. Items with a Mesh Stack count the result
     /// the views draw (MO-01). The graphics memory watch counts the same way
     /// (PREF-Q21, Jason 2026-11-13: triangles).
-    pub(super) fn drawn_triangles(&self) -> u64 {
+    pub(crate) fn drawn_triangles(&self) -> u64 {
         self.drawn_triangles_where(|_| true)
     }
     /// [`Self::drawn_triangles`] for the items `count` picks: the
     /// Statistics panel's Drawn (GPU) Active and Background rows read the
     /// same count (statistics_ui.rs).
-    pub(super) fn drawn_triangles_where(&self, count: impl Fn(u64) -> bool) -> u64 {
+    pub(crate) fn drawn_triangles_where(&self, count: impl Fn(u64) -> bool) -> u64 {
         // Items with a Mesh Stack draw their result; that scene is only built
         // when some item has a stack.
         let shown = self
@@ -425,7 +425,7 @@ impl super::Operandi {
             .sum()
     }
     /// The readout lines the 3D views show, top to bottom.
-    pub(super) fn overlay_lines(&self, r: Rect) -> Vec<String> {
+    pub(crate) fn overlay_lines(&self, r: Rect) -> Vec<String> {
         let o = self.defaults_preferences.overlays;
         let scene = &self.editor.scene;
         let mut lines = Vec::new();
@@ -509,7 +509,7 @@ impl super::Operandi {
         lines.extend(self.gpu_memory.note());
         lines
     }
-    pub(super) fn draw_overlays(&self, painter: &Painter, r: Rect) {
+    pub(crate) fn draw_overlays(&self, painter: &Painter, r: Rect) {
         // SN2-43b: the unsnapped reticle, where the point would be without
         // snapping, while a snapping drag runs.
         if let Some(point) = self.snap_reticle
@@ -562,7 +562,7 @@ impl super::Operandi {
     }
 
     /// Preferences > Defaults > Tool Settings.
-    pub(super) fn tool_settings_page(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn tool_settings_page(&mut self, ui: &mut egui::Ui) {
         let before = self.defaults_preferences.clone();
         let d = &mut self.defaults_preferences;
         use crate::form::rows;
@@ -622,7 +622,7 @@ impl super::Operandi {
         self.save_defaults(before);
     }
     /// Preferences > Display > 3D Information Overlays.
-    pub(super) fn overlays_page(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn overlays_page(&mut self, ui: &mut egui::Ui) {
         let before = self.defaults_preferences.clone();
         let o = &mut self.defaults_preferences.overlays;
         use crate::form::rows;
@@ -675,7 +675,7 @@ impl super::Operandi {
         self.save_defaults(before);
     }
     /// Preferences > Defaults > Scene Save/Export.
-    pub(super) fn file_info_page(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn file_info_page(&mut self, ui: &mut egui::Ui) {
         let before = self.defaults_preferences.clone();
         let d = &mut self.defaults_preferences;
         use crate::form::rows;
@@ -706,7 +706,7 @@ impl super::Operandi {
     }
     /// Preferences > Defaults > Application, below Undo: names new things
     /// get, the Default Scene and the colour picker.
-    pub(super) fn application_defaults_ui(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn application_defaults_ui(&mut self, ui: &mut egui::Ui) {
         let before = self.defaults_preferences.clone();
         let mut choose = false;
         let d = &mut self.defaults_preferences;
@@ -809,12 +809,12 @@ impl super::Operandi {
             }
         }
     }
-    pub(super) fn set_default_scene(&mut self, path: std::path::PathBuf) {
+    pub(crate) fn set_default_scene(&mut self, path: std::path::PathBuf) {
         let before = self.defaults_preferences.clone();
         self.defaults_preferences.default_scene = path.display().to_string();
         self.save_defaults(before);
     }
-    pub(super) fn save_defaults(&mut self, before: DefaultsPreferences) {
+    pub(crate) fn save_defaults(&mut self, before: DefaultsPreferences) {
         if self.defaults_preferences == before {
             return;
         }

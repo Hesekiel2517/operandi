@@ -1,6 +1,6 @@
 //! Drag-to-scrub on Tool Properties numeric fields (scrub.rs).
-use super::tests::{box_app, draw};
-use super::*;
+use crate::tests::{box_app, draw};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 
@@ -22,13 +22,13 @@ fn frame(a: &mut Operandi, ctx: &Context, events: Vec<Event>, modifiers: Modifie
 }
 
 fn button(pos: Pos2, pressed: bool) -> Event {
-    super::tests::pointer(pos, pressed, Modifiers::NONE)
+    crate::tests::pointer(pos, pressed, Modifiers::NONE)
 }
 
 /// Where `key`'s scrub handle is: the mini-slider arrows just right of its
 /// text (UIC-53).
 fn handle_at(a: &Operandi, key: &str) -> Pos2 {
-    super::tests::arrows_rect(a, key).center()
+    crate::tests::arrows_rect(a, key).center()
 }
 
 /// Press on `key`'s handle and move far enough to start the drag; returns
@@ -176,7 +176,7 @@ fn escape_puts_the_value_back() {
     frame(
         &mut a,
         &ctx,
-        vec![super::tests::key(Key::Escape)],
+        vec![crate::tests::key(Key::Escape)],
         Modifiers::NONE,
     );
     assert_eq!(

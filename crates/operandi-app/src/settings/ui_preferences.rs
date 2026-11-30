@@ -191,9 +191,9 @@ impl crate::prefs_file::PrefsFile for UiPreferences {
     }
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// Preferences > Defaults > UI.
-    pub(super) fn ui_page(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn ui_page(&mut self, ui: &mut egui::Ui) {
         let before = self.ui_preferences;
         let p = &mut self.ui_preferences;
         let d = UiPreferences::default();

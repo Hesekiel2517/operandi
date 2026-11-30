@@ -4,11 +4,11 @@
 //! of the other item tabs (UIC-87, UIC-100). Also the glue that hands the
 //! viewport each shown volume whose voxels are read (volume_cache.rs,
 //! volume_gpu.rs).
-use super::*;
 use crate::volume_cache::{VolumeCache, VolumeState};
+use crate::*;
 use operandi_core::volume::{AxisOrder, Volume};
 
-pub(super) const VOLUME_TAB: &str = "VDB Volume";
+pub(crate) const VOLUME_TAB: &str = "VDB Volume";
 
 /// What to draw for every shown VDB Volume in `scene` whose voxels are
 /// read; starts reading the others.
@@ -64,7 +64,7 @@ pub(crate) fn volume_box(cache: &VolumeCache, volume: &Volume, frame: i64) -> Op
 impl Operandi {
     /// VDB File > Browse…: the native panel, or the status line when there
     /// is none.
-    pub(super) fn request_volume_file(&mut self, item: u64) {
+    pub(crate) fn request_volume_file(&mut self, item: u64) {
         let folder = self
             .editor
             .scene
@@ -88,7 +88,7 @@ impl Operandi {
 
     /// The file at `path` becomes volume `item`'s file (one undo step). It
     /// is not copied into the project: caches are often gigabytes.
-    pub(super) fn volume_file_chosen(&mut self, item: u64, path: std::path::PathBuf) {
+    pub(crate) fn volume_file_chosen(&mut self, item: u64, path: std::path::PathBuf) {
         let Some(mut next) = self
             .editor
             .scene
@@ -105,7 +105,7 @@ impl Operandi {
         });
     }
 
-    pub(super) fn volume_properties(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
+    pub(crate) fn volume_properties(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
         let Some(current) = item.volume.as_deref().cloned() else {
             return;
         };
