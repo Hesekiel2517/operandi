@@ -146,9 +146,9 @@ mod graphics;
 #[allow(unused_imports)]
 use graphics::{
     backdrop_gpu, environment_gpu, frame_stats, free_memory, gpu, gpu_arena, gpu_backend,
-    gpu_chunks, gpu_memory, gpu_scene, grid, item_kinds_gpu, matcap, matcap_render, material_gpu,
-    outline, session_draw, session_handles, splat_cache, splat_gpu, subd_gpu, volume_cache,
-    volume_gpu,
+    gpu_chunks, gpu_memory, gpu_scene, grid, item_kinds_gpu, item_outline_gpu, matcap,
+    matcap_render, material_gpu, outline, session_draw, session_handles, splat_cache, splat_gpu,
+    subd_gpu, volume_cache, volume_gpu,
 };
 #[cfg(test)]
 #[allow(unused_imports)]
@@ -3874,6 +3874,8 @@ impl eframe::App for Operandi {
         let zoom = ctx.zoom_factor();
         ctx.input(|i| self.main_window.observe_zoomed(i.viewport(), zoom));
         colour_field::begin_frame();
+        // Selection Fill Opacity / Selection Style for every view's drawing.
+        theme::set_selection_fill(self.selection_preferences.fill_percent());
         self.sync_tag_shader_selection();
         self.take_picker_color_units();
         self.poll_import();
@@ -4173,6 +4175,9 @@ mod command_names_tests;
 #[cfg(test)]
 mod handle_arrow_tests;
 #[cfg(test)]
+#[path = "viewport/item_outline_tests.rs"]
+mod item_outline_tests;
+#[cfg(test)]
 #[path = "viewport/item_rollover_tests.rs"]
 mod item_rollover_tests;
 #[cfg(test)]
@@ -4187,6 +4192,9 @@ mod layouts_edit_tests;
 #[cfg(test)]
 #[path = "window_layout/layouts_tests.rs"]
 mod layouts_tests;
+#[cfg(test)]
+#[path = "viewport/pick_glyphs_tests.rs"]
+mod pick_glyphs_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

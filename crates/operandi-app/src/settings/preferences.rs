@@ -270,6 +270,10 @@ pub struct PreferencesUi {
     /// The name being typed for Save to Scheme, while that row is open.
     save_name: Option<String>,
     color_status: Option<String>,
+    /// A colour changed during a press (a picker or swatch drag) and the
+    /// colour file isn't written yet: it's written once the press ends, not
+    /// on every move (each write waits for the disk).
+    colors_unsaved: bool,
     /// Reset Preferences… is asking for confirmation.
     pub confirm_reset: bool,
 }
@@ -391,6 +395,13 @@ impl crate::Operandi {
                 self.reset_page(self.preferences_ui.page);
             }
         });
+        // A colour changed on the last frame of a press, or the window
+        // closes (or the page changes) before the press ends: write it now.
+        let leaving = open_input_map || close || self.preferences_ui.page != Page::Colors;
+        let pressed = ctx.input(|i| i.pointer.any_down());
+        if let Some(error) = self.save_colors_when_released(pressed && !leaving) {
+            self.color_status(error);
+        }
         if open_input_map {
             self.show_preferences = false;
             self.open_input_map();
@@ -698,13 +709,14 @@ impl crate::Operandi {
             });
 
         if changed {
-            let file = color_theme::ColorFile::for_preferences(state.scheme.as_ref());
-            if let Err(error) = file.save(&paths.color_theme()) {
-                status = Some(format!("Colours changed; could not save them: {error}"));
-            }
+            state.colors_unsaved = true;
             ui.ctx().request_repaint();
         }
         let folder = (import || export).then(|| crate::file_chooser::split(paths.open_dialog()).0);
+        let pressed = ui.input(|i| i.pointer.any_down());
+        if let Some(error) = self.save_colors_when_released(pressed) {
+            status = Some(error);
+        }
         if let Some(status) = status {
             self.color_status(status);
         }
@@ -731,6 +743,22 @@ impl crate::Operandi {
                 Purpose::ExportColorScheme,
             );
         }
+    }
+
+    /// Writes the colour file once no press is under way. The colours
+    /// apply live on every move (UIC-51); writing waits for the disk, so a
+    /// picker or swatch drag writes once, when it ends. Returns the error
+    /// to show when the write failed.
+    fn save_colors_when_released(&mut self, pressed: bool) -> Option<String> {
+        if !self.preferences_ui.colors_unsaved || pressed {
+            return None;
+        }
+        self.preferences_ui.colors_unsaved = false;
+        let paths = self.environment.paths();
+        let file = color_theme::ColorFile::for_preferences(self.preferences_ui.scheme.as_ref());
+        file.save(&paths.color_theme())
+            .err()
+            .map(|error| format!("Colours changed; could not save them: {error}"))
     }
 
     fn color_status(&mut self, message: String) {

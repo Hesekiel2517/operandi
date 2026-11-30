@@ -28,6 +28,10 @@
 | **Closed** | Joins the last point back to the first. | Off |
 | **Start Control**, **End Control** | Makes the first or last point a control point that shapes the curve without being on it. | Off |
 
+## Tips
+
+- In Polygons mode, clicking a curve of this kind turns this tool on in **Edit** mode with its points ready to drag. Click past the points to go back to selecting. **Preferences > Selection: Selecting a Curve Opens Its Tool** turns this off.
+
 ## Related
 
 - [Interface](../interface/window.md): the **Toolbox** and **Tool Properties**

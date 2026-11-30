@@ -81,6 +81,20 @@ impl Operandi {
                     _ => 1,
                 };
                 let mut p = base.clone();
+                // #42: a Cylinder drawn on a plane stands on it. The flat
+                // base faces the plane's normal, so its axis is that normal;
+                // otherwise the depth drag turned the shape onto the Axis
+                // setting's axis (drawn in a Front view, it flipped from
+                // facing Z to standing along Y).
+                if self
+                    .editor
+                    .session
+                    .live
+                    .as_ref()
+                    .is_some_and(|l| l.tool == Tool::Cylinder)
+                {
+                    p.radial_axis = normal;
+                }
                 let Some(radial) = p.radial.as_mut() else {
                     return;
                 };

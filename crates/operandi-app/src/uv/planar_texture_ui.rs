@@ -183,6 +183,29 @@ mod tests {
         assert_eq!(a.shading_layer_locator(), None);
     }
 
+    /// #151: a texture layer selected in the Shader Tree shows its locator
+    /// only while the Shader Tree is in front; its selection lingers when
+    /// another panel is shown, and the locator stayed drawn with Show
+    /// Texture Locators off.
+    #[test]
+    fn a_layers_locator_shows_only_with_the_shader_tree_in_front() {
+        let mut a = Operandi::empty();
+        let (layer, locator, _) = planar_scene(&mut a);
+        a.shading.selected = vec![layer];
+        if a.shading_tab() {
+            a.upper_frame.show_page(0);
+        }
+        assert!(!a.shading_tab());
+        assert!(a.layer_shown_locators().is_empty());
+        a.upper_frame
+            .add(crate::panel_registry::PanelKind::ShaderTree);
+        if !a.shading_tab() {
+            a.upper_frame.show_page(1);
+        }
+        assert!(a.shading_tab());
+        assert_eq!(a.layer_shown_locators(), vec![locator]);
+    }
+
     /// PD-Q02, spec: in a component mode selecting the layer leaves the
     /// item selection alone, so the tools act on the mesh; the plane still
     /// draws (its layer is selected).

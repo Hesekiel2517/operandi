@@ -202,6 +202,10 @@ pub struct DrawTool {
     /// CV-14: editing a curve that was selected when the tool came on
     /// (its line draws in the selection colour), not drawing a new one.
     pub reopened: bool,
+    /// #150: turned on by clicking the curve (Selecting a Curve Opens Its
+    /// Tool). A plain click past its points, in Edit mode, leaves the tool
+    /// and selects as usual, so the click never gets stuck in the tool.
+    pub from_selection: bool,
     pub start_control: bool,
     pub end_control: bool,
     pub tangent: TangentMode,
@@ -318,6 +322,7 @@ impl DrawTool {
             current: None,
             closed: false,
             reopened: false,
+            from_selection: false,
             start_control: false,
             end_control: false,
             tangent: TangentMode::KeepTangent,
@@ -412,6 +417,50 @@ impl Operandi {
                 kind.label()
             ),
         };
+    }
+
+    /// #150 Selecting a Curve Opens Its Tool: after a plain click selected
+    /// a Curve, B-Spline or Bezier in Polygons mode, turn on its Draw tool
+    /// in Edit mode on it (CV-20/21: first point current, points and
+    /// handles shown). Does nothing while another tool is on.
+    pub(crate) fn open_curve_tool_on_selection(&mut self) {
+        if !self.selection_preferences.curve_tool_on_select
+            || self.draw.is_some()
+            || self.utility.is_some()
+            || self.editor.session.has_active_task()
+        {
+            return;
+        }
+        let s = &self.editor.scene.selection;
+        if s.mode != Mode::Polygon {
+            return;
+        }
+        let Some(item) = self.editor.scene.active() else {
+            return;
+        };
+        let kind = s.faces.iter().find_map(|&f| {
+            match item.mesh.attributes.representations.get(f as usize) {
+                Some(&operandi_core::PolygonRepresentation::Polyline { curve, .. }) => {
+                    [DrawKind::Curve, DrawKind::BSpline, DrawKind::Bezier]
+                        .into_iter()
+                        .find(|k| k.matches(curve))
+                }
+                _ => None,
+            }
+        });
+        let Some(kind) = kind else {
+            return;
+        };
+        self.activate_draw(kind);
+        if let Some(t) = self.draw.as_mut()
+            && t.reopened
+        {
+            t.from_selection = true;
+            self.status = format!(
+                "{} · drag the curve's points to edit · click past them to select again · Q drops",
+                kind.label()
+            );
+        }
     }
 
     /// End the Draw tool; a curve with too few points goes (DRW-Q08).
@@ -803,6 +852,12 @@ impl Operandi {
                 self.commit_curve(e, "Insert Bezier Point");
             }
             return Some(input::GestureKind::Blocked);
+        }
+        // #150: a tool the selection opened lets a plain click past the
+        // curve's points go back to selecting (another curve reopens it).
+        if tool.from_selection && tool.mode == DrawMode::Edit && !modifiers.shift {
+            self.drop_draw();
+            return None;
         }
         // DPM-03: Edit (and Delete) clicks in empty space change nothing.
         if tool.mode != DrawMode::Add {

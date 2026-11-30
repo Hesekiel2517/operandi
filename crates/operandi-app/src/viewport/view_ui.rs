@@ -256,13 +256,7 @@ impl Operandi {
             // Only primitive tools draw their item specially (new polygons in
             // the handle color, flat previews); transform tools like Move use
             // the cached path, rebuilt when the mesh changes during a drag.
-            let live_item = self
-                .editor
-                .session
-                .live
-                .as_ref()
-                .filter(|l| l.tool.is_primitive())
-                .and_then(|l| l.base.active().map(|b| b.id));
+            let live_item = self.primitive_live_item(display_scene);
             // CP-D01: items whose Display Visible is No (or under No (Hide
             // Children)) leave the view; empty in the common case.
             let display_hidden = display_scene.display_hidden();
@@ -329,6 +323,7 @@ impl Operandi {
                     let center = world.iter().copied().sum::<DVec3>() / world.len() as f64;
                     let flat_preview = self.editor.session.live.as_ref().is_some_and(|live| {
                         live.tool == Tool::Box
+                            && live_item == Some(item.id)
                             && live
                                 .params
                                 .size
@@ -491,6 +486,11 @@ impl Operandi {
             let whole_rollover = hover
                 .and_then(|(i, _, _)| self.whole_item_rollover(i))
                 .filter(|i| !item_picked.contains(i));
+            // UIC-316: with Item Highlight Outline a selected (or rolled
+            // over) item shows only its silhouette (drawn by gpu.rs), no
+            // tint; the Style choices keep the fill and selection wire.
+            let item_style = self.selection_preferences.item_highlight.style();
+            let item_outline = self.selection_preferences.item_highlight.outline();
             let polygon_rollovers =
                 polygon_rollovers && self.editor.scene.selection.mode != Mode::Item;
             for (
@@ -508,14 +508,14 @@ impl Operandi {
                 // (multi_active.rs); Item mode highlights every selected
                 // item (N09).
                 let s = &self.editor.scene.selection;
-                let selected = (s.mode == Mode::Item && item_picked.contains(id))
+                let selected = (s.mode == Mode::Item && item_style && item_picked.contains(id))
                     || (s.mode == Mode::Polygon
                         && s.tag.is_none()
                         && s.faces_of(*id).contains(&(*fi as u32)));
                 let pre = (hover.is_some_and(|(i, f, _)| i == *id && f == *fi as u32)
                     && self.editor.session.live.is_none()
                     && polygon_rollovers)
-                    || whole_rollover == Some(*id)
+                    || (item_style && whole_rollover == Some(*id))
                     || drop_flags
                         .as_ref()
                         .is_some_and(|(i, flags)| i == id && flags.get(*fi).copied() == Some(true));
@@ -529,10 +529,13 @@ impl Operandi {
                 } else {
                     palette::rollover()
                 };
-                let base = if mirror {
-                    palette::mirror_selection()
-                } else if selected {
-                    palette::selection_fill()
+                // Selection Fill Opacity / Wires Only (gpu_scene.rs
+                // `Source::filled`).
+                let fill_on = palette::selection_fill_strength() > 0.;
+                let base = if mirror && fill_on {
+                    palette::selection_fill_over(palette::mirror_selection(), palette::solid())
+                } else if selected && fill_on {
+                    palette::selection_fill_over(palette::selection_fill(), palette::solid())
                 } else if pre {
                     pre_color
                 } else {
@@ -546,14 +549,15 @@ impl Operandi {
                     to_eye(*center),
                     &view_basis,
                     &style_colors,
-                    mirror || selected || pre,
+                    ((mirror || selected) && fill_on) || pre,
                 );
-                let color = if self.editor.session.live.as_ref().is_some_and(|l| {
-                    l.tool.is_primitive()
-                        && l.base
-                            .active()
-                            .is_some_and(|i| i.id == *id && *fi >= i.mesh.faces.len())
-                }) {
+                let color = if live_item == Some(*id)
+                    && self.editor.session.live.as_ref().is_some_and(|l| {
+                        l.tool.is_primitive()
+                            && l.base
+                                .active()
+                                .is_some_and(|i| i.id == *id && *fi >= i.mesh.faces.len())
+                    }) {
                     palette::handles()[1]
                 } else if selected {
                     palette::selection()
@@ -651,7 +655,9 @@ impl Operandi {
                             }
                         }
                     }
-                    let whole = selection.mode == Mode::Item && item_picked.contains(&item.id);
+                    let whole = item_style
+                        && selection.mode == Mode::Item
+                        && item_picked.contains(&item.id);
                     let ndc: Vec<Option<[f32; 3]>> = screen
                         .iter()
                         .map(|p| {
@@ -700,10 +706,14 @@ impl Operandi {
                             .is_some_and(|(i, f, _)| i == item.id && f == source as u32)
                             && self.editor.session.live.is_none()
                             && polygon_rollovers)
-                            || whole_rollover == Some(item.id);
+                            || (item_style && whole_rollover == Some(item.id));
                         if !wireframe {
-                            let base = if selected {
-                                palette::selection_fill()
+                            let fill_on = palette::selection_fill_strength() > 0.;
+                            let base = if selected && fill_on {
+                                palette::selection_fill_over(
+                                    palette::selection_fill(),
+                                    palette::solid(),
+                                )
                             } else if pre {
                                 palette::polygon_rollover(&item.mesh, source)
                             } else {
@@ -716,7 +726,7 @@ impl Operandi {
                                 to_eye(center),
                                 &view_basis,
                                 &style_colors,
-                                selected || pre,
+                                (selected && fill_on) || pre,
                             );
                             for i in 1..n.saturating_sub(1) {
                                 for j in [0, i, i + 1] {
@@ -1089,6 +1099,10 @@ impl Operandi {
                     env_picture: None,
                     whole_selected: Default::default(),
                     whole_rollover: Default::default(),
+                    outlined: Default::default(),
+                    outlined_rollover: Default::default(),
+                    outline_width: crate::item_outline_gpu::WIDTH_POINTS
+                        * ui.ctx().pixels_per_point(),
                     topology,
                     kinds: Vec::new(),
                 };
@@ -1110,6 +1124,9 @@ impl Operandi {
                 // Selection x-ray opacity (0 = off) rides in the camera
                 // uniform's spare slot.
                 draw.camera[23] = self.selection_preferences.xray_opacity();
+                // Selection Fill Opacity / Selection Style, before any
+                // geometry is built: a change rebuilds the fill colours.
+                crate::theme::set_selection_fill(self.selection_preferences.fill_percent());
                 // Defer Smoothing During Interaction: flat while a tool drag
                 // changes the mesh.
                 let all_flat = self.mesh_items_preferences.defer_smoothing
@@ -1210,7 +1227,9 @@ impl Operandi {
                     // (two views that differ re-tint the selected polygons
                     // each frame; VP-Q06).
                     let picked = (shows_filling
-                        && ((selection.mode == Mode::Item && item_picked.contains(&item.id))
+                        && ((selection.mode == Mode::Item
+                            && item_style
+                            && item_picked.contains(&item.id))
                             || (selection.mode == Mode::Polygon
                                 && selection.tag.is_none()
                                 && !selection.faces_of(item.id).is_empty())))
@@ -1243,6 +1262,16 @@ impl Operandi {
                     let picked = if whole { None } else { picked };
                     if whole {
                         draw.whole_selected.insert(item.id);
+                    }
+                    // UIC-316 / UIC-01: the silhouette outline in the
+                    // selection colour (Show Selections and Show Selected
+                    // Outline on; gpu.rs `outlined`).
+                    if item_outline
+                        && draw.outline
+                        && selection.mode == Mode::Item
+                        && item_picked.contains(&item.id)
+                    {
+                        draw.outlined.insert(item.id);
                     }
                     // Lists given back (gpu_scene.rs `release`) leave the
                     // card's copy the only one: if the card doesn't hold it
@@ -1327,7 +1356,12 @@ impl Operandi {
                         draw.seams.push((item.id, generation, seams, placement));
                     }
                     if whole_rollover == Some(item.id) {
-                        draw.whole_rollover.insert(item.id);
+                        if item_style {
+                            draw.whole_rollover.insert(item.id);
+                        }
+                        if item_outline {
+                            draw.outlined_rollover.insert(item.id);
+                        }
                     }
                     if let Some((id, f, _)) = hover
                         && id == item.id
@@ -2696,6 +2730,26 @@ impl Operandi {
     /// at the action centre's depth), it draws at this opacity. Not while
     /// a drag changes the scene: the picking surface is stale then and
     /// rebuilding it every frame costs too much on large meshes.
+    /// The item a primitive tool draws itself (new polygons in the handle
+    /// colour, flat previews) instead of from the graphics card: the
+    /// tool's item, only while the view shows that item's own mesh. A
+    /// Mesh Stack item shows its stack's result, whose polygons aren't the
+    /// tool's, so it stays on the graphics card with no new-polygon
+    /// colour. Drawn here instead, a 1.5M-polygon stack result was
+    /// projected on the CPU every frame and coloured all new (Steve's
+    /// ToroidalDwarrowdelf with the Cube tool, 2026-11-29).
+    pub(crate) fn primitive_live_item(&self, display_scene: &operandi_core::Scene) -> Option<u64> {
+        let id = self
+            .editor
+            .session
+            .live
+            .as_ref()
+            .filter(|l| l.tool.is_primitive())
+            .and_then(|l| l.base.active().map(|b| b.id))?;
+        let shown = display_scene.item(id)?;
+        let own = self.editor.scene.item(id)?;
+        operandi_core::MeshSlot::same(&shown.mesh, &own.mesh).then_some(id)
+    }
     pub(crate) fn handle_fade(&self, a: Pos2, b: Pos2, r: Rect) -> f32 {
         let xray = self.handle_preferences.xray_opacity();
         let Some(center) = self

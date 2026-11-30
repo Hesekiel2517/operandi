@@ -5,17 +5,13 @@ impl Operandi {
     /// The Properties rows of layer `node` (`nodes`: every selected layer).
     pub(super) fn shading_layer_rows(&mut self, ui: &mut Ui, node: &Node, nodes: &[Node]) {
         let node = node.clone();
-        // A texture layer's Properties have two sub-tabs.
-        if matches!(node.kind, NodeKind::Texture(_)) {
-            ui.horizontal(|ui| {
-                let tab = &mut self.shading.layer_tab;
-                ui.selectable_value(tab, LayerTab::Layer, "Layer");
-                ui.selectable_value(tab, LayerTab::TextureLocator, "Texture Locator");
-            });
-            if self.shading.layer_tab == LayerTab::TextureLocator {
-                self.texture_locator_properties(ui, &node);
-                return;
-            }
+        // A texture layer's Properties have two tabs, in the panel's
+        // vertical strip (UIC-100, #140; `property_tabs`).
+        if matches!(node.kind, NodeKind::Texture(_))
+            && self.shading.layer_tab == LayerTab::TextureLocator
+        {
+            self.texture_locator_properties(ui, &node);
+            return;
         }
         let mut edited = node.clone();
         let mut continuing = false;
@@ -554,21 +550,25 @@ impl Operandi {
             // row ran past the panel's edge).
             crate::option_row::vector(ui, label, &["X", "Y", "Z"], "", |ui, k| {
                 let mut x = v[k] * scale;
+                // #140: every row keeps the link button's space, so the X,
+                // Y and Z fields share one width and one left edge (as the
+                // item transform's rows do); only the first row draws the
+                // button. The field is held to the rest: the row's fill
+                // width would otherwise stretch it over the label.
+                let (link, rest) =
+                    crate::link_mode::LinkMode::split(ui.available_rect_before_wrap());
                 if k == 0 {
-                    let (link, rest) =
-                        crate::link_mode::LinkMode::split(ui.available_rect_before_wrap());
                     link_rects
                         .borrow_mut()
                         .push((format!("locator-{}-link", label.to_lowercase()), link));
                     if crate::link_mode::button(ui, link, *mode).clicked() {
                         *mode = mode.next();
                     }
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(rest), |ui| {
-                        drag(ui, &mut x, range.clone(), 0.01, suffix);
-                    });
-                } else {
-                    drag(ui, &mut x, range.clone(), 0.01, suffix);
                 }
+                ui.scope_builder(egui::UiBuilder::new().max_rect(rest), |ui| {
+                    ui.spacing_mut().interact_size.x = rest.width();
+                    drag(ui, &mut x, range.clone(), 0.01, suffix);
+                });
                 if (x / scale - v[k]).abs() > 1e-12 {
                     let new = mode.apply(v.to_array(), k, x / scale);
                     *v = glam::DVec3::from_array(new);

@@ -168,10 +168,12 @@ fn layers_under_an_environment() {
     );
     for layer in a.environment(id).unwrap().layers.clone() {
         a.select_environment_row(EnvironmentRow::Layer(id, layer.id));
-        assert_eq!(
-            a.property_tabs(),
-            vec![crate::environment_ui::ENVIRONMENT_LAYER_TAB]
-        );
+        // #140: a texture layer's Texture Locator is its second tab.
+        let mut tabs = vec![crate::environment_ui::ENVIRONMENT_LAYER_TAB];
+        if matches!(layer.kind, operandi_core::shader_tree::NodeKind::Texture(_)) {
+            tabs.push(crate::shading_panel::LOCATOR_TAB);
+        }
+        assert_eq!(a.property_tabs(), tabs);
         for _ in 0..2 {
             draw(&mut a, &ctx, SIZE, vec![]);
         }

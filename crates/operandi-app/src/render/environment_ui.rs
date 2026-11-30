@@ -1017,7 +1017,7 @@ impl Operandi {
 }
 
 impl Operandi {
-    fn environment_layer(
+    pub(crate) fn environment_layer(
         &self,
         item: u64,
         layer: operandi_core::shader_tree::NodeId,
@@ -1118,15 +1118,11 @@ impl Operandi {
             return;
         };
         ui.strong(node.type_label());
-        // A texture layer's Properties have the shader tree's two sub-tabs
-        // (env-texture-locator).
+        // A texture layer's Properties have the shader tree's two tabs
+        // (env-texture-locator), in the panel's vertical strip (UIC-100,
+        // #140; `property_tabs`).
         if let NodeKind::Texture(t) = &node.kind {
             use crate::shading_panel::LayerTab;
-            ui.horizontal(|ui| {
-                let tab = &mut self.shading.layer_tab;
-                ui.selectable_value(tab, LayerTab::Layer, "Layer");
-                ui.selectable_value(tab, LayerTab::TextureLocator, "Texture Locator");
-            });
             if self.shading.layer_tab == LayerTab::TextureLocator {
                 let locator = t.locator;
                 let idle = self.editor.session.live.is_none();

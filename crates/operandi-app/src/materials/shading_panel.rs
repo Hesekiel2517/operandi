@@ -106,6 +106,10 @@ impl ShadingFilter {
     }
 }
 
+/// The name of a texture layer's second Properties tab (UIC-100: it sits
+/// in the panel's vertical strip, after the layer's own tab; #140).
+pub(crate) const LOCATOR_TAB: &str = "Texture Locator";
+
 /// A texture layer's Properties sub-tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum LayerTab {
