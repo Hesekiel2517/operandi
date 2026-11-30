@@ -773,6 +773,52 @@ impl Operandi {
         }
     }
 
+    /// Rename the current scene (the tester, 2026-11-30: double-click or
+    /// right-click its row). A scene's name is its file name, so a saved
+    /// scene's file is renamed in its folder; a never-saved one keeps the
+    /// name for Save As, which opens to save it under that name.
+    pub(crate) fn rename_scene(&mut self, name: &str) {
+        let name = name.trim();
+        let bad = name.is_empty()
+            || name == "."
+            || name == ".."
+            || name
+                .chars()
+                .any(|c| c.is_control() || "\\/:*?\"<>|".contains(c));
+        if bad {
+            self.status = "A scene name can't be empty or use \\ / : * ? \" < > |".into();
+            return;
+        }
+        let Some(path) = self.path.clone() else {
+            // Save As reads its suggested name when it opens.
+            self.scene_save_name = Some(name.to_owned());
+            self.request_file(FileAction::SaveAs);
+            self.scene_save_name = None;
+            return;
+        };
+        let extension = path
+            .extension()
+            .map_or_else(|| "opscene".into(), |e| e.to_string_lossy().into_owned());
+        let renamed = path.with_file_name(format!("{name}.{extension}"));
+        if renamed == path {
+            return;
+        }
+        // Another file of that name, unless only the letters' case differs.
+        let same_file =
+            renamed.to_string_lossy().to_lowercase() == path.to_string_lossy().to_lowercase();
+        if renamed.exists() && !same_file {
+            self.status = format!("{} already exists in that folder", renamed.display());
+            return;
+        }
+        match std::fs::rename(&path, &renamed) {
+            Ok(()) => {
+                self.path = Some(renamed);
+                self.status = format!("Scene renamed to {name}");
+            }
+            Err(e) => self.status = format!("Couldn't rename the scene's file: {e}"),
+        }
+    }
+
     /// Right-click menu of a scene row (MS-Q9).
     pub(super) fn scene_row_menu_ui(&mut self, ui: &mut Ui, i: usize) -> Option<SceneRowAction> {
         let mut chosen = None;

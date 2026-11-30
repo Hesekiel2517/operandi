@@ -1078,6 +1078,9 @@ struct Operandi {
     rig_row: Option<items_tree::ItemKey>,
     /// The Items list's scene root row: collapsed, and where it was drawn.
     scene_collapsed: bool,
+    /// While a rename of a never-saved scene opens Save As: the name it
+    /// suggests (`rename_scene`).
+    scene_save_name: Option<String>,
     scene_root_rect: Option<Rect>,
     show_plane: bool,
     show_diagnostics: bool,
@@ -1987,6 +1990,7 @@ impl Operandi {
             open_skins: Default::default(),
             rig_row: None,
             scene_collapsed: false,
+            scene_save_name: None,
             scene_root_rect: None,
             show_plane: false,
             show_diagnostics: false,
