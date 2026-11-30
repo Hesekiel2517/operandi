@@ -26,13 +26,57 @@ pub fn stored(mesh: &Mesh) -> Option<StoredSketch> {
 }
 
 /// What activating Solid Sketch on the active mesh needs to ask (spec 5.5):
-/// `None` when there is no stored sketch; otherwise how many polygons
-/// picking it up would remove (the layer's polygons the sketch didn't make).
+/// `None` when there is no stored sketch; otherwise how many of the
+/// layer's polygons the sketch didn't make. Picking it up keeps them
+/// (#128, Jason 2026-11-29, overriding spec 5.5's rebuild of the whole
+/// layer).
 pub fn resume_question(editor: &Editor) -> Option<usize> {
     let item = editor.scene.active().filter(|i| i.is_mesh())?;
     let data = stored(&item.mesh)?;
-    let made = data.sketch.cage(&data.options).map_or(0, |m| m.faces.len());
+    let made = sketch_polygons(&item.mesh, &data).len();
     Some(item.mesh.faces.len().saturating_sub(made))
+}
+
+/// The layer's polygons the stored sketch made: those matching a polygon of
+/// its cage, point for point (local space, any starting corner). A sketch
+/// polygon edited since no longer matches and stays as an ordinary polygon,
+/// so picking a sketch up never removes anything it didn't make (#128).
+pub(crate) fn sketch_polygons(mesh: &Mesh, data: &StoredSketch) -> Vec<u32> {
+    let Ok(cage) = data.sketch.cage(&data.options) else {
+        return Vec::new();
+    };
+    // Positions rounded to 1 µm, sorted: a polygon's key whatever corner
+    // it starts at.
+    let key = |m: &Mesh, f: usize| -> Option<Vec<[i64; 3]>> {
+        let mut points: Vec<[i64; 3]> = m.faces[f]
+            .vertices
+            .iter()
+            .map(|&v| {
+                let p = m.vertices.get(v as usize)?;
+                Some([p.x, p.y, p.z].map(|c| (c * 1e6).round() as i64))
+            })
+            .collect::<Option<_>>()?;
+        points.sort_unstable();
+        Some(points)
+    };
+    let mut wanted: std::collections::HashMap<Vec<[i64; 3]>, usize> = Default::default();
+    for f in 0..cage.faces.len() {
+        if let Some(k) = key(&cage, f) {
+            *wanted.entry(k).or_default() += 1;
+        }
+    }
+    // The sketch's polygons were appended last, so match from the end.
+    let mut made = Vec::new();
+    for f in (0..mesh.faces.len()).rev() {
+        if let Some(count) = key(mesh, f).and_then(|k| wanted.get_mut(&k))
+            && *count > 0
+        {
+            *count -= 1;
+            made.push(f as u32);
+        }
+    }
+    made.reverse();
+    made
 }
 
 impl Editor {

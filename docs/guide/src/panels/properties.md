@@ -31,11 +31,19 @@ pages. A shader tree layer's settings show here when you click it in the
 - **Link X, Y and Z**: click the chain at the end of the first row, so
   changing one changes all three.
 - **Animate a value**: click the dot before a field to set a key on it.
-- **Copy values to another item**: click a row's label to select that
-  value; **Shift**-click more labels to add them. Right-click one of them
-  and choose **Copy**. Select the other item, select the same rows
-  there, right-click one of them and choose **Paste**. Each row takes the
-  copied value of the same name. One **Undo** takes it back.
+- **Select channels**: click a row's label to select that value; its
+  status light gets an orange bar. **Shift**-click another label to
+  select every row in between, **Cmd**-click (**Ctrl** on Windows and
+  Linux) to add or remove one row, or drag down the labels from an
+  unselected one to select each row you pass. Dragging a selected label
+  takes the channels into the [Schematic](../rigging/schematic.md).
+- **Copy values to another item**: select the channels, point at
+  Properties and press **Cmd+C** (or right-click one of them and choose
+  **Copy**). Select the other item, point at Properties and press
+  **Cmd+V** (or right-click and choose **Paste**). Each channel takes the
+  copied value of the same name; if you select rows on the other item
+  first, only those take a value. One **Undo** takes it back. Away from
+  Properties, Cmd+C and Cmd+V copy and paste geometry as before.
 - **Freeze** the transform into the mesh, or **Reset** it to zero, with the
   **Reset** and **Freeze** buttons under **Item Transform**: each opens a
   list of Position, Rotation, Scale and All.

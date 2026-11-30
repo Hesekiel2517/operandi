@@ -125,6 +125,9 @@ impl Editor {
         if let Command::AutoPart(options) = cmd {
             return self.auto_part(options).map(|_| ());
         }
+        if let Command::Skeleton(options) = cmd {
+            return self.straight_skeleton(options);
+        }
         if let Command::Tack(t) = cmd {
             return self.tack(t);
         }
@@ -1091,6 +1094,19 @@ impl Editor {
             Command::ActivateDeform(preset) => self.activate_preset(preset.id())?,
             Command::ActivatePreset(name) => self.activate_preset(&name)?,
             Command::Preview(p) => {
+                // #184: the transform tools' Duplicate Mode sticks for the
+                // session (transform_duplicate.rs).
+                if self
+                    .session
+                    .live
+                    .as_ref()
+                    .is_some_and(|l| l.tool.transforms_items())
+                {
+                    *self
+                        .presets
+                        .get_mut::<crate::transform_duplicate::TransformDuplicatePreset>() =
+                        p.transform_duplicate;
+                }
                 if let Err(error) = self.preview(p, false) {
                     if let Some(live) = self.session.live.as_mut()
                         && (matches!(live.tool, Tool::Bevel | Tool::TwistBevel | Tool::Extrude)
@@ -1543,6 +1559,9 @@ impl Editor {
                             AddItemKind::Muscle => {
                                 crate::muscle_commands::add_from_picked(&mut self.scene)?;
                             }
+                            AddItemKind::Replicator => {
+                                self.scene.add_replicator()?;
+                            }
                         }
                         let id = self.scene.items.last().map(|i| i.id);
                         // A muscle stays at the end, after the locators it
@@ -1563,6 +1582,7 @@ impl Editor {
                             AddItemKind::Volume => "New VDB Volume",
                             AddItemKind::Splats => "New Gaussian Splats",
                             AddItemKind::Muscle => "Add Muscle",
+                            AddItemKind::Replicator => "New Instancer",
                         }
                     }
                     Command::ItemPattern { query, action } => {
@@ -1961,6 +1981,19 @@ impl Editor {
                     Command::DuplicateHierarchy => {
                         self.duplicate_hierarchy()?;
                         "Duplicate Hierarchy"
+                    }
+                    Command::DuplicateForDrag(mode) => {
+                        let made = crate::transform_duplicate::duplicate_for_drag(
+                            &mut self.scene,
+                            self.next_item_id,
+                            mode,
+                        )?;
+                        self.next_item_id = self.scene.next_id;
+                        if made.len() == 1 {
+                            "Duplicate Item"
+                        } else {
+                            "Duplicate Items"
+                        }
                     }
                     Command::DuplicateItem => {
                         let id = self

@@ -698,6 +698,8 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         "typeop.richtext.item" => "text",
         "typeop.modifier.item" => "transform",
         "prim.arc.item" => "arc",
+        // Placeholder icon until the icon studio has a screw (#185).
+        "qk.screws" => "cylinder",
         "poly.bevel.item" => "bevel",
         "poly.smshift.item" => "smooth-shift",
         "subdivide.tool.item" => "subdivide-smooth",
@@ -1233,6 +1235,18 @@ impl Operandi {
         Some((item.clone(), row.op?))
     }
 
+    /// The mesh operation picked in the Items list, when it is also the
+    /// op selected in the mesh stack (#162: Delete then removes that
+    /// operation, not its mesh).
+    pub(super) fn picked_mesh_op_row(&self) -> Option<OpRef> {
+        let Some(crate::items_tree::ItemKey::MeshOp(_, item, op)) = self.rig_row else {
+            return None;
+        };
+        self.selected_mesh_op()
+            .is_some_and(|(i, o)| i.id == item && o == op)
+            .then_some(OpRef { item, op })
+    }
+
     /// The Properties panel body for the selected op: its own tab, or
     /// one of its falloffs' tabs (MSF-04).
     pub(super) fn mesh_op_properties_panel(&mut self, ui: &mut Ui, tab: &str) {
@@ -1342,6 +1356,13 @@ impl Operandi {
             } else {
                 Vec::new()
             };
+        // Font rows list the computer's fonts (#161); read only when asked.
+        let font_names: Vec<String> = if def.fields().iter().any(|f| f.kind == FieldKind::Font) {
+            operandi_core::typeop_fonts::font_names()
+        } else {
+            Vec::new()
+        };
+        let mut open_editor: Option<(String, String)> = None;
         let mut changes = serde_json::Map::new();
         let mut index_edit = None;
         let mut selop_edit = None;
@@ -1422,6 +1443,42 @@ impl Operandi {
                                 let r = rows::text_d(ui, label, &mut t, d, &tip);
                                 if r.changed() {
                                     changes.insert(key.into(), t.into());
+                                }
+                                r
+                            }
+                            // #160: a preview of the document and the
+                            // button that opens the text editor window.
+                            FieldKind::LongText => {
+                                let t = value.as_str().unwrap_or_default();
+                                let d = default.as_str().unwrap_or_default();
+                                rows::status(t != d);
+                                let preview = crate::rich_text_editor_ui::preview_line(t);
+                                let r = rows::value(ui, label, &preview).on_hover_text(&tip);
+                                if rows::take_reset() {
+                                    changes.insert(key.into(), d.into());
+                                }
+                                let b = rows::button(ui, "Edit Text…")
+                                    .on_hover_text("Open the text in the text editor window");
+                                if b.clicked() || r.double_clicked() {
+                                    open_editor = Some((key.to_owned(), label.to_owned()));
+                                }
+                                r | b
+                            }
+                            // #161: the fonts the computer has, filtered
+                            // as you type (UIC-42); empty = the default.
+                            FieldKind::Font => {
+                                let mut name = value.as_str().unwrap_or_default().to_string();
+                                let d = default.as_str().unwrap_or_default().to_string();
+                                let current = name.clone();
+                                let mut options: Vec<(String, &str)> =
+                                    vec![(String::new(), "(default)")];
+                                options.extend(font_names.iter().map(|n| (n.clone(), n.as_str())));
+                                if !current.is_empty() && !font_names.contains(&current) {
+                                    options.push((current.clone(), current.as_str()));
+                                }
+                                let r = rows::choice_d(ui, label, &mut name, &d, &options, &tip);
+                                if r.changed() {
+                                    changes.insert(key.into(), name.into());
                                 }
                                 r
                             }
@@ -1624,6 +1681,13 @@ impl Operandi {
                 self.run(c);
             }
             self.editor.history.undo_fold = previous;
+        }
+        if let Some((key, label)) = open_editor {
+            let title = format!(
+                "{} · {label}",
+                operandi_core::mesh_stack::op_labels(&stack.ops)[index]
+            );
+            self.open_text_editor(r, &key, title);
         }
         if let Some(edit) = index_edit {
             self.run(Command::MeshOpIndex { op: r, edit });

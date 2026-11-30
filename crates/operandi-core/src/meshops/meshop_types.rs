@@ -48,6 +48,12 @@ pub enum FieldKind {
     Choice(Vec<Text>),
     Check,
     Text,
+    /// Text of several lines (a document): shown as a one-line preview
+    /// with an Edit Text button that opens the text editor window.
+    LongText,
+    /// A font name, picked from the fonts the computer has (and the
+    /// app's own); empty = the op's default font.
+    Font,
     /// A link to another mesh item by its id; 0 = none (SAFE-08).
     Item,
     /// Links to several mesh items, as a list of ids.

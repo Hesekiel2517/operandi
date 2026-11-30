@@ -1151,13 +1151,14 @@ impl Operandi {
             // draws its box while selected, and dashed while its voxels
             // aren't shown (no file yet, reading, or an error).
             let volume_box = item.volume.as_deref().and_then(|v| {
+                let frame = scene.time.current_frame();
                 let shown = matches!(
-                    self.volumes.peek(&v.source_key()),
+                    self.volumes.peek_shown(v, frame),
                     Some(crate::volume_cache::VolumeState::Ready(_))
                 );
                 let selected = scene.selection.has_item(item.id);
                 (selected || !shown)
-                    .then(|| crate::volume_ui::volume_box(&self.volumes, v))
+                    .then(|| crate::volume_ui::volume_box(&self.volumes, v, frame))
                     .flatten()
                     .or_else(|| (!shown).then_some([DVec3::splat(-0.5), DVec3::splat(0.5)]))
                     .map(|b| (b, !shown))

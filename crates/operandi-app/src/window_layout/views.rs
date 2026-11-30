@@ -48,6 +48,16 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
         _tile: egui_tiles::TileId,
         pane: &mut Pane,
     ) -> egui_tiles::UiResponse {
+        // A viewport zone and the views beside one wear a strip of content
+        // icons on top (window_pie.rs).
+        let mut strip_body;
+        let ui: &mut Ui = match self.app.zone_strip(ui, *pane) {
+            Some(body) => {
+                strip_body = ui.new_child(UiBuilder::new().max_rect(body));
+                &mut strip_body
+            }
+            None => ui,
+        };
         // 3D and UV views draw alike; a UV pane's view shows UV space.
         if let Some(view) = pane.view_key() {
             self.app.view_pane(ui, view);

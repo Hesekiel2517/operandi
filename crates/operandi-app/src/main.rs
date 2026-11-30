@@ -64,6 +64,8 @@ mod node_view_panel_tests;
 mod popup_title;
 #[path = "items/python_meshop_ui.rs"]
 mod python_meshop_ui;
+#[path = "items/rich_text_editor_ui.rs"]
+mod rich_text_editor_ui;
 #[path = "view/snaps_panel.rs"]
 mod snaps_panel;
 #[path = "transforms/symmetrize_panel.rs"]
@@ -680,6 +682,8 @@ mod volume_cache;
 mod volume_gpu;
 #[path = "items/volume_ui.rs"]
 mod volume_ui;
+#[path = "window_layout/window_pie.rs"]
+mod window_pie;
 // Pen-tablet input is read only on macOS; elsewhere the code is unused.
 #[path = "render/bake_dialogs.rs"]
 mod bake_dialogs;
@@ -755,6 +759,8 @@ mod painting_uv_tests;
 #[cfg(feature = "painting")]
 #[path = "painting_ui/painting_viewer.rs"]
 mod painting_viewer;
+#[path = "window_layout/part_center_menu.rs"]
+mod part_center_menu;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[path = "input_devices/tablet.rs"]
 mod tablet;
@@ -1238,6 +1244,9 @@ struct Operandi {
     /// Op rows whose Tool Chain is shown the other way from the default
     /// (open when the op has a falloff, else closed), as (item, op).
     mesh_stack_toggled: std::collections::HashSet<(u64, u64)>,
+    /// The open text editor window for an op's long text (#160;
+    /// rich_text_editor_ui.rs).
+    text_editor: Option<rich_text_editor_ui::TextEditorWindow>,
     /// The op the Add Tool Chain browser adds to.
     add_falloff_target: Option<operandi_core::mesh_stack_editor::OpRef>,
     /// The Add browsers (AB-01, AB-24): Add Operator, Add Selection and
@@ -1364,6 +1373,8 @@ struct Operandi {
     absolute_open: bool,
     /// The read-only node graph window (NM-15).
     graph_window: node_material_ui::GraphWindow,
+    /// What the Windows pie docked and split (window_pie.rs).
+    window_pie: window_pie::WindowPie,
     /// The Snaps and Precision panel is open (snaps_panel.rs).
     snaps_open: bool,
     /// The preset browser (preset_browser.rs), boxed: Operandi is big.
@@ -1482,6 +1493,9 @@ struct Operandi {
     lasso_style: lasso::Style,
     lasso_partial: bool,
     lasso_partial_held: bool,
+    /// Lasso within selection (beyond Modo, Taz's SelectWithinSelection):
+    /// a plain lasso keeps only the selected elements it encloses, through.
+    lasso_within: bool,
     selection_context_requested: bool,
     /// A Command-press waiting for its release to open the modeling menu.
     modeling_menu_pressed: bool,
@@ -2075,6 +2089,7 @@ impl Operandi {
             mesh_stack_gesture: None,
             mesh_stack_falloff: None,
             mesh_stack_toggled: Default::default(),
+            text_editor: None,
             add_falloff_target: None,
             add_browsers: Default::default(),
             vertex_weld: false,
@@ -2143,6 +2158,7 @@ impl Operandi {
             absolute: Default::default(),
             absolute_open: false,
             graph_window: Default::default(),
+            window_pie: Default::default(),
             snaps_open: false,
             preset_browser: Box::new(preset_browser::PresetBrowser::new(
                 std::env::temp_dir().join("operandi-thumbs"),
@@ -2213,6 +2229,7 @@ impl Operandi {
             lasso_style: lasso::Style::default(),
             lasso_partial: false,
             lasso_partial_held: false,
+            lasso_within: false,
             selection_context_requested: false,
             modeling_menu_pressed: false,
             last_component_press: None,
@@ -3018,6 +3035,9 @@ impl Operandi {
     }
     fn open(&mut self, path: PathBuf) {
         use std::io::Read;
+        if self.refuse_empty_file("Open", &path) {
+            return;
+        }
         let mut magic = [0u8; 4];
         let form = std::fs::File::open(&path)
             .and_then(|mut f| f.read_exact(&mut magic))
@@ -3242,7 +3262,8 @@ impl Operandi {
             // A VDB Volume frames by its box.
             if (!selection || selected_whole_item(scene, i.id))
                 && let Some(v) = i.volume.as_deref()
-                && let Some([lo, hi]) = volume_ui::volume_box(&self.volumes, v)
+                && let Some([lo, hi]) =
+                    volume_ui::volume_box(&self.volumes, v, scene.time.current_frame())
             {
                 points.extend((0..8).map(|k| {
                     i.transform.point(DVec3::new(
@@ -3835,6 +3856,21 @@ impl Operandi {
                 "Cut Selection" | "Copy Selection" | "Paste Selection"
             ) || seen.insert(c.clone())
         });
+        // #133: over a panel's channel rows, Copy and Paste take the
+        // selected channels' values instead of the geometry.
+        if crate::form::rows::pointer_over_channels(ctx) {
+            for c in &mut commands {
+                match c.as_str() {
+                    "Copy Selection" if !self.editor.anim.selected_channels.is_empty() => {
+                        *c = "operandi.channel.copy".into();
+                    }
+                    "Paste Selection" if !self.editor.anim.channel_clipboard.is_empty() => {
+                        *c = "operandi.channel.paste".into();
+                    }
+                    _ => {}
+                }
+            }
+        }
         for c in commands {
             if pointer_over_view && viewport_buttons::hovered_view_action(&c) {
                 self.activate_view(hovered_view);
@@ -4086,6 +4122,7 @@ impl Operandi {
         self.palettes_frame(ctx);
         self.dot_requests();
         self.close_panel_requests();
+        self.zone_requests();
         self.render_window(ctx);
         self.node_view_frame();
         self.preview_window(ctx);
@@ -4125,6 +4162,7 @@ impl Operandi {
         self.workspace_dialogs(ctx);
         self.backdrop_clip_chooser(ctx);
         self.gradient_editor_window(ctx);
+        self.text_editor_window(ctx);
         self.about_window(ctx);
         self.project_dialog_window(ctx);
         self.dialogs(ctx);
@@ -4428,6 +4466,8 @@ mod palettes;
 #[cfg(test)]
 #[path = "window_layout/palettes_tests.rs"]
 mod palettes_tests;
+#[path = "render/pass_group_tree_ui.rs"]
+mod pass_group_tree_ui;
 #[path = "presets/preset_browser.rs"]
 mod preset_browser;
 #[path = "presets/preset_browser_ui.rs"]
@@ -4806,6 +4846,9 @@ mod numeric_tab_tests;
 #[path = "presets/online_library_tests.rs"]
 mod online_library_tests;
 #[cfg(test)]
+#[path = "render/pass_group_tree_ui_tests.rs"]
+mod pass_group_tree_ui_tests;
+#[cfg(test)]
 #[path = "slicing/path_slice_tools_tests.rs"]
 mod path_slice_tools_tests;
 #[cfg(test)]
@@ -4998,6 +5041,9 @@ mod mesh_stack_tests;
 #[path = "viewport/meshop_handles_tests.rs"]
 mod meshop_handles_tests;
 #[cfg(test)]
+#[path = "items/rich_text_editor_tests.rs"]
+mod rich_text_editor_tests;
+#[cfg(test)]
 #[path = "view/snap_service_tests.rs"]
 mod snap_service_tests;
 #[cfg(test)]
@@ -5038,6 +5084,9 @@ mod pie_engine_tests;
 #[cfg(test)]
 #[path = "menus/pie_menu_tests.rs"]
 mod pie_menu_tests;
+#[cfg(test)]
+#[path = "window_layout/window_pie_tests.rs"]
+mod window_pie_tests;
 
 #[cfg(test)]
 #[path = "files/bridge_recovery_save_tests.rs"]

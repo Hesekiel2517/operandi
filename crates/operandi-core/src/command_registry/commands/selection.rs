@@ -265,6 +265,7 @@ pub(super) const COMMANDS: &[Entry] = &[
                 "selection auto axis",
                 "origin",
                 "local",
+                "part",
                 "element",
                 "screen",
             ]),
