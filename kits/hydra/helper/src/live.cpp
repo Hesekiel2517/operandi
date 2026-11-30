@@ -310,6 +310,24 @@ struct SrgbTable {
     }
 };
 
+// Run `rows(begin, end)` over 0..count on a few threads (pixel
+// conversion of a whole picture; the helper doesn't link TBB itself).
+template <typename F>
+void parallel_rows(size_t count, F rows) {
+    const size_t threads =
+        std::clamp<size_t>(std::thread::hardware_concurrency(), 1, 8);
+    if (threads == 1 || count < 64) {
+        rows(0, count);
+        return;
+    }
+    std::vector<std::thread> pool;
+    const size_t step = (count + threads - 1) / threads;
+    for (size_t begin = 0; begin < count; begin += step) {
+        pool.emplace_back(rows, begin, std::min(count, begin + step));
+    }
+    for (std::thread& t : pool) t.join();
+}
+
 float value_at(const uint8_t* data, HdFormat component, size_t i) {
     switch (component) {
         case HdFormatFloat32: return reinterpret_cast<const float*>(data)[i];
@@ -594,22 +612,33 @@ private:
         const auto* data = static_cast<const uint8_t*>(buffer->Map());
         if (!data) return false;
         uint8_t* out = frames_.colour(slot);
-        for (int y = 0; y < h; ++y) {
-            const size_t src = size_t(h - 1 - y) * size_t(w);
-            uint8_t* row = out + size_t(y) * size_t(w) * 4;
-            for (int x = 0; x < w; ++x) {
-                const size_t i = (src + size_t(x)) * n;
-                const float a = n > 3 ? std::clamp(value_at(data, component, i + 3), 0.0f, 1.0f) : 1.0f;
-                const float inv = a > 1e-6f ? 1.0f / a : 0.0f;
-                for (int c = 0; c < 3; ++c) {
-                    // Hydra's colour is premultiplied; sRGB encodes the
-                    // colour itself, then the result is premultiplied again.
-                    row[x * 4 + c] = uint8_t(
-                        std::lround(srgb_(value_at(data, component, i + size_t(c)) * inv) * a));
+        // Rows in parallel; Hydra's rows start at the bottom.
+        parallel_rows(size_t(h), [&](size_t begin, size_t end) {
+            for (size_t y = begin; y < end; ++y) {
+                const size_t src = (size_t(h) - 1 - y) * size_t(w);
+                uint8_t* row = out + y * size_t(w) * 4;
+                for (int x = 0; x < w; ++x) {
+                    const size_t i = (src + size_t(x)) * n;
+                    const float a =
+                        n > 3 ? std::clamp(value_at(data, component, i + 3), 0.0f, 1.0f) : 1.0f;
+                    if (a >= 0.999f) {
+                        for (int c = 0; c < 3; ++c) {
+                            row[x * 4 + c] = srgb_(value_at(data, component, i + size_t(c)));
+                        }
+                        row[x * 4 + 3] = 255;
+                        continue;
+                    }
+                    const float inv = a > 1e-6f ? 1.0f / a : 0.0f;
+                    for (int c = 0; c < 3; ++c) {
+                        // Hydra's colour is premultiplied; sRGB encodes the
+                        // colour itself, then it is premultiplied again.
+                        row[x * 4 + c] = uint8_t(
+                            srgb_(value_at(data, component, i + size_t(c)) * inv) * a + 0.5f);
+                    }
+                    row[x * 4 + 3] = uint8_t(a * 255.0f + 0.5f);
                 }
-                row[x * 4 + 3] = uint8_t(std::lround(a * 255.0f));
             }
-        }
+        });
         buffer->Unmap();
         return true;
     }
@@ -630,21 +659,23 @@ private:
         // fourth columns matter for a point on the view axis.
         const GfMatrix4d inv = view_.projection.GetInverse();
         float* out = frames_.depth(slot, w, h);
-        for (int y = 0; y < h; ++y) {
-            const size_t src = size_t(h - 1 - y) * size_t(w);
-            float* row = out + size_t(y) * size_t(w);
-            for (int x = 0; x < w; ++x) {
-                const float d = value_at(data, component, (src + size_t(x)) * n);
-                if (!(d < 1.0f)) {
-                    row[x] = std::numeric_limits<float>::max();
-                    continue;
+        parallel_rows(size_t(h), [&](size_t begin, size_t end) {
+            for (size_t y = begin; y < end; ++y) {
+                const size_t src = (size_t(h) - 1 - y) * size_t(w);
+                float* row = out + y * size_t(w);
+                for (int x = 0; x < w; ++x) {
+                    const float d = value_at(data, component, (src + size_t(x)) * n);
+                    if (!(d < 1.0f)) {
+                        row[x] = std::numeric_limits<float>::max();
+                        continue;
+                    }
+                    const double z = 2.0 * d - 1.0;
+                    const double ez = z * inv[2][2] + inv[3][2];
+                    const double ew = z * inv[2][3] + inv[3][3];
+                    row[x] = float(-ez / ew);
                 }
-                const double z = 2.0 * d - 1.0;
-                const double ez = z * inv[2][2] + inv[3][2];
-                const double ew = z * inv[2][3] + inv[3][3];
-                row[x] = float(-ez / ew);
             }
-        }
+        });
         buffer->Unmap();
         return true;
     }

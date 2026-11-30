@@ -310,6 +310,12 @@ fn storm_orbit_frame_time() {
     interchange::set_usd_importer(operandi_usd::import);
     let imported = interchange::import_with(&path, &UsdImportOptions::default()).unwrap();
     let (mut a, ctx) = app();
+    // OPERANDI_STORM_SCALE=2: a Retina display's pixels.
+    let scale: f32 = std::env::var("OPERANDI_STORM_SCALE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1.);
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("simulation-scale"), scale));
     a.viewport_gpu = Some(crate::gpu::ViewportGpu::new(state));
     a.editor.scene = imported.scene;
     a.editor.scene.select_item(None);
@@ -365,7 +371,7 @@ fn storm_orbit_frame_time() {
     let per_step = started.elapsed() / steps;
     let per_app_frame = app_frames / app_count.max(1);
     eprintln!(
-        "storm orbit: {} ({} items, {triangles} polygons) at {}x{} points: first picture {first:?}, then {per_step:?} per camera step ({:.1} fps), app frame {per_app_frame:?}",
+        "storm orbit: {} ({} items, {triangles} polygons) at {}x{} points, scale {scale}: first picture {first:?}, then {per_step:?} per camera step ({:.1} fps), app frame {per_app_frame:?}",
         path.display(),
         a.editor.scene.items.len(),
         size.x,
