@@ -40,6 +40,7 @@ impl Operandi {
         let scene = &self.editor.scene;
         let left_out = operandi_core::replicator::copies_left_out(scene, item.id);
         let stable_ids = operandi_core::replicator::has_stable_ids(scene, item.id);
+        let suggested = operandi_core::replicator::variants_from_prototype(scene, &current);
         // Point Source: any mesh item. Prototype: a mesh item or a group.
         // "(none)" (id 0) first, for an Instancer made empty from Add Item
         // (issue #134).
@@ -101,6 +102,7 @@ impl Operandi {
                 .on_hover_text(
                     "The item copied; with a group, each point picks one of its meshes at random",
                 );
+                variants_rows(ui, &mut next, &source, &suggested);
                 crate::option_row::check(
                     ui,
                     "Use Source Transforms",
@@ -224,6 +226,104 @@ impl Operandi {
             });
         }
     }
+}
+
+/// Weighted variants (Replicators 2.0): the list of meshes with their
+/// weights and the pick mode, or a button that starts the list from the
+/// current Prototype.
+fn variants_rows(
+    ui: &mut Ui,
+    next: &mut operandi_core::replicator::Replicator,
+    meshes: &[(u64, &str)],
+    suggested: &[operandi_core::replicator::Variant],
+) {
+    use operandi_core::replicator::{Variant, VariantPick};
+    if next.variants.is_empty() {
+        if ui
+            .button("Use Weighted Variants")
+            .on_hover_text(
+                "List the meshes the copies pick from, each with a weight \
+                 (starts with the Prototype's meshes at weight 1)",
+            )
+            .clicked()
+        {
+            next.variants = suggested.to_vec();
+            if next.variants.is_empty() {
+                next.variants.push(Variant {
+                    item: meshes.first().map_or(0, |m| m.0),
+                    ..Default::default()
+                });
+            }
+            if !next.members.is_empty() {
+                // Mesh Paint Replica's strokes say which mesh each point shows.
+                next.pick = VariantPick::PointMap;
+            }
+        }
+        return;
+    }
+    let picks: Vec<(VariantPick, &str)> =
+        VariantPick::ALL.iter().map(|p| (*p, p.label())).collect();
+    crate::option_row::choice(ui, "replicator-pick", "Pick", &mut next.pick, &picks)
+        .response
+        .on_hover_text(
+            "Random: in proportion to the weights. Point Map: the point cloud's \
+             Replica Member map names the row. Sequential: in turn by instance id.",
+        );
+    let mut remove = None;
+    for (n, v) in next.variants.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut v.enabled, "")
+                .on_hover_text("Off: no copy shows this variant");
+            let name = meshes
+                .iter()
+                .find(|m| m.0 == v.item)
+                .map_or("(gone)", |m| m.1);
+            egui::ComboBox::from_id_salt(("replicator-variant", n))
+                .selected_text(name)
+                .width(120.)
+                .show_ui(ui, |ui| {
+                    for (id, label) in meshes {
+                        ui.selectable_value(&mut v.item, *id, *label);
+                    }
+                });
+            ui.add(
+                crate::numeric_tab::DragValue::new(&mut v.weight)
+                    .speed(0.05)
+                    .range(0.0..=1_000_000.),
+            )
+            .on_hover_text("Weight: 2 shows twice as often as 1");
+            if ui
+                .small_button("✕")
+                .on_hover_text("Remove this variant")
+                .clicked()
+            {
+                remove = Some(n);
+            }
+        });
+    }
+    if let Some(n) = remove {
+        next.variants.remove(n);
+    }
+    ui.horizontal(|ui| {
+        if ui.button("Add Variant").clicked() {
+            let unused = meshes
+                .iter()
+                .find(|m| !next.variants.iter().any(|v| v.item == m.0))
+                .or(meshes.first());
+            next.variants.push(Variant {
+                item: unused.map_or(0, |m| m.0),
+                ..Default::default()
+            });
+        }
+        if ui
+            .button("Use Prototype")
+            .on_hover_text("Drop the list; the copies show the Prototype again")
+            .clicked()
+        {
+            next.variants.clear();
+            next.pick = VariantPick::default();
+        }
+    });
 }
 
 #[cfg(test)]

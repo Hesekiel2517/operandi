@@ -58,6 +58,32 @@ pub const INSTANCER_NAME: &str = "Instancer";
 /// was 1,048,576 with no note).
 pub const MAX_COPIES: usize = 1 << 24;
 
+/// The variant list a Replicator's current prototype stands for, each at
+/// weight 1: its mesh, a group's meshes, or the Mesh Paint `members`
+/// (the Use Weights button fills the list with these).
+pub fn variants_from_prototype(scene: &Scene, rep: &Replicator) -> Vec<Variant> {
+    let ids: Vec<u64> = if !rep.members.is_empty() {
+        rep.members.clone()
+    } else {
+        match scene.item(rep.prototype) {
+            Some(p) if p.is_mesh() => vec![p.id],
+            Some(p) => scene
+                .items
+                .iter()
+                .filter(|i| i.parent == Some(p.id) && i.is_mesh())
+                .map(|i| i.id)
+                .collect(),
+            None => Vec::new(),
+        }
+    };
+    ids.into_iter()
+        .map(|item| Variant {
+            item,
+            ..Default::default()
+        })
+        .collect()
+}
+
 /// Whether Replicator `id`'s Point Source carries stable instance ids
 /// ([`ID_MAP`]); without them ids follow point order.
 pub fn has_stable_ids(scene: &Scene, id: u64) -> bool {
@@ -97,6 +123,14 @@ pub struct Replicator {
     /// point (the cloud's [`MEMBER_MAP`] says which); empty otherwise.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub members: Vec<u64>,
+    /// Weighted variants (Replicators 2.0): the meshes the copies pick
+    /// from, each with a weight. Empty: the Prototype (or its group, or
+    /// `members`) as before.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<Variant>,
+    /// How each point picks among `variants`.
+    #[serde(skip_serializing_if = "VariantPick::is_default")]
+    pub pick: VariantPick,
     pub use_source_transforms: bool,
     /// Copies include the prototype's children.
     pub hierarchy: bool,
@@ -123,6 +157,8 @@ impl Default for Replicator {
             point_source: 0,
             prototype: 0,
             members: Vec::new(),
+            variants: Vec::new(),
+            pick: VariantPick::default(),
             use_source_transforms: false,
             hierarchy: false,
             random_position: DVec3::ZERO,
@@ -135,6 +171,59 @@ impl Default for Replicator {
             display_density: 100.,
             seed: 401,
         }
+    }
+}
+
+/// One weighted variant of a Replicator.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Variant {
+    /// The mesh item copies of this variant show.
+    pub item: u64,
+    /// Relative share (Random pick): 2 shows twice as often as 1.
+    pub weight: f64,
+    /// Off: no point picks it (its share goes to the others).
+    pub enabled: bool,
+}
+
+impl Default for Variant {
+    fn default() -> Self {
+        Self {
+            item: 0,
+            weight: 1.,
+            enabled: true,
+        }
+    }
+}
+
+/// How a point picks among a Replicator's variants.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VariantPick {
+    /// At random from the Seed, in proportion to the weights.
+    #[default]
+    Random,
+    /// The cloud's [`MEMBER_MAP`] value at the point (0 = first variant
+    /// in use); points without one pick at random.
+    PointMap,
+    /// In turn by instance id: id 0 the first variant, id 1 the second...
+    Sequential,
+}
+
+impl VariantPick {
+    pub const ALL: [VariantPick; 3] = [
+        VariantPick::Random,
+        VariantPick::PointMap,
+        VariantPick::Sequential,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            VariantPick::Random => "Random (Weighted)",
+            VariantPick::PointMap => "Point Map",
+            VariantPick::Sequential => "Sequential",
+        }
+    }
+    fn is_default(&self) -> bool {
+        *self == Self::default()
     }
 }
 
@@ -158,6 +247,13 @@ impl Replicator {
         }
         if !(0.0..=100.).contains(&self.density) || !(0.0..=100.).contains(&self.display_density) {
             return Err("Density is a percentage from 0 to 100".into());
+        }
+        if self
+            .variants
+            .iter()
+            .any(|v| !v.weight.is_finite() || v.weight < 0.)
+        {
+            return Err("Variant weights are numbers from 0 up".into());
         }
         Ok(())
     }
@@ -422,25 +518,52 @@ pub fn copies(scene: &Scene, id: u64, display: bool) -> Vec<Copy> {
     let Ok(cloud_world) = scene.world_matrix(cloud.id) else {
         return Vec::new();
     };
-    let Some(proto) = scene.item(rep.prototype) else {
+    let proto = scene.item(rep.prototype);
+    if proto.is_none() && rep.variants.is_empty() {
         return Vec::new();
-    };
+    }
+    // Weighted variants, when the Replicator has them: the enabled ones
+    // whose item is a mesh, with their weights.
+    let in_use = |v: &Variant| v.enabled && scene.item(v.item).is_some_and(|i| i.is_mesh());
+    let weighted: Vec<(u64, f64)> = rep
+        .variants
+        .iter()
+        .filter(|v| in_use(v))
+        .map(|v| (v.item, v.weight))
+        .collect();
+    // Point Map values name a row of the variant list; a row that's off
+    // or gone picks at random instead.
+    let mut slot = 0;
+    let rows: Vec<Option<usize>> = rep
+        .variants
+        .iter()
+        .map(|v| {
+            in_use(v).then(|| {
+                slot += 1;
+                slot - 1
+            })
+        })
+        .collect();
     // A group prototype: each point picks one of its mesh members.
-    let members: Vec<u64> = if !rep.members.is_empty() {
+    let members: Vec<u64> = if !rep.variants.is_empty() {
+        weighted.iter().map(|(id, _)| *id).collect()
+    } else if !rep.members.is_empty() {
         rep.members
             .iter()
             .copied()
             .filter(|m| scene.item(*m).is_some_and(|i| i.is_mesh()))
             .collect()
-    } else if proto.is_mesh() {
-        vec![proto.id]
     } else {
-        scene
-            .items
-            .iter()
-            .filter(|i| i.parent == Some(proto.id) && i.is_mesh())
-            .map(|i| i.id)
-            .collect()
+        match proto {
+            Some(p) if p.is_mesh() => vec![p.id],
+            Some(p) => scene
+                .items
+                .iter()
+                .filter(|i| i.parent == Some(p.id) && i.is_mesh())
+                .map(|i| i.id)
+                .collect(),
+            None => Vec::new(),
+        }
     };
     if members.is_empty() {
         return Vec::new();
@@ -454,6 +577,30 @@ pub fn copies(scene: &Scene, id: u64, display: bool) -> Vec<Copy> {
     let points = point_transforms(&cloud.mesh);
     let point_ids = point_ids(&cloud.mesh);
     let picked = cloud.mesh.attributes.typed_maps.get(MEMBER_MAP);
+    // Cumulative weights for the Random pick (equal weights without
+    // variants, which picks exactly as before).
+    let mut cumulative: Vec<f64> = Vec::with_capacity(members.len());
+    let mut total = 0.;
+    for (i, _) in members.iter().enumerate() {
+        total += weighted.get(i).map_or(1., |w| w.1);
+        cumulative.push(total);
+    }
+    if total <= 0. {
+        // Every weight 0: nothing to pick.
+        return Vec::new();
+    }
+    let by_weight = |r: f64| -> usize {
+        let at = r * total;
+        cumulative
+            .iter()
+            .position(|c| at < *c)
+            .unwrap_or(members.len() - 1)
+    };
+    let pick_mode = if rep.variants.is_empty() {
+        VariantPick::PointMap
+    } else {
+        rep.pick
+    };
     let mut out = Vec::with_capacity(points.len().min(MAX_COPIES));
     for (v, point) in points.into_iter().enumerate() {
         if out.len() >= MAX_COPIES {
@@ -465,11 +612,24 @@ pub fn copies(scene: &Scene, id: u64, display: bool) -> Vec<Copy> {
         if share < 1. && random(seed, k, 0) >= share {
             continue;
         }
-        let pick = picked
-            .and_then(|m| m.points.get(&(v as u32)))
-            .and_then(|v| v.first())
-            .map(|&i| i.max(0.) as usize)
-            .unwrap_or((random(seed, k, 1) * members.len() as f64) as usize);
+        let from_map = || {
+            picked
+                .and_then(|m| m.points.get(&(v as u32)))
+                .and_then(|v| v.first())
+                .map(|&i| i.max(0.) as usize)
+                .and_then(|i| {
+                    if rep.variants.is_empty() {
+                        Some(i)
+                    } else {
+                        rows.get(i).copied().flatten()
+                    }
+                })
+        };
+        let pick = match pick_mode {
+            VariantPick::Sequential => (id % members.len() as u64) as usize,
+            VariantPick::PointMap => from_map().unwrap_or_else(|| by_weight(random(seed, k, 1))),
+            VariantPick::Random => by_weight(random(seed, k, 1)),
+        };
         let member = members[pick.min(members.len() - 1)];
         let rp = rep.random_position;
         let offset = DVec3::new(

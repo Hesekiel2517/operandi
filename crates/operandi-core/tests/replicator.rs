@@ -597,3 +597,162 @@ fn assign_instance_ids_writes_the_map_in_one_undo_step() {
     e.dispatch(Command::Undo).unwrap();
     assert!(!replicator::has_stable_ids(&e.scene, rep));
 }
+
+// ------------------------------------------------ more meshes
+
+fn add_mesh(e: &mut Editor, name: &str, mesh: Mesh, transform: Transform) -> u64 {
+    e.dispatch(Command::NewMesh).unwrap();
+    let item = e.scene.active_mut().unwrap();
+    item.name = name.into();
+    item.mesh = mesh.into();
+    item.transform = transform;
+    item.id
+}
+
+// ------------------------------------------------ weighted variants
+
+/// A 40 x 1 x 25 Replicator (999 copies) and two more meshes.
+fn variant_scene() -> (Editor, u64, [u64; 3]) {
+    let mut e = editor();
+    let proto = e.scene.items[0].id;
+    run(&mut e, Tool::Array, |d| d.array.count = [40, 1, 25]).unwrap();
+    let rep = rep_id(&e);
+    let small = Mesh::box_mesh(DVec3::ZERO, DVec3::splat(0.25), 0).unwrap();
+    let b = add_mesh(&mut e, "b", small.clone(), Transform::default());
+    let c = add_mesh(&mut e, "c", small, Transform::default());
+    (e, rep, [proto, b, c])
+}
+
+fn settings(e: &Editor, rep: u64) -> Replicator {
+    (**e.scene.item(rep).unwrap().replicator.as_ref().unwrap()).clone()
+}
+
+fn set(e: &mut Editor, rep: u64, s: Replicator) {
+    e.dispatch(Command::SetReplicator {
+        item: rep,
+        settings: Box::new(s),
+    })
+    .unwrap();
+}
+
+fn variant(item: u64, weight: f64) -> replicator::Variant {
+    replicator::Variant {
+        item,
+        weight,
+        enabled: true,
+    }
+}
+
+fn count(e: &Editor, rep: u64, item: u64) -> usize {
+    replicator::copies(&e.scene, rep, false)
+        .iter()
+        .filter(|c| c.source == item)
+        .count()
+}
+
+#[test]
+fn weights_set_each_variants_share() {
+    let (mut e, rep, [a, b, c]) = variant_scene();
+    let mut s = settings(&e, rep);
+    s.variants = vec![variant(a, 3.), variant(b, 1.), variant(c, 0.)];
+    set(&mut e, rep, s);
+    let (na, nb) = (count(&e, rep, a), count(&e, rep, b));
+    assert_eq!(na + nb, 999);
+    assert_eq!(count(&e, rep, c), 0, "weight 0 never shows");
+    assert!((700..800).contains(&na), "{na} of 999 for weight 3 of 4");
+}
+
+#[test]
+fn a_disabled_variant_shows_nowhere() {
+    let (mut e, rep, [a, b, c]) = variant_scene();
+    let mut s = settings(&e, rep);
+    s.variants = vec![variant(a, 1.), variant(b, 1.), variant(c, 1.)];
+    s.variants[1].enabled = false;
+    set(&mut e, rep, s);
+    assert_eq!(count(&e, rep, b), 0);
+    assert!(count(&e, rep, a) > 400 && count(&e, rep, c) > 400);
+}
+
+#[test]
+fn equal_weights_pick_as_the_group_did() {
+    let (mut e, rep, [a, b, c]) = variant_scene();
+    let mut s = settings(&e, rep);
+    s.members = vec![a, b, c];
+    set(&mut e, rep, s.clone());
+    let before: Vec<u64> = replicator::copies(&e.scene, rep, false)
+        .iter()
+        .map(|c| c.source)
+        .collect();
+    s.variants = replicator::variants_from_prototype(&e.scene, &s);
+    assert_eq!(s.variants.len(), 3);
+    set(&mut e, rep, s);
+    let after: Vec<u64> = replicator::copies(&e.scene, rep, false)
+        .iter()
+        .map(|c| c.source)
+        .collect();
+    assert_eq!(before, after);
+}
+
+#[test]
+fn sequential_takes_turns_by_instance_id() {
+    let (mut e, rep, [a, b, c]) = variant_scene();
+    let mut s = settings(&e, rep);
+    s.variants = vec![variant(a, 1.), variant(b, 5.), variant(c, 1.)];
+    s.pick = replicator::VariantPick::Sequential;
+    set(&mut e, rep, s);
+    for copy in replicator::copies(&e.scene, rep, false) {
+        assert_eq!(copy.source, [a, b, c][(copy.id % 3) as usize]);
+    }
+}
+
+#[test]
+fn point_map_names_a_variant_row() {
+    let (mut e, rep, [a, b, c]) = variant_scene();
+    let mut mesh: Mesh = (*cloud(&e).mesh).clone();
+    mesh.attributes.typed_maps.insert(
+        replicator::MEMBER_MAP.into(),
+        TypedMap {
+            kind: "weight1".into(),
+            dimension: 1,
+            zero_default: false,
+            points: (0..999u32)
+                .map(|v| (v, vec![(v % 2) as f64 * 2.]))
+                .collect(),
+            corners: Vec::new(),
+        },
+    );
+    set_cloud(&mut e, mesh);
+    let mut s = settings(&e, rep);
+    s.variants = vec![variant(a, 1.), variant(b, 1.), variant(c, 1.)];
+    s.pick = replicator::VariantPick::PointMap;
+    set(&mut e, rep, s.clone());
+    assert_eq!(count(&e, rep, a), 500);
+    assert_eq!(count(&e, rep, c), 499);
+    // Row 2 off: those points pick among the rows still on.
+    s.variants[2].enabled = false;
+    set(&mut e, rep, s);
+    assert_eq!(count(&e, rep, c), 0);
+    assert!(count(&e, rep, a) > 500 && count(&e, rep, b) > 0);
+}
+
+#[test]
+fn variants_save_and_reopen_and_validate() {
+    let (mut e, rep, [a, b, _]) = variant_scene();
+    let plain = persistence::encode(&e.scene).unwrap();
+    assert!(!String::from_utf8_lossy(&plain).contains("variants"));
+    let mut s = settings(&e, rep);
+    s.variants = vec![variant(a, 2.), variant(b, 1.)];
+    s.pick = replicator::VariantPick::Sequential;
+    set(&mut e, rep, s.clone());
+    let bytes = persistence::encode(&e.scene).unwrap();
+    let back = persistence::decode(&bytes).unwrap();
+    assert_eq!(back, e.scene);
+    s.variants[0].weight = -1.;
+    assert!(
+        e.dispatch(Command::SetReplicator {
+            item: rep,
+            settings: Box::new(s),
+        })
+        .is_err()
+    );
+}
