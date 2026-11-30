@@ -10,33 +10,45 @@ The same choice also steers other tools that work about a center, such as **Flex
 1. Click **Action Center** under the viewport.
 2. Click a name in the list. The handle of the tool you are using moves and turns at once, and what you have already dragged is kept.
 
-The top line of the menu shows the center and the axis in use. The **Center** and **Axis** submenus at the bottom change one of the two and keep the other.
+Each name is a pair: a center and a set of axes. Picking a name sets both.
 
 | Name | Center | Axes |
 | --- | --- | --- |
-| **None** | Middle of the box around what the tool moves, until you press in the view. | World |
+| **(none)** | Middle of the box around what the tool moves, until you press in the view. | World |
 | **Automatic** | Middle of the box around what the tool moves, until you press in the view. | World |
+| **Selection** | Middle of the box around the selection. | Follow the selection's shape |
 | **Selection Border** | Middle of the selection's border (see below). | Follow the selection's shape |
 | **Selection Center Auto Axis** | Middle of the box around the selection. | World |
 | **Element** | The polygon, edge or point you press. | From what you pressed |
 | **Screen** | Where you press in the view. | Face the view |
-| **Selection** | Middle of the box around the selection. | Follow the selection's shape |
 | **Origin** | The world origin. | World |
-| **Local** | Each connected piece about its own middle. | Each piece's own |
-| **Part ▸** | Each part about a spot on its own box: the middle, or the middle of its bottom, top, back, front, left or right side (see below). | World |
 | **Parent** | The parent item's position. | The parent item's |
+| **Local** | Each connected piece about its own middle. | Each piece's own |
 | **Pivot** | The item's own position. | The item's own, turned with the item |
 | **Pivot Center Parent Axis** | The item's own position. | The parent item's |
+| **Item World** | The item's own position. | World |
+| **Item Local** | The item's own position. | Each piece's own (the item's own in **Items** mode) |
+| **Item Parent** | The item's own position. | The parent item's |
 
 With nothing selected, "what the tool moves" is the whole mesh.
 
+The three **Item** names sit below the **Center** and **Axis** submenus. **Item Parent** is the same pair as **Pivot Center Parent Axis**, so both are ticked together.
+
+### Read it from the button
+
+The **Action Center** button names the center in use. When the axes are not the ones that center's own name comes with, it names them too: **Pivot** reads "Action Center: Pivot", and **Pivot Center Parent Axis** reads "Action Center: Pivot · Parent Axis". With **(none)** the button reads just "Action Center" and is not lit.
+
 ## Mix a center and an axis
 
-The **Center** and **Axis** submenus let you keep one half of an Action Center and change the other. The top line of the menu always shows both.
+The **Center** and **Axis** submenus change one half of an Action Center and keep the other. **Center** lists **Automatic**, **Selection**, **Selection Border**, **Element**, **Screen**, **Origin**, **Parent**, **Local** and **Pivot**, with **Part** at the foot (see below). **Axis** lists **Automatic**, **Selection**, **Element**, **Screen**, **Origin**, **Parent**, **Local** and **Pivot**. The tick in each list shows the half in use, and the top line of the menu always shows both.
+
+Two of the axes point along the world: **Automatic** is the axes **Automatic** and **(none)** use, and **Origin** is the World axes whatever else changes.
+
+**Element** in either list makes a press in the view pick: choose **Center > Element** and each press moves the center to what you pressed and keeps your axes; choose **Axis > Element** and each press takes its axes from what you pressed and keeps your center.
 
 **Local** is the one that needs a word of explanation, because it works on each connected piece (each *cluster*) of your selection separately:
 
-- **Local** center with another axis, for example **Local** and then **Axis > World**: each cluster still turns and scales about its own middle, but all of them use that one set of axes. Handy for scaling many separate panels flat along the world Y direction, each in place.
+- **Local** center with another axis, for example **Local** and then **Axis > Origin**: each cluster still turns and scales about its own middle, but all of them use that one set of axes. Handy for scaling many separate panels flat along the world Y direction, each in place.
 - Another center with **Local** axes, for example **Local** and then **Center > Origin**: everything turns and scales about that one center, with the axes of the cluster you selected last. When the selection was made in one go, with **Select All** or by a script, the last polygon, edge or point in its list counts as selected last, so the same selection always gives the same axes.
 
 The handle always shows the center and axes your values are measured in. Under **Local** it sits on the cluster you selected last.
@@ -110,13 +122,13 @@ When the center is not the item's own pivot, the item goes round it. Choose **Or
 
 With several items selected, each one uses its own center and its own axes. Under **Parent**, two items with different parents each go round their own parent. Under **Local** or **Pivot**, each turns about itself along its own axes, however it has been rotated. The one handle sits on the item you selected last and shows that item's center and axes.
 
-A press in the view works as it does on a mesh. Under **None** and **Automatic** it places the center, and the placed center is one center for every selected item, so they all go round it together. Under **Element** it picks the polygon, edge or point under the pointer.
+A press in the view works as it does on a mesh. Under **(none)** and **Automatic** it places the center, and the placed center is one center for every selected item, so they all go round it together. Under **Element** it picks the polygon, edge or point under the pointer.
 
 **Symmetry** has no effect in **Items** mode. Locked items stay put, and so does an item whose parent is selected too: it follows its parent and is not moved twice.
 
-### None in Items mode
+### (none) in Items mode
 
-With **None**, the values you drag or type go straight into the item's own **Position**, **Rotation** and **Scale**: **Rotate** adds to the three rotation angles and **Scale** multiplies the item's own scale. With one item selected, **Move** adds to its position, so a child item moves along its parent's directions. Several selected items each turn and scale about their own pivot and move together.
+With **(none)**, the values you drag or type go straight into the item's own **Position**, **Rotation** and **Scale**: **Rotate** adds to the three rotation angles and **Scale** multiplies the item's own scale. With one item selected, **Move** adds to its position, so a child item moves along its parent's directions. Several selected items each turn and scale about their own pivot and move together.
 
 ### When an item would be skewed
 
@@ -135,14 +147,14 @@ With **Move**, **Rotate**, **Scale** or **Transform** on, a press in the view th
 
 | Action Center | What a press does |
 | --- | --- |
-| **None**, **Automatic** | Puts the center where you pressed. Every press moves it again. |
+| **(none)**, **Automatic** | Puts the center where you pressed. Every press moves it again. |
 | **Screen** | Puts the center where you pressed and turns the axes to face the view. |
 | **Element** | Picks the polygon, edge or point under the pointer. |
 | All the others | Nothing: the center stays where its rule puts it. |
 
 What you did before the press is kept.
 
-### None and Automatic
+### (none) and Automatic
 
 The press lands on the view's work plane, the plane its grid is drawn on: usually the ground in a **Perspective** view, and the facing plane in **Front**, **Top** and **Right**. The center takes its two coordinates in that plane from where you pressed, and keeps its own height above the plane. So over the ground the handle slides under your pointer without rising or sinking.
 
@@ -150,7 +162,7 @@ With **Snapping** on, the center snaps to what is under the pointer: a point, an
 
 ### Screen
 
-**Screen** is in force as soon as you choose it: the center starts in the middle of the box around what the tool moves, and the axes face the view as it is at that moment (X to the right, Y up, Z toward you). Each press places the center the same way **None** does, but never snaps, and takes the view's axes again. Turning the view afterward does not turn the axes.
+**Screen** is in force as soon as you choose it: the center starts in the middle of the box around what the tool moves, and the axes face the view as it is at that moment (X to the right, Y up, Z toward you). Each press places the center the same way **(none)** does, but never snaps, and takes the view's axes again. Turning the view afterward does not turn the axes.
 
 ## Element
 
@@ -173,7 +185,7 @@ Until you pick something, the handle is at the world origin with the World axes.
 
 ## Part
 
-**Part** turns and scales every part of what the tool moves about a spot on that part's own bounding box. Choose the spot and what counts as a part in the **Part** submenu:
+**Part** turns and scales every part of what the tool moves about a spot on that part's own bounding box. Choose the spot and what counts as a part in **Center > Part**:
 
 | Box position | The spot |
 | --- | --- |
@@ -190,7 +202,7 @@ Until you pick something, the handle is at the world origin with the World axes.
 
 The box is measured in world space, so **Bottom** is always the lowest point, even on a turned item. The axes are the ones the menu's **Axis** submenu sets (World to start with). The handle sits on the part you selected last.
 
-To scale a row of crates taller without lifting any of them off the floor: select them, choose **Part ▸ Bottom**, and drag **Scale** up.
+To scale a row of crates taller without lifting any of them off the floor: select them, choose **Center > Part > Bottom**, and drag **Scale** up.
 
 ## Pivot
 

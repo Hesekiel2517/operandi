@@ -268,7 +268,7 @@ impl Bridge {
                             "polygon": {"type": "integer"}
                         }}
                     }, "additionalProperties": false},
-                    "action_center": {"type": "object", "description": "Run this call under this Action Center (the earlier one comes back after): mode none, auto, selection, selection_auto_axis, border, element or screen (both need center [x, y, z], world metres: a manual centre), origin, local, or part (each part about a spot on its own world box: box center, bottom, top, back, front, left or right; source island, partTag or allSel); axis world (default; selection for selection_auto_axis), selection, xz, yz, xy, or element with normal [x, y, z]. Parent and Pivot aren't built and are refused.", "properties": {
+                    "action_center": {"type": "object", "description": "Run this call under this Action Center (the earlier one comes back after): mode none, auto, selection, selection_auto_axis, border, element or screen (both need center [x, y, z], world metres: a manual centre), origin, local, parent, pivot, pivot_center_parent_axis, item_world, item_local, item_parent, or part (each part about a spot on its own world box: box center, bottom, top, back, front, left or right; source island, partTag or allSel); axis world (default; each mode's own for border, local, parent, pivot and the item modes), origin (World always), selection, parent, item, local, xz, yz, xy, or element with normal [x, y, z].", "properties": {
                         "mode": {"type": "string"}, "center": vec3, "axis": {"type": "string"}, "normal": vec3,
                         "box": {"type": "string"}, "source": {"type": "string"}
                     }, "required": ["mode"], "additionalProperties": false},
@@ -1403,15 +1403,22 @@ fn action_center(v: Option<&Value>) -> Result<Option<operandi_core::ActionContex
             CenterMode::Part(operandi_core::PartCenter { position, source })
         }
         "parent" => CenterMode::Parent,
-        "pivot" | "pivot_center_parent_axis" => CenterMode::Pivot,
+        // Pivot's centre with another axis rule: the table's own names
+        // (action_center_modes.rs); the axis default is below.
+        "pivot"
+        | "pivot_center_parent_axis"
+        | "item_world"
+        | "pivot_world_axis"
+        | "item_local"
+        | "item_parent" => CenterMode::Pivot,
         "element" => CenterMode::Element(point()?),
         "screen" | "manual" => CenterMode::Screen(point()?),
-        "pivot_world_axis" | "parent_center" => {
+        "parent_center" => {
             return Err(format!("Action Center {mode} isn't built yet"));
         }
         _ => {
             return Err(format!(
-                "Unknown action center mode {mode}; use none, auto, selection, selection_auto_axis, border, element, screen, origin, local, part, parent, pivot or pivot_center_parent_axis"
+                "Unknown action center mode {mode}; use none, auto, selection, selection_auto_axis, border, element, screen, origin, local, part, parent, pivot, pivot_center_parent_axis, item_world, item_local or item_parent"
             ));
         }
     };
@@ -1438,15 +1445,25 @@ fn action_center(v: Option<&Value>) -> Result<Option<operandi_core::ActionContex
             // AC-22: Auto Axis keeps World.
             CenterMode::SelectionBorder => AxisOrientation::Selection,
             CenterMode::Parent => AxisOrientation::Parent,
-            CenterMode::Pivot if mode == "pivot_center_parent_axis" => AxisOrientation::Parent,
+            CenterMode::Pivot
+                if matches!(mode.as_str(), "pivot_center_parent_axis" | "item_parent") =>
+            {
+                AxisOrientation::Parent
+            }
+            CenterMode::Pivot if matches!(mode.as_str(), "item_world" | "pivot_world_axis") => {
+                AxisOrientation::Origin
+            }
+            CenterMode::Pivot if mode == "item_local" => AxisOrientation::Local,
             CenterMode::Pivot => AxisOrientation::Item,
             // Local is each cluster's own centre and its own axes.
             CenterMode::Local => AxisOrientation::Local,
             _ => AxisOrientation::World,
         },
-        Some("world") => AxisOrientation::World,
+        Some("world") | Some("automatic") | Some("auto") => AxisOrientation::World,
+        // The World axes, always (the table's Origin axis rule).
+        Some("origin") => AxisOrientation::Origin,
         Some("parent") => AxisOrientation::Parent,
-        Some("item") => AxisOrientation::Item,
+        Some("item") | Some("pivot") => AxisOrientation::Item,
         Some("local") => AxisOrientation::Local,
         Some("selection") => AxisOrientation::Selection,
         Some("workplane_xz") | Some("xz") => AxisOrientation::Workplane(0),
@@ -1462,7 +1479,7 @@ fn action_center(v: Option<&Value>) -> Result<Option<operandi_core::ActionContex
         ),
         Some(other) => {
             return Err(format!(
-                "Unknown action axis {other}; use world, selection, xz, yz, xy, element, parent, item or local"
+                "Unknown action axis {other}; use world, origin, selection, xz, yz, xy, element, parent, item or local"
             ));
         }
     };

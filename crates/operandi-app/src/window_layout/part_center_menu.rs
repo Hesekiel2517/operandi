@@ -6,7 +6,7 @@ use super::*;
 use operandi_core::{PartBox, PartCenter, PartSource};
 
 impl Operandi {
-    pub(super) fn part_center_menu(&mut self, ui: &mut Ui, current: ActionContext) {
+    pub(crate) fn part_center_menu(&mut self, ui: &mut Ui, current: ActionContext) {
         let chosen = match current.center {
             CenterMode::Part(part) => Some(part),
             _ => None,

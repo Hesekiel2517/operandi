@@ -13,6 +13,9 @@ pub(crate) mod ac_rules_step1_tests;
 #[cfg(test)]
 pub(crate) mod ac_rules_step3_tests;
 pub(crate) mod action_center_click;
+pub(crate) mod action_center_menu;
+#[cfg(test)]
+pub(crate) mod action_center_menu_tests;
 #[cfg(test)]
 pub(crate) mod active_mesh_pick_tests;
 pub(crate) mod camera;
