@@ -346,6 +346,31 @@ fn a_batch_render_asks_the_app_for_one_picture_per_ticked_pass() {
         panic!()
     };
     assert_eq!(b.runs.len(), 1);
+    assert!(b.frames.is_empty(), "a still by default");
+    assert_eq!(b.pictures(), 1);
+    // Frames: every pass over a range, run by run, the frame in the name.
+    ok(&mut e, "operandi.pass.render start:-1 end:1 name:Shot");
+    let Some(render_passes::PassRequest::Render(b)) = e.anim.pass_requests.pop() else {
+        panic!()
+    };
+    assert_eq!(b.frames, [-1, 0, 1]);
+    assert_eq!(b.pictures(), 6);
+    assert_eq!(b.picture(4).0.label, "Plain");
+    assert_eq!(b.picture(4).1, Some(0));
+    assert_eq!(
+        b.path(std::path::Path::new("/r"), 0),
+        std::path::PathBuf::from("/r/Shot_Left_-0001.png")
+    );
+    assert_eq!(
+        b.path(std::path::Path::new("/r"), 5),
+        std::path::PathBuf::from("/r/Shot_Plain_0001.png")
+    );
+    ok(&mut e, "operandi.pass.render frames:true");
+    let Some(render_passes::PassRequest::Render(b)) = e.anim.pass_requests.pop() else {
+        panic!()
+    };
+    assert!(!b.frames.is_empty(), "the current range");
+    assert!(line(&mut e, "operandi.pass.render start:3 end:1").is_err());
     assert!(line(&mut e, "operandi.pass.render format:tif").is_err());
     for p in ["Left", "Plain"] {
         ok(
