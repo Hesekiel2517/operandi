@@ -37,7 +37,8 @@ pages. A shader tree layer's settings show here when you click it in the
   there, right-click one of them and choose **Paste**. Each row takes the
   copied value of the same name. One **Undo** takes it back.
 - **Freeze** the transform into the mesh, or **Reset** it to zero, with the
-  two drop-downs under **Item Transform**.
+  **Reset** and **Freeze** buttons under **Item Transform**: each opens a
+  list of Position, Rotation, Scale and All.
 
 ## Related
 

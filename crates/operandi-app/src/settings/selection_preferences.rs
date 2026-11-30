@@ -191,6 +191,12 @@ pub struct SelectionPreferences {
     /// Item Highlight: how a selected item shows in Item mode. Files from
     /// before it load Outline, the new default look.
     pub item_highlight: ItemHighlight,
+    /// Selecting a Curve Opens Its Tool (#150, Leo 2026-11-29): a plain
+    /// click on a Curve, B-Spline or Bezier in Polygons mode turns on that
+    /// Draw tool in Edit mode with the curve's control points. Goes beyond
+    /// the reference (there the tool opens on the selection only when you
+    /// switch it on, CV-20); provisional default on, pending Jason.
+    pub curve_tool_on_select: bool,
 }
 impl Default for SelectionPreferences {
     fn default() -> Self {
@@ -213,6 +219,7 @@ impl Default for SelectionPreferences {
             selection_style: SelectionStyle::FillAndWires,
             selection_fill_opacity: 100,
             item_highlight: ItemHighlight::Outline,
+            curve_tool_on_select: true,
         }
     }
 }
@@ -316,6 +323,14 @@ impl super::Operandi {
                 d.pick_other_meshes,
                 "In Vertex, Edge and Polygon modes, a click on another mesh makes it \
                  active. Off: clicks pick only the active mesh, through other meshes",
+            );
+            rows::check_d(
+                ui,
+                "Selecting a Curve Opens Its Tool",
+                &mut s.curve_tool_on_select,
+                d.curve_tool_on_select,
+                "In Polygons mode, a click on a Curve, B-Spline or Bezier turns on that \
+                 tool with the curve's points ready to drag",
             );
             rows::number_d(
                 ui,

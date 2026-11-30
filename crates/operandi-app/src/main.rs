@@ -4807,6 +4807,9 @@ mod perf_view_tests;
 #[path = "render/perspective_camera_key_tests.rs"]
 mod perspective_camera_key_tests;
 #[cfg(test)]
+#[path = "viewport/pick_glyphs_tests.rs"]
+mod pick_glyphs_tests;
+#[cfg(test)]
 #[path = "render/picture_capture_tests.rs"]
 mod picture_capture_tests;
 #[cfg(test)]
