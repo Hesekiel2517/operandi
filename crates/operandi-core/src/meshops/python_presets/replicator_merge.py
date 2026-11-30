@@ -1,7 +1,9 @@
 # python
 # Replicator Merge: a copy of another mesh on every point of the mesh
 # below (only the selected polygons' points when the op's Selection picks
-# some), standing up along the point's normal, merged into one mesh. Link
+# some), standing up along the point's normal, merged into one mesh. The
+# copy's base (the bottom centre of its bounding box) sits on the point,
+# wherever the linked mesh is in the scene. Link
 # the mesh to copy under Inputs. Random Scale and Random Turn vary the
 # copies (Seed picks another variation).
 # channels:
@@ -28,6 +30,11 @@ def run(mesh, channels):
         print("Link the mesh to copy under Inputs")
         return None
     proto = inputs[0]
+    if not proto.points:
+        return None
+    xs, ys, zs = zip(*proto.points)
+    base_x, base_y, base_z = (min(xs) + max(xs)) / 2, min(ys), (min(zs) + max(zs)) / 2
+    shape = [(x - base_x, y - base_y, z - base_z) for x, y, z in proto.points]
     rng = random.Random(channels["seed"])
     normals = mesh.point_normals()
     if mesh.selected is None:
@@ -46,7 +53,7 @@ def run(mesh, channels):
         k = channels["scale"] * (1.0 + rng.uniform(-1.0, 1.0) * channels["random_scale"])
         ox, oy, oz = mesh.points[p]
         base = len(out.points)
-        for x, y, z in proto.points:
+        for x, y, z in shape:
             # The copy's Y stands along the normal.
             out.points.append((ox + k * (side[0] * x + up[0] * y + front[0] * z),
                                oy + k * (side[1] * x + up[1] * y + front[1] * z),
