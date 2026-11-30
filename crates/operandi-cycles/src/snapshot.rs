@@ -834,6 +834,22 @@ pub fn build(scene: &Scene, request: &ors::Request) -> operandi_core::Result<Sna
     Ok(snapshot)
 }
 
+/// The snapshot a live view sends (Hydra step H4, `kit_live`): the scene
+/// (evaluated) through `view` at `width` × `height`, only `combined`, from
+/// the same meshes, lights, world and materials a final render reads
+/// (KIT-2), with subdivision surfaces at their viewport level. A live
+/// renderer gets its camera separately, every time it moves.
+pub fn live(scene: &Scene, view: View, width: u32, height: u32) -> operandi_core::Result<Snapshot> {
+    let meshes = super::scene_meshes_at(scene, false)?;
+    let settings = super::final_settings(scene, width, height, view, &[]);
+    Ok(snapshot(
+        scene,
+        &meshes,
+        &settings,
+        &["combined".to_owned()],
+    ))
+}
+
 /// A camera item's render size: its Resolution Override, else the Render
 /// item's frame.
 pub fn render_size(scene: &Scene, camera: u64) -> [u32; 2] {

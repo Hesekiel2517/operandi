@@ -1,0 +1,650 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 The Operandi contributors
+//
+// `operandi-hydra live <session folder>`: the live mode of helper protocol
+// 2 (docs/guide/src/kits/renderers.md, "Live sessions"). The helper stays
+// running for one 3D view: Operandi sends the whole scene once, then only
+// what changes (the view's camera, moved items, edited meshes, lights,
+// the world), one JSON object per line on stdin. The helper keeps one USD
+// stage and one Hydra engine for the session, edits the stage in place
+// and draws the newest state it has, so a camera that moves while a frame
+// renders is caught up with on the next one and the frames in between are
+// never drawn.
+//
+// Pictures go back through a shared file in the session folder (mapped
+// into memory on both sides): two slots, each a sequence number, the
+// picture's size and the colour and depth pixels, written in turn. A slot
+// being written has an odd sequence number. After each frame the helper
+// prints `frame: <slot> <sequence>`.
+#include "helper.h"
+#include "stage.h"
+
+#include <pxr/base/gf/frustum.h>
+#include <pxr/base/gf/half.h>
+#include <pxr/base/gf/range3d.h>
+#include <pxr/base/js/json.h>
+#include <pxr/imaging/cameraUtil/framing.h>
+#include <pxr/imaging/glf/simpleLight.h>
+#include <pxr/imaging/glf/simpleMaterial.h>
+#include <pxr/imaging/hd/aov.h>
+#include <pxr/imaging/hd/driver.h>
+#include <pxr/imaging/hd/renderBuffer.h>
+#include <pxr/imaging/hdx/tokens.h>
+#include <pxr/imaging/hgi/hgi.h>
+#include <pxr/imaging/hgi/tokens.h>
+#include <pxr/usd/sdf/changeBlock.h>
+#include <pxr/usd/usdGeom/bboxCache.h>
+#include <pxr/usd/usdGeom/tokens.h>
+#include <pxr/usdImaging/usdImagingGL/engine.h>
+
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <cmath>
+#include <condition_variable>
+#include <cstring>
+#include <deque>
+#include <filesystem>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <thread>
+
+PXR_NAMESPACE_USING_DIRECTIVE
+
+namespace operandi_hydra {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+void say(const char* key, const std::string& text) {
+    std::cout << key << ": " << text << std::endl;
+}
+
+// ------------------------------------------------------------ frames file
+
+constexpr char MAGIC[8] = {'O', 'P', 'H', 'Y', 'L', 'I', 'V', '1'};
+constexpr size_t HEADER_BYTES = 4096;
+constexpr size_t SLOT_HEADER = 32;
+constexpr size_t SLOT_HEADER_BYTES = 64;
+constexpr int SLOTS = 2;
+// Colour (4 bytes) and depth (a 4-byte float) per pixel.
+constexpr size_t BYTES_PER_PIXEL = 8;
+
+class FramesFile {
+public:
+    explicit FramesFile(fs::path folder) : folder_(std::move(folder)) {}
+    ~FramesFile() { close(); }
+
+    // Room for a `width` x `height` picture in every slot; a new, larger
+    // file (announced with `frames:`) when the current one is too small.
+    bool ensure(int width, int height, std::string* error) {
+        const size_t need = size_t(width) * size_t(height) * BYTES_PER_PIXEL;
+        if (base_ && need <= capacity_) return true;
+        // Some room to grow, so a view dragged a little wider doesn't make
+        // a new file on every frame.
+        const size_t capacity = std::max(need + need / 4, size_t(1) << 20);
+        const fs::path path = folder_ / ("frames-" + std::to_string(++generation_) + ".bin");
+        const int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0600);
+        if (fd < 0) {
+            *error = "can't make " + path.string() + ": " + std::strerror(errno);
+            return false;
+        }
+        const size_t size = HEADER_BYTES + capacity * SLOTS;
+        if (::ftruncate(fd, off_t(size)) != 0) {
+            *error = "can't size " + path.string() + ": " + std::strerror(errno);
+            ::close(fd);
+            return false;
+        }
+        void* map = ::mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (map == MAP_FAILED) {
+            *error = "can't map " + path.string() + ": " + std::strerror(errno);
+            ::close(fd);
+            return false;
+        }
+        const fs::path old = path_;
+        close();
+        fd_ = fd;
+        base_ = static_cast<uint8_t*>(map);
+        size_ = size;
+        capacity_ = capacity;
+        path_ = path;
+        std::memset(base_, 0, HEADER_BYTES);
+        std::memcpy(base_, MAGIC, 8);
+        put32(8, 1);
+        put32(12, SLOTS);
+        put64(16, capacity_);
+        for (int k = 0; k < SLOTS; ++k) {
+            put64(slot_at(k) + 32, HEADER_BYTES + capacity_ * size_t(k));
+        }
+        say("frames", path_.string());
+        // Operandi opens the new file when it reads that line; the old one
+        // stays readable to it until it lets go (it keeps it open).
+        if (!old.empty()) fs::remove(old);
+        return true;
+    }
+
+    // The next slot to write, and its pixels.
+    int next_slot() const { return (last_slot_ + 1) % SLOTS; }
+    uint8_t* colour(int slot) { return base_ + HEADER_BYTES + capacity_ * size_t(slot); }
+    float* depth(int slot, int width, int height) {
+        return reinterpret_cast<float*>(colour(slot) + size_t(width) * size_t(height) * 4);
+    }
+
+    // Seqlock: odd while the slot's pixels are being written.
+    void begin(int slot) {
+        const uint64_t seq = ++sequence_;
+        __atomic_store_n(word(slot_at(slot)), seq * 2 - 1, __ATOMIC_RELEASE);
+    }
+    void end(int slot, int width, int height, uint64_t view_seq, uint64_t scene_seq,
+             bool converged) {
+        put32(slot_at(slot) + 8, uint32_t(width));
+        put32(slot_at(slot) + 12, uint32_t(height));
+        put64(slot_at(slot) + 16, view_seq);
+        put64(slot_at(slot) + 24, scene_seq);
+        put32(slot_at(slot) + 40, converged ? 1 : 0);
+        __atomic_store_n(word(slot_at(slot)), sequence_ * 2, __ATOMIC_RELEASE);
+        last_slot_ = slot;
+        std::cout << "frame: " << slot << " " << sequence_ * 2 << std::endl;
+    }
+
+private:
+    static size_t slot_at(int k) { return SLOT_HEADER + SLOT_HEADER_BYTES * size_t(k); }
+    uint64_t* word(size_t at) { return reinterpret_cast<uint64_t*>(base_ + at); }
+    void put32(size_t at, uint32_t v) {
+        __atomic_store_n(reinterpret_cast<uint32_t*>(base_ + at), v, __ATOMIC_RELAXED);
+    }
+    void put64(size_t at, uint64_t v) { __atomic_store_n(word(at), v, __ATOMIC_RELAXED); }
+    void close() {
+        if (base_) ::munmap(base_, size_);
+        if (fd_ >= 0) ::close(fd_);
+        base_ = nullptr;
+        fd_ = -1;
+    }
+
+    fs::path folder_;
+    fs::path path_;
+    int fd_ = -1;
+    uint8_t* base_ = nullptr;
+    size_t size_ = 0;
+    size_t capacity_ = 0;
+    int generation_ = 0;
+    int last_slot_ = SLOTS - 1;
+    uint64_t sequence_ = 0;
+};
+
+// ------------------------------------------------------------ commands
+
+// What Operandi has sent and the renderer hasn't taken yet. Scene edits
+// are kept in order (each builds on the last); of the camera only the
+// newest counts.
+struct Inbox {
+    std::mutex mutex;
+    std::condition_variable wake;
+    std::deque<JsObject> edits;
+    std::optional<JsObject> view;
+    bool closed = false;
+};
+
+void read_commands(Inbox* inbox) {
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        if (line.empty()) continue;
+        JsParseError parse;
+        JsValue value = JsParseString(line, &parse);
+        if (!value.IsObject()) {
+            say("error", "a command line isn't a JSON object: " + line.substr(0, 80));
+            continue;
+        }
+        JsObject command = value.GetJsObject();
+        const std::string cmd = string_at(command, "cmd");
+        std::lock_guard<std::mutex> lock(inbox->mutex);
+        if (cmd == "quit") break;
+        if (cmd == "view") {
+            inbox->view = std::move(command);
+        } else if (cmd == "scene") {
+            // A whole scene makes every edit before it moot.
+            inbox->edits.clear();
+            inbox->edits.push_back(std::move(command));
+        } else if (cmd == "update") {
+            inbox->edits.push_back(std::move(command));
+        } else {
+            say("error", "unknown command " + cmd);
+            continue;
+        }
+        inbox->wake.notify_one();
+    }
+    std::lock_guard<std::mutex> lock(inbox->mutex);
+    inbox->closed = true;
+    inbox->wake.notify_one();
+}
+
+GfVec3d vec3(const JsObject& o, const char* key) {
+    const std::vector<double> v = numbers_at(o, key);
+    return v.size() == 3 ? GfVec3d(v[0], v[1], v[2]) : GfVec3d(0);
+}
+
+// The view a `view` command describes.
+struct ViewState {
+    uint64_t seq = 0;
+    int width = 0;
+    int height = 0;
+    GfMatrix4d view{1.0};
+    GfMatrix4d projection{1.0};
+    GfVec3d eye{0};
+    double near = 0.01;
+    double far = 0.0;  // 0: from the stage's bounds
+    bool orthographic = false;
+    double half[2] = {0.5, 0.5};
+};
+
+bool parse_view(const JsObject& o, ViewState* v, std::string* error) {
+    v->seq = uint64_t(number_at(o, "seq", 0));
+    v->width = int(number_at(o, "width", 0));
+    v->height = int(number_at(o, "height", 0));
+    if (v->width <= 0 || v->height <= 0 || v->width > 16384 || v->height > 16384) {
+        *error = "a view's size must be 1..16384 pixels";
+        return false;
+    }
+    v->eye = vec3(o, "eye");
+    const GfVec3d forward = vec3(o, "forward"), up = vec3(o, "up");
+    if (forward.GetLength() < 1e-12 || up.GetLength() < 1e-12) {
+        *error = "a view needs forward and up directions";
+        return false;
+    }
+    v->view = GfMatrix4d().SetLookAt(v->eye, v->eye + forward, up);
+    v->orthographic = flag_at(o, "orthographic", false);
+    const std::vector<double> half = numbers_at(o, "half");
+    if (half.size() != 2 || !(half[0] > 0) || !(half[1] > 0)) {
+        *error = "a view needs its half width and height";
+        return false;
+    }
+    v->half[0] = half[0];
+    v->half[1] = half[1];
+    v->near = std::max(number_at(o, "near", 0.01), 1e-6);
+    v->far = number_at(o, "far", 0.0);
+    return true;
+}
+
+// The far plane that just holds the stage (bounds: centre and radius).
+void set_projection(ViewState* v, const GfVec3d& centre, double radius) {
+    double far = v->far;
+    if (!(far > v->near)) {
+        far = std::max((centre - v->eye).GetLength() + radius, v->near * 2.0) * 1.05;
+    }
+    GfFrustum frustum;
+    if (v->orthographic) {
+        frustum.SetOrthographic(-v->half[0], v->half[0], -v->half[1], v->half[1], v->near, far);
+    } else {
+        frustum.SetWindow(GfRange2d(GfVec2d(-v->half[0], -v->half[1]),
+                                    GfVec2d(v->half[0], v->half[1])));
+        frustum.SetNearFar(GfRange1d(v->near, far));
+        // A perspective frustum's window lies at distance 1.
+        frustum.SetProjectionType(GfFrustum::Perspective);
+    }
+    v->projection = frustum.ComputeProjectionMatrix();
+}
+
+// ------------------------------------------------------------ the session
+
+// Linear 0..1 to 8-bit sRGB.
+struct SrgbTable {
+    uint8_t value[4097];
+    SrgbTable() {
+        for (int i = 0; i <= 4096; ++i) {
+            const double c = i / 4096.0;
+            const double s = c <= 0.0031308 ? 12.92 * c : 1.055 * std::pow(c, 1.0 / 2.4) - 0.055;
+            value[i] = uint8_t(std::lround(std::clamp(s, 0.0, 1.0) * 255.0));
+        }
+    }
+    uint8_t operator()(float linear) const {
+        if (!(linear > 0.0f)) return 0;
+        if (linear >= 1.0f) return 255;
+        return value[int(linear * 4096.0f + 0.5f)];
+    }
+};
+
+float value_at(const uint8_t* data, HdFormat component, size_t i) {
+    switch (component) {
+        case HdFormatFloat32: return reinterpret_cast<const float*>(data)[i];
+        case HdFormatFloat16: return float(reinterpret_cast<const GfHalf*>(data)[i]);
+        case HdFormatUNorm8: return data[i] / 255.0f;
+        default: return 0.0f;
+    }
+}
+
+class Session {
+public:
+    Session(fs::path folder, Delegate delegate)
+        : folder_(std::move(folder)), delegate_(std::move(delegate)), frames_(folder_) {
+        if (const char* cache = std::getenv("OPERANDI_KIT_CACHE")) options_.cache_dir = cache;
+    }
+
+    int run() {
+        Inbox inbox;
+        std::thread reader(read_commands, &inbox);
+        reader.detach();
+        hgi_ = Hgi::CreatePlatformDefaultHgi();
+        if (!hgi_ || !hgi_->IsBackendSupported()) {
+            std::cerr << "This computer's graphics card can't run Hydra (no supported Hgi "
+                         "backend)\n";
+            return 1;
+        }
+        say("status", "Starting " + delegate_.label);
+        bool converged = true;
+        bool drawn = false;
+        for (;;) {
+            std::deque<JsObject> edits;
+            std::optional<JsObject> view;
+            {
+                std::unique_lock<std::mutex> lock(inbox.mutex);
+                // Idle until something changes, unless the last frame
+                // wasn't finished (textures still loading).
+                inbox.wake.wait(lock, [&] {
+                    return inbox.closed || !inbox.edits.empty() || inbox.view ||
+                           (!converged && stage_ready_ && view_ready_);
+                });
+                if (inbox.closed) return 0;
+                edits.swap(inbox.edits);
+                view.swap(inbox.view);
+            }
+            std::string error;
+            for (const JsObject& edit : edits) {
+                if (!apply(edit, &error)) {
+                    say("error", error);
+                    error.clear();
+                }
+                // Its snapshot folder has been read: Operandi may delete it.
+                std::cout << "applied: " << uint64_t(number_at(edit, "seq", 0)) << std::endl;
+            }
+            if (view) {
+                if (parse_view(*view, &view_, &error)) {
+                    view_ready_ = true;
+                } else {
+                    say("error", error);
+                }
+            }
+            if (!stage_ready_ || !view_ready_) continue;
+            if (!draw(&converged, &error)) {
+                std::cerr << delegate_.label << ": " << error << "\n";
+                return 1;
+            }
+            if (!drawn) {
+                drawn = true;
+                say("status", "");
+            }
+        }
+    }
+
+private:
+    bool apply(const JsObject& edit, std::string* error) {
+        const std::string cmd = string_at(edit, "cmd");
+        const uint64_t seq = uint64_t(number_at(edit, "seq", 0));
+        Snapshot snapshot;
+        const std::string folder = string_at(edit, "snapshot");
+        if (!folder.empty() && !read_snapshot(folder, &snapshot, error)) return false;
+        if (cmd == "scene") {
+            if (folder.empty()) {
+                *error = "a scene command needs a snapshot";
+                return false;
+            }
+            BuiltScene built;
+            BuildOptions options = options_;
+            options.reuse = scene_.stage;
+            // No SdfChangeBlock here: prims can't be defined inside one.
+            if (!build_stage(snapshot, options, &built, error)) {
+                // The stage may be half built: wait for the next scene.
+                stage_ready_ = false;
+                return false;
+            }
+            scene_ = std::move(built);
+            scene_seq_ = seq;
+            stage_ready_ = true;
+            if (!engine_) make_engine();
+            apply_settings(snapshot);
+            std::cout << "scene: " << seq << std::endl;
+            for (const std::string& note : scene_.notes) say("note", note);
+            bounds_dirty_ = true;
+            return true;
+        }
+        if (!stage_ready_) {
+            *error = "an update came before the scene";
+            return false;
+        }
+        // cmd == "update": the meshes and transforms change in one block
+        // (only attributes); lights and the world are made anew after it.
+        {
+        SdfChangeBlock block;
+        if (const JsArray* slots = array_at(edit, "meshes"); slots && !slots->empty()) {
+            const JsArray* meshes = array_at(snapshot.json, "meshes");
+            if (!meshes || meshes->size() != slots->size()) {
+                *error = "an update's meshes don't match its snapshot";
+                return false;
+            }
+            for (size_t k = 0; k < slots->size(); ++k) {
+                if (!(*meshes)[k].IsObject() ||
+                    !live_update_mesh(snapshot, (*meshes)[k].GetJsObject(),
+                                      size_t(number((*slots)[k], -1)), &scene_, error)) {
+                    return false;
+                }
+            }
+        }
+        if (const JsArray* moves = array_at(edit, "transforms")) {
+            for (const JsValue& m : *moves) {
+                if (!m.IsArray() || m.GetJsArray().size() != 13) {
+                    *error = "a transform needs a mesh number and 12 numbers";
+                    return false;
+                }
+                const JsArray& a = m.GetJsArray();
+                double rows[12];
+                for (int k = 0; k < 12; ++k) rows[k] = number(a[size_t(k) + 1]);
+                if (!live_set_transform(size_t(number(a[0], -1)), ors_matrix(rows), &scene_,
+                                        error)) {
+                    return false;
+                }
+            }
+        }
+        }
+        if (flag_at(edit, "lights", false)) live_rebuild_lights(snapshot.json, &scene_);
+        if (flag_at(edit, "world", false)) live_rebuild_world(snapshot.json, options_, &scene_);
+        scene_seq_ = seq;
+        bounds_dirty_ = true;
+        return true;
+    }
+
+    void make_engine() {
+        UsdImagingGLEngine::Parameters params;
+        params.driver = HdDriver{HgiTokens->renderDriver, VtValue(hgi_.get())};
+        params.rendererPluginId = delegate_.plugin;
+        params.gpuEnabled = true;
+        engine_ = std::make_unique<UsdImagingGLEngine>(params);
+        engine_->SetEnablePresentation(false);
+        engine_->SetRendererAovs({HdAovTokens->color, HdAovTokens->depth});
+        GlfSimpleLightVector none;
+        GlfSimpleMaterial material;
+        // The scene's own lights only, as a final render (F9) has them.
+        engine_->SetLightingState(none, material, GfVec4f(0, 0, 0, 1));
+        const bool metal = hgi_->GetAPIName() == HgiTokens->Metal;
+        if (scene_.casts_shadows && metal) {
+            say("note", "Storm can't draw shadows on macOS yet (an OpenUSD limit); use "
+                        "Cycles for shadows");
+        }
+    }
+
+    void apply_settings(const Snapshot& snapshot) {
+        engine_->SetRendererSetting(TfToken("domeLightCameraVisibility"),
+                                    VtValue(scene_.dome_visible));
+        const JsObject* render = object_at(snapshot.json, "render");
+        const JsObject* settings = render ? object_at(*render, "renderer_settings") : nullptr;
+        if (!settings) return;
+        const UsdImagingGLRendererSettingsList declared = engine_->GetRendererSettingsList();
+        for (const auto& [key, v] : *settings) {
+            auto it = std::find_if(declared.begin(), declared.end(),
+                                   [&](const UsdImagingGLRendererSetting& s) {
+                                       return s.key.GetString() == key;
+                                   });
+            if (it == declared.end()) continue;
+            VtValue typed;
+            switch (it->type) {
+                case UsdImagingGLRendererSetting::TYPE_FLAG: typed = VtValue(number(v) != 0.0 || (v.IsBool() && v.GetBool())); break;
+                case UsdImagingGLRendererSetting::TYPE_INT: typed = VtValue(int(std::lround(number(v)))); break;
+                case UsdImagingGLRendererSetting::TYPE_FLOAT: typed = VtValue(float(number(v))); break;
+                case UsdImagingGLRendererSetting::TYPE_STRING:
+                    if (v.IsString()) typed = VtValue(v.GetString());
+                    break;
+            }
+            if (!typed.IsEmpty()) engine_->SetRendererSetting(it->key, typed);
+        }
+    }
+
+    bool draw(bool* converged, std::string* error) {
+        if (bounds_dirty_) {
+            UsdGeomBBoxCache cache(UsdTimeCode::Default(),
+                                   {UsdGeomTokens->default_, UsdGeomTokens->render});
+            GfRange3d box =
+                cache.ComputeWorldBound(scene_.stage->GetPseudoRoot()).ComputeAlignedRange();
+            if (box.IsEmpty()) box = GfRange3d(GfVec3d(-1), GfVec3d(1));
+            centre_ = box.GetMidpoint();
+            radius_ = std::max(box.GetSize().GetLength() * 0.5, 1e-3);
+            bounds_dirty_ = false;
+        }
+        set_projection(&view_, centre_, radius_);
+        const int w = view_.width, h = view_.height;
+        if (!frames_.ensure(w, h, error)) return false;
+        if (w != size_[0] || h != size_[1]) {
+            engine_->SetRenderBufferSize(GfVec2i(w, h));
+            engine_->SetFraming(CameraUtilFraming(GfRect2i(GfVec2i(0, 0), w, h)));
+            size_[0] = w;
+            size_[1] = h;
+        }
+        engine_->SetCameraState(view_.view, view_.projection);
+        UsdImagingGLRenderParams render;
+        render.enableLighting = true;
+        render.enableSceneLights = true;
+        render.enableSceneMaterials = true;
+        render.clearColor = scene_.clear;
+        render.colorCorrectionMode = HdxColorCorrectionTokens->disabled;
+        render.cullStyle = UsdImagingGLCullStyle::CULL_STYLE_NOTHING;
+        engine_->Render(scene_.stage->GetPseudoRoot(), render);
+        *converged = engine_->IsConverged();
+        const int slot = frames_.next_slot();
+        frames_.begin(slot);
+        if (!read_colour(slot, w, h) || !read_depth(slot, w, h)) {
+            *error = delegate_.label + " drew no picture";
+            return false;
+        }
+        frames_.end(slot, w, h, view_.seq, scene_seq_, *converged);
+        return true;
+    }
+
+    // The colour AOV as premultiplied 8-bit sRGB, top row first.
+    bool read_colour(int slot, int w, int h) {
+        HdRenderBuffer* buffer = engine_->GetAovRenderBuffer(HdAovTokens->color);
+        if (!buffer) return false;
+        buffer->Resolve();
+        const HdFormat format = buffer->GetFormat();
+        const HdFormat component = HdGetComponentFormat(format);
+        const size_t n = HdGetComponentCount(format);
+        if (int(buffer->GetWidth()) != w || int(buffer->GetHeight()) != h || n < 3) return false;
+        const auto* data = static_cast<const uint8_t*>(buffer->Map());
+        if (!data) return false;
+        uint8_t* out = frames_.colour(slot);
+        for (int y = 0; y < h; ++y) {
+            const size_t src = size_t(h - 1 - y) * size_t(w);
+            uint8_t* row = out + size_t(y) * size_t(w) * 4;
+            for (int x = 0; x < w; ++x) {
+                const size_t i = (src + size_t(x)) * n;
+                const float a = n > 3 ? std::clamp(value_at(data, component, i + 3), 0.0f, 1.0f) : 1.0f;
+                const float inv = a > 1e-6f ? 1.0f / a : 0.0f;
+                for (int c = 0; c < 3; ++c) {
+                    // Hydra's colour is premultiplied; sRGB encodes the
+                    // colour itself, then the result is premultiplied again.
+                    row[x * 4 + c] = uint8_t(
+                        std::lround(srgb_(value_at(data, component, i + size_t(c)) * inv) * a));
+                }
+                row[x * 4 + 3] = uint8_t(std::lround(a * 255.0f));
+            }
+        }
+        buffer->Unmap();
+        return true;
+    }
+
+    // The depth AOV as distance along the view axis in metres; nothing
+    // drawn is FLT_MAX.
+    bool read_depth(int slot, int w, int h) {
+        HdRenderBuffer* buffer = engine_->GetAovRenderBuffer(HdAovTokens->depth);
+        if (!buffer) return false;
+        buffer->Resolve();
+        const HdFormat component = HdGetComponentFormat(buffer->GetFormat());
+        const size_t n = HdGetComponentCount(buffer->GetFormat());
+        if (int(buffer->GetWidth()) != w || int(buffer->GetHeight()) != h || n < 1) return false;
+        const auto* data = static_cast<const uint8_t*>(buffer->Map());
+        if (!data) return false;
+        // Window depth d (0..1, OpenGL-style clip z = 2d - 1) back to the
+        // eye's z through the inverse projection: only its third and
+        // fourth columns matter for a point on the view axis.
+        const GfMatrix4d inv = view_.projection.GetInverse();
+        float* out = frames_.depth(slot, w, h);
+        for (int y = 0; y < h; ++y) {
+            const size_t src = size_t(h - 1 - y) * size_t(w);
+            float* row = out + size_t(y) * size_t(w);
+            for (int x = 0; x < w; ++x) {
+                const float d = value_at(data, component, (src + size_t(x)) * n);
+                if (!(d < 1.0f)) {
+                    row[x] = std::numeric_limits<float>::max();
+                    continue;
+                }
+                const double z = 2.0 * d - 1.0;
+                const double ez = z * inv[2][2] + inv[3][2];
+                const double ew = z * inv[2][3] + inv[3][3];
+                row[x] = float(-ez / ew);
+            }
+        }
+        buffer->Unmap();
+        return true;
+    }
+
+    fs::path folder_;
+    Delegate delegate_;
+    FramesFile frames_;
+    BuildOptions options_;
+    HgiUniquePtr hgi_;
+    std::unique_ptr<UsdImagingGLEngine> engine_;
+    BuiltScene scene_;
+    bool stage_ready_ = false;
+    bool view_ready_ = false;
+    uint64_t scene_seq_ = 0;
+    ViewState view_;
+    int size_[2] = {0, 0};
+    bool bounds_dirty_ = true;
+    GfVec3d centre_{0};
+    double radius_ = 1.0;
+    SrgbTable srgb_;
+};
+
+}  // namespace
+
+int run_live(const std::string& folder) {
+    std::error_code ec;
+    fs::create_directories(folder, ec);
+    if (!fs::is_directory(folder)) {
+        std::cerr << "Hydra: can't use the session folder " << folder << "\n";
+        return 1;
+    }
+    Delegate delegate;
+    const char* wanted = std::getenv("OPERANDI_KIT_RENDERER");
+    if (!delegate_named(wanted ? wanted : "", &delegate)) {
+        std::cerr << "Hydra: no render delegate called " << (wanted ? wanted : "")
+                  << " is installed beside the helper\n";
+        return 1;
+    }
+    Session session(folder, delegate);
+    return session.run();
+}
+
+}  // namespace operandi_hydra

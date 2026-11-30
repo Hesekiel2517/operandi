@@ -24,6 +24,7 @@ add_executable(operandi-hydra
   src/delegates.cpp
   src/main.cpp
   src/image_out.cpp
+  src/live.cpp
   src/ors_reader.cpp
   src/ors_stage.cpp
   src/plugins.cpp

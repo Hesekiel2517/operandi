@@ -121,6 +121,10 @@ bool delegate_named(const std::string& name, Delegate* out);
 // as JSON (docs/guide/src/kits/renderers.md, "Listing renderers").
 int list_delegates();
 
+// live.cpp: `operandi-hydra live <session folder>`, a live session for one
+// 3D view (docs/guide/src/kits/renderers.md, "Live sessions").
+int run_live(const std::string& folder);
+
 // image_out.cpp: write a picture. `.exr` keeps linear floats; `.png` is
 // 8-bit sRGB.
 bool write_picture(const Picture& picture, const std::string& path, std::string* error);

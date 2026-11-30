@@ -16,6 +16,10 @@
 //       render it with the Hydra delegate OPERANDI_KIT_RENDERER names
 //       (Storm by default) and write combined.exr and the other outputs
 //       asked for that the delegate makes.
+//   operandi-hydra live <session folder>
+//       A live session for one 3D view (renderers.md, "Live sessions"):
+//       the scene and then its changes on stdin, pictures back through a
+//       shared file in the session folder.
 //   operandi-hydra list
 //       The installed Hydra delegates as JSON: one Renderer entry each,
 //       with their settings and outputs ("Listing renderers" there).
@@ -45,6 +49,7 @@ namespace fs = std::filesystem;
 
 int usage() {
     std::cerr << "usage: operandi-hydra render <snapshot folder> <output folder>\n"
+                 "       operandi-hydra live <session folder>\n"
                  "       operandi-hydra list\n"
                  "       operandi-hydra usd <file.usd> <out.exr|out.png> [--width W] [--height H] "
                  "[--camera /Path]\n"
@@ -292,5 +297,6 @@ int main(int argc, char** argv) {
     if (mode == "usd") return render_usd_file(argc, argv);
     if (mode == "stats") return image_stats(argc, argv);
     if (mode == "list" && argc == 2) return list_delegates();
+    if (mode == "live" && argc == 3) return run_live(argv[2]);
     return usage();
 }

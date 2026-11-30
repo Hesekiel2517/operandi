@@ -8952,3 +8952,6 @@ mod kit_renderer_hydra_tests;
 
 #[cfg(test)]
 mod kit_renderer_tests;
+
+#[cfg(test)]
+mod live_hydra_tests;
