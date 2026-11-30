@@ -27,6 +27,8 @@ pub(crate) enum ItemKey {
     Skin(u64, u64, u64),
     /// One joint influence under a skin, by scene, mesh and joint.
     Influence(u64, u64, u64),
+    /// A mesh operation under its mesh (#162), by scene, mesh and op id.
+    MeshOp(u64, u64, u64),
 }
 
 /// Column indexes.
@@ -102,6 +104,19 @@ impl Operandi {
             action: None,
         };
         let events = tree_list::show(ui, &spec, &mut state, &rows, &mut hooks, &mut editors);
+        // #188: dragged items can be let go over a pass group in Groups.
+        if let Some(keys) = state.dragged() {
+            let ids: Vec<u64> = keys
+                .iter()
+                .filter_map(|k| match k {
+                    ItemKey::Item(_, id) => Some(*id),
+                    _ => None,
+                })
+                .collect();
+            if !ids.is_empty() {
+                egui::DragAndDrop::set_payload(ui.ctx(), crate::pass_group_tree_ui::ItemsDrag(ids));
+            }
+        }
         let menu_action = hooks.action.take();
         self.text_editors = editors;
         // Write the search row back into the filter.
@@ -246,9 +261,10 @@ impl Operandi {
                 item.name.clone()
             };
             let rig = operandi_core::rig_list::rows(&self.editor.scene, id);
+            let ops = listed_ops(item);
             let mut row = TreeRow::new(ItemKey::Item(scene, id), depth, name, 3);
-            row.disclosure =
-                (has_children || !rig.is_empty()).then_some(!self.collapsed_items.contains(&id));
+            row.disclosure = (has_children || !rig.is_empty() || !ops.is_empty())
+                .then_some(!self.collapsed_items.contains(&id));
             row.icon = match camera_light_ui::LocatorGlyph::of(item) {
                 Some(glyph) => RowIcon::Locator(glyph),
                 None => RowIcon::Icon(item_type_icon(item)),
@@ -281,6 +297,10 @@ impl Operandi {
             }
             if item.is_locked() {
                 row.badges.push(Badge::Locked);
+            }
+            // #162: a mesh with operations shows the gear.
+            if !ops.is_empty() {
+                row.badges.push(Badge::MeshStack);
             }
             // KIT-1: an item whose kit isn't installed loads, shows here
             // with its badge, and saves back unchanged.
@@ -322,7 +342,48 @@ impl Operandi {
             rows.push(row);
             if !self.collapsed_items.contains(&id) {
                 self.rig_rows(scene, id, depth + 1, rig, rows);
+                self.mesh_op_rows(scene, item, depth + 1, &ops, rows);
             }
+        }
+    }
+
+    /// The mesh operations under mesh `item` (#162), in the Mesh Stack's
+    /// order (top = last evaluated). A click selects the mesh and the op
+    /// and shows the op's Properties; the eye turns it on and off.
+    fn mesh_op_rows(
+        &self,
+        scene: u64,
+        item: &operandi_core::Item,
+        depth: usize,
+        ops: &[(u64, String, bool)],
+        rows: &mut Vec<TreeRow<ItemKey>>,
+    ) {
+        for (op, label, enabled) in ops.iter().rev() {
+            let key = ItemKey::MeshOp(scene, item.id, *op);
+            let mut row = TreeRow::new(key, depth, label.clone(), 3);
+            row.icon = RowIcon::Icon(icons::Icon::TreeMesh);
+            row.style.dimmed = !enabled;
+            row.cells[EYE] = Cell::Toggle {
+                on: *enabled,
+                tip: format!(
+                    "{} this operation",
+                    if *enabled { "Disable" } else { "Enable" }
+                ),
+                dimmed: false,
+            };
+            row.selected = if self.rig_row == Some(key)
+                && self.editor.meshop_row
+                    == Some(operandi_core::mesh_stack_editor::OpRow {
+                        item: item.id,
+                        op: Some(*op),
+                    }) {
+                Selected::Primary
+            } else {
+                Selected::No
+            };
+            row.fixed = true;
+            row.tip = Some("A mesh operation: its values show in Properties".into());
+            rows.push(row);
         }
     }
 
@@ -458,6 +519,18 @@ impl Operandi {
                     self.run(Command::SelectItem(Some(item)));
                     self.rig_row = Some(key);
                 }
+                ItemKey::MeshOp(_, item, op) => {
+                    if !self.confirm_fields() {
+                        return None;
+                    }
+                    self.run(Command::SelectItem(Some(item)));
+                    self.mesh_stack_falloff = None;
+                    self.run(Command::MeshOpSelect(Some(
+                        operandi_core::mesh_stack_editor::OpRow { item, op: Some(op) },
+                    )));
+                    self.rig_row = Some(key);
+                    self.focus_scene_list(ui, crate::panel_registry::PanelKind::Items);
+                }
                 ItemKey::Influence(_, _, joint) => {
                     if self.editor.scene.item(joint).is_some() {
                         self.run(Command::SelectItem(Some(joint)));
@@ -581,7 +654,7 @@ impl Operandi {
                 }
             }
             TreeEvent::Toggle {
-                key: ItemKey::Skin(_, item, op),
+                key: ItemKey::Skin(_, item, op) | ItemKey::MeshOp(_, item, op),
                 ..
             } => {
                 let on = self
@@ -695,7 +768,8 @@ impl Operandi {
                     self.open_skins.insert((item, op));
                 }
             }
-            ItemKey::NewScene | ItemKey::Rig(..) | ItemKey::Influence(..) => {}
+            ItemKey::NewScene | ItemKey::Rig(..) | ItemKey::Influence(..) | ItemKey::MeshOp(..) => {
+            }
         }
     }
 
@@ -861,9 +935,15 @@ impl Operandi {
             | DropAt::After(ItemKey::NewScene)
             | DropAt::End => (source, None),
             // Rig rows take no drops.
-            DropAt::On(ItemKey::Rig(..) | ItemKey::Skin(..) | ItemKey::Influence(..))
-            | DropAt::Before(ItemKey::Rig(..) | ItemKey::Skin(..) | ItemKey::Influence(..))
-            | DropAt::After(ItemKey::Rig(..) | ItemKey::Skin(..) | ItemKey::Influence(..)) => {
+            DropAt::On(
+                ItemKey::Rig(..) | ItemKey::Skin(..) | ItemKey::Influence(..) | ItemKey::MeshOp(..),
+            )
+            | DropAt::Before(
+                ItemKey::Rig(..) | ItemKey::Skin(..) | ItemKey::Influence(..) | ItemKey::MeshOp(..),
+            )
+            | DropAt::After(
+                ItemKey::Rig(..) | ItemKey::Skin(..) | ItemKey::Influence(..) | ItemKey::MeshOp(..),
+            ) => {
                 return None;
             }
         };
@@ -1033,6 +1113,22 @@ fn influence_icon(item: Option<&operandi_core::Item>) -> RowIcon {
     }
 }
 
+/// The mesh operations the Item List shows under `item` (#162), as (op,
+/// label, enabled), bottom first. Skins have their own row (SK-36).
+fn listed_ops(item: &operandi_core::Item) -> Vec<(u64, String, bool)> {
+    let Some(stack) = item.mesh_stack.as_ref() else {
+        return Vec::new();
+    };
+    let labels = operandi_core::mesh_stack::op_labels(&stack.ops);
+    stack
+        .ops
+        .iter()
+        .zip(labels)
+        .filter(|(o, _)| o.kind.type_id() != operandi_core::skin::SKIN_OP)
+        .map(|(o, l)| (o.id, l, o.enabled))
+        .collect()
+}
+
 fn item_type_icon(item: &operandi_core::Item) -> icons::Icon {
     if item.backdrop.is_some() {
         icons::Icon::Polygon
@@ -1141,6 +1237,7 @@ impl TreeHooks<ItemKey> for ItemsHooks<'_> {
             ItemKey::Rig(_, piece) => self.app.rig_piece_menu(ui, piece, _rename),
             ItemKey::Skin(_, item, op) => self.app.skin_row_menu(ui, item, op),
             ItemKey::Influence(_, item, joint) => self.app.influence_menu(ui, item, joint),
+            ItemKey::MeshOp(_, item, op) => self.app.mesh_op_row_menu(ui, item, op),
             ItemKey::NewScene => {}
         }
     }
@@ -1240,6 +1337,39 @@ impl Operandi {
             .clicked()
         {
             line = Some(format!("operandi.skin.unbind items:{item}"));
+        }
+        if let Some(l) = line {
+            self.execute(&l);
+            ui.close();
+        }
+    }
+
+    /// A mesh operation row's menu (#162): on or off, and delete.
+    fn mesh_op_row_menu(&mut self, ui: &mut Ui, item: u64, op: u64) {
+        self.menu_owned_input = true;
+        let enabled = self
+            .editor
+            .scene
+            .item(item)
+            .and_then(|i| i.mesh_stack.as_ref())
+            .and_then(|st| st.ops.iter().find(|o| o.id == op))
+            .map(|o| o.enabled);
+        let Some(enabled) = enabled else {
+            ui.label("This operation is gone");
+            return;
+        };
+        let mut line = None;
+        if ui
+            .button(if enabled { "Disable" } else { "Enable" })
+            .clicked()
+        {
+            line = Some(format!(
+                "deformer.enable deformer:op:{item}:{op} enable:{}",
+                !enabled
+            ));
+        }
+        if ui.button("Delete").clicked() {
+            line = Some(format!("item.delete item:op:{item}:{op}"));
         }
         if let Some(l) = line {
             self.execute(&l);
@@ -1435,3 +1565,7 @@ mod panel_speed_tests;
 #[cfg(test)]
 #[path = "../rigging/items_rig_tests.rs"]
 mod rig_tests;
+
+#[cfg(test)]
+#[path = "item_list_meshop_tests.rs"]
+mod item_list_meshop_tests;

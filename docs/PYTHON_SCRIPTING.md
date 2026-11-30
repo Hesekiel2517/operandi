@@ -139,8 +139,10 @@ the switch on.
   renders help(operandi) and runs the lines above. `scripts/bundle-dev.sh`
   runs the link check every time and the live one with
   `OPERANDI_PYTHON_CHECK=1`.
-- `scripts/merge-check.sh` runs the Python tests with the bundled CPython
-  or, failing that, the `python3` on PATH.
+- Cloud CI's "macOS + Python" job (`.github/workflows/ci.yml`) runs
+  clippy and every test with Python on, with the bundled CPython from
+  `scripts/fetch-python.sh`. (Until 2026-11-29 the Mac merge check ran
+  them; it now runs only what needs the Mac.)
 
 Not done yet:
 

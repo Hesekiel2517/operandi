@@ -53,6 +53,67 @@ enum Def {
     Blend(Comb),
 }
 
+/// A per-corner value carried onto new points: UVs, corner weights and
+/// colors (and each component of a typed map).
+pub(crate) trait CornerValue:
+    Copy
+    + std::ops::Add<Output = Self>
+    + std::ops::Sub<Output = Self>
+    + std::ops::Mul<f64, Output = Self>
+{
+    const ZERO: Self;
+    fn towards(self, other: Self, t: f64) -> Self {
+        self + (other - self) * t
+    }
+}
+impl CornerValue for DVec2 {
+    const ZERO: Self = DVec2::ZERO;
+    fn towards(self, other: Self, t: f64) -> Self {
+        // The same arithmetic UVs always used (`corner_uv::lerp`).
+        self.lerp(other, t)
+    }
+}
+impl CornerValue for f64 {
+    const ZERO: Self = 0.;
+}
+impl CornerValue for glam::DVec4 {
+    const ZERO: Self = glam::DVec4::ZERO;
+}
+impl CornerValue for DVec3 {
+    const ZERO: Self = DVec3::ZERO;
+}
+
+/// Point map values for the new points `first..end`, made from the old
+/// points' values the way each point was made (none where a value it needs
+/// is missing).
+fn new_point_values<T: CornerValue>(
+    defs: &BTreeMap<u32, Def>,
+    first: u32,
+    end: u32,
+    values: &BTreeMap<u32, T>,
+) -> Vec<(u32, T)> {
+    if values.is_empty() {
+        return Vec::new();
+    }
+    let get = |_: usize, v: u32| values.get(&v).copied();
+    (first..end)
+        .filter_map(|id| {
+            let face = match defs.get(&id) {
+                Some(&Def::Inside { face, .. }) => face,
+                _ => 0,
+            };
+            Some((id, value_in(&get, defs, face, id)?))
+        })
+        .collect()
+}
+
+/// A source polygon's value at one of its points.
+type Lookup<'a, T> = &'a dyn Fn(usize, u32) -> Option<T>;
+
+fn mix<T: CornerValue>(a: Option<T>, b: Option<T>, t: f64) -> Option<T> {
+    Some(a?.towards(b?, t))
+}
+
 fn uv_in(
     mesh: &Mesh,
     rows: &UvRows,
@@ -60,13 +121,20 @@ fn uv_in(
     face: usize,
     id: u32,
 ) -> Option<DVec2> {
+    value_in(&|f, v| corner_uv(mesh, rows, f, v), defs, face, id)
+}
+
+/// The value of point `id` inside source polygon `face`, from the polygon's
+/// own corner values and how the point was made.
+fn value_in<T: CornerValue>(
+    get: Lookup<T>,
+    defs: &BTreeMap<u32, Def>,
+    face: usize,
+    id: u32,
+) -> Option<T> {
     match defs.get(&id) {
-        None => corner_uv(mesh, rows, face, id),
-        Some(&Def::Edge { v, s, t }) => lerp(
-            corner_uv(mesh, rows, face, v),
-            corner_uv(mesh, rows, face, s),
-            t,
-        ),
+        None => get(face, id),
+        Some(&Def::Edge { v, s, t }) => mix(get(face, v), get(face, s), t),
         Some(&Def::Inside {
             face: f,
             v,
@@ -82,35 +150,23 @@ fn uv_in(
                 // edge: read it there along the edge.
                 const ON: f64 = 1e-9;
                 return if tb.abs() < ON {
-                    lerp(
-                        corner_uv(mesh, rows, face, v),
-                        corner_uv(mesh, rows, face, a),
-                        ta,
-                    )
+                    mix(get(face, v), get(face, a), ta)
                 } else if ta.abs() < ON {
-                    lerp(
-                        corner_uv(mesh, rows, face, v),
-                        corner_uv(mesh, rows, face, b),
-                        tb,
-                    )
+                    mix(get(face, v), get(face, b), tb)
                 } else {
                     None
                 };
             }
-            let (o, pa, pb) = (
-                corner_uv(mesh, rows, f, v)?,
-                corner_uv(mesh, rows, f, a)?,
-                corner_uv(mesh, rows, f, b)?,
-            );
+            let (o, pa, pb) = (get(f, v)?, get(f, a)?, get(f, b)?);
             Some(o + (pa - o) * ta + (pb - o) * tb)
         }
-        Some(&Def::Row { first, last, t }) => lerp(
-            uv_in(mesh, rows, defs, face, first),
-            uv_in(mesh, rows, defs, face, last),
+        Some(&Def::Row { first, last, t }) => mix(
+            value_in(get, defs, face, first),
+            value_in(get, defs, face, last),
             t,
         ),
-        Some(Def::Blend(comb)) => comb.iter().try_fold(DVec2::ZERO, |sum, &(id, w)| {
-            Some(sum + uv_in(mesh, rows, defs, face, id)? * w)
+        Some(Def::Blend(comb)) => comb.iter().try_fold(T::ZERO, |sum, &(id, w)| {
+            Some(sum + value_in(get, defs, face, id)? * w)
         }),
     }
 }
@@ -124,16 +180,27 @@ fn uv_on(
     homes: &[usize],
     id: u32,
 ) -> Option<DVec2> {
+    value_on(&|f, v| corner_uv(mesh, rows, f, v), mesh, defs, homes, id)
+}
+
+/// [`uv_on`] for any corner value.
+fn value_on<T: CornerValue>(
+    get: Lookup<T>,
+    mesh: &Mesh,
+    defs: &BTreeMap<u32, Def>,
+    homes: &[usize],
+    id: u32,
+) -> Option<T> {
     match defs.get(&id) {
-        Some(&Def::Row { first, last, t }) => lerp(
-            uv_on(mesh, rows, defs, homes, first),
-            uv_on(mesh, rows, defs, homes, last),
+        Some(&Def::Row { first, last, t }) => mix(
+            value_on(get, mesh, defs, homes, first),
+            value_on(get, mesh, defs, homes, last),
             t,
         ),
-        Some(Def::Blend(comb)) => comb.iter().try_fold(DVec2::ZERO, |sum, &(id, w)| {
-            Some(sum + uv_on(mesh, rows, defs, homes, id)? * w)
+        Some(Def::Blend(comb)) => comb.iter().try_fold(T::ZERO, |sum, &(id, w)| {
+            Some(sum + value_on(get, mesh, defs, homes, id)? * w)
         }),
-        Some(&Def::Inside { face, .. }) => uv_in(mesh, rows, defs, face, id),
+        Some(&Def::Inside { face, .. }) => value_in(get, defs, face, id),
         Some(&Def::Edge { v, s, .. }) => {
             let on = |f: usize| {
                 mesh.faces[f].vertices.contains(&v) && mesh.faces[f].vertices.contains(&s)
@@ -143,9 +210,9 @@ fn uv_on(
                 .copied()
                 .find(|&f| on(f))
                 .or_else(|| (0..mesh.faces.len()).find(|&f| on(f)))?;
-            uv_in(mesh, rows, defs, face, id)
+            value_in(get, defs, face, id)
         }
-        None => homes.iter().find_map(|&f| corner_uv(mesh, rows, f, id)),
+        None => homes.iter().find_map(|&f| get(f, id)),
     }
 }
 
@@ -2191,6 +2258,17 @@ fn general_with(
         }
     }
     let homes: Vec<Vec<usize>> = new_faces.into_iter().map(|(_, h)| h).collect();
+    // New polygons join the polygon sets of the polygon they copy
+    // (their first home, which also gives their material), as Edge
+    // Extrude's new polygons do.
+    for (k, from) in homes.iter().enumerate() {
+        let index = (mesh.faces.len() + k) as u32;
+        for set in out.attributes.polygon_sets.values_mut() {
+            if set.contains(&(from[0] as u32)) {
+                set.insert(index);
+            }
+        }
+    }
     // The seam rules hold on flat surroundings, as measured (`corner_uv::flat`).
     let one_frame: Vec<bool> = strips
         .iter()
@@ -2237,10 +2315,189 @@ fn general_with(
     for (name, map) in o.uv_records.iter_mut() {
         *map = records_from_uvs(&out.faces, &out.uv_maps[name]);
     }
-    for map in o.typed_maps.values_mut() {
-        if !map.corners.is_empty() {
-            map.corners = shape.iter().map(|&n| vec![None; n]).collect();
+    // Corner weight and color maps and typed maps' corner values: a rebuilt
+    // polygon's corner takes its value where it lies in that polygon, a new
+    // polygon's corner its value in the source polygon it lies on (the
+    // first of its homes), interpolated as UVs are. A corner with no value
+    // of its own reads the point's value; a polygon made only from corners
+    // with no values of their own keeps none, so the point values still
+    // apply there.
+    let faces_out = &out.faces;
+    #[allow(clippy::too_many_arguments)]
+    fn rows_of<T: CornerValue>(
+        mesh: &Mesh,
+        faces_out: &[Face],
+        homes: &[Vec<usize>],
+        defs: &BTreeMap<u32, Def>,
+        rebuilt: &BTreeMap<usize, Vec<usize>>,
+        source: &[Vec<Option<T>>],
+        get: Lookup<T>,
+        explicit: &dyn Fn(usize, usize) -> bool,
+    ) -> Vec<Vec<Option<T>>> {
+        let keeps_values = |fi: usize| {
+            let from = match fi.checked_sub(mesh.faces.len()) {
+                Some(new) => &homes[new][..],
+                None => std::slice::from_ref(&fi),
+            };
+            from.iter()
+                .any(|&f| (0..mesh.faces[f].vertices.len()).any(|c| explicit(f, c)))
+        };
+        faces_out
+            .iter()
+            .enumerate()
+            .map(|(fi, face)| {
+                let n = face.vertices.len();
+                match fi.checked_sub(mesh.faces.len()) {
+                    None if !rebuilt.contains_key(&fi) => {
+                        source.get(fi).cloned().unwrap_or_else(|| vec![None; n])
+                    }
+                    _ if !keeps_values(fi) => vec![None; n],
+                    None => face
+                        .vertices
+                        .iter()
+                        .map(|&id| value_in(get, defs, fi, id))
+                        .collect(),
+                    Some(new) => face
+                        .vertices
+                        .iter()
+                        .map(|&id| value_on(get, mesh, defs, &homes[new], id))
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+    let corner_of = |f: usize, v: u32| mesh.faces[f].vertices.iter().position(|&x| x == v);
+    for (name, rows) in o.corner_weights.iter_mut() {
+        let source = &mesh.attributes.corner_weights[name];
+        let points = mesh.attributes.point_weights.get(name);
+        let get = |f: usize, v: u32| -> Option<f64> {
+            let corner = source.get(f)?.get(corner_of(f, v)?).copied().flatten();
+            corner.or_else(|| points?.get(&v).copied())
+        };
+        let explicit = |f: usize, c: usize| {
+            source
+                .get(f)
+                .and_then(|r| r.get(c))
+                .is_some_and(Option::is_some)
+        };
+        *rows = rows_of(
+            mesh,
+            faces_out,
+            &homes,
+            &defs,
+            &from_corner,
+            source,
+            &get,
+            &explicit,
+        );
+    }
+    for (name, rows) in o.corner_colors.iter_mut() {
+        let source = &mesh.attributes.corner_colors[name];
+        let points = mesh.attributes.point_colors.get(name);
+        let get = |f: usize, v: u32| -> Option<glam::DVec4> {
+            let corner = source.get(f)?.get(corner_of(f, v)?).copied().flatten();
+            corner.or_else(|| points?.get(&v).copied())
+        };
+        let explicit = |f: usize, c: usize| {
+            source
+                .get(f)
+                .and_then(|r| r.get(c))
+                .is_some_and(Option::is_some)
+        };
+        *rows = rows_of(
+            mesh,
+            faces_out,
+            &homes,
+            &defs,
+            &from_corner,
+            source,
+            &get,
+            &explicit,
+        );
+    }
+    for (name, map) in o.typed_maps.iter_mut() {
+        if map.corners.is_empty() {
+            continue;
         }
+        let typed = &mesh.attributes.typed_maps[name];
+        let explicit = |f: usize, c: usize| {
+            typed
+                .corners
+                .get(f)
+                .and_then(|r| r.get(c))
+                .is_some_and(Option::is_some)
+        };
+        // Each component on its own, then put back together where every
+        // component has a value.
+        let dimension = typed.dimension as usize;
+        if dimension == 0 {
+            continue;
+        }
+        if matches!(
+            typed.kind.as_str(),
+            "normal3" | "tangent_basis6" | "position_derivative6"
+        ) {
+            // Directions don't blend: kept as vertex normal maps are.
+            map.corners = shape
+                .iter()
+                .enumerate()
+                .map(
+                    |(fi, &n)| match (typed.corners.get(fi), from_corner.get(&fi)) {
+                        (Some(old), Some(from)) => from.iter().map(|&c| old[c].clone()).collect(),
+                        (Some(old), None) => old.clone(),
+                        (None, _) => vec![None; n],
+                    },
+                )
+                .collect();
+            continue;
+        }
+        let parts: Vec<Vec<Vec<Option<f64>>>> = (0..dimension)
+            .map(|k| {
+                let source: Vec<Vec<Option<f64>>> = typed
+                    .corners
+                    .iter()
+                    .map(|r| {
+                        r.iter()
+                            .map(|c| c.as_ref().and_then(|c| c.get(k).copied()))
+                            .collect()
+                    })
+                    .collect();
+                let get = |f: usize, v: u32| -> Option<f64> {
+                    let c = corner_of(f, v)?;
+                    typed.effective(mesh, f, c)?.get(k).copied()
+                };
+                rows_of(
+                    mesh,
+                    faces_out,
+                    &homes,
+                    &defs,
+                    &from_corner,
+                    &source,
+                    &get,
+                    &explicit,
+                )
+            })
+            .collect();
+        map.corners = shape
+            .iter()
+            .enumerate()
+            .map(|(fi, &n)| {
+                if fi < mesh.faces.len() && !from_corner.contains_key(&fi) {
+                    return typed
+                        .corners
+                        .get(fi)
+                        .cloned()
+                        .unwrap_or_else(|| vec![None; n]);
+                }
+                (0..n)
+                    .map(|c| {
+                        (0..dimension)
+                            .map(|k| parts[k][fi][c])
+                            .collect::<Option<Vec<f64>>>()
+                    })
+                    .collect()
+            })
+            .collect();
     }
     // Vertex normal maps: a rebuilt polygon's corners keep the normal of the
     // corner they came from; the new polygons' corners stay unassigned, as
@@ -2256,6 +2513,73 @@ fn general_with(
                 (None, _) => vec![None; n],
             })
             .collect();
+    }
+    // Point maps (weights, colors, morphs, UVs' point values and typed
+    // maps' point values): each new point takes the values of the points it
+    // was made from, blended the same way, so a weight map has no holes and
+    // a morph moves the new points with their neighbours.
+    let (first, end) = (mesh.vertices.len() as u32, out.vertices.len() as u32);
+    for (name, map) in o.point_weights.iter_mut() {
+        map.extend(new_point_values(
+            &defs,
+            first,
+            end,
+            &mesh.attributes.point_weights[name],
+        ));
+    }
+    for (name, map) in o.point_colors.iter_mut() {
+        map.extend(new_point_values(
+            &defs,
+            first,
+            end,
+            &mesh.attributes.point_colors[name],
+        ));
+    }
+    for (name, map) in o.relative_morphs.iter_mut() {
+        map.extend(new_point_values(
+            &defs,
+            first,
+            end,
+            &mesh.attributes.relative_morphs[name],
+        ));
+    }
+    for (name, map) in o.point_uvs.iter_mut() {
+        map.extend(new_point_values(
+            &defs,
+            first,
+            end,
+            &mesh.attributes.point_uvs[name],
+        ));
+    }
+    for (name, map) in o.typed_maps.iter_mut() {
+        let typed = &mesh.attributes.typed_maps[name];
+        let dimension = typed.dimension as usize;
+        if typed.points.is_empty()
+            || dimension == 0
+            || matches!(
+                typed.kind.as_str(),
+                "normal3" | "tangent_basis6" | "position_derivative6"
+            )
+        {
+            continue;
+        }
+        let parts: Vec<BTreeMap<u32, f64>> = (0..dimension)
+            .map(|k| {
+                let component: BTreeMap<u32, f64> = typed
+                    .points
+                    .iter()
+                    .filter_map(|(&v, x)| Some((v, *x.get(k)?)))
+                    .collect();
+                new_point_values(&defs, first, end, &component)
+                    .into_iter()
+                    .collect()
+            })
+            .collect();
+        for id in first..end {
+            if let Some(value) = parts.iter().map(|p| p.get(&id).copied()).collect() {
+                map.points.insert(id, value);
+            }
+        }
     }
     if !out.attributes.creases.is_empty() {
         let edges = out.edges();
