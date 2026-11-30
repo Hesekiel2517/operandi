@@ -124,6 +124,30 @@ pub(super) const COMMANDS: &[Entry] = &[
         .quiet()
         .operandi()
         .example("operandi.scene.snapshot geometry:all"),
+    script("operandi.itemGroup.add", Items, "Puts items (default the selected ones) into the item group called name:, making the group when there is none; one undo step.")
+        .on_editor(
+            "Add items to an item group by name (item_query.rs), making it when missing, as the Groups panel does.",
+            &[
+                jreq("name", "string", "The item group's name."),
+                jopt("items", "string", "Item ids, comma-separated (default the selected items)."),
+            ],
+            crate::item_query::group_run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.itemGroup.add name:AE_Export"),
+    script("operandi.itemGroup.remove", Items, "Takes items (default the selected ones) out of the item group called name:; the group stays; one undo step.")
+        .on_editor(
+            "Remove items from an item group by name (item_query.rs).",
+            &[
+                jreq("name", "string", "The item group's name."),
+                jopt("items", "string", "Item ids, comma-separated (default the selected items)."),
+            ],
+            crate::item_query::group_run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.itemGroup.remove name:AE_Export"),
     script("operandi.scene.sample", Items, "Reads chosen items' world matrices, and cameras' lenses and lights' values, on every frame of a range as JSON, for exporters that bake animation; the document's time doesn't move.")
         .on_editor(
             "Read items over a frame range as JSON (kit API 2): fps, start, end, step, render {width, height}, render_camera, items [{id, name, kind, parent, frames [{frame, world rows, visible, camera {projection, width, height, focal_length_mm, film_width_mm, film_height_mm, film_fit, fov_h, fov_v (degrees, after Film Fit), lens_shift, focus_distance, f_stop, dof, ortho_width}, light {kind, intensity, color, shadows, cone_angle, soft_edge, radius}}]}]. Each frame is posed by keys and the rig; mesh stacks aren't evaluated.",

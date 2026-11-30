@@ -323,4 +323,44 @@ mod tests {
         assert_eq!(of(id), json!(["AE_Export"]));
         assert_eq!(of(other), json!([]));
     }
+
+    /// `operandi.itemGroup.add` makes the group from the selection, adds to
+    /// it later, and `remove` takes items out; each one undo step.
+    #[test]
+    fn item_groups_by_name_from_a_script() {
+        let mut e = crate::Editor::default();
+        let a = new_item(&mut e, "item.create camera");
+        let b = e.scene.add_group_locator().expect("locator");
+        run(&mut e, "operandi.itemGroup.add name:AE_Export");
+        let g = e
+            .scene
+            .groups
+            .iter()
+            .find(|g| g.name == "AE_Export")
+            .expect("made")
+            .id;
+        assert_eq!(e.scene.group_members(g), vec![a]);
+        run(
+            &mut e,
+            &format!("operandi.itemGroup.add name:AE_Export items:{b},{a}"),
+        );
+        assert_eq!(e.scene.group_members(g), vec![a, b]);
+        assert_eq!(e.scene.groups.len(), 1);
+        // Nothing new to add, or nothing to take out, is refused.
+        let again = crate::command_line::run_line(
+            &mut e,
+            &format!("operandi.itemGroup.add name:AE_Export items:{a}"),
+        );
+        assert!(matches!(again, Some(Err(_))), "{again:?}");
+        run(
+            &mut e,
+            &format!("operandi.itemGroup.remove name:AE_Export items:{a}"),
+        );
+        assert_eq!(e.scene.group_members(g), vec![b]);
+        let none =
+            crate::command_line::run_line(&mut e, "operandi.itemGroup.remove name:Nope items:1");
+        assert!(matches!(none, Some(Err(_))), "{none:?}");
+        e.dispatch(crate::Command::Undo).expect("undo remove");
+        assert_eq!(e.scene.group_members(g), vec![a, b]);
+    }
 }

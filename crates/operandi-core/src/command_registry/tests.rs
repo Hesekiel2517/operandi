@@ -214,8 +214,8 @@ fn headless_entries_carry_their_arguments() {
     // operandi.acs.controllerTurn (ACS3 port phase 2),
     // operandi.kit.panelGet, operandi.item.list (kit Python parts),
     // operandi.groups.* (4), operandi.scene.snapshot and
-    // operandi.scene.sample (exporters).
-    assert_eq!(crate::command_exec::specs().count(), 416);
+    // operandi.scene.sample and operandi.itemGroup.add/remove (exporters).
+    assert_eq!(crate::command_exec::specs().count(), 418);
 }
 
 #[test]
