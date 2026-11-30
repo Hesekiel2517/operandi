@@ -10,9 +10,9 @@
 //!   Statistics panel's commands (`operandi.statistics.rename` / `.delete`
 //!   with a `vertices.map:` row), so the History, macros and scripts see
 //!   the same lines.
-use crate::*;
 use crate::tree_list::{self, Cell, ClickHow, Column, RowIcon, Selected, TreeEvent, TreeHooks};
 use crate::tree_list::{TreeRow, TreeSpec};
+use crate::*;
 use operandi_core::statistics::{MapKind, Row, map_names};
 use operandi_core::uv_maps::{UvMapEdit, current_map};
 use std::collections::BTreeSet;

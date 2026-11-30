@@ -13,9 +13,9 @@
 //! the shared form (UIC-80..99): the kit describes the values, Operandi
 //! draws them (KIT-4). Values come back as last OK'd (UIC-95), kept per
 //! kit and importer under [`memory_key`] in the dialog memory.
-use crate::*;
 use crate::import_into::ImportKinds;
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::interchange::Imported;
 use operandi_core::kit_import::{KitImporter, OptionValues};
 use operandi_core::kit_manifest::MeshOpField;

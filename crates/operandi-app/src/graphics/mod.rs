@@ -50,7 +50,7 @@ pub(crate) mod subd_gpu;
 #[cfg(test)]
 pub(crate) mod subd_gpu_tests;
 pub(crate) mod volume_cache;
+pub(crate) mod volume_deform_cache;
 #[cfg(test)]
 pub(crate) mod volume_draw_tests;
 pub(crate) mod volume_gpu;
-pub(crate) mod volume_deform_cache;

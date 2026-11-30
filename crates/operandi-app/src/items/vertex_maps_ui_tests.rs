@@ -1,9 +1,9 @@
 //! The Vertex Maps panel (#147): the list by kind, selecting, renaming
 //! and deleting maps, and closed groups.
 use crate::tests::{draw, pointer};
-use crate::*;
 use crate::tree_list::{ClickHow, TreeEvent};
 use crate::vertex_maps_ui::{Entry, VertexMapsPanel, entries};
+use crate::*;
 use operandi_core::statistics::MapKind;
 use operandi_core::uv_maps::{UvMapEdit, current_map};
 use std::collections::BTreeSet;

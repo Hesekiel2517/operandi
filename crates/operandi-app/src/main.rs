@@ -1,8 +1,8 @@
 mod files;
 #[allow(unused_imports)]
-use files::kit_structure_ui;
-#[allow(unused_imports)]
 use files::kit_import_ui;
+#[allow(unused_imports)]
+use files::kit_structure_ui;
 #[allow(unused_imports)]
 use files::{
     about, app_environment, bug_report, bug_report_capture, file_chooser, file_commands,
@@ -55,21 +55,21 @@ use controls::{
 #[cfg(test)]
 #[allow(unused_imports)]
 use controls::{number_field_tests, numeric_tab_tests, scrub_tests, tree_list_tests};
-#[path = "commands/view_camera.rs"]
-mod view_camera;
-#[cfg(test)]
-#[path = "viewport/work_plane_tests.rs"]
-mod work_plane_tests;
 #[path = "commands/command_history.rs"]
 mod command_history;
 #[path = "commands/command_history_ui.rs"]
 mod command_history_ui;
 mod create_tools;
+#[path = "commands/view_camera.rs"]
+mod view_camera;
+#[cfg(test)]
+#[path = "viewport/work_plane_tests.rs"]
+mod work_plane_tests;
+#[allow(unused_imports)]
+use create_tools::radius_feedback;
 #[cfg(test)]
 #[allow(unused_imports)]
 use create_tools::radius_feedback_tests;
-#[allow(unused_imports)]
-use create_tools::radius_feedback;
 #[cfg(test)]
 #[allow(unused_imports)]
 use create_tools::{
@@ -84,20 +84,20 @@ use create_tools::{
     pen_interactive_ui, primitive_input, primitive_panel, shape_panel, solid_sketch_ui,
 };
 mod items;
-#[cfg(test)]
 #[allow(unused_imports)]
-use items::vertex_maps_ui_tests;
+use items::cable_sim_ui;
 #[allow(unused_imports)]
-use items::vertex_maps_ui;
+use items::python_meshop_ui;
+#[allow(unused_imports)]
+use items::transform_target;
 #[cfg(test)]
 #[allow(unused_imports)]
 use items::transform_target_tests;
 #[allow(unused_imports)]
-use items::transform_target;
+use items::vertex_maps_ui;
+#[cfg(test)]
 #[allow(unused_imports)]
-use items::python_meshop_ui;
-#[allow(unused_imports)]
-use items::cable_sim_ui;
+use items::vertex_maps_ui_tests;
 #[allow(unused_imports)]
 use items::{
     create_utility, duplicate_item_rows, groups_ui, item_common_ui, item_extras_ui, item_list_ui,
@@ -145,17 +145,17 @@ use nodes::{
     node_view_open_tests, node_view_panel_tests, shader_layer_menu_tests,
 };
 mod view;
+use crate::prefs_file::PrefsFile;
+use snaps_panel::SnapPreset;
 #[cfg(test)]
 #[allow(unused_imports)]
-use view::rotate_ring_tests;
+use view::action_center_keys_tests;
 #[cfg(test)]
 #[allow(unused_imports)]
 use view::frame_selection_tests;
 #[cfg(test)]
 #[allow(unused_imports)]
-use view::action_center_keys_tests;
-use crate::prefs_file::PrefsFile;
-use snaps_panel::SnapPreset;
+use view::rotate_ring_tests;
 #[cfg(test)]
 #[allow(unused_imports)]
 use view::{
@@ -358,15 +358,15 @@ mod guide_shortcuts_tests;
 #[path = "commands/i2_route.rs"]
 mod i2_route;
 mod kits;
+#[allow(unused_imports)]
+use kits::kit_manager;
 #[cfg(test)]
 #[allow(unused_imports)]
 use kits::kit_manager_tests;
 #[allow(unused_imports)]
-use kits::kit_view;
-#[allow(unused_imports)]
 use kits::kit_ui;
 #[allow(unused_imports)]
-use kits::kit_manager;
+use kits::kit_view;
 #[allow(unused_imports)]
 use kits::{kit_command_run, kit_commands};
 #[cfg(test)]

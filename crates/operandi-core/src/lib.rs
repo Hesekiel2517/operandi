@@ -75,17 +75,17 @@ pub(crate) use slicing::support_edges;
 pub use slicing::{axis_slice, boolean, dicer, drill, path_slice, slice};
 mod meshops;
 #[allow(unused_imports)]
-pub use meshops::volume_stack;
-#[allow(unused_imports)]
-pub use meshops::meshop_python_data;
-#[allow(unused_imports)]
-pub use meshops::meshop_python;
-#[allow(unused_imports)]
-pub use meshops::meshop_cable_sim;
+pub use meshops::meshop_cable_geometry;
 #[allow(unused_imports)]
 pub(crate) use meshops::meshop_cable_grow;
 #[allow(unused_imports)]
-pub use meshops::meshop_cable_geometry;
+pub use meshops::meshop_cable_sim;
+#[allow(unused_imports)]
+pub use meshops::meshop_python;
+#[allow(unused_imports)]
+pub use meshops::meshop_python_data;
+#[allow(unused_imports)]
+pub use meshops::volume_stack;
 #[allow(unused_imports)]
 pub use meshops::{
     eval_build, eval_graph, eval_state, evaluate, generator_ops, mesh_stack, mesh_stack_deform,
@@ -152,24 +152,6 @@ pub use tools::{
 pub(crate) use tools::{
     live_apply, mid_tool_undo, numeric_session, preset_store, tool_reset, tool_session, tool_yield,
 };
-#[path = "scene_items/item_common.rs"]
-pub mod item_common;
-#[path = "scene_items/item_common_channels.rs"]
-pub mod item_common_channels;
-#[path = "scene_items/item_delete.rs"]
-pub mod item_delete;
-#[path = "scene_items/item_extras.rs"]
-pub mod item_extras;
-#[path = "scene_items/item_groups.rs"]
-pub mod item_groups;
-#[path = "scene_items/item_list.rs"]
-pub mod item_list;
-#[path = "scene_items/polygon_groups.rs"]
-pub mod polygon_groups;
-#[path = "command_registry/scene_sample.rs"]
-pub mod scene_sample;
-#[path = "command_registry/scene_snapshot.rs"]
-pub mod scene_snapshot;
 #[path = "cable/cable_build.rs"]
 mod cable_build;
 #[path = "cable/cable_bundle.rs"]
@@ -200,6 +182,18 @@ mod cable_strands;
 mod cable_ties;
 #[path = "cable/cable_topology.rs"]
 mod cable_topology;
+#[path = "scene_items/item_common.rs"]
+pub mod item_common;
+#[path = "scene_items/item_common_channels.rs"]
+pub mod item_common_channels;
+#[path = "scene_items/item_delete.rs"]
+pub mod item_delete;
+#[path = "scene_items/item_extras.rs"]
+pub mod item_extras;
+#[path = "scene_items/item_groups.rs"]
+pub mod item_groups;
+#[path = "scene_items/item_list.rs"]
+pub mod item_list;
 #[path = "scene_items/item_put.rs"]
 pub mod item_put;
 #[path = "scene_items/item_query.rs"]
@@ -208,6 +202,12 @@ pub mod item_query;
 pub mod item_target;
 #[path = "scene_items/item_transform_ops.rs"]
 pub mod item_transform_ops;
+#[path = "scene_items/polygon_groups.rs"]
+pub mod polygon_groups;
+#[path = "command_registry/scene_sample.rs"]
+pub mod scene_sample;
+#[path = "command_registry/scene_snapshot.rs"]
+pub mod scene_snapshot;
 pub use drop_action::DropAction;
 #[path = "commands/command_record.rs"]
 pub mod command_record;
@@ -366,15 +366,15 @@ pub use set_position::*;
 pub use skeleton_tool::{SkeletonMode, SkeletonOptions, SkeletonOutcome, skeleton_geometry};
 mod kits;
 #[allow(unused_imports)]
-pub use kits::kit_structure;
-#[allow(unused_imports)]
-pub use kits::kit_progress;
-#[allow(unused_imports)]
-pub use kits::kit_panel;
+pub use kits::kit_fields;
 #[allow(unused_imports)]
 pub use kits::kit_meshop;
 #[allow(unused_imports)]
-pub use kits::kit_fields;
+pub use kits::kit_panel;
+#[allow(unused_imports)]
+pub use kits::kit_progress;
+#[allow(unused_imports)]
+pub use kits::kit_structure;
 #[allow(unused_imports)]
 pub use kits::{
     kit_commands, kit_folder, kit_import, kit_live, kit_manifest, kit_reference, kit_render,

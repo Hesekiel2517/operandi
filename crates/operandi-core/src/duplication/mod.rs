@@ -2,6 +2,7 @@
 //! from the crate root with `#[path]`; the root re-exports them, so
 //! `crate::<module>` paths still work.
 
+pub mod best_fit;
 pub mod duplicate;
 pub mod duplicate_copier;
 pub(crate) mod duplicate_hierarchy;
@@ -13,4 +14,3 @@ pub mod mesh_instance;
 pub mod radial;
 pub mod replicator;
 pub mod transform_duplicate;
-pub mod best_fit;

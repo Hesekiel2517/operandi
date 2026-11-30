@@ -18,13 +18,13 @@
 //! for copies and faces. Two tool rows (UIC-132): the file and its
 //! options with the "x of y parts" count, then Import (the main control)
 //! and Cancel, None, All and the funnel (UIC-40).
-use crate::*;
 use crate::kit_import_ui::Destination;
 use crate::tree_list::{
     Cell, Column, Heading, NameStyle, RowIcon, Selected, Side, TreeEvent, TreeHooks, TreeRow,
     TreeSpec, TreeState,
 };
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::kit_import::{KitImporter, OptionValues};
 use operandi_core::kit_structure::{Check, INCLUDE_OPTION, KitStructure, NodeKind, Picks};
 use std::path::PathBuf;

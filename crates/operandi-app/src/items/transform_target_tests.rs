@@ -1,7 +1,7 @@
 //! #146: the Items list's transform-target column in Items mode.
-use crate::*;
 use crate::items_tree::{EDIT, ItemKey, spec};
 use crate::tree_list::{Cell, Heading};
+use crate::*;
 
 /// Two meshes and a Group Locator, apart from each other, in Items mode
 /// with the two meshes selected (the first one primary).

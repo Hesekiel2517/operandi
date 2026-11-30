@@ -10,9 +10,9 @@
 //!   panel (UIC-100..125). A button runs its line with the panel's values
 //!   for the arguments that command takes. Values live in core's
 //!   `kit_panel` table (`operandi.kit.panelGet` / `panelSet`).
-use crate::*;
 use crate::app_menu::{Entry, Menu, line_action};
 use crate::menu_forms::Maker;
+use crate::*;
 use operandi_core::kit_folder::{FoundKit, KitState};
 use operandi_core::kit_manifest::{KITS_MENU, MenuDecl, PANEL_STATUS, PanelButton, PanelField};
 use operandi_core::kit_panel::{self, KitPanel};
