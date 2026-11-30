@@ -383,8 +383,8 @@ pub enum TabAction {
 impl Operandi {
     /// Draws a group's tab strip (UIC-155/156): tabs with cut-off names,
     /// a ▾ for tabs that don't fit, then "+". Returns each shown tab's
-    /// response (the caller adds its right-click menu: Float, Close Tab)
-    /// and what the user asked for.
+    /// response (the caller adds its right-click menu: Float Panel, Float
+    /// Tab, Close Tab) and what the user asked for.
     pub(super) fn group_tabs(
         group: &mut PanelGroup,
         ui: &mut Ui,

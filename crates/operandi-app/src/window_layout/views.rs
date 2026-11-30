@@ -36,9 +36,8 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
         self.app.views.title_of(*pane).into()
     }
 
-    /// The grab hand on every tab: a tab reorders along its own row any
-    /// time; only dragging it out waits for UI build mode (Jason,
-    /// 2026-11-23).
+    /// The grab hand on every tab: a tab reorders along its own row, or
+    /// drags out to float or dock, at any time (UIC-156).
     fn tab_hover_cursor_icon(&self) -> egui::CursorIcon {
         egui::CursorIcon::Grab
     }
@@ -144,6 +143,30 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
                     .clicked()
                 {
                     self.requests.close = Some(pane);
+                    ui.close();
+                }
+            });
+        } else if let Some(&Pane::DockTab(key)) = tiles.get_pane(&tile_id)
+            && let Some((group, _)) = &self.tab_row
+        {
+            // UIC-156: a registry tab in a tab row (a floating panel's, or
+            // the dock tree's) floats and closes from its menu.
+            let source = crate::panel_dot::TabSource::Tree {
+                window: self.window,
+                row: *group,
+                tile: tile_id,
+            };
+            let name = self.app.views.title_of(Pane::DockTab(key));
+            response.context_menu(|ui| {
+                self.app.menu_owned_input = true;
+                if ui.button("Float Tab").clicked() {
+                    self.app.request_float_tab(source);
+                    ui.close();
+                }
+                if let Some(kind) = layouts::kind_named(&name)
+                    && ui.button("Close Tab").clicked()
+                {
+                    self.app.request_close_panel(kind);
                     ui.close();
                 }
             });
@@ -578,7 +601,11 @@ impl Operandi {
                 self.environment.title(),
                 self.views.window_title(&tree)
             );
-            let title_bar = dock_tabs.then(|| self.views.window_title(&tree));
+            // UIC-156: a floating panel of tabs has one header. Alone, the
+            // panel's own header; with company, the tab row. No title
+            // strip above either.
+            let tabs_only = self.dots.tab_windows.contains_key(&id);
+            let title_bar = (dock_tabs && !tabs_only).then(|| self.views.window_title(&tree));
             let spec = floating::OsWindow {
                 id: viewport_id,
                 title,
@@ -593,6 +620,9 @@ impl Operandi {
                     .show(ctx, |ui| {
                         if let Some(title) = &title_bar {
                             app.dock_window_title(ui, floating::DockWindow::Tree(id), title);
+                        }
+                        if tabs_only {
+                            app.dock_float_tabs(ui, id);
                         }
                         let mut body = ui
                             .new_child(UiBuilder::new().max_rect(ui.available_rect_before_wrap()));
@@ -988,8 +1018,16 @@ impl Operandi {
     }
 
     fn draw_registry_dock_tab(&mut self, ui: &mut Ui, key: u32, area: Rect, body: Rect) {
-        let name = self.views.title_of(Pane::DockTab(key));
+        let pane = Pane::DockTab(key);
+        let name = self.views.title_of(pane);
         let kind = layouts::kind_named(&name).unwrap_or(panel_registry::PanelKind::Missing(0));
+        // UIC-156: in a floating panel's tab row the tab is the header
+        // (its menu has Float Tab and Close Tab).
+        if self.dots.tabbed.contains(&pane) {
+            self.panel_dot(ui, crate::panel_dot::Dot::Tab(key), area, None);
+            self.registry_panel_body(ui, area, body, kind, &name);
+            return;
+        }
         let header = Rect::from_min_size(body.min, vec2(body.width(), 22.));
         ui.painter()
             .rect_filled(header, 0., theme::workspace::tab_strip());
@@ -1000,7 +1038,20 @@ impl Operandi {
             crate::typography::standard_font(),
             theme::text(),
         );
-        self.registry_tab_close(ui, kind, Pane::DockTab(key), header, area);
+        // Alone in a floating panel, the header is also the handle that
+        // drags it back to a tab row or a dock target (under the header's
+        // own click and menu, which sit on top).
+        if let Some(&window) = self.dots.dock_windows.get(&pane)
+            && self.dots.tab_windows.get(&window) == Some(&true)
+        {
+            let source = floating::DockWindow::Tree(window);
+            let handle = ui.interact(header, Id::new(("float-tab-handle", key)), Sense::drag());
+            #[cfg(test)]
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(Id::new(("dock-title-test", source)), header));
+            self.track_dock_title(&handle, source);
+        }
+        self.registry_tab_close(ui, kind, pane, header, area);
         self.panel_dot(
             ui,
             crate::panel_dot::Dot::Tab(key),
