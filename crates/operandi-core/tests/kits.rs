@@ -478,13 +478,32 @@ mod helper_route {
         assert!(e.contains("canceled"), "{e}");
         assert!(started.elapsed().as_secs() < 10);
         let pid = std::fs::read_to_string(&pid_file).unwrap();
-        let alive = std::process::Command::new("kill")
-            .args(["-0", pid.trim()])
-            .stderr(std::process::Stdio::null())
-            .status()
-            .unwrap()
-            .success();
-        assert!(!alive, "the helper's worker {pid} still runs");
+        let pid = pid.trim();
+        // The worker is the killed helper's orphan: it can take a moment to
+        // go, and a container's first process may leave it a zombie (dead,
+        // not yet reaped), which `kill -0` still finds. Wait up to 2 s and
+        // count a zombie as stopped.
+        let running = || {
+            let found = std::process::Command::new("kill")
+                .args(["-0", pid])
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap()
+                .success();
+            let zombie = std::fs::read_to_string(format!("/proc/{pid}/stat"))
+                .ok()
+                .and_then(|s| {
+                    s.rsplit_once(')')
+                        .map(|(_, r)| r.trim_start().starts_with('Z'))
+                })
+                .unwrap_or(false);
+            found && !zombie
+        };
+        let waited = std::time::Instant::now();
+        while running() && waited.elapsed().as_millis() < 2000 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(!running(), "the helper's worker {pid} still runs");
     }
 
     #[test]
