@@ -70,6 +70,9 @@ mod snaps_panel;
 mod symmetrize_panel;
 #[path = "transforms/symmetry_ui.rs"]
 mod symmetry_ui;
+#[cfg(test)]
+#[path = "anim/time_settings_tests.rs"]
+mod time_settings_tests;
 use crate::prefs_file::PrefsFile;
 use snaps_panel::SnapPreset;
 #[cfg(test)]

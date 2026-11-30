@@ -1837,9 +1837,30 @@ impl Operandi {
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let r = ui.button("⚙").on_hover_text("Time settings (TK-03)");
-            egui::Popup::menu(&r)
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            // egui keeps one remembered popup at a time, and each dropdown
+            // inside is one: kept there, the popover closed as a dropdown
+            // opened (#215). It keeps its own open flag instead, and a
+            // click outside closes it unless a dropdown was open to take
+            // that click.
+            let id = r.id.with("time-settings");
+            let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+            if r.clicked() {
+                open = !open;
+            }
+            let dropdown_open = egui::Popup::is_any_open(ui.ctx());
+            let shown = egui::Popup::menu(&r)
+                .id(id)
+                .open_bool(&mut open)
+                .close_behavior(egui::PopupCloseBehavior::IgnoreClicks)
                 .show(|ui| self.time_settings(ui));
+            if let Some(shown) = shown
+                && !dropdown_open
+                && !r.clicked()
+                && shown.response.clicked_elsewhere()
+            {
+                open = false;
+            }
+            ui.data_mut(|d| d.insert_temp(id, open));
         });
     }
 
@@ -1851,6 +1872,8 @@ impl Operandi {
         let (r0, r1) = animation::current_range(s);
         let f = |t: Tick| animation::frames(rate, t);
         let mut lines: Vec<String> = Vec::new();
+        // Range field edits, with the drag gesture they fold into.
+        let mut range_edits: Vec<(String, Option<u64>)> = Vec::new();
         egui::Grid::new("time-settings")
             .num_columns(2)
             .show(ui, |ui| {
@@ -1914,14 +1937,40 @@ impl Operandi {
                     ("Current End", "rangeEnd", f(r1)),
                 ] {
                     ui.label(label);
-                    let mut v = value;
+                    // UIC-182: live while dragged, the whole drag one undo
+                    // step. The field reads the scene each frame, so a drag
+                    // that waited for its end never added up (#215). The
+                    // drag's own unrounded value is held between frames,
+                    // so a slow drag adds up too.
+                    let drag_id = ui.id().with(("time-range-drag", key));
+                    let held: Option<(u64, f64)> = ui
+                        .data(|d| d.get_temp(drag_id))
+                        .filter(|_| ui.input(|i| i.pointer.any_down()));
+                    let mut v = held.map_or(value, |(_, at)| at);
                     let r = ui.add(
                         crate::numeric_tab::DragValue::new(&mut v)
                             .speed(0.5)
                             .max_decimals(0),
                     );
-                    if r.drag_stopped() || (r.changed() && !r.dragged()) {
-                        lines.push(format!("operandi.time.settings {key}:{}", fmt(v.round())));
+                    if r.dragged() {
+                        let gesture = held.map_or_else(crate::colour_field::next_gesture, |h| h.0);
+                        ui.data_mut(|d| d.insert_temp(drag_id, (gesture, v)));
+                        if v.round() != value {
+                            range_edits.push((
+                                format!("operandi.time.settings {key}:{}", fmt(v.round())),
+                                Some(gesture),
+                            ));
+                        }
+                    } else {
+                        if held.is_some() {
+                            ui.data_mut(|d| d.remove::<(u64, f64)>(drag_id));
+                        }
+                        if r.changed() && v.round() != value {
+                            range_edits.push((
+                                format!("operandi.time.settings {key}:{}", fmt(v.round())),
+                                None,
+                            ));
+                        }
                     }
                     ui.end_row();
                 }
@@ -1978,6 +2027,12 @@ impl Operandi {
         }
         for line in lines {
             self.execute(&line);
+        }
+        for (line, gesture) in range_edits {
+            let outer = self.editor.history.undo_fold;
+            self.editor.history.undo_fold = gesture.or(outer);
+            self.execute(&line);
+            self.editor.history.undo_fold = outer;
         }
     }
 }
