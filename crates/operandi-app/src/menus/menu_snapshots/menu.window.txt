@@ -10,6 +10,7 @@
   [x] Properties
   [x] Mesh Stack
   UV Maps
+  Vertex Maps
   Preset Browser
   Command History
   Vertex Normal Tools
@@ -39,6 +40,7 @@ Standard
   [x] Properties
   [x] Mesh Stack
   UV Maps
+  Vertex Maps
   Preset Browser
   Command History
   Vertex Normal Tools
@@ -68,6 +70,7 @@ Standard
   [x] Properties
   [x] Mesh Stack
   UV Maps
+  Vertex Maps
   Preset Browser
   Command History
   Vertex Normal Tools
@@ -97,6 +100,7 @@ Standard
   [x] Properties
   [x] Mesh Stack
   UV Maps
+  Vertex Maps
   Preset Browser
   Command History
   Vertex Normal Tools
@@ -126,6 +130,7 @@ Standard
   [x] Properties
   [x] Mesh Stack
   UV Maps
+  Vertex Maps
   Preset Browser
   Command History
   Vertex Normal Tools
@@ -155,6 +160,7 @@ Standard
   [x] Properties
   [x] Mesh Stack
   UV Maps
+  Vertex Maps
   Preset Browser
   Command History
   Vertex Normal Tools
@@ -184,6 +190,7 @@ Standard
   [x] Properties (greyed: Finish the open dialog, menu or drag first)
   [x] Mesh Stack (greyed: Finish the open dialog, menu or drag first)
   UV Maps (greyed: Finish the open dialog, menu or drag first)
+  Vertex Maps (greyed: Finish the open dialog, menu or drag first)
   Preset Browser (greyed: Finish the open dialog, menu or drag first)
   Command History (greyed: Finish the open dialog, menu or drag first)
   Vertex Normal Tools (greyed: Finish the open dialog, menu or drag first)
@@ -213,6 +220,7 @@ Standard (greyed: Finish the open dialog, menu or drag first)
   [x] Properties
   [x] Mesh Stack
   UV Maps
+  Vertex Maps
   Preset Browser
   Command History
   Vertex Normal Tools
