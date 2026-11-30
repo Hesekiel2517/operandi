@@ -36,6 +36,18 @@ Switching context isn't an undo step, and the scene remembers it.
 
 Switch to **Animate Context** to see them. With no tool active, press a controller to select it and drag around it to turn it about the view; the turn is one undo step. The Rotate tool works on a selected controller too. Building again moves the controllers onto the new joints and keeps their animation.
 
+## IK legs and arms
+
+The legs are IK, as in ACS3: you place the foot and the leg follows.
+
+- **Left.Leg_RevHeel (Ctrl)**, the box at the heel, is the foot's main control. Move it to plant the foot; the knee bends to reach it. Turn it to rock the foot back on its heel.
+- **Left.Leg_RevFootTip (Ctrl)**, the flat box at the tip of the toes, rolls the foot up onto its toe tips.
+- **Left.Leg_RevFootBall (Ctrl)**, the box at the ball of the foot, lifts the heel and keeps the toes on the floor, as in a step.
+- **Left.Leg_RevFootToes (Ctrl)** lifts or curls the toes on their own.
+- **Left.Leg_UpVector (Ctrl)**, the small ball out in front of the knee, points the knee: move it sideways to turn the knee in or out.
+
+The arms have **Left.Arm_Hand_IK (Ctrl)** at the wrist and **Left.Arm_PoleVector (Ctrl)** behind the elbow, but they start in FK, as in ACS3; the IK/FK switch that turns arm IK on comes in the next update. While a leg is IK, its FK rings (thigh, shin, foot) don't move it.
+
 ## Spline spine
 
 The spine works the ACS3 way: two big boxes drive it.

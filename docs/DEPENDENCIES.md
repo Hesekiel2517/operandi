@@ -1048,6 +1048,9 @@ constraints. Its
 compiled plug-ins are not used, and nothing from the Modo SDK it builds
 against. Not a crate dependency. Credited in About, the Auto Rig tooltip,
 AUTHORS.md and the guide's Auto Rig page.
+Phase 2 step 3, `acs3_ik.rs` (also with the notice): the Biped preset's
+Leg and Arm IK set-ups (reverse foot pivots, ankle goal, poles, Hand IK
+controller, the legs-IK / arms-FK defaults).
 
 ## Curve fitting from VectorCraft (2026-11-17)
 
