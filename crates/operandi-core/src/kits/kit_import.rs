@@ -58,12 +58,35 @@ pub struct KitImporter {
     /// Its helper answers `structure` (kit_structure.rs): the person picks
     /// parts, and the import gets the option `include`.
     pub structure: bool,
+    /// The option that decides whether the parts are picked first
+    /// ([`KitImporter::picks_parts`]); `None`: always, when `structure`.
+    pub structure_option: Option<String>,
 }
 
 /// An import's option values by key (`{"subd": true}`).
 pub type OptionValues = serde_json::Map<String, serde_json::Value>;
 
 impl KitImporter {
+    /// Whether File > Import shows the Import Structure panel for these
+    /// option values: `structure`, and the `structure_option` (if any) on
+    /// (a check) or past its first choice.
+    pub fn picks_parts(&self, options: &OptionValues) -> bool {
+        if !self.structure {
+            return false;
+        }
+        let Some(key) = &self.structure_option else {
+            return true;
+        };
+        match options.get(key) {
+            Some(serde_json::Value::Bool(on)) => *on,
+            Some(v) => v.as_u64().is_some_and(|i| i > 0),
+            None => self.default_options().get(key).is_some_and(|v| {
+                v.as_bool()
+                    .unwrap_or_else(|| v.as_u64().is_some_and(|i| i > 0))
+            }),
+        }
+    }
+
     /// Every option at its default.
     pub fn default_options(&self) -> OptionValues {
         self.options
@@ -251,6 +274,7 @@ pub fn load(kits: &[FoundKit], state: &KitState) -> LoadReport {
                 timeout: Duration::from_secs(decl.timeout_seconds),
                 options: decl.options.clone(),
                 structure: decl.structure,
+                structure_option: decl.structure_option.clone(),
             });
         }
     }

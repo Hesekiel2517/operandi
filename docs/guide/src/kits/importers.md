@@ -145,6 +145,12 @@ JSON:
   `[[importer.option]]` may not use it.
 - Scripts: `scene.importReference filename:rig.step
   options:{"include":["p:7"]}` imports the same way without the panel.
+- To let the person choose, name a `check` or `choice` option with
+  `structure_option = "<key>"` next to `structure = true`. The panel then
+  opens only when that check is on or that choice is past its first
+  entry; otherwise **OK** imports the whole file straight away. The STEP
+  kit's **Content** (Geometry, Structure) works this way. Without
+  `structure_option` the panel always opens.
 
 ## Choosing the output format
 

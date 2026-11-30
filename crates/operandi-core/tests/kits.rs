@@ -455,6 +455,66 @@ mod helper_route {
         assert!(e.contains("Operandi's"), "{e}");
     }
 
+    /// `structure_option` names the check or choice that decides whether
+    /// the parts are picked first; off or the first choice imports
+    /// straight away.
+    #[test]
+    fn structure_option_decides_whether_parts_are_picked() {
+        let base = manifest("sop", "sop", "h").replace(
+            "timeout_seconds = 2\n",
+            "timeout_seconds = 2\nstructure = true\nstructure_option = \"content\"\n",
+        );
+        let choice = "[[importer.option]]\nkey = \"content\"\nlabel = \"Content\"\n\
+                      kind = \"choice\"\nchoices = [\"Geometry\", \"Structure\"]\ndefault = 0\n";
+        let m = KitManifest::parse(&format!("{base}{choice}")).unwrap();
+        let decl = &m.importers[0];
+        let imp = KitImporter {
+            kit_id: "sop".into(),
+            kit_name: "Sop".into(),
+            kit_dir: PathBuf::new(),
+            label: decl.label.clone(),
+            extensions: decl.extensions.clone(),
+            output: decl.output.clone(),
+            helper: PathBuf::new(),
+            timeout: std::time::Duration::from_secs(1),
+            options: decl.options.clone(),
+            structure: true,
+            structure_option: decl.structure_option.clone(),
+        };
+        let pick = |v: Option<serde_json::Value>| {
+            let mut o = kit_import::OptionValues::new();
+            if let Some(v) = v {
+                o.insert("content".into(), v);
+            }
+            imp.picks_parts(&o)
+        };
+        assert!(
+            !pick(Some(serde_json::json!(0))),
+            "Geometry imports at once"
+        );
+        assert!(pick(Some(serde_json::json!(1))), "Structure picks parts");
+        assert!(!pick(None), "left out: its default, Geometry");
+        // Without structure_option the panel always opens; without
+        // structure never.
+        let always = KitImporter {
+            structure_option: None,
+            ..imp.clone()
+        };
+        assert!(always.picks_parts(&kit_import::OptionValues::new()));
+        let never = KitImporter {
+            structure: false,
+            ..imp.clone()
+        };
+        assert!(!never.picks_parts(&kit_import::OptionValues::new()));
+        // It must name a check or choice, and needs structure = true.
+        let number = choice.replace("kind = \"choice\"", "kind = \"number\"");
+        let e = KitManifest::parse(&format!("{base}{number}")).unwrap_err();
+        assert!(e.contains("check or choice"), "{e}");
+        let unstructured = base.replace("structure = true\n", "");
+        let e = KitManifest::parse(&format!("{unstructured}{choice}")).unwrap_err();
+        assert!(e.contains("needs structure"), "{e}");
+    }
+
     /// Cancel stops the helper and the processes it started, at once.
     #[test]
     fn cancel_stops_the_helper_and_its_workers() {

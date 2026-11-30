@@ -213,7 +213,8 @@ impl Operandi {
 
     /// The options are chosen: an importer with `structure = true` reads
     /// the file's tree first (then the Import Structure panel picks the
-    /// parts, kit_structure_ui.rs); any other imports now.
+    /// parts, kit_structure_ui.rs), unless its `structure_option` is off;
+    /// any other imports now.
     fn after_kit_options(
         &mut self,
         path: &Path,
@@ -221,7 +222,7 @@ impl Operandi {
         options: OptionValues,
         to: Destination,
     ) {
-        if importer.structure {
+        if importer.picks_parts(&options) {
             self.start_kit_job(path, to, Some((importer, options)), |imp, p, _, w| {
                 JobOutcome::Structure(operandi_core::kit_import::read_structure(imp, p, w))
             });
@@ -464,6 +465,7 @@ mod tests {
             timeout: std::time::Duration::from_secs(1),
             options: Vec::new(),
             structure: false,
+            structure_option: None,
         };
         assert_eq!(memory_key(&importer), "kit:step_import:STEP files");
         assert_eq!(title(&importer), "Import STEP files");
@@ -497,5 +499,136 @@ mod tests {
                 .bool("subd")
         );
         assert!(memory.values("Subdivide", &rows).bool("subd"));
+    }
+}
+
+/// The options dialog driven with pointer events, as a person clicks it
+/// (#237: in a test build its fields seemed locked while OK worked).
+#[cfg(test)]
+mod click_tests {
+    use super::*;
+    use crate::tests::{draw, pointer};
+    use egui::accesskit::{self, Role, Toggled};
+
+    const SIZE: Vec2 = vec2(1440., 1000.);
+
+    fn frame(a: &mut Operandi, ctx: &Context, events: Vec<Event>) -> Vec<accesskit::Node> {
+        let out = draw(a, ctx, SIZE, events);
+        out.platform_output
+            .accesskit_update
+            .expect("AccessKit enabled")
+            .nodes
+            .into_iter()
+            .map(|(_, n)| n)
+            .collect()
+    }
+
+    fn rect(n: &accesskit::Node) -> Rect {
+        let b = n.bounds().expect("bounds");
+        Rect::from_min_max(
+            pos2(b.x0 as f32, b.y0 as f32),
+            pos2(b.x1 as f32, b.y1 as f32),
+        )
+    }
+
+    fn find(nodes: &[accesskit::Node], role: Role, label: &str) -> accesskit::Node {
+        nodes
+            .iter()
+            .find(|n| n.role() == role && n.label().or(n.value()) == Some(label))
+            .unwrap_or_else(|| panic!("no {role:?} {label}"))
+            .clone()
+    }
+
+    /// Hover, press and release over three frames.
+    fn click(a: &mut Operandi, ctx: &Context, at: Pos2) {
+        frame(a, ctx, vec![Event::PointerMoved(at)]);
+        frame(a, ctx, vec![pointer(at, true, Modifiers::NONE)]);
+        frame(a, ctx, vec![pointer(at, false, Modifiers::NONE)]);
+    }
+
+    /// An importer shaped like the STEP kit's: a choice, a distance and a
+    /// check.
+    fn ask(a: &mut Operandi) {
+        let text = "[kit]\nid = \"clk\"\nname = \"Clk\"\nversion = \"1\"\napi_version = 2\n\
+                    licence = \"MIT\"\n[[importer]]\nlabel = \"Clk files\"\n\
+                    extensions = [\"clk\"]\noutput = \"usda\"\n[importer.helper]\nany = \"h\"\n\
+                    [[importer.option]]\nkey = \"polys\"\nlabel = \"Polygons\"\nkind = \"choice\"\n\
+                    choices = [\"Triangles\", \"Quads\", \"N-Gons\"]\ndefault = 0\n\
+                    [[importer.option]]\nkey = \"tolerance\"\nlabel = \"Tolerance\"\n\
+                    kind = \"distance\"\ndefault = 0.00005\n\
+                    [[importer.option]]\nkey = \"dedup\"\nlabel = \"Instances\"\n\
+                    kind = \"check\"\ndefault = true\n";
+        let m = operandi_core::kit_manifest::KitManifest::parse(text).unwrap();
+        let importer = KitImporter {
+            kit_id: "clk".into(),
+            kit_name: "Clk".into(),
+            kit_dir: PathBuf::new(),
+            label: "Clk files".into(),
+            extensions: vec!["clk".into()],
+            output: "usda".into(),
+            helper: PathBuf::new(),
+            timeout: std::time::Duration::from_secs(1),
+            options: m.importers[0].options.clone(),
+            structure: false,
+            structure_option: None,
+        };
+        let rows = rows(&importer.options);
+        let mut form = form::Dialog::with_defaults(&title(&importer), rows);
+        form.title = memory_key(&importer);
+        a.kit_import_ask = Some(KitImportAsk {
+            path: "/nowhere/a.clk".into(),
+            importer,
+            to: Destination::NewScene,
+            form,
+        });
+    }
+
+    #[test]
+    fn kit_import_options_take_clicks() {
+        let ctx = Context::default();
+        crate::theme::install(&ctx);
+        ctx.enable_accesskit();
+        let mut a = Operandi::empty();
+        ask(&mut a);
+        frame(&mut a, &ctx, vec![]);
+        let nodes = frame(&mut a, &ctx, vec![]);
+        // A check box toggles.
+        let check = find(&nodes, Role::CheckBox, "Instances");
+        assert_eq!(check.toggled(), Some(Toggled::True));
+        click(&mut a, &ctx, rect(&check).center());
+        let nodes = frame(&mut a, &ctx, vec![]);
+        assert_eq!(
+            find(&nodes, Role::CheckBox, "Instances").toggled(),
+            Some(Toggled::False)
+        );
+        // A choice opens its list, even when a slow frame gets the press
+        // and the release together, and takes the pick.
+        let at = rect(&find(&nodes, Role::ComboBox, "Triangles")).center();
+        frame(
+            &mut a,
+            &ctx,
+            vec![
+                Event::PointerMoved(at),
+                pointer(at, true, Modifiers::NONE),
+                pointer(at, false, Modifiers::NONE),
+            ],
+        );
+        let nodes = frame(&mut a, &ctx, vec![]);
+        let quads = nodes
+            .iter()
+            .find(|n| n.role() != Role::ComboBox && n.label().or(n.value()) == Some("Quads"))
+            .expect("the list opened")
+            .clone();
+        click(&mut a, &ctx, rect(&quads).center());
+        let nodes = frame(&mut a, &ctx, vec![]);
+        find(&nodes, Role::ComboBox, "Quads");
+        let ask = a.kit_import_ask.as_ref().expect("still open");
+        let values = option_values(&ask.importer.options, &ask.form.values);
+        assert_eq!(values["polys"], json!(1));
+        assert_eq!(values["dedup"], json!(false));
+        // Cancel closes it.
+        let cancel = find(&nodes, Role::Button, "Cancel");
+        click(&mut a, &ctx, rect(&cancel).center());
+        assert!(a.kit_import_ask.is_none(), "Cancel closes it");
     }
 }
