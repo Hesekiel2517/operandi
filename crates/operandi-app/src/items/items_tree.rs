@@ -102,6 +102,19 @@ impl Operandi {
             action: None,
         };
         let events = tree_list::show(ui, &spec, &mut state, &rows, &mut hooks, &mut editors);
+        // #188: dragged items can be let go over a pass group in Groups.
+        if let Some(keys) = state.dragged() {
+            let ids: Vec<u64> = keys
+                .iter()
+                .filter_map(|k| match k {
+                    ItemKey::Item(_, id) => Some(*id),
+                    _ => None,
+                })
+                .collect();
+            if !ids.is_empty() {
+                egui::DragAndDrop::set_payload(ui.ctx(), crate::pass_group_tree_ui::ItemsDrag(ids));
+            }
+        }
         let menu_action = hooks.action.take();
         self.text_editors = editors;
         // Write the search row back into the filter.

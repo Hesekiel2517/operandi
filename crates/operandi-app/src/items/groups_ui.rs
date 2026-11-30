@@ -290,6 +290,7 @@ impl Operandi {
         let events = tree_list::show(ui, &spec, &mut state, &rows, &mut hooks, &mut editors);
         self.text_editors = editors;
         self.groups_tree = state;
+        self.pass_group_drops(ui);
         for event in events {
             match event {
                 TreeEvent::Click { key, how } if Operandi::is_pass_key(key) => {

@@ -23,6 +23,8 @@ Every pass group also shows in the **Groups** panel, below the item groups, with
 - **Items**: the group's own list of items. Right-click **Items** for **Add Selected Items**, **Add Selected Items with Visibility** (the items and their Visible channel, so passes can show or hide them), **Remove Selected Items**, **Remove Selected Items and Their Channels** and **Remove All Items**. Click **Items** to select them. Right-click one item to take it out, with or without its channels.
 - **Channels**: the channels the passes override, each shown with the item it belongs to (`pos.X  Cube`). Right-click **Channels** for **Add Selected Channels**, **Remove Selected Channels** and **Remove All Channels**; right-click one channel to take it out.
 
+You can also drag: items from the Items list or the 3D view, or channels by their label in Properties or the Channels panel, and let go anywhere on a pass group's rows. Items join its Items, channels its Channels; the group is outlined while you hover it. Dragging a selected channel's label brings every selected channel.
+
 Being in Items changes no value by itself. The group's items are what **Channels ▾** in the Render Passes panel lists next to the selected items, and what **Passes from selected items** uses when nothing is selected. Taking a channel out drops what every pass stores for it; with a pass active, the channel goes back to its base value.
 
 **New Pass Group** on the Groups panel's tool row makes a pass group from the selected channels and items. The Render Passes panel's **⋯** menu has **Add Selected Items** and **Remove Selected Items** too.

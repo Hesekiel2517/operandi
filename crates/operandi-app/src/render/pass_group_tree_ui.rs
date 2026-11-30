@@ -11,6 +11,11 @@
 //! - Channels: right-click Channels to add or remove the selected
 //!   channels; a channel's menu removes it.
 //!
+//! Drag and drop: items dragged from the Items list or the 3D view, and
+//! channels dragged by their label in Properties or the Channels panel,
+//! join the pass group they are let go over (Items or Channels, whichever
+//! fits; anywhere on the group's rows).
+//!
 //! Every change runs as an `operandi.passGroup.*` / `operandi.pass.*`
 //! command line, so it is one undo step and shows in the Command History.
 //! The rows sit below the item groups (UIC-153's tree list); provisional
@@ -21,6 +26,11 @@ use crate::icons::Icon;
 use crate::tree_list::{Cell, ClickHow, RowIcon, Selected, TreeRow};
 use crate::unavailable::Gate;
 use eframe::egui::{self, Button, Ui};
+
+/// Items dragged from the Items list (#188): let go over a pass group in
+/// the Groups panel, they join its Items.
+#[derive(Clone, Debug)]
+pub(crate) struct ItemsDrag(pub(crate) Vec<u64>);
 
 fn open_key(key: GroupKey) -> egui::Id {
     egui::Id::new(("pass-group-open", key))
@@ -180,6 +190,104 @@ impl Operandi {
             line.push_str(&format!(" items:{ids}"));
         }
         self.execute(&line);
+    }
+
+    /// The pass group whose rows in the Groups list are under `pos`, while
+    /// the list shows.
+    pub(crate) fn pass_group_row_at(&self, pos: egui::Pos2) -> Option<u64> {
+        if !self.front_panel(crate::panel_registry::PanelKind::Groups) {
+            return None;
+        }
+        self.groups_tree
+            .rects
+            .iter()
+            .find(|(key, rect)| Self::is_pass_key(*key) && rect.contains(pos))
+            .map(|(key, _)| key.pass_group())
+    }
+
+    /// Items join pass group `gid` (one undo step), with a status line.
+    pub(crate) fn add_items_to_pass_group(&mut self, gid: u64, items: &[u64]) {
+        if items.is_empty() {
+            return;
+        }
+        let ids = items
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        self.execute(&format!(
+            "operandi.passGroup.addItems group:{gid} items:{ids}"
+        ));
+        self.status = format!(
+            "Added {} to the pass group's Items",
+            plural(items.len(), "item", "items")
+        );
+    }
+
+    /// Drops onto the pass group rows, after the Groups list is drawn:
+    /// items (Items list) or channels (a row label) let go over a group's
+    /// rows join it. While something is dragged over one, its group row
+    /// is outlined.
+    pub(crate) fn pass_group_drops(&mut self, ui: &Ui) {
+        use crate::form::rows::ChannelDrag;
+        let ctx = ui.ctx().clone();
+        let items = egui::DragAndDrop::has_payload_of_type::<ItemsDrag>(&ctx);
+        let channels = egui::DragAndDrop::has_payload_of_type::<ChannelDrag>(&ctx);
+        if !items && !channels {
+            return;
+        }
+        let Some(pos) = ctx.pointer_latest_pos() else {
+            return;
+        };
+        if !ui.clip_rect().contains(pos) {
+            return;
+        }
+        let Some(gid) = self.pass_group_row_at(pos) else {
+            return;
+        };
+        if let Some((_, rect)) = self
+            .groups_tree
+            .rects
+            .iter()
+            .find(|(k, _)| *k == GroupKey::PassGroup(gid))
+        {
+            ui.painter().rect_stroke(
+                rect.expand(1.),
+                2.,
+                egui::Stroke::new(1.5_f32, crate::theme::orange()),
+                egui::StrokeKind::Inside,
+            );
+        }
+        if !ctx.input(|i| i.pointer.any_released()) {
+            return;
+        }
+        // take_payload empties the slot whatever its type: ask first.
+        if items && let Some(drag) = egui::DragAndDrop::take_payload::<ItemsDrag>(&ctx) {
+            self.add_items_to_pass_group(gid, &drag.0);
+        } else if channels && let Some(drag) = egui::DragAndDrop::take_payload::<ChannelDrag>(&ctx)
+        {
+            let list: Vec<String> = if drag.selected {
+                self.editor
+                    .anim
+                    .selected_channels
+                    .iter()
+                    .map(|k| k.text())
+                    .collect()
+            } else {
+                drag.channels.clone()
+            };
+            if list.is_empty() {
+                return;
+            }
+            self.execute(&format!(
+                "operandi.passGroup.addChannels group:{gid} channels:{}",
+                arg(&list.join(","))
+            ));
+            self.status = format!(
+                "Added {} to the pass group",
+                plural(list.len(), "channel", "channels")
+            );
+        }
     }
 
     /// Whether `key` is one of the pass group rows.
@@ -473,6 +581,21 @@ impl Operandi {
             _ => return,
         };
         self.execute(&line);
+    }
+}
+
+impl GroupKey {
+    /// The pass group a pass group row belongs to (0 for item group rows).
+    fn pass_group(self) -> u64 {
+        match self {
+            GroupKey::PassGroup(g)
+            | GroupKey::PassPart(g, _)
+            | GroupKey::Pass(g, _)
+            | GroupKey::AddPass(g)
+            | GroupKey::PassItem(g, _)
+            | GroupKey::PassChannel(g, _) => g,
+            GroupKey::Group(_) | GroupKey::Member(..) => 0,
+        }
     }
 }
 

@@ -122,3 +122,68 @@ fn new_pass_group_takes_the_selected_items_in_one_step() {
     assert_eq!(g.items, [id]);
     assert_eq!(a.editor.history.undo.len(), steps + 1);
 }
+
+/// Lets go of whatever is being dragged over `pos`.
+fn release(a: &mut Operandi, ctx: &Context, pos: Pos2) {
+    draw(
+        a,
+        ctx,
+        SIZE,
+        vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+}
+
+#[test]
+fn dropping_items_and_channels_on_a_pass_group_adds_them() {
+    let mut a = box_app();
+    let id = a.editor.scene.active().unwrap().id;
+    a.execute("operandi.passGroup.create name:Looks");
+    let gid = a.editor.scene.current_pass_group().unwrap().id;
+    let ctx = Context::default();
+    a.upper_frame.show_page(crate::groups_ui::GROUPS_PAGE);
+    draw(&mut a, &ctx, SIZE, vec![]);
+    draw(&mut a, &ctx, SIZE, vec![]);
+    // Items from the Items list, let go over the group's Items row.
+    let items = row(&a, GroupKey::PassPart(gid, PassPart::Items));
+    egui::DragAndDrop::set_payload(&ctx, crate::pass_group_tree_ui::ItemsDrag(vec![id]));
+    release(&mut a, &ctx, items);
+    assert_eq!(a.editor.scene.pass_group(gid).unwrap().items, [id]);
+    assert!(!egui::DragAndDrop::has_any_payload(&ctx));
+    // A channel label, let go over the group's Channels row.
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let channels = row(&a, GroupKey::PassPart(gid, PassPart::Channels));
+    egui::DragAndDrop::set_payload(
+        &ctx,
+        crate::form::rows::ChannelDrag {
+            channels: vec![format!("{id}:pos.Y")],
+            selected: false,
+        },
+    );
+    assert!(egui::DragAndDrop::has_payload_of_type::<
+        crate::form::rows::ChannelDrag,
+    >(&ctx));
+    assert_eq!(a.pass_group_row_at(channels), Some(gid));
+    release(&mut a, &ctx, channels);
+    let texts: Vec<String> = a
+        .editor
+        .scene
+        .pass_group(gid)
+        .unwrap()
+        .channels
+        .iter()
+        .map(|c| c.text())
+        .collect();
+    assert_eq!(texts, [format!("{id}:pos.Y")], "{}", a.status);
+    // Let go anywhere else: nothing joins.
+    egui::DragAndDrop::set_payload(&ctx, crate::pass_group_tree_ui::ItemsDrag(vec![id]));
+    release(&mut a, &ctx, Pos2::new(5., 5.));
+    assert_eq!(a.editor.scene.pass_group(gid).unwrap().items, [id]);
+}
