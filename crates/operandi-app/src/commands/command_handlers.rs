@@ -1104,6 +1104,9 @@ fn menu_commands(r: &mut Commands) {
     on_words(r, &["operandi.lasso.partial"], |a, c| {
         set_flag(a, c.rest, |a| &mut a.lasso_partial)
     });
+    on_words(r, &["operandi.lasso.within"], |a, c| {
+        set_flag(a, c.rest, |a| &mut a.lasso_within)
+    });
     on_words(r, &["operandi.view.hydra"], |a, c| match on_word(c.rest) {
         Ok(on) => {
             let now = on.unwrap_or(!a.storm_on(a.active_view));
@@ -1487,10 +1490,14 @@ fn select_answers(r: &mut Commands) {
         CommandState::lit(a.lasso_partial)
     })
     .unwrap_or_else(|e| panic!("{e}"));
+    r.answer("operandi.lasso.within", |a, _| {
+        CommandState::lit(a.lasso_within)
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
 }
 
 /// Why Render and Preview are greyed in a build without Cycles.
-const NO_CYCLES: &str = "This build has no Cycles renderer";
+pub(crate) const NO_CYCLES: &str = "This build has no Cycles renderer";
 
 fn form_editor(r: &mut Commands) {
     on_words(r, FORM_COMMANDS, |a, c| {
@@ -1955,6 +1962,7 @@ fn phrases(r: &mut Commands) {
     crate::python_ui::register(r);
     crate::pie_forms::register(r);
     crate::panel_popover::register(r);
+    crate::window_pie::register(r);
     crate::form_icons::register(r);
     on_words(r, &["view.topologyMode"], |a, c| {
         a.set_topology_mode(c.rest)
@@ -2072,6 +2080,9 @@ fn phrases(r: &mut Commands) {
     });
     on_words(r, &["operandi.autoPart"], |a, c| {
         a.kit_dialog_line(taz_kits_dialog::KitDialogKind::AutoPart, c.rest)
+    });
+    on_words(r, &["poly.skeleton"], |a, c| {
+        a.kit_dialog_line(taz_kits_dialog::KitDialogKind::Skeleton, c.rest)
     });
     on(r, &["select.shortestPath"], |a, _| a.shortest_path());
     on(r, &["select.conditionalLoop"], |a, _| a.conditional_loop());

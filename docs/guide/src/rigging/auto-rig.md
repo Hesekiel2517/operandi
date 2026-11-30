@@ -1,4 +1,4 @@
-<!-- help-ids: operandi.acs.rigAdd, operandi.acs.guideFit, operandi.acs.guideMove, operandi.acs.guideMirror, operandi.acs.guideReset, operandi.acs.options, operandi.acs.context, operandi.acs.controllerTurn, operandi.acs.build, operandi.acs.bind, operandi.acs.query ; template: tool ; since: 0.1.0 -->
+<!-- help-ids: operandi.acs.rigAdd, operandi.acs.guideFit, operandi.acs.guideMove, operandi.acs.guideMirror, operandi.acs.guideReset, operandi.acs.options, operandi.acs.context, operandi.acs.controllerMove, operandi.acs.controllerTurn, operandi.acs.build, operandi.acs.bind, operandi.acs.query ; template: tool ; since: 0.1.0 -->
 # Auto Rig
 
 **Auto Rig** builds a biped skeleton for your character: you fit a set of guides to the character, build the skeleton from them and bind the mesh to it.
@@ -36,7 +36,18 @@ Switching context isn't an undo step, and the scene remembers it.
 
 Switch to **Animate Context** to see them. With no tool active, press a controller to select it and drag around it to turn it about the view; the turn is one undo step. The Rotate tool works on a selected controller too. Building again moves the controllers onto the new joints and keeps their animation.
 
-The spine and shoulders are plain FK chains for now; ACS3's spline spine, IK limbs, foot roll and IK/FK switching come in later steps.
+## Spline spine
+
+The spine works the ACS3 way: two big boxes drive it.
+
+- **Spine_Lower (Ctrl)**, the flat box at the bottom of the spine, carries the hips and legs. Turn it to swing the pelvis; the spine above bends to follow.
+- **Spine_Upper (Ctrl)**, the box at the chest, carries the chest, neck, head and arms. Move it (with the Move tool) to lean the upper body; turn it to twist or bend the chest. The vertebrae between bend smoothly from one box to the other, each turning a little more than the one below it, and keep their lengths.
+- **Spine_Hips (Ctrl)**, the ring below Lower, turns only the pelvis and legs.
+- Each vertebra and the chest also has a small **Tweak** ring that rides on the spine. Turn or move one to adjust that vertebra alone; the vertebrae above it come along.
+
+The parts that make the spine bend (its outputs and the points it aims at) are hidden in every context. Changing **Vertebrae** or moving the spine guides and building again rebuilds the spine to match.
+
+The shoulders are plain FK for now; ACS3's IK limbs, foot roll, IK/FK switching and spine stretch come in later steps.
 
 ## Properties
 

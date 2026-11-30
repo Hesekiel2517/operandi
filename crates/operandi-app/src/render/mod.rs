@@ -13,6 +13,9 @@ pub(crate) mod exr_multilayer;
 pub(crate) mod light_tier2_ui;
 pub(crate) mod light_tier3_ui;
 pub(crate) mod lpe_rows;
+pub(crate) mod pass_group_tree_ui;
+#[cfg(test)]
+pub(crate) mod pass_group_tree_ui_tests;
 pub(crate) mod post_effects_ui;
 pub(crate) mod render_item_ui;
 #[cfg(all(test, feature = "cycles", feature = "usd"))]

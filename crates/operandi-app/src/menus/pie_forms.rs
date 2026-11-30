@@ -186,6 +186,9 @@ impl Operandi {
         if id == pie_menu::LAYOUTS {
             return Some(self.layouts_pie());
         }
+        if id == crate::window_pie::PIE {
+            return Some(self.windows_pie());
+        }
         let form = self.forms.get(&id)?;
         (form.style == Style::Pie).then(|| pie_from_form(&self.forms, form))
     }
@@ -200,6 +203,7 @@ impl Operandi {
             .filter(|id| self.forms.get(id).is_some_and(|f| f.style == Style::Pie))
             .map(str::to_owned)
             .chain(std::iter::once(pie_menu::LAYOUTS.to_owned()))
+            .chain(std::iter::once(crate::window_pie::PIE.to_owned()))
             .collect();
         ids.sort();
         ids

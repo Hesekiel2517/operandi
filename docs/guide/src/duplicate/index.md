@@ -12,6 +12,12 @@ versions:
 | **Instancer** | One **Instancer** item with a point per copy, drawn as boxes until shaded. Light on memory for thousands of copies. |
 | **Transform** | No copies: moves the selected *items* onto the places the tool works out, one item per place. |
 
+You can also make an empty Instancer by hand: **Add Item ▾ › Particles ›
+Instancer** in the Items list (or type `item.create replicator`). In its
+**Instancer** tab in Properties, pick a **Point Source** (the mesh whose
+points place the copies) and a **Prototype** (the item copied). It shows
+nothing until both are picked.
+
 Each tool has a *generator* (where the copies go) and an *effector* (what
 happens to them), shown as sections in **Tool Properties**. Most wait for
 a first click in the view before they start.

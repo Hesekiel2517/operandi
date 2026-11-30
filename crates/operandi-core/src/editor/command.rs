@@ -120,6 +120,8 @@ pub enum Command {
     HeatWeight(crate::heat_weight::HeatWeightOptions),
     /// Auto Part by Distance (`operandi.autoPart`, auto_part.rs): one step.
     AutoPart(crate::auto_part::AutoPartOptions),
+    /// Straight Skeleton (`poly.skeleton`, skeleton_tool.rs): one step.
+    Skeleton(crate::SkeletonOptions),
     /// Select tab tools (select_tools.rs, SL-xx): one undo step that
     /// changes only the selection.
     SelectTool(crate::select_tools::SelectRequest),
@@ -493,6 +495,11 @@ pub enum Command {
     /// POP-PHY-10 Duplicate: a coincident copy of the selected item, named
     /// "Name (2)" (the next free number), alone selected.
     DuplicateItem,
+    /// #184 / IT-PHY-04: before a Ctrl+Shift handle drag of a transform
+    /// tool, copies of every selected item (Duplicate) or instances of the
+    /// selected mesh items (Instance), in place; the copies end up
+    /// selected (transform_duplicate.rs).
+    DuplicateForDrag(crate::transform_duplicate::TransformDuplicate),
     /// DX-38 Instance: an instance of each selected mesh item in the same
     /// place (duplicate_items.rs); the instances end up selected.
     InstanceItems,

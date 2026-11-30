@@ -118,6 +118,9 @@ impl Operandi {
         kinds: ImportKinds,
         rest_at: Option<glam::DVec3>,
     ) -> bool {
+        if self.refuse_empty_file("Import", path) {
+            return false;
+        }
         let name = crate::preset_browser::folder_name(path);
         let (mut scene, notes) = match read_scene_file(path) {
             Ok(r) => r,

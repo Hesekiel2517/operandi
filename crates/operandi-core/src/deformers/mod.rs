@@ -12,6 +12,7 @@ pub mod falloff_random;
 pub mod falloff_reach;
 pub mod falloff_screen;
 pub mod heat_weight;
+pub mod laplacian_smooth;
 pub mod poly_haul;
 pub mod poly_haul_modes;
 pub mod tweak;

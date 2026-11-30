@@ -113,7 +113,9 @@ fn only_types_operandi_makes_are_listed() {
     rect(&a, "Add Item menu: Locators");
     // Deformers has Muscle (MU-16).
     rect(&a, "Add Item menu: Deformers");
-    for gone in ["Forces", "Particles", "Other"] {
+    // Particles has the Instancer (issue #134).
+    rect(&a, "Add Item menu: Particles");
+    for gone in ["Forces", "Other"] {
         assert!(
             !a.toolbox_rects
                 .contains_key(&format!("Add Item menu: {gone}")),
@@ -124,6 +126,9 @@ fn only_types_operandi_makes_are_listed() {
     hover(&mut a, &ctx, locators);
     rect(&a, "Add Item: Group Locator");
     assert!(!a.toolbox_rects.contains_key("Add Item: Texture Locator"));
+    let particles = rect(&a, "Add Item menu: Particles").center();
+    hover(&mut a, &ctx, particles);
+    rect(&a, "Add Item: Instancer");
 }
 
 #[test]

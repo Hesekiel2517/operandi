@@ -216,3 +216,35 @@ fn choosing_an_action_is_not_an_undo_step() {
         vec![rig.left, rig.right]
     );
 }
+
+/// #188: selected items dragged from the 3D view onto a render pass
+/// group's rows in the Groups list join its Items (one undo step).
+#[test]
+fn dragging_items_onto_a_pass_group_adds_them() {
+    let mut rig = Rig::new(DropAction::None);
+    rig.a.run(Command::SelectItem(Some(rig.left)));
+    rig.a.execute("operandi.passGroup.create name:Looks");
+    let gid = rig.a.editor.scene.current_pass_group().unwrap().id;
+    rig.a.upper_frame.show_page(crate::groups_ui::GROUPS_PAGE);
+    rig.frame(vec![]);
+    rig.frame(vec![]);
+    let to = rig
+        .a
+        .groups_tree
+        .rects
+        .iter()
+        .find(|(k, _)| *k == crate::groups_ui::GroupKey::PassGroup(gid))
+        .expect("the pass group row")
+        .1
+        .center();
+    let steps = rig.a.editor.history.undo.len();
+    let from = rig.over(rig.left);
+    rig.drag(from, to);
+    assert_eq!(
+        rig.a.editor.scene.pass_group(gid).unwrap().items,
+        [rig.left],
+        "{}",
+        rig.a.status
+    );
+    assert_eq!(rig.a.editor.history.undo.len(), steps + 1);
+}

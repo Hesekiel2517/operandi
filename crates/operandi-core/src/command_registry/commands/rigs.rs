@@ -56,12 +56,25 @@ pub(super) const COMMANDS: &[Entry] = &[
         .ui()
         .operandi()
         .example("operandi.acs.context context:form"),
+    script("operandi.acs.controllerMove", Items, "Move Controller (ACS3 port phase 2): an Auto Rig controller moves by a world offset; the joints it drives follow, and Lower and Upper bend the spline spine.")
+        .on_editor(
+            "Move one of the rig's controllers by offset (a world x,y,z), one undo step. The joints it drives follow; moving the spine's Lower (spine.C.lower) or Upper (spine.C.upper) controller bends the vertebrae between them. Controllers show and pick in the Animate context.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jreq("controller", "string", "The controller's id, the role of the joint it drives (spine.C.chest), or spine.C.lower / spine.C.upper."),
+            jreq("offset", "string", "The world move x,y,z."),
+        ],
+            crate::character_rig_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.controllerMove controller:spine.C.upper offset:0.1,0,0"),
     script("operandi.acs.controllerTurn", Items, "Turn Controller (ACS3 port phase 2): an Auto Rig FK controller turns about a world axis through its centre; its joints follow.")
         .on_editor(
             "Turn one of the rig's controllers by angle (radians) about axis (a world direction, default 0,0,1) through its own centre, one undo step. The joint it drives, and the joints under that one, follow. Controllers show and pick in the Animate context.",
             &[
             jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
-            jreq("controller", "string", "The controller's id, or the role of the joint it drives (arm.L.forearm)."),
+            jreq("controller", "string", "The controller's id, the role of the joint it drives (arm.L.forearm), or spine.C.lower / spine.C.upper."),
             jopt("axis", "string", "The world axis x,y,z to turn about (default 0,0,1)."),
             jreq("angle", "number", "How far to turn, in radians."),
         ],
@@ -136,9 +149,9 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.acs.options spine:4"),
-    script("operandi.acs.query", Items, "Reads the scene's character rigs as JSON (UIC-163): context, options, modules, guides, joints and bound meshes.")
+    script("operandi.acs.query", Items, "Reads the scene's character rigs as JSON (UIC-163): context, options, modules, guides, joints, controllers, the spline spine's items and bound meshes.")
         .on_editor(
-            "Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides and joints (role, id, name, side, parent, world position) and boundMeshes. rig limits it to one.",
+            "Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now) and boundMeshes. rig limits it to one.",
             &[jopt("rig", "integer", "Only this rig.")],
             crate::character_rig_commands::run,
         )
@@ -422,6 +435,8 @@ pub(super) const COMMANDS: &[Entry] = &[
             jopt("open", "boolean", "Open the result in the system player after (default true)."),
             jopt("format", "string", "mp4 (default; also movie), mov (ProRes) or images (a PNG sequence). A movie needs ffmpeg; without it the images are kept."),
             jopt("keep", "boolean", "Keep the frames in <name>_frames beside the movie (default false)."),
+            jopt("step", "number", "Record every step-th frame, 1 to 100 (default 1); the movie plays at the scene rate divided by it."),
+            jopt("burnIn", "boolean", "Burn the frame number into the movie's lower left corner (default false; needs ffmpeg's drawtext, skipped with a note when it has none)."),
         ],
             crate::anim_commands::run,
         )

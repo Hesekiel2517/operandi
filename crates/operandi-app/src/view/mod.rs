@@ -22,6 +22,8 @@ pub(crate) mod cursor_wrap;
 pub(crate) mod duplicate_view;
 #[cfg(test)]
 pub(crate) mod extend_handles_tests;
+#[cfg(test)]
+pub(crate) mod gizmo_grab_tests;
 pub(crate) mod handle_ids;
 pub(crate) mod handle_tips;
 #[cfg(test)]
@@ -40,6 +42,8 @@ pub(crate) mod plane_handles_tests;
 pub(crate) mod selection_normals;
 pub(crate) mod slice_view;
 pub(crate) mod snap_kinds;
+#[cfg(test)]
+pub(crate) mod snap_occluder_tests;
 pub(crate) mod snap_service;
 #[cfg(test)]
 pub(crate) mod snap_service_tests;

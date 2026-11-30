@@ -82,6 +82,11 @@ pub(crate) fn register(r: &mut Commands) {
                 a.status = "Animation is off (OPERANDI_ANIMATION=0 in the environment)".into();
                 return;
             }
+            // Docked (the Windows pie): it shows there, not in a window.
+            if a.registry_panel_open(crate::panel_registry::PanelKind::Schematic) {
+                a.status = "The Schematic is docked in the main window".into();
+                return;
+            }
             a.schematic.open = !a.schematic.open;
         },
     )
@@ -186,6 +191,11 @@ impl Operandi {
         if !self.schematic.open || !crate::anim_switch::enabled() {
             return;
         }
+        // Docked in the main window: shown there instead (window_pie.rs).
+        if self.registry_panel_open(crate::panel_registry::PanelKind::Schematic) {
+            self.schematic.open = false;
+            return;
+        }
         const PLACE: &str = "schematic";
         let place = self.palettes.places.get(PLACE).copied();
         let size = place.map_or([900., 520.], |p| p.size);
@@ -220,6 +230,15 @@ impl Operandi {
         self.palettes.places.insert(PLACE.into(), place);
         if !shown.open {
             self.schematic.open = false;
+        }
+    }
+
+    /// The Schematic as a docked panel (`PanelKind::Schematic`).
+    pub(crate) fn schematic_panel(&mut self, ui: &mut Ui) {
+        if crate::anim_switch::enabled() {
+            self.schematic_ui(ui);
+        } else {
+            ui.label("Animation is off (OPERANDI_ANIMATION=0 in the environment)");
         }
     }
 

@@ -28,6 +28,9 @@ pub(crate) mod replica_rows;
 pub(crate) mod replica_safety_tests;
 pub(crate) mod replicator_ui;
 #[cfg(test)]
+pub(crate) mod rich_text_editor_tests;
+pub(crate) mod rich_text_editor_ui;
+#[cfg(test)]
 pub(crate) mod scene_panel_tests;
 pub(crate) mod splat_ui;
 pub(crate) mod statistics_ui;

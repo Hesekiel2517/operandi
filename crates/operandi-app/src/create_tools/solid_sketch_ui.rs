@@ -159,9 +159,10 @@ impl Operandi {
                 return;
             }
             let mut message = "This mesh has Solid Sketch data. Pick it up again?".to_string();
+            // #128: picking it up rebuilds only the sketch's own polygons.
             if extra > 0 {
                 message.push_str(&format!(
-                    "\n\nYes rebuilds the layer from its nodes: the other {extra} polygon{} in this layer will be removed. No starts a separate new sketch and leaves the layer as it is.",
+                    "\n\nYes rebuilds the sketch from its nodes; the other {extra} polygon{} in this layer stay. No starts a separate new sketch and leaves the layer as it is.",
                     if extra == 1 { "" } else { "s" }
                 ));
             } else {

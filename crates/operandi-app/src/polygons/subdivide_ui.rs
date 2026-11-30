@@ -290,7 +290,7 @@ impl SubdivideDialog {
             .unwrap_or(0);
         vec![
             Row::choice("method", "Subdivision Method", &methods, method).tip(
-                "Faceted splits; Smooth rounds new points; SDS Subdivide and Catmull-Clark smooth everything",
+                "Faceted splits; Smooth rounds new points; SDS Subdivide and Catmull-Clark smooth everything; Loop smooths triangles into triangles",
             ),
             Row::number("fractal", "Fractal", Unit::Percent, o.fractal_percent)
                 .tip("Random offset added to the new points, as a percentage of each polygon's size"),

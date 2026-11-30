@@ -7,7 +7,7 @@
 //! `deform.rs`.
 use crate::tool_form::{self as tf, ToolForm};
 use crate::*;
-use operandi_core::{PushNormals, tool_preset};
+use operandi_core::{PushNormals, SmoothMethod, tool_preset};
 
 impl Operandi {
     /// Start a Deform preset, or drop it when it is the open one.
@@ -96,7 +96,21 @@ pub(crate) fn deform_tool_form(tool: Tool, p: &Parameters, f: &mut ToolForm<Para
             .note("Drag up to push out, down to pull in. Selected uses only the selected polygons' normals, so a patch moves as a slab.");
         return;
     }
-    f.field(plain(
+    f.field(
+        pick(
+            "smooth_method",
+            "Method",
+            &[
+                (SmoothMethod::Average, "Average"),
+                (SmoothMethod::CurvatureFlow, "Curvature Flow"),
+            ],
+            |p| p.smooth.method,
+            |p, m| p.smooth.method = m,
+        )
+        // Beyond Modo (Taz's laplacian kit).
+        .tip("Average pulls each point toward its neighbours. Curvature Flow follows the surface's angles: it removes noise and keeps the shape, and a high Strength stays stable"),
+    )
+    .field(plain(
         "smooth_strength",
         "Strength",
         |p| p.smooth.strength,

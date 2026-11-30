@@ -5,8 +5,8 @@ pub(crate) use transforms::{absolute_scaling, set_position};
 #[allow(unused_imports)]
 pub use transforms::{
     action_center, align_tools, angle_snap, element_center, freeze, item_pivots, multi_tools,
-    multi_transform, pivot_service, selection_axes, symmetrize_tool, symmetry, symmetry_fix,
-    symmetry_sides, symmetry_support, transform_repeat, units,
+    multi_transform, part_action_center, pivot_service, selection_axes, symmetrize_tool, symmetry,
+    symmetry_fix, symmetry_sides, symmetry_support, transform_repeat, units,
 };
 pub mod bake;
 mod sculpting;
@@ -76,8 +76,9 @@ mod meshops;
 pub use meshops::{
     eval_build, eval_graph, eval_state, evaluate, generator_ops, mesh_stack, mesh_stack_deform,
     mesh_stack_editor, mesh_stack_items, mesh_stack_tools, meshop_conditional_loop, meshop_lattice,
-    meshop_selection, meshop_selection_items, meshop_tool_chain, meshop_tool_pipe, meshop_types,
-    meshop_uv_transform, meshop_wrap, procedural, script_mesh, splat_stack,
+    meshop_screw, meshop_selection, meshop_selection_items, meshop_tool_chain, meshop_tool_pipe,
+    meshop_types, meshop_uv_transform, meshop_wrap, procedural, screw_parts, script_mesh,
+    splat_stack,
 };
 #[allow(unused_imports)]
 pub(crate) use meshops::{
@@ -94,7 +95,7 @@ pub(crate) use meshops::{
     meshop_set_vertex_normals, meshop_set_weight, meshop_spline_deformer, meshop_text,
     meshop_thicken, meshop_transform_effector, meshop_twist, meshop_uv_flip, meshop_uv_relax,
     meshop_uv_to_mesh, meshop_uv_unwrap_relax, meshop_vertex_map_common, meshop_vortex,
-    meshop_weight_influence, primitive_ops,
+    meshop_weight_influence, primitive_ops, screw_heads, screw_marks,
 };
 #[path = "scene_items/item_merge.rs"]
 pub mod item_merge;
@@ -104,7 +105,8 @@ pub use curve_edit::{AddGeometry, CurveEdit};
 pub use text::{TextJustification, TextLocation, TextParameters};
 #[allow(unused_imports)]
 pub use typeop::{
-    typeop_document, typeop_effect, typeop_fonts, typeop_layout, typeop_op, typeop_tessellate,
+    typeop_document, typeop_docx, typeop_effect, typeop_fonts, typeop_hyphen, typeop_layout,
+    typeop_markup, typeop_op, typeop_tessellate,
 };
 mod primitives;
 pub use pen::*;
@@ -168,10 +170,11 @@ mod polygons;
 #[allow(unused_imports)]
 pub use polygons::{
     auto_part, bevel, correspondence, detriangulate, extrude, fix_black_dots, inset, keyholes,
-    live_extrude, mesh_cleanup, mesh_cleanup_ops, polygon, polygon_collapse, polygon_make,
-    polygon_material, polygon_merge, polygon_part, polygon_remove, polygon_subdivide, polygon_tags,
-    polygon_triple, polygon_unify, reduction, smart_inset, smooth_shift, spike, topology_cleanup,
-    twist_bevel, vertex_commands, vertex_map_texture, vertex_normals,
+    live_extrude, loop_subdivide, mesh_cleanup, mesh_cleanup_ops, polygon, polygon_collapse,
+    polygon_make, polygon_material, polygon_merge, polygon_part, polygon_remove, polygon_subdivide,
+    polygon_tags, polygon_triple, polygon_unify, reduction, skeleton_tool, smart_inset,
+    smooth_shift, spike, straight_skeleton, topology_cleanup, twist_bevel, vertex_commands,
+    vertex_map_texture, vertex_normals,
 };
 #[allow(unused_imports)]
 pub(crate) use polygons::{
@@ -180,15 +183,16 @@ pub(crate) use polygons::{
     reduction_qem, smooth_shift_editor, spike_editor,
 };
 mod deformers;
+#[allow(unused_imports)]
+pub use deformers::{
+    bend, deform, deform_finish, falloff, falloff_path, falloff_pattern, falloff_random,
+    falloff_reach, falloff_screen, heat_weight, laplacian_smooth, poly_haul, poly_haul_modes,
+    tweak,
+};
 #[path = "geometry/fxhash.rs"]
 pub mod fxhash;
 #[path = "geometry/heat_geodesic.rs"]
 pub mod heat_geodesic;
-#[allow(unused_imports)]
-pub use deformers::{
-    bend, deform, deform_finish, falloff, falloff_path, falloff_pattern, falloff_random,
-    falloff_reach, falloff_screen, heat_weight, poly_haul, poly_haul_modes, tweak,
-};
 pub mod interchange;
 pub mod lxo;
 pub use component_modes::{Mode, SetKind, SetRef};
@@ -241,7 +245,7 @@ pub(crate) use duplication::duplicate_hierarchy;
 #[allow(unused_imports)]
 pub use duplication::{
     duplicate, duplicate_copier, duplicate_items, duplicate_sweep, duplicate_transform,
-    merge_instance, mesh_instance, radial, replicator,
+    merge_instance, mesh_instance, radial, replicator, transform_duplicate,
 };
 pub use editor_color::EditorColor;
 pub use polygon_part::*;
@@ -250,10 +254,11 @@ pub use tag_selection::{TagRegion, TagSelection};
 mod rigging;
 #[allow(unused_imports)]
 pub use rigging::{
-    acs3_biped, acs3_controllers, character_rig, character_rig_commands, ik, ik_body, ik_commands,
-    ik_joint, ik_switch, muscle, muscle_commands, muscle_rig, pose_tool, rig, rig_commands,
-    rig_eval, rig_expression, rig_list, rig_schematic, rig_user_set, schematic_layout,
-    schematic_pages, skeleton, skin, skin_bind, skin_commands, skin_influence, skin_weights,
+    acs3_biped, acs3_controllers, acs3_spline_spine, character_rig, character_rig_commands, ik,
+    ik_body, ik_commands, ik_joint, ik_switch, muscle, muscle_commands, muscle_rig, pose_tool, rig,
+    rig_commands, rig_eval, rig_expression, rig_list, rig_schematic, rig_user_set,
+    schematic_layout, schematic_pages, skeleton, skin, skin_bind, skin_commands, skin_influence,
+    skin_weights,
 };
 #[path = "commands/command_args.rs"]
 pub mod command_args;
@@ -290,6 +295,7 @@ pub use edge_slide::{
     SlideExtras, edge_slide_extra, edge_slide_geometry, edge_slide_weighted, edge_slide_with,
 };
 pub use mesh_cleanup::*;
+pub use part_action_center::{PartBox, PartCenter, PartSource, part_clusters};
 pub use polygon_collapse::*;
 pub use polygon_merge::*;
 pub use polygon_remove::*;
@@ -299,6 +305,7 @@ pub use polygon_subdivide::{
 };
 pub use polygon_triple::*;
 pub use set_position::*;
+pub use skeleton_tool::{SkeletonMode, SkeletonOptions, SkeletonOutcome, skeleton_geometry};
 mod kits;
 #[allow(unused_imports)]
 pub use kits::{
@@ -311,6 +318,10 @@ pub mod meshblend;
 pub mod meshblend_spike;
 #[path = "scene_items/scene_time.rs"]
 pub mod scene_time;
+#[path = "scene_items/splat_bake_sequence.rs"]
+pub mod splat_bake_sequence;
+#[path = "scene_items/volume_sequence.rs"]
+pub mod volume_sequence;
 pub use axis_slice::{AxisSlice, AxisSliceMode, axis_slice_bounds, axis_slice_planes};
 pub use boolean::{BooleanOp, BooleanOptions, BooleanProblem, DriveMesh};
 pub use drill::{DrillAxis, DrillKind, DrillOp, DrillOptions};
@@ -388,7 +399,7 @@ pub use multi_active::ComponentSelection;
 pub mod scene;
 pub use active_task::ActiveTask;
 pub use bend::BendOptions;
-pub use deform::{DeformPreset, PushNormals, SmoothOptions};
+pub use deform::{DeformPreset, PushNormals, SmoothMethod, SmoothOptions};
 pub use deform_finish::{
     JitterOptions, LinearAlignOptions, LinearMode, QuantizeOptions, RadialAlignOptions, RadialMode,
     RelaxMeshOptions,

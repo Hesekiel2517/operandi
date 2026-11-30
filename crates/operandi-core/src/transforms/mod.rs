@@ -11,6 +11,7 @@ pub mod freeze;
 pub mod item_pivots;
 pub mod multi_tools;
 pub mod multi_transform;
+pub mod part_action_center;
 pub mod pivot_service;
 pub mod selection_axes;
 pub(crate) mod set_position;

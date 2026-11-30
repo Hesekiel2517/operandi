@@ -185,6 +185,14 @@ impl crate::Operandi {
             }
             return;
         }
+        // #188: released over a render pass group's rows, they join its Items.
+        if pos.distance(drag.start) >= CLICK_SLOP
+            && let Some(gid) = self.pass_group_row_at(pos)
+        {
+            let items = self.drop_sources(DropAction::None, drag.source);
+            self.add_items_to_pass_group(gid, &items);
+            return;
+        }
         if pos.distance(drag.start) < CLICK_SLOP {
             // An ordinary click: select just this item.
             self.run(Command::BeginSelection);
