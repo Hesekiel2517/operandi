@@ -15,21 +15,33 @@ impl Operandi {
         &self,
         scene: &operandi_core::Scene,
     ) -> Option<operandi_core::Scene> {
+        operandi_core::replicator::boxed(scene, |rep| self.replicator_shaded(rep))
+    }
+
+    /// Whether this view shades Replicator `rep`'s copies (its Instancers
+    /// option); otherwise they draw as wire boxes.
+    pub(super) fn replicator_shaded(&self, rep: u64) -> bool {
         use crate::view_display::ReplicatorDisplay as R;
-        let mode = self.display.settings.drawing.replicators;
         let selection = &self.editor.scene.selection;
-        let document = &self.editor.scene;
-        operandi_core::replicator::boxed(scene, |rep| match mode {
+        match self.display.settings.drawing.replicators {
             R::All => true,
             R::None => false,
             R::Selected => {
                 selection.has_item(rep)
-                    || document
+                    || self
+                        .editor
+                        .scene
                         .item(rep)
                         .and_then(|i| i.parent)
                         .is_some_and(|g| selection.has_item(g))
             }
-        })
+        }
+    }
+
+    /// Whether evaluated item `id` is a Replicator copy this view draws as
+    /// a wire box.
+    pub(super) fn replica_boxed(&self, id: u64) -> bool {
+        operandi_core::replicator::copy_replicator(id).is_some_and(|r| !self.replicator_shaded(r))
     }
 
     pub(super) fn replicator_properties(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
@@ -385,6 +397,40 @@ mod tests {
             .id;
         a.editor.scene.select_item(Some(rep));
         assert!(a.boxed_replicas(&shown).is_none());
+    }
+
+    /// Copies the view doesn't shade go to the wire-box strokes: their
+    /// box-line mesh has no triangles for the shaded pass, so without
+    /// this they drew nothing at all (Leo's QA, 2026-11-30).
+    #[test]
+    fn unshaded_copies_take_the_box_strokes() {
+        let mut a = crate::tests::box_app();
+        a.run(Command::Mode(operandi_core::Mode::Item));
+        a.activate(operandi_core::Tool::Clone);
+        let mut p = a.editor.session.live.as_ref().unwrap().params.clone();
+        p.duplicate.copier = Some(operandi_core::duplicate_copier::Copier::Replica);
+        p.duplicate.clone.count = 2;
+        p.duplicate.clone.offset = glam::DVec3::new(2., 0., 0.);
+        p.duplicate.placed = true;
+        a.run(Command::Preview(p));
+        a.run(Command::Drop);
+        let shown = a
+            .editor
+            .evaluated(Purpose::Display { base_edit: None })
+            .into_owned();
+        let copy_ids: Vec<u64> = shown
+            .items
+            .iter()
+            .map(|i| i.id)
+            .filter(|id| operandi_core::replicator::copy_replicator(*id).is_some())
+            .collect();
+        assert_eq!(copy_ids.len(), 2);
+        a.display.settings.drawing.replicators = ReplicatorDisplay::None;
+        assert!(copy_ids.iter().all(|id| a.replica_boxed(*id)));
+        let source = a.editor.scene.items[0].id;
+        assert!(!a.replica_boxed(source), "document items never");
+        a.display.settings.drawing.replicators = ReplicatorDisplay::All;
+        assert!(copy_ids.iter().all(|id| !a.replica_boxed(*id)));
     }
 
     /// RP-6: every Replica button starts its placement tool with the
