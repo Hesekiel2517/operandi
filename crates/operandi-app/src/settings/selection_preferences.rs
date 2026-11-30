@@ -95,6 +95,39 @@ impl SelectionStyle {
     }
 }
 
+/// How a selected item shows in Item mode (Preferences > Selection >
+/// Highlight > Item Highlight; UIC-316). Vertex, Edge and Polygon modes
+/// follow Selection Style and Selection Fill Opacity whatever this is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ItemHighlight {
+    /// Only the item's outer silhouette, in the selection colour (UIC-01):
+    /// no fill tint, interior edges keep their normal colour.
+    #[default]
+    Outline,
+    /// The silhouette over the Selection Style look.
+    OutlineAndStyle,
+    /// The Selection Style look alone (fill tint and selection wire).
+    Style,
+}
+impl ItemHighlight {
+    pub const ALL: [Self; 3] = [Self::Outline, Self::OutlineAndStyle, Self::Style];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Outline => "Outline",
+            Self::OutlineAndStyle => "Outline + Style",
+            Self::Style => "Style",
+        }
+    }
+    /// A selected item draws its silhouette outline.
+    pub fn outline(self) -> bool {
+        self != Self::Style
+    }
+    /// A selected item draws the Selection Style look (tint and wire).
+    pub fn style(self) -> bool {
+        self != Self::Outline
+    }
+}
+
 pub const POINT_SIZE_RANGE: std::ops::RangeInclusive<u32> = 1..=20;
 pub const SELECTED_SCALE_RANGE: std::ops::RangeInclusive<f32> = 1.0..=5.0;
 pub const HIT_SIZE_RANGE: std::ops::RangeInclusive<u32> = 1..=100;
@@ -155,6 +188,15 @@ pub struct SelectionPreferences {
     /// mode); under 100 the polygon's own colour shows through. 100 by
     /// default, the plain fill drawn so far.
     pub selection_fill_opacity: u8,
+    /// Item Highlight: how a selected item shows in Item mode. Files from
+    /// before it load Outline, the new default look.
+    pub item_highlight: ItemHighlight,
+    /// Selecting a Curve Opens Its Tool (#150, Leo 2026-11-29): a plain
+    /// click on a Curve, B-Spline or Bezier in Polygons mode turns on that
+    /// Draw tool in Edit mode with the curve's control points. Goes beyond
+    /// the reference (there the tool opens on the selection only when you
+    /// switch it on, CV-20); provisional default on, pending Jason.
+    pub curve_tool_on_select: bool,
 }
 impl Default for SelectionPreferences {
     fn default() -> Self {
@@ -176,6 +218,8 @@ impl Default for SelectionPreferences {
             shortest_path_mode: false,
             selection_style: SelectionStyle::FillAndWires,
             selection_fill_opacity: 100,
+            item_highlight: ItemHighlight::Outline,
+            curve_tool_on_select: true,
         }
     }
 }
@@ -280,6 +324,14 @@ impl super::Operandi {
                 "In Vertex, Edge and Polygon modes, a click on another mesh makes it \
                  active. Off: clicks pick only the active mesh, through other meshes",
             );
+            rows::check_d(
+                ui,
+                "Selecting a Curve Opens Its Tool",
+                &mut s.curve_tool_on_select,
+                d.curve_tool_on_select,
+                "In Polygons mode, a click on a Curve, B-Spline or Bezier turns on that \
+                 tool with the curve's points ready to drag",
+            );
             rows::number_d(
                 ui,
                 "OpenGL Point Size",
@@ -373,9 +425,24 @@ impl super::Operandi {
                     Unit::Percent,
                     0..=100,
                     "How strongly the selection colour covers selected polygons \
-                     and items; lower lets their material colour show",
+                     (and selected items when Item Highlight includes Style); \
+                     lower lets their material colour show",
                 );
             });
+            // UIC-316: Item mode shows a selected item's silhouette; the
+            // Style choices bring back the fill and wire above.
+            let highlights: Vec<_> = ItemHighlight::ALL.iter().map(|&m| (m, m.label())).collect();
+            rows::choice_d(
+                ui,
+                "Item Highlight",
+                &mut s.item_highlight,
+                &d.item_highlight,
+                &highlights,
+                "How a selected item shows in Item mode. Outline draws only its \
+                 outer silhouette in the selection colour; Style tints it and \
+                 draws its wire as Selection Style says; Outline + Style does \
+                 both. Vertex, Edge and Polygon modes are unchanged",
+            );
             rows::number_d(
                 ui,
                 "Hidden Selection Opacity",
@@ -904,12 +971,17 @@ mod tests {
             "Wires Only leaves the faces ({wires} vs {filled})"
         );
         assert!(half > wires, "half fill still tints ({half} vs {wires})");
-        // Item mode (the new mesh is the selected item): against Wires
-        // Only, the full fill tints the cube and half a fill less.
+        // Item mode (the new mesh is the selected item) with Item
+        // Highlight Style, the look these settings drive there: against
+        // Wires Only, the full fill tints the cube and half a fill less.
         a.run(Command::Mode(Mode::Item));
         assert!(!a.editor.scene.selected_items().is_empty());
+        a.selection_preferences.item_highlight = ItemHighlight::Style;
         let wires = picture(&mut a);
-        a.selection_preferences = SelectionPreferences::default();
+        a.selection_preferences = SelectionPreferences {
+            item_highlight: ItemHighlight::Style,
+            ..SelectionPreferences::default()
+        };
         let filled = differing(&wires, &picture(&mut a));
         a.selection_preferences.selection_fill_opacity = 50;
         let half = differing(&wires, &picture(&mut a));

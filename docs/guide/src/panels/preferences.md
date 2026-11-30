@@ -27,13 +27,22 @@ The **Highlight** section of the **Selection** page sets how the
 selection looks in the views:
 
 - **Selection Style**: **Fill + Wires** (the default) tints selected
-  polygons (Polygon mode) and selected items (Item mode) in the selection
-  colour and draws their wire. **Wires Only** draws just the wire, so the
+  polygons (Polygon mode), and selected items in Item mode when **Item
+  Highlight** includes Style, in the selection colour and draws their
+  wire. **Wires Only** draws just the wire, so the
   material colour stays visible, which helps while you assign materials.
 - **Selection Fill Opacity**: how strongly the tint covers the selection.
   100% (the default) is the full selection colour; lower values mix it
   with the polygons' own colour. While a polygon is selected, its image or
   pattern shows as its base colour. Greyed with **Wires Only**.
+- **Item Highlight**: how a selected item shows in Item mode.
+  **Outline** (the default) draws only the item's outer silhouette in the
+  selection colour: no tint, and the edges inside it keep their usual
+  colour. The item under the pointer gets the same outline in the
+  rollover colour. **Style** brings back the tint and selection wire set
+  by **Selection Style** and **Selection Fill Opacity**; **Outline +
+  Style** draws both. Vertex, Edge and Polygon modes are not affected. Two
+  selected items that touch on screen share one outline.
 - **Hidden Selection Opacity** (called *Transparency: Selection* before):
   how much of the selected points, edges and polygon outlines shows where
   a surface hides them, so you can see what is selected without turning
