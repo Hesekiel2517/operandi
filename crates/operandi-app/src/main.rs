@@ -3240,7 +3240,8 @@ impl Operandi {
             // A VDB Volume frames by its box.
             if (!selection || selected_whole_item(scene, i.id))
                 && let Some(v) = i.volume.as_deref()
-                && let Some([lo, hi]) = volume_ui::volume_box(&self.volumes, v)
+                && let Some([lo, hi]) =
+                    volume_ui::volume_box(&self.volumes, v, scene.time.current_frame())
             {
                 points.extend((0..8).map(|k| {
                     i.transform.point(DVec3::new(

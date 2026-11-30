@@ -19,7 +19,22 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = RENDERER_SETTINGS_VERSION;
+const CURRENT_VERSION: u32 = PORT_GAPS_VERSION;
+/// Version 78: settings added when the kit ports were completed (VDB
+/// Volume sequences, Gamma and Cache Frames; ...). A v77 build would
+/// refuse the unknown fields; a scene that leaves them at their defaults
+/// keeps its older number.
+const PORT_GAPS_VERSION: u32 = 78;
+fn has_v78_port_gaps(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| {
+        i.volume.as_deref().is_some_and(|v| {
+            v.sequence
+                || v.frame_offset != 0
+                || v.gamma != 1.0
+                || v.cache_frames != crate::volume::DEFAULT_CACHE_FRAMES
+        })
+    })
+}
 /// Version 77: kit renderers' own settings (`RenderSettings::
 /// renderer_settings`, Hydra step H2). A v76 build would refuse the
 /// unknown field.
@@ -738,7 +753,9 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v77_renderer_settings(scene) {
+        version: if has_v78_port_gaps(scene) {
+            PORT_GAPS_VERSION
+        } else if has_v77_renderer_settings(scene) {
             RENDERER_SETTINGS_VERSION
         } else if has_v76_controllers(scene) {
             RIG_CONTROLLERS_VERSION
@@ -932,6 +949,9 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < PORT_GAPS_VERSION && has_v78_port_gaps(&doc.scene) {
+        return Err("These settings require native version 78".into());
     }
     if doc.version < RENDERER_SETTINGS_VERSION && has_v77_renderer_settings(&doc.scene) {
         return Err("Renderer settings require native version 77".into());

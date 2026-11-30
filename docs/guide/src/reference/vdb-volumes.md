@@ -27,6 +27,9 @@ Meshes in front of the volume hide it, and a mesh inside the smoke shows through
 | **Temperature Grid** | The grid that makes fire. **(automatic)** takes a grid named temperature, flames, flame, heat, fire or temp; a file without one has no fire. | (automatic) |
 | **Density Cutoff** | Parts of the volume with no voxel denser than this are left out. Higher uses less memory but loses thin wisps. | 0.001 |
 | **Max Memory** | The most graphics memory this volume may take. A bigger file is read at every second (or third...) voxel to fit, so it looks a little softer. | 512 MiB |
+| **Sequence** | The file is one frame of a numbered cache (`smoke.0042.vdb`): the volume shows the cache's frame at the current frame plus **Frame Offset**, so it plays with the timeline. Before the cache's first frame and after its last, the first or last frame stays. | Off |
+| **Frame Offset** | Added to the current frame to pick the cache's frame. **Start at Current Frame** sets it so the cache's first frame shows now. | 0 |
+| **Cache Frames** | How many frames stay read beside the one shown, so playing back again doesn't read them again. Each can take up to **Max Memory**. | 16 |
 
 ### Placement
 
@@ -62,12 +65,18 @@ Meshes in front of the volume hide it, and a mesh inside the smoke shows through
 | **Temp Max** | Where in that range the fire is hottest. | 100 % |
 | **Blackbody** | 0 % gives the fire one flat colour; 100 % colours it from dark red through orange to white by its heat. | 100 % |
 | **Exposure** | Brightens or darkens all the volume's light. | 1 |
+| **Gamma** | Above 1 lifts the dim parts of the volume, below 1 deepens them. | 1 |
+
+## Play a cache
+
+Pick any frame of the cache with **Browse...** and turn on **Sequence**. The note under it says which frames are on disk and which file shows now. While a frame is still being read the nearest frame that is read stands in, and the next frames are read ahead, so playback catches up after the first pass. Fire keeps one colour scale over the whole cache instead of flickering as each frame's hottest voxel changes. After the cache changed on disk (more frames, a new simulation), press **Reload File**.
 
 ## Tips
 
 - The viewport preview is for placing and judging the volume. Renders don't include VDB Volumes yet.
 - A volume that looks empty is often in a different unit: try **Unit Scale** 0.01, then press **Shift+A**.
 - Scenes with a VDB Volume save in a format older versions of the app can't open.
+- A long cache plays smoothly once its frames are read; lower **Ray Steps** and **Max Memory** while you scrub.
 
 ## Related
 

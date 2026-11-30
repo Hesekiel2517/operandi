@@ -1106,6 +1106,8 @@ pub use solid_sketch_editor::{SketchEdit, SketchSession};
 pub mod solid_sketch_store;
 #[path = "curve_tools/solid_sketch_symmetry.rs"]
 pub mod solid_sketch_symmetry;
+#[path = "scene_items/splat_bake_sequence.rs"]
+pub mod splat_bake_sequence;
 #[path = "scene_items/splat_channels.rs"]
 mod splat_channels;
 #[path = "scene_items/splat_item.rs"]
@@ -1120,4 +1122,6 @@ pub mod volume;
 pub mod volume_bricks;
 #[path = "scene_items/volume_channels.rs"]
 mod volume_channels;
+#[path = "scene_items/volume_sequence.rs"]
+pub mod volume_sequence;
 pub use sketch_extrude::*;
