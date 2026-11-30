@@ -172,7 +172,11 @@ pub(super) fn label(ui: &mut Ui, rect: Rect, text: &str, tooltip: &str) -> Respo
         rect.center().y - galley.size().y / 2.,
     );
     let shown = Rect::from_min_size(at, galley.size());
-    let response = ui.interact(shown, ui.id().with(("label", text)), Sense::hover());
+    // #133: `unique_id`, not `id`: the Item Transform rows each sit in their
+    // own `ui.horizontal`, whose children share `ui.id()`, so the "Y" and
+    // "Z" labels of Position, Rotation and Scale were one widget and only
+    // the last drawn took clicks.
+    let response = ui.interact(shown, ui.unique_id().with(("label", text)), Sense::hover());
     ui.painter().galley(at, galley, text_colour(ui));
     let enabled = ui.is_enabled();
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, enabled, text));
