@@ -2,10 +2,6 @@
 //! by Locked Plane Offset, and the depth a view without perspective keeps.
 use super::*;
 
-/// The command line the Work Plane button and Work Plane Settings run
-/// (issue #142, UIC-220/221).
-pub(crate) const ALIGN_TO_SELECTION: &str = "operandi.workPlane.alignToSelection";
-
 impl Operandi {
     /// `operandi.workPlane.alignToSelection` (issue #142): fix the work plane
     /// through the selection, in the major plane that faces it

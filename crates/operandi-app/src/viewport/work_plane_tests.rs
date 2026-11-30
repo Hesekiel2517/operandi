@@ -2,7 +2,7 @@
 //! `operandi.workPlane.alignToSelection` (UIC-220/221), which fits the work
 //! plane to the selection and goes back to automatic with nothing selected.
 use super::*;
-use crate::viewport::work_plane::ALIGN_TO_SELECTION;
+use operandi_core::workplane_fit::ALIGN_TO_SELECTION;
 
 #[test]
 fn the_align_line_fits_the_work_plane_and_resets_it() {

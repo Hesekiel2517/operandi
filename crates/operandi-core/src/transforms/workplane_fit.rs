@@ -10,6 +10,10 @@
 use crate::{Mode, Scene, Workplane};
 use glam::DVec3;
 
+/// The command line that aligns the work plane to the selection: what the
+/// Work Plane button and Work Plane Settings run (UIC-220/221).
+pub const ALIGN_TO_SELECTION: &str = "operandi.workPlane.alignToSelection";
+
 /// The work plane fitted to `scene`'s selection, or `None` when nothing is
 /// selected (the caller then goes back to the automatic plane).
 ///
