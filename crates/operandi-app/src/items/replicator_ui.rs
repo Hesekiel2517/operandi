@@ -269,13 +269,6 @@ impl Operandi {
                 {
                     self.execute("Assign Instance Ids");
                 }
-                if ui
-                    .button("Freeze Instancer")
-                    .on_hover_text("Turn the copies into instance items in the group")
-                    .clicked()
-                {
-                    self.execute("Freeze Instancer");
-                }
             });
         });
         // A field drag is one undo step: every change while the button is
@@ -539,6 +532,78 @@ mod tests {
         assert!(!a.replica_boxed(source), "document items never");
         a.display.settings.drawing.replicators = ReplicatorDisplay::All;
         assert!(copy_ids.iter().all(|id| !a.replica_boxed(*id)));
+    }
+
+    /// Freeze Instancer sits in the Instancer row's right-click menu (and
+    /// its group's), not as a panel button (Leo, 2026-11-30).
+    #[test]
+    fn freeze_instancer_is_in_the_row_menu() {
+        use egui::{Event, Modifiers, PointerButton, Pos2, vec2};
+        let click = |pos: Pos2, button: PointerButton| {
+            vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    button,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                },
+                Event::PointerButton {
+                    pos,
+                    button,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                },
+            ]
+        };
+        let size = vec2(1440., 900.);
+        let mut a = crate::tests::box_app();
+        a.run(Command::Mode(operandi_core::Mode::Item));
+        a.activate(operandi_core::Tool::Clone);
+        let mut p = a.editor.session.live.as_ref().unwrap().params.clone();
+        p.duplicate.copier = Some(operandi_core::duplicate_copier::Copier::Replica);
+        p.duplicate.clone.count = 2;
+        p.duplicate.clone.offset = glam::DVec3::new(2., 0., 0.);
+        p.duplicate.placed = true;
+        a.run(Command::Preview(p));
+        a.run(Command::Drop);
+        let rep = a
+            .editor
+            .scene
+            .items
+            .iter()
+            .find(|i| i.replicator.is_some())
+            .unwrap()
+            .id;
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        crate::tests::draw(&mut a, &ctx, size, vec![]);
+        let entry = |a: &mut Operandi, id: u64| {
+            let row = a.scene_rows[&id];
+            crate::tests::draw(a, &ctx, size, click(row.center(), PointerButton::Secondary));
+            let out = crate::tests::draw(a, &ctx, size, vec![]);
+            let nodes = out.platform_output.accesskit_update.unwrap().nodes;
+            nodes
+                .iter()
+                .map(|(_, n)| n)
+                .find(|n| {
+                    n.role() == accesskit::Role::Button && n.label() == Some("Freeze Instancer")
+                })
+                .and_then(|n| n.bounds())
+                .map(|b| egui::pos2(((b.x0 + b.x1) / 2.) as f32, ((b.y0 + b.y1) / 2.) as f32))
+        };
+        let at =
+            entry(&mut a, rep).expect("no Freeze Instancer in the Instancer's right-click menu");
+        let undo = a.editor.history.undo.len();
+        crate::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(at)]);
+        crate::tests::draw(&mut a, &ctx, size, click(at, PointerButton::Primary));
+        crate::tests::draw(&mut a, &ctx, size, vec![]);
+        assert!(
+            a.editor.scene.items.iter().all(|i| i.replicator.is_none()),
+            "{}",
+            a.status
+        );
+        assert_eq!(a.editor.history.undo.len(), undo + 1);
     }
 
     /// A click on a copy selects its Instancer (copies aren't items); a
