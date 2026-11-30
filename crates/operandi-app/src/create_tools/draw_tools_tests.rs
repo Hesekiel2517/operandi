@@ -1074,3 +1074,131 @@ fn patch_curves_option_change_rebuilds_the_last_patch() {
     assert_eq!(a.editor.history.undo.len(), undo);
     assert_eq!(mesh(&a).faces.len(), 4 + 30);
 }
+
+/// #150: two sharp Bezier curves, the tool off, Polygons mode, nothing
+/// selected. Returns the screen point halfway along each curve's first span.
+fn two_beziers_to_click(a: &mut Operandi, ctx: &Context) -> [Pos2; 2] {
+    for y in [0., -150.] {
+        // Nothing selected, so the tool starts a new curve.
+        a.editor.scene.selection.faces.clear();
+        a.activate_draw(DrawKind::Bezier);
+        for x in [-150., 0., 150.] {
+            let at = spot(a, x, y);
+            click(a, ctx, at);
+        }
+        a.drop_draw();
+        frame(a, ctx, vec![]);
+    }
+    assert_eq!(curves(a).len(), 2, "{}", a.status);
+    a.run(Command::Mode(Mode::Polygon));
+    a.editor.scene.selection.faces.clear();
+    frame(a, ctx, vec![]);
+    let mid = |c: &Vec<DVec3>| screen(a, (c[0] + c[3]) / 2.);
+    let c = curves(a);
+    // The curve drawn first (y 0) is lower on screen.
+    let mut spots = [mid(&c[0].0), mid(&c[1].0)];
+    if spots[0].y < spots[1].y {
+        spots.swap(0, 1);
+    }
+    spots
+}
+
+#[test]
+fn issue150_clicking_a_curve_opens_its_tool_in_edit_mode() {
+    use crate::draw_tools::DrawMode;
+    let (mut a, ctx) = app(DrawKind::Bezier);
+    a.drop_draw();
+    let [first, second] = two_beziers_to_click(&mut a, &ctx);
+    click(&mut a, &ctx, first);
+    assert_eq!(a.editor.scene.selection.faces.len(), 1, "{}", a.status);
+    let face = a.editor.scene.selection.faces[0];
+    let t = a.draw.as_ref().expect("the Bezier tool came on");
+    assert_eq!(
+        (t.kind, t.mode, t.face, t.current, t.from_selection),
+        (DrawKind::Bezier, DrawMode::Edit, Some(face), Some(0), true),
+        "{}",
+        a.status
+    );
+    // The points are live: dragging the middle anchor moves it, one undo step.
+    let edited = |a: &Operandi| {
+        let m = &a.editor.scene.active().unwrap().mesh;
+        let f = a.draw.as_ref().unwrap().face.unwrap() as usize;
+        m.faces[f]
+            .vertices
+            .iter()
+            .map(|&v| m.vertices[v as usize])
+            .collect::<Vec<_>>()
+    };
+    let before = edited(&a)[3];
+    let undo = a.editor.history.undo.len();
+    let from = screen(&a, before);
+    drag(&mut a, &ctx, from, from + vec2(0., 50.));
+    assert!((edited(&a)[3] - before).length() > 1e-6);
+    assert_eq!(a.editor.history.undo.len(), undo + 1);
+    assert!(a.draw.is_some(), "a drag keeps the tool");
+    // Clicking the other curve moves the tool onto it (SetCurve put the
+    // edited curve last, so compare with where it is now).
+    let edited_face = a.draw.as_ref().unwrap().face;
+    click(&mut a, &ctx, second);
+    let t = a.draw.as_ref().expect("still on, on the other curve");
+    assert_ne!(t.face, edited_face);
+    assert_eq!(a.editor.scene.selection.faces, vec![t.face.unwrap()]);
+    // Clicking empty space leaves the tool and selects as usual.
+    let empty = spot(&a, 0., 250.);
+    click(&mut a, &ctx, empty);
+    assert!(a.draw.is_none(), "{}", a.status);
+    assert_eq!(curves(&a).len(), 2, "nothing added");
+}
+
+#[test]
+fn issue150_shift_click_a_modeling_tool_and_the_preference_keep_plain_selection() {
+    // A fresh scene each time: two clicks on one spot would be a double click.
+    let fresh = || {
+        let (mut a, ctx) = app(DrawKind::Bezier);
+        a.drop_draw();
+        let [first, _] = two_beziers_to_click(&mut a, &ctx);
+        (a, ctx, first)
+    };
+    // Shift-click adds to the selection without opening a tool.
+    let (mut a, ctx, first) = fresh();
+    click_with(
+        &mut a,
+        &ctx,
+        first,
+        PointerButton::Primary,
+        Modifiers::SHIFT,
+    );
+    assert_eq!(a.editor.scene.selection.faces.len(), 1);
+    assert!(a.draw.is_none());
+    // The preference off: a plain click only selects.
+    let (mut a, ctx, first) = fresh();
+    a.selection_preferences.curve_tool_on_select = false;
+    click(&mut a, &ctx, first);
+    assert_eq!(a.editor.scene.selection.faces.len(), 1);
+    assert!(a.draw.is_none());
+    // With a modeling tool on, a click selects for that tool.
+    let (mut a, ctx, first) = fresh();
+    a.run(Command::Activate(Tool::Move));
+    frame(&mut a, &ctx, vec![]);
+    click(&mut a, &ctx, first);
+    assert!(a.draw.is_none());
+    assert!(a.editor.session.has_active_task());
+}
+
+#[test]
+fn issue150_a_plain_curve_opens_the_curve_tool() {
+    let (mut a, ctx) = app(DrawKind::Curve);
+    for x in [-150., 0., 150.] {
+        let at = spot(&a, x, 0.);
+        click(&mut a, &ctx, at);
+    }
+    a.drop_draw();
+    a.run(Command::Mode(Mode::Polygon));
+    a.editor.scene.selection.faces.clear();
+    frame(&mut a, &ctx, vec![]);
+    // A smooth curve through its points passes through the middle one.
+    let middle = screen(&a, curves(&a)[0].0[1]);
+    click(&mut a, &ctx, middle + vec2(0., 0.5));
+    let t = a.draw.as_ref().expect("the Curve tool came on");
+    assert_eq!(t.kind, DrawKind::Curve, "{}", a.status);
+}

@@ -310,6 +310,8 @@ mod item_extras_ui;
 mod item_kinds_gpu;
 #[path = "items/item_list_ui.rs"]
 mod item_list_ui;
+#[path = "graphics/item_outline_gpu.rs"]
+mod item_outline_gpu;
 #[path = "items/items_tree.rs"]
 mod items_tree;
 #[path = "input_devices/key_toggles.rs"]
@@ -3008,7 +3010,9 @@ impl Operandi {
             .and_then(|mut f| f.read_exact(&mut magic))
             .is_ok()
             && &magic == b"FORM";
-        if form
+        // LWO files are FORM containers too: a FORM file is an LXO only
+        // when its extension isn't one the interchange readers take.
+        if form && !interchange::is_importable(&path)
             || path
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("lxo"))
@@ -4733,6 +4737,9 @@ mod inset_shift_tests;
 #[path = "items/item_list_header_tests.rs"]
 mod item_list_header_tests;
 #[cfg(test)]
+#[path = "viewport/item_outline_tests.rs"]
+mod item_outline_tests;
+#[cfg(test)]
 #[path = "viewport/item_rollover_tests.rs"]
 mod item_rollover_tests;
 #[cfg(test)]
@@ -4801,6 +4808,9 @@ mod perf_view_tests;
 #[cfg(test)]
 #[path = "render/perspective_camera_key_tests.rs"]
 mod perspective_camera_key_tests;
+#[cfg(test)]
+#[path = "viewport/pick_glyphs_tests.rs"]
+mod pick_glyphs_tests;
 #[cfg(test)]
 #[path = "render/picture_capture_tests.rs"]
 mod picture_capture_tests;
