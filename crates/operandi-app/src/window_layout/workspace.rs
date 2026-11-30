@@ -1553,7 +1553,8 @@ impl Operandi {
             "Click: align the work plane to the selection (nothing selected: back to automatic). Right-click: Work Plane Settings",
         );
         if workplane.clicked() {
-            self.execute(crate::viewport::work_plane::ALIGN_TO_SELECTION);
+            // By command name, so this area doesn't link to the viewport.
+            self.execute("operandi.workPlane.alignToSelection");
         }
         if workplane.secondary_clicked() {
             self.show_plane = !self.show_plane;
@@ -1833,7 +1834,7 @@ impl Operandi {
                             app.run(Command::Workplane(plane));
                         }
                         if align {
-                            app.execute(crate::viewport::work_plane::ALIGN_TO_SELECTION);
+                            app.execute("operandi.workPlane.alignToSelection");
                         }
                         rows::section(ui, "Display", false, |ui| {
                             rows::check(ui, "Ground Grid", &mut app.display.settings.drawing.grid)

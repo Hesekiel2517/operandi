@@ -3,7 +3,9 @@
 use super::*;
 
 /// The command line the Work Plane button and Work Plane Settings run
-/// (issue #142, UIC-220/221).
+/// (issue #142, UIC-220/221). They name it directly (window_layout may not
+/// link to the viewport area); the tests use this constant.
+#[cfg(test)]
 pub(crate) const ALIGN_TO_SELECTION: &str = "operandi.workPlane.alignToSelection";
 
 impl Operandi {
