@@ -727,10 +727,17 @@ impl Operandi {
                         continue;
                     }
                     // A Create panel utility (Paste Tool, Ruler, Align…) takes
-                    // the press when it wants it.
+                    // the press when it wants it. Mesh Paint reads the tool
+                    // falloff, so a press on one of its handles moves the
+                    // falloff instead of painting (#46 point 9).
                     if self.utility.is_some()
                         && input::navigation(modifiers).is_none()
                         && !self.text_editor_focused(ui.ctx())
+                        && !(matches!(
+                            self.utility,
+                            Some(crate::create_utility::Utility::MeshPaint(_))
+                        ) && self.editor.spatial_falloff.is_some()
+                            && self.falloff_hit(pos, r).is_some())
                         && let Some(kind) = self.utility_press(pos, r, modifiers, false)
                     {
                         self.navigation = Some(input::Navigation {

@@ -952,9 +952,6 @@ impl Operandi {
         );
     }
 
-    /// Draw every visible camera and light this view shows (CL-Q16). The
-    /// selected one uses the selection colour; the camera this view looks
-    /// through is not drawn.
     /// The lines a camera, light or locator item draws in this view (`r`)
     /// as world-space marks, or `None` when it draws none here: not a
     /// glyph item, its Show option or Visible setting hides it, or the view
@@ -1074,6 +1071,28 @@ impl Operandi {
         })
     }
 
+    /// The Texture Locators of the texture layers selected in the Shader
+    /// Tree (TL-Q20). Only while the Shader Tree is in front (#151): its
+    /// selection lingers when another panel is shown, and the locators
+    /// stayed drawn with Show Texture Locators off.
+    pub(super) fn layer_shown_locators(&self) -> Vec<u64> {
+        if !self.shading_tab() {
+            return Vec::new();
+        }
+        let tree = &self.editor.scene.shader_tree;
+        self.shading
+            .selected
+            .iter()
+            .filter_map(|&id| match &tree.get(id)?.kind {
+                operandi_core::shader_tree::NodeKind::Texture(t) => t.locator,
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Draw every visible camera and light this view shows (CL-Q16). The
+    /// selected one uses the selection colour; the camera this view looks
+    /// through is not drawn.
     pub(super) fn draw_locators(&self, painter: &egui::Painter, r: Rect) {
         // IK-50: the Pose tool's circles.
         self.draw_pose_handles(painter, r);
@@ -1083,15 +1102,7 @@ impl Operandi {
         // Texture Locators draw when selected, or when a selected Shading
         // layer uses them (provisional, TL-Q20: all of them would clutter),
         // or all of them with Show Texture Locators on.
-        let shown_locators: Vec<u64> = self
-            .shading
-            .selected
-            .iter()
-            .filter_map(|&id| match &scene.shader_tree.get(id)?.kind {
-                operandi_core::shader_tree::NodeKind::Texture(t) => t.locator,
-                _ => None,
-            })
-            .collect();
+        let shown_locators = self.layer_shown_locators();
         for item in scene.items.iter().filter(|i| scene.shows(i)) {
             if let Some(settings) = item.texture_locator() {
                 if self.brush_hides_locators() {
