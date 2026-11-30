@@ -128,6 +128,8 @@ pub(super) enum Purpose {
     SplatFile(u64),
     /// Bake Cleanup to PLY… on Gaussian Splats item `0`.
     BakeSplats(u64),
+    /// Bake Deform Sequence… on Gaussian Splats item `0` (the base name).
+    BakeSplatSequence(u64),
     /// Preview > Options > Save Image.
     PreviewImage,
     /// Render window Save Image... (IV-36).
@@ -745,6 +747,7 @@ impl super::Operandi {
             // Not copied either: captures are often gigabytes.
             Purpose::SplatFile(item) => self.splat_file_chosen(item, path),
             Purpose::BakeSplats(item) => self.bake_splats_to(item, path),
+            Purpose::BakeSplatSequence(item) => self.bake_splat_sequence_to(item, path),
             Purpose::PreviewImage => self.preview_save_to(path),
             Purpose::ViewerSave(d) => self.viewer_save_to(&path, d),
             Purpose::ViewerLoad => self.viewer_load(&path),

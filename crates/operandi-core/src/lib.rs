@@ -99,10 +99,14 @@ pub use clipboard::{Clipboard, PastePlacement};
 pub mod text;
 #[path = "typeop/typeop_document.rs"]
 pub mod typeop_document;
+#[path = "typeop/typeop_docx.rs"]
+pub mod typeop_docx;
 #[path = "typeop/typeop_effect.rs"]
 pub mod typeop_effect;
 #[path = "typeop/typeop_fonts.rs"]
 pub mod typeop_fonts;
+#[path = "typeop/typeop_hyphen.rs"]
+pub mod typeop_hyphen;
 #[path = "typeop/typeop_layout.rs"]
 pub mod typeop_layout;
 #[path = "typeop/typeop_markup.rs"]
@@ -1125,6 +1129,8 @@ pub use solid_sketch_editor::{SketchEdit, SketchSession};
 pub mod solid_sketch_store;
 #[path = "curve_tools/solid_sketch_symmetry.rs"]
 pub mod solid_sketch_symmetry;
+#[path = "scene_items/splat_bake_sequence.rs"]
+pub mod splat_bake_sequence;
 #[path = "scene_items/splat_channels.rs"]
 mod splat_channels;
 #[path = "scene_items/splat_item.rs"]
@@ -1139,4 +1145,6 @@ pub mod volume;
 pub mod volume_bricks;
 #[path = "scene_items/volume_channels.rs"]
 mod volume_channels;
+#[path = "scene_items/volume_sequence.rs"]
+pub mod volume_sequence;
 pub use sketch_extrude::*;

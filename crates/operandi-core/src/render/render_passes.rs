@@ -343,6 +343,10 @@ pub struct PassBatch {
     pub samples: Option<u32>,
     pub size: Option<[u32; 2]>,
     pub camera: Option<u64>,
+    /// Frames to render each run at, in order; empty: one picture per run
+    /// at the current time. With frames, run `r` renders every frame
+    /// before run `r + 1` starts (one pass switch per run).
+    pub frames: Vec<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -354,15 +358,64 @@ pub struct PassRun {
 }
 
 impl PassBatch {
-    /// The file run `k` writes.
+    /// Pictures in all: one per run, or one per run and frame.
+    pub fn pictures(&self) -> usize {
+        self.runs.len() * self.frames.len().max(1)
+    }
+
+    /// Picture `k`'s run and frame (`None`: the current time).
+    pub fn picture(&self, k: usize) -> (&PassRun, Option<i64>) {
+        let per = self.frames.len().max(1);
+        (&self.runs[k / per], self.frames.get(k % per).copied())
+    }
+
+    /// The file picture `k` writes: `<name>_<pass>.<format>`, with
+    /// `_<frame>` (four digits, `-` below 0) before the extension when the
+    /// batch renders frames.
     pub fn path(&self, folder: &std::path::Path, k: usize) -> std::path::PathBuf {
+        let (run, frame) = self.picture(k);
+        let frame = frame.map_or_else(String::new, |f| {
+            let sign = if f < 0 { "-" } else { "" };
+            format!("_{sign}{:04}", f.unsigned_abs())
+        });
         folder.join(format!(
-            "{}_{}.{}",
+            "{}_{}{frame}.{}",
             safe_file_part(&self.name),
-            safe_file_part(&self.runs[k].label),
+            safe_file_part(&run.label),
             self.format
         ))
     }
+}
+
+/// `operandi.pass.render`'s frames: `frames:true` is the current range,
+/// `start:`/`end:` an explicit one (either defaults to the current
+/// range's end); none of them: no frames, the current time.
+fn batch_frames(scene: &Scene, a: &serde_json::Map<String, Value>) -> Result<Vec<i64>> {
+    let number = |k: &str| -> Result<Option<i64>> {
+        match a.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(v) => v
+                .as_f64()
+                .or_else(|| v.as_str().and_then(|t| t.trim().parse().ok()))
+                .map(|f| Some(f.round() as i64))
+                .ok_or_else(|| format!("{k} is a frame number")),
+        }
+    };
+    let (start, end) = (number("start")?, number("end")?);
+    if !bool_arg(a, "frames")?.unwrap_or(false) && start.is_none() && end.is_none() {
+        return Ok(Vec::new());
+    }
+    let rate = scene.time.rate;
+    let (r0, r1) = crate::animation::current_range(scene);
+    let whole = |t| crate::animation::frames(rate, t).round() as i64;
+    let (start, end) = (start.unwrap_or(whole(r0)), end.unwrap_or(whole(r1)));
+    if start > end {
+        return Err("The range's start is after its end".into());
+    }
+    if end - start > 100_000 {
+        return Err("That range is too long".into());
+    }
+    Ok((start..=end).collect())
 }
 
 /// `text` with characters file systems refuse made `_` ("Body + Look"
@@ -1385,7 +1438,9 @@ pub fn run(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Option<
                         .ok_or("camera is an item id")?,
                 ),
             };
+            let frames = batch_frames(&e.scene, a)?;
             e.anim.pass_requests.push(PassRequest::Render(PassBatch {
+                frames,
                 runs,
                 folder: a.get("folder").and_then(Value::as_str).map(str::to_owned),
                 name: a

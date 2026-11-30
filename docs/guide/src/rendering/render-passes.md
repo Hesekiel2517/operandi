@@ -51,11 +51,13 @@ Every change is one undo step, and the passes are saved with the scene.
 
 **▶ Render (n)** renders every pass whose **Render** box is ticked, one after another, one picture each, named `Render_<pass>.png` in the project's renders folder (or Pictures › Operandi Renders without a project). The number on the button is how many pictures that is. The pass that was active before comes back at the end, and the batch leaves no undo step.
 
+**Frames** next to **▶ Render** renders each pass over the current frame range instead of one still: every frame of the first pass, then every frame of the next, named `Render_<pass>_0001.png` and so on. The time you were at comes back at the end. This works for combinations too.
+
 **Stop** ends the batch after the picture being rendered.
 
 The Render window's **Pass** list then shows the passes the strip holds: pick one to see its renders only.
 
-From a script: `operandi.pass.render` with `group:`, `passes:` (names or ids), `folder:`, `name:`, `format:png|exr`, `samples:`, `width:` and `height:`.
+From a script: `operandi.pass.render` with `group:`, `passes:` (names or ids), `folder:`, `name:`, `format:png|exr`, `samples:`, `width:` and `height:`; `frames:true` renders the current frame range, `start:` and `end:` another range.
 
 ## Combinations
 

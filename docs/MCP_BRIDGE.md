@@ -1271,6 +1271,8 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `open` (boolean): Open the result in the system player after (default true).
   - `format` (string): mp4 (default; also movie), mov (ProRes) or images (a PNG sequence). A movie needs ffmpeg; without it the images are kept.
   - `keep` (boolean): Keep the frames in <name>_frames beside the movie (default false).
+  - `step` (number): Record every step-th frame, 1 to 100 (default 1); the movie plays at the scene rate divided by it.
+  - `burnIn` (boolean): Burn the frame number into the movie's lower left corner (default false; needs ffmpeg's drawtext, skipped with a note when it has none).
 - **`operandi.key.offset`** — Move the selected keys by frames in time and by value, one undo step (GE-40/45).
   - `frames` (number): Frames to move by (default 0).
   - `value` (number): Value to add (default 0).
@@ -1683,6 +1685,9 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `width` (integer): Picture width (with height).
   - `height` (integer): Picture height (with width).
   - `camera` (integer): Camera item id.
+  - `frames` (boolean): Render every pass over the current frame range, <name>_<pass>_<frame>.<format> (default false: one picture at the current time).
+  - `start` (number): First frame (renders frames; default the current range's).
+  - `end` (number): Last frame (renders frames; default the current range's).
   - `cancel` (boolean): Stop the running batch.
 - **`operandi.passCombo.categories`** — Set the combination categories, in order, one undo step.
   - `groups` (string): Group ids or names, comma separated, or all.
