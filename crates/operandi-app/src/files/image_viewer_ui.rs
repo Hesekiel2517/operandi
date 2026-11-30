@@ -878,6 +878,10 @@ impl Operandi {
         if !self.render.open {
             return;
         }
+        // Shown in a viewport zone instead (window_pie.rs): never both.
+        if self.registry_panel_open(crate::panel_registry::PanelKind::Render) {
+            return;
+        }
         if self.render.viewer.transform.is_none() {
             self.render.viewer.transform = Some(self.render.prefs.default_view);
         }
@@ -910,7 +914,9 @@ impl Operandi {
                     self.viewer_key(key);
                 }
             }
-            self.render_window_panels(ctx);
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ctx, |ui| self.render_window_panels(ui));
             self.save_image_dialog(ctx);
             let (inner, outer) = ctx.input(|i| (i.viewport().inner_rect, i.viewport().outer_rect));
             let v = &mut self.render.viewer;
@@ -939,21 +945,37 @@ impl Operandi {
         });
     }
 
-    fn render_window_panels(&mut self, ctx: &egui::Context) {
+    /// The Render window docked in a viewport zone (`PanelKind::Render`,
+    /// window_pie.rs): the same state and controls as its own window, drawn
+    /// in the zone; its window stays shut meanwhile.
+    pub(crate) fn render_panel(&mut self, ui: &mut egui::Ui) {
+        if self.render.viewer.transform.is_none() {
+            self.render.viewer.transform = Some(self.render.prefs.default_view);
+        }
+        self.ensure_loaded();
+        self.refresh_post();
+        let rect = ui.max_rect();
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).id_salt("render-zone"));
+        self.render_window_panels(&mut child);
+        let ctx = ui.ctx().clone();
+        self.save_image_dialog(&ctx);
+    }
+
+    fn render_window_panels(&mut self, ui: &mut egui::Ui) {
         let hide = self.render.viewer.hide_all;
         if !hide {
-            egui::TopBottomPanel::top("iv-controls").show(ctx, |ui| {
+            egui::TopBottomPanel::top("iv-controls").show_inside(ui, |ui| {
                 self.render_controls(ui);
                 ui.add_space(2.);
                 self.viewer_header(ui);
             });
-            egui::TopBottomPanel::bottom("iv-readout").show(ctx, |ui| self.pixel_readout(ui));
+            egui::TopBottomPanel::bottom("iv-readout").show_inside(ui, |ui| self.pixel_readout(ui));
             if self.render.viewer.saved.show_strip {
                 let r = egui::SidePanel::left("iv-strip")
                     .resizable(true)
                     .default_width(self.render.viewer.saved.strip_width)
                     .width_range(80.0..=400.0)
-                    .show(ctx, |ui| self.history_strip(ui));
+                    .show_inside(ui, |ui| self.history_strip(ui));
                 let w = r.response.rect.width().round();
                 if (w - self.render.viewer.saved.strip_width).abs() >= 1. {
                     self.render.viewer.saved.strip_width = w;
@@ -965,7 +987,7 @@ impl Operandi {
                     .resizable(true)
                     .default_width(self.render.viewer.saved.panel_width)
                     .width_range(160.0..=600.0)
-                    .show(ctx, |ui| self.viewer_side_panel(ui));
+                    .show_inside(ui, |ui| self.viewer_side_panel(ui));
                 let w = r.response.rect.width().round();
                 if (w - self.render.viewer.saved.panel_width).abs() >= 1. {
                     self.render.viewer.saved.panel_width = w;
@@ -975,7 +997,7 @@ impl Operandi {
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::color(ColorId::ImageViewerBackground)))
-            .show(ctx, |ui| self.viewer_picture(ui));
+            .show_inside(ui, |ui| self.viewer_picture(ui));
     }
 
     /// Render, Render Region and Region, or Pause/Finish/Cancel while it

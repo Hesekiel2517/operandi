@@ -597,6 +597,12 @@ pub struct RendererDecl {
     /// Seconds a cancelled helper gets to write what it has and exit.
     #[serde(default = "default_cancel_grace")]
     pub cancel_grace_seconds: u64,
+    /// The helper lists its renderers itself (`<helper> list`,
+    /// `kit_render::discover`): each one it lists becomes a Renderer
+    /// entry, with the settings and outputs it declares. This entry's
+    /// own name, label and outputs stand in when the list can't be read.
+    #[serde(default)]
+    pub discover: bool,
     /// The helper program per platform, as for `[importer.helper]`.
     pub helper: BTreeMap<String, String>,
 }

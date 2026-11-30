@@ -210,12 +210,14 @@ fn headless_entries_carry_their_arguments() {
     // operandi.muscle.* commands, the three skin influence commands (MU-61,
     // MU-62, MU-64), operandi.muscle.addBodyMuscles and .mirror (MU-80,
     // MU-82), the 29 render pass commands (#102), the falloff rows'
-    // meshop.falloffLinkSet and meshop.falloffMove (#118) and
+    // meshop.falloffLinkSet and meshop.falloffMove (#118),
     // operandi.acs.controllerTurn (ACS3 port phase 2),
+    // operandi.render.rendererSetting (Hydra H2),
+    // operandi.passGroup.addItems / removeItems (#188),
     // operandi.kit.panelGet, operandi.item.list (kit Python parts),
     // operandi.groups.* (4), operandi.scene.snapshot and
     // operandi.scene.sample and operandi.itemGroup.add/remove (exporters).
-    assert_eq!(crate::command_exec::specs().count(), 418);
+    assert_eq!(crate::command_exec::specs().count(), 421);
 }
 
 #[test]

@@ -633,6 +633,29 @@ impl Operandi {
         }
     }
 
+    /// #184 Duplicate Mode: what Ctrl+Shift on a handle copies the selected
+    /// items as. Items mode only; a component drag copies polygons (HM-06),
+    /// so it's greyed there (UIC-117).
+    fn duplicate_mode_field(&self) -> tf::Field<Parameters> {
+        use operandi_core::transform_duplicate::TransformDuplicate;
+        let options: Vec<(TransformDuplicate, &str)> = TransformDuplicate::ALL
+            .iter()
+            .map(|m| (*m, m.label()))
+            .collect();
+        pick(
+            "transform_duplicate",
+            "Duplicate Mode",
+            &options,
+            |p| p.transform_duplicate,
+            |p, m| p.transform_duplicate = m,
+        )
+        .enabled_if(
+            self.editor.scene.selection.mode == Mode::Item,
+            "Ctrl+Shift in Vertex, Edge or Polygon mode copies the selected polygons",
+        )
+        .tip("What Ctrl+Shift dragging a handle makes before it moves: Duplicate copies the selected items, Instance makes Mesh Instances of the selected meshes. The originals stay where they are.")
+    }
+
     fn center_axis_note(&self) -> String {
         format!(
             "Center: {} · Axis: {}",
@@ -935,7 +958,8 @@ impl Operandi {
                     |p| p.scale_delta,
                     |p, a, v| p.scale_delta[a] = v,
                 );
-                f.note(self.center_axis_note())
+                f.field(self.duplicate_mode_field())
+                    .note(self.center_axis_note())
                     .note("Scale, Rotate, then Move");
             }
             // Size Absolute (snaps-precision C): Absolute is the base size,
@@ -1042,6 +1066,7 @@ impl Operandi {
                         },
                     );
                 }
+                f.field(self.duplicate_mode_field());
                 f.note(self.center_axis_note()).note(
                     if self.editor.scene.selection.mode == Mode::Item {
                         "Editing item transform"
