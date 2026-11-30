@@ -259,18 +259,16 @@ fn the_popover_comes_back_where_it_was_after_a_restart() {
     assert!((back.size() - left.size()).length() < 1.5);
 }
 
-/// The tool bar's edge: the left column's divider with the views, or in
-/// Collapsed the floating strip's outer edge.
+/// The tool bar's handle: the tab strip's right edge, or in Collapsed the
+/// floating strip's outer edge.
 fn edge(a: &Operandi) -> Pos2 {
     if let Some(edge) = a.toolbox_rects.get("Collapsed strip edge")
         && a.toolbar_mode() == ToolbarMode::Collapsed
     {
         return pos2(edge.center().x, edge.top() + 60.);
     }
-    let tools = leaf(a, Pane::Toolbox);
-    let view = leaf(a, Pane::Viewport(a.active_view));
-    // Above the side tab, which sits at mid-height.
-    pos2((tools.right() + view.left()) / 2., view.top() + 120.)
+    // Jason, 2026-11-29: the strip's right edge is the only handle.
+    a.toolbox_rects["Tool tab strip edge"].center()
 }
 
 fn drag_edge(a: &mut Operandi, ctx: &Context, to_x: f32) {
@@ -604,8 +602,14 @@ fn the_bar_opens_and_closes_cleanly_again_and_again() {
             (120., ToolbarMode::Compact),
             (5., ToolbarMode::Collapsed),
             (90., ToolbarMode::Compact),
-            (300., ToolbarMode::Open),
+            // Just past the snap, so Open is back at its width.
+            (f32::NAN, ToolbarMode::Open),
         ] {
+            let x = if x.is_nan() {
+                edge(&a).x - left + 41.
+            } else {
+                x
+            };
             drag_edge(&mut a, &ctx, left + x);
             assert_eq!(a.toolbar_mode(), want, "round {round}");
             check(&a, round);
@@ -666,8 +670,80 @@ fn the_strips_right_edge_is_the_handle_in_every_mode() {
     let at = edge(&a);
     drag_from(&mut a, &ctx, at, pos2(tools.left() + 320., at.y));
     assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
-    // Back in Open, the rest of the drag sizes the bar to the pointer.
+    // Back in Open, the rest of the drag sizes the bar from its own
+    // width, without a jump.
     let open = leaf(&a, Pane::Toolbox).width();
-    let release = tools.left() + 320. - (edge(&a).x - leaf(&a, Pane::Toolbox).right());
-    assert!((open - (release - tools.left())).abs() < 3., "{open}");
+    assert!(open > wider + 100., "{open} after {wider}");
+}
+
+#[test]
+fn one_drag_of_the_strip_edge_goes_through_every_mode() {
+    // Jason, 2026-11-29: a drag stopped at the next mode and had to be
+    // started again; one drag now passes Open, Compact and Collapsed and
+    // comes back out.
+    let (mut a, ctx) = collapsed();
+    a.execute("operandi.toolbox.mode open");
+    idle(&mut a, &ctx);
+    let tools = leaf(&a, Pane::Toolbox);
+    let from = a.toolbox_rects["Tool tab strip edge"].center();
+    hover(&mut a, &ctx, from);
+    draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![crate::tests::pointer(from, true, Modifiers::NONE)],
+    );
+    let mut seen = vec![a.toolbar_mode()];
+    let mut go = |a: &mut Operandi, to_x: f32| {
+        let start = ctx.input(|i| i.pointer.interact_pos()).unwrap_or(from);
+        let to = pos2(to_x, from.y);
+        for step in 1..=12 {
+            hover(a, &ctx, start.lerp(to, step as f32 / 12.));
+            if seen.last() != Some(&a.toolbar_mode()) {
+                seen.push(a.toolbar_mode());
+            }
+        }
+    };
+    go(&mut a, tools.left() + 5.);
+    // The brief hold in Compact on the way through.
+    for _ in 0..30 {
+        hover(&mut a, &ctx, pos2(tools.left() + 5., from.y));
+    }
+    go(&mut a, tools.left() + 320.);
+    let to = pos2(tools.left() + 320., from.y);
+    for _ in 0..30 {
+        hover(&mut a, &ctx, to);
+        if seen.last() != Some(&a.toolbar_mode()) {
+            seen.push(a.toolbar_mode());
+        }
+    }
+    draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![crate::tests::pointer(to, false, Modifiers::NONE)],
+    );
+    idle(&mut a, &ctx);
+    use ToolbarMode::*;
+    assert_eq!(
+        seen,
+        [Open, Compact, Collapsed, Compact, Open],
+        "{}",
+        a.status
+    );
+    assert!(!a.toolbar.strip_drag, "the release ends the drag");
+}
+
+#[test]
+fn the_divider_beside_the_bar_does_not_drag() {
+    // Jason, 2026-11-29: only the tab strip's edge sizes the bar.
+    let (mut a, ctx) = collapsed();
+    a.execute("operandi.toolbox.mode open");
+    idle(&mut a, &ctx);
+    let tools = leaf(&a, Pane::Toolbox);
+    let view = leaf(&a, Pane::Viewport(a.active_view));
+    let at = pos2((tools.right() + view.left()) / 2., view.bottom() - 40.);
+    drag_from(&mut a, &ctx, at, at + vec2(-120., 0.));
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
+    assert!((leaf(&a, Pane::Toolbox).width() - tools.width()).abs() < 1.);
 }

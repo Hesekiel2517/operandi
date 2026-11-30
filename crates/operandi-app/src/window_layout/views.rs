@@ -887,6 +887,8 @@ impl Operandi {
         // and keeps it (toolbar_mode.rs). For the frame, Tool Properties
         // hides in Compact and Collapsed, and Collapsed hides the column:
         // its strip floats over the views instead.
+        // TMB-13: the strip edge's drag, whichever mode is showing.
+        self.strip_edge_gesture(ui.ctx(), ui.max_rect().left());
         let mode = self.toolbar_mode();
         let bar = crate::toolbar_mode::bar_column(tree).filter(|_| {
             !matches!(
@@ -924,16 +926,9 @@ impl Operandi {
             self.toolbar.flyout = None;
             self.toolbar.flyout_rect = None;
         }
-        // TMB-13b: dragging the tool bar's edge snaps its modes.
-        if let Some(left) = tree
-            .tiles
-            .find_pane(&Pane::Toolbox)
-            .filter(|&id| tree.tiles.is_visible(id))
-            .and_then(|id| tree.tiles.rect(id))
-            .map(|r| r.left())
-        {
-            self.toolbar_edge_drag(ui, tree, left);
-        }
+        // Jason, 2026-11-29: the bar's divider with the views is inert;
+        // the strip's edge sizes the bar.
+        self.block_bar_divider(ui, tree);
         // BARS (Jason, 2026-11-19: lost with docking): double-clicking the
         // divider between a side column and the rest collapses that
         // column; inner dividers keep plain resizing.

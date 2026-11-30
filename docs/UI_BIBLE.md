@@ -260,9 +260,13 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
 - **UIC-62** A popover closes when the pointer leaves it; no click needed.
   [ref] Tolerance: leaving by more than 8 px [OP]. A pop-up opened from a
   field (colour picker, value presets) follows the same rule.
-- **UIC-63** Holding Alt+Space anywhere opens the quick-access popover, with
-  sections for transform, selection, action centre, tool options,
-  symmetry, falloff, snapping and work plane. [ref]
+- **UIC-63** Alt+Space (Option+Space on macOS) opens the **Windows pie**
+  (fold-away Left/Right/Lower viewport zones and layout switching, PR #129).
+  The quick-access popover (sections for transform, selection, action
+  centre, tool options, symmetry, falloff, snapping and work plane) gets
+  its own key when it is built. Like every default key, both can be
+  changed in the keyboard shortcut editor. [ref] (the maintainer, 2026-11-29;
+  replaces "Alt+Space opens the quick-access popover".)
 - **UIC-64** A small circle at a popover's top right pins it: it stays open
   when the pointer leaves. Clicking the circle again closes it. Pinned
   popovers come back on the next launch. [ref]
@@ -383,6 +387,11 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   Builders don't add a "drop the tool first" guard to a panel or command;
   if one seems needed, log a spec question. [OP] (Jason 2026-11-27, from
   issue #36.)
+- **UIC-316** Item mode: a selected item shows only its outer silhouette
+  outline in accent (UIC-01); no fill tint, interior edges keep their
+  normal colour; rollover outlines in the rollover colour. Preferences >
+  Selection > Item Highlight can bring back the fill/wire style. [OP]
+  (Jason 2026-11-30.)
 
 ## 8. Dialogs (command option boxes)
 
@@ -1082,7 +1091,11 @@ TMB-32, TMB-43..45.
   to Compact, further to Collapsed, outward reverses; in Open it also
   sizes the bar. No side tab, arrows, pin dot or double-click toggle
   (removed 2026-11-29, the maintainer). Mode commands stay for scripts
-  and keys.
+  and keys. One drag passes every mode and can turn back without a
+  release; each snap takes the same travel; a drag passing through holds
+  in Compact for a moment; the divider between the bar and the views
+  doesn't drag or light up (the maintainer, 2026-11-29). Compact's
+  buttons show no keys unless the form's "Keys in Compact" is on.
 - **TMB-15 / TMB-32** Preferences > Defaults > UI: Tool Tab Hide Delay
   (0.35 s), Compact Tool Name Delay (0.25 s), Button Stack Hold Time
   (0.35 s).
