@@ -62,3 +62,21 @@ mode, one polygon selected, **Move** on.
 1. Two turned cubes, Items mode, **Rotate**. **Item World**: each turns in
    place about the world's axes. **Item Local**: each about its own axes.
    **Item Parent** on a child: about its parent's axes.
+
+## 7. Automatic follows the work plane
+The work plane can only be changed with no tool on: drop the tool first.
+1. Polygon mode, a polygon selected, **(none)**. Open **Work Plane…** and
+   set **Plane** to **YZ**. Start **Move**: the handle's green arrow points
+   along world X. Type Y 1 in Tool Properties: the polygon moves 1 m along
+   world X.
+2. Pick **Automatic**: the same axes. Pick **Origin**: the handle goes to
+   the origin and its arrows are the world's again.
+3. Pick **Automatic**, then **Axis ▸ Origin**: the handle stays in the
+   middle of the selection, with the world's arrows.
+4. Drop the tool. **Plane** to **XY**, **Move** again under **Automatic**:
+   the green arrow points along world Z. Drop, **Reset / Automatic** in
+   the Work Plane settings, **Move**: the arrows are the world's again, in
+   every view.
+5. Items mode, a turned cube, **(none)**, **Plane** **YZ**, **Rotate**: the
+   green ring turns the cube about world X. With **Reset / Automatic** the
+   rings add to the item's own Rotation values again.

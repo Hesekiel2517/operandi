@@ -155,6 +155,17 @@ impl AxisOrientation {
             Self::Local => "Local",
         }
     }
+    /// The axes under `scene`. Automatic's and (none)'s rule (`World`,
+    /// the sheet's A-AUTO and A-NONE) follows the work plane when it has
+    /// been set off the world's ground plane (`Scene::workplane_axes`);
+    /// every other rule is [`AxisOrientation::basis`], and `Origin` is the
+    /// World axes always (ACR-Q38, Jason 2026-11-30).
+    pub fn basis_in(self, scene: &Scene) -> Result<DMat3> {
+        match self {
+            Self::World => Ok(scene.workplane_axes().unwrap_or(DMat3::IDENTITY)),
+            other => other.basis(),
+        }
+    }
     pub fn basis(self) -> Result<DMat3> {
         match self {
             Self::World | Self::Origin => Ok(DMat3::IDENTITY),
@@ -175,6 +186,19 @@ impl AxisOrientation {
 pub struct ActionContext {
     pub center: CenterMode,
     pub axis: AxisOrientation,
+}
+impl Scene {
+    /// The work plane's axes when it has been set off the world's ground
+    /// plane: fixed to YZ or XY (Work Plane > Plane). The frame is that
+    /// plane's (`AxisOrientation::Workplane`): its normal on Y, as World's
+    /// Y is the ground's. `None` for the automatic work plane (picked per
+    /// view) and for one fixed to XZ, whose axes are the World's.
+    pub fn workplane_axes(&self) -> Option<DMat3> {
+        let plane = &self.workplane;
+        (plane.fixed && matches!(plane.plane, 1 | 2))
+            .then(|| AxisOrientation::Workplane(plane.plane).basis().ok())
+            .flatten()
+    }
 }
 impl ActionContext {
     /// The Local Action Center: each cluster about its own centre
@@ -305,7 +329,7 @@ impl ActionContext {
                 // The tool's own axes; the pivot service puts each
                 // cluster's axes in their place (`PivotRequest::resolve`).
                 AxisOrientation::Local => DMat3::IDENTITY,
-                axis => axis.basis()?,
+                axis => axis.basis_in(scene)?,
             },
         })
     }

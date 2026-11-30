@@ -545,7 +545,7 @@ pub fn item_pivot_frame(context: ActionContext, scene: &Scene) -> Option<Result<
         let basis = match context.axis {
             crate::AxisOrientation::Parent => axes(parent),
             crate::AxisOrientation::Item => axes(world),
-            other => other.basis().unwrap_or(DMat3::IDENTITY),
+            other => other.basis_in(scene).unwrap_or(DMat3::IDENTITY),
         };
         Ok(ActionFrame { center, basis })
     })())

@@ -258,6 +258,57 @@ fn the_preferences_start_and_remember_the_tables_rules() {
     );
 }
 
+/// ACR-Q38: with the work plane fixed to an upright plane, the handle's
+/// arrows under (none) and Automatic are that plane's; under Origin, and
+/// with Origin's axes from the Axis list, the world's. With the automatic
+/// work plane they are the world's whatever the view.
+#[test]
+fn the_handle_follows_a_work_plane_set_off_world() {
+    use operandi_core::scene::Workplane;
+    let world = [DVec3::X, DVec3::Y, DVec3::Z];
+    // The plane's normal on Y.
+    let yz = [-DVec3::Y, DVec3::X, DVec3::Z];
+    let xy = [DVec3::X, DVec3::Z, -DVec3::Y];
+    let arrows = |a: &mut Operandi, tool: Tool| {
+        a.activate(tool);
+        let out = [0, 1, 2].map(|axis| a.handle_axis(axis));
+        a.run(Command::Cancel);
+        out
+    };
+    let same = |got: [DVec3; 3], want: [DVec3; 3], what: &str| {
+        for (g, w) in got.iter().zip(want) {
+            assert!(g.distance(w) < 1e-9, "{what}: {got:?}");
+        }
+    };
+    for (plane, axes) in [(1, yz), (2, xy)] {
+        let mut a = app();
+        a.run(Command::Workplane(Workplane {
+            fixed: true,
+            plane,
+            center: DVec3::ZERO,
+        }));
+        for tool in [Tool::Move, Tool::Rotate, Tool::Scale] {
+            a.choose_pick(Pick::Mode(mode("none")));
+            same(arrows(&mut a, tool), axes, "(none)");
+            a.choose_pick(Pick::Mode(mode("automatic")));
+            same(arrows(&mut a, tool), axes, "Automatic");
+            a.choose_pick(Pick::Axis(AxisRule::Origin));
+            same(arrows(&mut a, tool), world, "Automatic + Origin axis");
+            a.choose_pick(Pick::Mode(mode("origin")));
+            same(arrows(&mut a, tool), world, "Origin");
+        }
+        // Back on the automatic plane: the world's, even with that plane
+        // still named.
+        a.run(Command::Workplane(Workplane {
+            fixed: false,
+            plane,
+            center: DVec3::ZERO,
+        }));
+        a.choose_pick(Pick::Mode(mode("automatic")));
+        same(arrows(&mut a, Tool::Move), world, "automatic work plane");
+    }
+}
+
 /// Part, which the rule sheet doesn't have, keeps its phrase and its
 /// place in the Center list.
 #[test]

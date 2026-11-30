@@ -14,19 +14,19 @@ Each name is a pair: a center and a set of axes. Picking a name sets both.
 
 | Name | Center | Axes |
 | --- | --- | --- |
-| **(none)** | Middle of the box around what the tool moves, until you press in the view. | World |
-| **Automatic** | Middle of the box around what the tool moves, until you press in the view. | World |
+| **(none)** | Middle of the box around what the tool moves, until you press in the view. | World, or the work plane's (see below) |
+| **Automatic** | Middle of the box around what the tool moves, until you press in the view. | World, or the work plane's (see below) |
 | **Selection** | Middle of the box around the selection. | Follow the selection's shape |
 | **Selection Border** | Middle of the selection's border (see below). | Follow the selection's shape |
-| **Selection Center Auto Axis** | Middle of the box around the selection. | World |
+| **Selection Center Auto Axis** | Middle of the box around the selection. | World, or the work plane's |
 | **Element** | The polygon, edge or point you press. | From what you pressed |
 | **Screen** | Where you press in the view. | Face the view |
-| **Origin** | The world origin. | World |
+| **Origin** | The world origin. | World, always |
 | **Parent** | The parent item's position. | The parent item's |
 | **Local** | Each connected piece about its own middle. | Each piece's own |
 | **Pivot** | The item's own position. | The item's own, turned with the item |
 | **Pivot Center Parent Axis** | The item's own position. | The parent item's |
-| **Item World** | The item's own position. | World |
+| **Item World** | The item's own position. | World, always |
 | **Item Local** | The item's own position. | Each piece's own (the item's own in **Items** mode) |
 | **Item Parent** | The item's own position. | The parent item's |
 
@@ -42,7 +42,13 @@ The **Action Center** button names the center in use. When the axes are not the 
 
 The **Center** and **Axis** submenus change one half of an Action Center and keep the other. **Center** lists **Automatic**, **Selection**, **Selection Border**, **Element**, **Screen**, **Origin**, **Parent**, **Local** and **Pivot**, with **Part** at the foot (see below). **Axis** lists **Automatic**, **Selection**, **Element**, **Screen**, **Origin**, **Parent**, **Local** and **Pivot**. The tick in each list shows the half in use, and the top line of the menu always shows both.
 
-Two of the axes point along the world: **Automatic** is the axes **Automatic** and **(none)** use, and **Origin** is the World axes whatever else changes.
+### Automatic axes follow the work plane
+
+**Automatic** axes, which **(none)**, **Automatic** and **Selection Center Auto Axis** use, are the World axes until you set the work plane to an upright plane. Open **Work Plane…** in the **Mode bar** and set **Plane** to **YZ** or **XY**: the handle turns to that plane, with its green Y arrow along the plane's normal, the way Y stands on the ground normally. On **YZ** the green arrow points along world X; on **XY** it points along world Z. Values you type are measured along those arrows. **Reset / Automatic** in the same settings, or **Plane** set to **XZ**, gives the World axes back.
+
+**Origin** axes are the World axes always, whatever the work plane is. Choose **Axis > Origin** when you want world directions on an upright work plane.
+
+In **Items** mode the same holds: with the work plane set to **YZ** or **XY**, **(none)** moves, turns and scales each item along the plane's axes instead of writing the values straight into the item's own channels.
 
 **Element** in either list makes a press in the view pick: choose **Center > Element** and each press moves the center to what you pressed and keeps your axes; choose **Axis > Element** and each press takes its axes from what you pressed and keeps your center.
 
