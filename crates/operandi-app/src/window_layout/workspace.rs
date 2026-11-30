@@ -1055,7 +1055,12 @@ impl Operandi {
         } else if item.texture.is_some() {
             ui.weak("Holds the scene's Texture Locators.");
         } else if item.is_group_locator() {
-            ui.weak("Moves, rotates and scales the items parented under it.");
+            if let Some(rep) = self.group_replicator(item.id) {
+                // An Instancer's group shows its settings.
+                self.replicator_properties(ui, &rep);
+            } else {
+                ui.weak("Moves, rotates and scales the items parented under it.");
+            }
         } else if item.replicator.is_some() {
             self.replicator_properties(ui, &item);
         } else if item.volume.is_some() {

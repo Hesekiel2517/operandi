@@ -53,6 +53,18 @@ impl Operandi {
         let left_out = operandi_core::replicator::copies_left_out(scene, item.id);
         let stable_ids = operandi_core::replicator::has_stable_ids(scene, item.id);
         let suggested = operandi_core::replicator::variants_from_prototype(scene, &current);
+        // Point clouds of any Instancer: Point Source candidates, never
+        // something to copy.
+        let clouds: std::collections::BTreeSet<u64> = scene
+            .items
+            .iter()
+            .filter_map(|i| i.replicator.as_ref().map(|r| r.point_source))
+            .collect();
+        // Real geometry: meshes that aren't an Instancer, an environment or
+        // a point cloud.
+        let plain = |i: &operandi_core::Item| {
+            i.is_mesh() && i.replicator.is_none() && i.environment.is_none()
+        };
         // Point Source: any mesh item. Prototype: a mesh item or a group.
         // "(none)" (id 0) first, for an Instancer made empty from Add Item
         // (issue #134).
@@ -62,20 +74,33 @@ impl Operandi {
                 scene
                     .items
                     .iter()
-                    .filter(|i| i.is_mesh())
+                    .filter(|i| plain(i))
                     .map(|i| (i.id, i.name.clone())),
             )
+            .collect();
+        let geometry: Vec<(u64, String)> = scene
+            .items
+            .iter()
+            .filter(|i| plain(i) && !clouds.contains(&i.id))
+            .map(|i| (i.id, i.name.clone()))
             .collect();
         let prototypes: Vec<(u64, String)> = none()
             .chain(
                 scene
                     .items
                     .iter()
-                    .filter(|i| (i.is_mesh() || i.is_group_locator()) && i.id != item.id)
+                    .filter(|i| {
+                        ((plain(i) && !clouds.contains(&i.id)) || i.is_group_locator())
+                            && i.id != item.id
+                    })
                     .map(|i| (i.id, i.name.clone())),
             )
             .collect();
-        crate::form::rows::section(ui, REPLICATOR_TAB, true, |ui| {
+        let cloud_hidden = scene.item(current.point_source).is_some_and(|c| !c.visible);
+        let geometry_names: Vec<(u64, &str)> =
+            geometry.iter().map(|(id, n)| (*id, n.as_str())).collect();
+        let mut edit_points = false;
+        crate::form::rows::section(ui, REPLICATOR_TAB, false, |ui| {
             ui.gated_ui(None, |ui| {
                 let source: Vec<(u64, &str)> =
                     meshes.iter().map(|(id, n)| (*id, n.as_str())).collect();
@@ -88,6 +113,20 @@ impl Operandi {
                 )
                 .response
                 .on_hover_text("The mesh whose points place the copies");
+                if ui
+                    .button(if cloud_hidden {
+                        "Show and Edit Points"
+                    } else {
+                        "Edit Points"
+                    })
+                    .on_hover_text(
+                        "Select the Point Source (showing it if hidden) to move, add or \
+                         delete points; each point is one copy",
+                    )
+                    .clicked()
+                {
+                    edit_points = true;
+                }
                 if left_out > 0 {
                     // Never a silent cut (hidden-limits A4).
                     crate::form::rows::note(
@@ -114,7 +153,7 @@ impl Operandi {
                 .on_hover_text(
                     "The item copied; with a group, each point picks one of its meshes at random",
                 );
-                variants_rows(ui, &mut next, &source, &suggested);
+                variants_rows(ui, &mut next, &geometry_names, &suggested);
                 crate::option_row::check(
                     ui,
                     "Use Source Transforms",
@@ -231,12 +270,73 @@ impl Operandi {
                 }
             });
         });
+        // A field drag is one undo step: every change while the button is
+        // held folds into the step the press started.
+        if ui.input(|i| i.pointer.primary_pressed()) {
+            self.fold_serial = self.fold_serial.wrapping_add(1);
+        }
         if next != current && next.validate().is_ok() {
+            let held = ui.input(|i| i.pointer.primary_down());
+            let gesture = 0x17E6_0000_0000_0000 ^ self.fold_serial;
+            let previous = if held {
+                self.editor.history.undo_fold.replace(gesture)
+            } else {
+                self.editor.history.undo_fold
+            };
             self.run(Command::SetReplicator {
                 item: item.id,
                 settings: Box::new(next),
             });
+            self.editor.history.undo_fold = previous;
         }
+        if edit_points {
+            let cloud = current.point_source;
+            if cloud_hidden {
+                self.run(Command::SetItemsVisible {
+                    items: vec![cloud],
+                    visible: true,
+                    hides_children: false,
+                });
+            }
+            self.run(Command::SelectItem(Some(cloud)));
+        }
+    }
+
+    /// The Instancer a selected Instancer group holds (its Properties show
+    /// that Instancer's settings).
+    pub(crate) fn group_replicator(&self, group: u64) -> Option<operandi_core::Item> {
+        self.editor
+            .scene
+            .items
+            .iter()
+            .find(|i| i.parent == Some(group) && i.replicator.is_some())
+            .cloned()
+    }
+
+    /// Item mode: a click that hits no document item but one of an
+    /// Instancer's copies selects that Instancer (copies aren't items).
+    pub(crate) fn pick_replica_copy(&self, p: egui::Pos2, r: egui::Rect) -> Option<u64> {
+        if self.editor.scene.selection.mode != operandi_core::Mode::Item
+            || !self
+                .editor
+                .scene
+                .items
+                .iter()
+                .any(|i| i.replicator.is_some())
+        {
+            return None;
+        }
+        let shown = self
+            .editor
+            .evaluated(operandi_core::evaluate::Purpose::Display { base_edit: None });
+        let surface = self.surface_cache.get(&shown, &self.subdivision_cache);
+        let (id, _, _) = surface.pick(&self.camera, p, r)?;
+        operandi_core::replicator::copy_replicator(id).filter(|rep| {
+            self.editor
+                .scene
+                .item(*rep)
+                .is_some_and(|i| i.is_viewport_selectable())
+        })
     }
 }
 
@@ -431,6 +531,59 @@ mod tests {
         assert!(!a.replica_boxed(source), "document items never");
         a.display.settings.drawing.replicators = ReplicatorDisplay::All;
         assert!(copy_ids.iter().all(|id| !a.replica_boxed(*id)));
+    }
+
+    /// A click on a copy selects its Instancer (copies aren't items); a
+    /// click on the source still selects the source.
+    #[test]
+    fn clicking_a_copy_selects_its_instancer() {
+        use egui::{Modifiers, Pos2, Rect, vec2};
+        let mut a = crate::tests::box_app();
+        a.run(Command::Mode(operandi_core::Mode::Item));
+        a.activate(operandi_core::Tool::Clone);
+        let mut p = a.editor.session.live.as_ref().unwrap().params.clone();
+        p.duplicate.copier = Some(operandi_core::duplicate_copier::Copier::Replica);
+        p.duplicate.clone.count = 1;
+        p.duplicate.clone.offset = glam::DVec3::new(4., 0., 0.);
+        p.duplicate.placed = true;
+        a.run(Command::Preview(p));
+        a.run(Command::Drop);
+        a.run(Command::Mode(operandi_core::Mode::Item));
+        let source = a.editor.scene.items[0].id;
+        let rep = a
+            .editor
+            .scene
+            .items
+            .iter()
+            .find(|i| i.replicator.is_some())
+            .unwrap()
+            .id;
+        let centre = |id: u64| {
+            let s = a
+                .editor
+                .evaluated(Purpose::Display { base_edit: None })
+                .into_owned();
+            let w = s.world_matrix(id).unwrap();
+            let m = &s.item(id).unwrap().mesh;
+            let c = m.vertices.iter().copied().sum::<glam::DVec3>() / m.vertices.len() as f64;
+            w.transform_point3(c)
+        };
+        let copy = operandi_core::replicator::copy_id(rep, 0);
+        let (on_copy, on_source) = (centre(copy), centre(source));
+        a.camera.view = crate::View::Front;
+        a.camera.distance = 8.;
+        a.camera.target = (on_copy + on_source) / 2.;
+        let r = Rect::from_min_size(Pos2::ZERO, vec2(800., 800.));
+        let at = |a: &Operandi, w: glam::DVec3| a.camera.project(w, r).unwrap().0;
+        a.run(Command::SelectItem(None));
+        let p = at(&a, on_copy);
+        a.select_at(p, r, Modifiers::NONE);
+        assert_eq!(a.editor.scene.selection.item, Some(rep));
+        // Off the centre: the Instancer's group locator sits at the
+        // origin, where the source's centre is, and takes that click.
+        let p = at(&a, on_source + glam::DVec3::new(-0.4, 0.4, 0.));
+        a.select_at(p, r, Modifiers::NONE);
+        assert_eq!(a.editor.scene.selection.item, Some(source));
     }
 
     /// RP-6: every Replica button starts its placement tool with the
