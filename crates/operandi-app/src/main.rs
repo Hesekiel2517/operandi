@@ -514,8 +514,6 @@ mod project_files;
 mod project_presets;
 #[path = "files/project_ui.rs"]
 mod project_ui;
-#[path = "commands/python_switch.rs"]
-mod python_switch;
 #[path = "commands/python_ui.rs"]
 mod python_ui;
 #[cfg(test)]
@@ -1788,7 +1786,6 @@ impl Operandi {
         app.undo_autosave =
             undo_autosave::UndoAutosavePreferences::load(&app.environment.paths().undo_autosave());
         app.editor.rig_compensation = app.undo_autosave.rig_compensation;
-        python_switch::set_preference(app.undo_autosave.python_preview);
         app.update_check.prefs =
             update_check::UpdatePreferences::load(&app.environment.paths().update_preferences());
         app.online.prefs =

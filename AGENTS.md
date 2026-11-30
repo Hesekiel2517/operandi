@@ -128,9 +128,9 @@ Run the full tier once before calling a tool done, and again only if you
 change shared code after that. At merge time it runs on the branch with
 main merged in, and main moves only when both halves pass (2026-11-29):
 - **Cloud CI** (`.github/workflows/ci.yml`, on the pull request): fmt, the
-  strict area dependency check, clippy and every test of the plain build
-  on GitHub's Mac and Linux, and the Python extra (clippy and every test
-  with `--features operandi-app/python`, the bundled CPython) on GitHub's Mac.
+  strict area dependency check, clippy and every test of the default
+  build (Python included, with the bundled CPython) on GitHub's Mac and
+  Linux.
 - **The Mac half**, `scripts/merge-check.sh` on the maintainer's Mac: only
   what the cloud can't run. That's the Cycles and USD extras (they only
   build with `--features cycles` / `usd`, and their libraries are only

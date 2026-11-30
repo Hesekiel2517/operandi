@@ -1,22 +1,19 @@
-# Python scripting (preview)
+# Python scripting
 
 Master plan F15 / A23, kits plan K3. Operandi's own design.
 
-## Turning it on
+## Always on
 
-Python scripting is off by default and hidden. Turn it on with either:
-
-- Preferences > Defaults > Application > Experimental > **Python scripting
-  (preview)**, or
-- `OPERANDI_PYTHON=1` in the environment (it wins over the preference;
-  `OPERANDI_PYTHON=0` forces it off).
-
-Then System > **Script Console** opens the console, and System > **Run
-Script…** runs a `.py` file (the panel starts in the Scripts folder, the
+Python scripting is always on (Jason, 2026-11-30): the old Experimental >
+Python scripting (preview) preference and `OPERANDI_PYTHON` are gone (an
+old preferences file with the key still loads; the key is dropped on the
+next save). System > **Script Console** opens the console, and System >
+**Run Script…** runs a `.py` file (the panel starts in the Scripts folder, the
 `Scripts` folder in Operandi's data folder).
 
-The build must include Python (feature `python`; see "Building" below). A
-build without it says "Python isn't in this build".
+`python` is a default feature of operandi-app, so every build includes
+Python (see "Building" below). A build made with
+`--no-default-features` and without it says "Python isn't in this build".
 
 ## Try these
 

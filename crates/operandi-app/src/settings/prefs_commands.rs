@@ -360,11 +360,7 @@ pub(crate) static GROUPS: &[Group] = &[
         [Application, AutoSave],
         undo_autosave,
         undo_autosave::UndoAutosavePreferences,
-        |a, _| {
-            // The Experimental switch takes effect at once, as on the page.
-            crate::python_switch::set_preference(a.undo_autosave.python_preview);
-            a.save_undo_autosave()
-        }
+        |a, _| a.save_undo_autosave()
     ),
     // The Application page's Updates section (update_check.rs).
     group!(

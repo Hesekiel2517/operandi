@@ -2,7 +2,7 @@
 <!-- Written by crates/operandi-app/src/commands/guide_python_tests.rs from crates/operandi-python/src/operandi.py and the command registry. Don't edit by hand: run OPERANDI_BLESS_GUIDE=1 scripts/check-fast.sh guide_python -->
 # Python reference
 
-This page lists everything the `operandi` module offers, the commands a script can ask questions with, and the commands that run scripts. It is made from Operandi's own code, so it matches the version it came with. For how to turn scripting on and run a script, see [Python scripting](python.md).
+This page lists everything the `operandi` module offers, the commands a script can ask questions with, and the commands that run scripts. It is made from Operandi's own code, so it matches the version it came with. For how to run a script, see [Python scripting](python.md).
 
 ## The `operandi` module
 
@@ -86,7 +86,7 @@ The commands behind the **Script Console** and **System > Run Script…**. You c
 
 | Command | What it does |
 |---|---|
-| `operandi.python.console [open:toggle\|true\|false]` | Shows or hides the Script Console (Python scripting preview). |
+| `operandi.python.console [open:toggle\|true\|false]` | Shows or hides the Script Console. |
 | `operandi.python.run [code:text] [file:path]` | Runs Python: code:{...} or file:&lt;path.py>. The script is one undo step; its output goes to the Script Console. |
 | `operandi.python.runScript` | Run Script…: chooses a .py file (starting in the Scripts folder) and runs it. |
 | `operandi.python.stop` | Stops the running script (KeyboardInterrupt); Ctrl+C in the Script Console does the same. |

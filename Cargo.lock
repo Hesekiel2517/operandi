@@ -3015,6 +3015,8 @@ dependencies = [
  "glam 0.30.10",
  "image",
  "operandi-core",
+ "pyo3-build-config",
+ "pyo3-ffi",
  "serde",
  "serde_json",
 ]
