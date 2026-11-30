@@ -32,7 +32,15 @@ once at the end to see it all kept.
    Selection > Highlight > Selection Fill Opacity 30 %: the red shows
    through the tint, live. Selection Style Wires Only: the faces show plain
    red, only the selection wire draws, and Fill Opacity greys out. Same in
-   Item mode. Restart: both settings are kept.
+   Item mode with Item Highlight Style. Restart: both settings are kept.
+6c. **Item Highlight.** Item mode, select a cube: only its outer outline
+   draws, in the selection colour, about 2 points wide; the faces and the
+   edges between them look unselected. Hover another item: it gets the
+   same outline in the rollover colour, no tint. Put a second item in
+   front of half the cube: the outline follows the visible part. Item
+   Highlight Style: the old tint and wire; Outline + Style: both. Polygon
+   mode: unchanged. A MeshBlend with its sources hidden: clicking its
+   surface selects it, and it shows the outline.
 7. **Display.** Grid Visibility off, then View > split or quad: new views
    have no grid. Flatness 100 %: the perspective flattens, the model keeps
    its size. Item Drawing: Current Scene 3×: cameras and lights draw three

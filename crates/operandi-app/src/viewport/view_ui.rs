@@ -491,6 +491,11 @@ impl Operandi {
             let whole_rollover = hover
                 .and_then(|(i, _, _)| self.whole_item_rollover(i))
                 .filter(|i| !item_picked.contains(i));
+            // UIC-316: with Item Highlight Outline a selected (or rolled
+            // over) item shows only its silhouette (drawn by gpu.rs), no
+            // tint; the Style choices keep the fill and selection wire.
+            let item_style = self.selection_preferences.item_highlight.style();
+            let item_outline = self.selection_preferences.item_highlight.outline();
             let polygon_rollovers =
                 polygon_rollovers && self.editor.scene.selection.mode != Mode::Item;
             for (
@@ -508,14 +513,14 @@ impl Operandi {
                 // (multi_active.rs); Item mode highlights every selected
                 // item (N09).
                 let s = &self.editor.scene.selection;
-                let selected = (s.mode == Mode::Item && item_picked.contains(id))
+                let selected = (s.mode == Mode::Item && item_style && item_picked.contains(id))
                     || (s.mode == Mode::Polygon
                         && s.tag.is_none()
                         && s.faces_of(*id).contains(&(*fi as u32)));
                 let pre = (hover.is_some_and(|(i, f, _)| i == *id && f == *fi as u32)
                     && self.editor.session.live.is_none()
                     && polygon_rollovers)
-                    || whole_rollover == Some(*id)
+                    || (item_style && whole_rollover == Some(*id))
                     || drop_flags
                         .as_ref()
                         .is_some_and(|(i, flags)| i == id && flags.get(*fi).copied() == Some(true));
@@ -654,7 +659,9 @@ impl Operandi {
                             }
                         }
                     }
-                    let whole = selection.mode == Mode::Item && item_picked.contains(&item.id);
+                    let whole = item_style
+                        && selection.mode == Mode::Item
+                        && item_picked.contains(&item.id);
                     let ndc: Vec<Option<[f32; 3]>> = screen
                         .iter()
                         .map(|p| {
@@ -703,7 +710,7 @@ impl Operandi {
                             .is_some_and(|(i, f, _)| i == item.id && f == source as u32)
                             && self.editor.session.live.is_none()
                             && polygon_rollovers)
-                            || whole_rollover == Some(item.id);
+                            || (item_style && whole_rollover == Some(item.id));
                         if !wireframe {
                             let fill_on = palette::selection_fill_strength() > 0.;
                             let base = if selected && fill_on {
@@ -1096,6 +1103,10 @@ impl Operandi {
                     env_picture: None,
                     whole_selected: Default::default(),
                     whole_rollover: Default::default(),
+                    outlined: Default::default(),
+                    outlined_rollover: Default::default(),
+                    outline_width: crate::item_outline_gpu::WIDTH_POINTS
+                        * ui.ctx().pixels_per_point(),
                     topology,
                     kinds: Vec::new(),
                 };
@@ -1220,7 +1231,9 @@ impl Operandi {
                     // (two views that differ re-tint the selected polygons
                     // each frame; VP-Q06).
                     let picked = (shows_filling
-                        && ((selection.mode == Mode::Item && item_picked.contains(&item.id))
+                        && ((selection.mode == Mode::Item
+                            && item_style
+                            && item_picked.contains(&item.id))
                             || (selection.mode == Mode::Polygon
                                 && selection.tag.is_none()
                                 && !selection.faces_of(item.id).is_empty())))
@@ -1253,6 +1266,16 @@ impl Operandi {
                     let picked = if whole { None } else { picked };
                     if whole {
                         draw.whole_selected.insert(item.id);
+                    }
+                    // UIC-316 / UIC-01: the silhouette outline in the
+                    // selection colour (Show Selections and Show Selected
+                    // Outline on; gpu.rs `outlined`).
+                    if item_outline
+                        && draw.outline
+                        && selection.mode == Mode::Item
+                        && item_picked.contains(&item.id)
+                    {
+                        draw.outlined.insert(item.id);
                     }
                     // Lists given back (gpu_scene.rs `release`) leave the
                     // card's copy the only one: if the card doesn't hold it
@@ -1337,7 +1360,12 @@ impl Operandi {
                         draw.seams.push((item.id, generation, seams, placement));
                     }
                     if whole_rollover == Some(item.id) {
-                        draw.whole_rollover.insert(item.id);
+                        if item_style {
+                            draw.whole_rollover.insert(item.id);
+                        }
+                        if item_outline {
+                            draw.outlined_rollover.insert(item.id);
+                        }
                     }
                     if let Some((id, f, _)) = hover
                         && id == item.id

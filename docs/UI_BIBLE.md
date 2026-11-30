@@ -387,6 +387,11 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   Builders don't add a "drop the tool first" guard to a panel or command;
   if one seems needed, log a spec question. [OP] (Jason 2026-11-27, from
   issue #36.)
+- **UIC-316** Item mode: a selected item shows only its outer silhouette
+  outline in accent (UIC-01); no fill tint, interior edges keep their
+  normal colour; rollover outlines in the rollover colour. Preferences >
+  Selection > Item Highlight can bring back the fill/wire style. [OP]
+  (Jason 2026-11-30.)
 
 ## 8. Dialogs (command option boxes)
 

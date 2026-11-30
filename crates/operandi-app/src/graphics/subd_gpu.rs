@@ -1149,6 +1149,9 @@ pub struct PatchPipelines {
     pipeline_layout: wgpu::PipelineLayout,
     samples: u32,
     pub edges: wgpu::RenderPipeline,
+    /// Item mode's silhouette mask (selected, rollover;
+    /// item_outline_gpu.rs), from the plain fill's vertex stage.
+    pub outline_mask: [wgpu::RenderPipeline; 2],
     cull_layout: wgpu::BindGroupLayout,
     cull_fill: wgpu::ComputePipeline,
     cull_wire: wgpu::ComputePipeline,
@@ -1205,6 +1208,14 @@ impl PatchPipelines {
         Self {
             fill: make("vs_patch_fill", "fs_fill", true),
             edges: make("vs_patch_edge", "fs", false),
+            outline_mask: crate::item_outline_gpu::mask_pipelines(
+                device,
+                &pipeline_layout,
+                samples,
+                &shader,
+                "vs_patch_fill",
+                &[],
+            ),
             material_fill: None,
             pipeline_layout,
             samples,

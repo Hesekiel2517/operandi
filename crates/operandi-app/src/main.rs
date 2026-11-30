@@ -310,6 +310,8 @@ mod item_extras_ui;
 mod item_kinds_gpu;
 #[path = "items/item_list_ui.rs"]
 mod item_list_ui;
+#[path = "graphics/item_outline_gpu.rs"]
+mod item_outline_gpu;
 #[path = "items/items_tree.rs"]
 mod items_tree;
 #[path = "input_devices/key_toggles.rs"]
@@ -4732,6 +4734,9 @@ mod inset_shift_tests;
 #[cfg(test)]
 #[path = "items/item_list_header_tests.rs"]
 mod item_list_header_tests;
+#[cfg(test)]
+#[path = "viewport/item_outline_tests.rs"]
+mod item_outline_tests;
 #[cfg(test)]
 #[path = "viewport/item_rollover_tests.rs"]
 mod item_rollover_tests;
