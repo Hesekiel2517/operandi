@@ -36,6 +36,7 @@ Locators** in the view's options (**O**) to see them.
 | Drag across the mesh | Select everything the pointer passes over |
 | Right-drag | Draw a lasso; what is inside and in front is selected |
 | Middle-drag | Draw a lasso that also selects what is hidden behind |
+| Right- or middle-drag with **Select > Lasso Style > Within Selection** on | Keep only the selected elements inside the lasso, in front and behind (see below) |
 | Double-click an edge | Select its whole loop (**Shift**: add the loop) |
 | Double-click a polygon | Select the whole piece it belongs to |
 | **Shift+Ctrl**-click a second polygon (**Shift+Cmd** on a Mac) | Select the rectangle of polygons between the two |
@@ -43,6 +44,10 @@ Locators** in the view's options (**O**) to see them.
 
 **Esc** with no tool active also clears the selection. Each change to the
 selection is one undo step.
+
+## Lasso within the selection
+
+Turn on **Select > Lasso Style > Within Selection** (or **Within Selection** in the lasso menu in the view) to narrow a selection down. A lasso then deselects every selected element outside it and keeps the ones inside, whether they face you or not, in shaded and wireframe views alike. Nothing new is added. **Shift** and **Control** lassos still add and remove as usual. Turn it off again for ordinary lassos.
 
 ## Tips
 

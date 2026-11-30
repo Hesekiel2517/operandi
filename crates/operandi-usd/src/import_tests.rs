@@ -270,9 +270,41 @@ fn polygons_and_their_maps_come_across() {
     assert_eq!(pentagon.mesh.attributes.normal_map_order, [NORMAL_MAP]);
     let notes = imported.notes.join("\n");
     assert!(notes.contains("1 n-gon(s)"), "{notes}");
+    // A constant displayColor on polygons with no material shades them,
+    // as Hydra draws it: a material of that colour (the Kitchen Set's
+    // props came in light grey).
+    assert_eq!(face.material, "displayColor_BCBCBC");
+    let tree = &imported.scene.shader_tree;
+    let shaded = tree
+        .material_for_tag("displayColor_BCBCBC")
+        .and_then(|id| tree.nodes.iter().find(|n| n.id == id));
+    let Some(operandi_core::shader_tree::Node {
+        kind: operandi_core::shader_tree::NodeKind::Material(m),
+        ..
+    }) = shaded
+    else {
+        panic!("no displayColor material")
+    };
+    assert_eq!(m.diffuse_color, [0.5; 3]);
     assert!(
-        notes.contains("Constant colour primvar(s) displayColor left out"),
+        notes.contains("1 displayColor(s) became materials"),
         "{notes}"
+    );
+    assert!(!notes.contains("Constant colour primvar(s)"), "{notes}");
+    // Without materials it stays out, as before.
+    let plain = run(
+        &s,
+        &UsdImportOptions {
+            materials: UsdMaterials::None,
+            ..Default::default()
+        },
+    );
+    assert_eq!(item(&plain.scene, "Pent").mesh.faces[0].material, "");
+    assert!(
+        plain
+            .notes
+            .join("\n")
+            .contains("Constant colour primvar(s) displayColor left out")
     );
 }
 

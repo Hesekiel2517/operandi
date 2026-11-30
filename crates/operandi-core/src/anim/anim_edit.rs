@@ -586,6 +586,28 @@ impl Editor {
         }
     }
 
+    /// #133: selects every channel of `keys` (a Shift-click range or a
+    /// label sweep), added to the selection with `add`, else replacing it.
+    /// Unlike [`Self::select_channel`] nothing toggles off.
+    pub fn select_channels(&mut self, keys: &[ChannelKey], add: bool) {
+        if !add {
+            self.anim.selected_channels.clear();
+        }
+        self.anim.selected_channels.extend(keys.iter().cloned());
+    }
+
+    /// #133: the selected channels that belong to selected items (what
+    /// Paste goes onto when no channels are named).
+    pub fn selected_channels_on_selected_items(&self) -> Vec<ChannelKey> {
+        let items = self.scene.selected_items();
+        self.anim
+            .selected_channels
+            .iter()
+            .filter(|k| items.contains(&k.item))
+            .cloned()
+            .collect()
+    }
+
     // ------------------------------------------------------------ key edits
 
     /// The selected keys that still exist.
