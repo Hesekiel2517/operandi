@@ -267,8 +267,11 @@ fn playblast_frames_encode_to_a_movie() {
         "Ball_v001",
         24.,
         &movie,
-        [33, 21],
-        false,
+        crate::playblast_output::EncodeOptions {
+            size: [33, 21],
+            keep: false,
+            burn_in: Some(crate::playblast_output::BurnIn { first: 10, step: 2 }),
+        },
     )
     .unwrap();
     assert!(std::fs::metadata(&out).unwrap().len() > 0, "{codec}");
@@ -336,8 +339,33 @@ fn playblast_looks_through_a_camera_at_an_exact_size() {
     );
     a.execute("operandi.render.cancelRange");
     frames(&mut a, &ctx, 1);
+    // Playblast+'s frame step: every third frame, the movie's rate a third.
+    a.execute(&format!(
+        "operandi.view.playblast start:-3 end:4 step:3 burnIn:true format:images open:false folder:{{{}}}",
+        dir.display()
+    ));
+    frames(&mut a, &ctx, 1);
+    let job = a
+        .anim_ui
+        .job
+        .as_ref()
+        .unwrap_or_else(|| panic!("{}", a.status));
+    assert_eq!(job.frames, vec![-3, 0, 3]);
+    assert_eq!(job.step, 3);
+    assert!(job.burn_in);
+    let rate = a.editor.scene.time.rate.as_f64();
+    assert!((job.fps - rate / 3.).abs() < 1e-9, "{}", job.fps);
+    a.execute("operandi.render.cancelRange");
+    frames(&mut a, &ctx, 1);
     // Bad arguments are refused before anything changes.
-    for bad in ["camera:99999", "width:100", "scale:9", "format:gif"] {
+    for bad in [
+        "camera:99999",
+        "width:100",
+        "scale:9",
+        "format:gif",
+        "step:0",
+        "step:101",
+    ] {
         a.execute(&format!("operandi.view.playblast open:false {bad}"));
         frames(&mut a, &ctx, 1);
         assert!(a.anim_ui.job.is_none(), "{bad}");

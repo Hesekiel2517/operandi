@@ -565,6 +565,12 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Out {
                     camera,
                     size,
                     keep: flag(a, "keep")?.unwrap_or(false),
+                    step: match number(a, "step")? {
+                        None => 1,
+                        Some(f) if (1. ..=100.).contains(&f.round()) => f.round() as u32,
+                        Some(_) => return Err("step is a whole number from 1 to 100".into()),
+                    },
+                    burn_in: flag(a, "burnIn")?.unwrap_or(false),
                 });
             }
         }
