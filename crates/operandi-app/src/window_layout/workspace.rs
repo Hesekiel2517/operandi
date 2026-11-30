@@ -826,19 +826,30 @@ impl Operandi {
                                 if !self.editor_input_allowed(ui.ctx()) {
                                     return;
                                 }
-                                if response.has_focus() && ui.input(|i| i.key_pressed(Key::Escape))
-                                {
+                                let escape = ui.input(|i| i.key_pressed(Key::Escape));
+                                if escape && (response.has_focus() || response.lost_focus()) {
+                                    // UIC-51: Esc puts the old value back.
                                     self.item_field_owner = None;
                                     self.field_errors.remove(&format!("item-{key}"));
                                     response.surrender_focus();
                                     return;
                                 }
-                                if (response.has_focus() || response.lost_focus())
-                                    && ui.input(|i| i.key_pressed(Key::Enter))
-                                {
+                                let enter = (response.has_focus() || response.lost_focus())
+                                    && ui.input(|i| i.key_pressed(Key::Enter));
+                                // #159, UIC-51: Tab (which moves focus to the
+                                // next field) and a click elsewhere accept the
+                                // typed value too, not only Enter. Leaving a
+                                // field whose text wasn't changed writes nothing,
+                                // so tabbing through doesn't round the values.
+                                let left_edited = crate::numeric_tab::accepted(&response)
+                                    && self.item_fields.get(&key)
+                                        != Some(&item_field_text(&selected, item, prefix, axis));
+                                if enter || left_edited {
                                     let text = self.item_fields[&key].clone();
-                                    if text == crate::form::rows::MIXED {
-                                        // Untouched "(mixed)": nothing to write.
+                                    if text == crate::form::rows::MIXED || text.trim().is_empty() {
+                                        // Untouched "(mixed)" (or emptied):
+                                        // nothing to write.
+                                        self.item_field_owner = None;
                                         response.surrender_focus();
                                         return;
                                     }
@@ -867,6 +878,8 @@ impl Operandi {
                                             self.field_errors
                                                 .insert(format!("item-{key}"), error.clone());
                                             self.status = error;
+                                            // A typed value that doesn't parse
+                                            // keeps the field, even after Tab.
                                             response.request_focus();
                                         }
                                     }
@@ -964,16 +977,7 @@ impl Operandi {
             self.item_fields.clear();
             for prefix in ["translation", "rotation", "scale", "shear"] {
                 for axis in 0..3 {
-                    let values: Vec<f64> = selected
-                        .iter()
-                        .map(|i| channel(&i.transform, prefix, axis))
-                        .collect();
-                    let first = channel(&item.transform, prefix, axis);
-                    let text = if values.iter().any(|v| (v - first).abs() > 1e-12) {
-                        crate::form::rows::MIXED.to_owned()
-                    } else {
-                        number_text(first, channel_unit(prefix))
-                    };
+                    let text = item_field_text(&selected, &item, prefix, axis);
                     self.item_fields.insert(format!("{prefix}{axis}"), text);
                 }
             }
@@ -1872,6 +1876,25 @@ fn channel_name(prefix: &str, axis: usize) -> String {
         _ => "scl",
     };
     format!("{group}.{}", ["X", "Y", "Z"][axis])
+}
+
+/// What an Item Transform field shows for the selected items: the primary
+/// item's value, or "(mixed)" where the selection differs (UIC-118).
+fn item_field_text(
+    selected: &[operandi_core::Item],
+    item: &operandi_core::Item,
+    prefix: &str,
+    axis: usize,
+) -> String {
+    let first = channel(&item.transform, prefix, axis);
+    if selected
+        .iter()
+        .any(|i| (channel(&i.transform, prefix, axis) - first).abs() > 1e-12)
+    {
+        crate::form::rows::MIXED.to_owned()
+    } else {
+        number_text(first, channel_unit(prefix))
+    }
 }
 
 /// The unit an Item Transform channel's text carries.
