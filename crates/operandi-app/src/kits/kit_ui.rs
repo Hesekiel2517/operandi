@@ -480,9 +480,10 @@ thread_local! {
 }
 
 fn load_picture(ctx: &egui::Context, path: &std::path::Path) -> Result<egui::TextureHandle> {
-    let picture = image::open(path)
-        .map_err(|e| format!("Can't read {}: {e}", path.display()))?
-        .to_rgba8();
+    let picture = image::open(path).map_err(|e| format!("Can't read {}: {e}", path.display()))?;
+    // A picture larger than the GPU takes (a renderer's frame of 8449
+    // pixels, #239) is shown scaled down instead of failing the frame.
+    let picture = fit_texture_side(picture, ctx.input(|i| i.max_texture_side)).to_rgba8();
     let size = [picture.width() as usize, picture.height() as usize];
     let color = egui::ColorImage::from_rgba_unmultiplied(size, picture.as_raw());
     Ok(ctx.load_texture(
@@ -490,6 +491,19 @@ fn load_picture(ctx: &egui::Context, path: &std::path::Path) -> Result<egui::Tex
         color,
         egui::TextureOptions::LINEAR,
     ))
+}
+
+/// `picture` scaled down, keeping its aspect, so neither side passes
+/// `max_side` (unchanged when it fits).
+pub(crate) fn fit_texture_side(
+    picture: image::DynamicImage,
+    max_side: usize,
+) -> image::DynamicImage {
+    let max_side = max_side.max(1) as u32;
+    if picture.width() <= max_side && picture.height() <= max_side {
+        return picture;
+    }
+    picture.resize(max_side, max_side, image::imageops::FilterType::Triangle)
 }
 
 /// A `[[panel.image]]`: the file's picture, as wide as the panel, loaded

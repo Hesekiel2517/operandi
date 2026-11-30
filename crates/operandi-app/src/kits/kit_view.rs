@@ -28,6 +28,8 @@ pub(crate) struct ViewState {
     pub region: Option<egui::Rect>,
     /// The pick button held down: a click on the picture runs its command.
     pub pick: Option<usize>,
+    /// Height of the tool row last drawn (more than one line when it wraps).
+    pub tools_height: f32,
 }
 
 impl Default for ViewState {
@@ -39,6 +41,7 @@ impl Default for ViewState {
             drag_from: None,
             region: None,
             pick: None,
+            tools_height: 0.,
         }
     }
 }
@@ -229,12 +232,13 @@ impl Operandi {
     fn kit_view_body(&mut self, ui: &mut egui::Ui, key: u32, view: &KitView, body: egui::Rect) {
         let mut state = state_of(key);
         let mut run: Vec<String> = Vec::new();
-        // The tool row: the kit's buttons, then the view's own.
-        let row = egui::Rect::from_min_size(body.min, egui::vec2(body.width(), 26.));
+        // The tool row: the kit's buttons, then the view's own. It wraps
+        // onto more lines when the view is too narrow for all of them.
+        let room = egui::Rect::from_min_max(body.min, body.max).shrink2(egui::vec2(6., 2.));
         let mut child = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(row.shrink2(egui::vec2(6., 2.)))
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                .max_rect(room)
+                .layout(egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true)),
         );
         let info_doc = info_doc(view);
         for (i, b) in view.decl.buttons.iter().enumerate() {
@@ -272,7 +276,7 @@ impl Operandi {
                 .response
                 .on_hover_text(&c.label);
         }
-        child.separator();
+        child.add_space(10.);
         if child
             .button("Fit")
             .on_hover_text("Fit the picture (F)")
@@ -314,6 +318,14 @@ impl Operandi {
                 run.push(region_line(cmd, None));
             }
         }
+        let row = egui::Rect::from_min_max(
+            body.min,
+            egui::pos2(
+                body.right(),
+                (child.min_rect().bottom() + 2.).max(body.top() + 26.),
+            ),
+        );
+        state.tools_height = row.height();
         // The info line at the bottom.
         let info = info_line(view);
         let info_h = if info.is_some() { 20. } else { 0. };

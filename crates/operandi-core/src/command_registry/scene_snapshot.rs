@@ -505,7 +505,8 @@ fn camera(scene: &crate::Scene, id: u64, size: [u32; 2]) -> Option<Value> {
 }
 
 /// The first shown environment's first image layer; else its Environment
-/// Material (kind, colours, the sun's direction); `null` with none.
+/// Material (kind, colours and the gradient's exponents, the sun's
+/// direction and light, the daylight's settings); `null` with none.
 fn environment(scene: &crate::Scene) -> Value {
     use crate::environment::EnvironmentType;
     use crate::shader_tree::{NodeKind, TextureEffect, TextureSource};
@@ -564,7 +565,14 @@ fn environment(scene: &crate::Scene) -> Value {
         "nadir": m.nadir,
         "horizon": m.color_at_height(0.0),
         "sun": sun,
+        "sun_light": m.daylight.sun_light,
         "haze": m.daylight.haze,
+        "disc_size": m.daylight.disc_size,
+        "disc_color": m.daylight.disc_color,
+        "sky_gamma": m.daylight.sky_gamma,
+        "ground_albedo": m.daylight.ground_albedo,
+        "sky_exponent": m.sky_exponent,
+        "ground_exponent": m.ground_exponent,
         "visible_to_camera": env.visible_to_camera,
     })
 }
@@ -730,5 +738,11 @@ mod tests {
         assert!(env.get("image").is_none());
         assert!(env["kind"].as_str().is_some());
         assert_eq!(env["horizon"].as_array().unwrap().len(), 3);
+        // the gradient's shape and the daylight's settings come along
+        assert!(env["sky_exponent"].as_f64().is_some());
+        assert!(env["ground_exponent"].as_f64().is_some());
+        assert!(env["disc_size"].as_f64().is_some());
+        assert_eq!(env["ground_albedo"].as_array().unwrap().len(), 3);
+        assert!(env.get("sun_light").is_some());
     }
 }

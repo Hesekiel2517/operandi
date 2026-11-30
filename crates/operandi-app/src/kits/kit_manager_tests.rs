@@ -536,6 +536,72 @@ fn a_view_area_slot_shows_a_kit_view() {
     operandi_core::kit_panel::forget_kit_views("kv_toy");
 }
 
+/// A picture larger than the GPU's texture limit is scaled down to fit,
+/// keeping its aspect (#239: a 8449 pixel frame stopped the app).
+#[test]
+fn a_kit_picture_too_large_for_the_gpu_is_scaled_down() {
+    use super::kit_ui::fit_texture_side;
+    let tall = image::DynamicImage::new_rgba8(100, 845);
+    let fitted = fit_texture_side(tall, 400);
+    assert!(fitted.height() <= 400 && fitted.width() <= 400);
+    assert_eq!(fitted.height(), 400);
+    assert!((fitted.width() as f32 - 400. * 100. / 845.).abs() <= 1.);
+    let small = image::DynamicImage::new_rgba8(30, 20);
+    assert_eq!(
+        fit_texture_side(small, 400).width(),
+        30,
+        "a picture that fits stays"
+    );
+}
+
+/// A tool row wider than its view wraps onto more lines instead of being
+/// cut off at the right edge.
+#[test]
+fn a_kit_views_tool_row_wraps_in_a_narrow_view() {
+    let mut buttons = String::new();
+    for i in 0..12 {
+        buttons += &format!(
+            "\n[[view.button]]\nlabel = \"Button number {i}\"\ncommand = \"operandi.kit.manager\"\n"
+        );
+    }
+    let text = manifest("kv_wrap", "1.0.0").replace(
+        "network = [\"localhost:9100\"]",
+        "network = [\"localhost:9100\"]\nfolders = [\"{temp}/kvw\"]",
+    ) + "\n[[view]]\nid = \"pic\"\nlabel = \"Picture\"\nimage = \"{temp}/kvw/a.png\"\n"
+        + &buttons;
+    let m = operandi_core::kit_manifest::KitManifest::parse(&text).unwrap();
+    operandi_core::kit_panel::set_kit_views("kv_wrap", "KV Wrap", &m.views);
+    let root = temp("kit-view-wrap");
+    let (mut a, _) = app(&root);
+    let ctx = egui::Context::default();
+    let mut height = |width: f32| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(width, 400.),
+            )),
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                a.kit_view_pane(ui, 777, "kv_wrap.pic");
+            });
+        });
+        super::kit_view::state_of(777).tools_height
+    };
+    let wide = height(3000.);
+    let narrow = height(300.);
+    operandi_core::kit_panel::forget_kit_views("kv_wrap");
+    assert!(
+        wide > 0. && wide < 40.,
+        "one line when there's room: {wide}"
+    );
+    assert!(
+        narrow > wide * 2.,
+        "wraps onto more lines: {narrow} vs {wide}"
+    );
+}
+
 /// The example kit's panel button runs its own `[[command]]` with the
 /// panel's values as arguments: two meshes named from the fields.
 #[test]
