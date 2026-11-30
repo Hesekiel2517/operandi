@@ -41,6 +41,9 @@ pub enum PanelKind {
     /// The Statistics panel (statistics_ui.rs): counts by group, +/− to
     /// select them.
     Statistics,
+    /// A file's parts to pick before a kit imports it
+    /// (kit_structure_ui.rs, docs/KITS.md "Choosing parts").
+    ImportStructure,
     /// Render passes (render_passes_ui.rs): the pass table and
     /// combinations.
     RenderPasses,
@@ -173,6 +176,12 @@ pub static REGISTRY: &[PanelType] = &[
         name: "Statistics",
         category: Category::Info,
         draw: |a, ui, rect| a.statistics_panel(ui, rect),
+    },
+    PanelType {
+        kind: PanelKind::ImportStructure,
+        name: "Import Structure",
+        category: Category::Utilities,
+        draw: |a, ui, rect| a.import_structure_panel(ui, rect),
     },
     PanelType {
         kind: PanelKind::RenderPasses,
@@ -601,6 +610,7 @@ mod tests {
             PanelKind::NodeView,
             PanelKind::VertexNormalTools,
             PanelKind::Statistics,
+            PanelKind::ImportStructure,
             PanelKind::RenderPasses,
             PanelKind::ToolProperties,
         ] {

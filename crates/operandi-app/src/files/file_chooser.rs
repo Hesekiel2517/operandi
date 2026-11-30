@@ -724,7 +724,7 @@ impl super::Operandi {
             }
             Purpose::Open => self.open(path),
             Purpose::Import => {
-                self.import_into_current(&path, crate::import_into::ImportKinds::default(), None);
+                self.import_from_menu(&path, crate::import_into::ImportKinds::default(), None);
             }
             Purpose::Export(format) => {
                 self.export_to(path, format);

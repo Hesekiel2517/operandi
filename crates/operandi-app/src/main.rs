@@ -326,8 +326,12 @@ mod key_toggles;
 mod kit_command_run;
 #[path = "kits/kit_commands.rs"]
 mod kit_commands;
+#[path = "files/kit_import_ui.rs"]
+mod kit_import_ui;
 #[path = "kits/kit_manager.rs"]
 mod kit_manager;
+#[path = "files/kit_structure_ui.rs"]
+mod kit_structure_ui;
 #[path = "kits/kit_ui.rs"]
 mod kit_ui;
 #[path = "kits/kit_view.rs"]
@@ -1210,6 +1214,13 @@ struct Operandi {
     remesh: Option<remesh_dialog::RemeshDialog>,
     remesh_job: Option<remesh_dialog::RemeshJob>,
     remesh_last_voxel: bool,
+    /// A kit importer's options dialog, and its import running on a worker
+    /// (kit_import_ui.rs).
+    kit_import_ask: Option<kit_import_ui::KitImportAsk>,
+    kit_import_job: Option<kit_import_ui::KitImportJob>,
+    /// The Import Structure panel: a file's parts to pick before a kit
+    /// imports it (kit_structure_ui.rs).
+    import_structure: Box<kit_structure_ui::ImportStructure>,
     /// UV Unwrap... or Pack UVs... while open (uv_dialogs.rs).
     uv_dialog: Option<uv_dialogs::UvDialog>,
     /// Atlas Unwrap..., Bake Curvature/Thickness... or Pad Texture to
@@ -2089,6 +2100,9 @@ impl Operandi {
             remesh: None,
             remesh_job: None,
             remesh_last_voxel: true,
+            kit_import_ask: None,
+            kit_import_job: None,
+            import_structure: Default::default(),
             uv_dialog: None,
             bake_dialog: None,
             bake_pending: None,
@@ -3083,6 +3097,12 @@ impl Operandi {
             self.ask_usd_import(path);
             return;
         }
+        // A kit's file type asks its options and reads in the background
+        // (kit_import_ui.rs).
+        if kit_import_ui::kit_importer_for_path(&path).is_some() {
+            self.open_with_kit(&path);
+            return;
+        }
         if interchange::is_importable(&path) {
             self.import_interchange(path);
             return;
@@ -3416,6 +3436,8 @@ impl Operandi {
             ),
             (self.remesh.is_some(), "Remesh dialog"),
             (self.remesh_job.is_some(), "Remesh progress"),
+            (self.kit_import_ask.is_some(), "kit import options dialog"),
+            (self.kit_import_job.is_some(), "kit import progress"),
             (self.uv_dialog.is_some(), "UV dialog"),
             (self.bake_dialog.is_some(), "bake dialog"),
             #[cfg(feature = "painting")]
@@ -4224,6 +4246,7 @@ impl Operandi {
         self.environment_preset_dialog(ctx);
         self.environment_drop_menu(ctx);
         self.remesh_dialogs(ctx);
+        self.kit_import_dialogs(ctx);
         self.uv_dialogs(ctx);
         self.bake_dialogs(ctx);
         #[cfg(feature = "painting")]

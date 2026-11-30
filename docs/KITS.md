@@ -414,8 +414,6 @@ saying why, while the kit's Python isn't running.
 Later steps, each a small merge; API 1, 2 and 3 kits keep working
 through all of them:
 
-- a progress bar and **Cancel** for imports, and the import off the main
-  thread;
 - exporters through the same helper route;
 - kit panels docked into layouts, kit entries in Operandi's own menus
   where the UI bible allows them, keys kits bind themselves, kit item

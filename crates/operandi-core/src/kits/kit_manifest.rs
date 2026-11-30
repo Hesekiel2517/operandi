@@ -566,7 +566,24 @@ pub struct ImporterDecl {
     /// The helper program per platform ([`PLATFORMS`]), as a path inside
     /// the kit folder (`bin/macos-aarch64/step-helper`).
     pub helper: BTreeMap<String, String>,
+    /// `[[importer.option]]`: values File > Import asks for in a dialog
+    /// before the helper runs, written the way `[[meshop.field]]` is
+    /// (kinds [`OPTION_KINDS`]). The helper reads them from the JSON file
+    /// named by `OPERANDI_KIT_OPTIONS` (kit_import.rs).
+    #[serde(default, rename = "option")]
+    pub options: Vec<MeshOpField>,
+    /// `structure = true`: the helper also answers `structure <in>
+    /// <out.json>` with the file's tree, and File > Import lets the person
+    /// pick parts before importing (kit_structure.rs).
+    #[serde(default)]
+    pub structure: bool,
 }
+
+/// What an `[[importer.option]]` kind may be: the `[[meshop.field]]`
+/// kinds without the item links (there's no scene to pick from yet).
+pub const OPTION_KINDS: [&str; 8] = [
+    "distance", "angle", "percent", "number", "count", "choice", "check", "text",
+];
 
 fn default_timeout() -> u64 {
     600
@@ -708,6 +725,37 @@ impl ImporterDecl {
             .map(String::as_str)
     }
 }
+
+/// One value a kit asks for: an `[[importer.option]]` row (the same
+/// fields as kit API 2's `[[meshop.field]]`, kit_fields.rs checks them).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeshOpField {
+    /// The saved name (`radius`).
+    pub key: String,
+    pub label: String,
+    /// One of [`FIELD_KINDS`].
+    pub kind: String,
+    /// The default; a kind's own default when left out.
+    #[serde(default)]
+    pub default: Option<toml::Value>,
+    /// `count`: the range (default 0 to 1000).
+    #[serde(default)]
+    pub min: Option<u32>,
+    #[serde(default)]
+    pub max: Option<u32>,
+    /// `choice`: the names (the value is the index).
+    #[serde(default)]
+    pub choices: Vec<String>,
+    /// A sentence of help, shown as the field's tooltip.
+    #[serde(default)]
+    pub hint: Option<String>,
+}
+
+/// The kinds a field may be.
+pub const FIELD_KINDS: [&str; 10] = [
+    "distance", "angle", "percent", "number", "count", "choice", "check", "text", "item", "items",
+];
 
 impl KitManifest {
     /// Read and check a manifest's text.
@@ -1047,6 +1095,23 @@ impl KitManifest {
             if imp.helper.is_empty() {
                 return Err(format!("Importer \"{}\" names no helper", imp.label));
             }
+            check_fields(
+                &format!("Importer \"{}\"", imp.label),
+                &imp.options,
+                &OPTION_KINDS,
+            )?;
+            if imp.structure
+                && imp
+                    .options
+                    .iter()
+                    .any(|o| o.key == crate::kit_structure::INCLUDE_OPTION)
+            {
+                return Err(format!(
+                    "Importer \"{}\": the option key \"{}\" is Operandi's when structure is on",
+                    imp.label,
+                    crate::kit_structure::INCLUDE_OPTION
+                ));
+            }
             check_helpers(&imp.helper)?;
         }
         let mut names = std::collections::BTreeSet::new();
@@ -1202,6 +1267,47 @@ fn check_fields(owner: &str, fields: &[MeshOpField]) -> Result<()> {
             return Err(format!("{owner}: choice {} lists no choices", field.key));
         }
         if crate::kit_meshop::default_value(field).is_err() {
+            return Err(format!(
+                "{owner}: the default of {} doesn't fit a {}",
+                field.key, field.kind
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Checks `[[meshop.field]]` or `[[importer.option]]` tables: keys are
+/// letters, digits or `_` and unique, kinds are among `kinds`, a choice
+/// has choices, and each default fits its kind. Errors start with `owner`.
+fn check_fields(owner: &str, fields: &[MeshOpField], kinds: &[&str]) -> Result<()> {
+    let mut keys = std::collections::BTreeSet::new();
+    for field in fields {
+        if field.key.is_empty()
+            || !field
+                .key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            return Err(format!(
+                "{owner}: value \"{}\" must be letters, digits or _",
+                field.key
+            ));
+        }
+        if !keys.insert(field.key.as_str()) {
+            return Err(format!("{owner}: value {} is listed twice", field.key));
+        }
+        if !kinds.contains(&field.kind.as_str()) {
+            return Err(format!(
+                "{owner}: {} has kind \"{}\"; use one of {}",
+                field.key,
+                field.kind,
+                kinds.join(", ")
+            ));
+        }
+        if field.kind == "choice" && field.choices.is_empty() {
+            return Err(format!("{owner}: choice {} lists no choices", field.key));
+        }
+        if crate::kit_fields::default_value(field).is_err() {
             return Err(format!(
                 "{owner}: the default of {} doesn't fit a {}",
                 field.key, field.kind

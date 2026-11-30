@@ -14,6 +14,7 @@
   Command History
   Vertex Normal Tools
   Statistics
+  Import Structure
   Render Passes
   Tool Properties
   Node View	Ctrl+Shift+N
@@ -43,6 +44,7 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
+  Import Structure
   Render Passes
   Tool Properties
   Node View	Ctrl+Shift+N
@@ -72,6 +74,7 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
+  Import Structure
   Render Passes
   Tool Properties
   Node View	Ctrl+Shift+N
@@ -101,6 +104,7 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
+  Import Structure
   Render Passes
   Tool Properties
   Node View	Ctrl+Shift+N
@@ -130,6 +134,7 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
+  Import Structure
   Render Passes
   Tool Properties
   Node View	Ctrl+Shift+N
@@ -159,6 +164,7 @@ Standard
   Command History
   Vertex Normal Tools
   Statistics
+  Import Structure
   Render Passes
   Tool Properties
   Node View	Ctrl+Shift+N
@@ -188,6 +194,7 @@ Standard
   Command History (greyed: Finish the open dialog, menu or drag first)
   Vertex Normal Tools (greyed: Finish the open dialog, menu or drag first)
   Statistics (greyed: Finish the open dialog, menu or drag first)
+  Import Structure (greyed: Finish the open dialog, menu or drag first)
   Render Passes (greyed: Finish the open dialog, menu or drag first)
   Tool Properties (greyed: Finish the open dialog, menu or drag first)
   Node View	Ctrl+Shift+N (greyed: Finish the open dialog, menu or drag first)
@@ -217,6 +224,7 @@ Standard (greyed: Finish the open dialog, menu or drag first)
   Command History
   Vertex Normal Tools
   Statistics
+  Import Structure
   Render Passes
   Tool Properties
   Node View	Ctrl+Shift+N

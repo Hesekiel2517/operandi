@@ -524,6 +524,8 @@ pub mod ik_joint;
 pub mod ik_switch;
 #[path = "kits/kit_commands.rs"]
 pub mod kit_commands;
+#[path = "kits/kit_fields.rs"]
+pub mod kit_fields;
 #[path = "kits/kit_folder.rs"]
 pub mod kit_folder;
 #[path = "kits/kit_import.rs"]
@@ -538,10 +540,14 @@ pub mod kit_manifest;
 pub mod kit_meshop;
 #[path = "kits/kit_panel.rs"]
 pub mod kit_panel;
+#[path = "kits/kit_progress.rs"]
+pub mod kit_progress;
 #[path = "kits/kit_reference.rs"]
 pub mod kit_reference;
 #[path = "kits/kit_render.rs"]
 pub mod kit_render;
+#[path = "kits/kit_structure.rs"]
+pub mod kit_structure;
 #[path = "anim/layer_channels.rs"]
 pub mod layer_channels;
 #[path = "kits/live_delta.rs"]

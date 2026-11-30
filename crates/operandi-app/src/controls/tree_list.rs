@@ -105,6 +105,10 @@ pub(crate) enum Heading {
     Glyph(&'static str),
     /// A single-tone generator icon, tinted (N18: the editable mesh).
     Icon(icons::Icon),
+    /// A check-box column (UIC-50 boxes, UIC-138 clicks and sweeps): rows
+    /// give [`Cell::Check`], which may also be mixed. First used by Import
+    /// Structure (kit_structure_ui.rs).
+    Check,
     Word(&'static str),
 }
 
@@ -183,7 +187,10 @@ impl TreeSpec {
                 (ColumnKind::State, Heading::Word(_)) => {
                     return Err(format!("{}: a state column has a word header", self.id));
                 }
-                (ColumnKind::Value, Heading::Eye | Heading::Glyph(_) | Heading::Icon(_)) => {
+                (
+                    ColumnKind::Value,
+                    Heading::Eye | Heading::Glyph(_) | Heading::Icon(_) | Heading::Check,
+                ) => {
                     return Err(format!("{}: a value column has an icon header", self.id));
                 }
                 _ => {}
@@ -269,6 +276,14 @@ pub(crate) enum Cell {
     /// Drawn by the panel ([`TreeHooks::cell`]): value columns that edit in
     /// place (the Shader Tree's blend, opacity and effect).
     Custom,
+    /// A [`Heading::Check`] column's box: on, off, or `mixed` (a parent
+    /// whose children differ: a dash in the box). Clicks and sweeps work
+    /// as for [`Cell::Toggle`]; a sweep from a mixed box turns rows on.
+    Check {
+        on: bool,
+        mixed: bool,
+        tip: String,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -1098,6 +1113,7 @@ fn header_row<K>(
         );
         match column.heading {
             Heading::Eye => theme::list_eye(ui, cell.shrink(1.), true, false),
+            Heading::Check => paint_check(ui, cell, true, false),
             Heading::Icon(i) => icons::paint_in(ui, cell.shrink(2.5), i, palette::header_text()),
             Heading::Glyph(g) => {
                 ui.painter().text(
@@ -1410,6 +1426,32 @@ fn body<K: Copy + Eq + Hash + Debug + 'static>(
             state.cells.insert((row.key, c), cell);
             match row.cells.get(c).unwrap_or(&Cell::Empty) {
                 Cell::Empty => {}
+                Cell::Check { on, mixed, tip } => {
+                    let hit = ui.interact(
+                        cell,
+                        copy_id(ui.ctx(), (spec.id, "toggle", row.key, c)),
+                        Sense::click_and_drag(),
+                    );
+                    let (shown, shown_mixed) = match &state.sweep {
+                        Some((col, value, keys)) if *col == c && keys.contains(&row.key) => {
+                            (*value, false)
+                        }
+                        _ => (*on, *mixed),
+                    };
+                    paint_check(ui, cell, shown, shown_mixed);
+                    if hit.clicked() {
+                        events.push(TreeEvent::Toggle {
+                            key: row.key,
+                            column: c,
+                            solo: mods.alt,
+                        });
+                    } else if hit.drag_started() {
+                        state.sweep = Some((c, !on || *mixed, vec![row.key]));
+                    }
+                    if !tip.is_empty() {
+                        hit.on_hover_text(tip.as_str());
+                    }
+                }
                 Cell::Toggle { on, tip, dimmed } => {
                     let hit = ui.interact(
                         cell,
@@ -1604,9 +1646,47 @@ fn paint_connector(painter: &Painter, name_left: f32, rect: Rect, depth: usize, 
     painter.circle_filled(pos2(x, mid), 1.2, stroke.color);
 }
 
+/// A check box centred in a state cell (UIC-50): a dark square off, the
+/// accent with a dark tick on, a dash when mixed.
+fn paint_check(ui: &Ui, cell: Rect, on: bool, mixed: bool) {
+    let side = (cell.height() - 5.).clamp(8., 12.);
+    let boxed = Rect::from_center_size(cell.center(), vec2(side, side));
+    let painter = ui.painter().with_clip_rect(cell.intersect(ui.clip_rect()));
+    let fill = if on && !mixed {
+        theme::orange()
+    } else {
+        theme::field()
+    };
+    painter.rect_filled(boxed, 2., fill);
+    painter.rect_stroke(
+        boxed,
+        2.,
+        Stroke::new(1.0f32, theme::border()),
+        egui::StrokeKind::Inside,
+    );
+    if mixed {
+        let y = boxed.center().y;
+        painter.line_segment(
+            [pos2(boxed.left() + 2.5, y), pos2(boxed.right() - 2.5, y)],
+            Stroke::new(1.5f32, theme::text()),
+        );
+    } else if on {
+        let r = boxed.shrink(2.5);
+        painter.add(egui::Shape::line(
+            vec![
+                pos2(r.left(), r.center().y),
+                pos2(r.left() + r.width() * 0.38, r.bottom() - 0.5),
+                pos2(r.right(), r.top() + 0.5),
+            ],
+            Stroke::new(1.5f32, theme::on_orange()),
+        ));
+    }
+}
+
 fn paint_toggle(ui: &Ui, painter: &Painter, cell: Rect, heading: Heading, on: bool, dimmed: bool) {
     match heading {
         Heading::Eye => theme::list_eye(ui, cell.shrink(1.), on, dimmed),
+        Heading::Check => paint_check(ui, cell, on, false),
         // N18: orange when on, a dim outline of it when off.
         Heading::Icon(i) => {
             let tint = if on {
