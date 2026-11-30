@@ -40,6 +40,7 @@ The entries of the **File** menu, in order. A **▸** opens a submenu. Keys in b
   - **3D Manufacturing (.3mf)…** · `scene.saveAs format:3mf export:true`
   - **STEP (.step)…** · `scene.saveAs format:step export:true`
   - **IGES (.iges)…** · `scene.saveAs format:iges export:true`
+  - **LWO (.lwo)…** · `scene.saveAs format:lwo export:true`
 - **Export Material as MaterialX…** · `operandi.materialx.export`
 - **Load Preset…** · `preset.do`
 - **Save Item Preset…** · `preset.saveAs`

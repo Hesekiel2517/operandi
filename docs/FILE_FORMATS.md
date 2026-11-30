@@ -23,12 +23,12 @@ Each mesh holds at most 100 million points and 100 million polygons
 ## What works
 
 - **File > Open… / File > Import… / drag and drop** read OBJ, STL (ASCII or
-  binary), glTF, GLB, PLY, FBX, 3MF, Alembic and VideoScape GEO (3DG1) into a
+  binary), glTF, GLB, PLY, FBX, 3MF, LightWave LWO, Alembic and VideoScape GEO (3DG1) into a
   new unsaved scene,
   behind the usual unsaved-work prompt. A refused file leaves the current
   scene untouched; anything skipped is listed in a result dialog.
 - **File > Export ▸** writes OBJ, STL (Binary), STL (ASCII), glTF (one file,
-  data embedded), GLB, PLY (Binary), PLY (ASCII), Alembic, FBX, 3MF, VideoScape GEO,
+  data embedded), GLB, PLY (Binary), PLY (ASCII), Alembic, FBX, 3MF, LightWave LWO, VideoScape GEO,
   and an SVG front view. `scene.saveAs filename:{x.ply}` exports by the
   extension (`format:` ply, plyAscii, abc and the others); the scene keeps
   its own name. Export doesn't
@@ -102,6 +102,21 @@ Each mesh holds at most 100 million points and 100 million polygons
   material colours; colour groups and textures are skipped with a note.
   Export writes one triangulated object per visible item in millimetres,
   Z up, with a base material per polygon tag.
+- LightWave LWO (2026-11-30, `interchange/lwo.rs`, `lwo_write.rs`) reads
+  LWO2, LWOB/LWLO and LWO3 geometry: each layer is a mesh item (pivot as
+  its position, parent layer as its parent, hidden flag), FACE/PTCH/SUBD
+  polygons (PTCH as Subdivs, SUBD as Catmull-Clark), every TXUV (VMAP +
+  VMAD), WGHT/MNVW, PICK, MORF/SPOT and RGB/RGBA map under its own name,
+  PART tags as parts, and surfaces as shader tree material groups (colour
+  × diffuse, specular, glossiness, reflection, transparency + RIND,
+  luminosity, UV-mapped IMAP layers on those channels). LightWave is
+  left-handed: Z is negated and each polygon's corners after the first
+  reversed, both ways. Export writes LWO2 with the same layout (items as
+  layers, world position as pivot, rotation/scale baked, hidden layers).
+  Left out with notes: curves, bones, metaballs, projection-mapped and
+  procedural layers, bump, envelopes, NORM maps, smoothing groups, LWO3
+  surface settings. Provisional: LWO-Q01..Q05. Corpus check:
+  `OPERANDI_LWO_DIR=<folder> cargo test --locked --workspace -- lwo_local_corpus --ignored --nocapture`.
 - Alembic (Ogawa) reads polygon and subdivision meshes at their first
   sample with transforms baked and `uv` as Texture; it writes one polygon
   mesh per visible item with UVs. Alembic's clockwise winding is reversed

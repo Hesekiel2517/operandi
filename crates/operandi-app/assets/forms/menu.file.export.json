@@ -79,6 +79,10 @@
     {
       "command": "scene.saveAs format:iges export:true",
       "label": "IGES (.iges)…"
+    },
+    {
+      "command": "scene.saveAs format:lwo export:true",
+      "label": "LWO (.lwo)…"
     }
   ]
 }

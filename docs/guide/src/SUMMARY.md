@@ -206,6 +206,7 @@
     - [CAD export (STEP and IGES)](reference/cad-export.md)
     - [glTF files](reference/gltf-files.md)
     - [Keyboard shortcuts](reference/keyboard-shortcuts.md)
+    - [LWO files](reference/lwo-files.md)
     - [Opening LXO scenes](reference/lxo-scenes.md)
     - [Gaussian Splats](reference/gaussian-splats.md)
     - [VDB Volumes](reference/vdb-volumes.md)
