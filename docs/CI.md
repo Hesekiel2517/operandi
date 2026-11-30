@@ -15,6 +15,16 @@ and by hand from the repo's Actions tab.
   machines. A push or pull request by anyone else runs on GitHub's machines
   (Mac at 10x minutes), so contributors' code never runs on Jason's.
 - Cycles isn't built; the `cycles` feature stays off.
+- The Linux job also checks glTF export with the Khronos glTF Validator:
+  the ignored test `gltf_scene_tests::exports_for_the_validator` writes a
+  textured scene (instances, camera, light) and a skinned, morphed,
+  animated strip as `.glb` and `.gltf` into `$OPERANDI_GLTF_VALIDATE`, and
+  `tools/gltf-validator/validate.mjs` (validator pinned in its
+  `package-lock.json`, Node 22 from `actions/setup-node`) fails the run on
+  any validator error; warnings are only listed. Locally:
+  `npm ci --prefix tools/gltf-validator`, then
+  `OPERANDI_GLTF_VALIDATE=/tmp/gltf cargo test -p operandi-core --lib exports_for_the_validator -- --ignored`
+  and `node tools/gltf-validator/validate.mjs /tmp/gltf`.
 - The Linux job also runs `scripts/area-deps.py --check --strict`, and
   so does `scripts/merge-check.sh`: either fails when a branch adds an area
   link against the flow inside a dependency cycle (see

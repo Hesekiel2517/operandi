@@ -1,0 +1,10 @@
+{
+  "name": "operandi-gltf-validator",
+  "private": true,
+  "description": "Runs the Khronos glTF Validator over glTF files Operandi exported (CI, docs/CI.md).",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "gltf-validator": "2.0.0-dev.3.10"
+  }
+}

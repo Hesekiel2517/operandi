@@ -1168,3 +1168,11 @@ Krzysztof Narkowicz's ACES fit). No new crates.
   HDR). Two of the library's test pictures (`kodim23.ktx2`,
   `base_xuastc_zstd.ktx2`, Apache-2.0) are in `crates/operandi-basisu/testdata`.
   Licence texts and Binomial's NOTICE in `docs/licenses/basis-universal-2.50/`.
+
+## glTF Validator in CI (2026-11-30, `tools/gltf-validator`)
+
+The Khronos glTF Validator (npm `gltf-validator` 2.0.0-dev.3.10, Apache-2.0,
+github.com/KhronosGroup/glTF-Validator), pinned in
+`tools/gltf-validator/package-lock.json`. CI and developer use only: it
+checks exported files and is never built into or shipped with Operandi.
+`validate.mjs` is Operandi's own.

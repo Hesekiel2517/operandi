@@ -14,7 +14,7 @@ use std::fs;
 /// top on the child joint at y = 1. One morph target ("Lift") raises the
 /// top row 0.5 in z, at weight 0.25. Two animations: "Bend" turns the child
 /// a quarter turn about z over a second, "Slide" moves the root 1 in x.
-fn strip() -> Value {
+pub(super) fn strip() -> Value {
     let mut b: Vec<u8> = Vec::new();
     let f = |b: &mut Vec<u8>, v: &[f32]| v.iter().for_each(|x| b.extend(x.to_le_bytes()));
     let mut views = Vec::new();

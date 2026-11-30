@@ -745,3 +745,59 @@ fn ktx2_pictures_come_in_as_png() {
     };
     assert_eq!(read.as_raw(), &px);
 }
+
+/// Files for the Khronos glTF Validator (CI, tools/gltf-validator): a
+/// textured quad with instances, a camera and a spot light, and a skinned,
+/// morphed and animated strip, each exported as .glb and .gltf into
+/// OPERANDI_GLTF_VALIDATE.
+#[test]
+#[ignore = "needs OPERANDI_GLTF_VALIDATE"]
+fn exports_for_the_validator() {
+    let out = PathBuf::from(std::env::var("OPERANDI_GLTF_VALIDATE").unwrap());
+    fs::create_dir_all(&out).unwrap();
+    let picture = png();
+    let scene = quad_gltf(
+        json!([{"name": "Wood", "pbrMetallicRoughness": {
+            "baseColorTexture": {"index": 0},
+            "metallicRoughnessTexture": {"index": 1, "texCoord": 1},
+            "roughnessFactor": 0.5
+        }, "normalTexture": {"index": 0},
+           "extensions": {"KHR_materials_clearcoat": {"clearcoatFactor": 0.5}}}]),
+        |g| {
+            g["images"] = json!([
+                {"name": "wood_albedo", "uri": data_uri("image/png", &picture)},
+                {"uri": data_uri("image/png", &picture), "mimeType": "image/png"}
+            ]);
+            g["textures"] = json!([{"source": 0}, {"source": 1}]);
+            g["nodes"] = json!([
+                {"name": "Rig", "translation": [1, 2, 3], "children": [1, 2, 3, 4]},
+                {"name": "A", "mesh": 0},
+                {"name": "B", "mesh": 0, "scale": [2, 2, 2]},
+                {"name": "Cam", "camera": 0},
+                {"name": "Lamp", "extensions": {"KHR_lights_punctual": {"light": 0}}}
+            ]);
+            g["cameras"] = json!([{"type": "perspective", "perspective": {"yfov": 0.5, "znear": 0.1, "zfar": 50}}]);
+            g["extensionsUsed"] = json!(["KHR_lights_punctual", "KHR_materials_clearcoat"]);
+            g["extensions"] = json!({"KHR_lights_punctual": {"lights": [
+                {"type": "spot", "intensity": 683, "spot": {"outerConeAngle": 0.5}}
+            ]}});
+        },
+    );
+    let strip = super::gltf_motion_tests::strip();
+    for (name, g) in [("scene", scene), ("strip", strip)] {
+        let (back, _) = import_json(name, &g);
+        let e = crate::Editor {
+            scene: back.scene,
+            ..Default::default()
+        };
+        let shown = e.evaluated(crate::evaluate::Purpose::Final);
+        for format in [ExportFormat::Glb, ExportFormat::Gltf] {
+            let ext = if format == ExportFormat::Glb {
+                "glb"
+            } else {
+                "gltf"
+            };
+            export(&out.join(format!("{name}.{ext}")), &shown, format).unwrap();
+        }
+    }
+}

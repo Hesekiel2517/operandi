@@ -112,3 +112,21 @@ jobs:
         env:
           OPERANDI_TEST_GPU: ${{ runner.os == 'Linux' && runner.environment == 'self-hosted' && 'off' || '' }}
         run: cargo test --locked --workspace
+
+      # glTF export (docs/CI.md): a few scenes exported as .glb and .gltf
+      # (materials, instances, camera, light, skin, morph target,
+      # animation) must pass the Khronos glTF Validator with no errors.
+      # Linux only; the validator is pinned in tools/gltf-validator.
+      - uses: actions/setup-node@v4
+        if: runner.os == 'Linux'
+        with:
+          node-version: 22
+
+      - name: glTF Validator
+        if: runner.os == 'Linux'
+        env:
+          OPERANDI_GLTF_VALIDATE: ${{ runner.temp }}/gltf-validate
+        run: |
+          npm ci --prefix tools/gltf-validator --no-audit --no-fund
+          cargo test --locked -p operandi-core --lib interchange::gltf_scene_tests::exports_for_the_validator -- --ignored --exact
+          node tools/gltf-validator/validate.mjs "$OPERANDI_GLTF_VALIDATE"
