@@ -41,6 +41,9 @@ struct Scope {
     id: Id,
     last: f32,
     measured: f32,
+    /// A channel row was drawn in it this frame (#133: Cmd+C/V over it
+    /// copy and paste channels).
+    channels: bool,
 }
 
 #[derive(Default)]
@@ -70,6 +73,19 @@ struct State {
     anim: Option<AnimRow>,
     /// Command lines the rows asked for this frame (the app runs them).
     requests: Vec<String>,
+    /// #133: the channel rows (first `item:name` of each) in the order
+    /// drawn this pass and the last, for Shift-click ranges.
+    order: Vec<String>,
+    last_order: Vec<String>,
+    order_pass: u64,
+    /// #133: the row last clicked without Shift, where a range starts.
+    anchor: Option<String>,
+    /// #133: a drag down the labels that selects each row it passes, with
+    /// the rows it has asked for so far.
+    sweep: Option<BTreeSet<String>>,
+    /// #133: the pass in which the pointer was last over a scope with
+    /// channel rows.
+    over_channels_pass: Option<u64>,
 }
 
 /// A row that is a keyable channel (anim_ui.rs builds it).
@@ -108,19 +124,75 @@ fn request(line: String) {
     STATE.with(|s| s.borrow_mut().requests.push(line));
 }
 
+/// #133: whether the pointer was over a panel scope showing channel rows
+/// this frame or the last (so Cmd+C / Cmd+V there copy and paste channels).
+pub(crate) fn pointer_over_channels(ctx: &egui::Context) -> bool {
+    let now = ctx.cumulative_pass_nr();
+    STATE.with(|s| s.borrow().over_channels_pass.is_some_and(|p| p + 1 >= now))
+}
+
+/// #133: the rows from the Shift-click anchor to `to`, in the order last
+/// drawn (both ends included). `None` without an anchor, or when either
+/// end isn't showing.
+fn range_to(to: &str) -> Option<Vec<String>> {
+    STATE.with(|s| {
+        let s = s.borrow();
+        let order = if s.last_order.is_empty() {
+            &s.order
+        } else {
+            &s.last_order
+        };
+        range_in(order, s.anchor.as_deref()?, to)
+    })
+}
+
+/// The rows of `order` from `from` to `to`, either way round.
+fn range_in(order: &[String], from: &str, to: &str) -> Option<Vec<String>> {
+    let a = order.iter().position(|r| r == from)?;
+    let b = order.iter().position(|r| r == to)?;
+    Some(order[a.min(b)..=a.max(b)].to_vec())
+}
+
+/// #133: notes a channel row `first` in this pass's row order, and that
+/// the innermost scope shows channels.
+fn note_channel_row(ui: &Ui, first: &str) {
+    let pass = ui.ctx().cumulative_pass_nr();
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.order_pass != pass {
+            s.last_order = std::mem::take(&mut s.order);
+            s.order_pass = pass;
+        }
+        s.order.push(first.to_owned());
+        if let Some(scope) = s.scopes.last_mut() {
+            scope.channels = true;
+        }
+    });
+}
+
+/// #133: marks a selected channel row the way a selection reads: a solid
+/// orange bar behind its status light (rows next to each other join into
+/// one bar) and a tint behind its label. Drawn before the light.
+fn paint_selected(ui: &Ui, label: Rect, circle: Pos2) {
+    let bar = Rect::from_center_size(circle, vec2(CIRCLE + 6., ROW_HEIGHT + ROW_GAP));
+    ui.painter()
+        .rect_filled(bar, CornerRadius::ZERO, theme::orange());
+    ui.painter().rect_filled(
+        label.expand2(vec2(2., 0.)),
+        CornerRadius::same(2),
+        theme::orange().gamma_multiply(0.25),
+    );
+}
+
 /// TK-20/24, UIC-119: a keyable row's light, label and right-click menu.
 fn anim_controls(ui: &mut Ui, label: &Response, circle: Pos2, row: &AnimRow) {
     if row.channels.is_empty() {
         return;
     }
     let list = row.channels.join(",");
-    if row.selected {
-        ui.painter().rect_filled(
-            label.rect.expand2(vec2(2., 0.)),
-            CornerRadius::same(2),
-            theme::orange().gamma_multiply(0.25),
-        );
-    }
+    let first = &row.channels[0];
+    note_channel_row(ui, first);
+    sweep_over(ui, label, row);
     let light = ui.interact(
         Rect::from_center_size(circle, vec2(CIRCLE + 4., ROW_HEIGHT)),
         ui.id().with(("anim-light", circle.y as i32)),
@@ -130,19 +202,43 @@ fn anim_controls(ui: &mut Ui, label: &Response, circle: Pos2, row: &AnimRow) {
         request(format!("operandi.key.toggle channels:{list}"));
     }
     let light = light.on_hover_text("Click to set a key here, or remove the key on this frame");
-    // #54: drag the label into the Schematic.
     if label.drag_started() {
-        label.dnd_set_drag_payload(ChannelDrag {
-            channels: row.channels.clone(),
-            selected: row.selected,
-        });
+        if row.selected {
+            // #54: a selected label drags the channels into the Schematic.
+            label.dnd_set_drag_payload(ChannelDrag {
+                channels: row.channels.clone(),
+                selected: row.selected,
+            });
+        } else {
+            // #133: from an unselected label the drag sweeps down (or up)
+            // the labels, selecting each row it passes; Cmd keeps the
+            // selection there was.
+            let add = ui.input(|i| i.modifiers.command);
+            request(format!(
+                "operandi.channel.select channels:{first} add:{add}"
+            ));
+            STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                s.sweep = Some(BTreeSet::from([first.clone()]));
+                s.anchor = Some(first.clone());
+            });
+        }
     }
     if label.clicked() {
-        let add = ui.input(|i| i.modifiers.shift || i.modifiers.command);
-        request(format!(
-            "operandi.channel.select channel:{} add:{add}",
-            row.channels[0]
-        ));
+        // #133: Cmd/Ctrl-click toggles one row, Shift-click selects the
+        // rows from the last one clicked (Cmd+Shift adds them).
+        let (shift, command) = ui.input(|i| (i.modifiers.shift, i.modifiers.command));
+        match range_to(first).filter(|_| shift) {
+            Some(range) => request(format!(
+                "operandi.channel.select channels:{} add:{command}",
+                range.join(",")
+            )),
+            None => {
+                let add = shift || command;
+                request(format!("operandi.channel.select channel:{first} add:{add}"));
+                STATE.with(|s| s.borrow_mut().anchor = Some(first.clone()));
+            }
+        }
     }
     for r in [&light, label] {
         r.context_menu(|ui| {
@@ -191,6 +287,28 @@ fn anim_controls(ui: &mut Ui, label: &Response, circle: Pos2, row: &AnimRow) {
     }
 }
 
+/// #133: while a label sweep is on, selects `row` once the pointer is
+/// level with its label; ends the sweep when the button comes up.
+fn sweep_over(ui: &Ui, label: &Response, row: &AnimRow) {
+    let (down, at) = ui.input(|i| (i.pointer.primary_down(), i.pointer.interact_pos()));
+    let first = &row.channels[0];
+    let pick = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        if !down {
+            s.sweep = None;
+            return false;
+        }
+        let Some(swept) = s.sweep.as_mut() else {
+            return false;
+        };
+        let level = at.is_some_and(|p| label.rect.y_range().contains(p.y));
+        level && !row.selected && swept.insert(first.clone())
+    });
+    if pick {
+        request(format!("operandi.channel.select channels:{first} add:true"));
+    }
+}
+
 // The UI runs on one thread per app (and one per test), so the row state
 // lives with the thread rather than being threaded through every panel.
 thread_local! {
@@ -217,18 +335,34 @@ pub(crate) fn scope<R>(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui) -> R) ->
             id: key,
             last,
             measured: 0.,
+            channels: false,
         })
     });
-    let r = ui
-        .scope(|ui| {
-            ui.spacing_mut().item_spacing.y = ROW_GAP;
-            add(ui)
-        })
-        .inner;
+    let shown = ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = ROW_GAP;
+        add(ui)
+    });
+    let r = shown.inner;
     take_mixed();
     #[cfg(test)]
     crate::ui_inventory::pop_scope();
-    let measured = STATE.with(|s| s.borrow_mut().scopes.pop().map_or(0., |f| f.measured));
+    let hovered = ui
+        .ctx()
+        .pointer_hover_pos()
+        .is_some_and(|p| shown.response.rect.contains(p));
+    let pass = ui.ctx().cumulative_pass_nr();
+    let measured = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let scope = s.scopes.pop();
+        if hovered && scope.as_ref().is_some_and(|f| f.channels) {
+            s.over_channels_pass = Some(pass);
+            // A nested scope's channels count for the one around it.
+            if let Some(outer) = s.scopes.last_mut() {
+                outer.channels = true;
+            }
+        }
+        scope.map_or(0., |f| f.measured)
+    });
     if (measured - last).abs() > 0.5 {
         ui.data_mut(|d| d.insert_temp(key, measured));
         ui.ctx().request_repaint();
@@ -397,9 +531,14 @@ pub(crate) fn frame(ui: &mut Ui, label: Option<&str>, tooltip: &str) -> (RowRect
             Sense::hover(),
         ),
     };
+    let anim = take_anim();
+    if anim.as_ref().is_some_and(|r| r.selected) {
+        paint_selected(ui, rects.label, rects.circle);
+    }
     paint_status(ui, rects.circle, status);
-    if let Some(row) = take_anim() {
-        // Click selects (UIC-119); a drag carries the channels (#54).
+    if let Some(row) = anim {
+        // Click selects (UIC-119); a drag carries the channels (#54) or
+        // sweeps a selection (#133).
         let response = response.interact(Sense::click_and_drag());
         anim_controls(ui, &response, rects.circle, &row);
         return (rects, response);
@@ -493,8 +632,11 @@ pub(crate) fn label_cell(ui: &mut Ui, label: &str) -> Response {
         vec2(cols.label_width, ROW_HEIGHT),
     );
     let circle = pos2(cell.left() + cols.circle_x, cell.center().y);
-    paint_status(ui, circle, status);
     let anim = take_anim();
+    if anim.as_ref().is_some_and(|r| r.selected) {
+        paint_selected(ui, label_rect, circle);
+    }
+    paint_status(ui, circle, status);
     let response = widgets::label(ui, label_rect, label, "");
     if let Some(row) = anim {
         let response = response.interact(Sense::click());
@@ -584,6 +726,30 @@ pub(crate) fn button(ui: &mut Ui, label: &str) -> Response {
     let row = Row::button(label, label);
     let mut v = Value::None;
     field(ui, rects.field, &row, &mut v, false)
+}
+
+/// A pop-up button (UIC-116, UIC-25): no left label, `shown` across the
+/// field column with ▾ at its right end; `contents` draws its list. The
+/// inner value is `contents`' result, or `R::default()` while closed.
+pub(crate) fn popup_button<R: Default>(
+    ui: &mut Ui,
+    id: &str,
+    shown: &str,
+    contents: impl FnOnce(&mut Ui) -> R,
+) -> InnerResponse<R> {
+    #[cfg(test)]
+    crate::ui_inventory::row(shown);
+    let (rects, _) = frame(ui, None, "");
+    let (inner, _) = in_field(ui, rects.field, |ui| {
+        let combo = eframe::egui::ComboBox::from_id_salt(id)
+            .width(ui.available_width().max(40.))
+            .height(320.)
+            .truncate()
+            .selected_text(shown)
+            .show_ui(ui, contents);
+        InnerResponse::new(combo.inner.unwrap_or_default(), combo.response)
+    });
+    inner
 }
 
 /// Joined segments filling the field column (UIC-89; tool properties
@@ -867,6 +1033,23 @@ pub(crate) fn take_folds_dirty() -> bool {
 mod tests {
     use super::*;
     use eframe::egui::{Context, RawInput};
+
+    /// #133: a Shift-click range runs from the anchor either way round.
+    #[test]
+    fn a_shift_click_range_runs_between_anchor_and_row() {
+        let order: Vec<String> = ["1:pos.X", "1:pos.Y", "1:pos.Z", "1:rot.X"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(
+            range_in(&order, "1:pos.X", "1:pos.Z").unwrap(),
+            ["1:pos.X", "1:pos.Y", "1:pos.Z"]
+        );
+        assert_eq!(
+            range_in(&order, "1:rot.X", "1:pos.Y").unwrap(),
+            ["1:pos.Y", "1:pos.Z", "1:rot.X"]
+        );
+        assert!(range_in(&order, "1:pos.X", "2:pos.X").is_none());
+    }
 
     /// CH-Q1: right-click a changed number row's label, choose Reset to
     /// Default: the value goes back and the row reports one change.

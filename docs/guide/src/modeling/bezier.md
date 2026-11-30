@@ -33,6 +33,10 @@ curve between two others.
 | **Closed** | Joins the last point back to the first. | Off |
 | **Tangent Handle** | What dragging one handle does to the other: **Keep Tangent** keeps them in line, **Uniform Length** also keeps them the same length, **Break** moves one alone. | Keep Tangent |
 
+## Tips
+
+- In Polygons mode, clicking a curve of this kind turns this tool on in **Edit** mode with its points ready to drag. Click past the points to go back to selecting. **Preferences > Selection: Selecting a Curve Opens Its Tool** turns this off.
+
 ## Related
 
 - [Interface](../interface/window.md): the **Toolbox** and **Tool Properties**

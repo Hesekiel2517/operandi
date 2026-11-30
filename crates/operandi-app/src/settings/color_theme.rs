@@ -587,6 +587,20 @@ mod tests {
         theme::set_override(ColorId::Selection, Some(Color32::from_rgb(1, 2, 3)));
         assert_eq!(theme::viewport::selection(), Color32::from_rgb(1, 2, 3));
         assert_ne!(theme::generation(), g, "a change invalidates caches");
+        // An interface colour leaves the viewport's geometry alone; a
+        // viewport colour, or an Accent that one follows, rebuilds it.
+        let v = theme::viewport_generation();
+        theme::set_override(ColorId::Panel, Some(Color32::from_rgb(9, 9, 9)));
+        assert_eq!(theme::viewport_generation(), v, "a panel colour");
+        theme::set_override(ColorId::Wireframe, Some(Color32::from_rgb(9, 9, 9)));
+        assert_ne!(theme::viewport_generation(), v, "a viewport colour");
+        theme::set_override(ColorId::Selection, None);
+        let v = theme::viewport_generation();
+        theme::set_override(ColorId::Accent, Some(Color32::from_rgb(4, 5, 6)));
+        assert_ne!(theme::viewport_generation(), v, "Accent, followed");
+        theme::set_override(ColorId::Panel, None);
+        theme::set_override(ColorId::Wireframe, None);
+        theme::set_override(ColorId::Accent, None);
         assert_eq!(
             theme::viewport::wireframe(),
             ColorId::Wireframe.entry().default

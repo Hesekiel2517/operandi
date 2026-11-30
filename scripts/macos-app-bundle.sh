@@ -123,10 +123,18 @@ PLIST
     # The bundled Hydra renderer kit (scripts/build-hydra-helper.sh's
     # development/hydra/kit/hydra), on by default. Its helper uses the
     # OpenUSD above (Contents/Frameworks), so it comes only with USD; the
-    # kit's lib link to the development libraries stays out.
+    # kit's top-level lib link to the development libraries stays out.
+    # Only that one: "--exclude lib" (unanchored) also dropped every lib
+    # folder inside the kit, among them MaterialX's shader libraries
+    # (materialx/libraries/*/genglsl/lib), so Storm in the app couldn't
+    # compile a MaterialX material and drew it grey.
     if [ -n "${HYDRA_KIT:-}" ] && [ -n "${USD_INSTALL:-}" ]; then
         mkdir -p "$app/Contents/Resources/kits"
-        rsync -a --exclude lib "$HYDRA_KIT/" "$app/Contents/Resources/kits/hydra/"
+        rsync -a --exclude /lib "$HYDRA_KIT/" "$app/Contents/Resources/kits/hydra/"
+        if ! diff -rq "$HYDRA_KIT/materialx" "$app/Contents/Resources/kits/hydra/materialx" >/dev/null; then
+            echo "The Hydra kit's MaterialX libraries didn't copy whole into the app" >&2
+            return 1
+        fi
     fi
 
     if [ -n "${PYTHON_INSTALL:-}" ]; then

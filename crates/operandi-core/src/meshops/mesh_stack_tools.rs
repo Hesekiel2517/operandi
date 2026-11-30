@@ -2043,6 +2043,7 @@ impl TypedOp for SmoothOp {
             "Strength and Sharp Angle",
         )?;
         let o = crate::deform::SmoothOptions {
+            method: crate::deform::SmoothMethod::Average,
             strength: self.strn,
             iterations: self.iter,
             lock_boundary: self.lock_bound,

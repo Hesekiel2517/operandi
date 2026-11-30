@@ -503,7 +503,7 @@ pub fn action_frame(
             let context = match context.center {
                 // Screen and Work Plane fall back to the selection centre
                 // (UVT-133, build guess); Local's handle sits there too.
-                CenterMode::Screen(_) | CenterMode::Local => fallback,
+                CenterMode::Screen(_) | CenterMode::Local | CenterMode::Part(_) => fallback,
                 _ => crate::ActionContext {
                     axis: crate::AxisOrientation::default(),
                     ..context

@@ -231,7 +231,7 @@ for all items. Scene names are `MV-<id>-<name>` in the M3 scenes folder.
 | PRIM-09 Caps and axis | Cylinder: set Cap Top to Radial and Cap Bottom to Quads, then Axis X: the drawn cylinder updates each time. Sphere: Sphere Mode Tessellated, Level 2: a triangle ball. Drop, start the tool again: the same settings. Reset puts them back. |
 | POP-01 Cmd+click menu | Select a polygon, Command-click the cube: a menu with Modeling Operations; its submenu lists Bevel … Triple. Choose Triple: the quad becomes two triangles. In Items mode it shows Item Operations; Duplicate adds "Name (2)". |
 | IT-02 Rotation order | Item Properties: set rotation 30/45/60, switch Rotation Order XYZ → ZXY: the angles stay, the cube turns. |
-| IT-03 Ctrl+Shift drag | Items mode, Move, Ctrl+Shift drag the red arrow: a copy moves, the original stays. |
+| IT-03 Ctrl+Shift drag | Items mode, Move, Ctrl+Shift drag the red arrow: a copy moves, the original stays. Select two items: both are copied. Set Duplicate Mode to Instance and repeat: the copy is an instance (edit the original's mesh, the copy follows). Switch to Rotate: Duplicate Mode is still Instance. Polygon mode: Duplicate Mode is greyed. |
 | SEL-05 Row by Shift+Cmd | Flat grid, pick a corner polygon, Shift+Cmd click the other end of its row: the whole row is selected. |
 | AL-02 Modifiers | Add Loop on: Ctrl-click an edge cuts at 50%; Shift-click cuts where clicked; Command-click does nothing. |
 | ITEM-04 Drag ghost | Drag an item row: a faded copy of it follows the pointer until you drop it. |

@@ -824,6 +824,9 @@ impl Editor {
                 let pivot = match (live.placed_centre, self.action_context.center) {
                     (Some(at), _) => point(to_local.transform_point3(at)),
                     (None, C::Local) => crate::SmoothShiftPivot::Local,
+                    // Part (beyond Modo): each piece about its own centre,
+                    // as Local; Smooth Shift doesn't read the box spot yet.
+                    (None, C::Part(_)) => crate::SmoothShiftPivot::Local,
                     (None, C::None | C::Selection | C::SelectionAutoAxis | C::Automatic)
                         if mirrored =>
                     {

@@ -76,6 +76,33 @@ fn cylinder_second_drag_gives_the_base_depth() {
     base_then_depth(Tool::Cylinder);
 }
 
+/// #42: a Cylinder drawn on the XY plane (a Front view's) stands along Z,
+/// the base's normal, and keeps that axis when the depth drag gives it
+/// height: it no longer flips to stand along Y.
+#[test]
+fn cylinder_drawn_on_a_side_plane_keeps_facing_it() {
+    let (mut a, ctx) = setup(Tool::Cylinder);
+    a.editor.scene.workplane = operandi_core::scene::Workplane {
+        fixed: true,
+        plane: 2,
+        center: DVec3::ZERO,
+    };
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let c = a.viewport_rect.center();
+    drag(&mut a, &ctx, c, c + vec2(80., 60.));
+    let live = a.editor.session.live.clone().expect("the tool stays");
+    let radius = live.params.radial.expect("a radial shape").radius;
+    let flat = (0..3).find(|&k| radius[k] == 0.);
+    let Some(flat) = flat else {
+        panic!("the base is flat: {radius:?} ({})", a.status);
+    };
+    assert_eq!(flat, 2, "drawn on the XY plane: {radius:?}");
+    assert_eq!(
+        live.params.radial_axis, flat,
+        "the axis is the base's normal"
+    );
+}
+
 /// Every handle on a drawn base takes a drag: the depth one most of all.
 fn each_handle_drags(tool: Tool) {
     let (mut a, ctx) = setup(tool);

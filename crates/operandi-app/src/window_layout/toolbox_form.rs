@@ -280,6 +280,7 @@ impl Operandi {
 
     /// Draws form `id`.
     pub(super) fn draw_form(&mut self, ui: &mut Ui, id: &str) {
+        self.toolbar.compact_keys = self.forms.get(id).is_some_and(|f| f.compact_keys);
         // A workbench draws its edit tools too (layouts stage 4).
         if self.forms.get(id).is_some_and(|f| f.workbench) {
             return self.draw_workbench(ui, id);
