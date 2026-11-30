@@ -867,7 +867,7 @@ pub mod topology_cleanup;
 #[path = "curve_tools/topology_pen.rs"]
 pub mod topology_pen;
 pub use bend::BendOptions;
-pub use deform::{DeformPreset, PushNormals, SmoothOptions};
+pub use deform::{DeformPreset, PushNormals, SmoothMethod, SmoothOptions};
 pub use deform_finish::{
     JitterOptions, LinearAlignOptions, LinearMode, QuantizeOptions, RadialAlignOptions, RadialMode,
     RelaxMeshOptions,
@@ -878,8 +878,11 @@ pub mod element_center;
 #[path = "tools/haul.rs"]
 pub mod haul;
 pub use element_center::{CenterPress, element_axes, element_frame};
+pub use part_action_center::{PartBox, PartCenter, PartSource, part_clusters};
 #[path = "transforms/item_pivots.rs"]
 pub mod item_pivots;
+#[path = "transforms/part_action_center.rs"]
+pub mod part_action_center;
 #[path = "transforms/pivot_service.rs"]
 pub mod pivot_service;
 #[path = "tools/preset_store.rs"]
@@ -913,6 +916,8 @@ pub mod falloff_path;
 pub mod falloff_pattern;
 #[path = "deformers/falloff_random.rs"]
 pub mod falloff_random;
+#[path = "deformers/laplacian_smooth.rs"]
+pub mod laplacian_smooth;
 pub use falloff_path::{CurvatureFalloff, PathFalloff};
 pub use falloff_random::{RandomFalloff, RandomSource};
 #[path = "deformers/falloff_reach.rs"]
@@ -954,6 +959,8 @@ pub use cone::*;
 pub mod auto_part;
 #[path = "polygons/inset.rs"]
 pub mod inset;
+#[path = "polygons/loop_subdivide.rs"]
+pub mod loop_subdivide;
 #[path = "polygons/mesh_cleanup_ops.rs"]
 pub mod mesh_cleanup_ops;
 #[path = "polygons/smart_inset.rs"]

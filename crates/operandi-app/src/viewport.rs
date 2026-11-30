@@ -18,6 +18,7 @@ pub(crate) mod precision_handles;
 mod select_click;
 mod sketch_pen;
 mod view_ui;
+mod within_lasso;
 mod work_plane;
 pub(crate) use crate::picking::PickCandidates;
 pub(crate) use base_memo::{BaseMemo, SymmetryMemo};
