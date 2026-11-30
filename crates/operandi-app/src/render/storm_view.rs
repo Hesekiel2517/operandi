@@ -33,6 +33,9 @@ pub(crate) const RENDERER: &str = "hydra.storm";
 
 /// How often a view in the mode looks for scene changes.
 const SCENE_CHECK: Duration = Duration::from_millis(30);
+/// How long a view keeps looking for pictures after it last sent or got
+/// something.
+const LOOK_FOR: Duration = Duration::from_secs(5);
 
 /// The Storm renderer when it can draw a view here: the Hydra kit is on
 /// and its helper runs on this computer.
@@ -82,6 +85,9 @@ pub(crate) struct StormView {
     /// The picture shown, and the view and scene it was drawn from.
     picture: Option<StormDraw>,
     started: Instant,
+    /// When something was last sent or came back: pictures arrive on their
+    /// own, so the view keeps looking for a while after (`LOOK_FOR`).
+    last_activity: Instant,
     /// The camera last sent (for the picture's depth mapping).
     perspective: bool,
     near_or_range: f32,
@@ -100,6 +106,7 @@ impl StormView {
             last_check: None,
             picture: None,
             started: Instant::now(),
+            last_activity: Instant::now(),
             perspective: true,
             near_or_range: 0.01,
         }
@@ -210,11 +217,6 @@ impl StormViews {
         self.views
             .get(&view)
             .and_then(|v| v.picture.as_ref().map(|p| p.key))
-    }
-    /// The picture `view` shows.
-    #[cfg(test)]
-    pub(crate) fn picture(&self, view: u32) -> Option<StormDraw> {
-        self.views.get(&view).and_then(|v| v.picture.clone())
     }
 }
 
@@ -394,6 +396,7 @@ impl Operandi {
                 } else {
                     let (live, perspective, near_or_range) = live_view(&camera, r, pixels);
                     if s.send_view(&live) {
+                        v.last_activity = now;
                         v.perspective = perspective;
                         v.near_or_range = near_or_range;
                     }
@@ -426,6 +429,7 @@ impl Operandi {
                     size: pixels,
                 };
                 if jobs.send(job).is_ok() {
+                    v.last_activity = now;
                     v.last_scene = Some(scene);
                 }
             }
@@ -433,6 +437,7 @@ impl Operandi {
         if let Some(session) = &v.session
             && let Some(frame) = session.try_lock().ok().and_then(|s| s.take_frame())
         {
+            v.last_activity = now;
             v.picture = Some(StormDraw {
                 key: frame.sequence,
                 width: frame.width,
@@ -443,9 +448,12 @@ impl Operandi {
                 near_or_range: v.near_or_range,
             });
         }
-        // Pictures come in on their own: keep looking while the helper is
-        // busy (a camera or scene not drawn yet).
-        if v.session.is_some() {
+        // Pictures come in on their own: keep looking while the helper
+        // starts and for a while after each change or picture (textures
+        // loading bring more), then let the view rest.
+        if v.session.is_some()
+            && (v.picture.is_none() || now.duration_since(v.last_activity) < LOOK_FOR)
+        {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
         v.picture.clone()
