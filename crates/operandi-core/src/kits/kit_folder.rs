@@ -200,20 +200,25 @@ pub fn install(source: &Path, kits_dir: &Path, replace: bool) -> Result<String> 
                 source.display()
             ));
         }
-        unwrap_top_folder(crate::interchange::zip::read(&bytes)?)
+        unwrap_top_folder(crate::interchange::zip::read_with_modes(&bytes)?)
     };
     let manifest_text = files
         .iter()
-        .find(|(name, _)| name == MANIFEST_FILE)
-        .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned());
+        .find(|(name, ..)| name == MANIFEST_FILE)
+        .map(|(_, bytes, _)| String::from_utf8_lossy(bytes).into_owned());
     let manifest = match manifest_text {
         Some(text) => KitManifest::parse(&text)?,
         // A reference-style kit: its id comes from its index.cfg.
         None if files
             .iter()
-            .any(|(n, _)| n == crate::kit_reference::INDEX_FILE) =>
+            .any(|(n, ..)| n == crate::kit_reference::INDEX_FILE) =>
         {
-            let kit = crate::kit_reference::KitFiles::from_list(files.clone());
+            let kit = crate::kit_reference::KitFiles::from_list(
+                files
+                    .iter()
+                    .map(|(n, b, _)| (n.clone(), b.clone()))
+                    .collect(),
+            );
             let report = crate::kit_reference::read(&kit, None, std::env::consts::OS)?;
             crate::kit_reference::stand_in_manifest(&report)
         }
@@ -225,7 +230,7 @@ pub fn install(source: &Path, kits_dir: &Path, replace: bool) -> Result<String> 
             ));
         }
     };
-    for (name, _) in &files {
+    for (name, ..) in &files {
         kit_manifest::check_inside(name)?;
     }
     let id = manifest.kit.id.clone();
@@ -241,15 +246,21 @@ pub fn install(source: &Path, kits_dir: &Path, replace: bool) -> Result<String> 
     let staging = kits_dir.join(format!(".installing-{id}"));
     let _ = std::fs::remove_dir_all(&staging);
     let written = (|| -> Result<()> {
-        for (name, bytes) in &files {
+        for (name, bytes, mode) in &files {
             let path = staging.join(name);
             if let Some(parent) = path.parent() {
                 std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
             std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+            // #84: a program the helper runs (a bundled interpreter) keeps
+            // the executable bits it had in the zip or the folder.
+            if mode.is_some_and(|m| m & 0o111 != 0) {
+                make_runnable(&path)?;
+            }
         }
-        // ZIP entries carry no Unix permissions here: mark the declared
-        // helpers runnable.
+        // Entries made on Windows, or zipped without modes, carry none:
+        // the declared helpers (importers' and renderers') are always
+        // runnable.
         let helpers = manifest.importers.iter().map(|i| &i.helper);
         for table in helpers.chain(manifest.renderers.iter().map(|r| &r.helper)) {
             for helper in table.values() {
@@ -269,44 +280,58 @@ pub fn install(source: &Path, kits_dir: &Path, replace: bool) -> Result<String> 
     Ok(id)
 }
 
+/// A kit file: path inside the kit (with `/`), contents and Unix mode
+/// (when the zip entry or the file system gives one).
+type KitFile = crate::interchange::zip::Entry;
+
 /// A kit zip may hold the kit at its top or inside one folder (as
 /// zipping a folder does). Drops that folder from every name, and the
 /// junk macOS adds to zips. A kit's top has its kit.toml or index.cfg.
-pub(crate) fn unwrap_top_folder(files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
+pub(crate) fn unwrap_top_folder(files: Vec<KitFile>) -> Vec<KitFile> {
     let files: Vec<_> = files
         .into_iter()
-        .filter(|(n, _)| {
+        .filter(|(n, ..)| {
             !n.starts_with("__MACOSX/") && !n.ends_with(".DS_Store") && !n.ends_with('/')
         })
         .collect();
     if files
         .iter()
-        .any(|(n, _)| n == MANIFEST_FILE || n == crate::kit_reference::INDEX_FILE)
+        .any(|(n, ..)| n == MANIFEST_FILE || n == crate::kit_reference::INDEX_FILE)
     {
         return files;
     }
     let top = files
         .first()
-        .and_then(|(n, _)| n.split_once('/'))
+        .and_then(|(n, ..)| n.split_once('/'))
         .map(|(t, _)| format!("{t}/"));
     match top {
-        Some(top) if files.iter().all(|(n, _)| n.starts_with(&top)) => files
+        Some(top) if files.iter().all(|(n, ..)| n.starts_with(&top)) => files
             .into_iter()
-            .map(|(n, b)| (n[top.len()..].to_owned(), b))
+            .map(|(n, b, m)| (n[top.len()..].to_owned(), b, m))
             .collect(),
         _ => files,
     }
 }
 
-/// Every file under `dir` as (relative path with `/`, contents).
-fn read_folder(dir: &Path) -> Result<Vec<(String, Vec<u8>)>> {
+/// Names a folder install leaves out: version-control folders and
+/// Finder litter. Other dot names stay (#84): Python wheels keep their
+/// shared libraries in `.dylibs/`.
+fn is_junk(name: &str) -> bool {
+    matches!(
+        name,
+        ".DS_Store" | ".git" | ".gitignore" | ".gitattributes" | ".hg" | ".svn" | "__MACOSX"
+    ) || name.starts_with("._")
+}
+
+/// Every file under `dir` as (relative path with `/`, contents, mode).
+fn read_folder(dir: &Path) -> Result<Vec<KitFile>> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
         for entry in std::fs::read_dir(&d).map_err(|e| format!("{}: {e}", d.display()))? {
             let path = entry.map_err(|e| e.to_string())?.path();
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
-            if name.as_deref().is_some_and(|n| n.starts_with('.')) {
+            if name.as_deref().is_some_and(is_junk) {
                 continue;
             }
             if path.is_dir() {
@@ -320,12 +345,23 @@ fn read_folder(dir: &Path) -> Result<Vec<(String, Vec<u8>)>> {
                     .collect::<Vec<_>>()
                     .join("/");
                 let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-                out.push((rel, bytes));
+                out.push((rel, bytes, unix_mode(&path)));
             }
         }
     }
     out.sort();
     Ok(out)
+}
+
+#[cfg(unix)]
+fn unix_mode(path: &Path) -> Option<u32> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).ok().map(|m| m.permissions().mode())
+}
+
+#[cfg(not(unix))]
+fn unix_mode(_path: &Path) -> Option<u32> {
+    None
 }
 
 #[cfg(unix)]
@@ -401,5 +437,80 @@ mod tests {
         assert!(e.contains("inside the kit folder"), "{e}");
         assert!(!root.join("evil.txt").exists());
         assert!(!root.join("Kits/zipped").exists());
+    }
+
+    #[cfg(unix)]
+    fn runnable(path: &Path) -> bool {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path).unwrap().permissions().mode() & 0o111 != 0
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_zip_keeps_the_executable_bits_it_was_made_with() {
+        // #84: the helper's launcher runs a bundled interpreter, which must
+        // stay runnable though the manifest doesn't name it.
+        let root = temp("modes");
+        let zip = crate::interchange::zip::write_with_modes(&[
+            ("kit.toml", MANIFEST.as_bytes(), Some(0o100644)),
+            (
+                "bin/python/bin/python3",
+                b"#!/bin/sh\n".as_slice(),
+                Some(0o100755),
+            ),
+            ("bin/python/lib/site.py", b"".as_slice(), Some(0o100644)),
+            ("data/readme.txt", b"hi".as_slice(), None),
+        ])
+        .unwrap();
+        let path = root.join("kit.zip");
+        std::fs::write(&path, zip).unwrap();
+        let kits = root.join("Kits");
+        install(&path, &kits, false).unwrap();
+        let kit = kits.join("zipped");
+        assert!(runnable(&kit.join("bin/python/bin/python3")));
+        assert!(!runnable(&kit.join("bin/python/lib/site.py")));
+        assert!(!runnable(&kit.join("data/readme.txt")));
+    }
+
+    #[test]
+    fn a_folder_install_keeps_dot_folders_but_not_junk() {
+        // #84: wheels keep their libraries in `.dylibs/`.
+        let root = temp("dots");
+        let src = root.join("src");
+        let libs = src.join("bin/python/lib/numpy/.dylibs");
+        std::fs::create_dir_all(&libs).unwrap();
+        std::fs::create_dir_all(src.join(".git")).unwrap();
+        std::fs::write(src.join("kit.toml"), MANIFEST).unwrap();
+        std::fs::write(libs.join("libgfortran.dylib"), b"lib").unwrap();
+        std::fs::write(src.join(".git/HEAD"), b"ref").unwrap();
+        std::fs::write(src.join(".DS_Store"), b"x").unwrap();
+        std::fs::write(src.join("bin/._kit.toml"), b"x").unwrap();
+        let kits = root.join("Kits");
+        install(&src, &kits, false).unwrap();
+        let kit = kits.join("zipped");
+        assert!(
+            kit.join("bin/python/lib/numpy/.dylibs/libgfortran.dylib")
+                .is_file()
+        );
+        assert!(!kit.join(".git").exists());
+        assert!(!kit.join(".DS_Store").exists());
+        assert!(!kit.join("bin/._kit.toml").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_install_keeps_executable_bits() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = temp("folder-modes");
+        let src = root.join("src");
+        std::fs::create_dir_all(src.join("bin")).unwrap();
+        std::fs::write(src.join("kit.toml"), MANIFEST).unwrap();
+        let tool = src.join("bin/tool");
+        std::fs::write(&tool, b"#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let kits = root.join("Kits");
+        install(&src, &kits, false).unwrap();
+        assert!(runnable(&kits.join("zipped/bin/tool")));
+        assert!(!runnable(&kits.join("zipped/kit.toml")));
     }
 }

@@ -179,7 +179,13 @@ impl Operandi {
     /// The Mesh Stack tab is in front with an op of the active mesh selected:
     /// Properties shows that op (MO-10, MO-19).
     pub(super) fn mesh_op_tab(&self) -> bool {
-        self.front_panel(panel_registry::PanelKind::MeshStack) && self.selected_mesh_op().is_some()
+        let Some((item, op)) = self.selected_mesh_op() else {
+            return false;
+        };
+        // #162: an op picked in the Item List shows its values too.
+        self.front_panel(panel_registry::PanelKind::MeshStack)
+            || matches!(self.rig_row, Some(crate::items_tree::ItemKey::MeshOp(_, i, o))
+                if i == item.id && o == op)
     }
     /// Is `kind` the front tab of either panel group?
     pub(super) fn front_panel(&self, kind: panel_registry::PanelKind) -> bool {
@@ -242,7 +248,7 @@ impl Operandi {
             ui.set_clip_rect(area.intersect(ui.clip_rect()));
             // The header strip takes the right-click menu; the tabs sit on
             // top of it (registered later) so they still get clicks, and
-            // carry the same menu plus Close Tab.
+            // carry the same menu plus Float Tab and Close Tab.
             let header = Rect::from_min_size(area.min, vec2(area.width(), 22.));
             let response = ui.interact(
                 header,
@@ -267,7 +273,6 @@ impl Operandi {
                 &mut self.upper_frame
             };
             let (tabs, mut action) = Operandi::group_tabs(group, ui, &other, &detached);
-            let many = group.tabs.len() > 1;
             self.dock_panel_tab_row(ui, float, header);
             for (kind, tab) in tabs {
                 self.track_tab_drag(
@@ -276,7 +281,7 @@ impl Operandi {
                     header,
                     area.size(),
                 );
-                if let Some(close) = self.panel_header_menu(&tab, float, many.then_some(kind)) {
+                if let Some(close) = self.panel_header_menu(&tab, float, Some(kind)) {
                     action = TabAction::Close(close);
                 }
             }
@@ -1406,6 +1411,7 @@ impl Operandi {
                 ActionContext::LOCAL,
             )
             .on_hover_text("Each connected piece about its own centre, with axes from its own polygons");
+            self.part_center_menu(ui, current);
             // The rulebook's item rows (ACS table, pivot_service.rs): one
             // centre rule plus one axis rule each. Tooltips per UIC-04.
             for (label, center, axis, tip) in [

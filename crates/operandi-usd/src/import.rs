@@ -104,6 +104,7 @@ pub(crate) fn build_within(
         )?
     };
     b.add_dome(&mut pictures)?;
+    b.add_display_materials()?;
     materials.notes.extend(pictures.notes());
     // U4: Blender's own node graphs, from the sidecar, win over the
     // flattened materials.
@@ -199,6 +200,11 @@ struct Builder<'a> {
     tags: Vec<String>,
     /// Materials some imported polygon uses.
     used: BTreeSet<usize>,
+    /// Polygon tags made for constant displayColors on polygons no
+    /// material is bound to, with their linear colours.
+    display_colours: BTreeMap<String, [f64; 3]>,
+    /// Whether displayColors become materials (not with Materials: None).
+    display_materials: bool,
     /// Built meshes by the Mesh prims (and bindings) they came from, so
     /// instances share one.
     meshes: HashMap<MeshKey, BuiltMesh>,
@@ -295,6 +301,8 @@ impl<'a> Builder<'a> {
             scene: Scene::default(),
             tags: Vec::new(),
             used: BTreeSet::new(),
+            display_colours: BTreeMap::new(),
+            display_materials: options.materials != UsdMaterials::None,
             meshes: HashMap::new(),
             counts: Counts::default(),
             dropped: Dropped::default(),
@@ -1429,7 +1437,11 @@ impl<'a> Builder<'a> {
                 }
                 "color" => {
                     if pv.interpolation == "constant" {
-                        self.dropped.constant_colours.insert(pv.name.clone());
+                        if !(pv.name == "displayColor"
+                            && self.display_colour(s, pv, &mut out.faces[face_start..])?)
+                        {
+                            self.dropped.constant_colours.insert(pv.name.clone());
+                        }
                         continue;
                     }
                     let values = corner_values(s, pv, pv.dims, &counts, &indices)?;
@@ -1540,6 +1552,53 @@ impl<'a> Builder<'a> {
         }))
     }
 
+    /// A constant displayColor shades the polygons no material is bound
+    /// to, as Hydra draws them: they get a polygon tag of that colour,
+    /// whose material `add_display_materials` makes. False when it shades
+    /// nothing (every polygon has a material, or materials aren't
+    /// imported).
+    fn display_colour(&mut self, s: &StageData, pv: &Primvar, faces: &mut [Face]) -> Result<bool> {
+        if !self.display_materials || faces.iter().all(|f| !f.material.is_empty()) {
+            return Ok(false);
+        }
+        let values = s.f32s(&pv.values)?;
+        let first = match &pv.indices {
+            Some(i) => s
+                .i32s(i)?
+                .first()
+                .and_then(|k| usize::try_from(*k).ok())
+                .unwrap_or(0),
+            None => 0,
+        };
+        let width = pv.dims.max(1);
+        let Some(v) = values.get(first * width..first * width + width.min(3)) else {
+            return Ok(false);
+        };
+        let c = [0, 1, 2].map(|k| f64::from(*v.get(k).or(v.first()).unwrap_or(&0.8)));
+        if c.iter().any(|x| !x.is_finite()) {
+            return Ok(false);
+        }
+        let tag = display_colour_tag(c);
+        for f in faces.iter_mut().filter(|f| f.material.is_empty()) {
+            f.material = tag.clone();
+        }
+        self.display_colours.insert(tag, c);
+        Ok(true)
+    }
+
+    /// A Material Group for each displayColor tag, its base colour that
+    /// colour.
+    fn add_display_materials(&mut self) -> Result<()> {
+        for (tag, colour) in &self.display_colours {
+            let material = operandi_core::Material {
+                color: *colour,
+                ..Default::default()
+            };
+            self.scene.shader_tree.ensure_material(tag, &material)?;
+        }
+        Ok(())
+    }
+
     fn report(&self, materials: &crate::import_materials::Summary) -> Vec<String> {
         let c = &self.counts;
         let d = &self.dropped;
@@ -1562,6 +1621,12 @@ impl<'a> Builder<'a> {
             out.push(format!(
                 "Materials: {} MaterialX, {} Preview Surface, {} as plain polygon tags",
                 materials.materialx, materials.preview, materials.plain
+            ));
+        }
+        if !self.display_colours.is_empty() {
+            out.push(format!(
+                "{} displayColor(s) became materials for polygons with no material",
+                self.display_colours.len()
             ));
         }
         if c.native_instances + c.instancer_copies > 0 {
@@ -1667,6 +1732,26 @@ fn rotation_order(name: &str) -> Option<RotationOrder> {
         "ZYX" => RotationOrder::Zyx,
         _ => return None,
     })
+}
+
+/// The polygon tag a constant displayColor shades with: the colour as
+/// 8-bit sRGB hex, so polygons of one colour share one material.
+fn display_colour_tag(c: [f64; 3]) -> String {
+    let byte = |v: f64| {
+        let v = v.clamp(0.0, 1.0);
+        let s = if v <= 0.003_130_8 {
+            12.92 * v
+        } else {
+            1.055 * v.powf(1.0 / 2.4) - 0.055
+        };
+        (s * 255.0).round() as u8
+    };
+    format!(
+        "displayColor_{:02X}{:02X}{:02X}",
+        byte(c[0]),
+        byte(c[1]),
+        byte(c[2])
+    )
 }
 
 /// A tag per material: its prim name, numbered when two share one.

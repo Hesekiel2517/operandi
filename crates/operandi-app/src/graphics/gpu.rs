@@ -795,6 +795,8 @@ pub struct ViewportGpu {
     grid: crate::grid::Renderer,
     backdrops: crate::backdrop_gpu::Renderer,
     sky: crate::environment_gpu::Renderer,
+    /// Hydra H4: Storm's picture in views in the Storm shading mode.
+    storm: crate::storm_gpu::Renderer,
     /// Item kinds that aren't meshes (item_kinds_gpu.rs): VDB Volumes.
     kinds: Vec<Box<dyn crate::item_kinds_gpu::KindRenderer>>,
     /// One render target per view (views.rs), by view key.
@@ -897,6 +899,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         let grid = crate::grid::Renderer::new(device, samples);
         let backdrops = crate::backdrop_gpu::Renderer::new(device, samples);
         let sky = crate::environment_gpu::Renderer::new(device, samples);
+        let storm = crate::storm_gpu::Renderer::new(device, samples);
         let kind_targets = crate::item_kinds_gpu::Targets {
             color: wgpu::TextureFormat::Rgba8Unorm,
             depth: wgpu::TextureFormat::Depth32Float,
@@ -995,6 +998,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             grid,
             backdrops,
             sky,
+            storm,
             kinds,
             state,
             triangles,
@@ -1562,6 +1566,11 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         }
         self.cameras.remove(&view);
         self.looks.remove(&view);
+        self.storm.forget(view);
+    }
+    /// Free a view's Storm picture (its Storm shading mode turned off).
+    pub fn forget_storm(&mut self, view: u32) {
+        self.storm.forget(view);
     }
     pub fn sample_count(&self) -> u32 {
         self.samples
@@ -1578,6 +1587,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         backdrops: &crate::backdrop_gpu::Frame,
         sky: Option<&crate::environment_gpu::SkyDraw>,
         world: Option<&WorldDraw>,
+        storm: Option<&crate::storm_gpu::StormDraw>,
     ) -> TextureId {
         let size = size.map(|x| x.clamp(1, 8192));
         if let Some(world) = world {
@@ -1754,9 +1764,14 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             .backdrops
             .prepare(&self.state.device, &self.state.queue, backdrops);
         // HDRI stage 2: the environment picture behind everything.
-        let sky = sky.map(|s| {
+        let sky = sky.filter(|_| storm.is_none()).map(|s| {
             self.sky
                 .prepare(&self.state.device, &self.state.queue, &backdrops_camera, s)
+        });
+        // Hydra H4: Storm's picture and depth, under everything else.
+        let storm = storm.map(|s| {
+            self.storm
+                .prepare(&self.state.device, &self.state.queue, view, s)
         });
         let tb = buffer(triangles);
         let eb = buffer(edges);
@@ -1897,6 +1912,9 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             });
             if let Some(sky) = &sky {
                 self.sky.draw(&mut pass, sky);
+            }
+            if let Some(storm) = &storm {
+                self.storm.draw(&mut pass, storm);
             }
             match &backdrops {
                 // Original-compatible A5 (Perspective): the pictures first,

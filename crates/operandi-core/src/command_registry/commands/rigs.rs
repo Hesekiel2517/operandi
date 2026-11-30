@@ -422,6 +422,8 @@ pub(super) const COMMANDS: &[Entry] = &[
             jopt("open", "boolean", "Open the result in the system player after (default true)."),
             jopt("format", "string", "mp4 (default; also movie), mov (ProRes) or images (a PNG sequence). A movie needs ffmpeg; without it the images are kept."),
             jopt("keep", "boolean", "Keep the frames in <name>_frames beside the movie (default false)."),
+            jopt("step", "number", "Record every step-th frame, 1 to 100 (default 1); the movie plays at the scene rate divided by it."),
+            jopt("burnIn", "boolean", "Burn the frame number into the movie's lower left corner (default false; needs ffmpeg's drawtext, skipped with a note when it has none)."),
         ],
             crate::anim_commands::run,
         )

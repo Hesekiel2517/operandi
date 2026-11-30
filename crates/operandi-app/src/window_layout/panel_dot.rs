@@ -341,6 +341,8 @@ enum Request {
     TabDrop(TabSource, Over, Pos2, Vec2),
     WindowDrop(floating::DockWindow, DockTarget),
     Float(Dot),
+    /// Float Tab (UIC-156): one tab leaves its group for its own window.
+    FloatTab(TabSource),
     DockAtEdge(Dot, Side),
 }
 
@@ -394,7 +396,12 @@ pub struct DotState {
     pub drag: Option<DotDrag>,
     tab_drag: Option<docking::TabDrag>,
     window_drag: Option<floating::WindowDrag>,
-    dock_windows: BTreeMap<Pane, u32>,
+    pub(super) dock_windows: BTreeMap<Pane, u32>,
+    /// Floating panels of registry tabs only (UIC-156: a floated tab and
+    /// any tabs that joined it), with whether each holds just one; and the
+    /// panes in them that share a tab row. Taken before the windows draw.
+    pub(super) tab_windows: BTreeMap<u32, bool>,
+    pub(super) tabbed: std::collections::BTreeSet<Pane>,
     requests: Vec<Request>,
     /// Registry panels to close once the frame drew (panel_close.rs).
     pub close_panels: Vec<crate::panel_registry::PanelKind>,
@@ -489,6 +496,13 @@ impl Operandi {
             .into_iter()
             .filter_map(|pane| Some((pane, self.views.window_of(pane)?)))
             .collect();
+        self.dots.tab_windows = (self.views.windows.iter())
+            .filter_map(|w| Some((w.id, w.registry_tabs()?)))
+            .collect();
+        self.dots.tabbed = (self.views.windows.iter())
+            .filter(|w| self.dots.tab_windows.contains_key(&w.id))
+            .flat_map(|w| w.tabbed_panes())
+            .collect();
         self.dots.view_windows = self
             .views
             .panes()
@@ -498,10 +512,12 @@ impl Operandi {
     }
 
     /// Panels move only in UI build mode (Jason, 2026-11-20, from
-    /// contributor feedback): grips, pads, floating titles, the mode bar
-    /// and dragging a tab out of its row all wait for it. Clicks, menus,
-    /// Float and reordering a tab within its own row (Jason, 2026-11-23)
-    /// still work.
+    /// contributor feedback): grips, pads, floating titles and the mode
+    /// bar all wait for it. Clicks, menus, Float Panel and Float Tab still
+    /// work, and so does dragging a tab: along its row to reorder it
+    /// (Jason, 2026-11-23) or out of its panel to float or dock it
+    /// (UIC-156, Jason, 2026-11-29; one switch,
+    /// `docking::TABS_LEAVE_OUTSIDE_BUILD_MODE`).
     pub(super) fn panel_drags_locked(&self) -> bool {
         !self.dots.build_mode
     }
@@ -852,7 +868,7 @@ impl Operandi {
             .input(|i| i.pointer.latest_pos())
             .map(|p| p + window_origin(ctx));
         if response.drag_started_by(PointerButton::Primary)
-            && !self.panel_drags_locked()
+            && self.window_drag_allowed(source)
             && self.dots.drag.is_none()
             && self.dots.tab_drag.is_none()
             && self.dots.window_drag.is_none()
@@ -869,7 +885,7 @@ impl Operandi {
             let pointer = drag.pointer;
             if ctx.input(|i| i.pointer.primary_released()) {
                 self.dots.window_drag = None;
-                if let Some(target) = self.dots.docking.hit(None, pointer) {
+                if let Some(target) = self.window_drop_target(source, pointer) {
                     self.dots.requests.push(Request::WindowDrop(source, target));
                 }
             } else if !ctx.input(|i| i.pointer.primary_down()) {
@@ -1024,16 +1040,30 @@ impl Operandi {
     }
 
     /// UIC-71/72: these are the same actions used by the work-area drop strips.
-    pub(super) fn panel_dock_menu(&mut self, ui: &mut Ui, dot: Dot) {
+    /// UIC-156: Float Panel floats the whole panel (a tab group with all
+    /// its tabs); on one of a group's tabs (`tab`), Float Tab floats just
+    /// that tab, and is greyed when it is the group's only one.
+    pub(super) fn panel_dock_menu(&mut self, ui: &mut Ui, dot: Dot, tab: Option<TabSource>) {
         self.menu_owned_input = true;
         let rules = self.dot_rules(dot);
         if ui
-            .gated(self.dot_reasons(dot, rules).detach, Button::new("Float"))
+            .gated(
+                self.dot_reasons(dot, rules).detach,
+                Button::new("Float Panel"),
+            )
             .clicked()
         {
             self.dots
                 .requests
                 .push(Request::Menu(dot, MenuAction::Detach));
+            ui.close();
+        }
+        if let Some(source) = tab
+            && ui
+                .gated(self.float_tab_reason(source), Button::new("Float Tab"))
+                .clicked()
+        {
+            self.dots.requests.push(Request::FloatTab(source));
             ui.close();
         }
         if self.dots.docking.has_work_area() {
@@ -1058,7 +1088,7 @@ impl Operandi {
         if view {
             self.menu_owned_input = true;
         } else {
-            self.panel_dock_menu(ui, dot);
+            self.panel_dock_menu(ui, dot, None);
             ui.separator();
         }
         let rules = self.dot_rules(dot);
@@ -1193,6 +1223,53 @@ impl Operandi {
         }
     }
 
+    /// Why Float Tab is greyed for `tab`: alone in its group, Float Panel
+    /// already does the same thing.
+    pub(super) fn float_tab_reason(&self, tab: TabSource) -> Option<&'static str> {
+        let many = match tab {
+            TabSource::Panel(panel, _) => self.sidebar_group(panel).tabs.len() > 1,
+            TabSource::Tree { .. } => true,
+        };
+        crate::unavailable::unless(
+            many,
+            "This is the panel's only tab; use Float Panel to float it",
+        )
+    }
+
+    /// Float Tab asked for while the panels draw.
+    pub(crate) fn request_float_tab(&mut self, tab: TabSource) {
+        self.dots.requests.push(Request::FloatTab(tab));
+    }
+
+    /// Float Tab (UIC-156): `tab` leaves its group for a floating window
+    /// of its own, opening just off the group's corner at the group's
+    /// size; the group's other tabs stay where they are. The same change
+    /// as dragging the tab out and letting go off every dock target.
+    pub(crate) fn float_tab(&mut self, tab: TabSource) -> Result<()> {
+        if let Some(why) = self.float_tab_reason(tab) {
+            return Err(why.into());
+        }
+        let rect = match tab {
+            TabSource::Panel(panel, _) => self.dot_panel_rect(Dot::Side(panel)),
+            TabSource::Tree { window, tile, .. } => {
+                let tree = match window {
+                    Some(id) => self
+                        .views
+                        .windows
+                        .iter()
+                        .find(|w| w.id == id)
+                        .map(|w| &w.tree),
+                    None => Some(&self.views.main),
+                };
+                tree.and_then(|tree| tree.tiles.get_pane(&tile))
+                    .and_then(|&pane| self.dot_panel_rect(Self::dot_for_pane(pane)))
+            }
+        }
+        .unwrap_or(Rect::from_min_size(Pos2::ZERO, vec2(320., 420.)));
+        let at = rect.min + Vec2::splat(DETACH_OFFSET);
+        self.apply_tab_drop(tab, Over::Outside, at, rect.size())
+    }
+
     /// Whether `view` is alone in its window, and whether that window is
     /// the main one (the main window's last panel). From the note taken
     /// before drawing: while views draw, their trees are out of `views`.
@@ -1223,6 +1300,11 @@ impl Operandi {
                         Some(rect.center()),
                     );
                     if let Err(error) = self.float_dock_grip(dot, size, at) {
+                        self.status = error;
+                    }
+                }
+                Request::FloatTab(source) => {
+                    if let Err(error) = self.float_tab(source) {
                         self.status = error;
                     }
                 }

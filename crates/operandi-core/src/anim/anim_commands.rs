@@ -169,6 +169,11 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Out {
         }
         "operandi.channel.select" => {
             let add = flag(a, "add")?.unwrap_or(false);
+            // #133: a range or sweep of rows, all selected (no toggling).
+            if let Some(list) = channels_arg(a)? {
+                e.select_channels(&list, add);
+                return Ok(None);
+            }
             match text(a, "channel") {
                 None | Some("none") => e.select_channel(None, add),
                 Some(k) => e.select_channel(Some(ChannelKey::parse(k)?), add),
@@ -176,14 +181,22 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Out {
         }
         "operandi.channel.copy" => {
             let list = channels_or_selected(e, a)?;
-            e.copy_channels(&list)?;
+            let n = e.copy_channels(&list)?;
+            e.anim.note = Some(format!(
+                "Copied {n} channel{}",
+                if n == 1 { "" } else { "s" }
+            ));
         }
         "operandi.channel.paste" => {
             let list = match channels_arg(a)? {
                 Some(list) => list,
-                None => e.anim.selected_channels.iter().cloned().collect(),
+                // #133: the selected channels of the selected items, so a
+                // channel selection left on the copied item doesn't take
+                // the paste after another item is selected.
+                None => e.selected_channels_on_selected_items(),
             };
             e.paste_channels(&list)?;
+            e.anim.note = Some("Pasted channels".into());
         }
         "operandi.key.select" => {
             let how = match text(a, "mode").unwrap_or("replace") {
@@ -565,6 +578,12 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Out {
                     camera,
                     size,
                     keep: flag(a, "keep")?.unwrap_or(false),
+                    step: match number(a, "step")? {
+                        None => 1,
+                        Some(f) if (1. ..=100.).contains(&f.round()) => f.round() as u32,
+                        Some(_) => return Err("step is a whole number from 1 to 100".into()),
+                    },
+                    burn_in: flag(a, "burnIn")?.unwrap_or(false),
                 });
             }
         }

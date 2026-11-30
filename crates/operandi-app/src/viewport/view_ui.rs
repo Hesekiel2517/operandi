@@ -84,6 +84,18 @@ impl Operandi {
                 .flatten();
             // HDRI stage 3: an environment picture lights the Advanced style.
             let env_light = self.env_light(ui.ctx());
+            // Hydra H4: a view in the Storm shading mode shows Storm's
+            // picture; Operandi's own fills and plain wire step aside, and
+            // the grid, selection wire, points and handles draw over it,
+            // depth-tested against Storm's surfaces (storm_view.rs).
+            let storm = {
+                let scale = ctx.pixels_per_point();
+                let pixels = [
+                    (r.width() * scale).round() as u32,
+                    (r.height() * scale).round() as u32,
+                ];
+                self.storm_frame(ctx, self.drawing_view, r, pixels)
+            };
             let (backdrops, placeholders) = self.backdrop_frame(r);
             self.draw_backdrop_placeholders(&painter, r, &placeholders);
             let (eye, _, _, forward) = self.camera.basis();
@@ -1616,6 +1628,21 @@ impl Operandi {
                 }
                 draw
             });
+            let mut world = world;
+            if self.storm_on(self.drawing_view)
+                && let Some(w) = world.as_mut()
+            {
+                for look in &mut w.looks {
+                    look.style = crate::view_display::Style::Wireframe;
+                    look.overlay = crate::view_display::Overlay::None;
+                }
+                w.shadows = false;
+            }
+            let triangles = if self.storm_on(self.drawing_view) {
+                Vec::new()
+            } else {
+                triangles
+            };
             if let Some(gpu) = &mut self.viewport_gpu {
                 if resident_on {
                     gpu.retain_resident(&held);
@@ -1648,6 +1675,7 @@ impl Operandi {
                     &backdrops,
                     sky.as_ref(),
                     world.as_ref(),
+                    storm.as_ref(),
                 );
                 // The card holds the geometry now: its lists go back
                 // (gpu_scene.rs `release`), but for the meshes being edited.
@@ -1708,6 +1736,7 @@ impl Operandi {
                     painter.galley(at, galley, theme::viewport::selection());
                 }
                 self.draw_item_handles(&painter, r);
+                self.draw_storm_status(ui, self.drawing_view, r);
                 self.draw_camera_overlay(&painter, r);
                 self.draw_render_frame(&painter, r);
                 self.draw_overlays(&painter, r);
@@ -2719,6 +2748,10 @@ impl Operandi {
                     ui.selectable_value(&mut self.lasso_style, style, style.label());
                 }
                 ui.checkbox(&mut self.lasso_partial, "Partial");
+                ui.checkbox(&mut self.lasso_within, "Within Selection")
+                    .on_hover_text(
+                        "A lasso keeps only the selected elements it encloses, in front and behind",
+                    );
                 ui.weak("Facing-only lasso; no depth occlusion");
             });
             if !self.view_passive {
