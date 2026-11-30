@@ -898,7 +898,10 @@ mod callback_tests {
                 }
                 r => invoke_new_mesh(&mut a, r),
             }
-            assert!(a.editor.session.live.is_none(), "{route}: the tool is dropped");
+            assert!(
+                a.editor.session.live.is_none(),
+                "{route}: the tool is dropped"
+            );
             let scene = &a.editor.scene;
             assert_eq!(scene.items.len(), count + 1, "{route}");
             let new = scene.active().unwrap();
