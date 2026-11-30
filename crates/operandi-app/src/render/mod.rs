@@ -51,5 +51,8 @@ pub(crate) mod render_passes_ui;
 #[cfg(test)]
 pub(crate) mod render_passes_ui_tests;
 pub(crate) mod render_ui;
+pub(crate) mod storm_view;
+#[cfg(test)]
+pub(crate) mod storm_view_tests;
 #[cfg(test)]
 pub(crate) mod viewport_transparency_capture_tests;

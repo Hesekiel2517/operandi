@@ -9209,6 +9209,13 @@ Spec: `docs/BEHAVIOR-USD-IMPORT.md` (Operandi's own format choice; Blender
   colour maps; the report names them. Guide and proxy purpose meshes are
   left out and named; `resetXformStack` is read as an ordinary local
   transform, with a note.
+  Provisional (2026-11-29, hydra-h4): a constant `displayColor` on
+  polygons with no bound material now shades them, as Hydra draws it: a
+  Material Group per colour, tag `displayColor_RRGGBB` (8-bit sRGB hex),
+  base colour the linear value (Pixar's Kitchen Set came in grey). Bound
+  polygons and Materials: None keep the old behaviour. A per-point or
+  per-corner displayColor stays a colour map and doesn't tint unbound
+  polygons yet.
 - **USD-IQ14** (fixed in U6) Found while testing USD-T3: the exporter writes the
   imported roughness picture layer of a MaterialX material as a plain
   value ("Procedural or layered textures written as plain values"); base
@@ -10409,3 +10416,7 @@ Built: one shared library of 16 1D profiles, pickers in Bevel, Edge Bevel / Edge
 - **MSS-Q02 Copies get their own items.** A mesh that appears in an edit (Duplicate, paste, Unmerge) and shares selection items with another mesh gets copies, so a copy's selection is its own. Linking an existing item on purpose (step 2) shares.
 - **MSS-Q03 Default Blend per kind.** New rows default to Add (v1.1, Steve Hill); Select Symmetric and Select Conditional Loop default to Override, because Add would keep the selection below as well as the mirror or the loops.
 - **MSS-Q04 Index buttons.** Set / Add / Remove / Clear edit the op's lowest Select by Index row (made at the bottom when there is none); Clear empties it instead of removing it, which counts as no selection (MSS-13). Script indices for `selop.edit` now count every row, the Select by Index included.
+
+## Hydra kit, Storm shadows (2026-11-29, branch hydra-h2, provisional)
+
+- HY-Q01 **Storm shadows off on the Mac.** Storm's shadow maps don't draw with Metal in OpenUSD 26.08, so the helper turns them on only when Hgi isn't Metal (OpenGL or Vulkan: Windows and Linux), for distant lights only, and on the Mac notes "Storm can't draw shadows on macOS yet". The non-Mac path hasn't been run (Storm ships on the Mac only so far). *Provisional.* TODO: recheck Storm shadows on Metal at the next OpenUSD update.

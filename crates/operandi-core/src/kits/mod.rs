@@ -5,8 +5,10 @@
 pub mod kit_commands;
 pub mod kit_folder;
 pub mod kit_import;
+pub mod kit_live;
 pub mod kit_manifest;
 pub mod kit_reference;
 pub mod kit_render;
+pub mod live_delta;
 pub mod render_renderer;
 pub mod render_snapshot;

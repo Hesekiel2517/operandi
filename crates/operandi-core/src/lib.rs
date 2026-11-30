@@ -302,8 +302,8 @@ pub use set_position::*;
 mod kits;
 #[allow(unused_imports)]
 pub use kits::{
-    kit_commands, kit_folder, kit_import, kit_manifest, kit_reference, kit_render, render_renderer,
-    render_snapshot,
+    kit_commands, kit_folder, kit_import, kit_live, kit_manifest, kit_reference, kit_render,
+    live_delta, render_renderer, render_snapshot,
 };
 #[path = "scene_items/kit_item.rs"]
 pub mod kit_item;

@@ -1104,6 +1104,13 @@ fn menu_commands(r: &mut Commands) {
     on_words(r, &["operandi.lasso.partial"], |a, c| {
         set_flag(a, c.rest, |a| &mut a.lasso_partial)
     });
+    on_words(r, &["operandi.view.hydra"], |a, c| match on_word(c.rest) {
+        Ok(on) => {
+            let now = on.unwrap_or(!a.storm_on(a.active_view));
+            a.set_storm(now);
+        }
+        Err(e) => a.status = e,
+    });
     on_words(r, &["operandi.view.showLocked"], |a, c| {
         set_flag(a, c.rest, |a| &mut a.show_locked)
     });
@@ -1303,7 +1310,16 @@ fn handle_style_named(rest: &str) -> Option<crate::handle_preferences::HandleDet
 /// View's answers (menus as forms): the active view's state, as the
 /// old View menu read it.
 fn view_answers(r: &mut Commands) {
-    let lit: [(&str, StateHandler); 6] = [
+    let lit: [(&str, StateHandler); 7] = [
+        ("operandi.view.hydra", |a, _| {
+            if crate::storm_view::available().is_some() {
+                CommandState::lit(a.storm_on(a.active_view))
+            } else {
+                CommandState::unless(Some(
+                    "Needs the Hydra kit, on, on a computer it runs on (the Mac for now)",
+                ))
+            }
+        }),
         ("operandi.view.showLocked", |a, _| {
             CommandState::lit(a.show_locked)
         }),
