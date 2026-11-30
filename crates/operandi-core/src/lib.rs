@@ -331,6 +331,8 @@ pub mod acs3_biped;
 pub mod acs3_controllers;
 #[path = "rigging/acs3_ik.rs"]
 pub mod acs3_ik;
+#[path = "rigging/acs3_ikfk.rs"]
+pub mod acs3_ikfk;
 #[path = "rigging/acs3_spline_spine.rs"]
 pub mod acs3_spline_spine;
 #[path = "edges/bridge_commands.rs"]
