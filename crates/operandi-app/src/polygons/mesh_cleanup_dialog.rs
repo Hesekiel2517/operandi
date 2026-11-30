@@ -880,7 +880,7 @@ mod callback_tests {
                 offset: 0.2,
                 ..Default::default()
             }));
-            let params = a.editor.live.as_ref().unwrap().params.clone();
+            let params = a.editor.session.live.as_ref().unwrap().params.clone();
             a.run(Command::Preview(params));
             let shifted = a.editor.scene.active().unwrap().mesh.clone();
             let count = a.editor.scene.items.len();
@@ -898,7 +898,7 @@ mod callback_tests {
                 }
                 r => invoke_new_mesh(&mut a, r),
             }
-            assert!(a.editor.live.is_none(), "{route}: the tool is dropped");
+            assert!(a.editor.session.live.is_none(), "{route}: the tool is dropped");
             let scene = &a.editor.scene;
             assert_eq!(scene.items.len(), count + 1, "{route}");
             let new = scene.active().unwrap();
@@ -907,7 +907,7 @@ mod callback_tests {
             assert_eq!(scene.item_index(new.id), Some(at), "{route}: above");
             assert_eq!(scene.item_index(source), Some(at + 1), "{route}");
             assert_eq!(scene.item(source).unwrap().mesh, shifted, "{route}: kept");
-            assert_eq!(a.editor.undo.last().unwrap().label, "New Mesh");
+            assert_eq!(a.editor.history.undo.last().unwrap().label, "New Mesh");
             let with = a.editor.scene.clone();
             a.run(Command::Undo);
             assert_eq!(a.editor.scene.items.len(), count, "{route}");

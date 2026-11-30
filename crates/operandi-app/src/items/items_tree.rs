@@ -986,7 +986,7 @@ impl Operandi {
                 if ui
                     .gated(
                         crate::unavailable::unless(
-                            self.editor.live.is_none(),
+                            self.editor.session.live.is_none(),
                             crate::unavailable::TOOL_ACTIVE,
                         ),
                         Button::new(title),

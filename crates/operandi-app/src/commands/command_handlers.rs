@@ -2532,7 +2532,7 @@ impl Operandi {
     /// above the selected item in the Items list, or at the bottom when
     /// nothing is selected, and is selected.
     pub(crate) fn new_mesh_here(&mut self) {
-        if self.editor.live.is_some() {
+        if self.editor.session.live.is_some() {
             self.run(Command::Drop);
         }
         self.run(if self.editor.scene.selection.item.is_some() {
