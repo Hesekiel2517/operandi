@@ -424,3 +424,176 @@ fn add_item_makes_an_empty_instancer() {
         2
     );
 }
+
+// ------------------------------------------------ stable instance ids
+
+/// A Replicator of 3 x 1 x 3 with random rotation and scale.
+fn random_replicator(e: &mut Editor) -> u64 {
+    run(e, Tool::Array, |d| d.array.count = [3, 1, 3]).unwrap();
+    let id = rep_id(e);
+    let mut s = (**e.scene.item(id).unwrap().replicator.as_ref().unwrap()).clone();
+    s.random_rotation = DVec3::new(30., 180., 10.);
+    s.random_scale = DVec3::splat(40.);
+    s.random_position = DVec3::splat(0.25);
+    e.dispatch(Command::SetReplicator {
+        item: id,
+        settings: Box::new(s),
+    })
+    .unwrap();
+    id
+}
+
+/// Each copy's world matrix by instance id.
+fn by_id(e: &Editor, rep: u64) -> std::collections::BTreeMap<u64, DMat4> {
+    replicator::copies(&e.scene, rep, false)
+        .into_iter()
+        .map(|c| (c.id, c.world))
+        .collect()
+}
+
+/// `mesh` without point `gone`, its typed maps following the points.
+fn without_point(mesh: &Mesh, gone: u32) -> Mesh {
+    let mut out = mesh.clone();
+    out.vertices.remove(gone as usize);
+    for map in out.attributes.typed_maps.values_mut() {
+        map.points = std::mem::take(&mut map.points)
+            .into_iter()
+            .filter(|(v, _)| *v != gone)
+            .map(|(v, x)| (if v > gone { v - 1 } else { v }, x))
+            .collect();
+    }
+    out
+}
+
+fn set_cloud(e: &mut Editor, mesh: Mesh) {
+    let c = cloud(e).id;
+    e.scene.item_mut(c).unwrap().mesh = mesh.into();
+}
+
+#[test]
+fn a_new_cloud_numbers_its_points() {
+    let mut e = editor();
+    let rep = random_replicator(&mut e);
+    let mesh: &Mesh = &cloud(&e).mesh;
+    assert!(mesh.attributes.typed_maps.contains_key(replicator::ID_MAP));
+    assert_eq!(replicator::point_ids(mesh), (0..8).collect::<Vec<u64>>());
+    assert!(replicator::has_stable_ids(&e.scene, rep));
+}
+
+#[test]
+fn deleting_a_point_leaves_the_other_copies_as_they_were() {
+    let mut e = editor();
+    let rep = random_replicator(&mut e);
+    let before = by_id(&e, rep);
+    let mesh: Mesh = (*cloud(&e).mesh).clone();
+    set_cloud(&mut e, without_point(&mesh, 2));
+    let after = by_id(&e, rep);
+    assert_eq!(after.len(), before.len() - 1);
+    assert!(!after.contains_key(&2));
+    for (id, w) in &after {
+        assert!(w.abs_diff_eq(before[id], 1e-12), "copy {id} moved");
+    }
+    // The evaluated scene keeps each copy's id with its instance.
+    let s = e.evaluated(Purpose::Final);
+    assert!(s.item(replicator::copy_id(rep, 7)).is_some());
+    assert!(s.item(replicator::copy_id(rep, 2)).is_none());
+}
+
+#[test]
+fn without_ids_a_deleted_point_reshuffles_the_rest() {
+    // The behaviour stable ids fix, kept as a check that the index
+    // fallback still works as before.
+    let mut e = editor();
+    let rep = random_replicator(&mut e);
+    let mut mesh: Mesh = (*cloud(&e).mesh).clone();
+    mesh.attributes.typed_maps.remove(replicator::ID_MAP);
+    set_cloud(&mut e, mesh.clone());
+    assert!(!replicator::has_stable_ids(&e.scene, rep));
+    let before = by_id(&e, rep);
+    set_cloud(&mut e, without_point(&mesh, 2));
+    let after = by_id(&e, rep);
+    // Point 3 is now index 2 and takes index 2's random values.
+    assert!(!after[&2].abs_diff_eq(before[&3], 1e-9));
+}
+
+#[test]
+fn an_old_cloud_evaluates_as_before() {
+    let mut e = editor();
+    let rep = random_replicator(&mut e);
+    let with = by_id(&e, rep);
+    let mut mesh: Mesh = (*cloud(&e).mesh).clone();
+    mesh.attributes.typed_maps.remove(replicator::ID_MAP);
+    set_cloud(&mut e, mesh);
+    let without = by_id(&e, rep);
+    assert_eq!(with.len(), without.len());
+    for (id, w) in &with {
+        assert!(w.abs_diff_eq(without[id], 1e-12));
+    }
+}
+
+#[test]
+fn density_keeps_each_copy_where_it_was() {
+    let mut e = editor();
+    run(&mut e, Tool::Array, |d| d.array.count = [10, 1, 10]).unwrap();
+    let rep = rep_id(&e);
+    let mut s = (**e.scene.item(rep).unwrap().replicator.as_ref().unwrap()).clone();
+    s.random_rotation = DVec3::splat(90.);
+    e.dispatch(Command::SetReplicator {
+        item: rep,
+        settings: Box::new(s.clone()),
+    })
+    .unwrap();
+    let all = by_id(&e, rep);
+    s.density = 40.;
+    e.dispatch(Command::SetReplicator {
+        item: rep,
+        settings: Box::new(s),
+    })
+    .unwrap();
+    let some = by_id(&e, rep);
+    assert!(some.len() < all.len());
+    for (id, w) in &some {
+        assert!(w.abs_diff_eq(all[id], 1e-12));
+    }
+    // Evaluated ids follow instance ids, not the running count.
+    let shown = e.evaluated(Purpose::Final);
+    for id in some.keys() {
+        assert!(shown.item(replicator::copy_id(rep, *id as usize)).is_some());
+    }
+}
+
+#[test]
+fn duplicated_and_missing_ids_get_fresh_ones() {
+    let mut mesh = replicator::cloud(&vec![Transform::default(); 4]);
+    let map = mesh
+        .attributes
+        .typed_maps
+        .get_mut(replicator::ID_MAP)
+        .unwrap();
+    map.points = [(0, vec![0.]), (1, vec![0.]), (2, vec![5.])]
+        .into_iter()
+        .collect();
+    assert_eq!(replicator::point_ids(&mesh), vec![0, 6, 5, 7]);
+    let fixed = replicator::with_ids(&mesh).unwrap();
+    assert_eq!(replicator::point_ids(&fixed), vec![0, 6, 5, 7]);
+    assert!(replicator::with_ids(&fixed).is_none());
+}
+
+#[test]
+fn assign_instance_ids_writes_the_map_in_one_undo_step() {
+    let mut e = editor();
+    let rep = random_replicator(&mut e);
+    let mut mesh: Mesh = (*cloud(&e).mesh).clone();
+    mesh.attributes.typed_maps.remove(replicator::ID_MAP);
+    set_cloud(&mut e, mesh);
+    e.scene.select_item(Some(rep));
+    e.history.undo.clear();
+    e.dispatch(Command::AssignReplicaIds).unwrap();
+    assert!(replicator::has_stable_ids(&e.scene, rep));
+    assert_eq!(e.history.undo.len(), 1);
+    // Again: nothing to do, no undo step.
+    e.dispatch(Command::AssignReplicaIds).unwrap();
+    assert_eq!(e.history.undo.len(), 1);
+    e.dispatch(Command::Undo).unwrap();
+    assert!(!replicator::has_stable_ids(&e.scene, rep));
+}

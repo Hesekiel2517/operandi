@@ -32,6 +32,8 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi().undo(),
     action("Freeze Instancer", Items, "Turns the selected Instancer into a group of instance items, one per copy, at the same places; the Instancer and its point cloud go (missing-tools-g8 RP-5).")
         .aliases(&["Freeze Replicator"]).operandi().undo(),
+    action("Assign Instance Ids", Items, "Gives each point of the selected Instancer's point cloud a stable instance id (the Replica Id map), so copies keep their random values and density when points are added, deleted or reordered.")
+        .aliases(&["Assign Replica Ids"]).operandi().undo(),
     action("Flip", Modeling, "Reverses the selected polygons.")
         .modo("poly.flip").undo(),
     action("Flip It", Modeling, "Mirrors the selected polygons across an axis through the selection's centre, facing out; with no axis, asks for one.")

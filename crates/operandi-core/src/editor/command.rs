@@ -130,6 +130,9 @@ pub enum Command {
     /// Freeze Replicator (replicator.rs, G8 RP-5): the selected Replicator
     /// becomes instance items in its group.
     FreezeReplicator,
+    /// Assign Instance Ids (replicator.rs, Replicators 2.0 phase 0): the
+    /// selected Replicator's points get stable instance ids.
+    AssignReplicaIds,
     /// A Replicator's settings (Properties, replicator.rs, G8 RP-2).
     SetReplicator {
         item: u64,

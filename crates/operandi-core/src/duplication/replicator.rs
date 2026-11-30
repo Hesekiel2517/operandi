@@ -27,6 +27,13 @@
 //!   and scale in; off, copies take only the point's.
 //! - Point Source reads points (Vertices); Surface mode is not built
 //!   (RP-Q3).
+//!
+//! Stable ids (Replicators 2.0, phase 0): each point has an instance id,
+//! from the cloud's [`ID_MAP`] when it has one, else its index. Density
+//! and every random value follow that id, not the point's place in the
+//! list, so adding, deleting or reordering points (or changing Density)
+//! leaves the other copies as they were. Clouds the Replica tools make get
+//! the map; Assign Instance Ids writes it on any other Point Source.
 use crate::{Item, Mesh, Result, Scene, Transform, TypedMap};
 use glam::{DMat3, DMat4, DVec3};
 use serde::{Deserialize, Serialize};
@@ -38,6 +45,9 @@ pub const SCALE_MAP: &str = "Replica Scale";
 /// The cloud's per-point pick among `Replicator::members` (weight1, an
 /// index), for Mesh Paint Replica.
 pub const MEMBER_MAP: &str = "Replica Member";
+/// The cloud's per-point instance id (weight1, a whole number), kept by
+/// point edits so a copy keeps its randoms when other points change.
+pub const ID_MAP: &str = "Replica Id";
 /// RP-6: what a Replica tool says with nothing to copy.
 pub const NOTHING_TO_REPLICATE: &str = "Select an item to instance";
 /// The name of an Instancer made from Add Item (issue #134).
@@ -47,6 +57,16 @@ pub const INSTANCER_NAME: &str = "Instancer";
 /// Replicator panel says how many points are left out (hidden-limits A4,
 /// was 1,048,576 with no note).
 pub const MAX_COPIES: usize = 1 << 24;
+
+/// Whether Replicator `id`'s Point Source carries stable instance ids
+/// ([`ID_MAP`]); without them ids follow point order.
+pub fn has_stable_ids(scene: &Scene, id: u64) -> bool {
+    scene
+        .item(id)
+        .and_then(|i| i.replicator.as_ref())
+        .and_then(|r| scene.item(r.point_source))
+        .is_some_and(|c| c.mesh.attributes.typed_maps.contains_key(ID_MAP))
+}
 
 /// How many of the Replicator `id`'s points get no copy because of
 /// `MAX_COPIES` (0 when all fit, or `id` isn't a Replicator).
@@ -267,6 +287,66 @@ pub fn point_transforms(mesh: &Mesh) -> Vec<DMat4> {
         .collect()
 }
 
+/// Each point's instance id. Without an [`ID_MAP`] the id is the point's
+/// index (scenes from before stable ids evaluate as they did). With one, a
+/// point keeps its map value; a point without a usable value, or whose
+/// value an earlier point already took (a duplicated point), gets the next
+/// id above every id in use, in point order.
+pub fn point_ids(mesh: &Mesh) -> Vec<u64> {
+    let n = mesh.vertices.len();
+    let Some(map) = mesh.attributes.typed_maps.get(ID_MAP) else {
+        return (0..n as u64).collect();
+    };
+    let value = |v: usize| -> Option<u64> {
+        let x = *map.points.get(&(v as u32))?.first()?;
+        (x.is_finite() && x >= 0. && x.fract() == 0. && x < (1u64 << 53) as f64).then_some(x as u64)
+    };
+    let mut taken = std::collections::HashSet::with_capacity(n);
+    let mut ids: Vec<Option<u64>> = (0..n)
+        .map(|v| value(v).filter(|id| taken.insert(*id)))
+        .collect();
+    let next = taken.iter().max().map_or(0, |m| m + 1);
+    for (id, fresh) in ids.iter_mut().filter(|i| i.is_none()).zip(next..) {
+        *id = Some(fresh);
+    }
+    ids.into_iter().flatten().collect()
+}
+
+/// `mesh` with an [`ID_MAP`] holding [`point_ids`]: points that had a
+/// usable id keep it, the others get theirs written. `None` when the map
+/// already says exactly that.
+pub fn with_ids(mesh: &Mesh) -> Option<Mesh> {
+    let ids = point_ids(mesh);
+    let points: std::collections::BTreeMap<u32, Vec<f64>> = ids
+        .iter()
+        .enumerate()
+        .map(|(v, id)| (v as u32, vec![*id as f64]))
+        .collect();
+    if mesh
+        .attributes
+        .typed_maps
+        .get(ID_MAP)
+        .is_some_and(|m| m.points == points)
+    {
+        return None;
+    }
+    let mut out = mesh.clone();
+    out.attributes
+        .typed_maps
+        .insert(ID_MAP.into(), id_map(points));
+    Some(out)
+}
+
+fn id_map(points: std::collections::BTreeMap<u32, Vec<f64>>) -> TypedMap {
+    TypedMap {
+        kind: "weight1".into(),
+        dimension: 1,
+        zero_default: false,
+        points,
+        corners: Vec::new(),
+    }
+}
+
 /// A points-only cloud of `places` (world matrices of the copies' pivots
 /// with their rotation and scale).
 pub fn cloud(places: &[Transform]) -> Mesh {
@@ -293,6 +373,14 @@ pub fn cloud(places: &[Transform]) -> Mesh {
         .filter(|(_, t)| t.scale != DVec3::ONE)
         .map(|(v, t)| (v as u32, t.scale.to_array().to_vec()))
         .collect::<Vec<_>>();
+    mesh.attributes.typed_maps.insert(
+        ID_MAP.into(),
+        id_map(
+            (0..places.len())
+                .map(|v| (v as u32, vec![v as f64]))
+                .collect(),
+        ),
+    );
     if !rotations.is_empty() {
         mesh.attributes
             .typed_maps
@@ -309,6 +397,8 @@ pub fn cloud(places: &[Transform]) -> Mesh {
 /// One copy a Replicator makes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Copy {
+    /// The point's stable instance id ([`point_ids`]).
+    pub id: u64,
     /// The mesh item copied (the prototype, or the group member picked).
     pub source: u64,
     /// The copy's world matrix.
@@ -362,17 +452,21 @@ pub fn copies(scene: &Scene, id: u64, display: bool) -> Vec<Copy> {
     } / 100.;
     let seed = rep.seed;
     let points = point_transforms(&cloud.mesh);
+    let point_ids = point_ids(&cloud.mesh);
     let picked = cloud.mesh.attributes.typed_maps.get(MEMBER_MAP);
     let mut out = Vec::with_capacity(points.len().min(MAX_COPIES));
-    for (k, point) in points.into_iter().enumerate() {
+    for (v, point) in points.into_iter().enumerate() {
         if out.len() >= MAX_COPIES {
             break;
         }
+        // Randoms and Density follow the instance id, not the index.
+        let id = point_ids[v];
+        let k = id as usize;
         if share < 1. && random(seed, k, 0) >= share {
             continue;
         }
         let pick = picked
-            .and_then(|m| m.points.get(&(k as u32)))
+            .and_then(|m| m.points.get(&(v as u32)))
             .and_then(|v| v.first())
             .map(|&i| i.max(0.) as usize)
             .unwrap_or((random(seed, k, 1) * members.len() as f64) as usize);
@@ -426,6 +520,7 @@ pub fn copies(scene: &Scene, id: u64, display: bool) -> Vec<Copy> {
         let world = cloud_world * point * random * own;
         if world.is_finite() {
             out.push(Copy {
+                id,
                 source: member,
                 world,
             });
@@ -456,8 +551,12 @@ pub fn expand(scene: &Scene, display: bool) -> Option<Scene> {
             continue;
         }
         let hierarchy = item.replicator.as_ref().is_some_and(|r| r.hierarchy);
-        let mut n = 0usize;
-        for copy in copies(scene, rep, display) {
+        let made = copies(scene, rep, display);
+        // A copy's evaluated id comes from its instance id, so it stays
+        // put when other points come and go; children (and any id past
+        // the id space) take free numbers above the copies' ids.
+        let mut slots = Slots::new(made.iter().map(|c| c.id));
+        for copy in made {
             let Some(source) = scene.item(copy.source) else {
                 continue;
             };
@@ -466,8 +565,7 @@ pub fn expand(scene: &Scene, display: bool) -> Option<Scene> {
             else {
                 continue;
             };
-            let id = copy_id(rep, n);
-            n += 1;
+            let id = copy_id(rep, slots.take(Some(copy.id)));
             let mut c = virtual_copy(scene, source, id);
             c.transform = transform;
             c.parent = None;
@@ -480,8 +578,7 @@ pub fn expand(scene: &Scene, display: bool) -> Option<Scene> {
                     let (old, new) = map[i];
                     i += 1;
                     for child in scene.items.iter().filter(|c| c.parent == Some(old)) {
-                        let cid = copy_id(rep, n);
-                        n += 1;
+                        let cid = copy_id(rep, slots.take(None));
                         let mut c = virtual_copy(scene, child, cid);
                         c.parent = Some(new);
                         out.items.push(c);
@@ -492,6 +589,47 @@ pub fn expand(scene: &Scene, display: bool) -> Option<Scene> {
         }
     }
     Some(out)
+}
+
+/// Copy numbers within one Replicator's part of the id space: an instance
+/// id is its own number when it fits and is free; anything else takes the
+/// next free number above the instance ids.
+struct Slots {
+    used: std::collections::HashSet<usize>,
+    next: usize,
+}
+
+impl Slots {
+    const LIMIT: usize = 1 << COPY_BITS;
+
+    fn new(ids: impl Iterator<Item = u64>) -> Self {
+        let max = ids
+            .filter(|id| (*id as usize) < Self::LIMIT)
+            .max()
+            .map_or(0, |m| m as usize + 1);
+        Self {
+            used: Default::default(),
+            next: max,
+        }
+    }
+
+    fn take(&mut self, wanted: Option<u64>) -> usize {
+        if let Some(id) = wanted.map(|w| w as usize)
+            && id < Self::LIMIT
+            && self.used.insert(id)
+        {
+            return id;
+        }
+        // Wraps to the low numbers when the top is full (more than 2^24
+        // copies and children never happen: MAX_COPIES caps the copies).
+        loop {
+            let n = self.next % Self::LIMIT;
+            self.next += 1;
+            if self.used.insert(n) {
+                return n;
+            }
+        }
+    }
 }
 
 /// A copy of `item` as the evaluated scene shows it: a Mesh Instance of
@@ -906,6 +1044,35 @@ impl crate::Editor {
         scene.next_id = ids.next();
         scene.select_item(Some(group));
         self.commit_replicator_edit(scene, before, "Freeze Instancer")
+    }
+
+    /// Assign Instance Ids on the selected Replicator's Point Source, one
+    /// undo step: every point gets a stable id in the cloud's [`ID_MAP`]
+    /// (points with one keep it), so the copies keep their randoms when
+    /// points are added, deleted or reordered later.
+    pub(crate) fn assign_replica_ids(&mut self) -> Result<()> {
+        self.require_idle()?;
+        let id = self
+            .selected_replicator()
+            .ok_or("Select an Instancer to give its points ids")?;
+        let cloud = self
+            .scene
+            .item(id)
+            .and_then(|i| i.replicator.as_ref())
+            .map(|r| r.point_source)
+            .and_then(|c| self.scene.item(c))
+            .filter(|c| c.is_mesh())
+            .ok_or("The Instancer has no Point Source")?;
+        let cloud_id = cloud.id;
+        let Some(mesh) = with_ids(&cloud.mesh) else {
+            return Ok(());
+        };
+        let before = self.scene.clone();
+        let mut scene = self.scene.clone();
+        if let Some(c) = scene.item_mut(cloud_id) {
+            c.mesh = mesh.into();
+        }
+        self.commit_replicator_edit(scene, before, "Assign Instance Ids")
     }
 
     /// RP-2: Replicator `item`'s settings, one undo step.

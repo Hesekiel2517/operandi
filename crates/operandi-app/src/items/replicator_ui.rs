@@ -39,6 +39,7 @@ impl Operandi {
         let mut next = current.clone();
         let scene = &self.editor.scene;
         let left_out = operandi_core::replicator::copies_left_out(scene, item.id);
+        let stable_ids = operandi_core::replicator::has_stable_ids(scene, item.id);
         // Point Source: any mesh item. Prototype: a mesh item or a group.
         // "(none)" (id 0) first, for an Instancer made empty from Add Item
         // (issue #134).
@@ -194,6 +195,19 @@ impl Operandi {
                             .on_hover_text("Drives every random choice, so the copies repeat");
                     });
                 });
+                if stable_ids {
+                    ui.weak("Instance ids: stable")
+                        .on_hover_text("Copies keep their random values when points change");
+                } else if ui
+                    .button("Assign Instance Ids")
+                    .on_hover_text(
+                        "Ids follow point order now: adding, deleting or reordering points \
+                         reshuffles the copies. This gives every point a stable id.",
+                    )
+                    .clicked()
+                {
+                    self.execute("Assign Instance Ids");
+                }
                 if ui
                     .button("Freeze Instancer")
                     .on_hover_text("Turn the copies into instance items in the group")
