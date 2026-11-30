@@ -1060,8 +1060,20 @@ TMB-32, TMB-43..45.
 - **TMB-09..11** Collapsed: only the tab strip, always shown, floating
   over the view's left edge under its header row; the view slides all the
   way over (revised 2026-11-29). Hovering or clicking a tab opens its
-  tools beside the strip, one tool per row with icon and name under the
-  group headers, never two to a row; moving away closes it.
+  tools in front of that tab as a grid of icon cells, three to a row,
+  their names in the tooltips (a tool without an icon is an ordinary
+  named button across the whole row, in its place), groups split by a
+  thin full-width line instead of headers; the pop-out is centred on the hovered tab but
+  stays inside the view, below its header row, and is only as tall as its
+  tools; the tab's own tooltip doesn't show while its pop-out is open, and
+  with no pop-out open no tab shows the open tab's edge;
+  moving away closes it (proposed by Sylvain, 2026-11-30, pending the
+  maintainer's OK; replaces "one tool per row with icon and name under
+  the group headers"). In every mode the tabs sit flush against the
+  view's left edge and their right edge carries a visible 3 pt grip,
+  darker than the strip and lighter under the pointer (proposed by
+  Sylvain, 2026-11-30); nothing of the strip draws over the view's header
+  row.
 - **TMB-13** Modes switch only by dragging the tool bar's edge, which is
   the tab strip's right edge in every mode, with the resize cursor over it
   (the maintainer, 2026-11-29): inward past Open's narrowest width snaps

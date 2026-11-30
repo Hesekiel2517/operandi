@@ -61,9 +61,10 @@ fn the_model_layout_has_no_top_row_of_tabs_and_the_strip_sits_on_the_viewport_si
         create.left() >= tools.right(),
         "{create:?} beside {tools:?}"
     );
+    // Flush with the view's left edge (Sylvain, 2026-11-30).
     assert!(
-        view.contains_rect(create),
-        "TMB-08: it floats over the view"
+        view.expand(0.01).contains_rect(create),
+        "TMB-08: it floats over the view: {create:?} {view:?}"
     );
     assert_eq!(create.left(), select.left());
     assert!(create.bottom() < select.top());

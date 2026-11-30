@@ -5,7 +5,7 @@ The tool bar on the left holds the tools of the tab you picked. It has
 three modes. **Open** shows each tool's icon and name. **Compact** shows
 one narrow column of icons, so the view gets more room, and the tool's
 settings pop out only while you use a tool. **Collapsed** shows only the
-tabs; a tab opens its tools beside it.
+tabs; a tab opens its tools as a grid of icons beside it.
 
 ## Parts of the tool bar
 
@@ -41,7 +41,12 @@ tabs; a tab opens its tools beside it.
 
 Stacked buttons (the ones with a small corner mark) work the same in every
 mode: click to use the tool shown, hold the button or right-click it to
-pick another one, which then shows on the button.
+pick another one, which then shows on the button. Their list closes as
+soon as the pointer leaves both the button and the list.
+
+The thin, darker bar down the right edge of the tabs is the tool bar's
+grip: it lightens under the pointer. Drag it to resize the tool bar in
+**Open**, or to switch between **Open**, **Compact** and **Collapsed**.
 
 ## Common tasks
 
@@ -65,8 +70,14 @@ command on its own steps to the next mode.
 
 ### Use a tool from the Collapsed tool bar
 
-1. Point at a tab (or click it). Its tools open beside the strip, one per
-   row with icon and name, under the same group headers as in **Open**.
+1. Point at a tab (or click it). Its tools open right beside that tab,
+   centred on it, as a grid of icons, three to a row. A thin line
+   separates the groups. A tool without an icon shows as an ordinary
+   button with its name, across the whole pop-out. Hover a button for the
+   tool's name and keys (the pop-out shows no keys on its buttons);
+   **Shift** and **Ctrl** switch a button to its other versions, as in the
+   other modes. The pop-out stays inside the view: it never covers the
+   view's header row, and near the bottom it moves up so all of it shows.
 2. Click a tool. The pop-out closes and the tool's **Tool Properties**
    open in their popover, which stays until you drop the tool.
 

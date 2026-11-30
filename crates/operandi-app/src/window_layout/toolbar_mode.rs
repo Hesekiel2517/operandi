@@ -126,8 +126,9 @@ pub(crate) const STRIP_HIDE_SECONDS: f64 = 0.35;
 pub(crate) const TOUCH_SHOW_SECONDS: f64 = 4.;
 /// How far either side of the bar's edge a tap shows the strip (TMB-07).
 const EDGE_TAP_REACH: f32 = 10.;
-/// The strip's gap from the bar: room for the column's resize line, which
-/// keeps working beside the strip.
+/// How far beside the strip the pointer still counts as over it. The
+/// strip itself sits flush against the bar (Sylvain, 2026-11-30): the
+/// divider it once left room for no longer drags (#166).
 const STRIP_GAP: f32 = operandi_layout::GAP + 5.;
 
 /// The tool bar's hover strip, frame to frame.
@@ -188,6 +189,12 @@ pub(crate) struct ToolbarState {
     /// The form being drawn is Collapsed's pop-out: one tool per row
     /// (toolbox_form.rs).
     pub(crate) drawing_list: bool,
+    /// The form being drawn is Collapsed's pop-out as a grid of icon cells,
+    /// three to a row (toolbox_form.rs `draw_form_grid`).
+    pub(crate) drawing_grid: bool,
+    /// Collapsed: each tab's pop-out content height, as last drawn, so the
+    /// pop-out is only as tall as its tools and opens in place.
+    pub(crate) flyout_content: Vec<(crate::toolbox::Category, f32)>,
     /// Collapsed is drawing over the views (no panel of its own).
     pub(crate) collapsed_floating: bool,
     /// Collapsed: the strip's rect this frame.
@@ -230,6 +237,8 @@ impl Default for ToolbarState {
             popout_size: None,
             drawing_compact: false,
             drawing_list: false,
+            drawing_grid: false,
+            flyout_content: Vec::new(),
             collapsed_floating: false,
             collapsed_strip: None,
             flyout: None,
@@ -249,7 +258,7 @@ pub(crate) fn compact_width() -> f32 {
 
 /// The tool bar's width in Collapsed: just the tab strip (TMB-09).
 pub(crate) fn collapsed_width() -> f32 {
-    toolbox::VERTICAL_TOOL_TABS_WIDTH
+    toolbox::VERTICAL_TOOL_TABS_WIDTH + STRIP_EDGE_GRAB
 }
 
 /// A scroll the tool list's arrows asked for last frame: the offset to
@@ -261,8 +270,28 @@ pub(crate) fn take_scroll_jump(ui: &Ui) -> Option<f32> {
 /// Open's width when a layout opened in Compact or Collapsed and has
 /// never been Open this session.
 pub(crate) const OPEN_DEFAULT: f32 = 245.;
-/// How wide the tab strip's draggable right edge is.
-const STRIP_EDGE_GRAB: f32 = 5.;
+/// How wide the tab strip's grip is: the visible bar down its right edge
+/// that drags the tool bar's edge (Sylvain, 2026-11-30).
+pub(crate) const STRIP_EDGE_GRAB: f32 = 3.;
+
+/// The tabs' part of a tab strip: all of it but the grip on its right.
+pub(crate) fn tabs_of(strip: Rect) -> Rect {
+    Rect::from_min_max(
+        strip.min,
+        pos2(strip.right() - STRIP_EDGE_GRAB, strip.bottom()),
+    )
+}
+
+/// The strip's grip, a bar down its right edge: darker than the strip,
+/// a little lighter while the pointer is on it or dragging it.
+pub(crate) fn paint_grip(ui: &Ui, grip: Rect, lit: bool) {
+    let fill = if lit {
+        chrome::hover()
+    } else {
+        chrome::border()
+    };
+    ui.painter().rect_filled(grip, 0., fill);
+}
 /// A share that is as good as no width (Collapsed's hidden column).
 const SLIVER: f32 = 0.001;
 
@@ -826,6 +855,11 @@ impl Operandi {
         if response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
         }
+        paint_grip(
+            ui,
+            edge,
+            response.hovered() || response.dragged() || self.toolbar.strip_drag,
+        );
         if response.drag_started() {
             self.start_strip_drag(strip.right() - column.right());
         }
@@ -1001,13 +1035,24 @@ impl Operandi {
     ) {
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
-        let left = column.right() + STRIP_GAP;
+        // Flush with the view's left edge: only the 1 pt line between the
+        // panes separates it from the tools (Sylvain, 2026-11-30).
+        let left = column.right() + operandi_layout::GAP;
         // Below the views' header row, so the view's own grip and menus
         // at its top-left corner stay in reach while the strip shows.
-        let top = (column.top() + crate::viewport_buttons::HEADER_CLEARANCE).min(column.bottom());
+        // The whole height of the view it floats over (Sylvain,
+        // 2026-11-30), not only the tool list's.
+        let bottom = self
+            .view_rects
+            .values()
+            .find(|r| r.contains(pos2(left + 1., column.top() + 1.)))
+            .map_or(column.bottom(), |r| r.bottom());
+        let top = (column.top() + crate::viewport_buttons::HEADER_CLEARANCE).min(bottom);
+        // The tabs, then the grip beside them, so the grip never covers
+        // the open tab's blue edge (UIC-100).
         let strip = Rect::from_min_max(
             pos2(left, top),
-            pos2(left + toolbox::CATEGORY_HIT_WIDTH, column.bottom()),
+            pos2(left + toolbox::CATEGORY_HIT_WIDTH + STRIP_EDGE_GRAB, bottom),
         );
         let edge = Rect::from_min_max(
             pos2(column.right() - EDGE_TAP_REACH, column.top()),
@@ -1100,12 +1145,12 @@ impl Operandi {
                         .show(&mut child, |ui| {
                             let tabs = Rect::from_min_size(
                                 ui.cursor().min,
-                                vec2(strip.width(), categories.compact),
+                                vec2(tabs_of(strip).width(), categories.compact),
                             );
                             self.vertical_tool_tabs(ui, tabs, categories);
                         });
                 } else {
-                    self.vertical_tool_tabs(ui, strip, categories);
+                    self.vertical_tool_tabs(ui, tabs_of(strip), categories);
                 }
                 // UIC-100: the active tab opens into the tools; a line runs
                 // down the strip's inner edge either side of it.

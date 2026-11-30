@@ -851,7 +851,15 @@ fn panel_edges_show_resize_cursor_on_hover_unless_locked() {
     };
     for id in ["tools", "scene"] {
         let edge = panel_edge(&ctx, id);
-        for dx in [-3., 0., 3.] {
+        // The tool tabs sit flush against the view's left edge (Sylvain,
+        // 2026-11-30), so just inside the view is the tabs there; their
+        // grip on the right is the tool bar's handle (TMB-13).
+        let inside: &[f32] = if id == "tools" {
+            &[-3., 0.]
+        } else {
+            &[-3., 0., 3.]
+        };
+        for &dx in inside {
             assert_eq!(
                 hover(&mut a, edge + vec2(dx, 0.)),
                 CursorIcon::ResizeHorizontal,

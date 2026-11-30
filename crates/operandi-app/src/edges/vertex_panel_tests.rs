@@ -4,6 +4,10 @@ use super::tests::{draw, key, pointer};
 use super::toolbox_form_tests::button_by_line;
 use super::*;
 
+/// How far in from the view's left edge a lasso starts: past the tool
+/// tabs, which sit flush against that edge (Sylvain, 2026-11-30).
+const CLEAR_OF_TABS: f32 = crate::toolbox::CATEGORY_HIT_WIDTH + 5.;
+
 /// 3×3 quads in z = 0 facing +z; point `r * 4 + c` at (c, r, 0).
 fn grid() -> operandi_core::Mesh {
     let mut m = operandi_core::Mesh {
@@ -874,11 +878,19 @@ fn right_drag_lasso_takes_points_nothing_hides() {
             modifiers: Modifiers::NONE,
         };
         let path = [
-            r.left_top() + vec2(5., 5. + crate::viewport_buttons::HEADER_CLEARANCE),
+            r.left_top()
+                + vec2(
+                    CLEAR_OF_TABS,
+                    5. + crate::viewport_buttons::HEADER_CLEARANCE,
+                ),
             r.right_top() + vec2(-5., 5.),
             r.right_bottom() - vec2(5., 5.),
-            r.left_bottom() + vec2(5., -5.),
-            r.left_top() + vec2(5., 5. + crate::viewport_buttons::HEADER_CLEARANCE),
+            r.left_bottom() + vec2(CLEAR_OF_TABS, -5.),
+            r.left_top()
+                + vec2(
+                    CLEAR_OF_TABS,
+                    5. + crate::viewport_buttons::HEADER_CLEARANCE,
+                ),
         ];
         draw(
             &mut a,
@@ -973,11 +985,11 @@ fn right_drag_lasso_takes_every_shown_point_on_a_large_sphere() {
         };
         let top = 5. + crate::viewport_buttons::HEADER_CLEARANCE;
         let path = [
-            r.left_top() + vec2(5., top),
+            r.left_top() + vec2(CLEAR_OF_TABS, top),
             r.right_top() + vec2(-5., top),
             r.right_bottom() - vec2(5., 5.),
-            r.left_bottom() + vec2(5., -5.),
-            r.left_top() + vec2(5., top),
+            r.left_bottom() + vec2(CLEAR_OF_TABS, -5.),
+            r.left_top() + vec2(CLEAR_OF_TABS, top),
         ];
         draw(
             &mut a,

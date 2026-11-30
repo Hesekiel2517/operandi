@@ -1,8 +1,8 @@
 //! The Collapsed tool bar (TMB-09, TMB-11, TMB-30; toolbar_mode.rs has
 //! the modes): only the tab strip, always shown in its own column, the
 //! view starting after it. Hovering or clicking a tab opens a pop-out
-//! beside the strip with that tab's tools, icons and names as in Open
-//! (revised 2026-11-28). Moving away
+//! in front of that tab with its tools as a grid of icons, three to a row
+//! (Sylvain, 2026-11-30), kept inside the view below its header. Moving away
 //! closes it while no tool has been picked; picking a tool adds its Tool
 //! Properties beside the icons and keeps the pop-out open until the tool
 //! is dropped, and while it is kept, hovering other tabs doesn't switch
@@ -11,15 +11,21 @@ use super::*;
 use crate::toolbar_mode::STRIP_HIDE_SECONDS;
 use theme::chrome;
 
-/// Tool Properties' width in the pop-out, and the tool list's, when the
-/// bar has never been open in this layout.
+/// Tool Properties' width in the pop-out when the bar has never been open
+/// in this layout.
 const PROPERTIES_WIDTH: f32 = 260.;
-const OPEN_WIDTH: f32 = 240.;
+
+/// The pop-out's tool grid width: three square icon cells and their gaps,
+/// inside the pop-out's inset.
+pub(crate) fn popout_grid_width() -> f32 {
+    let cells = crate::toolbox_form::GRID_COLUMNS as f32;
+    toolbox::cell_height() * cells
+        + crate::toolbox_form::GRID_GAP * (cells - 1.)
+        + 2. * toolbox::DOCK_PANEL_INSET
+}
 /// How far outside the strip and the pop-out the pointer may stray before
 /// it counts as leaving.
 const SLACK: f32 = 8.;
-/// How wide the floating strip's draggable outer edge is.
-const EDGE_GRAB: f32 = 5.;
 
 impl Operandi {
     /// Collapsed in a dock tree (Jason, 2026-11-29): the views take the
@@ -48,15 +54,25 @@ impl Operandi {
                 // TMB-13b, c: the strip's outer edge is the bar's edge:
                 // dragging it outward goes back to Compact, then Open.
                 if let Some(strip) = self.toolbar.collapsed_strip {
+                    // The visible grip down the strip's right edge, from
+                    // the header's bottom (Sylvain, 2026-11-30).
                     let edge = Rect::from_min_max(
-                        pos2(strip.right(), strip.top()),
-                        pos2(strip.right() + EDGE_GRAB, strip.bottom()),
+                        pos2(
+                            strip.right() - crate::toolbar_mode::STRIP_EDGE_GRAB,
+                            strip.top() - toolbox::DOCK_PANEL_INSET,
+                        ),
+                        strip.max,
                     );
                     let response =
                         ui.interact(edge, Id::new("collapsed-strip-edge"), Sense::drag());
                     if response.hovered() {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                     }
+                    crate::toolbar_mode::paint_grip(
+                        ui,
+                        edge,
+                        response.hovered() || response.dragged() || self.toolbar.strip_drag,
+                    );
                     self.toolbox_rects
                         .insert("Collapsed strip edge".into(), edge);
                     // The drag itself runs in strip_edge_gesture, so it
@@ -73,14 +89,18 @@ impl Operandi {
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
         let area = ui.max_rect();
-        // The tabs start under the views' header row, as Open's and
-        // Compact's strip does (Jason, 2026-11-29; TMB-08).
-        let top = (area.top() + crate::viewport_buttons::HEADER_CLEARANCE
-            - toolbox::DOCK_PANEL_INSET)
-            .min(area.bottom());
+        // The strip starts under the views' header row, as Open's and
+        // Compact's does (Jason, 2026-11-29; TMB-08), and draws nothing
+        // over it (Sylvain, 2026-11-30): its background from the header's
+        // bottom, the tabs an inset below.
+        let top = (area.top() + crate::viewport_buttons::HEADER_CLEARANCE).min(area.bottom());
+        // The tabs, then the grip beside them (Sylvain, 2026-11-30).
         let strip = Rect::from_min_max(
             pos2(area.left(), top),
-            pos2(area.left() + toolbox::CATEGORY_HIT_WIDTH, area.bottom()),
+            pos2(
+                area.left() + toolbox::CATEGORY_HIT_WIDTH + crate::toolbar_mode::STRIP_EDGE_GRAB,
+                area.bottom(),
+            ),
         );
         self.toolbar.collapsed_strip = Some(strip);
         // Floating over the views, the bar has no panel of its own to
@@ -115,7 +135,7 @@ impl Operandi {
             return;
         }
         let shown = self.category;
-        self.vertical_tool_tabs(ui, strip, &categories);
+        self.vertical_tool_tabs(ui, crate::toolbar_mode::tabs_of(strip), &categories);
         // A click on a tab shows it (TMB-10); a click or a hover opens its
         // pop-out unless one is kept for a tool (TMB-11, TMB-30).
         let clicked = self.category != shown;
@@ -186,24 +206,53 @@ impl Operandi {
         self.collapsed_flyout(&ctx, area, strip, tab);
     }
 
-    /// The pop-out beside the strip: the tab's tools with their names, and
-    /// Tool Properties beside them while a tool picked here is active.
+    /// The pop-out beside the strip: the tab's tools as a grid of icons,
+    /// and Tool Properties beside them while a tool picked here is active.
     fn collapsed_flyout(&mut self, ctx: &Context, area: Rect, strip: Rect, tab: toolbox::Category) {
-        // TMB-11 (revised 2026-11-28): the tools with their names, as wide
-        // as the bar in Open.
-        let icons = self.toolbar.popout_width.unwrap_or(OPEN_WIDTH);
+        let inset = toolbox::DOCK_PANEL_INSET;
+        // Sylvain, 2026-11-30 (revising TMB-11's names-and-icons list):
+        // three icon cells to a row, each as wide as it is tall.
+        let icons = popout_grid_width();
         let properties = self
             .toolbar
             .flyout_locked
             .then(|| self.toolbar.popout_width.unwrap_or(PROPERTIES_WIDTH));
         let width = icons + properties.unwrap_or(0.);
-        let at = pos2(
-            strip.right() + toolbox::DOCK_PANEL_INSET + operandi_layout::GAP,
-            area.top() - toolbox::DOCK_PANEL_INSET,
-        );
+        // In front of the hovered tab and inside the view, below its
+        // header row (Sylvain, 2026-11-30): centred on the tab, moved
+        // down below the header or up off the bottom so it never covers
+        // the view's menus or leaves the view. Only as tall
+        // as its tools (as last drawn); taller than the view, it scrolls.
+        let lowest = area.bottom() + inset;
+        let highest = strip.top() - inset;
+        let room = (lowest - highest).max(0.);
+        // A tab not drawn yet is measured in one invisible frame first, so
+        // the pop-out never shows at a size or place it then leaves.
+        let measured = self
+            .toolbar
+            .flyout_content
+            .iter()
+            .find(|(shown, _)| *shown == tab)
+            .map(|(_, height)| *height);
+        let content = match measured {
+            Some(height) => height + 2. * inset,
+            None => {
+                ctx.request_repaint();
+                room
+            }
+        };
+        let height = content.min(room);
+        // Centred on the hovered tab (Sylvain, 2026-11-30), then moved
+        // to stay inside the view.
+        let label = self.category_tab_label(tab);
+        let centred = self
+            .toolbox_rects
+            .get(&format!("Category {label}"))
+            .map_or(highest, |r| r.center().y - height / 2.);
+        let top = centred.min(lowest - height).max(highest);
         let rect = Rect::from_min_size(
-            at,
-            vec2(width, area.height() + 2. * toolbox::DOCK_PANEL_INSET),
+            pos2(strip.right() + inset + operandi_layout::GAP, top),
+            vec2(width, height),
         );
         self.toolbar.flyout_rect = Some(rect);
         egui::Area::new(Id::new("collapsed-tool-flyout"))
@@ -212,6 +261,9 @@ impl Operandi {
             .constrain(false)
             .fade_in(false)
             .show(ctx, |ui| {
+                if measured.is_none() {
+                    ui.set_invisible();
+                }
                 ui.set_clip_rect(rect);
                 chrome::apply(ui);
                 // The whole rect is the pop-out's: the view never takes a
@@ -245,10 +297,20 @@ impl Operandi {
                     scroll = scroll.vertical_scroll_offset(offset);
                 }
                 let scrolled = scroll.show(&mut child, |ui| {
-                    self.toolbar.drawing_list = true;
+                    self.toolbar.drawing_grid = true;
                     self.draw_form(ui, form);
-                    self.toolbar.drawing_list = false;
+                    self.toolbar.drawing_grid = false;
                 });
+                let height = scrolled.content_size.y;
+                match self
+                    .toolbar
+                    .flyout_content
+                    .iter_mut()
+                    .find(|(t, _)| *t == tab)
+                {
+                    Some(entry) => entry.1 = height,
+                    None => self.toolbar.flyout_content.push((tab, height)),
+                }
                 self.tool_scroll_cues(&child, &scrolled);
                 if properties.is_some() {
                     let props = Rect::from_min_max(pos2(rect.left() + icons, rect.top()), rect.max)

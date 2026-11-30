@@ -680,7 +680,11 @@ impl Operandi {
         }
         // Jason, 2026-11-29: Compact's buttons show no keys unless the
         // form asks for them.
-        let keys = !self.toolbar.drawing_compact || self.toolbar.compact_keys;
+        // The Collapsed pop-out never draws keys on its buttons: a cell
+        // has no room beside its icon, nor a named row beside a long name
+        // (Sylvain, 2026-11-30); they stay in the tooltips.
+        let keys = !self.toolbar.drawing_grid
+            && (!self.toolbar.drawing_compact || self.toolbar.compact_keys);
         let binding = button
             .shortcut
             .filter(|_| keys)
@@ -804,8 +808,10 @@ impl Operandi {
                 text,
             );
         }
+        // The Collapsed pop-out draws no keys (they stay in the tooltips).
         if let Some(binding) = face
             .binding
+            .filter(|_| !self.toolbar.drawing_grid)
             .and_then(|action| self.bindings.get(action))
             .filter(|s| !s.is_empty())
         {
@@ -1149,9 +1155,13 @@ impl Operandi {
                     0.,
                 )
             };
+            // Collapsed with nothing popped out: no tab is open, so none
+            // shows the open tab's edge (Sylvain, 2026-11-30).
+            let none_open = self.toolbar_mode() == crate::toolbar_mode::ToolbarMode::Collapsed
+                && self.toolbar.flyout.is_none();
             for (index, (category, length)) in categories.entries.iter().copied().enumerate() {
                 let label = self.category_tab_label(category);
-                let active = self.shown_category() == Some(category);
+                let active = !none_open && self.shown_category() == Some(category);
                 let height = (length + pad).max(floor);
                 let scale = ui.ctx().pixels_per_point();
                 let height = (height * scale).ceil() / scale;
@@ -1269,6 +1279,11 @@ impl Operandi {
         chrome::focus(ui, surface, &response);
         if response.clicked() && self.confirm_fields() {
             self.category = category;
+        }
+        // Collapsed: while this tab's pop-out is open its tooltip would
+        // cover the tools, so it doesn't show (Sylvain, 2026-11-30).
+        if self.toolbar.flyout == Some(category) {
+            return;
         }
         let keys = self.tool_tab_keys_hint();
         response.on_hover_text(format!("{label} category · changes the toolbox only{keys}"));

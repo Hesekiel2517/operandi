@@ -146,6 +146,23 @@ fn as_cell(style: ButtonStyle) -> ButtonStyle {
 /// The gap that splits groups in Compact (TMB-03: a label in Open, a
 /// space in Compact).
 const COMPACT_GROUP_GAP: f32 = 8.;
+/// The Collapsed pop-out's grid (Sylvain, 2026-11-30): cells to a row,
+/// the gap between cells, and the room above and below a group's line.
+pub(super) const GRID_COLUMNS: usize = 3;
+pub(super) const GRID_GAP: f32 = 2.;
+
+/// How far outside a button and the options panel it opened the pointer
+/// may stray before the panel closes.
+const LEAVE_SLACK: f32 = 6.;
+
+/// Whether the pointer has left both a button and the options panel it
+/// opened (and the gap between them): the panel then closes (Sylvain,
+/// 2026-11-30). A pointer outside the window leaves it open.
+fn pointer_left(ui: &Ui, button: Rect, panel: Rect) -> bool {
+    ui.input(|i| i.pointer.hover_pos())
+        .is_some_and(|p| !button.union(panel).expand(LEAVE_SLACK).contains(p))
+}
+pub(super) const GRID_DIVIDER_PAD: f32 = 5.;
 
 /// A control's icon: its own, or its tool's for a tool's line.
 pub(super) fn control_icon(control: &Control, line: &str) -> Option<icons::Icon> {
@@ -288,6 +305,9 @@ impl Operandi {
         let items = cf::plan(&self.forms, id, self.form_level(), &|l| {
             self.line_enabled(l)
         });
+        if self.toolbar.drawing_grid {
+            return self.draw_form_grid(ui, items);
+        }
         // Depth of folded sections being skipped.
         let mut skip = 0usize;
         // TMB-03, TMB-04: Compact keeps the order and grouping as one
@@ -489,6 +509,163 @@ impl Operandi {
                 }
             }
         }
+    }
+
+    /// The Collapsed pop-out (Sylvain, 2026-11-30): every tool as an icon
+    /// cell, as in Compact (names in the tooltips, Shift/Ctrl variants
+    /// kept), three to a row. Groups are split by a thin full-width line
+    /// instead of their headers; fields don't fit a cell and are left out,
+    /// as in Compact.
+    fn draw_form_grid(&mut self, ui: &mut Ui, items: Vec<Item>) {
+        enum Cell {
+            Button(Box<Control>),
+            Hold(String, Vec<Control>),
+            Flyout(String, usize, Vec<Control>),
+            Menu(String, String, Option<String>, Vec<Control>),
+        }
+        let mut groups: Vec<Vec<Cell>> = vec![Vec::new()];
+        for item in items {
+            match item {
+                Item::Section { .. } | Item::Separator | Item::Heading { .. } => {
+                    groups.push(Vec::new());
+                }
+                Item::Button(control, _) => {
+                    groups.last_mut().expect("one").push(Cell::Button(control))
+                }
+                Item::Row(controls, _, _) => {
+                    for control in controls {
+                        let cell = match &control.form {
+                            _ if control.widget.is_some() => continue,
+                            Some(cf::FormRef::Inline(hold)) => {
+                                Cell::Hold(control.tooltip.clone(), hold.controls.clone())
+                            }
+                            _ => Cell::Button(Box::new(control)),
+                        };
+                        groups.last_mut().expect("one").push(cell);
+                    }
+                }
+                Item::Hold {
+                    tooltip, controls, ..
+                } => groups
+                    .last_mut()
+                    .expect("one")
+                    .push(Cell::Hold(tooltip, controls)),
+                Item::Flyout {
+                    key,
+                    face,
+                    controls,
+                } => groups
+                    .last_mut()
+                    .expect("one")
+                    .push(Cell::Flyout(key, face, controls)),
+                Item::Menu {
+                    label,
+                    tooltip,
+                    icon,
+                    controls,
+                } => groups
+                    .last_mut()
+                    .expect("one")
+                    .push(Cell::Menu(label, tooltip, icon, controls)),
+                Item::SectionEnd
+                | Item::Widget(_)
+                | Item::Space(_)
+                | Item::Property(_)
+                | Item::Missing(_) => {}
+            }
+        }
+        let width = ui.available_width();
+        let cell = vec2(
+            ((width - GRID_GAP * (GRID_COLUMNS as f32 - 1.)) / GRID_COLUMNS as f32).floor(),
+            cell_height(),
+        );
+        let was_compact = std::mem::replace(&mut self.toolbar.drawing_compact, true);
+        ui.spacing_mut().item_spacing = vec2(GRID_GAP, GRID_GAP);
+        for (n, group) in groups.into_iter().filter(|g| !g.is_empty()).enumerate() {
+            if n > 0 {
+                // A thin line across the whole pop-out between groups.
+                ui.add_space(GRID_DIVIDER_PAD - GRID_GAP);
+                let (line, _) = ui.allocate_exact_size(vec2(width, 1.), Sense::hover());
+                let across = line.x_range().expand(crate::toolbox::DOCK_PANEL_INSET);
+                ui.painter().hline(
+                    across,
+                    line.center().y,
+                    Stroke::new(1.0f32, theme::chrome::border()),
+                );
+                ui.add_space(GRID_DIVIDER_PAD - GRID_GAP);
+            }
+            // A button with no icon of its own would only show its
+            // initials: it gets a whole row as an ordinary button with its
+            // name instead (Sylvain, 2026-11-30), in its place in the
+            // order; the icons around it keep filling rows of three.
+            let wide = |c: &Cell| match c {
+                Cell::Button(control) => control
+                    .command
+                    .as_deref()
+                    .is_some_and(|line| control_icon(control, line).is_none()),
+                Cell::Menu(_, _, icon, _) => icon.is_none(),
+                Cell::Hold(..) | Cell::Flyout(..) => false,
+            };
+            let mut runs: Vec<Vec<Cell>> = Vec::new();
+            for c in group {
+                let alone = wide(&c);
+                match runs.last_mut() {
+                    Some(run) if !alone && !run.first().is_some_and(wide) => run.push(c),
+                    _ => runs.push(vec![c]),
+                }
+            }
+            for run in runs {
+                if run.first().is_some_and(wide) {
+                    self.toolbar.drawing_compact = false;
+                    for c in &run {
+                        match c {
+                            Cell::Button(control) => {
+                                self.form_button(ui, control, IconMode::Both, Place::Column)
+                            }
+                            Cell::Menu(label, tooltip, icon, controls) => {
+                                self.form_menu(ui, label, tooltip, icon.as_deref(), controls)
+                            }
+                            Cell::Hold(..) | Cell::Flyout(..) => {}
+                        }
+                    }
+                    self.toolbar.drawing_compact = true;
+                    continue;
+                }
+                let mut cells = run.into_iter().peekable();
+                while cells.peek().is_some() {
+                    let row: Vec<Cell> = cells.by_ref().take(GRID_COLUMNS).collect();
+                    ui.horizontal(|ui| {
+                        for c in &row {
+                            ui.allocate_ui_with_layout(cell, Layout::top_down(Align::Min), |ui| {
+                                ui.set_width(cell.x);
+                                match c {
+                                    Cell::Button(control) => self.form_button(
+                                        ui,
+                                        control,
+                                        IconMode::Icon,
+                                        Place::Row(cell.x),
+                                    ),
+                                    Cell::Hold(tooltip, controls) => {
+                                        self.form_hold(ui, tooltip, controls, IconMode::Icon, cell)
+                                    }
+                                    Cell::Flyout(key, face, controls) => {
+                                        self.form_flyout(ui, key, *face, controls)
+                                    }
+                                    Cell::Menu(label, tooltip, icon, controls) => self.form_menu(
+                                        ui,
+                                        label,
+                                        tooltip,
+                                        icon.as_deref(),
+                                        controls,
+                                    ),
+                                }
+                            });
+                        }
+                    });
+                }
+            }
+        }
+        self.toolbar.drawing_compact = was_compact;
     }
 
     /// The escape hatch's custom widgets (`command_form::WIDGETS`).
@@ -1056,6 +1233,11 @@ impl Operandi {
                 && !response.contains_pointer()
             {
                 open = false;
+            } else if !response.is_pointer_button_down_on()
+                && pointer_left(ui, response.rect, area.response.rect)
+            {
+                // Leaving the options closes them (Sylvain, 2026-11-30).
+                open = false;
             }
         }
         ui.ctx().data_mut(|d| d.insert_temp(open_id, open));
@@ -1150,8 +1332,9 @@ impl Operandi {
         }
         let open =
             (response.secondary_clicked() || held).then_some(egui::SetOpenCommand::Bool(true));
-        let chosen = egui::Popup::menu(&response)
-            .id(Id::new(("form-hold-popup", line)))
+        let popup_id = Id::new(("form-hold-popup", line));
+        let shown = egui::Popup::menu(&response)
+            .id(popup_id)
             .open_memory(open)
             .show(|ui| {
                 self.menu_owned_input = true;
@@ -1173,8 +1356,15 @@ impl Operandi {
                     ui.close();
                 }
                 picked
-            })
-            .and_then(|r| r.inner);
+            });
+        // Leaving the options closes them, as leaving a menu does.
+        if let Some(panel) = &shown
+            && !response.is_pointer_button_down_on()
+            && pointer_left(ui, response.rect, panel.response.rect)
+        {
+            egui::Popup::close_id(ui.ctx(), popup_id);
+        }
+        let chosen = shown.and_then(|r| r.inner);
         if response.clicked() {
             let was_held = ui
                 .ctx()
