@@ -132,7 +132,9 @@ impl crate::Editor {
         // row while selecting on it (MSS-31, mesh_stack_selection.rs).
         match purpose {
             Purpose::Final => scene,
-            Purpose::Display { .. } | Purpose::Pick => self.with_stack_view(scene),
+            // A caller's own Edit Base Mesh item shows its Base Mesh.
+            Purpose::Display { base_edit } => self.with_stack_view(scene, base_edit),
+            Purpose::Pick => self.with_stack_view(scene, None),
         }
     }
     /// What the viewport draws: `None` when it is the document scene.

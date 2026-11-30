@@ -136,8 +136,14 @@ impl Editor {
     /// component mode the active mesh with a stack shows, and is picked
     /// on, its geometry at the current row, with the selection made
     /// there (MSS-31).
-    pub(crate) fn with_stack_view<'a>(&self, scene: Cow<'a, Scene>) -> Cow<'a, Scene> {
-        let Some((item, _, mesh)) = self.stack_view() else {
+    /// `base_edit` is an item the caller shows as its Base Mesh.
+    pub(crate) fn with_stack_view<'a>(
+        &self,
+        scene: Cow<'a, Scene>,
+        base_edit: Option<u64>,
+    ) -> Cow<'a, Scene> {
+        let Some((item, _, mesh)) = self.stack_view().filter(|(i, _, _)| Some(*i) != base_edit)
+        else {
             return scene;
         };
         let shown = self.stack_selection().cloned();
