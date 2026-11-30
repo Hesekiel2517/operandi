@@ -36,6 +36,7 @@ Locators** in the view's options (**O**) to see them.
 | Drag across the mesh | Select everything the pointer passes over |
 | Right-drag | Draw a lasso; what is inside and in front is selected |
 | Middle-drag | Draw a lasso that also selects what is hidden behind |
+| Right-click without dragging | Open a menu: with points, edges or polygons selected it starts with **Modeling Operations**, the operations for that mode (greyed where they don't apply to the selection, the reason in the tip), then the lasso options |
 | Double-click an edge | Select its whole loop (**Shift**: add the loop) |
 | Double-click a polygon | Select the whole piece it belongs to |
 | **Shift+Ctrl**-click a second polygon (**Shift+Cmd** on a Mac) | Select the rectangle of polygons between the two |

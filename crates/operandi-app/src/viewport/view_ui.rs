@@ -2734,6 +2734,9 @@ impl Operandi {
             }
             let request =
                 std::mem::take(&mut self.selection_context_requested) && !self.view_passive;
+            if request {
+                self.menu_not_applicable = self.not_applicable_now();
+            }
             egui::Popup::new(
                 Id::new("selection-context"),
                 ctx.clone(),
@@ -2743,6 +2746,10 @@ impl Operandi {
             .open_memory(request.then_some(egui::SetOpenCommand::Bool(true)))
             .show(|ui| {
                 self.menu_owned_input = true;
+                ui.set_min_width(170.);
+                if self.context_modeling_operations(ui) {
+                    ui.close();
+                }
                 ui.label("Lasso Style");
                 for style in lasso::Style::ALL {
                     ui.selectable_value(&mut self.lasso_style, style, style.label());

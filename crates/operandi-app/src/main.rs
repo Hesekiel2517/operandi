@@ -1484,6 +1484,9 @@ struct Operandi {
     lasso_partial: bool,
     lasso_partial_held: bool,
     selection_context_requested: bool,
+    /// Menu entries that can't apply to the selection, by label, with why
+    /// (`not_applicable_now`), set when a selection menu opens.
+    menu_not_applicable: std::collections::BTreeMap<&'static str, String>,
     /// A Command-press waiting for its release to open the modeling menu.
     modeling_menu_pressed: bool,
     /// Edge mode: time and place of the last ordinary select press, so the
@@ -2216,6 +2219,7 @@ impl Operandi {
             lasso_partial: false,
             lasso_partial_held: false,
             selection_context_requested: false,
+            menu_not_applicable: Default::default(),
             modeling_menu_pressed: false,
             last_component_press: None,
             select_press_hit: false,
