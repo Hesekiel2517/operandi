@@ -3010,7 +3010,9 @@ impl Operandi {
             .and_then(|mut f| f.read_exact(&mut magic))
             .is_ok()
             && &magic == b"FORM";
-        if form
+        // LWO files are FORM containers too: a FORM file is an LXO only
+        // when its extension isn't one the interchange readers take.
+        if form && !interchange::is_importable(&path)
             || path
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("lxo"))
