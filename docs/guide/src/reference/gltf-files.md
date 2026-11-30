@@ -14,6 +14,7 @@
 - **Cameras** keep their field of view and clipping. **Lights** (directional, point and spot) keep their colour, cone and brightness.
 - **Morph targets.** Each morph target becomes a morph map on its mesh, named as the file names it (or **Morph 1**, **Morph 2** and so on). The mesh's **Mesh Stack** gets one **Morph Influence** step per target, with **Strength** set to the file's weight, so the model looks as the file shows it and you can dial each target in or out.
 - **Skins.** The nodes a skin moves become joints, posed as the file binds them. Each joint gets a weight map named after it on the skinned mesh, and the mesh's **Mesh Stack** gets a **Skin** step after its morph steps. Moving or animating a joint bends the mesh just as glTF viewers do. Turn on **Setup** to see the model in its bind pose.
+- **Material variants.** When a file offers several looks for the same model (a red and a blue version, say), every variant's materials come into the **Shader Tree** and the model shows the file's default. The mesh lists its variants in its **Tags** (as **glTF Variants**). To switch, run `operandi.gltf.variant Red` on the command line, with the variant's name; `operandi.gltf.variant` with no name goes back to the default. Each switch is one undo step.
 - **Animation.** Moves, turns and scales of nodes come in as keys on their position, rotation and scale, with a key on every frame so curves and smooth turns play back exactly. The frame rate is set to the one the file's keys are spaced on (24, 25, 30, 60 and other common rates). When a file holds several animations, they are laid one after another on the **Timeline**, a second apart, each with a marker named after it; a node an animation doesn't move holds its own pose there.
 
 A glTF file is in metres with Y up, so nothing is rescaled.
@@ -23,7 +24,6 @@ A glTF file is in metres with Y up, so nothing is rescaled.
 The import report lists what didn't come in. The common ones:
 
 - Animated morph target weights: the **Morph Influence** steps keep the file's starting weights.
-- Material variants: the default materials come in.
 - A few material pictures: clearcoat normal and roughness, sheen and thickness. Their factors still come in.
 
 ## What goes out
@@ -33,6 +33,7 @@ The import report lists what didn't come in. The common ones:
 - **Materials** are what the renderer shades with: base colour, alpha, metallic, roughness, normal map, occlusion, emission, clearcoat, sheen, transmission, specular and IOR. Pictures go inside the file. When a picture's channels don't match what glTF expects (roughness in the red channel, for example), Operandi writes a new picture that does.
 - **UV maps and colours.** Every UV map goes out, **Texture** first, and the **Color** map as the vertex colours.
 - **Lights.** Directional, point and spot lights go out; other kinds are left out and the export report says so.
+- **Material variants.** A mesh that came in with variants goes out with them again; the variant showing becomes the file's default.
 - **Joints, skins and morphs.** Joints go out as nodes. A mesh whose **Mesh Stack** holds only **Morph Influence** and **Skin** steps goes out in its rest shape: each **Morph Influence** step becomes a morph target with its **Strength** as the starting weight, and the **Skin** step a glTF skin, so other programs bend it as Operandi does. A point keeps its eight strongest joints. A **Skin** set to **Dual Quaternion** goes out blending linearly, as glTF does.
 - **Animation.** Moving items go out sampled once a frame. Each range marker on the **Timeline** becomes one animation named after it; with none, the whole scene range is one animation. Constraints and IK aren't baked in yet.
 

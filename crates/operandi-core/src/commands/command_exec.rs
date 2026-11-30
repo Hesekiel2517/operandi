@@ -1306,6 +1306,11 @@ pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Op
             export_scene(e, a)?;
             return Ok(None);
         }
+        "operandi.gltf.variant" => {
+            let name = a.get("name").and_then(Value::as_str).unwrap_or("").trim();
+            crate::interchange::apply_variant(e, name)?;
+            return Ok(None);
+        }
         "item.channel" => {
             let (target, channel, value) = channel_args(e, a)?;
             if value == "?" {

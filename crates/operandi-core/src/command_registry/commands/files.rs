@@ -31,7 +31,7 @@ pub(super) const COMMANDS: &[Entry] = &[
             jopt(
                 "animation",
                 "string",
-                "USD: on (default; time samples once a frame over the scene range), off, or current (the current frame only).",
+                "USD and glTF: on (default; samples once a frame over the scene range), off, or current (the current frame only).",
             ),
         ],
         )
@@ -41,6 +41,16 @@ pub(super) const COMMANDS: &[Entry] = &[
             opt("export", BOOL, N, Some("false")),
             opt("animation", ArgType::Choice(&["on", "off", "current"]), N, None),
         ]).side_effect(),
+    // glTF material variants (gltf_variants.rs): Operandi's own name.
+    script("operandi.gltf.variant", Files, "Shows a glTF material variant on the meshes imported with variants (KHR_materials_variants); an empty name shows the file's default materials.")
+        .operandi()
+        .headless(
+            "Re-tag the polygons of meshes imported with glTF material variants with the named variant's materials (the file's defaults when name is empty). One undo step; an unknown name lists the variants.",
+            &[jopt("name", "string", "The variant's name; empty for the default materials.")],
+        )
+        .args(&[opt("name", TEXT, N, Some(""))])
+        .undo()
+        .example("operandi.gltf.variant Red"),
     script("scene.close", Files, "Closes the current scene (asks first when it has unsaved changes).").side_effect(),
     script("scene.closeAll", Files, "Asks to close every open scene.").side_effect(),
     // USD import (docs/BEHAVIOR-USD-IMPORT.md): Operandi's own name, a

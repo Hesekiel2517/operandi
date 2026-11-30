@@ -184,6 +184,7 @@ pub(super) fn import(
         node_items: HashMap::new(),
         skin_points: HashMap::new(),
         morph_names: HashMap::new(),
+        variants: HashMap::new(),
     };
     reader.read(turn)?;
     let Reader {
@@ -206,9 +207,6 @@ pub(super) fn import(
         ));
     }
     notes.extend(more);
-    if root.pointer("/extensions/KHR_materials_variants").is_some() {
-        notes.push("glTF material variants not imported yet; the default materials came in".into());
-    }
     if !scene
         .items
         .iter()
@@ -267,6 +265,8 @@ struct Reader<'a> {
     skin_points: HashMap<usize, Vec<Vec<(u16, f64)>>>,
     /// Mesh index → its morph targets' map names, in target order.
     morph_names: HashMap<usize, Vec<String>>,
+    /// Mesh index → its material variants (gltf_variants.rs).
+    variants: HashMap<usize, super::Variants>,
 }
 
 impl Reader<'_> {
@@ -510,6 +510,11 @@ impl Reader<'_> {
                 } else {
                     self.first_mesh.get_or_insert(id);
                 }
+                if let Some(v) = self.variants.get(&mesh.index())
+                    && let Some(item) = self.scene.item_mut(id)
+                {
+                    v.store(item);
+                }
                 if let Some(names) = self.morph_names.get(&mesh.index()).cloned() {
                     let weights: Vec<f64> = mesh
                         .weights()
@@ -548,6 +553,9 @@ impl Reader<'_> {
         // (build_mesh keeps every face whose three corners differ).
         let mut more_uvs: BTreeMap<usize, Vec<Option<[DVec2; 3]>>> = BTreeMap::new();
         let mut colours: Vec<Option<[DVec4; 3]>> = Vec::new();
+        // Per face: its part, for primitives with material variants.
+        let mut parts: Vec<Option<String>> = Vec::new();
+        let mut variants = super::Variants::default();
         for primitive in mesh.primitives() {
             use gltf::mesh::Mode;
             if !matches!(
@@ -646,6 +654,7 @@ impl Reader<'_> {
                     .collect(),
             };
             let material = self.tag(&primitive.material())?;
+            let part = self.variant_part(mesh, &primitive, &material, &mut variants)?;
             if colour.is_some() {
                 self.colour_layer(&material)?;
             }
@@ -684,6 +693,7 @@ impl Reader<'_> {
                     Some([get(t[0])?, get(t[1])?, get(t[2])?])
                 };
                 let face = raw.faces.len();
+                parts.push(part.clone());
                 raw.faces.push(RawFace {
                     vertices: corners.to_vec(),
                     uv: sets
@@ -748,6 +758,12 @@ impl Reader<'_> {
                 );
             }
         }
+        if !variants.parts.is_empty() {
+            for (face, part) in built.faces.iter_mut().zip(parts) {
+                face.part = part;
+            }
+            self.variants.insert(mesh.index(), variants);
+        }
         if colours.iter().any(Option::is_some) {
             colours.resize(faces, None);
             built.attributes.corner_colors.insert(
@@ -788,6 +804,72 @@ impl Reader<'_> {
         }
         built.validate().map_err(|e| format!("{name}: {e}"))?;
         Ok(Some(built))
+    }
+
+    /// A primitive's polygon part when it has material variants
+    /// (KHR_materials_variants), its variants' material tags added to
+    /// `variants` (`material`: its default tag).
+    fn variant_part(
+        &mut self,
+        mesh: &gltf::Mesh,
+        primitive: &gltf::Primitive,
+        material: &str,
+        variants: &mut super::Variants,
+    ) -> Result<Option<String>> {
+        let Some(mappings) = self
+            .root
+            .pointer(&format!(
+                "/meshes/{}/primitives/{}/extensions/KHR_materials_variants/mappings",
+                mesh.index(),
+                primitive.index()
+            ))
+            .and_then(Value::as_array)
+            .cloned()
+        else {
+            return Ok(None);
+        };
+        let names: Vec<String> = self
+            .root
+            .pointer("/extensions/KHR_materials_variants/variants")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .enumerate()
+                    .map(|(i, v)| {
+                        v.get("name")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|n| !n.is_empty())
+                            .map_or_else(|| format!("Variant {}", i + 1), str::to_owned)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let part = format!("glTF Primitive {}", primitive.index() + 1);
+        let mut entry = BTreeMap::from([(String::new(), material.to_owned())]);
+        for m in mappings {
+            let Some(material) = m
+                .get("material")
+                .and_then(Value::as_u64)
+                .and_then(|i| self.document.materials().nth(i as usize))
+            else {
+                continue;
+            };
+            let tag = self.tag(&material)?;
+            for v in m
+                .get("variants")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                if let Some(name) = v.as_u64().and_then(|i| names.get(i as usize)) {
+                    entry.insert(name.clone(), tag.clone());
+                }
+            }
+        }
+        variants.variants = names;
+        variants.parts.insert(part.clone(), entry);
+        Ok(Some(part))
     }
 
     /// Sets the strengths of mesh item `id`'s Morph Influence steps, in

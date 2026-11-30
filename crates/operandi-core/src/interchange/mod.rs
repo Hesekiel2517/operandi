@@ -30,6 +30,8 @@ mod gltf_motion_tests;
 mod gltf_scene;
 #[cfg(test)]
 mod gltf_scene_tests;
+mod gltf_variants;
+pub use gltf_variants::{VARIANTS_TAG, Variants, apply_variant, variant_names};
 mod gltf_write;
 #[cfg(test)]
 mod gltf_write_tests;

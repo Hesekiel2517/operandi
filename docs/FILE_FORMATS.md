@@ -111,6 +111,14 @@ Each mesh holds at most 100 million points and 100 million polygons
   samples RiggedSimple, RiggedFigure, CesiumMan, Fox and BrainStem
   (half way through the first animation, points within 4e-6 of the
   file's; `gltf_motion_tests::sample_skins_match_gltf_skinning`).
+- glTF material variants (2026-11-30, `interchange/gltf_variants.rs`, as
+  glTFKit's `variants.py`): a primitive with KHR_materials_variants
+  mappings puts its polygons on the part `glTF Primitive N`; every mapped
+  material becomes a polygon tag and shader tree group; the mesh item's
+  `glTF Variants` tag holds {variants, part → variant → tag, "" the
+  default}. `operandi.gltf.variant <name>` re-tags those polygons (one undo
+  step; empty name = default). Export writes the mappings per primitive
+  (its first polygon's part), the current tags as the default material.
 - glTF export stage 3 (2026-11-29, `interchange/gltf_write_motion.rs`):
   joints are nodes. A mesh whose stack is only Skin and Morph Influence
   steps is written from its Base Mesh (`rig.export_bases`, recorded on the
@@ -169,7 +177,7 @@ Each mesh holds at most 100 million points and 100 million polygons
 - Import runs on the main thread (no progress bar or Cancel, unlike LXO).
 - glTF smooth flags come from whether a triangle's stored normals differ.
 - glTF import, left out with a note: animated morph weights (no keyable
-  Mesh Stack values yet, GLA-Q01) and material variants (GLA-Q02),
+  Mesh Stack values yet, GLA-Q01),
   KHR_animation_pointer, clearcoat normal, clearcoat roughness,
   sheen and thickness pictures, occlusion strength, normal map scale,
   sampler wrap modes other than Repeat, light range; of a KTX2 picture

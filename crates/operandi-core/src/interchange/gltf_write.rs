@@ -77,6 +77,8 @@ pub(super) fn write(scene: &Scene, binary: bool, notes: &mut Vec<String>) -> Res
         skins: Vec::new(),
         animations: Vec::new(),
         motion_notes: BTreeSet::new(),
+        variant_names: super::variant_names(scene),
+        variants_used: false,
     };
     let turn = DMat4::from_mat3(options.file_to_scene().transpose());
     // Parents before children: items in list order, with a parent's node
@@ -143,6 +145,8 @@ pub(super) fn write(scene: &Scene, binary: bool, notes: &mut Vec<String>) -> Res
         skins,
         animations,
         motion_notes,
+        variant_names,
+        variants_used,
         ..
     } = w;
     notes.extend(material_notes.into_lines());
@@ -214,7 +218,12 @@ pub(super) fn write(scene: &Scene, binary: bool, notes: &mut Vec<String>) -> Res
     }
     if !lights.is_empty() {
         used.insert("KHR_lights_punctual");
-        root["extensions"] = json!({"KHR_lights_punctual": {"lights": lights}});
+        root["extensions"]["KHR_lights_punctual"] = json!({"lights": lights});
+    }
+    if variants_used {
+        used.insert("KHR_materials_variants");
+        let list: Vec<Value> = variant_names.iter().map(|n| json!({"name": n})).collect();
+        root["extensions"]["KHR_materials_variants"] = json!({"variants": list});
     }
     if !used.is_empty() {
         root["extensionsUsed"] = json!(used.iter().collect::<Vec<_>>());
@@ -364,6 +373,9 @@ struct Writer<'s> {
     skins: Vec<Value>,
     animations: Vec<Value>,
     motion_notes: BTreeSet<String>,
+    /// The scene's glTF material variant names (KHR_materials_variants).
+    variant_names: Vec<String>,
+    variants_used: bool,
 }
 
 impl Writer<'_> {
@@ -495,6 +507,9 @@ impl Writer<'_> {
         let mut col: Vec<DVec4> = Vec::new();
         let mut points: Vec<u32> = Vec::new();
         let mut by_material: BTreeMap<Option<usize>, Vec<u32>> = BTreeMap::new();
+        // Each primitive's first polygon context, for its variants.
+        let mut first_face: BTreeMap<Option<usize>, FaceContext> = BTreeMap::new();
+        let variants = super::Variants::of(owner).filter(|_| self.options.gltf_materials);
         for f in wm.surface_faces() {
             let face = &mesh.faces[f];
             let key = (
@@ -567,6 +582,7 @@ impl Writer<'_> {
                     pos.len() as u32 - 1
                 })
             };
+            first_face.entry(material).or_insert_with(|| key.clone());
             let indices = by_material.entry(material).or_default();
             for [x, y, z] in wm.triangles(f) {
                 indices.extend([corner(x), corner(y), corner(z)]);
@@ -574,6 +590,14 @@ impl Writer<'_> {
         }
         if pos.is_empty() {
             return Ok(None);
+        }
+        let mut variant_mappings: BTreeMap<Option<usize>, Vec<Value>> = BTreeMap::new();
+        if let Some(v) = &variants {
+            for (material, ctx) in &first_face {
+                if let Some(m) = self.variant_mappings(owner, v, ctx) {
+                    variant_mappings.insert(*material, m);
+                }
+            }
         }
         let b = &mut self.b;
         let (lo, hi) = pos.iter().fold(
@@ -665,6 +689,9 @@ impl Writer<'_> {
             if let Some(m) = material {
                 primitive["material"] = json!(m);
             }
+            if let Some(mappings) = variant_mappings.get(&material) {
+                primitive["extensions"] = json!({"KHR_materials_variants": {"mappings": mappings}});
+            }
             primitives.push(primitive);
         }
         let mut out = json!({"name": owner.name, "primitives": primitives});
@@ -674,6 +701,54 @@ impl Writer<'_> {
             self.vertex_points.insert(self.meshes.len(), points);
         }
         Ok(Some(out))
+    }
+
+    /// A primitive's KHR_materials_variants mappings: for each variant its
+    /// part names, the material its polygons (context `ctx`) take then.
+    fn variant_mappings(
+        &mut self,
+        owner: &Item,
+        v: &super::Variants,
+        ctx: &(String, Option<String>, Vec<&str>),
+    ) -> Option<Vec<Value>> {
+        let part = ctx.1.as_deref()?;
+        v.parts.get(part)?;
+        let ancestors = self.scene.item_ancestors(owner.id);
+        let locators = self.scene.locator_frames(owner.id);
+        let mut by_material: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (i, name) in self.variant_names.clone().iter().enumerate() {
+            let Some(tag) = v.tag(part, name).map(str::to_owned) else {
+                continue;
+            };
+            if !v.variants.contains(name) {
+                continue;
+            }
+            let c = Context {
+                item: owner.id,
+                ancestors: &ancestors,
+                material: &tag,
+                part: Some(part),
+                sets: &ctx.2,
+                locators: &locators,
+            };
+            let surface = crate::materialx::saved::surface(
+                self.scene,
+                &c,
+                self.tree.evaluate(&c).principled(),
+            );
+            let m = self.material(surface, &tag);
+            by_material.entry(m).or_default().push(i);
+        }
+        if by_material.is_empty() {
+            return None;
+        }
+        self.variants_used = true;
+        Some(
+            by_material
+                .into_iter()
+                .map(|(m, list)| json!({"material": m, "variants": list}))
+                .collect(),
+        )
     }
 
     /// The glTF material for a surface on polygons tagged `tag`, shared by

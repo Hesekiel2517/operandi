@@ -6,6 +6,7 @@ use crate::camera_light::{LightKind, Projection};
 use crate::shader_tree::{NodeKind, Swizzle, TextureEffect, TextureSource};
 use base64::Engine;
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
@@ -747,8 +748,9 @@ fn ktx2_pictures_come_in_as_png() {
 }
 
 /// Files for the Khronos glTF Validator (CI, tools/gltf-validator): a
-/// textured quad with instances, a camera and a spot light, and a skinned,
-/// morphed and animated strip, each exported as .glb and .gltf into
+/// textured quad with instances, a camera and a spot light, a skinned,
+/// morphed and animated strip, and a quad with material variants, each
+/// exported as .glb and .gltf into
 /// OPERANDI_GLTF_VALIDATE.
 #[test]
 #[ignore = "needs OPERANDI_GLTF_VALIDATE"]
@@ -784,7 +786,11 @@ fn exports_for_the_validator() {
         },
     );
     let strip = super::gltf_motion_tests::strip();
-    for (name, g) in [("scene", scene), ("strip", strip)] {
+    for (name, g) in [
+        ("scene", scene),
+        ("strip", strip),
+        ("variants", variants_gltf()),
+    ] {
         let (back, _) = import_json(name, &g);
         let e = crate::Editor {
             scene: back.scene,
@@ -800,4 +806,90 @@ fn exports_for_the_validator() {
             export(&out.join(format!("{name}.{ext}")), &shown, format).unwrap();
         }
     }
+}
+
+/// The quad with variants "Red" and "Blue" over its default material.
+fn variants_gltf() -> Value {
+    quad_gltf(
+        json!([
+            {"name": "Paint", "pbrMetallicRoughness": {"baseColorFactor": [0.5, 0.5, 0.5, 1]}},
+            {"name": "Red", "pbrMetallicRoughness": {"baseColorFactor": [1, 0, 0, 1]}},
+            {"name": "Blue", "pbrMetallicRoughness": {"baseColorFactor": [0, 0, 1, 1]}}
+        ]),
+        |g| {
+            g["meshes"][0]["primitives"][0]["extensions"] = json!({"KHR_materials_variants": {
+                "mappings": [{"material": 1, "variants": [0]}, {"material": 2, "variants": [1]}]
+            }});
+            g["extensionsUsed"] = json!(["KHR_materials_variants"]);
+            g["extensions"] = json!({"KHR_materials_variants": {
+                "variants": [{"name": "Red"}, {"name": "Blue"}]
+            }});
+        },
+    )
+}
+
+#[test]
+fn material_variants_switch_and_round_trip() {
+    let (back, dir) = import_json("variants", &variants_gltf());
+    assert!(
+        back.notes.iter().all(|n| !n.contains("variants")),
+        "{:?}",
+        back.notes
+    );
+    let tags = |s: &Scene| -> BTreeSet<String> {
+        s.items
+            .iter()
+            .filter(|i| i.is_mesh())
+            .flat_map(|i| {
+                i.mesh
+                    .open()
+                    .faces
+                    .iter()
+                    .map(|f| f.material.clone())
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    };
+    assert_eq!(super::variant_names(&back.scene), ["Red", "Blue"]);
+    assert_eq!(tags(&back.scene), BTreeSet::from(["Paint".to_owned()]));
+    // Every variant's material is in the shader tree.
+    for name in ["Paint", "Red", "Blue"] {
+        group_of(&back.scene, name);
+    }
+    let mut e = crate::Editor {
+        scene: back.scene,
+        ..Default::default()
+    };
+    crate::command_line::run_line(&mut e, "operandi.gltf.variant Red")
+        .unwrap()
+        .unwrap();
+    assert_eq!(tags(&e.scene), BTreeSet::from(["Red".to_owned()]));
+    assert!(
+        crate::command_line::run_line(&mut e, "operandi.gltf.variant Green")
+            .unwrap()
+            .is_err()
+    );
+    // Out with Red current: Red is the default, both variants mapped.
+    let out = dir.join("again.gltf");
+    export(
+        &out,
+        &e.evaluated(crate::evaluate::Purpose::Final),
+        ExportFormat::Gltf,
+    )
+    .unwrap();
+    let again = import(&out).unwrap().scene;
+    assert_eq!(super::variant_names(&again), ["Red", "Blue"]);
+    assert_eq!(tags(&again), BTreeSet::from(["Red".to_owned()]));
+    let mut e = crate::Editor {
+        scene: again,
+        ..Default::default()
+    };
+    crate::command_line::run_line(&mut e, "operandi.gltf.variant Blue")
+        .unwrap()
+        .unwrap();
+    assert_eq!(tags(&e.scene), BTreeSet::from(["Blue".to_owned()]));
+    crate::command_line::run_line(&mut e, "operandi.gltf.variant")
+        .unwrap()
+        .unwrap();
+    assert_eq!(tags(&e.scene), BTreeSet::from(["Red".to_owned()]));
 }
