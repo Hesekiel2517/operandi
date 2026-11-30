@@ -1027,6 +1027,28 @@ impl Operandi {
             self.rename_item = Some(item.id);
             ui.close();
         }
+        // RP-5: an Instancer row, or the group that holds one, freezes it.
+        let instancer = if item.replicator.is_some() {
+            Some(item.id)
+        } else {
+            self.group_replicator(item.id).map(|r| r.id)
+        };
+        if let Some(instancer) = instancer
+            && ui
+                .gated(
+                    crate::unavailable::unless(
+                        self.editor.session.live.is_none(),
+                        crate::unavailable::TOOL_ACTIVE,
+                    ),
+                    Button::new("Freeze Instancer"),
+                )
+                .on_hover_text("Turn the copies into instance items in the group")
+                .clicked()
+        {
+            self.run(Command::SelectItem(Some(instancer)));
+            self.execute("Freeze Instancer");
+            ui.close();
+        }
         // CL-21 / CL-G12: a camera row can become the render camera, as
         // the camera's own panel button does.
         if item.camera.is_some() {

@@ -1003,7 +1003,16 @@ impl Operandi {
                 .items
                 .iter()
                 .map(|i| i.id)
-                .filter(|id| stand_ins.contains(id) || (over_cap && self.draws_as_box(*id, true)))
+                .filter(|id| {
+                    stand_ins.contains(id)
+                        || (over_cap && self.draws_as_box(*id, true))
+                        // G8 RP-3: copies of an Instancer this view doesn't
+                        // shade draw as wire boxes. Their mesh is already
+                        // the box's twelve lines (`boxed_replicas`), which
+                        // the graphics card's shaded pass has no triangles
+                        // for, so they go through the box strokes here.
+                        || self.replica_boxed(*id)
+                })
                 .collect();
             let held: std::collections::BTreeSet<u64> =
                 resident.difference(stand_ins).copied().collect();

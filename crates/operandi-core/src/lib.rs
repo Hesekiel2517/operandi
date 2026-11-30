@@ -1157,6 +1157,8 @@ mod bridge_editor;
 #[path = "curve_tools/pen_interactive.rs"]
 pub mod pen_interactive;
 pub use pen_interactive::*;
+#[path = "duplication/best_fit.rs"]
+pub mod best_fit;
 #[path = "scene_items/guides.rs"]
 pub mod guides;
 #[path = "polygons/reduction.rs"]
