@@ -717,6 +717,9 @@ pub(crate) fn builtin() -> Vec<Arc<dyn OpDef>> {
     table.extend(crate::meshop_curve_rebuild::entries());
     table.extend(crate::meshop_curve_rebuild_spans::entries());
     table.extend(crate::meshop_curve_sweep::entries());
+    table.extend(crate::meshop_cable_geometry::entries());
+    table.extend(crate::meshop_cable_grow::entries());
+    table.extend(crate::meshop_cable_sim::entries());
     table.extend(crate::meshop_lace::entries());
     table.extend(crate::meshop_edges_to_curves::entries());
     table.extend(crate::meshop_curve_boolean::entries());
