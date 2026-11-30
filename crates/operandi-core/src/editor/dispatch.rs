@@ -1091,6 +1091,19 @@ impl Editor {
             Command::ActivateDeform(preset) => self.activate_preset(preset.id())?,
             Command::ActivatePreset(name) => self.activate_preset(&name)?,
             Command::Preview(p) => {
+                // #184: the transform tools' Duplicate Mode sticks for the
+                // session (transform_duplicate.rs).
+                if self
+                    .session
+                    .live
+                    .as_ref()
+                    .is_some_and(|l| l.tool.transforms_items())
+                {
+                    *self
+                        .presets
+                        .get_mut::<crate::transform_duplicate::TransformDuplicatePreset>() =
+                        p.transform_duplicate;
+                }
                 if let Err(error) = self.preview(p, false) {
                     if let Some(live) = self.session.live.as_mut()
                         && (matches!(live.tool, Tool::Bevel | Tool::TwistBevel | Tool::Extrude)
@@ -1961,6 +1974,19 @@ impl Editor {
                     Command::DuplicateHierarchy => {
                         self.duplicate_hierarchy()?;
                         "Duplicate Hierarchy"
+                    }
+                    Command::DuplicateForDrag(mode) => {
+                        let made = crate::transform_duplicate::duplicate_for_drag(
+                            &mut self.scene,
+                            self.next_item_id,
+                            mode,
+                        )?;
+                        self.next_item_id = self.scene.next_id;
+                        if made.len() == 1 {
+                            "Duplicate Item"
+                        } else {
+                            "Duplicate Items"
+                        }
                     }
                     Command::DuplicateItem => {
                         let id = self

@@ -473,8 +473,8 @@ Built:
 - IT-PHY-01: changing the rotation order (Properties) keeps the angles, so
   the item turns. Only XYZ and ZXY exist in Operandi.
 - IT-PHY-04: Ctrl+Shift dragging an item handle moves a copy and leaves the
-  original. Provisional: the copy is independent, not a linked instance
-  (Operandi has no instances).
+  original. The transform tools' Duplicate Mode (#184, TDM-Q01..Q03) picks
+  an ordinary copy (default) or a Mesh Instance.
 - SEL-PHY-03: Shift+Cmd on a polygon outside a selected perimeter selects
   the row between it and the last pick; inside a perimeter it still fills.
 - AL-PHY-02…04: Add Loop Shift-click is an ordinary click, Ctrl-click the
@@ -10453,3 +10453,11 @@ Built: one shared library of 16 1D profiles, pickers in Bevel, Edge Bevel / Edge
 ## Hydra kit, Storm shadows (2026-11-29, branch hydra-h2, provisional)
 
 - HY-Q01 **Storm shadows off on the Mac.** Storm's shadow maps don't draw with Metal in OpenUSD 26.08, so the helper turns them on only when Hgi isn't Metal (OpenGL or Vulkan: Windows and Linux), for distant lights only, and on the Mac notes "Storm can't draw shadows on macOS yet". The non-Mac path hasn't been run (Storm ships on the Mac only so far). *Provisional.* TODO: recheck Storm shadows on Metal at the next OpenUSD update.
+
+## Duplicate Mode on the transform tools (GitHub #184, 2026-11-30, branch move-duplicate-mode, provisional)
+
+Built from Leo's feature request (no spec beyond IT-PHY-04): Duplicate Mode (Duplicate / Instance) on Move, Rotate, Scale and Transform; Control+Shift on a handle in Items mode copies the selected items that way and drags the copies.
+
+- TDM-Q01 **Which items, and where.** Every selected item is copied (before: only the primary one). Each copy keeps its source's parent and goes to the end of the item list, as Item > Duplicate does; a selected child is not re-parented under its parent's copy. *Provisional.*
+- TDM-Q02 **Instance of what.** Instance makes Mesh Instances of the mesh items (an instance of an instance points at the first source); items that can't be instanced (locators, lights, cameras) are copied. In Duplicate mode a copy of an instance stays an instance of the same source, as Item > Duplicate does today. *Provisional.*
+- TDM-Q03 **One setting for the session.** The mode is shared by the four tools and kept until quit (not saved, not per tool). Greyed in Vertex, Edge and Polygon mode, where Control+Shift copies polygons (HM-06). *Provisional.*

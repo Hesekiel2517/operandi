@@ -699,6 +699,8 @@ pub mod duplicate_items;
 pub mod duplicate_sweep;
 #[path = "duplication/duplicate_transform.rs"]
 pub mod duplicate_transform;
+#[path = "duplication/transform_duplicate.rs"]
+pub mod transform_duplicate;
 pub use duplicate::{
     Array, Circle, CloneLine, Copies, DuplicateParameters, Lathe, Mirror, MirrorMode, RadialArray,
     Sweep, UvsAround,

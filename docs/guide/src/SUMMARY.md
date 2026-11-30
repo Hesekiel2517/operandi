@@ -106,6 +106,7 @@
         - [Bridge](duplicate/bridge.md)
         - [Tack Tool](duplicate/tack-tool.md)
         - [Duplicate and Duplicate Hierarchy](duplicate/duplicate-item.md)
+        - [Drag out copies (Duplicate Mode)](duplicate/duplicate-mode.md)
     - [Edit tab](edit/index.md)
         - [Slide](edit/slide.md)
         - [Slice tools](edit/slice-tools.md)
