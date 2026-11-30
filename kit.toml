@@ -1,0 +1,76 @@
+[kit]
+id = "ae_export"
+name = "After Effects Export"
+version = "0.1.0"
+api_version = 2
+licence = "MIT"
+authors = ["Leonard Billeke"]
+description = "Cameras, lights and locators of the AE_Export item group, keyed on every frame, as a .jsx that After Effects runs to rebuild them; optionally the scene as .glb beside it."
+
+[python]
+path = "python"
+
+[[python.command]]
+name = "export"
+label = "Export to After Effects"
+description = "Writes the AE_Export group's cameras, lights and locators (else the selected items) as a .jsx for After Effects (File > Scripts > Run Script File). path:, group:, start:, end:, step:, scale: (pixels per metre), centre:true (origin at the comp's centre), gltf:true (a .glb beside it), comp: (the comp's name)."
+args = ["path", "group", "start", "end", "step", "scale", "centre", "gltf", "comp"]
+
+[[python.command]]
+name = "options"
+label = "Options"
+description = "Prints every setting."
+
+# -- UI (kit API 2, KIT-4): a Kits menu entry and a panel ---------------------
+# Panel fields are named like the export's arguments: its button fills them in.
+
+[[menu]]
+path = "After Effects/Export to After Effects"
+command = "ae_export.export"
+
+[[panel]]
+id = "export"
+label = "After Effects Export"
+status = ""
+
+[[panel.field]]
+key = "path"
+label = "File (.jsx)"
+kind = "text"
+default = "~/Desktop/AE_Export.jsx"
+
+[[panel.field]]
+key = "group"
+label = "Item Group"
+kind = "text"
+default = "AE_Export"
+
+[[panel.field]]
+key = "scale"
+label = "Pixels per Metre"
+kind = "number"
+default = 100.0
+
+[[panel.field]]
+key = "step"
+label = "Frame Step"
+kind = "count"
+default = 1
+min = 1
+max = 1000
+
+[[panel.field]]
+key = "centre"
+label = "Origin at Comp Centre"
+kind = "check"
+default = true
+
+[[panel.field]]
+key = "gltf"
+label = "Also Write .glb"
+kind = "check"
+default = false
+
+[[panel.button]]
+label = "Export"
+command = "ae_export.export"
