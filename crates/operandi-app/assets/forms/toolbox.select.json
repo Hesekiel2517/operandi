@@ -10,36 +10,43 @@
     },
     {
       "command": "Select All",
+      "icon": "select-all",
       "label": "All",
       "tooltip": "All · Shortcut: {shortcut}"
     },
     {
       "command": "Invert",
+      "icon": "select-invert",
       "label": "Invert",
       "tooltip": "Invert · Shortcut: {shortcut}"
     },
     {
       "command": "Connected",
+      "icon": "select-connected",
       "label": "Connected",
       "tooltip": "Connected · needs a selection · Shortcut: {shortcut}"
     },
     {
       "command": "Invert Connected",
+      "icon": "select-invert-connected",
       "label": "Invert Connected",
       "tooltip": "Invert Connected · Shortcut: {shortcut}"
     },
     {
       "command": "Grow",
+      "icon": "select-grow",
       "label": "Grow",
       "tooltip": "Grow · needs a selection · Shortcut: {shortcut}"
     },
     {
       "command": "Shrink",
+      "icon": "select-shrink",
       "label": "Shrink",
       "tooltip": "Shrink · needs a selection · Shortcut: {shortcut}"
     },
     {
       "command": "Close Loop",
+      "icon": "select-close-loop",
       "label": "Close Loop",
       "tooltip": "Close Loop · needs a selection: two neighbouring polygons · Shortcut: {shortcut}"
     },
@@ -48,21 +55,25 @@
     },
     {
       "command": "Loop",
+      "icon": "select-loop",
       "label": "Loop",
       "tooltip": "Loop · needs a selection: one edge, one polygon, or two neighbouring vertices · Shortcut: {shortcut}"
     },
     {
       "command": "Next Loop",
+      "icon": "select-next-loop",
       "label": "Next Loop",
       "tooltip": "Next Loop · needs a selection: an edge or polygon loop (use Loop first) · Shortcut: {shortcut}"
     },
     {
       "command": "Previous Loop",
+      "icon": "select-previous-loop",
       "label": "Previous Loop",
       "tooltip": "Previous Loop · needs a selection: an edge or polygon loop (use Loop first) · Shortcut: {shortcut}"
     },
     {
       "command": "Ring",
+      "icon": "select-ring",
       "label": "Ring",
       "tooltip": "Ring · needs a selection: one or more edges · Shortcut: {shortcut}"
     },
@@ -82,11 +93,13 @@
     },
     {
       "command": "Select More",
+      "icon": "select-more",
       "label": "More",
       "tooltip": "More · Shortcut: {shortcut}"
     },
     {
       "command": "Select Less",
+      "icon": "select-less",
       "label": "Less",
       "tooltip": "Less · Shortcut: {shortcut}"
     },
@@ -110,11 +123,13 @@
     },
     {
       "command": "Boundary",
+      "icon": "select-boundary",
       "label": "Boundary",
       "tooltip": "Boundary · Shortcut: {shortcut}"
     },
     {
       "command": "Select Symmetrical",
+      "icon": "select-symmetrical",
       "label": "Symmetrical",
       "tooltip": "Symmetrical · select the mirror partners of the selection · Shortcut: {shortcut}"
     },
@@ -132,11 +147,13 @@
     },
     {
       "command": "Select Between",
+      "icon": "select-between",
       "label": "Between",
       "tooltip": "Between · Shortcut: {shortcut}"
     },
     {
       "command": "Shortest Path",
+      "icon": "select-shortest-path",
       "label": "Shortest Path"
     },
     {

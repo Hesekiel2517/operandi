@@ -561,6 +561,23 @@ pub enum Icon {
     /// UV tab Box Transform (studio render made as "transform" in batch 5;
     /// renamed 2026-11-24 so the shared Transform tool keeps its own icon).
     UvBoxTransform,
+    SelectAll,
+    SelectInvert,
+    SelectConnected,
+    SelectInvertConnected,
+    SelectGrow,
+    SelectShrink,
+    SelectLoop,
+    SelectRing,
+    SelectNextLoop,
+    SelectPreviousLoop,
+    SelectCloseLoop,
+    SelectMore,
+    SelectLess,
+    SelectBoundary,
+    SelectSymmetrical,
+    SelectBetween,
+    SelectShortestPath,
 }
 /// One table: each icon's file in assets/icons (named as in the generator's
 /// output) and its embedded artwork. Add Loop uses the Loop Cut artwork;
@@ -1159,6 +1176,23 @@ icon_files! {
     UvTileUp => "uv-tile-up",
     UvTileDown => "uv-tile-down",
     UvBoxTransform => "uv-box-transform",
+    SelectAll => "select-all",
+    SelectInvert => "select-invert",
+    SelectConnected => "select-connected",
+    SelectInvertConnected => "select-invert-connected",
+    SelectGrow => "select-grow",
+    SelectShrink => "select-shrink",
+    SelectLoop => "select-loop",
+    SelectRing => "select-ring",
+    SelectNextLoop => "select-next-loop",
+    SelectPreviousLoop => "select-previous-loop",
+    SelectCloseLoop => "select-close-loop",
+    SelectMore => "select-more",
+    SelectLess => "select-less",
+    SelectBoundary => "select-boundary",
+    SelectSymmetrical => "select-symmetrical",
+    SelectBetween => "select-between",
+    SelectShortestPath => "select-shortest-path",
 }
 
 fn rasterize(icon: Icon, pixels: u32) -> Result<ColorImage, String> {
