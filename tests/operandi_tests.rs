@@ -24,17 +24,21 @@ fn the_ae_export_kit_writes_the_groups_keys() {
     };
     line(&mut e, "item.create camera");
     let cam = e.scene.selection.item.expect("camera");
-    let null = e.scene.add_group_locator().expect("locator");
+    let loc = e.scene.add_group_locator().expect("locator");
     let other = e.scene.add_group_locator().expect("locator");
-    e.scene.new_group(Some("AE_Export"), &[cam, null]).expect("group");
+    // A child of the exported locator, through an item that isn't exported.
+    let middle = e.scene.add_group_locator().expect("locator");
+    let child = e.scene.add_group_locator().expect("locator");
+    e.scene.item_mut(middle).unwrap().parent = Some(loc);
+    e.scene.item_mut(child).unwrap().parent = Some(middle);
     line(&mut e, "operandi.time.set frame:0");
-    line(&mut e, &format!("transform.channel name:pos.X value:0 item:{null}"));
+    line(&mut e, &format!("transform.channel name:pos.X value:0 item:{loc}"));
     line(&mut e, &format!("item.channel name:focalLength value:0.05 item:{cam}"));
-    line(&mut e, &format!("operandi.key.set channels:{null}:pos.X,{cam}:focalLength"));
+    line(&mut e, &format!("operandi.key.set channels:{loc}:pos.X,{cam}:focalLength"));
     line(&mut e, "operandi.time.set frame:10");
-    line(&mut e, &format!("transform.channel name:pos.X value:2 item:{null}"));
+    line(&mut e, &format!("transform.channel name:pos.X value:2 item:{loc}"));
     line(&mut e, &format!("item.channel name:focalLength value:0.025 item:{cam}"));
-    line(&mut e, &format!("operandi.key.set channels:{null}:pos.X,{cam}:focalLength"));
+    line(&mut e, &format!("operandi.key.set channels:{loc}:pos.X,{cam}:focalLength"));
     // A mesh outside the group, so the scene's .glb has something in it.
     line(&mut e, "mesh.new");
     e.set_mesh_data(
@@ -49,6 +53,7 @@ fn the_ae_export_kit_writes_the_groups_keys() {
         &format!(
             "import sys, types\nsys.path.insert(0, {:?})\nimport ae_export as kit\n\
              kit.start(types.SimpleNamespace(id='ae_export', folder={:?}))\n\
+             kit.addToGroup(items='{cam},{loc}')\nkit.addToGroup(items='{child}')\n\
              print(kit.export(path={:?}, start=0, end=10, scale=100, gltf=True))",
             kit.join("python").display().to_string(),
             out_dir.display().to_string(),
@@ -63,15 +68,27 @@ fn the_ae_export_kit_writes_the_groups_keys() {
         .expect("the data");
     let d: serde_json::Value = serde_json::from_str(data).expect("json");
     let layers = d["layers"].as_array().expect("layers");
-    assert_eq!(layers.len(), 2, "{d}");
+    assert_eq!(layers.len(), 3, "{d}");
+    // The group was made by the kit's command, one undo step each.
+    let g = e.scene.groups.iter().find(|g| g.name == "AE_Export").expect("group");
+    assert_eq!(e.scene.group_members(g.id), vec![cam, loc, child]);
+    // The child hangs from the exported locator in After Effects.
+    let kid = layers.iter().find(|l| l["id"] == serde_json::json!(child)).expect("child");
+    assert_eq!(kid["parent"], serde_json::json!(loc), "{kid}");
     assert!(!text.contains(&format!("\"id\":{other},")), "the item outside the group stayed out");
     let by_kind = |k: &str| layers.iter().find(|l| l["kind"] == k).expect(k);
-    let pos = by_kind("null")["tracks"]["position"].as_array().unwrap().clone();
+    let root = layers.iter().find(|l| l["id"] == serde_json::json!(loc)).expect("null");
+    let pos = root["tracks"]["position"].as_array().unwrap().clone();
     assert_eq!(pos.len(), 11);
     let width = d["width"].as_f64().unwrap();
     let x = |n: usize| pos[n][0].as_f64().unwrap();
-    assert!((x(0) - width / 2.0).abs() < 1e-6, "{d}");
-    assert!((x(10) - (width / 2.0 + 200.0)).abs() < 1e-6, "{d}");
+    // Relative to the comp's centre, which After Effects adds.
+    let _ = width;
+    assert!(x(0).abs() < 1e-6, "{d}");
+    assert!((x(10) - 200.0).abs() < 1e-6, "{d}");
+    // The child moves with its parent: its own position stays put.
+    let kp = kid["tracks"]["position"].as_array().unwrap();
+    assert_eq!(kp[0], kp[10], "{kid}");
     // Half the focal length, half the zoom.
     let zoom = by_kind("camera")["tracks"]["zoom"].as_array().unwrap().clone();
     let (z0, z10) = (zoom[0].as_f64().unwrap(), zoom[10].as_f64().unwrap());

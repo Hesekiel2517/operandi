@@ -19,6 +19,7 @@ from ae_export import aejsx
 
 GROUP = "AE_Export"
 SETTINGS = "ae_export_settings.json"
+INTO = ["new", "active", "name"]
 DEFAULTS = {
     "path": "~/Desktop/AE_Export.jsx",
     "group": GROUP,
@@ -26,6 +27,10 @@ DEFAULTS = {
     "centre": True,
     "gltf": False,
     "step": 1,
+    "into": "new",
+    "comp": "",
+    "hierarchy": True,
+    "light_percent": 100.0 / 3.0,
 }
 
 _kit = None
@@ -76,6 +81,8 @@ def _panel(key, value):
 
 def _fill_panel():
     for k, v in _settings.items():
+        if k == "into":
+            v = INTO.index(v) if v in INTO else 0
         _panel(k, v)
 
 
@@ -89,7 +96,10 @@ def _read_panel():
         return
     for k in DEFAULTS:
         if k in values and values[k] is not None:
-            _settings[k] = values[k]
+            v = values[k]
+            if k == "into":
+                v = _into(v)
+            _settings[k] = v
 
 
 def start(kit):
@@ -125,7 +135,32 @@ def collect(group=GROUP):
     if not kept:
         raise operandi.CommandError(
             "{} holds no camera, light, locator or mesh".format(source))
-    return kept, source
+    return kept, source, every
+
+
+def _into(v):
+    """A choice's index (the panel) or its word."""
+    try:
+        return INTO[int(v)]
+    except (ValueError, TypeError, IndexError):
+        v = str(v).strip().lower()
+        if v not in INTO:
+            raise operandi.CommandError("into is new, active or name")
+        return v
+
+
+def exported_parents(every, ids):
+    """Each exported item's nearest exported ancestor (None for none):
+    After Effects parents it to that layer."""
+    parent_of = {i["id"]: i.get("parent") for i in every}
+    out = {}
+    for i in ids:
+        p, seen = parent_of.get(i), set()
+        while p is not None and p not in ids and p not in seen:
+            seen.add(p)
+            p = parent_of.get(p)
+        out[i] = p if p in ids else None
+    return out
 
 
 def _frame(v):
@@ -135,18 +170,23 @@ def _frame(v):
 
 
 def export(path=None, group=None, start=None, end=None, step=None,
-           scale=None, centre=None, gltf=None, comp=None):
+           scale=None, centre=None, gltf=None, comp=None, into=None,
+           hierarchy=None, light_percent=None):
     """Writes the .jsx (and with gltf:true a .glb beside it)."""
     _read_panel()
+    if into is not None and str(into) != "":
+        into = _into(into)
     for key, value in (("path", path), ("group", group), ("step", step),
-                       ("scale", scale), ("centre", centre), ("gltf", gltf)):
+                       ("scale", scale), ("centre", centre), ("gltf", gltf),
+                       ("comp", comp), ("into", into), ("hierarchy", hierarchy),
+                       ("light_percent", light_percent)):
         if value is not None and str(value) != "":
             _settings[key] = value
     _keep()
     target = os.path.abspath(os.path.expanduser(str(_settings["path"])))
     if not target.lower().endswith(".jsx"):
         target += ".jsx"
-    items, source = collect(str(_settings["group"]) or GROUP)
+    items, source, every = collect(str(_settings["group"]) or GROUP)
     args = {"items": ",".join(str(i["id"]) for i in items),
             "step": max(1, int(float(_settings["step"])))}
     if _frame(start) is not None:
@@ -155,11 +195,16 @@ def export(path=None, group=None, start=None, end=None, step=None,
         args["end"] = _frame(end)
     sample = operandi.query("operandi.scene.sample", **args)
     try:
-        opts = aejsx.Options(scale=_settings["scale"], centre=_flag(_settings["centre"]),
-                             comp=comp or os.path.splitext(os.path.basename(target))[0])
+        opts = aejsx.Options(
+            scale=_settings["scale"], centre=_flag(_settings["centre"]),
+            comp=str(_settings["comp"] or "").strip()
+            or os.path.splitext(os.path.basename(target))[0],
+            into=_into(_settings["into"]), hierarchy=_flag(_settings["hierarchy"]),
+            light_percent=_settings["light_percent"])
+        parents = exported_parents(every, {i["id"] for i in items})
+        text, notes = aejsx.build(sample, opts, source=source, parents=parents)
     except ValueError as e:
         raise operandi.CommandError(str(e))
-    text, notes = aejsx.build(sample, opts, source=source)
     folder = os.path.dirname(target)
     if folder and not os.path.isdir(folder):
         raise operandi.CommandError("No folder {}".format(folder))
@@ -183,6 +228,27 @@ def export(path=None, group=None, start=None, end=None, step=None,
             status += "; no .glb: {}".format(e)
     _panel("status", status)
     return target
+
+
+def _group_items(items):
+    return {} if items is None or str(items).strip() == "" else {"items": str(items)}
+
+
+def addToGroup(group=None, items=None):
+    """Puts the selected items (or items:) into the export group, making
+    it when there is none."""
+    _read_panel()
+    name = str(group or _settings["group"] or GROUP)
+    operandi.run("operandi.itemGroup.add", name=name, **_group_items(items))
+    print("After Effects: added to {}".format(name))
+
+
+def removeFromGroup(group=None, items=None):
+    """Takes the selected items (or items:) out of the export group."""
+    _read_panel()
+    name = str(group or _settings["group"] or GROUP)
+    operandi.run("operandi.itemGroup.remove", name=name, **_group_items(items))
+    print("After Effects: taken out of {}".format(name))
 
 
 def options():

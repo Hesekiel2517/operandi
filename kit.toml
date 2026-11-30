@@ -1,7 +1,7 @@
 [kit]
 id = "ae_export"
 name = "After Effects Export"
-version = "0.1.0"
+version = "0.2.0"
 api_version = 2
 licence = "MIT"
 authors = ["Leonard Billeke"]
@@ -13,8 +13,20 @@ path = "python"
 [[python.command]]
 name = "export"
 label = "Export to After Effects"
-description = "Writes the AE_Export group's cameras, lights and locators (else the selected items) as a .jsx for After Effects (File > Scripts > Run Script File). path:, group:, start:, end:, step:, scale: (pixels per metre), centre:true (origin at the comp's centre), gltf:true (a .glb beside it), comp: (the comp's name)."
-args = ["path", "group", "start", "end", "step", "scale", "centre", "gltf", "comp"]
+description = "Writes the AE_Export group's cameras, lights and locators (else the selected items) as a .jsx for After Effects (File > Scripts > Run Script File). path:, group:, start:, end:, step:, scale: (pixels per metre), centre:true (origin at the comp's centre), gltf:true (a .glb beside it), comp: (the comp's name), into:new|active|name (a new comp, the open one or the one called comp:; again updates its layers), hierarchy:true (parented as in Operandi), light_percent: (After Effects % per unit of intensity)."
+args = ["path", "group", "start", "end", "step", "scale", "centre", "gltf", "comp", "into", "hierarchy", "light_percent"]
+
+[[python.command]]
+name = "addToGroup"
+label = "Add to AE Export Group"
+description = "Puts the selected items (or items:<ids>) into the export group (group:, default the panel's, AE_Export), making it when there is none."
+args = ["group", "items"]
+
+[[python.command]]
+name = "removeFromGroup"
+label = "Remove from AE Export Group"
+description = "Takes the selected items (or items:<ids>) out of the export group."
+args = ["group", "items"]
 
 [[python.command]]
 name = "options"
@@ -25,8 +37,17 @@ description = "Prints every setting."
 # Panel fields are named like the export's arguments: its button fills them in.
 
 [[menu]]
+path = "After Effects/Add Selected to AE_Export"
+command = "ae_export.addToGroup"
+
+[[menu]]
+path = "After Effects/Remove Selected from AE_Export"
+command = "ae_export.removeFromGroup"
+
+[[menu]]
 path = "After Effects/Export to After Effects"
 command = "ae_export.export"
+separator_before = true
 
 [[panel]]
 id = "export"
@@ -66,10 +87,39 @@ kind = "check"
 default = true
 
 [[panel.field]]
+key = "into"
+label = "Into"
+kind = "choice"
+choices = ["new", "active", "name"]
+default = 0
+
+[[panel.field]]
+key = "comp"
+label = "Comp Name"
+kind = "text"
+default = ""
+
+[[panel.field]]
+key = "hierarchy"
+label = "Keep Hierarchy"
+kind = "check"
+default = true
+
+[[panel.field]]
+key = "light_percent"
+label = "Light % per Intensity"
+kind = "number"
+default = 33.333
+
+[[panel.field]]
 key = "gltf"
 label = "Also Write .glb"
 kind = "check"
 default = false
+
+[[panel.button]]
+label = "Add Selected"
+command = "ae_export.addToGroup"
 
 [[panel.button]]
 label = "Export"

@@ -6,6 +6,7 @@ After Effects' object model (tests/fake_ae.js) to check what it builds.
 
 MIT, (c) 2026 Leonard Billeke. See LICENSE.
 """
+import json
 import math
 import os
 import random
@@ -68,7 +69,8 @@ sample = {"fps": 24, "start": 0, "end": 0, "step": 1,
                      "frames": [camera_frame(0, IDENT, [0, 0, 5])]}]}
 cam = aejsx.layers(sample, aejsx.Options())[0]
 assert cam["kind"] == "camera"
-assert close(cam["tracks"]["position"][0], [960, 540, -500]), cam
+# (The comp's centre is added in After Effects, for root layers.)
+assert close(cam["tracks"]["position"][0], [0, 0, -500]), cam
 assert close(cam["tracks"]["rotation"][0], [0, 0, 0]), cam
 # 50 mm on 36 mm film over 1920 px: Zoom = 1920 * 50 / 36.
 assert close(cam["tracks"]["zoom"][0], 1920 * 50 / 36.0, 0.05), cam["tracks"]["zoom"]
@@ -112,37 +114,155 @@ try:
 except ValueError:
     pass
 
-# 6. The script: keys on every frame, a still channel as one value, and
-# what After Effects builds from it (with Node.js).
+# 6. Hierarchy: a child keeps its world when After Effects composes it
+# with its parent (parent world x local), the parent scaled and turned.
+par_m = [[2 * v for v in row] for row in aejsx.rotation_from_euler([10, 20, 30])]
+child_m = aejsx.rotation_from_euler([-40, 5, 70])
+tree = {**sample, "items": [
+    {"id": 1, "name": "Parent", "kind": "groupLocator", "parent": None,
+     "frames": [{"frame": 0, "world": rows_from(par_m, [1, 2, 3])}]},
+    {"id": 2, "name": "Child", "kind": "groupLocator", "parent": 1,
+     "frames": [{"frame": 0, "world": rows_from(child_m, [-1, 0.5, 2])}]},
+    {"id": 3, "name": "Cam", "kind": "camera", "parent": 2,
+     "frames": [camera_frame(0, rot_y(30), [0, 0, 4])]},
+]}
+got = {l["name"]: l for l in aejsx.layers(tree, aejsx.Options())}
+assert got["Child"]["parent"] == 1 and got["Cam"]["parent"] == 2 and got["Parent"]["parent"] is None
+
+
+def ae_world(layer, n=0):
+    """What After Effects makes of a layer: T R S (anchor 0), through its
+    parents."""
+    t = layer["tracks"]
+    r = aejsx.rotation_from_euler(t["rotation"][n])
+    sc = [v / 100.0 for v in t["scale"][n]] if layer["kind"] == "null" else [1, 1, 1]
+    lin = [[r[i][k] * sc[k] for k in range(3)] for i in range(3)]
+    pos = t["position"][n]
+    if layer["parent"] is None:
+        return lin, pos
+    plin, ppos = ae_world(by_id[layer["parent"]], n)
+    return aejsx._mul(plin, lin), [ppos[i] + sum(plin[i][k] * pos[k] for k in range(3)) for i in range(3)]
+
+
+by_id = {l["id"]: l for l in got.values()}
+flat = {l["name"]: l for l in aejsx.layers(tree, aejsx.Options(hierarchy=False))}
+for name in ("Child", "Cam"):
+    lin, pos = ae_world(got[name])
+    r = aejsx.rotation_from_euler(flat[name]["tracks"]["rotation"][0])
+    sc = [v / 100.0 for v in flat[name]["tracks"]["scale"][0]] if name != "Cam" else [1, 1, 1]
+    want = [[r[i][k] * sc[k] for k in range(3)] for i in range(3)]
+    assert close(lin, want, 1e-6), (name, lin, want)
+    assert close(pos, flat[name]["tracks"]["position"][0], 1e-6), name
+# With parents given (the nearest exported ancestor), they win.
+got = aejsx.layers(tree, aejsx.Options(), parents={1: None, 2: None, 3: 1})
+assert [l["parent"] for l in got] == [None, None, 1]
+
+# 7. Lights: intensity per unit (3 = 100 %), a hidden light dark, colour
+# keyed; the spot's feather is its soft band over the half cone.
+lamp = {**sample, "end": 1, "items": [{"id": 9, "name": "Key", "kind": "light", "parent": None, "frames": [
+    {"frame": f, "world": rows_from(IDENT, [0, 3, 0]), "visible": f == 0,
+     "light": {"kind": "spot", "intensity": 3.0 * (f + 1), "color": [1, .5, f], "shadows": True,
+               "cone_angle": 40.0, "soft_edge": 10.0, "radius": 0.1}} for f in range(2)]}]}
+L = aejsx.layers(lamp, aejsx.Options())[0]
+assert close(L["tracks"]["intensity"], [100.0, 0.0], 1e-3), L["tracks"]["intensity"]
+assert close(L["tracks"]["color"][1], [1, .5, 1])
+assert close(L["light"]["feather"], 50.0) and close(L["light"]["cone"], 40.0)
+
+# 8. The script in After Effects' place (Node.js): a new comp, then the
+# same export into it again (updates, no copies), then into an open comp
+# of another size.
 anim = {"fps": 25, "start": 10, "end": 14, "step": 1,
         "render": {"width": 1280, "height": 720}, "render_camera": 7,
         "items": [
             {"id": 3, "name": "Null A", "kind": "groupLocator", "parent": None,
              "frames": [{"frame": f, "world": rows_from(IDENT, [f * 0.1, 0, 0])}
                         for f in range(10, 15)]},
+            {"id": 4, "name": "Null B", "kind": "locator", "parent": 3,
+             "frames": [{"frame": f, "world": rows_from(IDENT, [f * 0.1, 1, 0])}
+                        for f in range(10, 15)]},
             {"id": 7, "name": "Cam", "kind": "camera", "parent": None,
-             "frames": [camera_frame(f, rot_y(f), [0, 1, 5]) for f in range(10, 15)]},
+             "frames": [dict(camera_frame(f, rot_y(f), [0, 1, 5]))
+                        for f in range(10, 15)]},
             {"id": 9, "name": "Key", "kind": "light", "parent": None,
              "frames": [{"frame": f, "world": rows_from(IDENT, [0, 3, 0]),
-                         "light": {"kind": "spot", "intensity": 1, "color": [1, .5, .25],
+                         "light": {"kind": "spot", "intensity": 3.0, "color": [1, .5, .25],
                                    "shadows": True, "cone_angle": 40.0, "soft_edge": 10.0,
                                    "radius": 0.1}} for f in range(10, 15)]},
         ]}
-text, notes = aejsx.build(anim, aejsx.Options(comp="Shot 1"), source="group AE_Export")
-assert notes == []
-assert text.startswith("// Made by Operandi")
-assert "app.beginUndoGroup" in text and "Shot 1" in text
+for n, f in enumerate(anim["items"][2]["frames"]):
+    f["camera"] = dict(f["camera"], lens_shift=[0.1 * n, -0.05])
+text, notes = aejsx.build(anim, aejsx.Options(comp="Shot 1", into="name"), source="group AE_Export")
+assert notes == [] and text.startswith("// Made by Operandi") and "Shot 1" in text
 
 node = shutil.which("node")
 if node:
     folder = tempfile.mkdtemp()
-    jsx = os.path.join(folder, "scene.jsx")
-    with open(jsx, "w") as f:
-        f.write(text)
-    out = subprocess.run([node, os.path.join(HERE, "fake_ae.js"), jsx],
-                         capture_output=True, text=True)
-    assert out.returncode == 0, out.stderr + out.stdout
-    print(out.stdout.strip())
+
+    def write(name, body):
+        path = os.path.join(folder, name)
+        with open(path, "w") as f:
+            f.write(body)
+        return path
+
+    def ae(*args):
+        out = subprocess.run([node, os.path.join(HERE, "fake_ae.js")] + list(args),
+                             capture_output=True, text=True)
+        assert out.returncode == 0, out.stderr + out.stdout
+        return json.loads(out.stdout)
+
+    first = write("a.jsx", text)
+    one = ae(first)
+    assert len(one) == 1
+    c = one[0]
+    assert (c["name"], c["width"], c["height"], c["fps"]) == ("Shot 1", 1280, 720, 25)
+    assert close(c["duration"], 5 / 25) and close(c["start"], 10 / 25)
+    order = [(l["kind"], l["name"]) for l in c["layers"]]
+    assert order[0] == ("camera", "Cam") and order[1] == ("solid", "Operandi Lens Shift"), order
+    lay = {l["name"]: l for l in c["layers"]}
+    T = "ADBE Transform Group"
+    assert lay["Null B"]["parent"] == "Null A" and lay["Null A"]["parent"] is None
+    # Null B sits 1 m up from Null A all along: one value, no keys.
+    assert close(lay["Null B"][T]["ADBE Position"], [0, -100, 0]), lay["Null B"][T]
+    pa = lay["Null A"][T]["ADBE Position"]["keys"]
+    assert close(pa[4][0], 4 / 25) and close(pa[4][1], [640 + 140, 360, 0])
+    assert lay["Null A"][T]["ADBE Anchor Point"] == [0, 0, 0] and lay["Null A"]["threeD"]
+    assert lay["Cam"]["autoOrient"] == "NO_AUTO_ORIENT"
+    zoom = lay["Cam"]["ADBE Camera Options Group"]["ADBE Camera Zoom"]
+    assert abs(zoom - 1280 * 50 / 36) < 0.2, zoom
+    assert lay["Key"]["lightType"] == "SPOT"
+    lo = lay["Key"]["ADBE Light Options Group"]
+    assert close(lo["ADBE Light Intensity"], 100.0, 1e-3) and close(lo["ADBE Light Cone Feather 2"], 50)
+    shift = lay["Operandi Lens Shift"]
+    assert shift["adjustment"]
+    sk = shift["ADBE Effect Parade"]["ADBE Geometry2"]["ADBE Geometry2-0002"]["keys"]
+    assert close(sk[0][1], [640, 360 - 0.05 * 720]) and close(sk[2][1], [640 - 0.2 * 1280, 324])
+
+    # Again into the same comp: the same layers, updated; an item left out
+    # loses its layer, the lens shift goes when there is none.
+    anim2 = json.loads(json.dumps(anim))
+    anim2["items"] = [i for i in anim2["items"] if i["id"] != 4]
+    for f in anim2["items"][1]["frames"]:
+        f["camera"]["lens_shift"] = [0, 0]
+    second = write("b.jsx", aejsx.build(anim2, aejsx.Options(comp="Shot 1", into="name"))[0])
+    two = ae(first, second)
+    assert len(two) == 1, [c["name"] for c in two]
+    names = sorted(l["name"] for l in two[0]["layers"])
+    assert names == ["Cam", "Key", "Null A"], names
+
+    # Into an open comp of another size and start: centred there, the
+    # field of view kept (zoom scaled), keys at the frames' own times.
+    third = write("c.jsx", aejsx.build(anim2, aejsx.Options(into="active"))[0])
+    three = ae("--comp", "Plate,1920,1080,25,0", third)
+    c = three[0]
+    lay = {l["name"]: l for l in c["layers"]}
+    pa = lay["Null A"][T]["ADBE Position"]["keys"]
+    assert close(pa[0][0], 10 / 25) and close(pa[0][1], [960 + 100, 540, 0]), pa[0]
+    zoom = lay["Cam"]["ADBE Camera Options Group"]["ADBE Camera Zoom"]
+    assert abs(zoom - 1920 * 50 / 36) < 0.3, zoom
+    # into active with no comp open is refused with a message.
+    out = subprocess.run([node, os.path.join(HERE, "fake_ae.js"), third], capture_output=True, text=True)
+    assert out.returncode != 0 and "Open the comp" in out.stderr, out.stderr
+    print("fake After Effects: new comp, update, open comp all as expected")
 else:
     print("Node.js not found: the script wasn't run against the stand-in")
 

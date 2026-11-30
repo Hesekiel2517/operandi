@@ -134,4 +134,41 @@ try:
 except CommandError as e:
     assert "No folder" in str(e), e
 
+# Into: the panel's choice index or a word; a bad word is refused.
+PANEL["path"] = os.path.join(folder, "into.jsx")
+PANEL["into"] = 1
+kit.export()
+assert '"into":"active"' in open(os.path.join(folder, "into.jsx")).read()
+try:
+    kit.export(into="sideways")
+    raise AssertionError("bad into accepted")
+except CommandError as e:
+    assert "into" in str(e), e
+PANEL["into"] = 0
+
+# The nearest exported ancestor is the After Effects parent, past items
+# that aren't exported.
+every = [{"id": 1, "parent": None}, {"id": 2, "parent": 1}, {"id": 3, "parent": 2},
+         {"id": 4, "parent": 3}, {"id": 5, "parent": None}]
+assert kit.exported_parents(every, {1, 4, 5}) == {1: None, 4: 1, 5: None}
+
+# Hierarchy reaches the script: a locator under a non-exported group
+# under the exported camera is parented to the camera.
+ITEMS[:] = [
+    {"id": 2, "name": "Cam", "kind": "camera", "groups": ["AE_Export"], "selected": False, "parent": None},
+    {"id": 5, "name": "Rig", "kind": "groupLocator", "groups": [], "selected": False, "parent": 2},
+    {"id": 6, "name": "Tip", "kind": "locator", "groups": ["AE_Export"], "selected": False, "parent": 5},
+]
+kit.export(path=os.path.join(folder, "tree.jsx"))
+assert '"id":6,"parent":2' in open(os.path.join(folder, "tree.jsx")).read()
+
+# The group commands run Operandi's item group commands.
+RUN.clear()
+kit.addToGroup()
+kit.removeFromGroup(items="6")
+kit.addToGroup(group="Shot 2", items="2,6")
+assert RUN == [("operandi.itemGroup.add", {"name": "AE_Export"}),
+               ("operandi.itemGroup.remove", {"name": "AE_Export", "items": "6"}),
+               ("operandi.itemGroup.add", {"name": "Shot 2", "items": "2,6"})], RUN
+
 print("kit: all checks passed")
