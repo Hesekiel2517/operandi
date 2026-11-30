@@ -22,8 +22,10 @@
 //! What runs: `cable_build::build` with the kit's geometry core
 //! (`cable_*` files). The kit's Modo glue (channels, mesh access, the
 //! Check Geometry and Assign Slots commands) is rewritten here against
-//! Operandi's mesh. Provisional: there is no Check Geometry report or
-//! Assign Slots button yet.
+//! Operandi's mesh. Assign Slots: the op notes the slot order that sorts
+//! the wires by exit angle, and `cable.assignSlots` (the Properties
+//! panel's button) writes it into Slot Order. The kit's Check Geometry
+//! report is left out; the op's notes carry its warnings.
 use crate::cable_build::{self, CablePath, Settings};
 use crate::cable_bundle::{self, BundleSettings, TieSettings};
 use crate::cable_inputs::{self, RadiusMode};
@@ -43,6 +45,9 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 pub const ID: &str = "cable.geometry";
+/// The note that carries Assign Slots' suggestion: the slot order that
+/// sorts the wires round each mouth by their exit angle.
+pub const SLOT_NOTE: &str = "Assign Slots would set Slot Order to ";
 /// Radius maps tried when Radius Map is empty: Cable Sim's output first.
 pub const RADIUS_AUTO: [&str; 2] = ["cable_sim_radius", "cable_radius"];
 /// Radius Map value for "no map".
@@ -727,6 +732,16 @@ impl TypedOp for CableGeometryOp {
 
         let mut geo = cable_build::build(&paths, &settings);
         let n_cable_polys = geo.polys.len();
+        let squeeze = |t: &str| t.split_whitespace().collect::<String>();
+        if !geo.slot_suggestion.is_empty()
+            && squeeze(&geo.slot_suggestion) != squeeze(&self.slot_order)
+        {
+            say(
+                ctx,
+                &mut seen,
+                format!("{SLOT_NOTE}{}", geo.slot_suggestion),
+            );
+        }
 
         let mut tie_index = None;
         let mut cables_info = std::collections::BTreeMap::new();
@@ -934,6 +949,49 @@ pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
         )
         .with_groups(&[("cable", "Cables")]),
     )]
+}
+
+/// The slot order a Cable Geometry step's last run suggests, from its
+/// status; `None` when there is nothing to sort or it is already sorted.
+pub fn slot_suggestion(status: Option<&crate::mesh_stack::OpStatus>) -> Option<String> {
+    match status {
+        Some(crate::mesh_stack::OpStatus::Noted(notes)) => notes
+            .iter()
+            .find_map(|n| n.text.strip_prefix(SLOT_NOTE).map(str::to_owned)),
+        _ => None,
+    }
+}
+
+/// `cable.assignSlots`: writes the slot order the step notes (wires
+/// sorted by exit angle at the current time) into Slot Order, one undo
+/// step. The op doesn't sort by itself in every run: that would not stay
+/// put over time.
+pub(crate) fn assign_slots_command(
+    e: &crate::Editor,
+    op: crate::mesh_stack_editor::OpRef,
+) -> Result<crate::Command> {
+    let item = e.scene.item(op.item).ok_or("The item is gone")?;
+    let stack = item
+        .mesh_stack
+        .as_ref()
+        .ok_or("The item has no Mesh Stack")?;
+    let index = stack.index_of(op.op).ok_or("The mesh operation is gone")?;
+    if stack.ops[index].kind.type_id() != ID {
+        return Err("Only a Cable Geometry mesh operation can assign slots".into());
+    }
+    let evaluated = e
+        .mesh_stack
+        .current(&e.scene, item)
+        .ok_or("The Mesh Stack could not be evaluated")?;
+    let Some(slots) = slot_suggestion(evaluated.statuses.get(index)) else {
+        return Err(
+            "Nothing to assign: no sheath with wires, or Slot Order already sorts them by exit angle"
+                .into(),
+        );
+    };
+    let mut values = serde_json::Map::new();
+    values.insert("slotOrder".into(), slots.into());
+    Ok(crate::Command::MeshOpSet { op, values })
 }
 
 #[cfg(test)]

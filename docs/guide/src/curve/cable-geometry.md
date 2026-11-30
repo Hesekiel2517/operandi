@@ -17,7 +17,7 @@ The drawn curves are replaced by the cables. Turn on **Keep Curves** to keep the
 2. Draw each wire as its own curve, starting exactly at an end point of the sheath (snap onto that point).
 3. Set **Wire Radius** to the wires' radius, or give the wires a smaller radius with the `cable_radius` weight map.
 
-The sheath gets a hollow mouth at that end, and every wire starts hidden inside it on its own slot, leaves the mouth parallel to the sheath and bends onto its curve over **Fan Length**. **Slot Order** sets the order of the wires round the mouth, for example `3,1,2@40` (path numbers, then a start angle in degrees; several mouths are separated by `;`).
+The sheath gets a hollow mouth at that end, and every wire starts hidden inside it on its own slot, leaves the mouth parallel to the sheath and bends onto its curve over **Fan Length**. **Slot Order** sets the order of the wires round the mouth, for example `3,1,2@40` (path numbers, then a start angle in degrees; several mouths are separated by `;`). **Assign Slots** in the operation's **Slots** section (or `cable.assignSlots`) writes the order that sorts the wires round each mouth by the direction they leave in, so none cross; the operation's note shows that order until it is applied. It is taken at the current frame and isn't updated by itself, so the cable doesn't jump over time.
 
 ## A bundle with cable ties
 

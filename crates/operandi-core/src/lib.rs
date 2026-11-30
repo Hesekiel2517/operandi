@@ -557,7 +557,7 @@ mod meshop_bezier_deformer;
 #[path = "meshops/meshop_bridge.rs"]
 mod meshop_bridge;
 #[path = "meshops/meshop_cable_geometry.rs"]
-mod meshop_cable_geometry;
+pub mod meshop_cable_geometry;
 #[path = "meshops/meshop_cable_grow.rs"]
 mod meshop_cable_grow;
 #[path = "meshops/meshop_cable_sim.rs"]

@@ -688,6 +688,8 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `deformer` (string): The Wrap op, op:<item>:<op>; default the selected one.
 - **`cable.simulate`** — Simulate a Cable Sim mesh operation, as its Simulate button does: pin the drawn cable's ends to parts of the scene, solve every sample from Start Frame to End Frame with collision, and save the bake with the step. Refuses when the op isn't a Cable Sim or no end can be pinned.
   - `deformer` (string): The Cable Sim op, op:<item>:<op>; default the selected one.
+- **`cable.assignSlots`** — Write the slot order that sorts the wires round each sheath mouth by their exit angle (at the current time) into the Cable Geometry step's Slot Order, as its Assign Slots button does. Refuses when the op isn't a Cable Geometry or there is nothing to sort.
+  - `deformer` (string): The Cable Geometry op, op:<item>:<op>; default the selected one.
 - **`mesh.freeze`** — Freeze the selected mesh's whole Mesh Stack into a plain mesh. No arguments.
 - **`mirror.clone.create`** — Add a Mirror mesh operation (a Clone Effector with a pmodel.mirror generator) to the selected mesh, as meshop.create does. No arguments.
 - **`array.clone.create`** — Add an Array mesh operation (a Clone Effector with a pmodel.array generator) to the selected mesh, as meshop.create does. No arguments.

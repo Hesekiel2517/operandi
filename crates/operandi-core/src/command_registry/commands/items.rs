@@ -291,6 +291,19 @@ pub(super) const COMMANDS: &[Entry] = &[
             )],
         )
         .example("cable.simulate deformer:op:2:5"),
+    // Cable Geometry's Assign Slots button as a command (qkCableKit port).
+    script("cable.assignSlots", Modeling, "Sorts a Cable Geometry step's wires round their sheath by exit angle.")
+        .operandi()
+        .undo()
+        .headless(
+            "Write the slot order that sorts the wires round each sheath mouth by their exit angle (at the current time) into the Cable Geometry step's Slot Order, as its Assign Slots button does. Refuses when the op isn't a Cable Geometry or there is nothing to sort.",
+            &[jopt(
+                "deformer",
+                "string",
+                "The Cable Geometry op, op:<item>:<op>; default the selected one.",
+            )],
+        )
+        .example("cable.assignSlots deformer:op:2:5"),
     script("mesh.freeze", Modeling, "Freezes the selected mesh's whole Mesh Stack.")
         .undo()
         .headless(

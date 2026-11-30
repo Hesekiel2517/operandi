@@ -213,8 +213,9 @@ fn headless_entries_carry_their_arguments() {
     // meshop.falloffLinkSet and meshop.falloffMove (#118),
     // operandi.acs.controllerTurn (ACS3 port phase 2),
     // operandi.render.rendererSetting (Hydra H2),
-    // operandi.passGroup.addItems / removeItems (#188), plus cable.simulate.
-    assert_eq!(crate::command_exec::specs().count(), 412);
+    // operandi.passGroup.addItems / removeItems (#188), plus cable.simulate
+    // and cable.assignSlots.
+    assert_eq!(crate::command_exec::specs().count(), 413);
 }
 
 #[test]

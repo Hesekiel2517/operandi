@@ -148,3 +148,33 @@ pub(crate) fn section(
     });
     failed
 }
+
+/// Cable Geometry's Assign Slots row: writes the slot order its last run
+/// suggests (wires sorted round each mouth by exit angle) into Slot Order,
+/// as `cable.assignSlots` does.
+pub(crate) fn geometry_section(
+    ui: &mut egui::Ui,
+    status: Option<&operandi_core::mesh_stack::OpStatus>,
+    changes: &mut serde_json::Map<String, serde_json::Value>,
+) {
+    use crate::form::rows;
+    let suggestion = operandi_core::meshop_cable_geometry::slot_suggestion(status);
+    rows::section(ui, "Slots", false, |ui| {
+        use crate::unavailable::Gate;
+        let why = suggestion
+            .is_none()
+            .then_some("No sheath with wires, or Slot Order already sorts them");
+        let button = ui
+            .gated_ui(why, |ui| rows::button(ui, "Assign Slots"))
+            .inner
+            .on_hover_text(
+                "Sort the wires round each sheath mouth by their exit angle so none cross, \
+                 and write that order into Slot Order",
+            );
+        if button.clicked()
+            && let Some(s) = suggestion
+        {
+            changes.insert("slotOrder".into(), s.into());
+        }
+    });
+}
