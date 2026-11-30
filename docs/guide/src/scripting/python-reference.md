@@ -117,6 +117,7 @@ These commands answer a question and change nothing. Ask them with `operandi.que
 | `operandi.rig.query` | Reads the rig pieces (all, or one item's) with their channels, inputs, outputs and state, and the item's evaluated world, driven channels and pivot, as JSON. | `operandi.rig.query` |
 | `operandi.rig.schematic` | Reads the Schematic's nodes (items and rig pieces), their ports and wires as JSON. | `operandi.rig.schematic` |
 | `operandi.rig.workspaces` | Reads the Schematic workspaces and their node places as JSON. | `operandi.rig.workspaces` |
+| `operandi.scene.sample` | Reads chosen items' world matrices, and cameras' lenses and lights' values, on every frame of a range as JSON, for exporters that bake animation; the document's time doesn't move. | `operandi.scene.sample items:12,14 start:0 end:120` |
 | `operandi.scene.snapshot` | Reads the evaluated scene for a bridge to an outside renderer as JSON: render size, render camera, shown meshes with world matrix and revision, materials by tag, environment, lights, Replicators as scatters, Render Outputs; geometry: adds points, polygons, tags, UVs and normals. | `operandi.scene.snapshot geometry:all` |
 | `operandi.skel.query` | Reads the skeleton's joints as JSON: parent, children, first child, world position, bone length and axes. | `operandi.skel.query` |
 | `operandi.skin.query` | Reads a bound mesh's skin as JSON: channels and joints; with vertex, its weights and deformed position at a time. | `operandi.skin.query vertex:0` |
