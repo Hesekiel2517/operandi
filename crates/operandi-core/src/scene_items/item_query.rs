@@ -34,7 +34,7 @@ pub fn kind(i: &crate::Item) -> &'static str {
 }
 
 /// `operandi.item.list [tag:<Type>] [value:<v>]`: id, name, kind, parent,
-/// visible and tags of each item, in Items-list order; with `tag`, only the
+/// visible, tags and item groups of each item, in Items-list order; with `tag`, only the
 /// items that have that tag (with `value`, that value too).
 pub fn answer(
     e: &crate::Editor,
@@ -79,8 +79,101 @@ pub fn answer(
                     "selected": e.scene.selection.item == Some(i.id)
                         || e.scene.selection.also.contains(&i.id),
                     "tags": tags,
+                    // The item groups it is in, by name (Groups panel).
+                    "groups": e
+                        .scene
+                        .groups_of(i.id)
+                        .into_iter()
+                        .filter_map(|g| e.scene.group(g).map(|g| g.name.clone()))
+                        .collect::<Vec<_>>(),
                 })
             })
             .collect();
     Some(Ok(Value::Array(items).to_string()))
+}
+
+/// `operandi.itemGroup.add name:<group> [items:<ids>]` and
+/// `operandi.itemGroup.remove name:<group> [items:<ids>]`: put items (by
+/// default the selected ones) into the item group called `name`, making
+/// it when there is none, or take them out; one undo step. For scripts and
+/// kits (an exporter's AE_Export group) as the Groups panel does it.
+pub fn group_run(
+    e: &mut crate::Editor,
+    name: &str,
+    a: &Map<String, Value>,
+) -> Result<Option<crate::Command>, String> {
+    let group = a
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .ok_or(format!("{name} needs name:<group>"))?;
+    let items: Vec<u64> = match a.get("items") {
+        None | Some(Value::Null) => {
+            let s = &e.scene.selection;
+            s.item.into_iter().chain(s.also.iter().copied()).collect()
+        }
+        Some(v) => {
+            let text = match v {
+                Value::String(t) => t.clone(),
+                other => other.to_string(),
+            };
+            text.split(',')
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .map(|p| {
+                    p.parse::<u64>()
+                        .map_err(|_| format!("items: {p} isn't an item id"))
+                        .and_then(|id| e.scene.item(id).map(|_| id).ok_or(format!("No item {id}")))
+                })
+                .collect::<Result<_, _>>()?
+        }
+    };
+    let mut unique = Vec::new();
+    for id in items {
+        if !unique.contains(&id) {
+            unique.push(id);
+        }
+    }
+    if unique.is_empty() {
+        return Err("Select the items first".into());
+    }
+    let found = e
+        .scene
+        .groups
+        .iter()
+        .find(|g| g.name == group)
+        .map(|g| g.id);
+    match (name, found) {
+        ("operandi.itemGroup.add", None) => Ok(Some(crate::Command::NewGroup {
+            name: Some(group.to_string()),
+            members: unique,
+        })),
+        ("operandi.itemGroup.add", Some(g)) => {
+            let members = e.scene.group_members(g);
+            let new: Vec<u64> = unique
+                .into_iter()
+                .filter(|i| !members.contains(i))
+                .collect();
+            if new.is_empty() {
+                return Err(format!("They are already in {group}"));
+            }
+            Ok(Some(crate::Command::AddToGroup {
+                group: g,
+                items: new,
+            }))
+        }
+        (_, None) => Err(format!("No item group {group}")),
+        (_, Some(g)) => {
+            let members = e.scene.group_members(g);
+            let out: Vec<u64> = unique.into_iter().filter(|i| members.contains(i)).collect();
+            if out.is_empty() {
+                return Err(format!("None of them is in {group}"));
+            }
+            Ok(Some(crate::Command::RemoveFromGroup {
+                group: g,
+                items: out,
+            }))
+        }
+    }
 }

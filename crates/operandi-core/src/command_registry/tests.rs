@@ -215,8 +215,9 @@ fn headless_entries_carry_their_arguments() {
     // operandi.render.rendererSetting (Hydra H2),
     // operandi.passGroup.addItems / removeItems (#188), cable.simulate,
     // operandi.kit.panelGet, operandi.item.list (kit Python parts),
-    // operandi.groups.* (4) and operandi.scene.snapshot.
-    assert_eq!(crate::command_exec::specs().count(), 419);
+    // operandi.groups.* (4), operandi.scene.snapshot and
+    // operandi.scene.sample and operandi.itemGroup.add/remove (exporters).
+    assert_eq!(crate::command_exec::specs().count(), 422);
 }
 
 #[test]
