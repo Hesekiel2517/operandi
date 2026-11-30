@@ -911,6 +911,9 @@ pub(crate) fn script_command(
         "cable.simulate" => {
             crate::meshop_cable_sim::simulate_command(e, op_or_selected("deformer")?)?
         }
+        "cable.assignSlots" => {
+            crate::meshop_cable_geometry::assign_slots_command(e, op_or_selected("deformer")?)?
+        }
         // Registry rev 3: the menu's Mirror and Array (a Clone Effector
         // with its generator).
         "mirror.clone.create" => Command::MeshOpCreate("mirror.clone.item".into()),

@@ -108,13 +108,35 @@ fn cable_geometry_builds_a_sheath_with_wires_from_wire_radius() {
     let (a, b) = (wire(0.02), wire(-0.02));
     let base = lines(&[&straight(5, 0.1), &a, &b], CurveKind::Line);
     let (mut e, id) = with_base(base);
-    add(
+    let op = add(
         &mut e,
         id,
         "cable.geometry",
         json!({ "wireRadius": 0.001, "stripEnds": 1, "subdivide": 4 }),
     );
+    // Assign Slots: the step notes the order, the command writes it, and
+    // the note goes.
+    let r = e
+        .mesh_stack
+        .current(&e.scene, e.scene.item(id).unwrap())
+        .unwrap();
+    let suggested =
+        operandi_core::meshop_cable_geometry::slot_suggestion(r.statuses.last()).unwrap();
+    let line = format!("cable.assignSlots deformer:op:{}:{}", op.item, op.op);
+    command_line::run_line(&mut e, &line)
+        .expect("headless")
+        .unwrap();
+    let values = e.scene.item(id).unwrap().mesh_stack.as_ref().unwrap().ops[0]
+        .kind
+        .values();
+    assert_eq!(values["slotOrder"], json!(suggested));
     let m = ok(&e, id);
+    assert!(
+        command_line::run_line(&mut e, &line)
+            .expect("headless")
+            .is_err(),
+        "nothing left to assign"
+    );
     let mats: std::collections::BTreeSet<&str> =
         m.faces.iter().map(|f| f.material.as_str()).collect();
     assert!(mats.contains("Default Core 1"), "{mats:?}");

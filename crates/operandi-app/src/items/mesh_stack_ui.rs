@@ -1629,6 +1629,10 @@ impl Operandi {
             {
                 self.status = e;
             }
+            if def.id() == operandi_core::meshop_cable_geometry::ID {
+                let status = evaluated.and_then(|e| e.statuses.get(index));
+                crate::cable_sim_ui::geometry_section(ui, status, &mut changes);
+            }
             if def.id() == operandi_core::meshblend::MESHBLEND_OP {
                 let status = evaluated.and_then(|e| e.statuses.get(index));
                 (blend_commands, blend_dragged) =

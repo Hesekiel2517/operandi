@@ -7,18 +7,21 @@
 //!
 //! The bake lives in the op's saved values (`cache`), so the scene carries
 //! it. Pins and colliders are the op's item lists; empty lists mean
-//! automatic (every other shown mesh). Not ported yet (provisional): the
-//! Goal morph, the Driver Value input, friction (experimental in the kit)
-//! and aborting a running bake.
+//! automatic (every other shown mesh). A relative morph `cable_goal` on
+//! the drawn curves is the Goal: soft springs pull the cable into that
+//! shape at one end of the range. A driver channel (any keyable channel of
+//! any item) spreads the samples evenly over its value and can play the
+//! bake back instead of the time. Friction stays off, as in the kit
+//! (experimental there).
 use crate::cable_sim_bake::{
-    self as bake, BakeInput, GrowthPlan, HOLD, LOOP, PINGPONG, Playback, SimCache, growth_plan,
-    growth_trim, growth_windows, wrap_time,
+    self as bake, BakeInput, Goal, GrowthPlan, HOLD, LOOP, PINGPONG, Playback, SimCache,
+    growth_plan, growth_trim, growth_windows, wrap_time,
 };
 use crate::cable_sim_newton::{quality_lengths, settings_for};
 use crate::cable_sim_rod::{BuildSettings, PRESETS, RodSystem, break_symmetry, build, quat};
 use crate::cable_sim_scene::{
     Candidate, ColliderScene, Pin, PointCollider, apply_pins, bounds, corners, find_pin,
-    is_degenerate, place_pins, safe_inv, sample_triangles,
+    goal_targets, is_degenerate, place_pins, safe_inv, sample_triangles,
 };
 use crate::curves::{self, CurveKind};
 use crate::mesh_stack_builtin::{check, choice, count, distance};
@@ -29,6 +32,7 @@ use glam::{DMat3, DMat4, DVec3, DVec4};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 pub const ID: &str = "cable.sim";
 /// Written for Cable Geometry: radius per point, in millimetres.
@@ -37,15 +41,30 @@ pub const RADIUS_OUT: &str = "cable_sim_radius";
 pub const RADIUS_IN: &str = "cable_radius";
 /// Read from the drawn curves: stiffness factor per curve.
 pub const STIFFNESS_IN: &str = "cable_stiffness";
+/// Read from the drawn curves: the Goal, a relative morph.
+pub const GOAL_IN: &str = "cable_goal";
+/// Input modes.
+pub const INPUT_TIMELINE: u32 = 0;
+pub const INPUT_PROGRESS: u32 = 1;
+pub const INPUT_DRIVER: u32 = 2;
 pub const NORMAL_OUT: &str = crate::meshop_cable_geometry::NORMAL_MAP;
 const DENSE_STEPS: usize = 32;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct CableSimOp {
-    /// 0 Timeline, 1 Progress.
+    /// 0 Timeline, 1 Progress, 2 Driver.
     pub input_mode: u32,
     pub progress: f64,
+    /// The driving channel: an item and one of its keyable channels
+    /// (`rot.Y`). Set, it spreads the bake's samples evenly over its value;
+    /// Input Driver plays the bake back from it.
+    pub driver_item: u64,
+    pub driver_channel: String,
+    /// The driver's value at the Start and the End Frame (Simulate writes
+    /// them; they can be set by hand).
+    pub driver_start: f64,
+    pub driver_end: f64,
     pub growth: f64,
     pub growth_min_tip: f64,
     /// 0 Hold, 1 Loop, 2 Ping-Pong.
@@ -76,14 +95,22 @@ pub struct CableSimOp {
     pub skin: f64,
     /// 0 Fine, 1 Normal.
     pub quality: u32,
+    /// Goal morph: 0 Off, 1 Hint (lets go before storing), 2 Hold.
+    pub goal_mode: u32,
+    pub goal_strength: f64,
+    pub goal_fade: f64,
     pub cache: Option<SimCache>,
 }
 
 impl Default for CableSimOp {
     fn default() -> Self {
         Self {
-            input_mode: 0,
+            input_mode: INPUT_TIMELINE,
             progress: 1.,
+            driver_item: 0,
+            driver_channel: String::new(),
+            driver_start: 0.,
+            driver_end: 1.,
             growth: 1.,
             growth_min_tip: 0.,
             before_start: HOLD,
@@ -109,6 +136,9 @@ impl Default for CableSimOp {
             collide: true,
             skin: 0.0002,
             quality: 1,
+            goal_mode: 1,
+            goal_strength: 0.5,
+            goal_fade: 0.5,
             cache: None,
         }
     }
@@ -214,17 +244,220 @@ fn triangles(mesh: &Mesh) -> Vec<[usize; 3]> {
         .collect()
 }
 
-/// What Simulate or Check Pins found: the new cache (Simulate only) and
-/// the log lines.
+/// The Goal morph's offset of a curve, at `count` points spread evenly
+/// along it: the control points' offsets, interpolated by chord length.
+/// `None` when the curve has no offset in the map.
+fn goal_offsets(mesh: &Mesh, d: &Drawn, count: usize) -> Option<Vec<DVec3>> {
+    let map = mesh.attributes.relative_morphs.get(GOAL_IN)?;
+    let mut ids = d.vertices.clone();
+    let mut ctrl = d.positions.clone();
+    if d.closed && d.kind == CurveKind::Line {
+        ids.push(ids[0]);
+        ctrl.push(ctrl[0]);
+    }
+    let offs: Vec<DVec3> = ids
+        .iter()
+        .map(|v| map.get(v).copied().unwrap_or(DVec3::ZERO))
+        .collect();
+    if ctrl.len() < 2 || offs.iter().all(|o| *o == DVec3::ZERO) {
+        return None;
+    }
+    let mut chord = vec![0.];
+    for w in ctrl.windows(2) {
+        chord.push(chord[chord.len() - 1] + (w[1] - w[0]).length());
+    }
+    let total = chord[chord.len() - 1];
+    if total <= 0. {
+        return None;
+    }
+    let out = (0..count)
+        .map(|i| {
+            let u = total * i as f64 / (count - 1).max(1) as f64;
+            let j = chord.partition_point(|&c| c <= u).clamp(1, chord.len() - 1);
+            let span = chord[j] - chord[j - 1];
+            let t = if span > 0. {
+                ((u - chord[j - 1]) / span).clamp(0., 1.)
+            } else {
+                1.
+            };
+            offs[j - 1].lerp(offs[j], t)
+        })
+        .collect();
+    Some(out)
+}
+
+/// The value of the driver channel `channel` of `item` in `scene`.
+fn driver_value(scene: &Scene, item: u64, channel: &str) -> Option<f64> {
+    crate::animation::read(scene, &crate::animation::ChannelKey::new(item, channel))
+}
+
+/// Sample times spread evenly over the driver's value between `t0` and
+/// `t1` (seconds), and its value there. The driver must change strictly
+/// monotonically in between: it is read on a grid of 257 times and the
+/// grid is inverted.
+fn driver_times(
+    scene: &Scene,
+    item: u64,
+    channel: &str,
+    t0: f64,
+    t1: f64,
+    n: usize,
+    fps: f64,
+) -> Result<(Vec<f64>, f64, f64)> {
+    let it = scene
+        .item(item)
+        .ok_or("Cable Sim: the Driver Item is gone")?;
+    if driver_value(scene, item, channel).is_none() {
+        let known = crate::animation::keyable_channels(scene, item).join(", ");
+        return Err(format!(
+            "Cable Sim: '{}' has no channel '{channel}' with a number. Its channels: {known}",
+            it.name
+        ));
+    }
+    const M: usize = 256;
+    let grid: Vec<f64> = (0..=M)
+        .map(|i| t0 + (t1 - t0) * i as f64 / M as f64)
+        .collect();
+    let probe: Vec<f64> = grid
+        .iter()
+        .map(|&t| {
+            let posed =
+                crate::animation::evaluate_at(scene, crate::time_tick::Tick::from_seconds(t));
+            driver_value(&posed, item, channel).unwrap_or(f64::NAN)
+        })
+        .collect();
+    let sign: Vec<i8> = probe
+        .windows(2)
+        .map(|w| match w[1] - w[0] {
+            d if d > 0. => 1,
+            d if d < 0. => -1,
+            _ => 0,
+        })
+        .collect();
+    if !(sign.iter().all(|&s| s == 1) || sign.iter().all(|&s| s == -1)) {
+        let frame = |t: f64| format!("frame {:.1}", t * fps);
+        let mut trouble = Vec::new();
+        if sign[0] == 0 {
+            trouble.push(format!("stands still from {}", frame(grid[0])));
+        }
+        for i in 1..sign.len() {
+            if sign[i] != sign[i - 1] && trouble.len() < 4 {
+                let kind = if sign[i] == 0 {
+                    "stands still"
+                } else if sign[i - 1] == 0 {
+                    "moves again"
+                } else {
+                    "reverses"
+                };
+                trouble.push(format!("{kind} from {}", frame(grid[i])));
+            }
+        }
+        // The longest strictly monotonic section, as a hint.
+        let (mut best, mut lo) = ((0, 0), 0);
+        for i in 1..=sign.len() {
+            if i == sign.len() || sign[i] != sign[lo] || sign[i] == 0 {
+                if sign[lo] != 0 && i - lo > best.1 - best.0 {
+                    best = (lo, i);
+                }
+                lo = i;
+            }
+        }
+        let hint = if best.1 > best.0 {
+            format!(
+                " Longest strictly monotonic section: {} to {}; put Start and End Frame there.",
+                frame(grid[best.0]),
+                frame(grid[best.1])
+            )
+        } else {
+            String::new()
+        };
+        let what = if trouble.is_empty() {
+            "direction changes".to_owned()
+        } else {
+            trouble.join("; ")
+        };
+        return Err(format!(
+            "Cable Sim: the driver '{}:{channel}' does not change strictly monotonically between Start and End Frame ({what}).{hint}",
+            it.name
+        ));
+    }
+    let (d0, d1) = (probe[0], probe[M]);
+    let (values, times): (Vec<f64>, Vec<f64>) = if d1 > d0 {
+        (probe.clone(), grid.clone())
+    } else {
+        (
+            probe.iter().rev().copied().collect(),
+            grid.iter().rev().copied().collect(),
+        )
+    };
+    let out = (0..=n)
+        .map(|k| {
+            let want = d0 + (d1 - d0) * k as f64 / n as f64;
+            let j = values.partition_point(|&v| v <= want).clamp(1, M);
+            let t = ((want - values[j - 1]) / (values[j] - values[j - 1])).clamp(0., 1.);
+            times[j - 1] + (times[j] - times[j - 1]) * t
+        })
+        .collect();
+    Ok((out, d0, d1))
+}
+
+/// Watches a running bake from another thread: `stop` ends it (the
+/// previous bake stays), `done` is the finished fraction as f32 bits.
+#[derive(Clone, Default)]
+pub struct BakeWatch {
+    pub stop: Arc<AtomicBool>,
+    pub done: Arc<AtomicU32>,
+}
+
+impl BakeWatch {
+    /// The finished fraction, 0 to 1.
+    pub fn fraction(&self) -> f32 {
+        f32::from_bits(self.done.load(Ordering::Relaxed))
+    }
+}
+
+/// What Simulate or Check Pins found: the new cache (Simulate only), the
+/// driver's values at Start and End Frame when a driver is set, and the
+/// log lines.
 pub struct SimReport {
     pub cache: Option<SimCache>,
+    pub driver: Option<(f64, f64)>,
     pub lines: Vec<String>,
+}
+
+impl SimReport {
+    /// The values Simulate writes into the step.
+    pub fn values(&self) -> Result<serde_json::Map<String, serde_json::Value>> {
+        let mut values = serde_json::Map::new();
+        if let Some(c) = &self.cache {
+            values.insert(
+                "cache".into(),
+                serde_json::to_value(c).map_err(|e| e.to_string())?,
+            );
+        }
+        if let Some((a, b)) = self.driver {
+            values.insert("driverStart".into(), a.into());
+            values.insert("driverEnd".into(), b.into());
+        }
+        Ok(values)
+    }
 }
 
 /// Simulate (or, with `check_only`, Check Pins) Cable Sim step `op` of
 /// `item`: reads the step's input curves and the scene over the bake
 /// range, and bakes. Errors say what to fix.
 pub fn simulate(scene: &Scene, item: u64, op: u64, check_only: bool) -> Result<SimReport> {
+    simulate_watched(scene, item, op, check_only, None)
+}
+
+/// [`simulate`], stoppable and reporting its progress through `watch`.
+pub fn simulate_watched(
+    scene: &Scene,
+    item: u64,
+    op: u64,
+    check_only: bool,
+    watch: Option<&BakeWatch>,
+) -> Result<SimReport> {
     let it = scene.item(item).ok_or("Cable Sim: the item is gone")?;
     let stack = it
         .mesh_stack
@@ -259,6 +492,40 @@ pub fn simulate(scene: &Scene, item: u64, op: u64, check_only: bool) -> Result<S
         .map(|k| (f_start + (f_end - f_start) * k as f64 / n as f64) / fps)
         .collect();
     let t_rest = f_rest / fps;
+    let channel = v.driver_channel.trim();
+    let mut driver = None;
+    if v.driver_item != 0 && !channel.is_empty() {
+        let (t, d0, d1) = driver_times(
+            scene,
+            v.driver_item,
+            channel,
+            f_start / fps,
+            f_end / fps,
+            n,
+            fps,
+        )?;
+        times = t;
+        driver = Some((d0, d1));
+        let name = scene
+            .item(v.driver_item)
+            .map_or_else(String::new, |i| i.name.clone());
+        let angle = if channel.starts_with("rot.") {
+            format!(
+                " (an angle: {:.4} to {:.4} degrees)",
+                d0.to_degrees(),
+                d1.to_degrees()
+            )
+        } else {
+            String::new()
+        };
+        lines.push(format!(
+            "Driver {name}:{channel}: {d0:.6} at the Start Frame, {d1:.6} at the End Frame{angle}; samples spread evenly over its value."
+        ));
+    } else if v.input_mode == INPUT_DRIVER {
+        return Err(
+            "Cable Sim: Input is Driver, but no Driver Item and Driver Channel are set".into(),
+        );
+    }
     let kr = (0..=n)
         .min_by(|&a, &b| {
             (times[a] - t_rest)
@@ -298,6 +565,7 @@ pub fn simulate(scene: &Scene, item: u64, op: u64, check_only: bool) -> Result<S
     let mut world = Vec::new();
     let mut radii = Vec::new();
     let mut factors = Vec::new();
+    let mut deltas: Vec<Option<Vec<DVec3>>> = Vec::new();
     for d in &drawn {
         let r = mean_positive(&input, RADIUS_IN, &d.vertices).map_or(radius, |mm| mm / 1000.)
             * sim_scale;
@@ -310,6 +578,12 @@ pub fn simulate(scene: &Scene, item: u64, op: u64, check_only: bool) -> Result<S
                 .collect::<Vec<_>>(),
         );
         radii.push(vec![r; segs + 1]);
+        deltas.push(if v.goal_mode == 0 {
+            None
+        } else {
+            goal_offsets(&input, d, segs + 1)
+                .map(|o| o.into_iter().map(|d| m_rest.transform_vector3(d)).collect())
+        });
         factors.push(mean_positive(&input, STIFFNESS_IN, &d.vertices).unwrap_or(1.));
     }
     let bent = break_symmetry(&mut world, &radii, 0.1, 1e-3);
@@ -332,6 +606,27 @@ pub fn simulate(scene: &Scene, item: u64, op: u64, check_only: bool) -> Result<S
         factors: Some(factors),
     };
     let mut s = build(&world, &radii, &bs)?;
+    // Goal offset per particle (world), from the nearest drawn point: the
+    // build may reverse and split rods and snap ends.
+    let mut delta_w = vec![DVec3::ZERO; s.x.len()];
+    if deltas.iter().any(Option::is_some) {
+        let pts: Vec<(DVec3, DVec3)> = world
+            .iter()
+            .zip(&deltas)
+            .filter_map(|(w, d)| d.as_ref().map(|d| w.iter().copied().zip(d.iter().copied())))
+            .flatten()
+            .collect();
+        for (i, x) in s.x_rest.iter().enumerate() {
+            let near = pts
+                .iter()
+                .min_by(|a, b| (a.0 - *x).length().total_cmp(&(b.0 - *x).length()));
+            if let Some(&(p, d)) = near
+                && (p - *x).length() <= 2. * junction_tol + 1e-9
+            {
+                delta_w[i] = d;
+            }
+        }
+    }
     let mut valence = vec![0usize; s.x.len()];
     for g in &s.seg {
         valence[g[0]] += 1;
@@ -484,7 +779,11 @@ pub fn simulate(scene: &Scene, item: u64, op: u64, check_only: bool) -> Result<S
             "Check Pins: {} end(s) pinned. Nothing simulated, nothing written.",
             pins.len()
         ));
-        return Ok(SimReport { cache: None, lines });
+        return Ok(SimReport {
+            cache: None,
+            driver,
+            lines,
+        });
     }
     if pins.is_empty() {
         return Err("Cable Sim: not a single end is pinned, the cable would just fall. Draw the ends into the clamp geometry or increase Pin Tolerance.".into());
@@ -689,6 +988,45 @@ pub fn simulate(scene: &Scene, item: u64, op: u64, check_only: bool) -> Result<S
     let segs = apply_pins(&mut s, &pins);
     let e_mod = preset.1 * stiffness;
     let mut cfg = settings_for(quality);
+    if let Some(w) = watch {
+        let stop = w.stop.clone();
+        cfg.poll = Some(Box::new(move || !stop.load(Ordering::Relaxed)));
+    }
+    let goal_mask: Vec<bool> = delta_w
+        .iter()
+        .zip(&s.w)
+        .map(|(d, &w)| d.length() > 0.05 * r_lo && w > 0.)
+        .collect();
+    let targets = goal_targets(&s, &pins, &poses_by_pin, kr, &delta_w);
+    let goal = (v.goal_mode != 0 && goal_mask.iter().any(|&m| m)).then(|| {
+        // The goal acts at the end of the range farther from the Rest Frame.
+        let end_index = if kr >= n - kr { 0 } else { n };
+        let largest = delta_w.iter().map(|d| d.length()).fold(0., f64::max);
+        lines.push(format!(
+            "Goal from morph '{GOAL_IN}': {} particles, mode {}, acts at the {} Frame, largest offset {:.1} mm",
+            goal_mask.iter().filter(|&&m| m).count(),
+            if v.goal_mode == 2 { "Hold" } else { "Hint" },
+            if end_index == 0 { "Start" } else { "End" },
+            1e3 * largest
+        ));
+        Goal {
+            target: &targets,
+            mask: goal_mask.clone(),
+            strength: v.goal_strength.clamp(0., 1.),
+            fade: v.goal_fade.clamp(0.01, 1.),
+            end_index,
+            hold: v.goal_mode == 2,
+        }
+    });
+    let mut report = |done: usize, total: usize| {
+        if let Some(w) = watch {
+            let f = done as f32 / total.max(1) as f32;
+            w.done.store(f.to_bits(), Ordering::Relaxed);
+            !w.stop.load(Ordering::Relaxed)
+        } else {
+            true
+        }
+    };
     let e_axial = cfg.axial_factor * e_mod;
     if !s.joint.is_empty() && !s.joint.iter().all(|j| j[1] == j[0] + 1) {
         lines.push(format!("Branched system ({} segments): dense solver, slower for long harnesses; raise Sim Radius Scale if it takes too long.", s.seg.len()));
@@ -707,6 +1045,8 @@ pub fn simulate(scene: &Scene, item: u64, op: u64, check_only: bool) -> Result<S
             ignore_p,
             ignore_m,
             pose: &mut pose,
+            goal,
+            progress: Some(&mut report),
         },
     )?;
     let Some((poses_w, frames_w, notes)) = result else {
@@ -756,6 +1096,7 @@ pub fn simulate(scene: &Scene, item: u64, op: u64, check_only: bool) -> Result<S
     lines.push(format!("Baked {} samples.", n + 1));
     Ok(SimReport {
         cache: Some(cache),
+        driver,
         lines,
     })
 }
@@ -771,8 +1112,15 @@ fn median(values: &mut [f64]) -> f64 {
 }
 
 impl CableSimOp {
-    fn progress_at(&self, cache: &Playback, t: f64) -> f64 {
-        if self.input_mode == 1 || cache.times.len() < 2 {
+    fn progress_at(&self, cache: &Playback, t: f64, driver: Option<f64>) -> f64 {
+        if self.input_mode == INPUT_DRIVER {
+            let span = self.driver_end - self.driver_start;
+            return match driver {
+                Some(d) if span.abs() >= 1e-12 => ((d - self.driver_start) / span).clamp(0., 1.),
+                _ => 0.,
+            };
+        }
+        if self.input_mode == INPUT_PROGRESS || cache.times.len() < 2 {
             return self.progress.clamp(0., 1.);
         }
         let (t0, t1) = (cache.times[0], cache.times[cache.times.len() - 1]);
@@ -829,7 +1177,17 @@ impl TypedOp for CableSimOp {
                 drawn.first()
             }
         };
-        let p = self.progress_at(&cache, ctx.time.seconds());
+        let driver = ctx.reads.first().copied();
+        if self.input_mode == INPUT_DRIVER && driver.is_none() {
+            ctx.note(OpNote {
+                item: 0,
+                text:
+                    "Input is Driver, but the Driver Item or Driver Channel is missing: playing 0 %"
+                        .into(),
+                problem: true,
+            });
+        }
+        let p = self.progress_at(&cache, ctx.time.seconds(), driver);
         let detail = self.output_detail.clamp(1, 16) as usize;
         let x = cache.interpolate(p);
         let mut polys = cache.polylines(&x, detail);
@@ -930,7 +1288,7 @@ impl TypedOp for CableSimOp {
 
 /// Simulate's own fields: their keys, read by the Properties panel to
 /// draw the bake section apart from the playback values.
-pub const BAKE_KEYS: [&str; 16] = [
+pub const BAKE_KEYS: [&str; 21] = [
     "frameStart",
     "frameEnd",
     "frameRest",
@@ -947,6 +1305,11 @@ pub const BAKE_KEYS: [&str; 16] = [
     "collide",
     "skin",
     "quality",
+    "goalMode",
+    "goalStrength",
+    "goalFade",
+    "driverItem",
+    "driverChannel",
 ];
 
 /// Cable Sim reads its links only when Simulate runs: playback depends on
@@ -981,12 +1344,32 @@ impl OpDef for SimDef {
     fn uses_time(&self) -> bool {
         true
     }
+    /// Input Driver: the driver channel's value now.
+    fn scene_reads(&self, values: &serde_json::Value, scene: &Scene, _item: u64) -> Vec<f64> {
+        let mode = values["inputMode"].as_u64().unwrap_or(0) as u32;
+        let item = values["driverItem"].as_u64().unwrap_or(0);
+        let channel = values["driverChannel"].as_str().unwrap_or("").trim();
+        if mode != INPUT_DRIVER || item == 0 || channel.is_empty() {
+            return Vec::new();
+        }
+        driver_value(scene, item, channel).into_iter().collect()
+    }
     fn field_unavailable(&self, key: &str, values: &serde_json::Value) -> Option<String> {
-        let timeline = values["inputMode"].as_u64().unwrap_or(0) == 0;
+        let mode = values["inputMode"].as_u64().unwrap_or(0) as u32;
+        let name = ["Timeline", "Progress", "Driver"]
+            .get(mode as usize)
+            .copied()
+            .unwrap_or("Timeline");
         match key {
-            "progress" if timeline => Some("Input is Timeline".into()),
-            "beforeStart" | "afterEnd" if !timeline => Some("Input is Progress".into()),
+            "progress" if mode != INPUT_PROGRESS => Some(format!("Input is {name}")),
+            "beforeStart" | "afterEnd" if mode != INPUT_TIMELINE => {
+                Some(format!("Input is {name}"))
+            }
+            "driverStart" | "driverEnd" if mode != INPUT_DRIVER => Some(format!("Input is {name}")),
             "skin" if values["collide"] == false => Some("Collide is off".into()),
+            "goalStrength" | "goalFade" if values["goalMode"].as_u64() == Some(0) => {
+                Some("Goal is off".into())
+            }
             _ => None,
         }
     }
@@ -1008,8 +1391,10 @@ pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
         "Curves",
         false,
         vec![
-            choice("inputMode", "Input", &["Timeline", "Progress"]),
+            choice("inputMode", "Input", &["Timeline", "Progress", "Driver"]),
             Field::new("progress", "Progress", FieldKind::Percent),
+            Field::new("driverStart", "Driver at Start", FieldKind::Number),
+            Field::new("driverEnd", "Driver at End", FieldKind::Number),
             choice(
                 "beforeStart",
                 "Before Start",
@@ -1043,6 +1428,11 @@ pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
             check("collide", "Collide"),
             distance("skin", "Collision Offset"),
             choice("quality", "Quality", &["Fine", "Normal"]),
+            Field::new("driverItem", "Driver Item", FieldKind::AnyItem),
+            Field::new("driverChannel", "Driver Channel", FieldKind::Text),
+            choice("goalMode", "Goal", &["Off", "Hint", "Hold"]),
+            Field::new("goalStrength", "Goal Strength", FieldKind::Percent),
+            Field::new("goalFade", "Goal Fade", FieldKind::Percent),
             Field::new("cache", "Cache", FieldKind::Hidden),
         ],
     )))]
@@ -1064,10 +1454,6 @@ pub(crate) fn simulate_command(
         return Err("Only a Cable Sim mesh operation can be simulated".into());
     }
     let report = simulate(&e.scene, op.item, op.op, false)?;
-    let mut values = serde_json::Map::new();
-    values.insert(
-        "cache".into(),
-        serde_json::to_value(report.cache).map_err(|e| e.to_string())?,
-    );
+    let values = report.values()?;
     Ok(crate::Command::MeshOpSet { op, values })
 }
