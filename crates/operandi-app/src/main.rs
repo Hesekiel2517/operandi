@@ -312,6 +312,8 @@ mod item_extras_ui;
 mod item_kinds_gpu;
 #[path = "items/item_list_ui.rs"]
 mod item_list_ui;
+#[path = "graphics/item_outline_gpu.rs"]
+mod item_outline_gpu;
 #[path = "items/items_tree.rs"]
 mod items_tree;
 #[path = "input_devices/key_toggles.rs"]
@@ -638,6 +640,13 @@ mod splat_gpu;
 mod splat_ui;
 #[path = "items/statistics_ui.rs"]
 mod statistics_ui;
+#[path = "graphics/storm_gpu.rs"]
+mod storm_gpu;
+#[path = "render/storm_view.rs"]
+mod storm_view;
+#[cfg(test)]
+#[path = "render/storm_view_tests.rs"]
+mod storm_view_tests;
 #[path = "graphics/subd_gpu.rs"]
 mod subd_gpu;
 #[cfg(test)]
@@ -868,6 +877,9 @@ struct Operandi {
     backdrop_images: backdrop_ui::Images,
     /// Environment pictures decoded for the view's sky and lighting.
     sky_cache: environment_gpu::SkyCache,
+    /// Hydra H4: the views in the Storm shading mode and their live
+    /// sessions (storm_view.rs), by view key.
+    storm_views: storm_view::StormViews,
     /// A camera/light Properties number being dragged or typed: item, field
     /// key and shown value (camera_light_ui.rs).
     locator_draft: Option<(u64, &'static str, f64)>,
@@ -1856,6 +1868,7 @@ impl Operandi {
             muscle_live: Default::default(),
             backdrop_images: Default::default(),
             sky_cache: Default::default(),
+            storm_views: Default::default(),
             locator_draft: None,
             film_backs: Default::default(),
             value_presets: Default::default(),
@@ -4267,6 +4280,8 @@ impl eframe::App for Operandi {
         let zoom = ctx.zoom_factor();
         ctx.input(|i| self.main_window.observe_zoomed(i.viewport(), zoom));
         colour_field::begin_frame();
+        // Selection Fill Opacity / Selection Style for every view's drawing.
+        theme::set_selection_fill(self.selection_preferences.fill_percent());
         self.sync_tag_shader_selection();
         self.take_picker_color_units();
         self.poll_import();
@@ -4738,6 +4753,9 @@ mod inset_shift_tests;
 #[path = "items/item_list_header_tests.rs"]
 mod item_list_header_tests;
 #[cfg(test)]
+#[path = "viewport/item_outline_tests.rs"]
+mod item_outline_tests;
+#[cfg(test)]
 #[path = "viewport/item_rollover_tests.rs"]
 mod item_rollover_tests;
 #[cfg(test)]
@@ -4806,6 +4824,9 @@ mod perf_view_tests;
 #[cfg(test)]
 #[path = "render/perspective_camera_key_tests.rs"]
 mod perspective_camera_key_tests;
+#[cfg(test)]
+#[path = "viewport/pick_glyphs_tests.rs"]
+mod pick_glyphs_tests;
 #[cfg(test)]
 #[path = "render/picture_capture_tests.rs"]
 mod picture_capture_tests;

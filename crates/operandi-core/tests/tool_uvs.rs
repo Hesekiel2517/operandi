@@ -210,7 +210,7 @@ fn uv_records_stay_valid_on_a_cone() {
 }
 
 #[test]
-fn other_corner_data_is_still_refused() {
+fn other_corner_data_is_still_refused_by_extrude_and_vertex_bevel() {
     let mut mesh = cube();
     let rows = mesh
         .faces
@@ -219,7 +219,8 @@ fn other_corner_data_is_still_refused() {
         .collect();
     mesh.attributes.corner_weights.insert("w".into(), rows);
     let (edge, point) = interior(&mesh);
-    assert!(edge_bevel_geometry(&mesh, &[edge], 0.2, 1, 100., false).is_err());
+    // Edge Bevel carries corner weights now (edge_bevel_corner_data.rs).
+    assert!(edge_bevel_geometry(&mesh, &[edge], 0.2, 1, 100., false).is_ok());
     assert!(edge_extrude_geometry(&mesh, &[edge], 0.3, 0.2).is_err());
     assert!(vertex_bevel_geometry(&mesh, &[point], 0.25).is_err());
 }

@@ -586,6 +586,30 @@ pub(crate) fn button(ui: &mut Ui, label: &str) -> Response {
     field(ui, rects.field, &row, &mut v, false)
 }
 
+/// A pop-up button (UIC-116, UIC-25): no left label, `shown` across the
+/// field column with ▾ at its right end; `contents` draws its list. The
+/// inner value is `contents`' result, or `R::default()` while closed.
+pub(crate) fn popup_button<R: Default>(
+    ui: &mut Ui,
+    id: &str,
+    shown: &str,
+    contents: impl FnOnce(&mut Ui) -> R,
+) -> InnerResponse<R> {
+    #[cfg(test)]
+    crate::ui_inventory::row(shown);
+    let (rects, _) = frame(ui, None, "");
+    let (inner, _) = in_field(ui, rects.field, |ui| {
+        let combo = eframe::egui::ComboBox::from_id_salt(id)
+            .width(ui.available_width().max(40.))
+            .height(320.)
+            .truncate()
+            .selected_text(shown)
+            .show_ui(ui, contents);
+        InnerResponse::new(combo.inner.unwrap_or_default(), combo.response)
+    });
+    inner
+}
+
 /// Joined segments filling the field column (UIC-89; tool properties
 /// only, panels use dropdowns, UIC-113). Returns true when it changed.
 pub(crate) fn segments(ui: &mut Ui, label: &str, index: &mut usize, options: &[&str]) -> bool {

@@ -140,6 +140,9 @@ fn set_form_attr(f: &mut Form, attr: &str, value: &str) -> std::result::Result<S
         // LAY-Q53: the "Customizable Workbench" setting.
         "workbench" => f.workbench = operandi_core::command_args::boolean("workbench", text)?,
         "exported" => f.exported = operandi_core::command_args::boolean("exported", text)?,
+        "compactkeys" => {
+            f.compact_keys = operandi_core::command_args::boolean("compactKeys", text)?
+        }
         "showwhen" => f.show_when = opt(),
         // UIC-214: the head/tail slot.
         "slot" => {
@@ -181,7 +184,7 @@ fn set_form_attr(f: &mut Form, attr: &str, value: &str) -> std::result::Result<S
         }
         other => {
             return Err(format!(
-                "No form attr \"{other}\" (label, style, icons, iconSize, workbench, exported, showWhen, slot, slotAt, slotSort, columns, group)"
+                "No form attr \"{other}\" (label, style, icons, iconSize, workbench, compactKeys, exported, showWhen, slot, slotAt, slotSort, columns, group)"
             ));
         }
     }
@@ -377,6 +380,7 @@ impl Operandi {
                     slot: None,
                     columns: None,
                     workbench: false,
+                    compact_keys: false,
                     controls: if pie {
                         crate::pie_forms::new_pie_controls()
                     } else {
@@ -1163,6 +1167,23 @@ impl Operandi {
                     None,
                     "workbench",
                     if workbench { "true" } else { "false" },
+                );
+            }
+        });
+        // Jason, 2026-11-29: keys on the Compact tool bar's buttons.
+        let mut keys = form.compact_keys;
+        ui.horizontal(|ui| {
+            ui.add_space(100.);
+            if ui
+                .checkbox(&mut keys, "Keys in Compact")
+                .on_hover_text("Shows each button's key in the Compact tool bar")
+                .changed()
+            {
+                self.form_set(
+                    &id,
+                    None,
+                    "compactKeys",
+                    if keys { "true" } else { "false" },
                 );
             }
         });

@@ -226,6 +226,10 @@ impl Operandi {
             self.shortest_path_after_click(mods.shift, mods.ctrl);
         }
         self.selection_status();
+        // #150: a plain click on a curve opens its Draw tool on it.
+        if how == ClickHow::Replace && matches!(hit, Some((_, Component::Polygon(_)))) {
+            self.open_curve_tool_on_selection();
+        }
         hit.is_some()
     }
     /// Every viewport selection click ends here (AR-23): the hit becomes

@@ -248,7 +248,7 @@ impl Operandi {
             ui.set_clip_rect(area.intersect(ui.clip_rect()));
             // The header strip takes the right-click menu; the tabs sit on
             // top of it (registered later) so they still get clicks, and
-            // carry the same menu plus Close Tab.
+            // carry the same menu plus Float Tab and Close Tab.
             let header = Rect::from_min_size(area.min, vec2(area.width(), 22.));
             let response = ui.interact(
                 header,
@@ -273,7 +273,6 @@ impl Operandi {
                 &mut self.upper_frame
             };
             let (tabs, mut action) = Operandi::group_tabs(group, ui, &other, &detached);
-            let many = group.tabs.len() > 1;
             self.dock_panel_tab_row(ui, float, header);
             for (kind, tab) in tabs {
                 self.track_tab_drag(
@@ -282,7 +281,7 @@ impl Operandi {
                     header,
                     area.size(),
                 );
-                if let Some(close) = self.panel_header_menu(&tab, float, many.then_some(kind)) {
+                if let Some(close) = self.panel_header_menu(&tab, float, Some(kind)) {
                     action = TabAction::Close(close);
                 }
             }
@@ -385,10 +384,18 @@ impl Operandi {
                 .collect()
         };
         let tabs: Vec<&str> = owned.iter().map(String::as_str).collect();
-        let active = tabs
-            .iter()
-            .position(|t| *t == self.properties_tab)
-            .unwrap_or(0);
+        // #140: a texture layer's Layer / Texture Locator choice is the
+        // Shader Tree's (its locator row opens the Texture Locator tab), so
+        // the strip shows and sets that.
+        let locator_tabs =
+            self.shading_tab() && tabs.len() == 2 && tabs[1] == crate::shading_panel::LOCATOR_TAB;
+        let active = if locator_tabs {
+            usize::from(self.shading.layer_tab == crate::shading_panel::LayerTab::TextureLocator)
+        } else {
+            tabs.iter()
+                .position(|t| *t == self.properties_tab)
+                .unwrap_or(0)
+        };
         let tab = tabs.get(active).copied().unwrap_or("");
         let content = if tabs.is_empty() {
             body
@@ -406,6 +413,13 @@ impl Operandi {
                 &mut self.properties_tab_rects,
             ) {
                 self.properties_tab = tabs[index].to_owned();
+                if locator_tabs {
+                    self.shading.layer_tab = if index == 1 {
+                        crate::shading_panel::LayerTab::TextureLocator
+                    } else {
+                        crate::shading_panel::LayerTab::Layer
+                    };
+                }
             }
             Rect::from_min_max(body.min, pos2(strip.left() - 2., body.bottom()))
         };
@@ -444,8 +458,19 @@ impl Operandi {
             match self.shading.environment {
                 Some(EnvironmentRow::Item(_)) => return vec![ENVIRONMENT_TAB],
                 Some(EnvironmentRow::Material(_)) => return vec![ENVIRONMENT_MATERIAL_TAB],
-                Some(EnvironmentRow::Layer(..)) => {
-                    return vec![crate::environment_ui::ENVIRONMENT_LAYER_TAB];
+                Some(EnvironmentRow::Layer(item, layer)) => {
+                    // #140: a texture layer adds its Texture Locator tab.
+                    let texture = self
+                        .environment_layer(item, layer)
+                        .is_some_and(|n| matches!(n.kind, NodeKind::Texture(_)));
+                    return if texture {
+                        vec![
+                            crate::environment_ui::ENVIRONMENT_LAYER_TAB,
+                            crate::shading_panel::LOCATOR_TAB,
+                        ]
+                    } else {
+                        vec![crate::environment_ui::ENVIRONMENT_LAYER_TAB]
+                    };
                 }
                 None => {}
             }
@@ -459,6 +484,10 @@ impl Operandi {
             // Material editing item 4: a Material's rows sit in tabs.
             if matches!(node.kind, NodeKind::Material(_)) {
                 return crate::material_layout::TABS.to_vec();
+            }
+            // #140: a texture layer's Texture Locator is its second tab.
+            if matches!(node.kind, NodeKind::Texture(_)) {
+                return vec!["Texture", crate::shading_panel::LOCATOR_TAB];
             }
             return vec![match node.kind {
                 NodeKind::RenderOutput(_) => "Render Output",
@@ -615,6 +644,7 @@ impl Operandi {
         ui: &mut Ui,
         item: &operandi_core::Item,
         driven_rotation: bool,
+        groups: &[&str],
     ) {
         let selected = self.transform_targets();
         for (prefix, label, quantity) in [
@@ -622,6 +652,9 @@ impl Operandi {
             ("rotation", "Rotation", numeric::Quantity::Angle),
             ("scale", "Scale Factor", numeric::Quantity::Scalar),
         ] {
+            if !groups.contains(&prefix) {
+                continue;
+            }
             // A target or Physical Sun drives the rotation (LP-04, LP-SUN):
             // its fields grey.
             let driven = prefix == "rotation" && driven_rotation;
@@ -647,186 +680,200 @@ impl Operandi {
                     )
                     .or(rig_driver.as_deref()),
                     |ui| {
-                        ui.horizontal(|ui| {
-                            // UIC-112: keys show red, and the light keys
-                            // (TK-20). Jason 2026-11-23: no
-                            // changed-from-default fill on transform rows;
-                            // animation lights cover it.
-                            self.anim_row(
-                                &format!(
-                                    "{}.{}",
-                                    match prefix {
-                                        "translation" => "pos",
-                                        "rotation" => "rot",
-                                        _ => "scl",
-                                    },
-                                    ["X", "Y", "Z"][axis]
-                                ),
-                                false,
-                            );
-                            // UIC-114: "Position X", then "Y", "Z".
-                            let shown = if axis == 0 {
-                                format!("{label} X")
-                            } else {
-                                ["X", "Y", "Z"][axis].to_owned()
-                            };
-                            crate::option_row::label(ui, &shown);
-                            let width = crate::form::rows::rest_width(ui).max(50.);
-                            let (cell, _) = ui.allocate_exact_size(
-                                vec2(width, crate::option_row::ROW_HEIGHT),
-                                Sense::hover(),
-                            );
-                            let (arrows, text_rect) = crate::scrub::split(cell);
-                            // UIC-56/114: the group's link button sits before
-                            // the first row's mini-slider; the other rows keep
-                            // the same field width.
-                            let (link_rect, text_rect) =
-                                crate::link_mode::LinkMode::split(text_rect);
-                            let mode = self.link_modes.get(prefix).copied().unwrap_or_default();
-                            if axis == 0 {
-                                let link = crate::link_mode::button(ui, link_rect, mode);
-                                self.field_rects
-                                    .insert(format!("item-{prefix}-link"), link.rect);
-                                if link.clicked() {
-                                    self.link_modes.insert(prefix.into(), mode.next());
-                                }
-                            }
-                            // UIC-53: the mini-slider arrows. Each selected item
-                            // moves from its own value; one drag is one undo step.
-                            let drag =
-                                crate::scrub::handle(ui, arrows, &format!("item-{key}"), false);
-                            self.field_rects
-                                .insert(format!("item-{key}-arrows"), arrows);
-                            let start_id = Id::new(("item-scrub-start", &key));
-                            type Starts = (Vec<(u64, [f64; 3])>, crate::scrub::Scrub, u64);
-                            if drag.drag_started() {
-                                self.fold_serial = self.fold_serial.wrapping_add(1);
-                                let gesture = 0x17E4_0000_0000_0000 ^ self.fold_serial;
-                                let starts: Vec<(u64, [f64; 3])> = selected
-                                    .iter()
-                                    .map(|i| {
-                                        (i.id, [0, 1, 2].map(|a| channel(&i.transform, prefix, a)))
-                                    })
-                                    .collect();
-                                // UIC-54: detents follow the primary item's value.
-                                let kind = match prefix {
-                                    "translation" => crate::scrub::Kind::Distance,
-                                    "rotation" => crate::scrub::Kind::Angle,
-                                    _ => crate::scrub::Kind::Scalar,
-                                };
-                                let scrub =
-                                    crate::scrub::Scrub::new(&key, kind, current, String::new());
-                                ui.data_mut(|d| {
-                                    d.insert_temp::<Starts>(start_id, (starts, scrub, gesture))
-                                });
-                            }
-                            if drag.dragged()
-                                && let Some((starts, mut scrub, gesture)) =
-                                    ui.data(|d| d.get_temp::<Starts>(start_id))
-                            {
-                                // Shift is coarser; Option or Ctrl finer, as before.
-                                let mut m = ui.input(|i| i.modifiers);
-                                m.alt |= m.ctrl;
-                                let delta = scrub.advance(drag.drag_delta().x, m);
-                                ui.data_mut(|d| {
-                                    d.insert_temp::<Starts>(
-                                        start_id,
-                                        (starts.clone(), scrub, gesture),
-                                    )
-                                });
-                                if let Err(error) = self.set_transform_channel(
-                                    prefix,
-                                    axis,
-                                    delta,
-                                    Some(&starts),
-                                    mode,
-                                    gesture,
-                                ) {
-                                    self.status = error;
-                                }
-                            }
-                            if drag.drag_stopped() {
-                                ui.data_mut(|d| d.remove::<Starts>(start_id));
-                            }
-                            let response = ui.put(
-                                text_rect,
-                                TextEdit::singleline(
-                                    self.item_fields.entry(key.clone()).or_default(),
-                                )
-                                .id_salt(("item", &key))
-                                .horizontal_align(Align::LEFT)
-                                .background_color(palette::list())
-                                .text_color(palette::field_text()),
-                            );
-                            self.field_rects
-                                .insert(format!("item-{key}"), response.rect);
-                            self.text_editors.insert(response.id);
-                            crate::numeric_tab::register(
-                                ui,
-                                &response,
-                                self.item_fields.get(&key).map(String::as_str),
-                            );
-                            // Typing into "(mixed)" starts from empty.
-                            if response.gained_focus()
-                                && self.item_fields.get(&key).map(String::as_str)
-                                    == Some(crate::form::rows::MIXED)
-                            {
-                                self.item_fields.insert(key.clone(), String::new());
-                            }
-                            if self.field_errors.contains_key(&format!("item-{key}")) {
-                                ui.painter().rect_stroke(
-                                    response.rect,
-                                    1.,
-                                    Stroke::new(1.0f32, theme::error()),
-                                    StrokeKind::Inside,
+                        // #119: rows 1 and 2 are labelled just "Y" and "Z" in
+                        // all three groups, so each row gets its own ID scope
+                        // from its channel key; otherwise the labels' IDs clash.
+                        ui.push_id(&key, |ui| {
+                            ui.horizontal(|ui| {
+                                // UIC-112: keys show red, and the light keys
+                                // (TK-20). Jason 2026-11-23: no
+                                // changed-from-default fill on transform rows;
+                                // animation lights cover it.
+                                self.anim_row(
+                                    &format!(
+                                        "{}.{}",
+                                        match prefix {
+                                            "translation" => "pos",
+                                            "rotation" => "rot",
+                                            _ => "scl",
+                                        },
+                                        ["X", "Y", "Z"][axis]
+                                    ),
+                                    false,
                                 );
-                            }
-                            if !self.editor_input_allowed(ui.ctx()) {
-                                return;
-                            }
-                            if response.has_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
-                                self.item_field_owner = None;
-                                self.field_errors.remove(&format!("item-{key}"));
-                                response.surrender_focus();
-                                return;
-                            }
-                            if (response.has_focus() || response.lost_focus())
-                                && ui.input(|i| i.key_pressed(Key::Enter))
-                            {
-                                let text = self.item_fields[&key].clone();
-                                if text == crate::form::rows::MIXED {
-                                    // Untouched "(mixed)": nothing to write.
+                                // UIC-114: "Position X", then "Y", "Z".
+                                let shown = if axis == 0 {
+                                    format!("{label} X")
+                                } else {
+                                    ["X", "Y", "Z"][axis].to_owned()
+                                };
+                                crate::option_row::label(ui, &shown);
+                                let width = crate::form::rows::rest_width(ui).max(50.);
+                                let (cell, _) = ui.allocate_exact_size(
+                                    vec2(width, crate::option_row::ROW_HEIGHT),
+                                    Sense::hover(),
+                                );
+                                let (arrows, text_rect) = crate::scrub::split(cell);
+                                // UIC-56/114: the group's link button sits before
+                                // the first row's mini-slider; the other rows keep
+                                // the same field width.
+                                let (link_rect, text_rect) =
+                                    crate::link_mode::LinkMode::split(text_rect);
+                                let mode = self.link_modes.get(prefix).copied().unwrap_or_default();
+                                if axis == 0 {
+                                    let link = crate::link_mode::button(ui, link_rect, mode);
+                                    self.field_rects
+                                        .insert(format!("item-{prefix}-link"), link.rect);
+                                    if link.clicked() {
+                                        self.link_modes.insert(prefix.into(), mode.next());
+                                    }
+                                }
+                                // UIC-53: the mini-slider arrows. Each selected item
+                                // moves from its own value; one drag is one undo step.
+                                let drag =
+                                    crate::scrub::handle(ui, arrows, &format!("item-{key}"), false);
+                                self.field_rects
+                                    .insert(format!("item-{key}-arrows"), arrows);
+                                let start_id = Id::new(("item-scrub-start", &key));
+                                type Starts = (Vec<(u64, [f64; 3])>, crate::scrub::Scrub, u64);
+                                if drag.drag_started() {
+                                    self.fold_serial = self.fold_serial.wrapping_add(1);
+                                    let gesture = 0x17E4_0000_0000_0000 ^ self.fold_serial;
+                                    let starts: Vec<(u64, [f64; 3])> = selected
+                                        .iter()
+                                        .map(|i| {
+                                            (
+                                                i.id,
+                                                [0, 1, 2].map(|a| channel(&i.transform, prefix, a)),
+                                            )
+                                        })
+                                        .collect();
+                                    // UIC-54: detents follow the primary item's value.
+                                    let kind = match prefix {
+                                        "translation" => crate::scrub::Kind::Distance,
+                                        "rotation" => crate::scrub::Kind::Angle,
+                                        _ => crate::scrub::Kind::Scalar,
+                                    };
+                                    let scrub = crate::scrub::Scrub::new(
+                                        &key,
+                                        kind,
+                                        current,
+                                        String::new(),
+                                    );
+                                    ui.data_mut(|d| {
+                                        d.insert_temp::<Starts>(start_id, (starts, scrub, gesture))
+                                    });
+                                }
+                                if drag.dragged()
+                                    && let Some((starts, mut scrub, gesture)) =
+                                        ui.data(|d| d.get_temp::<Starts>(start_id))
+                                {
+                                    // Shift is coarser; Option or Ctrl finer, as before.
+                                    let mut m = ui.input(|i| i.modifiers);
+                                    m.alt |= m.ctrl;
+                                    let delta = scrub.advance(drag.drag_delta().x, m);
+                                    ui.data_mut(|d| {
+                                        d.insert_temp::<Starts>(
+                                            start_id,
+                                            (starts.clone(), scrub, gesture),
+                                        )
+                                    });
+                                    if let Err(error) = self.set_transform_channel(
+                                        prefix,
+                                        axis,
+                                        delta,
+                                        Some(&starts),
+                                        mode,
+                                        gesture,
+                                    ) {
+                                        self.status = error;
+                                    }
+                                }
+                                if drag.drag_stopped() {
+                                    ui.data_mut(|d| d.remove::<Starts>(start_id));
+                                }
+                                let response = ui.put(
+                                    text_rect,
+                                    TextEdit::singleline(
+                                        self.item_fields.entry(key.clone()).or_default(),
+                                    )
+                                    .id_salt(("item", &key))
+                                    .horizontal_align(Align::LEFT)
+                                    .background_color(palette::list())
+                                    .text_color(palette::field_text()),
+                                );
+                                self.field_rects
+                                    .insert(format!("item-{key}"), response.rect);
+                                self.text_editors.insert(response.id);
+                                crate::numeric_tab::register(
+                                    ui,
+                                    &response,
+                                    self.item_fields.get(&key).map(String::as_str),
+                                );
+                                // Typing into "(mixed)" starts from empty.
+                                if response.gained_focus()
+                                    && self.item_fields.get(&key).map(String::as_str)
+                                        == Some(crate::form::rows::MIXED)
+                                {
+                                    self.item_fields.insert(key.clone(), String::new());
+                                }
+                                if self.field_errors.contains_key(&format!("item-{key}")) {
+                                    ui.painter().rect_stroke(
+                                        response.rect,
+                                        1.,
+                                        Stroke::new(1.0f32, theme::error()),
+                                        StrokeKind::Inside,
+                                    );
+                                }
+                                if !self.editor_input_allowed(ui.ctx()) {
+                                    return;
+                                }
+                                if response.has_focus() && ui.input(|i| i.key_pressed(Key::Escape))
+                                {
+                                    self.item_field_owner = None;
+                                    self.field_errors.remove(&format!("item-{key}"));
                                     response.surrender_focus();
                                     return;
                                 }
-                                self.fold_serial = self.fold_serial.wrapping_add(1);
-                                let gesture = 0x17E5_0000_0000_0000 ^ self.fold_serial;
-                                // UIC-57: how Enter is pressed picks the link
-                                // mode for this one entry.
-                                let entry_mode = crate::link_mode::LinkMode::for_enter(
-                                    ui.input(|i| i.modifiers),
-                                    mode,
-                                );
-                                let result =
-                                    numeric::parse_quantity(&text, quantity).and_then(|value| {
-                                        self.set_transform_channel(
-                                            prefix, axis, value, None, entry_mode, gesture,
-                                        )
-                                    });
-                                match result {
-                                    Ok(()) => {
-                                        self.field_errors.remove(&format!("item-{key}"));
-                                        self.status = "Item transform updated".into();
+                                if (response.has_focus() || response.lost_focus())
+                                    && ui.input(|i| i.key_pressed(Key::Enter))
+                                {
+                                    let text = self.item_fields[&key].clone();
+                                    if text == crate::form::rows::MIXED {
+                                        // Untouched "(mixed)": nothing to write.
                                         response.surrender_focus();
+                                        return;
                                     }
-                                    Err(error) => {
-                                        self.field_errors
-                                            .insert(format!("item-{key}"), error.clone());
-                                        self.status = error;
-                                        response.request_focus();
+                                    self.fold_serial = self.fold_serial.wrapping_add(1);
+                                    let gesture = 0x17E5_0000_0000_0000 ^ self.fold_serial;
+                                    // UIC-57: how Enter is pressed picks the link
+                                    // mode for this one entry.
+                                    let entry_mode = crate::link_mode::LinkMode::for_enter(
+                                        ui.input(|i| i.modifiers),
+                                        mode,
+                                    );
+                                    let result = numeric::parse_quantity(&text, quantity).and_then(
+                                        |value| {
+                                            self.set_transform_channel(
+                                                prefix, axis, value, None, entry_mode, gesture,
+                                            )
+                                        },
+                                    );
+                                    match result {
+                                        Ok(()) => {
+                                            self.field_errors.remove(&format!("item-{key}"));
+                                            self.status = "Item transform updated".into();
+                                            response.surrender_focus();
+                                        }
+                                        Err(error) => {
+                                            self.field_errors
+                                                .insert(format!("item-{key}"), error.clone());
+                                            self.status = error;
+                                            response.request_focus();
+                                        }
                                     }
                                 }
-                            }
+                            })
                         })
                     },
                 );
@@ -964,7 +1011,11 @@ impl Operandi {
                 crate::unavailable::unless(!item.is_locked(), crate::unavailable::LOCKED),
             ]);
             let driven_rotation = self.editor.scene.rotation_driven(item.id);
+            // #132: Rotation Order sits with the rotation angles, between
+            // the Rotation and Scale Factor rows.
             ui.gated_ui(not_editable, |ui| {
+                ui.spacing_mut().item_spacing.y = crate::form::layout::panel::ROW_GAP;
+                self.item_transform_rows(ui, &item, driven_rotation, &["translation", "rotation"]);
                 crate::option_row::choice(
                     ui,
                     "item-rotation-order",
@@ -972,6 +1023,7 @@ impl Operandi {
                     &mut order,
                     &operandi_core::scene::RotationOrder::ALL.map(|o| (o, o.label())),
                 );
+                self.item_transform_rows(ui, &item, driven_rotation, &["scale"]);
             });
             // The row runs item.channel rotOrder (UIC-164/165).
             if order != item.transform.rotation_order() {
@@ -981,11 +1033,6 @@ impl Operandi {
                     item.id
                 ));
             }
-            ui.weak("Scale: Factor");
-            ui.gated_ui(not_editable, |ui| {
-                ui.spacing_mut().item_spacing.y = crate::form::layout::panel::ROW_GAP;
-                self.item_transform_rows(ui, &item, driven_rotation);
-            });
             // Spec freeze-transforms section 1: Reset and Freeze directly
             // under the transform rows (gated on their own).
             self.transform_action_rows(ui, &item);
