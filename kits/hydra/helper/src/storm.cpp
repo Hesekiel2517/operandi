@@ -184,6 +184,22 @@ public:
         _taskControllerSceneIndex->SetEnableShadows(on);
         return true;
     }
+    // Draw every output single-sampled from now on (Metal won't mix
+    // sample counts in one pass). Storm's outputs are multisampled, and
+    // on Metal its integer id outputs (primId, instanceId) don't resolve:
+    // the picture read back holds stale GPU memory around (and now and
+    // then over) what was drawn, never the clear value. Single-sampled
+    // ids are exact.
+    bool single_sample(const TfTokenVector& aovs) {
+        if (!_taskControllerSceneIndex) return false;
+        for (const TfToken& aov : aovs) {
+            HdAovDescriptor d = _taskControllerSceneIndex->GetRenderOutputSettings(aov);
+            if (d.format == HdFormatInvalid || !d.multiSampled) continue;
+            d.multiSampled = false;
+            _taskControllerSceneIndex->SetRenderOutputSettings(aov, d);
+        }
+        return true;
+    }
 };
 
 // The sphere around everything the stage draws.
@@ -360,7 +376,12 @@ bool render_with_hydra(const RenderRequest& r, RenderResult* out, std::string* e
             }
         }
         auto same_size = [&](const Buffer& b) { return b.width == c.width && b.height == c.height; };
+        bool wants_segment = false;
         for (const std::string& name : outputs) {
+            if (name == "segment") {
+                wants_segment = true;  // drawn on its own, below
+                continue;
+            }
             Buffer b;
             if (!read_buffer(engine, aov_for(name), &b) || !same_size(b)) {
                 out->notes.push_back(who + " drew no " + name + " picture");
@@ -401,7 +422,27 @@ bool render_with_hydra(const RenderRequest& r, RenderResult* out, std::string* e
                     pic.rgba[p * 4 + 1] = b.components > 1 ? b.values[p * b.components + 1] : 0.0f;
                     pic.rgba[p * 4 + 3] = 1.0f;
                 }
-            } else if (name == "segment") {
+            }
+            out->outputs[name] = std::move(pic);
+        }
+        // The segment picture, from ids drawn single-sampled (see
+        // ShadowEngine::single_sample): the frame again, after every other
+        // output has been read.
+        if (wants_segment) {
+            Buffer b;
+            bool drawn = engine.single_sample(aovs);
+            if (drawn) {
+                for (int pass = 0; pass < max_passes; ++pass) {
+                    engine.Render(r.stage->GetPseudoRoot(), render);
+                    if (engine.IsConverged()) break;
+                    if (r.cancelled && r.cancelled()) break;
+                }
+                drawn = read_buffer(engine, HdAovTokens->primId, &b) && same_size(b);
+            }
+            if (!drawn) {
+                out->notes.push_back(who + " drew no segment picture");
+            } else {
+                Picture pic = blank(c.width, c.height);
                 Buffer instances;
                 const bool have_instances = read_buffer(engine, HdAovTokens->instanceId, &instances) &&
                                             same_size(instances) && !instances.ints.empty();
@@ -447,8 +488,8 @@ bool render_with_hydra(const RenderRequest& r, RenderResult* out, std::string* e
                     out->notes.push_back("Segment: no colour for " +
                                          TfStringJoin(unknown.begin(), unknown.end(), ", "));
                 }
+                out->outputs["segment"] = std::move(pic);
             }
-            out->outputs[name] = std::move(pic);
         }
     }
     return true;

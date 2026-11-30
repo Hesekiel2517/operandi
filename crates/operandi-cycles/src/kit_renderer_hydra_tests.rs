@@ -493,11 +493,31 @@ fn storm_writes_depth_normal_and_segment_outputs() {
         "{n:?}"
     );
     // Segment: the cube's own segment colour.
-    let seg = at(&pass("segment"), 32, 24);
+    let segment = pass("segment");
+    let seg = at(&segment, 32, 24);
     let want = meshes[0].segment_color;
     assert!(
         seg.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-4),
-        "{seg:?} vs {want:?}"
+        "{seg:?} vs {want:?} (alpha {}, {} pixels drawn; notes {:?})",
+        segment[(24 * 64 + 32) * 4 + 3],
+        segment.chunks(4).filter(|p| p[3] > 0.0).count(),
+        control.notes()
+    );
+    // The background shows no surface. Storm's multisampled id pictures
+    // read back stale GPU memory there (and now and then over the cube)
+    // on Metal; the ids are drawn single-sampled for this.
+    assert_eq!(
+        segment[(64 + 1) * 4 + 3],
+        0.0,
+        "the background has no segment"
+    );
+    // The same pixels as the depth picture, give or take the cube's
+    // outline (depth is multisampled, the ids aren't).
+    let ids = segment.chunks(4).filter(|p| p[3] > 0.0).count() as f64;
+    let covered = depth.chunks(4).filter(|p| p[0] < 1e9).count() as f64;
+    assert!(
+        (ids - covered).abs() < 0.2 * covered,
+        "the segment picture covers {ids} pixels, the depth picture {covered}"
     );
     // Storm makes no UV picture: left out with a note, kept empty.
     let notes = control.notes();
