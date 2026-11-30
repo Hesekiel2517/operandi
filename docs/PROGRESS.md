@@ -127,6 +127,16 @@
   the live app's frames cost about 4× the probe's, still to find.
   `scripts/check-no-painting.sh` compiles again (painting-only rendered
   icons and PaintSize gated).
+- **Rich Text editor window, font lists, ops in the Items list (2026-11-29, branch richtext-editor-fonts; #160, #161, #162):**
+  Edit Text… opens a resizable editor on the op's text with B/I, heading
+  and material buttons (Markdown marks, `typeop_markup.rs`); applies on
+  Apply/Cmd+Enter/close or Live after a pause, one undo step each
+  (UIC-51). Font rows are dropdowns of the shipped and installed fonts
+  (UIC-42 filter). Mesh ops list under their mesh in the Items list with
+  a gear badge; click shows the op's Properties, eye enables, Delete
+  removes the op. Provisional: editor floats inside the main window
+  (UIC-183), edits Markdown source rather than WYSIWYG; gear is drawn,
+  not a studio icon.
 - **TypeOp Rich Text, stages 1-3 (2026-11-28, branch typeop-kit):** the
   TypeOp kit (Leonard Billeke, MIT) ported as Mesh Stack ops `typeop.richtext.item`
   and `typeop.modifier.item` (`operandi-core/src/typeop/`). Markdown subset

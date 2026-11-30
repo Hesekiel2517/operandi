@@ -62,6 +62,8 @@ mod node_view_open_tests;
 mod node_view_panel_tests;
 #[path = "controls/popup_title.rs"]
 mod popup_title;
+#[path = "items/rich_text_editor_ui.rs"]
+mod rich_text_editor_ui;
 #[path = "view/snaps_panel.rs"]
 mod snaps_panel;
 #[path = "transforms/symmetrize_panel.rs"]
@@ -1238,6 +1240,9 @@ struct Operandi {
     /// Op rows whose Tool Chain is shown the other way from the default
     /// (open when the op has a falloff, else closed), as (item, op).
     mesh_stack_toggled: std::collections::HashSet<(u64, u64)>,
+    /// The open text editor window for an op's long text (#160;
+    /// rich_text_editor_ui.rs).
+    text_editor: Option<rich_text_editor_ui::TextEditorWindow>,
     /// The op the Add Tool Chain browser adds to.
     add_falloff_target: Option<operandi_core::mesh_stack_editor::OpRef>,
     /// The Add browsers (AB-01, AB-24): Add Operator, Add Selection and
@@ -2077,6 +2082,7 @@ impl Operandi {
             mesh_stack_gesture: None,
             mesh_stack_falloff: None,
             mesh_stack_toggled: Default::default(),
+            text_editor: None,
             add_falloff_target: None,
             add_browsers: Default::default(),
             vertex_weld: false,
@@ -4147,6 +4153,7 @@ impl Operandi {
         self.workspace_dialogs(ctx);
         self.backdrop_clip_chooser(ctx);
         self.gradient_editor_window(ctx);
+        self.text_editor_window(ctx);
         self.about_window(ctx);
         self.project_dialog_window(ctx);
         self.dialogs(ctx);
@@ -5018,6 +5025,9 @@ mod mesh_stack_tests;
 #[cfg(test)]
 #[path = "viewport/meshop_handles_tests.rs"]
 mod meshop_handles_tests;
+#[cfg(test)]
+#[path = "items/rich_text_editor_tests.rs"]
+mod rich_text_editor_tests;
 #[cfg(test)]
 #[path = "view/snap_service_tests.rs"]
 mod snap_service_tests;

@@ -179,7 +179,13 @@ impl Operandi {
     /// The Mesh Stack tab is in front with an op of the active mesh selected:
     /// Properties shows that op (MO-10, MO-19).
     pub(super) fn mesh_op_tab(&self) -> bool {
-        self.front_panel(panel_registry::PanelKind::MeshStack) && self.selected_mesh_op().is_some()
+        let Some((item, op)) = self.selected_mesh_op() else {
+            return false;
+        };
+        // #162: an op picked in the Item List shows its values too.
+        self.front_panel(panel_registry::PanelKind::MeshStack)
+            || matches!(self.rig_row, Some(crate::items_tree::ItemKey::MeshOp(_, i, o))
+                if i == item.id && o == op)
     }
     /// Is `kind` the front tab of either panel group?
     pub(super) fn front_panel(&self, kind: panel_registry::PanelKind) -> bool {
