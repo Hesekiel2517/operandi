@@ -5101,3 +5101,9 @@ Beyond Modo, ported with the author's agreement (licences in docs/DEPENDENCIES.m
 - Auto Part by Distance... (Geometry > Polygon menu; the Polygon tab is full): pieces whose bounding boxes lie within Search Distance (in XZ, XY, YZ or 3D) share a part, numbered or random names with Prefix and Seed.
 - Random falloff (`falloff.random`): a random weight per element, selection island or Part tag; Seed (1074), Bipolar.
 - Not ported yet: PartActionCenter (waits for the action-centre rework), CurveToPolyline, SelectWithinSelection, UVTransform.
+
+## 2026-11-30 — Straight Skeleton (branch taz-skeleton)
+
+Beyond Modo, after the idea of Taz's skeleton kit (docs/DEPENDENCIES.md).
+- Straight Skeleton... (Geometry > Polygon menu, `poly.skeleton`): each flat piece of the selected polygons (all with none selected), holes included. Skeleton: one polygon per outline edge. Roof: raised by Scale × distance from the outline, Maximum Height cuts it flat. Inset: the outline moved in by Offset without overlaps, the inner part raised by Shift. Offset Copy: new polygons at the offset (Steps copies), the piece kept. One undo step; the new polygons end up selected.
+- Not ported: the kit's Offset mode (moving the existing points onto the offset), outward offsets, the Mesh Stack operator, a live tool with handles. Provisional: UVs of new points are blended by distance from the owning polygon's corners.

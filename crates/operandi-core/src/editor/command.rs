@@ -120,6 +120,8 @@ pub enum Command {
     HeatWeight(crate::heat_weight::HeatWeightOptions),
     /// Auto Part by Distance (`operandi.autoPart`, auto_part.rs): one step.
     AutoPart(crate::auto_part::AutoPartOptions),
+    /// Straight Skeleton (`poly.skeleton`, skeleton_tool.rs): one step.
+    Skeleton(crate::SkeletonOptions),
     /// Select tab tools (select_tools.rs, SL-xx): one undo step that
     /// changes only the selection.
     SelectTool(crate::select_tools::SelectRequest),

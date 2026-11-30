@@ -1205,6 +1205,13 @@ its source and keeps its notice.
   (weights from geodesic distance); the solver is written from the paper
   K. Crane, C. Weischedel, M. Wardetzky, "Geodesics in Heat", ACM TOG 32(5),
   2013. No libigl code is used.
+- Straight Skeleton (`polygons/skeleton_tool.rs`, `polygons/straight_skeleton.rs`):
+  only the idea of the skeleton kit at 8489fb4 (GPL-3.0; its modes and
+  options). The kit gets the skeleton from CGAL; here it is written from the
+  papers O. Aichholzer, F. Aurenhammer, D. Alberts, B. Gärtner, "A Novel
+  Type of Skeleton for Polygons", J.UCS 1(12), 1995, and P. Felkel, Š.
+  Obdržálek, "Straight Skeleton Implementation", SCCG 1998. No kit or CGAL
+  code is used and no dependency is added.
 
 The MPL-2.0 files carry the MPL header; the licence text is in
 `LICENSES/MPL-2.0.txt`. MPL-2.0 is file-level copyleft and compatible with

@@ -859,6 +859,8 @@ mod stab02_ownership;
 mod stab02c_activation;
 #[path = "statistics.rs"]
 mod statistics;
+#[path = "straight_skeleton.rs"]
+mod straight_skeleton;
 #[path = "subdivision_commands.rs"]
 mod subdivision_commands;
 #[path = "symmetrize_tool.rs"]
