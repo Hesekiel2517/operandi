@@ -638,7 +638,9 @@ impl Operandi {
             DupDrag::ArrayGrip { axis } => {
                 format!("Drag to set {} spacing", ["X", "Y", "Z"][*axis])
             }
-            DupDrag::CloneOffset { .. } => "Drag to set the step between copies".into(),
+            DupDrag::CloneOffset { .. } => {
+                "Drag to set the Offset (with Between: up to the last copy)".into()
+            }
             _ => String::new(),
         }
     }

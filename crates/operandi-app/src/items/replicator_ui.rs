@@ -84,6 +84,13 @@ impl Operandi {
             .filter(|i| plain(i) && !clouds.contains(&i.id))
             .map(|i| (i.id, i.name.clone()))
             .collect();
+        // The Instancer's own groups would copy the Instancer into itself.
+        let mut own_groups = Vec::new();
+        let mut up = item.parent;
+        while let Some(g) = up.filter(|g| !own_groups.contains(g)) {
+            own_groups.push(g);
+            up = scene.item(g).and_then(|i| i.parent);
+        }
         let prototypes: Vec<(u64, String)> = none()
             .chain(
                 scene
@@ -92,6 +99,7 @@ impl Operandi {
                     .filter(|i| {
                         ((plain(i) && !clouds.contains(&i.id)) || i.is_group_locator())
                             && i.id != item.id
+                            && !own_groups.contains(&i.id)
                     })
                     .map(|i| (i.id, i.name.clone())),
             )
