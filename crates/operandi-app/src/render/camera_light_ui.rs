@@ -979,6 +979,8 @@ impl Operandi {
                 _ => None,
             })
             .collect();
+        // Evaluated once, at the first controller drawn (ACS3 port).
+        let posed = std::cell::OnceCell::new();
         for item in scene.items.iter().filter(|i| scene.shows(i)) {
             if let Some(settings) = item.texture_locator() {
                 if self.brush_hides_locators() {
@@ -1170,7 +1172,8 @@ impl Operandi {
                 }
                 // ACS3 port phase 2: an Auto Rig controller's shape.
                 _ if item.locator == Some(operandi_core::locator::LocatorKind::Controller) => {
-                    self.controller_marks(item.id)
+                    let posed = posed.get_or_init(|| operandi_core::rig_eval::evaluate(scene));
+                    self.controller_marks(item.id, posed)
                 }
                 // ACS-30: a character rig's guide.
                 _ if item.locator == Some(operandi_core::locator::LocatorKind::Guide) => {

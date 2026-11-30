@@ -29,6 +29,7 @@ Copyright (c) 2024 Lukasz Pazera. Licensed MIT (LICENSES/MIT-AutoCharacterSystem
 Operandi's Auto Rig (crates/operandi-core/src/rigging/character_rig*.rs,
 crates/operandi-core/src/rigging/acs3_biped.rs,
 crates/operandi-core/src/rigging/acs3_controllers.rs,
+crates/operandi-core/src/rigging/acs3_spline_spine.rs,
 crates/operandi-app/src/rigging/character_rig_ui.rs) is ported from it:
 its code and its Biped preset's data are carried over to Rust (from
 commit 6805cdf6), with this notice.

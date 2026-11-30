@@ -19,7 +19,18 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = RIG_CONTROLLERS_VERSION;
+const CURRENT_VERSION: u32 = SPLINE_SPINE_VERSION;
+/// Version 77: the Auto Rig's spline spine (`CharacterRig::spine_rig`,
+/// acs3_spline_spine.rs). A v76 build would refuse the unknown field.
+const SPLINE_SPINE_VERSION: u32 = 77;
+fn has_v77_spline_spine(scene: &Scene) -> bool {
+    scene
+        .animation
+        .rig
+        .characters
+        .iter()
+        .any(|c| !c.spine_rig.is_empty())
+}
 /// Version 76: Auto Rig controllers (`CharacterRig::controllers` and
 /// Controller locators, acs3_controllers.rs). A v75 build would refuse the
 /// unknown field and locator kind.
@@ -731,7 +742,9 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v76_controllers(scene) {
+        version: if has_v77_spline_spine(scene) {
+            SPLINE_SPINE_VERSION
+        } else if has_v76_controllers(scene) {
             RIG_CONTROLLERS_VERSION
         } else if has_v75_selection_items(scene) {
             SELECTION_ITEMS_VERSION
@@ -923,6 +936,9 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < SPLINE_SPINE_VERSION && has_v77_spline_spine(&doc.scene) {
+        return Err("The Auto Rig's spline spine requires native version 77".into());
     }
     if doc.version < RIG_CONTROLLERS_VERSION && has_v76_controllers(&doc.scene) {
         return Err("Auto Rig controllers require native version 76".into());

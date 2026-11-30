@@ -153,3 +153,79 @@ fn acs_refusals_through_the_bridge() {
     .unwrap_err();
     assert!(e.contains("Build the skeleton first"), "{e}");
 }
+
+fn posed(p: &Value) -> [f64; 3] {
+    let a = p["posed"].as_array().unwrap();
+    [0, 1, 2].map(|i| a[i].as_f64().unwrap())
+}
+
+#[test]
+fn acs_spline_spine_through_the_bridge() {
+    // ACS3 port phase 2 step 2: build makes the spline spine, its Lower
+    // and Upper controllers are moved and turned by command_run, and the
+    // joints' posed places are read back with operandi.acs.query.
+    let mut b = Bridge::new();
+    run(&mut b, "operandi.acs.rigAdd", json!({"height": 2.0}));
+    let root = rig(&mut b)["root"].as_u64().unwrap();
+    run(&mut b, "operandi.acs.build", json!({"rig": root}));
+    run(
+        &mut b,
+        "operandi.acs.context",
+        json!({"rig": root, "context": "animate"}),
+    );
+    let r = rig(&mut b);
+    let upper = part(&r["controllers"], "spine.C.upper");
+    assert_eq!(upper["name"], "Spine_Upper (Ctrl)");
+    assert_eq!(at(upper), at(part(&r["joints"], "spine.C.chest")));
+    let lower = part(&r["controllers"], "spine.C.lower");
+    assert_eq!(at(lower), at(part(&r["joints"], "spine.C.vertebra1")));
+    assert!(!r["spineRig"].as_array().unwrap().is_empty());
+    // At rest every joint is where it was built.
+    for j in r["joints"].as_array().unwrap() {
+        let (a, p) = (at(j), posed(j));
+        assert!((0..3).all(|i| (a[i] - p[i]).abs() < 1e-9), "{}", j["role"]);
+    }
+    let chest = posed(part(&r["joints"], "spine.C.chest"));
+    let v2 = posed(part(&r["joints"], "spine.C.vertebra2"));
+
+    // Upper moved sideways: the chest follows, the middle bends less.
+    run(
+        &mut b,
+        "operandi.acs.controllerMove",
+        json!({"rig": root, "controller": "spine.C.upper", "offset": "0.3,0,0"}),
+    );
+    let r = rig(&mut b);
+    let chest2 = posed(part(&r["joints"], "spine.C.chest"));
+    let v2b = posed(part(&r["joints"], "spine.C.vertebra2"));
+    assert!(chest2[0] - chest[0] > 0.1, "{chest2:?}");
+    assert!(v2b[0] - v2[0] > 1e-4 && v2b[0] - v2[0] < chest2[0] - chest[0]);
+
+    // Upper turned by its id; then undo puts the spine back.
+    let id = part(&r["controllers"], "spine.C.upper")["id"]
+        .as_u64()
+        .unwrap();
+    run(
+        &mut b,
+        "operandi.acs.controllerTurn",
+        json!({"controller": id.to_string(), "axis": "0,1,0", "angle": 0.5}),
+    );
+    call(&mut b, "undo", json!({})).unwrap();
+    call(&mut b, "undo", json!({})).unwrap();
+    let r = rig(&mut b);
+    let back = posed(part(&r["joints"], "spine.C.chest"));
+    assert!(
+        (0..3).all(|i| (back[i] - chest[i]).abs() < 1e-9),
+        "{back:?}"
+    );
+
+    // A helper isn't a controller.
+    let helper = r["spineRig"][0]["id"].as_u64().unwrap();
+    let e = call(
+        &mut b,
+        "command_run",
+        json!({"command": "operandi.acs.controllerMove",
+               "args": {"controller": helper.to_string(), "offset": "0,1,0"}}),
+    )
+    .unwrap_err();
+    assert!(e.contains("isn't one of the rig's controllers"), "{e}");
+}
