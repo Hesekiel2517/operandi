@@ -1172,6 +1172,61 @@ impl Scene {
     }
 }
 
+// ---------------------------------------------------------- convert
+
+/// The world placement of `source`'s mesh on each of `targets` that is a
+/// copy of it, and why each other one isn't (best_fit.rs).
+pub fn fit_copies(scene: &Scene, source: u64, targets: &[u64]) -> (Vec<(u64, DMat4)>, Vec<String>) {
+    let mesh_of = |id: u64| {
+        let shown = scene.instance_source(id).unwrap_or(id);
+        scene.item(shown).map(|i| i.mesh.vertices.clone())
+    };
+    let Some(src) = mesh_of(source) else {
+        return (Vec::new(), vec!["the mesh to keep is gone".into()]);
+    };
+    let mut fits = Vec::new();
+    let mut skipped = Vec::new();
+    for &t in targets {
+        let Some(item) = scene.item(t) else { continue };
+        let name = item.name.clone();
+        let why = (|| -> std::result::Result<DMat4, String> {
+            if !item.is_mesh() {
+                return Err("not a mesh".into());
+            }
+            if scene.items.iter().any(|i| i.parent == Some(t)) {
+                return Err("has children".into());
+            }
+            if scene.items.iter().any(|i| i.instance_of == Some(t)) {
+                return Err("other items are instances of it".into());
+            }
+            let dst = mesh_of(t).ok_or("no mesh")?;
+            if dst.len() != src.len() || src.is_empty() {
+                return Err(format!("{} points, not {}", dst.len(), src.len()));
+            }
+            let world = scene.world_matrix(t).map_err(|e| e.to_string())?;
+            let picks = crate::best_fit::sample(src.len(), crate::best_fit::SAMPLE_CAP);
+            let a: Vec<DVec3> = picks.iter().map(|&i| src[i]).collect();
+            let b: Vec<DVec3> = picks
+                .iter()
+                .map(|&i| world.transform_point3(dst[i]))
+                .collect();
+            let fit = crate::best_fit::best_fit(&a, &b, true).ok_or("no points")?;
+            if fit.reflected {
+                return Err("mirrored".into());
+            }
+            if fit.relative_error() > crate::best_fit::TOLERANCE || fit.scale <= 0. {
+                return Err("a different shape".into());
+            }
+            Ok(fit.matrix)
+        })();
+        match why {
+            Ok(m) => fits.push((t, m)),
+            Err(e) => skipped.push(format!("{name}: {e}")),
+        }
+    }
+    (fits, skipped)
+}
+
 // ---------------------------------------------------------- editor
 
 impl crate::Editor {
@@ -1233,6 +1288,69 @@ impl crate::Editor {
             c.mesh = mesh.into();
         }
         self.commit_replicator_edit(scene, before, "Assign Instance Ids")
+    }
+
+    /// Convert to Instancer (best_fit.rs): the primary
+    /// selected mesh is the prototype; every other selected mesh with the
+    /// same points (moved, turned, uniformly scaled, even when baked into
+    /// its vertices) becomes a point of one new Replicator and goes. One
+    /// undo step; the Replicator ends up selected. Mirrored, different or
+    /// parenting meshes are left as they are and counted in the undo
+    /// label.
+    pub(crate) fn convert_to_replicator(&mut self) -> Result<()> {
+        self.require_idle()?;
+        let source = self
+            .scene
+            .selection
+            .item
+            .filter(|id| self.scene.item(*id).is_some_and(|i| i.is_mesh()))
+            .ok_or("Select the copies, then the mesh to keep, last")?;
+        let targets: Vec<u64> = self
+            .scene
+            .selection
+            .also
+            .iter()
+            .copied()
+            .filter(|t| *t != source)
+            .collect();
+        if targets.is_empty() {
+            return Err("Select the copies too, not only the mesh to keep".into());
+        }
+        let (fits, skipped) = fit_copies(&self.scene, source, &targets);
+        if fits.is_empty() {
+            return Err(format!(
+                "None of the selected meshes is a copy of the mesh to keep ({})",
+                skipped.join("; ")
+            ));
+        }
+        let before = self.scene.clone();
+        let mut scene = self.scene.clone();
+        let world = scene.world_matrix(source)?;
+        let inverse = world.inverse();
+        let places: Vec<DMat4> = fits.iter().map(|(_, m)| *m * inverse).collect();
+        let gone: Vec<u64> = fits.iter().map(|(t, _)| *t).collect();
+        scene.delete_items(&gone, crate::item_delete::ChildrenOnDelete::MoveToRoot)?;
+        let mut ids = crate::duplicate_items::Ids::starting(scene.next_id.max(self.next_item_id));
+        let rep = add(
+            &mut scene,
+            source,
+            &places,
+            ReplicaOptions::default(),
+            &mut ids,
+        )?;
+        // The copies keep the look of the meshes they replace: the
+        // prototype's own rotation and scale go on top of each point.
+        if let Some(r) = scene.item_mut(rep).and_then(|i| i.replicator.as_mut()) {
+            r.use_source_transforms = true;
+        }
+        scene.next_id = ids.next();
+        scene.select_item(Some(rep));
+        let label = if skipped.is_empty() {
+            "Convert to Instancer".to_string()
+        } else {
+            format!("Convert to Instancer ({} skipped)", skipped.len())
+        };
+        self.commit_replicator_edit(scene, before, &label)
     }
 
     /// RP-2: Replicator `item`'s settings, one undo step.

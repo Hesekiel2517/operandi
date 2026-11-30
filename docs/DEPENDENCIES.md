@@ -1327,3 +1327,16 @@ whose notices are kept here:
 - Copyright (c) 2026 Leonard Billeke (PassMonkey, MIT)
 
 Source: https://github.com/Hesekiel2517/passmonkey (LICENSE). No new crate.
+
+## Convert to Instancer from h3d_propagate_tools (2026-11-30, `operandi-core/src/duplication/best_fit.rs`)
+
+`best_fit.rs` (the best-fit rigid transform with one uniform scale, the
+Jacobi eigen-solver, point sampling and the copy checks: same point count,
+fit error against a tolerance, mirrors refused) is ported from the
+h3d_propagate_tools Modo kit, version 2.1 (`scripts/fit_utils.py`,
+`scripts/mesh_fit.py`), from Python to Rust and glam. Nothing of the kit's
+Modo glue (`lx`, `modo` modules) is used. Copyright (c) 2025-2026 Dmytro
+Holub; Copyright (c) 2026 Leonard Billeke (the 2026 update the two ported
+files belong to). MIT, confirmed by Dmytro Holub on 2026-11-30. The MIT text is in `LICENSES/MIT-h3d_propagate_tools.txt`;
+the notice is at the top of the file and in `NOTICE`. Thank you, Dmytro.
+No new crate.

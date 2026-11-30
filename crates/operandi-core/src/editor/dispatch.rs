@@ -77,6 +77,9 @@ impl Editor {
         if matches!(&cmd, Command::FreezeReplicator) {
             return self.freeze_replicator();
         }
+        if matches!(&cmd, Command::ConvertToReplicator) {
+            return self.convert_to_replicator();
+        }
         if matches!(&cmd, Command::AssignReplicaIds) {
             return self.assign_replica_ids();
         }

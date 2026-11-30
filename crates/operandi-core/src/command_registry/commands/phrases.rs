@@ -34,6 +34,8 @@ pub(super) const COMMANDS: &[Entry] = &[
         .aliases(&["Freeze Replicator"]).operandi().undo(),
     action("Assign Instance Ids", Items, "Gives each point of the selected Instancer's point cloud a stable instance id (the Replica Id map), so copies keep their random values and density when points are added, deleted or reordered.")
         .aliases(&["Assign Replica Ids"]).operandi().undo(),
+    action("Convert to Instancer", Items, "Turns the other selected meshes that are copies of the primary selected mesh (same points, moved, turned or uniformly scaled, also when baked into the vertices) into one Instancer of it with a point per copy; mirrored or different meshes stay as they are.")
+        .aliases(&["Convert to Replicator"]).operandi().undo(),
     action("Flip", Modeling, "Reverses the selected polygons.")
         .modo("poly.flip").undo(),
     action("Flip It", Modeling, "Mirrors the selected polygons across an axis through the selection's centre, facing out; with no axis, asks for one.")

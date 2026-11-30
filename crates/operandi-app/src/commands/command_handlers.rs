@@ -1941,6 +1941,9 @@ fn phrases(r: &mut Commands) {
     on(r, &["freeze instancer"], |a, _| {
         a.run(Command::FreezeReplicator)
     });
+    on(r, &["convert to instancer"], |a, _| {
+        a.run(Command::ConvertToReplicator)
+    });
     on(r, &["assign instance ids"], |a, _| {
         a.run(Command::AssignReplicaIds)
     });

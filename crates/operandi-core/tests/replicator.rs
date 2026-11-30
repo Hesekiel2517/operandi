@@ -598,7 +598,7 @@ fn assign_instance_ids_writes_the_map_in_one_undo_step() {
     assert!(!replicator::has_stable_ids(&e.scene, rep));
 }
 
-// ------------------------------------------------ more meshes
+// ------------------------------------------------ convert to instancer
 
 fn add_mesh(e: &mut Editor, name: &str, mesh: Mesh, transform: Transform) -> u64 {
     e.dispatch(Command::NewMesh).unwrap();
@@ -607,6 +607,94 @@ fn add_mesh(e: &mut Editor, name: &str, mesh: Mesh, transform: Transform) -> u64
     item.mesh = mesh.into();
     item.transform = transform;
     item.id
+}
+
+fn world_points(e: &Editor, id: u64) -> Vec<DVec3> {
+    let w = e.scene.world_matrix(id).unwrap();
+    e.scene
+        .item(id)
+        .unwrap()
+        .mesh
+        .vertices
+        .iter()
+        .map(|p| w.transform_point3(*p))
+        .collect()
+}
+
+#[test]
+fn convert_to_instancer_keeps_every_copy_in_place() {
+    let mut e = editor();
+    let proto = e.scene.items[0].id;
+    let base: Mesh = (*e.scene.item(proto).unwrap().mesh).clone();
+    // Baked: turned and moved in the vertices, the item at the origin.
+    let baked_m = DMat4::from_translation(DVec3::new(3., 1., 0.)) * DMat4::from_rotation_y(0.8);
+    let mut baked = base.clone();
+    for v in &mut baked.vertices {
+        *v = baked_m.transform_point3(*v);
+    }
+    let a = add_mesh(&mut e, "baked", baked, Transform::default());
+    // Placed by the item, scaled 2x.
+    let b = add_mesh(
+        &mut e,
+        "placed",
+        base.clone(),
+        Transform {
+            translation: DVec3::new(-2., 0., 4.),
+            rotation: DVec3::new(0.3, 0., 1.0),
+            scale: DVec3::splat(2.),
+            zxy: false,
+            order: None,
+        },
+    );
+    // Mirrored, and a different shape: both stay.
+    let mut mirrored = base.clone();
+    for v in &mut mirrored.vertices {
+        v.x = -v.x - 5.;
+    }
+    let m = add_mesh(&mut e, "mirrored", mirrored, Transform::default());
+    let other = add_mesh(
+        &mut e,
+        "other",
+        Mesh::box_mesh(DVec3::ZERO, DVec3::new(0.5, 1., 0.5), 0).unwrap(),
+        Transform::default(),
+    );
+    let expect_a = world_points(&e, a);
+    let expect_b = world_points(&e, b);
+    e.scene.select_item(Some(proto));
+    e.scene.selection.also = vec![a, b, m, other];
+    e.history.undo.clear();
+    e.dispatch(Command::ConvertToReplicator).unwrap();
+    assert!(e.scene.item(a).is_none() && e.scene.item(b).is_none());
+    assert!(e.scene.item(m).is_some() && e.scene.item(other).is_some());
+    let rep = rep_id(&e);
+    assert_eq!(e.scene.selection.item, Some(rep));
+    assert_eq!(e.history.undo.len(), 1);
+    let copies = replicator::copies(&e.scene, rep, false);
+    assert_eq!(copies.len(), 2);
+    let local = &e.scene.item(proto).unwrap().mesh.vertices.clone();
+    for (copy, expect) in copies.iter().zip([&expect_a, &expect_b]) {
+        for (p, q) in local.iter().zip(expect) {
+            assert!(copy.world.transform_point3(*p).abs_diff_eq(*q, 1e-9));
+        }
+    }
+    e.dispatch(Command::Undo).unwrap();
+    assert!(e.scene.item(a).is_some() && e.scene.items.iter().all(|i| i.replicator.is_none()));
+}
+
+#[test]
+fn convert_to_instancer_with_no_copies_is_refused() {
+    let mut e = editor();
+    let proto = e.scene.items[0].id;
+    let other = add_mesh(
+        &mut e,
+        "other",
+        Mesh::box_mesh(DVec3::ZERO, DVec3::new(0.5, 1., 0.5), 0).unwrap(),
+        Transform::default(),
+    );
+    e.scene.select_item(Some(proto));
+    e.scene.selection.also = vec![other];
+    let err = e.dispatch(Command::ConvertToReplicator).unwrap_err();
+    assert!(err.contains("other: a different shape"), "{err}");
 }
 
 // ------------------------------------------------ weighted variants
