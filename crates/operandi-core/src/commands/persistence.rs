@@ -19,7 +19,18 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = RENDERER_SETTINGS_VERSION;
+const CURRENT_VERSION: u32 = PASS_GROUP_ITEMS_VERSION;
+/// Version 78: a render pass group's item list (`PassGroup::items`,
+/// GitHub #188). A v77 build would refuse the unknown field; a scene
+/// whose pass groups list no items keeps its older number.
+const PASS_GROUP_ITEMS_VERSION: u32 = 78;
+fn has_v78_pass_items(scene: &Scene) -> bool {
+    scene
+        .render_passes
+        .groups
+        .iter()
+        .any(|g| !g.items.is_empty())
+}
 /// Version 77: kit renderers' own settings (`RenderSettings::
 /// renderer_settings`, Hydra step H2). A v76 build would refuse the
 /// unknown field.
@@ -738,7 +749,9 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v77_renderer_settings(scene) {
+        version: if has_v78_pass_items(scene) {
+            PASS_GROUP_ITEMS_VERSION
+        } else if has_v77_renderer_settings(scene) {
             RENDERER_SETTINGS_VERSION
         } else if has_v76_controllers(scene) {
             RIG_CONTROLLERS_VERSION
@@ -932,6 +945,9 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < PASS_GROUP_ITEMS_VERSION && has_v78_pass_items(&doc.scene) {
+        return Err("Items in render pass groups require native version 78".into());
     }
     if doc.version < RENDERER_SETTINGS_VERSION && has_v77_renderer_settings(&doc.scene) {
         return Err("Renderer settings require native version 77".into());

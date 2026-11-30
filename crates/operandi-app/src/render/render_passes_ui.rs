@@ -177,6 +177,54 @@ impl Operandi {
                         lines.push(format!("operandi.passGroup.addChannels group:{gid}"));
                         ui.close();
                     }
+                    if ui
+                        .gated(
+                            crate::unavailable::unless(
+                                selected > 0,
+                                "Select channels first (click their labels)",
+                            ),
+                            egui::Button::new(format!("Remove Selected Channels ({selected})")),
+                        )
+                        .clicked()
+                    {
+                        lines.push(format!("operandi.passGroup.removeChannels group:{gid}"));
+                        ui.close();
+                    }
+                    // #188: the group's own item list (also in the Groups panel).
+                    let items = self.editor.scene.selected_items();
+                    let ids = items
+                        .iter()
+                        .map(u64::to_string)
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    let n = items.len();
+                    if ui
+                        .gated(
+                            crate::unavailable::unless(n > 0, "Select some items first"),
+                            egui::Button::new(format!("Add Selected Items ({n})")),
+                        )
+                        .on_hover_text("Add the selected items to the group's Items")
+                        .clicked()
+                    {
+                        lines.push(format!(
+                            "operandi.passGroup.addItems group:{gid} items:{ids}"
+                        ));
+                        ui.close();
+                    }
+                    if ui
+                        .gated(
+                            crate::unavailable::unless(n > 0, "Select some items first"),
+                            egui::Button::new(format!("Remove Selected Items ({n})")),
+                        )
+                        .on_hover_text("Take the selected items out of the group's Items")
+                        .clicked()
+                    {
+                        lines.push(format!(
+                            "operandi.passGroup.removeItems group:{gid} items:{ids}"
+                        ));
+                        ui.close();
+                    }
+                    ui.separator();
                     if ui.button("Sort Passes A–Z (changes the scene)").clicked() {
                         lines.push(format!("operandi.pass.sort group:{gid}"));
                         ui.close();
@@ -311,8 +359,14 @@ impl Operandi {
         let Some(g) = scene.pass_group(gid) else {
             return;
         };
-        let mut owners: Vec<(String, Target)> = scene
-            .selected_items()
+        // The selected items, then the group's own items (#188).
+        let mut ids = scene.selected_items();
+        for id in &g.items {
+            if !ids.contains(id) {
+                ids.push(*id);
+            }
+        }
+        let mut owners: Vec<(String, Target)> = ids
             .into_iter()
             .filter_map(|id| scene.item(id).map(|i| (i.name.clone(), Target::Item(id))))
             .collect();

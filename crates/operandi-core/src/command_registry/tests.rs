@@ -212,8 +212,9 @@ fn headless_entries_carry_their_arguments() {
     // MU-82), the 29 render pass commands (#102), the falloff rows'
     // meshop.falloffLinkSet and meshop.falloffMove (#118),
     // operandi.acs.controllerTurn (ACS3 port phase 2) and
-    // operandi.render.rendererSetting (Hydra H2).
-    assert_eq!(crate::command_exec::specs().count(), 409);
+    // operandi.render.rendererSetting (Hydra H2) and
+    // operandi.passGroup.addItems / removeItems (#188).
+    assert_eq!(crate::command_exec::specs().count(), 411);
 }
 
 #[test]
