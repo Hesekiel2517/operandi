@@ -1435,8 +1435,9 @@ Built from the docs-only v0 spec. Every value below lives in
   the film frame with a small "up" triangle (0.3 m scale). Directional light:
   a disc with a 1 m arrow and four short rays along its direction. White,
   selection colour when selected (theme colour "Cameras and Lights").
-  Clicking a shape in a view doesn't select it yet; use the Items list.
-  Items rows show placeholder line glyphs until generated icons exist.
+  In Item mode a click within 6 points of a shape's line selects it
+  (#130, 2026-11-29); shapes win over meshes behind them, as they draw on
+  top (provisional). Items rows show placeholder line glyphs until generated icons exist.
 - CL-Q11 Camera view / undo. The view menu's "Camera" looks through the
   render camera (the one chosen with Make Render Camera, else the first
   camera). Orbit, pan and dolly use the normal mappings and move the camera
@@ -2564,7 +2565,8 @@ defined; most keep Operandi's behaviour so far. Readings to confirm:
   movement on a point, edge or polygon switches to its mode and selects
   just it (one undo step for the mode, one for the pick). Off, the click
   still opens the selection menu. Does the reference also select it?
-- **PREF-Q13 X-ray transparency.** Transparency: Selection is the hidden
+- **PREF-Q13 X-ray transparency.** Transparency: Selection (labelled Hidden
+  Selection Opacity since 2026-11-29, same saved key) is the hidden
   selection's opacity, 50 % by default (#69, 2026-11-28; it was 0 %, hidden,
   which read as missing); drawn on the
   graphics card for selected points, edges and polygon wire. Handles: the
@@ -4058,8 +4060,8 @@ provisional.
 - Row icon (Jason, 2026-11-08): a little blue folder (painted
   placeholder, theme colour `items.group_locator_icon`); the Texture
   Group's folder stays in the row's text colour.
-- Viewport picking: like cameras and lights (CL-Q09), clicking a Group
-  Locator's shape in a view doesn't select it; use the Items list.
+- Viewport picking: like cameras and lights (CL-Q09), a click on a Group
+  Locator's shape selects it in Item mode (#130).
 
 ## Multiple active meshes, stage 1 (2026-11-08, branch multi-active-meshes)
 
@@ -6323,6 +6325,7 @@ Built to the most conservative reading; each is provisional.
 - **DSN-Q6** (DSN-Q2) No hysteresis: leaving Inner Range lets the point go.
 - **DSN-Q7** (DSN-Q4) Pen has no Straight Line / Right Angle / World Axis targets in Operandi yet, so DSN-11 has nothing to act on.
 - **DSN-Q8** With snapping off, a dragged or placed Curve/B-Spline/Bezier point still joins another mesh point within 8 px (the existing join for Draw Patch). Should it, given DSN-T03/T06?
+- **DRW-Q150** (#150, Leo 2026-11-29; beyond CV-20, needs Jason's OK) A plain click on a Curve, B-Spline or Bezier in Polygons mode, with no tool on, turns on that Draw tool in Edit mode on it (Preferences > Selection: Selecting a Curve Opens Its Tool, default on). In Edit mode a plain click past its points leaves the tool and selects as usual. Shift/Ctrl clicks, the lasso and clicks under a modeling tool never open it. *Provisional.*
 ## Direct Caustics and Absorption Distance — 2026-11-13 (branch whiskey-caustics), provisional
 
 - **DC-Q01 Light kinds.** Spot, point, area and directional lights all cast
@@ -9207,6 +9210,13 @@ Spec: `docs/BEHAVIOR-USD-IMPORT.md` (Operandi's own format choice; Blender
   colour maps; the report names them. Guide and proxy purpose meshes are
   left out and named; `resetXformStack` is read as an ordinary local
   transform, with a note.
+  Provisional (2026-11-29, hydra-h4): a constant `displayColor` on
+  polygons with no bound material now shades them, as Hydra draws it: a
+  Material Group per colour, tag `displayColor_RRGGBB` (8-bit sRGB hex),
+  base colour the linear value (Pixar's Kitchen Set came in grey). Bound
+  polygons and Materials: None keep the old behaviour. A per-point or
+  per-corner displayColor stays a colour map and doesn't tint unbound
+  polygons yet.
 - **USD-IQ14** (fixed in U6) Found while testing USD-T3: the exporter writes the
   imported roughness picture layer of a MaterialX material as a plain
   value ("Procedural or layered textures written as plain values"); base
@@ -10407,3 +10417,7 @@ Built: one shared library of 16 1D profiles, pickers in Bevel, Edge Bevel / Edge
 - **MSS-Q02 Copies get their own items.** A mesh that appears in an edit (Duplicate, paste, Unmerge) and shares selection items with another mesh gets copies, so a copy's selection is its own. Linking an existing item on purpose (step 2) shares.
 - **MSS-Q03 Default Blend per kind.** New rows default to Add (v1.1, Steve Hill); Select Symmetric and Select Conditional Loop default to Override, because Add would keep the selection below as well as the mirror or the loops.
 - **MSS-Q04 Index buttons.** Set / Add / Remove / Clear edit the op's lowest Select by Index row (made at the bottom when there is none); Clear empties it instead of removing it, which counts as no selection (MSS-13). Script indices for `selop.edit` now count every row, the Select by Index included.
+
+## Hydra kit, Storm shadows (2026-11-29, branch hydra-h2, provisional)
+
+- HY-Q01 **Storm shadows off on the Mac.** Storm's shadow maps don't draw with Metal in OpenUSD 26.08, so the helper turns them on only when Hgi isn't Metal (OpenGL or Vulkan: Windows and Linux), for distant lights only, and on the Mac notes "Storm can't draw shadows on macOS yet". The non-Mac path hasn't been run (Storm ships on the Mac only so far). *Provisional.* TODO: recheck Storm shadows on Metal at the next OpenUSD update.

@@ -184,6 +184,8 @@ mod edge_bevel;
 mod edge_bevel_bend;
 #[path = "edge_bevel_cap_edges.rs"]
 mod edge_bevel_cap_edges;
+#[path = "edge_bevel_corner_data.rs"]
+mod edge_bevel_corner_data;
 #[path = "edge_bevel_corner_pattern.rs"]
 mod edge_bevel_corner_pattern;
 #[path = "edge_bevel_hole.rs"]
@@ -349,6 +351,8 @@ mod item_transforms_measured;
 mod join_symmetry;
 #[path = "kit_commands.rs"]
 mod kit_commands;
+#[path = "kit_live.rs"]
+mod kit_live;
 #[path = "kit_reference.rs"]
 mod kit_reference;
 #[path = "kit_renderers.rs"]

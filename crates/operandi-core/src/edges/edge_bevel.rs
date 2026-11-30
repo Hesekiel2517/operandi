@@ -13,8 +13,9 @@
 //! Depth 0% keeps them flat on the chord. The construction itself is in
 //! `edge_bevel_junctions` (specifications/edge-bevel-chamfer-2026-11-02);
 //! this module holds the options and the entry points. UV maps follow the
-//! shared provisional rule in `corner_uv`; meshes with other per-corner data
-//! are refused for now.
+//! shared provisional rule in `corner_uv`; corner weights, colors and typed
+//! maps are interpolated the same way, and new polygons join their
+//! template polygon's sets.
 use crate::topology::edge_key;
 use crate::{Mesh, Result};
 use std::collections::{BTreeMap, BTreeSet};
@@ -305,12 +306,17 @@ pub fn edge_bevel_with(
     // Vertex normal maps are carried (`edge_bevel_junctions`): a mesh with
     // hard edges always has one, and refusing it left Edge Bevel doing
     // nothing on such meshes (forum report, 2026-11-22).
-    if crate::corner_uv::has_uncarried_corner_data_besides_normals(mesh)
-        || !mesh.attributes.polygon_sets.is_empty()
-        || !mesh.attributes.extrude_edge_uses.is_empty()
-    {
+    // Corner weights, colors, typed maps and polygon sets are carried too
+    // (`edge_bevel_junctions`); a mesh with weights or colors refused here
+    // left Edge Bevel doing nothing on it (tester's report, 2026-11-29).
+    if mesh.faces.iter().any(|f| f.uv.is_some()) {
         return Err(format!(
-            "{what} cannot yet remap corner weights, colors or polygon sets; nothing changed"
+            "{what} cannot yet remap legacy per-polygon UVs; nothing changed"
+        ));
+    }
+    if !mesh.attributes.extrude_edge_uses.is_empty() {
+        return Err(format!(
+            "{what} cannot yet remap Thicken's shared-edge records; nothing changed"
         ));
     }
     if weights.is_some_and(|w| w.len() != mesh.vertices.len()) {

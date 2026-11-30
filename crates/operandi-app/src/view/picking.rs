@@ -280,6 +280,19 @@ impl crate::Operandi {
         let scene = self
             .editor
             .evaluated(operandi_core::evaluate::Purpose::Pick);
+        // Item mode picks what is drawn: an item whose Mesh Stack makes its
+        // mesh (a MeshBlend Item has none of its own) is hit on its shown
+        // result. Only the item is picked there, so nothing has to map
+        // back to Base Mesh elements; component modes keep the document's
+        // meshes (AR-04).
+        if self.editor.scene.selection.mode == operandi_core::Mode::Item
+            && let Some(shown) = self
+                .editor
+                .mesh_stack
+                .display_scene(&scene, self.editor.base_edit)
+        {
+            return self.surface_cache.get(&shown, &self.subdivision_cache);
+        }
         self.surface_cache.get(&scene, &self.subdivision_cache)
     }
 }
