@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 /// An evaluated surface.
 #[derive(Clone)]
-pub(super) struct Evaluated {
+pub(crate) struct Evaluated {
     pub mesh: Mesh,
     /// The cage polygon each refined polygon comes from.
     pub sources: Vec<usize>,
@@ -31,14 +31,14 @@ pub(super) struct Evaluated {
     /// keeps it; built on first use.
     pub cage_points: std::sync::OnceLock<Vec<u32>>,
 }
-pub(super) type Surface = Arc<Evaluated>;
+pub(crate) type Surface = Arc<Evaluated>;
 
 type Entry = (Shared<Mesh>, SubdivisionSettings, Surface);
 
 /// Interior mutability so picking (which borrows the app immutably) shares
 /// the evaluations the viewport draws instead of evaluating again.
 #[derive(Default)]
-pub(super) struct SubdivisionCache {
+pub(crate) struct SubdivisionCache {
     entries: std::cell::RefCell<BTreeMap<u64, Entry>>,
     /// Whole-surface evaluations so far (speed guards, Frame Time).
     full_builds: std::cell::Cell<u64>,
@@ -200,7 +200,7 @@ impl SubdivisionCache {
 }
 
 /// A cage point with no place of its own on the surface.
-pub(super) const NO_POINT: u32 = u32::MAX;
+pub(crate) const NO_POINT: u32 = u32::MAX;
 
 impl SubdivisionCache {
     /// The item's points where they show, in the mesh's own coordinates:
@@ -366,12 +366,12 @@ impl Evaluated {
 }
 
 /// Line segments, end to end.
-pub(super) type Segments = Vec<(glam::DVec3, glam::DVec3)>;
+pub(crate) type Segments = Vec<(glam::DVec3, glam::DVec3)>;
 
 /// Cage edges `wanted` of `item` as world segments (through `matrix`):
 /// on the smooth surface where the edge borders a smooth polygon, else the
 /// cage line itself. Edges the mesh doesn't have are skipped.
-pub(super) fn edge_segments(
+pub(crate) fn edge_segments(
     cache: &SubdivisionCache,
     item: &Item,
     matrix: glam::DMat4,
@@ -409,7 +409,7 @@ pub(super) fn edge_segments(
 /// Cage edge `edge` (low, high) of `item` as a world polyline from its low
 /// point to its high one, where it shows: traced on the smooth surface
 /// when it borders a smooth polygon, else the cage line.
-pub(super) fn edge_path(
+pub(crate) fn edge_path(
     cache: &SubdivisionCache,
     item: &Item,
     matrix: glam::DMat4,
@@ -454,7 +454,7 @@ pub(super) fn edge_path(
 /// along the whole cage edge, 0..1 from the path's start. The pieces of a
 /// traced edge each stand for an equal share of it (refinement splits a
 /// cage edge evenly). A piece not on the path gives `t` itself.
-pub(super) fn path_parameter(path: &[glam::DVec3], piece: [glam::DVec3; 2], t: f64) -> f64 {
+pub(crate) fn path_parameter(path: &[glam::DVec3], piece: [glam::DVec3; 2], t: f64) -> f64 {
     let pieces = path.len().saturating_sub(1);
     let close = |x: glam::DVec3, y: glam::DVec3| {
         x.distance_squared(y) <= 1e-18_f64.max(x.length_squared() * 1e-20)
@@ -472,7 +472,7 @@ pub(super) fn path_parameter(path: &[glam::DVec3], piece: [glam::DVec3; 2], t: f
 }
 
 /// A world point `t` (0..1) along `path`, each piece an equal share.
-pub(super) fn path_point(path: &[glam::DVec3], t: f64) -> Option<glam::DVec3> {
+pub(crate) fn path_point(path: &[glam::DVec3], t: f64) -> Option<glam::DVec3> {
     let pieces = path.len().checked_sub(1).filter(|&n| n > 0)?;
     let at = t.clamp(0., 1.) * pieces as f64;
     let k = (at.floor() as usize).min(pieces - 1);

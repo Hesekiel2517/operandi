@@ -1,6 +1,6 @@
 //! Scenes list and item Properties: delete, transforms and history.
-use super::tests::{box_app, draw, key, pointer};
-use super::*;
+use crate::tests::{box_app, draw, key, pointer};
+use crate::*;
 
 #[test]
 fn par_t13_scene_keyboard_owns_object_not_components_and_history_roundtrip() {

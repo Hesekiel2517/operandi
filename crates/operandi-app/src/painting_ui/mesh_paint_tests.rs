@@ -1,9 +1,9 @@
 //! Mesh Paint's placer in the app (missing-tools-g6 MP-03..08, MP-15,
 //! MP-18): each paint mode driven through the viewport gesture, from the
 //! Duplicate and Create tab buttons' commands.
-use super::create_utility::Utility;
-use super::tests::draw;
-use super::*;
+use crate::create_utility::Utility;
+use crate::tests::draw;
+use crate::*;
 use operandi_core::mesh_paint::{MeshPaintSettings, PaintMode};
 
 /// A unit cube (the background) and a 10 m plane facing up (the target,

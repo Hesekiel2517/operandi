@@ -74,3 +74,15 @@ stack of boxes (body, two arms, two legs, head) is fine.
     the Left.Arm_Forearm ring and drag around it: the forearm, hand and
     fingers turn together, and the bound mesh bends. Release, Cmd+Z: one
     step back. Switch to Form Context: the controllers hide, the joints show.
+15. **Spline spine (phase 2 step 2).** Bind a character, Animate Context.
+    Two boxes sit on the spine: a flat one low (Spine_Lower) and a big one
+    at the chest (Spine_Upper). Select Spine_Upper and drag it sideways
+    with the Move tool: the chest, neck, head and arms lean, the vertebrae
+    between curve smoothly (no kink), the hips and legs stay, and the
+    mesh's back bends with them. With no tool active, drag around
+    Spine_Upper: the chest twists and the twist fades down the spine. Drag
+    around Spine_Lower: the hips and legs swing, the chest keeps facing
+    the same way. Drag a small Tweak ring (say Spine_Vertebra2_Tweak): that
+    vertebra turns and the ones above follow, and the ring stays on its
+    vertebra while you drag. No helper locators show in any context.
+    Cmd+Z after each: one step back.

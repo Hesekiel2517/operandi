@@ -2,8 +2,8 @@
 //! view draws and drags along is the pivot service's answer
 //! (`Editor::handle_frame`), also for the mixing rules. The service itself
 //! is tested in core (`ac_rules_step3.rs`).
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 

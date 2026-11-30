@@ -1,9 +1,9 @@
 //! Edge Extend's handles, Plane circles, Haul and Shift+click in the
 //! viewport (SPEC-EDGE-EXTEND-ROTATE-SCALE v1).
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
 use crate::viewport::plane_handles;
 use crate::viewport::{EXTEND_INSET_HANDLE, EXTEND_SHIFT_HANDLE};
+use crate::*;
 use operandi_core::{ExtendHaul, ExtendPlane};
 
 /// 3×3 quads in z = 0 facing +z; point `r * 4 + c` at (c, r, 0).

@@ -4,7 +4,7 @@
 //! instead of selected geometry. Each scene is drawn both ways on a real
 //! graphics device and the pictures compared; blending one stroke at the
 //! doubled opacity rounds at most one step of 255 differently.
-use super::*;
+use crate::*;
 
 fn wavy(n: u32) -> operandi_core::Mesh {
     let mut mesh = operandi_core::Mesh::default();
@@ -45,7 +45,7 @@ fn picture_of(
     reference: bool,
     fade: bool,
 ) -> Option<Vec<u8>> {
-    let state = super::performance_tests::headless_gpu()?;
+    let state = crate::performance_tests::headless_gpu()?;
     crate::gpu_scene::set_reference_drawing(reference);
     let ctx = Context::default();
     theme::install(&ctx);
@@ -61,7 +61,7 @@ fn picture_of(
 
     setup(&mut a);
     for _ in 0..3 {
-        super::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
     }
     crate::gpu_scene::set_reference_drawing(false);
     let views = a.viewport_gpu.as_ref().unwrap().read_views();
@@ -235,7 +235,7 @@ fn wireframe_style_never_fades() {
 fn primitive_projected_preview_excludes_hidden_flat_and_smooth_faces() {
     use operandi_core::PolygonRepresentation::{Face as Flat, Subdivs};
 
-    let state = super::performance_tests::headless_gpu();
+    let state = crate::performance_tests::headless_gpu();
     if state.is_none() {
         println!("no graphics device; checking submitted wire and fill");
     }
@@ -273,7 +273,7 @@ fn primitive_projected_preview_excludes_hidden_flat_and_smooth_faces() {
         theme::install(&ctx);
         PROJECTED_VERTEX_COUNTS.set(Some([0, 0]));
         for _ in 0..3 {
-            super::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
+            crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
         }
         let counts = PROJECTED_VERTEX_COUNTS.replace(None).unwrap();
         let pixels = a

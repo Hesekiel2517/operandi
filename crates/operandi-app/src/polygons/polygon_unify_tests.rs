@@ -1,7 +1,7 @@
 //! Synthetic options, acknowledgment and command routes. Native checks remain separate.
-use super::tests::{draw, pointer};
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 use egui::accesskit::{self, Role};
 use operandi_core::Mesh;
 fn fixture() -> Operandi {

@@ -10,9 +10,9 @@
 //!   panel (UIC-100..125). A button runs its line with the panel's values
 //!   for the arguments that command takes. Values live in core's
 //!   `kit_panel` table (`operandi.kit.panelGet` / `panelSet`).
-use super::*;
 use crate::app_menu::{Entry, Menu, line_action};
 use crate::menu_forms::Maker;
+use crate::*;
 use operandi_core::kit_folder::{FoundKit, KitState};
 use operandi_core::kit_manifest::{KITS_MENU, MenuDecl, PANEL_STATUS, PanelField};
 use operandi_core::kit_panel::{self, KitPanel};
@@ -183,7 +183,7 @@ pub(crate) fn button_line(p: &KitPanel, index: usize, takes: &[String]) -> Optio
 impl Operandi {
     /// The kits that are on: their menu entries and panels, after the Kits
     /// folder was read (KIT-4).
-    pub(super) fn sync_kit_ui(&mut self, found: &[FoundKit], state: &KitState) {
+    pub(crate) fn sync_kit_ui(&mut self, found: &[FoundKit], state: &KitState) {
         let mut menus = Vec::new();
         let mut on = std::collections::BTreeSet::new();
         for kit in found {
@@ -211,7 +211,7 @@ impl Operandi {
 
     /// The palettes of kit panels match the panels shown: new ones are
     /// listed, those of kits that went off close and leave the list.
-    pub(super) fn sync_kit_palettes(&mut self) {
+    pub(crate) fn sync_kit_palettes(&mut self) {
         // Only this app's kits: the table is one per process (tests run
         // several apps at once).
         let panels: Vec<KitPanel> = kit_panel::panels()
@@ -249,7 +249,7 @@ impl Operandi {
     }
 
     /// Adds the Kits menu before Help when kits that are on add entries.
-    pub(super) fn kit_menus(&self, menus: &mut Vec<Menu>, item: Maker<'_>) {
+    pub(crate) fn kit_menus(&self, menus: &mut Vec<Menu>, item: Maker<'_>) {
         let make = |e: &KitMenu, label: &str| {
             // Kit commands are in the app's registry while their kit is on
             // (kit_command_run.rs), so one answer covers both kinds.
@@ -276,7 +276,7 @@ impl Operandi {
     }
 
     /// A kit panel's window contents.
-    pub(super) fn kit_panel_ui(&mut self, ui: &mut egui::Ui, panel_id: &str) {
+    pub(crate) fn kit_panel_ui(&mut self, ui: &mut egui::Ui, panel_id: &str) {
         let Some(p) = kit_panel::panel(panel_id) else {
             crate::form::rows::note(ui, "This kit is off.");
             return;
@@ -314,7 +314,7 @@ impl Operandi {
     }
 
     /// Panel button `index` of `panel_id` runs its line.
-    pub(super) fn press_kit_panel_button(&mut self, panel_id: &str, index: usize) {
+    pub(crate) fn press_kit_panel_button(&mut self, panel_id: &str, index: usize) {
         let Some(p) = kit_panel::panel(panel_id) else {
             return;
         };
@@ -344,7 +344,7 @@ impl Operandi {
     }
 
     /// `operandi.kit.panelSet panel: key: value:`.
-    pub(super) fn kit_panel_set(&mut self, panel: &str, key: &str, value: &str) -> Result<String> {
+    pub(crate) fn kit_panel_set(&mut self, panel: &str, key: &str, value: &str) -> Result<String> {
         kit_panel::set(panel, key, &Value::String(value.to_owned()))?;
         if key == PANEL_STATUS {
             Ok(value.to_owned())

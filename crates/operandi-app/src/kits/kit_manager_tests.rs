@@ -1,7 +1,7 @@
 //! Kits without typing: the install dialog for a package, Install Only,
 //! removing, new kits, the Kits menu and kit panels (kit_manager.rs,
 //! kit_ui.rs; docs/KITS.md).
-use super::*;
+use crate::*;
 use operandi_core::kit_folder::{self, KitState};
 use std::path::{Path, PathBuf};
 

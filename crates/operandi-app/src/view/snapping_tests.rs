@@ -1,8 +1,8 @@
 //! Snapping (specifications/snapping-2026-11-05): oracle landings, typed
 //! values, grid, the hold key and history.
 #![cfg_attr(not(operandi_specs), allow(dead_code, unused_imports))]
-use super::*;
 use crate::snapping::{SnappingPreferences, Targets};
+use crate::*;
 use operandi_core::{Face, Mesh};
 use serde_json::Value;
 

@@ -1,6 +1,6 @@
 //! Absolute Scaling window and `scale.absolute` command
 //! (snaps-precision-2026-11-10 A).
-use super::*;
+use crate::*;
 use operandi_core::{AbsoluteMode, Mesh};
 
 fn frame(a: &mut Operandi, ctx: &Context, events: Vec<Event>) {
