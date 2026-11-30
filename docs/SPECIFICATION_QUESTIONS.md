@@ -6310,6 +6310,7 @@ Built to the most conservative reading; each is provisional and easy to change.
 - **SS-Q14** "Don't ask again" on the pick-up question is kept with the dialog settings (UIC-95 memory), not yet in the Preferences window. Clearing it needs a Preferences row.
 - **SS-Q15** (spec Q15) Hidden args `tension`, `material`, `part`, `uvmap`, `uvProj`, `cenU`, `cenV`, `rotU` are accepted by `tool.attr solid.sketch`, stored with the sketch and unused.
 - **SS-Q16** (spec Q16) Symmetry is ignored.
+- **SS-Q17** (spec 5.5, #128) Override, Jason 2026-11-29: picking a stored sketch up again rebuilds only the sketch's own polygons; the layer's other geometry stays (the spec rebuilds the whole layer). The sketch's polygons are the ones matching its cage point for point; one edited since Drop stays as an ordinary polygon.
 
 ## Draw point modes, repeat transform, drag snap (specs draw-edit-repeat-snap-2026-11-13) — 2026-11-13 (branch draw-edit-repeat-snap)
 
