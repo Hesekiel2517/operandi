@@ -1362,7 +1362,8 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `channels` (string): item:name,... (default the selected channels, else the selected items).
 - **`operandi.channel.select`** — Selects a channel for keying (UIC-119), or clears the channel selection.
   - `channel` (string): item:name, or none.
-  - `add` (boolean): Toggle it in the selection (default false).
+  - `channels` (string): item:name,... all selected, none toggled (a Shift-click range or label sweep, #133).
+  - `add` (boolean): Toggle channel: in the selection, or add channels: to it (default false: replace).
 - **`operandi.key.select`** — Selects keys in the track row (TL-41).
   - `keys` (string): Keys as item:name@frame,....
   - `mode` (string): replace, add, remove, all or clear (default replace).
