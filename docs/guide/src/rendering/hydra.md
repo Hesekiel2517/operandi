@@ -2,7 +2,7 @@
 # Rendering with Storm (Hydra)
 
 **Storm (Hydra)** is a second renderer that comes with Operandi on the
-Mac. It draws a frame in a second or two, with real materials and
+Mac and on Linux (x86_64). It draws a frame in a second or two, with real materials and
 environment lighting, so it suits quick material and lighting checks.
 Cycles stays the renderer for final pictures.
 
@@ -57,7 +57,7 @@ them from a script.
 |---|---|
 | Meshes, UVs, smoothing | As Cycles gets them. Both sides of every polygon are drawn. |
 | Materials | From each material's OpenPBR values, as MaterialX (with image maps, as USD's preview surface; see below): colours, roughness, metalness, coat, emission, opacity, and image maps with their UV set, repeat, rotation and wrap. |
-| Directional, point, spot, area and cylinder lights | Yes, with the same strength units as Cycles, without shadows on the Mac (see below). |
+| Directional, point, spot, area and cylinder lights | Yes, with the same strength units as Cycles. On Linux directional lights cast shadows; on the Mac no light does (see below). |
 | Normal maps | Yes, including those of imported USD materials. |
 | Photometric lights | Lit as point lights; Storm doesn't read the IES profile. |
 | The Environment | Its colours and gradients light the scene and show behind it; a lat-long picture is used as it is. |
@@ -83,9 +83,9 @@ render's notes instead of guessing. Things to expect there:
   whatever stands in between, and the render's notes say "Storm can't
   draw shadows on macOS yet". Storm's shadow maps don't draw with the
   Mac's Metal graphics in this version of OpenUSD; use Cycles for
-  shadows. On Windows and Linux, once Storm ships there, directional
-  lights cast shadows (other lights still don't). We'll check the Mac
-  again when Operandi updates its OpenUSD.
+  shadows. On Linux, directional lights cast shadows (other lights
+  still don't). We'll check the Mac again when Operandi updates its
+  OpenUSD.
 - **Glass and transmission** are rough: Storm has no refraction.
 - **Mesh lights** glow but don't light other surfaces.
 - **Depth of field, motion blur and panorama cameras** aren't drawn.
@@ -147,7 +147,7 @@ shows Wireframe. The choice isn't saved with the scene or the layout.
 `operandi.view.hydra on:true` (or `on:false`; bare toggles) does the
 same from a script for the active view.
 
-Storm in the viewport is on the Mac only for now; on other computers,
+Storm in the viewport works on the Mac and on Linux; on Windows for now,
 or with the Hydra kit turned off, the Display menu doesn't list it.
 
 ## Turning it off
@@ -158,8 +158,15 @@ you turn it off. To turn it off, run `operandi.kit.disable id:hydra`;
 shows it as "on, bundled". A scene set to Storm then says so when you
 press F9, and you can pick Cycles instead.
 
-On Windows and Linux the choice shows **Storm (Hydra) (not available on
-this computer)** for now.
+On Windows the choice shows **Storm (Hydra) (not available on this
+computer)** for now.
+
+On Linux, Storm draws with OpenGL on the graphics card without a window,
+so it also works over SSH or with no desktop running. It needs Mesa's
+(or your driver's) EGL and OpenGL 4.5, and your user must be allowed to
+use the graphics card: on most distributions that means being in the
+`render` group. If Storm can't start, the render's error (or the view's
+"Storm stopped" note) says which of these is missing.
 
 ## For kit authors: seeing what Storm got
 

@@ -348,10 +348,10 @@ public:
         Inbox inbox;
         std::thread reader(read_commands, &inbox);
         reader.detach();
-        hgi_ = Hgi::CreatePlatformDefaultHgi();
-        if (!hgi_ || !hgi_->IsBackendSupported()) {
-            std::cerr << "This computer's graphics card can't run Hydra (no supported Hgi "
-                         "backend)\n";
+        std::string gpu_error;
+        hgi_ = make_hgi(&gpu_error);
+        if (!hgi_) {
+            std::cerr << gpu_error << "\n";
             return 1;
         }
         say("status", "Starting " + delegate_.label);

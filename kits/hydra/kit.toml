@@ -25,6 +25,7 @@ discover = true
 timeout_seconds = 3600
 cancel_grace_seconds = 5
 
-# Mac only for now; Windows and Linux come with step H5.
+# Apple silicon Macs and x86_64 Linux; Windows comes later (step H5).
 [renderer.helper]
+linux-x86_64 = "bin/linux-x86_64/operandi-hydra"
 macos-aarch64 = "bin/macos-aarch64/operandi-hydra"

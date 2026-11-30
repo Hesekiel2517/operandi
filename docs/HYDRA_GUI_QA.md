@@ -104,3 +104,22 @@ Mac only.
    the H4 report).
 10. **Kit off.** `operandi.kit.disable id:hydra`: Storm leaves the view and
     the Display menu. `operandi.kit.enable id:hydra` brings the entry back.
+
+# Hydra H5 (Linux) — GUI check (about 10 minutes)
+
+On the Linux box (x86_64, a GPU with Mesa or a vendor driver). Build the
+kit with `scripts/build-hydra-helper.sh`, then run Operandi with
+`OPERANDI_BUNDLED_KITS=$PWD/development/hydra/kit` and its own
+`OPERANDI_DEV_DATA` folder.
+
+1. **Renderer list.** Render item ▸ Settings ▸ Renderer lists **Storm
+   (Hydra)** without "(not available on this computer)".
+2. **F9.** A cube on a ground plane under a directional light, Renderer
+   Storm, F9: the picture comes in within a few seconds, the cube is lit
+   and **casts a shadow** on the ground; the notes don't mention shadows.
+3. **Storm view.** Display ▸ **Storm**: the view is drawn by Storm with
+   the shadow; grid, selection wire and handles draw over it; tumbling is
+   smooth.
+4. **Edit live.** Move the cube: the shadow follows on the next picture.
+5. **Restart.** `pkill operandi-hydra`: the corner says **Storm stopped**;
+   **Restart** brings the picture back.

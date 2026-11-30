@@ -195,11 +195,16 @@ fn a_stopped_storm_helper_shows_why_and_restarts() {
 /// its helper is built (`scripts/build-hydra-helper.sh`).
 fn hydra_kit() -> Option<Vec<KitRenderer>> {
     let kits = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../development/hydra/kit");
-    if !(cfg!(all(target_os = "macos", target_arch = "aarch64"))
-        && kits
-            .join("hydra/bin/macos-aarch64/operandi-hydra")
-            .is_file())
-    {
+    // Where the helper builds: Apple silicon Macs and x86_64 Linux.
+    let platform = cfg!(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "linux", target_arch = "x86_64")
+    ));
+    let helper = kits.join(format!(
+        "hydra/bin/{}/operandi-hydra",
+        operandi_core::kit_manifest::this_platform()
+    ));
+    if !(platform && helper.is_file()) {
         eprintln!("skipped: the Hydra helper isn't built (scripts/build-hydra-helper.sh)");
         return None;
     }
