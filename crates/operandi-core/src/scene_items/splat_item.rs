@@ -308,16 +308,26 @@ pub fn read(splats: &SplatItem) -> Result<SplatCloud> {
 /// SH band 1 change, everything else is copied. Returns the bytes and how
 /// many were kept.
 pub fn bake(splats: &SplatItem, drive: &SplatDrive) -> Result<(Vec<u8>, usize)> {
+    bake_from(splats, &read_source(splats)?, drive)
+}
+
+/// `splats`' whole file, for [`bake_from`].
+pub fn read_source(splats: &SplatItem) -> Result<Vec<u8>> {
     let path = std::path::Path::new(splats.file.trim());
     if splats.file.trim().is_empty() {
         return Err("No splat file to bake".into());
     }
-    let bytes = operandi_files::read_whole(path, crate::MAX_IMPORT_BYTES)?;
+    operandi_files::read_whole(path, crate::MAX_IMPORT_BYTES)
+}
+
+/// [`bake`] from the file's `bytes`, read once (a sequence bakes many
+/// frames from one read).
+pub fn bake_from(splats: &SplatItem, bytes: &[u8], drive: &SplatDrive) -> Result<(Vec<u8>, usize)> {
     let options = LoadOptions {
         max_points: 0,
         ..splats.source_key().options()
     };
-    let cloud = crate::splat_cloud::load(&bytes, options)?;
+    let cloud = crate::splat_cloud::load(bytes, options)?;
     let filters = splats.filters();
     let isolation = filters
         .needs_isolation()
@@ -331,7 +341,7 @@ pub fn bake(splats: &SplatItem, drive: &SplatDrive) -> Result<(Vec<u8>, usize)> 
         return Err("The cleanup hides every splat: nothing to bake".into());
     }
     if drive.is_empty() {
-        let out = crate::splat_cloud::write_records(&bytes, &keep)?;
+        let out = crate::splat_cloud::write_records(bytes, &keep)?;
         return Ok((out, keep.len()));
     }
     let (deformation, statuses) = drive
@@ -349,7 +359,7 @@ pub fn bake(splats: &SplatItem, drive: &SplatDrive) -> Result<(Vec<u8>, usize)> 
     }
     // The cloud read every record, in order.
     let flip = splats.flip_axes;
-    let out = crate::splat_cloud::write_records_with(&bytes, &keep, |i, header, record| {
+    let out = crate::splat_cloud::write_records_with(bytes, &keep, |i, header, record| {
         let i = i as usize;
         if let (Some(&p), Some(&j)) = (deformation.moved.get(i), deformation.jacobian.get(i)) {
             crate::splat_stack::patch_record(header, record, p, j, flip);

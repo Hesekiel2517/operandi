@@ -36,6 +36,9 @@ pub struct Payload {
     pub bricks: Arc<Bricks>,
     /// Where its deformers moved it, when they do (volume_deform_cache.rs).
     pub field: Option<Arc<DeformField>>,
+    /// The hot range fire is coloured by, when not the bricks' own (a
+    /// sequence's range over its frames read so far).
+    pub hot_range: Option<[f32; 2]>,
 }
 
 /// One volume's textures on the graphics card, kept while it is drawn.
@@ -303,7 +306,10 @@ fn scene_distance(pixel: vec2<i32>, dir: vec3<f32>) -> f32 {
     t = t + step;
   }
   let alpha = (1.0 - trans) * vol.march.z;
-  let light = acc * vol.march.w * vol.march.z;
+  var light = acc * vol.march.w * vol.march.z;
+  if (abs(vol.smoke.w - 1.0) > 0.001) {
+    light = pow(max(light, vec3<f32>(0.0)), vec3<f32>(1.0 / max(0.1, vol.smoke.w)));
+  }
   if (alpha < 0.002 && max(light.r, max(light.g, light.b)) < 0.002) { discard; }
   // The target holds gamma-encoded colour; premultiplied alpha.
   return vec4<f32>(srgb(light), clamp(alpha, 0.0, 1.0));
@@ -344,7 +350,7 @@ fn uniform(frame: &Frame<'_>, draw: &crate::item_kinds_gpu::KindDraw, p: &Payloa
     let light = item_to_box
         .transform_vector3(glam::DVec3::from_array(v.light_dir))
         .normalize_or(glam::DVec3::Y);
-    let [t_lo, t_hi] = b.temperature_range;
+    let [t_lo, t_hi] = p.hot_range.unwrap_or(b.temperature_range);
     let span = (t_hi - t_lo).max(1e-5);
     let rows: Vec<f32> = [
         box_to_world.as_mat4().to_cols_array().to_vec(),
@@ -387,7 +393,8 @@ fn uniform(frame: &Frame<'_>, draw: &crate::item_kinds_gpu::KindDraw, p: &Payloa
             v.smoke_color[0] as f32,
             v.smoke_color[1] as f32,
             v.smoke_color[2] as f32,
-            1.0,
+            // Gamma, 1 leaves the light as it is.
+            v.gamma.clamp(0.1, 10.0) as f32,
         ],
         vec![
             v.emission as f32,

@@ -246,11 +246,11 @@ fn a_proxy_drives_the_volume_and_survives_undo_and_save() {
     add(&mut e, proxy, TRANSFORM, json!({ "posZ": 1.0 }));
     let (f, _, m) = field(&e, id);
     near(came_from(&f, m, inside + DVec3::Z).unwrap(), inside, 1e-3);
-    // Save and reopen keep the link and the proxy's stack, at version 77,
-    // which a version 76 reader refuses.
+    // Save and reopen keep the link and the proxy's stack, at version 80,
+    // which a version 79 reader refuses.
     let bytes = persistence::encode(&e.scene).unwrap();
     let doc: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(doc["version"], 77);
+    assert_eq!(doc["version"], 80);
     let back = persistence::decode(&bytes).unwrap();
     assert_eq!(
         back.item(id).unwrap().volume.as_deref().unwrap().proxy,
@@ -258,9 +258,9 @@ fn a_proxy_drives_the_volume_and_survives_undo_and_save() {
     );
     assert!(back.item(proxy).unwrap().mesh_stack.is_some());
     let mut old = doc.clone();
-    old["version"] = 76.into();
+    old["version"] = 79.into();
     let err = persistence::decode(&serde_json::to_vec(&old).unwrap()).unwrap_err();
-    assert!(err.contains("version 77"), "{err}");
+    assert!(err.contains("version 80"), "{err}");
     // Undo the step (made and set: two steps) and the proxy: the link
     // goes with it.
     for _ in 0..3 {

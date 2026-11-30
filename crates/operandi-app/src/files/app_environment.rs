@@ -249,6 +249,17 @@ impl AppPaths {
     pub fn kits(&self) -> PathBuf {
         self.data_root.join("Kits")
     }
+    /// The kits shipped inside the app (Hydra): `Contents/Resources/kits`
+    /// in a macOS app, or `OPERANDI_BUNDLED_KITS` (development runs). On
+    /// until the user turns one off.
+    pub fn bundled_kits(&self) -> Option<PathBuf> {
+        if let Some(dir) = std::env::var_os("OPERANDI_BUNDLED_KITS") {
+            return Some(PathBuf::from(dir));
+        }
+        let exe = std::env::current_exe().ok()?;
+        let dir = exe.parent()?.parent()?.join("Resources/kits");
+        dir.is_dir().then_some(dir)
+    }
     /// Which kits are on.
     pub fn kit_state(&self) -> PathBuf {
         self.data_root.join("kits.toml")

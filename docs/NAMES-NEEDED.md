@@ -138,6 +138,7 @@ class:
 | `operandi.inputMap` | preferences | Edit > Input Map |
 | `operandi.select.polygonTagType` (`type:`) | selection | Select > Polygon Tag Type |
 | `operandi.lasso.style` (`style:`) / `operandi.lasso.partial` (`on:`) | selection | Select > Lasso Style |
+| `operandi.view.hydra` (`on:`) | viewport options | Display > Storm (Hydra H4: the view drawn live by Storm) |
 | `operandi.view.showLocked` / `.showFalloffs` (`on:`) | viewport options | View > Show Locked Mesh Items / Show Falloffs |
 | `operandi.viewport.close` | view | View > Close View |
 | `operandi.help.navigation` | help | View > Navigation Help |

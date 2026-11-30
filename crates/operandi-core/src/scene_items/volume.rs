@@ -114,8 +114,24 @@ pub struct Volume {
     /// 0 is a flat flame colour, 1 the blackbody ramp.
     pub blackbody: f64,
     pub exposure: f64,
+    /// Gamma on the volume's light (VDBKit `vdbGamma`); 1 leaves it as
+    /// it is, higher lifts the dim parts.
+    #[serde(skip_serializing_if = "is_one")]
+    pub gamma: f64,
     /// Offsets each ray's start a little, which hides banding.
     pub jitter: bool,
+    /// The file is one frame of a numbered cache (`smoke.0042.vdb`): the
+    /// volume shows the frame at the scene's current frame plus
+    /// `frame_offset` (volume_sequence.rs).
+    #[serde(skip_serializing_if = "is_false")]
+    pub sequence: bool,
+    /// Added to the scene's frame to pick the cache's frame.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub frame_offset: i64,
+    /// Sequence frames kept read beside the shown one, so playing back
+    /// and scrubbing don't read them again (VDBKit `vdbCacheFrames`).
+    #[serde(skip_serializing_if = "is_default_cache")]
+    pub cache_frames: u32,
     /// The box the volume filled when it was last read, in the item's own
     /// space (`[min, max]`), so the item frames and shows where it is
     /// before (or without) the file.
@@ -159,11 +175,32 @@ impl Default for Volume {
             temp_max: 1.0,
             blackbody: 1.0,
             exposure: 1.0,
+            gamma: 1.0,
             jitter: true,
+            sequence: false,
+            frame_offset: 0,
+            cache_frames: DEFAULT_CACHE_FRAMES,
             bounds: None,
             proxy: 0,
         }
     }
+}
+
+/// Sequence frames kept read by default, and the most allowed.
+pub const DEFAULT_CACHE_FRAMES: u32 = 16;
+pub const MAX_CACHE_FRAMES: u32 = 512;
+
+fn is_one(v: &f64) -> bool {
+    *v == 1.0
+}
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+fn is_zero(v: &i64) -> bool {
+    *v == 0
+}
+fn is_default_cache(v: &u32) -> bool {
+    *v == DEFAULT_CACHE_FRAMES
 }
 
 /// Largest Ray Steps and Shadow Steps (the shader's loop bounds).
@@ -186,6 +223,7 @@ impl Volume {
             self.temp_max,
             self.blackbody,
             self.exposure,
+            self.gamma,
         ]
         .iter()
         .chain(&self.smoke_color)
@@ -206,6 +244,15 @@ impl Volume {
         }
         if self.shadow_steps > MAX_SHADOW_STEPS {
             return Err(format!("Shadow Steps must be at most {MAX_SHADOW_STEPS}"));
+        }
+        if !(0.1..=10.0).contains(&self.gamma) {
+            return Err("Gamma must be between 0.1 and 10".into());
+        }
+        if self.cache_frames > MAX_CACHE_FRAMES {
+            return Err(format!("Cache Frames must be at most {MAX_CACHE_FRAMES}"));
+        }
+        if self.frame_offset.abs() > 1_000_000 {
+            return Err("Frame Offset is out of range".into());
         }
         if self.max_memory < 16 || self.max_memory > 65536 {
             return Err("Max Memory must be between 16 and 65536 MiB".into());

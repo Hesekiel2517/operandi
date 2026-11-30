@@ -1,13 +1,32 @@
 #!/bin/sh
-# The check before proposing a merge (testing plan item 1, Jason
-# 2026-11-18): the full tier from AGENTS.md on this branch with main
-# merged in, plus the Cycles, USD and Python extras where they're built.
-# Their code only compiles with `--features cycles` / `usd` / `python`, so
-# plain `cargo test` and CI never build it. Each extra is compiled on its
-# own, then the tests run twice: Cycles and USD on, then Python on
-# (Jason, 2026-11-26).
+# The Mac half of the check before a merge (testing plan item 1, Jason
+# 2026-11-18; split 2026-11-29). It runs, on this branch with main merged
+# in, only what needs Jason's Mac:
+# - the Cycles and USD extras (their libraries are only built here; their
+#   code only compiles with `--features cycles` / `usd`, so plain builds
+#   and CI never build it): one clippy build and every test with both on;
+# - the spec-backed tests (the private specs checkout is only here);
+# - the GPU tests on a real Apple GPU (they're in the same test run).
+# Cloud CI (.github/workflows/ci.yml) is the other half: fmt, clippy and
+# every test of the plain build on GitHub's Mac and Linux, and the Python
+# pass (clippy and every test with Python on, the bundled CPython). A merge
+# needs both green; the last thing this prints is CI's result for this
+# commit. Each extra on its own (Cycles alone, USD alone) is no longer
+# compiled here: the nightly builds and tests each alone (scripts/nightly.sh).
+#
+# Before 2026-11-29 this built the workspace six ways (plain clippy, each
+# extra alone, two test builds) and ran every test twice; now it's two
+# builds and one test run.
 #
 #   scripts/merge-check.sh
+#
+# A branch that changes only docs (Markdown, the User Guide's folder,
+# .github) skips the Mac half: green cloud CI is enough for it (Jason,
+# 2026-11-29). OPERANDI_MERGE_CHECK_FORCE=1 runs it anyway. To check
+# several branches as one merge, see scripts/merge-train.sh.
+#
+# OPERANDI_MERGE_CHECK_COMMIT=<commit> checks that commit instead of this
+# checkout's HEAD (and no uncommitted changes); merge-train.sh uses it.
 #
 # Exits non-zero on the first failing step. It changes nothing in this
 # checkout or its branch: if main isn't merged in yet, it says so and stops.
@@ -35,14 +54,34 @@ set -eu
 cd "$(dirname "$0")/.."
 CARGO_BIN="${CARGO_BIN:-cargo}"
 SRC=$(pwd -P)
+REV="${OPERANDI_MERGE_CHECK_COMMIT:-HEAD}"
+CHECK_SHA=$(git rev-parse --verify "$REV^{commit}")
+if [ "$REV" = HEAD ]; then
+    CHECK_NAME=$(git rev-parse --abbrev-ref HEAD)
+else
+    CHECK_NAME=$REV
+fi
 
 if [ -z "${OPERANDI_MERGE_CHECK_LOCKED:-}" ]; then
-    if ! git merge-base --is-ancestor main HEAD; then
+    if ! git merge-base --is-ancestor main "$CHECK_SHA"; then
         echo "merge-check: main has commits this branch lacks; merge main in first (git merge main)." >&2
         exit 1
     fi
-    if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    if [ "$REV" = HEAD ] && [ -n "$(git status --porcelain --untracked-files=no)" ]; then
         echo "merge-check: note, uncommitted changes to tracked files are included in this check."
+    fi
+    # Docs only? Then nothing here can catch what cloud CI doesn't. The
+    # guide's tests (guide_*_tests.rs) compare its pages with the code; they
+    # need no Mac and run in CI.
+    CHANGED=$({
+        git diff --name-only "$(git merge-base main "$CHECK_SHA")" "$CHECK_SHA"
+        if [ "$REV" = HEAD ]; then git diff --name-only HEAD; fi
+    } | sort -u)
+    NOT_DOCS=$(printf '%s\n' "$CHANGED" | grep -v -E '(\.md$|^docs/guide/|^\.github/)' | grep -v '^$' || true)
+    if [ -n "$CHANGED" ] && [ -z "$NOT_DOCS" ] && [ -z "${OPERANDI_MERGE_CHECK_FORCE:-}" ]; then
+        echo "merge-check: docs only ($(printf '%s\n' "$CHANGED" | wc -l | tr -d ' ') files); the Mac check isn't needed."
+        echo "merge-check: green cloud CI is enough for this merge (OPERANDI_MERGE_CHECK_FORCE=1 runs it anyway)."
+        exit 0
     fi
 fi
 
@@ -58,6 +97,10 @@ fi
 # The main checkout is the first entry `git worktree list` prints.
 MAIN=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 MC="${OPERANDI_MERGE_CHECK_DIR:-$(dirname "$MAIN")/Operandi-merge-check}"
+if [ "$REV" != HEAD ] && [ "$MC" = here ]; then
+    echo "merge-check: OPERANDI_MERGE_CHECK_COMMIT needs the merge checkout, not OPERANDI_MERGE_CHECK_DIR=here." >&2
+    exit 1
+fi
 
 if [ "$MC" != here ] && [ "$SRC" != "$(cd "$MC" 2>/dev/null && pwd -P)" ]; then
     if [ -z "${OPERANDI_MERGE_CHECK_LOCKED:-}" ]; then
@@ -81,11 +124,13 @@ if [ "$MC" != here ] && [ "$SRC" != "$(cd "$MC" 2>/dev/null && pwd -P)" ]; then
         ' "$MC/.git/merge-check.lock" sh "$0"
     fi
 
-    COMMIT=$(git rev-parse HEAD)
+    COMMIT=$CHECK_SHA
     PATCH=$(mktemp)
     trap 'rm -f "$PATCH"' EXIT
-    git diff --binary HEAD >"$PATCH"
-    echo "merge-check: checking $(git rev-parse --abbrev-ref HEAD) ($(git rev-parse --short HEAD)) in $MC"
+    if [ "$REV" = HEAD ]; then
+        git diff --binary HEAD >"$PATCH"
+    fi
+    echo "merge-check: checking $CHECK_NAME ($(git rev-parse --short "$CHECK_SHA")) in $MC"
     # -f also undoes the last run's uncommitted changes; clean removes
     # untracked files left from other branches (ignored ones, like the
     # build output and development/, stay).
@@ -102,8 +147,8 @@ if [ "$MC" != here ] && [ "$SRC" != "$(cd "$MC" 2>/dev/null && pwd -P)" ]; then
     if [ -s "$PATCH" ]; then
         git -C "$MC" apply --whitespace=nowarn "$PATCH"
     fi
-    # The built Cycles, USD and Python this checkout tests with (git-ignored).
-    for lib in cycles/install usd/install python; do
+    # The built Cycles and USD this checkout tests with (git-ignored).
+    for lib in cycles/install usd/install; do
         if [ -d "development/$lib" ]; then
             mkdir -p "$MC/development/$lib"
             rsync -a --delete "development/$lib/" "$MC/development/$lib/"
@@ -130,78 +175,85 @@ if [ "$MC" != here ] && [ "$SRC" != "$(cd "$MC" 2>/dev/null && pwd -P)" ]; then
     fi
 fi
 
-step() { echo; echo "== $*"; }
-
-# The extras whose libraries are built here, and the Python settings (the
-# bundled CPython from scripts/fetch-python.sh, else a python3 on PATH).
-# Every step that builds with Python gets the same settings, so its build
-# stays warm.
-FEATURES=""
-add_feature() { FEATURES="${FEATURES:+$FEATURES,}operandi-app/$1"; }
-PY_LABEL=""
-HAVE_PYTHON=""
-if [ -f development/python/pyo3-config.txt ]; then
-    PYO3_CONFIG_FILE="$(cd development/python && pwd -P)/pyo3-config.txt"
-    OPERANDI_PYTHON_BUILD_HOME="$(cd development/python/python && pwd -P)"
-    PY_LABEL="bundled CPython"
-elif [ -x development/python/python/bin/python3 ]; then
-    PYO3_PYTHON="$(cd development/python/python/bin && pwd -P)/python3"
-    PY_LABEL="$PYO3_PYTHON"
-elif command -v python3 >/dev/null 2>&1; then
-    PYO3_PYTHON="$(command -v python3)"
-    PY_LABEL="$PYO3_PYTHON"
-fi
-with_python() {
-    if [ -n "${PYO3_CONFIG_FILE:-}" ]; then
-        PYO3_CONFIG_FILE="$PYO3_CONFIG_FILE" OPERANDI_PYTHON_BUILD_HOME="$OPERANDI_PYTHON_BUILD_HOME" "$@"
-    else
-        PYO3_PYTHON="$PYO3_PYTHON" "$@"
+# Each step's time, for the summary at the end.
+TIMES=""
+STEP=""
+STEP_START=0
+end_step() {
+    if [ -n "$STEP" ]; then
+        TIMES="$TIMES$(printf '  %5ss  %s' $(($(date +%s) - STEP_START)) "$STEP")
+"
     fi
 }
+step() {
+    end_step
+    STEP="$*"
+    STEP_START=$(date +%s)
+    echo
+    echo "== $*"
+}
+RUN_START=$(date +%s)
+
+# The extras whose libraries are built here. The Mac half is meant to have
+# both; without them it's only a plain build, which CI already covers.
+FEATURES=""
+add_feature() { FEATURES="${FEATURES:+$FEATURES,}operandi-app/$1"; }
+if [ -d development/cycles/install/lib ]; then
+    add_feature cycles
+else
+    echo "merge-check: WARNING, no development/cycles (scripts/build-cycles.sh): Cycles isn't checked."
+fi
+if [ -d development/usd/install/lib ]; then
+    add_feature usd
+else
+    echo "merge-check: WARNING, no development/usd (scripts/build-usd.sh): USD isn't checked."
+fi
 
 step "fmt"
 "$CARGO_BIN" fmt --check
 # No new area link against the flow (docs/AREA_DEPENDENCIES.md); the same
-# strict check CI runs.
+# strict check CI runs. Seconds, and it keeps a merge train honest.
 step "area dependencies"
 python3 scripts/area-deps.py --self-test
 python3 scripts/area-deps.py --check --strict --no-report
-# The plain build (no extras), with clippy's warnings as errors.
-step "clippy"
-"$CARGO_BIN" clippy --locked --workspace --all-targets -- -D warnings
-
-# Each extra on its own must compile, tests included (a build with two
-# on can't show that one alone is broken). Compile only; tests run below.
-if [ -d development/cycles/install/lib ]; then
-    step "Cycles compiles (check --features cycles)"
-    "$CARGO_BIN" check --locked --workspace --all-targets --features operandi-app/cycles
-    add_feature cycles
-else
-    echo; echo "== Cycles skipped: no development/cycles (scripts/build-cycles.sh)"
-fi
-if [ -d development/usd/install/lib ]; then
-    step "USD compiles (check --features usd)"
-    "$CARGO_BIN" check --locked --workspace --all-targets --features operandi-app/usd
-    add_feature usd
-else
-    echo; echo "== USD skipped: no development/usd (scripts/build-usd.sh)"
-fi
-if [ -n "$PY_LABEL" ]; then
-    step "Python compiles (check --features python, $PY_LABEL)"
-    with_python "$CARGO_BIN" check --locked --workspace --all-targets --features operandi-app/python
-    HAVE_PYTHON=1
-else
-    echo; echo "== Python skipped: no Python (scripts/fetch-python.sh)"
-fi
-
-# Every test, twice: with Cycles and USD on (or no extras when neither is
-# built), then with Python on. Not all three in one build: then Python
-# fails to start in the app's tests ("Failed to import encodings
-# module", Homebrew Python 3.15, 2026-11-26), while every pair passes.
+# Clippy with Cycles and USD on, warnings as errors: compiles their code
+# (tests and examples too) and lints it. The plain build's clippy is CI's.
+step "clippy (${FEATURES:-no extras})"
+"$CARGO_BIN" clippy --locked --workspace --all-targets ${FEATURES:+--features "$FEATURES"} -- -D warnings
+# Every test, once, with Cycles and USD on: the spec-backed tests, the GPU
+# tests and the Cycles and USD tests among them. The Python pass is CI's
+# "macOS + Python" job (Python with USD on never ran here either: with
+# all three extras Python fails to start, see the 2026-11-26 note).
 step "tests (${FEATURES:-no extras})"
 OPERANDI_TEST_FEATURES="$FEATURES" scripts/test-all.sh
-if [ -n "$HAVE_PYTHON" ]; then
-    step "tests (operandi-app/python, $PY_LABEL)"
-    OPERANDI_TEST_FEATURES=operandi-app/python with_python scripts/test-all.sh
+end_step
+
+echo
+echo "merge-check: Mac half passed in $(($(date +%s) - RUN_START)) s:"
+printf '%s' "$TIMES"
+
+# Cloud CI's result for this commit (the other half). Needs gh; best effort.
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "merge-check: uncommitted changes were checked here; cloud CI only sees pushed commits."
 fi
-echo; echo "merge-check: all passed."
+ORIGIN=$(git -C "${MAIN:-.}" remote get-url origin 2>/dev/null || true)
+REPO=$(printf '%s' "$ORIGIN" | sed -n 's#^.*github\.com[:/]\([^/]*/[^/.]*\)\(\.git\)*$#\1#p')
+CI=""
+if command -v gh >/dev/null 2>&1 && [ -n "$REPO" ]; then
+    CI=$(gh api "repos/$REPO/commits/$CHECK_SHA/check-runs?per_page=100" \
+        --jq '.check_runs[] | "\(.name)\t\(.status)\t\(.conclusion)"' 2>/dev/null) || CI=""
+fi
+if [ -z "$CI" ]; then
+    echo "merge-check: cloud CI: no result found for $(git rev-parse --short "$CHECK_SHA") (not pushed yet, or no gh). Check it on GitHub before merging."
+else
+    FAILS=$(printf '%s\n' "$CI" | awk -F'\t' '$2 == "completed" && $3 != "success" && $3 != "skipped" && $3 != "neutral" { print $1 }' | sort -u | tr '\n' ' ')
+    WAITING=$(printf '%s\n' "$CI" | awk -F'\t' '$2 != "completed" { print $1 }' | sort -u | tr '\n' ' ')
+    if [ -n "$FAILS" ]; then
+        echo "merge-check: cloud CI FAILED for this commit: $FAILS- don't merge until it's green."
+    elif [ -n "$WAITING" ]; then
+        echo "merge-check: cloud CI still running for this commit: $WAITING- merge once it's green."
+    else
+        echo "merge-check: cloud CI green for this commit."
+    fi
+fi
+echo "merge-check: all passed (Mac half)."

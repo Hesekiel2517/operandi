@@ -99,12 +99,18 @@ pub use clipboard::{Clipboard, PastePlacement};
 pub mod text;
 #[path = "typeop/typeop_document.rs"]
 pub mod typeop_document;
+#[path = "typeop/typeop_docx.rs"]
+pub mod typeop_docx;
 #[path = "typeop/typeop_effect.rs"]
 pub mod typeop_effect;
 #[path = "typeop/typeop_fonts.rs"]
 pub mod typeop_fonts;
+#[path = "typeop/typeop_hyphen.rs"]
+pub mod typeop_hyphen;
 #[path = "typeop/typeop_layout.rs"]
 pub mod typeop_layout;
+#[path = "typeop/typeop_markup.rs"]
+pub mod typeop_markup;
 #[path = "typeop/typeop_op.rs"]
 pub mod typeop_op;
 #[path = "typeop/typeop_tessellate.rs"]
@@ -354,8 +360,13 @@ pub use polygon_subdivide::{
     SubdivideBoundary, SubdivideMethod, SubdivideOptions, SubdivideOutcome, SubdividePreset,
     UnsubdivideOptions, UnsubdividePreset,
 };
+#[path = "polygons/skeleton_tool.rs"]
+pub mod skeleton_tool;
+pub use skeleton_tool::{SkeletonMode, SkeletonOptions, SkeletonOutcome, skeleton_geometry};
 #[path = "polygons/polygon_triple.rs"]
 pub mod polygon_triple;
+#[path = "polygons/straight_skeleton.rs"]
+pub mod straight_skeleton;
 pub use polygon_triple::*;
 #[path = "polygons/mesh_cleanup.rs"]
 pub mod mesh_cleanup;
@@ -481,6 +492,8 @@ pub mod kit_folder;
 pub mod kit_import;
 #[path = "scene_items/kit_item.rs"]
 pub mod kit_item;
+#[path = "kits/kit_live.rs"]
+pub mod kit_live;
 #[path = "kits/kit_manifest.rs"]
 pub mod kit_manifest;
 #[path = "kits/kit_reference.rs"]
@@ -489,6 +502,8 @@ pub mod kit_reference;
 pub mod kit_render;
 #[path = "anim/layer_channels.rs"]
 pub mod layer_channels;
+#[path = "kits/live_delta.rs"]
+pub mod live_delta;
 #[path = "meshops/mesh_stack.rs"]
 pub mod mesh_stack;
 #[path = "meshops/mesh_stack_builtin.rs"]
@@ -581,6 +596,8 @@ mod meshop_radial_sweep;
 mod meshop_rotate_effector;
 #[path = "meshops/meshop_scene.rs"]
 mod meshop_scene;
+#[path = "meshops/meshop_screw.rs"]
+pub mod meshop_screw;
 #[path = "meshops/meshop_selection.rs"]
 pub mod meshop_selection;
 #[path = "meshops/meshop_selection_items.rs"]
@@ -661,6 +678,12 @@ pub mod scene_time;
 pub mod schematic_layout;
 #[path = "rigging/schematic_pages.rs"]
 pub mod schematic_pages;
+#[path = "meshops/screw_heads.rs"]
+mod screw_heads;
+#[path = "meshops/screw_marks.rs"]
+mod screw_marks;
+#[path = "meshops/screw_parts.rs"]
+pub mod screw_parts;
 #[path = "meshops/script_mesh.rs"]
 pub mod script_mesh;
 #[path = "rigging/skeleton.rs"]
@@ -693,6 +716,8 @@ pub mod duplicate_items;
 pub mod duplicate_sweep;
 #[path = "duplication/duplicate_transform.rs"]
 pub mod duplicate_transform;
+#[path = "duplication/transform_duplicate.rs"]
+pub mod transform_duplicate;
 pub use duplicate::{
     Array, Circle, CloneLine, Copies, DuplicateParameters, Lathe, Mirror, MirrorMode, RadialArray,
     Sweep, UvsAround,
@@ -851,7 +876,7 @@ pub mod topology_cleanup;
 #[path = "curve_tools/topology_pen.rs"]
 pub mod topology_pen;
 pub use bend::BendOptions;
-pub use deform::{DeformPreset, PushNormals, SmoothOptions};
+pub use deform::{DeformPreset, PushNormals, SmoothMethod, SmoothOptions};
 pub use deform_finish::{
     JitterOptions, LinearAlignOptions, LinearMode, QuantizeOptions, RadialAlignOptions, RadialMode,
     RelaxMeshOptions,
@@ -862,8 +887,11 @@ pub mod element_center;
 #[path = "tools/haul.rs"]
 pub mod haul;
 pub use element_center::{CenterPress, element_axes, element_frame};
+pub use part_action_center::{PartBox, PartCenter, PartSource, part_clusters};
 #[path = "transforms/item_pivots.rs"]
 pub mod item_pivots;
+#[path = "transforms/part_action_center.rs"]
+pub mod part_action_center;
 #[path = "transforms/pivot_service.rs"]
 pub mod pivot_service;
 #[path = "tools/preset_store.rs"]
@@ -897,6 +925,8 @@ pub mod falloff_path;
 pub mod falloff_pattern;
 #[path = "deformers/falloff_random.rs"]
 pub mod falloff_random;
+#[path = "deformers/laplacian_smooth.rs"]
+pub mod laplacian_smooth;
 pub use falloff_path::{CurvatureFalloff, PathFalloff};
 pub use falloff_random::{RandomFalloff, RandomSource};
 #[path = "deformers/falloff_reach.rs"]
@@ -938,6 +968,8 @@ pub use cone::*;
 pub mod auto_part;
 #[path = "polygons/inset.rs"]
 pub mod inset;
+#[path = "polygons/loop_subdivide.rs"]
+pub mod loop_subdivide;
 #[path = "polygons/mesh_cleanup_ops.rs"]
 pub mod mesh_cleanup_ops;
 #[path = "polygons/smart_inset.rs"]
@@ -1102,6 +1134,8 @@ pub use solid_sketch_editor::{SketchEdit, SketchSession};
 pub mod solid_sketch_store;
 #[path = "curve_tools/solid_sketch_symmetry.rs"]
 pub mod solid_sketch_symmetry;
+#[path = "scene_items/splat_bake_sequence.rs"]
+pub mod splat_bake_sequence;
 #[path = "scene_items/splat_channels.rs"]
 mod splat_channels;
 #[path = "scene_items/splat_item.rs"]
@@ -1116,6 +1150,8 @@ pub mod volume;
 pub mod volume_bricks;
 #[path = "scene_items/volume_channels.rs"]
 mod volume_channels;
+#[path = "scene_items/volume_sequence.rs"]
+pub mod volume_sequence;
 #[path = "meshops/volume_stack.rs"]
 pub mod volume_stack;
 pub use sketch_extrude::*;

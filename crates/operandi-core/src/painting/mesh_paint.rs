@@ -472,9 +472,21 @@ impl Editor {
         } else {
             None
         };
+        // #46 point 5: the Falloff parameter is the brush's falloff times
+        // the tool falloff's weight there (Linear, Radial, Cylinder, Noise:
+        // the ones that weigh positions), so a falloff added while painting
+        // tapers the copies.
+        let tool_falloff = self.primitive_weights();
+        let to_local = self.scene.world_matrix(target)?.inverse();
+        let weigh = tool_falloff.as_ref().map(|w| w.weigher(to_local));
         let mut rng = Rng(stroke.seed);
         let mut placed: Vec<(u64, DMat4)> = Vec::new();
         for pt in &stroke.points {
+            let mut pt = *pt;
+            if let Some(weigh) = &weigh {
+                pt.falloff *= weigh(pt.position).clamp(0., 1.);
+            }
+            let pt = &pt;
             let (density, size, rotation) = effects(&s, pt, bounds);
             // Density (MP-04, MP-12): a point stays with that chance.
             if rng.unit() > density {

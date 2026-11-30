@@ -177,6 +177,10 @@ impl Editor {
             } else {
                 DVec3::ZERO
             },
+            // #184: the session's last Duplicate Mode.
+            transform_duplicate: *self
+                .presets
+                .get::<crate::transform_duplicate::TransformDuplicatePreset>(),
             ..Default::default()
         };
         // Bend v2 (BN-02, BN-24 revised): the pivot is the action centre

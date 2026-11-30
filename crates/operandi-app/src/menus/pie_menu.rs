@@ -567,6 +567,9 @@ fn center_named(name: &str) -> Option<ActionContext> {
         "selection auto axis" => world(CenterMode::SelectionAutoAxis),
         "origin" => world(CenterMode::Origin),
         "local" => ActionContext::LOCAL,
+        // Beyond Modo (Taz's PartActionCenter): each part about the middle
+        // of its own box; the Action Center menu picks the box side.
+        "part" => world(CenterMode::Part(Default::default())),
         _ => return None,
     })
 }
@@ -580,6 +583,7 @@ pub(super) fn center_name(context: &ActionContext) -> Option<&'static str> {
         "selection auto axis",
         "origin",
         "local",
+        "part",
     ]
     .into_iter()
     .find(|n| center_named(n).as_ref() == Some(context))
