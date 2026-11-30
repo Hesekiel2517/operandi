@@ -61,6 +61,8 @@ pub enum PanelKind {
     /// The Render window, docked in a viewport zone (window_pie.rs); its
     /// own window stays shut while it is.
     Render,
+    /// The active mesh's vertex maps by kind (vertex_maps_ui.rs, #147).
+    VertexMaps,
     /// A tab whose kind a layout file names but this build doesn't have
     /// (LAY-49, UIC-209): an empty panel showing the name its group keeps
     /// at this index (`PanelGroup::missing`). Never offered by "+".
@@ -152,6 +154,12 @@ pub static REGISTRY: &[PanelType] = &[
         name: "UV Maps",
         category: Category::DataLists,
         draw: |a, ui, rect| a.uv_maps_section(ui, rect),
+    },
+    PanelType {
+        kind: PanelKind::VertexMaps,
+        name: "Vertex Maps",
+        category: Category::DataLists,
+        draw: |a, ui, rect| a.vertex_maps_panel(ui, rect),
     },
     PanelType {
         kind: PanelKind::PresetBrowser,
@@ -606,6 +614,7 @@ mod tests {
             PanelKind::MeshStack,
             PanelKind::PresetBrowser,
             PanelKind::UvMaps,
+            PanelKind::VertexMaps,
             PanelKind::CommandHistory,
             PanelKind::NodeView,
             PanelKind::VertexNormalTools,
@@ -630,7 +639,14 @@ mod tests {
         let lists: Vec<_> = menu()[1].1.iter().map(|t| t.name).collect();
         assert_eq!(
             lists,
-            ["Items", "Shader Tree", "Groups", "Mesh Stack", "UV Maps"]
+            [
+                "Items",
+                "Shader Tree",
+                "Groups",
+                "Mesh Stack",
+                "UV Maps",
+                "Vertex Maps"
+            ]
         );
     }
 

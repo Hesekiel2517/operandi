@@ -546,6 +546,11 @@ mod python_ui_tests;
 #[cfg(feature = "qa")]
 #[path = "commands/qa.rs"]
 mod qa;
+#[path = "create_tools/radius_feedback.rs"]
+mod radius_feedback;
+#[cfg(test)]
+#[path = "create_tools/radius_feedback_tests.rs"]
+mod radius_feedback_tests;
 #[path = "controls/range_labels.rs"]
 mod range_labels;
 #[path = "files/recent_scenes.rs"]
@@ -1387,6 +1392,8 @@ struct Operandi {
     vertex_normal_tools: vertex_normal_ui::VnState,
     /// The Statistics panel (statistics_ui.rs).
     statistics: Box<statistics_ui::StatsState>,
+    /// The Vertex Maps panel (vertex_maps_ui.rs, #147).
+    vertex_maps: Box<vertex_maps_ui::VertexMapsPanel>,
     /// The Render Passes panel and pass batch renders (render_passes_ui.rs).
     passes_ui: render_passes_ui::PassesUi,
     mesh_constraint_popover: Option<Pos2>,
@@ -1425,6 +1432,8 @@ struct Operandi {
     snap_preset: Option<(SnapPreset, ActionContext)>,
     /// Planar Rotate Snap's rest direction and axis points.
     planar: viewport::precision_handles::PlanarState,
+    /// The footprint the current radius drag sets (#42, radius_feedback.rs).
+    radius_feedback: Option<radius_feedback::RadiusFeedback>,
     /// The snapping key held since it toggled (SN-02).
     snap_hold: Option<snapping::Hold>,
     /// Vertex targets for the current drag (SN-09).
@@ -2201,6 +2210,7 @@ impl Operandi {
             mesh_constraint: Default::default(),
             vertex_normal_tools: Default::default(),
             statistics: Default::default(),
+            vertex_maps: Default::default(),
             passes_ui: Default::default(),
             mesh_constraint_popover: None,
             mesh_constraint_pinned: false,
@@ -2218,6 +2228,7 @@ impl Operandi {
             )),
             snap_preset: None,
             planar: Default::default(),
+            radius_feedback: None,
             snap_hold: None,
             snap_session: Default::default(),
             snap_service: Default::default(),
@@ -4576,6 +4587,8 @@ mod render_ui;
 mod timeline;
 #[path = "view/trackball_offer.rs"]
 mod trackball_offer;
+#[path = "items/vertex_maps_ui.rs"]
+mod vertex_maps_ui;
 #[path = "items/vertex_normal_ui.rs"]
 mod vertex_normal_ui;
 #[path = "view/view_display.rs"]
@@ -5273,6 +5286,9 @@ mod statistics_ui_tests;
 #[cfg(test)]
 #[path = "polygons/subdivision_tests.rs"]
 mod subdivision_tests;
+#[cfg(test)]
+#[path = "items/vertex_maps_ui_tests.rs"]
+mod vertex_maps_ui_tests;
 
 #[cfg(test)]
 #[path = "polygons/polygon_remove_tests.rs"]
