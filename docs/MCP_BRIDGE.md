@@ -133,8 +133,9 @@ claude mcp add operandi-live -- /path/to/target/debug/operandi-mcp --attach
 | `undo` / `redo` | `count` steps; refuses more than the stack holds | `Undo` / `Redo` |
 | `pymeshop_list` / `pymeshop_get` | every Python Mesh Op (`op:<item>:<op>`, approved, channels, state); one in full: code, channels, error with traceback, printed text, input and result counts; `include_help` adds the scripting contract | reads `Scene`, `Runtime::current`, `Runtime::op_result` |
 | `pymeshop_validate` | syntax and sandbox check of a script without running it: issues with lines, `refused`, declared and used channels | `meshop_python::check` |
-| `pymeshop_set_code` | check, add declared channels, approve (default), set the code and evaluate: one undo step (adds the op when the mesh has none); answers the outcome. `preset` instead of `code` | `MeshOpCreate`, `MeshOpSet` |
+| `pymeshop_set_code` | check, add declared channels, approve (default), set the code and evaluate: one undo step (adds the op when the mesh has none); answers the outcome. `preset` instead of `code`; `inputs` links other mesh items | `MeshOpCreate`, `MeshOpSet` |
 | `pymeshop_channels` / `pymeshop_presets` | set, remove or sync user channels (one undo step); the shipped example scripts | `MeshOpSet`; `meshop_python::presets` |
+| `pymeshop_help` | the scripting contract and notes (api, channels, lessons); `note` for one, `query` to search | `operandi-mcp/src/pymeshop_notes/` |
 
 Tool ids reuse the app command line's spellings (`prim.cube`, `poly.extrude`,
 `TransformMove`, `edge.slide`, `vert.bevel`...), so a recipe reads like the

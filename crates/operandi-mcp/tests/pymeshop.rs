@@ -298,3 +298,61 @@ fn the_loop_write_see_the_error_fix_see_the_counts() {
     assert_eq!(out["result"], json!({"points": 9, "polygons": 9}));
     assert_eq!(out["ok"], true);
 }
+
+#[test]
+fn help_lists_notes_reads_one_and_searches() {
+    let mut b = Bridge::new();
+    let all = call(&mut b, "pymeshop_help", json!({})).unwrap();
+    assert!(
+        all["help"]
+            .as_str()
+            .unwrap()
+            .contains("run(mesh, channels)")
+    );
+    assert!(all["help"].as_str().unwrap().contains("Sandbox"));
+    assert_eq!(all["notes"], json!(["api", "channels", "lessons"]));
+    let note = call(&mut b, "pymeshop_help", json!({"note": "Channels"})).unwrap();
+    assert!(note["text"].as_str().unwrap().contains("# channels:"));
+    let hits = call(&mut b, "pymeshop_help", json!({"query": "winding closed"})).unwrap();
+    assert!(!hits["hits"].as_array().unwrap().is_empty());
+    let e = call(&mut b, "pymeshop_help", json!({"note": "nope"})).unwrap_err();
+    assert!(e.contains("No note"), "{e}");
+}
+
+#[test]
+fn set_code_links_input_items() {
+    let mut b = cube();
+    let cube_item = b.editor.scene.selection.item.unwrap();
+    // A second mesh to read.
+    call(&mut b, "command_run", json!({"command": "mesh.new"})).unwrap();
+    let other = b.editor.scene.selection.item.unwrap();
+    assert_ne!(other, cube_item);
+    let out = call(
+        &mut b,
+        "pymeshop_set_code",
+        json!({"item": cube_item, "preset": "Replicator Merge", "inputs": [other]}),
+    )
+    .unwrap();
+    let got = call(&mut b, "pymeshop_get", json!({"op": out["op"]})).unwrap();
+    assert_eq!(got["op"], out["op"]);
+    let values = &b
+        .editor
+        .scene
+        .item(cube_item)
+        .unwrap()
+        .mesh_stack
+        .as_ref()
+        .unwrap()
+        .ops[0]
+        .kind
+        .values();
+    assert_eq!(values["sources"], json!([other]));
+    // Not itself, not a missing item.
+    let e = call(
+        &mut b,
+        "pymeshop_set_code",
+        json!({"op": out["op"], "inputs": [cube_item]}),
+    )
+    .unwrap_err();
+    assert!(e.contains("isn't another mesh item"), "{e}");
+}

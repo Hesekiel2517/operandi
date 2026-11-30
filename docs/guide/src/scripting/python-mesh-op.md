@@ -57,6 +57,16 @@ def run(mesh, channels):
 - `scene_time` is the scene time in seconds. A script that reads it runs
   again when the time changes, so it plays with the timeline.
 
+- `mesh.selected` lists the polygons the operation's **Selection** picked
+  (`None` when it picks nothing, for the whole mesh); `mesh.selection()`
+  gives the picked polygons, or all of them.
+- `mesh.falloff` holds a weight per point from the operation's
+  **Falloffs**, or `None` without one. Points a script moves are faded by
+  the falloffs on their own, as with any deformer.
+- `inputs` lists the items linked under **Inputs**, each a `Mesh` already
+  placed in this item's space, with `.name`. Use it to bend along a curve
+  or copy another mesh.
+
 Return a new `Mesh` to replace the mesh below. To move points only, edit
 `mesh.points` and return `None`: when the polygons stay the same, the
 mesh keeps its UVs, vertex maps and materials.
@@ -64,6 +74,23 @@ mesh keeps its UVs, vertex maps and materials.
 `print()` text shows under the editor. An error turns the operation's
 row red: the mesh below passes through unchanged, and **Properties**
 shows the error with the script line it happened on.
+
+## Vertex maps, edge weights and parts
+
+A mesh carries its maps into the script and back out:
+
+- `mesh.weights["Map"]` is `{point: weight}`; `mesh.colors["Map"]` is
+  `{point: (r, g, b, a)}`; `mesh.morphs["Map"]` is
+  `{point: (dx, dy, dz)}`.
+- `mesh.uvs["Map"]` has one entry per polygon: a list of `(u, v)`, one
+  per corner, or `None`.
+- `mesh.creases` is `{(a, b): weight}`, the edge weights subdivision
+  surfaces use.
+- `mesh.parts` and `mesh.kinds` give each polygon's part name and kind
+  (`face`, `subdiv`, `catmull_clark`, `line`, `curve` and the rest).
+
+A map you leave alone stays exactly as it was. Change it and your
+version replaces it; delete it (`del mesh.weights["Map"]`) and it's gone.
 
 ## Channels
 
@@ -84,6 +111,14 @@ shown as a percentage), `xyz` and `rgb`.
 
 You can also add one with **New Channel**, **Type** and **Add Channel**,
 and take one away with **Remove Channel**.
+
+## Examples
+
+**Load Preset** has these: **Color Gradient**, **Curve Deform**,
+**Falloff Weight**, **Fish Scales**, **Flip Poly**, **Jitter**,
+**Matrix**, **Pyramid**, **Rail Curve**, **Replicator Merge**,
+**Spikes**, **Triangle**, **Vertex Maps** and **Wave**. Curve Deform,
+Rail Curve and Replicator Merge need an item under **Inputs**.
 
 ## Approving scripts
 
@@ -108,13 +143,16 @@ The sandbox keeps mistakes and unwanted extras out; it is not a wall
 against someone set on harm. That is what approving is for.
 
 A build made without Python keeps the operation and its script, and its
-row says *Python isn't in this build*.
+row says *Python isn't in this build*. While **Python scripting
+(preview)** is off in **Preferences**, scripts don't run either, and the
+row says how to turn it on.
 
 ## Writing scripts with an assistant
 
 The test bridge (**Window > MCP Bridge**) has tools for writing these
 operations live: `pymeshop_list`, `pymeshop_get`, `pymeshop_validate`,
-`pymeshop_set_code`, `pymeshop_channels` and `pymeshop_presets`.
+`pymeshop_set_code`, `pymeshop_channels`, `pymeshop_presets` and
+`pymeshop_help` (the scripting notes).
 `pymeshop_set_code` checks a script, adds its channels, approves it, runs
 it and answers with the error or the result's point and polygon counts,
 all as one undo step. With `viewport_capture` an assistant can look at
@@ -129,6 +167,7 @@ the result and fix the script.
 | **Load Preset** | Puts an example script into the editor | — |
 | **Apply Script** | Writes, approves and runs the edited script | — |
 | **Revert Script** | Throws away edits not yet applied | — |
+| **Inputs** | Other mesh items the script reads as `inputs` | none |
 | Channel rows | The script's own settings | As declared |
 | **New Channel**, **Type**, **Add Channel** | Add a channel | — |
 | **Remove Channel** | Take a channel away | — |

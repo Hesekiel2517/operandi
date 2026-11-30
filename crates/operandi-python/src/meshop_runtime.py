@@ -101,20 +101,44 @@ def _safe_builtins(printer):
 #  The mesh a script gets and returns
 # --------------------------------------------------------------------------
 class Mesh(object):
-    """Points, polygons and their materials.
+    """Points, polygons and what hangs on them.
 
     points: list of (x, y, z) in metres (item space, Y up).
     polygons: list of point index lists; a polygon's front is the side
         its points run anticlockwise round.
     materials: one material tag per polygon.
+    parts: one part name (or None) per polygon.
+    kinds: one kind per polygon: "face", "subdiv", "catmull_clark",
+        "patch", "line", "curve", "bspline", "bezier" (lines and curves
+        also "closed_line" ...).
+    weights: {map: {point: weight}}; colors: {map: {point: (r, g, b, a)}};
+    morphs: {map: {point: (dx, dy, dz)}}: vertex maps, sparse.
+    uvs: {map: [per polygon: [(u, v) per corner] or None]}.
+    creases: {(a, b): weight}: edge weights (subdivision creases), a < b.
+    selected: the polygons the op's Selection picked, or None (all).
+    falloff: the op's falloff weight per point, or None (no falloff).
     """
 
-    __slots__ = ("points", "polygons", "materials")
+    __slots__ = ("points", "polygons", "materials", "parts", "kinds", "weights",
+                 "colors", "morphs", "uvs", "creases", "selected", "falloff",
+                 "name", "item")
 
     def __init__(self, points=None, polygons=None, materials=None):
         self.points = list(points) if points is not None else []
         self.polygons = [list(p) for p in polygons] if polygons is not None else []
-        self.materials = list(materials) if materials is not None else []
+        n = len(self.polygons)
+        self.materials = list(materials) if materials is not None else [""] * n
+        self.parts = [None] * n
+        self.kinds = ["face"] * n
+        self.weights = {}
+        self.colors = {}
+        self.morphs = {}
+        self.uvs = {}
+        self.creases = {}
+        self.selected = None
+        self.falloff = None
+        self.name = ""
+        self.item = 0
 
     def add_point(self, x, y=None, z=None):
         """Adds a point, (x, y, z) or x, y, z; returns its index."""
@@ -123,15 +147,34 @@ class Mesh(object):
         self.points.append((float(x), float(y), float(z)))
         return len(self.points) - 1
 
-    def add_polygon(self, points, material=None):
+    def add_polygon(self, points, material=None, kind="face", part=None):
         """Adds a polygon through these point indices; returns its index.
-        material: its tag (default the first polygon's, or Default)."""
+        material: its tag (default the first polygon's, or Default);
+        kind: "face", "subdiv", "line", "curve" ...; part: a part name."""
         self.polygons.append([int(i) for i in points])
         self.materials.append(material or "")
+        self.kinds.append(kind)
+        self.parts.append(part)
         return len(self.polygons) - 1
 
     def copy(self):
-        return Mesh(self.points, self.polygons, self.materials)
+        m = Mesh(self.points, self.polygons, self.materials)
+        m.parts = list(self.parts)
+        m.kinds = list(self.kinds)
+        m.weights = {k: dict(v) for k, v in self.weights.items()}
+        m.colors = {k: dict(v) for k, v in self.colors.items()}
+        m.morphs = {k: dict(v) for k, v in self.morphs.items()}
+        m.uvs = {k: [None if c is None else list(c) for c in v] for k, v in self.uvs.items()}
+        m.creases = dict(self.creases)
+        m.name = self.name
+        m.item = self.item
+        return m
+
+    def selection(self):
+        """The selected polygons, or every polygon when nothing is picked."""
+        if self.selected is None:
+            return list(range(len(self.polygons)))
+        return list(self.selected)
 
     def polygon_center(self, index):
         """The average of a polygon's points."""
@@ -147,7 +190,7 @@ class Mesh(object):
 
     def polygon_normal(self, index):
         """A polygon's unit normal (Newell's method); (0, 0, 0) for a
-        degenerate one."""
+        degenerate one or a line."""
         poly = self.polygons[index]
         nx = ny = nz = 0.0
         for a, b in zip(poly, poly[1:] + poly[:1]):
@@ -161,8 +204,78 @@ class Mesh(object):
             return (0.0, 0.0, 0.0)
         return (nx / length, ny / length, nz / length)
 
+    def point_normals(self):
+        """A unit normal per point: the average of its polygons' normals."""
+        acc = [[0.0, 0.0, 0.0] for _ in self.points]
+        for i, poly in enumerate(self.polygons):
+            n = self.polygon_normal(i)
+            for p in poly:
+                a = acc[p]
+                a[0] += n[0]
+                a[1] += n[1]
+                a[2] += n[2]
+        out = []
+        for x, y, z in acc:
+            length = _math.sqrt(x * x + y * y + z * z)
+            out.append((x / length, y / length, z / length) if length else (0.0, 1.0, 0.0))
+        return out
+
+    def lines(self):
+        """The point lists of the line and curve polygons, in order (a
+        closed one repeats its first point at the end)."""
+        out = []
+        for poly, kind in zip(self.polygons, self.kinds):
+            if kind.endswith(("line", "curve", "bspline", "bezier")):
+                pts = [self.points[i] for i in poly]
+                if kind.startswith("closed_") and pts:
+                    pts.append(pts[0])
+                out.append(pts)
+        return out
+
     def __repr__(self):
         return "Mesh(%d points, %d polygons)" % (len(self.points), len(self.polygons))
+
+
+def _mesh_from(points, polygons, materials, extra):
+    """A Mesh with what operandi-core's meshop_python_data.rs sends."""
+    m = Mesh(points, polygons, materials)
+    n = len(m.polygons)
+    m.parts = list(extra.get("parts") or [None] * n)
+    m.kinds = list(extra.get("kinds") or ["face"] * n)
+    m.weights = {k: {int(p): w for p, w in v.items()} for k, v in (extra.get("weights") or {}).items()}
+    m.colors = {k: {int(p): tuple(c) for p, c in v.items()} for k, v in (extra.get("colors") or {}).items()}
+    m.morphs = {k: {int(p): tuple(d) for p, d in v.items()} for k, v in (extra.get("morphs") or {}).items()}
+    m.uvs = {k: [None if c is None else [None if uv is None else tuple(uv) for uv in c] for c in v]
+             for k, v in (extra.get("uvs") or {}).items()}
+    m.creases = {(int(a), int(b)): w for a, b, w in (extra.get("creases") or [])}
+    m.selected = extra.get("selected")
+    m.falloff = extra.get("falloff")
+    return m
+
+
+def _extra_of(m, n):
+    """What goes back to Operandi besides points, polygons, materials."""
+    def pad(values, fill):
+        values = list(values)[:n]
+        return values + [fill] * (n - len(values))
+
+    def num(x):
+        return float(x)
+
+    out = {
+        "parts": [None if p in (None, "") else str(p) for p in pad(m.parts, None)],
+        "kinds": [str(k) for k in pad(m.kinds, "face")],
+        "weights": {str(k): {str(int(p)): num(w) for p, w in v.items()} for k, v in m.weights.items()},
+        "colors": {str(k): {str(int(p)): [num(c) for c in col] for p, col in v.items()}
+                   for k, v in m.colors.items()},
+        "morphs": {str(k): {str(int(p)): [num(c) for c in d] for p, d in v.items()}
+                   for k, v in m.morphs.items()},
+        "uvs": {str(k): [None if c is None else [None if uv is None else [num(uv[0]), num(uv[1])] for uv in c]
+                         for c in pad(v, None)]
+                for k, v in m.uvs.items()},
+        "creases": [[min(int(a), int(b)), max(int(a), int(b)), num(w)] for (a, b), w in m.creases.items()],
+    }
+    return _json.dumps(out)
 
 
 class Channels(dict):
@@ -311,12 +424,12 @@ def _result_mesh(result, given):
             raise ValueError("polygon %d has a negative point index" % n)
     materials = [str(m) if m else "" for m in result.materials]
     materials += [""] * (len(polygons) - len(materials))
-    return points, polygons, materials[:len(polygons)]
+    return points, polygons, materials[:len(polygons)], _extra_of(result, len(polygons))
 
 
-def run(code, points, polygons, materials, channels_json, scene_time):
+def run(code, points, polygons, materials, channels_json, scene_time, extra_json):
     """Runs code's run(mesh, channels). Returns (ok, points, polygons,
-    materials, printed, error)."""
+    materials, extra_json, printed, error)."""
     printed = []
     size = [0]
 
@@ -333,25 +446,33 @@ def run(code, points, polygons, materials, channels_json, scene_time):
             text = "".join(
                 ("line %d: %s\n" % (line, msg)) if line else (msg + "\n")
                 for _s, line, msg in errors)
-            return (False, None, None, None, "", text)
+            return (False, None, None, None, None, "", text)
+        extra = _json.loads(extra_json) or {}
+        inputs = []
+        for i in extra.get("inputs") or []:
+            m = _mesh_from(i["points"], i["polygons"], i["materials"], {"kinds": i.get("kinds")})
+            m.name = i.get("name", "")
+            m.item = i.get("item", 0)
+            inputs.append(m)
         namespace = {
             "__builtins__": _safe_builtins(printer),
             "__name__": "operandi_meshop",
             "Mesh": Mesh,
             "math": _math,
             "scene_time": float(scene_time),
+            "inputs": inputs,
         }
         exec(compile(code, SCRIPT_FILE, "exec"), namespace)
-        mesh = Mesh(points, polygons, materials)
+        mesh = _mesh_from(points, polygons, materials, extra)
         channels = Channels(_json.loads(channels_json))
         for k, v in list(channels.items()):
             if isinstance(v, list):
                 channels[k] = tuple(v)
         result = namespace["run"](mesh, channels)
-        pts, polys, mats = _result_mesh(result, mesh)
-        return (True, pts, polys, mats, "".join(printed), None)
+        pts, polys, mats, extra_out = _result_mesh(result, mesh)
+        return (True, pts, polys, mats, extra_out, "".join(printed), None)
     except KeyboardInterrupt:
-        return (False, None, None, None, "".join(printed),
+        return (False, None, None, None, None, "".join(printed),
                 "the script ran too long and was stopped")
     except BaseException as e:  # noqa: B902 - a script's SystemExit is its error too
-        return (False, None, None, None, "".join(printed), _script_traceback(e, code))
+        return (False, None, None, None, None, "".join(printed), _script_traceback(e, code))

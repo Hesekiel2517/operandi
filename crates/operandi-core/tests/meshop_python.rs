@@ -157,6 +157,15 @@ fn without_python_the_op_fails_and_passes_its_input_through() {
     assert_eq!(points, 8);
     // The engine's check needs Python too.
     assert_eq!(py::check(code).unwrap_err(), py::NO_PYTHON);
+    // The app's Python scripting switch, off, stops approved scripts with
+    // its own reason; on again, the op runs again (it reads the switch as
+    // a scene read, so its cached failure doesn't stand).
+    let (e, id) = cube_with(json!({"code": code, "trust": py::trust_token(code)}));
+    py::set_scripting_on(false);
+    let off = status(&e, id).0;
+    py::set_scripting_on(true);
+    assert_eq!(off, OpStatus::Failed(py::SCRIPTING_OFF.into()));
+    assert_eq!(status(&e, id).0, OpStatus::Failed(py::NO_PYTHON.into()));
 }
 
 #[test]
@@ -208,9 +217,33 @@ fn code_channels_and_approval_save_reopen_undo_and_redo() {
 fn the_op_is_in_the_python_folder_and_reads_time_only_when_the_script_does() {
     let def = operandi_core::meshop_types::op_def(PYTHON_MESHOP).unwrap();
     assert_eq!((def.label(), def.folder()), ("Python Mesh Op", "Python"));
-    assert!(!def.takes_selection());
+    assert!(def.takes_selection() && def.runs_without_polygons() && def.takes_falloffs());
     assert!(!def.uses_time_with(&json!({"code": "def run(mesh, channels):\n    pass\n"})));
     assert!(def.uses_time_with(&json!({"code": "def run(m, c):\n    t = scene_time\n"})));
+}
+
+#[test]
+fn polygon_kind_names_go_both_ways() {
+    use operandi_core::meshop_python_data::{kind_from_name, kind_name};
+    for name in [
+        "face",
+        "subdiv",
+        "catmull_clark",
+        "patch",
+        "line",
+        "closed_line",
+        "curve",
+        "closed_curve",
+        "bspline",
+        "closed_bspline",
+        "bezier",
+        "closed_bezier",
+    ] {
+        let kind = kind_from_name(name).unwrap();
+        assert_eq!(kind_name(&kind), name);
+    }
+    assert!(kind_from_name("closed_face").is_none());
+    assert!(kind_from_name("blob").is_none());
 }
 
 #[test]

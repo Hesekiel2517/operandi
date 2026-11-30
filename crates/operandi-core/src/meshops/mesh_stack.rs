@@ -585,6 +585,7 @@ fn run_op(
     // pick points (the deformers) still move a mesh of bare points, such
     // as a Gaussian Splats proxy (splat_stack.rs).
     if def.takes_selection()
+        && !def.runs_without_polygons()
         && input.faces.is_empty()
         && (def.selection_element() != crate::meshop_types::SelElement::Point
             || input.vertices.is_empty())

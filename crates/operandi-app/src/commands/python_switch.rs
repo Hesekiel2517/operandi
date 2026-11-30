@@ -78,6 +78,8 @@ pub(crate) fn forced() -> Option<bool> {
 /// The preference changed (or was loaded).
 pub(crate) fn set_preference(on: bool) {
     PREFERENCE.with(|p| p.set(Some(on)));
+    // Python Mesh Ops follow the switch too (meshop_python.rs).
+    operandi_core::meshop_python::set_scripting_on(enabled());
 }
 
 /// Tests: turn scripting on or off for this thread.

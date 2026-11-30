@@ -19,22 +19,23 @@ use operandi_core::meshop_python::{self as py, Channel, ChannelKind, PYTHON_MESH
 use operandi_core::{Command, Editor};
 use serde_json::{Map, Value, json};
 
-/// The scripting contract, for agents (pymeshop_get include_help).
-pub const API_HELP: &str = "A Python Mesh Op script defines run(mesh, channels) at its top level. \
-mesh is a Mesh: mesh.points (list of (x, y, z), metres, item space, Y up), mesh.polygons (list of point index lists; \
-the front is the side the points run anticlockwise round), mesh.materials (one material tag per polygon); \
-mesh.add_point(x, y, z) and mesh.add_polygon([i, j, k], material=None) return the new index; mesh.copy(), \
-mesh.polygon_center(i), mesh.polygon_normal(i). Mesh() makes an empty one. channels is a dict of the op's user \
-channels (vectors as (x, y, z) tuples; a missing name raises KeyError naming the ones there are). \
-Return a Mesh (it replaces the input), or edit mesh and return None. Same polygons as the input = only the points \
-moved, so UVs, maps and materials stay. scene_time is the scene time in seconds (an op that reads it re-runs when \
-time changes). print() text shows on the op's row. Sandbox: no files, processes or network; open, eval, exec, \
+/// Notes for agents writing scripts (pymeshop_help): (name, text).
+pub const NOTES: [(&str, &str); 3] = [
+    ("api", include_str!("pymeshop_notes/api.md")),
+    ("channels", include_str!("pymeshop_notes/channels.md")),
+    ("lessons", include_str!("pymeshop_notes/lessons.md")),
+];
+
+/// The sandbox's rules, for agents.
+pub const SANDBOX_HELP: &str = "Sandbox: no files, processes or network; open, eval, exec, \
 getattr and friends are gone; names with double underscores are refused; imports only from math, cmath, random, \
 itertools, functools, operator, collections, re, json, string, statistics, heapq, bisect, copy, enum, dataclasses, \
-typing, numbers, array, struct, colorsys, decimal, fractions and numpy (when installed). Each run has a 10 s limit. \
-Declare channels in a header so pymeshop_set_code makes them: a '# channels:' comment line, then one indented \
-'#   name: type = value  \"Label\"' line each; types float, integer, boolean, string, distance (m), angle (rad), \
-percent (fraction), xyz, rgb.";
+typing, numbers, array, struct, colorsys, decimal, fractions and numpy (when installed). Each run has a 10 s limit.";
+
+/// The scripting contract, for agents (pymeshop_get include_help).
+pub fn api_help() -> String {
+    format!("{}\n{SANDBOX_HELP}\n", NOTES[0].1)
+}
 
 /// The tools' definitions, for tools/list.
 pub fn definitions() -> Vec<Value> {
@@ -76,6 +77,7 @@ pub fn definitions() -> Vec<Value> {
                 "code": {"type": "string", "description": "The script's Python source."},
                 "preset": {"type": "string", "description": "A preset name (pymeshop_presets), instead of code."},
                 "approve": {"type": "boolean"},
+                "inputs": {"type": "array", "items": {"type": "integer"}, "description": "Mesh items the script reads as inputs (replaces the op's list)."},
                 "create_channels": {"type": "boolean"},
                 "force": {"type": "boolean", "description": "Write the code even if the check finds errors."}
             }, "additionalProperties": false}),
@@ -88,6 +90,14 @@ pub fn definitions() -> Vec<Value> {
                 "set": {"type": "array", "items": channel},
                 "remove": {"type": "array", "items": {"type": "string"}},
                 "sync": {"type": "boolean"}
+            }, "additionalProperties": false}),
+        ),
+        def(
+            "pymeshop_help",
+            "Notes for writing Python Mesh Op scripts: without arguments the scripting contract (the Mesh object, maps, inputs, selection, falloff, the sandbox) and the list of notes; note gives one note in full (api, channels, lessons); query gives the paragraphs of every note that mention all its words.",
+            json!({"type": "object", "properties": {
+                "note": {"type": "string"},
+                "query": {"type": "string"}
             }, "additionalProperties": false}),
         ),
         def(
@@ -113,7 +123,7 @@ pub fn call(b: &mut Bridge, name: &str, args: &Map<String, Value>) -> Result<Val
             let r = resolve(&b.editor, args, false)?.ok_or("no Python Mesh Op")?;
             let mut out = describe(&b.editor, r);
             if opt_bool(args, "include_help")?.unwrap_or(false) {
-                out["help"] = json!(API_HELP);
+                out["help"] = json!(api_help());
             }
             Ok(out)
         }
@@ -121,6 +131,7 @@ pub fn call(b: &mut Bridge, name: &str, args: &Map<String, Value>) -> Result<Val
         "pymeshop_set_code" => set_code(b, args),
         "pymeshop_channels" => channels(b, args),
         "pymeshop_presets" => presets(args),
+        "pymeshop_help" => help(args),
         _ => Err(format!("Unknown tool {name}")),
     }
 }
@@ -394,6 +405,19 @@ fn set_code(b: &mut Bridge, args: &Map<String, Value>) -> Result<Value> {
     let approve = opt_bool(args, "approve")?.unwrap_or(true);
     let create = opt_bool(args, "create_channels")?.unwrap_or(true);
     let force = opt_bool(args, "force")?.unwrap_or(false);
+    let inputs: Option<Vec<u64>> = match args.get("inputs").filter(|v| !v.is_null()) {
+        None => None,
+        Some(v) => Some(
+            v.as_array()
+                .ok_or("inputs is a list of item ids")?
+                .iter()
+                .map(|x| {
+                    x.as_u64()
+                        .ok_or_else(|| "inputs is a list of item ids".to_owned())
+                })
+                .collect::<Result<Vec<_>>>()?,
+        ),
+    };
     // Check first: a refused script changes nothing.
     let mut issues = Vec::new();
     let mut checked = true;
@@ -417,8 +441,8 @@ fn set_code(b: &mut Bridge, args: &Map<String, Value>) -> Result<Value> {
                 errors.join("; ")
             ));
         }
-    } else if !approve {
-        return Err("Nothing to do: give code (or preset), or approve true".into());
+    } else if !approve && inputs.is_none() {
+        return Err("Nothing to do: give code (or preset), inputs, or approve true".into());
     }
     let mut target = None;
     let mut added = Vec::new();
@@ -451,6 +475,15 @@ fn set_code(b: &mut Bridge, args: &Map<String, Value>) -> Result<Value> {
         }
         if approve {
             v.trust = py::trust_token(&v.code);
+        }
+        if let Some(list) = &inputs {
+            for &id in list {
+                let ok = id != r.item && e.scene.item(id).is_some_and(|i| i.is_mesh());
+                if !ok {
+                    return Err(format!("Input {id} isn't another mesh item"));
+                }
+            }
+            v.sources = list.clone();
         }
         write(e, r, &v)?;
         if e.steps_since(mark) > 1 {
@@ -589,4 +622,32 @@ fn presets(args: &Map<String, Value>) -> Result<Value> {
             }))
         }
     }
+}
+
+fn help(args: &Map<String, Value>) -> Result<Value> {
+    if let Some(name) = args.get("note").and_then(Value::as_str) {
+        let (n, text) = NOTES
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name.trim()))
+            .ok_or_else(|| format!("No note “{name}” (notes: api, channels, lessons)"))?;
+        return Ok(json!({"note": n, "text": text}));
+    }
+    if let Some(query) = args.get("query").and_then(Value::as_str) {
+        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        let hits: Vec<Value> = NOTES
+            .iter()
+            .flat_map(|(n, text)| text.split("\n\n").map(move |p| (n, p)))
+            .filter(|(_, p)| {
+                let p = p.to_lowercase();
+                !words.is_empty() && words.iter().all(|w| p.contains(w.as_str()))
+            })
+            .map(|(n, p)| json!({"note": n, "text": p}))
+            .collect();
+        return Ok(json!({"hits": hits}));
+    }
+    Ok(json!({
+        "help": api_help(),
+        "notes": NOTES.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
+        "presets": py::presets().iter().map(|p| p.name).collect::<Vec<_>>(),
+    }))
 }

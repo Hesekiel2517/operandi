@@ -230,6 +230,9 @@ pub struct PyOpValues {
     /// approved.
     #[serde(default)]
     pub trust: String,
+    /// Other mesh items the script reads (`inputs`), by id (SAFE-07..09).
+    #[serde(default)]
+    pub sources: Vec<u64>,
 }
 
 impl PyOpValues {
@@ -342,6 +345,25 @@ pub fn trust_token(code: &str) -> String {
     format!("{:016x}{:016x}", half(key[0], key[1]), half(key[2], key[3]))
 }
 
+// ---- the scripting switch ----
+
+static SCRIPTING_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Why a script doesn't run while the app's Python scripting switch is off.
+pub const SCRIPTING_OFF: &str = "Python scripting is off: turn on Preferences > Defaults > \
+     Application > Experimental > Python scripting (preview)";
+
+/// The app's Python scripting switch (python_switch.rs): off stops Python
+/// Mesh Ops too. On unless the app says otherwise (headless, tests).
+pub fn set_scripting_on(on: bool) {
+    SCRIPTING_ON.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether Python Mesh Op scripts may run.
+pub fn scripting_on() -> bool {
+    SCRIPTING_ON.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 // ---- the engine ----
 
 /// What a script gets.
@@ -355,6 +377,9 @@ pub struct ScriptInput {
     pub channels: Map<String, Value>,
     /// The scene time in seconds.
     pub time: f64,
+    /// Maps, edge weights, parts, kinds, the selection, falloff weights
+    /// and input items (meshop_python_data.rs).
+    pub extra: Value,
 }
 
 /// What a script made.
@@ -363,6 +388,8 @@ pub struct ScriptMesh {
     pub points: Vec<[f64; 3]>,
     pub polygons: Vec<Vec<u32>>,
     pub materials: Vec<String>,
+    /// Maps, edge weights, parts and kinds (meshop_python_data.rs).
+    pub extra: Value,
 }
 
 /// A run: its mesh or its error (a traceback), and what it printed.
@@ -608,9 +635,29 @@ pub struct Preset {
 pub fn presets() -> Vec<Preset> {
     vec![
         Preset {
+            name: "Color Gradient",
+            description: "An RGB vertex map that blends between two colours along an axis.",
+            code: include_str!("python_presets/color_gradient.py"),
+        },
+        Preset {
+            name: "Curve Deform",
+            description: "Bends the mesh along a curve linked under Inputs.",
+            code: include_str!("python_presets/curve_deform.py"),
+        },
+        Preset {
+            name: "Falloff Weight",
+            description: "Writes the op's falloff into a weight vertex map.",
+            code: include_str!("python_presets/falloff_weight.py"),
+        },
+        Preset {
             name: "Fish Scales",
             description: "Staggered rows of scales on every quad of the mesh below.",
             code: include_str!("python_presets/fish_scales.py"),
+        },
+        Preset {
+            name: "Flip Poly",
+            description: "Turns the selected polygons round (all when nothing is picked).",
+            code: include_str!("python_presets/flip_poly.py"),
         },
         Preset {
             name: "Jitter",
@@ -618,14 +665,39 @@ pub fn presets() -> Vec<Preset> {
             code: include_str!("python_presets/jitter.py"),
         },
         Preset {
+            name: "Matrix",
+            description: "Moves, turns and scales the selected polygons' points about their centre.",
+            code: include_str!("python_presets/matrix.py"),
+        },
+        Preset {
             name: "Pyramid",
             description: "A pyramid with any number of sides; replaces the mesh below.",
             code: include_str!("python_presets/pyramid.py"),
         },
         Preset {
+            name: "Rail Curve",
+            description: "Copies of the mesh below spaced along a rail linked under Inputs, optionally running along it over time.",
+            code: include_str!("python_presets/rail_curve.py"),
+        },
+        Preset {
+            name: "Replicator Merge",
+            description: "A copy of a mesh linked under Inputs on every point, standing along the normal, merged into one mesh.",
+            code: include_str!("python_presets/replicator_merge.py"),
+        },
+        Preset {
             name: "Spikes",
             description: "Pokes every polygon into a spike of triangles.",
             code: include_str!("python_presets/spikes.py"),
+        },
+        Preset {
+            name: "Triangle",
+            description: "One triangle; the smallest generator to start from.",
+            code: include_str!("python_presets/triangle.py"),
+        },
+        Preset {
+            name: "Vertex Maps",
+            description: "Writes a weight, RGB, UV and morph map and edge weights, one of each kind.",
+            code: include_str!("python_presets/vertex_maps.py"),
         },
         Preset {
             name: "Wave",
@@ -661,6 +733,7 @@ pub fn entries() -> Vec<Arc<dyn OpDef>> {
             Field::new("code", "Script", FieldKind::Hidden),
             Field::new("channels", "Channels", FieldKind::Hidden),
             Field::new("trust", "Approval", FieldKind::Hidden),
+            Field::new("sources", "Inputs", FieldKind::Items),
         ],
     })]
 }
@@ -680,10 +753,22 @@ impl OpDef for PythonMeshOp {
         "Python"
     }
     fn takes_selection(&self) -> bool {
-        // It reads the whole mesh; a script that wants a part picks it
-        // itself. (A Selection input would also skip it on an empty
-        // mesh, where a generator starts.)
-        false
+        // The script gets the picked polygons as mesh.selected (None =
+        // the whole mesh) and decides what to do with them.
+        true
+    }
+    fn runs_without_polygons(&self) -> bool {
+        // A generator starts from an empty mesh.
+        true
+    }
+    fn takes_falloffs(&self) -> bool {
+        // Moved points are weighed after the run like a deformer's; the
+        // script also reads the weights as mesh.falloff.
+        true
+    }
+    fn scene_reads(&self, _: &Value, _: &crate::Scene, _: u64) -> Vec<f64> {
+        // Re-run when the scripting switch changes.
+        vec![f64::from(u8::from(scripting_on()))]
     }
     fn fields(&self) -> &[Field] {
         &self.fields
@@ -717,6 +802,9 @@ impl OpDef for PythonMeshOp {
         if !v.approved() {
             return Err(NOT_APPROVED.into());
         }
+        if !scripting_on() {
+            return Err(SCRIPTING_OFF.into());
+        }
         let engine = engine().ok_or(NO_PYTHON)?;
         let input = ctx.input;
         let run = engine.run(
@@ -727,6 +815,7 @@ impl OpDef for PythonMeshOp {
                 materials: input.faces.iter().map(|f| f.material.clone()).collect(),
                 channels: v.channel_map(),
                 time: ctx.time.seconds(),
+                extra: crate::meshop_python_data::input_extra(ctx),
             },
         );
         if !run.printed.trim().is_empty() {
@@ -752,6 +841,7 @@ pub fn to_mesh(input: &Mesh, out: ScriptMesh) -> Result<Mesh> {
         points,
         polygons,
         materials,
+        extra,
     } = out;
     if let Some(n) = points.iter().position(|p| p.iter().any(|x| !x.is_finite())) {
         return Err(format!("point {n} isn't a finite (x, y, z)"));
@@ -776,10 +866,12 @@ pub fn to_mesh(input: &Mesh, out: ScriptMesh) -> Result<Mesh> {
             .zip(input.faces.iter())
             .all(|(m, f)| *m == f.material);
     if same_polygons {
-        return Ok(Mesh {
+        let mut mesh = Mesh {
             vertices: points,
             ..input.clone()
-        });
+        };
+        crate::meshop_python_data::apply_extra(input, &mut mesh, &extra, true)?;
+        return Ok(mesh);
     }
     let fallback = input
         .faces
@@ -803,9 +895,11 @@ pub fn to_mesh(input: &Mesh, out: ScriptMesh) -> Result<Mesh> {
             material_label: None,
         })
         .collect();
-    Ok(Mesh {
+    let mut mesh = Mesh {
         vertices: points,
         faces: crate::Shared::new(faces),
         ..Default::default()
-    })
+    };
+    crate::meshop_python_data::apply_extra(input, &mut mesh, &extra, false)?;
+    Ok(mesh)
 }

@@ -30,3 +30,16 @@ folder. Model layout.
    timeline: the surface waves.
 10. Window ▸ MCP Bridge on; from an agent: `pymeshop_set_code` with
     preset Fish Scales on the active mesh, then `viewport_capture`.
+11. Select two polygons of a cube in Edit Base Mesh, add a Python Mesh Op
+    at the bottom: its Selection shows them. Load **Matrix**, Apply, set
+    Move Y to 0.5: only those polygons move.
+12. Add a Linear falloff under the op (Add Falloff): the move fades.
+13. Draw a curve item; on a box with segments along X add an op with
+    **Curve Deform**, pick the curve under **Inputs**: the box bends
+    along it. **Rail Curve** with Animate on runs copies along it while
+    the timeline plays.
+14. **Vertex Maps** on a sphere: the Vertex Map list shows Height,
+    Normal Color, Inflate and Top View; Normal Color shows in Vertex Map
+    shading.
+15. Preferences ▸ Python scripting (preview) off: the op turns red with
+    the switch's message; on again: it runs.

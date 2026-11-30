@@ -145,6 +145,7 @@ type Answer = (
     Option<Vec<(f64, f64, f64)>>,
     Option<Vec<Vec<u32>>>,
     Option<Vec<String>>,
+    Option<String>,
     String,
     Option<String>,
 );
@@ -166,19 +167,23 @@ fn run_in(m: &Bound<'_, PyModule>, code: &str, input: &ScriptInput) -> ScriptRun
                 input.materials.clone(),
                 channels,
                 input.time,
+                input.extra.to_string(),
             ),
         )
         .and_then(|r| r.extract::<Answer>());
     match answer {
-        Ok((true, Some(points), Some(polygons), Some(materials), printed, _)) => ScriptRun {
+        Ok((true, Some(points), Some(polygons), Some(materials), extra, printed, _)) => ScriptRun {
             result: Ok(ScriptMesh {
                 points: points.into_iter().map(|(x, y, z)| [x, y, z]).collect(),
                 polygons,
                 materials,
+                extra: extra
+                    .and_then(|e| serde_json::from_str(&e).ok())
+                    .unwrap_or_default(),
             }),
             printed,
         },
-        Ok((_, _, _, _, printed, error)) => ScriptRun {
+        Ok((_, _, _, _, _, printed, error)) => ScriptRun {
             result: Err(error.unwrap_or_else(|| "the script failed".into())),
             printed,
         },

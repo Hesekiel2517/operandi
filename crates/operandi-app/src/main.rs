@@ -4499,7 +4499,7 @@ fn main() -> eframe::Result {
     let environment = app_environment::AppEnvironment::capture();
     // Crash files go to <data folder>/crashes (OPERANDI_DEV_DATA for QA apps).
     bug_report::install_panic_hook(environment.paths().crashes());
-    operandi_python::setup_meshops(environment.paths().data_root());
+    operandi_python::setup_meshops(environment.paths().data_root(), python_switch::enabled());
     // Bulk thumbnail re-render (PB-114 look change): no window opens.
     let args = command_line_words(std::env::args_os().skip(1));
     if args.first().map(String::as_str) == Some("--rerender-thumbnails") {
