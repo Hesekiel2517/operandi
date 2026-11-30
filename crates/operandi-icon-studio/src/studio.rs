@@ -1262,10 +1262,44 @@ pub enum Sample {
     Muscle,
     AttachMuscles,
     AddInfluence,
+    /// Select All: every tile of a grid selected.
+    SelectAll,
+    /// Invert: half a grid selected, a two-way arrow across.
+    SelectInvert,
+    /// Connected: one island of tiles selected, another not.
+    SelectConnected,
+    /// Invert Connected: the other island selected, a two-way arrow.
+    SelectInvertConnected,
+    /// Grow: a selected middle with a new ring round it.
+    SelectGrow,
+    /// Shrink: a selected middle, its old ring dark.
+    SelectShrink,
+    /// Loop: a band round a sliced cube selected.
+    SelectLoop,
+    /// Ring: the edges across a band selected.
+    SelectRing,
+    /// Next Loop: the middle band selected, the one above new.
+    SelectNextLoop,
+    /// Previous Loop: the middle band selected, the one below new.
+    SelectPreviousLoop,
+    /// Close Loop: part of a band selected, the gap new.
+    SelectCloseLoop,
+    /// More: a selected patch and a plus.
+    SelectMore,
+    /// Less: a selected patch and a minus.
+    SelectLess,
+    /// Boundary: the outer edge of a grid selected.
+    SelectBoundary,
+    /// Symmetrical: a tile and its mirror selected, the X axis between.
+    SelectSymmetrical,
+    /// Between: two selected tiles, those between new.
+    SelectBetween,
+    /// Shortest Path: two selected corners, a stepped path between new.
+    SelectShortestPath,
 }
 
 impl Sample {
-    pub const ALL: [Sample; 488] = [
+    pub const ALL: [Sample; 505] = [
         Sample::Cube,
         Sample::SelectedFace,
         Sample::Sphere,
@@ -1754,6 +1788,23 @@ impl Sample {
         Sample::Muscle,
         Sample::AttachMuscles,
         Sample::AddInfluence,
+        Sample::SelectAll,
+        Sample::SelectInvert,
+        Sample::SelectConnected,
+        Sample::SelectInvertConnected,
+        Sample::SelectGrow,
+        Sample::SelectShrink,
+        Sample::SelectLoop,
+        Sample::SelectRing,
+        Sample::SelectNextLoop,
+        Sample::SelectPreviousLoop,
+        Sample::SelectCloseLoop,
+        Sample::SelectMore,
+        Sample::SelectLess,
+        Sample::SelectBoundary,
+        Sample::SelectSymmetrical,
+        Sample::SelectBetween,
+        Sample::SelectShortestPath,
     ];
 
     /// File stem and icon slug.
@@ -2247,6 +2298,23 @@ impl Sample {
             Sample::Muscle => "muscle",
             Sample::AttachMuscles => "attach-muscles",
             Sample::AddInfluence => "add-influence",
+            Sample::SelectAll => "select-all",
+            Sample::SelectInvert => "select-invert",
+            Sample::SelectConnected => "select-connected",
+            Sample::SelectInvertConnected => "select-invert-connected",
+            Sample::SelectGrow => "select-grow",
+            Sample::SelectShrink => "select-shrink",
+            Sample::SelectLoop => "select-loop",
+            Sample::SelectRing => "select-ring",
+            Sample::SelectNextLoop => "select-next-loop",
+            Sample::SelectPreviousLoop => "select-previous-loop",
+            Sample::SelectCloseLoop => "select-close-loop",
+            Sample::SelectMore => "select-more",
+            Sample::SelectLess => "select-less",
+            Sample::SelectBoundary => "select-boundary",
+            Sample::SelectSymmetrical => "select-symmetrical",
+            Sample::SelectBetween => "select-between",
+            Sample::SelectShortestPath => "select-shortest-path",
         }
     }
 
@@ -4035,6 +4103,63 @@ fn row_axes(cube: f64, length: f64, boxes: bool) -> Result<Vec<Mesh>> {
 }
 
 /// The geometry of a sample, inside the icon box.
+/// A square of `n` by `n` tiles on a thin plate, the 1 m box across;
+/// `tag_of(i, j)` tags each tile's top (i along X, j along Z).
+fn tile_grid(n: usize, tag_of: impl Fn(usize, usize) -> &'static str) -> Result<Mesh> {
+    let mut cells = Vec::new();
+    for i in 0..n {
+        for j in 0..n {
+            cells.push((i, j, tag_of(i, j)));
+        }
+    }
+    let mut parts = vec![tagged_box(
+        DVec3::new(-0.5, -0.16, -0.5),
+        DVec3::new(0.5, -0.08, 0.5),
+        CLAY,
+        CLAY,
+        CLAY,
+    )?];
+    parts.push(tiles(n, &cells)?);
+    merge(parts)
+}
+
+/// Raised tiles at `(i, j)` of an `n` by `n` square the 1 m box across,
+/// each top tagged; no plate under them.
+fn tiles(n: usize, cells: &[(usize, usize, &'static str)]) -> Result<Mesh> {
+    let step = 1. / n as f64;
+    let gap = 0.035;
+    let mut parts = Vec::new();
+    for &(i, j, tag) in cells {
+        let x = -0.5 + step * i as f64;
+        let z = -0.5 + step * j as f64;
+        parts.push(tagged_box(
+            DVec3::new(x + gap, -0.08, z + gap),
+            DVec3::new(x + step - gap, 0.02, z + step - gap),
+            tag,
+            CLAY,
+            CLAY,
+        )?);
+    }
+    merge(parts)
+}
+
+/// A cube in three stacked bands (bottom 0, middle 1, top 2), each face
+/// tagged by `tag_of(band, outward normal)`: loops round it read as bands.
+fn sliced_cube(tag_of: impl Fn(usize, DVec3) -> &'static str) -> Result<Mesh> {
+    let h = 0.48;
+    let edges = [-h, -0.17, 0.17, h];
+    let mut parts = Vec::new();
+    for band in 0..3 {
+        let gap = 0.015;
+        parts.push(box_by_normal(
+            DVec3::new(-h, edges[band] + gap, -h),
+            DVec3::new(h, edges[band + 1] - gap, h),
+            |n| tag_of(band, n),
+        )?);
+    }
+    merge(parts)
+}
+
 fn sample_mesh(sample: Sample) -> Result<Mesh> {
     use operandi_core::radial::{RadialParameters, cylinder_geometry, globe_geometry};
     Ok(match sample {
@@ -10357,6 +10482,148 @@ fn sample_mesh(sample: Sample) -> Result<Mesh> {
             parts.extend(locator(c, 0.32, "New")?);
             merge(parts)?
         }
+        Sample::SelectAll => tile_grid(4, |_, _| "Selected")?,
+        Sample::SelectInvert => {
+            let mut parts = vec![tile_grid(4, |i, _| if i < 2 { "Selected" } else { CLAY })?];
+            parts.push(two_way(flat(-0.35, 0.42), flat(0.35, 0.42), 0.05, "Ink")?);
+            merge(parts)?
+        }
+        Sample::SelectConnected | Sample::SelectInvertConnected => {
+            let (a, b) = if sample == Sample::SelectConnected {
+                ("Selected", CLAY)
+            } else {
+                (CLAY, "Selected")
+            };
+            // Two islands of tiles with an empty column between.
+            let mut cells = Vec::new();
+            for (i, j) in [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 3)] {
+                cells.push((i, j, a));
+            }
+            for (i, j) in [(3, 0), (3, 1), (3, 2), (2, 2)] {
+                cells.push((i, j, b));
+            }
+            let mut parts = vec![tiles(4, &cells)?];
+            if sample == Sample::SelectInvertConnected {
+                parts.push(two_way(flat(-0.35, 0.42), flat(0.35, 0.42), 0.05, "Ink")?);
+            }
+            merge(parts)?
+        }
+        Sample::SelectGrow => tile_grid(4, |i, j| {
+            if (1..3).contains(&i) && (1..3).contains(&j) {
+                "Selected"
+            } else {
+                "New"
+            }
+        })?,
+        Sample::SelectShrink => tile_grid(4, |i, j| {
+            if (1..3).contains(&i) && (1..3).contains(&j) {
+                "Selected"
+            } else {
+                "Ink"
+            }
+        })?,
+        Sample::SelectLoop => sliced_cube(|band, n| {
+            if band == 1 && n != DVec3::Y && n != -DVec3::Y {
+                "Selected"
+            } else {
+                CLAY
+            }
+        })?,
+        Sample::SelectRing => {
+            let mut parts = vec![sliced_cube(|_, _| CLAY)?];
+            let h = 0.505;
+            for (x, z) in [(h, h), (h, -h), (-h, h), (h, 0.), (0., h)] {
+                parts.push(tube(
+                    &[DVec3::new(x, -0.16, z), DVec3::new(x, 0.16, z)],
+                    0.045,
+                    10,
+                    "Selected",
+                )?);
+            }
+            merge(parts)?
+        }
+        Sample::SelectNextLoop | Sample::SelectPreviousLoop => {
+            let next = if sample == Sample::SelectNextLoop {
+                2
+            } else {
+                0
+            };
+            sliced_cube(|band, n| {
+                if n == DVec3::Y || n == -DVec3::Y {
+                    CLAY
+                } else if band == 1 {
+                    "Selected"
+                } else if band == next {
+                    "New"
+                } else {
+                    CLAY
+                }
+            })?
+        }
+        Sample::SelectCloseLoop => sliced_cube(|band, n| {
+            if band != 1 || n == DVec3::Y || n == -DVec3::Y {
+                CLAY
+            } else if n == DVec3::Z {
+                "New"
+            } else {
+                "Selected"
+            }
+        })?,
+        Sample::SelectMore | Sample::SelectLess => {
+            let mut parts = vec![deformed(
+                tile_grid(3, |i, j| if i + j < 3 { "Selected" } else { CLAY })?,
+                |v| v * 0.85 + DVec3::new(-0.08, 0., -0.08),
+            )];
+            let at = flat(0.3, 0.4);
+            if sample == Sample::SelectMore {
+                parts.extend(plus(at, 0.38, "New")?);
+            } else {
+                parts.push(minus(at, 0.38, "Ink")?);
+            }
+            merge(parts)?
+        }
+        Sample::SelectBoundary => {
+            let mut parts = vec![tile_grid(4, |_, _| CLAY)?];
+            let (h, y) = (0.5, 0.03);
+            let ring = [
+                DVec3::new(-h, y, -h),
+                DVec3::new(h, y, -h),
+                DVec3::new(h, y, h),
+                DVec3::new(-h, y, h),
+                DVec3::new(-h, y, -h),
+            ];
+            parts.push(tube(&ring, 0.045, 10, "Selected")?);
+            for &p in &ring[..4] {
+                parts.push(ball(p, 0.045, "Selected")?);
+            }
+            merge(parts)?
+        }
+        Sample::SelectSymmetrical => {
+            let mut parts = vec![tile_grid(4, |i, j| {
+                if (i, j) == (0, 1) || (i, j) == (3, 1) {
+                    "Selected"
+                } else {
+                    CLAY
+                }
+            })?];
+            parts.push(tube(
+                &[DVec3::new(0., 0.04, -0.55), DVec3::new(0., 0.04, 0.55)],
+                0.035,
+                10,
+                "Axis X",
+            )?);
+            merge(parts)?
+        }
+        Sample::SelectBetween => tile_grid(4, |i, j| match (i, j) {
+            (0, 1) | (3, 1) => "Selected",
+            (1, 1) | (2, 1) => "New",
+            _ => CLAY,
+        })?,
+        Sample::SelectShortestPath => tile_grid(4, |i, j| match (i, j) {
+            (0, 0) | (3, 3) => "Selected",
+            (1, 0) | (1, 1) | (2, 1) | (2, 2) | (3, 2) => "New",
+            _ => CLAY,
+        })?,
         Sample::LayoutPaint => {
             let pal: Vec<(f64, f64)> = (0..20)
                 .map(|k| {
