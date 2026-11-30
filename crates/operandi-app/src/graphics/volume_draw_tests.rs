@@ -38,6 +38,16 @@ fn deformed_picture(
     volume: bool,
     deform: Option<(serde_json::Value, bool)>,
 ) -> Option<(Vec<u8>, [u32; 2])> {
+    op_picture(y, volume, "deform.transform.item", deform)
+}
+
+/// [`deformed_picture`] with deformer `op` (a Mesh Stack op id).
+fn op_picture(
+    y: f64,
+    volume: bool,
+    op: &str,
+    deform: Option<(serde_json::Value, bool)>,
+) -> Option<(Vec<u8>, [u32; 2])> {
     let state = super::performance_tests::headless_gpu()?;
     let ctx = Context::default();
     theme::install(&ctx);
@@ -54,14 +64,14 @@ fn deformed_picture(
         );
         channels::set(&mut a.editor, Target::Item(id), "vdbFile", file).unwrap();
         if let Some((values, on)) = &deform {
-            a.run(Command::MeshOpCreate("deform.transform.item".into()));
+            a.run(Command::MeshOpCreate(op.into()));
             let item = a.editor.scene.item_mut(id).unwrap();
-            let op = &mut item.mesh_stack.as_mut().unwrap().ops[0];
-            op.kind = operandi_core::mesh_stack::OpKind::new("deform.transform.item")
+            let step = &mut item.mesh_stack.as_mut().unwrap().ops[0];
+            step.kind = operandi_core::mesh_stack::OpKind::new(op)
                 .unwrap()
                 .with_values(values.as_object().unwrap())
                 .unwrap();
-            op.enabled = *on;
+            step.enabled = *on;
         }
         // Unselected, so only the volume's smoke differs, not its box.
         a.editor.scene.selection.item = None;
@@ -197,5 +207,67 @@ fn a_deformer_moves_the_drawn_volume_and_turned_off_shows_it_as_read() {
     assert!(
         n_back.abs_diff(n_plain) < n_plain / 20,
         "as much smoke ({n_plain} vs {n_back})"
+    );
+}
+
+/// The smoke's extent in pixels against `floor`: (width, height).
+fn smoke_extent(floor: &[u8], with: &[u8], width: u32) -> [u32; 2] {
+    let (mut lo, mut hi) = ([u32::MAX; 2], [0u32; 2]);
+    for (i, (p, q)) in floor.chunks(4).zip(with.chunks(4)).enumerate() {
+        if p.iter().zip(q).any(|(x, y)| x.abs_diff(*y) > 2) {
+            let at = [i as u32 % width, i as u32 / width];
+            for k in 0..2 {
+                lo[k] = lo[k].min(at[k]);
+                hi[k] = hi[k].max(at[k]);
+            }
+        }
+    }
+    [0, 1].map(|k| hi[k].saturating_sub(lo[k]))
+}
+
+/// Writes `rgba` as a PNG into `$OPERANDI_VOLUME_PICTURES`, when set, so
+/// a person can look at what the test compares.
+fn keep_picture(name: &str, rgba: &[u8], [w, h]: [u32; 2]) {
+    if let Some(dir) = std::env::var_os("OPERANDI_VOLUME_PICTURES") {
+        let path = std::path::Path::new(&dir).join(format!("{name}.png"));
+        image::save_buffer(&path, rgba, w, h, image::ExtendedColorType::Rgba8).unwrap();
+    }
+}
+
+/// The deformers change the drawn shape, not only where it is: stretched
+/// half as long again along Z (down the tall view, so it stays in the
+/// picture), the sphere's smoke is drawn that much longer and as wide;
+/// bent, the picture changes.
+#[test]
+fn a_deformer_changes_the_drawn_shape_not_only_its_place() {
+    let Some((floor, size)) = deformed_picture(-1., false, None) else {
+        eprintln!("skipped: no graphics device");
+        return;
+    };
+    let plain = picture(-1., true).unwrap();
+    keep_picture("1-as-read", &plain, size);
+    let (long, _) = deformed_picture(-1., true, Some((json!({ "sclZ": 1.5 }), true))).unwrap();
+    keep_picture("2-transform-scale-z-1.5", &long, size);
+    let [w0, h0] = smoke_extent(&floor, &plain, size[0]);
+    let [w1, h1] = smoke_extent(&floor, &long, size[0]);
+    assert!(h0 > 20, "the sphere shows ({h0} px)");
+    let ratio = f64::from(h1) / f64::from(h0);
+    assert!(
+        (1.35..1.65).contains(&ratio),
+        "half as long again: {h0} -> {h1} px"
+    );
+    assert!(w1.abs_diff(w0) <= 4, "as wide: {w0} -> {w1} px");
+
+    let (bent, _) = op_picture(
+        -1.,
+        true,
+        "deform.bend.item",
+        Some((json!({ "angle": std::f64::consts::FRAC_PI_2 }), true)),
+    )
+    .unwrap();
+    keep_picture("3-bend-90", &bent, size);
+    assert!(
+        changed(&plain, &bent) > changed(&floor, &plain) / 10,
+        "bending changes the picture"
     );
 }
