@@ -1398,6 +1398,9 @@ struct Operandi {
     snap_service: snap_service::SnapService,
     /// The pre-highlighted target (SN-08) and whether the handle is on it.
     snap_marker: Option<(glam::DVec3, bool)>,
+    /// The snap search's hiding surface without what moves, and what it
+    /// was built from (`build_snap_session`).
+    snap_occluder: Option<crate::snapping::SnapOccluder>,
     /// SN2-43b: where the dragged point would be without snapping, the
     /// reticle that hunts for targets.
     snap_reticle: Option<glam::DVec3>,
@@ -2177,6 +2180,7 @@ impl Operandi {
             snap_session: Default::default(),
             snap_service: Default::default(),
             snap_marker: None,
+            snap_occluder: None,
             snap_reticle: None,
             units_preferences: Default::default(),
             defaults_preferences: Default::default(),
@@ -4760,6 +4764,9 @@ mod file_chooser_tests;
 #[path = "files/file_error_tests.rs"]
 mod file_error_tests;
 #[cfg(test)]
+#[path = "view/gizmo_grab_tests.rs"]
+mod gizmo_grab_tests;
+#[cfg(test)]
 #[path = "graphics/grid_depth_tests.rs"]
 mod grid_depth_tests;
 #[cfg(test)]
@@ -5055,6 +5062,9 @@ mod meshop_handles_tests;
 #[cfg(test)]
 #[path = "items/rich_text_editor_tests.rs"]
 mod rich_text_editor_tests;
+#[cfg(test)]
+#[path = "view/snap_occluder_tests.rs"]
+mod snap_occluder_tests;
 #[cfg(test)]
 #[path = "view/snap_service_tests.rs"]
 mod snap_service_tests;
