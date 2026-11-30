@@ -19,6 +19,11 @@
 The **Solid Sketch** button starts the tool with **Subdiv Mode** set to
 **Level 1**, so the shape comes out smooth.
 
+The nodes are kept with the mesh. Start **Solid Sketch** again on that mesh
+and choose **Yes** to pick the sketch up: its shape is rebuilt from the
+nodes, and the rest of the layer's geometry stays as it is. A sketch
+polygon you edited after dropping the tool stays as an ordinary polygon.
+
 ## Properties
 
 | Name | What it does | Default |

@@ -649,6 +649,11 @@ pub(crate) struct Form {
     /// checkbox sets it (layouts stage 7, LAY-Q53).
     #[serde(default, skip_serializing_if = "is_false")]
     pub workbench: bool,
+    /// Jason, 2026-11-29: the Compact tool bar shows its buttons' keys
+    /// only when the form asks for it (the Form Editor's "Keys in
+    /// Compact"); off by default.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub compact_keys: bool,
     #[serde(default)]
     pub controls: Vec<Control>,
 }

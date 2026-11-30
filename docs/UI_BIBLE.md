@@ -387,6 +387,11 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   Builders don't add a "drop the tool first" guard to a panel or command;
   if one seems needed, log a spec question. [OP] (Jason 2026-11-27, from
   issue #36.)
+- **UIC-316** Item mode: a selected item shows only its outer silhouette
+  outline in accent (UIC-01); no fill tint, interior edges keep their
+  normal colour; rollover outlines in the rollover colour. Preferences >
+  Selection > Item Highlight can bring back the fill/wire style. [OP]
+  (Jason 2026-11-30.)
 
 ## 8. Dialogs (command option boxes)
 
@@ -795,6 +800,24 @@ type icons and names; the selected rows darker with names in accent.
   tab **out** of its row (to dock or float it) still needs UI build mode,
   like every other panel move. Tool tabs (Create, Select…) are not
   reorderable.
+  Change (the maintainer, 2026-11-29; may be revisited): tabs can leave
+  their panel **outside UI build mode**. Dragging a tab out of its tab row
+  and releasing it outside the panel floats that tab as its own window. A
+  tab's right-click menu reads **Float Panel** (floats the whole group),
+  **Float Tab** (floats just that tab; greyed on a one-tab group), Dock at
+  Left/Right/Top/Bottom, Close Tab. A floated tab docks back like any
+  floating panel and is saved with the layout. This overrides the 11-23
+  note above and UIC-71 for tabs only; other panel moves still need UI
+  build mode.
+  Addition (the maintainer, 2026-11-29): a floated tab's window has **one
+  header**, the panel's own: no title strip above it and no tab row. A tab
+  dropped on a floating panel of tabs joins it; the window then shows a
+  tab row in place of the header, and goes back to the one header when it
+  is down to one tab. Tabs move between floating and docked panels at any
+  time: a tab of a floating panel drags to a docked tab row, a dock guide
+  target, another floating panel, or out to float alone, and a lone
+  floated tab drags the same way by its header. Title strips of other
+  floating windows still need UI build mode.
 - **UIC-157** **Plumbing:** every panel kind registers itself once in a
   panel-type registry (name, category, how to create it). The + menu, the
   layout save/load and any later "new window" command all read that
@@ -1068,7 +1091,11 @@ TMB-32, TMB-43..45.
   to Compact, further to Collapsed, outward reverses; in Open it also
   sizes the bar. No side tab, arrows, pin dot or double-click toggle
   (removed 2026-11-29, the maintainer). Mode commands stay for scripts
-  and keys.
+  and keys. One drag passes every mode and can turn back without a
+  release; each snap takes the same travel; a drag passing through holds
+  in Compact for a moment; the divider between the bar and the views
+  doesn't drag or light up (the maintainer, 2026-11-29). Compact's
+  buttons show no keys unless the form's "Keys in Compact" is on.
 - **TMB-15 / TMB-32** Preferences > Defaults > UI: Tool Tab Hide Delay
   (0.35 s), Compact Tool Name Delay (0.25 s), Button Stack Hold Time
   (0.35 s).

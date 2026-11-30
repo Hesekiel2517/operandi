@@ -196,6 +196,7 @@ fn item_level(cmd: &Command) -> bool {
             | Command::DeleteItem
             | Command::DeleteItems { .. }
             | Command::DuplicateHierarchy
+            | Command::DuplicateForDrag(_)
             | Command::DuplicateItem
             | Command::InstanceItems
             | Command::InsertItems { .. }

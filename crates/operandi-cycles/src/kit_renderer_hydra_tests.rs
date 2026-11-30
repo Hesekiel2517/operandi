@@ -99,6 +99,17 @@ fn the_hydra_kit_renders_a_lit_cube_with_storm() {
         .filter(|p| p[0] + p[1] + p[2] > 0.01)
         .count();
     assert!(lit > 200, "only {lit} pixels have any light");
+    // Storm's shadow maps don't draw with Metal: the Mac says so instead
+    // (Windows and Linux turn them on; provisional, not yet run there).
+    #[cfg(target_os = "macos")]
+    assert!(
+        control
+            .notes()
+            .iter()
+            .any(|n| n.contains("can't draw shadows on macOS")),
+        "{:?}",
+        control.notes()
+    );
     let _ = std::fs::remove_dir_all(&out);
 }
 
@@ -309,6 +320,302 @@ fn the_hydra_kit_renders_an_imported_usdz_material_s_maps() {
     assert!(
         centre[0] > 0.05 && centre[0] > 4. * centre[1] && centre[0] > 4. * centre[2],
         "the cube is red, not grey: {centre:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The lit cube with its UVs in a named map ("Texture", as imported USD
+/// meshes keep them), plus a normal map layer reading `picture` when
+/// given one. The cube's front face faces the camera.
+fn normal_mapped_cube(picture: Option<&std::path::Path>) -> Editor {
+    use operandi_core::shader_tree::{NewLayer, NodeKind, ShaderTreeEdit, TextureEffect};
+    let mut e = lit_cube();
+    let item = e.scene.active_mut().unwrap();
+    let mut mesh = (*item.mesh).clone();
+    let corners: Vec<Vec<Option<glam::DVec2>>> = mesh
+        .faces
+        .iter()
+        .map(|f| {
+            f.vertices
+                .iter()
+                .map(|&v| {
+                    let p = mesh.vertices[v as usize];
+                    Some(glam::DVec2::new(p.x + 0.5, p.y + 0.5))
+                })
+                .collect()
+        })
+        .collect();
+    mesh.uv_maps.insert("Texture".into(), corners);
+    item.mesh = mesh.into();
+    if let Some(picture) = picture {
+        let layer = e.scene.shader_tree.next_id;
+        e.dispatch(Command::ShaderTree(ShaderTreeEdit::Add {
+            layer: NewLayer::ImageMap,
+            selected: Some(4),
+        }))
+        .unwrap();
+        e.dispatch(Command::ShaderTree(ShaderTreeEdit::SetImage {
+            node: layer,
+            image: Some((picture.to_string_lossy().into_owned(), 4, 4)),
+        }))
+        .unwrap();
+        let mut node = e.scene.shader_tree.get(layer).unwrap().clone();
+        let NodeKind::Texture(t) = &mut node.kind else {
+            panic!("an image map layer")
+        };
+        t.effect = TextureEffect::Normal;
+        e.scene.shader_tree.replace(node).unwrap();
+    }
+    e
+}
+
+#[test]
+fn the_hydra_kit_draws_a_normal_map_through_usd_preview_surface() {
+    // Apple's toy biplane: its normal map never reached Storm (nor
+    // Cycles). Storm reads it as UsdPreviewSurface's `normal` fed by a
+    // UsdUVTexture reading the picture raw as 2x − 1.
+    let Some(kits) = built_kit() else { return };
+    let dir = temp("normal-map");
+    // Every texel's normal leans well toward +X: the front face turns
+    // toward the light (or away), so its shade changes.
+    let picture = dir.join("lean_normal.png");
+    image::RgbImage::from_pixel(4, 4, image::Rgb([230, 128, 160]))
+        .save(&picture)
+        .unwrap();
+    let render = |e: &Editor, tag: &str| {
+        let scene = e.evaluated(operandi_core::evaluate::Purpose::Final);
+        let meshes = scene_meshes(&scene).unwrap();
+        let settings = final_settings(&scene, 64, 48, view(), &[]);
+        let names = vec!["combined".to_owned()];
+        let snap = snapshot::snapshot(&scene, &meshes, &settings, &names);
+        let (_, usda) = render_with_dump(&kits, &snap, &dir.join(tag));
+        let renderer = storm(&kits, &dir.join("caches"));
+        let prepared = snapshot::prepare(&scene, &meshes, &settings, &names);
+        let image = kit_renderer::render(
+            &renderer,
+            prepared,
+            &meshes,
+            &settings,
+            None,
+            &RenderControl::default(),
+        )
+        .unwrap();
+        let c = &image.rgba[(24 * 64 + 32) * 4..(24 * 64 + 32) * 4 + 4];
+        (usda, [c[0], c[1], c[2], c[3]])
+    };
+    let (_, flat) = render(&normal_mapped_cube(None), "flat");
+    let (usda, mapped) = render(&normal_mapped_cube(Some(&picture)), "mapped");
+    for wanted in [
+        "normal3f inputs:normal.connect",
+        "float4 inputs:scale = (2, 2, 2, 1)",
+        "float4 inputs:bias = (-1, -1, -1, 0)",
+        "token inputs:sourceColorSpace = \"raw\"",
+        "lean_normal.png@",
+    ] {
+        assert!(usda.contains(wanted), "no {wanted} in the stage:\n{usda}");
+    }
+    assert!(flat[3] > 0.99 && mapped[3] > 0.99, "{flat:?} {mapped:?}");
+    let luma = |c: [f32; 4]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    assert!(
+        (luma(flat) - luma(mapped)).abs() > 0.1 * luma(flat).max(1e-3),
+        "the normal map changes the front face's shade: {flat:?} vs {mapped:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_hydra_kit_lists_storm_with_its_settings_and_outputs() {
+    // Step H2: the helper lists the installed Hydra delegates; Storm is
+    // always one, with the settings it declares (settings as data) and
+    // the outputs its AOVs feed.
+    let Some(kits) = built_kit() else { return };
+    let dir = temp("list");
+    let r = storm(&kits, &dir.join("caches"));
+    assert_eq!(r.name, "storm");
+    assert!(r.unavailable.is_none());
+    assert_eq!(r.outputs, ["combined", "depth", "normal", "segment"]);
+    let max = r
+        .setting("maxLights")
+        .expect("Storm's Maximum number of lights");
+    assert_eq!(max.kind, operandi_core::kit_render::SettingKind::Int);
+    assert_eq!(
+        max.default,
+        operandi_core::kit_render::SettingValue::Int(16)
+    );
+    assert!(r.setting("enableTinyPrimCulling").is_some());
+    // The scene decides these itself, so they aren't offered.
+    assert!(r.setting("domeLightCameraVisibility").is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn storm_writes_depth_normal_and_segment_outputs() {
+    use crate::kit_outputs::name_pass;
+    let Some(kits) = built_kit() else { return };
+    let dir = temp("aovs");
+    let renderer = storm(&kits, &dir.join("caches"));
+    let e = lit_cube();
+    let meshes = scene_meshes(&e.scene).unwrap();
+    let settings = final_settings(&e.scene, 64, 48, view(), &[]);
+    let names: Vec<String> = ["combined", "depth", "normal", "segment", "uv"]
+        .map(str::to_owned)
+        .to_vec();
+    let prepared = snapshot::prepare(&e.scene, &meshes, &settings, &names);
+    let control = RenderControl::default();
+    let image =
+        kit_renderer::render(&renderer, prepared, &meshes, &settings, None, &control).unwrap();
+    let pass = |name: &str| {
+        let p = name_pass(name).unwrap();
+        image
+            .passes
+            .iter()
+            .find(|(q, _)| *q == p)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_else(|| panic!("no {name} picture"))
+    };
+    let at = |v: &[f32], x: usize, y: usize| {
+        [
+            v[(y * 64 + x) * 4],
+            v[(y * 64 + x) * 4 + 1],
+            v[(y * 64 + x) * 4 + 2],
+        ]
+    };
+    // The camera is 4 m from the origin looking down -Z; the cube's front
+    // face is at z = 0.5, so 3.5 m away along the view axis.
+    let depth = pass("depth");
+    let d = at(&depth, 32, 24)[0];
+    assert!((d - 3.5).abs() < 0.02, "depth at the centre: {d}");
+    assert!(at(&depth, 1, 1)[0] > 1e9, "the background is far away");
+    // The front face's world-space normal faces the camera (+Z).
+    let n = at(&pass("normal"), 32, 24);
+    assert!(
+        n[2] > 0.99 && n[0].abs() < 0.05 && n[1].abs() < 0.05,
+        "{n:?}"
+    );
+    // Segment: the cube's own segment colour.
+    let segment = pass("segment");
+    let seg = at(&segment, 32, 24);
+    let want = meshes[0].segment_color;
+    assert!(
+        seg.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-4),
+        "{seg:?} vs {want:?} (alpha {}, {} pixels drawn; notes {:?})",
+        segment[(24 * 64 + 32) * 4 + 3],
+        segment.chunks(4).filter(|p| p[3] > 0.0).count(),
+        control.notes()
+    );
+    // The background shows no surface. Storm's multisampled id pictures
+    // read back stale GPU memory there (and now and then over the cube)
+    // on Metal; the ids are drawn single-sampled for this.
+    assert_eq!(
+        segment[(64 + 1) * 4 + 3],
+        0.0,
+        "the background has no segment"
+    );
+    // The same pixels as the depth picture, give or take the cube's
+    // outline (depth is multisampled, the ids aren't).
+    let ids = segment.chunks(4).filter(|p| p[3] > 0.0).count() as f64;
+    let covered = depth.chunks(4).filter(|p| p[0] < 1e9).count() as f64;
+    assert!(
+        (ids - covered).abs() < 0.2 * covered,
+        "the segment picture covers {ids} pixels, the depth picture {covered}"
+    );
+    // Storm makes no UV picture: left out with a note, kept empty.
+    let notes = control.notes();
+    assert!(
+        notes.iter().any(|n| n.contains("doesn't make: uv")),
+        "{notes:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_renderer_setting_reaches_storm() {
+    use operandi_core::kit_render::SettingValue;
+    // Maximum number of lights 0: Storm lights nothing, so the lit cube
+    // goes black. A key Storm doesn't have is left out with a note.
+    let Some(kits) = built_kit() else { return };
+    let dir = temp("setting");
+    let renderer = storm(&kits, &dir.join("caches"));
+    let centre = |e: &Editor| {
+        let meshes = scene_meshes(&e.scene).unwrap();
+        let settings = final_settings(&e.scene, 64, 48, view(), &[]);
+        let names = vec!["combined".to_owned()];
+        let prepared = snapshot::prepare(&e.scene, &meshes, &settings, &names);
+        let control = RenderControl::default();
+        let image =
+            kit_renderer::render(&renderer, prepared, &meshes, &settings, None, &control).unwrap();
+        let c = &image.rgba[(24 * 64 + 32) * 4..(24 * 64 + 32) * 4 + 4];
+        ([c[0], c[1], c[2], c[3]], control.notes())
+    };
+    let mut e = lit_cube();
+    let (lit, _) = centre(&e);
+    assert!(lit[0] + lit[1] + lit[2] > 0.05, "{lit:?}");
+    let values = e
+        .scene
+        .render
+        .renderer_settings
+        .entry("hydra.storm".into())
+        .or_default();
+    values.insert("maxLights".into(), SettingValue::Int(0));
+    values.insert("noSuchSetting".into(), SettingValue::Bool(true));
+    e.scene.render.renderer = "hydra.storm".into();
+    let (dark, notes) = centre(&e);
+    assert!(dark[3] > 0.99, "the cube is still drawn: {dark:?}");
+    assert!(dark[0] + dark[1] + dark[2] < 0.01, "no lights: {dark:?}");
+    assert!(
+        notes.iter().any(|n| n.contains("no setting noSuchSetting")),
+        "{notes:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_hydra_kit_draws_a_materialx_graph_s_colour_map() {
+    // Apple's baseball glove imported its material as a MaterialX graph,
+    // and Storm drew it plain white-grey: the snapshot's flat form held
+    // none of the graph's maps.
+    let Some(kits) = built_kit() else { return };
+    let dir = temp("graph-map");
+    let red = dir.join("leather_bc.png");
+    image::RgbImage::from_pixel(8, 8, image::Rgb([230, 20, 10]))
+        .save(&red)
+        .unwrap();
+    let mtlx = super::materialx_graph_tests::MAPPED_NOISE
+        .replace("/textures/leather_bc.png", &red.to_string_lossy());
+    let mut scene = super::materialx_graph_tests::square(&mtlx);
+    scene
+        .add_light(
+            LightSettings::new(LightKind::Directional),
+            Transform {
+                rotation: DVec3::new(-20f64, 10., 0.).map(f64::to_radians),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let meshes = scene_meshes(&scene).unwrap();
+    let settings = final_settings(&scene, 64, 48, view(), &[]);
+    let names = vec!["combined".to_owned()];
+    let snap = snapshot::snapshot(&scene, &meshes, &settings, &names);
+    let (_, usda) = render_with_dump(&kits, &snap, &dir);
+    assert!(
+        usda.contains(&format!("@{}@", red.display())) && usda.contains("UsdUVTexture"),
+        "the colour map isn't in the stage:\n{usda}"
+    );
+    let renderer = storm(&kits, &dir.join("caches"));
+    let prepared = snapshot::prepare(&scene, &meshes, &settings, &names);
+    let image = kit_renderer::render(
+        &renderer,
+        prepared,
+        &meshes,
+        &settings,
+        None,
+        &RenderControl::default(),
+    )
+    .unwrap();
+    let centre = &image.rgba[(24 * 64 + 32) * 4..(24 * 64 + 32) * 4 + 3];
+    assert!(
+        centre[0] > 0.05 && centre[0] > 1.8 * centre[1] && centre[0] > 1.8 * centre[2],
+        "the square is drawn with its red map: {centre:?}"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
