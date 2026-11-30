@@ -4,17 +4,17 @@
 //! then its copier section (DS-03), as field lists for the shared form
 //! (UIC-110..117). Viewport gestures and handles are in
 //! `duplicate_view.rs`; geometry in `operandi_core::duplicate`.
-use super::*;
 use crate::form::Unit;
 use crate::live_fields::{check, pick};
 use crate::tool_form::{self as tf, ToolForm};
+use crate::*;
 use operandi_core::{Circle, Copies, MirrorMode, UvsAround};
 
 type Form = ToolForm<Parameters>;
 
 impl Operandi {
     /// Tool Properties of the Duplicate tools.
-    pub(super) fn duplicate_form(&self, tool: Tool, p: &Parameters, f: &mut Form) {
+    pub(crate) fn duplicate_form(&self, tool: Tool, p: &Parameters, f: &mut Form) {
         let item_mode = self.editor.scene.selection.mode == Mode::Item;
         let d = &p.duplicate;
         match tool {

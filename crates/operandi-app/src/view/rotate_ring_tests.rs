@@ -1,8 +1,8 @@
 //! #156 (Leo, 2026-11-29): the Rotate handle's rings are closed, and while
 //! one is dragged the rings turn with the rotation; between drags they
 //! show the frame the next drag turns about.
-use super::tests::{box_app, draw, pointer};
-use super::*;
+use crate::tests::{box_app, draw, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1200., 800.);
 

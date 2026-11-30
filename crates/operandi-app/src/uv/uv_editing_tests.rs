@@ -2,8 +2,8 @@
 //! tools in a UV view (handles, Ctrl steps, undo), paint and lasso
 //! selection, the E7 buttons and their dialogs, the UV Maps panel and the
 //! Checker overlay.
-use super::tests::{draw, draw_held, pointer};
-use super::*;
+use crate::tests::{draw, draw_held, pointer};
+use crate::*;
 use glam::DVec2;
 use operandi_core::uv_maps::UvMapEdit;
 
@@ -35,7 +35,7 @@ fn uv_app(ctx: &Context) -> Operandi {
                     })
                     .collect(),
             );
-            mesh.faces.push(super::tests::face(corners));
+            mesh.faces.push(crate::tests::face(corners));
         }
     }
     mesh.uv_maps.insert("Texture".into(), rows);

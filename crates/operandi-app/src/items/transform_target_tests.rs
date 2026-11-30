@@ -1,5 +1,5 @@
 //! #146: the Items list's transform-target column in Items mode.
-use super::*;
+use crate::*;
 use crate::items_tree::{EDIT, ItemKey, spec};
 use crate::tree_list::{Cell, Heading};
 

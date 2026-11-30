@@ -5,7 +5,7 @@
 //! (`meshes`, `shaders`, `lights`, `environments`, `cameras`, all on by
 //! default) leave out what's switched off. Opening a file in its own scene
 //! tab is `scene.open`'s job.
-use super::*;
+use crate::*;
 use operandi_core::preset::{Preset, PresetHeader, PresetKind};
 use std::path::Path;
 
@@ -130,7 +130,7 @@ impl Operandi {
     /// undo step. Returns whether anything was added.
     /// `rest_at` (PG-06's Shift-drop) puts the bottom middle of what
     /// arrives on that world point.
-    pub(super) fn import_into_current(
+    pub(crate) fn import_into_current(
         &mut self,
         path: &Path,
         kinds: ImportKinds,
@@ -140,7 +140,7 @@ impl Operandi {
     }
 
     /// [`Self::import_into_current`] with a kit importer's option values.
-    pub(super) fn import_into_current_with(
+    pub(crate) fn import_into_current_with(
         &mut self,
         path: &Path,
         kinds: ImportKinds,
@@ -164,7 +164,7 @@ impl Operandi {
     /// The second half of an import: `scene`'s items join the current
     /// scene, selected, one undo step (also the end of a kit import that
     /// ran in the background, kit_import_ui.rs).
-    pub(super) fn add_imported_scene(
+    pub(crate) fn add_imported_scene(
         &mut self,
         name: &str,
         mut scene: Scene,

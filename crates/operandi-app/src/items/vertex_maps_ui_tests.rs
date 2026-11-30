@@ -1,7 +1,7 @@
 //! The Vertex Maps panel (#147): the list by kind, selecting, renaming
 //! and deleting maps, and closed groups.
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 use crate::tree_list::{ClickHow, TreeEvent};
 use crate::vertex_maps_ui::{Entry, VertexMapsPanel, entries};
 use operandi_core::statistics::MapKind;

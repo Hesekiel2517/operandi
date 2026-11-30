@@ -11,8 +11,8 @@
 //!   only type with the daylight group live (ENV §3).
 //! - Fog rows grey by Fog Type: Start and End for Linear, Density for the
 //!   others, Base Altitude and Altitude Falloff for Layered.
-use super::*;
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::environment::{
     Environment, EnvironmentEdit, EnvironmentFogType, EnvironmentMaterial, EnvironmentType,
     GradientColor, RayKind,
@@ -20,18 +20,18 @@ use operandi_core::environment::{
 use operandi_core::shader_tree::BlendMode;
 
 /// The Properties tab of an Environment item and of its material.
-pub(super) const ENVIRONMENT_TAB: &str = "Environment";
-pub(super) const ENVIRONMENT_MATERIAL_TAB: &str = "Environment Material";
-pub(super) const ENVIRONMENT_LAYER_TAB: &str = "Environment Layer";
+pub(crate) const ENVIRONMENT_TAB: &str = "Environment";
+pub(crate) const ENVIRONMENT_MATERIAL_TAB: &str = "Environment Material";
+pub(crate) const ENVIRONMENT_LAYER_TAB: &str = "Environment Layer";
 /// The Environment tab's sections under Intensity (HDRI stage 1).
-pub(super) const ENVIRONMENT_IMAGE_SECTION: &str = "Environment Image";
-pub(super) const ENVIRONMENT_VISIBILITY_SECTION: &str = "Environment Visibility";
+pub(crate) const ENVIRONMENT_IMAGE_SECTION: &str = "Environment Image";
+pub(crate) const ENVIRONMENT_VISIBILITY_SECTION: &str = "Environment Visibility";
 
 /// The `item.channel` line a Properties row of an environment runs
 /// (UIC-160/165): (tab, row label) to channel name. The Name rows run
 /// `item.name`, the Sun Light row `environment.light`.
 #[cfg(test)]
-pub(super) fn row_channel(tab: &str, label: &str) -> Option<&'static str> {
+pub(crate) fn row_channel(tab: &str, label: &str) -> Option<&'static str> {
     Some(match (tab, label) {
         (ENVIRONMENT_TAB, "Intensity") => "intensity",
         (ENVIRONMENT_TAB, "Visible to Camera") => "visCamera",
@@ -73,7 +73,7 @@ pub(super) fn row_channel(tab: &str, label: &str) -> Option<&'static str> {
 
 /// Which environment row the Shader Tree has selected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum EnvironmentRow {
+pub(crate) enum EnvironmentRow {
     Item(u64),
     Material(u64),
     /// A texture layer under it (item id, layer id).
@@ -81,7 +81,7 @@ pub(super) enum EnvironmentRow {
 }
 
 impl EnvironmentRow {
-    pub(super) fn item(self) -> u64 {
+    pub(crate) fn item(self) -> u64 {
         match self {
             EnvironmentRow::Item(id) | EnvironmentRow::Material(id) => id,
             EnvironmentRow::Layer(id, _) => id,
@@ -90,7 +90,7 @@ impl EnvironmentRow {
 }
 
 impl Operandi {
-    pub(super) fn environment(&self, id: u64) -> Option<&Environment> {
+    pub(crate) fn environment(&self, id: u64) -> Option<&Environment> {
         self.editor
             .scene
             .item(id)
@@ -232,7 +232,7 @@ impl Operandi {
 
     /// ENV §7: Intensity, the four Visible to … switches, then the LPE
     /// label.
-    pub(super) fn environment_item_rows(&mut self, ui: &mut Ui, id: u64) {
+    pub(crate) fn environment_item_rows(&mut self, ui: &mut Ui, id: u64) {
         let Some(env) = self.environment(id).cloned() else {
             ui.weak("Select an environment");
             return;
@@ -327,7 +327,7 @@ impl Operandi {
     /// ENV §7: the layer block, Environment Type, the colours and
     /// exponents, then the Physically-based Daylight and Environment Fog
     /// groups (collapsed).
-    pub(super) fn environment_material_rows(&mut self, ui: &mut Ui, id: u64) {
+    pub(crate) fn environment_material_rows(&mut self, ui: &mut Ui, id: u64) {
         let Some(env) = self.environment(id).cloned() else {
             ui.weak("Select an environment");
             return;
@@ -741,7 +741,7 @@ impl Operandi {
     /// a new scene), then each environment, newest (top-most, the one rays
     /// see first) at the top, with its texture layers above its
     /// Environment Material.
-    pub(super) fn environment_section_rows(
+    pub(crate) fn environment_section_rows(
         &self,
         rows: &mut Vec<tree_list::TreeRow<crate::shading_panel::ShaderKey>>,
         section: impl Fn(
@@ -868,7 +868,7 @@ impl Operandi {
     /// Click on an Environment Material or environment layer row: it alone
     /// is selected (§3.3). An Environment row goes through
     /// [`Self::click_environment_row`].
-    pub(super) fn select_environment_row(&mut self, row: EnvironmentRow) {
+    pub(crate) fn select_environment_row(&mut self, row: EnvironmentRow) {
         if let EnvironmentRow::Item(id) = row {
             self.click_environment_row(id, tree_list::ClickHow::Only);
             return;
@@ -882,7 +882,7 @@ impl Operandi {
     /// environment rows. The environments become the item selection (so
     /// item.* commands and Delete reach them); the Item List never shows
     /// them (§1).
-    pub(super) fn click_environment_row(&mut self, id: u64, how: tree_list::ClickHow) {
+    pub(crate) fn click_environment_row(&mut self, id: u64, how: tree_list::ClickHow) {
         let order: Vec<u64> = self.editor.scene.environments().map(|i| i.id).collect();
         let mut selected: Vec<u64> = match self.shading.environment {
             Some(EnvironmentRow::Item(_)) => self
@@ -914,7 +914,7 @@ impl Operandi {
 
     /// Item > Create Environment and Add Layer > Environment (ENV §6, §8):
     /// a new environment, selected and shown.
-    pub(super) fn create_environment(&mut self) {
+    pub(crate) fn create_environment(&mut self) {
         if self.run_ok(Command::AddItem(
             operandi_core::item_list::AddItemKind::Environment,
         )) {
@@ -924,7 +924,7 @@ impl Operandi {
 
     /// §3.5: a new environment is selected and shown (section open), from
     /// Item > Create Environment (`item.create environment`) or Add Item.
-    pub(super) fn reveal_new_environment(&mut self) {
+    pub(crate) fn reveal_new_environment(&mut self) {
         self.shading.open_sections.insert("Environments");
         if let Some(id) = self.editor.scene.selection.item {
             self.shading.selected.clear();
@@ -935,7 +935,7 @@ impl Operandi {
     }
 
     /// Delete an environment with its layers (ENV §6): one undo step.
-    pub(super) fn delete_environment(&mut self, id: u64) {
+    pub(crate) fn delete_environment(&mut self, id: u64) {
         if self.run_ok(Command::SelectItem(Some(id))) {
             self.run(Command::DeleteItem);
             self.shading.environment = None;
@@ -946,7 +946,7 @@ impl Operandi {
     /// item): only Create Environment. An Environment row (§3.4): Rename,
     /// Editor Color, Properties | Duplicate, Delete | Presets. Every entry
     /// runs an existing command (UIC-160..165).
-    pub(super) fn environment_menu(
+    pub(crate) fn environment_menu(
         &mut self,
         ui: &mut Ui,
         id: Option<u64>,
@@ -1017,7 +1017,7 @@ impl Operandi {
 }
 
 impl Operandi {
-    pub(super) fn environment_layer(
+    pub(crate) fn environment_layer(
         &self,
         item: u64,
         layer: operandi_core::shader_tree::NodeId,
@@ -1046,7 +1046,7 @@ impl Operandi {
     /// Add Layer with an environment row selected (ENV §8): the layer goes
     /// into that environment, directly above the selected layer (or at the
     /// top), and is selected.
-    pub(super) fn add_environment_layer(&mut self, layer: operandi_core::shader_tree::NewLayer) {
+    pub(crate) fn add_environment_layer(&mut self, layer: operandi_core::shader_tree::NewLayer) {
         let Some(row) = self.shading.environment else {
             return;
         };
@@ -1080,7 +1080,7 @@ impl Operandi {
         }
     }
 
-    pub(super) fn rename_environment_layer(
+    pub(crate) fn rename_environment_layer(
         &mut self,
         item: u64,
         layer: operandi_core::shader_tree::NodeId,
@@ -1092,7 +1092,7 @@ impl Operandi {
         }
     }
 
-    pub(super) fn toggle_environment_layer(
+    pub(crate) fn toggle_environment_layer(
         &mut self,
         item: u64,
         layer: operandi_core::shader_tree::NodeId,
@@ -1106,7 +1106,7 @@ impl Operandi {
     /// Properties of a texture layer under an environment (ENV §5): the
     /// layer block with the environment effects, the layer's own settings,
     /// and its Texture Locator (whose rotation turns it).
-    pub(super) fn environment_layer_rows(
+    pub(crate) fn environment_layer_rows(
         &mut self,
         ui: &mut Ui,
         item: u64,
@@ -1488,7 +1488,7 @@ impl Operandi {
     /// (UIC-119); buttons fill the field column on rows of their own
     /// (UIC-116); Rotation is a degree field with mini-slider arrows
     /// (UIC-113, UIC-53).
-    pub(super) fn environment_image_rows(
+    pub(crate) fn environment_image_rows(
         &mut self,
         ui: &mut Ui,
         env: u64,
@@ -1613,7 +1613,7 @@ impl Operandi {
     /// `operandi.environment.loadImage [filename:PATH] [item:ENV]` typed or
     /// sent as a command (registry thread, 2026-11-12). `args` are the
     /// line's words, the first lower-cased by the caller's check.
-    pub(super) fn environment_canonical(&mut self, args: &[String]) -> bool {
+    pub(crate) fn environment_canonical(&mut self, args: &[String]) -> bool {
         const NAME: &str = "operandi.environment.loadimage";
         if !args.first().is_some_and(|a| a.eq_ignore_ascii_case(NAME)) {
             return false;
@@ -1668,7 +1668,7 @@ impl Operandi {
 
     /// Load Image… for environment `env`: the native panel, or the status
     /// line when there is none.
-    pub(super) fn request_environment_image(&mut self, env: u64) {
+    pub(crate) fn request_environment_image(&mut self, env: u64) {
         let folder = self
             .editor
             .scene
@@ -1691,7 +1691,7 @@ impl Operandi {
     /// The picture at `path` becomes environment `env`'s image (the top
     /// environment's for `None`): Command::SetEnvironmentImage, one undo
     /// step. Returns whether it did.
-    pub(super) fn environment_image_chosen(
+    pub(crate) fn environment_image_chosen(
         &mut self,
         env: Option<u64>,
         path: &std::path::Path,
@@ -1721,7 +1721,7 @@ impl Operandi {
     /// The environment picture this view draws behind everything (HDRI
     /// stage 2), once decoded. While it decodes the gradient shows and the
     /// view asks for another frame.
-    pub(super) fn sky_draw(
+    pub(crate) fn sky_draw(
         &mut self,
         ctx: &egui::Context,
     ) -> Option<crate::environment_gpu::SkyDraw> {
@@ -1760,7 +1760,7 @@ impl Operandi {
     /// that lights a render), its harmonics and blurred copy, with
     /// Rotation and Intensity. `None` (the flat ambient stays) for a
     /// gradient-only environment or while the picture decodes.
-    pub(super) fn env_light(
+    pub(crate) fn env_light(
         &mut self,
         ctx: &egui::Context,
     ) -> Option<(
@@ -1865,7 +1865,7 @@ impl Operandi {
     /// straight: the ray direction is linear in the pixel). Physically-
     /// based Daylight draws its gradient and image layers aren't drawn
     /// [chosen]. No environment for the camera: black.
-    pub(super) fn paint_environment_background(&self, painter: &egui::Painter, r: Rect) {
+    pub(crate) fn paint_environment_background(&self, painter: &egui::Painter, r: Rect) {
         match self.environment_background_mesh(r) {
             Some(mesh) => {
                 painter.add(mesh);
@@ -1878,7 +1878,7 @@ impl Operandi {
 
     /// The background mesh for view rectangle `r`; `None` when no
     /// environment is visible to the camera.
-    pub(super) fn environment_background_mesh(&self, r: Rect) -> Option<egui::Mesh> {
+    pub(crate) fn environment_background_mesh(&self, r: Rect) -> Option<egui::Mesh> {
         use operandi_core::environment::RayKind;
         let scene = &self.editor.scene;
         let item = scene.environment_for(RayKind::Camera)?;

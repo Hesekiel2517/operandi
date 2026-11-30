@@ -7,10 +7,10 @@
 //! keeps every brush's settings (user prefs, SC-95), each stroke ends in one
 //! core command (one undo step, SC-90), and turning on any modeling tool
 //! turns the brush off, and the other way round.
-use super::*;
 use crate::form::Unit;
 use crate::theme::viewport as palette;
 use crate::tool_form::{self as tf, ToolFields, ToolForm};
+use crate::*;
 use operandi_core::sculpt::{
     BrushSettings, Dab, DensityMode, NormalMode, OffsetMode, SmoothMode, Stroke as SculptStroke,
     StrokeSetup, TipKind, TipShape,
@@ -237,7 +237,7 @@ impl SculptState {
 }
 
 /// Tool Properties for the active sculpt brush (SC-101, UIC-125).
-pub(super) struct SculptFields;
+pub(crate) struct SculptFields;
 
 fn pct(
     key: &str,
@@ -1001,14 +1001,14 @@ impl Operandi {
     // ------------------------------------------------------------ tool life
 
     /// Restore the brush settings (at launch).
-    pub(super) fn load_sculpt_settings(&mut self) {
+    pub(crate) fn load_sculpt_settings(&mut self) {
         let saved = Saved::load(&self.environment.paths().sculpt_settings());
         self.sculpt.settings = saved.sculpt.clone();
         self.sculpt.saved = Some(saved.sculpt);
     }
 
     /// Write the brush settings when they changed (SC-95).
-    pub(super) fn save_sculpt_settings(&mut self) {
+    pub(crate) fn save_sculpt_settings(&mut self) {
         let Some(saved) = &self.sculpt.saved else {
             return;
         };
@@ -1026,7 +1026,7 @@ impl Operandi {
 
     /// A brush button or command: turn the brush on, or off when it is
     /// already on (SC-100, SC-93).
-    pub(super) fn activate_sculpt(&mut self, brush: SculptBrush) {
+    pub(crate) fn activate_sculpt(&mut self, brush: SculptBrush) {
         if self.sculpt.brush == Some(brush) {
             self.drop_sculpt();
             return;
@@ -1062,7 +1062,7 @@ impl Operandi {
     }
 
     /// Space or picking another tool drops the brush (SC-93).
-    pub(super) fn drop_sculpt(&mut self) {
+    pub(crate) fn drop_sculpt(&mut self) {
         self.finish_sculpt_stroke();
         if let Some(brush) = self.sculpt.brush.take() {
             self.clear_fields();
@@ -1072,7 +1072,7 @@ impl Operandi {
 
     /// Called once a frame: a modeling or utility tool that came on turns
     /// the brush off.
-    pub(super) fn keep_sculpt_exclusive(&mut self) {
+    pub(crate) fn keep_sculpt_exclusive(&mut self) {
         if self.sculpt.brush.is_some()
             && self.navigation.is_none()
             && (self.editor.session.has_active_task()
@@ -1099,7 +1099,7 @@ impl Operandi {
     /// The Add Falloff route (VMF-10): `falloff` on top of the active
     /// falloff with `mix` (it becomes the active one when there is none);
     /// `on` false removes every falloff of that kind.
-    pub(super) fn add_falloff(
+    pub(crate) fn add_falloff(
         &mut self,
         falloff: operandi_core::Falloff,
         mix: operandi_core::MixMode,
@@ -1172,14 +1172,14 @@ impl Operandi {
     /// right-click or press-and-hold lists both.
     /// The Sculpt form's Pinch slot (escape hatch `sculpt.pinchSlot`): the
     /// remembered pinch brush, both on hold or right-click.
-    pub(super) fn sculpt_pinch_slot(&mut self, ui: &mut Ui, width: f32) {
+    pub(crate) fn sculpt_pinch_slot(&mut self, ui: &mut Ui, width: f32) {
         let brush = self.sculpt.settings.pinch_face;
         self.sculpt_brush_button(ui, brush, width, true);
     }
 
     /// The Sculpt form's New Weight Map… button (escape hatch
     /// `sculpt.newWeightMap`): a menu holding its Name / Value form.
-    pub(super) fn new_weight_map_button(&mut self, ui: &mut Ui) {
+    pub(crate) fn new_weight_map_button(&mut self, ui: &mut Ui) {
         let r = ui
             .menu_button("New Weight Map…", |ui| self.new_weight_map_form(ui))
             .response
@@ -1270,7 +1270,7 @@ impl Operandi {
     }
 
     /// The Tips row / `brush.smooth` / `brush.hard`: the active brush's tip.
-    pub(super) fn set_sculpt_tip(&mut self, kind: TipKind) {
+    pub(crate) fn set_sculpt_tip(&mut self, kind: TipKind) {
         let Some(brush) = self.sculpt.brush else {
             self.status = format!("{}: pick a sculpt brush first", kind.command());
             return;
@@ -1293,7 +1293,7 @@ impl Operandi {
     }
 
     /// Lock Borders (`corners` false) or Lock Corners.
-    pub(super) fn set_sculpt_lock(&mut self, corners: bool, on: bool) {
+    pub(crate) fn set_sculpt_lock(&mut self, corners: bool, on: bool) {
         let s = &mut self.sculpt.settings;
         if corners {
             s.lock_corners = on;
@@ -1316,7 +1316,7 @@ impl Operandi {
     /// Sculpt commands and action names; true when `text` was one.
     /// `tool.set sculpt.<brush> on|off|?`, `sculpt.<brush>` (toggle),
     /// `brush.smooth|hard`, `sculpt.borderLock|cornerLock [on|off]`.
-    pub(super) fn sculpt_execute(&mut self, text: &str) -> bool {
+    pub(crate) fn sculpt_execute(&mut self, text: &str) -> bool {
         use operandi_core::command_line::{SculptLine, Switch, parse_sculpt};
         // Parsing is core's (command_line::parse_sculpt); the app runs it.
         let Some(line) = parse_sculpt(text) else {
@@ -1423,13 +1423,13 @@ impl Operandi {
     }
 
     /// The active meshes a brush works on (SC-03).
-    pub(super) fn sculpt_targets(&self) -> Vec<u64> {
+    pub(crate) fn sculpt_targets(&self) -> Vec<u64> {
         self.editor.scene.active_meshes()
     }
 
     /// The surface of the active meshes under `p` (cached per pointer,
     /// view and mesh: the viewport redraws far more often).
-    pub(super) fn sculpt_hover(&self, p: Pos2, r: Rect) -> Option<Hover> {
+    pub(crate) fn sculpt_hover(&self, p: Pos2, r: Rect) -> Option<Hover> {
         let scene = &self.editor.scene;
         let targets = self.sculpt_targets();
         let c = &self.camera;
@@ -1479,7 +1479,7 @@ impl Operandi {
     /// A primary press with a brush active: start a stroke on the surface
     /// under the pointer (SC-40); off the mesh nothing happens (SC-43).
     /// Modifiers are read here and held for the stroke (SC section 7).
-    pub(super) fn sculpt_press(&mut self, p: Pos2, r: Rect, mods: Modifiers) -> input::GestureKind {
+    pub(crate) fn sculpt_press(&mut self, p: Pos2, r: Rect, mods: Modifiers) -> input::GestureKind {
         // A stroke still held (its release never came) is finished as its
         // own step before a new one starts (Astra P5-001).
         self.finish_sculpt_stroke();
@@ -1611,7 +1611,7 @@ impl Operandi {
 
     /// A pointer move during a stroke: dabs along the path at Interpolation
     /// Step spacing (SC-41), or Move's grab following the pointer (SC-81).
-    pub(super) fn sculpt_drag(&mut self, p: Pos2, r: Rect) {
+    pub(crate) fn sculpt_drag(&mut self, p: Pos2, r: Rect) {
         let Some(mut live) = self.sculpt.stroke.take() else {
             return;
         };
@@ -1720,7 +1720,7 @@ impl Operandi {
     /// named after the brush (SC-90, SC-92). The scene goes back to how it
     /// was at the press and the command sets the stroke's points, so the
     /// stroke is an ordinary edit.
-    pub(super) fn finish_sculpt_stroke(&mut self) {
+    pub(crate) fn finish_sculpt_stroke(&mut self) {
         let Some(live) = self.sculpt.stroke.take() else {
             return;
         };
@@ -1758,7 +1758,7 @@ impl Operandi {
 
     /// A right press with a brush active: resize it (SC-22), or a plain
     /// right-click for the context menu (UIC-60).
-    pub(super) fn begin_sculpt_size(&mut self, p: Pos2) -> input::GestureKind {
+    pub(crate) fn begin_sculpt_size(&mut self, p: Pos2) -> input::GestureKind {
         let Some(start) = self.sculpt.active().map(|(_, s)| s.tip.size) else {
             return input::GestureKind::Blocked;
         };
@@ -1767,7 +1767,7 @@ impl Operandi {
     }
 
     /// A middle press with a brush active: change its strength (SC-23).
-    pub(super) fn begin_sculpt_strength(&mut self, p: Pos2) -> input::GestureKind {
+    pub(crate) fn begin_sculpt_strength(&mut self, p: Pos2) -> input::GestureKind {
         let Some(start) = self.sculpt.active().map(|(_, s)| s.offset_amount) else {
             return input::GestureKind::Blocked;
         };
@@ -1776,7 +1776,7 @@ impl Operandi {
     }
 
     /// SC-22/23: drag right = more, left = less; the panel follows (SC-104).
-    pub(super) fn sculpt_adjust_drag(
+    pub(crate) fn sculpt_adjust_drag(
         &mut self,
         size: bool,
         start_value: f64,
@@ -1811,7 +1811,7 @@ impl Operandi {
 
     /// The end of a size or strength drag; a right-click that didn't move
     /// opens the viewport menu (SC-22 note, UIC-60).
-    pub(super) fn sculpt_adjust_release(&mut self, size: bool, start: Pos2, end: Pos2) {
+    pub(crate) fn sculpt_adjust_release(&mut self, size: bool, start: Pos2, end: Pos2) {
         self.sculpt.adjust_at = None;
         if size
             && start.distance(end) < CLICK_SLOP
@@ -1825,7 +1825,7 @@ impl Operandi {
     /// line along the surface normal, and with Symmetry a second circle at
     /// the mirrored point. During a size or strength drag the circle stays
     /// where the drag began (SC-22).
-    pub(super) fn draw_sculpt_cursor(&self, painter: &Painter, hover: Option<Pos2>, r: Rect) {
+    pub(crate) fn draw_sculpt_cursor(&self, painter: &Painter, hover: Option<Pos2>, r: Rect) {
         let Some((_, settings)) = self.sculpt.active() else {
             return;
         };

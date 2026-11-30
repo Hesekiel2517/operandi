@@ -2,8 +2,8 @@
 //! front of it hides it: the ray march stops at the meshes' depth. Its
 //! deformers move what is drawn (volume_stack.rs, VDB-Q2), and turned
 //! off they show it as read.
-use super::*;
 use crate::camera::View;
+use crate::*;
 use operandi_core::channels::{self, Target};
 use operandi_core::item_list::AddItemKind;
 use serde_json::json;
@@ -48,7 +48,7 @@ fn op_picture(
     op: &str,
     deform: Option<(serde_json::Value, bool)>,
 ) -> Option<(Vec<u8>, [u32; 2])> {
-    let state = super::performance_tests::headless_gpu()?;
+    let state = crate::performance_tests::headless_gpu()?;
     let ctx = Context::default();
     theme::install(&ctx);
     let mut a = Operandi::empty();
@@ -85,7 +85,7 @@ fn op_picture(
             // Until the field is made in the background and shown (the
             // app's frame polls the cache; the test draw doesn't).
             for _ in 0..1000 {
-                super::tests::draw(&mut a, &ctx, vec2(600., 400.), vec![]);
+                crate::tests::draw(&mut a, &ctx, vec2(600., 400.), vec![]);
                 a.volumes.poll();
                 if a.volumes.deforms.shown(id).is_some() && !a.volumes.deforms.deforming(id) {
                     break;
@@ -101,7 +101,7 @@ fn op_picture(
     a.camera.target = DVec3::ZERO;
     a.camera.distance = 3.;
     for _ in 0..3 {
-        super::tests::draw(&mut a, &ctx, vec2(600., 400.), vec![]);
+        crate::tests::draw(&mut a, &ctx, vec2(600., 400.), vec![]);
     }
     let views = a.viewport_gpu.as_ref().unwrap().read_views();
     // The biggest view is the viewport (smaller ones are previews).

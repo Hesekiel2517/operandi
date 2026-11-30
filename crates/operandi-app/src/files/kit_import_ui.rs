@@ -13,7 +13,7 @@
 //! the shared form (UIC-80..99): the kit describes the values, Operandi
 //! draws them (KIT-4). Values come back as last OK'd (UIC-95), kept per
 //! kit and importer under [`memory_key`] in the dialog memory.
-use super::*;
+use crate::*;
 use crate::import_into::ImportKinds;
 use crate::unavailable::Gate;
 use operandi_core::interchange::Imported;
@@ -38,7 +38,7 @@ pub(crate) enum Destination {
 }
 
 /// The options dialog of a kit import, open.
-pub(super) struct KitImportAsk {
+pub(crate) struct KitImportAsk {
     path: PathBuf,
     importer: KitImporter,
     to: Destination,
@@ -46,7 +46,7 @@ pub(super) struct KitImportAsk {
 }
 
 /// A kit import running on its worker thread.
-pub(super) struct KitImportJob {
+pub(crate) struct KitImportJob {
     path: PathBuf,
     to: Destination,
     watch: Arc<ImportWatch>,
@@ -148,7 +148,7 @@ impl Operandi {
     /// File > Import (the menu or the file panel) of `path`: a file type a
     /// kit adds asks its options and imports in the background; anything
     /// else imports straight away (`import_into_current`).
-    pub(super) fn import_from_menu(
+    pub(crate) fn import_from_menu(
         &mut self,
         path: &Path,
         kinds: ImportKinds,
@@ -164,7 +164,7 @@ impl Operandi {
     /// File > Open of a file type a kit adds: its options, then the
     /// background import, then the result as a new unsaved scene. Callers
     /// have already passed unsaved-work protection.
-    pub(super) fn open_with_kit(&mut self, path: &Path) {
+    pub(crate) fn open_with_kit(&mut self, path: &Path) {
         self.ask_kit_import(path, Destination::NewScene);
     }
 
@@ -294,7 +294,7 @@ impl Operandi {
     }
 
     /// The options dialog and the progress window, once per frame.
-    pub(super) fn kit_import_dialogs(&mut self, ctx: &Context) {
+    pub(crate) fn kit_import_dialogs(&mut self, ctx: &Context) {
         self.poll_kit_import();
         if let Some(job) = &self.kit_import_job {
             let progress = job.watch.progress();

@@ -1,8 +1,8 @@
 //! #164 (Leo, 2026-11-29): Shift+A frames the selection. In Items mode
 //! that is every selected item, where it really is (its parents' moves
 //! included), and an item with no points frames by its position.
-use super::tests::{box_app, draw};
-use super::*;
+use crate::tests::{box_app, draw};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1200., 800.);
 

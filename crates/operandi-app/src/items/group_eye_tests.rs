@@ -3,10 +3,10 @@
 //! (the default) a parent's eye hides its subtree while the children keep
 //! their own eyes, drawn faded; off, only the item. Ctrl+click is a plain
 //! click. Alt+click solos an item with its subtree.
-use super::tests::{box_app, draw, draw_held, pointer};
-use super::*;
 use crate::items_tree::{EYE, ItemKey};
+use crate::tests::{box_app, draw, draw_held, pointer};
 use crate::tree_list::Cell;
+use crate::*;
 use eframe::egui::PointerButton;
 
 const SIZE: Vec2 = vec2(1440., 900.);

@@ -1,7 +1,7 @@
 //! Kits without typing: the install dialog for a package, Install Only,
 //! removing, new kits, the Kits menu and kit panels (kit_manager.rs,
 //! kit_ui.rs; docs/KITS.md).
-use super::*;
+use crate::*;
 use operandi_core::kit_folder::{self, KitState};
 use std::path::{Path, PathBuf};
 
@@ -406,21 +406,21 @@ fn a_panel_image_follows_its_file() {
     let draw = || {
         let _ = ctx.run(egui::RawInput::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                super::kit_ui::panel_image(ui, &img);
+                crate::kit_ui::panel_image(ui, &img);
             });
         });
     };
-    let size = || super::kit_ui::panel_image_size(&file);
+    let size = || crate::kit_ui::panel_image_size(&file);
     draw();
     assert_eq!(size(), None, "no file yet: no picture");
     write([255, 0, 0]);
-    std::thread::sleep(super::kit_ui::IMAGE_CHECK);
+    std::thread::sleep(crate::kit_ui::IMAGE_CHECK);
     draw();
     assert_eq!(size(), Some([8, 4]));
     image::RgbImage::from_pixel(16, 4, image::Rgb([0, 0, 255]))
         .save(&file)
         .unwrap();
-    std::thread::sleep(super::kit_ui::IMAGE_CHECK);
+    std::thread::sleep(crate::kit_ui::IMAGE_CHECK);
     draw();
     assert_eq!(size(), Some([16, 4]), "a new frame replaces the picture");
 }
@@ -429,7 +429,7 @@ fn a_panel_image_follows_its_file() {
 /// the region command's line.
 #[test]
 fn kit_view_places_the_picture_and_reads_its_values() {
-    use super::kit_view::{ViewState, info_value, picture_rect, region_line};
+    use crate::kit_view::{ViewState, info_value, picture_rect, region_line};
     let area = egui::Rect::from_min_size(egui::pos2(0., 0.), egui::vec2(200., 100.));
     let fit = picture_rect(area, [400, 100], &ViewState::default());
     assert_eq!(fit.size(), egui::vec2(200., 50.), "fits the wider side");
@@ -460,7 +460,7 @@ fn kit_view_places_the_picture_and_reads_its_values() {
 /// fixed or from the kit's file, and a pick button's line.
 #[test]
 fn kit_view_tool_row_reads_states_and_choices() {
-    use super::kit_view::{choice_items, info_true, pick_line};
+    use crate::kit_view::{choice_items, info_true, pick_line};
     use operandi_core::kit_manifest::ViewChoice;
     let doc = serde_json::json!({"live": true, "paused": 0, "mode": "clay", "scale": 0.5});
     assert!(info_true(Some(&doc), "live"));
@@ -521,7 +521,7 @@ fn kit_panel_fields_sit_in_their_sections() {
         values: Default::default(),
         status: Some("Idle".into()),
     };
-    let (sections, _) = super::kit_ui::panel_sections(&p);
+    let (sections, _) = crate::kit_ui::panel_sections(&p);
     let names: Vec<Option<String>> = sections.iter().map(|s| s.name.clone()).collect();
     assert_eq!(names, vec![None, Some("Colour".to_string())]);
     assert_eq!(sections[0].rows.len(), 2, "the status line and A");

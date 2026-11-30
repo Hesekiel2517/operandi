@@ -2,8 +2,8 @@
 //! Torus's or Capsule's radii shows their footprint as a shaded circle on
 //! the construction plane, from the first move until the release. These
 //! drive real frames, the way the pointer does.
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 use operandi_core::shapes::ShapeKind;
 
 const SIZE: Vec2 = vec2(1440., 900.);

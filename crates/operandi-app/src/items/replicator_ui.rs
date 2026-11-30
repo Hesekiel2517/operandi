@@ -2,16 +2,16 @@
 //! the copies' random variation. Each change is one undo step
 //! (`Command::SetReplicator`); a field drag ends as one step too. Rows use
 //! the option-row layout of the other item tabs (UIC-87, UIC-100).
-use super::*;
 use crate::unavailable::Gate;
+use crate::*;
 
-pub(super) const REPLICATOR_TAB: &str = "Instancer";
+pub(crate) const REPLICATOR_TAB: &str = "Instancer";
 
 impl Operandi {
     /// G8 RP-3: `scene` (the shown scene) with Replicators' copies as wire
     /// boxes unless this view's Replicators option shades them; `None`
     /// when nothing changes.
-    pub(super) fn boxed_replicas(
+    pub(crate) fn boxed_replicas(
         &self,
         scene: &operandi_core::Scene,
     ) -> Option<operandi_core::Scene> {
@@ -20,7 +20,7 @@ impl Operandi {
 
     /// Whether this view shades Replicator `rep`'s copies (its Instancers
     /// option); otherwise they draw as wire boxes.
-    pub(super) fn replicator_shaded(&self, rep: u64) -> bool {
+    pub(crate) fn replicator_shaded(&self, rep: u64) -> bool {
         use crate::view_display::ReplicatorDisplay as R;
         let selection = &self.editor.scene.selection;
         match self.display.settings.drawing.replicators {
@@ -40,11 +40,11 @@ impl Operandi {
 
     /// Whether evaluated item `id` is a Replicator copy this view draws as
     /// a wire box.
-    pub(super) fn replica_boxed(&self, id: u64) -> bool {
+    pub(crate) fn replica_boxed(&self, id: u64) -> bool {
         operandi_core::replicator::copy_replicator(id).is_some_and(|r| !self.replicator_shaded(r))
     }
 
-    pub(super) fn replicator_properties(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
+    pub(crate) fn replicator_properties(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
         let Some(current) = item.replicator.as_deref().cloned() else {
             return;
         };

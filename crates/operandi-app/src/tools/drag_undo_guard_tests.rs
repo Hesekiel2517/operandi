@@ -4,8 +4,8 @@
 //! space, on the mesh and on each of its handles) and fails if any drag
 //! records more than one step, in the document history or as tweaks of
 //! the live tool.
-use super::tests::draw;
-use super::*;
+use crate::tests::draw;
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 

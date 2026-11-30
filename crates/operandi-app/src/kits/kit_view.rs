@@ -6,7 +6,7 @@
 //! the kit's outside program writes, with zoom and pan, a line of values
 //! from the kit's info file, buttons, and a render region dragged on the
 //! picture, which runs the kit's region command.
-use super::*;
+use crate::*;
 use operandi_core::kit_panel::{self, KitView};
 use serde_json::Value;
 use std::cell::RefCell;
@@ -197,7 +197,7 @@ pub(crate) fn region_line(command: &str, r: Option<egui::Rect>) -> String {
 
 impl Operandi {
     /// The view-area slot `key` shows kit view `id` (`Kit View <id>`).
-    pub(super) fn kit_view_pane(&mut self, ui: &mut egui::Ui, key: u32, id: &str) {
+    pub(crate) fn kit_view_pane(&mut self, ui: &mut egui::Ui, key: u32, id: &str) {
         let rect = ui.max_rect();
         ui.painter().rect_filled(rect, 0., theme::panel());
         if ui.ctx().viewport_id() == egui::ViewportId::ROOT {

@@ -3,7 +3,7 @@
 //! one the transform tools put their handle on and turn about; the other
 //! selected items stay selected. An unselected item joins the selection
 //! as the target, since only selected items move.
-use super::*;
+use crate::*;
 
 impl Operandi {
     pub(crate) fn make_transform_target(&mut self, id: u64) {

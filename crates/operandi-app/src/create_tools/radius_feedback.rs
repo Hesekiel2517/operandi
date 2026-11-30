@@ -7,7 +7,7 @@
 //! in-plane radii differ) in the colour of a dragged handle
 //! (Preferences > Colors, viewport "Active"). Provisional: the colour and
 //! opacity are Operandi's own choice; no spec covers this overlay.
-use super::*;
+use crate::*;
 
 /// Points around the drawn outline.
 const SEGMENTS: usize = 64;
@@ -80,7 +80,7 @@ impl Operandi {
     }
 
     /// Paints the shaded footprint of a radius drag, if one runs.
-    pub(super) fn draw_radius_feedback(&self, painter: &egui::Painter, r: Rect) {
+    pub(crate) fn draw_radius_feedback(&self, painter: &egui::Painter, r: Rect) {
         let Some(feedback) = self.radius_drag_shown() else {
             return;
         };

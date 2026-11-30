@@ -1,6 +1,6 @@
 //! #144 (Leo, 2026-11-29): Option+A, Option+W and Option+S (Alt on other
 //! systems) choose the Automatic, Origin and Selection Action Centers.
-use super::*;
+use crate::*;
 use crate::tests::{box_app, draw};
 
 const SIZE: Vec2 = vec2(1200., 800.);

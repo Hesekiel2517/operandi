@@ -2,8 +2,8 @@
 //! screen grid finds what a full search finds, hidden points never snap,
 //! big meshes snap, the grid is built once per view, and a query on a
 //! million-point mesh stays fast.
-use super::*;
 use crate::snap_service::{Role, SnapService};
+use crate::*;
 use operandi_core::{Face, Mesh};
 
 fn quad(vertices: [u32; 4]) -> Face {

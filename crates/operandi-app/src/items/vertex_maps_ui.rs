@@ -10,7 +10,7 @@
 //!   Statistics panel's commands (`operandi.statistics.rename` / `.delete`
 //!   with a `vertices.map:` row), so the History, macros and scripts see
 //!   the same lines.
-use super::*;
+use crate::*;
 use crate::tree_list::{self, Cell, ClickHow, Column, RowIcon, Selected, TreeEvent, TreeHooks};
 use crate::tree_list::{TreeRow, TreeSpec};
 use operandi_core::statistics::{MapKind, Row, map_names};
@@ -112,7 +112,7 @@ impl TreeHooks<usize> for Hooks<'_> {
 
 impl Operandi {
     /// The Vertex Maps panel's body.
-    pub(super) fn vertex_maps_panel(&mut self, ui: &mut Ui, _area: Rect) {
+    pub(crate) fn vertex_maps_panel(&mut self, ui: &mut Ui, _area: Rect) {
         let idle = self.editor.session.live.is_none();
         let mut panel = std::mem::take(&mut self.vertex_maps);
         let mesh = self.editor.scene.active().filter(|i| i.is_mesh());
@@ -188,7 +188,7 @@ impl Operandi {
         self.vertex_maps = panel;
     }
 
-    pub(super) fn vertex_maps_event(
+    pub(crate) fn vertex_maps_event(
         &mut self,
         panel: &mut VertexMapsPanel,
         list: &[Entry],

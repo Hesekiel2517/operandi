@@ -4,12 +4,12 @@
 //! it, filtered and sorted by the core's `item_list::list_rows`, and the
 //! other scenes' items under theirs. This file only builds rows and turns
 //! the list's events into the same commands as before.
-use super::*;
 use crate::tree_list::{
     self, Badge, Cell, ClickHow, Column, DropAt, Heading, NameStyle, RowIcon, Selected, TreeEvent,
     TreeHooks, TreeRow, TreeSpec,
 };
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::item_list::ListRow;
 
 /// A row of the Items list.
@@ -77,7 +77,7 @@ type ParkedRow = (u64, Option<u64>, String, bool, usize, bool, bool);
 
 impl Operandi {
     /// The Items panel: tool row, then the tree (UIC-131).
-    pub(super) fn items_body(&mut self, ui: &mut Ui, _area: Rect) {
+    pub(crate) fn items_body(&mut self, ui: &mut Ui, _area: Rect) {
         // The core's IL-07 filter holds the search; the list's search row
         // edits it.
         // A popover copy beside the docked list (panel_popover.rs) keeps
@@ -187,7 +187,7 @@ impl Operandi {
     }
 
     /// Every row of the list, top to bottom.
-    pub(super) fn item_rows(&self) -> Vec<TreeRow<ItemKey>> {
+    pub(crate) fn item_rows(&self) -> Vec<TreeRow<ItemKey>> {
         let columns = 3;
         let mut rows = Vec::new();
         let here = self.scenes.active;
@@ -869,7 +869,7 @@ impl Operandi {
     /// Items list land as a drag inside the list would: on a row they're
     /// parented to it, between rows they're put there. True when `pos` was
     /// over a row and the selected items moved.
-    pub(super) fn drop_items_from_view(&mut self, pos: Pos2) -> bool {
+    pub(crate) fn drop_items_from_view(&mut self, pos: Pos2) -> bool {
         let here = self.scenes.active_tab().id;
         let keys: Vec<ItemKey> = self
             .editor

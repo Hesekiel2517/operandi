@@ -5,7 +5,7 @@
 //! `viewport/handle_drag.rs`. What a press does under each Action Center
 //! is core's `ActionContext::press`; the transform tools ask it in
 //! `pointer_input.rs`.
-use super::*;
+use crate::*;
 use glam::DMat3;
 
 impl Operandi {
@@ -13,7 +13,7 @@ impl Operandi {
     /// force at once: the world origin with World axes until an element is
     /// picked, not whatever Action Center was on before. Choosing it again
     /// keeps the last pick.
-    pub(super) fn choose_element_center(&mut self) {
+    pub(crate) fn choose_element_center(&mut self) {
         self.preset_center_click = false;
         if !matches!(self.editor.action_context.center, CenterMode::Element(_))
             && !self.run_ok(Command::ActionContext(ActionContext::ELEMENT_UNPICKED))
@@ -29,7 +29,7 @@ impl Operandi {
     /// Automatic's is now (the middle of the box round what the tool
     /// moves), with the view's axes as they are now (A-SCREEN). Every
     /// press off the handle then places it again.
-    pub(super) fn choose_screen_center(&mut self) {
+    pub(crate) fn choose_screen_center(&mut self) {
         self.preset_center_click = false;
         let scene = &self.editor.scene;
         // Item mode: the primary item's pivot (rule sheet section 4; one
@@ -62,7 +62,7 @@ impl Operandi {
 
     /// Screen at world point `center`, with this view's axes: X to the
     /// right, Y up, Z toward the viewer.
-    pub(super) fn screen_context(&self, center: DVec3) -> ActionContext {
+    pub(crate) fn screen_context(&self, center: DVec3) -> ActionContext {
         let (_, right, up, forward) = self.camera.basis();
         ActionContext {
             center: CenterMode::Screen(operandi_core::PickedPoint::new(center)),

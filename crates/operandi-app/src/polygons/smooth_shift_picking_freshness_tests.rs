@@ -6,8 +6,8 @@
 //! 0.1 m preview has a surface there. The expected face is derived from the
 //! current mesh's planes, independently of the pick under test. Synthetic egui
 //! events only; no physical-input, native-focus or GPU claim.
-use super::tests::{draw, key, pointer};
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 

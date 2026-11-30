@@ -9,8 +9,8 @@
 //! face 0 explicitly selected) with independently authored rich attributes,
 //! plus an unrelated box whose even faces are tagged "Unrelated". Expected
 //! scenes are the source with only face 0's part changed.
-use super::tests::{draw, key, pointer};
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 use egui::accesskit::{self, Role};
 use glam::{DVec2, DVec4};
 use operandi_core::Mesh;

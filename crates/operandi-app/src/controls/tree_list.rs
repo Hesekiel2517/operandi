@@ -12,7 +12,7 @@
 //!
 //! Hand-built lists are not allowed (UIC-130): a list that needs something
 //! this component can't do adds it here (UIC-154).
-use super::*;
+use crate::*;
 use std::collections::HashMap;
 use std::fmt::Debug;
 use std::hash::Hash;

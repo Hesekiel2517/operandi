@@ -3,8 +3,8 @@
 //! (it places, picks or stays), a placed centre is one centre for every
 //! selected item, and the one handle is the pivot service's: the primary
 //! item's frame.
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 

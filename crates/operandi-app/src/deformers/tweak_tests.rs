@@ -1,8 +1,8 @@
 //! Tweak (Element Move), slice TWK-1, through real pointer and key events.
 //! Spec: `specifications/tweak-2026-11-03` (v0, guide-only). The picking
 //! priority and the drag plane are the provisional readings of TWK-05/09.
-use super::tests::{draw, face, key, pointer};
-use super::*;
+use crate::tests::{draw, face, key, pointer};
+use crate::*;
 use operandi_core::{TweakElement, TweakGrab};
 
 const SIZE: Vec2 = vec2(1200., 800.);
@@ -1133,7 +1133,7 @@ fn symmetry_toggles_with_every_session_open() {
         "Ellipsoid",
         "torus",
     ] {
-        let mut a = super::tests::box_app();
+        let mut a = crate::tests::box_app();
         a.run(Command::Mode(Mode::Polygon));
         a.run(Command::Selection(SelectionOperation::All));
         a.execute(word);

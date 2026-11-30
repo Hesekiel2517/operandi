@@ -1,8 +1,8 @@
 //! Deform tab (Tier 1B): its rows start the presets, Push and Smooth, and
 //! drags anywhere in the view drive Push and Smooth.
-use super::tests::{box_app, draw, pointer};
-use super::*;
+use crate::tests::{box_app, draw, pointer};
 use crate::viewport::bend_view::BendPart;
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 1600.);
 
