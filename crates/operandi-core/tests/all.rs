@@ -906,6 +906,8 @@ mod topology_cleanup;
 mod topology_pen;
 #[path = "topology_tools.rs"]
 mod topology_tools;
+#[path = "transform_duplicate.rs"]
+mod transform_duplicate;
 #[path = "transform_steps.rs"]
 mod transform_steps;
 #[path = "transformed_component_tools.rs"]
