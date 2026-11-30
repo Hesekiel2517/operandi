@@ -4,9 +4,9 @@
 //! A mesh with a stack shows its result, and its own component selection
 //! numbers its Base Mesh, so outside Edit Base Mesh it keeps none
 //! (SAFE-06). This adds a second selection that numbers the stack's
-//! geometry at one **level**: the Base Mesh row, an op row (the result up
-//! to and including that op) or the whole stack when no row of the mesh
-//! is selected (MSS-31). It lives in `Selection::on_stack`, so undo and
+//! geometry at one **level**: an op row's result (up to and including
+//! that op), or the whole stack's when no op row of the mesh is selected
+//! (MSS-31; the Base Mesh row counts as none, MSS-Q05). It lives in `Selection::on_stack`, so undo and
 //! redo carry it like any selection, and it remembers its level and the
 //! element counts there (MSS-32).
 //!
@@ -32,8 +32,6 @@ use std::borrow::Cow;
 /// Which geometry of a stack a selection numbers (MSS-31).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StackLevel {
-    /// The Base Mesh row is selected: the stack's input.
-    Base,
     /// An op row is selected: the result up to and including that op.
     Op(u64),
     /// No row of this mesh is selected: the whole stack's result.
@@ -74,7 +72,6 @@ fn counts(mesh: &Mesh) -> [usize; 3] {
 /// its op is gone.
 pub fn ops_below(stack: &MeshStack, level: StackLevel) -> Option<usize> {
     match level {
-        StackLevel::Base => Some(0),
         StackLevel::Op(op) => stack.index_of(op).map(|i| i + 1),
         StackLevel::Top => Some(stack.ops.len()),
     }
@@ -91,9 +88,10 @@ impl Editor {
             return None;
         }
         Some(match self.meshop_row.filter(|r| r.item == item) {
-            Some(OpRow { op: None, .. }) => StackLevel::Base,
             Some(OpRow { op: Some(op), .. }) => StackLevel::Op(op),
-            None => StackLevel::Top,
+            // The Base Mesh row (MSS-Q05): leaving Edit Base Mesh keeps
+            // that row selected, and the view goes back to the result.
+            _ => StackLevel::Top,
         })
     }
 
@@ -104,7 +102,6 @@ impl Editor {
         let i = self.scene.item(item)?;
         i.mesh_stack.as_ref()?;
         match level {
-            StackLevel::Base => Some((i.mesh.shared().clone(), true)),
             StackLevel::Op(op) => self.mesh_stack.level(&self.scene, i, Some(op)),
             StackLevel::Top => self.mesh_stack.level(&self.scene, i, None),
         }

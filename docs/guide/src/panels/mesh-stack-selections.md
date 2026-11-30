@@ -39,8 +39,8 @@ the Mesh Stack:
 
 - **A step's row**: the mesh as it is after that step (the steps above
   it are hidden while you select).
-- **The Base Mesh row**: the Base Mesh.
-- **No row**: the finished result.
+- **No step's row** (or the Base Mesh row): the finished result. To
+  pick on the Base Mesh, use **Edit Base Mesh**.
 
 The selection remembers the row it was made on. Select another row and
 it's hidden until you go back. If a change at or below that row adds or
