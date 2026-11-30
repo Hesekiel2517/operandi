@@ -3,6 +3,7 @@
 //! rules. Saved per user in `selection-preferences.json`. Values the spec
 //! has not measured yet are marked *provisional* where they are defined.
 use crate::prefs_file::PrefsFile;
+use crate::unavailable::Gate;
 use eframe::egui;
 use operandi_core::Mode;
 use serde::{Deserialize, Serialize};
@@ -73,6 +74,27 @@ impl PolygonSelection {
     }
 }
 
+/// How the selection highlights selected polygons and items
+/// (Preferences > Selection > Highlight).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SelectionStyle {
+    /// The selection fill tint plus the selection wire (the look so far).
+    #[default]
+    FillAndWires,
+    /// Only the selection wire and edge highlight: selected polygons keep
+    /// their material's colour (for assigning materials).
+    WiresOnly,
+}
+impl SelectionStyle {
+    pub const ALL: [Self; 2] = [Self::FillAndWires, Self::WiresOnly];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::FillAndWires => "Fill + Wires",
+            Self::WiresOnly => "Wires Only",
+        }
+    }
+}
+
 pub const POINT_SIZE_RANGE: std::ops::RangeInclusive<u32> = 1..=20;
 pub const SELECTED_SCALE_RANGE: std::ops::RangeInclusive<f32> = 1.0..=5.0;
 pub const HIT_SIZE_RANGE: std::ops::RangeInclusive<u32> = 1..=100;
@@ -106,8 +128,9 @@ pub struct SelectionPreferences {
     /// Mouse Regions Trigger Selections: right-click an element to switch to
     /// its component mode (and pick it). Provisional default off.
     pub mouse_regions: bool,
-    /// Transparency: Selection, as percent opacity of the selection where a
-    /// surface hides it (x-ray). Provisional default 50 % (#69, Leo
+    /// Hidden Selection Opacity (was labelled "Transparency: Selection";
+    /// the saved key stays), as percent opacity of the selection where a
+    /// surface hides it (x-ray). Not the selected meshes' own opacity. Provisional default 50 % (#69, Leo
     /// 2026-11-28: the hidden selection shows through from the start; it
     /// was 0, hidden, so it looked missing).
     pub selection_xray: u8,
@@ -124,6 +147,14 @@ pub struct SelectionPreferences {
     /// Shortest Path Mode (SL-03): Shift+click adds the element and the
     /// path to it from the last selected one. Off by default.
     pub shortest_path_mode: bool,
+    /// Selection Style: fill and wires, or wires only. Files from before
+    /// it load Fill + Wires.
+    pub selection_style: SelectionStyle,
+    /// Selection Fill Opacity, in percent: how strongly the selection fill
+    /// covers selected polygons (Polygon mode) and selected items (Item
+    /// mode); under 100 the polygon's own colour shows through. 100 by
+    /// default, the plain fill drawn so far.
+    pub selection_fill_opacity: u8,
 }
 impl Default for SelectionPreferences {
     fn default() -> Self {
@@ -143,6 +174,8 @@ impl Default for SelectionPreferences {
             pick_other_meshes: false,
             lazy_selection: false,
             shortest_path_mode: false,
+            selection_style: SelectionStyle::FillAndWires,
+            selection_fill_opacity: 100,
         }
     }
 }
@@ -150,6 +183,14 @@ impl SelectionPreferences {
     /// The x-ray opacity as a 0–1 factor.
     pub fn xray_opacity(&self) -> f32 {
         f32::from(self.selection_xray.min(100)) / 100.
+    }
+    /// The selection fill's strength in percent as the views draw it: 0
+    /// with Wires Only (`theme::set_selection_fill`).
+    pub fn fill_percent(&self) -> u8 {
+        match self.selection_style {
+            SelectionStyle::FillAndWires => self.selection_fill_opacity.min(100),
+            SelectionStyle::WiresOnly => 0,
+        }
     }
     /// Drawn radius of a plain point, in points.
     pub fn point_radius(&self) -> f32 {
@@ -179,6 +220,7 @@ impl crate::prefs_file::PrefsFile for SelectionPreferences {
             && HIT_SIZE_RANGE.contains(&self.hit_size)
             && POINT_PRIORITY_RANGE.contains(&self.point_priority)
             && self.selection_xray <= 100
+            && self.selection_fill_opacity <= 100
     }
 }
 
@@ -287,15 +329,6 @@ impl super::Operandi {
                 "Where points and edges are picked together, a point wins over an \
                  edge up to this much nearer",
             );
-            rows::number_d(
-                ui,
-                "Transparency: Selection",
-                &mut s.selection_xray,
-                d.selection_xray,
-                Unit::Percent,
-                0..=100,
-                "How much of the selection shows where a surface hides it",
-            );
             rows::check_d(
                 ui,
                 "Lasso: Ignore Shading Style",
@@ -309,6 +342,49 @@ impl super::Operandi {
                 partial,
                 d.lasso_partial,
                 "The lasso takes edges and polygons it only partly covers",
+            );
+        });
+        // UIC-105..107 sections, UIC-113 dropdown and number fields (no
+        // long sliders; typed values commit as UIC-51), UIC-117 greyed.
+        rows::section(ui, "Highlight", false, |ui| {
+            let styles: Vec<_> = SelectionStyle::ALL
+                .iter()
+                .map(|&m| (m, m.label()))
+                .collect();
+            rows::choice_d(
+                ui,
+                "Selection Style",
+                &mut s.selection_style,
+                &d.selection_style,
+                &styles,
+                "Fill + Wires tints selected polygons and items and draws their \
+                 wire; Wires Only draws just the wire, so materials show",
+            );
+            let why = crate::unavailable::unless(
+                s.selection_style == SelectionStyle::FillAndWires,
+                "Selection Style is Wires Only: there is no fill",
+            );
+            ui.gated_ui(why, |ui| {
+                rows::number_d(
+                    ui,
+                    "Selection Fill Opacity",
+                    &mut s.selection_fill_opacity,
+                    d.selection_fill_opacity,
+                    Unit::Percent,
+                    0..=100,
+                    "How strongly the selection colour covers selected polygons \
+                     and items; lower lets their material colour show",
+                );
+            });
+            rows::number_d(
+                ui,
+                "Hidden Selection Opacity",
+                &mut s.selection_xray,
+                d.selection_xray,
+                Unit::Percent,
+                0..=100,
+                "How much of the selected points, edges and polygon wire shows \
+                 where a surface hides it (x-ray). Meshes stay opaque",
             );
         });
         rows::note(
@@ -729,6 +805,119 @@ mod tests {
             .is_err()
         );
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Selection > Highlight: a file from before Selection Style and
+    /// Selection Fill Opacity loads today's look (and keeps its x-ray under
+    /// the old key); both save and reload; Wires Only draws no fill.
+    #[test]
+    fn highlight_preferences_migrate_save_and_decide_the_fill() {
+        let d = SelectionPreferences::default();
+        assert_eq!(d.selection_style, SelectionStyle::FillAndWires);
+        assert_eq!(d.selection_fill_opacity, 100);
+        assert_eq!(d.fill_percent(), 100, "the default looks as before");
+        let dir = std::env::temp_dir().join(format!(
+            "operandi-sel-highlight-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("selection-preferences.json");
+        fs::write(&path, br#"{"version":1,"selection_xray":30}"#).unwrap();
+        let old = SelectionPreferences::load(&path);
+        assert_eq!(old.selection_xray, 30, "the old key still loads");
+        assert_eq!(old.selection_style, SelectionStyle::FillAndWires);
+        assert_eq!(old.selection_fill_opacity, 100);
+        let p = SelectionPreferences {
+            selection_style: SelectionStyle::WiresOnly,
+            selection_fill_opacity: 35,
+            ..old
+        };
+        p.save(&path).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("\"selection_xray\""), "key unchanged: {text}");
+        assert_eq!(SelectionPreferences::load(&path), p);
+        assert_eq!(p.fill_percent(), 0, "Wires Only: no fill");
+        let fill = SelectionPreferences {
+            selection_style: SelectionStyle::FillAndWires,
+            ..p
+        };
+        assert_eq!(fill.fill_percent(), 35);
+        assert!(
+            SelectionPreferences {
+                selection_fill_opacity: 101,
+                ..p
+            }
+            .save(&path)
+            .is_err()
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Read back from the graphics card: in Polygon and Item mode, Wires
+    /// Only draws the selected cube nearly as unselected (only its wire
+    /// differs), a half-strength fill sits between, and the preference
+    /// applies on the next frame.
+    #[test]
+    fn wires_only_and_fill_opacity_change_the_drawn_selection() {
+        let Some(state) = crate::performance_tests::headless_gpu() else {
+            println!("no graphics device");
+            return;
+        };
+        let size = vec2(900., 600.);
+        let ctx = Context::default();
+        crate::theme::install(&ctx);
+        let mut a = Operandi::empty();
+        a.viewport_gpu = Some(crate::gpu::ViewportGpu::new(state));
+        a.run(Command::NewMesh);
+        a.editor.scene.active_mut().unwrap().mesh =
+            operandi_core::cube_geometry(glam::DVec3::ZERO, glam::DVec3::ONE)
+                .unwrap()
+                .into();
+        a.camera.view = crate::camera::View::Perspective;
+        a.frame(false);
+        let picture = |a: &mut Operandi| {
+            for _ in 0..3 {
+                let _ = draw(a, &ctx, size, vec![]);
+            }
+            a.viewport_gpu.as_ref().unwrap().read_views().remove(0).2
+        };
+        let differing = |p: &[u8], q: &[u8]| {
+            p.chunks(4)
+                .zip(q.chunks(4))
+                .filter(|(p, q)| p.iter().zip(*q).any(|(a, b)| a.abs_diff(*b) > 12))
+                .count()
+        };
+        // Polygon mode: nothing selected, then every polygon.
+        a.run(Command::Mode(Mode::Polygon));
+        a.editor.scene.selection.faces.clear();
+        let plain = picture(&mut a);
+        a.editor.scene.selection.faces = (0..6).collect();
+        let filled = differing(&plain, &picture(&mut a));
+        a.selection_preferences.selection_fill_opacity = 50;
+        let half = differing(&plain, &picture(&mut a));
+        a.selection_preferences.selection_style = SelectionStyle::WiresOnly;
+        let wires = differing(&plain, &picture(&mut a));
+        assert!(filled > 1000, "the fill tints the cube ({filled})");
+        assert!(
+            wires * 4 < filled,
+            "Wires Only leaves the faces ({wires} vs {filled})"
+        );
+        assert!(half > wires, "half fill still tints ({half} vs {wires})");
+        // Item mode (the new mesh is the selected item): against Wires
+        // Only, the full fill tints the cube and half a fill less.
+        a.run(Command::Mode(Mode::Item));
+        assert!(!a.editor.scene.selected_items().is_empty());
+        let wires = picture(&mut a);
+        a.selection_preferences = SelectionPreferences::default();
+        let filled = differing(&wires, &picture(&mut a));
+        a.selection_preferences.selection_fill_opacity = 50;
+        let half = differing(&wires, &picture(&mut a));
+        assert!(
+            filled > 1000,
+            "Item mode: the fill tints the cube ({filled})"
+        );
+        assert!(half > 0, "Item mode: half a fill still tints");
     }
 
     #[test]

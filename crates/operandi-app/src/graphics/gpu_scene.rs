@@ -365,8 +365,8 @@ struct Key {
     subdivision: Option<operandi_core::subdivision::SubdivisionSettings>,
     /// The default material's smoothing (SS-01): corner normals depend on it.
     smoothing: SmoothingSettings,
-    /// The colour theme (theme::generation): a Preferences colour change
-    /// rebuilds the colours baked into the geometry.
+    /// The viewport colours (theme::viewport_generation): a Preferences
+    /// change of one rebuilds the colours baked into the geometry.
     palette: u64,
     /// The scene's material colors and flat materials.
     materials: LooksRef,
@@ -2149,7 +2149,7 @@ impl Resident {
             selected: selection,
             subdivision: (smooth.is_some() || patches.is_some())
                 .then(|| item.subdivision.clone().unwrap_or_default()),
-            palette: crate::theme::generation(),
+            palette: crate::theme::viewport_generation(),
             materials: self.materials.clone(),
             elements: item.elements.clone(),
             show_locked: show_locked(),
@@ -2610,7 +2610,7 @@ impl Resident {
     ) -> (Arc<Vec<EdgeVertex>>, u64, glam::Mat4) {
         let key = SeamKey {
             mesh: MeshRef(item.mesh.shared().clone()),
-            palette: crate::theme::generation(),
+            palette: crate::theme::viewport_generation(),
         };
         if let Some(entry) = self.seams.get(&item.id)
             && entry.key == key
@@ -2675,7 +2675,7 @@ impl Resident {
             all,
             selected: selected.to_vec(),
             mirror: mirror.clone(),
-            palette: crate::theme::generation(),
+            palette: crate::theme::viewport_generation(),
             radii: radii.map(f32::to_bits),
             elements: item.elements.clone(),
             locked: locked_points && show_locked(),
@@ -3474,7 +3474,7 @@ impl<'a> Source<'a> {
         // Selected polygons tint their vertex-map colors (Vertex Map style
         // has no other fill to show the selection). A polygon whose fill is
         // a highlight colour is marked for the shader (`marked`).
-        let selected = self.state(f).0;
+        let selected = self.filled(f).0;
         let highlight = self.highlighted(f);
         let tint = |map: Color32| {
             let map = match lit_base {
@@ -3756,23 +3756,44 @@ impl<'a> Source<'a> {
     /// Whether polygon `f` fills with a highlight colour (selection,
     /// symmetry selection or locked; see `base`).
     fn highlighted(&self, f: usize) -> bool {
-        let (selected, mirrored) = self.state(f);
+        let (selected, mirrored) = self.filled(f);
         selected || mirrored || self.locked(f)
     }
 
+    /// `state` for the fill: whether polygon `f` fills as selected and as
+    /// a symmetry selection. Neither with Selection Style Wires Only or a
+    /// Selection Fill Opacity of 0 (the wire highlight still follows
+    /// `state`).
+    fn filled(&self, f: usize) -> (bool, bool) {
+        if palette::selection_fill_strength() > 0. {
+            self.state(f)
+        } else {
+            (false, false)
+        }
+    }
+
     fn base(&self, f: usize) -> Color32 {
-        match self.state(f) {
-            (_, true) => palette::mirror_selection(),
-            (true, _) => palette::selection_fill(),
-            _ if self.locked(f) => palette::locked(),
-            _ => self.look(f).unwrap_or_else(palette::solid),
+        // A selection fill under full opacity mixes with the colour the
+        // polygon has unselected (images and patterns show as their base
+        // colour while it is selected).
+        let under = || {
+            if self.locked(f) {
+                palette::locked()
+            } else {
+                self.look(f).unwrap_or_else(palette::solid)
+            }
+        };
+        match self.filled(f) {
+            (_, true) => palette::selection_fill_over(palette::mirror_selection(), under()),
+            (true, _) => palette::selection_fill_over(palette::selection_fill(), under()),
+            _ => under(),
         }
     }
 
     /// A polygon's procedural colour expression, unless it is selected
     /// (the selection fill wins) or has none.
     fn pattern(&self, f: usize) -> Option<operandi_core::shader_eval::Expr> {
-        let (selected, mirrored) = self.state(f);
+        let (selected, mirrored) = self.filled(f);
         if selected || mirrored {
             return None;
         }
@@ -3788,7 +3809,7 @@ impl<'a> Source<'a> {
     /// A polygon's material program, unless it is selected or locked (the
     /// selection and locked fills win) or its colour reads no image.
     fn program(&self, f: usize) -> Option<Arc<Instance>> {
-        let (selected, mirrored) = self.state(f);
+        let (selected, mirrored) = self.filled(f);
         if selected || mirrored || self.locked(f) {
             return None;
         }
@@ -5196,6 +5217,49 @@ mod tests {
         let mut out = ItemGeometry::default();
         rollover(&scene.items[0], DMat4::IDENTITY, 0, None, &mut out);
         assert!(!out.fill.is_empty() && out.fill.iter().all(|v| v.map.a() == 0));
+    }
+
+    /// Selection Fill Opacity mixes the selection fill with the polygon's
+    /// own colour; Wires Only (0) leaves it unfilled and unmarked, so the
+    /// material shows, while the wire highlight stays.
+    #[test]
+    fn selection_fill_opacity_mixes_and_wires_only_leaves_the_material() {
+        let scene = tagged_scene();
+        let build = |selection: Option<(bool, BTreeSet<u32>, BTreeSet<u32>)>| {
+            let mut resident = Resident::default();
+            resident.set_materials(MaterialLooks::of(&scene));
+            resident
+                .item(
+                    &scene.items[0],
+                    DMat4::IDENTITY,
+                    selection,
+                    None,
+                    &SmoothingSettings::default(),
+                )
+                .0
+        };
+        let picked = || Some((false, BTreeSet::from([0u32]), BTreeSet::new()));
+        let colour = |g: &ItemGeometry| g.fill[g.fill_ranges[0].clone()][0];
+        let red = colour(&build(None)).color;
+        assert_ne!(red, palette::selection_fill());
+
+        crate::theme::set_selection_fill(50);
+        let half = build(picked());
+        let v = colour(&half);
+        assert_eq!(v.color, red.lerp_to_gamma(palette::selection_fill(), 0.5));
+        assert_eq!(v.map.a(), 0, "still a highlight");
+
+        crate::theme::set_selection_fill(0);
+        let wires = build(picked());
+        let v = colour(&wires);
+        assert_eq!(v.color, red, "the material's own colour");
+        assert_eq!(v.map.a(), 255, "not marked as a highlight");
+        assert!(
+            !wires.highlight.is_empty(),
+            "the selected polygon's wire still draws in the selection colour"
+        );
+        crate::theme::set_selection_fill(100);
+        assert_eq!(colour(&build(picked())).color, palette::selection_fill());
     }
 
     /// A linear colour as the gamma-encoded vertex colour.

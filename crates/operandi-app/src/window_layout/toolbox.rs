@@ -678,8 +678,12 @@ impl Operandi {
                 );
             }
         }
+        // Jason, 2026-11-29: Compact's buttons show no keys unless the
+        // form asks for them.
+        let keys = !self.toolbar.drawing_compact || self.toolbar.compact_keys;
         let binding = button
             .shortcut
+            .filter(|_| keys)
             .and_then(|action| self.bindings.get(action))
             .filter(|b| !b.is_empty());
         if let Some(binding) = binding {

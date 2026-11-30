@@ -524,10 +524,13 @@ impl Operandi {
                 } else {
                     palette::rollover()
                 };
-                let base = if mirror {
-                    palette::mirror_selection()
-                } else if selected {
-                    palette::selection_fill()
+                // Selection Fill Opacity / Wires Only (gpu_scene.rs
+                // `Source::filled`).
+                let fill_on = palette::selection_fill_strength() > 0.;
+                let base = if mirror && fill_on {
+                    palette::selection_fill_over(palette::mirror_selection(), palette::solid())
+                } else if selected && fill_on {
+                    palette::selection_fill_over(palette::selection_fill(), palette::solid())
                 } else if pre {
                     pre_color
                 } else {
@@ -541,7 +544,7 @@ impl Operandi {
                     to_eye(*center),
                     &view_basis,
                     &style_colors,
-                    mirror || selected || pre,
+                    ((mirror || selected) && fill_on) || pre,
                 );
                 let color = if live_item == Some(*id)
                     && self.editor.session.live.as_ref().is_some_and(|l| {
@@ -698,8 +701,12 @@ impl Operandi {
                             && polygon_rollovers)
                             || whole_rollover == Some(item.id);
                         if !wireframe {
-                            let base = if selected {
-                                palette::selection_fill()
+                            let fill_on = palette::selection_fill_strength() > 0.;
+                            let base = if selected && fill_on {
+                                palette::selection_fill_over(
+                                    palette::selection_fill(),
+                                    palette::solid(),
+                                )
                             } else if pre {
                                 palette::polygon_rollover(&item.mesh, source)
                             } else {
@@ -712,7 +719,7 @@ impl Operandi {
                                 to_eye(center),
                                 &view_basis,
                                 &style_colors,
-                                selected || pre,
+                                (selected && fill_on) || pre,
                             );
                             for i in 1..n.saturating_sub(1) {
                                 for j in [0, i, i + 1] {
@@ -1106,6 +1113,9 @@ impl Operandi {
                 // Selection x-ray opacity (0 = off) rides in the camera
                 // uniform's spare slot.
                 draw.camera[23] = self.selection_preferences.xray_opacity();
+                // Selection Fill Opacity / Selection Style, before any
+                // geometry is built: a change rebuilds the fill colours.
+                crate::theme::set_selection_fill(self.selection_preferences.fill_percent());
                 // Defer Smoothing During Interaction: flat while a tool drag
                 // changes the mesh.
                 let all_flat = self.mesh_items_preferences.defer_smoothing

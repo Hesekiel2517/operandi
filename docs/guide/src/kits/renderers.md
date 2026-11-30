@@ -64,6 +64,13 @@ errors; an output name not in the list is refused; two renderers in one
 kit can't share a name. Two kits can't clash, because the full id holds
 the kit id. `cycles` is built in and no kit can take it.
 
+**Bundled kits** ship inside the app and are on until the user turns
+them off (`operandi.kit.disable id:<id>`); `operandi.kit.list` shows them
+as "on, bundled". Operandi bundles one, **hydra**, whose renderer
+`hydra.storm` ("Storm (Hydra)") renders with OpenUSD's Storm: see
+[Rendering with Storm (Hydra)](../rendering/hydra.md). Installing a kit
+with a bundled kit's id replaces the bundled one.
+
 A kit with no helper for this computer still loads. Its renderer shows in
 the choice as "MoonRay (not available on this computer)" and Render
 refuses with "MoonRay has no helper for macos-aarch64".
@@ -193,6 +200,7 @@ renderer-owned materials, items and nodes, and USD snapshots.
 
 ## Related
 
+- [Rendering with Storm (Hydra)](../rendering/hydra.md)
 - [The render snapshot (ORS)](ors.md)
 - [kit.toml reference](manifest.md)
 - [Packaging and shipping](packaging.md)

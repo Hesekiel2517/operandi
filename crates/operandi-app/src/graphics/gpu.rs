@@ -305,7 +305,7 @@ pub struct WorldDraw {
     /// casts).
     pub key_light: KeyLight,
     pub shadows: bool,
-    /// Selection x-ray (Preferences > Selection > Transparency: Selection):
+    /// Selection x-ray (Preferences > Selection > Hidden Selection Opacity):
     /// the items (the active meshes) whose hidden selection shows through
     /// surfaces. The opacity is `camera[23]`; 0 draws no x-ray.
     pub xray_items: Vec<u64>,
@@ -471,6 +471,9 @@ struct Selected {
     mesh: bool,
     fill_colour: Color32,
     wire_colour: Color32,
+    /// How much of `fill_colour` covers the polygons' own colour, 0-1
+    /// (Selection Fill Opacity); 1 for the rollover.
+    fill_strength: f32,
 }
 impl Selected {
     const NONE: Selected = Selected {
@@ -479,6 +482,7 @@ impl Selected {
         mesh: false,
         fill_colour: Color32::TRANSPARENT,
         wire_colour: Color32::TRANSPARENT,
+        fill_strength: 1.,
     };
     fn bytes(&self) -> Vec<u8> {
         let unit = |c: Color32| c.to_array().map(|v| f32::from(v) / 255.);
@@ -486,7 +490,7 @@ impl Selected {
             f32::from(u8::from(self.fill)),
             f32::from(u8::from(self.wire)),
             f32::from(u8::from(self.mesh)),
-            0.,
+            self.fill_strength,
         ]
         .into_iter()
         .chain(unit(self.fill_colour))
@@ -1368,12 +1372,16 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         // Whole selected items: the selection is a uniform, not geometry.
         let fill_colour = crate::theme::viewport::selection_fill();
         let wire_colour = crate::theme::viewport::selection();
+        // Selection Style Wires Only / Fill Opacity 0: no fill, the wire
+        // highlight stays (Preferences > Selection > Highlight).
+        let fill_strength = crate::theme::viewport::selection_fill_strength();
         let selected_as = |fill: bool, wire: bool| Selected {
-            fill,
+            fill: fill && fill_strength > 0.,
             wire,
             mesh: true,
             fill_colour,
             wire_colour,
+            fill_strength,
         };
         // Item mode's rollover: the same look in the rollover colours.
         let rollover_as = |fill: bool, wire: bool| Selected {
@@ -1382,6 +1390,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             mesh: true,
             fill_colour: crate::theme::viewport::rollover_face(),
             wire_colour: crate::theme::viewport::rollover(),
+            fill_strength: 1.,
         };
         for (id, ..) in &world.items {
             let Some(b) = self.resident.get_mut(id) else {
@@ -3000,8 +3009,9 @@ struct Shadow { light: mat4x4<f32>, key: vec4<f32>, params: vec4<f32> };
 // Where the item's cached geometry is drawn (gpu.rs Placement): identity
 // unless a drag moved the whole item since it was built.
 // sel (gpu.rs Selected): x = fill as a whole selected item, y = strokes as
-// its selection highlight, z = mesh wire (the wire fade applies); sel_fill
-// and sel_wire are those colours.
+// its selection highlight, z = mesh wire (the wire fade applies), w = how
+// much of sel_fill covers the polygon's own colour; sel_fill and sel_wire
+// are those colours.
 struct Placement { m: mat4x4<f32>, n: mat4x4<f32>, local: mat4x4<f32>, ln: mat4x4<f32>, sel: vec4<f32>, sel_fill: vec4<f32>, sel_wire: vec4<f32> };
 @group(3) @binding(0) var<uniform> place: Placement;
 //{materials}
@@ -3114,7 +3124,7 @@ fn fill_vertex(p0: vec3<f32>, n: vec3<f32>, c: vec4<f32>, m: vec4<f32>, uv: vec2
   out.local = (place.local * vec4<f32>(p, 1.0)).xyz; out.uv = uv; out.program = program;
   // A whole selected item: every polygon in the selection fill, marked as
   // a highlight, without its material program (gpu_scene.rs Source::base).
-  if (place.sel.x > 0.5) { out.color = place.sel_fill; out.map = vec4<f32>(m.rgb, 0.0); out.program = 0u; }
+  if (place.sel.x > 0.5) { out.color = mix(c, place.sel_fill, place.sel.w); out.map = vec4<f32>(m.rgb, 0.0); out.program = 0u; }
   return out;
 }
 // sRGB encoding (egui's), so a program's linear colour lights like the
@@ -4172,6 +4182,18 @@ struct WorldPipelines {
 
 #[cfg(test)]
 mod tests {
+    /// A whole selected item's fill strength (Selection Fill Opacity)
+    /// reaches the shader as `place.sel.w`.
+    #[test]
+    fn whole_selected_items_send_the_fill_strength() {
+        let s = super::Selected {
+            fill: true,
+            fill_strength: 0.4,
+            ..super::Selected::NONE
+        };
+        let w = f32::from_le_bytes(s.bytes()[12..16].try_into().unwrap());
+        assert!((w - 0.4).abs() < 1e-6);
+    }
     use super::Look;
 
     /// The packers write the layout they always did, on one core or many

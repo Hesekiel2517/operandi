@@ -69,6 +69,7 @@ specifications/         only the command-name map (command-names/). The behavior
                         specs and their oracle data live in the private
                         ../Operandi-specs checkout (moved 2026-11-23); tests that
                         read them build only when it's found (cfg `operandi_specs`)
+kits/hydra/             the bundled Hydra renderer kit (C++ helper, Apache-2.0)
 tools/icon-studio/      icon studio: rendered icon scenes (all new icons)
 tools/operandi-icons/   old flat icon generator (deprecated; keeps existing SVGs)
 docs/                   status (PROGRESS.md), open questions
