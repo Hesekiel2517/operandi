@@ -1068,7 +1068,11 @@ TMB-32, TMB-43..45.
   to Compact, further to Collapsed, outward reverses; in Open it also
   sizes the bar. No side tab, arrows, pin dot or double-click toggle
   (removed 2026-11-29, the maintainer). Mode commands stay for scripts
-  and keys.
+  and keys. One drag passes every mode and can turn back without a
+  release; each snap takes the same travel; a drag passing through holds
+  in Compact for a moment; the divider between the bar and the views
+  doesn't drag or light up (the maintainer, 2026-11-29). Compact's
+  buttons show no keys unless the form's "Keys in Compact" is on.
 - **TMB-15 / TMB-32** Preferences > Defaults > UI: Tool Tab Hide Delay
   (0.35 s), Compact Tool Name Delay (0.25 s), Button Stack Hold Time
   (0.35 s).
