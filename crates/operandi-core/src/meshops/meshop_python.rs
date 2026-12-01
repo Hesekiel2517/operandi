@@ -353,7 +353,7 @@ static SCRIPTING_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 pub const SCRIPTING_OFF: &str = "Python scripting is off: turn on Preferences > Defaults > \
      Application > Experimental > Python scripting (preview)";
 
-/// The app's Python scripting switch (python_switch.rs): off stops Python
+/// Python scripting is always on in the app (2026-11-30); off stops Python
 /// Mesh Ops too. On unless the app says otherwise (headless, tests).
 pub fn set_scripting_on(on: bool) {
     SCRIPTING_ON.store(on, std::sync::atomic::Ordering::Relaxed);

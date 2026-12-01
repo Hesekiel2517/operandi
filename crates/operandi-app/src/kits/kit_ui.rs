@@ -327,7 +327,7 @@ impl Operandi {
             let why = if python {
                 (!self.kit_pythons.running.contains_key(&e.kit)).then(|| {
                     format!(
-                        "Kit {} isn't running (it needs Python scripting: Preferences > Defaults > Application > Experimental)",
+                        "Kit {} isn't running (its Python part hasn't started)",
                         e.kit
                     )
                 })

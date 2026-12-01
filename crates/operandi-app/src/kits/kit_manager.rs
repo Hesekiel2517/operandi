@@ -402,11 +402,6 @@ impl Operandi {
                             m.permissions.describe()
                         )));
                     }
-                    if on && m.python.is_some() && !crate::python_switch::enabled() {
-                        rows.push(Row::message(
-                            "Problem: needs Python scripting (Preferences > Defaults > Application > Experimental)",
-                        ));
-                    }
                     if let Some(r) = &kit.reference {
                         rows.push(Row::message(&r.summary()));
                     }

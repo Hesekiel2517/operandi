@@ -174,7 +174,6 @@ fn lay83_system_form_editor_opens_the_floating_form_editor() {
         rows(&system),
         vec![
             ("Form Editor".to_owned(), true, None, false),
-            // Python scripting (preview), shown while its switch is on.
             ("Script Console".to_owned(), true, None, false),
             ("Run Script…".to_owned(), true, None, false),
             // Kits (kit_manager.rs), after a divider.

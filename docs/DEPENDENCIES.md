@@ -1118,7 +1118,7 @@ only, no code.
 
 ## Python scripting (2026-11-22, `crates/operandi-python`)
 
-Python scripting (preview) embeds CPython through PyO3 (pyo3, pyo3-ffi,
+Python scripting embeds CPython through PyO3 (pyo3, pyo3-ffi,
 pyo3-macros, pyo3-build-config: MIT OR Apache-2.0; target-lexicon:
 Apache-2.0 WITH LLVM-exception, a build-time helper). They are used only
 with the `python` feature; without it the crate builds with no Python.

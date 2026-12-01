@@ -124,12 +124,6 @@ impl Operandi {
             if self.kit_pythons.running.contains_key(&id) {
                 continue;
             }
-            if !crate::python_switch::enabled() {
-                problems.push(format!(
-                    "Kit {id} needs Python scripting (Preferences > Defaults > Application > Experimental)"
-                ));
-                continue;
-            }
             let py = m.python.as_ref().map_or("python", |p| p.path.as_str());
             let dir = kit.dir.to_string_lossy().into_owned();
             let py_dir = kit.dir.join(py).to_string_lossy().into_owned();

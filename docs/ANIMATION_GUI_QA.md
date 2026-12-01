@@ -90,7 +90,7 @@ named "Operandi Animation". Each step also once typed in the command line.
 56. The timeline no longer has the Skeleton, Pose, Bind, Weights and IK buttons (they are on the Rig tab); Setup and the phase-4 rig buttons stay there.
 57. The Model set has no Rig tab; `operandi.toolbox.tab rig` switches to the Setup set at its Rig tab.
 58. Pick order: click Passenger, Cmd-click Car, Parent: Passenger goes under Car (Car is active after the Cmd-click). Same for Constrain (the first pick follows). In the Items list, click one row then Shift-click another: the clicked row is active. Compensation on the Rig tab (and the Setup set) lights while it's on.
-59. Preferences > Defaults > Application > Experimental: clicking Python scripting (preview) ticks and unticks its box (and turns the feature on/off); there is no Animation box (animation is always on, even with an old preferences file that had it off). Start the app with OPERANDI_PYTHON=1: the Python box shows ticked, greyed, and its tooltip says the environment variable forces it.
+59. Preferences > Defaults > Application has no Experimental section: no Animation or Python box (both are always on, even with an old preferences file that had them off).
 
 ## Keyable Properties channels (GitHub #41)
 

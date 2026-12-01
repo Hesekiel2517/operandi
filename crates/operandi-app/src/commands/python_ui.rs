@@ -5,8 +5,7 @@
 //! A script runs on the Python thread; its calls into Operandi are
 //! answered here between frames ([`Operandi::python_frame`]), through the
 //! same path as a typed line (`execute_reporting`, UIC-160), so the window
-//! stays live and Stop works while it runs. Hidden behind the Python
-//! scripting switch (python_switch.rs).
+//! stays live and Stop works while it runs.
 use super::*;
 use crate::command_handlers::Commands;
 use crate::unavailable::Gate;
@@ -139,16 +138,12 @@ pub(crate) fn register(r: &mut Commands) {
         table::script(
             "operandi.python.console",
             Area::Debug,
-            "Shows or hides the Script Console (Python scripting preview).",
+            "Shows or hides the Script Console.",
         )
         .args(OPEN_ARGS)
         .operandi()
         .ui(),
         |a, c| {
-            if !crate::python_switch::enabled() {
-                a.refuse(crate::python_switch::OFF);
-                return;
-            }
             a.python.open = match c.rest.trim() {
                 "open:true" => true,
                 "open:false" => false,
@@ -168,10 +163,6 @@ pub(crate) fn register(r: &mut Commands) {
         .side_effect()
         .example("operandi.python.run code:{print(1 + 1)}"),
         |a, c| {
-            if !crate::python_switch::enabled() {
-                a.refuse(crate::python_switch::OFF);
-                return;
-            }
             let source = match words(c.rest).and_then(|w| source_of(&w)) {
                 Ok(s) => s,
                 Err(e) => {
@@ -192,10 +183,6 @@ pub(crate) fn register(r: &mut Commands) {
         .operandi()
         .ui(),
         |a, _| {
-            if !crate::python_switch::enabled() {
-                a.refuse(crate::python_switch::OFF);
-                return;
-            }
             let folder = a.scripts_folder();
             let _ = std::fs::create_dir_all(&folder);
             if !a.choose(
@@ -315,7 +302,7 @@ impl Operandi {
         });
         let kit_printed = operandi_python::kit_jobs::take_printed();
         self.python.printed(kit_printed);
-        if self.python.running.is_none() && crate::python_switch::enabled() {
+        if self.python.running.is_none() {
             self.python_next_kit_job();
         }
         if let Some((mut script, label)) = self.python.running.take() {
@@ -408,7 +395,7 @@ impl Operandi {
     /// on top, the input line below with Run and Stop. Up/Down recall
     /// earlier inputs; errors show in the error colour.
     fn python_console_window(&mut self, ctx: &Context) {
-        if !self.python.open || !crate::python_switch::enabled() {
+        if !self.python.open {
             return;
         }
         const PLACE: &str = "scriptConsole";

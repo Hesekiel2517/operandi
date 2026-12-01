@@ -87,5 +87,4 @@ The result is `~/Developer/Operandi-Builds/Operandi <branch> <commit> Windows.zi
 Animation always shows, for new and existing users (there is no
 preference for it any more; developers can hide it with
 `OPERANDI_ANIMATION=0`, see SETUP.md, "Animation (always on)"). Python
-scripting stays opt-in (Experimental > Python scripting, or
-`OPERANDI_PYTHON=1`).
+scripting is always on too (2026-11-30).

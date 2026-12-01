@@ -437,8 +437,6 @@ use uv::{
 #[cfg(test)]
 #[allow(unused_imports)]
 use uv::{uv_dialogs_tests, uv_editing_tests};
-#[path = "commands/python_switch.rs"]
-mod python_switch;
 #[path = "commands/python_ui.rs"]
 mod python_ui;
 #[cfg(test)]
@@ -1484,9 +1482,6 @@ impl Operandi {
         app.undo_autosave =
             undo_autosave::UndoAutosavePreferences::load(&app.environment.paths().undo_autosave());
         app.editor.rig_compensation = app.undo_autosave.rig_compensation;
-        python_switch::set_preference(app.undo_autosave.python_preview);
-        // After the Python switch: kits with a Python part start only when
-        // scripting is on (kit_commands.rs).
         app.load_kits();
         app.update_check.prefs =
             update_check::UpdatePreferences::load(&app.environment.paths().update_preferences());
@@ -4212,7 +4207,7 @@ fn main() -> eframe::Result {
     let environment = app_environment::AppEnvironment::capture();
     // Crash files go to <data folder>/crashes (OPERANDI_DEV_DATA for QA apps).
     bug_report::install_panic_hook(environment.paths().crashes());
-    operandi_python::setup_meshops(environment.paths().data_root(), python_switch::enabled());
+    operandi_python::setup_meshops(environment.paths().data_root(), true);
     // Bulk thumbnail re-render (PB-114 look change): no window opens.
     let args = command_line_words(std::env::args_os().skip(1));
     if args.first().map(String::as_str) == Some("--rerender-thumbnails") {

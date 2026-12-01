@@ -56,13 +56,14 @@ if [ -n "${OPERANDI_CYCLES_OUT:-}" ]; then
     export OPERANDI_CYCLES_LIB_DIR
 fi
 # Releases carry 3D painting (in the first release, Jason 2026-11-19);
-# OPERANDI_PAINTING=0 leaves it out. USD is macOS only for now.
+# OPERANDI_PAINTING=0 leaves it out. USD is macOS only for now, and so is
+# Python scripting (no pinned CPython is carried on Windows and Linux yet,
+# docs/PYTHON_SCRIPTING.md), so every feature is named and the default
+# features don't decide.
 FEATURES=cycles
-set --
+set -- --no-default-features
 if [ "${OPERANDI_PAINTING:-1}" = 1 ]; then
     FEATURES="$FEATURES,painting"
-else
-    set -- --no-default-features
 fi
 echo "   features: $FEATURES"
 OPERANDI_MILESTONE1_PACKAGE=1 cargo build --locked --release -p operandi-app --features "$FEATURES" "$@"
