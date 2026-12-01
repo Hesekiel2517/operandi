@@ -5200,3 +5200,8 @@ Beyond Modo, after the idea of Taz's skeleton kit (docs/DEPENDENCIES.md).
 - Fixed on the way: blend shapes outside a SkelRoot, .hdr/.ies inside .usdz, IES files named by absolute path, curve points written twice, photometric lights and render-camera resolution changing on the round trip.
 - Not done: Houdini usdview/Solaris (no Houdini licence on the Mac), Maya (not available).
 
+
+## 2026-12-01 — 3D mouse zoom on Windows (branch fix-spacemouse-zoom-windows)
+
+- Report: a SpaceMouse Enterprise on Windows pans and orbits but never zooms. Not reproduced here; the zoom path is tested, so the push/pull axis likely never arrives (SM-Q08).
+- Preferences > Input > 3D Mouse now shows **Cap Pushes** and **Cap Turns** live (-100..100), so a missing motion shows as a number stuck at 0, and has **Zoom With** (Push/Pull default, Lift/Press): Lift/Press gives Perspective and Orthographic the fixed views' layout (lift zooms, push/pull pans up and down). Saved as `spaceMouse.zoomWith`. The page note and guide say 3DxWare's settings don't apply on Windows (raw HID).

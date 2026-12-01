@@ -82,6 +82,31 @@ the bottom of the view asks **Try Trackball Rotation?**: **Turn On** turns
 it on, **No Thanks** keeps the usual orbit. The note goes by itself after
 17 seconds and never comes back.
 
+## 3D Mouse
+
+The **3D Mouse** page sets up a 3D mouse (a puck with a cap you push and
+twist). Twist and tilt the cap to orbit, push it sideways or lift and
+press it to pan, and push it away or pull it toward you to zoom. The view
+under the pointer moves.
+
+- **Cap Pushes** and **Cap Turns** show, while a device is connected, how
+  far the cap is pushed and turned right now, from -100 to 100. If a
+  number stays at 0 however you move the cap, Operandi isn't receiving
+  that motion from the device.
+- **Zoom With** picks the push that zooms Perspective and Orthographic
+  views. **Push/Pull** (the default) zooms as you push the cap away or
+  pull it toward you, and lifting pans up and down. **Lift/Press** swaps
+  them: lift the cap to zoom in, press it to zoom out, and push it away
+  or pull it back to pan up and down. Top, Front and the other fixed
+  views always zoom with Lift/Press.
+- **Speed**, **Dead Zone**, **Motions**, **Roll with Sideways Tilt** and
+  the **Invert** rows change how far, how soon and which way the view
+  moves; **Buttons** gives each puck button a shortcut.
+
+On Windows Operandi reads the device directly, so the 3D mouse maker's own
+settings app doesn't change how the view moves in Operandi. Use this page
+instead.
+
 ## Common tasks
 
 - **Change a setting**: pick a page on the left and change the row. It
