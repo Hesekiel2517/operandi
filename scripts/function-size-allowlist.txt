@@ -6,7 +6,7 @@
 195 crates/operandi-app/src/anim/channel_links_ui.rs channel_links_ui
 301 crates/operandi-app/src/anim/timeline.rs marker_row
 186 crates/operandi-app/src/anim/timeline.rs ruler
-324 crates/operandi-app/src/anim/timeline.rs timeline_buttons
+321 crates/operandi-app/src/anim/timeline.rs timeline_buttons
 286 crates/operandi-app/src/anim/timeline.rs track_rows
 346 crates/operandi-app/src/commands/command.rs canonical_command
 211 crates/operandi-app/src/commands/command.rs command_help
