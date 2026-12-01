@@ -10517,6 +10517,12 @@ Built from the public LWSC version 3 scene document; nothing here claims Modo pa
 
 - HY-Q01 **Storm shadows off on the Mac.** Storm's shadow maps don't draw with Metal in OpenUSD 26.08, so the helper turns them on only when Hgi isn't Metal (OpenGL or Vulkan: Windows and Linux), for distant lights only, and on the Mac notes "Storm can't draw shadows on macOS yet". The non-Mac path hasn't been run (Storm ships on the Mac only so far). *Provisional.* TODO: recheck Storm shadows on Metal at the next OpenUSD update.
 
+## Right-click Action Center placement (UIC-320, RB-01..RB-11, 2026-12-01, branch ac-right-click, provisional)
+
+- RB-Q01 **A plain right click with a Linear falloff.** RB-08 says it sets Start and End both to the press point, but core refuses a Linear falloff whose ends meet. Built: the falloff stays as it was (under Automatic the centre still goes to the press). *Provisional.*
+- RB-Q02 **Radial radii in a turned view.** RB-09 sets the radii "on the matching view axes". The falloff's radii run along X, Y, Z, so each takes the drag along screen right and up in proportion to how far that axis lines up with them (exact in Top, Front and Right; a blend in a turned Perspective view). Cylinder and Screen falloffs keep MN-03.2's right drag. *Provisional.*
+- RB-Q03 **Order of right-button claims.** The Selection falloff's Steps, Airbrush / Soft Drag size and Soft Selection Radius right drags still come first; the placement takes the press only when none of them does. *Provisional.*
+
 ## Hydra kit, Arnold (2026-12-01, branch hydra-h6, provisional)
 
 - HY-Q02 **Arnold in the live view.** Start: Arnold's plug-in built into the kit, a live session (`operandi-hydra live`) with `OPERANDI_KIT_RENDERER=arnold`. Actions: the first picture comes red with depth; then the view (camera) changes. Arnold's log shows it rendering the new view, but the colour and depth buffers the helper reads stay empty and say converged. Unclear whether arnold-usd needs something else from the engine after a free-camera change. Built: the Display menu's live mode stays Storm only; Arnold is F9 and Render Range only. The test is `a_live_arnold_session_draws_the_red_cube_and_follows_the_camera` (ignored). *Provisional.*

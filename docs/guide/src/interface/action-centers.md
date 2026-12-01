@@ -174,6 +174,20 @@ Under **Automatic** a drag beside the handle moves only the handle: it follows t
 
 **Screen** is in force as soon as you choose it: the center starts in the middle of the box around what the tool moves, and the axes face the view as it is at that moment (X to the right, Y up, Z toward you). Each press places the center the same way **(none)** does, but never snaps, and takes the view's axes again. Turning the view afterward does not turn the axes.
 
+### Right-click placement
+
+With **Move**, **Rotate**, **Scale** or **Transform** on, a right press in the view places the center instead of opening the context menu, and does nothing else: your model, your selection and the Action Center stay as they are, and the tool does not drag.
+
+- Under **Automatic**, **(none)** and **Screen** the center goes where you pressed, the same way a left press puts it there. With **Snapping** on it snaps at the press (**Screen** never snaps).
+- Under **Element** the right press picks the polygon, edge or point under the pointer.
+- Under every other Action Center a right press does nothing.
+
+Dragging with the right button held does not move the center: it stays where you pressed. Then drag the handle with the left button to work the tool about that spot. Like a left-press placement, it lasts until you drop or switch the tool or change the selection.
+
+With a **Linear** falloff on, the right drag shapes the falloff instead: where you press is its end and where you let go is its start (under **Automatic** the center also goes to the press). With a **Radial** falloff, the falloff is centered on the center, and how far you drag across and up the view sets its size along those directions; a plain right-click makes it 0. With **Symmetry** on, the falloff is set on the + side.
+
+**Shift**+right press keeps its own meaning and places nothing. **Alt**+right press, and any right-button view navigation your input preset uses, stay navigation. **Ctrl** (**Cmd** on a Mac) makes no difference.
+
 ## Element
 
 **Element** puts the handle on a polygon, an edge or a point of your model and lines it up with it.

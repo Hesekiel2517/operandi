@@ -254,7 +254,8 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
 - **UIC-60** Right-click inside any viewport (3D, UV, …) or its header opens
   a context menu. Its entries depend on the current mode and on what is
   under the pointer (e.g. selection actions in component modes). [ref]
-  See UIC-07.
+  See UIC-07. Exception: with a transform tool active, a right press in
+  the 3D viewport places the Action Center (UIC-320).
 - **UIC-61** Any panel can be opened as a popover and works normally inside
   it. [ref] Popover vs floating window: section 13.
 - **UIC-62** A popover closes when the pointer leaves it; no click needed.
@@ -403,6 +404,15 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   drags the tool). Alt+A, Alt+W and Alt+S pick Automatic, Origin and
   Selection. [OP] (Jason 2026-11-30, PR #181; AC rule sheet v7,
   ACR-Q37.)
+- **UIC-320** With a transform tool active, a right press in the 3D
+  viewport places the Action Center instead of opening the context menu,
+  in Automatic, None and Screen (at the pointer, snapped on the press when
+  snapping is on; Screen never snaps) and Element (picks the element). It
+  never moves geometry, the selection or the Action Center mode, and
+  dragging on does not move the centre. In the other Action Centers a
+  right press does nothing. With a linear falloff the right drag sets its
+  end (press) and start (release); with a radial falloff it sets the
+  radii. Shift and Alt keep their own meanings. [OP] (Jason 2026-12-01.)
 
 ## 8. Dialogs (command option boxes)
 
