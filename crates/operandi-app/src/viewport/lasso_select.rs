@@ -59,12 +59,15 @@ impl Operandi {
         if !lasso::valid(region) {
             return Err("Lasso requires a nonzero-area shape".into());
         }
-        // Every shown active mesh (multi_active.rs), primary first.
+        // Every shown active mesh (multi_active.rs), primary first, as
+        // picking sees it: a mesh with a Mesh Stack at the selected row
+        // (MSS-31).
         let shown = self.editor.scene.shown_active_meshes();
-        let meshes: Vec<&operandi_core::Item> = shown
-            .iter()
-            .filter_map(|id| self.editor.scene.item(*id))
-            .collect();
+        let pick = self
+            .editor
+            .evaluated(operandi_core::evaluate::Purpose::Pick);
+        let meshes: Vec<&operandi_core::Item> =
+            shown.iter().filter_map(|id| pick.item(*id)).collect();
         if meshes.is_empty() {
             return Err("Lasso requires an active visible mesh".into());
         }

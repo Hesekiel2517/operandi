@@ -15,10 +15,13 @@
 //!   (MO-27).
 //! - **Final**: render, export, bridges, baking. Evaluated now on the
 //!   caller's thread, never stale (SAFE-14).
-//! - **Pick**: viewport picking and snapping. The document scene for now:
-//!   tools edit the Base Mesh, and picking on a result would need a map
-//!   back to Base Mesh elements (AR-04, provisional). Kept here so the day
-//!   that map exists only this arm changes.
+//! - **Pick**: viewport picking and snapping. The document scene: tools
+//!   edit the Base Mesh, and picking on a result would need a map back to
+//!   Base Mesh elements (AR-04, provisional). The one exception is
+//!   selecting on a stack's geometry (MSS-30/31): in a component mode the
+//!   active mesh with a stack is drawn and picked at the selected row,
+//!   and that selection numbers that geometry, not the Base Mesh
+//!   (`Editor::evaluated`, mesh_stack_selection.rs).
 use crate::Scene;
 use std::borrow::Cow;
 
@@ -118,13 +121,21 @@ impl crate::Editor {
     /// The viewport, Cycles, export, the bridge and picking all read the
     /// shown scene through this.
     pub fn evaluated(&self, purpose: Purpose) -> Cow<'_, Scene> {
-        evaluate(
+        let scene = evaluate(
             &self.scene,
             &self.mesh_stack,
             &self.eval,
             self.scene.time.current,
             purpose,
-        )
+        );
+        // The viewport draws and picks a stack's geometry at the selected
+        // row while selecting on it (MSS-31, mesh_stack_selection.rs).
+        match purpose {
+            Purpose::Final => scene,
+            // A caller's own Edit Base Mesh item shows its Base Mesh.
+            Purpose::Display { base_edit } => self.with_stack_view(scene, base_edit),
+            Purpose::Pick => self.with_stack_view(scene, None),
+        }
     }
     /// What the viewport draws: `None` when it is the document scene.
     pub fn evaluated_display(&self) -> Option<Scene> {

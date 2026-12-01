@@ -7,6 +7,10 @@ impl Editor {
         cmd: Command,
         report: &mut Option<crate::history_completion::HistoryReport>,
     ) -> Result<()> {
+        // Selecting on a Mesh Stack's result (MSS-30, mesh_stack_selection.rs).
+        if let Some(done) = self.stack_select(&cmd) {
+            return done;
+        }
         // Tool context: works with any tool open, a Pen draft too.
         if let Command::BackgroundConstraint(c) = cmd {
             return self.set_background_constraint(c);

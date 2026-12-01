@@ -543,6 +543,8 @@ mod meshop_python;
 mod meshop_radial_sweep;
 #[path = "meshop_screw.rs"]
 mod meshop_screw;
+#[path = "meshop_select_on_stack.rs"]
+mod meshop_select_on_stack;
 #[path = "meshop_selection_items.rs"]
 mod meshop_selection_items;
 #[path = "meshop_selops_batch2.rs"]

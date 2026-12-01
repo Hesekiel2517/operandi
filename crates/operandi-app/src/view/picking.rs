@@ -273,9 +273,10 @@ fn same_picked(stored: &[operandi_core::Item], scene: &Scene) -> bool {
 
 impl crate::Operandi {
     /// The surface viewport picking and snapping read: the evaluated
-    /// scene's Pick view (AR-01, `operandi_core::evaluate`), which is the
-    /// document scene until picking can map results back to Base Mesh
-    /// elements (AR-04).
+    /// scene's Pick view (AR-01, `operandi_core::evaluate`): the document
+    /// scene, except that in a component mode the active mesh with a
+    /// Mesh Stack is picked on its geometry at the selected row (MSS-31,
+    /// `mesh_stack_selection.rs`).
     pub(crate) fn pick_surface(&self) -> std::sync::Arc<Surface> {
         let scene = self
             .editor

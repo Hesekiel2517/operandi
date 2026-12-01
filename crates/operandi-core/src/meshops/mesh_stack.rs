@@ -931,6 +931,9 @@ struct Entry {
     inputs: OpInputs,
     output: Shared<Mesh>,
     status: OpStatus,
+    /// `output` without its group sets, made the first time someone
+    /// selects on this level (MSS-31, mesh_stack_selection.rs).
+    shown: std::sync::OnceLock<Shared<Mesh>>,
 }
 
 /// The cached results of one item's stack: `entries[i]` is the result of
@@ -1029,6 +1032,7 @@ fn run_chain(
             inputs: op_inputs.clone(),
             output,
             status,
+            shown: Default::default(),
         });
     }
     let top = entries
@@ -1426,6 +1430,34 @@ impl Runtime {
         if let Some(wake) = waker {
             wake();
         }
+    }
+    /// The mesh `item`'s stack shows after the op `upto` (the whole stack
+    /// for `None`), from the same evaluation as [`Self::result`], and
+    /// whether that evaluation is current. Selecting on stack geometry
+    /// reads it (MSS-31, mesh_stack_selection.rs). `None` before the
+    /// first result, or when `upto` isn't in it.
+    pub fn level(
+        &self,
+        scene: &crate::Scene,
+        item: &crate::Item,
+        upto: Option<u64>,
+    ) -> Option<(Shared<Mesh>, bool)> {
+        let result = self.result(scene, item)?;
+        let Some(op) = upto else {
+            return Some((result.mesh, result.current));
+        };
+        let s = self.lock();
+        let entry = s
+            .chains
+            .get(&item.id)?
+            .entries
+            .iter()
+            .find(|e| e.op.id == op)?;
+        let shown = entry
+            .shown
+            .get_or_init(|| crate::meshop_selection::strip_groups(&entry.output))
+            .clone();
+        Some((shown, result.current))
     }
     /// Blocks until no evaluation is running (tests, save, Freeze from a
     /// script). The UI never calls it.

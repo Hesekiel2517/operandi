@@ -105,3 +105,24 @@ Properties, the eye turns it off, Undo removes it.
    Radius 0.05: a tube along the curve; drag Start/End.
 6. Wrap: run `deformer.rebind` from the command line with the step
    selected: same as pressing Rebind.
+
+## Select on the stack's result (meshop selections step 6, 2026-11-30)
+
+1. New mesh, add a Cube step, then a Triangulate step. Polygon mode,
+   Triangulate row selected: click triangles on the cube. They highlight
+   (they don't exist on the Base Mesh). Drag-select and lasso work too.
+2. Select the Cube row: the viewport shows quads, no selection. Select
+   the Triangulate row again: the triangles come back selected.
+3. With triangles selected on the Triangulate row, turn the Triangulate
+   step off: the selection clears and the status line says "Selection
+   cleared: the stack below changed".
+4. Triangulate row selected, a few triangles picked, add a Polygon Bevel
+   step: its Selection shows those numbers (Select by Index) and the
+   viewport selection is gone; only those triangles bevel.
+5. Select the Cube row, pick two quads, select the Polygon Bevel row and
+   press Set: nothing happens with an explanation (the quads were picked
+   two rows down). Select the Triangulate row, pick triangles, select the
+   Bevel row, press Set: they're used.
+6. Item mode: the full result shows. Edit Base Mesh: picks go to the Base
+   Mesh as before; leave it and the stack's selection is still there.
+7. Ctrl+Z after a pick: the pick is undone.
