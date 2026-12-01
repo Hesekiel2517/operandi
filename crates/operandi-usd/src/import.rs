@@ -377,6 +377,8 @@ impl<'a> Builder<'a> {
             } else {
                 false
             };
+            // An unloaded payload prim stands in for what it leaves out.
+            let own = own || (p.unloaded && !guide);
             let below = self.children[i].iter().any(|&c| self.importable[c]);
             self.importable[i] = own || (below && !guide);
             if p.proto_of.is_some() && p.parent < 0 {
@@ -749,6 +751,8 @@ impl<'a> Builder<'a> {
                     prim: prim.path.clone(),
                     arcs: prim.arcs.clone(),
                     selections: Default::default(),
+                    payload: prim.payload,
+                    unloaded: prim.unloaded.then(|| self.placeholder(prim)),
                 }
             });
         {
@@ -948,6 +952,31 @@ impl<'a> Builder<'a> {
             }
         }
         Ok(())
+    }
+
+    /// The box an unloaded payload prim shows in its item's space: its
+    /// extentsHint, else a 1 m cube.
+    fn placeholder(&self, prim: &Prim) -> [DVec3; 2] {
+        let Some([lo, hi]) = prim.extents_hint else {
+            return [DVec3::splat(-0.5), DVec3::splat(0.5)];
+        };
+        let turn = DMat3::from_mat4(self.turn);
+        let (mut min, mut max) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
+        for k in 0..8 {
+            let corner = DVec3::new(
+                if k & 1 == 0 { lo[0] } else { hi[0] },
+                if k & 2 == 0 { lo[1] } else { hi[1] },
+                if k & 4 == 0 { lo[2] } else { hi[2] },
+            );
+            let p = turn * corner * self.scale;
+            min = min.min(p);
+            max = max.max(p);
+        }
+        if min.is_finite() && max.is_finite() {
+            [min, max]
+        } else {
+            [DVec3::splat(-0.5), DVec3::splat(0.5)]
+        }
     }
 
     /// `m` with its translation in metres.

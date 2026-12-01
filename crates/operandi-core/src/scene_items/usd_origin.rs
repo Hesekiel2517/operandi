@@ -11,7 +11,7 @@ use crate::Scene;
 use serde::{Deserialize, Serialize};
 
 /// Where an imported item came from in USD.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UsdOrigin {
     /// The file that was opened (the stage's root layer). Saved
@@ -29,6 +29,13 @@ pub struct UsdOrigin {
     /// again as it shows. Empty when the file's own selections stand.
     #[serde(default, skip_serializing_if = "VariantSelections::is_empty")]
     pub selections: VariantSelections,
+    /// The prim has payloads (step 6, #230): they can be unloaded.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub payload: bool,
+    /// Its payloads are left out: nothing from them is in the scene, and
+    /// the item shows this box (its own space, `[min, max]`) instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unloaded: Option<[glam::DVec3; 2]>,
 }
 
 /// Prim path, then variant set, then the chosen variant.
@@ -131,6 +138,8 @@ mod tests {
                 prim: "/Chair".into(),
             }],
             selections: Default::default(),
+            payload: false,
+            unloaded: None,
         }
     }
 

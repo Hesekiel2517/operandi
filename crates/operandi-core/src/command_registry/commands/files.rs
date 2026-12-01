@@ -45,7 +45,7 @@ pub(super) const COMMANDS: &[Entry] = &[
     script("scene.closeAll", Files, "Asks to close every open scene.").side_effect(),
     // USD import (docs/BEHAVIOR-USD-IMPORT.md): Operandi's own name, a
     // placeholder until the registry thread rules on it.
-    script("operandi.usd.import", Files, "Opens a USD file (.usd, .usda, .usdc, .usdz) as a new unsaved scene with these import options and shows the import report: upAxis file/y/z, units file/m/cm/mm/in/ft, materials materialx/preview/none, cameras, lights and graphs (the node graph sidecar, graphsFile or <name>_graphs.json beside it) true/false. Without a filename opens the file panel, whose USD files ask the Import USD options.")
+    script("operandi.usd.import", Files, "Opens a USD file (.usd, .usda, .usdc, .usdz) as a new unsaved scene with these import options and shows the import report: upAxis file/y/z, units file/m/cm/mm/in/ft, materials materialx/preview/none, cameras, lights and graphs (the node graph sidecar, graphsFile or <name>_graphs.json beside it) true/false, payloads:false to leave payloads unloaded (each payload prim a box to load later). Without a filename opens the file panel, whose USD files ask the Import USD options.")
         .operandi()
         .args(&[
             opt("filename", ArgType::Path, N, None),
@@ -57,6 +57,7 @@ pub(super) const COMMANDS: &[Entry] = &[
             opt("graphs", BOOL, N, Some("true")),
             opt("graphsFile", ArgType::Path, N, None),
             opt("instances", ArgType::Choice(&["instances", "copies"]), N, Some("instances")),
+            opt("payloads", BOOL, N, Some("true")),
         ])
         .side_effect(),
     script("scene.importReference", Files, "Adds a scene or model file's items (Operandi or Modo scene, OBJ, STL, glTF, GEO, PLY, FBX, 3MF, Alembic, USD; picked by extension) to the current scene, selected, as one undo step; meshes/shaders/lights/environments/cameras:false leave those out. options:{...} gives a kit importer's option values as JSON (keys from its [[importer.option]] tables; the rest take their defaults). Without a filename opens the import panel. scene.open opens a file as its own scene.")
@@ -81,6 +82,13 @@ pub(super) const COMMANDS: &[Entry] = &[
             opt("full", BOOL, N, Some("false")),
         ])
         .side_effect()
+        .operandi(),
+    script("usd.payload", Files, "Loads (load:true, the default) or unloads (load:false) the payloads of the selected items from USD, or of every one in the scene with all:true. An unloaded payload's contents leave the scene and its item shows a dashed box where they were; loading reads them from the file again. One undo step per file; the state saves with the scene.")
+        .args(&[
+            opt("load", BOOL, N, Some("true")),
+            opt("all", BOOL, N, Some("false")),
+        ])
+        .undo()
         .operandi(),
     script("usd.setVariant", Files, "Picks another variant in a variant set of the selected item's USD prim, or of the nearest prim above it that has the set (prim: names it): what the file composes with that variant replaces the items there, as one undo step. The selection is saved with the scene and written by usd.exportOverrides.")
         .args(&[

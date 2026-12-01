@@ -117,32 +117,81 @@ fn escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
-/// `file` composed with `selections` (the file as it is when there are
-/// none).
-pub fn read_with_selections(file: &Path, selections: &VariantSelections) -> R<StageData> {
-    if selections.is_empty() {
-        return crate::read_rs::read(file);
+/// How the file is composed in Operandi: variant selections made here and
+/// payload prims left unloaded.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Composed<'a> {
+    pub selections: Option<&'a VariantSelections>,
+    pub unload: &'a [String],
+    pub load_none: bool,
+}
+
+/// `file` composed as `how` says.
+pub fn read_with(file: &Path, how: &Composed) -> R<StageData> {
+    let selections = how.selections.filter(|s| !s.is_empty());
+    let session = match selections {
+        None => None,
+        Some(selections) => {
+            static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            let session = std::env::temp_dir().join(format!(
+                "operandi-variants-{}-{}.usda",
+                std::process::id(),
+                NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            ));
+            std::fs::write(&session, session_layer(selections))
+                .map_err(|e| format!("Can't write the variant selections: {e}"))?;
+            Some(session)
+        }
+    };
+    let read = crate::read_rs::read_composed(
+        file,
+        &crate::read_rs::Compose {
+            session: session.as_deref(),
+            unload: how.unload,
+            load_none: how.load_none,
+        },
+    );
+    if let Some(session) = session {
+        let _ = std::fs::remove_file(session);
     }
-    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    let session = std::env::temp_dir().join(format!(
-        "operandi-variants-{}-{}.usda",
-        std::process::id(),
-        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
-    std::fs::write(&session, session_layer(selections))
-        .map_err(|e| format!("Can't write the variant selections: {e}"))?;
-    let read = crate::read_rs::read_with_session(file, &session);
-    let _ = std::fs::remove_file(&session);
     read
 }
 
-/// Imports `file` composed with `selections`, as File > Import would with
+/// `file` composed with `selections` (the file as it is when there are
+/// none).
+pub fn read_with_selections(file: &Path, selections: &VariantSelections) -> R<StageData> {
+    read_with(
+        file,
+        &Composed {
+            selections: Some(selections),
+            ..Default::default()
+        },
+    )
+}
+
+/// Imports `file` composed as `how` says, as File > Import would with
 /// `options`. Items keep `file` as their origin.
+pub fn import_with(
+    file: &Path,
+    how: &Composed,
+    options: &operandi_core::interchange::UsdImportOptions,
+) -> R<operandi_core::interchange::Imported> {
+    let stage = read_with(file, how)?;
+    crate::import::build(&stage, file, options, &crate::FileAssets)
+}
+
+/// Imports `file` composed with `selections`.
 pub fn import_with_selections(
     file: &Path,
     selections: &VariantSelections,
     options: &operandi_core::interchange::UsdImportOptions,
 ) -> R<operandi_core::interchange::Imported> {
-    let stage = read_with_selections(file, selections)?;
-    crate::import::build(&stage, file, options, &crate::FileAssets)
+    import_with(
+        file,
+        &Composed {
+            selections: Some(selections),
+            ..Default::default()
+        },
+        options,
+    )
 }
