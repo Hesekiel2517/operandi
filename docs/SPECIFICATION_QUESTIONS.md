@@ -10469,6 +10469,28 @@ No spec; built from Leo's report that the reference's Work Plane button aligns t
 - **WP-FIT-Q2 Nothing selected.** Built: a click goes back to the automatic plane through the origin. *Provisional.*
 - **WP-FIT-Q3 Settings.** Built: right-click on the button opens Work Plane Settings (as Snapping's button). *Provisional.*
 
+## LightWave LWO import and export (no spec; 2026-11-30, branch lwo-import, provisional)
+
+Built from the public LWO2/LWOB format documents; nothing here claims Modo parity.
+
+- LWO-Q01 **Colour space.** Surface colours (COLR) are read as sRGB and turned linear, and written back as sRGB. *Provisional.*
+- LWO-Q02 **Surface values to the material.** Base colour = COLR × DIFF; SPEC → Specular weight; GLOS → roughness 1 − GLOS; REFL → metalness; TRAN → transmission with RIND as IOR; LUMI → emission (colour × LUMI). Export inverts this (DIFF 1, so a round trip folds diffuse into the colour). *Provisional: approximate, not a renderer match.*
+- LWO-Q03 **Image layer order.** BLOKs are stacked by ordinal with the lowest at the bottom; only UV-projected IMAP layers on COLR, LUMI, SPEC, GLOS, REFL, TRAN come in. *Provisional.*
+- LWO-Q04 **Pivots.** A layer's pivot becomes the item position and points are stored relative to it (world places kept); a child's position is its pivot less its parent's. Export writes the item's world position as the pivot and bakes rotation and scale into the points. *Provisional.*
+- LWO-Q05 **LWO3.** Geometry chunks are read as LWO2's; surfaces come in by name with default settings and clips by their first still name. *Provisional: no public LWO3 document was used.*
+
+## LightWave LWS scene export and import (no spec; 2026-11-30, branch lws-scenes, provisional)
+
+Built from the public LWSC version 3 scene document; nothing here claims Modo parity.
+
+- LWS-Q01 **Object path.** Export writes the object file's absolute path in `LoadObjectLayer`; import tries that path, then beside the scene, then `Objects` beside it or one level up. *Provisional.*
+- LWS-Q02 **Zoom Factor.** Read as 2 × focal length / film width (1 / tan of half the horizontal field of view); import sets Film Fit to Horizontal. *Provisional.*
+- LWS-Q03 **Light intensity.** 100 % (1.0) means a new Operandi light of that kind's default intensity. *Provisional: no physical unit match.*
+- LWS-Q04 **Light colour.** Written and read as sRGB 0..1 (version 3); older files' 0..255 are divided by 255. *Provisional.*
+- LWS-Q05 **Spotlight cone.** `ConeAngle` is the half angle and `EdgeAngle` the soft edge, both degrees. Linear falloff (1) comes in as inverse distance. *Provisional.*
+- LWS-Q06 **Animation.** Export keys every frame of the scene range with linear spans; import keeps only the first key of each channel, with a note. *Provisional.*
+
+
 ## Hydra kit, Storm shadows (2026-11-29, branch hydra-h2, provisional)
 
 - HY-Q01 **Storm shadows off on the Mac.** Storm's shadow maps don't draw with Metal in OpenUSD 26.08, so the helper turns them on only when Hgi isn't Metal (OpenGL or Vulkan: Windows and Linux), for distant lights only, and on the Mac notes "Storm can't draw shadows on macOS yet". The non-Mac path hasn't been run (Storm ships on the Mac only so far). *Provisional.* TODO: recheck Storm shadows on Metal at the next OpenUSD update.
