@@ -346,7 +346,6 @@ fn pie_phrase_choices_match_the_registry() {
     for (entry, start, end) in [
         ("View", "fn view_named", "_ => return None"),
         ("Shading", "fn style_named", "_ => return None"),
-        ("Action Center", "fn center_named", "fn mode_named"),
         ("Toggle", "fn toggle_state", "_ => return None"),
     ] {
         let ArgType::Choice(choices) = registry::find(entry).unwrap().args[0].ty else {
@@ -358,6 +357,25 @@ fn pie_phrase_choices_match_the_registry() {
         }
         let listed: BTreeSet<String> = choices.iter().map(|c| c.to_string()).collect();
         assert_eq!(listed, words, "{entry}");
+    }
+}
+
+/// The `action center` command's choices are core's table of modes: each
+/// is a pick the menu makes too (or Part), and runs.
+#[test]
+fn action_center_choices_are_the_tables() {
+    let ArgType::Choice(choices) = registry::find("Action Center").unwrap().args[0].ty else {
+        panic!("Action Center takes a choice");
+    };
+    assert_eq!(choices, operandi_core::ACTION_CENTER_PHRASES);
+    for phrase in choices {
+        assert!(
+            *phrase == "part" || crate::view::action_center_menu::Pick::named(phrase).is_some(),
+            "{phrase}"
+        );
+        let mut a = box_app();
+        a.execute(&format!("action center {phrase}"));
+        assert!(!unknown(&a.status), "{phrase}: {}", a.status);
     }
 }
 

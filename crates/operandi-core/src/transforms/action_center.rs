@@ -4,6 +4,13 @@ use crate::{Mode, Result, Scene};
 use glam::{DMat3, DVec3};
 use std::collections::BTreeSet;
 
+// The table of named modes and its rules (`action_center_modes.rs`), with
+// the rest of the Action Center types.
+pub use super::action_center_modes::{
+    AxisRule, CentreRule, MODES as ACTION_CENTER_MODES, MenuRow as ActionCenterMenuRow, NamedMode,
+    PHRASES as ACTION_CENTER_PHRASES, ViewAnswers, menu as action_center_menu,
+};
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CenterMode {
     #[default]
@@ -93,6 +100,10 @@ pub enum AxisOrientation {
     Parent,
     /// The mesh item's own axes (Pivot; ACS table).
     Item,
+    /// A-ORIGIN: the World axes, always (Origin, Item World). `World` is
+    /// Automatic's and (none)'s axis rule, which may follow the work
+    /// plane; this one never does (`action_center_modes.rs`).
+    Origin,
     /// A-LOCAL: each cluster's own axes (`local_clusters`). With a centre
     /// rule that has one centre, the axes of the cluster holding the
     /// last-selected element (AC-RULES v6, "Mixing rules"). Resolved by
@@ -140,12 +151,24 @@ impl AxisOrientation {
             Self::Screen(_) => "Screen",
             Self::Parent => "Parent",
             Self::Item => "Item",
+            Self::Origin => "Origin",
             Self::Local => "Local",
+        }
+    }
+    /// The axes under `scene`. Automatic's and (none)'s rule (`World`,
+    /// the sheet's A-AUTO and A-NONE) follows the work plane when it has
+    /// been set off the world's ground plane (`Scene::workplane_axes`);
+    /// every other rule is [`AxisOrientation::basis`], and `Origin` is the
+    /// World axes always (ACR-Q38, Jason 2026-11-30).
+    pub fn basis_in(self, scene: &Scene) -> Result<DMat3> {
+        match self {
+            Self::World => Ok(scene.workplane_axes().unwrap_or(DMat3::IDENTITY)),
+            other => other.basis(),
         }
     }
     pub fn basis(self) -> Result<DMat3> {
         match self {
-            Self::World => Ok(DMat3::IDENTITY),
+            Self::World | Self::Origin => Ok(DMat3::IDENTITY),
             Self::Selection => Err("Selection axes come from the selection".into()),
             Self::Workplane(p) if p <= 2 => Ok(DMat3::from_cols(
                 crate::mesh::orient(DVec3::X, p),
@@ -163,6 +186,19 @@ impl AxisOrientation {
 pub struct ActionContext {
     pub center: CenterMode,
     pub axis: AxisOrientation,
+}
+impl Scene {
+    /// The work plane's axes when it has been set off the world's ground
+    /// plane: fixed to YZ or XY (Work Plane > Plane). The frame is that
+    /// plane's (`AxisOrientation::Workplane`): its normal on Y, as World's
+    /// Y is the ground's. `None` for the automatic work plane (picked per
+    /// view) and for one fixed to XZ, whose axes are the World's.
+    pub fn workplane_axes(&self) -> Option<DMat3> {
+        let plane = &self.workplane;
+        (plane.fixed && matches!(plane.plane, 1 | 2))
+            .then(|| AxisOrientation::Workplane(plane.plane).basis().ok())
+            .flatten()
+    }
 }
 impl ActionContext {
     /// The Local Action Center: each cluster about its own centre
@@ -293,7 +329,7 @@ impl ActionContext {
                 // The tool's own axes; the pivot service puts each
                 // cluster's axes in their place (`PivotRequest::resolve`).
                 AxisOrientation::Local => DMat3::IDENTITY,
-                axis => axis.basis()?,
+                axis => axis.basis_in(scene)?,
             },
         })
     }

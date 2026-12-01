@@ -105,7 +105,8 @@ pub fn item_frame(
             Some(parent) => own_axes(scene.world_matrix(parent)?),
             None => DMat3::IDENTITY,
         },
-        fixed => fixed.basis()?,
+        // Automatic's axes follow a work plane set off world (ACR-Q38).
+        fixed => fixed.basis_in(scene)?,
     };
     if !center.is_finite() || !basis.is_finite() {
         return Err("The action center must be finite".into());
@@ -155,7 +156,14 @@ impl PivotRequest<'_> {
     /// channels take the values. Empty when every selected item is locked.
     pub fn item_targets(&self) -> Result<Vec<ItemTarget>> {
         let (ids, several) = target_ids(self.scene)?;
-        let edit = if self.context != ActionContext::default() || self.placed.is_some() {
+        // (none) writes straight into the channels (ACR-Q31) while its
+        // axes are the World's; with the work plane set off world its
+        // axes are the work plane's (A-NONE is "as A-AUTO", ACR-Q38), so
+        // the items take the values in that frame.
+        let edit = if self.context != ActionContext::default()
+            || self.placed.is_some()
+            || self.scene.workplane_axes().is_some()
+        {
             ItemEdit::About
         } else if several {
             ItemEdit::ChannelsWorldMove
