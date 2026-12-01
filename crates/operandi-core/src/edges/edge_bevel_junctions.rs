@@ -434,6 +434,114 @@ pub(crate) fn profile(
         .collect()
 }
 
+/// How a strip's profile rows are drawn: [`profile`]'s settings, and
+/// whether both side points slid from the old point ([`profile_corner`]).
+struct RowShape<'a> {
+    rows: u32,
+    depth: f64,
+    square: bool,
+    shaped: Option<&'a [glam::DVec2]>,
+    at_point: bool,
+}
+
+/// The one other selected edge at `v`'s point when exactly two selected
+/// edges meet there (a strip turning a corner), its far point; `None` at a
+/// strip's open end or where three or more strips meet.
+fn turn_partner(fan: &[Corner], other: u32, is_sel: impl Fn(u32) -> bool) -> Option<u32> {
+    let mut found: Vec<u32> = fan
+        .iter()
+        .flat_map(|c| [c.prev, c.next])
+        .filter(|&s| is_sel(s))
+        .collect();
+    found.sort_unstable();
+    found.dedup();
+    match found[..] {
+        [x, y] if x == other => Some(y),
+        [x, y] if y == other => Some(x),
+        _ => None,
+    }
+}
+
+/// How far (in reaches, the side points' larger distance from the old
+/// point) a turning corner's row may sit before it counts as runaway: a
+/// mitre at a very sharp turn reaches about three widths (the side lines'
+/// limit in the polygon), so beyond four the two runs are near parallel
+/// and their rows don't really meet.
+const TURN_ROW_REACH: f64 = 4.;
+
+/// The profile rows between side points `a` and `b` at the end at `v` of
+/// the strip along `v`→`other`.
+///
+/// Where the strip turns a corner into the strip along `v`→`turn` (a
+/// tester's pleated wall, issue #220 follow-up, 2026-12-01), each strip's
+/// round is drawn across its own edge (the side points seen along it) and
+/// carried along it, and each row sits where the two strips' rows meet:
+/// the corner is the mitre of two straight rounded strips, so the rows
+/// keep their even spacing through it. A single round between the side
+/// points leaned toward one strip and bunched the rows on one side with a
+/// kink at the fold.
+fn end_rows(
+    v: DVec3,
+    other: DVec3,
+    turn: Option<DVec3>,
+    (a, b): (DVec3, DVec3),
+    upright: Option<DVec3>,
+    shape: &RowShape,
+) -> Vec<DVec3> {
+    let draw = |corner: DVec3, a: DVec3, b: DVec3| {
+        profile(
+            corner,
+            a,
+            b,
+            shape.rows,
+            shape.depth,
+            shape.square,
+            shape.shaped,
+        )
+    };
+    let across = |far: DVec3| {
+        let axis = (far - v).normalize_or_zero();
+        let flat = |q: DVec3| q - axis * (q - v).dot(axis);
+        (axis, draw(v, flat(a), flat(b)))
+    };
+    // Loop Slide on keeps its measured profile (EBC-Q-RND1): a circle, or
+    // the quarter circle stretched about the old point.
+    if let (None, Some(turn), false) = (upright, turn, shape.at_point) {
+        let ((d1, r1), (d2, r2)) = (across(other), across(turn));
+        let reach = TURN_ROW_REACH * a.distance(v).max(b.distance(v));
+        let met: Option<Vec<DVec3>> = r1
+            .iter()
+            .zip(&r2)
+            .map(|(&x, &y)| lines_meet(x, d1, y, d2).filter(|m| m.distance(v) <= reach))
+            .collect();
+        if let Some(rows) = met {
+            return rows;
+        }
+    }
+    let corner = upright.unwrap_or_else(|| profile_corner(v, other, a, b, shape.at_point));
+    draw(corner, a, b)
+}
+
+/// Where the lines `x + s·d1` and `y + t·d2` meet: the midpoint of their
+/// closest points (they meet exactly when they share a plane). `None` when
+/// they're parallel.
+fn lines_meet(x: DVec3, d1: DVec3, y: DVec3, d2: DVec3) -> Option<DVec3> {
+    let r = x - y;
+    let (aa, bb, cc) = (d1.dot(d1), d1.dot(d2), d2.dot(d2));
+    let (dd, ee) = (d1.dot(r), d2.dot(r));
+    let den = aa * cc - bb * bb;
+    if den <= PARALLEL_SIN2 * aa * cc {
+        return None;
+    }
+    let s = (bb * ee - cc * dd) / den;
+    let t = (aa * ee - bb * dd) / den;
+    Some((x + d1 * s + y + d2 * t) / 2.)
+}
+
+/// Two strips this close to in line (sin² of the angle between their
+/// edges, about 0.06°) carry straight on: their rows are the same.
+const PARALLEL_SIN2: f64 = 1e-6;
+
 #[cfg(test)]
 mod profile_tests {
     use super::*;
@@ -1909,7 +2017,6 @@ fn general_with(
             } else {
                 let mut ids = Vec::new();
                 let (a, b) = (out.vertices[q1 as usize], out.vertices[q2 as usize]);
-                let corner = profile_corner(p(v), p(other), a, b, !chamfer && options.loop_slide);
                 // No Mitering (the tester's report, 2026-11-24: straight was
                 // good but flat): a strip ending on a rounded outline keeps
                 // its round, but in the upright plane through its two end
@@ -1934,15 +2041,15 @@ fn general_with(
                         Some(tp + e * (s - tp).dot(e))
                     })
                     .flatten();
-                let points = profile(
-                    upright.unwrap_or(corner),
-                    a,
-                    b,
+                let shape = RowShape {
                     rows,
                     depth,
                     square,
-                    shaped.as_deref(),
-                );
+                    shaped: shaped.as_deref(),
+                    at_point: !chamfer && options.loop_slide,
+                };
+                let turn = turn_partner(&corners[&v], other, |s| is_sel(v, s)).map(p);
+                let points = end_rows(p(v), p(other), turn, (a, b), upright, &shape);
                 for (k, q) in points.into_iter().enumerate() {
                     let id = push(&mut out, q)?;
                     defs.insert(
