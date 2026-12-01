@@ -113,8 +113,8 @@ You move around with the **Alt** key held down and a mouse drag in the
 | Zoom to a box | **Alt+Control** + right drag a rectangle |
 
 As soon as you hold the keys over a view, and while you drag, the
-pointer turns into a sign for what the drag does: a circling arrow to
-orbit, arrows in four directions to pan, a magnifier to zoom.
+pointer shows what the drag does: a hand to orbit (closed while you
+drag), a four-way cross to pan, a magnifier to zoom.
 
 You can also drag the **Navigation buttons** at the right of the
 **View header** to pan, orbit and zoom without a key held.
