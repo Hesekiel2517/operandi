@@ -497,3 +497,48 @@ fn floating_views_reopen_after_a_restart_and_leave_the_layout_file() {
     let [view]: [u32; 1] = a.views.group_views(Some(window.id)).try_into().unwrap();
     assert_eq!(a.cameras[&view], camera);
 }
+
+#[test]
+fn a_click_or_key_asks_for_one_more_frame_then_the_app_rests() {
+    // What a click does often lands after the panels showing it drew; an
+    // idle app draws only on input, so the click showed on the next move.
+    let ctx = Context::default();
+    for _ in 0..3 {
+        let _ = ctx.run(Default::default(), |_| {});
+    }
+    let delay = |events: Vec<Event>| {
+        let out = ctx.run(
+            RawInput {
+                events,
+                ..Default::default()
+            },
+            crate::follow_input,
+        );
+        out.viewport_output[&ViewportId::ROOT].repaint_delay
+    };
+    let at = pos2(10., 10.);
+    let click = |pressed| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    assert_eq!(delay(vec![click(true)]), std::time::Duration::ZERO);
+    assert_eq!(delay(vec![click(false)]), std::time::Duration::ZERO);
+    assert_eq!(
+        delay(vec![Event::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }]),
+        std::time::Duration::ZERO
+    );
+    let _ = ctx.run(Default::default(), |_| {});
+    assert_eq!(
+        delay(Vec::new()),
+        std::time::Duration::MAX,
+        "nothing happened: no frame asked"
+    );
+}
