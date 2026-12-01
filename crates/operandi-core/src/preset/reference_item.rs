@@ -23,8 +23,8 @@
 //! the scene's shader tree, so its polygons use this scene's material of
 //! the same name, else the default. Environments in the file are left
 //! out (a scene has its own). Make Local brings the materials in.
-use crate::preset::{Preset, PresetHeader, PresetKind};
 use crate::Result;
+use crate::preset::{Preset, PresetHeader, PresetKind};
 use std::collections::HashMap;
 use std::path::Path;
 
