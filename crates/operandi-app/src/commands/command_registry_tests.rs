@@ -328,7 +328,11 @@ fn every_sub_parser_is_read_by_the_registry_test() {
         let from = source.find(start).unwrap();
         let to = from + source[from..].find(end).unwrap();
         for line in source[from..to].lines() {
-            if let Some(rest) = line.trim().strip_prefix("if self.")
+            // `if self.a(..)` or a further `|| self.b(..)` line of it.
+            let line = line.trim();
+            if let Some(rest) = line
+                .strip_prefix("if self.")
+                .or_else(|| line.strip_prefix("|| self."))
                 && let Some((name, _)) = rest.split_once('(')
                 && !name.contains('.')
             {
