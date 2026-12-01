@@ -301,3 +301,17 @@ fn every_sample_imports() {
         t.elapsed().as_secs_f64()
     );
 }
+
+#[test]
+fn an_x_up_axis_is_passed_on_as_written() {
+    let path =
+        std::env::temp_dir().join(format!("operandi-read-rs-up-x-{}.usda", std::process::id()));
+    std::fs::write(
+        &path,
+        "#usda 1.0\n(\n    upAxis = \"X\"\n)\n\ndef Xform \"A\"\n{\n}\n",
+    )
+    .unwrap();
+    let stage = read_rs::read(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(stage.up_axis, "X", "the C++ reader says X too");
+}

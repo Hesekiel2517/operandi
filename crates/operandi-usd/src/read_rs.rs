@@ -1355,9 +1355,15 @@ impl Walker {
 
     /// The whole description (C++ `Walker::json`).
     fn json(&mut self) -> R<J> {
-        let up = geom::stage_up_axis(&self.stage)
-            .map(|a| a.as_token().to_string())
-            .unwrap_or_else(|_| "Y".into());
+        // The token as authored, like C++ UsdGeomGetStageUpAxis: the typed
+        // reading refuses "X", which the C++ reader passes on.
+        use openusd_schemas::geom::StageMetadata as _;
+        let up = match self.stage.up_axis() {
+            Ok(Some(token)) => token.as_str().to_string(),
+            _ => geom::stage_up_axis(&self.stage)
+                .map(|a| a.as_token().to_string())
+                .unwrap_or_else(|_| "Y".into()),
+        };
         let mpu = geom::stage_meters_per_unit(&self.stage).unwrap_or(0.01);
         let default_prim = self
             .stage
