@@ -288,6 +288,10 @@ OU_API int ou_stage_set_time(OuStage *stage, double fps, double start, double en
  *                  "values": [...]}]}.
  * An Xform written with no ops (the identity) gets translate, rotate and
  * scale ops first. */
+/* Adds a reference to `asset` (a USD file; its default prim) on the prim at
+ * `path`: a Reference item (ABI 12). The prim's customData
+ * operandi:reference = true marks it for the import. */
+OU_API int ou_add_reference(OuStage *stage, const char *path, const char *asset, char *error, size_t error_len);
 OU_API int ou_set_samples(OuStage *stage, const char *path, const char *json, char *error, size_t error_len);
 OU_API int ou_define_xform(OuStage *stage,
                            const char *parent,

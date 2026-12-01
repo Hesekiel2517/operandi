@@ -72,6 +72,8 @@ mod read_rs_origin;
 mod read_rs_origin_tests;
 #[cfg(all(test, feature = "usd-reader-rs"))]
 mod read_rs_tests;
+#[cfg(test)]
+mod reference_usd_tests;
 pub mod render_usd;
 #[cfg(all(test, feature = "usd"))]
 mod render_usd_tests;
@@ -200,8 +202,10 @@ pub fn export(path: &Path, scene: &Scene, format: ExportFormat) -> Result<Export
         return Err(format!("{} isn't a USD format", format.label()));
     }
     interchange::refuse_scene_file(path)?;
-    let plan = plan(scene, &interchange::io_options())?;
-    if plan.polygons == 0 && plan.curves == 0 {
+    let mut plan = plan(scene, &interchange::io_options())?;
+    relative_references(&mut plan.prims, path.parent().unwrap_or(Path::new("")));
+    let references = scene.items.iter().any(|i| i.reference.is_some());
+    if plan.polygons == 0 && plan.curves == 0 && !references {
         return Err("Nothing to export: no item has polygons or curves".into());
     }
     let mut plan = plan;
@@ -212,6 +216,37 @@ pub fn export(path: &Path, scene: &Scene, format: ExportFormat) -> Result<Export
         polygons: plan.polygons,
         notes,
     })
+}
+
+/// Reference arcs to files below the exported file's folder become
+/// relative ("./props/chair.usda"), so the two can move together; others
+/// keep their full path.
+fn relative_references(prims: &mut [plan::XformPrim], folder: &Path) {
+    for prim in prims {
+        if let Some(file) = &mut prim.reference
+            && let Some(rel) = relative_asset(Path::new(file), folder)
+        {
+            *file = rel;
+        }
+        relative_references(&mut prim.children, folder);
+    }
+}
+
+/// `file` as "./a/b.usda" when it is below `folder`.
+fn relative_asset(file: &Path, folder: &Path) -> Option<String> {
+    let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    // The file's folder, not the file, is resolved: a file not written yet
+    // can't be, and its folder may be reached through a link.
+    let file = match (file.parent(), file.file_name()) {
+        (Some(parent), Some(name)) => canonical(parent).join(name),
+        _ => canonical(file),
+    };
+    let rel = file.strip_prefix(canonical(folder)).ok()?.to_path_buf();
+    let parts: Vec<String> = rel
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    (!parts.is_empty()).then(|| format!("./{}", parts.join("/")))
 }
 
 /// The temporary `export` writes first: hidden, same folder, and keeping

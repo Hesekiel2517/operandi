@@ -126,6 +126,11 @@ pub struct XformPrim {
     /// Time samples of its animated transform, camera or light values
     /// (anim_usd.rs, TL-81).
     pub anim: Option<Box<crate::anim_usd::Samples>>,
+    /// A Reference item linking a USD file (reference_item.rs): the
+    /// file, written as a reference arc on this Xform; the file's own
+    /// items are left out. `export` makes it relative to the exported
+    /// file when it lies below its folder.
+    pub reference: Option<String>,
 }
 
 /// One USD mesh: an item's plain polygons, or its subdivision polygons.
@@ -355,7 +360,27 @@ fn item_prim(
     if depth > MAX_DEPTH {
         return Err("The item hierarchy is too deep to export".into());
     }
-    let siblings: &[&Item] = children.get(&item.id).map_or(&[], Vec::as_slice);
+    // A Reference item linking a USD file is written as a reference arc:
+    // the file's items (evaluated members) stay out. Other linked files
+    // (an Operandi scene, OBJ...) can't be USD references, so their items
+    // are written as geometry.
+    let reference = item
+        .reference
+        .as_ref()
+        .filter(|r| operandi_core::interchange::is_usd(std::path::Path::new(&r.file)))
+        .map(|r| r.file.clone());
+    let linked = |c: &Item| {
+        reference.is_some()
+            && operandi_core::reference_item::member_reference(c.id) == Some(item.id)
+    };
+    let siblings: Vec<&Item> = children
+        .get(&item.id)
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .copied()
+        .filter(|c| !linked(c))
+        .collect();
+    let siblings: &[&Item] = &siblings;
     let (scattered, instancers) =
         crate::point_instancer::scatters(scene, siblings, children, plan, notes);
     let mut kids = Vec::new();
@@ -530,6 +555,7 @@ fn item_prim(
         children: kids,
         instancers,
         anim,
+        reference,
     }))
 }
 
@@ -627,6 +653,7 @@ pub(crate) fn instance_prototype(
         children: Vec::new(),
         instancers: Vec::new(),
         anim: None,
+        reference: None,
     });
     let k = plan.prototypes.len() - 1;
     notes.prototype_of.insert(source_id, k);

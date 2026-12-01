@@ -251,6 +251,13 @@ unsafe extern "C" {
         error: *mut c_char,
         error_len: usize,
     ) -> i32;
+    fn ou_add_reference(
+        stage: *mut OuStage,
+        path: *const c_char,
+        asset: *const c_char,
+        error: *mut c_char,
+        error_len: usize,
+    ) -> i32;
     fn ou_set_samples(
         stage: *mut OuStage,
         path: *const c_char,
@@ -575,6 +582,17 @@ impl Stage {
         // SAFETY: live stage, valid C strings, TEXT_LEN error buffer.
         self.call(|error| unsafe {
             ou_set_samples(self.0, path.as_ptr(), json.as_ptr(), error, TEXT_LEN)
+        })
+    }
+
+    /// A Reference item's file as a reference arc on the Xform at `path`
+    /// (ABI 12).
+    pub fn add_reference(&self, path: &str, asset: &str) -> Result<()> {
+        let path = c_string(path);
+        let asset = c_string(asset);
+        // SAFETY: live stage, valid C strings, TEXT_LEN error buffer.
+        self.call(|error| unsafe {
+            ou_add_reference(self.0, path.as_ptr(), asset.as_ptr(), error, TEXT_LEN)
         })
     }
 
@@ -1081,6 +1099,7 @@ pub fn write(
         children: Vec::new(),
         instancers: Vec::new(),
         anim: None,
+        reference: None,
     };
     let root_path = stage.define_xform("/", &root, plan.root_matrix)?;
     stage.set_kind(&root_path, crate::kind::Kind::Assembly.token())?;
@@ -1178,6 +1197,7 @@ fn plain_xform(name: &str, visible: bool) -> XformPrim {
         children: Vec::new(),
         instancers: Vec::new(),
         anim: None,
+        reference: None,
     }
 }
 
@@ -1226,6 +1246,9 @@ fn write_prim(
     };
     if let Some(kind) = kind {
         stage.set_kind(&path, kind.token())?;
+    }
+    if let Some(asset) = &prim.reference {
+        stage.add_reference(&path, asset)?;
     }
     for mesh in &prim.meshes {
         let at = write_mesh(stage, &path, mesh, written.materials)?;

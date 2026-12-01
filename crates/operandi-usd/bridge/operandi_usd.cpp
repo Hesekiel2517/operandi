@@ -422,6 +422,26 @@ int ou_define_skel(OuStage *stage, const char *json, char *error, size_t error_l
 
 /* Animation time samples (TL-81/82); see operandi_usd.h. Operandi's own
  * code (not adapted from Blender). */
+int ou_add_reference(OuStage *stage, const char *path, const char *asset, char *error, size_t error_len)
+{
+  return guarded(error, error_len, "Couldn't write a reference", [&](std::string &message) {
+    if (stage == nullptr || path == nullptr || asset == nullptr) {
+      message = "no stage, path or asset";
+      return false;
+    }
+    pxr::UsdPrim prim = stage->stage->GetPrimAtPath(pxr::SdfPath(path));
+    if (!prim) {
+      message = std::string("no prim at ") + path;
+      return false;
+    }
+    if (!prim.GetReferences().AddReference(std::string(asset))) {
+      return false;
+    }
+    prim.SetCustomDataByKey(pxr::TfToken("operandi:reference"), pxr::VtValue(true));
+    return true;
+  });
+}
+
 int ou_set_samples(OuStage *stage, const char *path, const char *json, char *error, size_t error_len)
 {
   return guarded(error, error_len, "Couldn't write time samples", [&](std::string &message) {

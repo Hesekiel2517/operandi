@@ -38,7 +38,7 @@ Inside a project, referenced files in the project folder are saved relative to i
 
 - Environments in a referenced file are left out: your scene keeps its own.
 - The referenced file's materials aren't added to your Shading panel. Its polygons use a material of the same name in your scene if there is one, else the default. **Make Local** brings the file's materials in.
-- Exports write what the Reference item shows, as ordinary geometry.
+- **File > Export ▸ USD** writes a Reference item that links a USD file as a USD reference to that file, not a copy, so the exported scene stays small and follows the file too. A file below the exported file's folder is referenced by a relative path. Other exports, and references to files that aren't USD, write what the Reference item shows as ordinary geometry.
 - A scene with a Reference item saves as a version older builds of Operandi can't open.
 
 ## Commands
