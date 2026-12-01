@@ -86,6 +86,9 @@ if [ "$PLATFORM" = Windows ]; then
     # Cycles and the libraries it loads (gather-cycles-libs.py put them all
     # in bin/).
     cp "$INSTALL"/bin/*.dll "$STAGE/"
+    # Cycles' GPU kernels and kernel sources, found next to Operandi.exe
+    # (operandi_cycles::resource_path).
+    cp -R "$INSTALL/share/cycles" "$STAGE/cycles"
     # The Microsoft C++ runtime, so the PC doesn't need the Visual C++
     # Redistributable installed (Microsoft allows shipping these files).
     VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
@@ -122,6 +125,10 @@ fi
 mkdir -p "$STAGE/usr/bin" "$STAGE/usr/lib"
 cp "$TARGET"/release/operandi-app "$STAGE/usr/bin/operandi"
 cp -P "$INSTALL"/lib/*.so* "$STAGE/usr/lib/"
+# Cycles' GPU kernels and kernel sources, found from usr/bin as
+# ../share/cycles (operandi_cycles::resource_path).
+mkdir -p "$STAGE/usr/share"
+cp -R "$INSTALL/share/cycles" "$STAGE/usr/share/cycles"
 cat > "$STAGE/AppRun" <<EOF
 #!/bin/sh
 HERE="\$(dirname "\$(readlink -f "\$0")")"

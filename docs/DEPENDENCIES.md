@@ -819,6 +819,20 @@ none of it. Its licence, contributor list and the licences of the parts
 inside it (MikkTSpace, sky model, OSL shader code) are in
 `docs/licenses/cycles/`.
 
+**GPU kernels on Linux and Windows** (2026-12-01): when the build machine
+has the compilers, `scripts/build-cycles.sh` compiles Cycles' own
+(Apache-2.0) kernel sources for NVIDIA cards with nvcc from NVIDIA's CUDA
+Toolkit, and for AMD cards with hipcc from AMD's ROCm / HIP SDK (MIT and
+Apache-2.0 LLVM), and ships the results in `share/cycles/lib`. Only that
+compiled output ships; no CUDA or ROCm file is copied in. NVIDIA's CUDA
+licence lets programs distribute what nvcc compiles. At run time Cycles
+loads the graphics driver's own libraries (`libcuda` / `nvcuda.dll`,
+`libamdhip64` / `amdhip64.dll`) from the user's system, the way Blender
+does, as GPL v3's system library rule allows. OptiX is not used: its SDK
+headers come under NVIDIA's SDK licence, which says they mustn't become
+subject to an open source licence, so using them needs the maintainer's
+decision first.
+
 The viewport's drawing of node graph layers (MaterialX stage 5,
 2026-11-20) rewrites some of Cycles' kernel sums in Operandi's own
 source, in every build: `operandi-core/src/materials/cycles_noise.rs` (hashes,

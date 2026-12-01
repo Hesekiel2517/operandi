@@ -3375,10 +3375,15 @@ void sync_scene(Kept &kept, Scene *scene, const OcMesh *meshes, uint32_t mesh_co
   sync_meshes(kept, scene, meshes, mesh_count, s);
 }
 
-/* The GPU when asked for and present, otherwise the CPU. */
+/* Set once a GPU render fails (no kernel for this card, a driver or HIP
+ * runtime too old, out of graphics memory...): the rest of this run renders
+ * on the CPU instead of failing every time. */
+std::atomic<bool> gpu_failed{false};
+
+/* The GPU when asked for, present and not failed, otherwise the CPU. */
 DeviceInfo pick_device(const OcSettings &s)
 {
-  if (s.use_gpu) {
+  if (s.use_gpu && !gpu_failed) {
     const vector<DeviceInfo> gpus = Device::available_devices(DEVICE_MASK_METAL | DEVICE_MASK_CUDA |
                                                               DEVICE_MASK_OPTIX | DEVICE_MASK_HIP |
                                                               DEVICE_MASK_ONEAPI);
@@ -3774,6 +3779,22 @@ extern "C" void oc_session_free(OcSession *session)
   }
 }
 
+namespace {
+
+/* True when `error` came from Cycles itself (a device, kernel or render
+ * failure), not from Operandi's input checks or a cancel; only those are
+ * worth retrying on the CPU. */
+bool failed_in_cycles(const char *error)
+{
+  if (error == nullptr) {
+    return false;
+  }
+  const std::string message(error);
+  return message.rfind("Cycles", 0) == 0 && message != "Cycles found no render device";
+}
+
+}  // namespace
+
 extern "C" int oc_session_render(OcSession *session,
                                  const OcMesh *meshes,
                                  uint32_t mesh_count,
@@ -3792,6 +3813,16 @@ extern "C" int oc_session_render(OcSession *session,
   }
   /* Exceptions must not cross into Rust. */
   try {
+    const bool on_gpu = pick_device(*settings).type != DEVICE_CPU;
+    const int result = render(
+        *session, meshes, mesh_count, *settings, rgba_out, control, report, error, error_len);
+    if (result == 0 || !on_gpu || !failed_in_cycles(error)) {
+      return result;
+    }
+    /* The GPU couldn't render it: say why on the console, then render this
+     * and every later picture on the CPU (pick_device). */
+    std::fprintf(stderr, "Operandi: GPU render failed (%s); using the CPU from now on\n", error);
+    gpu_failed = true;
     return render(*session, meshes, mesh_count, *settings, rgba_out, control, report, error, error_len);
   }
   catch (const std::exception &e) {

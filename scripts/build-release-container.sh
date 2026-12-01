@@ -24,5 +24,6 @@ podman run --rm \
     -e OPERANDI_CYCLES_OUT=development/cycles-rocky8 \
     -e CARGO_TARGET_DIR=/src/target-rocky8 \
     -e OPERANDI_RELEASE_OUTPUT=/out \
+    -e OPERANDI_CYCLES_GPU="${OPERANDI_CYCLES_GPU:-require}" \
     ${OPERANDI_DEFAULT_UPDATE_CHANNEL:+-e OPERANDI_DEFAULT_UPDATE_CHANNEL="$OPERANDI_DEFAULT_UPDATE_CHANNEL"} \
     "$IMAGE" scripts/build-release.sh
