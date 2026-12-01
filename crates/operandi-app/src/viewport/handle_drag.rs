@@ -269,7 +269,7 @@ impl Operandi {
                     let b = p - o;
                     let angle = (a.x * b.y - a.y * b.x).atan2(a.dot(b));
                     params.delta[axis] +=
-                        angle.to_degrees() as f64 * direction.dot(self.camera.basis().3).signum();
+                        angle.to_degrees() as f64 * self.ring_turn_sign(direction);
                     // Ctrl held as the drag began: whole steps of Rotation
                     // Snap Angle.
                     if self.handle_constrain {
@@ -585,10 +585,12 @@ impl Operandi {
                         .unwrap_or(0)
                 };
                 let (about_up, about_right) = (nearest(up), nearest(right));
+                // A mirror-image frame (S-09) turns the other way round.
+                let handed = frame.basis.determinant().signum();
                 params.delta[about_up] +=
-                    d.x as f64 * 0.5 * frame.basis.col(about_up).dot(up).signum();
+                    d.x as f64 * 0.5 * frame.basis.col(about_up).dot(up).signum() * handed;
                 params.delta[about_right] +=
-                    d.y as f64 * 0.5 * frame.basis.col(about_right).dot(right).signum();
+                    d.y as f64 * 0.5 * frame.basis.col(about_right).dot(right).signum() * handed;
                 // HM-20/21: Ctrl (held at the press) turns in whole steps of
                 // Rotation Snap Angle, on a haul as on a ring.
                 if self.handle_constrain {

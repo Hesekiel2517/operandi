@@ -34,8 +34,8 @@ renderer that is installed but can't run on this computer shows as
 
 ## Arnold
 
-Autodesk's **Arnold** can render through the Hydra kit too. Arnold isn't
-part of Operandi: it's free to download from Autodesk, and without an
+The **Arnold** renderer can render through the Hydra kit too. Arnold isn't
+part of Operandi: it's a free download from its maker, and without an
 Arnold licence its pictures carry a watermark. Once it's set up, **Arnold
 (Hydra)** appears in the **Renderer** choice and renders with F9 and
 **Render Range**, with Arnold's own settings under **Renderer Settings**
@@ -43,8 +43,8 @@ Arnold licence its pictures carry a watermark. Once it's set up, **Arnold
 
 For now this needs a Mac and building one small plug-in yourself:
 
-1. Sign in at manage.autodesk.com with a free Autodesk account and
-   download the **Arnold SDK** for macOS (version 7.5.4 or later in the
+1. Sign in to Arnold's download site with a free account from its maker
+   and download the **Arnold SDK** for macOS (version 7.5.4 or later in the
    7.5 series; a file like `Arnold-7.5.4.2-darwin.tgz`).
 2. Unpack it somewhere it can stay, for example
    `~/Developer/Arnold-7.5.4.2-darwin`. Don't move it later: the plug-in
@@ -57,8 +57,8 @@ For now this needs a Mac and building one small plug-in yourself:
    ARNOLD_SDK=~/Developer/Arnold-7.5.4.2-darwin scripts/build-hydra-arnold.sh
    ```
 
-   The second script downloads Autodesk's open-source Hydra plug-in for
-   Arnold (arnold-usd) and builds it into the kit.
+   The second script downloads Arnold's open-source Hydra plug-in
+   (arnold-usd) and builds it into the kit.
 4. Run Operandi from that checkout with the built kit, as the kit's
    README says (`OPERANDI_BUNDLED_KITS=$PWD/development/hydra/kit`).
 

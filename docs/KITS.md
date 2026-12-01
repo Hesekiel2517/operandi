@@ -23,6 +23,11 @@ The user guide's page for people installing kits is
 
 Kits written for an older API keep working unchanged: an
 `api_version = 1` or `2` kit loads and behaves exactly as it always did.
+A kit that needs something from a later Operandi release without a new
+kit API (a command, a panel feature) says so with `min_operandi = "0.2.0"`
+in `[kit]`; an older Operandi refuses it with "needs Operandi 0.2.0 or
+newer", and the install dialog shows "Works with Operandi 0.2.0 or newer"
+([kit.toml reference](guide/src/kits/manifest.md#which-operandi-min_operandi)).
 
 ## Kit reach
 
