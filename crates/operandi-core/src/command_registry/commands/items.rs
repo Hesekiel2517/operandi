@@ -618,7 +618,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         ],
         )
         .example("item.drop action:match_position destination:1"),
-    script("item.transform", Items, "Sets an item's translation, rotation (radians) or scale.")
+    script("item.transform", Items, "Sets an item's translation, rotation (radians), scale or shear.")
         .during_transform_tool()
         .operandi()
         .undo()
@@ -640,6 +640,11 @@ pub(super) const COMMANDS: &[Entry] = &[
                 "scale",
                 "[x, y, z]",
                 "Scale factors, absolute (1 = unscaled).",
+            ),
+            jopt(
+                "shear",
+                "[x, y, z]",
+                "The lean as [XY, XZ, YZ], absolute (0 = none): XY is how far the item's Y axis leans toward X per unit of Y, XZ Z toward X, YZ Z toward Y.",
             ),
         ],
         ),

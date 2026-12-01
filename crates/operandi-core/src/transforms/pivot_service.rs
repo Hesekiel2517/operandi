@@ -530,6 +530,11 @@ pub fn item_pivot_frame(context: ActionContext, scene: &Scene) -> Option<Result<
             None => DMat4::IDENTITY,
         };
         let axes = |m: DMat4| {
+            // A leaning item (item_shear.rs) shows its square axes: X as
+            // it is, Y made square to it, as in Item mode.
+            if crate::item_shear::leans(m) {
+                return crate::item_pivots::own_axes(m);
+            }
             let l = DMat3::from_mat4(m);
             DMat3::from_cols(
                 l.x_axis.normalize_or(DVec3::X),

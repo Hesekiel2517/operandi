@@ -115,6 +115,13 @@ fn freeze_each_part_keeps_parent_and_child_in_place() {
         select(&mut e, &[parent]);
         let before = e.scene.clone();
         freeze(&mut e, &[parent], part).unwrap();
+        if part == TransformReset::Shear {
+            // Nothing leans here: nothing to bake, no undo step (the
+            // leaning case is in item_shear.rs).
+            assert_eq!(e.scene, before);
+            assert!(e.history.undo.is_empty());
+            continue;
+        }
         same_points(&world_points(&e, parent), &points);
         same_matrix(e.scene.world_matrix(child).unwrap(), child_world);
         let t = &e.scene.item(parent).unwrap().transform;
@@ -210,7 +217,10 @@ fn offset_mesh_with_rotation_stays_put_for_rotation_and_all() {
 }
 
 #[test]
-fn rotation_freeze_that_would_shear_a_child_is_skipped_with_a_note() {
+fn rotation_freeze_under_uneven_scale_leans_the_child_and_nothing_moves() {
+    // The parent's turn goes into its points; under its uneven scale the
+    // child's channels can only stay put with a lean (item_shear.rs; the
+    // Freeze was skipped with a note before items could hold one).
     let mut e = editor();
     let parent = add_cube(
         &mut e,
@@ -218,15 +228,24 @@ fn rotation_freeze_that_would_shear_a_child_is_skipped_with_a_note() {
         transform([0.; 3], [0., 0., 30.], [1., 3., 1.]),
         None,
     );
-    let _child = add_cube(
+    let child = add_cube(
         &mut e,
         DVec3::ZERO,
         transform([0.; 3], [0., 0., 20.], [1.; 3]),
         Some(parent),
     );
     let before = e.scene.clone();
-    let err = freeze(&mut e, &[parent], TransformReset::Rotation).unwrap_err();
-    assert!(err.contains("shear"), "{err}");
+    let (parent_points, child_points) = (world_points(&e, parent), world_points(&e, child));
+    freeze(&mut e, &[parent], TransformReset::Rotation).unwrap();
+    same_points(&parent_points, &world_points(&e, parent));
+    same_points(&child_points, &world_points(&e, child));
+    assert_eq!(
+        e.scene.item(parent).unwrap().transform.rotation,
+        DVec3::ZERO
+    );
+    assert!(e.scene.item(child).unwrap().transform.shear.x.abs() > 0.1);
+    assert!(e.transform_note.is_none());
+    e.dispatch(Command::Undo).unwrap();
     assert_eq!(e.scene, before);
 }
 
@@ -433,8 +452,12 @@ fn script_commands_act_on_the_item_selection() {
     command_line::run_line(&mut e, "transform.reset translation")
         .unwrap()
         .unwrap();
+    // Shear is a part too (item_shear.rs); a word that isn't one is refused.
+    command_line::run_line(&mut e, "transform.reset shear")
+        .unwrap()
+        .unwrap();
     assert!(
-        command_line::run_line(&mut e, "transform.reset shear")
+        command_line::run_line(&mut e, "transform.reset skew")
             .unwrap()
             .is_err()
     );

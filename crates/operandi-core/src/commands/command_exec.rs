@@ -623,6 +623,9 @@ pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Op
             if let Some(v) = a.get("scale") {
                 transform.scale = vec3(v)?;
             }
+            if let Some(v) = a.get("shear") {
+                transform.shear = vec3(v)?;
+            }
             Command::ItemTransform {
                 item: id,
                 transform,

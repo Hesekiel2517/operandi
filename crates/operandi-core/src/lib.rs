@@ -198,6 +198,8 @@ pub mod item_list;
 pub mod item_put;
 #[path = "scene_items/item_query.rs"]
 pub mod item_query;
+#[path = "scene_items/item_shear.rs"]
+pub mod item_shear;
 #[path = "scene_items/item_target.rs"]
 pub mod item_target;
 #[path = "scene_items/item_transform_ops.rs"]

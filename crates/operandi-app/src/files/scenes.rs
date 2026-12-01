@@ -1088,7 +1088,7 @@ pub(crate) fn last_mesh_dialog(question: &str) -> form::Dialog {
 
 #[cfg(test)]
 #[test]
-fn hierarchy_delete_status_describes_only_the_committed_reparenting() {
+fn hierarchy_delete_keeps_every_child_in_place_with_no_note() {
     use operandi_core::item_delete::ChildrenOnDelete;
 
     let mut a = crate::tests::box_app();
@@ -1113,18 +1113,28 @@ fn hierarchy_delete_status_describes_only_the_committed_reparenting() {
     a.editor.scene.select_item(Some(parent));
     a.editor.scene.selection.mode = Mode::Item;
     let before = a.editor.scene.clone();
-    let rotated_local = before.item(rotated).unwrap().transform.clone();
+    let rotated_world = before.world_matrix(rotated).unwrap();
     let ordinary_world = before.world_matrix(ordinary).unwrap();
     a.activate(Tool::Move);
     assert!(a.editor_tool_active(), "{}", a.status);
     // UIC-307: Move settles; the delete runs with the tool on.
     a.delete_items_checked(Some(ChildrenOnDelete::MoveToRoot));
-    assert!(a.status.starts_with("Rotated kept its own transform"));
-    assert!(!a.status.contains("Ordinary"));
+    // Turned inside an unevenly scaled parent, Rotated leans at the root:
+    // that goes into its shear (item_shear.rs), so it stays in place and
+    // no note says it kept its own transform (it did before items could
+    // hold a lean).
+    assert!(!a.status.contains("kept its own transform"), "{}", a.status);
     assert!(a.editor.scene.item(parent).is_none());
-    assert_eq!(
-        a.editor.scene.item(rotated).unwrap().transform,
-        rotated_local
+    assert!(
+        a.editor
+            .scene
+            .world_matrix(rotated)
+            .unwrap()
+            .abs_diff_eq(rotated_world, 1e-9)
+    );
+    assert_ne!(
+        a.editor.scene.item(rotated).unwrap().transform.shear,
+        glam::DVec3::ZERO
     );
     for child in [rotated, ordinary] {
         assert_eq!(a.editor.scene.item(child).unwrap().parent, None);

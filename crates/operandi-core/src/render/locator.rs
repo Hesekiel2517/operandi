@@ -92,8 +92,8 @@ impl Scene {
     /// - All share one parent: the locator goes under that parent with an
     ///   identity transform, and every child keeps its local transform.
     /// - Mixed parents: the locator is top level at the world origin and
-    ///   every child is re-parented in place (same world placement). A
-    ///   child that would need shear refuses the whole command.
+    ///   every child is re-parented in place (same world placement; a
+    ///   lean goes into its shear, item_shear.rs).
     ///
     /// The locator takes the list place of the first selected item.
     /// Errors leave the scene unchanged (the caller works on a copy).
@@ -131,7 +131,7 @@ impl Scene {
             // with an identity transform, so local transforms stay exactly.
             // Mixed parents: the locator is the world origin, so a top-level
             // item keeps its transform as it is and a parented one is
-            // re-parented in place (SEL-IT-03 keep position; shear refuses).
+            // re-parented in place (SEL-IT-03 keep position).
             let keep_position = !shared && parent.is_some();
             self.set_parent(id, Some(locator), keep_position)
                 .map_err(|e| {

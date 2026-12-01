@@ -622,6 +622,7 @@ impl Operandi {
                 match prefix {
                     "translation" => transform.translation[a] = v,
                     "rotation" => transform.rotation[a] = v.to_radians(),
+                    "shear" => transform.shear[a] = v,
                     _ => transform.scale[a] = v,
                 }
             }
@@ -638,7 +639,12 @@ impl Operandi {
         result
     }
 
-    /// Position, Rotation and Scale Factor rows over every selected item.
+    /// Position, Rotation, Scale Factor and Shear rows over every selected
+    /// item (the `groups` asked for). The Shear rows (item_shear.rs) are
+    /// vector rows like the rest (UIC-114), always shown (UIC-117), a plain
+    /// number: how far one axis leans toward another per unit (provisional,
+    /// SHEAR-Q02). Mini Properties keeps to Position, Rotation and Scale
+    /// (MP-03).
     fn item_transform_rows(
         &mut self,
         ui: &mut Ui,
@@ -651,6 +657,7 @@ impl Operandi {
             ("translation", "Position", numeric::Quantity::Distance),
             ("rotation", "Rotation", numeric::Quantity::Angle),
             ("scale", "Scale Factor", numeric::Quantity::Scalar),
+            ("shear", "Shear", numeric::Quantity::Scalar),
         ] {
             if !groups.contains(&prefix) {
                 continue;
@@ -661,15 +668,10 @@ impl Operandi {
             for axis in 0..3 {
                 let key = format!("{prefix}{axis}");
                 // RG-04: a channel a rig piece drives greys, naming the piece.
-                let group = match prefix {
-                    "translation" => "pos",
-                    "rotation" => "rot",
-                    _ => "scl",
-                };
                 let rig_driver = operandi_core::rig::driven_by(
                     &self.editor.scene,
                     item.id,
-                    &format!("{group}.{}", ["X", "Y", "Z"][axis]),
+                    &channel_name(prefix, axis),
                 )
                 .map(|p| format!("Driven by {}", operandi_core::rig::label(&p.kind)));
                 let current = channel(&item.transform, prefix, axis);
@@ -689,23 +691,18 @@ impl Operandi {
                                 // (TK-20). Jason 2026-11-23: no
                                 // changed-from-default fill on transform rows;
                                 // animation lights cover it.
-                                self.anim_row(
-                                    &format!(
-                                        "{}.{}",
-                                        match prefix {
-                                            "translation" => "pos",
-                                            "rotation" => "rot",
-                                            _ => "scl",
-                                        },
-                                        ["X", "Y", "Z"][axis]
-                                    ),
-                                    false,
-                                );
-                                // UIC-114: "Position X", then "Y", "Z".
-                                let shown = if axis == 0 {
-                                    format!("{label} X")
+                                self.anim_row(&channel_name(prefix, axis), false);
+                                // UIC-114: "Position X", then "Y", "Z"
+                                // (Shear: "Shear XY", then "XZ", "YZ").
+                                let axes = if prefix == "shear" {
+                                    ["XY", "XZ", "YZ"]
                                 } else {
-                                    ["X", "Y", "Z"][axis].to_owned()
+                                    ["X", "Y", "Z"]
+                                };
+                                let shown = if axis == 0 {
+                                    format!("{label} {}", axes[0])
+                                } else {
+                                    axes[axis].to_owned()
                                 };
                                 crate::option_row::label(ui, &shown);
                                 let width = crate::form::rows::rest_width(ui).max(50.);
@@ -951,7 +948,7 @@ impl Operandi {
             || !same_selection
         {
             self.item_fields.clear();
-            for prefix in ["translation", "rotation", "scale"] {
+            for prefix in ["translation", "rotation", "scale", "shear"] {
                 for axis in 0..3 {
                     let values: Vec<f64> = selected
                         .iter()
@@ -1023,7 +1020,13 @@ impl Operandi {
                     &mut order,
                     &operandi_core::scene::RotationOrder::ALL.map(|o| (o, o.label())),
                 );
-                self.item_transform_rows(ui, &item, driven_rotation, &["scale"]);
+                // Mini Properties (MP-03) leaves the Shear rows out.
+                let rest: &[&str] = if short {
+                    &["scale"]
+                } else {
+                    &["scale", "shear"]
+                };
+                self.item_transform_rows(ui, &item, driven_rotation, rest);
             });
             // The row runs item.channel rotOrder (UIC-164/165).
             if order != item.transform.rotation_order() {
@@ -2028,8 +2031,21 @@ fn channel(t: &operandi_core::scene::Transform, prefix: &str, axis: usize) -> f6
     match prefix {
         "translation" => t.translation[axis],
         "rotation" => t.rotation[axis].to_degrees(),
+        "shear" => t.shear[axis],
         _ => t.scale[axis],
     }
+}
+
+/// The channel an Item Transform row edits: "pos.X" ... "scl.Z", or a
+/// shear channel ("shearXY").
+fn channel_name(prefix: &str, axis: usize) -> String {
+    let group = match prefix {
+        "translation" => "pos",
+        "rotation" => "rot",
+        "shear" => return operandi_core::item_shear::CHANNELS[axis].to_owned(),
+        _ => "scl",
+    };
+    format!("{group}.{}", ["X", "Y", "Z"][axis])
 }
 
 /// The unit an Item Transform channel's text carries.

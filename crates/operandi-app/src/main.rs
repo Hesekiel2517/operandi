@@ -4131,8 +4131,8 @@ impl eframe::App for Operandi {
         self.keep_sculpt_exclusive();
         self.keep_draw_valid();
         self.sync_symmetry_notice();
-        // What the last Reset or Freeze skipped (locked items, children
-        // that would shear), however it was run.
+        // What the last Reset or Freeze skipped (locked items, animated
+        // channels), however it was run.
         if let Some(note) = self.editor.transform_note.take() {
             self.status = note;
         }

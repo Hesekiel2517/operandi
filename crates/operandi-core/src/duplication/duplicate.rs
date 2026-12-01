@@ -1201,14 +1201,17 @@ pub(crate) fn item_placement(
         return Err("The copy's transform isn't finite".into());
     }
     let [x, y, z] = crate::scene::RotationOrder::Xyz.angles(rotation).to_array();
+    let plain = crate::Transform {
+        translation,
+        rotation: DVec3::new(x, y, z),
+        scale,
+        zxy: false,
+        order: None,
+        shear: glam::DVec3::ZERO,
+    };
     Ok((
-        crate::Transform {
-            translation,
-            rotation: DVec3::new(x, y, z),
-            scale,
-            zxy: false,
-            order: None,
-        },
+        // A lean goes into the copy's shear (item_shear.rs).
+        crate::item_shear::or_leaning(plain, local),
         mesh,
     ))
 }

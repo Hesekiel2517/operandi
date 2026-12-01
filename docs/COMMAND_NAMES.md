@@ -117,7 +117,7 @@ map commands; unchanged), toolbox config (labels only).
 | MCP only: **poly.flattenNgons** | @ppi_flatten_ngons.py | **renamed**, old aliased | – |
 | MCP only: mesh.new, item.delete/rename/visibility/parent/drop, symmetry.set | no toolbar row | kept | – |
 | **item.select** | select.item (Select Item) | **renamed**, old aliased (core registry, typed and MCP; planar-drag 2026-11-09, PD-Q12) | item; `mode` and `mask` accepted, not used yet |
-| transform.channel (new) | transform.channel (Transform Channel) | **new** in core's registry, typed and MCP; value `?` reads | name (pos.X/Y/Z, rot.X/Y/Z, scl.X/Y/Z, provisional), value, item; map's `mode`, `filter`, `replace` refused for now |
+| transform.channel (new) | transform.channel (Transform Channel) | **new** in core's registry, typed and MCP; value `?` reads | name (pos.X/Y/Z, rot.X/Y/Z, scl.X/Y/Z, shearXY/XZ/YZ, provisional), value, item; map's `mode`, `filter`, `replace` refused for now |
 | transform.reset (new) | named by spec freeze-transforms-2026-11-14 §8 | **new** in core's registry, typed and MCP; Item Properties Reset and Item > Transform run it | `type` (positional or `type:`): translation, rotation, scale, all (default); shear reserved |
 | transform.freeze (new) | named by spec freeze-transforms-2026-11-14 §8 | **new**, as transform.reset; not the geometry `poly.freeze` / `mesh.freeze` / `deformer.freeze` | `type`, as transform.reset |
 | item.transform | no counterpart | Operandi-only (registry-2), typed and MCP; on the live item tool's Texture Locator it takes transform.channel's in-tool route | item, translation, rotation, scale |

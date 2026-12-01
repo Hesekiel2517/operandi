@@ -163,7 +163,8 @@ struct Dropped {
     small_faces: usize,
     holes: usize,
     corners: usize,
-    shear: usize,
+    /// Transforms squashed flat.
+    flat: usize,
     resets: usize,
     guides: Vec<String>,
     constant_colours: BTreeSet<String>,
@@ -985,11 +986,16 @@ impl<'a> Builder<'a> {
         let (scale, rotation, translation) = m.to_scale_rotation_translation();
         let rebuilt = DMat4::from_scale_rotation_translation(scale, rotation, translation);
         let size = m.to_cols_array().iter().fold(1.0f64, |a, v| a.max(v.abs()));
-        if !rebuilt.abs_diff_eq(m, 1e-6 * size) {
-            self.dropped.shear += 1;
-        }
         let mut t = Transform::default();
         t.set_rotation_order(order);
+        if !rebuilt.abs_diff_eq(m, 1e-6 * size) {
+            // Translate, rotate and scale don't make it: the item leans,
+            // and takes a shear (item_shear.rs).
+            match operandi_core::item_shear::from_matrix(m, &t) {
+                Some(leaning) => return leaning,
+                None => self.dropped.flat += 1,
+            }
+        }
         t.translation = translation;
         t.rotation = order.angles(rotation);
         t.scale = scale;
@@ -1010,7 +1016,7 @@ impl<'a> Builder<'a> {
     ) {
         use crate::import_anim::{Pose, Track};
         if let Some(x) = &prim.xform_samples {
-            let shear = self.dropped.shear;
+            let flat = self.dropped.flat;
             let mut track = Track::new(id);
             for (k, &time) in x.times.iter().enumerate() {
                 let Some(local) = x.local.get(k) else {
@@ -1020,8 +1026,8 @@ impl<'a> Builder<'a> {
                 let t = self.transform_of(Some(local), trs, pre, lens.is_some(), parent_is_lens);
                 track.push(time, Pose::Transform(t));
             }
-            // Sheared samples count once, like the item's own transform.
-            self.dropped.shear = shear + usize::from(self.dropped.shear > shear);
+            // Flat samples count once, like the item's own transform.
+            self.dropped.flat = flat + usize::from(self.dropped.flat > flat);
             self.tracks.push(track);
         }
         let Some(source) = lens.map(|l| &self.stage.prims[l]) else {
@@ -1696,10 +1702,10 @@ impl<'a> Builder<'a> {
             ));
         }
         out.extend(d.foreign.iter().cloned());
-        if d.shear > 0 {
+        if d.flat > 0 {
             out.push(format!(
-                "{} transform(s) had shear, which was left out",
-                d.shear
+                "{} transform(s) were squashed flat and were read as closely as they could be",
+                d.flat
             ));
         }
         if d.resets > 0 {

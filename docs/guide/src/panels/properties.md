@@ -11,7 +11,7 @@ settings.
 
 | Tab | Holds |
 |---|---|
-| **Mesh** | The item's name, **Item Transform** (position, rotation and scale, with **Reset** and **Freeze**) and **Subdivision**. |
+| **Mesh** | The item's name, **Item Transform** (position, rotation, scale and shear, with **Reset** and **Freeze**) and **Subdivision**. |
 | **Surface** | Smoothing and other surface settings. |
 | **Display** | How the item draws in the 3D view. |
 | **Assembly** | Settings for the item's place in an assembly. |

@@ -795,10 +795,12 @@ mod tests {
                 "Reset Position",
                 "Reset Rotation",
                 "Reset Scale",
+                "Reset Shear",
                 "Reset All",
                 "Freeze Position",
                 "Freeze Rotation",
                 "Freeze Scale",
+                "Freeze Shear",
                 "Freeze All",
             ]
         );

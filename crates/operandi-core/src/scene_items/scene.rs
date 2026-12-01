@@ -17,6 +17,12 @@ pub struct Transform {
     /// [`Transform::set_rotation_order`]. Native version 43.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<RotationOrder>,
+    /// The item's lean (item_shear.rs): XY, XZ and YZ, where XY is how far
+    /// the item's Y axis leans toward its X per unit of Y. Zero for an item
+    /// that isn't skewed. The matrix is move · turn · shear · scale.
+    /// Native version 82.
+    #[serde(default, skip_serializing_if = "crate::item_shear::is_none")]
+    pub shear: DVec3,
 }
 impl Default for Transform {
     fn default() -> Self {
@@ -26,6 +32,7 @@ impl Default for Transform {
             scale: DVec3::ONE,
             zxy: false,
             order: None,
+            shear: DVec3::ZERO,
         }
     }
 }
@@ -133,7 +140,17 @@ impl Transform {
         self.rotation_order().angles(q)
     }
     pub fn matrix(&self) -> DMat4 {
-        DMat4::from_scale_rotation_translation(self.scale, self.rotation_quat(), self.translation)
+        self.matrix_turned(self.rotation_quat())
+    }
+    /// The matrix with `rotation` in place of the item's own (a target or
+    /// a Physical Sun turns it): move · `rotation` · shear · scale.
+    pub fn matrix_turned(&self, rotation: glam::DQuat) -> DMat4 {
+        if self.shear == DVec3::ZERO {
+            return DMat4::from_scale_rotation_translation(self.scale, rotation, self.translation);
+        }
+        DMat4::from_translation(self.translation)
+            * DMat4::from_quat(rotation)
+            * DMat4::from_mat3(crate::item_shear::shape(self.shear, self.scale))
     }
     /// The rotation the angles make in this transform's order.
     pub fn rotation_quat(&self) -> glam::DQuat {
@@ -735,6 +752,8 @@ impl Scene {
             if !i.transform.translation.is_finite()
                 || !i.transform.rotation.is_finite()
                 || !i.transform.scale.is_finite()
+                || !i.transform.shear.is_finite()
+                || i.transform.shear.abs().max_element() > 1e8
                 || i.transform.scale.abs().min_element() <= 1e-8
                 || i.transform.scale.abs().max_element() > 1e8
                 || i.transform.translation.abs().max_element() > 1e9
@@ -742,7 +761,8 @@ impl Scene {
             {
                 *finite_transform_range = i.transform.translation.is_finite()
                     && i.transform.rotation.is_finite()
-                    && i.transform.scale.is_finite();
+                    && i.transform.scale.is_finite()
+                    && i.transform.shear.is_finite();
                 return Err("Invalid item transform".into());
             }
             i.mesh.validate()?;
@@ -1040,11 +1060,11 @@ impl Scene {
             // (LP-04, LP-SUN-01); its children follow.
             if let Some(rotation) = self.driven_rotation(item, matrix, aim_depth) {
                 let position = matrix.w_axis.truncate();
-                matrix = DMat4::from_scale_rotation_translation(
-                    item.transform.scale,
-                    rotation,
-                    position,
-                );
+                matrix = Transform {
+                    translation: position,
+                    ..item.transform.clone()
+                }
+                .matrix_turned(rotation);
             }
         }
         if !matrix.is_finite() {
@@ -1054,8 +1074,9 @@ impl Scene {
     }
     /// SEL-IT-01..03. Refuses a missing item, itself or a descendant as
     /// parent. Keeping the position decomposes the new local matrix into
-    /// translation, rotation (in the item's rotation order) and scale; shear
-    /// from a non-uniformly scaled parent can't be kept and is refused.
+    /// translation, rotation (in the item's rotation order) and scale; the
+    /// lean a non-uniformly scaled parent leaves goes into the item's shear
+    /// (item_shear.rs).
     pub fn set_parent(
         &mut self,
         item: u64,
@@ -1109,8 +1130,14 @@ impl Scene {
                     .iter()
                     .fold(1., |a: f64, &b| a.max(b)),
             ) {
-                self.items[index] = previous;
-                return Err("Keeping the position here would need shear; parent without keeping the position".into());
+                // The plain channels can't hold it: the item leans.
+                let Some(leaning) = crate::item_shear::from_matrix(local, &previous.transform)
+                else {
+                    self.items[index] = previous;
+                    return Err("Keeping the position here isn't possible: the item would be squashed flat; parent without keeping the position".into());
+                };
+                self.items[index].transform = leaning;
+                return Ok(());
             }
             self.items[index].transform = transform;
         }
@@ -1251,7 +1278,7 @@ impl Scene {
     }
     /// An item and all its descendants, root first, ready to go into
     /// another scene: the root is unparented with its world transform
-    /// (its local one when that would need shear).
+    /// (its local one under a parent with no inverse).
     pub fn branch(&self, root: u64) -> Result<Vec<Item>> {
         if !self.item(root).is_some() {
             return Err("Missing item".into());
