@@ -676,6 +676,7 @@ fn convert_to_instancer_keeps_every_copy_in_place() {
             scale: DVec3::splat(2.),
             zxy: false,
             order: None,
+            shear: DVec3::ZERO,
         },
     );
     // Mirrored, and a different shape: both stay.
