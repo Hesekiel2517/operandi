@@ -121,3 +121,39 @@ fn moving_to_another_scene_keeps_it_and_a_second_copy_drops_it() {
     assert_eq!(origin(&other, second), None);
     assert_eq!(origin(&other, first), Some(chair()));
 }
+
+#[test]
+fn file_import_keeps_it_once() {
+    // File > Import adds a file's items as an assembly preset.
+    let (e, imported, _) = editor();
+    let mut file = Scene::default();
+    file.items = e.scene.branch(imported).unwrap();
+    let preset = || {
+        Box::new(preset::Preset {
+            header: preset::PresetHeader {
+                kind: preset::PresetKind::Assembly,
+                thumbnail: None,
+                source: None,
+            },
+            scene: file.clone(),
+        })
+    };
+    let mut other = Editor::default();
+    other
+        .dispatch(Command::LoadPreset {
+            preset: preset(),
+            group: None,
+        })
+        .unwrap();
+    let first = other.scene.selection.item.unwrap();
+    assert_eq!(origin(&other, first), Some(chair()));
+    other
+        .dispatch(Command::LoadPreset {
+            preset: preset(),
+            group: None,
+        })
+        .unwrap();
+    let second = other.scene.selection.item.unwrap();
+    assert_ne!(first, second);
+    assert_eq!(origin(&other, second), None);
+}

@@ -621,7 +621,6 @@ fn insert_items(
         }
         copy.name = scene.free_name(&item.name);
         copy.source_id = None;
-        copy.usd_origin = None;
         copy.source_display_name = None;
         if let Some(t) = copy.common.target.as_mut() {
             match ids.get(&t.item) {
@@ -1332,6 +1331,10 @@ impl Editor {
                     return Err("This preset holds no items".into());
                 }
                 let ids = insert_items(&mut candidate, &mut next, &source.items, &source.images)?;
+                // File > Import brings a USD file's items in this way: they
+                // keep their USD origins, unless an item here already stands
+                // for the same prim (usd_origin.rs).
+                candidate.drop_repeated_usd_origins();
                 animation::carry(&mut candidate, &mut next, &source, &ids)?;
                 // The meshes' material groups come along when this scene
                 // has none for their tags (provisional, PB-Q6).
