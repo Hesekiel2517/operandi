@@ -27,6 +27,7 @@ if [ "${OPERANDI_USD:-0}" = 1 ]; then
     # leaves it out.
     if [ "${OPERANDI_HYDRA:-1}" = 1 ]; then
         scripts/build-hydra-helper.sh >/dev/null
+        HYDRA_KIT=development/hydra/kit/hydra
         # Nothing of Arnold's goes into the app: Arnold is its own kit
         # (operandi-kit-arnold), installed like any other.
     fi
