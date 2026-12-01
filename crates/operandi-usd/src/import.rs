@@ -266,29 +266,38 @@ fn matrix(m: &[f64; 16]) -> DMat4 {
     DMat4::from_cols_array(m)
 }
 
+/// How the import sees a file: its unit scale (metres per unit) and the
+/// turn from its up axis to the scene's. Items' transforms are seen through
+/// `turn` and their translations scaled; the override export
+/// (override_layer.rs) undoes both.
+pub(crate) fn frame(stage: &StageData, options: &UsdImportOptions) -> (f64, DMat4) {
+    let scale = options
+        .meters_per_unit
+        .unwrap_or(stage.meters_per_unit)
+        .abs();
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let up = options
+        .up_axis
+        .unwrap_or_else(|| stage.up_axis.chars().next().unwrap_or('Y'));
+    // A Z-up file's +Z becomes +Y and its +Y becomes -Z (a quarter
+    // turn about X), then the scene's own up axis preference (File
+    // I/O) turns it as every importer does.
+    let to_y = if up.eq_ignore_ascii_case(&'Z') {
+        DMat3::from_cols(DVec3::X, -DVec3::Z, DVec3::Y)
+    } else {
+        DMat3::IDENTITY
+    };
+    let turn = DMat4::from_mat3(interchange::io_options().file_to_scene() * to_y);
+    (scale, turn)
+}
+
 impl<'a> Builder<'a> {
     fn new(stage: &'a StageData, options: &UsdImportOptions) -> Result<Self> {
-        let scale = options
-            .meters_per_unit
-            .unwrap_or(stage.meters_per_unit)
-            .abs();
-        let scale = if scale.is_finite() && scale > 0.0 {
-            scale
-        } else {
-            1.0
-        };
-        let up = options
-            .up_axis
-            .unwrap_or_else(|| stage.up_axis.chars().next().unwrap_or('Y'));
-        // A Z-up file's +Z becomes +Y and its +Y becomes -Z (a quarter
-        // turn about X), then the scene's own up axis preference (File
-        // I/O) turns it as every importer does.
-        let to_y = if up.eq_ignore_ascii_case(&'Z') {
-            DMat3::from_cols(DVec3::X, -DVec3::Z, DVec3::Y)
-        } else {
-            DMat3::IDENTITY
-        };
-        let turn = DMat4::from_mat3(interchange::io_options().file_to_scene() * to_y);
+        let (scale, turn) = frame(stage, options);
         let n = stage.prims.len();
         let mut children = vec![Vec::new(); n];
         for (i, p) in stage.prims.iter().enumerate() {
@@ -1797,7 +1806,7 @@ fn display_colour_tag(c: [f64; 3]) -> String {
 }
 
 /// A tag per material: its prim name, numbered when two share one.
-fn material_tags(stage: &StageData) -> Vec<String> {
+pub(crate) fn material_tags(stage: &StageData) -> Vec<String> {
     let mut taken = BTreeSet::new();
     stage
         .materials

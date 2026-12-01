@@ -65,6 +65,16 @@
       "label": "USDZ (.usdz)…"
     },
     {
+      "command": "usd.exportOverrides",
+      "label": "USD Overrides Only (.usda)…",
+      "tooltip": "USD Overrides Only… · writes only what you changed since importing from USD, as a layer over the original files"
+    },
+    {
+      "command": "usd.exportOverrides full:true",
+      "label": "USD Overrides, Changed Meshes in Full (.usda)…",
+      "tooltip": "USD Overrides, Changed Meshes in Full… · as Overrides Only, and imported meshes whose polygons you changed are written whole"
+    },
+    {
       "command": "scene.saveAs format:fbx export:true",
       "label": "FBX (.fbx)…"
     },

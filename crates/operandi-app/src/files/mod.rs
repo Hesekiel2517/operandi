@@ -43,3 +43,4 @@ pub(crate) mod scenes_tests;
 pub(crate) mod update_check;
 pub(crate) mod update_check_ui;
 pub(crate) mod usd_import_dialog;
+pub(crate) mod usd_overrides_ui;
