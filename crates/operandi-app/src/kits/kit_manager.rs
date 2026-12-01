@@ -169,6 +169,9 @@ pub(crate) fn kit_adds_counted(m: &KitManifest) -> Vec<String> {
 fn summary_lines(m: &KitManifest) -> Vec<String> {
     let k = &m.kit;
     let mut lines = vec![format!("{} {}", k.name, k.version)];
+    if let Some(min) = &k.min_operandi {
+        lines.push(format!("Works with Operandi {} or newer", min.trim()));
+    }
     if !k.authors.is_empty() {
         lines.push(format!("By {}", k.authors.join(", ")));
     }

@@ -26,6 +26,27 @@ written for. A newer Operandi keeps loading older kits unchanged.
   runs on as many Operandi versions as possible.
 - The version a build speaks is `KIT_API_VERSION` in `kit_manifest.rs`.
 
+### Which Operandi: `min_operandi`
+
+The kit API only changes when a table's meaning changes, so a kit can
+also need something that came in a later Operandi without a new API (a
+command, a panel feature). Say so with `min_operandi` in `[kit]`:
+
+```toml
+[kit]
+api_version = 2
+min_operandi = "0.2.0"
+```
+
+- An older Operandi refuses the kit with "This kit needs Operandi 0.2.0
+  or newer; this is Operandi 0.1.1. Update Operandi to use it." Nothing
+  is installed or loaded.
+- The install dialog shows "Works with Operandi 0.2.0 or newer".
+- Leave it out and only `api_version` is checked.
+- Operandi releases before this field existed don't know it and refuse
+  the kit with `unknown field`. That's still a refusal, just a less
+  helpful one.
+
 ## General rules
 
 - **Unknown fields are errors**, in every table, so a typo shows up when
@@ -51,6 +72,7 @@ Required, once.
 | `authors` | list of text | 1 | no | `["Ada Lovelace <ada@example.org>"]`. |
 | `description` | text | 1 | no | One or two sentences. |
 | `homepage` | text | 1 | no | Where people find updates and report problems. |
+| `min_operandi` | text | any | no | The oldest Operandi release the kit works with (`"0.2.0"`); see [Which Operandi](#which-operandi-min_operandi). |
 
 ## [[importer]]
 
