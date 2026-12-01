@@ -621,6 +621,7 @@ fn insert_items(
         }
         copy.name = scene.free_name(&item.name);
         copy.source_id = None;
+        copy.usd_origin = None;
         copy.source_display_name = None;
         if let Some(t) = copy.common.target.as_mut() {
             match ids.get(&t.item) {

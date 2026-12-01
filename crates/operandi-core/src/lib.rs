@@ -210,6 +210,8 @@ pub mod polygon_groups;
 pub mod scene_sample;
 #[path = "command_registry/scene_snapshot.rs"]
 pub mod scene_snapshot;
+#[path = "scene_items/usd_origin.rs"]
+pub mod usd_origin;
 pub use drop_action::DropAction;
 #[path = "commands/command_record.rs"]
 pub mod command_record;

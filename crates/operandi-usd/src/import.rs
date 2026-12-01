@@ -66,6 +66,11 @@ pub(crate) fn build_within(
 ) -> Result<Imported> {
     let mut b = Builder::new(stage, options)?;
     b.item_limit = item_limit;
+    b.origin_file = file
+        .canonicalize()
+        .unwrap_or_else(|_| file.to_path_buf())
+        .to_string_lossy()
+        .into_owned();
     b.add_all()?;
     b.set_render_camera()?;
     crate::import_anim::set_rate(&mut b.scene, stage, &b.tracks);
@@ -229,6 +234,8 @@ struct Builder<'a> {
     /// Items' transforms, cameras and lights at their time samples
     /// (import_anim.rs).
     tracks: Vec<crate::import_anim::Track>,
+    /// The opened file, for the items' USD origins.
+    origin_file: String,
 }
 
 /// A PointInstancer Operandi wrote for a scatter, with no transform of
@@ -316,6 +323,7 @@ impl<'a> Builder<'a> {
             item_limit: ITEM_LIMIT,
             skinned: Vec::new(),
             tracks: Vec::new(),
+            origin_file: String::new(),
         };
         b.tags = material_tags(stage);
         b.mark_importable();
@@ -725,6 +733,14 @@ impl<'a> Builder<'a> {
             && absorbed.iter().all(|&m| {
                 !self.stage.prims[m].visible || holder.is_some_and(|h| !self.stage.prims[h].visible)
             });
+        let origin =
+            (pre.is_none() && prim.proto_of.is_none() && !self.inside_instance(p)).then(|| {
+                operandi_core::usd_origin::UsdOrigin {
+                    file: self.origin_file.clone(),
+                    prim: prim.path.clone(),
+                    arcs: prim.arcs.clone(),
+                }
+            });
         {
             // The item just added is the last one (every way above appends);
             // searching the list for it made big imports quadratic.
@@ -749,6 +765,12 @@ impl<'a> Builder<'a> {
             }
             if subdivision.is_some() {
                 item.subdivision = subdivision;
+            }
+            // Step 3 (#227): the item stands for this prim. Instancer copies
+            // and prims inside a native instance aren't prims an override
+            // can land on, so they get none.
+            if let Some(origin) = origin {
+                item.usd_origin = Some(Box::new(origin));
             }
             // USD's invisibility hides everything below the prim too.
             if !prim.visible {
@@ -824,6 +846,20 @@ impl<'a> Builder<'a> {
             self.add(c, Some(id), None, lens.is_some())?;
         }
         Ok(())
+    }
+
+    /// Whether prim `p` lies below a native instance (an instance proxy).
+    fn inside_instance(&self, p: usize) -> bool {
+        let prims = &self.stage.prims;
+        let mut at = prims[p].parent;
+        while at >= 0 {
+            let parent = &prims[at as usize];
+            if parent.instance || parent.proto_of.is_some() {
+                return true;
+            }
+            at = parent.parent;
+        }
+        false
     }
 
     /// How many items prim `p` and the importable prims below it would

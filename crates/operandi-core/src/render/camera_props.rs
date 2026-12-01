@@ -670,6 +670,7 @@ mod tests {
             replicator: None,
             falloff: None,
             multires: None,
+            usd_origin: None,
         });
         scene.next_id = 2;
         let cam = scene

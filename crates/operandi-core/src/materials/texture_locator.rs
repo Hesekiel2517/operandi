@@ -570,6 +570,7 @@ impl Scene {
             replicator: None,
             falloff: None,
             multires: None,
+            usd_origin: None,
         });
         *next = id + 1;
         self.next_id = self.next_id.max(*next);

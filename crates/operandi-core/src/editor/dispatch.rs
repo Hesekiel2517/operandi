@@ -2030,6 +2030,7 @@ impl Editor {
                         copy.id = next;
                         copy.name = name;
                         copy.source_id = None;
+                        copy.usd_origin = None;
                         copy.source_display_name = None;
                         // ENV §6: a copied environment gets its own layer
                         // ids and Environment Material name.
@@ -2099,6 +2100,9 @@ impl Editor {
                             copy.source_display_name = None;
                             self.scene.items.push(copy);
                         }
+                        // A moved item stays its USD prim; a copy next to an
+                        // item already standing for that prim doesn't.
+                        self.scene.drop_repeated_usd_origins();
                         self.scene.next_id = next + ids.len() as u64;
                         self.next_item_id = self.scene.next_id;
                         if parent.is_some() {

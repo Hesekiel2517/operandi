@@ -972,6 +972,8 @@ mod unit_primitive_clean_spec;
 mod unit_primitives;
 #[path = "unit_shapes.rs"]
 mod unit_shapes;
+#[path = "usd_origin.rs"]
+mod usd_origin;
 #[path = "uv_atlas_peel_export.rs"]
 mod uv_atlas_peel_export;
 #[path = "uv_editing.rs"]
