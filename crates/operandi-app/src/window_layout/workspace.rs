@@ -926,6 +926,11 @@ impl Operandi {
             self.item_field_owner = None;
             return;
         };
+        // USD_DIRECTION.md step 3: where an imported item came from, as a
+        // read-only line (like a shader instance's "Instance of", UIC-117).
+        if let Some(origin) = item.usd_origin.as_deref().filter(|_| !short) {
+            ui.weak(origin.describe()).on_hover_text(&origin.file);
+        }
         // ENVIRONMENT-PLACEMENT §2: an environment has no Item Transform.
         if item.environment.is_some() {
             self.item_field_owner = None;

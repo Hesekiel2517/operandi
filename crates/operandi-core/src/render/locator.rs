@@ -81,6 +81,7 @@ impl Scene {
             replicator: None,
             falloff: None,
             multires: None,
+            usd_origin: None,
         });
         Ok(id)
     }

@@ -1295,6 +1295,7 @@ pub fn convert(mut raw: Raw<'_>, c: &mut Control<'_>, preset: bool) -> Result<Ca
             replicator: None,
             falloff: None,
             multires: None,
+            usd_origin: None,
             visible: source.channels.get("visible").and_then(Value::text) != Some("off"),
             parent: parents.get(&id).map(|p| u64::from(*p) + 1),
             transform: tr,
@@ -1343,6 +1344,7 @@ pub fn convert(mut raw: Raw<'_>, c: &mut Control<'_>, preset: bool) -> Result<Ca
             replicator: None,
             falloff: None,
             multires: None,
+            usd_origin: None,
             visible: true,
             parent: None,
             transform: Transform {

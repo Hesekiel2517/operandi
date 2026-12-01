@@ -802,6 +802,7 @@ fn virtual_copy(scene: &Scene, item: &Item, id: u64) -> Item {
     c.visible = true;
     c.hides_children = false;
     c.source_id = None;
+    c.usd_origin = None;
     c.source_display_name = None;
     c.mesh_stack = None;
     if item.is_mesh() {
@@ -909,6 +910,7 @@ fn blank(template: &Item, id: u64, name: String) -> Item {
     i.mesh = Mesh::default().into();
     i.parent = None;
     i.source_id = None;
+    i.usd_origin = None;
     i.source_display_name = None;
     i.subdivision = None;
     i.backdrop = None;
@@ -1169,6 +1171,7 @@ impl Scene {
             instance_of: None,
             replicator: Some(Box::default()),
             multires: None,
+            usd_origin: None,
         });
         Ok(id)
     }

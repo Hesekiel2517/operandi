@@ -819,6 +819,7 @@ mod callback_tests {
                     replicator: None,
                     falloff: None,
                     multires: None,
+                    usd_origin: None,
                 }
             );
             assert_eq!(

@@ -53,6 +53,11 @@ pub fn read_raw(path: &Path) -> R<(J, Vec<Vec<u8>>)> {
     }
     LINKS.with(|l| *l.borrow_mut() = links(path));
     let mut walker = Walker::new(stage.clone());
+    walker.root_dir = path
+        .canonicalize()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_default();
     let root = stage.prim(sdf::Path::abs_root()).map_err(err)?;
     for child in root
         .filtered_children(usd::PrimPredicate::DEFAULT_PROXIES)
@@ -501,6 +506,8 @@ struct Walker {
     material_of: HashMap<sdf::Path, usize>,
     skipped: Vec<J>,
     skeletons: Vec<J>,
+    /// The opened file's folder, for portable asset paths in origins.
+    root_dir: std::path::PathBuf,
 }
 
 fn is_a(prim: &usd::Prim, schema: &str) -> bool {
@@ -519,6 +526,7 @@ impl Walker {
             material_of: HashMap::new(),
             skipped: Vec::new(),
             skeletons: Vec::new(),
+            root_dir: std::path::PathBuf::new(),
         }
     }
 
@@ -1149,6 +1157,11 @@ impl Walker {
         }
         if has_payloads(prim) {
             s.insert("payload".into(), json!(true));
+        }
+        // How composition brought the prim in (the item's USD origin).
+        let arcs = crate::read_rs_origin::arcs(&self.stage, prim, &self.root_dir);
+        if !arcs.is_empty() {
+            s.insert("arcs".into(), J::Array(arcs));
         }
         put_custom(&mut s, prim);
         let xformable = is_a(prim, "Xformable");

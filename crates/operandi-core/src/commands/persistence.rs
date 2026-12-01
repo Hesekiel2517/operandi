@@ -19,7 +19,14 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = ITEM_SHEAR_VERSION;
+const CURRENT_VERSION: u32 = USD_ORIGIN_VERSION;
+/// Version 83: imported items' USD origins (`Item::usd_origin`,
+/// usd_origin.rs). A v82 build would refuse the unknown field; a scene
+/// with no item imported from USD keeps its older number.
+const USD_ORIGIN_VERSION: u32 = 83;
+fn has_v83_usd_origin(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| i.usd_origin.is_some())
+}
 /// Version 82: item shear (`Transform::shear`, item_shear.rs). A v81 build
 /// would refuse the unknown field; a scene with no skewed item keeps its
 /// older number.
@@ -797,7 +804,9 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v82_shear(scene) {
+        version: if has_v83_usd_origin(scene) {
+            USD_ORIGIN_VERSION
+        } else if has_v82_shear(scene) {
             ITEM_SHEAR_VERSION
         } else if has_v81_volume_deformers(scene) {
             VOLUME_DEFORMERS_VERSION
@@ -1001,6 +1010,9 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < USD_ORIGIN_VERSION && has_v83_usd_origin(&doc.scene) {
+        return Err("USD origins require native version 83".into());
     }
     if doc.version < ITEM_SHEAR_VERSION && has_v82_shear(&doc.scene) {
         return Err("Item shear requires native version 82".into());

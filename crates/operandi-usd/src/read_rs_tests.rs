@@ -176,6 +176,10 @@ fn every_fixture_reads_and_imports() {
         files.len()
     );
     for path in files {
+        // A sublayer holding only overs isn't a scene of its own.
+        if path.ends_with("origins/layout.usda") {
+            continue;
+        }
         let stage = read_rs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert!(!stage.prims.is_empty(), "{}: no prims", path.display());
         crate::import::build(&stage, &path, &Default::default(), &crate::FileAssets)

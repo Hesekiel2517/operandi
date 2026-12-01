@@ -66,6 +66,10 @@ pub mod point_instancer;
 mod point_instancer_tests;
 #[cfg(feature = "usd-reader-rs")]
 pub mod read_rs;
+#[cfg(feature = "usd-reader-rs")]
+mod read_rs_origin;
+#[cfg(all(test, feature = "usd-reader-rs"))]
+mod read_rs_origin_tests;
 #[cfg(all(test, feature = "usd-reader-rs"))]
 mod read_rs_tests;
 pub mod render_usd;

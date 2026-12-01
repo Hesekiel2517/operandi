@@ -476,6 +476,7 @@ impl Scene {
             replicator: None,
             falloff: None,
             multires: None,
+            usd_origin: None,
         });
         self.selection = crate::scene::Selection {
             item: Some(id),

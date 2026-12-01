@@ -18,6 +18,14 @@ settings.
 | **User Channels** | Channels you add yourself. |
 | **Tags** | Tags on the item. |
 
+An item imported from a USD file shows where it came from as a grey line
+on its first page, for example "From USD: set.usda, /World/Chair_01
+(reference to chair.usda)": the file you opened, the item's path in it,
+and the references, payloads, variants or sublayers that brought it in.
+Point at the line to see the file's full path. You can't edit it. A
+copy of the item (Duplicate, Merge, Unmerge pieces) doesn't have one,
+because it is a new item.
+
 Other kinds of item (cameras, lights, the render item) show their own
 pages. A shader tree layer's settings show here when you click it in the
 [Shader Tree](shader-tree.md).
