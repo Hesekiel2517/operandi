@@ -1271,15 +1271,21 @@ impl Operandi {
     /// The active tool's panel fields (key, label), for tests.
     #[cfg(test)]
     pub(crate) fn tool_attr_fields(&self) -> Vec<(String, String)> {
+        self.tool_attr_rows()
+            .into_iter()
+            .map(|row| (row.key, row.label))
+            .collect()
+    }
+
+    /// The live tool's Tool Properties rows, whole (the wiring sweep reads
+    /// each row's kind and limits to pick a different value). For tests.
+    #[cfg(test)]
+    pub(crate) fn tool_attr_rows(&self) -> Vec<form::Row> {
         macro_rules! fields_of {
             ($($t:ty),*) => {
                 $(if let Some(p) = <$t as tool_form::ToolFields>::params(self) {
                     let form = <$t as tool_form::ToolFields>::form(self, &p);
-                    return form
-                        .fields()
-                        .iter()
-                        .map(|f| (f.row.key.clone(), f.row.label.clone()))
-                        .collect();
+                    return form.fields().iter().map(|f| f.row.clone()).collect();
                 })*
             };
         }

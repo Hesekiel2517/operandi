@@ -42,3 +42,5 @@ pub(crate) mod qa;
 #[cfg(test)]
 pub(crate) mod ui_inventory;
 pub(crate) mod view_camera;
+#[cfg(test)]
+pub(crate) mod wiring_sweep_tests;
