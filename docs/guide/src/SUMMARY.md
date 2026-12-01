@@ -192,6 +192,7 @@
     - [Playblast](animation/playblast.md)
 - [Rigging]()
     - [Auto Rig](rigging/auto-rig.md)
+    - [Cage Deformer](rigging/cage-deformer.md)
     - [Muscles](rigging/muscles.md)
     - [Schematic](rigging/schematic.md)
     - [Skin influences](rigging/skin-influences.md)

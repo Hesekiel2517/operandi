@@ -104,6 +104,8 @@ mod bridge_clean_spec;
 mod bridge_edges;
 #[path = "bridge_s1.rs"]
 mod bridge_s1;
+#[path = "cage_deformer.rs"]
+mod cage_deformer;
 #[path = "camera_light.rs"]
 mod camera_light;
 #[path = "camera_properties.rs"]
