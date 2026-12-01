@@ -383,7 +383,6 @@ pub fn command_for(
 /// command `name` (current spelling, arguments already checked) on `e`.
 /// `Ok(None)` when it already ran the command.
 pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Option<Command>> {
-    let active = |e: &Editor| e.scene.selection.item.ok_or("No active item");
     if let Some(cmd) = crate::meshblend::commands::parse(name, a)? {
         return Ok(Some(Command::MeshBlend(cmd)));
     }
@@ -399,6 +398,19 @@ pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Op
     if let Some(cmd) = crate::node_view_commands::script_command(e, name, a)? {
         return Ok(Some(cmd));
     }
+    // The command names are matched in groups, each handing a name it
+    // doesn't know to the next (`built_in_scene_items` first, ending in
+    // `built_in_maps_and_scene`, which refuses an unknown name). Put a new
+    // command in the group it belongs to.
+    built_in_scene_items(e, name, a)
+}
+
+/// `built_in`, continued: meshes, smoothing, the Items list and item names.
+fn built_in_scene_items(
+    e: &mut Editor,
+    name: &str,
+    a: &Map<String, Value>,
+) -> Result<Option<Command>> {
     let cmd = match name {
         "mesh.new" => {
             let command = match a.get("name").filter(|v| !v.is_null()) {
@@ -528,6 +540,19 @@ pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Op
                 }
             }
         },
+        _ => return built_in_item_edits(e, name, a),
+    };
+    Ok(Some(cmd))
+}
+
+/// `built_in`, continued: environment lights, visibility, parenting, Drop Action and item transforms.
+fn built_in_item_edits(
+    e: &mut Editor,
+    name: &str,
+    a: &Map<String, Value>,
+) -> Result<Option<Command>> {
+    let active = |e: &Editor| e.scene.selection.item.ok_or("No active item");
+    let cmd = match name {
         "environment.light" => {
             let item = match opt_u64(a, "envMaterial")? {
                 Some(layer) => match e.scene.environment_layer(layer) {
@@ -631,6 +656,18 @@ pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Op
                 transform,
             }
         }
+        _ => return built_in_polygons_and_uvs(e, name, a),
+    };
+    Ok(Some(cmd))
+}
+
+/// `built_in`, continued: polygon and curve commands, vertex map transfer, parts, UV unwrap and pack, hide.
+fn built_in_polygons_and_uvs(
+    e: &mut Editor,
+    name: &str,
+    a: &Map<String, Value>,
+) -> Result<Option<Command>> {
+    let cmd = match name {
         "poly.flip" => Command::FlipPolygons,
         "poly.triple" => Command::Triple,
         "poly.quadruple" => Command::QuadruplePolygon,
@@ -728,6 +765,18 @@ pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Op
             a,
             e.presets.get::<crate::uv_tools::UvPackPreset>(),
         )?),
+        _ => return built_in_uv_maps_and_solids(e, name, a),
+    };
+    Ok(Some(cmd))
+}
+
+/// `built_in`, continued: uV islands and maps, remeshing, baking, Boolean, Drill and materials.
+fn built_in_uv_maps_and_solids(
+    e: &mut Editor,
+    name: &str,
+    a: &Map<String, Value>,
+) -> Result<Option<Command>> {
+    let cmd = match name {
         // UV editing stage 1 (uv-editing-2026-11-16); `operandi.*` names
         // are placeholders (docs/NAMES-NEEDED.md).
         "operandi.uv.fit" => Command::UvIsland(crate::uv_edit::fit_args(a, &e.uv_island_memory)?),
@@ -843,6 +892,18 @@ pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Op
             expected: None,
             material: None,
         }),
+        _ => return built_in_sets_and_edges(e, name, a),
+    };
+    Ok(Some(cmd))
+}
+
+/// `built_in`, continued: selection sets and edge commands.
+fn built_in_sets_and_edges(
+    e: &mut Editor,
+    name: &str,
+    a: &Map<String, Value>,
+) -> Result<Option<Command>> {
+    let cmd = match name {
         // Selection Sets: `name` is the set (or group) name; select.useSet
         // takes `mode` replace|add|remove, select.deleteSet without `name`
         // deletes every set of the current mode, select.convertGroup takes `sets` (names;
@@ -902,6 +963,19 @@ pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Op
                 Command::AddEdgePoint { a: a_, b: b_, t }
             }
         }
+        _ => return built_in_vertices(e, name, a),
+    };
+    Ok(Some(cmd))
+}
+
+/// `built_in`, continued: vertex commands, Delete, Align, Symmetry and item type.
+fn built_in_vertices(
+    e: &mut Editor,
+    name: &str,
+    a: &Map<String, Value>,
+) -> Result<Option<Command>> {
+    let active = |e: &Editor| e.scene.selection.item.ok_or("No active item");
+    let cmd = match name {
         // `position` [x, y, z], or the map's x, y and z.
         "vert.new" => Command::NewVertex(match a.get("position") {
             Some(p) => vec3(p)?,
@@ -996,6 +1070,19 @@ pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Op
                 edit: crate::camera_light::LightEdit::Kind(kind),
             }
         }
+        _ => return built_in_lights_and_images(e, name, a),
+    };
+    Ok(Some(cmd))
+}
+
+/// `built_in`, continued: light colour and mesh lights, texture images.
+fn built_in_lights_and_images(
+    e: &mut Editor,
+    name: &str,
+    a: &Map<String, Value>,
+) -> Result<Option<Command>> {
+    let active = |e: &Editor| e.scene.selection.item.ok_or("No active item");
+    let cmd = match name {
         "light.temperature" => {
             if a.get("gamma").is_some_and(|g| !g.is_null()) {
                 return Err("light.temperature gamma isn't supported yet; leave it out".into());
@@ -1068,6 +1155,18 @@ pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Op
                 }
             }
         }
+        _ => return built_in_textures_and_cleanup(e, name, a),
+    };
+    Ok(Some(cmd))
+}
+
+/// `built_in`, continued: texture locators and masks, Reset and Freeze, Mesh Cleanup.
+fn built_in_textures_and_cleanup(
+    e: &mut Editor,
+    name: &str,
+    a: &Map<String, Value>,
+) -> Result<Option<Command>> {
+    let cmd = match name {
         "texture.setLocator" | "texture.setVMap" | "mask.setPTag" | "mask.setPTagType" => {
             use crate::shader_tree::{NodeKind, TagMask, TagType, TextureLayer, TextureSource};
             let id = opt_u64(a, "layer")?.ok_or("layer is required")?;
@@ -1187,6 +1286,18 @@ pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Op
                 target: None,
             }
         }
+        _ => return built_in_maps_and_scene(e, name, a),
+    };
+    Ok(Some(cmd))
+}
+
+/// `built_in`, continued: subdivide, Center, vertex maps, node materials, Save As and channels. The last group: an unknown name is refused here.
+fn built_in_maps_and_scene(
+    e: &mut Editor,
+    name: &str,
+    a: &Map<String, Value>,
+) -> Result<Option<Command>> {
+    let cmd = match name {
         // BRQ-10: options not given take the Reset values, not the last used.
         "poly.subdivide" => {
             let (options, times) = subdivide_args(a)?;

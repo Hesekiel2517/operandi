@@ -157,7 +157,6 @@
 215 crates/operandi-core/src/cable/cable_sim_bake.rs bake
 333 crates/operandi-core/src/cable/cable_topology.rs plan
 181 crates/operandi-core/src/commands/clipboard.rs subset
-893 crates/operandi-core/src/commands/command_exec.rs built_in
 187 crates/operandi-core/src/commands/command_line.rs batch2_falloff_args
 252 crates/operandi-core/src/commands/command_line.rs parse_sculpt
 164 crates/operandi-core/src/commands/command_line.rs parse_vertex
