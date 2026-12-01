@@ -27,7 +27,9 @@ fn alt_a_w_s_choose_automatic_origin_and_selection() {
     );
     for (key, center, axis) in [
         (Key::A, CenterMode::Automatic, AxisOrientation::World),
-        (Key::W, CenterMode::Origin, AxisOrientation::World),
+        // AC-RULES v6 step 5: the Origin mode is Origin center + Origin axis
+        // (A-ORIGIN, World always).
+        (Key::W, CenterMode::Origin, AxisOrientation::Origin),
         (Key::S, CenterMode::Selection, AxisOrientation::Selection),
         (Key::A, CenterMode::Automatic, AxisOrientation::World),
     ] {
