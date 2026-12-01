@@ -122,6 +122,17 @@ jobs:
         if: runner.os == 'Linux'
         run: python3 scripts/area-deps.py --self-test && python3 scripts/area-deps.py --check --strict --no-report
 
+      # Function size (CONTRIBUTING.md, "Code style"): no function over 150
+      # code lines, and the allowlisted giants may only shrink. Main's copy
+      # of the allowlist is fetched so the check also fails when a branch
+      # adds or raises an allowlist line. Everyone's pull request runs it.
+      - name: Function size
+        if: runner.os == 'Linux'
+        run: |
+          git fetch --no-tags --depth=1 origin main || echo "note: couldn't fetch main"
+          python3 scripts/function-size.py --self-test
+          python3 scripts/function-size.py --check --base FETCH_HEAD
+
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
