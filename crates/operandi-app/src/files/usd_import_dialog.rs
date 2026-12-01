@@ -337,10 +337,10 @@ mod tests {
             "{line}"
         );
         a.execute(&line);
-        // Without the USD library (plain test builds) the import is
-        // refused with a message and the document stays; with it, the
-        // triangle arrives as an unsaved scene.
-        if operandi_usd::available() {
+        // A build that can't read USD refuses the import with a message
+        // and the document stays; otherwise the triangle arrives as an
+        // unsaved scene.
+        if operandi_usd::can_import() {
             assert!(a.status.starts_with("Imported tri.usda"), "{}", a.status);
             assert!(a.editor.scene.items.iter().any(|i| i.name == "Tri"));
         } else {
