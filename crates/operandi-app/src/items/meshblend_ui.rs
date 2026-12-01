@@ -140,7 +140,7 @@ pub(crate) fn sections(
                 out.push(source(blend, s.item, None, None, Some(cage)));
             }
             if rows::button(ui, "Take Out of MeshBlend")
-                .on_hover_text("Clear its role: it is an ordinary mesh again (meshblend.clearRole)")
+                .on_hover_text("Clear its role: it is an ordinary mesh again and is shown (meshblend.clearRole)")
                 .clicked()
             {
                 out.push(Command::MeshBlend(C::Clear {

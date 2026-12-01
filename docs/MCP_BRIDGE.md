@@ -751,8 +751,8 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`deformer.selectBaseMesh`** — Edit Base Mesh on or off: direct tools then edit the mesh's Base Mesh, with the stack's result drawn as a ghost.
   - `item` (integer): Item id; default the active item.
   - `select` (boolean): Default true.
-- **`meshblend.new`** — Make a MeshBlend Item: a new mesh whose Mesh Stack blends the selected meshes (all Primaries, unioned) as smooth surfaces. The new item is selected. No arguments.
-- **`meshblend.addSource`** — Add a mesh to a MeshBlend Item with a role. A Trim acts on the Primaries in of, or on every Primary when of is left out.
+- **`meshblend.new`** — Make a MeshBlend Item: a new mesh whose Mesh Stack blends the selected meshes (all Primaries, unioned) as smooth surfaces. The new item is selected and the sources are hidden, so only the result draws (they still shape it). No arguments.
+- **`meshblend.addSource`** — Add a mesh to a MeshBlend Item with a role. A Trim acts on the Primaries in of, or on every Primary when of is left out. The mesh is hidden; it still shapes the result.
   - `item` (integer): Item id; default the active item.
   - `source` (integer, required): The mesh item to add.
   - `role` (string): primary (default), subtract or intersect.
@@ -769,7 +769,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `item` (integer): Item id; default the active item.
   - `source` (array, required): The Trim mesh id, or a list of them.
   - `of` (array, required): The Primary mesh id, or a list of them.
-- **`meshblend.clearRole`** — Take a source out of a MeshBlend Item; it is an ordinary mesh again.
+- **`meshblend.clearRole`** — Take a source out of a MeshBlend Item; it is an ordinary mesh again and is shown, unless another MeshBlend still uses it.
   - `item` (integer): Item id; default the active item.
   - `source` (integer, required): The source mesh.
 - **`meshblend.source`** — Set a MeshBlend source's settings: enabled (in the result or not), subdivision (0-3, how finely its smooth surface becomes polygons) and keepCage (use the cage's points).

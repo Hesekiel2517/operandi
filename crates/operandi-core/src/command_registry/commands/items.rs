@@ -521,7 +521,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi()
         .undo()
         .headless(
-            "Make a MeshBlend Item: a new mesh whose Mesh Stack blends the selected meshes (all Primaries, unioned) as smooth surfaces. The new item is selected.",
+            "Make a MeshBlend Item: a new mesh whose Mesh Stack blends the selected meshes (all Primaries, unioned) as smooth surfaces. The new item is selected and the sources are hidden, so only the result draws (they still shape it).",
             &[],
         )
         .example("meshblend.new"),
@@ -529,7 +529,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi()
         .undo()
         .headless(
-            "Add a mesh to a MeshBlend Item with a role. A Trim acts on the Primaries in of, or on every Primary when of is left out.",
+            "Add a mesh to a MeshBlend Item with a role. A Trim acts on the Primaries in of, or on every Primary when of is left out. The mesh is hidden; it still shapes the result.",
             &[
                 JSON_ITEM,
                 jreq("source", "integer", "The mesh item to add."),
@@ -575,7 +575,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi()
         .undo()
         .headless(
-            "Take a source out of a MeshBlend Item; it is an ordinary mesh again.",
+            "Take a source out of a MeshBlend Item; it is an ordinary mesh again and is shown, unless another MeshBlend still uses it.",
             &[JSON_ITEM, jreq("source", "integer", "The source mesh.")],
         ),
     script("meshblend.source", Modeling, "Sets a MeshBlend source's settings.")
