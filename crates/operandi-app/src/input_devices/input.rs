@@ -127,6 +127,9 @@ pub enum GestureKind {
     FalloffDraw {
         origin: glam::DVec3,
     },
+    /// UIC-320 (RB-08/09): a transform tool's right drag shaping the
+    /// Linear or Radial falloff.
+    RightFalloff(crate::viewport::right_press_center::RightFalloffDrag),
     /// A right-drag changing Radius of the Soft Selection falloff at stack
     /// position `layer`, from `start` (FO-47, FO-Q05).
     FalloffRadius {
