@@ -87,6 +87,8 @@ mod items;
 #[allow(unused_imports)]
 use items::cable_sim_ui;
 #[allow(unused_imports)]
+use items::cage_ui;
+#[allow(unused_imports)]
 use items::python_meshop_ui;
 #[allow(unused_imports)]
 use items::transform_target;

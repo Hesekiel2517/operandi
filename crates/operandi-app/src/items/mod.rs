@@ -3,6 +3,7 @@
 //! `crate::<module>` paths still work.
 
 pub(crate) mod cable_sim_ui;
+pub(crate) mod cage_ui;
 pub(crate) mod create_utility;
 #[cfg(test)]
 pub(crate) mod create_utility_tests;

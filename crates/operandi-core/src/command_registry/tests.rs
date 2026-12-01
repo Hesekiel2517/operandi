@@ -219,8 +219,9 @@ fn headless_entries_carry_their_arguments() {
     // operandi.kit.panelGet, operandi.item.list (kit Python parts),
     // operandi.groups.* (4), operandi.scene.snapshot and
     // operandi.scene.sample and operandi.itemGroup.add/remove (exporters),
-    // operandi.curveDeformer.setCurve / clearCurve / query (curve items).
-    assert_eq!(crate::command_exec::specs().count(), 428);
+    // operandi.curveDeformer.setCurve / clearCurve / query (curve items),
+    // operandi.cage.add / bind / query (Cage Deformer).
+    assert_eq!(crate::command_exec::specs().count(), 431);
 }
 
 #[test]

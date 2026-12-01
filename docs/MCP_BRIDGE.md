@@ -726,6 +726,14 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `mesh` (integer): Accepted, not used yet.
 - **`deformer.rebind`** — Rebind a Wrap mesh operation, as its Rebind button does: stick each point of the step's input to its nearest spot on the Target as they are now, and save that binding with the step. Refuses when the op isn't a Wrap or has no Target.
   - `deformer` (string): The Wrap op, op:<item>:<op>; default the selected one.
+- **`operandi.cage.add`** — Add a Cage Deformer step on top of a mesh's Mesh Stack, reading another mesh item as its cage, and bind it at once: moving or deforming the cage then moves the mesh inside with it. Default: select the cage, then the mesh last. One undo step.
+  - `item` (integer): The mesh to deform (default the last selected item).
+  - `cage` (integer): The cage mesh item (default the first other selected item).
+- **`operandi.cage.bind`** — Bind or rebind a Cage Deformer step, as its Bind button does: the cage's points as they are now (its own stack included) become its rest shape, so the mesh stays where it is until the cage moves again. One undo step.
+  - `deformer` (string): The step, op:<item>:<op> (default: item's top cage step, else the selected step).
+  - `item` (integer): A mesh whose top Cage Deformer step to bind.
+- **`operandi.cage.query`** — Read the Cage Deformer steps as JSON: steps (item, name, op, deformer, enabled, cage, cageName, cagePoints, strength, bound, restPoints, points; problem when the step has one). item limits it to one item's steps.
+  - `item` (integer): Only this item's steps.
 - **`operandi.curveDeformer.clearCurve`** — Set the Curve Item of a Spline Deformer, Bezier Deformer or Curve Constraint step back to none: it follows the mesh's own curves again. One undo step.
   - `deformer` (string): The step, op:<item>:<op>; default the selected one.
 - **`operandi.curveDeformer.query`** — Read the Spline Deformer, Bezier Deformer and Curve Constraint steps as JSON: steps (item, name, op, deformer, type, curveItem, index, source own/item/missing, and with a Curve Item its curveItemName and curves; problem when the step has one). item limits it to one item's steps.

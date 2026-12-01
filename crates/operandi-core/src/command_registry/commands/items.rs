@@ -397,6 +397,42 @@ pub(super) const COMMANDS: &[Entry] = &[
             )],
         )
         .example("deformer.rebind deformer:op:2:5"),
+    // The Cage Deformer (meshop_cage.rs, meshop_cage_commands.rs;
+    // deformer sources step 6), Operandi's own names, reachable over MCP.
+    script("operandi.cage.add", Modeling, "Add Cage Deformer: any mesh item becomes a cage that deforms another mesh, bound as things are now.")
+        .on_editor(
+            "Add a Cage Deformer step on top of a mesh's Mesh Stack, reading another mesh item as its cage, and bind it at once: moving or deforming the cage then moves the mesh inside with it. Default: select the cage, then the mesh last. One undo step.",
+            &[
+            jopt("item", "integer", "The mesh to deform (default the last selected item)."),
+            jopt("cage", "integer", "The cage mesh item (default the first other selected item)."),
+        ],
+            crate::meshop_cage_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.cage.add item:3 cage:7"),
+    script("operandi.cage.bind", Modeling, "Bind / Rebind a Cage Deformer step: the cage's rest shape becomes its points as they are now.")
+        .on_editor(
+            "Bind or rebind a Cage Deformer step, as its Bind button does: the cage's points as they are now (its own stack included) become its rest shape, so the mesh stays where it is until the cage moves again. One undo step.",
+            &[
+            jopt("deformer", "string", "The step, op:<item>:<op> (default: item's top cage step, else the selected step)."),
+            jopt("item", "integer", "A mesh whose top Cage Deformer step to bind."),
+        ],
+            crate::meshop_cage_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.cage.bind item:3"),
+    script("operandi.cage.query", Modeling, "Reads every Cage Deformer step as JSON (UIC-163): its cage, strength and binding.")
+        .on_editor(
+            "Read the Cage Deformer steps as JSON: steps (item, name, op, deformer, enabled, cage, cageName, cagePoints, strength, bound, restPoints, points; problem when the step has one). item limits it to one item's steps.",
+            &[jopt("item", "integer", "Only this item's steps.")],
+            crate::meshop_cage_commands::run,
+        )
+        .query()
+        .quiet()
+        .operandi()
+        .example("operandi.cage.query"),
     // The curve deformers' Curve Item (meshop_curve_source.rs; deformer
     // sources step 5), Operandi's own names, reachable over MCP.
     script("operandi.curveDeformer.clearCurve", Modeling, "Clears a curve deformer step's Curve Item, so it follows the mesh's own curves again.")

@@ -1753,6 +1753,9 @@ pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Optio
     if let Some(answer) = crate::muscle_commands::answer(e, &name, &a) {
         return Some(answer);
     }
+    if let Some(answer) = crate::meshop_cage_commands::answer(e, &name, &a) {
+        return Some(answer);
+    }
     if let Some(answer) = crate::meshop_curve_source::answer(e, &name, &a) {
         return Some(answer);
     }
