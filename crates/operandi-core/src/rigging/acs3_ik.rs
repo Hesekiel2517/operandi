@@ -29,14 +29,27 @@
 //! they follow the IK. The IK pieces' Blend and the constraints' Influence
 //! are the IK amount (1 IK, 0 FK).
 //!
-//! PROVISIONAL (ACSF-Q10 in docs/SPECIFICATION_QUESTIONS.md): bank pivots,
-//! the foot twist controller, the knee orientation controller and IK
-//! stretch come with "stretch and panels"; pole distances and shape sizes
-//! are ours.
+//! Step 5 (stretch and panels) adds the rest of ACS3's reverse foot: the
+//! bank pivots (`RevFootBankInnerPivot` > `RevFootBankOuterPivot` >
+//! `RevFootBallDriven` under `RevFootTip`), driven by `RevFootBall
+//! (Ctrl)`'s turn as ACS3 drives them (its `rot.Z` split by `min` and
+//! `max` into the two bank pivots, its forward `rot.X` into the ball pivot:
+//! `cmMathBasic` min/max), so the ball controller rolls and banks the foot
+//! without carrying it; `RevFootTwist (Ctrl)`, a ring at the ball under the
+//! ball pivot, turns the foot about the vertical; and `KneeOrientation
+//! (Ctrl)` at the knee, whose `rot.Z` is the IK solver's `orient`. IK
+//! stretch and soft IK come from the Leg and Arm panels (acs3_panels.rs).
+//!
+//! PROVISIONAL (ACSF-Q10, ACSF-Q15 in docs/SPECIFICATION_QUESTIONS.md):
+//! pole distances and shape sizes are ours; which bank pivot takes which
+//! sign of the ball's turn is set so turning the outer edge up rolls on
+//! the inner edge on both sides; the ball's backward roll (ACS3 sends it
+//! to the toes) does nothing yet.
 use crate::acs3_controllers::{Look, Shape, set_world};
 use crate::character_rig::{CharacterRig, Part, Side, add_locator};
 use crate::locator::LocatorKind;
 use crate::rig::Piece;
+use crate::rigging::acs3_links as links;
 use crate::scene::Scene;
 use crate::{Result, ik};
 use glam::{DMat4, DVec3};
@@ -46,7 +59,19 @@ fn role(module: &str, side: Side, piece: &str) -> String {
 }
 
 /// The IK pieces of each role, in build order (parents first).
-const LEG: [&str; 6] = ["ikHeel", "ikTip", "ikBall", "ikToes", "ikGoal", "pole"];
+const LEG: [&str; 11] = [
+    "ikHeel",
+    "ikTip",
+    "bankInner",
+    "bankOuter",
+    "ballDriven",
+    "footTwist",
+    "ikBall",
+    "ikToes",
+    "ikGoal",
+    "kneeOrient",
+    "pole",
+];
 const ARM: [&str; 2] = ["ikHand", "pole"];
 
 /// Whether `role` is one of the IK controllers this module makes.
@@ -86,6 +111,16 @@ pub fn look(role: &str) -> Option<Look> {
         ("leg", "ikBall") => cube(0.06, 0.039, 0.039),
         ("leg", "ikToes") => cube(0.056, 0.02, 0.04),
         ("leg", "pole") | ("arm", "pole") => ball(0.015),
+        ("leg", "footTwist") => Look {
+            shape: Shape::Circle,
+            size: DVec3::splat(0.039),
+            offset: DVec3::ZERO,
+        },
+        ("leg", "kneeOrient") => Look {
+            shape: Shape::Circle,
+            size: DVec3::splat(0.05),
+            offset: DVec3::ZERO,
+        },
         ("arm", "ikHand") => cube(0.03, 0.03, 0.03),
         _ => return None,
     })
@@ -104,6 +139,11 @@ fn name(side: Side, module: &str, piece: &str) -> String {
         ("leg", "ikBall") => ("Leg", "RevFootBall", true),
         ("leg", "ikToes") => ("Leg", "RevFootToes", true),
         ("leg", "ikGoal") => ("Leg", "IKFoot", false),
+        ("leg", "bankInner") => ("Leg", "RevFootBankInnerPivot", false),
+        ("leg", "bankOuter") => ("Leg", "RevFootBankOuterPivot", false),
+        ("leg", "ballDriven") => ("Leg", "RevFootBallDriven", false),
+        ("leg", "footTwist") => ("Leg", "RevFootTwist", true),
+        ("leg", "kneeOrient") => ("Leg", "KneeOrientation", true),
         ("leg", _) => ("Leg", "UpVector", true),
         ("arm", "ikHand") => ("Arm", "Hand_IK", true),
         _ => ("Arm", "PoleVector", true),
@@ -125,6 +165,8 @@ pub fn default_blend(module: &str) -> f64 {
 /// limb's IK amount.
 pub fn build(scene: &mut Scene, root: u64) -> Result<()> {
     let rig = scene.character_rig(root).ok_or("No such rig")?.clone();
+    let tag = links::tag("ik", root);
+    links::clear(scene, &tag);
     let Some(space) = rig.controller("root.C.main") else {
         return Ok(());
     };
@@ -152,6 +194,8 @@ pub fn build(scene: &mut Scene, root: u64) -> Result<()> {
             Some(toes_j),
             Some(heel_g),
             Some(tip_g),
+            Some(inner_g),
+            Some(outer_g),
             Some(thigh_c),
             Some(shin_c),
             Some(foot_c),
@@ -163,6 +207,8 @@ pub fn build(scene: &mut Scene, root: u64) -> Result<()> {
             j("footToes"),
             g("heel"),
             g("footTipPivot"),
+            g("bankInner"),
+            g("bankOuter"),
             c("thigh"),
             c("shin"),
             c("foot"),
@@ -170,9 +216,23 @@ pub fn build(scene: &mut Scene, root: u64) -> Result<()> {
         ) {
             let (knee, hip, ankle) = (at(scene, shin_j), at(scene, thigh_j), at(scene, foot_j));
             let pole_at = knee + bend_side(hip, knee, ankle, forward) * (0.36 * size);
+            // The foot twist ring lies flat (its Z up); the knee ring
+            // goes round the hip-to-ankle line.
+            let flat = DMat4::from_rotation_translation(
+                root_q * glam::DQuat::from_rotation_x(-std::f64::consts::FRAC_PI_2),
+                at(scene, toes_j),
+            );
+            let knee_q = glam::DQuat::from_rotation_arc(
+                DVec3::Z,
+                (ankle - hip).try_normalize().unwrap_or(DVec3::NEG_Y),
+            );
             let places = [
                 ("ikHeel", Some(space), square(at(scene, heel_g))),
                 ("ikTip", None, square(at(scene, tip_g))),
+                ("bankInner", None, square(at(scene, inner_g))),
+                ("bankOuter", None, square(at(scene, outer_g))),
+                ("ballDriven", None, square(at(scene, toes_j))),
+                ("footTwist", None, flat),
                 ("ikBall", None, square(at(scene, toes_j))),
                 (
                     "ikToes",
@@ -180,18 +240,26 @@ pub fn build(scene: &mut Scene, root: u64) -> Result<()> {
                     turned_like(world(scene, toes_j), at(scene, toes_j)),
                 ),
                 ("ikGoal", None, turned_like(world(scene, foot_j), ankle)),
+                (
+                    "kneeOrient",
+                    Some(shin_c),
+                    DMat4::from_rotation_translation(knee_q, knee),
+                ),
                 ("pole", Some(space), square(pole_at)),
             ];
-            // Parents: Heel under the space; Tip under Heel; Ball under
-            // Tip; Toes under Tip; the goal under Ball.
+            // Parents: Heel under the space; Tip under Heel; the bank
+            // pivots, ball pivot, twist ring and goal in a chain under
+            // Tip; Ball (a driver) and Toes under Tip.
             let mut ids: Vec<(String, u64)> = Vec::new();
             for (piece, parent, m) in places {
+                let made_id = |key: &str| ids.iter().find(|i| i.0 == key).map(|i| i.1);
                 let parent = match (piece, parent) {
-                    ("ikTip", _) => ids.iter().find(|i| i.0 == "ikHeel").map(|i| i.1),
-                    ("ikBall", _) | ("ikToes", _) => {
-                        ids.iter().find(|i| i.0 == "ikTip").map(|i| i.1)
-                    }
-                    ("ikGoal", _) => ids.iter().find(|i| i.0 == "ikBall").map(|i| i.1),
+                    ("ikTip", _) => made_id("ikHeel"),
+                    ("bankInner" | "ikBall" | "ikToes", _) => made_id("ikTip"),
+                    ("bankOuter", _) => made_id("bankInner"),
+                    ("ballDriven", _) => made_id("bankOuter"),
+                    ("footTwist", _) => made_id("ballDriven"),
+                    ("ikGoal", _) => made_id("footTwist"),
                     (_, p) => p,
                 };
                 let r = role("leg", side, piece);
@@ -214,6 +282,48 @@ pub fn build(scene: &mut Scene, root: u64) -> Result<()> {
                 default_blend("leg"),
             )?;
             follow_turn(scene, toes_c, id("ikToes"), foot_c)?;
+            // The ball controller drives the pivots (ACS3's min/max
+            // split of its turn).
+            let ball = id("ikBall");
+            links::math_with_zero(
+                scene,
+                &tag,
+                "max",
+                (ball, "rot.X"),
+                (id("ballDriven"), "rot.X"),
+            )?;
+            let (up_side, down_side) = if side == Side::Left {
+                ("bankInner", "bankOuter")
+            } else {
+                ("bankOuter", "bankInner")
+            };
+            links::math_with_zero(scene, &tag, "max", (ball, "rot.Z"), (id(up_side), "rot.Z"))?;
+            links::math_with_zero(
+                scene,
+                &tag,
+                "min",
+                (ball, "rot.Z"),
+                (id(down_side), "rot.Z"),
+            )?;
+            if let Some(ik) = scene
+                .animation
+                .rig
+                .pieces
+                .iter()
+                .find(|p| p.item == thigh_c && p.kind == ik::TWO_BONE)
+                .map(|p| p.id)
+            {
+                // Its turn from rest about its own Z (the hip-to-ankle line).
+                let knee_c = id("kneeOrient");
+                let rest = scene.item(knee_c).map_or(0., |i| i.transform.rotation.z);
+                links::expression(
+                    scene,
+                    &tag,
+                    &[("r", knee_c, "rot.Z")],
+                    &format!("r - {}", links::number(rest)),
+                    (ik, "orient"),
+                )?;
+            }
         }
         // ---- the arm
         let j = |piece: &str| rig.joint(&role("arm", side, piece));

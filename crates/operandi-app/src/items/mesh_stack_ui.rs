@@ -754,7 +754,7 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         "deform.wrap.item" => "uv-unwrap",
         "deform.lattice.item" => "cube",
         // Placeholder until the studio renders a cage icon.
-        "deform.cage.item" => "cube",
+        "deform.cage.item" => "cage-deformer",
         "deform.spline.item" => "curve",
         "deform.bezier.item" => "bezier-curve",
         "deform.curveConstraint.item" => "curve-extrude",

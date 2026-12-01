@@ -69,6 +69,19 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.acs.controllerMove controller:spine.C.upper offset:0.1,0,0"),
+    script("operandi.acs.controllerScale", Items, "Scale Controller (ACS3 port phase 2): an Auto Rig controller's scale; a Stretch controller's Z scale lengthens its part and its X and Y scale squash it.")
+        .on_editor(
+            "Set one of the rig's controllers' scale (a number, or x,y,z in its own axes), one undo step. On a Stretch controller (leg.L.stretch, arm.R.stretch, neck.C.stretch, head.C.stretch, root.C.stretch, spine.C.hipsStretch, spine.C.chestStretch) Z lengthens the part's bones and X and Y squash their thickness; Root Stretch scales the whole rig.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jreq("controller", "string", "The controller's id or role (leg.L.stretch)."),
+            jreq("scale", "string", "The scale: one number for all three axes, or x,y,z."),
+        ],
+            crate::character_rig_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.controllerScale controller:leg.L.stretch scale:1,1,1.2"),
     script("operandi.acs.controllerTurn", Items, "Turn Controller (ACS3 port phase 2): an Auto Rig FK controller turns about a world axis through its centre; its joints follow.")
         .on_editor(
             "Turn one of the rig's controllers by angle (radians) about axis (a world direction, default 0,0,1) through its own centre, one undo step. The joint it drives, and the joints under that one, follow. Controllers show and pick in the Animate context.",
@@ -97,6 +110,20 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.acs.ikfk limb:arm.L to:ik"),
+    script("operandi.acs.panelSet", Items, "Set Panel Channel (ACS3 port phase 2): one of an Auto Rig panel controller's channels: IK/FK blend, IK stretching, soft IK, twist, spine stretch, show controllers.")
+        .on_editor(
+            "Set a channel of one of the rig's panel controllers, one undo step, keyed per Auto Key like any user channel. Leg and Arm panels: IKFKBlend, IKStretching, SoftIK (legs), Thigh/Shin/Arm/Forearm AutoTwist, MinimumTwist and MaximumTwist. Spine: StretchAmount. Neck and fingers: IndControllersVisible.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jreq("panel", "string", "The panel: its part (leg.L, arm.R, spine, neck, thumb.L ...), its role (leg.L.panel) or its id."),
+            jreq("channel", "string", "The channel's name (IKStretching)."),
+            jreq("value", "string", "The value: a number (0..1 for amounts), or true/false for IndControllersVisible."),
+        ],
+            crate::character_rig_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.panelSet panel:leg.L channel:IKStretching value:1"),
     script("operandi.acs.guideFit", Items, "Fit Guides to Mesh (ACS-34): the rig takes the mesh's height and place, and each guide moves into the middle of its limb.")
         .on_editor(
             "Fit the rig's guides to a character mesh (mesh, default the selected mesh), one undo step: the rig stands on the mesh's floor at its centre, its reference size becomes the mesh's height and the guides go to their places; with embed (default true) each guide moves into the middle of the mesh where it is (limb centres, head top, finger and toe tips). Best on a T-pose character facing +Z.",
@@ -165,7 +192,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.acs.options spine:4"),
     script("operandi.acs.query", Items, "Reads the scene's character rigs as JSON (UIC-163): context, options, modules, guides, joints, controllers, the spline spine's items and bound meshes.")
         .on_editor(
-            "Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now) and boundMeshes. rig limits it to one.",
+            "Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale) and boundMeshes. rig limits it to one.",
             &[jopt("rig", "integer", "Only this rig.")],
             crate::character_rig_commands::run,
         )
