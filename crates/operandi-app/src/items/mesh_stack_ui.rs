@@ -972,7 +972,7 @@ impl Operandi {
                 }
             }
         });
-        let evaluated = self.editor.mesh_stack.result(&self.editor.scene, &item);
+        let evaluated = self.editor.stack_result(item.id);
         let ops = item.mesh_stack.as_ref().map_or(&[][..], |s| &s.ops[..]);
         let row_sel = self.editor.meshop_row.filter(|r| r.item == item.id);
         let mut rows = Vec::new();
@@ -1264,7 +1264,7 @@ impl Operandi {
             self.falloff_item_rows(ui, falloff, Some(OpRef { item: item.id, op }));
             return;
         }
-        let evaluated = self.editor.mesh_stack.result(&self.editor.scene, &item);
+        let evaluated = self.editor.stack_result(item.id);
         self.mesh_op_properties(ui, &item, evaluated.as_ref());
     }
 
@@ -1303,7 +1303,7 @@ impl Operandi {
         let Some((op, _)) = operandi_core::muscle::muscle_op(&self.editor.scene, item.id) else {
             return;
         };
-        let evaluated = self.editor.mesh_stack.result(&self.editor.scene, item);
+        let evaluated = self.editor.stack_result(item.id);
         self.op_properties(ui, item, op, evaluated.as_ref());
     }
 

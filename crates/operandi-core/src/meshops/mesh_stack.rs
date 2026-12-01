@@ -750,12 +750,10 @@ pub fn guarded_point_op(
     Ok((out, notes))
 }
 
-/// SAFE-04: the op inside a guard. A panic, an error, an invalid result or
-/// one over the limits is a failure with a short reason; nothing escapes.
-/// `links` are the op's resolved item links (see [`OpDef::links`]).
-// One more than the lint likes: each is a separate cached input.
+/// The op run with a panic guard and the output limits checked, its
+/// result not yet validated ([`guarded_op`], [`guarded_shared_op`]).
 #[allow(clippy::too_many_arguments)]
-pub fn guarded_op(
+fn run_guarded(
     input: &Mesh,
     op: &MeshOp,
     links: &[Linked],
@@ -780,6 +778,62 @@ pub fn guarded_op(
             out.vertices.len(),
             limits.max_polygons
         ));
+    }
+    Ok((out, notes))
+}
+
+/// SAFE-04: the op inside a guard. A panic, an error, an invalid result or
+/// one over the limits is a failure with a short reason; nothing escapes.
+/// `links` are the op's resolved item links (see [`OpDef::links`]).
+// One more than the lint likes: each is a separate cached input.
+#[allow(clippy::too_many_arguments)]
+pub fn guarded_op(
+    input: &Mesh,
+    op: &MeshOp,
+    links: &[Linked],
+    reads: &[f64],
+    time: Tick,
+    limits: Limits,
+    pipe: &crate::meshop_tool_pipe::Pipe,
+    chain: &crate::meshop_tool_chain::ToolChain,
+    selection: &[Option<SelOp>],
+) -> std::result::Result<(Mesh, Vec<crate::meshop_types::OpNote>), String> {
+    let (out, notes) = run_guarded(
+        input, op, links, reads, time, limits, pipe, chain, selection,
+    )?;
+    match catch_unwind(AssertUnwindSafe(|| out.validate())) {
+        Ok(Ok(())) => Ok((out, notes)),
+        Ok(Err(e)) => Err(format!("It made an invalid mesh: {e}")),
+        Err(_) => Err("Its result couldn't be checked (an internal error)".into()),
+    }
+}
+
+/// [`guarded_op`] on a stack's shared input, with the result shared and
+/// marked checked. A deformer (Skin, Muscle Push...) only moves points of
+/// a checked input: its result is proven valid from the moved points
+/// (`prove_points_moved`, the drag tools' check) instead of a walk of
+/// every polygon, so a rig playing through a stack costs what the
+/// deformers cost.
+#[allow(clippy::too_many_arguments)]
+fn guarded_shared_op(
+    input: &Shared<Mesh>,
+    op: &MeshOp,
+    links: &[Linked],
+    reads: &[f64],
+    time: Tick,
+    limits: Limits,
+    pipe: &crate::meshop_tool_pipe::Pipe,
+    chain: &crate::meshop_tool_chain::ToolChain,
+    selection: &[Option<SelOp>],
+) -> std::result::Result<(Shared<Mesh>, Vec<crate::meshop_types::OpNote>), String> {
+    let (out, notes) = run_guarded(
+        input, op, links, reads, time, limits, pipe, chain, selection,
+    )?;
+    let out = Shared::new(out);
+    // Either way the result is marked checked: later readers skip the walk.
+    let proven = catch_unwind(AssertUnwindSafe(|| out.prove_points_moved(input))).unwrap_or(false);
+    if proven {
+        return Ok((out, notes));
     }
     match catch_unwind(AssertUnwindSafe(|| out.validate())) {
         Ok(Ok(())) => Ok((out, notes)),
@@ -1000,7 +1054,7 @@ fn run_chain(
             (input, OpStatus::Off)
         } else {
             counter.fetch_add(1, Ordering::Relaxed);
-            match guarded_op(
+            match guarded_shared_op(
                 &input,
                 op,
                 &op_inputs.links,
@@ -1012,9 +1066,6 @@ fn run_chain(
                 &op_inputs.selection,
             ) {
                 Ok((mesh, notes)) => {
-                    let mesh = Shared::new(mesh);
-                    // Checked above; later readers skip the walk.
-                    mesh.record_checked();
                     let status = if notes.is_empty() {
                         OpStatus::Ok
                     } else {

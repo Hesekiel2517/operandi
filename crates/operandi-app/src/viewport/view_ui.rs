@@ -945,7 +945,7 @@ impl Operandi {
             if let Some(base) = self.editor.base_edit
                 && let Some(item) = self.editor.scene.item(base)
                 && display_scene.shows(item)
-                && let Some(result) = self.editor.mesh_stack.result(&self.editor.scene, item)
+                && let Some(result) = self.editor.stack_result(item.id)
             {
                 const GHOST_EDGE_BUDGET: usize = 200_000;
                 let ghost = u64::MAX - base;

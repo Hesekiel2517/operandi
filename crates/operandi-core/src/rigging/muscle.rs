@@ -269,7 +269,20 @@ pub fn shape(scene: &Scene, v: &MuscleValues) -> std::result::Result<Shape, NoSh
 #[derive(Default)]
 struct Posed {
     stamp: Option<Stamp>,
+    /// The last document found to match `stamp`. One evaluation asks for
+    /// every muscle's shape many times (its Muscle step, then each skin's
+    /// Muscle Push), and every evaluated copy carries the same document
+    /// (`Rig::source`), so the check runs once an evaluation, not once a
+    /// shape. Weak, so the document's memory can't be reused for another
+    /// one while this is kept.
+    checked: Option<std::sync::Weak<Scene>>,
     at: std::collections::HashMap<Tick, Arc<Scene>>,
+    /// Finished jiggled fatnesses, by [`FatKey`]: asking again costs a
+    /// lookup.
+    fat: std::collections::HashMap<FatKey, f64>,
+    /// Counts the times `at` and `fat` were emptied, so poses worked out
+    /// without the lock are kept only if nothing changed meanwhile.
+    generation: u64,
 }
 
 /// Everything a pose at another time depends on: the curves, the rig,
@@ -280,6 +293,39 @@ struct Stamp {
     rig: crate::rig::Rig,
     setup: bool,
     still: Vec<(u64, Option<u64>, [f64; 9])>,
+}
+
+/// What a jiggled fatness depends on besides the kept poses: the time,
+/// the frame length, the fatness the length gives now (a dragged keyed
+/// value moves it without changing the stamp) and, exactly, every value
+/// of the muscle that reaches the fatness.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct FatKey {
+    time: Tick,
+    frame: i64,
+    now: u64,
+    ends: (u64, u64),
+    recipe: [u64; 6],
+}
+
+impl FatKey {
+    fn new(time: Tick, frame: Tick, now: f64, v: &MuscleValues) -> FatKey {
+        FatKey {
+            time,
+            frame: frame.0,
+            now: now.to_bits(),
+            ends: (v.start, v.end),
+            recipe: [
+                v.rest_length,
+                v.bulge,
+                v.tension,
+                v.jiggle,
+                v.stiffness,
+                v.damping,
+            ]
+            .map(f64::to_bits),
+        }
+    }
 }
 
 static POSED: std::sync::LazyLock<std::sync::Mutex<Posed>> =
@@ -319,36 +365,45 @@ fn still(doc: &Scene) -> Vec<(u64, Option<u64>, [f64; 9])> {
         .collect()
 }
 
-/// `doc` as it stands at `time`, rig applied.
-fn posed_at(doc: &Scene, time: Tick) -> Arc<Scene> {
-    let still = still(doc);
-    let mut memo = POSED.lock().unwrap_or_else(|e| e.into_inner());
-    let same = memo.stamp.as_ref().is_some_and(|s| {
-        s.setup == doc.animation.setup
-            && s.still == still
-            && s.channels == doc.animation.channels
-            && s.rig == doc.animation.rig
-    });
-    if !same || memo.at.len() > 256 {
-        memo.at.clear();
-        memo.stamp = Some(Stamp {
-            channels: doc.animation.channels.clone(),
-            rig: doc.animation.rig.clone(),
-            setup: doc.animation.setup,
-            still,
+impl Posed {
+    /// Forgets every pose unless `doc` (shared as `shared`, when it is an
+    /// evaluated copy's document) moves things as the kept poses' did.
+    fn check(&mut self, doc: &Scene, shared: Option<&Arc<Scene>>) {
+        if let (Some(shared), Some(checked)) = (shared, &self.checked)
+            && std::ptr::eq(checked.as_ptr(), Arc::as_ptr(shared))
+        {
+            return;
+        }
+        let still = still(doc);
+        let same = self.stamp.as_ref().is_some_and(|s| {
+            s.setup == doc.animation.setup
+                && s.still == still
+                && s.channels == doc.animation.channels
+                && s.rig == doc.animation.rig
         });
+        if !same || self.at.len() > 256 || self.fat.len() > 4096 {
+            self.at.clear();
+            self.fat.clear();
+            self.generation += 1;
+            self.stamp = Some(Stamp {
+                channels: doc.animation.channels.clone(),
+                rig: doc.animation.rig.clone(),
+                setup: doc.animation.setup,
+                still,
+            });
+        }
+        self.checked = shared.map(Arc::downgrade);
     }
-    if let Some(hit) = memo.at.get(&time) {
-        return hit.clone();
-    }
+}
+
+/// `doc` as it stands at `time`, rig applied.
+fn pose(doc: &Scene, time: Tick) -> Arc<Scene> {
     let posed = crate::animation::evaluate_at(doc, time);
-    let made = Arc::new(if posed.animation.rig.pieces.is_empty() {
+    Arc::new(if posed.animation.rig.pieces.is_empty() {
         posed.into_owned()
     } else {
         crate::rig_eval::baked_scene(&posed)
-    });
-    memo.at.insert(time, made.clone());
-    made
+    })
 }
 
 /// MU-30, MU-31: the fatness at the scene's time with the spring run
@@ -357,7 +412,8 @@ fn posed_at(doc: &Scene, time: Tick) -> Arc<Scene> {
 fn jiggled(scene: &Scene, v: &MuscleValues, now: f64) -> f64 {
     // The evaluated scene remembers the document it came from when a rig
     // moved things (evaluate.rs); other times are posed from that.
-    let doc = scene.animation.rig.source.as_deref().unwrap_or(scene);
+    let shared = scene.animation.rig.source.as_ref();
+    let doc = shared.map_or(scene, |d| &**d);
     // MU-32: nothing animated, nothing to lag behind.
     if doc.animation.channels.values().all(|c| c.curve.is_empty()) || doc.animation.setup {
         return now;
@@ -370,19 +426,56 @@ fn jiggled(scene: &Scene, v: &MuscleValues, now: f64) -> f64 {
     let frame = rate.frame_duration();
     let steps = (WINDOW * fps).ceil().clamp(1., 240.) as i64;
     let current = doc.time.current;
+    let mut memo = POSED.lock().unwrap_or_else(|e| e.into_inner());
+    memo.check(doc, shared);
+    // The same muscle at the same time with the same length now gives
+    // the same answer: the window before it is fixed by the stamp.
+    let key = FatKey::new(current, frame, now, v);
+    if let Some(&fat) = memo.fat.get(&key) {
+        return fat;
+    }
+    // The window's times, oldest first.
+    let times: Vec<Tick> = (1..=steps)
+        .rev()
+        .map(|back| Tick(current.0.saturating_sub(frame.0.saturating_mul(back))))
+        .collect();
+    // The document at each time, from the memo where it has one. Times
+    // not posed yet (the whole window after a hand move, one a frame
+    // while playing) are posed side by side, without the lock: a pose
+    // evaluates the rig, and whatever runs it must not find the lock held
+    // by its own thread.
+    let mut window: Vec<Option<Arc<Scene>>> =
+        times.iter().map(|t| memo.at.get(t).cloned()).collect();
+    let generation = memo.generation;
+    if window.iter().any(Option::is_none) {
+        drop(memo);
+        {
+            use rayon::prelude::*;
+            window
+                .par_iter_mut()
+                .zip(&times)
+                .filter(|(w, _)| w.is_none())
+                .for_each(|(w, &t)| *w = Some(pose(doc, t)));
+        }
+        memo = POSED.lock().unwrap_or_else(|e| e.into_inner());
+        // Kept only if no other document was checked meanwhile.
+        if memo.generation == generation {
+            for (t, w) in times.iter().zip(&window) {
+                if let Some(w) = w {
+                    memo.at.entry(*t).or_insert_with(|| w.clone());
+                }
+            }
+        }
+    }
     // The fatness the length alone gives at each frame of the window,
     // oldest first, ending with now.
-    let mut targets = Vec::with_capacity(steps as usize + 1);
-    for back in (1..=steps).rev() {
-        let at = posed_at(
-            doc,
-            Tick(current.0.saturating_sub(frame.0.saturating_mul(back))),
-        );
-        targets.push(match ends(&at, v) {
-            Ok((a, b)) => fatness(v, (b - a).length()),
-            Err(_) => now,
-        });
-    }
+    let mut targets: Vec<f64> = window
+        .iter()
+        .map(|at| match at.as_deref().map(|at| ends(at, v)) {
+            Some(Ok((a, b))) => fatness(v, (b - a).length()),
+            _ => now,
+        })
+        .collect();
     targets.push(now);
     // A damped spring chasing the target: Stiffness sets how fast it
     // wobbles (2 to 12 a second), Damping how soon it settles.
@@ -399,11 +492,15 @@ fn jiggled(scene: &Scene, v: &MuscleValues, now: f64) -> f64 {
         }
     }
     let out = now + (x - now) * v.jiggle;
-    if out.is_finite() {
+    let out = if out.is_finite() {
         out.clamp(FAT_RANGE.0, FAT_RANGE.1)
     } else {
         now
+    };
+    if memo.generation == generation {
+        memo.fat.insert(key, out);
     }
+    out
 }
 
 // ------------------------------------------------- live jiggle (MU-71)
