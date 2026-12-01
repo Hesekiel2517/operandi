@@ -198,6 +198,8 @@ pub mod item_list;
 pub mod item_put;
 #[path = "scene_items/item_query.rs"]
 pub mod item_query;
+#[path = "scene_items/item_reference.rs"]
+pub mod item_reference;
 #[path = "scene_items/item_shear.rs"]
 pub mod item_shear;
 #[path = "scene_items/item_target.rs"]
@@ -206,7 +208,7 @@ pub mod item_target;
 pub mod item_transform_ops;
 #[path = "scene_items/polygon_groups.rs"]
 pub mod polygon_groups;
-#[path = "scene_items/reference_item.rs"]
+#[path = "preset/reference_item.rs"]
 pub mod reference_item;
 #[path = "command_registry/scene_sample.rs"]
 pub mod scene_sample;

@@ -280,7 +280,7 @@ pub struct Item {
     /// The file a Reference item links (reference_item.rs); its contents
     /// show under it but aren't saved. Native version 84.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reference: Option<Box<crate::reference_item::Reference>>,
+    pub reference: Option<Box<crate::item_reference::Reference>>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

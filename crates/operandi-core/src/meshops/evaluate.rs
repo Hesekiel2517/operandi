@@ -66,7 +66,7 @@ pub fn evaluate<'a>(
     // Picking keeps the document's items, as for Replicators.
     let referenced = match purpose {
         Purpose::Pick => None,
-        _ => crate::reference_item::expand(base),
+        _ => crate::meshops::reference_files::expand(base),
     };
     let base = referenced.as_ref().unwrap_or(base);
     let shown = match purpose {

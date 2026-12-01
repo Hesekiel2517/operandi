@@ -86,6 +86,7 @@ pub(crate) mod meshop_weight_influence;
 pub mod meshop_wrap;
 pub(crate) mod primitive_ops;
 pub mod procedural;
+pub mod reference_files;
 pub(crate) mod screw_heads;
 pub(crate) mod screw_marks;
 pub mod screw_parts;
