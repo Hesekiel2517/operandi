@@ -711,6 +711,13 @@ impl Operandi {
             _ => 1.,
         }
     }
+    /// The sign a ring drag's on-screen angle takes about `direction`,
+    /// the ring's axis: by which side of the ring faces the camera, and
+    /// the other way round on a mirror-image frame
+    /// (`handle_handedness`).
+    pub(crate) fn ring_turn_sign(&self, direction: DVec3) -> f64 {
+        direction.dot(self.camera.basis().3).signum() * self.handle_handedness()
+    }
     pub(crate) fn transform_handle_center(&self) -> DVec3 {
         let Some(l) = self.editor.session.live.as_ref() else {
             return DVec3::ZERO;

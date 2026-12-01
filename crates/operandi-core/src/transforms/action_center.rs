@@ -480,17 +480,7 @@ pub fn local_clusters(
                 (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY)),
                 |(lo, hi), &p| (lo.min(p), hi.max(p)),
             );
-            let up = normals.get_mut(&r).and_then(|list| {
-                // Sorted, so the sum doesn't depend on storage order.
-                list.sort_by(|a, b| {
-                    a.x.total_cmp(&b.x)
-                        .then(a.y.total_cmp(&b.y))
-                        .then(a.z.total_cmp(&b.z))
-                });
-                let sum: DVec3 = list.iter().copied().sum();
-                (sum.is_finite() && sum.length() > list.len() as f64 * LOCAL_CANCELLED)
-                    .then(|| sum.normalize())
-            });
+            let up = normals.get_mut(&r).and_then(|list| normal_vote(list));
             let center = (lo + hi) / 2.;
             let line = is_line(&cloud).then(|| line_direction(&cloud));
             let axes = if line.is_some() {
@@ -712,6 +702,20 @@ fn piece_axes(points: &[DVec3], up: Option<DVec3>) -> Option<DMat3> {
         return from_normal();
     }
     Some(DMat3::from_cols(x, z.cross(x), z))
+}
+
+/// A cluster's normal vote: the direction its polygons' normals add up
+/// to, or `None` when they cancel (as round a tunnel) and point nowhere.
+fn normal_vote(normals: &mut [DVec3]) -> Option<DVec3> {
+    // Sorted, so the sum doesn't depend on storage order.
+    normals.sort_by(|a, b| {
+        a.x.total_cmp(&b.x)
+            .then(a.y.total_cmp(&b.y))
+            .then(a.z.total_cmp(&b.z))
+    });
+    let sum: DVec3 = normals.iter().copied().sum();
+    (sum.is_finite() && sum.length() > normals.len() as f64 * LOCAL_CANCELLED)
+        .then(|| sum.normalize())
 }
 
 /// Local Z's sign without a normal vote: along the item's +Y; with no Y

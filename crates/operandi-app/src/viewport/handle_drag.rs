@@ -268,9 +268,8 @@ impl Operandi {
                     let a = start - o;
                     let b = p - o;
                     let angle = (a.x * b.y - a.y * b.x).atan2(a.dot(b));
-                    params.delta[axis] += angle.to_degrees() as f64
-                        * direction.dot(self.camera.basis().3).signum()
-                        * self.handle_handedness();
+                    params.delta[axis] +=
+                        angle.to_degrees() as f64 * self.ring_turn_sign(direction);
                     // Ctrl held as the drag began: whole steps of Rotation
                     // Snap Angle.
                     if self.handle_constrain {
