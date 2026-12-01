@@ -1260,13 +1260,15 @@ impl Operandi {
         } else {
             ""
         };
-        response.on_hover_text(format!(
+        let tip = format!(
             "{} · {} · {binding}\n{}\nCtrl: {} · Shift: smooth{more}",
             brush.label(),
             brush.command(),
             brush.description(),
             brush.ctrl_effect()
-        ));
+        );
+        let tip = crate::ui_text::with_cut_text(&response, &tip);
+        response.on_hover_text(tip);
     }
 
     /// The Tips row / `brush.smooth` / `brush.hard`: the active brush's tip.

@@ -4389,6 +4389,9 @@ mod tests;
 #[path = "window_layout/tool_tab_cycle_tests.rs"]
 mod tool_tab_cycle_tests;
 #[cfg(test)]
+#[path = "window_layout/toolbar_buttons_tests.rs"]
+mod toolbar_buttons_tests;
+#[cfg(test)]
 #[path = "window_layout/toolbar_collapsed_tests.rs"]
 mod toolbar_collapsed_tests;
 #[cfg(test)]
