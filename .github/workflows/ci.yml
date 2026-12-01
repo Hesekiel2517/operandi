@@ -132,3 +132,25 @@ jobs:
         env:
           OPERANDI_TEST_GPU: ${{ runner.os == 'Linux' && runner.environment == 'self-hosted' && 'off' || '' }}
         run: cargo test --locked --workspace
+
+  # Issue #226: the committed sample exports (fixtures/usd/conformance) pass
+  # OpenUSD's validators and the extent rule, checked with pip's usd-core
+  # (a newer OpenUSD than the app's, built by Pixar) off the Mac. The Mac's
+  # merge check validates fresh exports with Operandi's own OpenUSD and
+  # fails when these copies are out of date. Same machine choice as the
+  # Linux check job.
+  usd-conformance:
+    name: USD conformance
+    runs-on: ${{ (inputs.github_linux || github.actor != github.repository_owner) && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64"]') }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: OpenUSD for Python (usd-core)
+        run: |
+          python -m venv "$RUNNER_TEMP/usd"
+          "$RUNNER_TEMP/usd/bin/pip" install --quiet usd-core==26.11
+      - name: Validate the sample exports
+        run: '"$RUNNER_TEMP/usd/bin/python" scripts/usd-conformance-check.py fixtures/usd/conformance/*.usda'

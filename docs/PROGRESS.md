@@ -5191,3 +5191,11 @@ Beyond Modo, ported with the author's agreement (licences in docs/DEPENDENCIES.m
 Beyond Modo, after the idea of Taz's skeleton kit (docs/DEPENDENCIES.md).
 - Straight Skeleton... (Geometry > Polygon menu, `poly.skeleton`): each flat piece of the selected polygons (all with none selected), holes included. Skeleton: one polygon per outline edge. Roof: raised by Scale × distance from the outline, Maximum Height cuts it flat. Inset: the outline moved in by Offset without overlaps, the inner part raised by Shift. Offset Copy: new polygons at the offset (Steps copies), the piece kept. One undo step; the new polygons end up selected.
 - Not ported: the kit's Offset mode (moving the existing points onto the offset), outward offsets, the Mesh Stack operator, a live tool with handles. Provisional: UVs of new points are blended by distance from the owning polygon's corners.
+
+## 2026-11-30 — USD export conformance (branch usd-conformance, GitHub #226)
+
+- Exports are checked by OpenUSD's own validators: in the bridge (26.08, `cargo test -p operandi-usd --features usd conformance`) and in cloud CI over nine committed samples (`fixtures/usd/conformance`, pip usd-core 26.11). Houdini 22's `usdchecker` passes them; Blender 5.2.2 opens them with the same objects, places, materials and animation. docs/USD_CONFORMANCE.md.
+- Export writes model kinds (assembly / group / component) and an extent on every Boundable prim, sampled over animation; export → import → export gives the same USD (one documented difference: Preview-Surface-only materials gain a MaterialX network).
+- Fixed on the way: blend shapes outside a SkelRoot, .hdr/.ies inside .usdz, IES files named by absolute path, curve points written twice, photometric lights and render-camera resolution changing on the round trip.
+- Not done: Houdini usdview/Solaris (no Houdini licence on the Mac), Maya (not available).
+
