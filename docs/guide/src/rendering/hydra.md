@@ -144,8 +144,35 @@ Outputs:
 | **Shading Normal**, **Geometric Normal** | The world-space normal of the surface Storm drew. |
 | **Segment ID** | Each item's segment colour. |
 
-Other Render Outputs are left out, with a note naming them. The Render
-Preview keeps using Cycles.
+Other Render Outputs are left out, with a note naming them.
+
+## Storm in the Preview
+
+With **Storm (Hydra)** (or another Hydra renderer, such as Arnold) chosen
+as the Render item's renderer, the **Preview** window (**F8**) draws with
+it too, so the Preview shows what **F9** will render. Press Play as
+usual. Storm's picture is ready almost at once and the status reads
+**Finished**; a path tracer such as Arnold refines while the status reads
+**Rendering**. The status bar names the renderer.
+
+- Edits, the Preview's camera popup, navigating in the picture and the
+  window's size all update the picture as they do with Cycles, without
+  starting the renderer again.
+- **Pause** holds the renderer where it is (Arnold keeps its samples);
+  pressing the button again carries on. With the picture **Finished**,
+  the button draws it again from the start.
+- **F9** pauses the Preview while the final render runs and carries on
+  after.
+- Options that only Cycles reads (Shadows, Global Illumination,
+  Reflections, Refractions, the thread choice) and the Preview Settings'
+  Samples, Noise Threshold and Denoise grey out with "Used by Cycles".
+  The renderer's own settings (Render item > **Renderer Settings**)
+  apply instead.
+- A scene with no lights is lit from the camera, as in the Storm shading
+  mode below (F9 would render it black).
+- Not yet: film offset, panoramic cameras and depth of field in the
+  Preview (F9 has them), and pictures past 8 bits per colour (Save Image
+  saves what you see).
 
 ## Storm in the viewport
 

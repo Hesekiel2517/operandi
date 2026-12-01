@@ -2055,6 +2055,15 @@ the spec side. Starting state for each: a scene with a mesh, Cycles build.
   Right-click material pick is not built. The Preview's small controls
   (padlock, pan/orbit/zoom, maximise, cog, triangle) are drawn shapes, not
   icon artwork, until icons are made and approved.
+- **RP-Q13** (provisional, 2026-12-01) Renderer: the Preview draws with the
+  Render item's renderer when it's a kit's that runs live sessions (`live
+  = true`: Storm and the other Hydra renderers), through one live session
+  kept while the window is open; otherwise Cycles. No Preview-only
+  renderer choice. Pause sends `pause` (a renderer that can pause keeps
+  its samples); Status on Finished starts a new session. Cycles-only
+  options and settings grey out ("Used by Cycles"). Unlit scenes get the
+  Storm view's camera light. Film offset, panoramas and depth of field
+  aren't sent to the live view yet; pictures are 8-bit sRGB.
 
 ## Inset and Shift tools (inset-shift, 2026-11-06), provisional
 

@@ -57,6 +57,7 @@ A table's plain fields come before its sub-tables (a TOML rule):
 | `timeout_seconds` | 86400 | How long one frame may take before the helper is stopped; at most 7 days. |
 | `cancel_grace_seconds` | 5 | How long a cancelled helper gets to write what it has; at most 60. |
 | `discover` | `false` | The helper lists its renderers itself (see [Listing renderers](#listing-renderers)). Each one it lists becomes its own Renderer entry; this entry's `name`, `label` and `outputs` stand in when the list can't be read. |
+| `live` | `false` | The helper runs [live sessions](#live-sessions): the Preview window draws with this renderer instead of Cycles. Every renderer a `discover` helper lists shares it. |
 | `helper` | required | The helper per platform, with the same keys and path rules as an importer's (`any` for a script with a `#!` line). |
 
 The checks, each naming the field: `[[renderer]]` in an API 1 or 2
@@ -217,7 +218,9 @@ to never copy or re-encode one:
 ### Live sessions
 
 A helper can also draw a 3D view live (Hydra's Storm does, for the
-Storm shading mode). Operandi starts it once per view as
+Storm shading mode and the Preview window). A renderer declares it with
+`live = true`. Operandi starts it once per view (and once for an open
+Preview) as
 
 ```text
 <helper> live <session folder>
@@ -231,6 +234,7 @@ one JSON object per line on the helper's stdin:
 | `scene` | `seq`, `snapshot` | The whole scene: a snapshot folder ([ORS](ors.md)). |
 | `update` | `seq`, `snapshot`, `meshes`, `transforms`, `lights`, `world` | Only what changed. `snapshot` (may be empty) holds the edited meshes, in the order of `meshes`, which names each one's index in the scene's `meshes[]`; their `material` still indexes the scene's materials (the update carries none). `transforms` is `[[index, 12 numbers], ...]` for meshes that only moved (row-major 3×4, as in ORS). `lights` / `world` say the update's lights or world replace the scene's. |
 | `view` | `seq`, `width`, `height`, `eye`, `right`, `up`, `forward`, `orthographic`, `half`, `near`, `far` | The view's camera, looking along `forward` with `up` up. `half` is the tangents of half the horizontal and vertical field of view (perspective) or half the picture's width and height in metres (orthographic). `far` 0 asks the helper to fit it to the scene. |
+| `pause` / `resume` | | Hold drawing, and carry on (the Preview window's Pause). A renderer that can pause itself should keep its samples. |
 | `quit` | | Leave (end of input does too). |
 
 Operandi sends `scene` again, never an `update`, when meshes are added
@@ -279,9 +283,11 @@ Render Outputs the renderer doesn't declare are left out with one note:
 pictures that come back go through the same output processing and saving
 as Cycles' (file names, formats, OpenEXR Multilayer).
 
-**The Preview keeps using Cycles** in this version. With a kit's renderer
-chosen it says "Preview uses Cycles; MoonRay previews come in a later
-update."
+**The Preview** draws with the kit's renderer when it declares
+`live = true`, through a live session (see
+[Storm in the Preview](../rendering/hydra.md#storm-in-the-preview)).
+Otherwise it keeps using Cycles and says "Preview uses Cycles; MoonRay
+previews come in a later update."
 
 A scene whose renderer's kit is missing or off still opens. The choice
 shows the stored id in red, it saves back unchanged, and Render says:
@@ -315,9 +321,7 @@ going through Render each time.
 
 ## Coming later
 
-Live frames into the Render Preview pane (live sessions already draw
-3D views), renderer-owned materials, items and nodes, and USD
-snapshots.
+Renderer-owned materials, items and nodes, and USD snapshots.
 
 ## Related
 

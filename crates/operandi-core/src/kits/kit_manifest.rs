@@ -635,6 +635,11 @@ pub struct RendererDecl {
     /// own name, label and outputs stand in when the list can't be read.
     #[serde(default)]
     pub discover: bool,
+    /// The helper also runs live sessions (`<helper> live <folder>`,
+    /// `kit_live`), so the Preview window can draw with this renderer
+    /// rather than Cycles.
+    #[serde(default)]
+    pub live: bool,
     /// The helper program per platform, as for `[importer.helper]`.
     pub helper: BTreeMap<String, String>,
 }

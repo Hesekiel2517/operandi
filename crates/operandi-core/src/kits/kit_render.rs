@@ -191,6 +191,9 @@ pub struct KitRenderer {
     pub cancel_grace: Duration,
     /// Kept between renders for the kit's own use (`OPERANDI_KIT_CACHE`).
     pub cache_dir: PathBuf,
+    /// Its helper runs live sessions (`live = true`): the Preview window
+    /// draws with it.
+    pub live: bool,
 }
 
 impl KitRenderer {
@@ -369,6 +372,7 @@ pub fn load(kits: &[FoundKit], state: &KitState, cache_root: &Path) -> LoadRepor
                 timeout: Duration::from_secs(decl.timeout_seconds),
                 cancel_grace: Duration::from_secs(decl.cancel_grace_seconds),
                 cache_dir: cache_root.join(&id),
+                live: decl.live,
             };
             if !decl.discover || declared.helper.is_none() {
                 report.renderers.push(declared);
