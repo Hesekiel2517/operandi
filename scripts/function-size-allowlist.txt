@@ -13,7 +13,6 @@
 163 crates/operandi-app/src/commands/command.rs command_tool_attr
 232 crates/operandi-app/src/commands/command_handlers.rs answers
 196 crates/operandi-app/src/commands/command_handlers.rs menu_commands
-697 crates/operandi-app/src/commands/command_handlers.rs phrases
 269 crates/operandi-app/src/commands/command_handlers.rs tables
 205 crates/operandi-app/src/commands/mcp.rs mcp_begin
 1054 crates/operandi-app/src/commands/qa.rs offscreen
