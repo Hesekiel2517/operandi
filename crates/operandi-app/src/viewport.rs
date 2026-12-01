@@ -18,6 +18,9 @@ mod pointer_input;
 pub(crate) mod precision_handles;
 mod select_click;
 mod sketch_pen;
+mod view_overlays;
+mod view_pen_draft;
+mod view_tool_handles;
 mod view_ui;
 mod within_lasso;
 mod work_plane;
@@ -31,7 +34,7 @@ use operandi_core::click_select::{self, Click, ClickHow};
 use operandi_core::tool_card::{HandleAnchor, HandleAxes, HandleKind};
 use plane_handles::is_plane_handle;
 #[cfg(test)]
-pub(crate) use view_ui::scale_look_handle;
+pub(crate) use view_tool_handles::scale_look_handle;
 pub(crate) mod bend_view;
 pub(crate) mod click_start_view;
 pub(crate) mod falloff_screen_view;
