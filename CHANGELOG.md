@@ -5,6 +5,13 @@ Notable changes, newest first. The day-to-day build log is
 
 ## Unreleased
 
+- LightWave scenes: File > Export ▸ LWS Scene (.lws) writes the layout
+  (items, hierarchy, lights, cameras, per-frame animation) with the
+  meshes in an .lwo beside it, and File > Import reads .lws files back.
+- LightWave objects: File > Import reads .lwo files (layers with their
+  pivots and parents, every UV, weight, morph, colour and selection map by
+  name, parts, subpatches, surfaces as materials with UV image layers),
+  and File > Export ▸ LWO (.lwo) writes them back the same way.
 - Muscles: Add Body Muscles gives a bound Biped arm, forearm, thigh,
   calf and chest muscles on each side; Mirror Muscle makes or updates a
   muscle's twin on the other side.

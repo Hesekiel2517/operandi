@@ -1393,6 +1393,14 @@ impl Operandi {
                                     CenterPress::Pick if self.snap_preset.is_none() => {
                                         self.element_press(l.tool, pos, r)
                                     }
+                                    // #145: under Automatic the drag
+                                    // moves only the centre.
+                                    CenterPress::Place { snapped: true }
+                                        if self.editor.action_context.center
+                                            == operandi_core::CenterMode::Automatic =>
+                                    {
+                                        self.begin_center_drag(l.tool, pos, r)
+                                    }
                                     CenterPress::Place { snapped } => {
                                         self.place_center_press(l.tool, pos, r, snapped)
                                     }
@@ -1627,6 +1635,12 @@ impl Operandi {
                             ui.ctx().request_repaint();
                             continue;
                         }
+                        if let input::GestureKind::CenterDrag { height_from } = g.kind {
+                            self.center_drag_move(height_from, pos, r);
+                            self.end_center_drag();
+                            ui.ctx().request_repaint();
+                            continue;
+                        }
                         if let input::GestureKind::PenDrag { .. }
                         | input::GestureKind::PenOffset { .. } = g.kind
                         {
@@ -1847,6 +1861,7 @@ pub(super) fn latest_position_only(kind: &input::GestureKind) -> bool {
     matches!(
         kind,
         input::GestureKind::Handle(..)
+            | input::GestureKind::CenterDrag { .. }
             | input::GestureKind::ItemHandle(_)
             | input::GestureKind::Falloff(..)
             | input::GestureKind::FalloffDraw { .. }

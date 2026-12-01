@@ -3,7 +3,7 @@
 //! in force as soon as it is chosen, and Polygon Bevel's arrows under
 //! Selection axes. The rules themselves are tested in core
 //! (`ac_rules_step1.rs`).
-use super::*;
+use crate::*;
 
 fn quad(v: [u32; 4]) -> operandi_core::Face {
     operandi_core::Face {

@@ -5,8 +5,8 @@
 //! shortcuts and tests keep working on "the" view. While another view draws,
 //! its camera is swapped in and it takes no input (`view_passive`). A press
 //! inside a view makes it the active one.
-use super::*;
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_layout::Pane;
 
 /// The bottom row shared by the mode bar and the message line.
@@ -33,7 +33,14 @@ struct Views<'a> {
 
 impl egui_tiles::Behavior<Pane> for Views<'_> {
     fn tab_title_for_pane(&mut self, pane: &Pane) -> egui::WidgetText {
-        self.app.views.title_of(*pane).into()
+        let title = self.app.views.title_of(*pane);
+        // A kit view's tab shows its label (Octane Render).
+        if let Some(id) = operandi_core::kit_panel::view_of_kind(&title)
+            && let Some(v) = operandi_core::kit_panel::kit_view(id)
+        {
+            return v.decl.label.into();
+        }
+        title.into()
     }
 
     /// The grab hand on every tab: a tab reorders along its own row, or
@@ -61,6 +68,17 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
         // 3D and UV views draw alike; a UV pane's view shows UV space.
         if let Some(view) = pane.view_key() {
             self.app.view_pane(ui, view);
+        } else if let Pane::Missing(key) = *pane
+            && let Some(id) = self
+                .app
+                .views
+                .missing
+                .get(&key)
+                .and_then(|k| operandi_core::kit_panel::view_of_kind(k))
+                .map(str::to_owned)
+        {
+            // A kit's [[view]] (kit_view.rs).
+            self.app.kit_view_pane(ui, key, &id);
         } else if let Pane::Missing(key) = *pane {
             // LAY-49: a kind this build lacks is an empty panel with its
             // name. LAY-74: an Empty slot is one to build from. Both take
@@ -1153,7 +1171,7 @@ impl Operandi {
     }
 
     /// Close a floating view window: its views are discarded.
-    pub(super) fn discard_view_window(&mut self, window: u32) {
+    pub(crate) fn discard_view_window(&mut self, window: u32) {
         let panes = self.views.discard_window(window);
         if !panes.is_empty() {
             self.forget_unlisted_views();
@@ -1249,7 +1267,7 @@ impl Operandi {
 
     /// Make `view` the active one: its camera and display become `camera`
     /// and `display`.
-    pub(super) fn activate_view(&mut self, view: u32) {
+    pub(crate) fn activate_view(&mut self, view: u32) {
         if view == self.active_view {
             return;
         }
@@ -1270,13 +1288,13 @@ impl Operandi {
     /// View > Split View (the dot menu's Split Horizontal): the active
     /// view's place splits at half, side by side; the right half is a copy
     /// of it (camera and display settings) and becomes the active view.
-    pub(super) fn split_view(&mut self) {
+    pub(crate) fn split_view(&mut self) {
         self.split_panel(self.active_view, operandi_layout::Side::Right);
     }
 
     /// Close one view (View > Close View, the dot menu's Delete): its
     /// neighbours fill the space. Never the main window's last view.
-    pub(super) fn close_view(&mut self, view: u32) {
+    pub(crate) fn close_view(&mut self, view: u32) {
         let pane = self.view_pane_of(view);
         match self.views.remove(pane) {
             Ok(()) => {
@@ -1289,7 +1307,7 @@ impl Operandi {
     /// Whether Delete / Close View applies to `view`: not the main
     /// window's last view, not a view alone in a floating window, and not
     /// a maximised view.
-    pub(super) fn can_close_view(&self, view: u32) -> bool {
+    pub(crate) fn can_close_view(&self, view: u32) -> bool {
         let pane = self.view_pane_of(view);
         !self.views.last_in_main(pane)
             && !self.views.alone_in_window(pane)
@@ -1299,7 +1317,7 @@ impl Operandi {
     /// Layouts migration only (layouts.rs): the old view-layout.json and
     /// view-displays.json, read once as the Model layout's views. A file
     /// that doesn't load leaves a single view.
-    pub(super) fn load_views(&mut self) {
+    pub(crate) fn load_views(&mut self) {
         if let Ok(text) = std::fs::read_to_string(self.environment.paths().view_layout())
             && let Ok(views) = operandi_layout::Layout::from_json(&text)
             && views.panes().iter().all(|p| p.view_key().is_some())

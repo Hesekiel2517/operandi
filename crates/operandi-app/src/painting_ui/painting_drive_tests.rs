@@ -4,8 +4,8 @@
 //! walk through by hand: every live paint tool's stroke is one undo step
 //! that undoes and redoes exactly; painted images survive a scene save and
 //! reopen; a 4096 image takes strokes without stalling (opt-in probe).
-use super::*;
 use crate::tests::{draw, pointer};
+use crate::*;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -188,7 +188,7 @@ fn painted_image_comes_back_after_scene_save_and_reopen() {
 #[test]
 #[ignore = "speed probe: run optimised with --ignored --nocapture"]
 fn paint_4096_stroke_probe() {
-    let Some(state) = super::performance_tests::headless_gpu() else {
+    let Some(state) = crate::performance_tests::headless_gpu() else {
         println!("no graphics device");
         return;
     };

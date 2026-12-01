@@ -1,13 +1,13 @@
 //! Falloff batch 1 (falloff spec 2026-11-15 v1.1): falloff sections under
 //! the tool in Tool Properties, In/Out greyed, Mix Mode on every layer, Esc
 //! clears, right-click Steps, the Falloff menu's lists, Show Falloffs.
-use super::tests::{box_app, draw, key};
-use super::*;
 use crate::falloff_panel::{
     FalloffFields, FalloffP, IN_OUT_UNUSED, fitted_on_choose, selection_layer, set_selection_steps,
     set_soft_selection_radius, soft_selection_layer,
 };
+use crate::tests::{box_app, draw, key};
 use crate::tool_form::{Bind, ButtonAction, Item, ToolFields, ToolForm};
+use crate::*;
 use glam::DVec2;
 use operandi_core::{
     AirbrushFalloff, CoplanarFalloff, CurvatureFalloff, CylinderFalloff, ElementFalloff,

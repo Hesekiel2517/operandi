@@ -18,6 +18,7 @@ fn t(pos: DVec3, rot_deg: DVec3, scale: f64) -> Transform {
         scale: DVec3::splat(scale),
         zxy: false,
         order: None,
+        shear: glam::DVec3::ZERO,
     }
 }
 

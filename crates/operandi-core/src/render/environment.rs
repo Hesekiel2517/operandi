@@ -514,6 +514,8 @@ impl Scene {
             replicator: None,
             falloff: None,
             multires: None,
+            usd_origin: None,
+            reference: None,
         });
         Ok(id)
     }

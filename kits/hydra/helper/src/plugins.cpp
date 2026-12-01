@@ -13,9 +13,19 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <iterator>
 
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
+#endif
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -32,6 +42,14 @@ fs::path executable_path(const std::string& argv0) {
     if (_NSGetExecutablePath(buffer, &size) == 0) {
         std::error_code ec;
         fs::path p = fs::canonical(buffer, ec);
+        if (!ec) return p;
+    }
+#elif defined(_WIN32)
+    wchar_t buffer[32768];
+    const DWORD size = GetModuleFileNameW(nullptr, buffer, DWORD(std::size(buffer)));
+    if (size > 0 && size < std::size(buffer)) {
+        std::error_code ec;
+        fs::path p = fs::canonical(fs::path(buffer), ec);
         if (!ec) return p;
     }
 #endif
@@ -54,7 +72,11 @@ void setup_plugins(const std::string& exe) {
     // MaterialX materials with). Must be set before OpenUSD reads it.
     const fs::path mtlx = kit / "materialx" / "libraries";
     if (!std::getenv("PXR_MTLX_STDLIB_SEARCH_PATHS") && fs::is_directory(mtlx)) {
+#ifdef _WIN32
+        _putenv_s("PXR_MTLX_STDLIB_SEARCH_PATHS", mtlx.string().c_str());
+#else
         setenv("PXR_MTLX_STDLIB_SEARCH_PATHS", mtlx.c_str(), 1);
+#endif
     }
     std::vector<std::string> folders;
     // Storm, Hio's image plugins and the shader registries.
@@ -68,6 +90,9 @@ void setup_plugins(const std::string& exe) {
     if (fs::is_regular_file(kit / "lib" / "usd" / "plugInfo.json")) {
         folders.push_back((kit / "lib" / "usd").string());
     }
+    // On Windows the DLLs sit beside the helper, and their usd/ with them.
+    const fs::path beside = executable_path(exe).parent_path() / "usd";
+    if (fs::is_regular_file(beside / "plugInfo.json")) folders.push_back(beside.string());
     if (!folders.empty()) PlugRegistry::GetInstance().RegisterPlugins(folders);
 }
 

@@ -2,8 +2,8 @@
 //! waits for Apply and the tool stays live on the result (values reshape
 //! it, one undo step); a drag still drives it, a click never selects, and
 //! a click that can't apply changes nothing and says why.
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 1600.);
 
@@ -266,7 +266,7 @@ fn spike_click_applies_and_strength_reshapes_it() {
 fn reduction_click_after_a_drag_applies() {
     let ctx = Context::default();
     theme::install(&ctx);
-    let mut a = super::tests::box_app();
+    let mut a = crate::tests::box_app();
     // Reduction doesn't remap UVs yet: the box without them.
     let item = a.editor.scene.active_mut().unwrap();
     let mut mesh = operandi_core::Mesh::clone(&item.mesh);

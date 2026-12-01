@@ -130,6 +130,13 @@ pub enum Command {
     /// Freeze Replicator (replicator.rs, G8 RP-5): the selected Replicator
     /// becomes instance items in its group.
     FreezeReplicator,
+    /// Assign Instance Ids (replicator.rs, Replicators 2.0 phase 0): the
+    /// selected Replicator's points get stable instance ids.
+    AssignReplicaIds,
+    /// Convert to Instancer (replicator.rs, best_fit.rs): the selected
+    /// meshes that are copies of the primary selected mesh become points
+    /// of one new Replicator of it (best_fit.rs).
+    ConvertToReplicator,
     /// A Replicator's settings (Properties, replicator.rs, G8 RP-2).
     SetReplicator {
         item: u64,
@@ -139,6 +146,8 @@ pub enum Command {
     VertexNormals(Box<crate::vertex_normals::NormalCommand>),
     /// The scene's Guides (guides.rs, G9 GD-1..GD-3).
     SetGuides(Box<crate::guides::Guides>),
+    /// Add a Reference item or make one local (reference_item.rs).
+    Reference(crate::reference_item::ReferenceEdit),
     /// One Mesh Paint click or stroke (mesh_paint.rs, MP-16).
     MeshPaint(Box<crate::mesh_paint::MeshPaintStroke>),
     /// Diagonal Re-Direct (diagonal_redirect.rs, MT4).
@@ -357,8 +366,9 @@ pub enum Command {
         item: u64,
         splats: Box<crate::splat_item::SplatItem>,
     },
-    /// A proxy mesh for Gaussian Splats `item`: a child mesh item of these
-    /// points (in the item's space), set as its Proxy, one undo step.
+    /// A proxy mesh for Gaussian Splats or VDB Volume `item`: a child mesh
+    /// item of these points (in the item's space), set as its Proxy, one
+    /// undo step.
     MakeSplatProxy {
         item: u64,
         points: Vec<glam::DVec3>,

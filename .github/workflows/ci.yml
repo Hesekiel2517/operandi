@@ -100,6 +100,21 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo fmt --check
 
+      # Python scripting is a default feature (always on, 2026-11-30): link
+      # the same pinned CPython the app bundles (scripts/fetch-python.sh),
+      # not whatever Python the runner has. Linux finds its libpython
+      # through LD_LIBRARY_PATH (the Mac library names its own path).
+      - name: Fetch the bundled Python
+        run: scripts/fetch-python.sh
+
+      - name: Python settings
+        run: |
+          echo "PYO3_CONFIG_FILE=$PWD/development/python/pyo3-config.txt" >> "$GITHUB_ENV"
+          echo "OPERANDI_PYTHON_BUILD_HOME=$PWD/development/python/python" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Linux ]; then
+            echo "LD_LIBRARY_PATH=$PWD/development/python/python/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+          fi
+
       # Who uses whom between the area folders (docs/AREA_DEPENDENCIES.md).
       # Strict: a new link against the flow inside a dependency cycle fails
       # the run (CONTRIBUTING.md, step 5, says what to do about one).
@@ -118,42 +133,24 @@ jobs:
           OPERANDI_TEST_GPU: ${{ runner.os == 'Linux' && runner.environment == 'self-hosted' && 'off' || '' }}
         run: cargo test --locked --workspace
 
-  # Python scripting, which used to be the Mac merge check's second test
-  # run (2026-11-29). The same pinned CPython the app bundles
-  # (scripts/fetch-python.sh), on GitHub's Mac, so it's macOS and the same
-  # interpreter. Not with USD: the merge check never ran Python with USD on
-  # either (all three extras in one build stop Python starting, see
-  # merge-check.sh), and USD's libraries are only built on Jason's Mac.
-  python:
-    name: macOS + Python
-    # Always GitHub's Mac: the repo is public, so it's free, and a
-    # self-hosted runner would run anyone's pull request on Jason's Mac.
-    runs-on: macos-latest
-    timeout-minutes: 60
+  # Issue #226: the committed sample exports (fixtures/usd/conformance) pass
+  # OpenUSD's validators and the extent rule, checked with pip's usd-core
+  # (a newer OpenUSD than the app's, built by Pixar) off the Mac. The Mac's
+  # merge check validates fresh exports with Operandi's own OpenUSD and
+  # fails when these copies are out of date. Same machine choice as the
+  # Linux check job.
+  usd-conformance:
+    name: USD conformance
+    runs-on: ${{ (inputs.github_linux || github.actor != github.repository_owner) && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64"]') }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Rust from rust-toolchain.toml
-        run: rustup toolchain install && rustup show active-toolchain
-
-      - uses: Swatinem/rust-cache@v2
-        if: runner.environment == 'github-hosted'
+      - uses: actions/setup-python@v5
         with:
-          key: python
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Fetch the bundled Python
-        run: scripts/fetch-python.sh
-
-      - name: Python settings
+          python-version: "3.12"
+      - name: OpenUSD for Python (usd-core)
         run: |
-          echo "PYO3_CONFIG_FILE=$PWD/development/python/pyo3-config.txt" >> "$GITHUB_ENV"
-          echo "OPERANDI_PYTHON_BUILD_HOME=$PWD/development/python/python" >> "$GITHUB_ENV"
-
-      - name: Clippy (python)
-        run: cargo clippy --locked --workspace --all-targets --features operandi-app/python -- -D warnings
-
-      - name: Test (python)
-        env:
-          OPERANDI_TEST_FEATURES: operandi-app/python
-        run: scripts/test-all.sh
+          python -m venv "$RUNNER_TEMP/usd"
+          "$RUNNER_TEMP/usd/bin/pip" install --quiet usd-core==26.11
+      - name: Validate the sample exports
+        run: '"$RUNNER_TEMP/usd/bin/python" scripts/usd-conformance-check.py fixtures/usd/conformance/*.usda'

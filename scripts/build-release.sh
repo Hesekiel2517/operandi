@@ -11,7 +11,10 @@
 # builds Cycles (about an hour); later runs reuse both.
 #
 # OPERANDI_RELEASE_OUTPUT changes the output folder. OPERANDI_PAINTING=0
-# leaves 3D painting out.
+# leaves 3D painting out. On Windows the bundled Hydra renderer kit
+# (Storm, scripts/build-hydra-helper.sh) goes into kits/hydra beside
+# Operandi.exe, where the app looks for bundled kits; OPERANDI_HYDRA=0
+# leaves it out.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -56,13 +59,14 @@ if [ -n "${OPERANDI_CYCLES_OUT:-}" ]; then
     export OPERANDI_CYCLES_LIB_DIR
 fi
 # Releases carry 3D painting (in the first release, Jason 2026-11-19);
-# OPERANDI_PAINTING=0 leaves it out. USD is macOS only for now.
+# OPERANDI_PAINTING=0 leaves it out. USD is macOS only for now, and so is
+# Python scripting (no pinned CPython is carried on Windows and Linux yet,
+# docs/PYTHON_SCRIPTING.md), so every feature is named and the default
+# features don't decide.
 FEATURES=cycles
-set --
+set -- --no-default-features
 if [ "${OPERANDI_PAINTING:-1}" = 1 ]; then
     FEATURES="$FEATURES,painting"
-else
-    set -- --no-default-features
 fi
 echo "   features: $FEATURES"
 OPERANDI_MILESTONE1_PACKAGE=1 cargo build --locked --release -p operandi-app --features "$FEATURES" "$@"
@@ -90,6 +94,19 @@ if [ "$PLATFORM" = Windows ]; then
     CRT="$(ls -d "$VS"/VC/Redist/MSVC/*/x64/Microsoft.VC14*.CRT 2>/dev/null | sort | tail -1)"
     [ -n "$CRT" ] || { echo "Visual C++ runtime folder not found under $VS/VC/Redist"; exit 1; }
     cp "$CRT"/*.dll "$STAGE/"
+    # The bundled Hydra renderer kit (Storm). Its helper is a separate
+    # Apache-2.0 program with its own OpenUSD DLLs beside it. The kit
+    # build starts from an empty folder, so Mesa's software OpenGL (a
+    # testing aid, kits/hydra/README.md) can't come along; the check
+    # below makes sure.
+    if [ "${OPERANDI_HYDRA:-1}" = 1 ]; then
+        echo "== Hydra kit"
+        scripts/build-hydra-helper.sh
+        mkdir -p "$STAGE/kits"
+        cp -R development/hydra/kit/hydra "$STAGE/kits/hydra"
+        MESA="$(find "$STAGE/kits" \( -iname opengl32.dll -o -iname 'libgallium*' -o -iname 'libglapi*' \) | head -1)"
+        [ -z "$MESA" ] || { echo "Mesa's $MESA must never ship; rebuild the kit."; exit 1; }
+    fi
     ZIP="$OUTPUT/$NAME Windows.zip"
     rm -f "$ZIP"
     # Windows' own tar writes a standard zip (Compress-Archive in Windows

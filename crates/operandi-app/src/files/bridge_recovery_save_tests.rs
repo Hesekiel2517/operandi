@@ -11,8 +11,8 @@
 //! two routes into the same project code, not independent reference geometry.
 //! Field Escape uses synthetic egui events; no native focus or physical-input
 //! claim is made here.
-use super::tests::{draw, key, pointer};
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 use operandi_core::{BridgeMode, BridgeParameters};
 
 // Tall enough to show the whole Polygon tab without scrolling; scrolling

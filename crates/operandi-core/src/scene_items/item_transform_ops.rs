@@ -19,16 +19,18 @@ impl TransformReset {
             TransformReset::Position => "translation",
             TransformReset::Rotation => "rotation",
             TransformReset::Scale => "scale",
+            TransformReset::Shear => "shear",
             TransformReset::All => "all",
         }
     }
     /// A script word, case-insensitive; `position` and `pos` are taken for
-    /// translation too. Shear is reserved for stage 2.
+    /// translation too.
     pub fn parse(word: &str) -> Option<Self> {
         match word.trim().to_ascii_lowercase().as_str() {
             "translation" | "position" | "pos" => Some(TransformReset::Position),
             "rotation" | "rot" => Some(TransformReset::Rotation),
             "scale" | "scl" => Some(TransformReset::Scale),
+            "shear" => Some(TransformReset::Shear),
             "all" => Some(TransformReset::All),
             _ => None,
         }
@@ -49,6 +51,24 @@ pub fn freeze_split(t: &Transform, part: TransformReset) -> (Transform, DMat4) {
     // P' = T R S with one factor dropped; B = P'^-1 P, written out per part
     // so it stays exact instead of going through a 4x4 inverse.
     let rotation = t.rotation_quat();
+    if t.shear != DVec3::ZERO {
+        // With a lean (item_shear.rs) the shape K = shear · scale stands
+        // where S does below.
+        let k = crate::item_shear::shape(t.shear, t.scale);
+        let b = match part {
+            TransformReset::Position => {
+                DMat4::from_translation(k.inverse() * (rotation.inverse() * t.translation))
+            }
+            TransformReset::Rotation => {
+                DMat4::from_mat3(k.inverse() * DMat3::from_quat(rotation) * k)
+            }
+            TransformReset::Scale => DMat4::from_scale(t.scale),
+            // B = S^-1 H S: the lean alone, as the scaled points see it.
+            TransformReset::Shear => DMat4::from_mat3(DMat3::from_diagonal(t.scale.recip()) * k),
+            TransformReset::All => t.matrix(),
+        };
+        return (kept, b);
+    }
     let b = match part {
         // B = (R S)^-1 T R S: a move by the position in the item's own axes.
         TransformReset::Position => {
@@ -61,6 +81,8 @@ pub fn freeze_split(t: &Transform, part: TransformReset) -> (Transform, DMat4) {
                 * DMat4::from_scale(t.scale)
         }
         TransformReset::Scale => DMat4::from_scale(t.scale),
+        // No lean to bake.
+        TransformReset::Shear => DMat4::IDENTITY,
         TransformReset::All => t.matrix(),
     };
     (kept, b)
@@ -97,6 +119,7 @@ pub fn decompose(m: DMat4, like: &Transform) -> Option<Transform> {
     }
     let mut out = like.clone();
     out.translation = m.w_axis.truncate();
+    out.shear = DVec3::ZERO;
     out.scale = scale;
     out.rotation = like.angles_for(DQuat::from_mat3(&rot).normalize());
     // Keep the old angles when the turn is the same (no 180-degree
@@ -274,13 +297,18 @@ impl Editor {
                 c.translation = b.transform_point3(c.translation);
                 c
             } else {
-                decompose(b * child.transform.matrix(), &child.transform).ok_or_else(|| {
-                    format!(
-                        "{name}: {} would shear under its non-uniform scale, Freeze {} skipped; try Freeze All on both",
-                        child.name,
-                        part.label()
-                    )
-                })?
+                // The plain channels where they hold it; a lean the baked
+                // part leaves goes into the child's shear (item_shear.rs).
+                let m = b * child.transform.matrix();
+                decompose(m, &child.transform)
+                    .or_else(|| crate::item_shear::from_matrix(m, &child.transform))
+                    .ok_or_else(|| {
+                        format!(
+                            "{name}: {} would be squashed flat, Freeze {} skipped",
+                            child.name,
+                            part.label()
+                        )
+                    })?
             };
             children.push((child.id, next));
         }
@@ -338,7 +366,8 @@ mod tests {
         for part in TransformReset::ALL {
             assert_eq!(TransformReset::parse(part.script_word()), Some(part));
         }
-        assert_eq!(TransformReset::parse("shear"), None);
+        assert_eq!(TransformReset::parse("Shear"), Some(TransformReset::Shear));
+        assert_eq!(TransformReset::parse("skew"), None);
         assert_eq!(
             TransformReset::Rotation.step_label("Freeze"),
             "Freeze Rotation"

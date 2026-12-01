@@ -14,7 +14,7 @@ written for. A newer Operandi keeps loading older kits unchanged.
 | API | Adds | Operandi |
 |---|---|---|
 | 1 | `[kit]`, `[[importer]]`, helper protocol 1 | first kit release |
-| 2 | `[[command]]` and `[[command.arg]]` | kit commands |
+| 2 | `[[command]]` and `[[command.arg]]`; `[[menu]]`, `[[panel]]`, `[[panel.field]]`, `[[panel.button]]` | kit commands; the Kits menu and kit panels |
 | 3 | `[[renderer]]`, helper protocol 2 | renderer kits |
 
 - A kit for a **newer** API than the running Operandi is refused with
@@ -63,6 +63,8 @@ run is in [importers](importers.md).
 | `extensions` | list of text | yes | Lower-case letters and digits, no dot, up to 16 characters. Not a type Operandi reads itself (`obj`, `fbx`, `usd`, `lxo`, `opscene` ...): a kit adds file types, it can't take one over. An extension may appear in only one importer of the kit. |
 | `output` | text | yes | What the helper writes: `glb`, `gltf`, `ply`, `fbx`, `usd`, `usda`, `usdc` or `usdz`. |
 | `timeout_seconds` | integer | no | Default 600; 1 to 86400 (a day). A helper still running after this is stopped and the import fails. |
+| `structure` | true/false | no | The helper also answers `structure`, and File > Import lets the person pick parts first ([Choosing parts](importers.md#choosing-parts)). API 2. |
+| `[[importer.option]]` | tables | no | Values the Import dialog asks for ([Import options](importers.md#import-options)): `key`, `label`, `kind`, optional `default`, `hint`, `min`/`max` (count), `choices` (choice). API 2. |
 | `[importer.helper]` | table | yes | The helper program per platform; see below. |
 
 ### [importer.helper]
@@ -115,6 +117,31 @@ queries, names) is in [kit commands](commands.md).
 | `default` | text | no | Written as the user would type it (`"0.1mm"`, `"true"`). Checked against the type when the kit loads. No default means the argument is required. A default of `?` makes the bare command a query. |
 | `label` | text | no | Shown in help. |
 | `choices` | list of text | only for `choice` | The allowed values; any case when typed. Refused on other types. |
+
+## [[menu]]
+
+API 2. One entry in the Kits menu. Details: [kit menus and panels](ui.md).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `path` | text | yes | Submenus and the label, split by `/` (`Kits/Toy/Add Pair`; `Kits/` may be left out). At most 3 submenus; not one of Operandi's own menus. |
+| `command` | text | yes | The line it runs: one of the kit's `[[command]]`s or an Operandi command. |
+| `separator_before` | boolean | no | A separator above the entry. |
+| `key` | text | no | Checked and kept, not used yet. |
+
+## [[panel]]
+
+API 2. A panel, a window listed under Layout > Windows/Palettes.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | text | yes | Letters and digits, starting lower case; unique in the kit. |
+| `label` | text | yes | The window's title. |
+| `status` | text | no | A status line with this text until `operandi.kit.panelSet ... key:status` sets another. |
+| `[[panel.field]]` | tables | no | `key`, `label`, `kind` (`distance`, `angle`, `percent`, `number`, `count`, `choice`, `check`, `text`), `default`, `min`/`max` (count), `choices` (choice). |
+| `[[panel.button]]` | tables | no | `label` and `command` (as for `[[menu]]`); the panel's values fill the command's arguments of the same names. |
+
+A panel needs a field, a button or a status.
 
 ## [[renderer]]
 

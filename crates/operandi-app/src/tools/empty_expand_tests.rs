@@ -1,7 +1,7 @@
 //! Shift+double-click on empty viewport space grows the component
 //! selection (empty_expand.rs; Jason, 2026-11-23).
-use super::tests::{box_app, draw, face, pointer};
-use super::*;
+use crate::tests::{box_app, draw, face, pointer};
+use crate::*;
 use operandi_core::Mesh;
 
 /// Two separate 2x2 quad grids in one mesh, on the ground plane seen from

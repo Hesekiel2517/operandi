@@ -9,8 +9,8 @@
 //! shows blank. Rows whose feature is off grey but keep their values
 //! (CP-05). Provisional picks are CAM-Q01.. in
 //! docs/GUI_QA_HANDOFF_M1_M2_M3.md.
-use super::*;
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::camera_light::{
     CameraEdit, CameraSettings, FilmFit, OverlayEdit, Projection, item_frame, local_transform_for,
 };
@@ -18,9 +18,9 @@ use operandi_core::camera_props::{
     self as props, F_STOP_PRESETS, FilmBackPreset, LENS_PRESETS_MM, OverlayGrid, OverlayRole,
 };
 
-pub(super) const VIEW_TAB: &str = "Camera View";
-pub(super) const EFFECTS_TAB: &str = "Camera Effects";
-pub(super) const OVERLAY_TAB: &str = "Camera Overlay";
+pub(crate) const VIEW_TAB: &str = "Camera View";
+pub(crate) const EFFECTS_TAB: &str = "Camera Effects";
+pub(crate) const OVERLAY_TAB: &str = "Camera Overlay";
 
 /// Film Back presets the user saved with "(new preset)", kept in
 /// `film-back-presets.json` in the data folder.
@@ -226,7 +226,7 @@ impl Operandi {
     }
 
     /// Camera View tab rows below Name and Item Transform.
-    pub(super) fn camera_view_tab(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
+    pub(crate) fn camera_view_tab(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
         let Some(c) = item.camera.clone() else {
             return;
         };
@@ -369,7 +369,7 @@ impl Operandi {
     }
 
     /// CP-V12: move camera `id` to where this 3D view looks from.
-    pub(super) fn sync_camera_to_view(&mut self, id: u64) {
+    pub(crate) fn sync_camera_to_view(&mut self, id: u64) {
         let (eye, right, up, forward) = self.camera.basis();
         let rotation = glam::DQuat::from_mat3(&glam::DMat3::from_cols(right, up, -forward));
         let result = local_transform_for(&self.editor.scene, id, eye, rotation).and_then(|t| {
@@ -495,7 +495,7 @@ impl Operandi {
     }
 
     /// A picture file chosen for camera `item`'s Background Image.
-    pub(super) fn camera_background_chosen(&mut self, item: u64, path: std::path::PathBuf) {
+    pub(crate) fn camera_background_chosen(&mut self, item: u64, path: std::path::PathBuf) {
         match crate::backdrop_ui::decode(&path) {
             Ok((pixels, (width, height))) => {
                 let key = path.to_string_lossy().into_owned();
@@ -599,7 +599,7 @@ impl Operandi {
 
     /// Camera Effects tab: Depth of Field and Clipping Plane. Motion Blur
     /// waits for animation; Stereo is Tier 3.
-    pub(super) fn camera_effects_tab(&mut self, ui: &mut Ui) {
+    pub(crate) fn camera_effects_tab(&mut self, ui: &mut Ui) {
         let Some(item) = self
             .editor
             .scene
@@ -768,7 +768,7 @@ impl Operandi {
 
     /// Display tab rows a camera adds: Size (CP-D04), Show Camera Overlay
     /// (CP-D12) and Show Stereo Volume (CP-D13, waits for stereo).
-    pub(super) fn camera_display_rows(&mut self, ui: &mut Ui) {
+    pub(crate) fn camera_display_rows(&mut self, ui: &mut Ui) {
         let Some(item) = self
             .editor
             .scene
@@ -840,7 +840,7 @@ impl Operandi {
     }
 
     /// Camera Overlay tab (CP-O01..O14, no golden-rectangle rows).
-    pub(super) fn camera_overlay_tab(&mut self, ui: &mut Ui) {
+    pub(crate) fn camera_overlay_tab(&mut self, ui: &mut Ui) {
         let Some(item) = self
             .editor
             .scene
@@ -1048,7 +1048,7 @@ impl Operandi {
 
     /// Camera view: the Background Image behind everything (drawn first
     /// in the Backdrop pass) for the camera this view looks through.
-    pub(super) fn camera_background_draw(&mut self, r: Rect) -> Option<crate::backdrop_gpu::Draw> {
+    pub(crate) fn camera_background_draw(&mut self, r: Rect) -> Option<crate::backdrop_gpu::Draw> {
         if !self.camera.through {
             return None;
         }
@@ -1095,7 +1095,7 @@ impl Operandi {
     /// bottom-right, bottom-left) of the view camera's render frame scaled
     /// by `sx` × `sy` about its centre, on a plane in front of the view
     /// camera (nothing depth-tests against it). `None` outside a camera view.
-    pub(super) fn camera_frame_corners(&self, r: Rect, sx: f64, sy: f64) -> Option<[DVec3; 4]> {
+    pub(crate) fn camera_frame_corners(&self, r: Rect, sx: f64, sy: f64) -> Option<[DVec3; 4]> {
         if !self.camera.through {
             return None;
         }
@@ -1126,7 +1126,7 @@ impl Operandi {
     }
 
     /// Camera view: the Camera Overlay's lines over the render frame.
-    pub(super) fn draw_camera_overlay(&self, painter: &egui::Painter, r: Rect) {
+    pub(crate) fn draw_camera_overlay(&self, painter: &egui::Painter, r: Rect) {
         if !self.camera.through {
             return;
         }
@@ -1223,7 +1223,7 @@ pub(crate) fn composite_background(
 impl Operandi {
     /// The render camera's Background Image for a final render, with its
     /// Overscan, when it's on and the picture is loaded.
-    pub(super) fn render_camera_background(
+    pub(crate) fn render_camera_background(
         &mut self,
     ) -> Option<(std::sync::Arc<crate::backdrop_gpu::Pixels>, f64)> {
         let scene = &self.editor.scene;

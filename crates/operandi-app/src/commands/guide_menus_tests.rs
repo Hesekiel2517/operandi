@@ -4,9 +4,9 @@
 //! with OPERANDI_BLESS_GUIDE=1 to write the pages again:
 //!
 //!   OPERANDI_BLESS_GUIDE=1 scripts/check-fast.sh guide_menus
-use super::*;
 use crate::app_menu::{Action, Entry, Menu, action_line};
 use crate::guide_shortcuts_tests::guide_chord;
+use crate::*;
 
 const DIR: &str = "../../docs/guide/src/menus";
 

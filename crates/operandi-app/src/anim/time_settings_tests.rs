@@ -2,8 +2,8 @@
 //! and pick without closing it, and its range fields' arrows step on a
 //! click and change the value live on a drag, one undo step per drag
 //! (UIC-53, UIC-182).
-use super::tests::{box_app, draw};
-use super::*;
+use crate::tests::{box_app, draw};
+use crate::*;
 use egui::accesskit::{self, Role};
 use operandi_core::animation;
 
