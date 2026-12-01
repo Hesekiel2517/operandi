@@ -10,9 +10,9 @@
 //! taken before this; a button the tool's row doesn't list falls through to
 //! the tool's own drag (DL-09). The whole press-to-release is one undo
 //! tweak of the session (the press holds the pointer).
-use super::*;
 use crate::form::{Kind, Unit};
 use crate::tool_form::{Bind, ToolFields};
+use crate::*;
 use operandi_core::haul::{self, Button, Rate, Tracker, feel};
 
 /// What a press that never moved does instead of hauling.

@@ -1,8 +1,8 @@
 //! What a handle drag moves doesn't hide snap targets behind it (the
 //! tester, 2026-11-30).
-use super::tests::draw;
-use super::*;
 use crate::snapping::{SnappingPreferences, Targets};
+use crate::tests::draw;
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 

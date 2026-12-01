@@ -4,8 +4,8 @@
 //! snaps to Rotation Snap Angle (HM-20/21); Ctrl on a Scale axis handle
 //! scales uniformly (HM-30); Ctrl drags out a uniform primitive (HM-50);
 //! Alt combinations navigate and never reach the tool (HM-08).
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 
 /// 3×3 quads in z = 0 facing +z; point `r * 4 + c` at (c, r, 0).
 fn grid() -> operandi_core::Mesh {

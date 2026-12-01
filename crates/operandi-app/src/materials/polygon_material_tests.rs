@@ -1,6 +1,6 @@
-use super::tests::{draw, key, pointer};
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 use egui::accesskit::{self, Role};
 use glam::{DVec2, DVec4};
 use operandi_core::Mesh;

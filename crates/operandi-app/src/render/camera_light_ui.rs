@@ -15,9 +15,9 @@
 //! - CL-Q16 (Jason, 2026-11-05): modeling views don't draw cameras or
 //!   lights, selected or not, until the view's Display menu turns Show
 //!   Cameras / Show Lights on.
-use super::*;
 use crate::camera::View;
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::camera_light::{
     AreaShape, Frame, LightEdit, LightFalloff, LightKind, LightRender, LightSettings, Projection,
     ShadowType, item_frame, local_transform_for,
@@ -27,11 +27,11 @@ use operandi_core::camera_light_defaults as defaults;
 /// How long a Camera or Light view must hold still after a wheel,
 /// trackpad or 3D mouse move before the camera or light is moved to match
 /// (provisional: long enough to join one zoom gesture's wheel notches).
-pub(super) const SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
+pub(crate) const SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// Which placeholder glyph an Items row shows (until generated icons).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum LocatorGlyph {
+pub(crate) enum LocatorGlyph {
     Camera,
     Light(LightKind),
     /// A Texture Locator: a checkered square.
@@ -46,7 +46,7 @@ pub(super) enum LocatorGlyph {
 
 impl LocatorGlyph {
     /// The glyph for a camera, light or texture locator item.
-    pub(super) fn of(item: &operandi_core::Item) -> Option<Self> {
+    pub(crate) fn of(item: &operandi_core::Item) -> Option<Self> {
         use operandi_core::texture_locator::TextureItem;
         match &item.texture {
             Some(TextureItem::Locator(_)) => return Some(Self::TextureLocator),
@@ -67,7 +67,7 @@ impl LocatorGlyph {
 /// camera; a sun (directional); a star (point); a lamp housing (spot); a
 /// panel with its arrow (area). Drawn here until the icon generator has
 /// recipes for them.
-pub(super) fn paint_glyph(ui: &Ui, rect: Rect, glyph: LocatorGlyph, color: Color32) {
+pub(crate) fn paint_glyph(ui: &Ui, rect: Rect, glyph: LocatorGlyph, color: Color32) {
     let painter = ui.painter();
     let stroke = Stroke::new(1.2f32, color);
     let c = rect.center();
@@ -220,7 +220,7 @@ pub(super) fn paint_glyph(ui: &Ui, rect: Rect, glyph: LocatorGlyph, color: Color
 }
 
 /// The Group Locator row glyph around `c`: the folder's tab and body.
-pub(super) fn folder_shape(c: Pos2) -> (Rect, Rect) {
+pub(crate) fn folder_shape(c: Pos2) -> (Rect, Rect) {
     let body = Rect::from_center_size(c + vec2(0., 1.), vec2(13., 9.));
     let tab = Rect::from_min_size(body.left_top() + vec2(0., -2.5), vec2(6., 3.));
     (tab, body)
@@ -623,7 +623,7 @@ fn fill_shapes(points: Vec<Pos2>, color: Color32, stroke: Stroke) -> Vec<egui::S
 /// on the −Z side, `size` metres long (the caller keeps it a constant size
 /// on screen). Selected: dotted frustum lines from the lens out to the film
 /// frame at the Target Distance.
-pub(super) fn camera_marks(
+pub(crate) fn camera_marks(
     world: glam::DMat4,
     camera: &operandi_core::camera_light::CameraSettings,
     size: f64,
@@ -831,7 +831,7 @@ pub(crate) fn camera_render_size(scene: &operandi_core::Scene, id: u64) -> [u32;
 
 /// CL-17: the camera a Camera view looks through: the selected camera, or
 /// else the newest one.
-pub(super) fn view_camera(scene: &operandi_core::Scene) -> Option<u64> {
+pub(crate) fn view_camera(scene: &operandi_core::Scene) -> Option<u64> {
     if let Some(item) = scene.active().filter(|i| i.camera.is_some()) {
         return Some(item.id);
     }
@@ -844,7 +844,7 @@ pub(super) fn view_camera(scene: &operandi_core::Scene) -> Option<u64> {
 }
 
 /// The selected light, if the primary selected item is one.
-pub(super) fn selected_light(scene: &operandi_core::Scene) -> Option<u64> {
+pub(crate) fn selected_light(scene: &operandi_core::Scene) -> Option<u64> {
     scene
         .selection
         .item
@@ -855,7 +855,7 @@ pub(super) fn selected_light(scene: &operandi_core::Scene) -> Option<u64> {
 /// shorter side, so the view shows what it lights; every other light (and
 /// a spot too wide to look through) uses a new view's lens (provisional,
 /// LV-Q2).
-pub(super) fn light_view_lens(light: &operandi_core::camera_light::LightSettings, r: Rect) -> f64 {
+pub(crate) fn light_view_lens(light: &operandi_core::camera_light::LightSettings, r: Rect) -> f64 {
     let half = light.cone_angle / 2.;
     if light.kind == operandi_core::camera_light::LightKind::Spot
         && half.is_finite()
@@ -872,7 +872,7 @@ pub(super) fn light_view_lens(light: &operandi_core::camera_light::LightSettings
 
 /// A small render marker (a filled dot in a ring) for the render camera's
 /// Items row (CL-21).
-pub(super) fn paint_render_marker(ui: &Ui, centre: Pos2, color: Color32) {
+pub(crate) fn paint_render_marker(ui: &Ui, centre: Pos2, color: Color32) {
     ui.painter()
         .circle_stroke(centre, 4., Stroke::new(1.2f32, color));
     ui.painter().circle_filled(centre, 2., color);
@@ -882,7 +882,7 @@ impl Operandi {
     /// The camera this view looks through in Camera view: the one chosen
     /// for it (Camera Item, or a script's `view_set`), else the selected or
     /// newest camera.
-    pub(super) fn through_camera(&self) -> Option<u64> {
+    pub(crate) fn through_camera(&self) -> Option<u64> {
         let scene = &self.editor.scene;
         self.camera
             .through_item
@@ -898,7 +898,7 @@ impl Operandi {
     /// What the view header and view menu call this view: the camera's
     /// name in Camera view, with " · Render Camera" when it is the render
     /// camera (CL-18).
-    pub(super) fn view_title(&self) -> String {
+    pub(crate) fn view_title(&self) -> String {
         if let Some(id) = self.through_light() {
             // Light view: the light's name.
             return self
@@ -924,7 +924,7 @@ impl Operandi {
 
     /// Camera view: dim what lies outside the render picture and outline
     /// it, so what's inside the frame is what Render Viewport renders.
-    pub(super) fn draw_render_frame(&self, painter: &egui::Painter, r: Rect) {
+    pub(crate) fn draw_render_frame(&self, painter: &egui::Painter, r: Rect) {
         if !self.camera.through {
             return;
         }
@@ -1089,7 +1089,7 @@ impl Operandi {
     /// Tree (TL-Q20). Only while the Shader Tree is in front (#151): its
     /// selection lingers when another panel is shown, and the locators
     /// stayed drawn with Show Texture Locators off.
-    pub(super) fn layer_shown_locators(&self) -> Vec<u64> {
+    pub(crate) fn layer_shown_locators(&self) -> Vec<u64> {
         if !self.shading_tab() {
             return Vec::new();
         }
@@ -1107,7 +1107,7 @@ impl Operandi {
     /// Draw every visible camera and light this view shows (CL-Q16). The
     /// selected one uses the selection colour; the camera this view looks
     /// through is not drawn.
-    pub(super) fn draw_locators(&self, painter: &egui::Painter, r: Rect) {
+    pub(crate) fn draw_locators(&self, painter: &egui::Painter, r: Rect) {
         // IK-50: the Pose tool's circles.
         self.draw_pose_handles(painter, r);
         let scene = &self.editor.scene;
@@ -1174,7 +1174,7 @@ impl Operandi {
                 );
                 let selected = scene.selection.has_item(item.id);
                 (selected || !shown)
-                    .then(|| crate::volume_ui::volume_box(&self.volumes, v, frame))
+                    .then(|| crate::volume_ui::volume_box(&self.volumes, item.id, v, frame))
                     .flatten()
                     .or_else(|| (!shown).then_some([DVec3::splat(-0.5), DVec3::splat(0.5)]))
                     .map(|b| (b, !shown))
@@ -1318,7 +1318,7 @@ impl Operandi {
     /// render camera's placement and lens into this view's camera, or, when
     /// the view was navigated since, move the camera item to match (written
     /// on release as one undo step).
-    pub(super) fn sync_camera_view(&mut self, r: Rect) {
+    pub(crate) fn sync_camera_view(&mut self, r: Rect) {
         if self.camera.light.is_some() {
             self.sync_light_view(r);
             return;
@@ -1430,7 +1430,7 @@ impl Operandi {
     /// How long until a waiting Camera or Light view move is written, for
     /// a repaint then (the view may be idle by that time). `None` when
     /// nothing waits, or a press is still held.
-    pub(super) fn camera_view_settle_in(&self) -> Option<std::time::Duration> {
+    pub(crate) fn camera_view_settle_in(&self) -> Option<std::time::Duration> {
         let (_, since) = self.camera.settling?;
         (!self.pointer_held && self.navigation.is_none())
             .then(|| SETTLE.saturating_sub(since.elapsed()))
@@ -1439,7 +1439,7 @@ impl Operandi {
     /// Write a Camera or Light view move that is still waiting to settle,
     /// now: before Undo or Redo (which would otherwise act on the step
     /// before it) and on leaving the view.
-    pub(super) fn flush_camera_view(&mut self) {
+    pub(crate) fn flush_camera_view(&mut self) {
         if self.camera.settling.is_none() || self.pointer_held || self.navigation.is_some() {
             return;
         }
@@ -1541,7 +1541,7 @@ impl Operandi {
     }
 
     /// Back to an ordinary Perspective view from Camera or Light view.
-    pub(super) fn leave_camera_view(&mut self) {
+    pub(crate) fn leave_camera_view(&mut self) {
         self.flush_camera_view();
         // A view's own lens carries its world scale (Maximise keeps it);
         // only Camera and Light view's lens came from the item.
@@ -1576,7 +1576,7 @@ impl Operandi {
     }
 
     /// The view menu entry for Camera view.
-    pub(super) fn enter_camera_view(&mut self) {
+    pub(crate) fn enter_camera_view(&mut self) {
         if view_camera(&self.editor.scene).is_none() {
             self.status = "Camera view needs a camera in the scene".into();
             return;
@@ -1591,7 +1591,7 @@ impl Operandi {
     /// from the menu, or with (Current Selection) the selected light (the
     /// last one shown while something else is selected). `None` outside
     /// Light view, or when that light is gone.
-    pub(super) fn through_light(&self) -> Option<u64> {
+    pub(crate) fn through_light(&self) -> Option<u64> {
         let view = self.camera.light?;
         let scene = &self.editor.scene;
         let is_light = |id: u64| scene.item(id).is_some_and(|i| i.light.is_some());
@@ -1603,7 +1603,7 @@ impl Operandi {
 
     /// The view menu's Light entries: look through light `item`, or with
     /// `None` (Current Selection) the selected light.
-    pub(super) fn enter_light_view(&mut self, item: Option<u64>) {
+    pub(crate) fn enter_light_view(&mut self, item: Option<u64>) {
         let scene = &self.editor.scene;
         let id = match item {
             Some(id) if scene.item(id).is_some_and(|i| i.light.is_some()) => id,
@@ -1631,7 +1631,7 @@ impl Operandi {
 
     /// Camera view through camera `id`, or Light view through light `id`
     /// (MCP `view_set`).
-    pub(super) fn look_through(&mut self, id: u64) -> std::result::Result<(), String> {
+    pub(crate) fn look_through(&mut self, id: u64) -> std::result::Result<(), String> {
         if self
             .editor
             .scene
@@ -1661,7 +1661,7 @@ impl Operandi {
     /// degrees for angles via `to_shown`). One undo step when the drag or
     /// typing ends.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn locator_number(
+    pub(crate) fn locator_number(
         &mut self,
         ui: &mut Ui,
         item: u64,
@@ -1722,7 +1722,7 @@ impl Operandi {
     /// (LP-PO). The light material section follows (LM-10..16). Every
     /// change is one undo step named after its row and applies to every
     /// selected light (LP-51).
-    pub(super) fn light_properties(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
+    pub(crate) fn light_properties(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
         let Some(l) = item.light.clone() else {
             return;
         };
@@ -1809,7 +1809,7 @@ impl Operandi {
     /// A Light Properties row's edit: through its command (item.channel,
     /// item.setType, light.temperature or light.mesh; UIC-164/165) when it
     /// has one, else straight to the editor.
-    pub(super) fn run_light(&mut self, c: Command) {
+    pub(crate) fn run_light(&mut self, c: Command) {
         if let Command::EditLight { item, edit } = &c
             && let Some(line) = operandi_core::channels::light_line(*item, edit)
         {
@@ -1819,7 +1819,7 @@ impl Operandi {
         self.run(c);
     }
 
-    pub(super) fn probe_light_row(&self, c: &Command) {
+    pub(crate) fn probe_light_row(&self, c: &Command) {
         let Command::EditLight { item, edit } = c else {
             return;
         };

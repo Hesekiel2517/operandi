@@ -1,12 +1,12 @@
 //! Box, Sphere and Cylinder Tool Properties (SP-P01 / CYL-P01 and Cube),
 //! declared as data for the shared Tool Properties form.
-use super::*;
 use crate::form::Unit;
 use crate::tool_form::{self as tf, Button, ToolFields, ToolForm};
+use crate::*;
 use operandi_core::{FalloffSample, FalloffSpacing};
 
 /// The live Box, Sphere or Cylinder.
-pub(super) struct PrimitiveFields;
+pub(crate) struct PrimitiveFields;
 
 const BUDGET: &str = "Sides and Segments require positive integers within the preview budget";
 const SEGMENTS: &str = "Segments require a positive integer within the preview budget";
@@ -378,7 +378,7 @@ fn radial_form(f: &mut ToolForm<Parameters>, tool: Tool, p: &Parameters) {
 
 /// Polygon Type for the numeric primitives: Face, Subdivs or Catmull-Clark
 /// (`cc` is how the panel spells the last).
-pub(super) fn polygon_type<P>(
+pub(crate) fn polygon_type<P>(
     key: &str,
     cc: &str,
     get: impl Fn(&P) -> PolygonRepresentation + 'static,
@@ -400,7 +400,7 @@ pub(super) fn polygon_type<P>(
 
 /// The UV map a numeric primitive writes: none (the "Texture" map) or one
 /// of the active mesh's maps.
-pub(super) fn uv_map<P>(
+pub(crate) fn uv_map<P>(
     app: &Operandi,
     key: &str,
     get: impl Fn(&P) -> Option<String> + 'static,
@@ -418,7 +418,7 @@ pub(super) fn uv_map<P>(
 }
 
 /// A whole-number field of zero or more.
-pub(super) fn whole<P>(
+pub(crate) fn whole<P>(
     key: &str,
     label: &str,
     get: impl Fn(&P) -> u32 + 'static,
@@ -435,7 +435,7 @@ pub(super) fn whole<P>(
 }
 
 /// A plain number written straight into the parameters.
-pub(super) fn plain<P>(
+pub(crate) fn plain<P>(
     key: &str,
     label: &str,
     unit: Unit,
@@ -449,7 +449,7 @@ pub(super) fn plain<P>(
 }
 
 /// A vector written straight into the parameters, one axis at a time.
-pub(super) fn plain_vector<P>(
+pub(crate) fn plain_vector<P>(
     key: &str,
     label: &str,
     get: impl Fn(&P) -> DVec3 + 'static,

@@ -1,0 +1,48 @@
+//! The `items` area (docs/CODEMAP.md). Its files used to be included
+//! from the crate root with `#[path]`; the root re-exports them, so
+//! `crate::<module>` paths still work.
+
+pub(crate) mod cable_sim_ui;
+pub(crate) mod create_utility;
+#[cfg(test)]
+pub(crate) mod create_utility_tests;
+pub(crate) mod duplicate_item_rows;
+#[cfg(test)]
+pub(crate) mod group_eye_tests;
+pub(crate) mod groups_ui;
+pub(crate) mod item_common_ui;
+pub(crate) mod item_extras_ui;
+#[cfg(test)]
+pub(crate) mod item_list_header_tests;
+pub(crate) mod item_list_ui;
+pub(crate) mod item_transform_ui;
+pub(crate) mod items_tree;
+#[cfg(test)]
+pub(crate) mod mesh_stack_falloff_tests;
+pub(crate) mod mesh_stack_falloff_ui;
+#[cfg(test)]
+pub(crate) mod mesh_stack_tests;
+pub(crate) mod mesh_stack_ui;
+pub(crate) mod meshblend_ui;
+pub(crate) mod python_meshop_ui;
+pub(crate) mod replica_rows;
+#[cfg(test)]
+pub(crate) mod replica_safety_tests;
+pub(crate) mod replicator_ui;
+#[cfg(test)]
+pub(crate) mod rich_text_editor_tests;
+pub(crate) mod rich_text_editor_ui;
+#[cfg(test)]
+pub(crate) mod scene_panel_tests;
+pub(crate) mod splat_ui;
+pub(crate) mod statistics_ui;
+#[cfg(test)]
+pub(crate) mod statistics_ui_tests;
+pub(crate) mod transform_target;
+#[cfg(test)]
+pub(crate) mod transform_target_tests;
+pub(crate) mod vertex_maps_ui;
+#[cfg(test)]
+pub(crate) mod vertex_maps_ui_tests;
+pub(crate) mod vertex_normal_ui;
+pub(crate) mod volume_ui;

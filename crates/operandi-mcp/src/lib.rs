@@ -11,6 +11,7 @@ pub mod import;
 pub mod primitives;
 pub mod properties;
 pub mod protocol;
+pub mod pymeshop;
 #[cfg(unix)]
 pub mod server;
 pub mod shading;

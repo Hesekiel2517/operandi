@@ -168,6 +168,9 @@ impl Operandi {
                 self.airbrush_size_drag(*layer, *start, g.start, pos)
             }
             input::GestureKind::ItemHandle(grab) => self.drag_item_handle(*grab, pos, r),
+            input::GestureKind::CenterDrag { height_from } => {
+                self.center_drag_move(*height_from, pos, r)
+            }
             input::GestureKind::SolidDraw {
                 cone,
                 plane,

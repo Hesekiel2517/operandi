@@ -6,9 +6,9 @@
 //! `SetCurve` edit, so each is one undo step and the tool stays on. The
 //! first point of a new curve waits in the tool until the second arrives.
 //! Dropping the tool removes a curve with too few points (DRW-Q08).
-use super::*;
 use crate::form::Unit;
 use crate::tool_form::{self as tf, ToolFields, ToolForm};
+use crate::*;
 use operandi_core::CurveEdit;
 use operandi_core::curves::{self, CurveKind, bezier_anchors, bezier_points};
 
@@ -351,7 +351,7 @@ impl DrawTool {
 impl Operandi {
     /// Turn a Draw curve tool on, or off when it's already on. A selected
     /// curve of the same kind (Polygons mode) is resumed (DRW-01).
-    pub(super) fn activate_draw(&mut self, kind: DrawKind) {
+    pub(crate) fn activate_draw(&mut self, kind: DrawKind) {
         if self.draw.as_ref().is_some_and(|d| d.kind == kind) {
             self.drop_draw();
             return;
@@ -464,7 +464,7 @@ impl Operandi {
     }
 
     /// End the Draw tool; a curve with too few points goes (DRW-Q08).
-    pub(super) fn drop_draw(&mut self) {
+    pub(crate) fn drop_draw(&mut self) {
         let Some(tool) = self.draw.take() else {
             return;
         };
@@ -504,7 +504,7 @@ impl Operandi {
 
     /// Called once a frame: forget a curve that Undo took away, and turn
     /// the tool off when a modeling tool comes on.
-    pub(super) fn keep_draw_valid(&mut self) {
+    pub(crate) fn keep_draw_valid(&mut self) {
         if self.draw.is_some() && (self.editor.session.has_active_task() || self.utility.is_some())
         {
             self.draw = None;
@@ -558,7 +558,7 @@ impl Operandi {
     }
 
     /// The tool's stored control points in world space.
-    pub(super) fn curve_points(&self, tool: &DrawTool) -> Vec<DVec3> {
+    pub(crate) fn curve_points(&self, tool: &DrawTool) -> Vec<DVec3> {
         if let Some(face) = self.valid_face(tool)
             && let Some(item) = self
                 .editor
@@ -756,7 +756,7 @@ impl Operandi {
     }
 
     /// A press while a Draw tool is on (`button`: 0 left, 1 right, 2 middle).
-    pub(super) fn draw_press(
+    pub(crate) fn draw_press(
         &mut self,
         pos: Pos2,
         r: Rect,
@@ -1041,7 +1041,7 @@ impl Operandi {
         e
     }
 
-    pub(super) fn draw_drag(&mut self, d: &mut DrawDrag, start: Pos2, pos: Pos2, r: Rect) {
+    pub(crate) fn draw_drag(&mut self, d: &mut DrawDrag, start: Pos2, pos: Pos2, r: Rect) {
         if d.grab == DrawGrab::Stroke {
             self.sketch_move(d, pos, r);
             return;
@@ -1052,7 +1052,7 @@ impl Operandi {
         }
     }
 
-    pub(super) fn draw_release(&mut self, d: &mut DrawDrag, start: Pos2, pos: Pos2, r: Rect) {
+    pub(crate) fn draw_release(&mut self, d: &mut DrawDrag, start: Pos2, pos: Pos2, r: Rect) {
         if d.grab == DrawGrab::Stroke {
             self.sketch_move(d, pos, r);
             self.sketch_finish(start, r);
@@ -1095,7 +1095,7 @@ impl Operandi {
 
     /// What a press at `hover` would grab, for the hover highlight. None
     /// while a drag is under way: the dragged point is the current one.
-    pub(super) fn draw_hover(
+    pub(crate) fn draw_hover(
         &self,
         tool: &DrawTool,
         hover: Option<Pos2>,
@@ -1110,7 +1110,7 @@ impl Operandi {
     /// Fill and outline of each point (Bezier: anchor) of the curve being
     /// drawn. The current point and the one under the pointer are Active
     /// (yellow); the rest are Handle (blue). Only the current one is filled.
-    pub(super) fn curve_point_looks(
+    pub(crate) fn curve_point_looks(
         &self,
         hover: Option<Pos2>,
         r: Rect,
@@ -1145,7 +1145,7 @@ impl Operandi {
 
     /// CV-14: the curve line is grey while a new curve is drawn, and the
     /// selection colour while a reopened (selected) curve is edited.
-    pub(super) fn curve_line_colour(&self) -> Color32 {
+    pub(crate) fn curve_line_colour(&self) -> Color32 {
         if self.draw.as_ref().is_some_and(|t| t.reopened) {
             theme::viewport::selection()
         } else {
@@ -1153,7 +1153,7 @@ impl Operandi {
         }
     }
 
-    pub(super) fn draw_curve_tool(&self, painter: &egui::Painter, r: Rect, hover: Option<Pos2>) {
+    pub(crate) fn draw_curve_tool(&self, painter: &egui::Painter, r: Rect, hover: Option<Pos2>) {
         let Some(tool) = &self.draw else {
             return;
         };
@@ -1362,7 +1362,7 @@ impl Operandi {
     }
 
     #[cfg(test)]
-    pub(super) fn rebuild_sketch_for_test(&mut self) {
+    pub(crate) fn rebuild_sketch_for_test(&mut self) {
         self.rebuild_sketch();
     }
 
@@ -1668,7 +1668,7 @@ impl Operandi {
     }
 
     #[cfg(test)]
-    pub(super) fn rebuild_patch_for_test(&mut self) {
+    pub(crate) fn rebuild_patch_for_test(&mut self) {
         self.rebuild_patch();
     }
 
@@ -1757,11 +1757,11 @@ fn pick_patch_curve(
 
 /// The draw tools' Tool Properties (Curve, B-Spline, Bezier, Sketch and
 /// Draw Patch).
-pub(super) struct DrawFields;
+pub(crate) struct DrawFields;
 
 /// What the draw panel edits: the tool's options and its editable points.
 #[derive(Clone, PartialEq)]
-pub(super) struct DrawP {
+pub(crate) struct DrawP {
     tool: DrawTool,
     points: Vec<DVec3>,
 }

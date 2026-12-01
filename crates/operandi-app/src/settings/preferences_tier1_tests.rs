@@ -202,7 +202,10 @@ fn last_selected_action_center_comes_back() {
     a.editor.action_context.center = CenterMode::Origin;
     a.editor.action_context.axis = operandi_core::AxisOrientation::Workplane(2);
     a.remember_action_context();
-    assert_eq!(a.defaults_preferences.last_component_center, Center::Origin);
+    assert_eq!(
+        a.defaults_preferences.last_component_center,
+        Center::Rule(operandi_core::CentreRule::Origin)
+    );
     // ...and a new session starts with it.
     a.editor.action_context = Default::default();
     a.apply_tool_defaults();

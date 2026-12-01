@@ -3,7 +3,7 @@
 //! button's command line with its usual values; `operandi.uv.dialog
 //! <kind>` (Ctrl/Cmd+click, or the "..." buttons) opens the dialog first
 //! (UVT-08), and OK runs `Command::UvOp` once (one undo step, UIC-96).
-use super::*;
+use crate::*;
 use operandi_core::uv_ops::{
     AxisChoice, ConnectTo, ErrorTests, PasteMode, SPLIT_LARGE, SPLIT_MEDIUM, TexelAction,
     TexelOptions, UvOp,
@@ -11,7 +11,7 @@ use operandi_core::uv_ops::{
 
 /// Which stage 3 dialog is open.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum OpDialog {
+pub(crate) enum OpDialog {
     ToOrigin,
     Texel,
     Split,
@@ -240,7 +240,7 @@ fn op_of(kind: &OpDialog, v: &form::Values) -> UvOp {
 
 impl Operandi {
     /// `operandi.uv.dialog <kind>`: a stage 3 button's options first.
-    pub(super) fn open_uv_op_dialog(&mut self, word: &str) {
+    pub(crate) fn open_uv_op_dialog(&mut self, word: &str) {
         let Some(kind) = OpDialog::named(word) else {
             self.status = "Usage: operandi.uv.dialog toOrigin|texel|split|sew|moveSew|errors|setValue|paste|quickAlign|orient".into();
             return;
@@ -275,7 +275,7 @@ impl Operandi {
     }
 
     /// OK in a stage 3 dialog: run it once; Texel Density keeps its values.
-    pub(super) fn uv_op_dialog_ok(
+    pub(crate) fn uv_op_dialog_ok(
         &mut self,
         kind: &OpDialog,
         values: &form::Values,
@@ -318,7 +318,7 @@ impl Operandi {
 
 impl Operandi {
     /// Texture > Export UVs to SVG... / EPS... (UVT-120): asks where.
-    pub(super) fn ask_uv_layout(&mut self, eps: bool) {
+    pub(crate) fn ask_uv_layout(&mut self, eps: bool) {
         let Some(item) = self.editor.scene.active() else {
             self.status = "Select a mesh to export its UVs".into();
             return;
@@ -339,7 +339,7 @@ impl Operandi {
     }
 
     /// Writes the active mesh's UV layout to `path`.
-    pub(super) fn export_uv_layout(&mut self, path: &std::path::Path, eps: bool) {
+    pub(crate) fn export_uv_layout(&mut self, path: &std::path::Path, eps: bool) {
         let Some(item) = self.editor.scene.active() else {
             return;
         };
@@ -362,7 +362,7 @@ impl Operandi {
 
 /// The Split and Sew brush (UVT-63), as the UV view uses it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct UvBrush {
+pub(crate) struct UvBrush {
     /// Brush radius in pixels (right-drag sizes it).
     pub size: f32,
     /// Sew instead of Split (Shift held flips it for a stroke).
@@ -384,7 +384,7 @@ impl Default for UvBrush {
 impl Operandi {
     /// `operandi.uv.brush [split|sew|off]`: the Split and Sew brush on in
     /// that mode, or off.
-    pub(super) fn uv_brush_command(&mut self, word: &str) {
+    pub(crate) fn uv_brush_command(&mut self, word: &str) {
         match word.to_ascii_lowercase().as_str() {
             "off" => self.uv_brush = None,
             // A second click on the same mode's button stops the brush.
@@ -417,7 +417,7 @@ impl Operandi {
     }
 
     /// A finished brush stroke: one Split or Sew of the points it passed.
-    pub(super) fn uv_brush_stroke(&mut self, points: Vec<u32>, flip: bool) {
+    pub(crate) fn uv_brush_stroke(&mut self, points: Vec<u32>, flip: bool) {
         let Some(b) = self.uv_brush else {
             return;
         };

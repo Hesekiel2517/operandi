@@ -4,12 +4,12 @@
 //! it, filtered and sorted by the core's `item_list::list_rows`, and the
 //! other scenes' items under theirs. This file only builds rows and turns
 //! the list's events into the same commands as before.
-use super::*;
 use crate::tree_list::{
     self, Badge, Cell, ClickHow, Column, DropAt, Heading, NameStyle, RowIcon, Selected, TreeEvent,
     TreeHooks, TreeRow, TreeSpec,
 };
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::item_list::ListRow;
 
 /// A row of the Items list.
@@ -38,8 +38,23 @@ pub(crate) const NAME: usize = 2;
 
 /// UIC-150: visibility and edit-mode state columns, then Name; no value
 /// columns. The world/local space column is left out until reference
-/// spaces exist (UIC-117; TREE-Q01).
-pub(crate) fn spec() -> TreeSpec {
+/// spaces exist (UIC-117; TREE-Q01). In Items mode the edit column is the
+/// transform target (#146): a cross on every item, lit on the one the
+/// tools move and turn about.
+pub(crate) fn spec(mode: Mode) -> TreeSpec {
+    let target = if mode == Mode::Item {
+        Column::state(
+            Heading::Cross,
+            "Transform target: the item the tools move and turn about. \
+             Click to make an item the target; the other selected items stay selected",
+        )
+    } else {
+        Column::state(
+            Heading::Icon(crate::icons::Icon::MeshEditMono),
+            "Edit mode: the active mesh, the one component tools work on. \
+             Click to make an item the active mesh",
+        )
+    };
     TreeSpec {
         id: "items-tree",
         columns: vec![
@@ -48,11 +63,7 @@ pub(crate) fn spec() -> TreeSpec {
                 "Visibility · click to show or hide, drag down to set several, \
                  Alt+click to show only this one",
             ),
-            Column::state(
-                Heading::Icon(crate::icons::Icon::MeshEditMono),
-                "Edit mode: the active mesh, the one component tools work on. \
-                 Click to make an item the active mesh",
-            ),
+            target,
             Column::name(),
         ],
         own_search: true,
@@ -66,7 +77,7 @@ type ParkedRow = (u64, Option<u64>, String, bool, usize, bool, bool);
 
 impl Operandi {
     /// The Items panel: tool row, then the tree (UIC-131).
-    pub(super) fn items_body(&mut self, ui: &mut Ui, _area: Rect) {
+    pub(crate) fn items_body(&mut self, ui: &mut Ui, _area: Rect) {
         // The core's IL-07 filter holds the search; the list's search row
         // edits it.
         // A popover copy beside the docked list (panel_popover.rs) keeps
@@ -90,7 +101,7 @@ impl Operandi {
             self.item_list.filter.text = self.items_tree.search.open.then(String::new);
             self.items_tree.search.text.clear();
         }
-        let spec = spec();
+        let spec = spec(self.editor.scene.selection.mode);
         let rows = self.item_rows();
         if let Some(id) = self.rename_item.take() {
             let here = self.scenes.active_tab().id;
@@ -176,7 +187,7 @@ impl Operandi {
     }
 
     /// Every row of the list, top to bottom.
-    pub(super) fn item_rows(&self) -> Vec<TreeRow<ItemKey>> {
+    pub(crate) fn item_rows(&self) -> Vec<TreeRow<ItemKey>> {
         let columns = 3;
         let mut rows = Vec::new();
         let here = self.scenes.active;
@@ -207,6 +218,8 @@ impl Operandi {
             root.style.unsaved = dirty;
             root.accepts_children = true;
             root.fixed = true;
+            // The current scene renames in place (the tester, 2026-11-30).
+            root.renamable = current && self.editor.session.live.is_none();
             root.tip = Some(if current {
                 "The current scene. Drop an item here to unparent it.".into()
             } else {
@@ -320,8 +333,15 @@ impl Operandi {
                 .into(),
                 dimmed: under_hidden,
             };
+            // #146: in Items mode any item can be the transform target.
+            if s.mode == Mode::Item {
+                row.cells[EDIT] = Cell::Toggle {
+                    on: s.item == Some(id),
+                    tip: "The transform target".into(),
+                    dimmed: false,
+                };
             // N18: only meshes can be the active (editable) mesh.
-            if item.is_mesh() {
+            } else if item.is_mesh() {
                 row.cells[EDIT] = Cell::Toggle {
                     on: s.item == Some(id),
                     tip: "The active mesh (edit mode)".into(),
@@ -593,6 +613,13 @@ impl Operandi {
                     self.run(Command::SelectItems(family));
                 }
             }
+            // Double-clicking the current scene's name renames it.
+            TreeEvent::DoubleClick(ItemKey::Scene(s))
+                if s == here && self.editor.session.live.is_none() =>
+            {
+                let name = self.scene_row_name(self.scenes.active);
+                self.items_tree.start_rename(ItemKey::Scene(s), &name);
+            }
             TreeEvent::DoubleClick(_) => {}
             TreeEvent::Disclosure { key, subtree } => self.item_disclosure(key, subtree),
             TreeEvent::Attributes(_) => {}
@@ -605,6 +632,10 @@ impl Operandi {
                     quoted(&name)
                 ));
             }
+            TreeEvent::Rename {
+                key: ItemKey::Scene(s),
+                name,
+            } if s == here => self.rename_scene(&name),
             TreeEvent::Rename { key, name } => {
                 if let ItemKey::Item(s, id) = key
                     && s == here
@@ -619,7 +650,9 @@ impl Operandi {
                 column,
                 solo,
             } if s == here => {
-                if column == EDIT {
+                if column == EDIT && self.editor.scene.selection.mode == Mode::Item {
+                    self.make_transform_target(id);
+                } else if column == EDIT {
                     self.run(Command::SelectItem(Some(id)));
                 } else if solo {
                     self.item_solo(id);
@@ -849,7 +882,7 @@ impl Operandi {
     /// Items list land as a drag inside the list would: on a row they're
     /// parented to it, between rows they're put there. True when `pos` was
     /// over a row and the selected items moved.
-    pub(super) fn drop_items_from_view(&mut self, pos: Pos2) -> bool {
+    pub(crate) fn drop_items_from_view(&mut self, pos: Pos2) -> bool {
         let here = self.scenes.active_tab().id;
         let keys: Vec<ItemKey> = self
             .editor
@@ -1025,6 +1058,28 @@ impl Operandi {
             self.run(Command::SelectItem(Some(item.id)));
             self.name = item.name.clone();
             self.rename_item = Some(item.id);
+            ui.close();
+        }
+        // RP-5: an Instancer row, or the group that holds one, freezes it.
+        let instancer = if item.replicator.is_some() {
+            Some(item.id)
+        } else {
+            self.group_replicator(item.id).map(|r| r.id)
+        };
+        if let Some(instancer) = instancer
+            && ui
+                .gated(
+                    crate::unavailable::unless(
+                        self.editor.session.live.is_none(),
+                        crate::unavailable::TOOL_ACTIVE,
+                    ),
+                    Button::new("Freeze Instancer"),
+                )
+                .on_hover_text("Turn the copies into instance items in the group")
+                .clicked()
+        {
+            self.run(Command::SelectItem(Some(instancer)));
+            self.execute("Freeze Instancer");
             ui.close();
         }
         // CL-21 / CL-G12: a camera row can become the render camera, as
@@ -1208,6 +1263,24 @@ impl TreeHooks<ItemKey> for ItemsHooks<'_> {
         let index = |s: u64| self.app.scenes.tabs.iter().position(|t| t.id == s);
         match key {
             ItemKey::Scene(s) => {
+                // The current scene's row renames (the tester, 2026-11-30).
+                if s == here {
+                    self.app.menu_owned_input = true;
+                    if ui
+                        .gated(
+                            crate::unavailable::unless(
+                                self.app.editor.session.live.is_none(),
+                                crate::unavailable::TOOL_ACTIVE,
+                            ),
+                            Button::new("Rename…"),
+                        )
+                        .clicked()
+                    {
+                        _rename();
+                        ui.close();
+                    }
+                    ui.separator();
+                }
                 if let Some(i) = index(s) {
                     self.action = self.action.take().or(self.app.scene_row_menu_ui(ui, i));
                 }
@@ -1472,7 +1545,7 @@ mod tests {
 
     #[test]
     fn items_columns_follow_uic_150() {
-        let s = spec();
+        let s = spec(Mode::Polygon);
         s.check_shape().unwrap();
         assert_eq!(s.columns[EYE].heading, Heading::Eye);
         assert_eq!(s.columns[NAME].kind, tree_list::ColumnKind::Name);

@@ -250,8 +250,16 @@ fn every_parser_name_is_in_the_registry() {
             .iter()
             .map(|(c, _)| c.to_string()),
     );
-    names.extend(preset_ui::COMMANDS.iter().map(|(c, _)| c.to_string()));
-    names.extend(materialx_ui::COMMANDS.iter().map(|(c, _)| c.to_string()));
+    names.extend(
+        crate::presets::preset_ui::COMMANDS
+            .iter()
+            .map(|(c, _)| c.to_string()),
+    );
+    names.extend(
+        crate::nodes::materialx_ui::COMMANDS
+            .iter()
+            .map(|(c, _)| c.to_string()),
+    );
     names.extend(
         selection_set_dialog::COMMANDS
             .iter()
@@ -260,12 +268,13 @@ fn every_parser_name_is_in_the_registry() {
     names.extend(pie_menu::OLD_ACTIONS.iter().map(|(c, _, _)| c.to_string()));
     names.extend(input::NAV_LOCK_HIDE_ACTIONS.iter().map(|c| c.to_string()));
     // The Input Map: every action is a command, except the Image Viewer's
-    // keys, which only that window handles.
+    // keys, which only that window handles, and the Mini Properties key,
+    // which the app runs as `attr.formPopover` at the pointer (UIC-66).
     names.extend(
         input::ACTIONS
             .iter()
             .map(|(a, _)| a.to_string())
-            .filter(|a| !a.starts_with("Image Viewer:")),
+            .filter(|a| !a.starts_with("Image Viewer:") && a != mini_properties::ACTION),
     );
     let missing: BTreeSet<String> = names
         .iter()
@@ -321,6 +330,7 @@ fn every_sub_parser_is_read_by_the_registry_test() {
             "preset_canonical",
             "selection_set_canonical",
             "run_registered",
+            "kit_python_command",
             "sculpt_execute",
             "canonical_command",
             "execute_bridge_parameter",
@@ -336,7 +346,6 @@ fn pie_phrase_choices_match_the_registry() {
     for (entry, start, end) in [
         ("View", "fn view_named", "_ => return None"),
         ("Shading", "fn style_named", "_ => return None"),
-        ("Action Center", "fn center_named", "fn mode_named"),
         ("Toggle", "fn toggle_state", "_ => return None"),
     ] {
         let ArgType::Choice(choices) = registry::find(entry).unwrap().args[0].ty else {
@@ -348,6 +357,25 @@ fn pie_phrase_choices_match_the_registry() {
         }
         let listed: BTreeSet<String> = choices.iter().map(|c| c.to_string()).collect();
         assert_eq!(listed, words, "{entry}");
+    }
+}
+
+/// The `action center` command's choices are core's table of modes: each
+/// is a pick the menu makes too (or Part), and runs.
+#[test]
+fn action_center_choices_are_the_tables() {
+    let ArgType::Choice(choices) = registry::find("Action Center").unwrap().args[0].ty else {
+        panic!("Action Center takes a choice");
+    };
+    assert_eq!(choices, operandi_core::ACTION_CENTER_PHRASES);
+    for phrase in choices {
+        assert!(
+            *phrase == "part" || crate::view::action_center_menu::Pick::named(phrase).is_some(),
+            "{phrase}"
+        );
+        let mut a = box_app();
+        a.execute(&format!("action center {phrase}"));
+        assert!(!unknown(&a.status), "{phrase}: {}", a.status);
     }
 }
 

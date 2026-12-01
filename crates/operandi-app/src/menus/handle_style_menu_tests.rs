@@ -1,9 +1,9 @@
 //! MN-01: View > Tool Handles > Draw Style. The menu runs
 //! `tool.handleStyle`, ticks the current style, saves the preference, and
 //! Invisible hides the handles while hauling still drives the tool.
-use super::tests::{draw, pointer};
-use super::*;
 use crate::handle_preferences::{HandleDetail, HandlePreferences};
+use crate::tests::{draw, pointer};
+use crate::*;
 
 /// 3×3 quads in z = 0 facing +z; point `r * 4 + c` at (c, r, 0).
 fn grid() -> operandi_core::Mesh {

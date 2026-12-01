@@ -9,7 +9,7 @@
 //! --nocapture` (one file per run, so peak memory is that file's).
 //! `OPERANDI_PERF_PHASE_SECS` (default 20) is each phase's budget;
 //! `OPERANDI_PERF_ONLY=orbit` repeats only the orbit, for a profiler.
-use super::*;
+use crate::*;
 use std::time::Instant;
 
 fn ms(t: Instant) -> f64 {
@@ -85,7 +85,7 @@ struct Bench {
 impl Bench {
     fn frame(&self, a: &mut Operandi, events: Vec<Event>) -> f64 {
         let t = Instant::now();
-        std::hint::black_box(super::tests::draw(a, &self.ctx, self.size, events));
+        std::hint::black_box(crate::tests::draw(a, &self.ctx, self.size, events));
         let _ = self
             .device
             .poll(egui_wgpu::wgpu::PollType::wait_indefinitely());
@@ -216,7 +216,7 @@ fn perf_big_scene() {
     };
     let name = std::env::var("OPERANDI_PERF_NAME").unwrap_or_else(|_| "scene".into());
     let only = std::env::var("OPERANDI_PERF_ONLY").unwrap_or_default();
-    let state = super::performance_tests::headless_gpu().expect("graphics device");
+    let state = crate::performance_tests::headless_gpu().expect("graphics device");
     let ctx = Context::default();
     theme::install(&ctx);
     ctx.data_mut(|d| d.insert_temp(Id::new("simulation-scale"), 2f32));
@@ -433,11 +433,11 @@ fn perf_big_scene() {
     let t = Instant::now();
     b.frame(
         &mut a,
-        vec![super::tests::pointer(c, true, Modifiers::NONE)],
+        vec![crate::tests::pointer(c, true, Modifiers::NONE)],
     );
     b.frame(
         &mut a,
-        vec![super::tests::pointer(c, false, Modifiers::NONE)],
+        vec![crate::tests::pointer(c, false, Modifiers::NONE)],
     );
     b.frame(&mut a, vec![]);
     println!(
@@ -448,7 +448,7 @@ fn perf_big_scene() {
     let t = Instant::now();
     b.frame(
         &mut a,
-        vec![super::tests::pointer(
+        vec![crate::tests::pointer(
             c + vec2(30., 20.),
             true,
             Modifiers::NONE,
@@ -456,7 +456,7 @@ fn perf_big_scene() {
     );
     b.frame(
         &mut a,
-        vec![super::tests::pointer(
+        vec![crate::tests::pointer(
             c + vec2(30., 20.),
             false,
             Modifiers::NONE,
@@ -494,7 +494,7 @@ fn perf_big_scene() {
         &mut a,
         vec![
             Event::PointerMoved(start),
-            super::tests::pointer(start, true, Modifiers::NONE),
+            crate::tests::pointer(start, true, Modifiers::NONE),
         ],
     );
     println!("PERF {name}/drag_press_ms {:.0}", ms(t));
@@ -508,7 +508,7 @@ fn perf_big_scene() {
     let t = Instant::now();
     b.frame(
         &mut a,
-        vec![super::tests::pointer(end, false, Modifiers::NONE)],
+        vec![crate::tests::pointer(end, false, Modifiers::NONE)],
     );
     println!("PERF {name}/drag_release_ms {:.0}", ms(t));
     let t = Instant::now();

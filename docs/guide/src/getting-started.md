@@ -92,6 +92,11 @@ To save a copy under a new name, choose **File > Save As…**. To close the
 scene, choose **File > Close Scene** (**Ctrl+W**). If the scene has unsaved
 changes, Operandi asks before closing it.
 
+To rename the scene, double-click its name at the top of the **Items**
+list, or right-click it and choose **Rename…**. A scene's name is its file
+name, so a saved scene's file is renamed in its folder. A scene that was
+never saved opens **Save As** with the new name filled in.
+
 ## Move around the 3D view
 
 You move around with the **Alt** key held down and a mouse drag in the

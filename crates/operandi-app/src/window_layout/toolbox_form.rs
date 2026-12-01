@@ -159,6 +159,14 @@ pub(super) fn control_icon(control: &Control, line: &str) -> Option<icons::Icon>
         .filter(|&i| i != icons::Icon::ScriptAction)
 }
 
+/// A control's Compact-only icon (`compactIcon`, TMB-04).
+fn compact_icon(control: &Control) -> Option<icons::Icon> {
+    control
+        .compact_icon
+        .as_deref()
+        .and_then(icons::Icon::from_slug)
+}
+
 /// One row of a pop-up button's list: its icon (N26) and name, lit when on.
 fn list_item(
     ui: &Ui,
@@ -436,8 +444,12 @@ impl Operandi {
                     label,
                     tooltip,
                     icon,
+                    compact_icon,
                     controls,
-                } => self.form_menu(ui, &label, &tooltip, icon.as_deref(), &controls),
+                } => {
+                    let icon = icon.or(compact_icon.filter(|_| compact));
+                    self.form_menu(ui, &label, &tooltip, icon.as_deref(), &controls)
+                }
                 Item::Button(control, icons) => {
                     self.form_button(ui, &control, icons, Place::Column)
                 }
@@ -637,6 +649,7 @@ impl Operandi {
                     _ => None,
                 }
                 .or_else(|| control.icon.as_deref().and_then(icons::Icon::from_slug))
+                .or_else(|| compact_icon(control).filter(|_| compact))
                 .or_else(|| compact.then(|| shown_icon(control, line, shown)).flatten());
                 let style = match (icons, icon) {
                     (IconMode::Icon, Some(icon)) => ButtonStyle::Cell(icon),
@@ -1104,7 +1117,13 @@ impl Operandi {
             .icon
             .as_deref()
             .or(controls[0].icon.as_deref())
-            .and_then(icons::Icon::from_slug);
+            .and_then(icons::Icon::from_slug)
+            .or_else(|| {
+                self.toolbar
+                    .drawing_compact
+                    .then(|| compact_icon(&controls[worn]).or_else(|| compact_icon(&controls[0])))
+                    .flatten()
+            });
         let style = match (icons, icon) {
             (IconMode::Icon, Some(icon)) => ButtonStyle::Cell(icon),
             (IconMode::Both, Some(icon)) => ButtonStyle::IconRow(icon),

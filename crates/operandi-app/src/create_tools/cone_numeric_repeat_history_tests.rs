@@ -18,8 +18,8 @@
 //! 56/56 cardinalities and the CA-CON-025 tool-state sequence are taken from
 //! the reviewed specification. Synthetic egui events and AccessKit output
 //! only: no native input, focus, display-scale or AppKit menu claim.
-use super::tests::{draw, key, pointer};
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 use egui::accesskit::{self, Role, Toggled};
 use operandi_core::{ConeCap, ConeParameters, NumericCone, PolygonRepresentation};
 

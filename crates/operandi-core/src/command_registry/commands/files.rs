@@ -21,7 +21,7 @@ pub(super) const COMMANDS: &[Entry] = &[
             jopt(
                 "format",
                 "string",
-                "obj, stl, stlAscii, gltf, glb, geo, svg, lxo, ply, plyAscii, abc, usd, usda, usdc, usdz, fbx, 3mf, step or iges; default from the file's extension (.stl and .ply mean binary, .stp and .igs are STEP and IGES). USD needs the running app's exporter (operandi-mcp --attach).",
+                "obj, stl, stlAscii, gltf, glb, geo, svg, lxo, ply, plyAscii, abc, usd, usda, usdc, usdz, fbx, 3mf, step, iges, lwo or lws; default from the file's extension (.stl and .ply mean binary, .stp and .igs are STEP and IGES). USD needs the running app's exporter (operandi-mcp --attach).",
             ),
             jopt(
                 "export",
@@ -59,7 +59,7 @@ pub(super) const COMMANDS: &[Entry] = &[
             opt("instances", ArgType::Choice(&["instances", "copies"]), N, Some("instances")),
         ])
         .side_effect(),
-    script("scene.importReference", Files, "Adds a scene or model file's items (Operandi or Modo scene, OBJ, STL, glTF, GEO, PLY, FBX, 3MF, Alembic, USD; picked by extension) to the current scene, selected, as one undo step; meshes/shaders/lights/environments/cameras:false leave those out. Without a filename opens the import panel. scene.open opens a file as its own scene.")
+    script("scene.importReference", Files, "Adds a scene or model file's items (Operandi or Modo scene, OBJ, STL, glTF, GEO, PLY, FBX, 3MF, Alembic, USD; picked by extension) to the current scene, selected, as one undo step; meshes/shaders/lights/environments/cameras:false leave those out. options:{...} gives a kit importer's option values as JSON (keys from its [[importer.option]] tables; the rest take their defaults). Without a filename opens the import panel. scene.open opens a file as its own scene.")
         .args(&[
             opt("filename", ArgType::Path, N, None),
             opt("meshes", BOOL, N, Some("true")),
@@ -67,5 +67,6 @@ pub(super) const COMMANDS: &[Entry] = &[
             opt("lights", BOOL, N, Some("true")),
             opt("environments", BOOL, N, Some("true")),
             opt("cameras", BOOL, N, Some("true")),
+            opt("options", ArgType::Json, N, None),
         ]).undo(),
 ];

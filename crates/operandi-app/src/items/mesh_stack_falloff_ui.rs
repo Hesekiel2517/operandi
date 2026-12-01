@@ -13,9 +13,9 @@
 //! shown on the falloff's tab in Properties; rows drag to reorder. The
 //! slot is typed (MSF-06): only ops whose type declares a Falloffs slot
 //! show it, and it takes falloff items only.
-use super::*;
 use crate::tree_list::{Cell, RowIcon, TreeRow};
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::mesh_stack_editor::OpRef;
 use operandi_core::meshop_tool_chain::{
     ChainLink, FalloffBlend, FalloffEdit, FalloffKind, takes_falloff,

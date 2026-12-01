@@ -64,9 +64,17 @@ numbers match the list below.
     grid works the same way.
 15. **Work Plane**: the plane that new shapes are drawn and placed on.
     Unless you fix it, Operandi turns it to face the view; here it is the
-    upright **XY** plane. It shows only while **Show Work Plane** is on
-    (in the settings that **Work Plane…** in the **Mode bar** opens, or
-    **Preferences > Display**), which is off in a new install.
+    upright **XY** plane. Click **Work Plane** in the **Mode bar** to lay
+    it on what you have selected: it moves to the middle of the selection
+    and turns to the main plane (XZ, YZ or XY) that faces it most, and
+    stays there until you change it. Click it with nothing selected to go
+    back to the automatic plane. The work plane can't yet tilt to a
+    slanted selection; it takes the nearest of the three. Right-click
+    **Work Plane** for its settings (**Align to Selection** and
+    **Reset / Automatic** are there too). In scripts and the Input Map
+    the same action is `operandi.workPlane.alignToSelection`. The work plane shows only while
+    **Show Work Plane** is on (in those settings, or **Preferences >
+    Display**), which is off in a new install.
 16. **Axis marker**: shows which way X, Y and Z point. The line under it
     names the work plane (here **XY**, picked automatically).
 17. **Readout**: what is selected, how much the screen is drawing (**GL**),
@@ -102,6 +110,11 @@ When a tool is active, two more parts appear: the **Tool handles** in the
 **Tool hint** above the message line, which tells you how to finish or
 leave the tool. [Bevel (polygons)](../modeling/polygon-bevel.md) shows
 both.
+
+**Rotate** and **Transform** show a closed ring for each axis. While you
+drag one ring, the other rings turn with it, so the handle shows the turn
+as it happens; when you let go, the rings line up with the axes again,
+ready for the next drag.
 
 A tool stays on while you use the rest of the window. Change a value in
 **Properties**, click a button in the **Items** list or the **Mesh
@@ -181,6 +194,23 @@ pies, use the **Form Editor** (see [Pie menus](pie-menus.md)).
 **View > Tear Off View** puts the view under the pointer in its own window,
 and **View > Close View** removes it. Press **Numpad 0** (or **Alt+0**) to
 fill the window with the view under the pointer, and again to go back.
+
+### Open a very big scene
+
+A scene with thousands of items fills in over a few moments instead of
+holding the window still until every item is ready. Items that are not
+drawn yet show as boxes, and a line in the 3D view says **Loading: N items
+still to draw**. You can orbit, select and work while it counts down. The
+mesh you are editing is always drawn first.
+
+If the line says **Graphics memory full: N items drawn as boxes** instead,
+the scene is larger than your graphics memory: the heaviest items stay
+boxes, and come back when there is room (hide or delete something big).
+They come back a few at a time and with a pause, so the view doesn't
+flicker between boxes and meshes.
+
+With **Fade Wireframe on Small Polygons** on (Preferences > Display), a
+smooth mesh too small on screen to show its wireframe draws none at all.
 
 ### Get help on anything
 

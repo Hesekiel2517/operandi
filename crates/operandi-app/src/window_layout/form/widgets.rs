@@ -172,7 +172,11 @@ pub(super) fn label(ui: &mut Ui, rect: Rect, text: &str, tooltip: &str) -> Respo
         rect.center().y - galley.size().y / 2.,
     );
     let shown = Rect::from_min_size(at, galley.size());
-    let response = ui.interact(shown, ui.id().with(("label", text)), Sense::hover());
+    // #133: `unique_id`, not `id`: the Item Transform rows each sit in their
+    // own `ui.horizontal`, whose children share `ui.id()`, so the "Y" and
+    // "Z" labels of Position, Rotation and Scale were one widget and only
+    // the last drawn took clicks.
+    let response = ui.interact(shown, ui.unique_id().with(("label", text)), Sense::hover());
     ui.painter().galley(at, galley, text_colour(ui));
     let enabled = ui.is_enabled();
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, enabled, text));
@@ -221,7 +225,7 @@ pub(super) fn field(
             text_field(ui, rect, id, row, suggestions, text, fields)
         }
         (Kind::Colour, Value::Colour(rgb)) => colour(ui, rect, rgb),
-        (Kind::Button, _) => button(ui, rect, id, &row.label),
+        (Kind::Button, _) => button(ui, rect, id, &row.label, row.icon),
         (Kind::Message, _) => message(ui, rect, &row.label),
         _ => {
             // A value of the wrong kind; `check_rows` refuses these, so
@@ -783,9 +787,30 @@ fn colour(ui: &mut Ui, rect: Rect, rgb: &mut [f64; 3]) -> Out {
 }
 
 /// UIC-116: a button the full width of the field column.
-fn button(ui: &mut Ui, rect: Rect, id: Id, text: &str) -> Out {
+fn button(ui: &mut Ui, rect: Rect, id: Id, text: &str, icon: Option<crate::icons::Icon>) -> Out {
     let response = ui.interact(rect, id, Sense::click());
-    paint_button(ui, rect, &response, text, None, false);
+    let Some(icon) = icon else {
+        paint_button(ui, rect, &response, text, None, false);
+        let changed = response.clicked();
+        return Out { response, changed };
+    };
+    // The icon sits square at the left inside the button, the text after
+    // it, still left-aligned (UIC-116, UIC-314).
+    let side = rect.height() - 4.;
+    let at = Rect::from_min_size(
+        pos2(rect.left() + INSET, rect.center().y - side / 2.),
+        vec2(side, side),
+    );
+    paint_button(ui, rect, &response, "", None, false);
+    // paint_text_only starts the text INSET + 1 in: 3 px after the icon.
+    let after = Rect::from_min_max(pos2(at.right() + 3. - INSET - 1., rect.top()), rect.max);
+    paint_text_only(ui, after, &response, text);
+    let at = crate::icons::snap_to_pixels(at, ui.ctx().pixels_per_point());
+    if ui.is_enabled() && response.enabled() {
+        crate::icons::paint(ui, at, icon);
+    } else {
+        crate::icons::paint_faded(ui, at, icon);
+    }
     let changed = response.clicked();
     Out { response, changed }
 }
@@ -862,6 +887,25 @@ pub(super) fn paint_button(
             theme::disabled_text(),
         );
     }
+    let label = text.to_owned();
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, &label));
+}
+
+/// A button's text alone, as `paint_button` places it in `rect`.
+fn paint_text_only(ui: &Ui, rect: Rect, response: &Response, text: &str) {
+    let enabled = ui.is_enabled() && response.enabled();
+    let color = if enabled {
+        theme::text()
+    } else {
+        theme::disabled_text()
+    };
+    ui.painter().text(
+        pos2(rect.left() + INSET + 1., rect.center().y),
+        Align2::LEFT_CENTER,
+        text,
+        body(ui),
+        color,
+    );
     let label = text.to_owned();
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, &label));
 }

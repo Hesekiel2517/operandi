@@ -1,7 +1,7 @@
 //! The Edge tab: tool rows, handles, shortcuts and commands.
-use super::tests::{draw, key, pointer};
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 
 #[test]
 fn edge_tab_add_loop_click_and_commands() {

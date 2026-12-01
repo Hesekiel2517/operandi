@@ -131,6 +131,11 @@ claude mcp add operandi-live -- /path/to/target/debug/operandi-mcp --attach
 | `render_settings_get` / `render_settings_set` | render settings: samples, denoise, adaptive threshold (scene, saved, native version 27), render camera resolution, and the Final Color output's exposure, white level, ISO and gamma; one undo step | `SetRenderSettings`, `EditCamera`, `ShaderTreeEdit::SetOutput` |
 | `render` / `render_status` | app only: Cycles render to a file at a chosen size and sample count; the answer returns the picture as an image (`include_image`, default true; `max_size`, default 1024 px longest side), as `viewport_capture` does; `render_status` gives progress and the last result, and its picture with `include_image: true` | Render > Render Viewport |
 | `undo` / `redo` | `count` steps; refuses more than the stack holds | `Undo` / `Redo` |
+| `pymeshop_list` / `pymeshop_get` | every Python Mesh Op (`op:<item>:<op>`, approved, channels, state); one in full: code, channels, error with traceback, printed text, input and result counts; `include_help` adds the scripting contract | reads `Scene`, `Runtime::current`, `Runtime::op_result` |
+| `pymeshop_validate` | syntax and sandbox check of a script without running it: issues with lines, `refused`, declared and used channels | `meshop_python::check` |
+| `pymeshop_set_code` | check, add declared channels, approve (default), set the code and evaluate: one undo step (adds the op when the mesh has none); answers the outcome. `preset` instead of `code`; `inputs` links other mesh items | `MeshOpCreate`, `MeshOpSet` |
+| `pymeshop_channels` / `pymeshop_presets` | set, remove or sync user channels (one undo step); the shipped example scripts | `MeshOpSet`; `meshop_python::presets` |
+| `pymeshop_help` | the scripting contract and notes (api, channels, lessons); `note` for one, `query` to search | `operandi-mcp/src/pymeshop_notes/` |
 
 Tool ids reuse the app command line's spellings (`prim.cube`, `poly.extrude`,
 `TransformMove`, `edge.slide`, `vert.bevel`...), so a recipe reads like the
@@ -631,6 +636,41 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `action` (string, required): "select", "unselect" or "hide".
   - `pattern` (string): Name pattern with * and ? wildcards; default "*".
   - `limit_to_children` (boolean): Only descendants of the selected items; default false.
+- **`operandi.groups.borders`** — Select the edges between the polygon groups kept in an item tag (polygon_groups.rs).
+  - `tag` (string, required): The item tag holding the groups (PLFG for Plasticity Link).
+  - `item` (integer): The mesh item (default the active item).
+  - `angle` (number): Degrees: only borders where the groups meet at more than this, their edges' bends averaged by length (default 0: every border).
+- **`operandi.groups.parts`** — Set every polygon's Part tag to its group (prefix + group number), one undo step.
+  - `tag` (string, required): The item tag holding the groups.
+  - `item` (integer): The mesh item (default the active item).
+  - `prefix` (string): Part name before the group number (default "Face ").
+- **`operandi.groups.select`** — Select every polygon of the groups the selected polygons belong to; fillets:true adds the fillets next to them (a bent group between two or more others, angle: degrees of bend at least, default 5; ratio: its area at most this share of its largest neighbour's, default 0.06), again until none is left.
+  - `tag` (string, required): The item tag holding the groups.
+  - `item` (integer): The mesh item (default the active item).
+  - `fillets` (boolean): Add the fillets next to the faces.
+  - `angle` (number): With fillets: the least bend, degrees (default 5).
+  - `ratio` (number): With fillets: the largest area share of a neighbour (default 0.06).
+- **`operandi.groups.sets`** — Make one polygon selection set per group (prefix + group number), one undo step; at most 1024 sets.
+  - `tag` (string, required): The item tag holding the groups.
+  - `item` (integer): The mesh item (default the active item).
+  - `prefix` (string): Set name before the group number (default "Face ").
+- **`operandi.item.list`** — Read the items as JSON: id, name, kind (mesh, groupLocator, locator, camera, light, backdrop, environment, kit), parent, visible, tags {type: value} and groups (the item groups it is in, by name), in Items-list order. tag keeps the items that have a tag of that type; value also its value.
+  - `tag` (string): Only items with a tag of this type.
+  - `value` (string): With tag: only items whose tag has this value.
+- **`operandi.scene.snapshot`** — Read the evaluated scene as JSON (kit API 2, docs/KITS.md): time {current, fps, start, end} (seconds), render {width, height, samples}, camera {world rows, fov (horizontal degrees), projection, lens_shift, focus_distance, dof, aperture_radius}, materials {tag: values, image files and OSL texture shaders (albedo_osl, roughness_osl) for inputs that change across a surface}, environment {image, intensity} or {kind, zenith, sky, ground, nadir, horizon, sun, haze, intensity} or null, lights [{id, name, kind, world, intensity, color, shadows, sizes and angles}], scatters [{id, replicator, source, matrices}], outputs [{id, name, effect, max_depth, occlusion_range, cryptomatte, filename, format}], meshes [{id, name, parent, visible, world, revision, instance_of, render {camera, shadows, reflection, refraction}}]. It reads the scene renders read (mesh stacks, animation at the current time). geometry adds points, polygons, tags, uvs and normals (per polygon corner) for those meshes.
+  - `geometry` (string): Mesh item ids, comma-separated, or all: their evaluated geometry too.
+  - `time` (number): Seconds: the scene at that moment (posed and evaluated) rather than the current time; the document doesn't move.
+- **`operandi.itemGroup.add`** — Add items to an item group by name (item_query.rs), making it when missing, as the Groups panel does.
+  - `name` (string, required): The item group's name.
+  - `items` (string): Item ids, comma-separated (default the selected items).
+- **`operandi.itemGroup.remove`** — Remove items from an item group by name (item_query.rs).
+  - `name` (string, required): The item group's name.
+  - `items` (string): Item ids, comma-separated (default the selected items).
+- **`operandi.scene.sample`** — Read items over a frame range as JSON (kit API 2): fps, start, end, step, render {width, height}, render_camera, items [{id, name, kind, parent, frames [{frame, world rows, visible, camera {projection, width, height, focal_length_mm, film_width_mm, film_height_mm, film_fit, fov_h, fov_v (degrees, after Film Fit), lens_shift, focus_distance, f_stop, dof, ortho_width}, light {kind, intensity, color, shadows, cone_angle, soft_edge, radius}}]}]. Each frame is posed by keys and the rig; mesh stacks aren't evaluated.
+  - `items` (string, required): Item ids, comma-separated.
+  - `start` (number): First frame (default the scene's start).
+  - `end` (number): Last frame (default the scene's end).
+  - `step` (number): Frames between samples (default 1).
 - **`mesh.new`** — Add an empty mesh item and make it active.
   - `name` (string): Name for the new mesh; default "Mesh" (numbered when taken).
 - **`select.item`** — Make an item the active (selected) item (the map's Select Item; was item.select, still accepted). Doesn't change the component mode; the select tool's item argument does the same in any mode.
@@ -686,6 +726,10 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `mesh` (integer): Accepted, not used yet.
 - **`deformer.rebind`** — Rebind a Wrap mesh operation, as its Rebind button does: stick each point of the step's input to its nearest spot on the Target as they are now, and save that binding with the step. Refuses when the op isn't a Wrap or has no Target.
   - `deformer` (string): The Wrap op, op:<item>:<op>; default the selected one.
+- **`cable.simulate`** — Simulate a Cable Sim mesh operation, as its Simulate button does: pin the drawn cable's ends to parts of the scene, solve every sample from Start Frame to End Frame with collision, and save the bake with the step. Refuses when the op isn't a Cable Sim or no end can be pinned.
+  - `deformer` (string): The Cable Sim op, op:<item>:<op>; default the selected one.
+- **`cable.assignSlots`** — Write the slot order that sorts the wires round each sheath mouth by their exit angle (at the current time) into the Cable Geometry step's Slot Order, as its Assign Slots button does. Refuses when the op isn't a Cable Geometry or there is nothing to sort.
+  - `deformer` (string): The Cable Geometry op, op:<item>:<op>; default the selected one.
 - **`mesh.freeze`** — Freeze the selected mesh's whole Mesh Stack into a plain mesh. No arguments.
 - **`mirror.clone.create`** — Add a Mirror mesh operation (a Clone Effector with a pmodel.mirror generator) to the selected mesh, as meshop.create does. No arguments.
 - **`array.clone.create`** — Add an Array mesh operation (a Clone Effector with a pmodel.array generator) to the selected mesh, as meshop.create does. No arguments.
@@ -752,6 +796,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `translation` ([x, y, z]): Position relative to the parent, metres, absolute.
   - `rotation` ([x, y, z]): Euler angles, radians, absolute (X then Y then Z, as scene_info reports).
   - `scale` ([x, y, z]): Scale factors, absolute (1 = unscaled).
+  - `shear` ([x, y, z]): The lean as [XY, XZ, YZ], absolute (0 = none): XY is how far the item's Y axis leans toward X per unit of Y, XZ Z toward X, YZ Z toward Y.
 - **`symmetry.set`** — Set modelling symmetry.
   - `axis` (string): "off" (default), "x", "y" or "z".
   - `offset` (number): Symmetry plane offset along the axis, metres; default 0.
@@ -1457,16 +1502,16 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.marker.delete`** — Deletes markers (TL-52).
   - `ids` (string): Marker ids; default the selected markers.
 - **`transform.channel`** — Set one transform channel of an item (default the active item); value "?" answers the current value. One undo step; on the Texture Locator a live Move/Rotate/Scale/Transform holds, one step inside that tool, as a drag of its handle (PD-Q12).
-  - `name` (string, required): pos.X/Y/Z (metres), rot.X/Y/Z (radians, or with deg) or scl.X/Y/Z (a Texture Locator's Size, at least 0.001).
+  - `name` (string, required): pos.X/Y/Z (metres), rot.X/Y/Z (radians, or with deg), scl.X/Y/Z (a Texture Locator's Size, at least 0.001) or shearXY/XZ/YZ (the lean: XY is how far the item's Y axis leans toward X per unit of Y; 0 is none).
   - `value` (any, required): The new value; "?" reads it.
   - `mode` (integer): Not supported yet (the map's mode); leave it out.
   - `item` (integer): Item id; default the active item.
   - `filter` (string): Not supported yet (the map's filter); leave it out.
   - `replace` (string): Not supported yet (the map's replace); leave it out.
-- **`transform.reset`** — Reset part of every selected item's transform to identity (position 0, rotation 0, scale 100%). Children follow; geometry is untouched; locked items are skipped. One undo step, none when nothing changes.
-  - `type` (string): translation, rotation, scale or all; default all.
+- **`transform.reset`** — Reset part of every selected item's transform to identity (position 0, rotation 0, scale 100%, shear 0). Children follow; geometry is untouched; locked items are skipped. One undo step, none when nothing changes.
+  - `type` (string): translation, rotation, scale, shear or all; default all.
 - **`transform.freeze`** — Bake part of every selected mesh item's transform into its points, then set that part to identity, so nothing moves on screen. Children are compensated; mirrored scale reverses polygons; locked items and non-mesh items are skipped. One undo step, none when nothing changes.
-  - `type` (string): translation, rotation, scale or all; default all.
+  - `type` (string): translation, rotation, scale, shear or all; default all.
 - **`item.setType`** — Change a light's type, keeping what both types share (Light Properties > Type).
   - `type` (string, required): Light type: Directional, Point, Spot, Area, Cylinder, Photometric, Mesh, Dome or Portal.
   - `mask` (string): Not supported yet (the map's mask); leave it out.
@@ -1556,6 +1601,9 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.kit.check`** — Port report of a reference-style kit (folder or .zip with an index.cfg), read without running anything: parts with status works/partly/not yet/never, count, files and step, and the commands it uses, known and unknown. Text by default; format json for {kit, name, version, platform_ok, parts, notes, commands}.
   - `path` (string, required): The kit folder or .zip.
   - `format` (string): "text" (default) or "json".
+- **`operandi.kit.panelGet`** — Read a kit panel's values (docs/KITS.md, [[panel]]): with key, that value as JSON; without, every value and the status.
+  - `panel` (string, required): The panel, <kit id>.<panel id>.
+  - `key` (string): One value's key, or status.
 - **`operandi.statistics.count`** — Count a Statistics panel row (e.g. polygons.vertices:3) on the active meshes: "n (m selected)".
   - `row` (string, required): A Statistics row, e.g. polygons.vertices:3, edges.border:flat, polygons.part:Wheel.
 - **`operandi.statistics.select`** — Add (default), remove or select only a Statistics panel row's elements, one undo step.
@@ -1599,7 +1647,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `mode` (string): "set" (default) or "add" select it; "remove" selects none.
 - **`scene.saveAs`** — Export the scene to an interchange file, as File > Export does (Mesh Stack results, hidden items as hidden). The document keeps its own file name and unsaved state, and nothing is added to the history. Here it only exports: it needs filename plus a format (format:, or a file extension that names one); to save the .opscene use scene_save.
   - `filename` (string, required): The file to write.
-  - `format` (string): obj, stl, stlAscii, gltf, glb, geo, svg, lxo, ply, plyAscii, abc, usd, usda, usdc, usdz, fbx, 3mf, step or iges; default from the file's extension (.stl and .ply mean binary, .stp and .igs are STEP and IGES). USD needs the running app's exporter (operandi-mcp --attach).
+  - `format` (string): obj, stl, stlAscii, gltf, glb, geo, svg, lxo, ply, plyAscii, abc, usd, usda, usdc, usdz, fbx, 3mf, step, iges, lwo or lws; default from the file's extension (.stl and .ply mean binary, .stp and .igs are STEP and IGES). USD needs the running app's exporter (operandi-mcp --attach).
   - `export` (boolean): Accepted; here scene.saveAs always exports.
   - `animation` (string): USD: on (default; time samples once a frame over the scene range), off, or current (the current frame only).
 - **`hide.sel`** — Hide the selected elements of the active mesh (everything when nothing is selected), one undo step; hidden polygons drop out of the UV tools. No arguments.

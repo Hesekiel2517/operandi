@@ -173,6 +173,7 @@ fn rotation_translation_and_parent_compose_with_nonuniform_scale() {
         scale: DVec3::new(2., 3., 1.),
         zxy: false,
         order: None,
+        shear: glam::DVec3::ZERO,
     };
     let parent = Transform {
         translation: DVec3::new(5., -2., 3.),

@@ -11,11 +11,28 @@ use operandi_core::live_delta::Edit;
 use operandi_core::{Command, Editor, Mesh, Transform};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+/// The helper in a built Hydra kit folder, for this platform
+/// (`bin/<os>-<arch>/operandi-hydra`, `.exe` on Windows).
+fn hydra_helper(kits: &std::path::Path) -> PathBuf {
+    kits.join(format!(
+        "hydra/bin/{}/operandi-hydra{}",
+        operandi_core::kit_manifest::this_platform(),
+        std::env::consts::EXE_SUFFIX
+    ))
+}
+
+/// Where the Hydra helper builds (scripts/build-hydra-helper.sh): Apple
+/// silicon Macs, x86_64 Linux and x64 Windows.
+const HYDRA_PLATFORM: bool = cfg!(any(
+    all(target_os = "macos", target_arch = "aarch64"),
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "windows", target_arch = "x86_64")
+));
 
 fn built_kit() -> Option<PathBuf> {
     let kits = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../development/hydra/kit");
-    let helper = kits.join("hydra/bin/macos-aarch64/operandi-hydra");
-    if cfg!(all(target_os = "macos", target_arch = "aarch64")) && helper.is_file() {
+    let helper = hydra_helper(&kits);
+    if HYDRA_PLATFORM && helper.is_file() {
         Some(kits)
     } else {
         eprintln!("skipped: the Hydra helper isn't built (scripts/build-hydra-helper.sh)");

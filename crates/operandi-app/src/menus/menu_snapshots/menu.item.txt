@@ -5,11 +5,13 @@ Freeze Instancer
   Reset Position (greyed: Select an item)
   Reset Rotation (greyed: Select an item)
   Reset Scale (greyed: Select an item)
+  Reset Shear (greyed: Select an item)
   Reset All (greyed: Select an item)
   ---
   Freeze Position (greyed: Freeze bakes a mesh item's transform; select a mesh item)
   Freeze Rotation (greyed: Freeze bakes a mesh item's transform; select a mesh item)
   Freeze Scale (greyed: Freeze bakes a mesh item's transform; select a mesh item)
+  Freeze Shear (greyed: Freeze bakes a mesh item's transform; select a mesh item)
   Freeze All (greyed: Freeze bakes a mesh item's transform; select a mesh item)
 > Primitive
   Cube
@@ -34,11 +36,13 @@ Freeze Instancer
   Reset Position
   Reset Rotation
   Reset Scale
+  Reset Shear
   Reset All
   ---
   Freeze Position
   Freeze Rotation
   Freeze Scale
+  Freeze Shear
   Freeze All
 > Primitive
   Cube
@@ -63,11 +67,13 @@ Freeze Instancer
   Reset Position
   Reset Rotation
   Reset Scale
+  Reset Shear
   Reset All
   ---
   Freeze Position
   Freeze Rotation
   Freeze Scale
+  Freeze Shear
   Freeze All
 > Primitive
   Cube
@@ -92,11 +98,13 @@ Freeze Instancer
   Reset Position (greyed: Drop or Cancel the active tool first)
   Reset Rotation (greyed: Drop or Cancel the active tool first)
   Reset Scale (greyed: Drop or Cancel the active tool first)
+  Reset Shear (greyed: Drop or Cancel the active tool first)
   Reset All (greyed: Drop or Cancel the active tool first)
   ---
   Freeze Position (greyed: Drop or Cancel the active tool first)
   Freeze Rotation (greyed: Drop or Cancel the active tool first)
   Freeze Scale (greyed: Drop or Cancel the active tool first)
+  Freeze Shear (greyed: Drop or Cancel the active tool first)
   Freeze All (greyed: Drop or Cancel the active tool first)
 > Primitive
   Cube
@@ -121,11 +129,13 @@ Freeze Instancer
   Reset Position
   Reset Rotation
   Reset Scale
+  Reset Shear
   Reset All
   ---
   Freeze Position
   Freeze Rotation
   Freeze Scale
+  Freeze Shear
   Freeze All
 > Primitive
   Cube
@@ -150,11 +160,13 @@ Freeze Instancer
   Reset Position
   Reset Rotation
   Reset Scale
+  Reset Shear
   Reset All
   ---
   Freeze Position
   Freeze Rotation
   Freeze Scale
+  Freeze Shear
   Freeze All
 > Primitive
   Cube
@@ -179,11 +191,13 @@ Freeze Instancer (greyed: Finish the open dialog, menu or drag first)
   Reset Position (greyed: Finish the open dialog, menu or drag first)
   Reset Rotation (greyed: Finish the open dialog, menu or drag first)
   Reset Scale (greyed: Finish the open dialog, menu or drag first)
+  Reset Shear (greyed: Finish the open dialog, menu or drag first)
   Reset All (greyed: Finish the open dialog, menu or drag first)
   ---
   Freeze Position (greyed: Finish the open dialog, menu or drag first)
   Freeze Rotation (greyed: Finish the open dialog, menu or drag first)
   Freeze Scale (greyed: Finish the open dialog, menu or drag first)
+  Freeze Shear (greyed: Finish the open dialog, menu or drag first)
   Freeze All (greyed: Finish the open dialog, menu or drag first)
 > Primitive
   Cube (greyed: Finish the open dialog, menu or drag first)
@@ -208,11 +222,13 @@ Freeze Instancer
   Reset Position
   Reset Rotation
   Reset Scale
+  Reset Shear
   Reset All
   ---
   Freeze Position
   Freeze Rotation
   Freeze Scale
+  Freeze Shear
   Freeze All
 > Primitive
   Cube
