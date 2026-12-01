@@ -839,7 +839,9 @@ impl Operandi {
     ) -> Option<String> {
         let (state, anchor) = self.add_browsers.get_mut(key)?;
         let out = crate::add_browser::show(ctx, key, title, *anchor, &catalog, state);
-        if state.open {
+        // #280: a pinned browser leaves the keys to the app unless the
+        // pointer is over it.
+        if state.open && state.owns_keys {
             self.menu_owned_input = true;
         }
         out.added
