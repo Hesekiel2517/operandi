@@ -177,7 +177,6 @@
 404 crates/operandi-core/src/edges/edge_extrude.rs edge_extrude_with
 165 crates/operandi-core/src/edges/edge_insert.rs apply
 495 crates/operandi-core/src/editor/activate.rs handle_activate_native
-1883 crates/operandi-core/src/editor/dispatch.rs dispatch_after_mesh_stack
 265 crates/operandi-core/src/editor/dispatch.rs dispatch_inner
 1141 crates/operandi-core/src/editor/preview.rs preview_one
 167 crates/operandi-core/src/geometry/heat_geodesic.rs heat_distances

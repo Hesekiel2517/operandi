@@ -10,7 +10,14 @@ tool) and `Checkpoint` (undo step) structs.
 ## Start here
 
 - `command.rs`: `enum Command`, every edit the editor takes.
-- `dispatch.rs`: `dispatch_inner`, one big match that runs a `Command`.
+- `dispatch.rs`: `dispatch_inner` runs a `Command`. The Mesh Stack's
+  commands first, then `dispatch_after_mesh_stack`, which asks, in order:
+  the routes in `dispatch_routes.rs` (edits that ignore the open tool,
+  tool switches, modes and drafts, UV and scene settings), the tool
+  sessions' input guard, the command groups in `dispatch_commands.rs`
+  (each hands what it doesn't know to the next), and last the scene item
+  commands in `dispatch_items.rs`. The order matters: put a new command's
+  arm in the group it belongs to, not at the end.
   The public `Editor::dispatch` wraps it in
   `scene_items/identity_editor.rs` (identity tracking).
 - `tool.rs`: `enum Tool`, the tool list, with ids, names and families.
