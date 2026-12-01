@@ -672,3 +672,15 @@ fn the_kits_menu_knows_python_entries_without_reading_the_disk() {
     std::fs::remove_dir_all(data.join("Kits").join("py_menu")).unwrap();
     assert_eq!(why(&a), before, "the menu didn't look at the kit folder");
 }
+
+#[test]
+fn the_kit_manager_counts_what_a_kit_adds() {
+    // Listing every name ran to many lines over the buttons (Leo,
+    // 2026-12-01); the names stay in the install dialog and the tip.
+    let m =
+        operandi_core::kit_manifest::KitManifest::parse(&manifest("toy_count", "1.0.0")).unwrap();
+    assert_eq!(
+        crate::kit_manager::kit_adds_counted(&m),
+        ["2 menu entries", "1 panel"]
+    );
+}
