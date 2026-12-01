@@ -61,6 +61,19 @@ fn files_below_the_export_folder_are_referenced_relatively() {
         crate::relative_asset(std::path::Path::new("/elsewhere/a.usda"), &dir),
         None
     );
+    // A folder reached through a link, its file not written yet (on a Mac
+    // the temp folder is under /var, a link to /private/var).
+    #[cfg(unix)]
+    {
+        let real = dir.join("real");
+        std::fs::create_dir_all(real.join("props")).unwrap();
+        let link = dir.join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert_eq!(
+            crate::relative_asset(&link.join("props").join("new.usda"), &link).as_deref(),
+            Some("./props/new.usda")
+        );
+    }
     std::fs::remove_dir_all(dir).ok();
 }
 

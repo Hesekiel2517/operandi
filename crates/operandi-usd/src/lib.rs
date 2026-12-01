@@ -230,10 +230,13 @@ fn relative_references(prims: &mut [plan::XformPrim], folder: &Path) {
 /// `file` as "./a/b.usda" when it is below `folder`.
 fn relative_asset(file: &Path, folder: &Path) -> Option<String> {
     let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
-    let rel = canonical(file)
-        .strip_prefix(canonical(folder))
-        .ok()?
-        .to_path_buf();
+    // The file's folder, not the file, is resolved: a file not written yet
+    // can't be, and its folder may be reached through a link.
+    let file = match (file.parent(), file.file_name()) {
+        (Some(parent), Some(name)) => canonical(parent).join(name),
+        _ => canonical(file),
+    };
+    let rel = file.strip_prefix(canonical(folder)).ok()?.to_path_buf();
     let parts: Vec<String> = rel
         .components()
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
