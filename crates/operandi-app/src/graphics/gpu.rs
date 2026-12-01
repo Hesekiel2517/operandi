@@ -418,6 +418,17 @@ pub fn instance_flags() -> wgpu::InstanceFlags {
 /// answer to input more than the last bit of throughput.
 pub const FRAME_LATENCY: u32 = 1;
 
+/// How frames reach the screen: in step with the display (the default),
+/// or, with `OPERANDI_VSYNC=0`, as soon as they are drawn (may tear), to
+/// compare input latency.
+pub fn present_mode(vsync: Option<&str>) -> wgpu::PresentMode {
+    if vsync == Some("0") {
+        wgpu::PresentMode::AutoNoVsync
+    } else {
+        wgpu::PresentMode::AutoVsync
+    }
+}
+
 /// The graphics setup the app asks for: egui's, with the adapter's own
 /// buffer limits instead of WebGPU's 256 MiB defaults, so a subdivision
 /// surface's patches (subd_gpu.rs, ~1.8 GB for 145M triangles) fit in
@@ -426,6 +437,7 @@ pub const FRAME_LATENCY: u32 = 1;
 pub fn wgpu_configuration() -> egui_wgpu::WgpuConfiguration {
     let mut config = egui_wgpu::WgpuConfiguration {
         desired_maximum_frame_latency: Some(FRAME_LATENCY),
+        present_mode: present_mode(std::env::var("OPERANDI_VSYNC").ok().as_deref()),
         ..Default::default()
     };
     if let egui_wgpu::WgpuSetup::CreateNew(create) = &mut config.wgpu_setup {
@@ -4450,6 +4462,21 @@ struct WorldPipelines {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn vsync_stays_on_unless_switched_off() {
+        assert_eq!(
+            super::present_mode(None),
+            super::wgpu::PresentMode::AutoVsync
+        );
+        assert_eq!(
+            super::present_mode(Some("1")),
+            super::wgpu::PresentMode::AutoVsync
+        );
+        assert_eq!(
+            super::present_mode(Some("0")),
+            super::wgpu::PresentMode::AutoNoVsync
+        );
+    }
     /// A whole selected item's fill strength (Selection Fill Opacity)
     /// reaches the shader as `place.sel.w`.
     #[test]

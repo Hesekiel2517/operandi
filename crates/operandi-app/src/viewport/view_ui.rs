@@ -2785,7 +2785,9 @@ impl Operandi {
             }
             // The pointer shows what the navigation drag does (Leo,
             // 2026-11-28): a drawn sign in place of the system pointer.
-            if let Some(g) = &self.navigation
+            if !nav_cursor::drawn() {
+                // OPERANDI_NAV_SIGN=0: the system pointer stays (latency test).
+            } else if let Some(g) = &self.navigation
                 && let input::GestureKind::Navigate(kind) = g.kind
                 && r.contains(g.last)
             {

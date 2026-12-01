@@ -132,6 +132,14 @@ fn head(out: &mut Vec<Shape>, tip: Pos2, dir: Vec2, stroke: Stroke) {
     }
 }
 
+/// Whether the navigation sign replaces the system pointer. A drawn sign
+/// follows the mouse a frame or two late (more on a 60 Hz screen);
+/// `OPERANDI_NAV_SIGN=0` keeps the system pointer, to compare.
+pub(crate) fn drawn() -> bool {
+    static DRAWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DRAWN.get_or_init(|| std::env::var("OPERANDI_NAV_SIGN").map_or(true, |v| v != "0"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
