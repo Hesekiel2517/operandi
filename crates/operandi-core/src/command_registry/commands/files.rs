@@ -82,4 +82,12 @@ pub(super) const COMMANDS: &[Entry] = &[
         ])
         .side_effect()
         .operandi(),
+    script("usd.setVariant", Files, "Picks another variant in a variant set of the selected item's USD prim, or of the nearest prim above it that has the set (prim: names it): what the file composes with that variant replaces the items there, as one undo step. The selection is saved with the scene and written by usd.exportOverrides.")
+        .args(&[
+            arg("set", ArgType::Text, N),
+            arg("variant", ArgType::Text, N),
+            opt("prim", ArgType::Text, N, None),
+        ])
+        .undo()
+        .operandi(),
 ];

@@ -31,6 +31,7 @@ fn each_arc_is_recorded_outermost_first() {
         file: file.clone(),
         prim: prim.into(),
         arcs,
+        selections: Default::default(),
     };
     assert_eq!(origin(&scene, "Floor"), at("/World/Floor", vec![]));
     assert_eq!(

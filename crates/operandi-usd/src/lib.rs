@@ -76,6 +76,10 @@ mod read_rs_origin;
 mod read_rs_origin_tests;
 #[cfg(all(test, feature = "usd-reader-rs"))]
 mod read_rs_tests;
+#[cfg(feature = "usd-reader-rs")]
+pub mod read_rs_variants;
+#[cfg(all(test, feature = "usd-reader-rs"))]
+mod read_rs_variants_tests;
 #[cfg(test)]
 mod reference_usd_tests;
 pub mod render_usd;
