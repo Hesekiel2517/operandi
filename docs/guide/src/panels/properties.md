@@ -29,7 +29,9 @@ pages. A shader tree layer's settings show here when you click it in the
   until you press **Return** or **Tab**, or click somewhere else; **Esc**
   puts the old value back.
 - **Link X, Y and Z**: click the chain at the end of the first row, so
-  changing one changes all three.
+  changing one changes all three, whether you type a value or drag a
+  row's arrows. Tool Properties X, Y and Z rows (such as Move's
+  Position) have the same chain.
 - **Animate a value**: click the dot before a field to set a key on it.
 - **Select channels**: click a row's label to select that value; its
   status light gets an orange bar. **Shift**-click another label to

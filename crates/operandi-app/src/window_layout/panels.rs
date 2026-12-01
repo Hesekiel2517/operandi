@@ -117,7 +117,14 @@ impl Operandi {
             }
             return false;
         }
-        if self.scrub_field(ui, &handle, key, label, *value, unit) {
+        // #218: a drag or arrow click on a linked row spreads like Enter.
+        let linked = match (&link, link_mode) {
+            (Some((base, axis)), Some(mode)) if mode != crate::link_mode::LinkMode::Independent => {
+                Some((base.clone(), *axis, mode))
+            }
+            _ => None,
+        };
+        if self.scrub_field(ui, &handle, key, label, *value, unit, linked.as_ref()) {
             return false;
         }
         if self.field_focus == Some(response.id) && self.field_errors.contains_key(key) {
@@ -212,9 +219,23 @@ impl Operandi {
                 .insert(format!("{base}{i}"), workspace::number_text(v, unit));
         }
     }
+    /// Put the confirmed texts back in the other rows of `base`'s group
+    /// (a spread the form refused).
+    fn unspread_link(&mut self, base: &str, axis: usize) {
+        for i in (0..3).filter(|&i| i != axis) {
+            let row = format!("{base}{i}");
+            if let Some(text) = self.confirmed_fields.get(&row).cloned() {
+                self.fields.insert(row, text);
+            }
+        }
+    }
     /// Drive a drag on `key`'s scrub handle: write each new value into the
     /// field and confirm it like typed text. Returns true while this field
-    /// is being scrubbed (including the release frame).
+    /// is being scrubbed (including the release frame). `linked` is the
+    /// row's X/Y/Z group, its axis and link mode when the link is on: each
+    /// new value spreads over the other rows as a typed one would
+    /// (UIC-56, #218).
+    #[allow(clippy::too_many_arguments)]
     fn scrub_field(
         &mut self,
         ui: &mut Ui,
@@ -223,6 +244,7 @@ impl Operandi {
         label: &str,
         value: f64,
         unit: &str,
+        linked: Option<&(String, usize, crate::link_mode::LinkMode)>,
     ) -> bool {
         let tool = self.editor.session.live.as_ref().map(|l| l.tool);
         // UIC-53: a click on a whole-number field's arrows steps it by one,
@@ -236,10 +258,16 @@ impl Operandi {
                 .unwrap_or(value);
             self.fields
                 .insert(key.into(), workspace::number_text(current + step, unit));
+            if let Some((base, axis, mode)) = linked {
+                self.spread_link(key, base, *axis, unit, *mode);
+            }
             if !self.confirm_fields() {
                 // Refused (below a minimum): put the shown value back.
                 if let Some(text) = self.confirmed_fields.get(key).cloned() {
                     self.fields.insert(key.into(), text);
+                }
+                if let Some((base, axis, _)) = linked {
+                    self.unspread_link(base, *axis);
                 }
                 self.field_errors.remove(key);
             }
@@ -253,7 +281,18 @@ impl Operandi {
                 .cloned()
                 .unwrap_or_else(|| workspace::number_text(value, unit));
             let kind = scrub::Kind::for_field(key, unit, tool);
-            self.scrub = Some(scrub::Scrub::new(key, kind, value, start_text));
+            let mut scrub = scrub::Scrub::new(key, kind, value, start_text);
+            if let Some((base, axis, _)) = linked {
+                scrub.linked_start = (0..3)
+                    .filter(|i| i != axis)
+                    .filter_map(|i| {
+                        let row = format!("{base}{i}");
+                        let text = self.confirmed_fields.get(&row)?.clone();
+                        Some((row, text))
+                    })
+                    .collect();
+            }
+            self.scrub = Some(scrub);
             // The whole scrub is one undo step, like a viewport drag
             // (`hold_pointer`); `drag_stopped` below ends it.
             self.editor.session.tweak_held = true;
@@ -270,6 +309,9 @@ impl Operandi {
         {
             scrub.cancelled = true;
             let text = scrub.start_text.clone();
+            for (row, text) in scrub.linked_start.clone() {
+                self.fields.insert(row, text);
+            }
             self.fields.insert(key.into(), text);
             if self.confirm_fields() {
                 self.status = format!("{label}: restored");
@@ -286,6 +328,9 @@ impl Operandi {
                 let candidate = scrub.start + change;
                 self.fields
                     .insert(key.into(), workspace::number_text(candidate, unit));
+                if let Some((base, axis, mode)) = linked {
+                    self.spread_link(key, base, *axis, unit, *mode);
+                }
                 if self.confirm_fields() {
                     // A tool may clamp what it takes (Bevel Segments at 1);
                     // follow the value it shows so dragging back responds
@@ -305,6 +350,9 @@ impl Operandi {
                         workspace::number_text(s.start + s.accepted, unit)
                     });
                     self.fields.insert(key.into(), back);
+                    if let Some((base, axis, _)) = linked {
+                        self.unspread_link(base, *axis);
+                    }
                     self.field_errors.remove(key);
                     if let Some(scrub) = self.scrub.as_mut() {
                         scrub.refuse();

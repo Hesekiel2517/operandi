@@ -11,6 +11,7 @@ pub(crate) mod kit_commands_tests;
 pub(crate) mod kit_manager;
 #[cfg(test)]
 pub(crate) mod kit_manager_tests;
+pub(crate) mod kit_picture;
 #[cfg(test)]
 pub(crate) mod kit_reference_tests;
 pub(crate) mod kit_ui;

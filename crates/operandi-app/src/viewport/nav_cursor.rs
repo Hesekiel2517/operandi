@@ -9,6 +9,21 @@ use std::f32::consts::PI;
 
 use super::input::NavigationKind;
 
+/// The sign a left drag would start with `mods` held, shown while the
+/// pointer waits over the view with no button down (#238): holding Alt
+/// shows the orbit sign before the click, Alt+Shift pan and Alt+Ctrl zoom
+/// (per the navigation preset). No keys, no sign: the plain pointer stays.
+pub(crate) fn waiting(
+    preset: crate::preferences::NavigationPreset,
+    mods: eframe::egui::Modifiers,
+    button_down: bool,
+) -> Option<NavigationKind> {
+    if button_down || mods.is_none() {
+        return None;
+    }
+    preset.navigation(eframe::egui::PointerButton::Primary, mods)
+}
+
 /// Half the sign's size, in points.
 const R: f32 = 9.;
 const FILL: Color32 = Color32::from_rgb(245, 245, 245);
@@ -121,6 +136,35 @@ fn head(out: &mut Vec<Shape>, tip: Pos2, dir: Vec2, stroke: Stroke) {
 mod tests {
     use super::*;
     use eframe::egui::pos2;
+
+    /// #238: holding the keys over the view shows the sign before a click.
+    #[test]
+    fn held_keys_show_the_sign_before_the_click() {
+        use crate::preferences::NavigationPreset;
+        use eframe::egui::Modifiers;
+        let p = NavigationPreset::Operandi;
+        let alt = Modifiers::ALT;
+        let ctrl = if cfg!(target_os = "macos") {
+            Modifiers::MAC_CMD
+        } else {
+            Modifiers::CTRL
+        };
+        assert_eq!(waiting(p, alt, false), Some(NavigationKind::Orbit));
+        assert_eq!(
+            waiting(p, alt | Modifiers::SHIFT, false),
+            Some(NavigationKind::Pan)
+        );
+        assert_eq!(waiting(p, alt | ctrl, false), Some(NavigationKind::Zoom));
+        assert_eq!(waiting(p, Modifiers::NONE, false), None, "no keys");
+        assert_eq!(waiting(p, Modifiers::SHIFT, false), None, "Shift selects");
+        assert_eq!(waiting(p, alt, true), None, "a button down is a drag");
+        // Blender's preset needs the middle button: no sign on keys alone.
+        assert_eq!(waiting(NavigationPreset::Blender, alt, false), None);
+        assert_eq!(
+            waiting(NavigationPreset::Maya, alt, false),
+            Some(NavigationKind::Orbit)
+        );
+    }
 
     #[test]
     fn the_circling_arrows_end_at_the_top() {

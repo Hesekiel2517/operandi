@@ -2791,6 +2791,19 @@ impl Operandi {
             {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::None);
                 nav_cursor::draw(&painter, g.last, kind);
+            } else if let Some(at) = response.hover_pos().filter(|_| self.navigation.is_none())
+                && let Some(kind) = nav_cursor::waiting(
+                    self.input_preferences.navigation,
+                    ui.input(|i| i.modifiers),
+                    ui.input(|i| i.pointer.any_down()),
+                )
+            {
+                // #238: the sign shows as soon as the keys are held, before
+                // the press, so the pointer says what a drag will do.
+                ui.ctx().set_cursor_icon(egui::CursorIcon::None);
+                nav_cursor::draw(&painter, at, kind);
+                // Holding a key sends no pointer events: draw the release too.
+                ui.ctx().request_repaint();
             }
             self.paint_weld_drag(&painter, r);
             if self.status.starts_with("Help:") {
