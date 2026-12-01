@@ -33,6 +33,7 @@ add_executable(operandi-hydra
   src/ors_reader.cpp
   src/ors_stage.cpp
   src/plugins.cpp
+  src/protocol_out.cpp
   src/shadows.cpp
   src/storm.cpp
 )

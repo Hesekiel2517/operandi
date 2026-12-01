@@ -37,6 +37,10 @@ struct Picture {
 // else touches OpenUSD. `exe` is argv[0].
 void setup_plugins(const std::string& exe);
 
+// protocol_out.cpp: keep stdout for the protocol lines (std::cout) and
+// send everything else a library prints there to stderr. Call first.
+void protect_protocol_stdout();
+
 // The folder the helper's kit is in (OPERANDI_KIT_DIR, else worked out
 // from the helper's own path: <kit>/bin/<platform>/operandi-hydra).
 std::string kit_dir(const std::string& exe);
