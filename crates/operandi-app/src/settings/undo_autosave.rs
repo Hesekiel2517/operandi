@@ -400,10 +400,10 @@ impl Autosave {
     }
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// One frame of undo settings and the auto-save timer, including the
     /// countdown shown over the 3D view.
-    pub(super) fn autosave_frame(&mut self, ctx: &Context) {
+    pub(crate) fn autosave_frame(&mut self, ctx: &Context) {
         self.editor.history.settings = self.undo_autosave.history();
         if self
             .autosave
@@ -435,7 +435,7 @@ impl super::Operandi {
     }
     /// An auto-save finished. A failure shows a dialog the first time, then
     /// only the status line until an auto-save succeeds.
-    pub(super) fn autosave_result(&mut self, result: Result<PathBuf, String>) {
+    pub(crate) fn autosave_result(&mut self, result: Result<PathBuf, String>) {
         match result {
             Ok(path) => {
                 self.status = format!("Auto-saved {}", path.display());
@@ -484,7 +484,7 @@ impl super::Operandi {
             })
             .inner
     }
-    pub(super) fn start_backup(&mut self) {
+    pub(crate) fn start_backup(&mut self) {
         let scene = self.editor.scene.clone();
         let dir = self
             .undo_autosave
@@ -503,7 +503,7 @@ impl super::Operandi {
         }));
     }
     /// On quit: let a backup in progress finish, then delete old backups.
-    pub(super) fn autosave_quit(&mut self) {
+    pub(crate) fn autosave_quit(&mut self) {
         if let Some(job) = self.autosave.job.take() {
             let _ = job.join();
         }
@@ -512,7 +512,7 @@ impl super::Operandi {
             .backup_dir(self.environment.paths().data_root());
         remove_old_backups(&dir, SystemTime::now());
     }
-    pub(super) fn save_undo_autosave(&mut self) {
+    pub(crate) fn save_undo_autosave(&mut self) {
         if let Err(error) = self
             .undo_autosave
             .save(&self.environment.paths().undo_autosave())
@@ -520,13 +520,13 @@ impl super::Operandi {
             self.status = format!("Preference changed; could not save it: {error}");
         }
     }
-    pub(super) fn set_backup_dir(&mut self, dir: PathBuf) {
+    pub(crate) fn set_backup_dir(&mut self, dir: PathBuf) {
         self.undo_autosave.backup_dir = Some(dir);
         self.save_undo_autosave();
     }
 
     /// Preferences > Defaults > Application.
-    pub(super) fn application_page(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn application_page(&mut self, ui: &mut egui::Ui) {
         let before = self.undo_autosave.clone();
         let p = &mut self.undo_autosave;
         use crate::form::{Unit, rows};
@@ -580,6 +580,10 @@ impl super::Operandi {
         });
         if self.undo_autosave != before {
             crate::python_switch::set_preference(self.undo_autosave.python_preview);
+            if self.undo_autosave.python_preview != before.python_preview {
+                // Kits' Python parts start or stop with the switch.
+                self.load_kits();
+            }
             self.save_undo_autosave();
         }
         ui.add_space(8.);
@@ -590,7 +594,7 @@ impl super::Operandi {
         self.online_preferences_ui(ui);
     }
     /// Preferences > Defaults > Auto-Save.
-    pub(super) fn autosave_page(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn autosave_page(&mut self, ui: &mut egui::Ui) {
         let before = self.undo_autosave.clone();
         let default_dir = self
             .undo_autosave

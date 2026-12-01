@@ -209,7 +209,10 @@ impl Operandi {
     }
     /// Picks at `p` and applies the click; true when it hit a component.
     pub(crate) fn select_at(&mut self, p: Pos2, r: Rect, mods: Modifiers) -> bool {
-        let hit = self.pick_component(p, r);
+        let hit = self.pick_component(p, r).or_else(|| {
+            self.pick_replica_copy(p, r)
+                .map(|rep| (rep, Component::Item))
+        });
         let how = ClickHow::from_keys(mods.shift, mods.ctrl);
         // Only a plain click on nothing needs to know what it missed.
         let over_skipped_mesh =

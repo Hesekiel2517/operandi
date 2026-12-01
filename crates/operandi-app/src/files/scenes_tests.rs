@@ -1,6 +1,6 @@
 //! Several open scenes (scenes.rs): switching, per-scene state, New, Open,
 //! Close Scene, Close All, quit and the recovery journals.
-use super::*;
+use crate::*;
 
 fn app() -> Operandi {
     let mut a = Operandi::empty();
@@ -674,7 +674,7 @@ fn delete_asks_about_child_items_only_when_there_are_some() {
 /// needs saving by the same rule as the open scene, so Quit asks about it.
 #[test]
 fn a_parked_numeric_preview_counts_as_unsaved() {
-    let mut a = super::tests::box_app();
+    let mut a = crate::tests::box_app();
     let file = scratch(&a, "preview.opscene");
     assert!(a.save(file));
     assert!(!a.dirty());
@@ -717,7 +717,7 @@ fn the_shader_delete_question_is_modal() {
 /// scene never gets a generation the GPU already holds for this one.
 #[test]
 fn geometry_generations_differ_across_rebuilt_caches() {
-    let a = super::tests::box_app();
+    let a = crate::tests::box_app();
     let item = a.editor.scene.active().unwrap().clone();
     let matrix = a.editor.scene.world_matrix(item.id).unwrap();
     let build = || {

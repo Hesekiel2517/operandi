@@ -1,6 +1,6 @@
 //! Edit tab wave 1 (docs/specs/edit-wave1/SUBDIVIDE.md): the Slide button,
 //! Center row, Subdivide group and Freeze..., driven through real frames.
-use super::*;
+use crate::*;
 use operandi_core::{SubdivideMethod, SubdivideOptions};
 
 fn frame(a: &mut Operandi, ctx: &Context, mods: Modifiers, events: Vec<Event>) {

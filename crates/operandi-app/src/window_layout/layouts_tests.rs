@@ -186,7 +186,16 @@ fn a_fresh_install_opens_model_and_writes_no_copy_until_it_changes() {
         ]
     );
     assert_eq!(a.upper_frame.front(), Some(PanelKind::Items));
-    assert_eq!(a.lower_frame.tabs, [PanelKind::Properties]);
+    // #147: Properties in front, then Vertex Maps and Statistics.
+    assert_eq!(
+        a.lower_frame.tabs,
+        [
+            PanelKind::Properties,
+            PanelKind::VertexMaps,
+            PanelKind::Statistics
+        ]
+    );
+    assert_eq!(a.lower_frame.front(), Some(PanelKind::Properties));
     let tabs = a.dots.rects[&panel_dot::Dot::ToolTabs];
     let toolbox = a.dots.rects[&panel_dot::Dot::Side(floating::Panel::Toolbox)];
     let tool_properties = a.dots.rects[&panel_dot::Dot::ToolProperties];
@@ -207,8 +216,8 @@ fn a_fresh_install_opens_model_and_writes_no_copy_until_it_changes() {
     let default = a.capture_layout().unwrap();
     assert_eq!(
         default.frame.slots().len(),
-        8,
-        "all dock leaves, no timeline"
+        10,
+        "all dock leaves and tabs (#147: Vertex Maps, Statistics), no timeline"
     );
     // LAY-41: no user copy while it matches the shipped one.
     assert!(!root.join("Layouts/Model.json").exists());

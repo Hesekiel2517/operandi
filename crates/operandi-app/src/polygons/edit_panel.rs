@@ -6,9 +6,9 @@
 //!
 //! Here: the Slice tools' Tool Properties (`slice_fields`); their viewport
 //! gestures and drawing are in `slice_view.rs`.
-use super::*;
 use crate::form::Unit;
 use crate::tool_form::{self as tf, ToolForm};
+use crate::*;
 use operandi_core::{LoopSliceEdit, LoopSliceMode, OffsetSide, SliceShow};
 
 /// Why a Loop Slice option is greyed out (spec loop-slice-2026-11-15,
@@ -27,7 +27,7 @@ pub(crate) fn profile_options(
 
 impl Operandi {
     /// Tool Properties of a Slice tool.
-    pub(super) fn slice_form(&self, tool: Tool, p: &Parameters, f: &mut ToolForm<Parameters>) {
+    pub(crate) fn slice_form(&self, tool: Tool, p: &Parameters, f: &mut ToolForm<Parameters>) {
         match tool {
             Tool::LoopSlice => loop_slice_form(p, f, &self.profile_library.user),
             Tool::EdgeSlice => edge_slice_form(p, f),
@@ -38,7 +38,7 @@ impl Operandi {
 }
 
 /// A slice number whose refusal names the field.
-pub(super) fn slice_num(
+pub(crate) fn slice_num(
     key: &str,
     label: &str,
     unit: Unit,

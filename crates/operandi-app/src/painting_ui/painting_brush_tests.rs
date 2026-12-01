@@ -1,8 +1,8 @@
 //! Painting stage 2 in the app (painting_brush.rs): the paint tools'
 //! commands and toolbox, a stroke through the viewport's press, drag and
 //! release, sizing, Auto Scale and the status line.
-use super::*;
 use crate::form::command_form::{Control, FormRef};
+use crate::*;
 use operandi_core::paint_stroke::{PaintBlend, PaintTool};
 use std::sync::Arc;
 

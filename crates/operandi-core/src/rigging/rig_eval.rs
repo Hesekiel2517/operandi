@@ -562,7 +562,7 @@ fn constrain(scene: &Scene, p: &Piece, w: DMat4, look: &dyn Fn(u64) -> DMat4) ->
 /// along `aim`, with the next axis as near `up` as it can be, then Roll
 /// about the aim axis (RG-44). Up parallel to the aim falls back to world
 /// +X (+Z when the aim lies along X), so there is no NaN and no flip.
-fn aim_rotation(aim: DVec3, up: DVec3, p: &Piece) -> Option<DQuat> {
+pub(crate) fn aim_rotation(aim: DVec3, up: DVec3, p: &Piece) -> Option<DQuat> {
     if aim.length_squared() < 1e-24 {
         return None;
     }

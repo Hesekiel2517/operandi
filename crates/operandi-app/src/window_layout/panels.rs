@@ -1040,12 +1040,10 @@ impl Operandi {
                             }
                         }
                     } else if matches!(dialog.action, FileAction::Import) {
-                        // PG-07: into the current scene.
-                        self.import_into_current(
-                            &p,
-                            crate::import_into::ImportKinds::default(),
-                            None,
-                        );
+                        // PG-07: into the current scene; a kit's file
+                        // type asks its options and runs in the
+                        // background (kit_import_ui.rs).
+                        self.import_from_menu(&p, crate::import_into::ImportKinds::default(), None);
                         keep = false;
                     } else {
                         self.open(p);

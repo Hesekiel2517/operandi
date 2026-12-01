@@ -77,6 +77,12 @@ impl Editor {
         if matches!(&cmd, Command::FreezeReplicator) {
             return self.freeze_replicator();
         }
+        if matches!(&cmd, Command::ConvertToReplicator) {
+            return self.convert_to_replicator();
+        }
+        if matches!(&cmd, Command::AssignReplicaIds) {
+            return self.assign_replica_ids();
+        }
         if let Command::MeshOpFalloff(edit) = cmd {
             return self.meshop_falloff(*edit);
         }
@@ -1663,7 +1669,11 @@ impl Editor {
                         self.scene.next_id = next;
                         self.scene.add_splat_proxy(item, points)?;
                         self.next_item_id = self.scene.next_id;
-                        "Make Splat Proxy"
+                        if self.scene.item(item).is_some_and(|i| i.is_volume()) {
+                            "Make Volume Proxy"
+                        } else {
+                            "Make Splat Proxy"
+                        }
                     }
                     Command::EditVolume { item, volume } => {
                         self.scene.refuse_locked(&[item])?;

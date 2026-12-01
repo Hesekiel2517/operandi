@@ -3,8 +3,8 @@
 //! (it places, picks or stays), a placed centre is one centre for every
 //! selected item, and the one handle is the pivot service's: the primary
 //! item's frame.
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 
@@ -159,11 +159,12 @@ fn fixed_centres_stay_put_under_a_press_in_item_mode() {
     }
 }
 
-/// None and Automatic: every press puts the centre where it lands on the
-/// work plane, and that one centre is every item's: both go round it.
+/// None: every press puts the centre where it lands on the work plane,
+/// and that one centre is every item's: both go round it. (Automatic's
+/// drag moves only the centre, #145: below.)
 #[test]
 fn a_press_places_one_centre_for_every_item() {
-    for center in [CenterMode::None, CenterMode::Automatic] {
+    for center in [CenterMode::None] {
         let mut rig = Rig::new(center, AxisOrientation::World);
         rig.activate(Tool::Rotate);
         close(rig.held().center, FIRST, "the primary item's pivot");
@@ -244,4 +245,21 @@ fn screen_starts_on_the_primary_items_pivot_in_item_mode() {
     close(point.point(), FIRST, "the primary item's pivot");
     rig.activate(Tool::Rotate);
     close(rig.held().center, FIRST, "the handle");
+}
+
+/// #145: Automatic in Items mode: a drag off the handle moves only the
+/// centre; the items stay where they are.
+#[test]
+fn automatic_drags_only_the_centre_in_item_mode() {
+    let mut rig = Rig::new(CenterMode::Automatic, AxisOrientation::World);
+    rig.activate(Tool::Rotate);
+    let turned = [rig.rotation(rig.first), rig.rotation(rig.second)];
+    rig.press(DVec3::new(-3., 12., 0.), vec2(40., 0.));
+    assert_eq!(rig.pivot(rig.first), FIRST, "first item stayed");
+    assert_eq!(rig.pivot(rig.second), SECOND, "second item stayed");
+    assert_eq!(rig.rotation(rig.first), turned[0]);
+    assert_eq!(rig.rotation(rig.second), turned[1]);
+    let placed = rig.held().center;
+    assert!((placed.y - 12.).abs() < 1e-3, "{placed}");
+    assert!(placed.x > -3. + 1e-3, "{placed}: followed the drag");
 }

@@ -1,8 +1,8 @@
 //! Light properties Tier 1 in the app: panel tabs and row order (LP-01,
 //! LP-23, LP-PO), Create menu entries, and the shared Display/Assembly
 //! rules the viewport follows (CP-D01, CP-A01, CP-A02).
-use super::tests::{box_app, draw};
-use super::*;
+use crate::tests::{box_app, draw};
+use crate::*;
 use operandi_core::camera_light::{LightEdit, LightKind};
 use operandi_core::item_common::{Choice, DisplayVisible, ItemCommonEdit};
 

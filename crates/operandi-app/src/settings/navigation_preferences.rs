@@ -266,9 +266,9 @@ impl NavigationOptions {
     }
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// Preferences > Input > Remapping.
-    pub(super) fn remapping_page(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn remapping_page(&mut self, ui: &mut egui::Ui) {
         let before = self.input_preferences;
         let n = &mut self.input_preferences.options;
         let d = NavigationOptions::default();

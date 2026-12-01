@@ -57,6 +57,14 @@ pub(super) const COMMANDS: &[Entry] = &[
         .ui(),
     script("viewport.detach", View, "Tears the active view off into a window of its own (View > Tear Off View); a window's only view stays.")
         .ui(),
+    // Issue #142: the Work Plane button's click and Work Plane Settings >
+    // Align to Selection run this line (UIC-220/221). No name in the
+    // reference map, so an Operandi name. UI class: the work plane is a
+    // view aid with no undo step, as its other settings.
+    script("operandi.workPlane.alignToSelection", View, "Fixes the work plane through the middle of the selection, in the major plane (XZ, YZ or XY) that faces it most; with nothing selected, back to the automatic plane.")
+        .spelled("Align Work Plane to Selection")
+        .operandi()
+        .ui(),
     action("Viewport Properties", ViewportOptions, "Opens the view's Properties popover.")
         .operandi().ui(),
     action("Shaded View", ViewportOptions, "Shaded drawing style.")

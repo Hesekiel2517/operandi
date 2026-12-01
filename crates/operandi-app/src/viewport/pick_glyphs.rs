@@ -22,11 +22,12 @@ impl Operandi {
         let projector = self.camera.projector(r);
         let project = |a: DVec3| projector.project(a).map(|(q, _)| q);
         let mut best: Option<(f32, u64)> = None;
+        let posed = std::cell::OnceCell::new();
         for item in &self.editor.scene.items {
             if !item.is_viewport_selectable() {
                 continue;
             }
-            let Some(marks) = self.glyph_marks(item, r) else {
+            let Some(marks) = self.glyph_marks_posed(item, r, &posed) else {
                 continue;
             };
             let mut nearest = f32::INFINITY;

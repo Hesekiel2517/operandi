@@ -134,7 +134,7 @@ impl SpaceMouse {
 
 impl Operandi {
     /// Once per frame: take the device's input and move the hovered view.
-    pub(super) fn tick_space_mouse(&mut self, ctx: &Context) {
+    pub(crate) fn tick_space_mouse(&mut self, ctx: &Context) {
         self.space_mouse.follow_enabled(ctx);
         while let Some(event) = self.space_mouse.source.as_mut().and_then(|s| s.try_next()) {
             self.space_mouse.handle(event);
@@ -145,7 +145,7 @@ impl Operandi {
     }
 
     /// Move the hovered view for the device's current axes at `now`.
-    pub(super) fn space_mouse_step(&mut self, ctx: &Context, focused: bool, now: Instant) {
+    pub(crate) fn space_mouse_step(&mut self, ctx: &Context, focused: bool, now: Instant) {
         let axes = self.space_mouse.state.axes;
         if axes.is_zero() || !focused || !self.space_mouse.prefs.enabled {
             self.space_mouse.last = None;

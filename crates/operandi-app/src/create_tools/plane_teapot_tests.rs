@@ -1,8 +1,8 @@
 //! Missing tools group 2 (specifications/missing-tools-g2): Plane Item on
 //! the Text button's Shift-click (MT5-04), and the Teapot tool and Teapot
 //! Item from the command line and Item ▸ Primitive (MT6-08).
-use super::toolbox_form_tests::click_line;
-use super::*;
+use crate::toolbox_form_tests::click_line;
+use crate::*;
 
 #[test]
 fn shift_click_on_text_adds_a_plane_item() {
@@ -12,7 +12,7 @@ fn shift_click_on_text_adds_a_plane_item() {
     a.run(Command::NewMesh);
     let first = a.editor.scene.active().unwrap().id;
     a.category = toolbox::Category::Create;
-    super::tests::draw(&mut a, &ctx, vec2(1440., 1400.), vec![]);
+    crate::tests::draw(&mut a, &ctx, vec2(1440., 1400.), vec![]);
     click_line(&mut a, &ctx, "Text", Modifiers::SHIFT);
     let item = a.editor.scene.active().unwrap();
     assert_eq!(item.name, "Plane", "{}", a.status);

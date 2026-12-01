@@ -1,9 +1,9 @@
 //! Edge Extend's handles, Plane circles, Haul and Shift+click in the
 //! viewport (SPEC-EDGE-EXTEND-ROTATE-SCALE v1).
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
 use crate::viewport::plane_handles;
 use crate::viewport::{EXTEND_INSET_HANDLE, EXTEND_SHIFT_HANDLE};
+use crate::*;
 use operandi_core::{ExtendHaul, ExtendPlane};
 
 /// 3×3 quads in z = 0 facing +z; point `r * 4 + c` at (c, r, 0).
@@ -291,4 +291,23 @@ fn tool_attr_takes_the_reference_names() {
     assert!(p.edge_extend.handles.rotate);
     rig.a.execute("tool.attr edge.extend sclX ?");
     assert_eq!(rig.a.status, "0.5");
+}
+
+/// The tester (2026-11-30): the rotate rings stopped short at 300°. Each is
+/// a closed circle now, its arrow end still at 300°.
+#[test]
+fn rotate_rings_are_full_circles() {
+    let mut rig = Rig::new();
+    rig.set(|p| p.edge_extend.handles.rotate = true);
+    let r = rig.a.viewport_rect;
+    for axis in 0..3 {
+        let ring = rig.a.rotation_ring(axis, r);
+        assert_eq!(ring.len(), 49, "axis {axis}");
+        assert!(
+            ring[0].distance(ring[48]) < 0.5,
+            "axis {axis}: {:?} {:?}",
+            ring[0],
+            ring[48]
+        );
+    }
 }

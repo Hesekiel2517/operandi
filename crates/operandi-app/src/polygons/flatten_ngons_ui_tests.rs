@@ -1,7 +1,7 @@
 //! Synthetic app routing checks; native interaction and display remain pending.
-use super::tests::{draw, key, pointer};
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 
 const ACTION: &str = "@ppi_flatten_ngons.py";
 fn app() -> Operandi {

@@ -13,10 +13,10 @@
 //! [OP, provisional] It opens as a floating window (Animate > Graph
 //! Editor, the timeline's Graph button), not yet a dockable panel kind
 //! (GE-01, UIC-190..195; FLAGS).
-use super::*;
 use crate::form::status::key_red;
 use crate::icons::Icon;
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::anim_curve::{Behavior, Curve};
 use operandi_core::animation::{self, ChannelKey};
 use operandi_core::time_tick::Tick;
@@ -363,7 +363,7 @@ impl Operandi {
     /// (remembered with the palettes' places). Where the platform can't
     /// open another window (tests, some Linux setups) egui draws it inside
     /// the main one.
-    pub(super) fn graph_editor_window(&mut self, ctx: &Context) {
+    pub(crate) fn graph_editor_window(&mut self, ctx: &Context) {
         if !self.graph.open || !crate::anim_switch::enabled() {
             self.graph.graph_rect = None;
             return;

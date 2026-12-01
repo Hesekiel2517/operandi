@@ -4,7 +4,7 @@
 //!
 //! `OPERANDI_CAPTURE_DIR=<new> [OPERANDI_CAPTURE_COMPARE=<old>] cargo test
 //! --release -p operandi-app picture_capture -- --ignored --nocapture`
-use super::*;
+use crate::*;
 
 /// `n` x `n` quads on a wave, smooth shaded.
 fn wavy(n: u32) -> operandi_core::Mesh {
@@ -118,7 +118,7 @@ fn picture_capture() {
             ("persp", crate::camera::View::Perspective),
             ("top", crate::camera::View::Top),
         ] {
-            let state = super::performance_tests::headless_gpu().expect("graphics device");
+            let state = crate::performance_tests::headless_gpu().expect("graphics device");
             let mut a = Operandi::empty();
             a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
             // The wire fade (2026-11-13) is a new look; compare without it.
@@ -133,7 +133,7 @@ fn picture_capture() {
                 a.camera.pitch -= 0.3;
             }
             for _ in 0..3 {
-                super::tests::draw(&mut a, &ctx, vec2(1440., 900.), vec![]);
+                crate::tests::draw(&mut a, &ctx, vec2(1440., 900.), vec![]);
             }
             for (v, size, rgba) in a.viewport_gpu.as_ref().unwrap().read_views() {
                 let file = format!("{name}_{view_name}_{v}.rgba");

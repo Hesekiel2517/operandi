@@ -1,7 +1,7 @@
 //! Platform menu descriptions and routing. Native callbacks carry intent only;
 //! editor state, confirmation, history and file protection stay in Operandi.
-use super::*;
 use crate::unavailable::Gate;
+use crate::*;
 /// What a menu entry does. Every menu is a form (menus as forms), so an
 /// entry runs a command line; About and Quit are the macOS app menu's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,7 +119,7 @@ impl Menu {
 }
 impl Operandi {
     /// The menu bar: the form `menu.bar` and its menus (menu_forms.rs).
-    pub(super) fn menu_model(&self, ctx: &Context) -> Vec<Menu> {
+    pub(crate) fn menu_model(&self, ctx: &Context) -> Vec<Menu> {
         // The in-window bar's own popup is open while it draws and runs its
         // entries; any other popup greys the menus.
         let ready = self.navigation.is_none()
@@ -162,6 +162,8 @@ impl Operandi {
         }
         #[cfg(feature = "painting")]
         self.painting_menus(&mut menus, &item);
+        // Kits that are on add the Kits menu (kit_ui.rs, KIT-4).
+        self.kit_menus(&mut menus, &item);
         menus
     }
     /// The in-window menu bar (Windows, Linux): every menu of
@@ -170,10 +172,10 @@ impl Operandi {
     /// Whether File…Help (and Save/Undo/Redo beside them) live in the system
     /// menu bar, so the window's top row leaves them out: the installed Mac
     /// menu, or the offscreen QA harness standing in for it.
-    pub(super) fn menus_in_system_bar(&self) -> bool {
+    pub(crate) fn menus_in_system_bar(&self) -> bool {
         self.menus_in_system_bar || native_menu::installed()
     }
-    pub(super) fn in_window_menu_bar(&mut self, ui: &mut Ui, ctx: &Context) {
+    pub(crate) fn in_window_menu_bar(&mut self, ui: &mut Ui, ctx: &Context) {
         self.in_window_bar = true;
         let model = self.menu_model(ctx);
         for menu in model {
@@ -229,7 +231,7 @@ impl Operandi {
     }
     /// Runs a menu entry; the lines it runs are recorded as from a menu
     /// (UIC-224).
-    pub(super) fn menu_action(&mut self, ctx: &Context, action: Action) {
+    pub(crate) fn menu_action(&mut self, ctx: &Context, action: Action) {
         // Commands that need the window read it here (menus as forms).
         self.frame_ctx = Some(ctx.clone());
         let source = std::mem::replace(&mut self.history.ui_source, operandi_core::Source::Menu);

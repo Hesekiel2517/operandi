@@ -250,8 +250,16 @@ fn every_parser_name_is_in_the_registry() {
             .iter()
             .map(|(c, _)| c.to_string()),
     );
-    names.extend(preset_ui::COMMANDS.iter().map(|(c, _)| c.to_string()));
-    names.extend(materialx_ui::COMMANDS.iter().map(|(c, _)| c.to_string()));
+    names.extend(
+        crate::presets::preset_ui::COMMANDS
+            .iter()
+            .map(|(c, _)| c.to_string()),
+    );
+    names.extend(
+        crate::nodes::materialx_ui::COMMANDS
+            .iter()
+            .map(|(c, _)| c.to_string()),
+    );
     names.extend(
         selection_set_dialog::COMMANDS
             .iter()
@@ -321,6 +329,7 @@ fn every_sub_parser_is_read_by_the_registry_test() {
             "preset_canonical",
             "selection_set_canonical",
             "run_registered",
+            "kit_python_command",
             "sculpt_execute",
             "canonical_command",
             "execute_bridge_parameter",

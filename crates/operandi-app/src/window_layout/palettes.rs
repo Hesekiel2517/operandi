@@ -61,6 +61,11 @@ pub(super) enum Content {
     UvView { tools: bool },
     /// The Form Editor (layouts stage 7, form_editor.rs).
     FormEditor,
+    /// The Kit Manager (kit_manager.rs).
+    KitManager,
+    /// A kit's `[[panel]]`, by its `<kit>.<panel>` id (kit_ui.rs); listed
+    /// while its kit is on.
+    KitPanel(String),
 }
 
 /// One palette the app offers.
@@ -159,6 +164,7 @@ pub(super) fn palette_from(doc: &WindowLayout) -> Option<Palette> {
         "Properties" => Content::Side(Panel::Properties),
         "Preset Browser" => Content::PresetBrowser,
         "Form Editor" => Content::FormEditor,
+        "Kit Manager" => Content::KitManager,
         UV_VIEW => Content::UvView {
             tools: slot.settings["tools"].as_bool().unwrap_or(false),
         },
@@ -261,6 +267,7 @@ impl Operandi {
     pub(super) fn load_palettes(&mut self) {
         let folder = self.palettes_folder();
         self.palettes.list = Palettes::read(SHIPPED, Some(&folder));
+        self.sync_kit_palettes();
         let state = std::fs::read_to_string(self.palettes_state_path())
             .ok()
             .and_then(|t| serde_json::from_str::<StateFile>(&t).ok())
@@ -358,9 +365,11 @@ impl Operandi {
                 .views
                 .get(&p.hash)
                 .is_some_and(|k| self.views.views().contains(k)),
-            Content::Side(_) | Content::Panel(_) | Content::FormEditor => {
-                self.palettes.open.contains(&p.hash)
-            }
+            Content::Side(_)
+            | Content::Panel(_)
+            | Content::FormEditor
+            | Content::KitManager
+            | Content::KitPanel(_) => self.palettes.open.contains(&p.hash),
         }
     }
 
@@ -411,7 +420,10 @@ impl Operandi {
                     self.dots.side_positions.remove(&panel);
                 }
             }
-            Content::Panel(_) | Content::FormEditor => {
+            Content::Panel(_)
+            | Content::FormEditor
+            | Content::KitManager
+            | Content::KitPanel(_) => {
                 if open {
                     self.palettes.open.insert(p.hash.clone());
                 } else {
@@ -553,9 +565,10 @@ impl Operandi {
             Content::PresetBrowser => {
                 egui::ViewportId::from_hash_of(("operandi-palette-window", "preset-browser"))
             }
-            Content::Panel(_) | Content::FormEditor => {
-                egui::ViewportId::from_hash_of(("operandi-palette", &p.hash))
-            }
+            Content::Panel(_)
+            | Content::FormEditor
+            | Content::KitManager
+            | Content::KitPanel(_) => egui::ViewportId::from_hash_of(("operandi-palette", &p.hash)),
             Content::UvView { .. } => {
                 let key = self.palettes.views.get(&p.hash)?;
                 let window = self.views.window_of(Pane::Uv(*key))?;
@@ -609,17 +622,23 @@ impl Operandi {
             .list
             .iter()
             .filter(|p| {
-                matches!(p.content, Content::Panel(_) | Content::FormEditor)
-                    && self.palettes.open.contains(&p.hash)
+                matches!(
+                    p.content,
+                    Content::Panel(_)
+                        | Content::FormEditor
+                        | Content::KitManager
+                        | Content::KitPanel(_)
+                ) && self.palettes.open.contains(&p.hash)
             })
             .cloned()
             .collect();
         for p in open {
-            let kind = match p.content {
-                Content::Panel(kind) => Some(kind),
-                Content::FormEditor => None,
+            let kind = match &p.content {
+                Content::Panel(kind) => Some(*kind),
+                Content::FormEditor | Content::KitManager | Content::KitPanel(_) => None,
                 _ => continue,
             };
+            let content = p.content.clone();
             let place = self.palettes.place(&p.hash);
             let spec = floating::OsWindow {
                 id: egui::ViewportId::from_hash_of(("operandi-palette", &p.hash)),
@@ -643,7 +662,11 @@ impl Operandi {
                                     (crate::panel_registry::panel_type(kind).draw)(app, ui, rect)
                                 });
                             }
-                            None => app.form_editor_ui(ui),
+                            None => match &content {
+                                Content::KitManager => app.kit_manager_ui(ui),
+                                Content::KitPanel(id) => app.kit_panel_ui(ui, id),
+                                _ => app.form_editor_ui(ui),
+                            },
                         }
                     });
             });

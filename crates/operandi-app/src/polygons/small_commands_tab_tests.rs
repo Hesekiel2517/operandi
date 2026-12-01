@@ -2,10 +2,10 @@
 //! tab's Polygon Tag Type drop-down (MT1) and the Edit tab's Commands
 //! buttons Fix Black Dots, Edge Zip and Diagonal Re-Direct (MT2-MT4),
 //! driven through the drawn toolbox.
-use super::tests::draw;
-use super::tests::pointer;
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::tests::draw;
+use crate::tests::pointer;
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 use operandi_core::PolygonTagKind;
 
 // Tall enough that the Edit tab's Commands rows are on screen.

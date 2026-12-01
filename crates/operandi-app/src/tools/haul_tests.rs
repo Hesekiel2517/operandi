@@ -1,8 +1,8 @@
 //! The shared drag layer in the viewport (loop-slice-2026-11-15): Loop
 //! Slice's left, right and middle drags off the bar, the click that still
 //! picks a ring, the trackpad stand-ins, and the other wired tools.
-use super::tests::draw;
-use super::*;
+use crate::tests::draw;
+use crate::*;
 use operandi_core::haul::{self, Button, feel};
 
 /// A strip of three unit quads in XZ (x 0..3, z 0..1) seen from the top.
@@ -19,7 +19,7 @@ fn strip_app(ctx: &Context) -> Operandi {
     }
     for i in 0..3u32 {
         mesh.faces
-            .push(super::tests::face(vec![i, i + 4, i + 5, i + 1]));
+            .push(crate::tests::face(vec![i, i + 4, i + 5, i + 1]));
     }
     a.editor.scene.active_mut().unwrap().mesh = mesh.into();
     a.camera.view = View::Top;

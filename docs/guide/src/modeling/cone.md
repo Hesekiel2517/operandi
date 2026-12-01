@@ -11,6 +11,8 @@
 2. Click **Cone** in the **Primitives** section of the **Create** tool tab.
 3. Drag in the **3D view**. The drag draws the cone's base flat on the
    **Work Plane**, centred on where you press.
+   While you drag, a shaded yellow circle on the plane shows the radius
+   you are drawing.
 4. Press on the dot in the middle of the flat base and drag up to give it its height.
 5. Fine-tune it: drag its handles, or type values in **Tool Properties**.
 6. Press **Q** (or **Esc**), or click **Cone** again, to drop the tool

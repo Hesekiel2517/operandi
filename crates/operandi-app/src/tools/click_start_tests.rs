@@ -2,8 +2,8 @@
 //! shows its values and status but no handles and no change; the first
 //! press in the view makes it live at the click and goes on as the tool's
 //! own press (CS-15); Apply runs once and stays armed.
-use super::tests::{box_app, draw, pointer};
-use super::*;
+use crate::tests::{box_app, draw, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 1600.);
 

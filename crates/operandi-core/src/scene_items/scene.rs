@@ -694,8 +694,16 @@ impl Scene {
             }
             if let Some(volume) = &i.volume {
                 volume.validate()?;
-                if !i.mesh.vertices.is_empty() || i.mesh_stack.is_some() {
-                    return Err("A VDB Volume holds no mesh or Mesh Stack".into());
+                if !i.mesh.vertices.is_empty() {
+                    return Err("A VDB Volume holds no mesh".into());
+                }
+                // Its stack holds deformers only (volume_stack.rs, VDB-Q2).
+                if i.mesh_stack.as_ref().is_some_and(|s| {
+                    s.ops
+                        .iter()
+                        .any(|o| !crate::splat_stack::takes_op(o.kind.type_id()))
+                }) {
+                    return Err(crate::splat_stack::NOT_A_DEFORMER.into());
                 }
             }
             if let Some(splats) = &i.splats {

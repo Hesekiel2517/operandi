@@ -29,7 +29,6 @@
 //! (ST-11), distance is straight-line to the join (not measured along a
 //! curved surface), and corner patches are flat-ish Coons patches.
 use crate::Mesh;
-use crate::meshblend_spike::poly;
 use crate::topology::edge_key;
 use glam::DVec3;
 use std::cmp::Reverse;
@@ -1305,5 +1304,17 @@ fn fill_corners(b: &mut Build, corners: &HashSet<u32>, rows: usize) {
                 }
             }
         }
+    }
+}
+
+/// A plain polygon with the given corners.
+pub(crate) fn poly(vertices: Vec<u32>) -> crate::Face {
+    crate::Face {
+        vertices,
+        uv: None,
+        material: String::new(),
+        smooth: false,
+        part: None,
+        material_label: None,
     }
 }

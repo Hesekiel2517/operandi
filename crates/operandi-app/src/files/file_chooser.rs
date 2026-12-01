@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 /// What to ask the user for.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Choose {
+pub(crate) enum Choose {
     /// An existing scene or LXO file, starting in `folder`.
     Open { folder: PathBuf },
     /// An interchange file (OBJ, STL, glTF/GLB, GEO) to import.
@@ -37,6 +37,8 @@ pub(super) enum Choose {
     NodeGraph { folder: PathBuf },
     /// A Python script to run (Run Script…).
     Script { folder: PathBuf },
+    /// A kit package to install (Install Kit…): .opkit or .zip.
+    KitPackage { folder: PathBuf },
     /// A JSON colour scheme to import.
     LoadColorScheme { folder: PathBuf },
     /// Where to export the current colours as JSON.
@@ -101,11 +103,11 @@ pub(super) enum Choose {
 }
 
 /// Shows a panel; `None` when cancelled.
-pub(super) type Chooser = fn(Choose) -> Option<PathBuf>;
+pub(crate) type Chooser = fn(Choose) -> Option<PathBuf>;
 
 /// What to do with the chosen path.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Purpose {
+pub(crate) enum Purpose {
     SaveAs,
     Open,
     /// File > Import: into the current scene (`scene.importReference`).
@@ -162,6 +164,8 @@ pub(super) enum Purpose {
     ImportNodeGraph(Option<operandi_core::shader_tree::NodeId>),
     /// Run Script…: run the chosen .py file.
     RunScript,
+    /// Install Kit…: show what the chosen package adds, then install it.
+    InstallKit,
     /// File > Import MaterialX…: new layers go directly above layer `0`,
     /// or at the top of the shader tree.
     ImportMaterialX(Option<operandi_core::shader_tree::NodeId>),
@@ -196,14 +200,14 @@ pub(super) enum Purpose {
 /// panel run from inside the frame update let winit receive events (a window
 /// resize) while it was still handling the frame, which aborted the app.
 /// The app polls this each frame and acts when the user answers.
-pub(super) struct Pending {
+pub(crate) struct Pending {
     pub purpose: Purpose,
     future: std::pin::Pin<Box<dyn std::future::Future<Output = Option<PathBuf>>>>,
 }
 /// Tests: a stand-in native panel that stays open until the test puts an
 /// answer here (`Some(None)` is Cancel).
 #[cfg(test)]
-pub(super) type HeldAnswer = std::rc::Rc<std::cell::RefCell<Option<Option<PathBuf>>>>;
+pub(crate) type HeldAnswer = std::rc::Rc<std::cell::RefCell<Option<Option<PathBuf>>>>;
 
 #[cfg(test)]
 impl Pending {
@@ -252,11 +256,11 @@ fn readable(scene: bool) -> Vec<String> {
 }
 
 /// What Load Image… on an environment offers.
-pub(super) const ENVIRONMENT_IMAGE_EXTENSIONS: &[&str] =
+pub(crate) const ENVIRONMENT_IMAGE_EXTENSIONS: &[&str] =
     &["hdr", "exr", "png", "jpg", "jpeg", "tif", "tiff"];
 
 /// Show the native panel for `request` without blocking.
-pub(super) fn start(request: Choose, purpose: Purpose) -> Pending {
+pub(crate) fn start(request: Choose, purpose: Purpose) -> Pending {
     use rfd::AsyncFileDialog as D;
     let path = |h: Option<rfd::FileHandle>| h.map(|h| h.path().to_path_buf());
     let future: std::pin::Pin<Box<dyn std::future::Future<Output = Option<PathBuf>>>> =
@@ -398,6 +402,14 @@ pub(super) fn start(request: Choose, purpose: Purpose) -> Pending {
                     .set_title("Run Script")
                     .set_directory(folder)
                     .add_filter("Python scripts", &["py", "PY"])
+                    .pick_file();
+                Box::pin(async move { path(f.await) })
+            }
+            Choose::KitPackage { folder } => {
+                let f = D::new()
+                    .set_title("Install Kit")
+                    .set_directory(folder)
+                    .add_filter("Kit packages", &["opkit", "OPKIT", "zip", "ZIP"])
                     .pick_file();
                 Box::pin(async move { path(f.await) })
             }
@@ -586,7 +598,7 @@ pub(super) fn start(request: Choose, purpose: Purpose) -> Pending {
 
 /// Split a suggested path into the folder to start in and the file name.
 /// A path ending in a separator (or naming an existing folder) is a folder.
-pub(super) fn split(suggested: &str) -> (PathBuf, String) {
+pub(crate) fn split(suggested: &str) -> (PathBuf, String) {
     let path = Path::new(suggested);
     if suggested.ends_with('/') || path.is_dir() {
         return (path.to_path_buf(), String::new());
@@ -599,11 +611,11 @@ pub(super) fn split(suggested: &str) -> (PathBuf, String) {
     (folder, name)
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// Ask for a path. Returns false when there is no panel (the caller shows
     /// its typed-path dialog instead). The answer arrives through `chosen`,
     /// now for a stand-in, or from `poll_choice` for the native sheet.
-    pub(super) fn choose(&mut self, request: Choose, purpose: Purpose) -> bool {
+    pub(crate) fn choose(&mut self, request: Choose, purpose: Purpose) -> bool {
         #[cfg(test)]
         if let Some(answer) = &self.held_panel {
             if self.choosing.is_none() {
@@ -628,7 +640,7 @@ impl super::Operandi {
     }
 
     /// Called every frame: finish a native panel once it closes.
-    pub(super) fn poll_choice(&mut self, ctx: &eframe::egui::Context) {
+    pub(crate) fn poll_choice(&mut self, ctx: &eframe::egui::Context) {
         let Some(pending) = &mut self.choosing else {
             return;
         };
@@ -680,7 +692,7 @@ impl super::Operandi {
     /// Open and Import refuse a file of 0 bytes with a dialog that says
     /// why. That's what an online-only Dropbox file is on disk until it's
     /// downloaded (Leo, 2026-11-29), and there is nothing in it to open.
-    pub(super) fn refuse_empty_file(&mut self, verb: &str, path: &Path) -> bool {
+    pub(crate) fn refuse_empty_file(&mut self, verb: &str, path: &Path) -> bool {
         let empty = std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == 0);
         if !empty {
             return false;
@@ -712,7 +724,7 @@ impl super::Operandi {
             }
             Purpose::Open => self.open(path),
             Purpose::Import => {
-                self.import_into_current(&path, crate::import_into::ImportKinds::default(), None);
+                self.import_from_menu(&path, crate::import_into::ImportKinds::default(), None);
             }
             Purpose::Export(format) => {
                 self.export_to(path, format);
@@ -773,6 +785,7 @@ impl super::Operandi {
             Purpose::LoadPreset(group) => self.load_preset_from(path, group, true),
             Purpose::ImportNodeGraph(selected) => self.import_node_graph_from(&path, selected),
             Purpose::RunScript => self.python_run_file(&path),
+            Purpose::InstallKit => self.ask_install_kit(&path),
             Purpose::ExportPie => self.export_pie_chosen(path),
             Purpose::ImportPie => self.import_pie_chosen(path),
             Purpose::FormIcon => self.form_icon_chosen(path),
