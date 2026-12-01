@@ -828,10 +828,18 @@ compiled output ships; no CUDA or ROCm file is copied in. NVIDIA's CUDA
 licence lets programs distribute what nvcc compiles. At run time Cycles
 loads the graphics driver's own libraries (`libcuda` / `nvcuda.dll`,
 `libamdhip64` / `amdhip64.dll`) from the user's system, the way Blender
-does, as GPL v3's system library rule allows. OptiX is not used: its SDK
-headers come under NVIDIA's SDK licence, which says they mustn't become
-subject to an open source licence, so using them needs the maintainer's
-decision first.
+does, as GPL v3's system library rule allows.
+
+**OptiX** (NVIDIA's ray tracing API, same date): the CUDA build also
+compiles Cycles' OptiX kernels against NVIDIA's OptiX 8.0 headers
+(<https://github.com/NVIDIA/optix-dev>, downloaded at build time, never
+committed or shipped as files). Those headers come under NVIDIA's "Software
+Developer Kits, Samples and Tools License Agreement", which lets their
+compiled form ship inside a product but also says they mustn't be used in a
+way that makes them subject to an open source licence. Blender ships OptiX
+the same way; the maintainer chose to follow it (2026-12-01).
+`OPERANDI_CYCLES_OPTIX=0` builds without it. The OptiX runtime itself is
+part of NVIDIA's driver on the user's machine.
 
 The viewport's drawing of node graph layers (MaterialX stage 5,
 2026-11-20) rewrites some of Cycles' kernel sums in Operandi's own

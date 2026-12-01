@@ -3387,6 +3387,13 @@ DeviceInfo pick_device(const OcSettings &s)
     const vector<DeviceInfo> gpus = Device::available_devices(DEVICE_MASK_METAL | DEVICE_MASK_CUDA |
                                                               DEVICE_MASK_OPTIX | DEVICE_MASK_HIP |
                                                               DEVICE_MASK_ONEAPI);
+    /* An NVIDIA RTX card is listed twice, as CUDA and as OptiX; OptiX uses
+     * its ray tracing cores, so it wins. */
+    for (const DeviceInfo &gpu : gpus) {
+      if (gpu.type == DEVICE_OPTIX) {
+        return gpu;
+      }
+    }
     if (!gpus.empty()) {
       return gpus.front();
     }

@@ -92,8 +92,8 @@ printed on the console.
 | Platform | Back ends | What users need |
 |---|---|---|
 | macOS | Metal | Apple silicon (nothing to install) |
-| Linux | NVIDIA (CUDA), AMD (HIP) | NVIDIA: the proprietary driver. AMD: the driver plus AMD's HIP runtime (ROCm 6.x, `libamdhip64`), as for Blender. |
-| Windows | NVIDIA (CUDA), AMD (HIP) | The normal NVIDIA or AMD (Adrenalin) driver |
+| Linux | NVIDIA (CUDA; OptiX on RTX), AMD (HIP) | NVIDIA: the proprietary driver (R535 or newer for OptiX). AMD: the driver plus AMD's HIP runtime (ROCm 6.x, `libamdhip64`), as for Blender. |
+| Windows | NVIDIA (CUDA; OptiX on RTX), AMD (HIP) | The normal NVIDIA or AMD (Adrenalin) driver |
 
 `scripts/build-cycles.sh` switches CUDA and HIP on only when it finds
 their compilers on the build machine, because it compiles the GPU
@@ -119,10 +119,13 @@ when the pinned Cycles version changes.
 No GPU is needed on the build machine: the compilers build kernels for
 cards they don't see.
 
-Not built yet: OptiX (NVIDIA's faster ray tracing on RTX cards; it needs
-NVIDIA's OptiX SDK headers, whose licence needs a decision first), HIP RT
-(AMD hardware ray tracing) and oneAPI (Intel Arc). CUDA already covers
-every NVIDIA card OptiX does, just more slowly on RTX cards.
+OptiX (NVIDIA's ray tracing cores on RTX cards) comes with CUDA: the
+script downloads NVIDIA's OptiX headers (`optix-dev`, pinned to 8.0) into
+`development/cycles/optix` once and compiles OptiX kernels with nvcc; the
+driver supplies OptiX itself. When a card offers both, OptiX is used.
+`OPERANDI_CYCLES_OPTIX=0` leaves it out.
+
+Not built yet: HIP RT (AMD hardware ray tracing) and oneAPI (Intel Arc).
 
 ## Animation in test builds
 

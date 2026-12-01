@@ -5,9 +5,10 @@
 #   scripts/build-cycles.sh            # Blender's precompiled libraries (macOS, Windows, Linux x64)
 #   scripts/build-cycles.sh --system   # libraries already installed on this machine (Homebrew, apt...)
 #
-# GPU rendering: Metal on macOS. On Linux and Windows, NVIDIA (CUDA) and AMD
-# (HIP) each switch on when their compiler is installed here (nvcc from the
-# CUDA Toolkit 12.x, hipcc from ROCm or AMD's HIP SDK 6.x): the GPU programs
+# GPU rendering: Metal on macOS. On Linux and Windows, NVIDIA (CUDA, plus
+# OptiX for RTX cards) and AMD (HIP) each switch on when their compiler is
+# installed here (nvcc from the CUDA Toolkit 12.x, hipcc from ROCm or AMD's
+# HIP SDK 6.x): the GPU programs
 # ("kernels") are compiled ahead of time and shipped in share/cycles/lib, so
 # users need only their graphics driver (plus AMD's HIP runtime on Linux).
 # A back end whose compiler is missing stays off, so a build never offers a
@@ -15,11 +16,12 @@
 #   OPERANDI_CYCLES_GPU=0         CPU only (and Metal on macOS)
 #   OPERANDI_CYCLES_GPU=require   stop unless both CUDA and HIP are found
 #                                 (release builds that must have the GPU)
+#   OPERANDI_CYCLES_OPTIX=0       CUDA without OptiX
 #
 # Cycles is pinned to one commit so every machine builds the same renderer,
 # plus the patches in crates/operandi-cycles/cycles/patches.
 # Enabled: CPU, Metal on macOS, CUDA and HIP when their compilers are here
-# (above), OpenImageDenoise. Switched off for now: OptiX, oneAPI, HIP RT,
+# with OptiX (above), OpenImageDenoise. Switched off for now: oneAPI, HIP RT,
 # OSL, OpenVDB, OpenSubdiv, USD and Alembic.
 set -eu
 cd "$(dirname "$0")/.."
@@ -81,6 +83,10 @@ find_compiler() {
 }
 CUDA=OFF
 HIP=OFF
+OPTIX=OFF
+OPTIX_DIR=""
+OPTIX_URL="${OPTIX_URL:-https://github.com/NVIDIA/optix-dev.git}"
+OPTIX_TAG=v8.0.0
 # NVIDIA cards from the GTX 900 series (sm_50) to the RTX 50 series
 # (sm_120), plus PTX (compute_75) the driver compiles for newer cards.
 # Kepler (sm_3x) is too old for CUDA 12; an architecture the toolkit lacks
@@ -102,6 +108,23 @@ if [ "$(uname)" != Darwin ] && [ "${OPERANDI_CYCLES_GPU:-1}" != 0 ]; then
         exit 1
     fi
     [ "$CUDA" = ON ] || echo "CUDA: no nvcc found, NVIDIA GPU rendering stays off"
+    # OptiX (NVIDIA's ray tracing on RTX cards) comes with CUDA: its
+    # kernels are compiled with nvcc against NVIDIA's OptiX headers, pinned
+    # here and downloaded once (the driver supplies OptiX itself). 8.0 is
+    # the oldest Cycles takes and runs on the most drivers (R535+).
+    # OPERANDI_CYCLES_OPTIX=0 leaves it out. Jason chose to ship it the way
+    # Blender does (2026-12-01); its licence note is in docs/DEPENDENCIES.md.
+    if [ "$CUDA" = ON ] && [ "${OPERANDI_CYCLES_OPTIX:-1}" != 0 ]; then
+        OPTIX_DIR="$ROOT/optix"
+        if [ ! -f "$OPTIX_DIR/include/optix.h" ]; then
+            rm -rf "$OPTIX_DIR"
+            git clone --quiet --depth 1 --branch "$OPTIX_TAG" "$OPTIX_URL" "$OPTIX_DIR"
+        fi
+        git -C "$OPTIX_DIR" describe --tags --exact-match 2>/dev/null | grep -qx "$OPTIX_TAG" ||
+            { echo "$OPTIX_DIR isn't OptiX $OPTIX_TAG; delete it and run again"; exit 1; }
+        OPTIX=ON
+        echo "OptiX: headers $OPTIX_TAG"
+    fi
     [ "$HIP" = ON ] || echo "HIP: no hipcc found, AMD GPU rendering stays off"
 fi
 
@@ -129,7 +152,8 @@ cmake -S crates/operandi-cycles/cycles -B "$BUILD" $GENERATOR \
     -DWITH_CYCLES_PATH_GUIDING=OFF \
     -DWITH_CYCLES_DEVICE_CUDA=$CUDA \
     -DWITH_CYCLES_CUDA_BINARIES=$CUDA \
-    -DWITH_CYCLES_DEVICE_OPTIX=OFF \
+    -DWITH_CYCLES_DEVICE_OPTIX=$OPTIX \
+    -DOPTIX_ROOT_DIR="$OPTIX_DIR" \
     -DWITH_CYCLES_DEVICE_HIP=$HIP \
     -DWITH_CYCLES_HIP_BINARIES=$HIP \
     -DWITH_CYCLES_DEVICE_HIPRT=OFF \
@@ -144,6 +168,7 @@ cmake --build "$BUILD" --config Release --target operandi_cycles
 # few run at once (OPERANDI_CYCLES_KERNEL_JOBS, default 4).
 KERNELS=""
 [ "$CUDA" = ON ] && KERNELS="$KERNELS cycles_kernel_cuda"
+[ "$OPTIX" = ON ] && KERNELS="$KERNELS cycles_kernel_optix"
 [ "$HIP" = ON ] && KERNELS="$KERNELS cycles_kernel_hip"
 if [ -n "$KERNELS" ]; then
     # shellcheck disable=SC2086
