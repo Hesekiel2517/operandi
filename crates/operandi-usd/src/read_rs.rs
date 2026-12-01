@@ -83,6 +83,9 @@ fn links(path: &Path) -> Vec<(String, String)> {
     let Ok(given) = std::path::absolute(path) else {
         return Vec::new();
     };
+    // OpenUSD folds `.` and `..` out of the path it was given (but keeps
+    // symlinks), so compare real folders against the folded path.
+    let given = folded(&given);
     let mut out = Vec::new();
     for dir in given.ancestors().skip(1) {
         if let Ok(real) = dir.canonicalize()
@@ -92,6 +95,24 @@ fn links(path: &Path) -> Vec<(String, String)> {
                 real.to_string_lossy().into_owned(),
                 dir.to_string_lossy().into_owned(),
             ));
+        }
+    }
+    out
+}
+
+/// `path` with `.` and `..` folded away without following symlinks.
+fn folded(path: &Path) -> std::path::PathBuf {
+    use std::path::Component;
+    let mut out = std::path::PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push(c);
+                }
+            }
+            other => out.push(other),
         }
     }
     out

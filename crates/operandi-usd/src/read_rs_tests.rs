@@ -211,6 +211,25 @@ fn a_usdz_reads_with_its_pictures() {
     let _ = std::fs::remove_file(out);
 }
 
+/// `json` without its "trs" fields. OpenUSD's common-API read gives zero
+/// angles and unit scale for double-precision rotate and scale ops (what
+/// Operandi writes), where the Rust reader reads them as written; the
+/// importer only uses "trs" when it rebuilds "local", which both readers
+/// still have to agree on.
+#[cfg(feature = "usd")]
+fn without_trs(json: J) -> J {
+    match json {
+        J::Object(m) => J::Object(
+            m.into_iter()
+                .filter(|(k, _)| k != "trs")
+                .map(|(k, v)| (k, without_trs(v)))
+                .collect(),
+        ),
+        J::Array(a) => J::Array(a.into_iter().map(without_trs).collect()),
+        other => other,
+    }
+}
+
 /// Both readers on one file: the differences, or why one failed.
 #[cfg(feature = "usd")]
 fn compare(path: &Path) -> Result<Vec<String>, String> {
@@ -218,7 +237,12 @@ fn compare(path: &Path) -> Result<Vec<String>, String> {
     let cj: J = serde_json::from_str(&cj).map_err(|e| e.to_string())?;
     let (rj, rb) = read_rs::read_raw(path).map_err(|e| format!("Rust: {e}"))?;
     let mut out = Vec::new();
-    differences(&decoded(&cj, &cb), &decoded(&rj, &rb), "", &mut out);
+    differences(
+        &without_trs(decoded(&cj, &cb)),
+        &without_trs(decoded(&rj, &rb)),
+        "",
+        &mut out,
+    );
     Ok(out)
 }
 
@@ -355,5 +379,26 @@ fn pictures_keep_the_folder_the_file_was_opened_through() {
     let link = link.to_string_lossy();
     for a in anchored {
         assert!(a.starts_with(link.as_ref()), "{a}");
+    }
+}
+
+/// A file opened through `..` reports picture paths with the `..` folded
+/// away, as OpenUSD's own reader does.
+#[test]
+fn pictures_fold_dot_dot_out_of_the_opened_path() {
+    let path = fixtures().join("usd_t1/usd_t1.usdc");
+    assert!(path.to_string_lossy().contains(".."));
+    let stage = read_rs::read(&path).unwrap();
+    let anchored: Vec<&str> = stage
+        .materials
+        .iter()
+        .flat_map(|m| &m.nodes)
+        .flat_map(|n| &n.inputs)
+        .filter_map(|i| i.anchored.as_deref())
+        .filter(|a| !a.is_empty())
+        .collect();
+    assert!(!anchored.is_empty());
+    for a in anchored {
+        assert!(!a.contains("/../"), "{a}");
     }
 }
