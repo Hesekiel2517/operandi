@@ -536,6 +536,11 @@ pub(crate) struct Control {
     /// Icon slug (the generator's, `icons.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// Icon slug for the Compact tool bar only (TMB-04): a text button in
+    /// Open shows this icon in Compact instead of its initials, and Open
+    /// keeps its look (2026-11-30).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compact_icon: Option<String>,
     #[serde(default, skip_serializing_if = "is_basic")]
     pub level: Proficiency,
     #[serde(default, skip_serializing_if = "is_default_look")]
@@ -893,6 +898,8 @@ pub(crate) enum Item {
         /// The menu button's own icon slug (`icon` on the control holding
         /// the menu), drawn left of the label.
         icon: Option<String>,
+        /// The menu button's Compact-only icon (`compactIcon`).
+        compact_icon: Option<String>,
         controls: Vec<Control>,
     },
     /// A plain title (`key` names it for tests); `weak` draws it dim.
@@ -1082,6 +1089,7 @@ fn add_form(
                         label,
                         tooltip: c.tooltip.clone(),
                         icon: c.icon.clone(),
+                        compact_icon: c.compact_icon.clone(),
                         controls,
                     });
                 } else {
