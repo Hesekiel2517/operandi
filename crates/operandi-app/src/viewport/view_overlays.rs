@@ -4,6 +4,16 @@
 //! Each was a section of `view_ui` (untangle batch 7).
 use super::*;
 
+/// The flat base's height handle: a square this many points across.
+const HEIGHT_HANDLE_SIZE: f32 = 9.;
+const HEIGHT_HANDLE_COLOR: Color32 = Color32::from_rgb(80, 200, 90);
+/// Edge Insert's sliding readout sits up and right of the pointer.
+const EDGE_INSERT_LABEL_OFFSET: Vec2 = vec2(12., -14.);
+/// An item Tooltip (CP-A06) sits down and right of the pointer.
+const ITEM_TOOLTIP_OFFSET: Vec2 = vec2(14., 14.);
+/// The plane widget's axes are this long, in points.
+const PLANE_WIDGET_AXIS: f32 = 26.;
+
 impl Operandi {
     /// The view's right-click menu: modeling operations and the lasso's
     /// choices. Opens when a click asked for it this frame.
@@ -288,7 +298,12 @@ impl Operandi {
         if self.plane_widget {
             let origin = r.left_bottom() + vec2(43., -48.);
             let (_, right, up, _) = self.camera.basis();
-            let project_axis = |a: DVec3| vec2(a.dot(right) as f32 * 26., -a.dot(up) as f32 * 26.);
+            let project_axis = |a: DVec3| {
+                vec2(
+                    a.dot(right) as f32 * PLANE_WIDGET_AXIS,
+                    -a.dot(up) as f32 * PLANE_WIDGET_AXIS,
+                )
+            };
             let (a, b) = match plane {
                 1 => (DVec3::Y, DVec3::Z),
                 2 => (DVec3::X, DVec3::Y),
@@ -439,7 +454,7 @@ impl Operandi {
                 FontId::proportional(12.),
                 theme::viewport::selection(),
             );
-            let at = p + vec2(14., 14.);
+            let at = p + ITEM_TOOLTIP_OFFSET;
             painter.rect_filled(
                 Rect::from_min_size(at, galley.size()).expand(3.),
                 3.,
@@ -464,6 +479,104 @@ impl Operandi {
                 ),
                 FontId::monospace(12.),
                 theme::text(),
+            );
+        }
+    }
+
+    /// The active tool's own drawing over the view: falloffs, MeshOp and
+    /// tool handles, guides, drafts and the gestures' feedback, in the
+    /// order they stack.
+    pub(super) fn draw_tool_overlays(
+        &self,
+        ui: &mut Ui,
+        painter: &Painter,
+        response: &Response,
+        r: Rect,
+    ) {
+        self.draw_tool_hint_line(painter, r);
+        self.draw_falloff(painter, r);
+        self.draw_meshop_handles(painter, r);
+        self.draw_bend(
+            painter,
+            r,
+            response.hover_pos().filter(|_| self.navigation.is_none()),
+        );
+        // UIC-05: Bend's handles say what dragging them does.
+        if let Some(text) = response
+            .hover_pos()
+            .filter(|_| self.navigation.is_none())
+            .and_then(|p| self.bend_tooltip(p, r))
+        {
+            response.clone().on_hover_text(text);
+        }
+        // MN-09.1: falloff, camera/light, Tweak and Click to Start.
+        if let Some(text) = response
+            .hover_pos()
+            .filter(|_| self.navigation.is_none())
+            .and_then(|p| self.other_handle_tip(p, r))
+        {
+            response.clone().on_hover_text(text);
+        }
+        self.draw_slice(painter, r);
+        self.draw_detriangulate_preview(painter, r);
+        self.draw_duplicate(painter, r);
+        // G9 GD-1: guide lines draw with any tool.
+        self.draw_guides(painter, r);
+        // #42: the footprint of a radius being dragged out.
+        self.draw_radius_feedback(painter, r);
+        self.draw_utility(painter, r, response.hover_pos());
+        self.draw_curve_tool(
+            painter,
+            r,
+            response.hover_pos().filter(|_| self.navigation.is_none()),
+        );
+        let sliding = self
+            .navigation
+            .as_ref()
+            .is_some_and(|g| matches!(g.kind, input::GestureKind::EdgeInsert { .. }));
+        if sliding && let Some((at, text)) = &self.edge_insert_label {
+            painter.text(
+                *at + EDGE_INSERT_LABEL_OFFSET,
+                Align2::LEFT_BOTTOM,
+                text,
+                FontId::proportional(13.),
+                palette::selection(),
+            );
+        }
+        self.draw_tool_handles(ui, painter, response, r);
+        // TP-19: the falloff's Size boxes sit on top of the tool's
+        // handles, as they win the press where both are (FO-41).
+        self.draw_falloff_size_boxes(painter, r);
+        if let Some(tip) = self.draw_precision_handles(
+            painter,
+            r,
+            response.hover_pos().filter(|_| self.navigation.is_none()),
+        ) {
+            response.clone().on_hover_text(tip);
+        }
+        if let Some(tip) = self.draw_solid_sketch(
+            painter,
+            r,
+            response.hover_pos().filter(|_| self.navigation.is_none()),
+        ) {
+            response.clone().on_hover_text(tip);
+        }
+        self.draw_symmetry_guides(painter, r);
+        self.draw_pen_draft(painter, r);
+        self.draw_sketch_feedback(painter, r);
+        self.draw_gesture_outlines(painter);
+        self.draw_navigation_cursor(ui, painter, response, r);
+        self.paint_weld_drag(painter, r);
+    }
+
+    /// The flat base's height handle (session_draw): drag it up.
+    pub(super) fn draw_height_handle(&self, painter: &Painter, r: Rect) {
+        // The flat base's height handle (session_draw): drag it up.
+        if let Some(handle) = self.session_height_handle(r) {
+            painter.rect_filled(
+                Rect::from_center_size(handle, Vec2::splat(HEIGHT_HANDLE_SIZE)),
+                1.,
+                HEIGHT_HANDLE_COLOR,
             );
         }
     }

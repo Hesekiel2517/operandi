@@ -418,89 +418,9 @@ impl Operandi {
             });
             self.draw_pointer_feedback(ui, &painter, &response, r);
             self.draw_plane_widget(&painter, r, plane);
-            // The flat base's height handle (session_draw): drag it up.
-            if let Some(handle) = self.session_height_handle(r) {
-                painter.rect_filled(
-                    Rect::from_center_size(handle, vec2(9., 9.)),
-                    1.,
-                    Color32::from_rgb(80, 200, 90),
-                );
-            }
+            self.draw_height_handle(&painter, r);
             self.draw_view_information(&painter, r, plane, &grid_label, display_scene);
-            self.draw_tool_hint_line(&painter, r);
-            self.draw_falloff(&painter, r);
-            self.draw_meshop_handles(&painter, r);
-            self.draw_bend(
-                &painter,
-                r,
-                response.hover_pos().filter(|_| self.navigation.is_none()),
-            );
-            // UIC-05: Bend's handles say what dragging them does.
-            if let Some(text) = response
-                .hover_pos()
-                .filter(|_| self.navigation.is_none())
-                .and_then(|p| self.bend_tooltip(p, r))
-            {
-                response.clone().on_hover_text(text);
-            }
-            // MN-09.1: falloff, camera/light, Tweak and Click to Start.
-            if let Some(text) = response
-                .hover_pos()
-                .filter(|_| self.navigation.is_none())
-                .and_then(|p| self.other_handle_tip(p, r))
-            {
-                response.clone().on_hover_text(text);
-            }
-            self.draw_slice(&painter, r);
-            self.draw_detriangulate_preview(&painter, r);
-            self.draw_duplicate(&painter, r);
-            // G9 GD-1: guide lines draw with any tool.
-            self.draw_guides(&painter, r);
-            // #42: the footprint of a radius being dragged out.
-            self.draw_radius_feedback(&painter, r);
-            self.draw_utility(&painter, r, response.hover_pos());
-            self.draw_curve_tool(
-                &painter,
-                r,
-                response.hover_pos().filter(|_| self.navigation.is_none()),
-            );
-            let sliding = self
-                .navigation
-                .as_ref()
-                .is_some_and(|g| matches!(g.kind, input::GestureKind::EdgeInsert { .. }));
-            if sliding && let Some((at, text)) = &self.edge_insert_label {
-                painter.text(
-                    *at + vec2(12., -14.),
-                    Align2::LEFT_BOTTOM,
-                    text,
-                    FontId::proportional(13.),
-                    palette::selection(),
-                );
-            }
-            self.draw_tool_handles(ui, &painter, &response, r);
-            // TP-19: the falloff's Size boxes sit on top of the tool's
-            // handles, as they win the press where both are (FO-41).
-            self.draw_falloff_size_boxes(&painter, r);
-            if let Some(tip) = self.draw_precision_handles(
-                &painter,
-                r,
-                response.hover_pos().filter(|_| self.navigation.is_none()),
-            ) {
-                response.clone().on_hover_text(tip);
-            }
-            if let Some(tip) = self.draw_solid_sketch(
-                &painter,
-                r,
-                response.hover_pos().filter(|_| self.navigation.is_none()),
-            ) {
-                response.clone().on_hover_text(tip);
-            }
-            self.draw_symmetry_guides(&painter, r);
-            self.draw_pen_draft(&painter, r);
-            self.draw_sketch_feedback(&painter, r);
-            self.draw_gesture_outlines(&painter);
-            self.draw_navigation_cursor(ui, &painter, &response, r);
-            self.paint_weld_drag(&painter, r);
+            self.draw_tool_overlays(ui, &painter, &response, r);
             if self.status.starts_with("Help:") {
                 egui::ScrollArea::vertical()
                     .id_salt("command-help-status")
