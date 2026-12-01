@@ -138,13 +138,17 @@ cmake -S crates/operandi-cycles/cycles -B "$BUILD" $GENERATOR \
     -DWITH_CYCLES_EMBREE=ON \
     -DCYCLES_CUDA_BINARIES_ARCH="$CUDA_ARCHS" \
     ${OPERANDI_CYCLES_CMAKE_ARGS:-}
-# The kernel targets live in Cycles' own (excluded-from-all) folders, so
-# they're named here.
+cmake --build "$BUILD" --config Release --target operandi_cycles
+# The GPU kernels live in Cycles' own (excluded-from-all) folders, so
+# they're named here. Each compile takes several GB of memory, so only a
+# few run at once (OPERANDI_CYCLES_KERNEL_JOBS, default 4).
 KERNELS=""
 [ "$CUDA" = ON ] && KERNELS="$KERNELS cycles_kernel_cuda"
 [ "$HIP" = ON ] && KERNELS="$KERNELS cycles_kernel_hip"
-# shellcheck disable=SC2086
-cmake --build "$BUILD" --config Release --target operandi_cycles $KERNELS
+if [ -n "$KERNELS" ]; then
+    # shellcheck disable=SC2086
+    cmake --build "$BUILD" --config Release --parallel "${OPERANDI_CYCLES_KERNEL_JOBS:-4}" --target $KERNELS
+fi
 cmake --install "$BUILD" --config Release
 
 # The precompiled pack ships some libraries (Embree, TBB, OpenImageIO,
