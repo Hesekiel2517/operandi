@@ -577,7 +577,13 @@ small header row at the top holds the preset pop-ups.
   as the tab's longest label, so labels hug their fields (the same rule
   as UIC-86). A label longer than about 45% of the panel width is cut off
   with "…", and the full text goes in its tooltip [OP]. Labels are Title
-  Case with no colon. [ref]
+  Case with no colon. [ref] In a panel too narrow for a label, see
+  UIC-319: it goes above its field instead of being cut.
+- **UIC-319** In a panel too narrow for a field's label (one UIC-111 would
+  cut off), the label goes on its own line above the field, left-aligned,
+  and the field spans the row; rows whose labels fit keep the three
+  columns. Any label or button text cut off with "…" shows its full text
+  in the tooltip. (The maintainer, 2026-11-30.)
 - **UIC-112** **Channel status light:** a small circle sits between label
   and field on every row whose value is a channel (something that can be
   keyed, linked or driven). It is the channel's status light, the same

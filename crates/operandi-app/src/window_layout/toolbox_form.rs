@@ -716,7 +716,9 @@ impl Operandi {
                     );
                     self.form_rects.insert(line.to_owned(), response.rect);
                     self.run_shown_variant(ui, control, line, &response);
-                    if let Some(tip) = self.button_tooltip(control, line) {
+                    let tip = self.button_tooltip(control, line).unwrap_or_default();
+                    let tip = crate::ui_text::with_cut_text(&response, &tip);
+                    if !tip.is_empty() {
                         response.on_hover_text(crate::ui_text::hover_text(&tip));
                     }
                     return;
@@ -836,7 +838,9 @@ impl Operandi {
         } else if response.clicked() {
             self.run_form_line(ui, control, line);
         }
-        if let Some(tip) = self.button_tooltip(control, line) {
+        let tip = self.button_tooltip(control, line).unwrap_or_default();
+        let tip = crate::ui_text::with_cut_text(&response, &tip);
+        if !tip.is_empty() {
             response.on_hover_text(crate::ui_text::hover_text(&tip));
         }
     }
@@ -1121,10 +1125,11 @@ impl Operandi {
             self.line_tooltip(line).unwrap_or_else(|| tip_name(face))
         };
         let names: Vec<String> = (0..controls.len()).map(tip_name).collect();
-        let response = response.on_hover_text(crate::ui_text::hover_text(&format!(
-            "{face_tip} · hold or right-click for {}",
-            names.join(", ")
-        )));
+        let tip = crate::ui_text::with_cut_text(
+            &response,
+            &format!("{face_tip} · hold or right-click for {}", names.join(", ")),
+        );
+        let response = response.on_hover_text(crate::ui_text::hover_text(&tip));
         if open {
             let mut picked = None;
             let area = egui::Area::new(Id::new(("form-flyout-list", key)))
@@ -1311,6 +1316,7 @@ impl Operandi {
         } else {
             self.form_tooltip(tooltip, line)
         };
+        let tip = crate::ui_text::with_cut_text(&response, &tip);
         response.on_hover_text(crate::ui_text::hover_text(&tip));
     }
 
@@ -1448,12 +1454,12 @@ impl Operandi {
                     })
                 })
                 .collect();
-            response.on_hover_text(crate::ui_text::hover_text(&format!(
-                "{label} · pick one: {}",
-                names.join(", ")
-            )));
+            let tip = format!("{label} · pick one: {}", names.join(", "));
+            let tip = crate::ui_text::with_cut_text(&response, &tip);
+            response.on_hover_text(crate::ui_text::hover_text(&tip));
         } else {
-            response.on_hover_text(crate::ui_text::hover_text(tooltip));
+            let tip = crate::ui_text::with_cut_text(&response, tooltip);
+            response.on_hover_text(crate::ui_text::hover_text(&tip));
         }
     }
 

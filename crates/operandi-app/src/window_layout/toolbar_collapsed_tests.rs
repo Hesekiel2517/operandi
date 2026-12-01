@@ -962,3 +962,78 @@ fn the_pop_out_draws_no_keys_on_its_buttons() {
         assert!(!shapes.contains(key), "{key} drawn on a button");
     }
 }
+
+#[test]
+fn a_cut_off_button_name_shows_in_full_in_its_tooltip() {
+    // UIC-319: a narrow pop-out row cuts "Automatic Retopology..." with
+    // "…" (the Collapsed and Compact styles draw their rows through these
+    // two buttons); its tooltip gets the whole name before its own text.
+    let (mut a, ctx) = collapsed();
+    let mut checked = 0;
+    let _ = ctx.run(Default::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            let wide = crate::toolbox::CommandButton {
+                size: vec2(400., 30.),
+                ..crate::toolbox::CommandButton::row(
+                    ui,
+                    "Automatic Retopology",
+                    "Automatic Retopology...",
+                    crate::toolbox::ButtonStyle::TextRow,
+                )
+            };
+            let r = a.command_button(ui, wide);
+            assert_eq!(crate::ui_text::with_cut_text(&r, "Shift+R"), "Shift+R");
+            let narrow = crate::toolbox::CommandButton {
+                size: vec2(90., 30.),
+                ..crate::toolbox::CommandButton::row(
+                    ui,
+                    "Automatic Retopology 2",
+                    "Automatic Retopology...",
+                    crate::toolbox::ButtonStyle::TextRow,
+                )
+            };
+            let r = a.command_button(ui, narrow);
+            assert_eq!(
+                crate::ui_text::with_cut_text(&r, "Shift+R"),
+                "Automatic Retopology...\nShift+R"
+            );
+            // A tool's own button (a long tool name in a narrow row).
+            let face = crate::toolbox::ToolFace {
+                active: false,
+                label: "Polygon Bevel With A Long Name",
+                tag: None,
+                binding: None,
+            };
+            let r = a.tool_cell(ui, Tool::Box, vec2(90., 30.), false, face);
+            assert_eq!(
+                crate::ui_text::with_cut_text(&r, "Shortcut: B"),
+                "Polygon Bevel With A Long Name\nShortcut: B"
+            );
+            checked += 1;
+        });
+    });
+    assert_eq!(checked, 1);
+}
+
+#[test]
+fn cut_text_is_added_to_a_tooltip_that_does_not_name_it() {
+    let ctx = Context::default();
+    let _ = ctx.run(Default::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            let r = ui.label("Selection Hit…");
+            assert_eq!(crate::ui_text::with_cut_text(&r, "Picks"), "Picks");
+            crate::ui_text::note_cut(&r, Some("Selection Hit Size"));
+            assert_eq!(
+                crate::ui_text::with_cut_text(&r, "How far a click picks"),
+                "Selection Hit Size\nHow far a click picks"
+            );
+            assert_eq!(crate::ui_text::with_cut_text(&r, ""), "Selection Hit Size");
+            assert_eq!(
+                crate::ui_text::with_cut_text(&r, "Selection Hit Size · 8 px"),
+                "Selection Hit Size · 8 px"
+            );
+            crate::ui_text::note_cut(&r, None);
+            assert_eq!(crate::ui_text::with_cut_text(&r, "Picks"), "Picks");
+        });
+    });
+}

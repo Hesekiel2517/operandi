@@ -1084,7 +1084,11 @@ impl Operandi {
             if response.clicked() {
                 self.execute(&line);
             }
-            if let Some(tip) = self.form_button_tooltip(&control, &line) {
+            let tip = self
+                .form_button_tooltip(&control, &line)
+                .unwrap_or_default();
+            let tip = crate::ui_text::with_cut_text(&response, &tip);
+            if !tip.is_empty() {
                 response.on_hover_text(tip);
             }
             return rect;
@@ -1110,7 +1114,11 @@ impl Operandi {
                 self.execute(&line);
             }
             let rect = response.rect;
-            if let Some(tip) = self.form_button_tooltip(&control, &line) {
+            let tip = self
+                .form_button_tooltip(&control, &line)
+                .unwrap_or_default();
+            let tip = crate::ui_text::with_cut_text(&response, &tip);
+            if !tip.is_empty() {
                 response.on_hover_text(tip);
             }
             return rect;
@@ -1185,7 +1193,8 @@ impl Operandi {
         if response.clicked() {
             self.execute(line);
         }
-        response.on_hover_text(self.workbench_icon_tip(c, line));
+        let tip = crate::ui_text::with_cut_text(&response, &self.workbench_icon_tip(c, line));
+        response.on_hover_text(tip);
         rect
     }
 

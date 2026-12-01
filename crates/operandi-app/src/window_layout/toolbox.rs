@@ -620,6 +620,17 @@ impl Operandi {
                 icon,
             );
         };
+        // UIC-319: a row label cut with "…" shows in full in the tooltip.
+        let label_x = match button.style {
+            ButtonStyle::IconRow(_) | ButtonStyle::Picture(_) => Some(row_text()),
+            ButtonStyle::TextRow => Some(8.),
+            _ => None,
+        };
+        let cut = label_x.is_some_and(|x| {
+            crate::button_variants::fit_label(ui, button.label, &font, rect.width() - x - 4.)
+                != button.label
+        });
+        crate::ui_text::note_cut(&response, cut.then_some(button.label));
         match button.style {
             ButtonStyle::Cell(icon) => {
                 paint_icon(
@@ -743,16 +754,20 @@ impl Operandi {
         };
         let response = self.tool_cell(ui, tool, size, icon_only, face);
         let clicked = response.clicked();
-        response.on_hover_text(crate::ui_text::hover_text(&format!(
-            "{} · {}. Click again to drop. Shortcut: {}",
-            tool.label(),
-            tool_info::info(tool).tooltip,
-            self.bindings
-                .get(tool.label())
-                .filter(|s| !s.is_empty())
-                .map(String::as_str)
-                .unwrap_or("unassigned"),
-        )));
+        let tip = crate::ui_text::with_cut_text(
+            &response,
+            &format!(
+                "{} · {}. Click again to drop. Shortcut: {}",
+                tool.label(),
+                tool_info::info(tool).tooltip,
+                self.bindings
+                    .get(tool.label())
+                    .filter(|s| !s.is_empty())
+                    .map(String::as_str)
+                    .unwrap_or("unassigned"),
+            ),
+        );
+        response.on_hover_text(crate::ui_text::hover_text(&tip));
         clicked
     }
 
@@ -807,13 +822,22 @@ impl Operandi {
         };
         if !icon_only {
             let x = if text_only { 8. } else { row_text() };
+            // A long name is cut with "…" and shows in full in the
+            // tooltip (UIC-319).
+            let font = crate::typography::standard_font();
+            let shown =
+                crate::button_variants::fit_label(ui, face.label, &font, rect.width() - x - 4.);
+            let cut = shown != face.label;
+            crate::ui_text::note_cut(&response, cut.then_some(face.label));
             ui.painter().text(
                 rect.left_center() + vec2(x, 0.),
                 Align2::LEFT_CENTER,
-                face.label,
-                crate::typography::standard_font(),
+                shown,
+                font,
                 text,
             );
+        } else {
+            crate::ui_text::note_cut(&response, None);
         }
         // The Collapsed pop-out draws no keys (they stay in the
         // tooltips), nor does Compact with names unless the form asks

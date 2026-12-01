@@ -22,6 +22,11 @@ Other kinds of item (cameras, lights, the render item) show their own
 pages. A shader tree layer's settings show here when you click it in the
 [Shader Tree](shader-tree.md).
 
+In a narrow panel, a label too long to fit beside its field sits on its
+own line above it, and the field takes the whole width underneath.
+Anything cut short with "…" (a label, a checkbox's text, a tool
+button's name) shows in full in its tooltip.
+
 ## Common tasks
 
 - **Type an exact value**: click a field, type, and press **Return**.
