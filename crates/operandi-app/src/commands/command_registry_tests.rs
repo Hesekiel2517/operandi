@@ -2,9 +2,9 @@
 //! the typed parser in both directions, and the UIC-164 check: every menu
 //! entry, toolbox button and property row runs a command, or is a known
 //! gap listed in `command_registry_gaps.rs`.
-use super::tests::{box_app, draw};
-use super::*;
 use crate::command_registry_gaps::{CHROME_EXEMPT, KNOWN_GAPS};
+use crate::tests::{box_app, draw};
+use crate::*;
 use operandi_core::command_registry::{self as registry, ArgType, TOOL_IDS};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1049,7 +1049,7 @@ fn shading_rows_driven_through_the_panel_part_3() {
 /// Every third layer kind, starting at `part`: each row clicked and
 /// dragged must run its own command.
 fn shading_rows_driven(part: usize) {
-    use super::tests::pointer;
+    use crate::tests::pointer;
     use operandi_core::shader_tree::{NewLayer, Node};
     let size = vec2(1440., 4000.);
     let ctx = Context::default();

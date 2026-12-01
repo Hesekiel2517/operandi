@@ -55,16 +55,24 @@ use controls::{
 #[cfg(test)]
 #[allow(unused_imports)]
 use controls::{number_field_tests, numeric_tab_tests, scrub_tests, tree_list_tests};
-#[path = "commands/command_history.rs"]
-mod command_history;
-#[path = "commands/command_history_ui.rs"]
-mod command_history_ui;
-mod create_tools;
-#[path = "commands/view_camera.rs"]
-mod view_camera;
+mod commands;
+#[cfg(feature = "qa")]
+#[allow(unused_imports)]
+use commands::qa;
+#[allow(unused_imports)]
+use commands::{
+    command, command_handlers, command_history, command_history_ui, i2_route, identity_audit, mcp,
+    mcp_pointer, python_ui, view_camera,
+};
 #[cfg(test)]
-#[path = "viewport/work_plane_tests.rs"]
-mod work_plane_tests;
+#[allow(unused_imports)]
+use commands::{
+    command_contract_tests, command_history_tests, command_line_tests, command_names_tests,
+    command_registry_gaps, command_registry_tests, doors_tests, guide_menus_tests,
+    guide_python_tests, guide_shortcuts_tests, mcp_pointer_tests, monkey_tests, python_ui_tests,
+    ui_inventory,
+};
+mod create_tools;
 #[allow(unused_imports)]
 use create_tools::radius_feedback;
 #[cfg(test)]
@@ -257,8 +265,25 @@ use edges::{bridge_panel, edge_panel, vertex_panel};
 #[cfg(test)]
 #[allow(unused_imports)]
 use edges::{edge_loop_delete_tests, edge_tab_tests, vertex_panel_tests};
-#[path = "window_layout/button_variants.rs"]
-mod button_variants;
+mod window_layout;
+#[allow(unused_imports)]
+use window_layout::{
+    button_variants, dialog_place, floating, floating_level, form, form_app, form_editor,
+    form_icons, layout, layout_keys, layouts_edit, option_row, palettes, panel_close, panel_dot,
+    panel_maximize, panel_popover, panel_registry, panels, part_center_menu, side_tabs, tool_form,
+    tool_split, tool_tab_cycle, toolbar_collapsed, toolbar_mode, toolbox, toolbox_form,
+    view_tab_presets, views, window_pie, window_state, workbench, workspace,
+};
+#[cfg(test)]
+#[allow(unused_imports)]
+use window_layout::{
+    button_variants_tests, form_editor_pie_tests, form_editor_tests, form_icons_tests,
+    layout_keys_tests, layout_tests, layouts_edit_tests, layouts_tests, palettes_tests,
+    pane_border_press_tests, panel_dot_tests, panel_maximize_tests, panel_popover_tests,
+    reset_layout_dock_tests, tool_tab_cycle_tests, toolbar_buttons_tests, toolbar_collapsed_tests,
+    toolbar_mode_tests, toolbox_form_tests, toolbox_sets_tests, tooltip_names_tests,
+    window_pie_tests, workbench_tests,
+};
 mod tools;
 #[allow(unused_imports)]
 use tools::{
@@ -290,19 +315,6 @@ use settings::{
     history_limit_more_tests, history_limit_tests, preferences_tier1_tests,
     preferences_tier2_tests, prefs_checkbox_tests,
 };
-#[path = "commands/command.rs"]
-mod command;
-#[cfg(test)]
-#[path = "commands/command_contract_tests.rs"]
-mod command_contract_tests;
-#[path = "commands/command_handlers.rs"]
-mod command_handlers;
-#[cfg(test)]
-#[path = "commands/command_registry_gaps.rs"]
-mod command_registry_gaps;
-#[cfg(test)]
-#[path = "commands/command_registry_tests.rs"]
-mod command_registry_tests;
 mod deformers;
 #[allow(unused_imports)]
 use deformers::{deform_panel, falloff_panel};
@@ -313,8 +325,6 @@ use deformers::{
     falloff_batch5_tests, falloff_batch6_tests, falloff_noise_scale_tests, falloff_panel_tests,
     soft_move_falloff_tests, surface_tool_states_live_tests, tweak_tests, weights_distortion_tests,
 };
-#[path = "window_layout/dialog_place.rs"]
-mod dialog_place;
 mod materials;
 #[allow(unused_imports)]
 use materials::{
@@ -342,21 +352,6 @@ mod duplication;
 use duplication::duplicate_tools_tests;
 #[allow(unused_imports)]
 use duplication::{duplicate_panel, duplicate_transform_panel};
-#[path = "window_layout/form/mod.rs"]
-mod form;
-#[path = "window_layout/form_app.rs"]
-mod form_app;
-#[cfg(test)]
-#[path = "commands/guide_menus_tests.rs"]
-mod guide_menus_tests;
-#[cfg(test)]
-#[path = "commands/guide_python_tests.rs"]
-mod guide_python_tests;
-#[cfg(test)]
-#[path = "commands/guide_shortcuts_tests.rs"]
-mod guide_shortcuts_tests;
-#[path = "commands/i2_route.rs"]
-mod i2_route;
 mod kits;
 #[allow(unused_imports)]
 use kits::kit_manager;
@@ -380,55 +375,13 @@ use selections::{lasso, select_panel, select_tools_ui, selection_set_dialog};
 use selections::{
     lasso_ui_tests, multi_active_tests, select_tab_tests, selection_ui_tests, taz_kits_ui_tests,
 };
-#[path = "window_layout/layout.rs"]
-mod layout;
-#[path = "window_layout/layout_keys.rs"]
-mod layout_keys;
 mod layouts;
-#[path = "window_layout/layouts_edit.rs"]
-mod layouts_edit;
-#[path = "commands/mcp.rs"]
-mod mcp;
-#[path = "commands/mcp_pointer.rs"]
-mod mcp_pointer;
-#[cfg(test)]
-#[path = "commands/mcp_pointer_tests.rs"]
-mod mcp_pointer_tests;
-#[cfg(test)]
-#[path = "commands/monkey_tests.rs"]
-mod monkey_tests;
 mod sculpting;
 #[allow(unused_imports)]
 use sculpting::{multires_ui, remesh_dialog, sculpt_ui};
 #[cfg(test)]
 #[allow(unused_imports)]
 use sculpting::{multires_ui_tests, sculpt_ui_tests};
-#[path = "window_layout/option_row.rs"]
-mod option_row;
-#[cfg(test)]
-#[path = "window_layout/pane_border_press_tests.rs"]
-mod pane_border_press_tests;
-#[path = "window_layout/panel_close.rs"]
-mod panel_close;
-#[path = "window_layout/panel_dot.rs"]
-mod panel_dot;
-#[cfg(test)]
-#[path = "window_layout/panel_dot_tests.rs"]
-mod panel_dot_tests;
-#[path = "window_layout/panel_maximize.rs"]
-mod panel_maximize;
-#[cfg(test)]
-#[path = "window_layout/panel_maximize_tests.rs"]
-mod panel_maximize_tests;
-#[path = "window_layout/panel_popover.rs"]
-mod panel_popover;
-#[cfg(test)]
-#[path = "window_layout/panel_popover_tests.rs"]
-mod panel_popover_tests;
-#[path = "window_layout/panel_registry.rs"]
-mod panel_registry;
-#[path = "window_layout/panels.rs"]
-mod panels;
 mod uv;
 #[allow(unused_imports)]
 use uv::{
@@ -437,53 +390,14 @@ use uv::{
 #[cfg(test)]
 #[allow(unused_imports)]
 use uv::{uv_dialogs_tests, uv_editing_tests};
-#[path = "commands/python_ui.rs"]
-mod python_ui;
-#[cfg(test)]
-#[path = "commands/python_ui_tests.rs"]
-mod python_ui_tests;
-#[cfg(feature = "qa")]
-#[path = "commands/qa.rs"]
-mod qa;
-#[cfg(test)]
-#[path = "window_layout/reset_layout_dock_tests.rs"]
-mod reset_layout_dock_tests;
-#[path = "window_layout/side_tabs.rs"]
-mod side_tabs;
 mod topology_tools;
 #[allow(unused_imports)]
 use topology_tools::{topology_mode, topology_pen_ui, topology_tab, topology_tools_ui};
 #[cfg(test)]
 #[allow(unused_imports)]
 use topology_tools::{topology_mode_tests, topology_pen_ui_tests, topology_tools_ui_tests};
-#[path = "window_layout/part_center_menu.rs"]
-mod part_center_menu;
 mod theme;
-#[path = "window_layout/tool_form.rs"]
-mod tool_form;
-#[path = "window_layout/tool_split.rs"]
-mod tool_split;
-#[path = "window_layout/tool_tab_cycle.rs"]
-mod tool_tab_cycle;
-#[path = "window_layout/toolbar_collapsed.rs"]
-mod toolbar_collapsed;
-#[path = "window_layout/toolbar_mode.rs"]
-mod toolbar_mode;
-#[path = "window_layout/toolbox.rs"]
-mod toolbox;
-#[cfg(test)]
-#[path = "commands/ui_inventory.rs"]
-mod ui_inventory;
 mod uv_view;
-#[path = "window_layout/window_pie.rs"]
-mod window_pie;
-#[cfg(test)]
-#[path = "window_layout/window_pie_tests.rs"]
-mod window_pie_tests;
-#[path = "window_layout/window_state.rs"]
-mod window_state;
-#[path = "window_layout/workspace.rs"]
-mod workspace;
 use camera::{Camera, View};
 use eframe::egui::{self, *};
 use glam::DVec3;
@@ -4176,33 +4090,25 @@ pub(crate) fn same_document(a: &Scene, b: &Scene) -> bool {
             .all(|(x, y)| operandi_core::Shared::same(x.mesh.shared(), y.mesh.shared()))
         && a == b
 }
-#[path = "window_layout/floating.rs"]
-mod floating;
-#[path = "window_layout/floating_level.rs"]
-mod floating_level;
-#[path = "window_layout/form_editor.rs"]
-mod form_editor;
-#[cfg(test)]
-#[path = "window_layout/form_editor_pie_tests.rs"]
-mod form_editor_pie_tests;
-#[cfg(test)]
-#[path = "window_layout/form_editor_tests.rs"]
-mod form_editor_tests;
-#[path = "window_layout/form_icons.rs"]
-mod form_icons;
-#[cfg(test)]
-#[path = "window_layout/form_icons_tests.rs"]
-mod form_icons_tests;
-#[path = "window_layout/palettes.rs"]
-mod palettes;
-#[cfg(test)]
-#[path = "window_layout/palettes_tests.rs"]
-mod palettes_tests;
-#[path = "window_layout/view_tab_presets.rs"]
-mod view_tab_presets;
 mod viewport;
-#[path = "window_layout/views.rs"]
-mod views;
+#[cfg(test)]
+#[allow(unused_imports)]
+use viewport::handle_tracking_tests;
+#[cfg(test)]
+#[allow(unused_imports)]
+use viewport::item_outline_tests;
+#[cfg(test)]
+#[allow(unused_imports)]
+use viewport::item_rollover_tests;
+#[cfg(test)]
+#[allow(unused_imports)]
+use viewport::meshop_handles_tests;
+#[cfg(test)]
+#[allow(unused_imports)]
+use viewport::pick_glyphs_tests;
+#[cfg(test)]
+#[allow(unused_imports)]
+use viewport::work_plane_tests;
 /// One "does this scene need saving?" rule for the open scene and the
 /// parked ones alike (Astra P8-002: a parked tab's numeric preview was
 /// skipped by Quit): the scene differs from the saved one, or an Ellipsoid
@@ -4349,81 +4255,6 @@ mod app_bundle_icon_tests {
 #[cfg(test)]
 mod bevel_gizmo_tests;
 #[cfg(test)]
-#[path = "window_layout/button_variants_tests.rs"]
-mod button_variants_tests;
-#[cfg(test)]
-#[path = "commands/command_history_tests.rs"]
-mod command_history_tests;
-#[cfg(test)]
-#[path = "commands/command_line_tests.rs"]
-mod command_line_tests;
-#[cfg(test)]
-#[path = "commands/command_names_tests.rs"]
-mod command_names_tests;
-#[cfg(test)]
 mod handle_arrow_tests;
 #[cfg(test)]
-#[path = "viewport/item_outline_tests.rs"]
-mod item_outline_tests;
-#[cfg(test)]
-#[path = "viewport/item_rollover_tests.rs"]
-mod item_rollover_tests;
-#[cfg(test)]
-#[path = "window_layout/layout_keys_tests.rs"]
-mod layout_keys_tests;
-#[cfg(test)]
-#[path = "window_layout/layout_tests.rs"]
-mod layout_tests;
-#[cfg(test)]
-#[path = "window_layout/layouts_edit_tests.rs"]
-mod layouts_edit_tests;
-#[cfg(test)]
-#[path = "window_layout/layouts_tests.rs"]
-mod layouts_tests;
-#[cfg(test)]
-#[path = "viewport/pick_glyphs_tests.rs"]
-mod pick_glyphs_tests;
-#[cfg(test)]
 mod tests;
-#[cfg(test)]
-#[path = "window_layout/tool_tab_cycle_tests.rs"]
-mod tool_tab_cycle_tests;
-#[cfg(test)]
-#[path = "window_layout/toolbar_buttons_tests.rs"]
-mod toolbar_buttons_tests;
-#[cfg(test)]
-#[path = "window_layout/toolbar_collapsed_tests.rs"]
-mod toolbar_collapsed_tests;
-#[cfg(test)]
-#[path = "window_layout/toolbar_mode_tests.rs"]
-mod toolbar_mode_tests;
-#[path = "window_layout/toolbox_form.rs"]
-mod toolbox_form;
-#[cfg(test)]
-#[path = "window_layout/toolbox_form_tests.rs"]
-mod toolbox_form_tests;
-#[cfg(test)]
-#[path = "window_layout/toolbox_sets_tests.rs"]
-mod toolbox_sets_tests;
-#[cfg(test)]
-#[path = "window_layout/tooltip_names_tests.rs"]
-mod tooltip_names_tests;
-#[path = "window_layout/workbench.rs"]
-mod workbench;
-#[cfg(test)]
-#[path = "window_layout/workbench_tests.rs"]
-mod workbench_tests;
-
-#[cfg(test)]
-#[path = "commands/doors_tests.rs"]
-mod doors_tests;
-#[cfg(test)]
-#[path = "viewport/meshop_handles_tests.rs"]
-mod meshop_handles_tests;
-
-#[path = "commands/identity_audit.rs"]
-mod identity_audit;
-
-#[cfg(test)]
-#[path = "viewport/handle_tracking_tests.rs"]
-mod handle_tracking_tests;

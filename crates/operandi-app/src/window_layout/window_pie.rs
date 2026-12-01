@@ -46,11 +46,11 @@
 //! the maintainer. Ctrl+Space stays the View pie (UIC-19).
 //!
 //! None of this is an undo step: it is layout, not scene.
-use super::*;
 use crate::command_handlers::Commands;
 use crate::floating::Panel;
 use crate::panel_registry::{self, PanelKind};
 use crate::prefs_file::PrefsFile;
+use crate::*;
 use operandi_core::command_registry::{self as table, Area};
 use operandi_core::command_runtime::CommandState;
 use operandi_layout::{Layout, Pane, Side, Slot};

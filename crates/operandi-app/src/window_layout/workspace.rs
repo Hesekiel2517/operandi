@@ -1,13 +1,13 @@
 //! Scoped workspace controls. UI layout/configuration never owns modeling data.
-use super::*;
 use crate::prefs_file::PrefsFile;
 use crate::unavailable::Gate;
+use crate::*;
 use theme::workspace as palette;
 
 /// GL-13: a Group Locator's own Properties tab.
-pub(super) const GROUP_LOCATOR_TAB: &str = "Group Locator";
+pub(crate) const GROUP_LOCATOR_TAB: &str = "Group Locator";
 use operandi_core::locator::PARENT_TO_GROUP_LOCATOR;
-pub(super) fn number_text(value: f64, unit: &str) -> String {
+pub(crate) fn number_text(value: f64, unit: &str) -> String {
     // Distances show in the user's Distance Units.
     if unit == " m" {
         return operandi_core::units::format_distance(value);
@@ -27,7 +27,7 @@ impl Operandi {
     /// A component-mode button. Its width comes from the base label so a
     /// held modifier never reflows the bar; label, lit state and shortcut
     /// hint come from whatever the button resolves to (button_variants.rs).
-    pub(super) fn component_button(
+    pub(crate) fn component_button(
         &mut self,
         ui: &mut Ui,
         button: button_variants::ButtonId,
@@ -94,7 +94,7 @@ impl Operandi {
         let why = self.action_unavailable(shown.action);
         crate::unavailable::explain(response, why).on_hover_text(tooltip)
     }
-    pub(super) fn right_sidebar(&mut self, ctx: &Context) {
+    pub(crate) fn right_sidebar(&mut self, ctx: &Context) {
         let items = !self.is_floating(floating::Panel::Items);
         let properties = !self.is_floating(floating::Panel::Properties);
         if !items && !properties {
@@ -165,7 +165,7 @@ impl Operandi {
                 self.command_history_dock(ui);
             });
     }
-    pub(super) fn command_history_strip(&mut self, ctx: &Context) {
+    pub(crate) fn command_history_strip(&mut self, ctx: &Context) {
         TopBottomPanel::bottom("command-entry")
             .frame(Frame::side_top_panel(&ctx.style()).inner_margin(4.))
             .show(ctx, |ui| self.command_history_dock(ui));
@@ -173,12 +173,12 @@ impl Operandi {
 
     /// True while a group shows the Shader Tree in front (its Properties
     /// then show the selected layer).
-    pub(super) fn shading_tab(&self) -> bool {
+    pub(crate) fn shading_tab(&self) -> bool {
         self.front_panel(panel_registry::PanelKind::ShaderTree)
     }
     /// The Mesh Stack tab is in front with an op of the active mesh selected:
     /// Properties shows that op (MO-10, MO-19).
-    pub(super) fn mesh_op_tab(&self) -> bool {
+    pub(crate) fn mesh_op_tab(&self) -> bool {
         let Some((item, op)) = self.selected_mesh_op() else {
             return false;
         };
@@ -188,7 +188,7 @@ impl Operandi {
                 if i == item.id && o == op)
     }
     /// Is `kind` the front tab of either panel group?
-    pub(super) fn front_panel(&self, kind: panel_registry::PanelKind) -> bool {
+    pub(crate) fn front_panel(&self, kind: panel_registry::PanelKind) -> bool {
         [
             (floating::Panel::Items, &self.upper_frame),
             (floating::Panel::Properties, &self.lower_frame),
@@ -199,19 +199,19 @@ impl Operandi {
                 && (!self.layouts.mixed_dock || self.dock_group_visible(panel))
         }) || self.dock_tab_visible(kind)
     }
-    pub(super) fn focus_scene_list(&mut self, ui: &Ui, kind: panel_registry::PanelKind) {
+    pub(crate) fn focus_scene_list(&mut self, ui: &Ui, kind: panel_registry::PanelKind) {
         self.scene_focus_tab = Some(kind);
         ui.memory_mut(|m| m.request_focus(Id::new("scene-list-focus")));
     }
     /// The upper panel group (Items, Shader Tree, Groups by default).
-    pub(super) fn items_section(&mut self, ui: &mut Ui, upper: Rect) {
+    pub(crate) fn items_section(&mut self, ui: &mut Ui, upper: Rect) {
         self.group_section(ui, upper, upper, false);
     }
     /// The lower panel group (Properties by default).
-    pub(super) fn properties_section(&mut self, ui: &mut Ui, lower: Rect) {
+    pub(crate) fn properties_section(&mut self, ui: &mut Ui, lower: Rect) {
         self.group_section(ui, lower, lower, true);
     }
-    pub(super) fn sidebar_group(&self, panel: floating::Panel) -> &panel_registry::PanelGroup {
+    pub(crate) fn sidebar_group(&self, panel: floating::Panel) -> &panel_registry::PanelGroup {
         match panel {
             floating::Panel::Items => &self.upper_frame,
             floating::Panel::Properties => &self.lower_frame,
@@ -219,7 +219,7 @@ impl Operandi {
         }
     }
 
-    pub(super) fn sidebar_group_mut(
+    pub(crate) fn sidebar_group_mut(
         &mut self,
         panel: floating::Panel,
     ) -> &mut panel_registry::PanelGroup {
@@ -232,7 +232,7 @@ impl Operandi {
 
     /// One panel group: its tabs and "+" (UIC-155/156), its corner dot,
     /// then the front panel, drawn through the registry (UIC-157).
-    pub(super) fn group_section(&mut self, ui: &mut Ui, area: Rect, dock_rect: Rect, lower: bool) {
+    pub(crate) fn group_section(&mut self, ui: &mut Ui, area: Rect, dock_rect: Rect, lower: bool) {
         use panel_registry::{PanelKind, TabAction};
         let float = if lower {
             floating::Panel::Properties
@@ -332,7 +332,7 @@ impl Operandi {
         }
     }
 
-    pub(super) fn registry_panel_body(
+    pub(crate) fn registry_panel_body(
         &mut self,
         ui: &mut Ui,
         area: Rect,
@@ -373,7 +373,7 @@ impl Operandi {
     /// Selected-item Properties: category tabs down the right edge, one per
     /// kind of property the selection has, and the rows beside them.
     /// `tabs_id` keeps two copies (the panel and Mini Properties) apart.
-    pub(super) fn properties_body(&mut self, ui: &mut Ui, body: Rect, tabs_id: &str) {
+    pub(crate) fn properties_body(&mut self, ui: &mut Ui, body: Rect, tabs_id: &str) {
         // A selected op adds one tab per falloff, named after it (MSF-04).
         let owned: Vec<String> = if self.mesh_op_tab() {
             self.mesh_op_tabs()
@@ -446,7 +446,7 @@ impl Operandi {
         });
     }
     /// The Properties panel's categories for what is selected now.
-    pub(super) fn property_tabs(&self) -> Vec<&'static str> {
+    pub(crate) fn property_tabs(&self) -> Vec<&'static str> {
         use operandi_core::shader_tree::NodeKind;
         if self.mesh_op_tab() {
             return vec![crate::mesh_stack_ui::MESH_OP_TAB];
@@ -576,7 +576,7 @@ impl Operandi {
     }
     /// The selected items Item Transform edits: the primary first, then the
     /// others (UIC-56/57).
-    pub(super) fn transform_targets(&self) -> Vec<operandi_core::Item> {
+    pub(crate) fn transform_targets(&self) -> Vec<operandi_core::Item> {
         self.common_targets()
             .iter()
             .filter_map(|id| self.editor.scene.item(*id))
@@ -588,7 +588,7 @@ impl Operandi {
     /// selected, unlocked item as one undo step under `gesture`. `starts`
     /// adds it to each item's own start values instead (an arrow drag).
     /// `mode` spreads the edit over the group's other axes (UIC-56/57).
-    pub(super) fn set_transform_channel(
+    pub(crate) fn set_transform_channel(
         &mut self,
         prefix: &str,
         axis: usize,
@@ -884,7 +884,7 @@ impl Operandi {
 
     /// MP-03: the selected item's short view for Mini Properties: Name and
     /// the Item Transform (Position, Rotation, Scale).
-    pub(super) fn item_mini_properties(&mut self, ui: &mut Ui) {
+    pub(crate) fn item_mini_properties(&mut self, ui: &mut Ui) {
         self.item_properties_view(ui, "", true);
     }
 
@@ -1238,7 +1238,7 @@ impl Operandi {
             }
         });
     }
-    pub(super) fn command_entry(&mut self, ui: &mut Ui) {
+    pub(crate) fn command_entry(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.label("Command");
             let response = ui.add(
@@ -1279,7 +1279,7 @@ impl Operandi {
             }
         });
     }
-    pub(super) fn action_context_choice(
+    pub(crate) fn action_context_choice(
         &mut self,
         ui: &mut Ui,
         button: Button<'_>,
@@ -1299,11 +1299,11 @@ impl Operandi {
     /// An Action Center chosen by name (the menu, a pie). A Snaps and
     /// Precision preset still waiting for its centre click stops waiting:
     /// the choice is the centre now, and a later press mustn't replace it.
-    pub(super) fn choose_action_context(&mut self, context: ActionContext) {
+    pub(crate) fn choose_action_context(&mut self, context: ActionContext) {
         self.preset_center_click = false;
         self.run(Command::ActionContext(context));
     }
-    pub(super) fn context_bar(&mut self, ui: &mut Ui) {
+    pub(crate) fn context_bar(&mut self, ui: &mut Ui) {
         // N31 (Jason, 2026-11-17): the button names the action centre in use
         // and is lit (UIC-01) whenever it isn't None. AC-RULES v6 section
         // 3: the label is the centre, plus the axis when it isn't the
@@ -1396,7 +1396,7 @@ impl Operandi {
     }
     /// SEL-IT-01..03: Parent To and Unparent, each with or without keeping
     /// the item's world position.
-    pub(super) fn parent_menu(&mut self, ui: &mut Ui, item: u64, parent: Option<u64>) {
+    pub(crate) fn parent_menu(&mut self, ui: &mut Ui, item: u64, parent: Option<u64>) {
         let idle = self.editor.session.live.is_none();
         let others: Vec<(u64, String)> = self
             .editor
@@ -1617,7 +1617,7 @@ impl Operandi {
             }
         });
     }
-    pub(super) fn workspace_dialogs(&mut self, ctx: &Context) {
+    pub(crate) fn workspace_dialogs(&mut self, ctx: &Context) {
         let mut open = self.show_plane;
         if open {
             let (still_open, _) = self.palette_window(ctx, "work-plane", "Work Plane Settings", [330., 420.], None, |app, ui| {
@@ -1756,12 +1756,12 @@ impl Operandi {
         }
         self.show_diagnostics = open;
     }
-    pub(super) fn load_layout(&mut self, ctx: &Context) {
+    pub(crate) fn load_layout(&mut self, ctx: &Context) {
         let path = self.environment.paths().layout();
         self.load_layout_from(ctx, &path);
     }
     /// Apply panel widths and the Scenes/Properties split from a layout file.
-    pub(super) fn load_layout_from(&mut self, ctx: &Context, path: &std::path::Path) {
+    pub(crate) fn load_layout_from(&mut self, ctx: &Context, path: &std::path::Path) {
         if let Ok(bytes) = std::fs::read(path)
             && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes)
         {
@@ -1818,7 +1818,7 @@ impl Operandi {
     }
     /// The side panels in the old layout.json format: File > Project
     /// Presets' Layout preset, and the migration's source (layouts.rs).
-    pub(super) fn layout_json(&self, ctx: &Context) -> String {
+    pub(crate) fn layout_json(&self, ctx: &Context) -> String {
         let width = |id, default| {
             egui::containers::panel::PanelState::load(ctx, Id::new(id))
                 .map_or(default, |s| s.rect.width())

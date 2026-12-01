@@ -6,9 +6,9 @@
 //! answered here between frames ([`Operandi::python_frame`]), through the
 //! same path as a typed line (`execute_reporting`, UIC-160), so the window
 //! stays live and Stop works while it runs.
-use super::*;
 use crate::command_handlers::Commands;
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::command_registry::{self as table, Area};
 use operandi_python::{Host, Outcome, Printed, Script, Source};
 use std::time::Duration;
@@ -242,18 +242,18 @@ impl Operandi {
     }
 
     /// The Scripts folder in the user's Operandi data folder.
-    pub(super) fn scripts_folder(&self) -> PathBuf {
+    pub(crate) fn scripts_folder(&self) -> PathBuf {
         self.environment.paths().data_root().join("Scripts")
     }
 
     /// Runs the file the Run Script… panel chose.
-    pub(super) fn python_run_file(&mut self, path: &std::path::Path) {
+    pub(crate) fn python_run_file(&mut self, path: &std::path::Path) {
         let line = format!("operandi.python.run file:{{{}}}", path.display());
         self.execute_from(operandi_core::Source::Menu, &line);
     }
 
     /// Starts `source` (one script at a time); the console shows it.
-    pub(super) fn python_start(&mut self, source: Source) {
+    pub(crate) fn python_start(&mut self, source: Source) {
         if self.python.running() {
             self.refuse(operandi_python::BUSY);
             return;
@@ -281,7 +281,7 @@ impl Operandi {
     }
 
     /// Stop / Ctrl+C: `false` when nothing runs.
-    pub(super) fn python_stop(&mut self) -> bool {
+    pub(crate) fn python_stop(&mut self) -> bool {
         match &self.python.running {
             Some((script, _)) => {
                 script.stop();
@@ -294,7 +294,7 @@ impl Operandi {
 
     /// Once a frame: answer the running script's calls (up to
     /// [`FRAME_BUDGET`]), show what it printed, and the console window.
-    pub(super) fn python_frame(&mut self, ctx: &Context) {
+    pub(crate) fn python_frame(&mut self, ctx: &Context) {
         static WAKER: std::sync::Once = std::sync::Once::new();
         WAKER.call_once(|| {
             let ctx = ctx.clone();
@@ -435,7 +435,7 @@ impl Operandi {
         }
     }
 
-    pub(super) fn python_console_ui(&mut self, ui: &mut Ui) {
+    pub(crate) fn python_console_ui(&mut self, ui: &mut Ui) {
         let error = ui.visuals().error_fg_color;
         let weak = ui.visuals().weak_text_color();
         let row = ui.text_style_height(&egui::TextStyle::Monospace) + 8.;

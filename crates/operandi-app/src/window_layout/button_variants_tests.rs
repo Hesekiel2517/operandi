@@ -1,6 +1,6 @@
 //! MB-01..15: modifier-key button variants, driven through real egui frames.
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 use button_variants::{ButtonId, Mods};
 
 fn frame(a: &mut Operandi, ctx: &Context, mods: Modifiers, events: Vec<Event>) -> FullOutput {

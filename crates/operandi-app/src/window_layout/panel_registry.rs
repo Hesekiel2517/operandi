@@ -11,8 +11,8 @@
 //! as tabs. Panel state (selection, search, scroll) belongs to the panel
 //! kind, so each kind is open at most once in the layout (provisional): the
 //! "+" menu greys a kind that is already open.
-use super::*;
 use crate::unavailable::Gate;
+use crate::*;
 use serde::{Deserialize, Serialize};
 
 /// The kinds of panel that can sit in a panel group.
@@ -430,7 +430,7 @@ impl Operandi {
     /// a ▾ for tabs that don't fit, then "+". Returns each shown tab's
     /// response (the caller adds its right-click menu: Float Panel, Float
     /// Tab, Close Tab) and what the user asked for.
-    pub(super) fn group_tabs(
+    pub(crate) fn group_tabs(
         group: &mut PanelGroup,
         ui: &mut Ui,
         open_elsewhere: &[PanelKind],

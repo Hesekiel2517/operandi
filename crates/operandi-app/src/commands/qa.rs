@@ -1,6 +1,6 @@
 //! Explicit opt-in application render harness. Never enabled in the delivered
 //! bundle. Uses eframe's own capture, not a screenshot of any other application.
-use super::*;
+use crate::*;
 pub fn offscreen_requested() -> bool {
     std::env::var_os("OPERANDI_QA_OFFSCREEN").is_some()
 }

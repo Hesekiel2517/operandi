@@ -1,10 +1,10 @@
-use super::*;
 use crate::unavailable::Gate;
+use crate::*;
 
 /// The kinds of Tool Properties panel, each a declared field list
 /// (`tool_form::ToolFields`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ToolPanel {
+pub(crate) enum ToolPanel {
     Utility,
     /// The active sculpt brush (sculpt_ui.rs).
     Sculpt,
@@ -25,7 +25,7 @@ pub(super) enum ToolPanel {
 }
 
 impl Operandi {
-    pub(super) fn number(
+    pub(crate) fn number(
         &mut self,
         ui: &mut Ui,
         key: &str,
@@ -328,7 +328,7 @@ impl Operandi {
     /// The Tool Properties header: the name of the tool whose properties
     /// show below it, or "Tool Properties" when no tool is on. Follows the
     /// same order as `parameters`, so the header names what the panel shows.
-    pub(super) fn tool_properties_title(&self) -> &'static str {
+    pub(crate) fn tool_properties_title(&self) -> &'static str {
         if let Some(utility) = &self.utility {
             return utility.label();
         }
@@ -378,7 +378,7 @@ impl Operandi {
 
     /// Which panel Tool Properties shows: one order for drawing, confirming
     /// and the header.
-    pub(super) fn tool_panel_kind(&self) -> ToolPanel {
+    pub(crate) fn tool_panel_kind(&self) -> ToolPanel {
         let e = &self.editor;
         if self.utility.is_some() {
             ToolPanel::Utility
@@ -418,7 +418,7 @@ impl Operandi {
     }
 
     /// Tool Properties: the active tool's declared field list.
-    pub(super) fn parameters(&mut self, ui: &mut Ui) {
+    pub(crate) fn parameters(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = crate::form::layout::panel::ROW_GAP;
         self.tool_parameters(ui);
         // FO-10/16: one section per falloff layer under the tool's rows (or
@@ -433,7 +433,7 @@ impl Operandi {
             self.tool_panel::<background_ui::BackgroundFields>(ui);
         }
     }
-    pub(super) fn tool_parameters(&mut self, ui: &mut Ui) {
+    pub(crate) fn tool_parameters(&mut self, ui: &mut Ui) {
         #[cfg(feature = "painting")]
         if self.painting.brush.tool.is_some() || self.painting.brush.lasso_mode {
             self.paint_properties(ui);
@@ -479,7 +479,7 @@ impl Operandi {
     /// under it (`parameters`). False while a field is refused. GitHub #16:
     /// only the tool's rows used to be confirmed, so a typed or scrubbed
     /// falloff value (Noise Scale) never reached the falloff.
-    pub(super) fn confirm_tool_fields(&mut self) -> bool {
+    pub(crate) fn confirm_tool_fields(&mut self) -> bool {
         let tool = self.confirm_tool_rows();
         let falloff = self.editor.spatial_falloff.is_none()
             || self.confirm_form::<falloff_panel::FalloffFields>();
@@ -508,7 +508,7 @@ impl Operandi {
         }
     }
 
-    pub(super) fn toolbar(&mut self, ctx: &Context) {
+    pub(crate) fn toolbar(&mut self, ctx: &Context) {
         // Jason, 2026-11-22: on Windows and Linux the menu bar (File…Help)
         // has its own row at the very top of the window, with the tool set
         // bar below it (UIC-11: under the menu bar sits the layout bar).
@@ -572,7 +572,7 @@ impl Operandi {
     /// The mode bar: Selection modes, Action Center, Falloff, Symmetry,
     /// constraints, snapping, Work Plane, Drop Action, Render and Preview.
     /// Its grip moves it between the window's top and bottom.
-    pub(super) fn mode_bar(&mut self, ui: &mut Ui) {
+    pub(crate) fn mode_bar(&mut self, ui: &mut Ui) {
         let row = ui
             .horizontal(|ui| {
                 use button_variants::ButtonId;
@@ -768,7 +768,7 @@ impl Operandi {
             },
         )
     }
-    pub(super) fn sidebars(&mut self, ctx: &Context) {
+    pub(crate) fn sidebars(&mut self, ctx: &Context) {
         if self.layouts.mixed_dock {
             if self.layouts.left_collapsed && !self.is_floating(floating::Panel::Toolbox) {
                 self.collapsed_side(ctx, collapse_line::Bar::Left);
@@ -817,7 +817,7 @@ impl Operandi {
     /// 2026-11-18). A double-click reopens it at its old width; a drag out
     /// reopens it where the drag lets go, or at the old width when that is
     /// under the bar's minimum.
-    pub(super) fn collapsed_side(&mut self, ctx: &Context, bar: collapse_line::Bar) {
+    pub(crate) fn collapsed_side(&mut self, ctx: &Context, bar: collapse_line::Bar) {
         let panel = match bar {
             collapse_line::Bar::Left => SidePanel::left("tools-collapsed"),
             _ => SidePanel::right("scene-collapsed"),
@@ -874,7 +874,7 @@ impl Operandi {
             d.insert_persisted(Id::new(id), egui::containers::panel::PanelState { rect })
         });
     }
-    pub(super) fn dialogs(&mut self, ctx: &Context) {
+    pub(crate) fn dialogs(&mut self, ctx: &Context) {
         if self.import_dialogs(ctx) {
             return;
         }
@@ -1522,7 +1522,7 @@ mod mode_availability_tests {
 impl Operandi {
     /// The Unsaved-changes prompt's Save: save (asking where if untitled),
     /// then carry on with `action`. Cancelling keeps the prompt.
-    pub(super) fn prompt_save(&mut self, action: FileAction) {
+    pub(crate) fn prompt_save(&mut self, action: FileAction) {
         if let Some(p) = self.path.clone() {
             if self.save(p) {
                 self.pending = None;

@@ -17,56 +17,56 @@
 //! drawn red and does nothing (UIC-221). A click runs the line through
 //! `execute`, like a menu or a typed line; Ctrl/Cmd, Shift and Alt run the
 //! control's variant lines when it has them.
-use super::*;
 use crate::button_variants::Mods;
 use crate::form::Proficiency;
 use crate::form::command_form::{self as cf, Control, FormStore, IconMode, Item, Look, Variant};
 use crate::toolbox::{ButtonStyle, CommandButton, ToolFace, cell_height, row_height};
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::command_runtime::CommandState;
 use std::path::Path;
 
 /// The built-in form files: every `*.json` in `assets/forms`, listed by
 /// build.rs.
-pub(super) const SHIPPED_FORMS: &[(&str, &str)] =
+pub(crate) const SHIPPED_FORMS: &[(&str, &str)] =
     include!(concat!(env!("OUT_DIR"), "/shipped_forms.rs"));
 
 /// The UV tab's form.
-pub(super) const UV_FORM: &str = "toolbox.uv";
+pub(crate) const UV_FORM: &str = "toolbox.uv";
 /// The Select tab's form.
-pub(super) const SELECT_FORM: &str = "toolbox.select";
+pub(crate) const SELECT_FORM: &str = "toolbox.select";
 /// The Deform tab's form.
-pub(super) const DEFORM_FORM: &str = "toolbox.deform";
+pub(crate) const DEFORM_FORM: &str = "toolbox.deform";
 /// The Duplicate tab's form.
-pub(super) const DUPLICATE_FORM: &str = "toolbox.duplicate";
+pub(crate) const DUPLICATE_FORM: &str = "toolbox.duplicate";
 /// The Vertex tab's form.
-pub(super) const VERTEX_FORM: &str = "toolbox.vertex";
+pub(crate) const VERTEX_FORM: &str = "toolbox.vertex";
 /// The Edge tab's form.
-pub(super) const EDGE_FORM: &str = "toolbox.edge";
+pub(crate) const EDGE_FORM: &str = "toolbox.edge";
 /// The Polygon tab's form.
-pub(super) const POLYGON_FORM: &str = "toolbox.polygon";
+pub(crate) const POLYGON_FORM: &str = "toolbox.polygon";
 /// The Edit tab's form.
-pub(super) const EDIT_FORM: &str = "toolbox.edit";
+pub(crate) const EDIT_FORM: &str = "toolbox.edit";
 /// The Sculpt tab's form.
-pub(super) const SCULPT_FORM: &str = "toolbox.sculpt";
+pub(crate) const SCULPT_FORM: &str = "toolbox.sculpt";
 /// The Create tab's form.
-pub(super) const CREATE_FORM: &str = "toolbox.create";
+pub(crate) const CREATE_FORM: &str = "toolbox.create";
 /// The Rig tab's form.
-pub(super) const RIG_FORM: &str = "toolbox.rig";
+pub(crate) const RIG_FORM: &str = "toolbox.rig";
 /// The Curve tab's form.
-pub(super) const CURVE_FORM: &str = "toolbox.curve";
+pub(crate) const CURVE_FORM: &str = "toolbox.curve";
 /// The Paint tab's form (painting builds only, PNT-85).
 #[cfg(feature = "painting")]
-pub(super) const PAINT_FORM: &str = "toolbox.paint";
+pub(crate) const PAINT_FORM: &str = "toolbox.paint";
 /// The Sculpt/Paint set's Vertex Map Tools and Utilities tabs (PNT-211, 212).
 #[cfg(feature = "painting")]
-pub(super) const VERTEX_MAPS_FORM: &str = "toolbox.vertexmaps";
+pub(crate) const VERTEX_MAPS_FORM: &str = "toolbox.vertexmaps";
 #[cfg(feature = "painting")]
-pub(super) const PAINT_UTILITIES_FORM: &str = "toolbox.paintutil";
+pub(crate) const PAINT_UTILITIES_FORM: &str = "toolbox.paintutil";
 /// Painting builds' own forms: not in the shipped folder, so default
 /// builds never list them.
 #[cfg(feature = "painting")]
-pub(super) const PAINTING_FORMS: &[(&str, &str)] = &[
+pub(crate) const PAINTING_FORMS: &[(&str, &str)] = &[
     (
         "toolbox.paint.json",
         include_str!("../../assets/forms-painting/toolbox.paint.json"),
@@ -87,17 +87,17 @@ pub(super) const PAINTING_FORMS: &[(&str, &str)] = &[
     ),
 ];
 /// The Topology tab's form.
-pub(super) const TOPOLOGY_FORM: &str = "toolbox.topology";
+pub(crate) const TOPOLOGY_FORM: &str = "toolbox.topology";
 /// The Setup set's tabs (Jason, 2026-11-23).
-pub(super) const SETUP_FORM: &str = "toolbox.setup";
-pub(super) const CONSTRAINTS_FORM: &str = "toolbox.setup.constraints";
-pub(super) const IK_FORM: &str = "toolbox.setup.ik";
-pub(super) const WEIGHTING_FORM: &str = "toolbox.setup.weighting";
+pub(crate) const SETUP_FORM: &str = "toolbox.setup";
+pub(crate) const CONSTRAINTS_FORM: &str = "toolbox.setup.constraints";
+pub(crate) const IK_FORM: &str = "toolbox.setup.ik";
+pub(crate) const WEIGHTING_FORM: &str = "toolbox.setup.weighting";
 /// The Game set's tabs (Jason, 2026-11-23).
-pub(super) const GAME_VERTEX_MAP_FORM: &str = "toolbox.game.vertexmap";
-pub(super) const BAKING_FORM: &str = "toolbox.game.baking";
+pub(crate) const GAME_VERTEX_MAP_FORM: &str = "toolbox.game.vertexmap";
+pub(crate) const BAKING_FORM: &str = "toolbox.game.baking";
 /// The Animation set's form (Jason, 2026-11-23).
-pub(super) const ANIMATION_FORM: &str = "toolbox.animation";
+pub(crate) const ANIMATION_FORM: &str = "toolbox.animation";
 
 /// How long a press on a tool flyout or a hold cell is held before its
 /// list opens: Preferences > Defaults > UI > Button Stack Hold Time
@@ -108,7 +108,7 @@ fn hold_seconds() -> f64 {
 
 /// The shipped forms, with the user's copies from `layouts_folder`'s
 /// Forms folder on top (LAY-87).
-pub(super) fn shipped_store(layouts_folder: Option<&Path>) -> FormStore {
+pub(crate) fn shipped_store(layouts_folder: Option<&Path>) -> FormStore {
     let user = layouts_folder.map(|f| f.join(cf::USER_FOLDER));
     #[cfg(feature = "painting")]
     {
@@ -168,7 +168,7 @@ fn pointer_left(ui: &Ui, button: Rect, panel: Rect) -> bool {
 }
 
 /// A control's icon: its own, or its tool's for a tool's line.
-pub(super) fn control_icon(control: &Control, line: &str) -> Option<icons::Icon> {
+pub(crate) fn control_icon(control: &Control, line: &str) -> Option<icons::Icon> {
     control
         .icon
         .as_deref()
@@ -286,7 +286,7 @@ impl Operandi {
     /// What the command `line` answers about itself now (UIC-223), or
     /// `None` when no command has that name (UIC-221). `@macro` lines are
     /// scripts the registry doesn't list; they count as known (UIC-222).
-    pub(super) fn line_state(&self, line: &str) -> Option<CommandState> {
+    pub(crate) fn line_state(&self, line: &str) -> Option<CommandState> {
         let line = line.trim();
         if line.starts_with('@') {
             return Some(CommandState::default());
@@ -295,19 +295,19 @@ impl Operandi {
     }
 
     /// The line is known and can run now (LAY-85's show-only-when).
-    pub(super) fn line_enabled(&self, line: &str) -> bool {
+    pub(crate) fn line_enabled(&self, line: &str) -> bool {
         self.line_state(line)
             .is_some_and(|s| s.unavailable.is_none())
     }
 
     /// The toolbox's proficiency level (LAY-86). Everything shows until the
     /// Base Form Proficiency preference exists (provisional, LAY-Q11).
-    pub(super) fn form_level(&self) -> Proficiency {
+    pub(crate) fn form_level(&self) -> Proficiency {
         Proficiency::Advanced
     }
 
     /// Draws form `id`.
-    pub(super) fn draw_form(&mut self, ui: &mut Ui, id: &str) {
+    pub(crate) fn draw_form(&mut self, ui: &mut Ui, id: &str) {
         self.toolbar.compact_keys = self.forms.get(id).is_some_and(|f| f.compact_keys);
         // A workbench draws its edit tools too (layouts stage 4).
         if self.forms.get(id).is_some_and(|f| f.workbench) {
@@ -552,7 +552,7 @@ impl Operandi {
     /// (the maintainer, 2026-11-30), its insets included, never narrower
     /// than one icon cell. A form with "Keys in Compact" makes room for
     /// its keys too.
-    pub(super) fn bar_fit_width(&self, ui: &Ui, forms: &[&str], icons: IconMode) -> f32 {
+    pub(crate) fn bar_fit_width(&self, ui: &Ui, forms: &[&str], icons: IconMode) -> f32 {
         let font = FontId::proportional(crate::typography::STANDARD_SIZE);
         let measure = |text: &str| {
             ui.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE))
@@ -635,7 +635,7 @@ impl Operandi {
     }
 
     /// A form's button `width` wide (a workbench's, workbench.rs).
-    pub(super) fn form_button_sized(
+    pub(crate) fn form_button_sized(
         &mut self,
         ui: &mut Ui,
         control: &Control,
@@ -646,7 +646,7 @@ impl Operandi {
     }
 
     /// The tooltip a form button running `line` shows.
-    pub(super) fn form_button_tooltip(&self, control: &Control, line: &str) -> Option<String> {
+    pub(crate) fn form_button_tooltip(&self, control: &Control, line: &str) -> Option<String> {
         self.button_tooltip(control, line)
             .map(|tip| crate::ui_text::hover_text(&tip))
     }
@@ -913,7 +913,7 @@ impl Operandi {
     /// Tests: the label and tooltip the button running `line` in form
     /// `form` shows for the keys held now.
     #[cfg(test)]
-    pub(super) fn form_button_for_test(&self, form: &str, line: &str) -> (String, String) {
+    pub(crate) fn form_button_for_test(&self, form: &str, line: &str) -> (String, String) {
         let items = cf::plan(&self.forms, form, Proficiency::Advanced, &|_| true);
         let control = items
             .into_iter()
@@ -934,7 +934,7 @@ impl Operandi {
     /// Tests: every form button's (form, line, tooltip shown with no key
     /// held), sub-form buttons included.
     #[cfg(test)]
-    pub(super) fn every_button_tooltip_for_test(&self) -> Vec<(String, String, String)> {
+    pub(crate) fn every_button_tooltip_for_test(&self) -> Vec<(String, String, String)> {
         let mut out = Vec::new();
         for form in self.forms.ids() {
             for item in cf::plan(&self.forms, form, Proficiency::Advanced, &|_| true) {
@@ -1385,7 +1385,7 @@ impl Operandi {
     }
 
     #[cfg(test)]
-    pub(super) fn form_tooltip_for_test(&self, tooltip: &str, line: &str) -> String {
+    pub(crate) fn form_tooltip_for_test(&self, tooltip: &str, line: &str) -> String {
         self.form_tooltip(tooltip, line)
     }
 
@@ -1519,7 +1519,7 @@ impl Operandi {
     }
 
     /// Revert a form (LAY-87, `operandi.form.revert`).
-    pub(super) fn revert_form(&mut self, id: &str) {
+    pub(crate) fn revert_form(&mut self, id: &str) {
         let id = id.trim();
         if self.forms.shipped(id).is_none() && !self.forms.is_changed(id) {
             self.status = format!("No form called {id}");

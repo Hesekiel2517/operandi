@@ -8,8 +8,8 @@
 //! Properties beside the icons and keeps the pop-out open until the tool
 //! is dropped, and while it is kept, hovering other tabs doesn't switch
 //! it.
-use super::*;
 use crate::toolbar_mode::STRIP_HIDE_SECONDS;
+use crate::*;
 use theme::chrome;
 
 /// Tool Properties' width in the pop-out, and the tool list's base, when
@@ -28,7 +28,7 @@ impl Operandi {
     /// Collapsed in a dock tree (Jason, 2026-11-29): the views take the
     /// whole width, and the strip floats over their left edge in its own
     /// layer, as the tabs do in Open and Compact.
-    pub(super) fn collapsed_float(&mut self, ui: &Ui) {
+    pub(crate) fn collapsed_float(&mut self, ui: &Ui) {
         let area = ui.max_rect();
         let column = Rect::from_min_size(
             area.min,
@@ -82,7 +82,7 @@ impl Operandi {
         self.toolbar.strip_rect = self.toolbar.collapsed_strip;
     }
 
-    pub(super) fn collapsed_toolbar(&mut self, ui: &mut Ui) {
+    pub(crate) fn collapsed_toolbar(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
         let area = ui.max_rect();

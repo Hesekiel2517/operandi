@@ -7,7 +7,7 @@
 //! Handlers attach to registry entries by name, so a handler for a
 //! command the registry doesn't list can't be written, and two handlers
 //! for one command are refused when the registry is built.
-use super::*;
+use crate::*;
 use operandi_core::command_registry::{self as table, Area, ArgType, Unit};
 use operandi_core::command_runtime::{Call, CommandState, HostHandler, Registry};
 use std::rc::Rc;
@@ -32,7 +32,7 @@ fn on(r: &mut Commands, names: &[&str], run: HostHandler<Operandi>) {
 }
 
 /// [`on`] for a handler that reads the line's words itself (`c.rest`).
-pub(super) fn on_words(r: &mut Commands, names: &[&str], run: HostHandler<Operandi>) {
+pub(crate) fn on_words(r: &mut Commands, names: &[&str], run: HostHandler<Operandi>) {
     attach(r, names, run, false);
 }
 
@@ -782,7 +782,7 @@ fn bench_drag(a: &mut Operandi, c: &Call<'_>) {
 impl Operandi {
     /// Runs `text` through its registry handler; false when no handler
     /// takes it (the older parsers in `execute` do).
-    pub(super) fn run_registered(&mut self, text: &str) -> bool {
+    pub(crate) fn run_registered(&mut self, text: &str) -> bool {
         let line = text.trim();
         // Kit commands bind their own arguments (kit_command_run.rs).
         if self.run_kit_line(line) {

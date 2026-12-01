@@ -25,14 +25,14 @@ read [DATA_MODEL.md](DATA_MODEL.md). Paths are under `crates/`.
 
 ## Area folders
 
-Both crates file their source by area (2026-11-24). Since untangle batch
-5 (2026-11-29) most area folders are real modules: `<area>/mod.rs`
-declares the area's files, and `lib.rs` / `main.rs` re-export each of them
-under its old name, so `crate::<module>` (and `operandi_core::<module>`)
-paths still work. New code can name the full path,
-`crate::<area>::<module>`. Still filed with `#[path]` lines at the root:
-core `scene_items/`, `commands/`, `geometry/`; app `window_layout/`,
-`commands/`, `viewport/` (the hubs, converted last). A few systems that
+Both crates file their source by area (2026-11-24). Since untangle
+batches 5 and 6 (2026-11-29, 2026-12-01) every area folder is a real
+module: `<area>/mod.rs` declares the area's files (for `viewport/` and
+`command_registry/`, their own `viewport.rs` / `command_registry.rs`
+does), and `lib.rs` / `main.rs` re-export each of them under its old
+name, so `crate::<module>` (and `operandi_core::<module>`) paths still
+work. New code can name the full path, `crate::<area>::<module>`. The
+roots have no `#[path]` lines left. A few systems that
 were already split into their own folders (`editor/`, `command_registry/`,
 `viewport/`, `materialx/`, `subdivision/`, `layouts/`, `theme/` ...) stay
 at the top of `src/`.

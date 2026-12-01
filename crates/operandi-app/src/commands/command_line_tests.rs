@@ -1,6 +1,6 @@
 //! The command line: tool IDs, attributes, help topics and drafts.
-use super::tests::{box_app, draw, key, pen_command};
-use super::*;
+use crate::tests::{box_app, draw, key, pen_command};
+use crate::*;
 
 #[test]
 fn command_catalog_activation_query_and_targeted_off() {

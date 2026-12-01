@@ -263,16 +263,16 @@ debug builds.
   - `mod` lines: source files live in area folders (`polygons/`,
     `render/`, `window_layout/` ...; the list is in
     [docs/CODEMAP.md](docs/CODEMAP.md)). Put a new file in its area's
-    folder. Most areas are real modules (untangle batch 5, 2026-11-29):
-    add `pub(crate) mod <file>;` (or `pub mod` in core when other crates
-    use it) to `<area>/mod.rs`, in sorted place, and name it from other
-    areas as `crate::<area>::<file>`. Don't add new names to the root's
-    `use <area>::{...}` re-export lines; they only keep old paths working.
-    For the areas still filed from the root (core `scene_items`,
-    `commands`, `geometry`; app `window_layout`, `commands`, `viewport`),
-    add a `#[path = "<area>/<file>.rs"]` `mod` line inside an existing
-    block in `lib.rs` / `main.rs`, as its neighbours have; `cargo fmt`
-    sorts each block.
+    folder. Every area is a real module (untangle batches 5 and 6,
+    2026-11-29 / 2026-12-01): add `pub(crate) mod <file>;` (or `pub mod`
+    in core when other crates use it) to `<area>/mod.rs`, in sorted
+    place, and name it from other areas as `crate::<area>::<file>`.
+    Where a folder belongs to a module file of the same name
+    (`viewport.rs` owns `viewport/`, `command_registry.rs` owns
+    `command_registry/`), the `mod` line goes in that file. Don't add
+    `#[path]` lines to `lib.rs` / `main.rs`, and don't add new names to
+    the root's `use <area>::{...}` re-export lines; they only keep old
+    paths working.
   - Not sorted yet (put your line in sorted place within its section if
     there is one, but don't reorder them in a feature branch):
     `COMMANDS` (one file per area under
