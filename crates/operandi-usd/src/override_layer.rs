@@ -29,6 +29,7 @@ use crate::stage::StageData;
 use glam::{DMat3, DMat4, DVec3};
 use operandi_core::interchange::{self, UsdImportOptions};
 use operandi_core::reference_item::member_reference;
+use operandi_core::usd_origin::VariantSelections;
 use operandi_core::{Item, Result, Scene};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
@@ -144,7 +145,16 @@ pub fn override_layer(
     }
     let sources = files
         .into_iter()
-        .map(Source::read)
+        .map(|file| {
+            let selections = scene
+                .items
+                .iter()
+                .filter_map(|i| i.usd_origin.as_deref())
+                .find(|o| o.file == file)
+                .map(|o| o.selections.clone())
+                .unwrap_or_default();
+            Source::read(file, selections)
+        })
         .collect::<Result<Vec<_>>>()?;
     let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
     let mut w = Writer {
@@ -155,6 +165,7 @@ pub fn override_layer(
         root: Node::default(),
         report: OverrideReport::default(),
     };
+    w.selections();
     w.overrides();
     w.deletions();
     w.new_items();
@@ -175,6 +186,8 @@ struct Source {
     items: HashMap<String, usize>,
     /// Material tag (import.rs `material_tags`) to material prim path.
     materials: HashMap<String, String>,
+    /// Variant selections made in Operandi (UsdOrigin::selections).
+    selections: VariantSelections,
 }
 
 /// The re-import makes no picture files.
@@ -189,9 +202,19 @@ impl Assets for NoAssets {
 }
 
 impl Source {
-    fn read(file: &str) -> Result<Self> {
+    /// `file` as it shows with `selections` (variants switched in
+    /// Operandi, which the layer then selects too).
+    fn read(file: &str, selections: VariantSelections) -> Result<Self> {
         let path = Path::new(file);
-        let stage = crate::read_stage(path).map_err(|e| format!("Can't read {file}: {e}"))?;
+        #[cfg(feature = "usd-reader-rs")]
+        let stage = if selections.is_empty() {
+            crate::read_stage(path)
+        } else {
+            crate::read_rs_variants::read_with_selections(path, &selections)
+        };
+        #[cfg(not(feature = "usd-reader-rs"))]
+        let stage = crate::read_stage(path);
+        let stage = stage.map_err(|e| format!("Can't read {file}: {e}"))?;
         let options = UsdImportOptions {
             graphs_sidecar: false,
             ..Default::default()
@@ -234,6 +257,7 @@ impl Source {
             children,
             items,
             materials,
+            selections,
         })
     }
 
@@ -377,7 +401,9 @@ fn meta(lines: &[String], pad: &str, out: &mut String) {
     }
     out.push_str(" (\n");
     for m in lines {
-        let _ = writeln!(out, "{pad}    {m}");
+        for line in m.lines() {
+            let _ = writeln!(out, "{pad}    {line}");
+        }
     }
     let _ = writeln!(out, "{pad})");
 }
@@ -392,6 +418,21 @@ struct Writer<'a> {
 }
 
 impl Writer<'_> {
+    /// The variant selections made in Operandi, as opinions.
+    fn selections(&mut self) {
+        for src in self.sources {
+            for (prim, sets) in &src.selections {
+                let node = self.root.at(prim);
+                let lines: Vec<String> = sets
+                    .iter()
+                    .map(|(set, choice)| format!("    string {set} = \"{choice}\""))
+                    .collect();
+                node.meta
+                    .push(format!("variants = {{\n{}\n}}", lines.join("\n")));
+            }
+        }
+    }
+
     fn overrides(&mut self) {
         let (scene, sources) = (self.scene, self.sources);
         for item in document_items(scene).filter(|i| i.usd_origin.is_some()) {

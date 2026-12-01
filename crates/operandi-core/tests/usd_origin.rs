@@ -15,6 +15,7 @@ fn chair() -> UsdOrigin {
             asset: "./chair.usda".into(),
             prim: "/Chair".into(),
         }],
+        selections: Default::default(),
     }
 }
 

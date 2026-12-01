@@ -45,6 +45,7 @@ pub mod pack;
 pub mod placement;
 pub mod reference_item;
 pub mod starter_meshes;
+pub mod usd_variant_switch;
 
 /// File extension of preset files (without the dot).
 pub const PRESET_EXTENSION: &str = "oppreset";

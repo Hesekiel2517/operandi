@@ -39,8 +39,22 @@ pub fn read(path: &Path) -> R<StageData> {
 /// The description as JSON and its buffers, before parsing (the readers'
 /// comparison test reads both this way).
 pub fn read_raw(path: &Path) -> R<(J, Vec<Vec<u8>>)> {
-    let stage = usd::Stage::builder()
-        .schema_registry(openusd_schemas::schema_registry())
+    read_raw_with(path, None)
+}
+
+/// Reads `path` composed under the session layer `session` (variant
+/// selections made in Operandi, read_rs_variants.rs).
+pub fn read_with_session(path: &Path, session: &Path) -> R<StageData> {
+    let (json, buffers) = read_raw_with(path, Some(session))?;
+    StageData::from_value(json, buffers)
+}
+
+fn read_raw_with(path: &Path, session: Option<&Path>) -> R<(J, Vec<Vec<u8>>)> {
+    let mut builder = usd::Stage::builder().schema_registry(openusd_schemas::schema_registry());
+    if let Some(session) = session {
+        builder = builder.session_layer(session.to_string_lossy().into_owned());
+    }
+    let stage = builder
         .open(&path.to_string_lossy())
         .map_err(|e| format!("Couldn't open the USD file: {e}"))?;
     // The C++ reader refuses these because OpenUSD crashes on them; the

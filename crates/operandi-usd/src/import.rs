@@ -748,6 +748,7 @@ impl<'a> Builder<'a> {
                     file: self.origin_file.clone(),
                     prim: prim.path.clone(),
                     arcs: prim.arcs.clone(),
+                    selections: Default::default(),
                 }
             });
         {
