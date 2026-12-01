@@ -400,7 +400,7 @@ impl Editor {
         let centre = selected.iter().map(|&v| wp(v)).sum::<DVec3>() / selected.len() as f64;
         let n_target = t.normal.normalize();
         let local_n = average_normal(&mesh, &self.scene.selection, &selected);
-        let n_source = world.transform_vector3(local_n).normalize_or_zero();
+        let n_source = crate::item_shear::normal_in_world(world, local_n).normalize_or_zero();
         let turn = if o.align && n_source != DVec3::ZERO {
             glam::DQuat::from_rotation_arc(n_source, -n_target)
         } else {

@@ -1,4 +1,4 @@
-<!-- help-ids: operandi.kit.check, operandi.kit.list, operandi.kit.install, operandi.kit.enable, operandi.kit.disable, operandi.kit.reload, operandi.kit.openFolder, operandi.kit.remove, operandi.kit.manager ; template: concept ; since: 0.1.0 -->
+<!-- help-ids: operandi.kit.check, operandi.kit.list, operandi.kit.install, operandi.kit.enable, operandi.kit.disable, operandi.kit.reload, operandi.kit.openFolder, operandi.kit.remove, operandi.kit.manager, Import Structure ; template: concept ; since: 0.1.0 -->
 # Kits and extensions
 
 A kit is an add-on that extends Operandi. In this version a kit can add
@@ -86,10 +86,20 @@ Everything above is a command too, for scripts:
   buttons do.
 
 Importing with a kit works like any other import, from **File > Import**
-or by dropping the file on the window. Operandi waits while the kit reads
-the file. If the kit fails, the import stops with the kit's own error
-message and your scene is left as it was. A kit that takes longer than its
-time limit is stopped.
+or by dropping the file on the window. A kit may ask a few options first
+in an **Import** dialog; it opens with the values you last chose. Click
+**OK** (Return) to import or **Cancel** (Esc) to leave things as they are.
+
+While the kit reads the file, a progress window shows a bar, what the kit
+is doing ("Meshing: 6 of 14 parts") and how long it has taken. Operandi
+stays responsive. **Cancel** (or Esc) stops the kit at once; your scene
+is left as it was. The imported items arrive together when the kit
+finishes, as one step you can undo. A kit that reports no progress shows
+a moving bar instead.
+
+If the kit fails, the import stops with the kit's own error message and
+your scene is left as it was. A kit that takes longer than its time limit
+is stopped.
 
 ## Commands from kits
 
@@ -173,6 +183,69 @@ Parts that never work here: compiled plug-ins (`.lx`, `.dll`, `.dylib`,
 scripts (Operandi runs Python only). Their authors can rewrite them as a
 helper program or in Python.
 
+## Import STEP files with the STEP kit
+
+The STEP kit (`step_import`, from
+https://github.com/operandi3d/operandi-kit-step) reads `.step` and `.stp`
+files from CAD programs. Install and turn it on as above, then import a STEP file from
+**File > Import**.
+
+- The assembly comes in as it was built: a group for each assembly, named
+  as in the CAD file, and a mesh for each part, with its pivot on the part.
+- A part used several times (screws, brackets) comes in once as a mesh;
+  every other copy is a **Mesh Instance** of it, so editing the first one
+  changes them all.
+- Colours from the file become materials.
+- The status line reports how many parts and unique parts came in, and
+  how long each step took. A large assembly can take minutes; the
+  progress window shows how far it is, and **Cancel** stops it.
+
+The **Import STEP files** dialog asks:
+
+- **Content**: **Geometry** meshes every part. **Structure Only** brings
+  in the assembly (groups, names, placements and repeated parts as Mesh
+  Instances) without meshing: each part arrives as its bounding box, in
+  seconds, so you can look through a large assembly before meshing it.
+- **Tolerance** (0.05 mm) and **Angle** (11.5°) set how closely the mesh
+  follows the curved surfaces. Smaller numbers give more polygons.
+- **SubD** brings each part in as a subdivision surface (Catmull-Clark)
+  whose smooth surface lies on the CAD surface, with the sharp edges as
+  creases at 100 %. It takes longer than polygons.
+- **Instances** (on): repeated parts come in once, the others as Mesh
+  Instances. Off: every part gets its own mesh.
+- **Repeat Tolerance** (0.05 mm): how much two parts may differ and still
+  count as the same part.
+
+Operandi remembers these values. Rarer settings (the pivot of each part,
+the support edges of the SubD cage, UVs, how many processes mesh at once)
+are in `settings.toml` in the kit's folder (`operandi.kit.openFolder`,
+then the `step_import` folder); the dialog's values win over the same
+settings there. Installing a newer version of the kit with `replace:true`
+replaces its `settings.toml`, but not the dialog's values.
+
+### Pick the parts to import
+
+After you click **OK** in the dialog, the kit reads the assembly (a
+second or two, even for large files) and the **Import Structure** panel
+shows it: one row per assembly and per placed part, with how often each
+part is placed (**×**) and its number of faces.
+
+- Uncheck a part to leave it out. An assembly's check box turns
+  everything in it on or off; it shows a dash when only some of its parts
+  are checked. Drag down the check boxes to set several at once.
+- **All** and **None** check or uncheck every part; the funnel (**F**)
+  searches the names. The top row shows the file, the options you chose
+  and how many parts are checked.
+- **Import** brings in the checked parts only, behind the progress
+  window. Parts you left out aren't meshed, so the import is faster, and
+  assemblies with nothing left in them stay out.
+- **Cancel** imports nothing. Importing another file replaces what the
+  panel shows.
+
+Repeated parts are in italic: they arrive as Mesh Instances of one mesh.
+Each copy is its own row, so you can keep some copies and leave out
+others.
+
 ## Put a script on a menu or button
 
 Every menu and toolbox tab is a form, and a form's buttons run command
@@ -247,7 +320,6 @@ This version has none of the following:
 
 - a list of kits to download from inside Operandi;
 - kit panels docked into a layout (they open as their own windows);
-- a progress bar or **Cancel** while a kit imports;
 - live previews from a kit's renderer in the Preview pane;
 - kits that export, add mesh operations, or draw and edit kit items;
 - any part of a kit written for the reference app working (the check

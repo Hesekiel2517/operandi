@@ -21,7 +21,7 @@ pub(super) const COMMANDS: &[Entry] = &[
             jopt(
                 "format",
                 "string",
-                "obj, stl, stlAscii, gltf, glb, geo, svg, lxo, ply, plyAscii, abc, usd, usda, usdc, usdz, fbx, 3mf, step or iges; default from the file's extension (.stl and .ply mean binary, .stp and .igs are STEP and IGES). USD needs the running app's exporter (operandi-mcp --attach).",
+                "obj, stl, stlAscii, gltf, glb, geo, svg, lxo, ply, plyAscii, abc, usd, usda, usdc, usdz, fbx, 3mf, step, iges, lwo or lws; default from the file's extension (.stl and .ply mean binary, .stp and .igs are STEP and IGES). USD needs the running app's exporter (operandi-mcp --attach).",
             ),
             jopt(
                 "export",
@@ -59,7 +59,7 @@ pub(super) const COMMANDS: &[Entry] = &[
             opt("instances", ArgType::Choice(&["instances", "copies"]), N, Some("instances")),
         ])
         .side_effect(),
-    script("scene.importReference", Files, "Adds a scene or model file's items (Operandi or Modo scene, OBJ, STL, glTF, GEO, PLY, FBX, 3MF, Alembic, USD; picked by extension) to the current scene, selected, as one undo step; meshes/shaders/lights/environments/cameras:false leave those out. Without a filename opens the import panel. scene.open opens a file as its own scene.")
+    script("scene.importReference", Files, "Adds a scene or model file's items (Operandi or Modo scene, OBJ, STL, glTF, GEO, PLY, FBX, 3MF, Alembic, USD; picked by extension) to the current scene, selected, as one undo step; meshes/shaders/lights/environments/cameras:false leave those out. options:{...} gives a kit importer's option values as JSON (keys from its [[importer.option]] tables; the rest take their defaults). Without a filename opens the import panel. scene.open opens a file as its own scene.")
         .args(&[
             opt("filename", ArgType::Path, N, None),
             opt("meshes", BOOL, N, Some("true")),
@@ -67,5 +67,19 @@ pub(super) const COMMANDS: &[Entry] = &[
             opt("lights", BOOL, N, Some("true")),
             opt("environments", BOOL, N, Some("true")),
             opt("cameras", BOOL, N, Some("true")),
+            opt("options", ArgType::Json, N, None),
         ]).undo(),
+    script("reference.add", Files, "Adds a Reference item that links a file (USD, an Operandi scene, or any file Import reads) instead of copying it: the file's items show and render under it, and the scene saves only the path. One undo step. Without a filename opens the file panel.")
+        .args(&[opt("filename", ArgType::Path, N, None)])
+        .undo()
+        .operandi(),
+    script("reference.makeLocal", Files, "Turns the selected Reference item's linked items into ordinary items under it, as one undo step; the item stays as a Group Locator.").undo().operandi(),
+    script("reference.reload", Files, "Reads the selected Reference items' files again (every Reference item's when none is selected), to show changes made on disk. Not an undo step.").side_effect().operandi(),
+    script("usd.exportOverrides", Files, "Writes only what changed since the scene's items were imported from USD, as a .usda override layer that sublayers the original files: moved, hidden, reshaped and re-materialled items as overrides, deleted ones deactivated, new ones defined. full:true writes imported meshes whose polygons changed in full. Without a filename opens the file panel.")
+        .args(&[
+            opt("filename", ArgType::Path, N, None),
+            opt("full", BOOL, N, Some("false")),
+        ])
+        .side_effect()
+        .operandi(),
 ];

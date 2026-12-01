@@ -42,8 +42,9 @@ MAC_FILE=Operandi-Test-macOS.zip
 WIN_FILE=Operandi-Test-Windows-x64.zip
 LINUX_FILE=Operandi-Test-Linux-x86_64.AppImage
 # File names that must never be in a public download: Sylvain's model,
-# Foundry content, Modo scenes and presets.
-FORBIDDEN='sylvain|hc02|foundry|modo|\.lx[op]$'
+# Foundry content, Modo scenes and presets, and Mesa's software OpenGL
+# (a Hydra testing aid on GPU-less Windows VMs, never shipped).
+FORBIDDEN='sylvain|hc02|foundry|modo|\.lx[op]$|opengl32\.dll$|libgallium'
 
 # ---- Arguments
 BRANCH=main

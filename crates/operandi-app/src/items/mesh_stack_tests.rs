@@ -1,7 +1,7 @@
 //! The Mesh Stack tab through the real panel (Mesh Stack v1, MO-10..28).
-use super::tests::{draw, key, pointer};
-use super::*;
 use crate::mesh_stack_ui::OpKey;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 use operandi_core::mesh_stack_editor::OpRow;
 
 const SIZE: Vec2 = vec2(1440., 900.);
@@ -720,4 +720,23 @@ fn cube_tool_frames_on_a_big_stack() {
     draw(&mut a, &ctx, SIZE, vec![]);
     let live = time(&mut a);
     eprintln!("frame: no tool {idle:?}, Cube tool live {live:?}");
+}
+
+/// MSS-30: a click on the stack's result selects there, and the readouts
+/// count it (Jason's GUI check, 2026-11-30: "All Polygons" stayed).
+#[test]
+fn a_click_on_the_result_selects_and_is_counted() {
+    let (mut a, _, id) = stacked();
+    a.run(Command::Mode(Mode::Polygon));
+    let r = Rect::from_min_size(Pos2::ZERO, vec2(800., 600.));
+    let at = a.camera.project(glam::DVec3::ZERO, r).unwrap().0;
+    let _ = a.pick_component(at, r);
+    a.editor.mesh_stack.wait();
+    assert!(a.select_at(at, r, Modifiers::NONE));
+    let on_stack = a.editor.scene.selection.on_stack.as_deref().unwrap();
+    assert_eq!((on_stack.item, on_stack.faces.len()), (id, 1));
+    assert_eq!(a.selection_summary(), "1 Polygon");
+    assert!(a.status.starts_with("1 selected"), "{}", a.status);
+    let shown = a.editor.evaluated_display().unwrap();
+    assert_eq!(shown.selection.faces, on_stack.faces);
 }

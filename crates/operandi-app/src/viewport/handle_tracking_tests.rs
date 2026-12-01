@@ -3,8 +3,8 @@
 //! a handle nearer or farther than that centre, or an arrow running into
 //! the view, drifted away from the pointer (about half speed when the
 //! handle sat at half the orbit distance).
-use super::tests::box_app;
-use super::*;
+use crate::tests::box_app;
+use crate::*;
 
 fn rect() -> Rect {
     Rect::from_min_size(Pos2::ZERO, vec2(800., 600.))

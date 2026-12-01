@@ -8,8 +8,8 @@
 # - the spec-backed tests (the private specs checkout is only here);
 # - the GPU tests on a real Apple GPU (they're in the same test run).
 # Cloud CI (.github/workflows/ci.yml) is the other half: fmt, clippy and
-# every test of the plain build on GitHub's Mac and Linux, and the Python
-# pass (clippy and every test with Python on, the bundled CPython). A merge
+# every test of the default build (Python included) on GitHub's Mac and
+# Linux. A merge
 # needs both green; the last thing this prints is CI's result for this
 # commit. Each extra on its own (Cycles alone, USD alone) is no longer
 # compiled here: the nightly builds and tests each alone (scripts/nightly.sh).
@@ -209,6 +209,15 @@ else
     echo "merge-check: WARNING, no development/usd (scripts/build-usd.sh): USD isn't checked."
 fi
 
+# Python scripting is a default feature (always on, Jason 2026-11-30):
+# link the pinned CPython the app bundles, as CI does
+# (scripts/fetch-python.sh, fetched here the first time).
+[ -f development/python/pyo3-config.txt ] && [ -x development/python/python/bin/python3 ] ||
+    scripts/fetch-python.sh
+PYO3_CONFIG_FILE="$(cd development/python && pwd -P)/pyo3-config.txt"
+OPERANDI_PYTHON_BUILD_HOME="$(cd development/python/python && pwd -P)"
+export PYO3_CONFIG_FILE OPERANDI_PYTHON_BUILD_HOME
+
 step "fmt"
 "$CARGO_BIN" fmt --check
 # No new area link against the flow (docs/AREA_DEPENDENCIES.md); the same
@@ -220,10 +229,12 @@ python3 scripts/area-deps.py --check --strict --no-report
 # (tests and examples too) and lints it. The plain build's clippy is CI's.
 step "clippy (${FEATURES:-no extras})"
 "$CARGO_BIN" clippy --locked --workspace --all-targets ${FEATURES:+--features "$FEATURES"} -- -D warnings
-# Every test, once, with Cycles and USD on: the spec-backed tests, the GPU
-# tests and the Cycles and USD tests among them. The Python pass is CI's
-# "macOS + Python" job (Python with USD on never ran here either: with
-# all three extras Python fails to start, see the 2026-11-26 note).
+# Every test, once, with Cycles and USD on (and Python, a default
+# feature): the spec-backed tests, the GPU tests and the Cycles, USD and
+# Python tests among them. All three together used to stop Python
+# starting (2026-11-26: the app's Python calls bound to the USD bridge's
+# static Python); operandi-usd/build.rs now always links our libpython
+# first.
 step "tests (${FEATURES:-no extras})"
 OPERANDI_TEST_FEATURES="$FEATURES" scripts/test-all.sh
 end_step

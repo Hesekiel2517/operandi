@@ -3,6 +3,24 @@
 use super::*;
 
 impl Operandi {
+    /// `operandi.workPlane.alignToSelection` (issue #142): fix the work plane
+    /// through the selection, in the major plane that faces it
+    /// (`workplane_fit`); with nothing selected, back to the automatic
+    /// plane through the origin.
+    pub(crate) fn align_workplane_to_selection(&mut self) {
+        let fitted = operandi_core::workplane_fit::fit_workplane(&self.editor.scene);
+        let plane = fitted.clone().unwrap_or_default();
+        if plane != self.editor.scene.workplane {
+            self.run(Command::Workplane(plane));
+        }
+        self.status = match fitted {
+            Some(w) => format!(
+                "Work plane aligned to the selection ({})",
+                ["XZ", "YZ", "XY"][w.plane.min(2) as usize]
+            ),
+            None => "Nothing selected: work plane back to automatic".into(),
+        };
+    }
     pub(crate) fn actual_plane(&self) -> u8 {
         if self.editor.scene.workplane.fixed {
             return self.editor.scene.workplane.plane;

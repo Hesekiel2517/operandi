@@ -1,9 +1,9 @@
 //! Scoped interactive Polygon Pen controls; values address captured points only.
-use super::*;
 use crate::form::Unit;
 use crate::tool_form::{self as tf, ToolFields, ToolForm};
+use crate::*;
 impl Operandi {
-    pub(super) fn start_interactive_pen(&mut self) {
+    pub(crate) fn start_interactive_pen(&mut self) {
         let already = self.editor.session.pen_draft.is_some();
         self.run(Command::PenStart);
         if !already && self.editor.session.pen_draft.is_some() {
@@ -13,7 +13,7 @@ impl Operandi {
     }
     /// The Pen draft's drawing-plane normal: the plane fixed by its first
     /// point, else the plane the view would draw on now.
-    pub(super) fn pen_plane_normal(&self) -> DVec3 {
+    pub(crate) fn pen_plane_normal(&self) -> DVec3 {
         let plane = match (&self.editor.session.pen_draft, self.pen_plane) {
             (Some(d), Some((plane, _))) if !d.points().is_empty() => plane,
             _ => self.actual_plane(),
@@ -27,7 +27,7 @@ impl Operandi {
     /// The view Make UVs maps from (BD-62): the axis view being drawn in,
     /// when it shows Backdrops. Perspective, the free Orthographic view and
     /// camera views keep world X and Y (provisional, BD-Q22).
-    pub(super) fn pen_uv_view(&self) -> Option<operandi_core::backdrop::ViewKind> {
+    pub(crate) fn pen_uv_view(&self) -> Option<operandi_core::backdrop::ViewKind> {
         use operandi_core::backdrop::ViewKind;
         if !self.display.settings.drawing.backdrops || self.camera.through {
             return None;
@@ -38,7 +38,7 @@ impl Operandi {
         }
     }
     /// Note the view a Pen point is drawn in, for Make UVs (BD-62).
-    pub(super) fn sync_pen_uv_view(&mut self) {
+    pub(crate) fn sync_pen_uv_view(&mut self) {
         let Some(draft) = &self.editor.session.pen_draft else {
             return;
         };
@@ -50,7 +50,7 @@ impl Operandi {
         }
     }
     /// Keep the draft's wall plane in step with the drawing plane.
-    pub(super) fn sync_pen_plane(&mut self) {
+    pub(crate) fn sync_pen_plane(&mut self) {
         let Some(draft) = &self.editor.session.pen_draft else {
             return;
         };
@@ -63,7 +63,7 @@ impl Operandi {
     }
     /// Right-drag with Pen walls: Offset follows the pointer's sideways
     /// travel (one undo-free option change per move, like the panel field).
-    pub(super) fn pen_offset_drag(&mut self, start_offset: f64, metres_per_pixel: f64, dx: f32) {
+    pub(crate) fn pen_offset_drag(&mut self, start_offset: f64, metres_per_pixel: f64, dx: f32) {
         let Some(draft) = &self.editor.session.pen_draft else {
             return;
         };
@@ -82,10 +82,10 @@ impl Operandi {
 }
 
 /// The Pen's Tool Properties: its options plus the current point.
-pub(super) struct PenFields;
+pub(crate) struct PenFields;
 
 #[derive(Clone, PartialEq)]
-pub(super) struct PenP {
+pub(crate) struct PenP {
     options: PenOptions,
     current: Option<usize>,
     point: Option<DVec3>,

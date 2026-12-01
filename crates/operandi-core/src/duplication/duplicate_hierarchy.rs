@@ -94,6 +94,7 @@ impl Editor {
                 taken.insert(name.clone());
                 copy.name = name;
                 copy.source_id = None;
+                copy.usd_origin = None;
                 copy.source_display_name = None;
                 // ENV §6, as Duplicate: a copied environment gets its own
                 // layer ids.

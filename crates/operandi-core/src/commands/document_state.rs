@@ -130,6 +130,7 @@ fn every_field_is_sorted(e: Editor) {
         background_view: _,
         auto_activate_flags: _,
         free_memory: _,
+        total_memory: _,
         added_commands: _,
         // Shared: last-used tool options (UIC-95).
         presets: _,
@@ -165,6 +166,7 @@ fn every_field_is_sorted(e: Editor) {
         boolean_note: _,
         drill_note: _,
         command_note: _,
+        stack_selection_note: _,
         transform_note: _,
     } = e;
 }

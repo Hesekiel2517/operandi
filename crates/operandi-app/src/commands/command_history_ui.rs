@@ -8,12 +8,12 @@
 //! tree list (UIC-130); each tab's F toggle is the list's search row
 //! (UIC-40). The Scripts tab, Map Command to Key, Macro from History and
 //! Fire Again wait for their stages and aren't shown.
-use super::*;
 use crate::command_history::Tab;
 use crate::tree_list::{
     self, Cell, Column, DropAt, RowIcon, Selected, TreeEvent, TreeHooks, TreeRow, TreeSpec,
     TreeState,
 };
+use crate::*;
 use operandi_core::command_registry::{self, Area, COMMANDS};
 use operandi_core::{CommandClass, CommandRecord, Source};
 use std::collections::{BTreeSet, HashMap};
@@ -120,7 +120,7 @@ fn source_label(source: Source) -> &'static str {
 impl Operandi {
     /// The right column's bottom: the divider, the open panel (when
     /// dragged open) and the command entry (HIS-01, HIS-02).
-    pub(super) fn command_history_dock(&mut self, ui: &mut Ui) {
+    pub(crate) fn command_history_dock(&mut self, ui: &mut Ui) {
         let width = ui.available_width();
         let (divider, response) =
             ui.allocate_exact_size(vec2(width, DIVIDER), Sense::click_and_drag());
@@ -174,12 +174,12 @@ impl Operandi {
     }
 
     /// The space the dock takes under the column's panels.
-    pub(super) fn command_history_reserved(&self) -> f32 {
+    pub(crate) fn command_history_reserved(&self) -> f32 {
         ENTRY_HEIGHT + self.history.open_height
     }
 
     /// The panel as a panel group's tab: tabs above, entry at the bottom.
-    pub(super) fn command_history_panel(&mut self, ui: &mut Ui, rect: Rect) {
+    pub(crate) fn command_history_panel(&mut self, ui: &mut Ui, rect: Rect) {
         let lists = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.max.y - ENTRY_HEIGHT));
         let mut child = ui.new_child(
             UiBuilder::new()

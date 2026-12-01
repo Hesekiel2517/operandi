@@ -37,12 +37,22 @@ mod ac_rules_step2;
 mod ac_rules_step3;
 #[path = "ac_rules_step4.rs"]
 mod ac_rules_step4;
+#[path = "ac_rules_step5_workplane.rs"]
+mod ac_rules_step5_workplane;
 #[path = "ac_symmetry_rulebook.rs"]
 mod ac_symmetry_rulebook;
 #[path = "acs3_biped.rs"]
 mod acs3_biped;
 #[path = "acs3_controllers.rs"]
 mod acs3_controllers;
+#[path = "acs3_ik.rs"]
+mod acs3_ik;
+#[path = "acs3_ikfk.rs"]
+mod acs3_ikfk;
+#[path = "acs3_spline_spine.rs"]
+mod acs3_spline_spine;
+#[path = "acs3_stretch_panels.rs"]
+mod acs3_stretch_panels;
 #[path = "action_center_islands.rs"]
 mod action_center_islands;
 #[path = "action_center_local_axes.rs"]
@@ -102,6 +112,8 @@ mod bridge_clean_spec;
 mod bridge_edges;
 #[path = "bridge_s1.rs"]
 mod bridge_s1;
+#[path = "cage_deformer.rs"]
+mod cage_deformer;
 #[path = "camera_light.rs"]
 mod camera_light;
 #[path = "camera_properties.rs"]
@@ -144,6 +156,8 @@ mod curve_boolean;
 mod curve_commands;
 #[path = "curve_convert.rs"]
 mod curve_convert;
+#[path = "curve_deformer_items.rs"]
+mod curve_deformer_items;
 #[path = "curve_edit.rs"]
 mod curve_edit;
 #[path = "cylinder_quad_grid.rs"]
@@ -190,6 +204,8 @@ mod edge_bevel_corner_data;
 mod edge_bevel_corner_pattern;
 #[path = "edge_bevel_hole.rs"]
 mod edge_bevel_hole;
+#[path = "edge_bevel_inner_corner.rs"]
+mod edge_bevel_inner_corner;
 #[path = "edge_bevel_l_shape.rs"]
 mod edge_bevel_l_shape;
 #[path = "edge_bevel_loop_slide.rs"]
@@ -344,6 +360,8 @@ mod item_groups;
 mod item_list_header;
 #[path = "item_reorder.rs"]
 mod item_reorder;
+#[path = "item_shear.rs"]
+mod item_shear;
 #[path = "item_tabs_tier3.rs"]
 mod item_tabs_tier3;
 #[cfg(operandi_specs)]
@@ -357,6 +375,8 @@ mod kit_commands;
 mod kit_live;
 #[path = "kit_packages.rs"]
 mod kit_packages;
+#[path = "kit_reach.rs"]
+mod kit_reach;
 #[path = "kit_reference.rs"]
 mod kit_reference;
 #[path = "kit_renderers.rs"]
@@ -463,8 +483,8 @@ mod mesh_stack_stress;
 mod mesh_stack_tools;
 #[path = "meshblend.rs"]
 mod meshblend;
-#[path = "meshblend_spike.rs"]
-mod meshblend_spike;
+#[path = "meshblend_corpus.rs"]
+mod meshblend_corpus;
 #[path = "meshblend_strips.rs"]
 mod meshblend_strips;
 #[path = "meshop_arc.rs"]
@@ -475,6 +495,12 @@ mod meshop_assign_selection_set;
 mod meshop_bevel_regions;
 #[path = "meshop_bridge.rs"]
 mod meshop_bridge;
+#[path = "meshop_cable_geometry.rs"]
+mod meshop_cable_geometry;
+#[path = "meshop_cable_grow.rs"]
+mod meshop_cable_grow;
+#[path = "meshop_cable_sim.rs"]
+mod meshop_cable_sim;
 #[path = "meshop_chamfer_edit.rs"]
 mod meshop_chamfer_edit;
 #[path = "meshop_curve_boolean.rs"]
@@ -525,10 +551,14 @@ mod meshop_option_order;
 mod meshop_part_tag;
 #[path = "meshop_polygon_type.rs"]
 mod meshop_polygon_type;
+#[path = "meshop_python.rs"]
+mod meshop_python;
 #[path = "meshop_radial_sweep.rs"]
 mod meshop_radial_sweep;
 #[path = "meshop_screw.rs"]
 mod meshop_screw;
+#[path = "meshop_select_on_stack.rs"]
+mod meshop_select_on_stack;
 #[path = "meshop_selection_items.rs"]
 mod meshop_selection_items;
 #[path = "meshop_selops_batch2.rs"]
@@ -733,6 +763,8 @@ mod project_paths;
 #[cfg(operandi_specs)]
 #[path = "quadruple_clean_spec.rs"]
 mod quadruple_clean_spec;
+#[path = "reference_item.rs"]
+mod reference_item;
 #[path = "render_item.rs"]
 mod render_item;
 #[path = "render_outputs.rs"]
@@ -952,6 +984,8 @@ mod unit_primitive_clean_spec;
 mod unit_primitives;
 #[path = "unit_shapes.rs"]
 mod unit_shapes;
+#[path = "usd_origin.rs"]
+mod usd_origin;
 #[path = "uv_atlas_peel_export.rs"]
 mod uv_atlas_peel_export;
 #[path = "uv_editing.rs"]
@@ -966,6 +1000,8 @@ mod uv_seams_symmetry;
 mod uv_tools_spec;
 #[path = "uv_transform_pipe.rs"]
 mod uv_transform_pipe;
+#[path = "vdb_deformers.rs"]
+mod vdb_deformers;
 #[path = "vdb_volumes.rs"]
 mod vdb_volumes;
 #[path = "vertex_bevel_round.rs"]
@@ -988,6 +1024,8 @@ mod vertex_variation;
 mod weld_drag;
 #[path = "workflow.rs"]
 mod workflow;
+#[path = "workplane_fit.rs"]
+mod workplane_fit;
 
 /// Test files that build as their own program (`[[test]]` in Cargo.toml)
 /// because they count something process-wide, which every other test here

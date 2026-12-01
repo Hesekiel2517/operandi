@@ -953,8 +953,8 @@ fn action_center_applies_for_one_call() {
     call(&mut b, "undo", json!({})).unwrap();
     let m = mesh(&mut b);
     for (bad, words) in [
-        // Pivot and Parent work since the pivot service (ACS table).
-        (json!({"mode": "pivot_world_axis"}), "isn't built"),
+        // Pivot, Parent and the item modes work (the Action Center table).
+        (json!({"mode": "parent_center"}), "isn't built"),
         (json!({"mode": "sideways"}), "Unknown action center"),
         (json!({"mode": "element"}), "center"),
         (
@@ -979,6 +979,22 @@ fn action_center_applies_for_one_call() {
             json!({"tool": tool, "params": params, "action_center": {"mode": "origin"}}),
         )
         .unwrap_or_else(|e| panic!("{tool}: {e}"));
+    }
+    // The table's item modes (Pivot's centre with another axis rule) and
+    // the Origin axis by name.
+    for center in [
+        json!({"mode": "item_world"}),
+        json!({"mode": "item_local"}),
+        json!({"mode": "item_parent"}),
+        json!({"mode": "pivot", "axis": "origin"}),
+    ] {
+        call(
+            &mut b,
+            "tool_run",
+            json!({"tool": "TransformMove", "params": {"delta": [0, 0.1, 0]},
+                   "action_center": center}),
+        )
+        .unwrap_or_else(|e| panic!("{center}: {e}"));
     }
     call(&mut b, "select", json!({"mode": "polygon", "faces": [0]})).unwrap();
     call(

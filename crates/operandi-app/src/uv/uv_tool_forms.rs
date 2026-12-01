@@ -8,10 +8,10 @@
 //! them (`TOOL uv.unwrap`, `uv.relax`, `uv.pelt` in
 //! specifications/command-names/MODO-NAMES-SUBSET.txt), so `tool.attr`
 //! scripts port.
-use super::*;
 use crate::form::Unit;
 use crate::live_fields::{check, pick, plain, whole};
 use crate::tool_form::{self as tf, ToolForm};
+use crate::*;
 use operandi_core::uv_project::ProjectionKind;
 use operandi_core::uv_relax::{RelaxBoundary, RelaxMode, RelaxOptions};
 use operandi_core::uv_tools::{

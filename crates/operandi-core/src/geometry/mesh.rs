@@ -201,14 +201,31 @@ impl crate::Shared<Mesh> {
         }) {
             return false;
         }
-        let around = new.point_faces();
-        let around: &crate::topology_cache::PointFaces = &around;
         let flat = |f: &u32| {
             let f = *f as usize;
             !new.is_polyline(f)
                 && new.normal(f) == DVec3::ZERO
                 && !new.attributes.degenerate_faces.contains(&(f as u32))
         };
+        // A deformer (a skin, a rig playing) moves most points: going
+        // round each point's polygons would test every polygon several
+        // times, so test each polygon once instead.
+        if moved.len() * 2 >= new.vertices.len() {
+            use rayon::prelude::*;
+            let count = new.faces.len() as u32;
+            let degenerate = if count >= 1 << 15 {
+                (0..count).into_par_iter().any(|f| flat(&f))
+            } else {
+                (0..count).any(|f| flat(&f))
+            };
+            if degenerate {
+                return false;
+            }
+            self.record_checked();
+            return true;
+        }
+        let around = new.point_faces();
+        let around: &crate::topology_cache::PointFaces = &around;
         // A whole-mesh drag moves every point: check them on every core.
         let degenerate = if moved.len() >= 1 << 15 {
             use rayon::prelude::*;

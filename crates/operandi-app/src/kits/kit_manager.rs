@@ -14,7 +14,7 @@
 //!   trust summary first; Remove asks before it deletes the kit's folder.
 //! - Every button runs an `operandi.kit.*` line, so the Command History
 //!   shows it and a script can do the same (UIC-160).
-use super::*;
+use crate::*;
 use operandi_core::kit_folder::{self, FoundKit, KitState, Package};
 use operandi_core::kit_manifest::KitManifest;
 
@@ -210,7 +210,7 @@ fn quoted(path: &std::path::Path) -> String {
 impl Operandi {
     /// Install Kit…: ask for a package (starting in Downloads), then show
     /// the install dialog.
-    pub(super) fn choose_kit_package(&mut self) -> Result<String> {
+    pub(crate) fn choose_kit_package(&mut self) -> Result<String> {
         let folder = dirs_downloads().unwrap_or_else(|| self.environment.paths().kits());
         if self.choose(
             crate::file_chooser::Choose::KitPackage { folder },
@@ -224,7 +224,7 @@ impl Operandi {
 
     /// Opening a `.opkit` (Finder, a drop, Install Kit…): read it and show
     /// what it is before anything is installed.
-    pub(super) fn ask_install_kit(&mut self, path: &std::path::Path) {
+    pub(crate) fn ask_install_kit(&mut self, path: &std::path::Path) {
         if self.kit_manager.dialog_open() {
             return;
         }
@@ -256,7 +256,7 @@ impl Operandi {
     }
 
     /// The install dialog's answer: install, and turn on with `on`.
-    pub(super) fn answer_install_kit(&mut self, on: bool) {
+    pub(crate) fn answer_install_kit(&mut self, on: bool) {
         let Some(ask) = self.kit_manager.install.take() else {
             return;
         };
@@ -277,7 +277,7 @@ impl Operandi {
     }
 
     /// One frame of the open kit dialog, if any.
-    pub(super) fn kit_manager_dialogs(&mut self, ctx: &Context) {
+    pub(crate) fn kit_manager_dialogs(&mut self, ctx: &Context) {
         if let Some(mut ask) = self.kit_manager.install.take() {
             let outcome = self.show_form(ctx, &mut ask.dialog);
             self.kit_manager.install = Some(ask);
@@ -315,7 +315,7 @@ impl Operandi {
     }
 
     /// Ask before turning kit `id` on from the Kit Manager.
-    pub(super) fn ask_turn_on_kit(&mut self, id: &str) {
+    pub(crate) fn ask_turn_on_kit(&mut self, id: &str) {
         let kits_dir = self.environment.paths().kits();
         match kit_folder::installed(&kits_dir, id) {
             Some(m) => {
@@ -328,7 +328,7 @@ impl Operandi {
     }
 
     /// Ask before removing kit `id` (its folder is deleted).
-    pub(super) fn ask_remove_kit(&mut self, id: &str) {
+    pub(crate) fn ask_remove_kit(&mut self, id: &str) {
         let folder = self.environment.paths().kits().join(id);
         let message = format!(
             "Remove kit {id}? Its folder is deleted:\n{}\nScenes that use it still open; its parts show as missing.",
@@ -402,11 +402,6 @@ impl Operandi {
                             m.permissions.describe()
                         )));
                     }
-                    if on && m.python.is_some() && !crate::python_switch::enabled() {
-                        rows.push(Row::message(
-                            "Problem: needs Python scripting (Preferences > Defaults > Application > Experimental)",
-                        ));
-                    }
                     if let Some(r) = &kit.reference {
                         rows.push(Row::message(&r.summary()));
                     }
@@ -439,7 +434,7 @@ impl Operandi {
     }
 
     /// The Kit Manager window's contents.
-    pub(super) fn kit_manager_ui(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn kit_manager_ui(&mut self, ui: &mut egui::Ui) {
         const PANEL: &str = "Kit Manager";
         let (tabs, mut values) = self.kit_manager_tabs();
         let mut state = self.dialog_memory.panel(PANEL);
@@ -463,7 +458,7 @@ impl Operandi {
     }
 
     /// A Kit Manager row was clicked or switched.
-    pub(super) fn kit_manager_pressed(&mut self, key: &str, values: &form::Values) {
+    pub(crate) fn kit_manager_pressed(&mut self, key: &str, values: &form::Values) {
         match key {
             "install" => self.execute("operandi.kit.install"),
             "reload" => self.execute("operandi.kit.reload"),

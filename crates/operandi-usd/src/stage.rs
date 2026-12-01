@@ -179,6 +179,12 @@ pub struct Prim {
     /// It has payloads (loaded with the stage).
     #[serde(default)]
     pub payload: bool,
+    /// The composition arcs that brought the prim in, outermost first
+    /// (an imported item's USD origin, usd_origin.rs). Empty when it is
+    /// defined in the opened file, and from the C++ reader, which doesn't
+    /// list them yet.
+    #[serde(default)]
+    pub arcs: Vec<operandi_core::usd_origin::UsdArc>,
     /// The local transform, row-major in USD's row-vector convention
     /// (translation in the last row). Absent for prims that aren't
     /// transformable.
@@ -537,6 +543,14 @@ impl StageData {
     pub fn parse(json: &str, buffers: Vec<Vec<u8>>) -> Result<Self, String> {
         let mut data: StageData =
             serde_json::from_str(json).map_err(|e| format!("Unreadable USD description: {e}"))?;
+        data.buffers = buffers;
+        Ok(data)
+    }
+
+    /// The same, from a JSON value (the Rust reader, read_rs.rs).
+    pub fn from_value(json: serde_json::Value, buffers: Vec<Vec<u8>>) -> Result<Self, String> {
+        let mut data: StageData =
+            serde_json::from_value(json).map_err(|e| format!("Unreadable USD description: {e}"))?;
         data.buffers = buffers;
         Ok(data)
     }

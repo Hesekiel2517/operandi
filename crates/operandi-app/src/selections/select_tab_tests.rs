@@ -1,10 +1,10 @@
 //! Select tab of the toolbox: rows, a working command and placeholders.
 //! The tab is a form (`toolbox.select.json`); tests find its buttons by
 //! their command lines.
-use super::tests::{box_app, draw, pointer};
-use super::toolbox_form_tests::button_by_line;
-use super::*;
 use crate::form::command_form::{self as cf, FormRef};
+use crate::tests::{box_app, draw, pointer};
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 
 /// Click the centre of the Select tab's button running `line`.
 fn click(a: &mut Operandi, ctx: &Context, size: Vec2, line: &str) {
@@ -374,14 +374,14 @@ fn next_and_previous_loop_rows_step_a_band() {
     sorted.sort_unstable();
     assert_eq!(back, sorted);
     // Keyboard defaults: Right = Next, Left = Previous.
-    draw(&mut a, &ctx, size, vec![super::tests::key(Key::ArrowRight)]);
+    draw(&mut a, &ctx, size, vec![crate::tests::key(Key::ArrowRight)]);
     draw(&mut a, &ctx, size, vec![]);
     let mut keyed = a.editor.scene.selection.faces.clone();
     keyed.sort_unstable();
     let mut sorted_next = next.clone();
     sorted_next.sort_unstable();
     assert_eq!(keyed, sorted_next, "{}", a.status);
-    draw(&mut a, &ctx, size, vec![super::tests::key(Key::ArrowLeft)]);
+    draw(&mut a, &ctx, size, vec![crate::tests::key(Key::ArrowLeft)]);
     draw(&mut a, &ctx, size, vec![]);
     let mut keyed = a.editor.scene.selection.faces.clone();
     keyed.sort_unstable();

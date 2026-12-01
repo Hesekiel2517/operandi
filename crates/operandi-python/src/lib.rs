@@ -36,6 +36,36 @@ use std::time::{Duration, Instant};
 #[cfg(feature = "python")]
 mod embed;
 pub mod kit_jobs;
+#[cfg(feature = "python")]
+mod meshop;
+
+/// Makes this build's Python the engine Python Mesh Ops run on
+/// (operandi-core `meshop_python.rs`). Without the `python` feature it
+/// does nothing and the ops say Python isn't in this build. Safe to call
+/// more than once; the interpreter itself starts with the first run.
+pub fn install_meshop_engine() {
+    #[cfg(feature = "python")]
+    {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            operandi_core::meshop_python::install_engine(std::sync::Arc::new(meshop::Engine));
+        });
+    }
+}
+
+/// The app's start-up for Python Mesh Ops: the engine, whether the
+/// Python scripting switch is on, and the installation's approval key in
+/// `data_root` (so approvals last between sessions). A key that can't be
+/// kept is logged; approvals then last until Operandi quits.
+pub fn setup_meshops(data_root: &std::path::Path, scripting_on: bool) {
+    install_meshop_engine();
+    operandi_core::meshop_python::set_scripting_on(scripting_on);
+    if let Err(e) =
+        operandi_core::meshop_python::use_trust_key_file(&data_root.join("python_meshop.key"))
+    {
+        eprintln!("Python Mesh Op approvals won't last after quitting: {e}");
+    }
+}
 
 /// What a finished script left.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -501,6 +531,8 @@ pub fn run_blocking(host: &mut dyn Host, source: Source) -> Outcome {
     }
 }
 
+#[cfg(all(test, feature = "python"))]
+mod meshop_tests;
 #[cfg(all(test, feature = "python"))]
 mod tests;
 

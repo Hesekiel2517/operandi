@@ -10,9 +10,9 @@
 //!   panel (UIC-100..125). A button runs its line with the panel's values
 //!   for the arguments that command takes. Values live in core's
 //!   `kit_panel` table (`operandi.kit.panelGet` / `panelSet`).
-use super::*;
 use crate::app_menu::{Entry, Menu, line_action};
 use crate::menu_forms::Maker;
+use crate::*;
 use operandi_core::kit_folder::{FoundKit, KitState};
 use operandi_core::kit_manifest::{KITS_MENU, MenuDecl, PANEL_STATUS, PanelButton, PanelField};
 use operandi_core::kit_panel::{self, KitPanel};
@@ -239,7 +239,7 @@ pub(crate) fn button_line(p: &KitPanel, index: usize, takes: &[String]) -> Optio
 impl Operandi {
     /// The kits that are on: their menu entries and panels, after the Kits
     /// folder was read (KIT-4).
-    pub(super) fn sync_kit_ui(&mut self, found: &[FoundKit], state: &KitState) {
+    pub(crate) fn sync_kit_ui(&mut self, found: &[FoundKit], state: &KitState) {
         let mut menus = Vec::new();
         let mut on = std::collections::BTreeSet::new();
         for kit in found {
@@ -276,7 +276,7 @@ impl Operandi {
 
     /// The palettes of kit panels match the panels shown: new ones are
     /// listed, those of kits that went off close and leave the list.
-    pub(super) fn sync_kit_palettes(&mut self) {
+    pub(crate) fn sync_kit_palettes(&mut self) {
         // Only this app's kits: the table is one per process (tests run
         // several apps at once).
         let panels: Vec<KitPanel> = kit_panel::panels()
@@ -314,7 +314,7 @@ impl Operandi {
     }
 
     /// Adds the Kits menu before Help when kits that are on add entries.
-    pub(super) fn kit_menus(&self, menus: &mut Vec<Menu>, item: Maker<'_>) {
+    pub(crate) fn kit_menus(&self, menus: &mut Vec<Menu>, item: Maker<'_>) {
         let make = |e: &KitMenu, label: &str| {
             // Kit commands are in the app's registry while their kit is on
             // (kit_command_run.rs), so one answer covers both kinds. A
@@ -327,7 +327,7 @@ impl Operandi {
             let why = if python {
                 (!self.kit_pythons.running.contains_key(&e.kit)).then(|| {
                     format!(
-                        "Kit {} isn't running (it needs Python scripting: Preferences > Defaults > Application > Experimental)",
+                        "Kit {} isn't running (its Python part hasn't started)",
                         e.kit
                     )
                 })
@@ -355,7 +355,7 @@ impl Operandi {
     }
 
     /// A kit panel's window contents.
-    pub(super) fn kit_panel_ui(&mut self, ui: &mut egui::Ui, panel_id: &str) {
+    pub(crate) fn kit_panel_ui(&mut self, ui: &mut egui::Ui, panel_id: &str) {
         let Some(p) = kit_panel::panel(panel_id) else {
             crate::form::rows::note(ui, "This kit is off.");
             return;
@@ -413,7 +413,7 @@ impl Operandi {
     }
 
     /// Panel button `index` of `panel_id` runs its line.
-    pub(super) fn press_kit_panel_button(&mut self, panel_id: &str, index: usize) {
+    pub(crate) fn press_kit_panel_button(&mut self, panel_id: &str, index: usize) {
         let Some(p) = kit_panel::panel(panel_id) else {
             return;
         };
@@ -452,7 +452,7 @@ impl Operandi {
     }
 
     /// `operandi.kit.panelSet panel: key: value:`.
-    pub(super) fn kit_panel_set(&mut self, panel: &str, key: &str, value: &str) -> Result<String> {
+    pub(crate) fn kit_panel_set(&mut self, panel: &str, key: &str, value: &str) -> Result<String> {
         kit_panel::set(panel, key, &Value::String(value.to_owned()))?;
         if key == PANEL_STATUS {
             Ok(value.to_owned())
@@ -480,10 +480,13 @@ thread_local! {
 }
 
 fn load_picture(ctx: &egui::Context, path: &std::path::Path) -> Result<egui::TextureHandle> {
-    let picture = image::open(path).map_err(|e| format!("Can't read {}: {e}", path.display()))?;
-    // A picture larger than the GPU takes (a renderer's frame of 8449
-    // pixels, #239) is shown scaled down instead of failing the frame.
-    let picture = fit_texture_side(picture, ctx.input(|i| i.max_texture_side)).to_rgba8();
+    let picture = image::open(path)
+        .map_err(|e| format!("Can't read {}: {e}", path.display()))?
+        .to_rgba8();
+    // Over the graphics card's biggest texture it would take the app down
+    // (#239): scale it down to fit, keeping its shape.
+    let max_side = ctx.input(|i| i.max_texture_side);
+    let picture = crate::kits::kit_picture::fit_texture_limit(picture, max_side);
     let size = [picture.width() as usize, picture.height() as usize];
     let color = egui::ColorImage::from_rgba_unmultiplied(size, picture.as_raw());
     Ok(ctx.load_texture(
@@ -491,19 +494,6 @@ fn load_picture(ctx: &egui::Context, path: &std::path::Path) -> Result<egui::Tex
         color,
         egui::TextureOptions::LINEAR,
     ))
-}
-
-/// `picture` scaled down, keeping its aspect, so neither side passes
-/// `max_side` (unchanged when it fits).
-pub(crate) fn fit_texture_side(
-    picture: image::DynamicImage,
-    max_side: usize,
-) -> image::DynamicImage {
-    let max_side = max_side.max(1) as u32;
-    if picture.width() <= max_side && picture.height() <= max_side {
-        return picture;
-    }
-    picture.resize(max_side, max_side, image::imageops::FilterType::Triangle)
 }
 
 /// A `[[panel.image]]`: the file's picture, as wide as the panel, loaded
@@ -542,6 +532,8 @@ pub(crate) fn picture(
     path: &std::path::Path,
 ) -> (Option<egui::TextureHandle>, Option<String>) {
     ctx.request_repaint_after(IMAGE_CHECK);
+    let pass = ctx.cumulative_pass_nr();
+    crate::kits::kit_picture::settle(pass);
     PANEL_IMAGES.with(|cell| {
         let mut images = cell.borrow_mut();
         let entry = images
@@ -559,8 +551,13 @@ pub(crate) fn picture(
                 entry.texture = None;
                 entry.modified = None;
                 entry.problem = None;
+            } else if let Some(why) = crate::kits::kit_picture::blocked(path, modified) {
+                // It took the app down last time (#239): wait for a new file.
+                entry.texture = None;
+                entry.problem = Some(why);
             } else if modified != entry.modified {
                 entry.modified = modified;
+                crate::kits::kit_picture::loading(path, modified, pass);
                 match load_picture(ctx, path) {
                     Ok(t) => {
                         entry.texture = Some(t);

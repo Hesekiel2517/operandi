@@ -623,6 +623,9 @@ pub fn built_in(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Op
             if let Some(v) = a.get("scale") {
                 transform.scale = vec3(v)?;
             }
+            if let Some(v) = a.get("shear") {
+                transform.shear = vec3(v)?;
+            }
             Command::ItemTransform {
                 item: id,
                 transform,
@@ -1611,7 +1614,7 @@ fn export_scene(e: &Editor, a: &Map<String, Value>) -> Result<crate::interchange
     let named = match opt_str(a, "format")? {
         None => None,
         Some(f) => Some(interchange::script_export_format(f).ok_or_else(|| {
-            format!("format is obj, stl, stlAscii, gltf, glb, geo, svg, lxo, ply, plyAscii, abc, usd, usda, usdc, usdz, fbx, 3mf, step or iges, not \"{f}\"")
+            format!("format is obj, stl, stlAscii, gltf, glb, geo, svg, lxo, ply, plyAscii, abc, usd, usda, usdc, usdz, fbx, 3mf, step, iges, lwo or lws, not \"{f}\"")
         })?),
     };
     // Both given and disagreeing is an error, as in the app.
@@ -1750,6 +1753,12 @@ pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Optio
     if let Some(answer) = crate::muscle_commands::answer(e, &name, &a) {
         return Some(answer);
     }
+    if let Some(answer) = crate::meshop_cage_commands::answer(e, &name, &a) {
+        return Some(answer);
+    }
+    if let Some(answer) = crate::meshop_curve_source::answer(e, &name, &a) {
+        return Some(answer);
+    }
     if let Some(answer) = crate::skin_weights::answer(e, &name, &a) {
         return Some(answer);
     }
@@ -1763,6 +1772,10 @@ pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Optio
     }
     // The evaluated scene for bridges to outside renderers (kit API 2).
     if let Some(answer) = crate::scene_snapshot::answer(e, &name, &a) {
+        return Some(answer);
+    }
+    // Items' worlds, lenses and lights over a frame range (exporters).
+    if let Some(answer) = crate::scene_sample::answer(e, &name, &a) {
         return Some(answer);
     }
     // Kits' panel values (kit_panel.rs), for a kit's Python.

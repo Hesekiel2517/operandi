@@ -7,6 +7,10 @@ impl Editor {
         cmd: Command,
         report: &mut Option<crate::history_completion::HistoryReport>,
     ) -> Result<()> {
+        // Selecting on a Mesh Stack's result (MSS-30, mesh_stack_selection.rs).
+        if let Some(done) = self.stack_select(&cmd) {
+            return done;
+        }
         // Tool context: works with any tool open, a Pen draft too.
         if let Command::BackgroundConstraint(c) = cmd {
             return self.set_background_constraint(c);
@@ -77,6 +81,12 @@ impl Editor {
         if matches!(&cmd, Command::FreezeReplicator) {
             return self.freeze_replicator();
         }
+        if matches!(&cmd, Command::ConvertToReplicator) {
+            return self.convert_to_replicator();
+        }
+        if matches!(&cmd, Command::AssignReplicaIds) {
+            return self.assign_replica_ids();
+        }
         if let Command::MeshOpFalloff(edit) = cmd {
             return self.meshop_falloff(*edit);
         }
@@ -88,6 +98,9 @@ impl Editor {
         }
         if let Command::SetGuides(g) = cmd {
             return self.set_guides(*g);
+        }
+        if let Command::Reference(edit) = cmd {
+            return self.reference_edit(edit);
         }
         if let Command::MeshPaint(stroke) = cmd {
             return self.mesh_paint(*stroke);
@@ -1663,7 +1676,11 @@ impl Editor {
                         self.scene.next_id = next;
                         self.scene.add_splat_proxy(item, points)?;
                         self.next_item_id = self.scene.next_id;
-                        "Make Splat Proxy"
+                        if self.scene.item(item).is_some_and(|i| i.is_volume()) {
+                            "Make Volume Proxy"
+                        } else {
+                            "Make Splat Proxy"
+                        }
                     }
                     Command::EditVolume { item, volume } => {
                         self.scene.refuse_locked(&[item])?;
@@ -1965,8 +1982,8 @@ impl Editor {
                     Command::DeleteItems(children) => {
                         let ids = self.scene.selected_items();
                         let locators = self.scene.environment_locators(&ids);
-                        let sheared = self.scene.delete_items(&ids, children)?;
-                        self.command_note = crate::item_delete::sheared_note(&sheared);
+                        let unplaced = self.scene.delete_items(&ids, children)?;
+                        self.command_note = crate::item_delete::unplaced_note(&unplaced);
                         self.scene.drop_environment_locators(&locators);
                         "Delete Item"
                     }
@@ -2016,6 +2033,7 @@ impl Editor {
                         copy.id = next;
                         copy.name = name;
                         copy.source_id = None;
+                        copy.usd_origin = None;
                         copy.source_display_name = None;
                         // ENV §6: a copied environment gets its own layer
                         // ids and Environment Material name.
@@ -2085,11 +2103,14 @@ impl Editor {
                             copy.source_display_name = None;
                             self.scene.items.push(copy);
                         }
+                        // A moved item stays its USD prim; a copy next to an
+                        // item already standing for that prim doesn't.
+                        self.scene.drop_repeated_usd_origins();
                         self.scene.next_id = next + ids.len() as u64;
                         self.next_item_id = self.scene.next_id;
                         if parent.is_some() {
-                            // Keep the world position; a parent that would
-                            // need shear keeps the transform instead.
+                            // Keep the world position; under a parent
+                            // with no inverse the transform is kept instead.
                             if self.scene.set_parent(root, parent, true).is_err() {
                                 self.scene.set_parent(root, parent, false)?;
                             }

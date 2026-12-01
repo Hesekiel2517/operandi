@@ -1,10 +1,10 @@
 //! The three-mode tool bar, step 1 (TMB-01..08, TMB-21, TMB-22, TMB-28,
 //! TMB-29): Open and Compact, the hover strip on the viewport side, and
 //! the top row of tabs gone.
-use super::tests::draw;
-use super::*;
+use crate::tests::draw;
 use crate::toolbar_mode::{STRIP_HIDE_SECONDS, ToolbarMode};
 use crate::toolbox::Category;
+use crate::*;
 use operandi_layout::{Pane, WindowLayout};
 
 const SIZE: Vec2 = vec2(1440., 900.);
@@ -61,9 +61,10 @@ fn the_model_layout_has_no_top_row_of_tabs_and_the_strip_sits_on_the_viewport_si
         create.left() >= tools.right(),
         "{create:?} beside {tools:?}"
     );
+    // Flush with the view's left edge (Sylvain, 2026-11-30).
     assert!(
-        view.contains_rect(create),
-        "TMB-08: it floats over the view"
+        view.expand(0.01).contains_rect(create),
+        "TMB-08: it floats over the view: {create:?} {view:?}"
     );
     assert_eq!(create.left(), select.left());
     assert!(create.bottom() < select.top());
@@ -664,8 +665,13 @@ fn icons_needed() {
                     controls.extend(cs.into_iter().map(|c| (c, "stack")))
                 }
                 Item::Menu {
-                    controls: cs, icon, ..
-                } if icon.is_none() => controls.extend(cs.into_iter().map(|c| (c, "menu"))),
+                    controls: cs,
+                    icon,
+                    compact_icon,
+                    ..
+                } if icon.is_none() && compact_icon.is_none() => {
+                    controls.extend(cs.into_iter().map(|c| (c, "menu")))
+                }
                 _ => {}
             }
         }
@@ -676,6 +682,7 @@ fn icons_needed() {
             };
             if control.widget.is_some()
                 || crate::toolbox_form::control_icon(&control, line).is_some()
+                || control.compact_icon.is_some()
             {
                 continue;
             }
@@ -706,5 +713,6 @@ fn icons_needed() {
     if let Ok(path) = std::env::var("OPERANDI_ICONS_NEEDED") {
         std::fs::write(path, &out).unwrap();
     }
-    assert!(total > 0);
+    // Every shipped toolbox button has an icon in Compact (2026-11-30).
+    assert_eq!(total, 0, "{out}");
 }

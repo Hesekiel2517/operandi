@@ -172,7 +172,11 @@ pub(super) fn label(ui: &mut Ui, rect: Rect, text: &str, tooltip: &str) -> Respo
         rect.center().y - galley.size().y / 2.,
     );
     let shown = Rect::from_min_size(at, galley.size());
-    let response = ui.interact(shown, ui.id().with(("label", text)), Sense::hover());
+    // #133: `unique_id`, not `id`: the Item Transform rows each sit in their
+    // own `ui.horizontal`, whose children share `ui.id()`, so the "Y" and
+    // "Z" labels of Position, Rotation and Scale were one widget and only
+    // the last drawn took clicks.
+    let response = ui.interact(shown, ui.unique_id().with(("label", text)), Sense::hover());
     ui.painter().galley(at, galley, text_colour(ui));
     let enabled = ui.is_enabled();
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, enabled, text));
@@ -459,12 +463,14 @@ fn check(ui: &mut Ui, rect: Rect, id: Id, text: &str, on: &mut bool, mixed: bool
             Stroke::new(1.8f32, theme::on_orange()),
         ));
     }
-    let (galley, _) = fitted(
+    let (galley, cut) = fitted(
         ui,
         text,
         (rect.width() - CHECK - CHECK_GAP).max(0.),
         text_colour(ui),
     );
+    // UIC-115/319: cut text shows in full in the tooltip.
+    crate::ui_text::note_cut(&response, cut.then_some(text));
     let at = pos2(
         boxed.right() + CHECK_GAP,
         rect.center().y - galley.size().y / 2.,

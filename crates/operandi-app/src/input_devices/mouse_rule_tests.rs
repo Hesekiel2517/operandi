@@ -2,9 +2,9 @@
 //! transform tool's right-drag setting up the falloff (MN-03.2), the
 //! transform rule for Bevel under the Screen falloff (MN-03.3) and the
 //! Airbrush's Shift / Ctrl strokes (MN-03.4).
-use super::tests::{box_app, draw};
-use super::*;
+use crate::tests::{box_app, draw};
 use crate::viewport::falloff_screen_view::AirbrushStroke;
+use crate::*;
 use operandi_core::{AirbrushFalloff, LinearFalloff, ScreenFalloff};
 
 const SIZE: Vec2 = vec2(1440., 900.);
@@ -23,7 +23,7 @@ fn drag(
         modifiers,
         button,
     };
-    let held = |a: &mut Operandi, events| super::tests::draw_held(a, ctx, SIZE, events, modifiers);
+    let held = |a: &mut Operandi, events| crate::tests::draw_held(a, ctx, SIZE, events, modifiers);
     held(a, vec![Event::PointerMoved(from)]);
     held(a, vec![press(from, true)]);
     for step in 1..=6 {

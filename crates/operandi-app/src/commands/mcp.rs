@@ -15,7 +15,7 @@
 //! kept compiling there (not cfg'd out) so a Windows transport only has to
 //! feed `mcp_queue`.
 #![cfg_attr(not(unix), allow(dead_code))]
-use super::*;
+use crate::*;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -29,7 +29,7 @@ const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
 const RENDER_WAIT: f64 = 120.;
 
 #[derive(Default)]
-pub(super) struct McpState {
+pub(crate) struct McpState {
     #[cfg(unix)]
     server: Option<operandi_mcp::server::Server>,
     /// Why the last attempt to switch on failed, shown in the status bar.
@@ -40,7 +40,17 @@ pub(super) struct McpState {
     screenshot: Option<u64>,
     next_tag: u64,
     /// A `pointer_stroke` being fed in, one frame at a time (mcp_pointer.rs).
-    pub(super) stroke: Option<crate::mcp_pointer::StrokeRun>,
+    pub(crate) stroke: Option<crate::mcp_pointer::StrokeRun>,
+}
+
+impl McpState {
+    /// A viewport capture is waiting for its picture: the view draws
+    /// whole (gpu_memory.rs `Fill`).
+    pub(crate) fn capturing(&self) -> bool {
+        self.waiting
+            .iter()
+            .any(|w| matches!(w.kind, Wait::Capture(_)))
+    }
 }
 
 /// A call whose answer comes on a later frame.
@@ -50,7 +60,7 @@ struct Waiting {
     kind: Wait,
 }
 
-pub(super) enum Wait {
+pub(crate) enum Wait {
     Capture(Box<Capture>),
     /// Answered when `RenderState::finished` passes `finished`, or at
     /// `deadline` with "still rendering".
@@ -66,7 +76,7 @@ pub(super) enum Wait {
 }
 
 /// A viewport capture in flight.
-pub(super) struct Capture {
+pub(crate) struct Capture {
     tag: u64,
     /// The view's camera before the capture changed it, put back once the
     /// frame is drawn.
@@ -83,13 +93,13 @@ pub(super) struct Capture {
 }
 
 /// The answer to one request: now, or on a later frame.
-pub(super) enum McpAnswer {
+pub(crate) enum McpAnswer {
     Now(Option<Value>),
     Later(Value, Wait),
 }
 
 /// Whether the bridge starts switched on.
-pub(super) fn on_at_launch() -> bool {
+pub(crate) fn on_at_launch() -> bool {
     match std::env::var("OPERANDI_MCP").ok().as_deref() {
         Some("1" | "on" | "true") => true,
         Some("0" | "off" | "false") => false,
@@ -99,7 +109,7 @@ pub(super) fn on_at_launch() -> bool {
 
 /// Packaged builds (scripts set `OPERANDI_MILESTONE1_PACKAGE=1` at compile
 /// time) are the ones that leave the machine; dev and QA builds are not.
-pub(super) fn packaged_release() -> bool {
+pub(crate) fn packaged_release() -> bool {
     option_env!("OPERANDI_MILESTONE1_PACKAGE") == Some("1")
 }
 
@@ -117,7 +127,7 @@ impl McpState {
 
 impl Operandi {
     /// Switch the bridge on or off and say so in the status bar.
-    pub(super) fn set_mcp(&mut self, ctx: &Context, on: bool) {
+    pub(crate) fn set_mcp(&mut self, ctx: &Context, on: bool) {
         #[cfg(unix)]
         {
             if on == self.mcp.is_on() {
@@ -152,7 +162,7 @@ impl Operandi {
 
     /// Answer every request that arrived since the last frame, and the
     /// waiting ones whose frame or render has come.
-    pub(super) fn serve_mcp(&mut self, ctx: &Context) {
+    pub(crate) fn serve_mcp(&mut self, ctx: &Context) {
         let shots: Vec<(u64, std::sync::Arc<egui::ColorImage>)> = ctx.input(|i| {
             i.raw
                 .events
@@ -199,7 +209,7 @@ impl Operandi {
     }
 
     /// Answer `line` now through `respond`, or keep it for a later frame.
-    pub(super) fn mcp_queue(&mut self, line: &str, respond: Respond) {
+    pub(crate) fn mcp_queue(&mut self, line: &str, respond: Respond) {
         match self.mcp_begin(line) {
             McpAnswer::Now(response) => respond(response),
             McpAnswer::Later(message, kind) => self.mcp.waiting.push(Waiting {
@@ -213,7 +223,7 @@ impl Operandi {
     /// After the frame's views are drawn: remember where the view was for
     /// the captures asked for this frame. The camera they changed stays
     /// until the picture arrives, whichever frame eframe captures.
-    pub(super) fn mcp_after_compose(&mut self) {
+    pub(crate) fn mcp_after_compose(&mut self) {
         let rect = self
             .view_rects
             .get(&self.active_view)
@@ -231,7 +241,7 @@ impl Operandi {
 
     /// The screenshot for capture `tag` arrived: crop it to the view, save
     /// it, answer.
-    pub(super) fn mcp_screenshot(&mut self, tag: u64, image: &egui::ColorImage, ppp: f32) {
+    pub(crate) fn mcp_screenshot(&mut self, tag: u64, image: &egui::ColorImage, ppp: f32) {
         let Some(index) = self
             .mcp
             .waiting
@@ -313,7 +323,7 @@ impl Operandi {
     /// the app answers them through `serve_mcp`. The QA harness uses it
     /// too (OPERANDI_QA_SELECT).
     #[cfg(any(test, feature = "qa"))]
-    pub(super) fn mcp_answer(&mut self, line: &str) -> Option<serde_json::Value> {
+    pub(crate) fn mcp_answer(&mut self, line: &str) -> Option<serde_json::Value> {
         match self.mcp_begin(line) {
             McpAnswer::Now(response) => response,
             McpAnswer::Later(message, _) => Some(operandi_mcp::protocol::refusal(
@@ -324,7 +334,7 @@ impl Operandi {
     }
 
     /// One JSON-RPC line in: its answer, or what it waits for.
-    pub(super) fn mcp_begin(&mut self, line: &str) -> McpAnswer {
+    pub(crate) fn mcp_begin(&mut self, line: &str) -> McpAnswer {
         use McpAnswer::Now;
         use operandi_mcp::protocol;
         let Ok(message) = serde_json::from_str::<serde_json::Value>(line) else {
@@ -345,9 +355,6 @@ impl Operandi {
             // keep app-wide settings (Bevel recipes, Cone preset), the saved
             // copy and the window title right.
             match tool {
-                "python_run" if !crate::python_switch::enabled() => {
-                    return Now(Some(protocol::refusal(&message, crate::python_switch::OFF)));
-                }
                 "scene_new" => {
                     self.initialize_new_document();
                     if args.get("empty_mesh").and_then(serde_json::Value::as_bool) == Some(false) {
@@ -551,7 +558,7 @@ impl Operandi {
 
     /// Why an editing call can't run now, if it can't. The person at the
     /// keyboard wins: an open dialog or a tool they are using is theirs.
-    pub(super) fn mcp_refusal(&self, tool: &str) -> Option<String> {
+    pub(crate) fn mcp_refusal(&self, tool: &str) -> Option<String> {
         if let Some(dialog) = self.open_dialog() {
             return Some(format!(
                 "Operandi has a dialog open ({dialog}); close it in the app first"
@@ -940,7 +947,7 @@ impl Operandi {
     }
 
     /// Window title suffix while the bridge is on.
-    pub(super) fn mcp_title(&self) -> &'static str {
+    pub(crate) fn mcp_title(&self) -> &'static str {
         if self.mcp.is_on() { " · MCP" } else { "" }
     }
 }
@@ -1014,11 +1021,13 @@ fn panel_name(kind: panel_registry::PanelKind) -> &'static str {
         PanelKind::MeshStack => "mesh_stack",
         PanelKind::PresetBrowser => "preset_browser",
         PanelKind::UvMaps => "uv_maps",
+        PanelKind::VertexMaps => "vertex_maps",
         PanelKind::CommandHistory => "command_history",
         PanelKind::VertexNormalTools => "vertex_normal_tools",
         PanelKind::Statistics => "statistics",
         PanelKind::RenderPasses => "render_passes",
         PanelKind::NodeView => "node_view",
+        PanelKind::ImportStructure => "import_structure",
         PanelKind::ToolProperties => "tool_properties",
         PanelKind::Schematic => "schematic",
         PanelKind::Preview => "preview",

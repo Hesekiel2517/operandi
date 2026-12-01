@@ -1,8 +1,8 @@
 //! Layouts stage 6: palettes (BEHAVIOR-LAYOUTS-STAGE6.md, palettes.rs).
-use super::*;
 use crate::floating::Panel;
 use crate::layouts_tests::{SIZE, data_root, frames, launch};
 use crate::palettes::{PRESET_BROWSER, SHIPPED, UV_EDITOR};
+use crate::*;
 use operandi_layout::{Pane, WindowLayout};
 use std::path::Path;
 

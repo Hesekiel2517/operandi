@@ -10,7 +10,7 @@
 //! these same commands, so a script can do everything they do. Turning a
 //! kit on is the user's explicit "I trust this kit" step, since a kit can
 //! run programs.
-use super::*;
+use crate::*;
 use operandi_core::kit_folder::{self, FoundKit, KitState};
 use operandi_core::kit_import;
 use operandi_core::kit_render;
@@ -42,7 +42,7 @@ impl Operandi {
     /// Read the Kits folder and put the importers of the kits that are on
     /// in the import table and their commands in the registry. Says so on the status line when one that's on
     /// can't load.
-    pub(super) fn load_kits(&mut self) {
+    pub(crate) fn load_kits(&mut self) {
         let problems = self.reload_kits();
         let paths = self.environment.paths();
         let found = kit_folder::discover(&paths.kits());
@@ -124,12 +124,6 @@ impl Operandi {
             if self.kit_pythons.running.contains_key(&id) {
                 continue;
             }
-            if !crate::python_switch::enabled() {
-                problems.push(format!(
-                    "Kit {id} needs Python scripting (Preferences > Defaults > Application > Experimental)"
-                ));
-                continue;
-            }
             let py = m.python.as_ref().map_or("python", |p| p.path.as_str());
             let dir = kit.dir.to_string_lossy().into_owned();
             let py_dir = kit.dir.join(py).to_string_lossy().into_owned();
@@ -164,7 +158,7 @@ impl Operandi {
     /// A kit's start job ended: its mesh operations may run now, and
     /// every stack runs again (results from before it ran said "isn't
     /// running").
-    pub(super) fn kit_started(&mut self, kit: &str) {
+    pub(crate) fn kit_started(&mut self, kit: &str) {
         if self.kit_pythons.running.get(kit).is_some_and(|k| k.meshops) {
             operandi_core::kit_meshop::set_kit_on(kit, true);
             self.editor.mesh_stack.forget_results();
@@ -174,7 +168,7 @@ impl Operandi {
     /// `<kit>.<command> name:value...` of a kit whose Python part runs:
     /// queued as the kit's job (one undo step, named after the command).
     /// `false` when the line isn't a kit command.
-    pub(super) fn kit_python_command(&mut self, text: &str) -> bool {
+    pub(crate) fn kit_python_command(&mut self, text: &str) -> bool {
         let line = text.trim();
         let (head, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
         let Some((kit, name)) = head.split_once('.') else {
@@ -224,7 +218,7 @@ impl Operandi {
     }
 
     /// `operandi.kit.list|install|enable|disable|reload|openFolder`.
-    pub(super) fn kit_command(&mut self, name: &str, rest: &str) {
+    pub(crate) fn kit_command(&mut self, name: &str, rest: &str) {
         match self.kit_command_result(name, rest) {
             Ok(m) => self.status = m,
             Err(m) => {

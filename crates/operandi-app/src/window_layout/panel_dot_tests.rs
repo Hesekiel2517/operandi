@@ -1,9 +1,9 @@
 //! Panel corner dot (panel_dot.rs): the dot on each panel, its drags,
 //! menu, locks and the copies it makes.
-use super::*;
 use crate::floating::Panel;
 use crate::panel_dot::{DockTarget, Dot, Gesture, LayoutLocks, MenuAction, Over, Zone};
 use crate::tests::{box_app, pointer};
+use crate::*;
 use operandi_layout::{Pane, Side};
 
 const SIZE: Vec2 = vec2(1440., 900.);

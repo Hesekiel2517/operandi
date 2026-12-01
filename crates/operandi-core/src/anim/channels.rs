@@ -782,39 +782,66 @@ fn has_transform(scene: &Scene, target: Target) -> bool {
     item(scene, target).is_some_and(|i| i.environment.is_none())
 }
 
-/// Channels every item with a transform has (all but environments).
-static ITEM: &[Channel] = &[Channel {
-    // Item Transform > Rotation Order; changing it keeps the angles.
-    name: "rotOrder",
-    ty: ChannelType::Enum(ROTATION_ORDERS),
-    applies: has_transform,
-    get: |s, t| {
-        item(s, t).map(|i| {
-            let order = i.transform.rotation_order();
-            let index = crate::scene::RotationOrder::ALL
-                .iter()
-                .position(|o| *o == order);
-            ChannelValue::Enum(index.unwrap_or(0))
-        })
-    },
-    set: |s, t, v| {
-        let i = item(s, t).ok_or("Not an item")?;
-        match v {
-            ChannelValue::Enum(order) => {
-                let order = *crate::scene::RotationOrder::ALL
-                    .get(order)
-                    .ok_or("Expected XYZ, ZXY, XZY, YXZ, YZX or ZYX")?;
+/// One of an item's three shear channels (item_shear.rs): a plain number,
+/// set through Item Transform like every transform value.
+macro_rules! shear_channel {
+    ($name:literal, $axis:literal) => {
+        Channel {
+            name: $name,
+            ty: ChannelType::Float,
+            applies: has_transform,
+            get: |s, t| item(s, t).map(|i| ChannelValue::Float(i.transform.shear[$axis])),
+            set: |s, t, v| {
+                let i = item(s, t).ok_or("Not an item")?;
                 let mut transform = i.transform.clone();
-                transform.set_rotation_order(order);
+                transform.shear[$axis] = float(v)?;
                 Ok(Command::ItemTransform {
                     item: i.id,
                     transform,
                 })
-            }
-            _ => Err("Expected XYZ, ZXY, XZY, YXZ, YZX or ZYX".into()),
+            },
         }
+    };
+}
+
+/// Channels every item with a transform has (all but environments).
+static ITEM: &[Channel] = &[
+    shear_channel!("shearXY", 0),
+    shear_channel!("shearXZ", 1),
+    shear_channel!("shearYZ", 2),
+    Channel {
+        // Item Transform > Rotation Order; changing it keeps the angles.
+        name: "rotOrder",
+        ty: ChannelType::Enum(ROTATION_ORDERS),
+        applies: has_transform,
+        get: |s, t| {
+            item(s, t).map(|i| {
+                let order = i.transform.rotation_order();
+                let index = crate::scene::RotationOrder::ALL
+                    .iter()
+                    .position(|o| *o == order);
+                ChannelValue::Enum(index.unwrap_or(0))
+            })
+        },
+        set: |s, t, v| {
+            let i = item(s, t).ok_or("Not an item")?;
+            match v {
+                ChannelValue::Enum(order) => {
+                    let order = *crate::scene::RotationOrder::ALL
+                        .get(order)
+                        .ok_or("Expected XYZ, ZXY, XZY, YXZ, YZX or ZYX")?;
+                    let mut transform = i.transform.clone();
+                    transform.set_rotation_order(order);
+                    Ok(Command::ItemTransform {
+                        item: i.id,
+                        transform,
+                    })
+                }
+                _ => Err("Expected XYZ, ZXY, XZY, YXZ, YZX or ZYX".into()),
+            }
+        },
     },
-}];
+];
 const RENDERS: &[&str] = &["default", "on", "off"];
 
 // ------------------------------------------------------------ lights

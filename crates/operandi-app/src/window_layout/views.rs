@@ -5,8 +5,8 @@
 //! shortcuts and tests keep working on "the" view. While another view draws,
 //! its camera is swapped in and it takes no input (`view_passive`). A press
 //! inside a view makes it the active one.
-use super::*;
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_layout::Pane;
 
 /// The bottom row shared by the mode bar and the message line.
@@ -1171,7 +1171,7 @@ impl Operandi {
     }
 
     /// Close a floating view window: its views are discarded.
-    pub(super) fn discard_view_window(&mut self, window: u32) {
+    pub(crate) fn discard_view_window(&mut self, window: u32) {
         let panes = self.views.discard_window(window);
         if !panes.is_empty() {
             self.forget_unlisted_views();
@@ -1267,7 +1267,7 @@ impl Operandi {
 
     /// Make `view` the active one: its camera and display become `camera`
     /// and `display`.
-    pub(super) fn activate_view(&mut self, view: u32) {
+    pub(crate) fn activate_view(&mut self, view: u32) {
         if view == self.active_view {
             return;
         }
@@ -1288,13 +1288,13 @@ impl Operandi {
     /// View > Split View (the dot menu's Split Horizontal): the active
     /// view's place splits at half, side by side; the right half is a copy
     /// of it (camera and display settings) and becomes the active view.
-    pub(super) fn split_view(&mut self) {
+    pub(crate) fn split_view(&mut self) {
         self.split_panel(self.active_view, operandi_layout::Side::Right);
     }
 
     /// Close one view (View > Close View, the dot menu's Delete): its
     /// neighbours fill the space. Never the main window's last view.
-    pub(super) fn close_view(&mut self, view: u32) {
+    pub(crate) fn close_view(&mut self, view: u32) {
         let pane = self.view_pane_of(view);
         match self.views.remove(pane) {
             Ok(()) => {
@@ -1307,7 +1307,7 @@ impl Operandi {
     /// Whether Delete / Close View applies to `view`: not the main
     /// window's last view, not a view alone in a floating window, and not
     /// a maximised view.
-    pub(super) fn can_close_view(&self, view: u32) -> bool {
+    pub(crate) fn can_close_view(&self, view: u32) -> bool {
         let pane = self.view_pane_of(view);
         !self.views.last_in_main(pane)
             && !self.views.alone_in_window(pane)
@@ -1317,7 +1317,7 @@ impl Operandi {
     /// Layouts migration only (layouts.rs): the old view-layout.json and
     /// view-displays.json, read once as the Model layout's views. A file
     /// that doesn't load leaves a single view.
-    pub(super) fn load_views(&mut self) {
+    pub(crate) fn load_views(&mut self) {
         if let Ok(text) = std::fs::read_to_string(self.environment.paths().view_layout())
             && let Ok(views) = operandi_layout::Layout::from_json(&text)
             && views.panes().iter().all(|p| p.view_key().is_some())

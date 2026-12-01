@@ -100,7 +100,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.groups.sets tag:PLFG"),
     script("operandi.item.list", Items, "Reads every item (id, name, kind, parent, visible, selected, tags) as JSON (UIC-163); tag: (and value:) keep only the items with that tag.")
         .on_editor(
-            "Read the items as JSON: id, name, kind (mesh, groupLocator, locator, camera, light, backdrop, environment, kit), parent, visible and tags {type: value}, in Items-list order. tag keeps the items that have a tag of that type; value also its value.",
+            "Read the items as JSON: id, name, kind (mesh, groupLocator, locator, camera, light, backdrop, environment, kit), parent, visible, tags {type: value} and groups (the item groups it is in, by name), in Items-list order. tag keeps the items that have a tag of that type; value also its value.",
             &[
             jopt("tag", "string", "Only items with a tag of this type."),
             jopt("value", "string", "With tag: only items whose tag has this value."),
@@ -124,6 +124,45 @@ pub(super) const COMMANDS: &[Entry] = &[
         .quiet()
         .operandi()
         .example("operandi.scene.snapshot geometry:all"),
+    script("operandi.itemGroup.add", Items, "Puts items (default the selected ones) into the item group called name:, making the group when there is none; one undo step.")
+        .on_editor(
+            "Add items to an item group by name (item_query.rs), making it when missing, as the Groups panel does.",
+            &[
+                jreq("name", "string", "The item group's name."),
+                jopt("items", "string", "Item ids, comma-separated (default the selected items)."),
+            ],
+            crate::item_query::group_run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.itemGroup.add name:AE_Export"),
+    script("operandi.itemGroup.remove", Items, "Takes items (default the selected ones) out of the item group called name:; the group stays; one undo step.")
+        .on_editor(
+            "Remove items from an item group by name (item_query.rs).",
+            &[
+                jreq("name", "string", "The item group's name."),
+                jopt("items", "string", "Item ids, comma-separated (default the selected items)."),
+            ],
+            crate::item_query::group_run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.itemGroup.remove name:AE_Export"),
+    script("operandi.scene.sample", Items, "Reads chosen items' world matrices, and cameras' lenses and lights' values, on every frame of a range as JSON, for exporters that bake animation; the document's time doesn't move.")
+        .on_editor(
+            "Read items over a frame range as JSON (kit API 2): fps, start, end, step, render {width, height}, render_camera, items [{id, name, kind, parent, frames [{frame, world rows, visible, camera {projection, width, height, focal_length_mm, film_width_mm, film_height_mm, film_fit, fov_h, fov_v (degrees, after Film Fit), lens_shift, focus_distance, f_stop, dof, ortho_width}, light {kind, intensity, color, shadows, cone_angle, soft_edge, radius}}]}]. Each frame is posed by keys and the rig; mesh stacks aren't evaluated.",
+            &[
+                jreq("items", "string", "Item ids, comma-separated."),
+                jopt("start", "number", "First frame (default the scene's start)."),
+                jopt("end", "number", "Last frame (default the scene's end)."),
+                jopt("step", "number", "Frames between samples (default 1)."),
+            ],
+            crate::scene_sample::run,
+        )
+        .query()
+        .quiet()
+        .operandi()
+        .example("operandi.scene.sample items:12,14 start:0 end:120"),
     // The MCP bridge's commands that had no typed form (extensibility
     // stage 2): their arguments are the bridge's JSON ones.
     script("mesh.new", Items, "Adds an empty mesh item and makes it active.")
@@ -358,6 +397,101 @@ pub(super) const COMMANDS: &[Entry] = &[
             )],
         )
         .example("deformer.rebind deformer:op:2:5"),
+    // The Cage Deformer (meshop_cage.rs, meshop_cage_commands.rs;
+    // deformer sources step 6), Operandi's own names, reachable over MCP.
+    script("operandi.cage.add", Modeling, "Add Cage Deformer: any mesh item becomes a cage that deforms another mesh, bound as things are now.")
+        .on_editor(
+            "Add a Cage Deformer step on top of a mesh's Mesh Stack, reading another mesh item as its cage, and bind it at once: moving or deforming the cage then moves the mesh inside with it. Default: select the cage, then the mesh last. One undo step.",
+            &[
+            jopt("item", "integer", "The mesh to deform (default the last selected item)."),
+            jopt("cage", "integer", "The cage mesh item (default the first other selected item)."),
+        ],
+            crate::meshop_cage_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.cage.add item:3 cage:7"),
+    script("operandi.cage.bind", Modeling, "Bind / Rebind a Cage Deformer step: the cage's rest shape becomes its points as they are now.")
+        .on_editor(
+            "Bind or rebind a Cage Deformer step, as its Bind button does: the cage's points as they are now (its own stack included) become its rest shape, so the mesh stays where it is until the cage moves again. One undo step.",
+            &[
+            jopt("deformer", "string", "The step, op:<item>:<op> (default: item's top cage step, else the selected step)."),
+            jopt("item", "integer", "A mesh whose top Cage Deformer step to bind."),
+        ],
+            crate::meshop_cage_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.cage.bind item:3"),
+    script("operandi.cage.query", Modeling, "Reads every Cage Deformer step as JSON (UIC-163): its cage, strength and binding.")
+        .on_editor(
+            "Read the Cage Deformer steps as JSON: steps (item, name, op, deformer, enabled, cage, cageName, cagePoints, strength, bound, restPoints, points; problem when the step has one). item limits it to one item's steps.",
+            &[jopt("item", "integer", "Only this item's steps.")],
+            crate::meshop_cage_commands::run,
+        )
+        .query()
+        .quiet()
+        .operandi()
+        .example("operandi.cage.query"),
+    // The curve deformers' Curve Item (meshop_curve_source.rs; deformer
+    // sources step 5), Operandi's own names, reachable over MCP.
+    script("operandi.curveDeformer.clearCurve", Modeling, "Clears a curve deformer step's Curve Item, so it follows the mesh's own curves again.")
+        .on_editor(
+            "Set the Curve Item of a Spline Deformer, Bezier Deformer or Curve Constraint step back to none: it follows the mesh's own curves again. One undo step.",
+            &[jopt("deformer", "string", "The step, op:<item>:<op>; default the selected one.")],
+            crate::meshop_curve_source::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.curveDeformer.clearCurve deformer:op:2:5"),
+    script("operandi.curveDeformer.query", Modeling, "Reads every curve deformer step and where its curve comes from, as JSON (UIC-163).")
+        .on_editor(
+            "Read the Spline Deformer, Bezier Deformer and Curve Constraint steps as JSON: steps (item, name, op, deformer, type, curveItem, index, source own/item/missing, and with a Curve Item its curveItemName and curves; problem when the step has one). item limits it to one item's steps.",
+            &[jopt("item", "integer", "Only this item's steps.")],
+            crate::meshop_curve_source::run,
+        )
+        .query()
+        .quiet()
+        .operandi()
+        .example("operandi.curveDeformer.query"),
+    script("operandi.curveDeformer.setCurve", Modeling, "Sets a curve deformer step's Curve Item: the other mesh item whose curve it follows.")
+        .on_editor(
+            "Make a Spline Deformer, Bezier Deformer or Curve Constraint step follow a curve of another mesh item (Curve Index counts that item's curves), live where the item sits and as its own stack shapes it. curve:0 goes back to the mesh's own curves. One undo step.",
+            &[
+            jopt("deformer", "string", "The step, op:<item>:<op>; default the selected one."),
+            jopt("curve", "integer", "The curve item's id; 0 clears it."),
+        ],
+            crate::meshop_curve_source::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.curveDeformer.setCurve deformer:op:2:5 curve:7"),
+    // Cable Sim's Simulate button as a command (qkCableKit port).
+    script("cable.simulate", Modeling, "Bakes a Cable Sim mesh operation over its frame range.")
+        .operandi()
+        .undo()
+        .headless(
+            "Simulate a Cable Sim mesh operation, as its Simulate button does: pin the drawn cable's ends to parts of the scene, solve every sample from Start Frame to End Frame with collision, and save the bake with the step. Refuses when the op isn't a Cable Sim or no end can be pinned.",
+            &[jopt(
+                "deformer",
+                "string",
+                "The Cable Sim op, op:<item>:<op>; default the selected one.",
+            )],
+        )
+        .example("cable.simulate deformer:op:2:5"),
+    // Cable Geometry's Assign Slots button as a command (qkCableKit port).
+    script("cable.assignSlots", Modeling, "Sorts a Cable Geometry step's wires round their sheath by exit angle.")
+        .operandi()
+        .undo()
+        .headless(
+            "Write the slot order that sorts the wires round each sheath mouth by their exit angle (at the current time) into the Cable Geometry step's Slot Order, as its Assign Slots button does. Refuses when the op isn't a Cable Geometry or there is nothing to sort.",
+            &[jopt(
+                "deformer",
+                "string",
+                "The Cable Geometry op, op:<item>:<op>; default the selected one.",
+            )],
+        )
+        .example("cable.assignSlots deformer:op:2:5"),
     script("mesh.freeze", Modeling, "Freezes the selected mesh's whole Mesh Stack.")
         .undo()
         .headless(
@@ -553,7 +687,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         ],
         )
         .example("item.drop action:match_position destination:1"),
-    script("item.transform", Items, "Sets an item's translation, rotation (radians) or scale.")
+    script("item.transform", Items, "Sets an item's translation, rotation (radians), scale or shear.")
         .during_transform_tool()
         .operandi()
         .undo()
@@ -575,6 +709,11 @@ pub(super) const COMMANDS: &[Entry] = &[
                 "scale",
                 "[x, y, z]",
                 "Scale factors, absolute (1 = unscaled).",
+            ),
+            jopt(
+                "shear",
+                "[x, y, z]",
+                "The lean as [XY, XZ, YZ], absolute (0 = none): XY is how far the item's Y axis leans toward X per unit of Y, XZ Z toward X, YZ Z toward Y.",
             ),
         ],
         ),

@@ -1,6 +1,6 @@
 //! Scenes list and item Properties: delete, transforms and history.
-use super::tests::{box_app, draw, key, pointer};
-use super::*;
+use crate::tests::{box_app, draw, key, pointer};
+use crate::*;
 
 #[test]
 fn par_t13_scene_keyboard_owns_object_not_components_and_history_roundtrip() {
@@ -279,6 +279,60 @@ fn par_t05_property_text_focus_expressions_invalid_escape_and_history() {
     draw(&mut a, &ctx, vec2(1440., 900.), vec![key(Key::Q)]);
     assert!(a.editor.session.live.is_none());
     draw(&mut a, &ctx, vec2(1440., 900.), vec![key(Key::Escape)]);
+    assert_eq!(a.editor.scene, before);
+}
+/// Item Transform's Shear rows (item_shear.rs; UIC-114 vector rows, always
+/// shown per UIC-117): the fields read the item's lean, typing one sets
+/// it in one undo step, and Reset Shear in the row below takes it out.
+#[test]
+fn shear_rows_show_type_and_reset_the_items_lean() {
+    let mut a = box_app();
+    let before = a.editor.scene.clone();
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let size = vec2(1440., 900.);
+    for _ in 0..2 {
+        draw(&mut a, &ctx, size, vec![]);
+    }
+    // Three rows under Scale Factor, lined up with the other fields.
+    let scale_z = a.field_rects["item-scale2"];
+    let rows = [0, 1, 2].map(|k| a.field_rects[&format!("item-shear{k}")]);
+    assert!(rows[0].top() > scale_z.bottom() - 1.);
+    assert!(rows[1].top() > rows[0].top() && rows[2].top() > rows[1].top());
+    assert_eq!(rows[1].left(), scale_z.left());
+    assert_eq!(a.item_fields["shear0"], "0");
+    let field = rows[0].center();
+    draw(
+        &mut a,
+        &ctx,
+        size,
+        vec![
+            pointer(field, true, Modifiers::NONE),
+            pointer(field, false, Modifiers::NONE),
+        ],
+    );
+    a.item_fields.insert("shear0".into(), "1/2".into());
+    draw(&mut a, &ctx, size, vec![key(Key::Enter)]);
+    let t = a.editor.scene.active().unwrap().transform.clone();
+    assert_eq!(t.shear, glam::DVec3::new(0.5, 0., 0.));
+    assert_eq!(
+        a.editor.scene.active().unwrap().mesh,
+        before.active().unwrap().mesh
+    );
+    draw(&mut a, &ctx, size, vec![]);
+    assert_eq!(a.item_fields["shear0"], "0.5");
+    // The Reset menu's Shear entry runs this line.
+    a.run_command_line(&crate::item_transform_ui::line(
+        "reset",
+        operandi_core::camera_props::TransformReset::Shear,
+    ));
+    assert_eq!(
+        a.editor.scene.active().unwrap().transform.shear,
+        glam::DVec3::ZERO
+    );
+    a.run(Command::Undo);
+    assert_eq!(a.editor.scene.active().unwrap().transform, t);
+    a.run(Command::Undo);
     assert_eq!(a.editor.scene, before);
 }
 #[test]

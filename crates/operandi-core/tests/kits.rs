@@ -350,6 +350,162 @@ mod helper_route {
         assert!(e.contains("wrote no file"), "{e}");
     }
 
+    /// Progress lines reach the watch while the helper still runs; the
+    /// option values arrive as JSON in OPERANDI_KIT_OPTIONS.
+    #[test]
+    fn progress_shows_while_it_runs_and_options_arrive() {
+        use operandi_core::kit_progress::ImportWatch;
+        let script = format!(
+            "#!/bin/sh\necho 'progress: 0.25 Meshing part 1 of 4'\nsleep 1\ncp \"$OPERANDI_KIT_OPTIONS\" \"$OPERANDI_KIT_DIR/../seen.json\"\necho 'progress: 1 Writing USD'\ncat > \"$3\" <<'END'\n{TRIANGLE_PLY}END\n"
+        );
+        let (input, mut imp) = importer("progress", "prg", &script);
+        imp.options = KitManifest::parse(&format!(
+            "{}[[importer.option]]\nkey = \"subd\"\nlabel = \"SubD\"\nkind = \"check\"\n\
+             [[importer.option]]\nkey = \"tolerance\"\nlabel = \"Tolerance\"\nkind = \"distance\"\ndefault = 0.0001\n",
+            manifest("opts", "opt", "h")
+        ))
+        .unwrap()
+        .importers[0]
+            .options
+            .clone();
+        let watch = std::sync::Arc::new(ImportWatch::new());
+        let mut given = kit_import::OptionValues::new();
+        given.insert("subd".into(), serde_json::json!(true));
+        let (w, i, im) = (watch.clone(), input.clone(), imp.clone());
+        let run = std::thread::spawn(move || kit_import::run_watched(&im, &i, &given, &w));
+        let started = std::time::Instant::now();
+        while watch.progress().fraction.is_none() && started.elapsed().as_secs() < 10 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let p = watch.progress();
+        assert_eq!(p.fraction, Some(0.25));
+        assert_eq!(p.text, "Meshing part 1 of 4");
+        assert!(run.join().unwrap().is_ok());
+        let seen: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(imp.kit_dir.join("../seen.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(seen["subd"], serde_json::json!(true));
+        assert_eq!(seen["tolerance"], serde_json::json!(0.0001));
+        // An option the importer doesn't have is refused before it runs.
+        let mut wrong = kit_import::OptionValues::new();
+        wrong.insert("speed".into(), serde_json::json!(1));
+        let e = kit_import::run_watched(&imp, &input, &wrong, &ImportWatch::new()).unwrap_err();
+        assert!(e.contains("no option speed"), "{e}");
+    }
+
+    /// An importer with `structure = true`: `structure` gives the tree,
+    /// and the parts picked from it reach the import as `include`.
+    #[test]
+    fn structure_gives_the_tree_and_include_reaches_the_import() {
+        use operandi_core::kit_progress::ImportWatch;
+        use operandi_core::kit_structure::{Picks, STRUCTURE_VERSION};
+        let script = format!(
+            "#!/bin/sh\nif [ \"$1\" = structure ]; then\ncat > \"$3\" <<'END'\n\
+             {{\"version\":{STRUCTURE_VERSION},\"name\":\"rig\",\"nodes\":[\
+             {{\"id\":\"a\",\"name\":\"Leg\",\"kind\":\"assembly\"}},\
+             {{\"id\":\"p1\",\"parent\":\"a\",\"name\":\"Foot\",\"kind\":\"part\"}},\
+             {{\"id\":\"p2\",\"parent\":\"a\",\"name\":\"Bolt\",\"kind\":\"part\"}}]}}\nEND\n\
+             exit 0\nfi\ncp \"$OPERANDI_KIT_OPTIONS\" \"$OPERANDI_KIT_DIR/../seen.json\"\n\
+             cat > \"$3\" <<'END'\n{TRIANGLE_PLY}END\n"
+        );
+        let (input, mut imp) = importer("structure", "str", &script);
+        let watch = ImportWatch::new();
+        // Off in the manifest: no tree.
+        assert!(kit_import::read_structure(&imp, &input, &watch).is_err());
+        imp.structure = true;
+        let tree = kit_import::read_structure(&imp, &input, &watch).unwrap();
+        assert_eq!(tree.parts(), 2);
+        let mut picks = Picks::all(&tree);
+        picks.toggle(2);
+        let mut options = kit_import::OptionValues::new();
+        options.insert(
+            "include".into(),
+            serde_json::json!(picks.include(&tree).unwrap()),
+        );
+        kit_import::run_watched(&imp, &input, &options, &watch).unwrap();
+        let seen: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(imp.kit_dir.join("../seen.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(seen["include"], serde_json::json!(["p1"]));
+        // Not a list of ids: refused before the helper runs.
+        options.insert("include".into(), serde_json::json!("p1"));
+        let e = kit_import::run_watched(&imp, &input, &options, &watch).unwrap_err();
+        assert!(e.contains("list of part ids"), "{e}");
+        // Without structure the key is unknown.
+        imp.structure = false;
+        options.insert("include".into(), serde_json::json!(["p1"]));
+        let e = kit_import::run_watched(&imp, &input, &options, &watch).unwrap_err();
+        assert!(e.contains("include"), "{e}");
+    }
+
+    /// A manifest may not take `include` for an option of its own when
+    /// `structure` is on.
+    #[test]
+    fn structure_reserves_the_include_key() {
+        let base = manifest("res", "res", "h").replace(
+            "timeout_seconds = 2\n",
+            "timeout_seconds = 2\nstructure = true\n",
+        );
+        let text = format!(
+            "{base}[[importer.option]]\nkey = \"include\"\nlabel = \"Include\"\nkind = \"check\"\n"
+        );
+        let e = KitManifest::parse(&text).unwrap_err();
+        assert!(e.contains("Operandi's"), "{e}");
+    }
+
+    /// Cancel stops the helper and the processes it started, at once.
+    #[test]
+    fn cancel_stops_the_helper_and_its_workers() {
+        use operandi_core::kit_progress::ImportWatch;
+        let (input, imp) = importer(
+            "cancel",
+            "cnc",
+            "#!/bin/sh\nsleep 60 &\necho $! > \"$OPERANDI_KIT_DIR/../worker.pid\"\necho 'progress: 0.1 Loading'\nwait\n",
+        );
+        let watch = std::sync::Arc::new(ImportWatch::new());
+        let (w, i, im) = (watch.clone(), input.clone(), imp.clone());
+        let run =
+            std::thread::spawn(move || kit_import::run_watched(&im, &i, &im.default_options(), &w));
+        let pid_file = imp.kit_dir.join("../worker.pid");
+        let started = std::time::Instant::now();
+        while watch.progress().fraction.is_none() && started.elapsed().as_secs() < 10 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        watch.cancel();
+        let e = run.join().unwrap().unwrap_err();
+        assert!(e.contains("canceled"), "{e}");
+        assert!(started.elapsed().as_secs() < 10);
+        let pid = std::fs::read_to_string(&pid_file).unwrap();
+        let pid = pid.trim();
+        // The worker is the killed helper's orphan: it can take a moment to
+        // go, and a container's first process may leave it a zombie (dead,
+        // not yet reaped), which `kill -0` still finds. Wait up to 2 s and
+        // count a zombie as stopped.
+        let running = || {
+            let found = std::process::Command::new("kill")
+                .args(["-0", pid])
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap()
+                .success();
+            let zombie = std::fs::read_to_string(format!("/proc/{pid}/stat"))
+                .ok()
+                .and_then(|s| {
+                    s.rsplit_once(')')
+                        .map(|(_, r)| r.trim_start().starts_with('Z'))
+                })
+                .unwrap_or(false);
+            found && !zombie
+        };
+        let waited = std::time::Instant::now();
+        while running() && waited.elapsed().as_millis() < 2000 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(!running(), "the helper's worker {pid} still runs");
+    }
+
     #[test]
     fn a_helper_that_hangs_is_stopped() {
         let (input, mut imp) = importer("hang", "slo", "#!/bin/sh\nexec sleep 30\n");

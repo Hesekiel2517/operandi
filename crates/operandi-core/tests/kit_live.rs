@@ -201,6 +201,9 @@ fn a_session_sends_the_scene_once_then_only_changes_and_keeps_the_newest_picture
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+// Unix only: the stand-in crashes by sending itself SIGSEGV, which Windows
+// has no equivalent of (the helper's crash wording comes from the signal).
+#[cfg(unix)]
 #[test]
 fn a_crashing_helper_is_reported_and_never_takes_operandi_down() {
     let dir = folder("crash");

@@ -1,842 +1,405 @@
-#[path = "files/about.rs"]
-mod about;
-#[path = "transforms/absolute_scaling_ui.rs"]
-mod absolute_scaling_ui;
-#[path = "presets/add_browser.rs"]
-mod add_browser;
-#[path = "anim/anim_keys.rs"]
-mod anim_keys;
-#[path = "anim/anim_switch.rs"]
-mod anim_switch;
-#[path = "anim/anim_ui.rs"]
-mod anim_ui;
+mod files;
+#[allow(unused_imports)]
+use files::kit_import_ui;
+#[allow(unused_imports)]
+use files::kit_structure_ui;
+#[allow(unused_imports)]
+use files::{
+    about, app_environment, bug_report, bug_report_capture, file_chooser, file_commands,
+    image_decode, image_viewer, image_viewer_ui, import, import_into, interchange_ui,
+    open_documents, project_files, project_ui, recent_scenes, report_bug_dialog, resource_write,
+    scenes, update_check, update_check_ui, usd_import_dialog,
+};
 #[cfg(test)]
-#[path = "anim/anim_ui_tests.rs"]
-mod anim_ui_tests;
+#[allow(unused_imports)]
+use files::{
+    bridge_recovery_save_tests, cone_new_document_retention_tests, drop_files_tests,
+    file_chooser_tests, file_error_tests, journal_tests, new_scene_empty_mesh_tests, scenes_tests,
+};
+mod transforms;
 #[cfg(test)]
-#[path = "anim/animated_scene_frames_tests.rs"]
-mod animated_scene_frames_tests;
+#[allow(unused_imports)]
+use transforms::{
+    absolute_scaling_tests, scale_offset_tests, scale_to_zero_tests, set_position_tests,
+    symmetry_tests,
+};
+#[allow(unused_imports)]
+use transforms::{
+    absolute_scaling_ui, scale_offset_dialog, set_position_dialog, symmetrize_panel, symmetry_ui,
+};
+mod presets;
+#[allow(unused_imports)]
+use presets::{
+    add_browser, online_library, online_library_ui, preset_browser, preset_browser_ui,
+    preset_thumbs, preset_ui, profile_browser, profile_library, project_presets, value_presets,
+};
 #[cfg(test)]
-#[path = "anim/channel_panel_tests.rs"]
-mod channel_panel_tests;
-#[path = "controls/collapse_line.rs"]
-mod collapse_line;
-#[path = "commands/command_history.rs"]
-mod command_history;
-#[path = "commands/command_history_ui.rs"]
-mod command_history_ui;
+#[allow(unused_imports)]
+use presets::{online_library_tests, preset_drop_tests, preset_ui_tests, tool_presets_tests};
+mod anim;
+#[allow(unused_imports)]
+use anim::{
+    anim_keys, anim_switch, anim_ui, channel_links_ui, channel_panel_ui, channel_row, clip_picker,
+    playblast_output, timeline,
+};
 #[cfg(test)]
-#[path = "create_tools/contour_tests.rs"]
-mod contour_tests;
-#[path = "items/item_transform_ui.rs"]
-mod item_transform_ui;
+#[allow(unused_imports)]
+use anim::{anim_ui_tests, animated_scene_frames_tests, channel_panel_tests};
+mod controls;
+#[allow(unused_imports)]
+use controls::{
+    branding, collapse_line, colour_field, colour_picker, detents, icons, log_ring, numeric_tab,
+    original_compatible, os_color, os_mouse, popup_title, range_labels, rendered_icons, scrub,
+    tree_list, typography, ui_text, unavailable, value_display,
+};
 #[cfg(test)]
-#[path = "painting_ui/mesh_paint_tests.rs"]
-mod mesh_paint_tests;
-#[path = "items/mesh_stack_falloff_ui.rs"]
-mod mesh_stack_falloff_ui;
-#[path = "items/mesh_stack_ui.rs"]
-mod mesh_stack_ui;
-#[path = "items/meshblend_ui.rs"]
-mod meshblend_ui;
-#[path = "nodes/node_edit_ui.rs"]
-mod node_edit_ui;
+#[allow(unused_imports)]
+use controls::{number_field_tests, numeric_tab_tests, scrub_tests, tree_list_tests};
+mod commands;
+#[cfg(feature = "qa")]
+#[allow(unused_imports)]
+use commands::qa;
+#[allow(unused_imports)]
+use commands::{
+    command, command_handlers, command_history, command_history_ui, i2_route, identity_audit, mcp,
+    mcp_pointer, python_ui, view_camera,
+};
 #[cfg(test)]
-#[path = "nodes/node_edit_ui_tests.rs"]
-mod node_edit_ui_tests;
-#[path = "nodes/node_material_ui.rs"]
-mod node_material_ui;
+#[allow(unused_imports)]
+use commands::{
+    command_contract_tests, command_history_tests, command_line_tests, command_names_tests,
+    command_registry_gaps, command_registry_tests, doors_tests, guide_menus_tests,
+    guide_python_tests, guide_shortcuts_tests, mcp_pointer_tests, monkey_tests, python_ui_tests,
+    ui_inventory,
+};
+mod create_tools;
+#[allow(unused_imports)]
+use create_tools::radius_feedback;
 #[cfg(test)]
-#[path = "nodes/node_material_ui_tests.rs"]
-mod node_material_ui_tests;
+#[allow(unused_imports)]
+use create_tools::radius_feedback_tests;
 #[cfg(test)]
-#[path = "nodes/node_view_close_tests.rs"]
-mod node_view_close_tests;
-#[path = "nodes/node_view_open.rs"]
-mod node_view_open;
+#[allow(unused_imports)]
+use create_tools::{
+    cone_numeric_repeat_history_tests, contour_tests, draw_point_mode_tests, draw_tools_tests,
+    patch_safety_tests, pen_interactive_tests, pen_ui_tests, plane_teapot_tests,
+    primitive_depth_drag_tests, primitive_falloff_tests, primitive_modifier_tests,
+    primitive_ui_tests, solid_sketch_ui_tests,
+};
+#[allow(unused_imports)]
+use create_tools::{
+    cone_panel, contour_ui, curve_hands_on, curve_tab, draw_tools, ellipsoid_panel, guides_ui,
+    pen_interactive_ui, primitive_input, primitive_panel, shape_panel, solid_sketch_ui,
+};
+mod items;
+#[allow(unused_imports)]
+use items::cable_sim_ui;
+#[allow(unused_imports)]
+use items::cage_ui;
+#[allow(unused_imports)]
+use items::python_meshop_ui;
+#[allow(unused_imports)]
+use items::transform_target;
 #[cfg(test)]
-#[path = "nodes/node_view_open_tests.rs"]
-mod node_view_open_tests;
+#[allow(unused_imports)]
+use items::transform_target_tests;
+#[allow(unused_imports)]
+use items::vertex_maps_ui;
 #[cfg(test)]
-#[path = "nodes/node_view_panel_tests.rs"]
-mod node_view_panel_tests;
-#[path = "controls/popup_title.rs"]
-mod popup_title;
-#[path = "items/rich_text_editor_ui.rs"]
-mod rich_text_editor_ui;
-#[path = "view/snaps_panel.rs"]
-mod snaps_panel;
-#[path = "transforms/symmetrize_panel.rs"]
-mod symmetrize_panel;
-#[path = "transforms/symmetry_ui.rs"]
-mod symmetry_ui;
+#[allow(unused_imports)]
+use items::vertex_maps_ui_tests;
+#[allow(unused_imports)]
+use items::{
+    create_utility, duplicate_item_rows, groups_ui, item_common_ui, item_extras_ui, item_list_ui,
+    item_transform_ui, items_tree, mesh_stack_falloff_ui, mesh_stack_ui, meshblend_ui,
+    replica_rows, replicator_ui, rich_text_editor_ui, splat_ui, statistics_ui, vertex_normal_ui,
+    volume_ui,
+};
+#[cfg(test)]
+#[allow(unused_imports)]
+use items::{
+    create_utility_tests, group_eye_tests, item_list_header_tests, mesh_stack_falloff_tests,
+    mesh_stack_tests, replica_safety_tests, rich_text_editor_tests, scene_panel_tests,
+    statistics_ui_tests,
+};
+mod painting_ui;
+#[cfg(test)]
+#[allow(unused_imports)]
+use painting_ui::mesh_paint_tests;
+#[allow(unused_imports)]
+use painting_ui::mesh_paint_ui;
+#[cfg(all(test, not(feature = "painting")))]
+#[allow(unused_imports)]
+use painting_ui::no_painting_tests;
+#[cfg(feature = "painting")]
+#[allow(unused_imports)]
+use painting_ui::{
+    painting, painting_brush, painting_inks, painting_layout, painting_prefs, painting_sculpt,
+    painting_uv, painting_viewer,
+};
+#[cfg(all(test, feature = "painting"))]
+#[allow(unused_imports)]
+use painting_ui::{
+    painting_autocreate_tests, painting_brush_tests, painting_drive_tests,
+    painting_highlight_tests, painting_inks_tests, painting_layout_tests, painting_polish_tests,
+    painting_prefs_tests, painting_sculpt_tests, painting_speed_tests, painting_starter_tests,
+    painting_subd_tests, painting_tabs_tests, painting_tests, painting_uv_tests,
+};
+mod nodes;
+#[allow(unused_imports)]
+use nodes::{graph_editor, materialx_ui, node_edit_ui, node_material_ui, node_view_open};
+#[cfg(test)]
+#[allow(unused_imports)]
+use nodes::{
+    materialx_ui_tests, node_edit_ui_tests, node_material_ui_tests, node_view_close_tests,
+    node_view_open_tests, node_view_panel_tests, shader_layer_menu_tests,
+};
+mod view;
 use crate::prefs_file::PrefsFile;
 use snaps_panel::SnapPreset;
 #[cfg(test)]
-#[path = "view/ac_item_press_tests.rs"]
-mod ac_item_press_tests;
+#[allow(unused_imports)]
+use view::action_center_keys_tests;
 #[cfg(test)]
-#[path = "view/ac_local_walls_tests.rs"]
-mod ac_local_walls_tests;
+#[allow(unused_imports)]
+use view::frame_selection_tests;
 #[cfg(test)]
-#[path = "view/ac_press_tests.rs"]
-mod ac_press_tests;
+#[allow(unused_imports)]
+use view::rotate_ring_tests;
 #[cfg(test)]
-#[path = "view/ac_rules_step1_tests.rs"]
-mod ac_rules_step1_tests;
+#[allow(unused_imports)]
+use view::{
+    ac_item_press_tests, ac_local_walls_tests, ac_press_tests, ac_rules_step1_tests,
+    ac_rules_step3_tests, active_mesh_pick_tests, camera_view_settle_tests, extend_handles_tests,
+    gizmo_grab_tests, handle_tips_tests, perf_view_tests, placement_snap_tests,
+    plane_handles_tests, snap_occluder_tests, snap_service_tests, snapping_tests,
+    snaps_panel_tests, viewport_center_tests, zoom_to_surface_tests,
+};
+#[allow(unused_imports)]
+use view::{
+    action_center_click, camera, cursor_wrap, duplicate_view, handle_ids, handle_tips, haul_view,
+    orbit_selected, path_slice_view, path_tool_view, picking, selection_normals, slice_view,
+    snap_kinds, snap_service, snapping, snaps_panel, subdivision_view, trackball_offer,
+    view_display, view_display_ui, view_fov, view_nav, viewport_buttons, viewport_properties,
+};
+mod menus;
+#[allow(unused_imports)]
+use menus::{
+    app_menu, help_menu, menu_forms, menu_shortcut_text, modeling_menu, native_menu, pie_forms,
+    pie_menu,
+};
 #[cfg(test)]
-#[path = "view/ac_rules_step3_tests.rs"]
-mod ac_rules_step3_tests;
-#[path = "view/action_center_click.rs"]
-mod action_center_click;
-#[path = "files/app_environment.rs"]
-mod app_environment;
-#[path = "menus/app_menu.rs"]
-mod app_menu;
-#[path = "graphics/backdrop_gpu.rs"]
-mod backdrop_gpu;
-#[path = "render/backdrop_ui.rs"]
-mod backdrop_ui;
-#[path = "render/background_ui.rs"]
-mod background_ui;
-#[path = "polygons/bevel_panel.rs"]
-mod bevel_panel;
-#[path = "rigging/bind_dialog_ui.rs"]
-mod bind_dialog_ui;
-#[path = "slicing/boolean_dialog.rs"]
-mod boolean_dialog;
-#[path = "controls/branding.rs"]
-mod branding;
-#[path = "edges/bridge_panel.rs"]
-mod bridge_panel;
-#[path = "files/bug_report.rs"]
-mod bug_report;
-#[path = "files/bug_report_capture.rs"]
-mod bug_report_capture;
-#[path = "window_layout/button_variants.rs"]
-mod button_variants;
-#[path = "view/camera.rs"]
-mod camera;
-#[path = "render/camera_light_handles.rs"]
-mod camera_light_handles;
-#[path = "render/camera_light_ui.rs"]
-mod camera_light_ui;
-#[path = "render/camera_props_ui.rs"]
-mod camera_props_ui;
-#[path = "anim/channel_links_ui.rs"]
-mod channel_links_ui;
-#[path = "anim/channel_panel_ui.rs"]
-mod channel_panel_ui;
-#[path = "anim/channel_row.rs"]
-mod channel_row;
-#[path = "rigging/character_rig_ui.rs"]
-mod character_rig_ui;
-#[path = "tools/click_finish.rs"]
-mod click_finish;
-#[path = "anim/clip_picker.rs"]
-mod clip_picker;
-#[path = "settings/color_theme.rs"]
-mod color_theme;
-#[path = "controls/colour_field.rs"]
-mod colour_field;
-#[path = "controls/colour_picker.rs"]
-mod colour_picker;
-#[path = "commands/command.rs"]
-mod command;
+#[allow(unused_imports)]
+use menus::{handle_style_menu_tests, menu_forms_tests, pie_engine_tests, pie_menu_tests};
+mod graphics;
+#[allow(unused_imports)]
+use graphics::volume_deform_cache;
+#[allow(unused_imports)]
+use graphics::{
+    backdrop_gpu, environment_gpu, frame_stats, free_memory, gpu, gpu_arena, gpu_backend,
+    gpu_chunks, gpu_memory, gpu_scene, grid, item_kinds_gpu, item_outline_gpu, matcap,
+    matcap_render, material_gpu, outline, session_draw, session_handles, splat_cache, splat_gpu,
+    storm_gpu, subd_gpu, volume_cache, volume_gpu,
+};
 #[cfg(test)]
-#[path = "commands/command_contract_tests.rs"]
-mod command_contract_tests;
-#[path = "commands/command_handlers.rs"]
-mod command_handlers;
-#[cfg(test)]
-#[path = "commands/command_registry_gaps.rs"]
-mod command_registry_gaps;
-#[cfg(test)]
-#[path = "commands/command_registry_tests.rs"]
-mod command_registry_tests;
-#[path = "create_tools/cone_panel.rs"]
-mod cone_panel;
-#[path = "create_tools/contour_ui.rs"]
-mod contour_ui;
-#[path = "items/create_utility.rs"]
-mod create_utility;
-#[cfg(test)]
-#[path = "tools/ctrl_constrain_tests.rs"]
-mod ctrl_constrain_tests;
-#[path = "view/cursor_wrap.rs"]
-mod cursor_wrap;
-#[path = "create_tools/curve_hands_on.rs"]
-mod curve_hands_on;
-#[path = "create_tools/curve_tab.rs"]
-mod curve_tab;
-#[path = "slicing/cut_dialogs.rs"]
-mod cut_dialogs;
-#[path = "settings/defaults_preferences.rs"]
-mod defaults_preferences;
-#[path = "deformers/deform_panel.rs"]
-mod deform_panel;
-#[path = "controls/detents.rs"]
-mod detents;
-#[path = "polygons/detriangulate_dialog.rs"]
-mod detriangulate_dialog;
-#[path = "window_layout/dialog_place.rs"]
-mod dialog_place;
-#[path = "materials/display_shading.rs"]
-mod display_shading;
-#[cfg(test)]
-#[path = "tools/drag_undo_guard_tests.rs"]
-mod drag_undo_guard_tests;
-#[path = "create_tools/draw_tools.rs"]
-mod draw_tools;
-#[path = "slicing/drill_dialog.rs"]
-mod drill_dialog;
-#[path = "tools/drop_action_ui.rs"]
-mod drop_action_ui;
-#[path = "input_devices/drop_keys.rs"]
-mod drop_keys;
-#[path = "items/duplicate_item_rows.rs"]
-mod duplicate_item_rows;
-#[path = "duplication/duplicate_panel.rs"]
-mod duplicate_panel;
-#[path = "duplication/duplicate_transform_panel.rs"]
-mod duplicate_transform_panel;
-#[path = "view/duplicate_view.rs"]
-mod duplicate_view;
-#[path = "edges/edge_panel.rs"]
-mod edge_panel;
-#[path = "polygons/edit_panel.rs"]
-mod edit_panel;
-#[path = "materials/editor_color_ui.rs"]
-mod editor_color_ui;
-#[path = "create_tools/ellipsoid_panel.rs"]
-mod ellipsoid_panel;
-#[path = "tools/empty_expand.rs"]
-mod empty_expand;
-#[path = "graphics/environment_gpu.rs"]
-mod environment_gpu;
-#[path = "render/environment_preset_ui.rs"]
-mod environment_preset_ui;
-#[path = "render/environment_ui.rs"]
-mod environment_ui;
-#[path = "render/exr_multilayer.rs"]
-mod exr_multilayer;
-#[path = "deformers/falloff_panel.rs"]
-mod falloff_panel;
-#[path = "tools/field_handoff.rs"]
-mod field_handoff;
-#[path = "files/file_chooser.rs"]
-mod file_chooser;
-#[path = "files/file_commands.rs"]
-mod file_commands;
-#[path = "settings/file_io_preferences.rs"]
-mod file_io_preferences;
-#[path = "polygons/flip_it_dialog.rs"]
-mod flip_it_dialog;
-#[path = "window_layout/form/mod.rs"]
-mod form;
-#[path = "window_layout/form_app.rs"]
-mod form_app;
-#[path = "graphics/frame_stats.rs"]
-mod frame_stats;
-#[path = "graphics/free_memory.rs"]
-mod free_memory;
-#[path = "graphics/gpu.rs"]
-mod gpu;
-#[path = "graphics/gpu_arena.rs"]
-mod gpu_arena;
-#[path = "graphics/gpu_backend.rs"]
-mod gpu_backend;
-#[path = "graphics/gpu_chunks.rs"]
-mod gpu_chunks;
-#[path = "graphics/gpu_memory.rs"]
-mod gpu_memory;
-#[path = "graphics/gpu_scene.rs"]
-mod gpu_scene;
-#[path = "materials/gradient_ui.rs"]
-mod gradient_ui;
-#[path = "graphics/grid.rs"]
-mod grid;
-#[path = "items/groups_ui.rs"]
-mod groups_ui;
-#[cfg(test)]
-#[path = "commands/guide_menus_tests.rs"]
-mod guide_menus_tests;
-#[cfg(test)]
-#[path = "commands/guide_python_tests.rs"]
-mod guide_python_tests;
-#[cfg(test)]
-#[path = "commands/guide_shortcuts_tests.rs"]
-mod guide_shortcuts_tests;
-#[path = "view/handle_ids.rs"]
-mod handle_ids;
-#[path = "settings/handle_preferences.rs"]
-mod handle_preferences;
-#[path = "view/handle_tips.rs"]
-mod handle_tips;
-#[path = "view/haul_view.rs"]
-mod haul_view;
-#[path = "menus/help_menu.rs"]
-mod help_menu;
-#[path = "tools/help_mode.rs"]
-mod help_mode;
-#[cfg(test)]
-#[path = "tools/help_mode_tests.rs"]
-mod help_mode_tests;
-#[path = "commands/i2_route.rs"]
-mod i2_route;
-#[path = "controls/icons.rs"]
-mod icons;
-#[path = "files/image_decode.rs"]
-mod image_decode;
-#[path = "files/image_viewer.rs"]
-mod image_viewer;
-#[path = "files/image_viewer_ui.rs"]
-mod image_viewer_ui;
-#[path = "files/import.rs"]
-mod import;
-#[path = "files/import_into.rs"]
-mod import_into;
-#[path = "rigging/influence_dialog_ui.rs"]
-mod influence_dialog_ui;
-#[path = "input_devices/input.rs"]
-mod input;
-#[path = "settings/input_map_editor.rs"]
-mod input_map_editor;
-#[path = "files/interchange_ui.rs"]
-mod interchange_ui;
-#[path = "items/item_common_ui.rs"]
-mod item_common_ui;
-#[path = "items/item_extras_ui.rs"]
-mod item_extras_ui;
-#[path = "graphics/item_kinds_gpu.rs"]
-mod item_kinds_gpu;
-#[path = "items/item_list_ui.rs"]
-mod item_list_ui;
-#[path = "graphics/item_outline_gpu.rs"]
-mod item_outline_gpu;
-#[path = "items/items_tree.rs"]
-mod items_tree;
-#[path = "input_devices/key_toggles.rs"]
-mod key_toggles;
-#[path = "kits/kit_command_run.rs"]
-mod kit_command_run;
-#[path = "kits/kit_commands.rs"]
-mod kit_commands;
-#[path = "kits/kit_manager.rs"]
-mod kit_manager;
-#[path = "kits/kit_ui.rs"]
-mod kit_ui;
-#[path = "kits/kit_view.rs"]
-mod kit_view;
-#[path = "selections/lasso.rs"]
-mod lasso;
-#[path = "window_layout/layout.rs"]
-mod layout;
-#[path = "window_layout/layout_keys.rs"]
-mod layout_keys;
-mod layouts;
-#[path = "window_layout/layouts_edit.rs"]
-mod layouts_edit;
-#[path = "render/light_tier2_ui.rs"]
-mod light_tier2_ui;
-#[path = "render/light_tier3_ui.rs"]
-mod light_tier3_ui;
-#[path = "tools/link_mode.rs"]
-mod link_mode;
-#[path = "tools/live_fields.rs"]
-mod live_fields;
-#[path = "controls/log_ring.rs"]
-mod log_ring;
-#[path = "render/lpe_rows.rs"]
-mod lpe_rows;
-#[path = "graphics/matcap.rs"]
-mod matcap;
-#[path = "graphics/material_gpu.rs"]
-mod material_gpu;
-#[cfg(test)]
-#[path = "graphics/material_gpu_tests.rs"]
-mod material_gpu_tests;
-#[path = "materials/material_layout.rs"]
-mod material_layout;
-#[path = "commands/mcp.rs"]
-mod mcp;
-#[path = "commands/mcp_pointer.rs"]
-mod mcp_pointer;
-#[cfg(test)]
-#[path = "commands/mcp_pointer_tests.rs"]
-mod mcp_pointer_tests;
-#[path = "input_devices/menu_chord_text.rs"]
-mod menu_chord_text;
-#[path = "menus/menu_forms.rs"]
-mod menu_forms;
-#[path = "menus/menu_shortcut_text.rs"]
-mod menu_shortcut_text;
-#[path = "polygons/mesh_cleanup_dialog.rs"]
-mod mesh_cleanup_dialog;
-#[path = "settings/mesh_items_preferences.rs"]
-mod mesh_items_preferences;
-#[path = "painting_ui/mesh_paint_ui.rs"]
-mod mesh_paint_ui;
-#[path = "tools/mini_properties.rs"]
-mod mini_properties;
-#[path = "menus/modeling_menu.rs"]
-mod modeling_menu;
-#[cfg(test)]
-#[path = "commands/monkey_tests.rs"]
-mod monkey_tests;
-#[cfg(test)]
-#[path = "input_devices/mouse_rule_tests.rs"]
-mod mouse_rule_tests;
-#[cfg(test)]
-#[path = "selections/multi_active_tests.rs"]
-mod multi_active_tests;
-#[path = "sculpting/multires_ui.rs"]
-mod multires_ui;
-#[cfg(test)]
-#[path = "sculpting/multires_ui_tests.rs"]
-mod multires_ui_tests;
-#[path = "rigging/muscle_live_ui.rs"]
-mod muscle_live_ui;
-#[path = "input_devices/native.rs"]
-mod native;
-#[path = "menus/native_menu.rs"]
-mod native_menu;
-#[path = "settings/navigation_preferences.rs"]
-mod navigation_preferences;
-#[path = "tools/numeric_draft.rs"]
-mod numeric_draft;
-#[path = "controls/numeric_tab.rs"]
-mod numeric_tab;
-#[path = "presets/online_library.rs"]
-mod online_library;
-#[path = "presets/online_library_ui.rs"]
-mod online_library_ui;
-#[path = "files/open_documents.rs"]
-mod open_documents;
-#[path = "window_layout/option_row.rs"]
-mod option_row;
-#[path = "view/orbit_selected.rs"]
-mod orbit_selected;
-#[path = "controls/original_compatible.rs"]
-mod original_compatible;
-#[path = "controls/os_color.rs"]
-mod os_color;
-#[path = "controls/os_mouse.rs"]
-mod os_mouse;
-#[path = "graphics/outline.rs"]
-mod outline;
-#[cfg(test)]
-#[path = "window_layout/pane_border_press_tests.rs"]
-mod pane_border_press_tests;
-#[path = "window_layout/panel_close.rs"]
-mod panel_close;
-#[path = "window_layout/panel_dot.rs"]
-mod panel_dot;
-#[cfg(test)]
-#[path = "window_layout/panel_dot_tests.rs"]
-mod panel_dot_tests;
-#[path = "window_layout/panel_maximize.rs"]
-mod panel_maximize;
-#[cfg(test)]
-#[path = "window_layout/panel_maximize_tests.rs"]
-mod panel_maximize_tests;
-#[path = "window_layout/panel_popover.rs"]
-mod panel_popover;
-#[cfg(test)]
-#[path = "window_layout/panel_popover_tests.rs"]
-mod panel_popover_tests;
-#[path = "window_layout/panel_registry.rs"]
-mod panel_registry;
-#[path = "window_layout/panels.rs"]
-mod panels;
-#[cfg(test)]
-#[path = "create_tools/patch_safety_tests.rs"]
-mod patch_safety_tests;
-#[path = "slicing/path_slice_panel.rs"]
-mod path_slice_panel;
-#[path = "view/path_slice_view.rs"]
-mod path_slice_view;
-#[path = "slicing/path_tool_panel.rs"]
-mod path_tool_panel;
-#[path = "view/path_tool_view.rs"]
-mod path_tool_view;
-#[path = "create_tools/pen_interactive_ui.rs"]
-mod pen_interactive_ui;
-#[path = "view/picking.rs"]
-mod picking;
-#[path = "menus/pie_forms.rs"]
-mod pie_forms;
-#[path = "menus/pie_menu.rs"]
-mod pie_menu;
-#[path = "uv/planar_texture_ui.rs"]
-mod planar_texture_ui;
-#[cfg(test)]
-#[path = "view/plane_handles_tests.rs"]
-mod plane_handles_tests;
-#[cfg(test)]
-#[path = "create_tools/plane_teapot_tests.rs"]
-mod plane_teapot_tests;
-#[path = "anim/playblast_output.rs"]
-mod playblast_output;
-#[path = "tools/poly_haul_drag.rs"]
-mod poly_haul_drag;
-#[path = "polygons/polygon_align.rs"]
-mod polygon_align;
-#[path = "materials/polygon_material_dialog.rs"]
-mod polygon_material_dialog;
-#[path = "polygons/polygon_part_dialog.rs"]
-mod polygon_part_dialog;
-#[path = "polygons/polygon_unify_dialog.rs"]
-mod polygon_unify_dialog;
-#[path = "rigging/pose_tool_ui.rs"]
-mod pose_tool_ui;
-#[path = "render/post_effects_ui.rs"]
-mod post_effects_ui;
-#[path = "settings/preferences.rs"]
-mod preferences;
-#[cfg(test)]
-#[path = "settings/preferences_tier1_tests.rs"]
-mod preferences_tier1_tests;
-#[cfg(test)]
-#[path = "settings/preferences_tier2_tests.rs"]
-mod preferences_tier2_tests;
-#[cfg(test)]
-#[path = "settings/prefs_checkbox_tests.rs"]
-mod prefs_checkbox_tests;
-#[path = "settings/prefs_commands.rs"]
-mod prefs_commands;
-#[path = "settings/prefs_file.rs"]
-mod prefs_file;
-#[cfg(test)]
-#[path = "create_tools/primitive_depth_drag_tests.rs"]
-mod primitive_depth_drag_tests;
-#[path = "create_tools/primitive_input.rs"]
-mod primitive_input;
-#[path = "presets/profile_browser.rs"]
-mod profile_browser;
-#[path = "presets/profile_library.rs"]
-mod profile_library;
-#[path = "files/project_files.rs"]
-mod project_files;
-#[path = "presets/project_presets.rs"]
-mod project_presets;
-#[path = "files/project_ui.rs"]
-mod project_ui;
-#[path = "commands/python_switch.rs"]
-mod python_switch;
-#[path = "commands/python_ui.rs"]
-mod python_ui;
-#[cfg(test)]
-#[path = "commands/python_ui_tests.rs"]
-mod python_ui_tests;
-#[cfg(feature = "qa")]
-#[path = "commands/qa.rs"]
-mod qa;
-#[path = "controls/range_labels.rs"]
-mod range_labels;
-#[path = "files/recent_scenes.rs"]
-mod recent_scenes;
-#[path = "polygons/reduction_panel.rs"]
-mod reduction_panel;
-#[path = "polygons/relax_mesh_dialog.rs"]
-mod relax_mesh_dialog;
-#[path = "sculpting/remesh_dialog.rs"]
-mod remesh_dialog;
-#[path = "render/render_item_ui.rs"]
-mod render_item_ui;
-#[path = "settings/render_preferences.rs"]
-mod render_preferences;
-#[path = "controls/rendered_icons.rs"]
-mod rendered_icons;
-#[path = "items/replica_rows.rs"]
-mod replica_rows;
-#[cfg(test)]
-#[path = "items/replica_safety_tests.rs"]
-mod replica_safety_tests;
-#[path = "items/replicator_ui.rs"]
-mod replicator_ui;
-#[path = "files/report_bug_dialog.rs"]
-mod report_bug_dialog;
-#[cfg(test)]
-#[path = "window_layout/reset_layout_dock_tests.rs"]
-mod reset_layout_dock_tests;
-#[path = "files/resource_write.rs"]
-mod resource_write;
-#[cfg(test)]
-#[path = "rigging/rig_tab_tests.rs"]
-mod rig_tab_tests;
-#[cfg(test)]
-#[path = "rigging/rig_ui_tests.rs"]
-mod rig_ui_tests;
-#[path = "rigging/rig_user_channels_ui.rs"]
-mod rig_user_channels_ui;
-#[path = "transforms/scale_offset_dialog.rs"]
-mod scale_offset_dialog;
-#[path = "files/scenes.rs"]
-mod scenes;
-#[path = "rigging/schematic_ui.rs"]
-mod schematic_ui;
-#[path = "controls/scrub.rs"]
-mod scrub;
-#[path = "sculpting/sculpt_ui.rs"]
-mod sculpt_ui;
-#[cfg(test)]
-#[path = "sculpting/sculpt_ui_tests.rs"]
-mod sculpt_ui_tests;
-#[path = "selections/select_panel.rs"]
-mod select_panel;
-#[path = "selections/select_tools_ui.rs"]
-mod select_tools_ui;
-#[path = "view/selection_normals.rs"]
-mod selection_normals;
-#[path = "settings/selection_preferences.rs"]
-mod selection_preferences;
-#[path = "selections/selection_set_dialog.rs"]
-mod selection_set_dialog;
-#[path = "graphics/session_draw.rs"]
-mod session_draw;
-#[cfg(test)]
-#[path = "graphics/session_draw_tests.rs"]
-mod session_draw_tests;
-#[path = "graphics/session_handles.rs"]
-mod session_handles;
-#[cfg(test)]
-#[path = "graphics/session_handles_tests.rs"]
-mod session_handles_tests;
-#[path = "transforms/set_position_dialog.rs"]
-mod set_position_dialog;
-#[path = "materials/shading_panel.rs"]
-mod shading_panel;
-#[path = "create_tools/shape_panel.rs"]
-mod shape_panel;
-#[cfg(test)]
-#[path = "input_devices/shifted_key_tests.rs"]
-mod shifted_key_tests;
-#[path = "window_layout/side_tabs.rs"]
-mod side_tabs;
-#[cfg(test)]
-#[path = "rigging/skeleton_tool_tests.rs"]
-mod skeleton_tool_tests;
-#[path = "rigging/skeleton_tool_ui.rs"]
-mod skeleton_tool_ui;
-#[path = "view/slice_view.rs"]
-mod slice_view;
-#[cfg(test)]
-#[path = "polygons/small_commands_tab_tests.rs"]
-mod small_commands_tab_tests;
-#[path = "polygons/smooth_shift_panel.rs"]
-mod smooth_shift_panel;
-#[path = "view/snap_kinds.rs"]
-mod snap_kinds;
-#[path = "view/snap_service.rs"]
-mod snap_service;
-#[path = "view/snapping.rs"]
-mod snapping;
-#[path = "create_tools/solid_sketch_ui.rs"]
-mod solid_sketch_ui;
-#[path = "input_devices/space_mouse/mod.rs"]
-mod space_mouse;
-#[path = "polygons/spike_panel.rs"]
-mod spike_panel;
-#[path = "graphics/splat_cache.rs"]
-mod splat_cache;
-#[path = "graphics/splat_gpu.rs"]
-mod splat_gpu;
-#[path = "items/splat_ui.rs"]
-mod splat_ui;
-#[path = "items/statistics_ui.rs"]
-mod statistics_ui;
-#[path = "graphics/storm_gpu.rs"]
-mod storm_gpu;
-#[path = "render/storm_view.rs"]
-mod storm_view;
-#[cfg(test)]
-#[path = "render/storm_view_tests.rs"]
-mod storm_view_tests;
-#[path = "graphics/subd_gpu.rs"]
-mod subd_gpu;
-#[cfg(test)]
-#[path = "graphics/subd_gpu_tests.rs"]
-mod subd_gpu_tests;
-#[cfg(test)]
-#[path = "polygons/subdivide_tab_tests.rs"]
-mod subdivide_tab_tests;
-#[path = "polygons/subdivide_ui.rs"]
-mod subdivide_ui;
-#[path = "view/subdivision_view.rs"]
-mod subdivision_view;
-#[path = "polygons/taz_kits_dialog.rs"]
-mod taz_kits_dialog;
-#[path = "topology_tools/topology_mode.rs"]
-mod topology_mode;
-#[path = "topology_tools/topology_pen_ui.rs"]
-mod topology_pen_ui;
-#[path = "topology_tools/topology_tab.rs"]
-mod topology_tab;
-#[path = "topology_tools/topology_tools_ui.rs"]
-mod topology_tools_ui;
-#[path = "files/usd_import_dialog.rs"]
-mod usd_import_dialog;
+#[allow(unused_imports)]
+use graphics::{
+    drag_patch_tests, draw_depth_tests, drawing_equivalence_tests, gl_count_tests,
+    grid_depth_tests, heavy_mesh_frames_tests, list_release_tests, material_gpu_tests,
+    session_draw_tests, session_handles_tests, splat_draw_tests, subd_gpu_tests, volume_draw_tests,
+};
+mod render;
 #[cfg(all(test, feature = "cycles", feature = "usd"))]
-#[path = "render/usd_render_tests.rs"]
-mod usd_render_tests;
-#[path = "commands/view_camera.rs"]
-mod view_camera;
-#[path = "graphics/volume_cache.rs"]
-mod volume_cache;
-#[path = "graphics/volume_gpu.rs"]
-mod volume_gpu;
-#[path = "items/volume_ui.rs"]
-mod volume_ui;
-#[path = "window_layout/window_pie.rs"]
-mod window_pie;
-// Pen-tablet input is read only on macOS; elsewhere the code is unused.
-#[path = "render/bake_dialogs.rs"]
-mod bake_dialogs;
-#[cfg(all(test, not(feature = "painting")))]
-#[path = "painting_ui/no_painting_tests.rs"]
-mod no_painting_tests;
-#[cfg(feature = "painting")]
-#[path = "painting_ui/painting.rs"]
-mod painting;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_autocreate_tests.rs"]
-mod painting_autocreate_tests;
-#[cfg(feature = "painting")]
-#[path = "painting_ui/painting_brush.rs"]
-mod painting_brush;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_brush_tests.rs"]
-mod painting_brush_tests;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_drive_tests.rs"]
-mod painting_drive_tests;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_highlight_tests.rs"]
-mod painting_highlight_tests;
-#[cfg(feature = "painting")]
-#[path = "painting_ui/painting_inks.rs"]
-mod painting_inks;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_inks_tests.rs"]
-mod painting_inks_tests;
-#[cfg(feature = "painting")]
-#[path = "painting_ui/painting_layout.rs"]
-mod painting_layout;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_layout_tests.rs"]
-mod painting_layout_tests;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_polish_tests.rs"]
-mod painting_polish_tests;
-#[cfg(feature = "painting")]
-#[path = "painting_ui/painting_prefs.rs"]
-mod painting_prefs;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_prefs_tests.rs"]
-mod painting_prefs_tests;
-#[cfg(feature = "painting")]
-#[path = "painting_ui/painting_sculpt.rs"]
-mod painting_sculpt;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_sculpt_tests.rs"]
-mod painting_sculpt_tests;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_speed_tests.rs"]
-mod painting_speed_tests;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_starter_tests.rs"]
-mod painting_starter_tests;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_subd_tests.rs"]
-mod painting_subd_tests;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_tabs_tests.rs"]
-mod painting_tabs_tests;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_tests.rs"]
-mod painting_tests;
-#[cfg(feature = "painting")]
-#[path = "painting_ui/painting_uv.rs"]
-mod painting_uv;
-#[cfg(all(test, feature = "painting"))]
-#[path = "painting_ui/painting_uv_tests.rs"]
-mod painting_uv_tests;
-#[cfg(feature = "painting")]
-#[path = "painting_ui/painting_viewer.rs"]
-mod painting_viewer;
-#[path = "window_layout/part_center_menu.rs"]
-mod part_center_menu;
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-#[path = "input_devices/tablet.rs"]
-mod tablet;
-#[path = "tools/tag_mode_ui.rs"]
-mod tag_mode_ui;
-mod theme;
-#[path = "tools/tool_exit_hint.rs"]
-mod tool_exit_hint;
-#[path = "window_layout/tool_form.rs"]
-mod tool_form;
-#[path = "tools/tool_framing.rs"]
-mod tool_framing;
-#[path = "window_layout/tool_split.rs"]
-mod tool_split;
-#[path = "window_layout/tool_tab_cycle.rs"]
-mod tool_tab_cycle;
-#[path = "window_layout/toolbar_collapsed.rs"]
-mod toolbar_collapsed;
-#[path = "window_layout/toolbar_mode.rs"]
-mod toolbar_mode;
-#[path = "window_layout/toolbox.rs"]
-mod toolbox;
-#[path = "controls/tree_list.rs"]
-mod tree_list;
-#[path = "controls/typography.rs"]
-mod typography;
+#[allow(unused_imports)]
+use render::usd_render_tests;
+#[allow(unused_imports)]
+use render::{
+    backdrop_ui, background_ui, bake_dialogs, camera_light_handles, camera_light_ui,
+    camera_props_ui, environment_preset_ui, environment_ui, exr_multilayer, light_tier2_ui,
+    light_tier3_ui, lpe_rows, pass_group_tree_ui, post_effects_ui, preview, preview_ui,
+    render_item_ui, render_passes_ui, render_ui, storm_view,
+};
 #[cfg(test)]
-#[path = "commands/ui_inventory.rs"]
-mod ui_inventory;
-#[path = "settings/ui_preferences.rs"]
-mod ui_preferences;
-#[path = "controls/ui_text.rs"]
-mod ui_text;
-#[path = "controls/unavailable.rs"]
-mod unavailable;
-#[path = "settings/undo_autosave.rs"]
-mod undo_autosave;
-#[path = "settings/units_preferences.rs"]
-mod units_preferences;
-#[path = "files/update_check.rs"]
-mod update_check;
-#[path = "files/update_check_ui.rs"]
-mod update_check_ui;
-#[path = "uv/uv_checker.rs"]
-mod uv_checker;
-#[path = "uv/uv_dialogs.rs"]
-mod uv_dialogs;
-#[path = "uv/uv_edit_ui.rs"]
-mod uv_edit_ui;
-#[path = "uv/uv_editor.rs"]
-mod uv_editor;
-#[path = "uv/uv_ops_ui.rs"]
-mod uv_ops_ui;
-#[path = "uv/uv_tool_forms.rs"]
-mod uv_tool_forms;
+#[allow(unused_imports)]
+use render::{
+    background_ui_tests, camera_props_tests, environment_image_tests, environment_preset_tests,
+    environment_ui_tests, light_properties_tests, light_view_tests, pass_group_tree_ui_tests,
+    perspective_camera_key_tests, picture_capture_tests, post_effects_ui_tests,
+    render_item_ui_tests, render_kit_tests, render_outputs_save_tests, render_passes_ui_tests,
+    storm_view_tests, viewport_transparency_capture_tests,
+};
+mod polygons;
+#[allow(unused_imports)]
+use polygons::{
+    bevel_panel, detriangulate_dialog, edit_panel, flip_it_dialog, mesh_cleanup_dialog,
+    polygon_align, polygon_part_dialog, polygon_unify_dialog, reduction_panel, relax_mesh_dialog,
+    smooth_shift_panel, spike_panel, subdivide_ui, taz_kits_dialog,
+};
+#[cfg(test)]
+#[allow(unused_imports)]
+use polygons::{
+    drop_lag_tests, extrude_numeric_panel_live_tests, extrude_spike_chain_tests,
+    flatten_ngons_ui_tests, flip_basic_tests, inset_shift_tests, polygon_align_tests,
+    polygon_collapse_tests, polygon_part_dialog_tests, polygon_quadruple_tests,
+    polygon_reduction_tests, polygon_remove_tests, polygon_spin_tests, polygon_split_tests,
+    polygon_triple_tests, polygon_unify_tests, small_commands_tab_tests, smooth_shift_escape_tests,
+    smooth_shift_picking_freshness_tests, subdivide_tab_tests, subdivision_tests,
+    thicken_shell_live_tests, twist_bevel_tests,
+};
+mod rigging;
+#[allow(unused_imports)]
+use rigging::{
+    bind_dialog_ui, character_rig_ui, influence_dialog_ui, muscle_live_ui, pose_tool_ui,
+    rig_user_channels_ui, schematic_ui, skeleton_tool_ui,
+};
+#[cfg(test)]
+#[allow(unused_imports)]
+use rigging::{rig_tab_tests, rig_ui_tests, skeleton_tool_tests};
+mod slicing;
+#[cfg(test)]
+#[allow(unused_imports)]
+use slicing::{add_loop_slide_options_tests, path_slice_tools_tests, slice_tools_tests};
+#[allow(unused_imports)]
+use slicing::{boolean_dialog, cut_dialogs, drill_dialog, path_slice_panel, path_tool_panel};
+mod edges;
+#[allow(unused_imports)]
+use edges::{bridge_panel, edge_panel, vertex_panel};
+#[cfg(test)]
+#[allow(unused_imports)]
+use edges::{edge_loop_delete_tests, edge_tab_tests, vertex_panel_tests};
+mod window_layout;
+#[allow(unused_imports)]
+use window_layout::{
+    button_variants, dialog_place, floating, floating_level, form, form_app, form_editor,
+    form_icons, layout, layout_keys, layouts_edit, option_row, palettes, panel_close, panel_dot,
+    panel_maximize, panel_popover, panel_registry, panels, part_center_menu, side_tabs, tool_form,
+    tool_split, tool_tab_cycle, toolbar_collapsed, toolbar_mode, toolbox, toolbox_form,
+    view_tab_presets, views, window_pie, window_state, workbench, workspace,
+};
+#[cfg(test)]
+#[allow(unused_imports)]
+use window_layout::{
+    button_variants_tests, form_editor_pie_tests, form_editor_tests, form_icons_tests,
+    layout_keys_tests, layout_tests, layouts_edit_tests, layouts_tests, palettes_tests,
+    pane_border_press_tests, panel_dot_tests, panel_maximize_tests, panel_popover_tests,
+    reset_layout_dock_tests, tool_tab_cycle_tests, toolbar_buttons_tests, toolbar_collapsed_tests,
+    toolbar_mode_tests, toolbox_form_tests, toolbox_sets_tests, tooltip_names_tests,
+    window_pie_tests, workbench_tests,
+};
+mod tools;
+#[allow(unused_imports)]
+use tools::{
+    click_finish, drag_readout, drop_action_ui, empty_expand, field_handoff, help_mode, link_mode,
+    live_fields, mini_properties, numeric_draft, poly_haul_drag, tag_mode_ui, tool_exit_hint,
+    tool_framing, tool_info, weld_drag,
+};
+#[cfg(test)]
+#[allow(unused_imports)]
+use tools::{
+    click_finish_tests, click_start_tests, component_transform_tests, ctrl_constrain_tests,
+    drag_anywhere_tests, drag_undo_guard_tests, drop_action_tests, empty_expand_tests,
+    haul_meshop_tests, haul_session_tests, haul_tests, help_mode_tests, link_button_tests,
+    mini_properties_tests, perf_big_scenes_tests, perf_drags_tests, perf_snapshot_tests,
+    performance_tests, reset_tool_tests, tool_card_view_tests, tool_field_handoff_tests,
+    tool_properties_header_tests, tool_speed_guard_tests,
+};
+mod settings;
+#[allow(unused_imports)]
+use settings::{
+    color_theme, defaults_preferences, file_io_preferences, handle_preferences, input_map_editor,
+    mesh_items_preferences, navigation_preferences, preferences, prefs_commands, prefs_file,
+    render_preferences, selection_preferences, ui_preferences, undo_autosave, units_preferences,
+    viewport_preferences,
+};
+#[cfg(test)]
+#[allow(unused_imports)]
+use settings::{
+    history_limit_more_tests, history_limit_tests, preferences_tier1_tests,
+    preferences_tier2_tests, prefs_checkbox_tests,
+};
+mod deformers;
+#[allow(unused_imports)]
+use deformers::{deform_panel, falloff_panel};
+#[cfg(test)]
+#[allow(unused_imports)]
+use deformers::{
+    deform_tab_tests, falloff_batch2_tests, falloff_batch3_tests, falloff_batch4_tests,
+    falloff_batch5_tests, falloff_batch6_tests, falloff_noise_scale_tests, falloff_panel_tests,
+    soft_move_falloff_tests, surface_tool_states_live_tests, tweak_tests, weights_distortion_tests,
+};
+mod materials;
+#[allow(unused_imports)]
+use materials::{
+    display_shading, editor_color_ui, gradient_ui, material_layout, polygon_material_dialog,
+    shading_panel,
+};
+#[cfg(test)]
+#[allow(unused_imports)]
+use materials::{material_editing_tests, polygon_material_tests, shading_panel_tests};
+mod input_devices;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[allow(unused_imports)]
+use input_devices::tablet;
+#[allow(unused_imports)]
+use input_devices::{drop_keys, input, key_toggles, menu_chord_text, native, space_mouse};
+#[cfg(test)]
+#[allow(unused_imports)]
+use input_devices::{
+    drop_keys_tests, input_focus_tests, key_toggles_tests, look_around_tests, mouse_rule_tests,
+    nav_lock_hide_tests, shifted_key_tests,
+};
+mod duplication;
+#[cfg(test)]
+#[allow(unused_imports)]
+use duplication::duplicate_tools_tests;
+#[allow(unused_imports)]
+use duplication::{duplicate_panel, duplicate_transform_panel};
+mod kits;
+#[allow(unused_imports)]
+use kits::kit_manager;
+#[cfg(test)]
+#[allow(unused_imports)]
+use kits::kit_manager_tests;
+#[allow(unused_imports)]
+use kits::kit_ui;
+#[allow(unused_imports)]
+use kits::kit_view;
+#[allow(unused_imports)]
+use kits::{kit_command_run, kit_commands};
+#[cfg(test)]
+#[allow(unused_imports)]
+use kits::{kit_command_run_tests, kit_commands_tests, kit_reference_tests};
+mod selections;
+#[allow(unused_imports)]
+use selections::{lasso, select_panel, select_tools_ui, selection_set_dialog};
+#[cfg(test)]
+#[allow(unused_imports)]
+use selections::{
+    lasso_ui_tests, multi_active_tests, select_tab_tests, selection_ui_tests, taz_kits_ui_tests,
+};
+mod layouts;
+mod sculpting;
+#[allow(unused_imports)]
+use sculpting::{multires_ui, remesh_dialog, sculpt_ui};
+#[cfg(test)]
+#[allow(unused_imports)]
+use sculpting::{multires_ui_tests, sculpt_ui_tests};
+mod uv;
+#[allow(unused_imports)]
+use uv::{
+    planar_texture_ui, uv_checker, uv_dialogs, uv_edit_ui, uv_editor, uv_ops_ui, uv_tool_forms,
+};
+#[cfg(test)]
+#[allow(unused_imports)]
+use uv::{uv_dialogs_tests, uv_editing_tests};
+mod topology_tools;
+#[allow(unused_imports)]
+use topology_tools::{topology_mode, topology_pen_ui, topology_tab, topology_tools_ui};
+#[cfg(test)]
+#[allow(unused_imports)]
+use topology_tools::{topology_mode_tests, topology_pen_ui_tests, topology_tools_ui_tests};
+mod theme;
 mod uv_view;
-#[path = "controls/value_display.rs"]
-mod value_display;
-#[path = "presets/value_presets.rs"]
-mod value_presets;
-#[path = "edges/vertex_panel.rs"]
-mod vertex_panel;
-#[path = "settings/viewport_preferences.rs"]
-mod viewport_preferences;
-#[path = "tools/weld_drag.rs"]
-mod weld_drag;
-#[path = "window_layout/window_state.rs"]
-mod window_state;
-#[path = "window_layout/workspace.rs"]
-mod workspace;
 use camera::{Camera, View};
 use eframe::egui::{self, *};
 use glam::DVec3;
@@ -1096,6 +659,9 @@ struct Operandi {
     rig_row: Option<items_tree::ItemKey>,
     /// The Items list's scene root row: collapsed, and where it was drawn.
     scene_collapsed: bool,
+    /// While a rename of a never-saved scene opens Save As: the name it
+    /// suggests (`rename_scene`).
+    scene_save_name: Option<String>,
     scene_root_rect: Option<Rect>,
     show_plane: bool,
     show_diagnostics: bool,
@@ -1204,6 +770,13 @@ struct Operandi {
     remesh: Option<remesh_dialog::RemeshDialog>,
     remesh_job: Option<remesh_dialog::RemeshJob>,
     remesh_last_voxel: bool,
+    /// A kit importer's options dialog, and its import running on a worker
+    /// (kit_import_ui.rs).
+    kit_import_ask: Option<kit_import_ui::KitImportAsk>,
+    kit_import_job: Option<kit_import_ui::KitImportJob>,
+    /// The Import Structure panel: a file's parts to pick before a kit
+    /// imports it (kit_structure_ui.rs).
+    import_structure: Box<kit_structure_ui::ImportStructure>,
     /// UV Unwrap... or Pack UVs... while open (uv_dialogs.rs).
     uv_dialog: Option<uv_dialogs::UvDialog>,
     /// Atlas Unwrap..., Bake Curvature/Thickness... or Pad Texture to
@@ -1356,6 +929,8 @@ struct Operandi {
     vertex_normal_tools: vertex_normal_ui::VnState,
     /// The Statistics panel (statistics_ui.rs).
     statistics: Box<statistics_ui::StatsState>,
+    /// The Vertex Maps panel (vertex_maps_ui.rs, #147).
+    vertex_maps: Box<vertex_maps_ui::VertexMapsPanel>,
     /// The Render Passes panel and pass batch renders (render_passes_ui.rs).
     passes_ui: render_passes_ui::PassesUi,
     mesh_constraint_popover: Option<Pos2>,
@@ -1394,6 +969,8 @@ struct Operandi {
     snap_preset: Option<(SnapPreset, ActionContext)>,
     /// Planar Rotate Snap's rest direction and axis points.
     planar: viewport::precision_handles::PlanarState,
+    /// The footprint the current radius drag sets (#42, radius_feedback.rs).
+    radius_feedback: Option<radius_feedback::RadiusFeedback>,
     /// The snapping key held since it toggled (SN-02).
     snap_hold: Option<snapping::Hold>,
     /// Vertex targets for the current drag (SN-09).
@@ -1402,6 +979,9 @@ struct Operandi {
     snap_service: snap_service::SnapService,
     /// The pre-highlighted target (SN-08) and whether the handle is on it.
     snap_marker: Option<(glam::DVec3, bool)>,
+    /// The snap search's hiding surface without what moves, and what it
+    /// was built from (`build_snap_session`).
+    snap_occluder: Option<crate::snapping::SnapOccluder>,
     /// SN2-43b: where the dragged point would be without snapping, the
     /// reticle that hunts for targets.
     snap_reticle: Option<glam::DVec3>,
@@ -1509,6 +1089,9 @@ struct Operandi {
     /// a plain lasso keeps only the selected elements it encloses, through.
     lasso_within: bool,
     selection_context_requested: bool,
+    /// Menu entries that can't apply to the selection, by label, with why
+    /// (`not_applicable_now`), set when a selection menu opens.
+    menu_not_applicable: std::collections::BTreeMap<&'static str, String>,
     /// A Command-press waiting for its release to open the modeling menu.
     modeling_menu_pressed: bool,
     /// Edge mode: time and place of the last ordinary select press, so the
@@ -1815,9 +1398,6 @@ impl Operandi {
         app.undo_autosave =
             undo_autosave::UndoAutosavePreferences::load(&app.environment.paths().undo_autosave());
         app.editor.rig_compensation = app.undo_autosave.rig_compensation;
-        python_switch::set_preference(app.undo_autosave.python_preview);
-        // After the Python switch: kits with a Python part start only when
-        // scripting is on (kit_commands.rs).
         app.load_kits();
         app.update_check.prefs =
             update_check::UpdatePreferences::load(&app.environment.paths().update_preferences());
@@ -2019,6 +1599,7 @@ impl Operandi {
             open_skins: Default::default(),
             rig_row: None,
             scene_collapsed: false,
+            scene_save_name: None,
             scene_root_rect: None,
             show_plane: false,
             show_diagnostics: false,
@@ -2080,6 +1661,9 @@ impl Operandi {
             remesh: None,
             remesh_job: None,
             remesh_last_voxel: true,
+            kit_import_ask: None,
+            kit_import_job: None,
+            import_structure: Default::default(),
             uv_dialog: None,
             bake_dialog: None,
             bake_pending: None,
@@ -2164,6 +1748,7 @@ impl Operandi {
             mesh_constraint: Default::default(),
             vertex_normal_tools: Default::default(),
             statistics: Default::default(),
+            vertex_maps: Default::default(),
             passes_ui: Default::default(),
             mesh_constraint_popover: None,
             mesh_constraint_pinned: false,
@@ -2181,10 +1766,12 @@ impl Operandi {
             )),
             snap_preset: None,
             planar: Default::default(),
+            radius_feedback: None,
             snap_hold: None,
             snap_session: Default::default(),
             snap_service: Default::default(),
             snap_marker: None,
+            snap_occluder: None,
             snap_reticle: None,
             units_preferences: Default::default(),
             defaults_preferences: Default::default(),
@@ -2248,6 +1835,7 @@ impl Operandi {
             lasso_partial_held: false,
             lasso_within: false,
             selection_context_requested: false,
+            menu_not_applicable: Default::default(),
             modeling_menu_pressed: false,
             last_component_press: None,
             select_press_hit: false,
@@ -2745,12 +2333,18 @@ impl Operandi {
             // Render item field drag, an environment layer) is kept.
             let outer = self.editor.history.undo_fold;
             self.editor.history.undo_fold = colour_field::frame_gesture().or(outer);
-            // Subdivide checks its result against free memory (scenes
-            // replace the editor, so it is set on every command).
+            // Subdivide checks its result against the computer's memory
+            // and undo against free memory (scenes replace the editor, so
+            // they are set on every command).
             self.editor.free_memory = operandi_core::FreeMemory(Some(
                 self.subdivide_ui
                     .free_memory
                     .unwrap_or(free_memory::free_bytes),
+            ));
+            self.editor.total_memory = operandi_core::FreeMemory(Some(
+                self.subdivide_ui
+                    .total_memory
+                    .unwrap_or(free_memory::total_bytes),
             ));
             let result = self.editor.dispatch(c).map(|()| None);
             self.editor.history.undo_fold = outer;
@@ -3060,7 +2654,9 @@ impl Operandi {
             .and_then(|mut f| f.read_exact(&mut magic))
             .is_ok()
             && &magic == b"FORM";
-        if form
+        // LWO files are FORM containers too: a FORM file is an LXO only
+        // when its extension isn't one the interchange readers take.
+        if form && !interchange::is_importable(&path)
             || path
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("lxo"))
@@ -3071,6 +2667,12 @@ impl Operandi {
         // USD asks its import options first (docs/BEHAVIOR-USD-IMPORT.md).
         if interchange::is_usd(&path) {
             self.ask_usd_import(path);
+            return;
+        }
+        // A kit's file type asks its options and reads in the background
+        // (kit_import_ui.rs).
+        if kit_import_ui::kit_importer_for_path(&path).is_some() {
+            self.open_with_kit(&path);
             return;
         }
         if interchange::is_importable(&path) {
@@ -3195,9 +2797,6 @@ impl Operandi {
         if self.uv_view_frame(selection) {
             return;
         }
-        fn selected_whole_item(scene: &operandi_core::Scene, id: u64) -> bool {
-            scene.selection.item == Some(id) && scene.selection.mode == Mode::Item
-        }
         // Frame what the views show: an open tool's preview included, and
         // for items with a Mesh Stack their result (AR-01), not their Base
         // Mesh, which may be empty.
@@ -3209,14 +2808,33 @@ impl Operandi {
             .flatten();
         let framing_tool = tool_points.is_some();
         let mut points = tool_points.unwrap_or_default();
+        // #164: Items mode frames every selected item; the component modes
+        // the selection on the active mesh.
+        let whole_items: std::collections::HashSet<u64> = if scene.selection.mode == Mode::Item {
+            scene.selected_items().into_iter().collect()
+        } else {
+            Default::default()
+        };
+        let selected_whole_item = |id: u64| whole_items.contains(&id);
         for i in scene
             .items
             .iter()
             .filter(|i| !framing_tool && scene.shows(i))
         {
-            if selection && Some(i.id) != scene.selection.item {
+            let targeted = if scene.selection.mode == Mode::Item {
+                selected_whole_item(i.id)
+            } else {
+                Some(i.id) == scene.selection.item
+            };
+            if selection && !targeted {
                 continue;
             }
+            // #164: where the item really is, its parents' moves included.
+            let world = scene.world_matrix(i.id).ok();
+            let place = |v: DVec3| match world {
+                Some(m) => m.transform_point3(v),
+                None => i.transform.point(v),
+            };
             if selection {
                 let selected = &scene.selection;
                 match selected.mode {
@@ -3224,13 +2842,13 @@ impl Operandi {
                         selected
                             .vertices
                             .iter()
-                            .map(|&v| i.transform.point(i.mesh.vertices[v as usize])),
+                            .map(|&v| place(i.mesh.vertices[v as usize])),
                     ),
                     Mode::Edge => {
                         for &(a, b) in &selected.edges {
                             points.extend([
-                                i.transform.point(i.mesh.vertices[a as usize]),
-                                i.transform.point(i.mesh.vertices[b as usize]),
+                                place(i.mesh.vertices[a as usize]),
+                                place(i.mesh.vertices[b as usize]),
                             ]);
                         }
                     }
@@ -3240,21 +2858,22 @@ impl Operandi {
                                 i.mesh.faces[f as usize]
                                     .vertices
                                     .iter()
-                                    .map(|&v| i.transform.point(i.mesh.vertices[v as usize])),
+                                    .map(|&v| place(i.mesh.vertices[v as usize])),
                             );
                         }
                     }
-                    Mode::Item => {
-                        points.extend(i.mesh.vertices.iter().map(|&v| i.transform.point(v)))
-                    }
+                    // An item with no points (a camera, light or
+                    // locator) frames by its position.
+                    Mode::Item if i.mesh.vertices.is_empty() => points.push(place(DVec3::ZERO)),
+                    Mode::Item => points.extend(i.mesh.vertices.iter().map(|&v| place(v))),
                 }
             } else {
-                points.extend(i.mesh.vertices.iter().map(|&v| i.transform.point(v)));
+                points.extend(i.mesh.vertices.iter().map(|&v| place(v)));
             }
             // BD-42: view fitting includes the Backdrops this view draws
             // (unless Include Backdrops in Viewport Fitting is off).
             if self.viewport_preferences.backdrop_fitting
-                && (!selection || selected_whole_item(scene, i.id))
+                && (!selection || selected_whole_item(i.id))
                 && self.display.settings.drawing.backdrops
                 && i.backdrop
                     .as_ref()
@@ -3264,12 +2883,12 @@ impl Operandi {
                 points.extend(corners);
             }
             // Gaussian Splats frame by their box.
-            if (!selection || selected_whole_item(scene, i.id))
+            if (!selection || selected_whole_item(i.id))
                 && let Some(s) = i.splats.as_deref()
                 && let Some([lo, hi]) = splat_ui::splat_box(&self.splat_clouds, s)
             {
                 points.extend((0..8).map(|k| {
-                    i.transform.point(DVec3::new(
+                    place(DVec3::new(
                         if k & 1 == 0 { lo.x } else { hi.x },
                         if k & 2 == 0 { lo.y } else { hi.y },
                         if k & 4 == 0 { lo.z } else { hi.z },
@@ -3277,13 +2896,13 @@ impl Operandi {
                 }));
             }
             // A VDB Volume frames by its box.
-            if (!selection || selected_whole_item(scene, i.id))
+            if (!selection || selected_whole_item(i.id))
                 && let Some(v) = i.volume.as_deref()
                 && let Some([lo, hi]) =
-                    volume_ui::volume_box(&self.volumes, v, scene.time.current_frame())
+                    volume_ui::volume_box(&self.volumes, i.id, v, scene.time.current_frame())
             {
                 points.extend((0..8).map(|k| {
-                    i.transform.point(DVec3::new(
+                    place(DVec3::new(
                         if k & 1 == 0 { lo.x } else { hi.x },
                         if k & 2 == 0 { lo.y } else { hi.y },
                         if k & 4 == 0 { lo.z } else { hi.z },
@@ -3406,6 +3025,8 @@ impl Operandi {
             ),
             (self.remesh.is_some(), "Remesh dialog"),
             (self.remesh_job.is_some(), "Remesh progress"),
+            (self.kit_import_ask.is_some(), "kit import options dialog"),
+            (self.kit_import_job.is_some(), "kit import progress"),
             (self.uv_dialog.is_some(), "UV dialog"),
             (self.bake_dialog.is_some(), "bake dialog"),
             #[cfg(feature = "painting")]
@@ -3667,17 +3288,30 @@ impl Operandi {
                 return;
             }
         }
-        // CV-03 / MP-01 / UIC-66: a Space tap or hold opens Mini Properties
-        // at the pointer; Space again closes it. Alt+Shift+Space (the old
-        // mode cycle) is the Input Map's "Select Next Mode".
-        let space = ctx.input(|i| {
-            i.events.iter().any(|event| {
-                matches!(event,
-                    Event::Key { key: Key::Space, pressed: true, repeat: false, modifiers, .. }
-                        if modifiers.is_none())
+        // CV-03 / MP-01 / UIC-66: the Mini Properties key (Space by default,
+        // remappable) opens it at the pointer; the same key again closes it.
+        let mini_chord = self
+            .bindings
+            .get(mini_properties::ACTION)
+            .cloned()
+            .unwrap_or_default();
+        let mini_hit = ctx.input(|i| {
+            i.events.iter().find_map(|event| match event {
+                Event::Key {
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                    ..
+                } if input::matches_chord(&mini_chord, *key, *modifiers) => {
+                    Some((*modifiers, *key))
+                }
+                _ => None,
             })
         });
-        if space && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Space)) {
+        if let Some((modifiers, key)) = mini_hit
+            && ctx.input_mut(|i| i.consume_key(modifiers, key))
+        {
             self.mini_properties_anchor = ctx.pointer_hover_pos();
             self.execute(mini_properties::SPACE_LINE);
             ctx.request_repaint();
@@ -3785,6 +3419,7 @@ impl Operandi {
                                     || self.vertex_weld,
                             )
                             && !pie_menu::is_pie(action)
+                            && action != mini_properties::ACTION
                             && !image_viewer_ui::is_viewer_action(action)
                             && (action != "Tool Properties"
                                 || (!scene_focused
@@ -4214,6 +3849,7 @@ impl Operandi {
         self.environment_preset_dialog(ctx);
         self.environment_drop_menu(ctx);
         self.remesh_dialogs(ctx);
+        self.kit_import_dialogs(ctx);
         self.uv_dialogs(ctx);
         self.bake_dialogs(ctx);
         #[cfg(feature = "painting")]
@@ -4330,6 +3966,12 @@ impl eframe::App for Operandi {
             let ctx = ctx.clone();
             std::sync::Arc::new(move || ctx.request_repaint())
         });
+        // MSS-32: a selection made on a stack's geometry is cleared once a
+        // background result shows its level changed.
+        self.editor.settle_stack_selection();
+        if let Some(note) = self.editor.stack_selection_note.take() {
+            self.status = note;
+        }
         // Interface Scale (ui_preferences.rs) before anything is laid out.
         ui_preferences::sync_zoom(ctx);
         let zoom = ctx.zoom_factor();
@@ -4345,6 +3987,7 @@ impl eframe::App for Operandi {
         self.serve_mcp(ctx);
         self.poll_render(ctx);
         self.poll_preview(ctx);
+        self.notice_changed_references();
         // VDB Volumes read in the background: draw them once ready.
         if self.volumes.poll() {
             ctx.request_repaint();
@@ -4411,8 +4054,8 @@ impl eframe::App for Operandi {
         self.keep_sculpt_exclusive();
         self.keep_draw_valid();
         self.sync_symmetry_notice();
-        // What the last Reset or Freeze skipped (locked items, children
-        // that would shear), however it was run.
+        // What the last Reset or Freeze skipped (locked items, animated
+        // channels), however it was run.
         if let Some(note) = self.editor.transform_note.take() {
             self.status = note;
         }
@@ -4450,87 +4093,25 @@ pub(crate) fn same_document(a: &Scene, b: &Scene) -> bool {
             .all(|(x, y)| operandi_core::Shared::same(x.mesh.shared(), y.mesh.shared()))
         && a == b
 }
-#[path = "tools/drag_readout.rs"]
-mod drag_readout;
-#[path = "window_layout/floating.rs"]
-mod floating;
-#[path = "window_layout/floating_level.rs"]
-mod floating_level;
-#[path = "window_layout/form_editor.rs"]
-mod form_editor;
-#[cfg(test)]
-#[path = "window_layout/form_editor_pie_tests.rs"]
-mod form_editor_pie_tests;
-#[cfg(test)]
-#[path = "window_layout/form_editor_tests.rs"]
-mod form_editor_tests;
-#[path = "window_layout/form_icons.rs"]
-mod form_icons;
-#[cfg(test)]
-#[path = "window_layout/form_icons_tests.rs"]
-mod form_icons_tests;
-#[path = "nodes/graph_editor.rs"]
-mod graph_editor;
-#[path = "create_tools/guides_ui.rs"]
-mod guides_ui;
-#[path = "graphics/matcap_render.rs"]
-mod matcap_render;
-#[path = "nodes/materialx_ui.rs"]
-mod materialx_ui;
-#[cfg(test)]
-#[path = "nodes/materialx_ui_tests.rs"]
-mod materialx_ui_tests;
-#[cfg(test)]
-#[path = "menus/menu_forms_tests.rs"]
-mod menu_forms_tests;
-#[path = "window_layout/palettes.rs"]
-mod palettes;
-#[cfg(test)]
-#[path = "window_layout/palettes_tests.rs"]
-mod palettes_tests;
-#[path = "render/pass_group_tree_ui.rs"]
-mod pass_group_tree_ui;
-#[path = "presets/preset_browser.rs"]
-mod preset_browser;
-#[path = "presets/preset_browser_ui.rs"]
-mod preset_browser_ui;
-#[path = "presets/preset_thumbs.rs"]
-mod preset_thumbs;
-#[path = "presets/preset_ui.rs"]
-mod preset_ui;
-#[path = "render/preview.rs"]
-mod preview;
-#[path = "render/preview_ui.rs"]
-mod preview_ui;
-#[path = "create_tools/primitive_panel.rs"]
-mod primitive_panel;
-#[path = "render/render_passes_ui.rs"]
-mod render_passes_ui;
-#[path = "render/render_ui.rs"]
-mod render_ui;
-#[path = "anim/timeline.rs"]
-mod timeline;
-#[path = "view/trackball_offer.rs"]
-mod trackball_offer;
-#[path = "items/vertex_normal_ui.rs"]
-mod vertex_normal_ui;
-#[path = "view/view_display.rs"]
-mod view_display;
-#[path = "view/view_display_ui.rs"]
-mod view_display_ui;
-#[path = "view/view_fov.rs"]
-mod view_fov;
-#[path = "view/view_nav.rs"]
-mod view_nav;
-#[path = "window_layout/view_tab_presets.rs"]
-mod view_tab_presets;
 mod viewport;
-#[path = "view/viewport_buttons.rs"]
-mod viewport_buttons;
-#[path = "view/viewport_properties.rs"]
-mod viewport_properties;
-#[path = "window_layout/views.rs"]
-mod views;
+#[cfg(test)]
+#[allow(unused_imports)]
+use viewport::handle_tracking_tests;
+#[cfg(test)]
+#[allow(unused_imports)]
+use viewport::item_outline_tests;
+#[cfg(test)]
+#[allow(unused_imports)]
+use viewport::item_rollover_tests;
+#[cfg(test)]
+#[allow(unused_imports)]
+use viewport::meshop_handles_tests;
+#[cfg(test)]
+#[allow(unused_imports)]
+use viewport::pick_glyphs_tests;
+#[cfg(test)]
+#[allow(unused_imports)]
+use viewport::work_plane_tests;
 /// One "does this scene need saving?" rule for the open scene and the
 /// parked ones alike (Astra P8-002: a parked tab's numeric preview was
 /// skipped by Quit): the scene differs from the saved one, or an Ellipsoid
@@ -4561,6 +4142,7 @@ fn main() -> eframe::Result {
     let environment = app_environment::AppEnvironment::capture();
     // Crash files go to <data folder>/crashes (OPERANDI_DEV_DATA for QA apps).
     bug_report::install_panic_hook(environment.paths().crashes());
+    operandi_python::setup_meshops(environment.paths().data_root(), true);
     // Bulk thumbnail re-render (PB-114 look change): no window opens.
     let args = command_line_words(std::env::args_os().skip(1));
     if args.first().map(String::as_str) == Some("--rerender-thumbnails") {
@@ -4582,6 +4164,8 @@ fn main() -> eframe::Result {
         }
         return Ok(());
     }
+    // A kit picture that took the app down last time stays hidden (#239).
+    kits::kit_picture::start_guard(environment.paths().data_root());
     // The main window opens where it was last closed, unless that place is
     // on no screen now (window_state.rs).
     let saved_window = window_state::MainWindow::load(&environment.paths().main_window());
@@ -4674,593 +4258,8 @@ mod app_bundle_icon_tests {
 }
 
 #[cfg(test)]
-#[path = "transforms/absolute_scaling_tests.rs"]
-mod absolute_scaling_tests;
-#[cfg(test)]
-#[path = "view/active_mesh_pick_tests.rs"]
-mod active_mesh_pick_tests;
-#[cfg(test)]
 mod bevel_gizmo_tests;
-#[cfg(test)]
-#[path = "window_layout/button_variants_tests.rs"]
-mod button_variants_tests;
-#[cfg(test)]
-#[path = "render/camera_props_tests.rs"]
-mod camera_props_tests;
-#[cfg(test)]
-#[path = "view/camera_view_settle_tests.rs"]
-mod camera_view_settle_tests;
-#[cfg(test)]
-#[path = "tools/click_finish_tests.rs"]
-mod click_finish_tests;
-#[cfg(test)]
-#[path = "tools/click_start_tests.rs"]
-mod click_start_tests;
-#[cfg(test)]
-#[path = "commands/command_history_tests.rs"]
-mod command_history_tests;
-#[cfg(test)]
-#[path = "commands/command_line_tests.rs"]
-mod command_line_tests;
-#[cfg(test)]
-#[path = "commands/command_names_tests.rs"]
-mod command_names_tests;
-#[cfg(test)]
-#[path = "tools/component_transform_tests.rs"]
-mod component_transform_tests;
-#[cfg(test)]
-#[path = "items/create_utility_tests.rs"]
-mod create_utility_tests;
-#[cfg(test)]
-#[path = "deformers/deform_tab_tests.rs"]
-mod deform_tab_tests;
-#[cfg(test)]
-#[path = "tools/drag_anywhere_tests.rs"]
-mod drag_anywhere_tests;
-#[cfg(test)]
-#[path = "graphics/drag_patch_tests.rs"]
-mod drag_patch_tests;
-#[cfg(test)]
-#[path = "graphics/draw_depth_tests.rs"]
-mod draw_depth_tests;
-#[cfg(test)]
-#[path = "create_tools/draw_point_mode_tests.rs"]
-mod draw_point_mode_tests;
-#[cfg(test)]
-#[path = "create_tools/draw_tools_tests.rs"]
-mod draw_tools_tests;
-#[cfg(test)]
-#[path = "graphics/drawing_equivalence_tests.rs"]
-mod drawing_equivalence_tests;
-#[cfg(test)]
-#[path = "tools/drop_action_tests.rs"]
-mod drop_action_tests;
-#[cfg(test)]
-#[path = "files/drop_files_tests.rs"]
-mod drop_files_tests;
-#[cfg(test)]
-#[path = "input_devices/drop_keys_tests.rs"]
-mod drop_keys_tests;
-#[cfg(test)]
-#[path = "polygons/drop_lag_tests.rs"]
-mod drop_lag_tests;
-#[cfg(test)]
-#[path = "duplication/duplicate_tools_tests.rs"]
-mod duplicate_tools_tests;
-#[cfg(test)]
-#[path = "edges/edge_tab_tests.rs"]
-mod edge_tab_tests;
-#[cfg(test)]
-#[path = "tools/empty_expand_tests.rs"]
-mod empty_expand_tests;
-#[cfg(test)]
-#[path = "render/environment_image_tests.rs"]
-mod environment_image_tests;
-#[cfg(test)]
-#[path = "render/environment_preset_tests.rs"]
-mod environment_preset_tests;
-#[cfg(test)]
-#[path = "render/environment_ui_tests.rs"]
-mod environment_ui_tests;
-#[cfg(test)]
-#[path = "view/extend_handles_tests.rs"]
-mod extend_handles_tests;
-#[cfg(test)]
-#[path = "files/file_chooser_tests.rs"]
-mod file_chooser_tests;
-#[cfg(test)]
-#[path = "files/file_error_tests.rs"]
-mod file_error_tests;
-#[cfg(test)]
-#[path = "graphics/grid_depth_tests.rs"]
-mod grid_depth_tests;
 #[cfg(test)]
 mod handle_arrow_tests;
 #[cfg(test)]
-#[path = "menus/handle_style_menu_tests.rs"]
-mod handle_style_menu_tests;
-#[cfg(test)]
-#[path = "view/handle_tips_tests.rs"]
-mod handle_tips_tests;
-#[cfg(test)]
-#[path = "tools/haul_meshop_tests.rs"]
-mod haul_meshop_tests;
-#[cfg(test)]
-#[path = "tools/haul_session_tests.rs"]
-mod haul_session_tests;
-#[cfg(test)]
-#[path = "tools/haul_tests.rs"]
-mod haul_tests;
-#[cfg(test)]
-#[path = "graphics/heavy_mesh_frames_tests.rs"]
-mod heavy_mesh_frames_tests;
-#[cfg(test)]
-#[path = "settings/history_limit_more_tests.rs"]
-mod history_limit_more_tests;
-#[cfg(test)]
-#[path = "settings/history_limit_tests.rs"]
-mod history_limit_tests;
-#[cfg(test)]
-#[path = "input_devices/input_focus_tests.rs"]
-mod input_focus_tests;
-#[cfg(test)]
-#[path = "polygons/inset_shift_tests.rs"]
-mod inset_shift_tests;
-#[cfg(test)]
-#[path = "items/item_list_header_tests.rs"]
-mod item_list_header_tests;
-#[cfg(test)]
-#[path = "viewport/item_outline_tests.rs"]
-mod item_outline_tests;
-#[cfg(test)]
-#[path = "viewport/item_rollover_tests.rs"]
-mod item_rollover_tests;
-#[cfg(test)]
-#[path = "input_devices/key_toggles_tests.rs"]
-mod key_toggles_tests;
-#[cfg(test)]
-#[path = "kits/kit_command_run_tests.rs"]
-mod kit_command_run_tests;
-#[cfg(test)]
-#[path = "kits/kit_commands_tests.rs"]
-mod kit_commands_tests;
-#[cfg(test)]
-#[path = "kits/kit_manager_tests.rs"]
-mod kit_manager_tests;
-#[cfg(test)]
-#[path = "kits/kit_reference_tests.rs"]
-mod kit_reference_tests;
-#[cfg(test)]
-#[path = "selections/lasso_ui_tests.rs"]
-mod lasso_ui_tests;
-#[cfg(test)]
-#[path = "window_layout/layout_keys_tests.rs"]
-mod layout_keys_tests;
-#[cfg(test)]
-#[path = "window_layout/layout_tests.rs"]
-mod layout_tests;
-#[cfg(test)]
-#[path = "window_layout/layouts_edit_tests.rs"]
-mod layouts_edit_tests;
-#[cfg(test)]
-#[path = "window_layout/layouts_tests.rs"]
-mod layouts_tests;
-#[cfg(test)]
-#[path = "render/light_properties_tests.rs"]
-mod light_properties_tests;
-#[cfg(test)]
-#[path = "render/light_view_tests.rs"]
-mod light_view_tests;
-#[cfg(test)]
-#[path = "tools/link_button_tests.rs"]
-mod link_button_tests;
-#[cfg(test)]
-#[path = "graphics/list_release_tests.rs"]
-mod list_release_tests;
-#[cfg(test)]
-#[path = "tools/mini_properties_tests.rs"]
-mod mini_properties_tests;
-#[cfg(test)]
-#[path = "controls/number_field_tests.rs"]
-mod number_field_tests;
-#[cfg(test)]
-#[path = "controls/numeric_tab_tests.rs"]
-mod numeric_tab_tests;
-#[cfg(test)]
-#[path = "presets/online_library_tests.rs"]
-mod online_library_tests;
-#[cfg(test)]
-#[path = "render/pass_group_tree_ui_tests.rs"]
-mod pass_group_tree_ui_tests;
-#[cfg(test)]
-#[path = "slicing/path_slice_tools_tests.rs"]
-mod path_slice_tools_tests;
-#[cfg(test)]
-#[path = "create_tools/pen_ui_tests.rs"]
-mod pen_ui_tests;
-#[cfg(test)]
-#[path = "tools/perf_drags_tests.rs"]
-mod perf_drags_tests;
-#[cfg(test)]
-#[path = "view/perf_view_tests.rs"]
-mod perf_view_tests;
-#[cfg(test)]
-#[path = "render/perspective_camera_key_tests.rs"]
-mod perspective_camera_key_tests;
-#[cfg(test)]
-#[path = "viewport/pick_glyphs_tests.rs"]
-mod pick_glyphs_tests;
-#[cfg(test)]
-#[path = "render/picture_capture_tests.rs"]
-mod picture_capture_tests;
-#[cfg(test)]
-#[path = "view/placement_snap_tests.rs"]
-mod placement_snap_tests;
-#[cfg(test)]
-#[path = "render/post_effects_ui_tests.rs"]
-mod post_effects_ui_tests;
-#[cfg(test)]
-#[path = "presets/preset_drop_tests.rs"]
-mod preset_drop_tests;
-#[cfg(test)]
-#[path = "presets/preset_ui_tests.rs"]
-mod preset_ui_tests;
-#[cfg(test)]
-#[path = "create_tools/primitive_falloff_tests.rs"]
-mod primitive_falloff_tests;
-#[cfg(test)]
-#[path = "create_tools/primitive_modifier_tests.rs"]
-mod primitive_modifier_tests;
-#[cfg(test)]
-#[path = "create_tools/primitive_ui_tests.rs"]
-mod primitive_ui_tests;
-#[cfg(test)]
-#[path = "render/render_item_ui_tests.rs"]
-mod render_item_ui_tests;
-#[cfg(test)]
-#[path = "render/render_kit_tests.rs"]
-mod render_kit_tests;
-#[cfg(test)]
-#[path = "render/render_outputs_save_tests.rs"]
-mod render_outputs_save_tests;
-#[cfg(test)]
-#[path = "render/render_passes_ui_tests.rs"]
-mod render_passes_ui_tests;
-#[cfg(test)]
-#[path = "tools/reset_tool_tests.rs"]
-mod reset_tool_tests;
-#[cfg(test)]
-#[path = "items/scene_panel_tests.rs"]
-mod scene_panel_tests;
-#[cfg(test)]
-#[path = "files/scenes_tests.rs"]
-mod scenes_tests;
-#[cfg(test)]
-#[path = "controls/scrub_tests.rs"]
-mod scrub_tests;
-#[cfg(test)]
-#[path = "selections/select_tab_tests.rs"]
-mod select_tab_tests;
-#[cfg(test)]
-#[path = "selections/selection_ui_tests.rs"]
-mod selection_ui_tests;
-#[cfg(test)]
-#[path = "nodes/shader_layer_menu_tests.rs"]
-mod shader_layer_menu_tests;
-#[cfg(test)]
-#[path = "materials/shading_panel_tests.rs"]
-mod shading_panel_tests;
-#[cfg(test)]
-#[path = "slicing/slice_tools_tests.rs"]
-mod slice_tools_tests;
-#[cfg(test)]
-#[path = "view/snaps_panel_tests.rs"]
-mod snaps_panel_tests;
-#[cfg(test)]
-#[path = "graphics/splat_draw_tests.rs"]
-mod splat_draw_tests;
-#[cfg(test)]
-#[path = "selections/taz_kits_ui_tests.rs"]
-mod taz_kits_ui_tests;
-#[cfg(test)]
 mod tests;
-#[cfg(test)]
-#[path = "tools/tool_card_view_tests.rs"]
-mod tool_card_view_tests;
-#[cfg(test)]
-#[path = "tools/tool_field_handoff_tests.rs"]
-mod tool_field_handoff_tests;
-#[path = "tools/tool_info.rs"]
-mod tool_info;
-#[cfg(test)]
-#[path = "presets/tool_presets_tests.rs"]
-mod tool_presets_tests;
-#[cfg(test)]
-#[path = "tools/tool_properties_header_tests.rs"]
-mod tool_properties_header_tests;
-#[cfg(test)]
-#[path = "tools/tool_speed_guard_tests.rs"]
-mod tool_speed_guard_tests;
-#[cfg(test)]
-#[path = "window_layout/tool_tab_cycle_tests.rs"]
-mod tool_tab_cycle_tests;
-#[cfg(test)]
-#[path = "window_layout/toolbar_collapsed_tests.rs"]
-mod toolbar_collapsed_tests;
-#[cfg(test)]
-#[path = "window_layout/toolbar_mode_tests.rs"]
-mod toolbar_mode_tests;
-#[path = "window_layout/toolbox_form.rs"]
-mod toolbox_form;
-#[cfg(test)]
-#[path = "window_layout/toolbox_form_tests.rs"]
-mod toolbox_form_tests;
-#[cfg(test)]
-#[path = "window_layout/toolbox_sets_tests.rs"]
-mod toolbox_sets_tests;
-#[cfg(test)]
-#[path = "window_layout/tooltip_names_tests.rs"]
-mod tooltip_names_tests;
-#[cfg(test)]
-#[path = "deformers/tweak_tests.rs"]
-mod tweak_tests;
-#[cfg(test)]
-#[path = "polygons/twist_bevel_tests.rs"]
-mod twist_bevel_tests;
-#[cfg(test)]
-#[path = "uv/uv_dialogs_tests.rs"]
-mod uv_dialogs_tests;
-#[cfg(test)]
-#[path = "uv/uv_editing_tests.rs"]
-mod uv_editing_tests;
-#[cfg(test)]
-#[path = "render/viewport_transparency_capture_tests.rs"]
-mod viewport_transparency_capture_tests;
-#[cfg(test)]
-#[path = "graphics/volume_draw_tests.rs"]
-mod volume_draw_tests;
-#[cfg(test)]
-#[path = "deformers/weights_distortion_tests.rs"]
-mod weights_distortion_tests;
-#[path = "window_layout/workbench.rs"]
-mod workbench;
-#[cfg(test)]
-#[path = "window_layout/workbench_tests.rs"]
-mod workbench_tests;
-
-#[cfg(test)]
-#[path = "render/background_ui_tests.rs"]
-mod background_ui_tests;
-#[cfg(test)]
-#[path = "commands/doors_tests.rs"]
-mod doors_tests;
-#[cfg(test)]
-#[path = "deformers/falloff_batch2_tests.rs"]
-mod falloff_batch2_tests;
-#[cfg(test)]
-#[path = "deformers/falloff_batch3_tests.rs"]
-mod falloff_batch3_tests;
-#[cfg(test)]
-#[path = "deformers/falloff_batch4_tests.rs"]
-mod falloff_batch4_tests;
-#[cfg(test)]
-#[path = "deformers/falloff_batch5_tests.rs"]
-mod falloff_batch5_tests;
-#[cfg(test)]
-#[path = "deformers/falloff_batch6_tests.rs"]
-mod falloff_batch6_tests;
-#[cfg(test)]
-#[path = "deformers/falloff_noise_scale_tests.rs"]
-mod falloff_noise_scale_tests;
-#[cfg(test)]
-#[path = "deformers/falloff_panel_tests.rs"]
-mod falloff_panel_tests;
-#[cfg(test)]
-#[path = "items/mesh_stack_falloff_tests.rs"]
-mod mesh_stack_falloff_tests;
-#[cfg(test)]
-#[path = "items/mesh_stack_tests.rs"]
-mod mesh_stack_tests;
-#[cfg(test)]
-#[path = "viewport/meshop_handles_tests.rs"]
-mod meshop_handles_tests;
-#[cfg(test)]
-#[path = "items/rich_text_editor_tests.rs"]
-mod rich_text_editor_tests;
-#[cfg(test)]
-#[path = "view/snap_service_tests.rs"]
-mod snap_service_tests;
-#[cfg(test)]
-#[path = "view/snapping_tests.rs"]
-mod snapping_tests;
-#[cfg(test)]
-#[path = "deformers/soft_move_falloff_tests.rs"]
-mod soft_move_falloff_tests;
-#[cfg(test)]
-#[path = "controls/tree_list_tests.rs"]
-mod tree_list_tests;
-#[cfg(test)]
-#[path = "view/viewport_center_tests.rs"]
-mod viewport_center_tests;
-
-#[cfg(test)]
-#[path = "polygons/smooth_shift_escape_tests.rs"]
-mod smooth_shift_escape_tests;
-
-#[cfg(test)]
-#[path = "polygons/smooth_shift_picking_freshness_tests.rs"]
-mod smooth_shift_picking_freshness_tests;
-
-#[cfg(test)]
-#[path = "tools/performance_tests.rs"]
-mod performance_tests;
-
-#[cfg(test)]
-#[path = "tools/perf_big_scenes_tests.rs"]
-mod perf_big_scenes_tests;
-#[cfg(test)]
-#[path = "tools/perf_snapshot_tests.rs"]
-mod perf_snapshot_tests;
-
-#[cfg(test)]
-#[path = "menus/pie_engine_tests.rs"]
-mod pie_engine_tests;
-#[cfg(test)]
-#[path = "menus/pie_menu_tests.rs"]
-mod pie_menu_tests;
-#[cfg(test)]
-#[path = "window_layout/window_pie_tests.rs"]
-mod window_pie_tests;
-
-#[cfg(test)]
-#[path = "files/bridge_recovery_save_tests.rs"]
-mod bridge_recovery_save_tests;
-
-#[cfg(test)]
-#[path = "polygons/thicken_shell_live_tests.rs"]
-mod thicken_shell_live_tests;
-
-#[cfg(test)]
-#[path = "deformers/surface_tool_states_live_tests.rs"]
-mod surface_tool_states_live_tests;
-
-#[cfg(test)]
-#[path = "polygons/extrude_numeric_panel_live_tests.rs"]
-mod extrude_numeric_panel_live_tests;
-
-#[cfg(test)]
-#[path = "polygons/extrude_spike_chain_tests.rs"]
-mod extrude_spike_chain_tests;
-
-#[path = "commands/identity_audit.rs"]
-mod identity_audit;
-
-#[cfg(test)]
-#[path = "files/new_scene_empty_mesh_tests.rs"]
-mod new_scene_empty_mesh_tests;
-
-#[cfg(test)]
-#[path = "files/cone_new_document_retention_tests.rs"]
-mod cone_new_document_retention_tests;
-
-#[cfg(test)]
-#[path = "create_tools/cone_numeric_repeat_history_tests.rs"]
-mod cone_numeric_repeat_history_tests;
-
-#[cfg(test)]
-#[path = "polygons/polygon_align_tests.rs"]
-mod polygon_align_tests;
-#[cfg(test)]
-#[path = "materials/polygon_material_tests.rs"]
-mod polygon_material_tests;
-#[cfg(test)]
-#[path = "polygons/polygon_part_dialog_tests.rs"]
-mod polygon_part_dialog_tests;
-#[cfg(test)]
-#[path = "polygons/polygon_quadruple_tests.rs"]
-mod polygon_quadruple_tests;
-#[cfg(test)]
-#[path = "polygons/polygon_spin_tests.rs"]
-mod polygon_spin_tests;
-#[cfg(test)]
-#[path = "polygons/polygon_split_tests.rs"]
-mod polygon_split_tests;
-#[cfg(test)]
-#[path = "polygons/polygon_unify_tests.rs"]
-mod polygon_unify_tests;
-
-#[cfg(test)]
-#[path = "polygons/polygon_triple_tests.rs"]
-mod polygon_triple_tests;
-
-#[cfg(test)]
-#[path = "topology_tools/topology_mode_tests.rs"]
-mod topology_mode_tests;
-#[cfg(test)]
-#[path = "topology_tools/topology_pen_ui_tests.rs"]
-mod topology_pen_ui_tests;
-#[cfg(test)]
-#[path = "topology_tools/topology_tools_ui_tests.rs"]
-mod topology_tools_ui_tests;
-
-#[cfg(test)]
-#[path = "polygons/polygon_reduction_tests.rs"]
-mod polygon_reduction_tests;
-
-#[cfg(test)]
-#[path = "polygons/flip_basic_tests.rs"]
-mod flip_basic_tests;
-#[cfg(test)]
-#[path = "graphics/gl_count_tests.rs"]
-mod gl_count_tests;
-#[cfg(test)]
-#[path = "items/statistics_ui_tests.rs"]
-mod statistics_ui_tests;
-#[cfg(test)]
-#[path = "polygons/subdivision_tests.rs"]
-mod subdivision_tests;
-
-#[cfg(test)]
-#[path = "polygons/polygon_remove_tests.rs"]
-mod polygon_remove_tests;
-
-#[cfg(test)]
-#[path = "edges/edge_loop_delete_tests.rs"]
-mod edge_loop_delete_tests;
-
-#[cfg(test)]
-#[path = "polygons/polygon_collapse_tests.rs"]
-mod polygon_collapse_tests;
-
-#[cfg(test)]
-#[path = "create_tools/pen_interactive_tests.rs"]
-mod pen_interactive_tests;
-#[cfg(test)]
-#[path = "create_tools/solid_sketch_ui_tests.rs"]
-mod solid_sketch_ui_tests;
-
-#[cfg(test)]
-#[path = "viewport/handle_tracking_tests.rs"]
-mod handle_tracking_tests;
-#[cfg(test)]
-#[path = "transforms/scale_offset_tests.rs"]
-mod scale_offset_tests;
-#[cfg(test)]
-#[path = "transforms/scale_to_zero_tests.rs"]
-mod scale_to_zero_tests;
-#[cfg(test)]
-#[path = "transforms/set_position_tests.rs"]
-mod set_position_tests;
-
-#[cfg(test)]
-#[path = "polygons/flatten_ngons_ui_tests.rs"]
-mod flatten_ngons_ui_tests;
-
-#[cfg(test)]
-#[path = "edges/vertex_panel_tests.rs"]
-mod vertex_panel_tests;
-
-#[cfg(test)]
-#[path = "slicing/add_loop_slide_options_tests.rs"]
-mod add_loop_slide_options_tests;
-#[cfg(test)]
-#[path = "items/group_eye_tests.rs"]
-mod group_eye_tests;
-#[cfg(test)]
-#[path = "files/journal_tests.rs"]
-mod journal_tests;
-#[cfg(test)]
-#[path = "input_devices/look_around_tests.rs"]
-mod look_around_tests;
-#[cfg(test)]
-#[path = "materials/material_editing_tests.rs"]
-mod material_editing_tests;
-#[cfg(test)]
-#[path = "input_devices/nav_lock_hide_tests.rs"]
-mod nav_lock_hide_tests;
-#[cfg(test)]
-#[path = "transforms/symmetry_tests.rs"]
-mod symmetry_tests;
-#[cfg(test)]
-#[path = "view/zoom_to_surface_tests.rs"]
-mod zoom_to_surface_tests;

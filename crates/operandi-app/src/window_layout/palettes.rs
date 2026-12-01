@@ -27,29 +27,29 @@
 //! old floating panels did, and the side column gives up the panel while
 //! it floats. A user's palette file of the same hash in the data folder's
 //! `Palettes` folder sits over the shipped one.
-use super::*;
 use crate::floating::Panel;
 use crate::panel_registry::PanelKind;
+use crate::*;
 use operandi_layout::{FloatWindow, Frame as LFrame, Pane, Slot, UV_VIEW, WindowLayout};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 /// The built-in palette files (LAY-50), listed by build.rs.
-pub(super) const SHIPPED: &[(&str, &str)] =
+pub(crate) const SHIPPED: &[(&str, &str)] =
     include!(concat!(env!("OUT_DIR"), "/shipped_palettes.rs"));
 
 /// The state file's version.
 const STATE_VERSION: u32 = 1;
 
 /// The UV Editor palette's hash (LAY-54).
-pub(super) const UV_EDITOR: &str = "uvEditor";
+pub(crate) const UV_EDITOR: &str = "uvEditor";
 /// The Preset Browser palette's hash (its window keeps its own state,
 /// preset_browser.rs).
-pub(super) const PRESET_BROWSER: &str = crate::preset_browser::WINDOW_HASH;
+pub(crate) const PRESET_BROWSER: &str = crate::preset_browser::WINDOW_HASH;
 
 /// What a palette shows.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Content {
+pub(crate) enum Content {
     /// A side panel taken out of its column (the old Window > Float).
     Side(Panel),
     /// The Preset Browser's window.
@@ -70,7 +70,7 @@ pub(super) enum Content {
 
 /// One palette the app offers.
 #[derive(Clone, Debug)]
-pub(super) struct Palette {
+pub(crate) struct Palette {
     pub hash: String,
     pub name: String,
     pub order: i32,
@@ -80,7 +80,7 @@ pub(super) struct Palette {
 
 /// Where a palette's window was last.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub(super) struct Place {
+pub(crate) struct Place {
     pub size: [f32; 2],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<[f32; 2]>,
@@ -89,7 +89,7 @@ pub(super) struct Place {
 /// A view torn off a layout, for LAY-Q2's "switching back restores the
 /// saved version".
 #[derive(Clone)]
-pub(super) struct Origin {
+pub(crate) struct Origin {
     /// The floating window it is in now.
     pub window: u32,
     /// Its view keys now (a dock back into the main window ends it).
@@ -104,7 +104,7 @@ pub(super) struct Origin {
 
 /// The palettes and the app's floating windows.
 #[derive(Clone)]
-pub(super) struct Palettes {
+pub(crate) struct Palettes {
     pub list: Vec<Palette>,
     /// Open palettes (side-panel and panel palettes; view palettes and the
     /// Preset Browser answer from their own state).
@@ -153,7 +153,7 @@ struct OldFloating {
 }
 
 /// A palette from its file; `None` for a file that isn't one.
-pub(super) fn palette_from(doc: &WindowLayout) -> Option<Palette> {
+pub(crate) fn palette_from(doc: &WindowLayout) -> Option<Palette> {
     let info = doc.palette.as_ref()?;
     let LFrame::Panel(slot) = &doc.frame else {
         return None;
@@ -264,7 +264,7 @@ impl Operandi {
     /// At launch: the palette files and where they were; anything
     /// unreadable leaves every palette closed. The first run reads the old
     /// floating panels (panel-layout.json) once.
-    pub(super) fn load_palettes(&mut self) {
+    pub(crate) fn load_palettes(&mut self) {
         let folder = self.palettes_folder();
         self.palettes.list = Palettes::read(SHIPPED, Some(&folder));
         self.sync_kit_palettes();
@@ -313,7 +313,7 @@ impl Operandi {
     }
 
     /// The floating views the state file kept, back in the current layout.
-    pub(super) fn put_back_saved_views(&mut self) {
+    pub(crate) fn put_back_saved_views(&mut self) {
         let windows = std::mem::take(&mut self.palettes.pending_views);
         if windows.is_empty() {
             return;
@@ -354,7 +354,7 @@ impl Operandi {
     }
 
     /// Whether a palette is open (hidden ones count as open).
-    pub(super) fn palette_open(&self, hash: &str) -> bool {
+    pub(crate) fn palette_open(&self, hash: &str) -> bool {
         let Some(p) = self.palettes.find(hash) else {
             return false;
         };
@@ -375,7 +375,7 @@ impl Operandi {
 
     /// Open or close a palette. Opening one that is open brings it forward;
     /// opening any shows hidden palettes again (provisional, LAY-Q61).
-    pub(super) fn set_palette_open(
+    pub(crate) fn set_palette_open(
         &mut self,
         hash: &str,
         open: bool,
@@ -448,7 +448,7 @@ impl Operandi {
     }
 
     /// LAY-50: the one toggle every way of opening a palette runs.
-    pub(super) fn toggle_palette(&mut self, hash: &str) {
+    pub(crate) fn toggle_palette(&mut self, hash: &str) {
         let open = self.palette_open(hash);
         // Hidden: the toggle shows them again rather than closing one the
         // user can't see (provisional, LAY-Q61).
@@ -485,7 +485,7 @@ impl Operandi {
     }
 
     /// The palette a floating view window is, if any.
-    pub(super) fn palette_of_window(&self, window: u32) -> Option<&str> {
+    pub(crate) fn palette_of_window(&self, window: u32) -> Option<&str> {
         self.palettes
             .views
             .iter()
@@ -494,19 +494,19 @@ impl Operandi {
     }
 
     /// D-10: only palettes and legacy app-wide views travel across layouts.
-    pub(super) fn app_wide_window(&self, window: &operandi_layout::Window) -> bool {
+    pub(crate) fn app_wide_window(&self, window: &operandi_layout::Window) -> bool {
         self.palette_of_window(window.id).is_some()
             || (!window.has_dock_panels() && self.palettes.legacy_view_windows.contains(&window.id))
     }
 
     /// A floating view window is a hidden palette (views.rs skips it).
-    pub(super) fn window_hidden(&self, window: u32) -> bool {
+    pub(crate) fn window_hidden(&self, window: u32) -> bool {
         self.palettes.hidden && self.palette_of_window(window).is_some()
     }
 
     /// LAY-53 / UIC-206: Toggle Palettes hides every open palette, and
     /// shows them all again.
-    pub(super) fn toggle_palettes(&mut self) {
+    pub(crate) fn toggle_palettes(&mut self) {
         let any = self
             .palettes
             .list
@@ -526,7 +526,7 @@ impl Operandi {
     }
 
     /// `layout.window hash:<palette> [open:]` (LAY-50): bare toggles.
-    pub(super) fn palette_window_line(
+    pub(crate) fn palette_window_line(
         &mut self,
         hash: Option<&str>,
         open: Option<bool>,
@@ -579,7 +579,7 @@ impl Operandi {
 
     /// Each frame: the panel palettes' windows, the palette brought
     /// forward, closed view palettes noticed, the state file kept.
-    pub(super) fn palettes_frame(&mut self, ctx: &Context) {
+    pub(crate) fn palettes_frame(&mut self, ctx: &Context) {
         if let Some(hash) = self.palettes.focus.take()
             && let Some(id) = self.palette_viewport(&hash)
         {
@@ -700,7 +700,7 @@ impl Operandi {
     }
 
     /// palettes.json, when it changed.
-    pub(super) fn write_palettes_state(&mut self) {
+    pub(crate) fn write_palettes_state(&mut self) {
         let open = self
             .palettes
             .list
@@ -752,7 +752,7 @@ impl Operandi {
     /// layout's file from before (written last frame) is kept with the
     /// view's camera. Windows a layout file opened, and palettes, were
     /// noted when they opened.
-    pub(super) fn note_torn_windows(&mut self) {
+    pub(crate) fn note_torn_windows(&mut self) {
         let now: BTreeSet<u32> = self.views.windows.iter().map(|w| w.id).collect();
         let fresh: Vec<u32> = now
             .difference(&self.palettes.known_windows)
@@ -835,13 +835,13 @@ impl Operandi {
     }
 
     /// The floating windows a layout file just opened: not tear-offs.
-    pub(super) fn note_layout_windows(&mut self) {
+    pub(crate) fn note_layout_windows(&mut self) {
         self.palettes.known_windows = self.views.windows.iter().map(|w| w.id).collect();
     }
 
     /// LAY-52: take app-wide windows out of the layout being left, with
     /// its views' cameras, settings and UV state.
-    pub(super) fn take_floating(&mut self) -> Vec<Carried> {
+    pub(crate) fn take_floating(&mut self) -> Vec<Carried> {
         self.cameras.insert(self.active_view, self.camera.clone());
         self.displays.insert(self.active_view, self.display.clone());
         let ids: Vec<u32> = self
@@ -897,7 +897,7 @@ impl Operandi {
 
     /// LAY-52: the carried windows into the layout now showing, under keys
     /// of its own.
-    pub(super) fn put_back_floating(&mut self, carried: Vec<Carried>) {
+    pub(crate) fn put_back_floating(&mut self, carried: Vec<Carried>) {
         for c in carried {
             let (id, keys) = self.views.adopt_window(c.window);
             for (old, (camera, display, uv, piece)) in c.state {
@@ -942,7 +942,7 @@ impl Operandi {
     /// LAY-Q2: a layout a view was torn from opens its saved version from
     /// before the tear-off; the slot's fresh view takes the camera the view
     /// had then. Returns whether it opened that way.
-    pub(super) fn open_torn_from(&mut self, name: &str) -> bool {
+    pub(crate) fn open_torn_from(&mut self, name: &str) -> bool {
         let mine: Vec<Origin> = self
             .palettes
             .origins
@@ -971,7 +971,7 @@ impl Operandi {
 }
 
 /// A floating window on its way from one layout to the next.
-pub(super) struct Carried {
+pub(crate) struct Carried {
     old_id: u32,
     window: operandi_layout::Window,
     #[allow(clippy::type_complexity)]

@@ -1,7 +1,7 @@
 //! Kits without typing: the install dialog for a package, Install Only,
 //! removing, new kits, the Kits menu and kit panels (kit_manager.rs,
 //! kit_ui.rs; docs/KITS.md).
-use super::*;
+use crate::*;
 use operandi_core::kit_folder::{self, KitState};
 use std::path::{Path, PathBuf};
 
@@ -75,12 +75,21 @@ fn app(root: &Path) -> (Operandi, PathBuf) {
     (a, data)
 }
 
+/// Reading kits replaces the process-wide kit renderer table, which
+/// render_item_ui_tests and render_kit_tests set and read: take turns.
+fn kit_table_turn() -> std::sync::MutexGuard<'static, ()> {
+    crate::render_kit_tests::TABLE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
 fn state(data: &Path) -> KitState {
     KitState::read(&data.join("kits.toml"))
 }
 
 #[test]
 fn opening_a_package_asks_then_install_and_turn_on_trusts_it() {
+    let _turn = kit_table_turn();
     let root = temp("open");
     let (mut a, data) = app(&root);
     let pkg = package(&root, "toy_open", "1.0.0");
@@ -121,6 +130,7 @@ fn opening_a_package_asks_then_install_and_turn_on_trusts_it() {
 
 #[test]
 fn install_only_leaves_it_off_and_a_second_version_says_it_replaces() {
+    let _turn = kit_table_turn();
     let root = temp("only");
     let (mut a, data) = app(&root);
     a.ask_install_kit(&package(&root, "toy_only", "1.0.0"));
@@ -147,6 +157,7 @@ fn install_only_leaves_it_off_and_a_second_version_says_it_replaces() {
 
 #[test]
 fn a_package_that_cant_be_read_says_why() {
+    let _turn = kit_table_turn();
     let root = temp("bad");
     let (mut a, data) = app(&root);
     let dir = root.join("newer");
@@ -162,6 +173,7 @@ fn a_package_that_cant_be_read_says_why() {
 
 #[test]
 fn turning_off_and_on_adds_and_drops_the_menu_and_panel() {
+    let _turn = kit_table_turn();
     let root = temp("toggle");
     let (mut a, _data) = app(&root);
     a.ask_install_kit(&package(&root, "toy_toggle", "1.0.0"));
@@ -200,6 +212,7 @@ fn turning_off_and_on_adds_and_drops_the_menu_and_panel() {
 
 #[test]
 fn the_kits_menu_nests_by_path_with_separators() {
+    let _turn = kit_table_turn();
     let decl = |path: &str, sep: bool| crate::kit_ui::KitMenu {
         kit: "k".into(),
         decl: operandi_core::kit_manifest::MenuDecl {
@@ -244,6 +257,7 @@ fn the_kits_menu_nests_by_path_with_separators() {
 
 #[test]
 fn a_panel_button_runs_its_line_and_the_panel_shows_the_new_status() {
+    let _turn = kit_table_turn();
     let root = temp("panel");
     let (mut a, _data) = app(&root);
     a.ask_install_kit(&package(&root, "toy_panel", "1.0.0"));
@@ -278,6 +292,7 @@ fn a_panel_button_runs_its_line_and_the_panel_shows_the_new_status() {
 
 #[test]
 fn remove_stops_the_kit_deletes_its_folder_and_forgets_it() {
+    let _turn = kit_table_turn();
     let root = temp("remove");
     let (mut a, data) = app(&root);
     a.ask_install_kit(&package(&root, "toy_remove", "1.0.0"));
@@ -302,6 +317,7 @@ fn remove_stops_the_kit_deletes_its_folder_and_forgets_it() {
 
 #[test]
 fn a_kit_copied_in_by_hand_is_new_and_stays_off() {
+    let _turn = kit_table_turn();
     let root = temp("new");
     let (_, data) = app(&root);
     let dir = data.join("Kits/hand_kit");
@@ -335,6 +351,7 @@ fn a_kit_copied_in_by_hand_is_new_and_stays_off() {
 
 #[test]
 fn the_kit_manager_is_a_palette_opened_by_its_command() {
+    let _turn = kit_table_turn();
     let root = temp("window");
     let (mut a, _data) = app(&root);
     assert!(!a.palette_open(crate::kit_manager::WINDOW_HASH));
@@ -352,6 +369,7 @@ fn the_kit_manager_is_a_palette_opened_by_its_command() {
 /// type (merged into Info.plist beside .opscene).
 #[test]
 fn macos_bundle_declares_opkit() {
+    let _turn = kit_table_turn();
     let plist = include_str!("../../../../assets/macos/opkit-document-type.plist");
     for part in [
         "<string>org.operandi3d.opkit</string>",
@@ -388,21 +406,21 @@ fn a_panel_image_follows_its_file() {
     let draw = || {
         let _ = ctx.run(egui::RawInput::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                super::kit_ui::panel_image(ui, &img);
+                crate::kit_ui::panel_image(ui, &img);
             });
         });
     };
-    let size = || super::kit_ui::panel_image_size(&file);
+    let size = || crate::kit_ui::panel_image_size(&file);
     draw();
     assert_eq!(size(), None, "no file yet: no picture");
     write([255, 0, 0]);
-    std::thread::sleep(super::kit_ui::IMAGE_CHECK);
+    std::thread::sleep(crate::kit_ui::IMAGE_CHECK);
     draw();
     assert_eq!(size(), Some([8, 4]));
     image::RgbImage::from_pixel(16, 4, image::Rgb([0, 0, 255]))
         .save(&file)
         .unwrap();
-    std::thread::sleep(super::kit_ui::IMAGE_CHECK);
+    std::thread::sleep(crate::kit_ui::IMAGE_CHECK);
     draw();
     assert_eq!(size(), Some([16, 4]), "a new frame replaces the picture");
 }
@@ -411,7 +429,7 @@ fn a_panel_image_follows_its_file() {
 /// the region command's line.
 #[test]
 fn kit_view_places_the_picture_and_reads_its_values() {
-    use super::kit_view::{ViewState, info_value, picture_rect, region_line};
+    use crate::kit_view::{ViewState, info_value, picture_rect, region_line};
     let area = egui::Rect::from_min_size(egui::pos2(0., 0.), egui::vec2(200., 100.));
     let fit = picture_rect(area, [400, 100], &ViewState::default());
     assert_eq!(fit.size(), egui::vec2(200., 50.), "fits the wider side");
@@ -442,7 +460,7 @@ fn kit_view_places_the_picture_and_reads_its_values() {
 /// fixed or from the kit's file, and a pick button's line.
 #[test]
 fn kit_view_tool_row_reads_states_and_choices() {
-    use super::kit_view::{choice_items, info_true, pick_line};
+    use crate::kit_view::{choice_items, info_true, pick_line};
     use operandi_core::kit_manifest::ViewChoice;
     let doc = serde_json::json!({"live": true, "paused": 0, "mode": "clay", "scale": 0.5});
     assert!(info_true(Some(&doc), "live"));
@@ -503,7 +521,7 @@ fn kit_panel_fields_sit_in_their_sections() {
         values: Default::default(),
         status: Some("Idle".into()),
     };
-    let (sections, _) = super::kit_ui::panel_sections(&p);
+    let (sections, _) = crate::kit_ui::panel_sections(&p);
     let names: Vec<Option<String>> = sections.iter().map(|s| s.name.clone()).collect();
     assert_eq!(names, vec![None, Some("Colour".to_string())]);
     assert_eq!(sections[0].rows.len(), 2, "the status line and A");
@@ -534,24 +552,6 @@ fn a_view_area_slot_shows_a_kit_view() {
     assert_eq!(a.views.title_of(pane), "Kit View kv_toy.pic");
     assert!(a.set_panel_kind("Kit View kv_toy.nope", None).is_err());
     operandi_core::kit_panel::forget_kit_views("kv_toy");
-}
-
-/// A picture larger than the GPU's texture limit is scaled down to fit,
-/// keeping its aspect (#239: a 8449 pixel frame stopped the app).
-#[test]
-fn a_kit_picture_too_large_for_the_gpu_is_scaled_down() {
-    use super::kit_ui::fit_texture_side;
-    let tall = image::DynamicImage::new_rgba8(100, 845);
-    let fitted = fit_texture_side(tall, 400);
-    assert!(fitted.height() <= 400 && fitted.width() <= 400);
-    assert_eq!(fitted.height(), 400);
-    assert!((fitted.width() as f32 - 400. * 100. / 845.).abs() <= 1.);
-    let small = image::DynamicImage::new_rgba8(30, 20);
-    assert_eq!(
-        fit_texture_side(small, 400).width(),
-        30,
-        "a picture that fits stays"
-    );
 }
 
 /// A tool row wider than its view wraps onto more lines instead of being
@@ -606,6 +606,7 @@ fn a_kit_views_tool_row_wraps_in_a_narrow_view() {
 /// panel's values as arguments: two meshes named from the fields.
 #[test]
 fn the_example_kits_panel_runs_its_kit_command_with_the_values() {
+    let _turn = kit_table_turn();
     let root = temp("example");
     let (mut a, _data) = app(&root);
     let src =

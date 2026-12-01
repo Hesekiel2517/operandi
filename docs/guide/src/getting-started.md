@@ -92,6 +92,11 @@ To save a copy under a new name, choose **File > Save As…**. To close the
 scene, choose **File > Close Scene** (**Ctrl+W**). If the scene has unsaved
 changes, Operandi asks before closing it.
 
+To rename the scene, double-click its name at the top of the **Items**
+list, or right-click it and choose **Rename…**. A scene's name is its file
+name, so a saved scene's file is renamed in its folder. A scene that was
+never saved opens **Save As** with the new name filled in.
+
 ## Move around the 3D view
 
 You move around with the **Alt** key held down and a mouse drag in the
@@ -107,9 +112,9 @@ You move around with the **Alt** key held down and a mouse drag in the
 | Pan up and down only | **Alt+Shift** + right drag |
 | Zoom to a box | **Alt+Control** + right drag a rectangle |
 
-While you drag, the pointer turns into a sign for what the drag does: a
-circling arrow to orbit, arrows in four directions to pan, a magnifier to
-zoom.
+As soon as you hold the keys over a view, and while you drag, the
+pointer turns into a sign for what the drag does: a circling arrow to
+orbit, arrows in four directions to pan, a magnifier to zoom.
 
 You can also drag the **Navigation buttons** at the right of the
 **View header** to pan, orbit and zoom without a key held.

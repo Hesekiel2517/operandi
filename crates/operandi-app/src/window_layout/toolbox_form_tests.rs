@@ -2,10 +2,10 @@
 //! toolbox_form.rs): the file format, shipped and user layering with
 //! Revert, unknown lines, head/tail slots, show-only-when, proficiency,
 //! and the UV tab drawn from its form.
-use super::tests::{draw, draw_held, pointer};
-use super::*;
 use crate::form::Proficiency;
 use crate::form::command_form::{self as cf, Form, FormStore, Item};
+use crate::tests::{draw, draw_held, pointer};
+use crate::*;
 use glam::DVec2;
 
 const SIZE: Vec2 = vec2(1440., 1400.);
@@ -13,7 +13,7 @@ const SIZE: Vec2 = vec2(1440., 1400.);
 /// Where the toolbox drew the form button that runs `line` last frame.
 /// Tests find buttons by their command line, never by position, so a tab
 /// can move onto a form (or its buttons move) without touching them.
-pub(super) fn button_by_line(a: &Operandi, line: &str) -> Rect {
+pub(crate) fn button_by_line(a: &Operandi, line: &str) -> Rect {
     *a.form_rects.get(line).unwrap_or_else(|| {
         panic!(
             "no form button runs {line:?}; drawn: {:?}",
@@ -23,7 +23,7 @@ pub(super) fn button_by_line(a: &Operandi, line: &str) -> Rect {
 }
 
 /// Clicks the form button that runs `line`, with `mods` held.
-pub(super) fn click_line(a: &mut Operandi, ctx: &Context, line: &str, mods: Modifiers) {
+pub(crate) fn click_line(a: &mut Operandi, ctx: &Context, line: &str, mods: Modifiers) {
     let at = button_by_line(a, line).center();
     draw_held(a, ctx, SIZE, vec![Event::PointerMoved(at)], mods);
     draw_held(
@@ -61,7 +61,7 @@ fn uv_app(ctx: &Context) -> Operandi {
                     })
                     .collect(),
             );
-            mesh.faces.push(super::tests::face(corners));
+            mesh.faces.push(crate::tests::face(corners));
         }
     }
     mesh.uv_maps.insert("Texture".into(), rows);
@@ -1096,4 +1096,61 @@ fn n24_holding_a_pop_up_cell_opens_its_list() {
         a.editor.session.shape.is_none(),
         "the release ending the hold runs nothing"
     );
+}
+
+/// Holds `line`'s button until its options open, releases, then returns
+/// whether `listed` shows after the pointer moves to `to` (a few frames).
+fn options_after_moving(
+    a: &mut Operandi,
+    ctx: &Context,
+    line: &str,
+    listed: &str,
+    to: impl Fn(Rect) -> Pos2,
+) -> bool {
+    let button = button_by_line(a, line);
+    let at = button.center();
+    draw(a, ctx, SIZE, vec![Event::PointerMoved(at)]);
+    draw(a, ctx, SIZE, vec![pointer(at, true, Modifiers::NONE)]);
+    let mut shapes = String::new();
+    for _ in 0..30 {
+        shapes = format!("{:?}", draw(a, ctx, SIZE, vec![]).shapes);
+    }
+    assert!(
+        shapes.contains(listed),
+        "{line}: the hold opens its options"
+    );
+    draw(a, ctx, SIZE, vec![pointer(at, false, Modifiers::NONE)]);
+    draw(a, ctx, SIZE, vec![Event::PointerMoved(to(button))]);
+    for _ in 0..3 {
+        shapes = format!("{:?}", draw(a, ctx, SIZE, vec![]).shapes);
+    }
+    shapes.contains(listed)
+}
+
+#[test]
+fn held_options_close_when_the_pointer_leaves_them() {
+    // Sylvain, 2026-11-30: a button's options, opened by holding it, close
+    // once the pointer is off both the button and its options; moving
+    // onto the options keeps them.
+    let ctx = Context::default();
+    let far = |b: Rect| b.center() + vec2(400., 300.);
+    let mut a = box_app(&ctx, toolbox::Category::Create, Mode::Item);
+    assert!(
+        !options_after_moving(&mut a, &ctx, "Tube", "Solid Sketch", far),
+        "a hold cell's list closes"
+    );
+    let mut a = box_app(&ctx, toolbox::Category::Deform, Mode::Item);
+    assert!(
+        !options_after_moving(&mut a, &ctx, "flyout:Soft Drag", "Soft Move", far),
+        "a stacked button's list closes"
+    );
+    // Staying on the button keeps them open.
+    let mut a = box_app(&ctx, toolbox::Category::Deform, Mode::Item);
+    assert!(options_after_moving(
+        &mut a,
+        &ctx,
+        "flyout:Soft Drag",
+        "Soft Move",
+        |b| b.center() + vec2(2., 0.)
+    ));
 }

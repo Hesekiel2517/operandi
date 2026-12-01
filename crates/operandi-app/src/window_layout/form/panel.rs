@@ -189,12 +189,16 @@ pub(crate) fn show(
         ),
     );
     let tab = &tabs[state.tab];
+    let bar = layout::scroll_bar_room(ui);
+    // Labels too long for the column go above their fields (UIC-319), so
+    // only the ones that fit size it.
+    let cap = layout::label_cap(content.width() - bar);
     let longest = tab
         .rows()
         .filter(|r| r.label_in_column())
         .map(|r| widgets::text_width(ui, &r.label))
+        .filter(|w| *w <= cap)
         .fold(0., f32::max);
-    let bar = layout::scroll_bar_room(ui);
     let mut child = ui.new_child(UiBuilder::new().max_rect(content).id_salt(id));
     egui::ScrollArea::vertical()
         .id_salt(("form-panel-scroll", state.tab))
@@ -272,12 +276,32 @@ fn draw_row(
 ) -> (bool, Rect) {
     #[cfg(test)]
     crate::ui_inventory::row(&row.label);
+    let mut value = values
+        .get(&row.key)
+        .cloned()
+        .unwrap_or_else(|| row.default.clone());
+    let is_mixed = mixed.contains(&row.key);
+    let status = channel_status(row, &value, is_mixed);
+    // UIC-319: a label the column would cut off goes on its own line.
+    let label_width = if row.label_in_column() {
+        widgets::text_width(ui, &row.label)
+    } else {
+        0.
+    };
+    let stacked = cols
+        .label_above(label_width)
+        .then(|| layout::stacked_row(&cols, label_width, status.is_some()));
+    let line = stacked.map_or(0., |s| s.field_top);
     // Min/max labels sit under the field, in the row's extra height.
     let (whole, _) = ui.allocate_exact_size(
-        vec2(cols.content_width, ROW_HEIGHT + row.label_extra()),
+        vec2(cols.content_width, line + ROW_HEIGHT + row.label_extra()),
         Sense::hover(),
     );
-    let rect = Rect::from_min_size(whole.min, vec2(whole.width(), ROW_HEIGHT));
+    // The field's line.
+    let rect = Rect::from_min_size(
+        pos2(whole.left(), whole.top() + line),
+        vec2(whole.width(), ROW_HEIGHT),
+    );
     let enabled = why.is_none();
     let mut child = ui.new_child(
         UiBuilder::new()
@@ -289,21 +313,30 @@ fn draw_row(
         child.disable();
     }
     let x = rect.left();
-    if row.label_in_column() {
+    if let Some(s) = stacked {
+        // The label is drawn right-aligned in a rect its own width, so it
+        // reads left-aligned on its line.
         let label = Rect::from_min_size(
-            pos2(x + cols.label_x, rect.top()),
-            vec2(cols.label_width, ROW_HEIGHT),
+            pos2(x + s.label_x, whole.top()),
+            vec2(s.label_width, LABEL_LINE),
         );
         widgets::label(&mut child, label, &row.label, &row.tooltip);
-    }
-    let mut value = values
-        .get(&row.key)
-        .cloned()
-        .unwrap_or_else(|| row.default.clone());
-    let is_mixed = mixed.contains(&row.key);
-    if let Some(status) = channel_status(row, &value, is_mixed) {
-        let c = pos2(x + cols.circle_x, rect.center().y);
-        super::status::paint(child.painter(), c, status, enabled);
+        if let Some(status) = status {
+            let c = pos2(x + s.circle_x, whole.top() + LABEL_LINE / 2.);
+            super::status::paint(child.painter(), c, status, enabled);
+        }
+    } else {
+        if row.label_in_column() {
+            let label = Rect::from_min_size(
+                pos2(x + cols.label_x, rect.top()),
+                vec2(cols.label_width, ROW_HEIGHT),
+            );
+            widgets::label(&mut child, label, &row.label, &row.tooltip);
+        }
+        if let Some(status) = status {
+            let c = pos2(x + cols.circle_x, rect.center().y);
+            super::status::paint(child.painter(), c, status, enabled);
+        }
     }
     // Every choice is a dropdown in panels (UIC-113).
     let dropdown;
@@ -316,10 +349,16 @@ fn draw_row(
     } else {
         row
     };
-    let field = Rect::from_min_size(
-        pos2(x + cols.field_x, rect.top()),
-        vec2(cols.field_width, ROW_HEIGHT),
-    );
+    let field = match stacked {
+        Some(s) => Rect::from_min_size(
+            pos2(x + s.field_x, rect.top()),
+            vec2(s.field_width, ROW_HEIGHT),
+        ),
+        None => Rect::from_min_size(
+            pos2(x + cols.field_x, rect.top()),
+            vec2(cols.field_width, ROW_HEIGHT),
+        ),
+    };
     let field = if row.kind == Kind::Message {
         Rect::from_min_max(pos2(x + cols.label_x, rect.top()), field.max)
     } else {
@@ -329,11 +368,12 @@ fn draw_row(
     let out = widgets::field(
         &mut child, field, field_id, row, &mut value, fields, is_mixed,
     );
-    widgets::hover(out.response, &row.tooltip);
+    let tip = crate::ui_text::with_cut_text(&out.response, &row.tooltip);
+    widgets::hover(out.response, &tip);
     if let Some(why) = why {
         // Over the greyed row, the reason (unavailable.rs).
         child
-            .interact(rect, child.id().with("why"), Sense::hover())
+            .interact(whole, child.id().with("why"), Sense::hover())
             .on_disabled_hover_text(why);
     }
     if row.default != Value::None {

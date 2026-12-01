@@ -7,7 +7,7 @@
 //! Handlers attach to registry entries by name, so a handler for a
 //! command the registry doesn't list can't be written, and two handlers
 //! for one command are refused when the registry is built.
-use super::*;
+use crate::*;
 use operandi_core::command_registry::{self as table, Area, ArgType, Unit};
 use operandi_core::command_runtime::{Call, CommandState, HostHandler, Registry};
 use std::rc::Rc;
@@ -32,7 +32,7 @@ fn on(r: &mut Commands, names: &[&str], run: HostHandler<Operandi>) {
 }
 
 /// [`on`] for a handler that reads the line's words itself (`c.rest`).
-pub(super) fn on_words(r: &mut Commands, names: &[&str], run: HostHandler<Operandi>) {
+pub(crate) fn on_words(r: &mut Commands, names: &[&str], run: HostHandler<Operandi>) {
     attach(r, names, run, false);
 }
 
@@ -782,7 +782,7 @@ fn bench_drag(a: &mut Operandi, c: &Call<'_>) {
 impl Operandi {
     /// Runs `text` through its registry handler; false when no handler
     /// takes it (the older parsers in `execute` do).
-    pub(super) fn run_registered(&mut self, text: &str) -> bool {
+    pub(crate) fn run_registered(&mut self, text: &str) -> bool {
         let line = text.trim();
         // Kit commands bind their own arguments (kit_command_run.rs).
         if self.run_kit_line(line) {
@@ -1124,6 +1124,9 @@ fn menu_commands(r: &mut Commands) {
         a.close_view(a.active_view)
     });
     on(r, &["viewport.split"], |a, _| a.split_view());
+    on(r, &["operandi.workPlane.alignToSelection"], |a, _| {
+        a.align_workplane_to_selection()
+    });
     on(r, &["viewport.detach"], |a, _| {
         a.tear_off_view(a.active_view)
     });
@@ -1941,6 +1944,12 @@ fn phrases(r: &mut Commands) {
     on(r, &["freeze instancer"], |a, _| {
         a.run(Command::FreezeReplicator)
     });
+    on(r, &["convert to instancer"], |a, _| {
+        a.run(Command::ConvertToReplicator)
+    });
+    on(r, &["assign instance ids"], |a, _| {
+        a.run(Command::AssignReplicaIds)
+    });
     on(r, &["instancers"], |a, _| {
         use crate::view_display::ReplicatorDisplay as R;
         let d = &mut a.display.settings.drawing;
@@ -2424,6 +2433,13 @@ fn tables(r: &mut Commands) {
     r.answer("operandi.toolbox.set", |a, c| match tool_set(c.rest) {
         Some(set) => CommandState::lit(set == a.layouts.tool_set),
         None => CommandState::unless(Some("Unknown or unavailable tool set")),
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    on_words(r, &["operandi.toolbox.buttons"], |a, c| {
+        a.bar_buttons_line(c.rest)
+    });
+    r.answer("operandi.toolbox.buttons", |a, c| {
+        CommandState::lit(a.bar_buttons_lit(c.rest).unwrap_or(false))
     })
     .unwrap_or_else(|e| panic!("{e}"));
     on_words(r, &["operandi.toolbox.mode"], |a, c| {

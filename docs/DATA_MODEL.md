@@ -85,7 +85,8 @@ An `Item` is one entry in the Items list. Every item, whatever its kind,
 has the same struct:
 
 - `id: u64` (stable for the item's life), `name`, `visible`, `transform`
-  (`translation`, `rotation` in radians, `scale`, and the rotation order).
+  (`translation`, `rotation` in radians, `scale`, the rotation order, and
+  `shear`, the item's lean, left out when zero).
 - `parent: Option<u64>`: the hierarchy. There is no tree structure in
   memory: `items` is flat and each item names its parent's id (`None` is a
   root). Siblings keep their order in `items`, so list order is the order

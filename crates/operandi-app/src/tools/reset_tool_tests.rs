@@ -1,8 +1,8 @@
 //! MN-05: Reset Tool Attributes for every tool, from the Edit menu, its
 //! key (Ctrl+D, Cmd+D on a Mac) and `tool.reset`. One undo step named
 //! "Reset <tool>"; the tool stays active.
-use super::tests::{PLATFORM_CMD, box_app, draw};
-use super::*;
+use crate::tests::{PLATFORM_CMD, box_app, draw};
+use crate::*;
 
 const ACTION: &str = "Reset Tool Attributes";
 

@@ -1,11 +1,11 @@
 //! Layouts stage 5: per-layout key maps (BEHAVIOR-LAYOUTS-STAGE5.md,
 //! layout_keys.rs). LAY-20, LAY-71, UIC-201.
-use super::*;
 use crate::input_map_editor::Scope;
 use crate::layout_keys::{Mark, hidden, layered, mark};
 use crate::layouts::SHIPPED;
 use crate::layouts_tests::{SIZE, data_root, frames, launch};
 use crate::tests::{draw, draw_held, key};
+use crate::*;
 use operandi_layout::WindowLayout;
 use std::path::Path;
 

@@ -374,9 +374,15 @@ impl Item {
         self.splats.is_some()
     }
     /// Whether the item can have a Mesh Stack: a mesh, or Gaussian Splats
-    /// (whose stack takes deformers only, splat_stack.rs).
+    /// or a VDB Volume (whose stacks take deformers only, splat_stack.rs
+    /// and volume_stack.rs).
     pub fn takes_mesh_stack(&self) -> bool {
-        self.is_mesh() || self.is_splats()
+        self.is_mesh() || self.deformers_only()
+    }
+    /// Whether the item's Mesh Stack takes deformers only: Gaussian Splats
+    /// (GS-Q2) and VDB Volumes (VDB-Q2).
+    pub fn deformers_only(&self) -> bool {
+        self.is_splats() || self.is_volume()
     }
 }
 
@@ -414,8 +420,14 @@ pub fn drive(
     Ok(Some(SplatDrive { proxy, ops, inputs }))
 }
 
-/// Proxy `proxy`'s points in splat item `item`'s space.
-fn proxy_points(scene: &Scene, shown: &Scene, item: u64, proxy: u64) -> Result<ProxyDrive> {
+/// Proxy `proxy`'s points in item `item`'s space (a Gaussian Splats item
+/// or a VDB Volume, volume_stack.rs).
+pub(crate) fn proxy_points(
+    scene: &Scene,
+    shown: &Scene,
+    item: u64,
+    proxy: u64,
+) -> Result<ProxyDrive> {
     let missing = "The proxy mesh is gone: make a new one or clear Proxy";
     let rest_item = scene.item(proxy).filter(|i| i.is_mesh()).ok_or(missing)?;
     let shown_item = shown.item(proxy).filter(|i| i.is_mesh()).ok_or(missing)?;
@@ -487,21 +499,23 @@ impl Scene {
             instance_of: None,
             replicator: None,
             multires: None,
+            usd_origin: None,
+            reference: None,
         });
         Ok(id)
     }
 
-    /// A proxy for Gaussian Splats `item`: a new mesh item of `points` (no
-    /// polygons; in the item's space) under it, set as its Proxy. Returns
-    /// the new item's id.
+    /// A proxy for Gaussian Splats or VDB Volume `item`: a new mesh item
+    /// of `points` (no polygons; in the item's space) under it, set as its
+    /// Proxy. Returns the new item's id.
     pub fn add_splat_proxy(&mut self, item: u64, points: Vec<DVec3>) -> Result<u64> {
         let name = self
             .item(item)
-            .filter(|i| i.is_splats())
+            .filter(|i| i.deformers_only())
             .map(|i| format!("{} Proxy", i.name))
-            .ok_or("Select a Gaussian Splats item")?;
+            .ok_or("Select a Gaussian Splats item or a VDB Volume")?;
         if points.is_empty() || points.iter().any(|p| !p.is_finite()) {
-            return Err("The splats aren't read yet: wait for them, then make the proxy".into());
+            return Err("The file isn't read yet: wait for it, then make the proxy".into());
         }
         self.new_mesh_named(Some(name))?;
         let proxy = self.items.last_mut().ok_or("The proxy couldn't be added")?;
@@ -512,8 +526,13 @@ impl Scene {
             ..Default::default()
         }
         .into();
-        if let Some(s) = self.item_mut(item).and_then(|i| i.splats.as_mut()) {
-            s.proxy = id;
+        if let Some(target) = self.item_mut(item) {
+            if let Some(s) = target.splats.as_mut() {
+                s.proxy = id;
+            }
+            if let Some(v) = target.volume.as_mut() {
+                v.proxy = id;
+            }
         }
         Ok(id)
     }

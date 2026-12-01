@@ -10,7 +10,7 @@
 //! keyboard between two Operandi windows passes through a moment where
 //! neither has it, so the level drops only once no Operandi window has had
 //! it for `GRACE` seconds.
-use super::*;
+use crate::*;
 
 /// How long after the last Operandi window lost the keyboard the floating
 /// windows stay on top (seconds).

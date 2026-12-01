@@ -116,6 +116,17 @@ or framework file is used or bundled. On macOS, libloading 0.8.9 (ISC,
 already in the tree through wgpu) loads the 3DxWare client framework at
 run time when the user has installed it.
 
+Pure-Rust USD reader prototype (2026-12-01, branch usd-rust-reader, USD
+roadmap step 7, #231): openusd 0.9.0 and openusd-schemas 0.9.0 (both MIT,
+<https://github.com/mxpv/openusd>), optional in `operandi-usd` behind the
+`usd-reader-rs` feature and off in every default build. They bring 25
+more crates new to the tree, all under MIT, Apache-2.0 or a choice that
+includes one of them (Unlicense OR MIT, CC0-1.0 OR MIT-0 OR Apache-2.0),
+among them logos, lz4_flex, zip, derive_more and strum; openusd-build is
+their build-time schema generator. No C++ and no
+OpenUSD code; the crates are their authors' own Rust implementation of the
+USD file formats and composition.
+
 One transitive dependency, block 0.1.6 (through Metal bindings), emits a future Rust
 compatibility warning; the current build passes. Milestone 1 had no authored unsafe Rust or FFI. Milestone 1.1 adds one bounded macOS termination adapter, described below.
 
@@ -888,6 +899,13 @@ no Pixar or OpenUSD branding. `crates/operandi-usd` links it only with
 `--features usd`, which macOS QA builds turn on by default since USD import
 (2026-11-18); plain `cargo` builds contain none of it.
 
+The bridge also ships two resource-only OpenUSD plugins from the same
+pack, `usdShaders` (the UsdPreviewSurface shader definitions) and
+`sdrGlslfx` (2026-11-30, issue #226), same licence. The cloud CI job
+`USD conformance` installs **usd-core** 26.11 from PyPI (Pixar's OpenUSD
+Python build, TOST-1.0) to run `scripts/usd-conformance-check.py`; it is a
+test tool only, never shipped or linked.
+
 `crates/operandi-usd/bridge/blender/` is adapted from Blender's USD exporter
 (`source/blender/io/usd/intern/usd_writer_mesh.cc`, `usd_writer_material.cc`,
 `usd_writer_camera.cc`, `usd_writer_light.cc`, `usd_light_convert.cc`,
@@ -936,6 +954,17 @@ OpenUSD's plugin descriptions for Storm and its image readers and writers
 (`usd-plugins/`, TOST-1.0) and **MaterialX** 1.39.4's standard node
 library (`materialx/libraries/`, Apache-2.0, text in
 `docs/licenses/native/materialx-1.39.4/`).
+
+## Arnold's Hydra plug-in (optional, never shipped; 2026-12-01)
+
+`scripts/build-hydra-arnold.sh` downloads and builds Autodesk's
+**arnold-usd** (github.com/Autodesk/arnold-usd, tag Arnold-7.5.4.0,
+**Apache-2.0**) on the user's own machine: only its Hydra render delegate
+(`hdArnold`) and shader registry (`nodeRegistryArnold`), into the Hydra
+kit's `usd-plugins/` under `development/` (git-ignored), with its licence
+beside them. It links the user's own **Arnold SDK** (closed source,
+Autodesk's licence; each user downloads it from Autodesk). Neither is in
+Operandi's repository, releases or test builds.
 
 ## Booleans (2026-11-11, `operandi-core/src/slicing/boolean.rs`)
 
@@ -1046,10 +1075,21 @@ counts, and its guide symmetry, from `Presets/Rigs/Biped.lxp`,
 `modules/spine.py`, `modules/base_twist.py`, `rs/guide_symmetry.py` and
 `rs/naming_schemes/standard.py`; the file carries the MIT notice.
 Phase 2 step 1, `acs3_controllers.rs` (also with the notice): the Biped
-preset's FK controllers (which joints, names, chains, shape kinds). Its
+preset's FK controllers (which joints, names, chains, shape kinds).
+Phase 2 step 2, `acs3_spline_spine.rs` (also with the notice): the Biped
+preset's Spine rig (Lower and Upper controllers, Tweaks, the Upper and
+Lower Item Influences with their linear falloffs, the output chain's
+Direction Constraints and up points, the chest output's turn), rebuilt
+from the preset's items and channel links with Operandi's own
+constraints. Its
 compiled plug-ins are not used, and nothing from the Modo SDK it builds
 against. Not a crate dependency. Credited in About, the Auto Rig tooltip,
 AUTHORS.md and the guide's Auto Rig page.
+Phase 2 step 3, `acs3_ik.rs` (also with the notice): the Biped preset's
+Leg and Arm IK set-ups (reverse foot pivots, ankle goal, poles, Hand IK
+controller, the legs-IK / arms-FK defaults).
+Phase 2 step 4, `acs3_ikfk.rs` (also with the notice): the IK/FK
+switcher and its matching (`rs/ikfk.py`).
 
 ## qk screws (2026-11-30, Screw op; GitHub #185)
 
@@ -1112,7 +1152,7 @@ only, no code.
 
 ## Python scripting (2026-11-22, `crates/operandi-python`)
 
-Python scripting (preview) embeds CPython through PyO3 (pyo3, pyo3-ffi,
+Python scripting embeds CPython through PyO3 (pyo3, pyo3-ffi,
 pyo3-macros, pyo3-build-config: MIT OR Apache-2.0; target-lexicon:
 Apache-2.0 WITH LLVM-exception, a build-time helper). They are used only
 with the `python` feature; without it the crate builds with no Python.
@@ -1130,6 +1170,26 @@ Unsafe Rust: `operandi-python/src/embed.rs` starts the interpreter with an
 isolated `PyConfig` and uses `PyThreadState_SetAsyncExc` for Stop; each
 block carries its safety reason.
 
+
+## Cable ops from qkCableKit (2026-11-28, `operandi-core/src/cable`)
+
+The Cable Geometry, Cable Grow and Cable Sim ops (`meshops/meshop_cable_geometry.rs`,
+`meshops/meshop_cable_grow.rs`, `meshops/meshop_cable_sim.rs`) and their core in `cable/cable_*.rs` are
+ported from qkCableKit, Leonard Billeke's own kit
+for Modo (github.com/Hesekiel2517/qkCableKit at commit
+9e0f9c2fb962b72cd5068806b80fdfbe824a3485; Copyright (c) 2026 Leonard Billeke; MIT). The
+numpy geometry code (`libs/qkcable/geo`) and the growth code
+(`libs/qkgrow`) were translated to Rust with the same algorithms, and so
+was the simulation (`libs/qkcable`: graph, newton, pins, collider, driver,
+cacheio, growth; the dense solve is hand-written Gaussian elimination
+instead of numpy's); the MIT notice is kept in `docs/licenses/qkcablekit/LICENSE`
+and named at the top of every ported file. The kit's Modo glue (`lxserv`,
+`qkcable_modo`) was not copied: the ops read and write Operandi's mesh and
+scene in their own way, and Cable Sim keeps its bake in the scene instead of
+a cache file. No Foundry or SDK code is involved; the kit's own credits
+(rotation minimizing frames after Wang, Jüttler, Zheng and Liu, ACM TOG
+27(1), 2008) carry over. numpy, which the kit bundles, isn't used. No new
+crate.
 
 ## glTF stage 1 import (2026-11-28, `operandi-core/src/interchange/gltf_scene.rs`)
 
@@ -1327,3 +1387,33 @@ whose notices are kept here:
 - Copyright (c) 2026 Leonard Billeke (PassMonkey, MIT)
 
 Source: https://github.com/Hesekiel2517/passmonkey (LICENSE). No new crate.
+
+## Python Mesh Op sandbox from pyMop (2026-11-30, `operandi-python/src/meshop_runtime.py`)
+
+The Python Mesh Op's sandbox follows the design of pyMop's `sandbox.py`
+(Python Mesh Operator for Modo, version 2.7.2; Copyright (c) 2020
+ShawnFrueh; MIT): an explicit namespace, builtins without the escape
+hatches, a guarded `__import__` with an allow list, and static refusal of
+double-underscore attribute access. Its module allow list and removed
+builtins are taken from it (pruned: no Modo modules, no `time`). The code
+is rewritten for Operandi; nothing of pyMop's Modo mesh API, operator,
+editor, utilities or AI glue is used, and the shipped example scripts
+(`operandi-core/src/meshops/python_presets/`) are new, written for
+Operandi's own `run(mesh, channels)` API. The MCP tools (`pymeshop_*`,
+`operandi-mcp/src/pymeshop.rs`) follow the shape of pyMop's agent loop
+(list, get, validate, set code, channels, presets), again rewritten. The
+MIT text is in `LICENSES/MIT-pyMop.txt` and at the top of
+`meshop_runtime.py`. No new crate.
+
+## Convert to Instancer from h3d_propagate_tools (2026-11-30, `operandi-core/src/duplication/best_fit.rs`)
+
+`best_fit.rs` (the best-fit rigid transform with one uniform scale, the
+Jacobi eigen-solver, point sampling and the copy checks: same point count,
+fit error against a tolerance, mirrors refused) is ported from the
+h3d_propagate_tools Modo kit, version 2.1 (`scripts/fit_utils.py`,
+`scripts/mesh_fit.py`), from Python to Rust and glam. Nothing of the kit's
+Modo glue (`lx`, `modo` modules) is used. Copyright (c) 2025-2026 Dmytro
+Holub; Copyright (c) 2026 Leonard Billeke (the 2026 update the two ported
+files belong to). MIT, confirmed by Dmytro Holub on 2026-11-30. The MIT text is in `LICENSES/MIT-h3d_propagate_tools.txt`;
+the notice is at the top of the file and in `NOTICE`. Thank you, Dmytro.
+No new crate.

@@ -104,3 +104,69 @@ Mac only.
    the H4 report).
 10. **Kit off.** `operandi.kit.disable id:hydra`: Storm leaves the view and
     the Display menu. `operandi.kit.enable id:hydra` brings the entry back.
+
+# Hydra H5 (Linux) — GUI check (about 10 minutes)
+
+On the Linux box (x86_64, a GPU with Mesa or a vendor driver). Build the
+kit with `scripts/build-hydra-helper.sh`, then run Operandi with
+`OPERANDI_BUNDLED_KITS=$PWD/development/hydra/kit` and its own
+`OPERANDI_DEV_DATA` folder.
+
+1. **Renderer list.** Render item ▸ Settings ▸ Renderer lists **Storm
+   (Hydra)** without "(not available on this computer)".
+2. **F9.** A cube on a ground plane under a directional light, Renderer
+   Storm, F9: the picture comes in within a few seconds, the cube is lit
+   and **casts a shadow** on the ground; the notes don't mention shadows.
+3. **Storm view.** Display ▸ **Storm**: the view is drawn by Storm with
+   the shadow; grid, selection wire and handles draw over it; tumbling is
+   smooth.
+4. **Edit live.** Move the cube: the shadow follows on the next picture.
+5. **Restart.** `pkill operandi-hydra`: the corner says **Storm stopped**;
+   **Restart** brings the picture back.
+
+# Hydra H5 (Windows) — checks (about 15 minutes)
+
+On a Windows x64 PC, in Git Bash with Visual Studio 2022's C++ build
+tools. Build the kit with `scripts/build-hydra-helper.sh`. On a PC with a
+real graphics card skip step 1. On a VM with only "Microsoft Basic
+Display Adapter" Storm can't draw at all; for testing, use Mesa's
+software OpenGL:
+
+1. **Mesa (VM only, testing only).** Extract mesa-dist-win's
+   `mesa3d-<version>-release-msvc.7z` somewhere outside the repo, copy
+   its `x64/opengl32.dll` and `x64/libgallium_wgl.dll` into
+   `development/hydra/kit/hydra/bin/windows-x86_64/`, and
+   `export GALLIUM_DRIVER=llvmpipe`. Never commit them.
+2. **Smoke test.** `scripts/test-hydra-helper.sh` passes (red cube).
+3. **Tests.** `cargo test --locked --workspace -- hydra` and
+   `-- storm`: the real-helper tests pass, including
+   `the_hydra_kit_draws_storm_shadows_off_the_mac` and
+   `a_live_storm_session_follows_the_camera_and_the_scene`.
+4. **No GPU message.** Without step 1 on the VM, `operandi-hydra.exe usd
+   kits/hydra/helper/tests/cube.usda out.png` fails with "OpenGL can't
+   start … Vulkan can't start either"; Operandi lists the renderer as
+   "(not available on this computer)".
+5. **GUI.** Run Operandi with
+   `OPERANDI_BUNDLED_KITS=$PWD/development/hydra/kit` (and its own
+   `OPERANDI_DEV_DATA`), then do the Linux list's steps 1-5 (F9 with a
+   shadow, Storm view, edit live, restart: end `operandi-hydra.exe` in
+   Task Manager).
+
+# Hydra H6 (Arnold, Mac) — checks (about 10 minutes)
+
+Needs the Arnold SDK unpacked (the guide's "Arnold" steps 1-2), then
+`scripts/build-hydra-helper.sh` and
+`ARNOLD_SDK=<sdk> scripts/build-hydra-arnold.sh` in the branch's
+checkout. Run Operandi with
+`OPERANDI_BUNDLED_KITS=$PWD/development/hydra/kit` and its own
+`OPERANDI_DEV_DATA`.
+
+1. **Choice.** Select the Render item: **Renderer** lists **Arnold
+   (Hydra)** after Storm. Pick it: **Renderer Settings** shows Arnold's
+   rows (AA Samples, GI Diffuse Samples …).
+2. **F9.** A new scene with a cube, its material's colour set to red:
+   F9 renders a red, lit cube with a shadow (and Arnold's watermark
+   without a licence) after about 10 s.
+3. **Settings.** Set AA Samples to 1, F9 again: noisier. Back to 3.
+4. **Outputs.** Add a Depth output: F9 fills it.
+5. **Live view.** The Display menu still offers only **Storm**.
