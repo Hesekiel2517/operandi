@@ -1140,20 +1140,7 @@ fn bevel_draft(
                 }
             }
             if p.auto_weld {
-                for &f in &region.faces {
-                    let vs = &source.faces[f].vertices;
-                    for c in 0..vs.len() {
-                        let a = vs[c];
-                        let b = vs[(c + 1) % vs.len()];
-                        let (na, nb) = (current[&a], current[&b]);
-                        if na != nb {
-                            weld_edge_donors
-                                .entry(edge_key(na, nb))
-                                .or_default()
-                                .insert(edge_key(a, b));
-                        }
-                    }
-                }
+                record_weld_edge_donors(source, &region.faces, &current, &mut weld_edge_donors);
             }
             if final_level && p.edges == BevelEdges::Inner {
                 for &f in &region.faces {
@@ -1579,6 +1566,34 @@ fn bevel_draft(
         selected: descendants,
         validation_error,
     })
+}
+
+/// Auto Weld: remember which source edges each new ring edge came from, so
+/// welded edges keep their edge data. Inner rings place only the region's
+/// border points; an edge touching an interior point has no copy on such a
+/// ring (it gets one on the final ring), so it is skipped there. Looking it
+/// up anyway crashed Bevel with Segments above 1 (wiring sweep, 2026-12-01).
+fn record_weld_edge_donors(
+    source: &Mesh,
+    region_faces: &[usize],
+    ring: &BTreeMap<u32, u32>,
+    donors: &mut BTreeMap<(u32, u32), BTreeSet<(u32, u32)>>,
+) {
+    for &f in region_faces {
+        let vs = &source.faces[f].vertices;
+        for c in 0..vs.len() {
+            let (a, b) = (vs[c], vs[(c + 1) % vs.len()]);
+            let (Some(&na), Some(&nb)) = (ring.get(&a), ring.get(&b)) else {
+                continue;
+            };
+            if na != nb {
+                donors
+                    .entry(edge_key(na, nb))
+                    .or_default()
+                    .insert(edge_key(a, b));
+            }
+        }
+    }
 }
 
 fn transfer(
