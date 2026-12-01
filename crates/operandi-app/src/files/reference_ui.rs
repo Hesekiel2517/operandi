@@ -11,6 +11,9 @@ use std::path::Path;
 /// How often linked files are checked for changes on disk.
 const CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// The commands `reference_canonical` reads.
+pub(crate) const COMMANDS: [&str; 3] = ["reference.add", "reference.makeLocal", "reference.reload"];
+
 thread_local! {
     /// When linked files were last checked, and which changed files the
     /// user was already told about.
@@ -24,11 +27,11 @@ impl Operandi {
         let Ok(args) = command::tokens(text) else {
             return false;
         };
-        let name = match args.first().map(|a| a.to_ascii_lowercase()).as_deref() {
-            Some("reference.add") => "reference.add",
-            Some("reference.makelocal") => "reference.makeLocal",
-            Some("reference.reload") => "reference.reload",
-            _ => return false,
+        let Some(first) = args.first() else {
+            return false;
+        };
+        let Some(name) = COMMANDS.into_iter().find(|c| c.eq_ignore_ascii_case(first)) else {
+            return false;
         };
         if let Err(e) = self.reference_command(name, &args[1..]) {
             self.status = e;
