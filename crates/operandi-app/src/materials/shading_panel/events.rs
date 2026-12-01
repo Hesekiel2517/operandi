@@ -349,6 +349,23 @@ impl Operandi {
         }
     }
 
+    /// #279: nothing of the tree's own is picked (no layer, environment,
+    /// graph or Render) and the primary item is a light, as after a click
+    /// on a Lights row: Properties shows that light's tabs, as the Items
+    /// list does.
+    pub(crate) fn shading_light_selected(&self) -> bool {
+        let s = &self.shading;
+        !s.render_selected
+            && s.selected.is_empty()
+            && s.environment.is_none()
+            && s.graph.is_none()
+            && self
+                .editor
+                .scene
+                .active()
+                .is_some_and(|i| i.light.is_some())
+    }
+
     /// A click on a Shader Tree row: selects what the row stands for.
     fn shading_click(
         &mut self,

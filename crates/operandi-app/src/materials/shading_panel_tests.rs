@@ -666,3 +666,31 @@ fn a_click_on_a_light_row_selects_the_light() {
     a.click_light_row(lights[1], ClickHow::Only);
     assert_eq!(a.editor.scene.selected_items(), vec![lights[1]]);
 }
+
+/// #279: with the Shader Tree in front, a light clicked in its Lights
+/// section shows the light's own Properties tabs, as the Items list does;
+/// a layer clicked after it takes Properties back.
+#[test]
+fn a_light_clicked_in_the_shader_tree_shows_its_properties() {
+    use crate::item_common_ui::DISPLAY_TAB;
+    use crate::tree_list::ClickHow;
+    let mut a = box_app();
+    a.execute("item.create light.directional");
+    let light = a
+        .editor
+        .scene
+        .items
+        .iter()
+        .find(|i| i.light.is_some())
+        .unwrap()
+        .id;
+    a.upper_frame.show_page(1);
+    assert!(a.shading_tab());
+    a.click_light_row(light, ClickHow::Only);
+    assert!(a.shading_light_selected());
+    let tabs = a.property_tabs();
+    assert!(tabs.contains(&DISPLAY_TAB), "{tabs:?}");
+    a.shading.selected = vec![1];
+    assert!(!a.shading_light_selected());
+    assert_eq!(a.property_tabs(), vec!["Render Output"]);
+}
