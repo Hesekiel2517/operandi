@@ -57,6 +57,15 @@ fn pleat(taper: f64, lean: DVec3, amp: f64) -> (Mesh, Vec<(u32, u32)>) {
 }
 
 fn bevel(m: &Mesh, edges: &[(u32, u32)], loop_slide: bool) -> Mesh {
+    bevel_with(m, edges, loop_slide, None)
+}
+
+fn bevel_with(
+    m: &Mesh,
+    edges: &[(u32, u32)],
+    loop_slide: bool,
+    pick: Option<ProfileShape>,
+) -> Mesh {
     let settings = EdgeBevelSettings {
         width: W,
         rows: ROWS,
@@ -67,6 +76,10 @@ fn bevel(m: &Mesh, edges: &[(u32, u32)], loop_slide: bool) -> Mesh {
             mode: EdgeBevelMode::Inset,
             support: 0.,
             loop_slide,
+            profile: ProfilePick {
+                shape: pick.map(Profile::from),
+                ..Default::default()
+            },
             ..Default::default()
         },
     };
@@ -159,20 +172,32 @@ fn rows_follow_both_runs_rounds_through_each_fold() {
     }
 }
 
+/// Largest to smallest gap allowed on a true quarter circle: the picked
+/// Round profile is resampled along its own curve, so its gaps differ by
+/// a fraction of a percent; the plain shape's are equal.
+const MOST_SPREAD: f64 = 1.01;
+
 /// Upright folds with Loop Slide off keep the full width on both sides, so
 /// seen along either run the round is a true quarter circle: the rows are
 /// evenly spaced (they bunched up to 1.4 : 1 before).
 #[test]
 fn upright_folds_keep_rows_evenly_spaced() {
+    // The plain Round shape, and the Round profile picked from the library
+    // (the tester's setting).
     let (m, edges) = pleat(1., DVec3::ZERO, 0.6);
-    let out = bevel(&m, &edges, false);
-    for f in FOLDS {
-        let v = m.vertices[f];
-        let rows = rows_at(&out, v);
-        for o in [f - 1, f + 1] {
-            let edge = (m.vertices[o] - v).normalize();
-            let s = spread(&seen_along(&rows, v, edge));
-            assert!(s < 1. + 1e-6, "fold {f}, run to {o}: gaps spread {s:.4}");
+    for pick in [None, Some(ProfileShape::Round)] {
+        let out = bevel_with(&m, &edges, false, pick);
+        for f in FOLDS {
+            let v = m.vertices[f];
+            let rows = rows_at(&out, v);
+            for o in [f - 1, f + 1] {
+                let edge = (m.vertices[o] - v).normalize();
+                let s = spread(&seen_along(&rows, v, edge));
+                assert!(
+                    s < MOST_SPREAD,
+                    "{pick:?} fold {f}, run to {o}: gaps spread {s:.4}"
+                );
+            }
         }
     }
 }

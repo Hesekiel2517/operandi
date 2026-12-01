@@ -172,7 +172,7 @@
 460 crates/operandi-core/src/edges/chamfer.rs chamfer_geometry
 179 crates/operandi-core/src/edges/diagonal_redirect.rs diagonal_redirect_geometry
 219 crates/operandi-core/src/edges/edge_bevel_junctions.rs corner_patch_wrapped
-1705 crates/operandi-core/src/edges/edge_bevel_junctions.rs general_with
+1704 crates/operandi-core/src/edges/edge_bevel_junctions.rs general_with
 155 crates/operandi-core/src/edges/edge_commands.rs edge_bridge
 404 crates/operandi-core/src/edges/edge_extrude.rs edge_extrude_with
 165 crates/operandi-core/src/edges/edge_insert.rs apply
