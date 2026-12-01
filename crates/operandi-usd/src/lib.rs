@@ -88,6 +88,12 @@ mod untested_rows_tests;
 
 pub use plan::{Plan, plan};
 
+/// True when this build can read USD files: the Rust reader is built in,
+/// or the C++ library is ready.
+pub fn can_import() -> bool {
+    cfg!(feature = "usd-reader-rs") || available()
+}
+
 /// True when this build can write USD files.
 pub fn available() -> bool {
     #[cfg(feature = "usd")]
