@@ -51,6 +51,8 @@ mod acs3_ik;
 mod acs3_ikfk;
 #[path = "acs3_spline_spine.rs"]
 mod acs3_spline_spine;
+#[path = "acs3_stretch_panels.rs"]
+mod acs3_stretch_panels;
 #[path = "action_center_islands.rs"]
 mod action_center_islands;
 #[path = "action_center_local_axes.rs"]
@@ -110,6 +112,8 @@ mod bridge_clean_spec;
 mod bridge_edges;
 #[path = "bridge_s1.rs"]
 mod bridge_s1;
+#[path = "cage_deformer.rs"]
+mod cage_deformer;
 #[path = "camera_light.rs"]
 mod camera_light;
 #[path = "camera_properties.rs"]
@@ -152,6 +156,8 @@ mod curve_boolean;
 mod curve_commands;
 #[path = "curve_convert.rs"]
 mod curve_convert;
+#[path = "curve_deformer_items.rs"]
+mod curve_deformer_items;
 #[path = "curve_edit.rs"]
 mod curve_edit;
 #[path = "cylinder_quad_grid.rs"]

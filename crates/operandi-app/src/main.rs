@@ -95,6 +95,8 @@ mod items;
 #[allow(unused_imports)]
 use items::cable_sim_ui;
 #[allow(unused_imports)]
+use items::cage_ui;
+#[allow(unused_imports)]
 use items::python_meshop_ui;
 #[allow(unused_imports)]
 use items::transform_target;
@@ -4161,6 +4163,8 @@ fn main() -> eframe::Result {
         }
         return Ok(());
     }
+    // A kit picture that took the app down last time stays hidden (#239).
+    kits::kit_picture::start_guard(environment.paths().data_root());
     // The main window opens where it was last closed, unless that place is
     // on no screen now (window_state.rs).
     let saved_window = window_state::MainWindow::load(&environment.paths().main_window());

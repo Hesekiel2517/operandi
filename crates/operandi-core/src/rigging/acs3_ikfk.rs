@@ -15,7 +15,9 @@
 //! mode).
 //!
 //! The switch is the limb's IK amount (acs3_ik.rs): the two-bone IK's
-//! Blend and the end controller's Rotation constraint Influence.
+//! Blend and the end controller's Rotation constraint Influence. Once the
+//! limb has its panel (acs3_panels.rs, step 5) both are linked from the
+//! panel's `IKFKBlend` channel, and the switch sets that channel.
 //!
 //! PROVISIONAL (ACSF-Q11 in docs/SPECIFICATION_QUESTIONS.md): the switch
 //! sets values, not keys; ACS3's keyed switch (setting keys on both modes
@@ -78,16 +80,26 @@ pub fn parse_limb(text: &str) -> Option<Limb> {
     limb_of(&format!("{}.x", text.trim()))
 }
 
-/// The limb's IK amount (1 IK, 0 FK), or None if it has no IK.
+/// The limb's IK amount (1 IK, 0 FK), or None if it has no IK: its
+/// panel's IK/FK Blend, or its IK piece's Blend before panels.
 pub fn amount(scene: &Scene, rig: &CharacterRig, limb: Limb) -> Option<f64> {
     let root = rig.controller(&limb.role(limb.chain()[0]))?;
-    scene
+    let piece = scene
         .animation
         .rig
         .pieces
         .iter()
-        .find(|p| p.item == root && p.kind == ik::TWO_BONE)
-        .map(|p| p.num("blend"))
+        .find(|p| p.item == root && p.kind == ik::TWO_BONE)?;
+    match panel_channel(scene, rig, limb) {
+        Some(v) => Some(v),
+        None => Some(piece.num("blend")),
+    }
+}
+
+/// The limb panel's IK/FK Blend now, if the limb has a panel.
+fn panel_channel(scene: &Scene, rig: &CharacterRig, limb: Limb) -> Option<f64> {
+    let panel = crate::rigging::acs3_panels::panel(rig, limb.module, limb.side)?;
+    crate::rigging::acs3_links::value(scene, panel, crate::rigging::acs3_panels::IKFK)
 }
 
 /// Sets the limb's IK amount: the IK's Blend and the end (and toes)
@@ -104,10 +116,20 @@ pub fn set_amount(scene: &mut Scene, rig: &CharacterRig, limb: Limb, a: f64) -> 
     if let Some(t) = rig.controller(&limb.role("footToes")) {
         ends.push(t);
     }
+    // The panel's channel drives the pieces through links; set both, so
+    // the pieces agree with it when read directly.
+    if let Some(panel) = crate::rigging::acs3_panels::panel(rig, limb.module, limb.side)
+        && let Some(u) = scene
+            .animation
+            .rig
+            .user_channel_mut(panel, crate::rigging::acs3_panels::IKFK)
+    {
+        u.set(crate::rigging::acs3_panels::IKFK, a)?;
+    }
     for p in scene.animation.rig.pieces.iter_mut() {
         if p.item == root && p.kind == ik::TWO_BONE {
             p.set("blend", a)?;
-        } else if ends.contains(&p.item) && p.kind == "rotation" {
+        } else if ends.contains(&p.item) && p.kind == "rotation" && !p.names.contains_key("acs3") {
             p.set("influence", a)?;
         }
     }
@@ -196,7 +218,9 @@ pub fn match_ik_to_fk(scene: &mut Scene, rig: &CharacterRig, limb: Limb) -> Resu
         let want_goal = ew * off.inverse();
         // The goal hangs from the heel through the foot's pivots: keep that
         // and move the heel.
-        let heel_to_goal = scene.world_matrix(heel)?.inverse() * scene.world_matrix(goal)?;
+        // Posed worlds: the ball controller turns the pivots between them
+        // through links (acs3_ik.rs).
+        let heel_to_goal = evaluated_world(scene, heel).inverse() * evaluated_world(scene, goal);
         set_world(scene, heel, want_goal * heel_to_goal.inverse())?;
     }
     if let Some(pole) = rig.controller(&limb.role("pole")) {

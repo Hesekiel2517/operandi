@@ -232,6 +232,9 @@ fn the_sandbox_refuses_files_processes_and_dunders() {
 
 #[test]
 fn a_script_without_run_or_with_bad_syntax_is_refused_by_the_check() {
+    // The check runs on the shared engine: install it here rather than
+    // count on another test having done so first.
+    install_meshop_engine();
     let r = py::check("x = 1\n").unwrap();
     assert!(
         r.issues

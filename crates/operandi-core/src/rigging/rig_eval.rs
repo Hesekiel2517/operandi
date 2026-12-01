@@ -554,6 +554,7 @@ fn constrain(scene: &Scene, p: &Piece, w: DMat4, look: &dyn Fn(u64) -> DMat4) ->
                 _ => mix(p, own, (s, rot, pos), [true, true, false]),
             }
         }
+        "twist" => crate::rigging::acs3_twist::constrain(p, w, look),
         _ => w,
     }
 }

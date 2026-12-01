@@ -269,7 +269,15 @@ impl Operandi {
         self.status = format!(
             "{} selected {:?}",
             match s.mode {
-                Mode::Vertex | Mode::Edge | Mode::Polygon => s.component_count(),
+                // Picks on a Mesh Stack's result (MSS-30) count too.
+                Mode::Vertex | Mode::Edge | Mode::Polygon => {
+                    s.component_count()
+                        + self.editor.stack_selection().map_or(0, |st| match s.mode {
+                            Mode::Vertex => st.vertices.len(),
+                            Mode::Edge => st.edges.len(),
+                            _ => st.faces.len(),
+                        })
+                }
                 Mode::Item => usize::from(s.item.is_some()),
             },
             s.mode

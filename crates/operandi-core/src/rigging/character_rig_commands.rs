@@ -321,6 +321,69 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
             })?;
             Ok(None)
         }
+        "operandi.acs.controllerScale" => {
+            // Step 5: a stretch controller (or any controller) scaled; a
+            // stretch controller's scale squashes and stretches its part.
+            let root = target_rig(&e.scene, a)?;
+            let ctrl = controller_arg(&e.scene, root, a)?;
+            let scale = match a.get("scale") {
+                Some(Value::Number(n)) => {
+                    DVec3::splat(n.as_f64().ok_or("scale is a number or x,y,z")?)
+                }
+                Some(Value::String(t)) if !t.contains(',') => DVec3::splat(
+                    t.trim()
+                        .parse::<f64>()
+                        .map_err(|_| "scale is a number or x,y,z")?,
+                ),
+                _ => vec3(a, "scale")?.ok_or("Give scale (a number, or x,y,z)")?,
+            };
+            if !scale.is_finite() || scale.min_element() <= 0. {
+                return Err("scale must be above 0".into());
+            }
+            e.anim_step("Scale Controller", |e| {
+                let item = e.scene.item_mut(ctrl).ok_or("No such controller")?;
+                let changed = item.transform.scale != scale;
+                item.transform.scale = scale;
+                Ok(changed)
+            })?;
+            Ok(None)
+        }
+        "operandi.acs.panelSet" => {
+            // Step 5: one of a panel controller's channels, by the panel's
+            // role (leg.L.panel) or its part (leg.L).
+            let root = target_rig(&e.scene, a)?;
+            let rig = e.scene.character_rig(root).ok_or(NO_RIG)?.clone();
+            let which =
+                text(a, "panel").ok_or("Give panel (leg.L, arm.R, spine, neck, thumb.L ...)")?;
+            let panel = panel_arg(&rig, which)?;
+            let channel = text(a, "channel").ok_or("Give channel (IKFKBlend, IKStretching ...)")?;
+            let value = match a.get("value") {
+                Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+                Some(Value::String(t)) if t.trim().eq_ignore_ascii_case("true") => 1.,
+                Some(Value::String(t)) if t.trim().eq_ignore_ascii_case("false") => 0.,
+                _ => num(a, "value")?.ok_or("Give value")?,
+            };
+            let names: Vec<String> = e
+                .scene
+                .animation
+                .rig
+                .user
+                .iter()
+                .filter(|u| u.item == panel)
+                .map(|u| u.name.clone())
+                .collect();
+            if !names.iter().any(|n| n == channel) {
+                return Err(format!(
+                    "{which}'s panel has no channel {channel}; it has {}",
+                    names.join(", ")
+                ));
+            }
+            let mut args = Args::new();
+            args.insert("item".into(), panel.into());
+            args.insert("name".into(), channel.into());
+            args.insert("value".into(), value.into());
+            crate::rig_user_set::run(e, "operandi.rig.userChannelSet", &args)
+        }
         "operandi.acs.ikfk" => {
             // Phase 2 step 4: a limb's IK/FK switch, matching by default.
             let root = target_rig(&e.scene, a)?;
@@ -569,6 +632,23 @@ fn rig_json(scene: &Scene, c: &CharacterRig) -> Value {
         "joints": c.joints.iter().map(part).collect::<Vec<_>>(),
         "controllers": c.controllers.iter().map(part).collect::<Vec<_>>(),
         "spineRig": c.spine_rig.iter().map(part).collect::<Vec<_>>(),
+        "panels": c.controllers.iter()
+            .filter(|p| crate::rigging::acs3_panels::is_role(&p.role))
+            .map(|p| {
+                let mut channels = Map::new();
+                for u in scene.animation.rig.user.iter().filter(|u| u.item == p.item) {
+                    channels.insert(u.name.clone(), json!(u.get(&u.name)));
+                }
+                json!({"role": p.role, "id": p.item, "channels": channels})
+            })
+            .collect::<Vec<_>>(),
+        "stretchScale": c.controllers.iter()
+            .filter(|p| crate::rigging::acs3_stretch::is_role(&p.role))
+            .map(|p| {
+                let s = scene.item(p.item).map_or(DVec3::ONE, |i| i.transform.scale);
+                (p.role.clone(), json!(s.to_array()))
+            })
+            .collect::<Map<String, Value>>(),
         "boundMeshes": cr::bound_meshes(scene, c),
     })
 }
@@ -591,6 +671,30 @@ fn controller_arg(scene: &Scene, root: u64, a: &Args) -> Result<u64> {
         return Err(format!("{ctrl} isn't one of the rig's controllers"));
     }
     Ok(ctrl)
+}
+
+/// The panel `which` names: its role (`leg.L.panel`), its part (`leg.L`,
+/// `spine`, `neck`, `thumb.R`) or its item id.
+fn panel_arg(rig: &CharacterRig, which: &str) -> Result<u64> {
+    let which = which.trim();
+    let id = match which.parse::<u64>() {
+        Ok(id) => Some(id),
+        Err(_) => {
+            let base = which.strip_suffix(".panel").unwrap_or(which);
+            let base = if base.contains('.') {
+                base.to_string()
+            } else {
+                format!("{base}.C")
+            };
+            rig.controller(&format!("{base}.panel"))
+        }
+    };
+    id.filter(|id| {
+        rig.controllers
+            .iter()
+            .any(|p| p.item == *id && crate::rigging::acs3_panels::is_role(&p.role))
+    })
+    .ok_or_else(|| format!("No panel {which}; Build Skeleton makes the panels"))
 }
 
 /// The posed world of `id`'s parent (identity at the top).

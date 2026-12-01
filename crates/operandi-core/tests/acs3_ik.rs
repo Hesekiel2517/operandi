@@ -67,11 +67,16 @@ fn build_makes_acs3s_ik_controllers_and_rest_is_unchanged() {
     assert_eq!(name(c("leg.R.ikBall")), "Right.Leg_RevFootBall (Ctrl)");
     assert_eq!(name(c("arm.L.ikHand")), "Left.Arm_Hand_IK (Ctrl)");
     assert_eq!(name(c("leg.L.pole")), "Left.Leg_UpVector (Ctrl)");
-    // The reverse foot: heel, tip, ball, ankle goal; toes from the tip.
+    // The reverse foot: heel, tip, the bank and ball pivots, the twist
+    // ring, the ankle goal; the ball (a driver) and toes from the tip.
     assert_eq!(parent(c("leg.L.ikTip")), Some(c("leg.L.ikHeel")));
     assert_eq!(parent(c("leg.L.ikBall")), Some(c("leg.L.ikTip")));
     assert_eq!(parent(c("leg.L.ikToes")), Some(c("leg.L.ikTip")));
-    assert_eq!(parent(c("leg.L.ikGoal")), Some(c("leg.L.ikBall")));
+    assert_eq!(parent(c("leg.L.bankInner")), Some(c("leg.L.ikTip")));
+    assert_eq!(parent(c("leg.L.bankOuter")), Some(c("leg.L.bankInner")));
+    assert_eq!(parent(c("leg.L.ballDriven")), Some(c("leg.L.bankOuter")));
+    assert_eq!(parent(c("leg.L.footTwist")), Some(c("leg.L.ballDriven")));
+    assert_eq!(parent(c("leg.L.ikGoal")), Some(c("leg.L.footTwist")));
     assert!(!e.scene.item(c("leg.L.ikGoal")).unwrap().visible);
     assert_eq!(parent(c("leg.L.ikHeel")), Some(c("root.C.main")));
     // Placed on the guides and joints.
@@ -180,16 +185,12 @@ fn arm_ik_follows_the_hand_controller_once_on() {
     let ik_hand = r.controller("arm.L.ikHand").unwrap();
     nudge(&mut e, ik_hand, DVec3::new(-0.15, 0.1, 0.1));
     near(at(&e, hand), hand0, 1e-9);
-    let arm_c = r.controller("arm.L.arm").unwrap();
-    let hand_c = r.controller("arm.L.hand").unwrap();
-    for p in e.scene.animation.rig.pieces.iter_mut() {
-        if p.item == arm_c && p.kind == ik::TWO_BONE {
-            p.set("blend", 1.).unwrap();
-        }
-        if p.item == hand_c && p.kind == "rotation" {
-            p.set("influence", 1.).unwrap();
-        }
-    }
+    // The arm panel's IK/FK Blend turns the IK on (acs3_panels.rs).
+    let panel = r.controller("arm.L.panel").unwrap();
+    ok(
+        &mut e,
+        &format!("operandi.rig.userChannelSet item:{panel} name:IKFKBlend value:1"),
+    );
     near(at(&e, hand), hand0 + DVec3::new(-0.15, 0.1, 0.1), 1e-6);
 }
 

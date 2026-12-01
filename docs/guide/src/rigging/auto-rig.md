@@ -1,4 +1,4 @@
-<!-- help-ids: operandi.acs.rigAdd, operandi.acs.guideFit, operandi.acs.guideMove, operandi.acs.guideMirror, operandi.acs.guideReset, operandi.acs.options, operandi.acs.context, operandi.acs.ikfk, operandi.acs.controllerMove, operandi.acs.controllerTurn, operandi.acs.build, operandi.acs.bind, operandi.acs.query ; template: tool ; since: 0.1.0 -->
+<!-- help-ids: operandi.acs.rigAdd, operandi.acs.guideFit, operandi.acs.guideMove, operandi.acs.guideMirror, operandi.acs.guideReset, operandi.acs.options, operandi.acs.context, operandi.acs.ikfk, operandi.acs.panelSet, operandi.acs.controllerMove, operandi.acs.controllerScale, operandi.acs.controllerTurn, operandi.acs.build, operandi.acs.bind, operandi.acs.query ; template: tool ; since: 0.1.0 -->
 # Auto Rig
 
 **Auto Rig** builds a biped skeleton for your character: you fit a set of guides to the character, build the skeleton from them and bind the mesh to it.
@@ -43,7 +43,10 @@ The legs are IK, as in ACS3: you place the foot and the leg follows.
 - **Left.Leg_RevHeel (Ctrl)**, the box at the heel, is the foot's main control. Move it to plant the foot; the knee bends to reach it. Turn it to rock the foot back on its heel.
 - **Left.Leg_RevFootTip (Ctrl)**, the flat box at the tip of the toes, rolls the foot up onto its toe tips.
 - **Left.Leg_RevFootBall (Ctrl)**, the box at the ball of the foot, lifts the heel and keeps the toes on the floor, as in a step.
+- **Left.Leg_RevFootBall (Ctrl)** also banks the foot: turn it about the forward axis and the foot rolls onto its inner or outer edge, pivoting on that edge's bank point.
 - **Left.Leg_RevFootToes (Ctrl)** lifts or curls the toes on their own.
+- **Left.Leg_RevFootTwist (Ctrl)**, the flat ring at the ball of the foot, swings the heel round the ball: turn it about the vertical to point the foot in or out.
+- **Left.Leg_KneeOrientation (Ctrl)**, the ring round the leg at the knee, swings the knee in or out about the line from hip to ankle while the foot stays planted.
 - **Left.Leg_UpVector (Ctrl)**, the small ball out in front of the knee, points the knee: move it sideways to turn the knee in or out.
 
 The arms have **Left.Arm_Hand_IK (Ctrl)** at the wrist and **Left.Arm_PoleVector (Ctrl)** behind the elbow, but they start in FK, as in ACS3.
@@ -51,6 +54,31 @@ The arms have **Left.Arm_Hand_IK (Ctrl)** at the wrist and **Left.Arm_PoleVector
 ### Switching IK and FK
 
 Select any controller of an arm or leg and click **Switch IK/FK** on the Rig tab. The limb changes mode without moving: switching to FK sets the FK rings to the pose the IK made, and switching to IK brings the hand box (or the whole reverse foot) and the pole to where the FK pose has them. In the Animate context a limb shows only the controllers of its mode: the rings in FK, the hand or foot boxes and the pole in IK. The switch is one undo step; it sets the mode, it doesn't key it yet.
+
+## Stretch controllers
+
+Each part that can squash and stretch has a **Stretch** controller, a flat cylinder:
+
+- **Left.Leg_Stretch (Ctrl)** and **Left.Arm_Stretch (Ctrl)**, halfway down the thigh and upper arm. Scale one along its length (its Z) and the whole limb grows longer, both bones by the same amount; scale it across (X and Y) and the limb gets thinner or fatter, and the bound mesh with it.
+- **Neck_Stretch (Ctrl)** lengthens the neck; **Head_Stretch (Ctrl)** scales the head.
+- **Spine_HipsStretch (Ctrl)** and **Spine_ChestStretch (Ctrl)** scale the hips and the chest.
+- **Root_Stretch (Ctrl)**, on the floor at the Root, scales the whole character from the floor.
+
+Use the Scale tool on a Stretch controller in the Animate context. The scale keys like any channel.
+
+## Panels
+
+A **Panel** controller holds a part's settings as sliders in **Properties**. Select it in the viewport (a small ring beside each hip, a box above each shoulder, a ring behind the chest and the neck, a tiny ring above each finger) and change its channels; each change is one undo step and keys with Auto Key.
+
+| Panel | Channel | What it does | Default |
+|---|---|---|---|
+| Leg, Arm | **IK/FK Blend** | 1 is IK, 0 is FK; values between mix the two. **Switch IK/FK** sets it. | Legs 1, arms 0 |
+| Leg, Arm | **IK Stretching** | How far the limb stretches to reach an IK goal beyond its length. | 0 |
+| Leg | **Soft IK** | Eases the leg in as it nears straight, so it doesn't snap. | 0 |
+| Leg, Arm | **Thigh / Shin / Upper Arm / Forearm Auto Twist** | How much of the limb's twist the twist joints share out (0 turns it off). | 1 |
+| Leg, Arm | **… Minimum Twist**, **… Maximum Twist** | The share of the twist at the start of the bone and at its last twist joint. The thigh and upper arm twist from the hip or shoulder; the shin and forearm take the foot's or hand's twist. | 0 and 1 (shin 0.5) |
+| Spine | **Stretch Amount** | Lets the spine grow or shrink to follow Spine_Upper instead of keeping its length. | 0 |
+| Neck, fingers | **Show Controllers** | Turn off to hide that neck's or finger's own controllers. | On |
 
 ## Spline spine
 
@@ -63,7 +91,7 @@ The spine works the ACS3 way: two big boxes drive it.
 
 The parts that make the spine bend (its outputs and the points it aims at) are hidden in every context. Changing **Vertebrae** or moving the spine guides and building again rebuilds the spine to match.
 
-The shoulders are plain FK for now; ACS3's IK limbs, foot roll, IK/FK switching and spine stretch come in later steps.
+The shoulders are plain FK for now. With the Spine panel's **Stretch Amount** up, the vertebrae spread out (or close up) to follow Spine_Upper wherever it goes.
 
 ## Properties
 
@@ -84,4 +112,4 @@ The shoulders are plain FK for now; ACS3's IK limbs, foot roll, IK/FK switching 
 
 ## Related
 
-- [Python scripting](../scripting/python.md): every Auto Rig button is a command (`operandi.acs.*`) you can run from scripts and the test bridge.
+- [Python scripting](../scripting/python.md): every Auto Rig button is a command (`operandi.acs.*`) you can run from scripts and the test bridge. `operandi.acs.panelSet panel:leg.L channel:IKStretching value:1` sets a panel channel, and `operandi.acs.controllerScale controller:leg.L.stretch scale:1,1,1.2` scales a Stretch controller.

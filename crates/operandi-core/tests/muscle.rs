@@ -1448,8 +1448,10 @@ fn mu80_add_body_muscles_on_a_bound_acs3_biped() {
     assert_eq!(e.history.undo.len(), steps + 1);
     assert_eq!(query(&e), q);
     // Each new muscle answers to the joint it crosses: some turn of that
-    // joint fattens it.
+    // joint fattens it. The leg turns by its FK controllers (it starts in
+    // IK, where the shin follows the foot).
     ok(&mut e, "operandi.acs.context context:animate");
+    ok(&mut e, "operandi.acs.ikfk limb:leg.L to:fk match:false");
     let rig = e.scene.character_rigs().last().unwrap().clone();
     let most = |e: &mut Editor, role: &str, name: &str| {
         let joint = drive(&rig, role);
@@ -1490,7 +1492,8 @@ fn mu80_add_body_muscles_on_a_bound_acs3_biped() {
         near(fatness_of(&e, &a.replace("_L", "_R")), 1.);
         e.scene.item_mut(joint).unwrap().transform.rotation[axis] -= angle;
     }
-    // Undo takes all of it away.
+    // Undo takes all of it away (after the leg's switch to FK).
+    e.dispatch(Command::Undo).unwrap();
     e.dispatch(Command::Undo).unwrap();
     assert_eq!(e.scene.items.len(), items);
     assert!(muscle::push_op(&e.scene, mesh).is_none());

@@ -17,6 +17,9 @@ use std::path::{Path, PathBuf};
 pub mod anim_usd;
 #[cfg(all(test, feature = "usd"))]
 mod anim_usd_tests;
+pub mod conformance;
+#[cfg(all(test, feature = "usd"))]
+mod conformance_tests;
 pub mod curves;
 #[cfg(all(test, feature = "usd"))]
 mod curves_tests;
@@ -40,6 +43,7 @@ pub mod import_skel;
 #[cfg(test)]
 mod import_tests;
 pub mod import_variants;
+pub mod kind;
 pub mod lights;
 pub mod materials;
 pub mod materialx_graph_out;
@@ -154,8 +158,9 @@ pub fn export(path: &Path, scene: &Scene, format: ExportFormat) -> Result<Export
     if plan.polygons == 0 && plan.curves == 0 {
         return Err("Nothing to export: no item has polygons or curves".into());
     }
+    let mut plan = plan;
     let mut notes = plan.notes.clone();
-    write_file(path, &plan, format, scene, &mut notes)?;
+    write_file(path, &mut plan, format, scene, &mut notes)?;
     Ok(ExportReport {
         items: plan.items,
         polygons: plan.polygons,
@@ -295,25 +300,105 @@ fn copy_images(
     Ok(files)
 }
 
-/// Saves the baked environment as `environment.hdr` in `folder` and
-/// returns its asset path.
+/// Copies the photometric lights' IES files into `folder` and points the
+/// lights at them by `prefix` + file name, so the export doesn't name
+/// files on this computer (issue #226). A .usdz (`usdz`) can't hold .ies
+/// files: there the lights keep their shaping without the profile, with a
+/// note.
+#[cfg_attr(not(feature = "usd"), allow(dead_code))]
+fn copy_ies_files(
+    plan: &mut Plan,
+    folder: &Path,
+    prefix: &str,
+    usdz: bool,
+    notes: &mut Vec<String>,
+) -> Result<()> {
+    fn each_light(
+        prims: &mut [plan::XformPrim],
+        f: &mut dyn FnMut(&mut lights::LightPrim) -> Result<()>,
+    ) -> Result<()> {
+        for prim in prims {
+            if let Some(light) = prim.light.as_mut()
+                && !light.ies_file.is_empty()
+            {
+                f(light)?;
+            }
+            each_light(&mut prim.children, f)?;
+        }
+        Ok(())
+    }
+    let mut copied: std::collections::BTreeMap<String, String> = Default::default();
+    let mut taken = std::collections::BTreeSet::new();
+    let mut left_out = Vec::new();
+    each_light(&mut plan.prims, &mut |light| {
+        let source = Path::new(&light.ies_file).to_path_buf();
+        let name = source
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "light.ies".into());
+        if usdz || !source.is_file() {
+            left_out.push(name);
+            light.ies_file.clear();
+            return Ok(());
+        }
+        if let Some(asset) = copied.get(&light.ies_file) {
+            light.ies_file = asset.clone();
+            return Ok(());
+        }
+        let (stem, ext) = name.rsplit_once('.').unwrap_or((name.as_str(), "ies"));
+        let mut file = name.clone();
+        let mut n = 2;
+        while !taken.insert(file.to_ascii_lowercase()) {
+            file = format!("{stem}_{n}.{ext}");
+            n += 1;
+        }
+        std::fs::create_dir_all(folder)
+            .map_err(|e| format!("Cannot make {}: {e}", folder.display()))?;
+        let target = folder.join(&file);
+        std::fs::copy(&source, &target)
+            .map_err(|e| format!("Cannot copy {}: {e}", source.display()))?;
+        let asset = format!("{prefix}{file}");
+        copied.insert(std::mem::replace(&mut light.ies_file, asset.clone()), asset);
+        Ok(())
+    })?;
+    if !left_out.is_empty() {
+        notes.push(format!(
+            "IES profile(s) left out ({}): {}",
+            if usdz {
+                "USDZ packages can't hold .ies files"
+            } else {
+                "file missing"
+            },
+            left_out.join(", ")
+        ));
+    }
+    Ok(())
+}
+
+/// Saves the baked environment in `folder` and returns its asset path:
+/// `environment.hdr`, or `environment.exr` for a .usdz (`usdz`), whose
+/// packages take EXR but not .hdr.
 #[cfg(feature = "usd")]
-fn write_dome(plan: &Plan, folder: &Path, prefix: &str) -> Result<Option<String>> {
+fn write_dome(plan: &Plan, folder: &Path, prefix: &str, usdz: bool) -> Result<Option<String>> {
     let Some(picture) = plan.dome.as_ref().and_then(|(d, _)| d.dome.as_ref()) else {
         return Ok(None);
     };
     std::fs::create_dir_all(folder)
         .map_err(|e| format!("Cannot make {}: {e}", folder.display()))?;
-    let file = folder.join("environment.hdr");
-    std::fs::write(&file, lights::hdr_bytes(picture))
-        .map_err(|e| format!("Cannot write {}: {e}", file.display()))?;
-    Ok(Some(format!("{prefix}environment.hdr")))
+    let (name, bytes) = if usdz {
+        ("environment.exr", lights::exr_bytes(picture)?)
+    } else {
+        ("environment.hdr", lights::hdr_bytes(picture))
+    };
+    let file = folder.join(name);
+    std::fs::write(&file, bytes).map_err(|e| format!("Cannot write {}: {e}", file.display()))?;
+    Ok(Some(format!("{prefix}{name}")))
 }
 
 #[cfg(feature = "usd")]
 fn write_file(
     path: &Path,
-    plan: &Plan,
+    plan: &mut Plan,
     format: ExportFormat,
     scene: &Scene,
     notes: &mut Vec<String>,
@@ -344,12 +429,8 @@ fn write_file(
                 true,
                 notes,
             )?;
-            let dome = write_dome(plan, &build.join("textures"), "textures/")?;
-            if dome.is_some() {
-                notes.push(
-                    "The environment picture is .hdr, which some USDZ viewers don't read".into(),
-                );
-            }
+            let dome = write_dome(plan, &build.join("textures"), "textures/", true)?;
+            copy_ies_files(plan, &build.join("textures"), "textures/", true, notes)?;
             let layer = build.join("scene.usdc");
             ffi::write(&layer, plan, false, &files, dome.as_deref())?;
             ffi::package_usdz(&layer, &temp)?;
@@ -376,7 +457,8 @@ fn write_file(
         false,
         notes,
     )?;
-    let dome = write_dome(plan, &folder, &format!("./{stem}_textures/"))?;
+    let dome = write_dome(plan, &folder, &format!("./{stem}_textures/"), false)?;
+    copy_ies_files(plan, &folder, &format!("./{stem}_textures/"), false, notes)?;
     let text = format == ExportFormat::Usda;
     let result = ffi::write(&temp, plan, text, &files, dome.as_deref()).and_then(|()| {
         std::fs::rename(&temp, path).map_err(|e| format!("Cannot replace {}: {e}", path.display()))
@@ -390,7 +472,7 @@ fn write_file(
 #[cfg(not(feature = "usd"))]
 fn write_file(
     path: &Path,
-    _plan: &Plan,
+    _plan: &mut Plan,
     format: ExportFormat,
     _scene: &Scene,
     _notes: &mut Vec<String>,

@@ -223,3 +223,198 @@ fn a_linked_drag_moves_every_axis() {
     assert!(p.x > 0.1, "{p}");
     assert!((p.y - p.x).abs() < 1e-9 && (p.z - p.x).abs() < 1e-9, "{p}");
 }
+
+/// The centre of polygon 5, the one `moving` selects.
+fn face_centre(a: &Operandi) -> DVec3 {
+    let item = a.editor.scene.active().unwrap();
+    item.mesh.faces[5]
+        .vertices
+        .iter()
+        .map(|&v| item.mesh.vertices[v as usize])
+        .sum::<DVec3>()
+        / 4.
+}
+
+/// #218: with "same value" on, typing Move's X offset and pressing Enter
+/// moves the selection that far on every axis, not just the fields.
+#[test]
+fn a_linked_typed_move_offset_moves_every_axis() {
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let mut a = moving();
+    settle(&mut a, &ctx);
+    let before = face_centre(&a);
+    a.link_modes.insert("delta".into(), LinkMode::Copy);
+    settle(&mut a, &ctx);
+    let field = a.field_rects["delta0"].center();
+    click(&mut a, &ctx, field, Modifiers::NONE);
+    a.fields.insert("delta0".into(), "1".into());
+    let enter = Event::Key {
+        key: Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    draw(&mut a, &ctx, SIZE, vec![enter]);
+    settle(&mut a, &ctx);
+    let moved = face_centre(&a) - before;
+    assert!(
+        (moved - DVec3::ONE).length() < 1e-9,
+        "moved {moved}, fields {:?} {:?} {:?}, status {}",
+        a.fields.get("delta0"),
+        a.fields.get("delta1"),
+        a.fields.get("delta2"),
+        a.status
+    );
+}
+
+/// #218: with "same value" on, dragging Move's X offset arrows carries the
+/// value to Y and Z too, live, and the selection follows on every axis.
+#[test]
+fn a_linked_move_offset_drag_moves_every_axis() {
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let mut a = moving();
+    settle(&mut a, &ctx);
+    let before = face_centre(&a);
+    a.link_modes.insert("delta".into(), LinkMode::Copy);
+    settle(&mut a, &ctx);
+    let at = arrows(&a, "delta0").center();
+    draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(at)]);
+    draw(&mut a, &ctx, SIZE, vec![pointer(at, true, Modifiers::NONE)]);
+    draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![Event::PointerMoved(at + vec2(20., 0.))],
+    );
+    draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(at)]);
+    a.scrub.as_mut().unwrap().held = None;
+    for dx in [10., 20., 30., 40.] {
+        draw(
+            &mut a,
+            &ctx,
+            SIZE,
+            vec![Event::PointerMoved(at + vec2(dx, 0.))],
+        );
+    }
+    // Mid-drag: every row shows the dragged value, and the preview moved.
+    assert_eq!(a.fields["delta1"], a.fields["delta0"]);
+    assert_eq!(a.fields["delta2"], a.fields["delta0"]);
+    let live = face_centre(&a) - before;
+    assert!(live.x > 0.1, "{live}");
+    assert!(
+        (live.y - live.x).abs() < 1e-9 && (live.z - live.x).abs() < 1e-9,
+        "{live}"
+    );
+    draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![pointer(at + vec2(40., 0.), false, Modifiers::NONE)],
+    );
+    settle(&mut a, &ctx);
+    let moved = face_centre(&a) - before;
+    assert!(
+        (moved - live).length() < 1e-9,
+        "kept after release: {moved}"
+    );
+}
+
+/// #218 as reported: a cube in Item mode with Move on. "Same value" and a
+/// typed X offset move the item on every axis.
+#[test]
+fn a_linked_typed_move_offset_moves_the_item_on_every_axis() {
+    let (mut a, ctx, id) = item_app();
+    a.activate(Tool::Move);
+    settle(&mut a, &ctx);
+    a.link_modes.insert("delta".into(), LinkMode::Copy);
+    settle(&mut a, &ctx);
+    let field = a.field_rects["delta0"].center();
+    click(&mut a, &ctx, field, Modifiers::NONE);
+    a.fields.insert("delta0".into(), "1".into());
+    let enter = Event::Key {
+        key: Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    draw(&mut a, &ctx, SIZE, vec![enter]);
+    settle(&mut a, &ctx);
+    assert_eq!(
+        position(&a, id),
+        DVec3::ONE,
+        "fields {:?} {:?} {:?}, status {}",
+        a.fields.get("delta0"),
+        a.fields.get("delta1"),
+        a.fields.get("delta2"),
+        a.status
+    );
+}
+
+/// #218 in the report's order: a cube in Item mode, Move on, "same
+/// value", a drag on X's arrows, then 1 m typed into X with Enter. The
+/// drag and the typed value both move the item on every axis.
+#[test]
+fn the_reported_steps_move_the_item_on_every_axis() {
+    let (mut a, ctx, id) = item_app();
+    a.activate(Tool::Move);
+    settle(&mut a, &ctx);
+    a.link_modes.insert("delta".into(), LinkMode::Copy);
+    settle(&mut a, &ctx);
+    let at = arrows(&a, "delta0").center();
+    draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(at)]);
+    draw(&mut a, &ctx, SIZE, vec![pointer(at, true, Modifiers::NONE)]);
+    draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![Event::PointerMoved(at + vec2(20., 0.))],
+    );
+    draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(at)]);
+    a.scrub.as_mut().unwrap().held = None;
+    for dx in [10., 20., 30.] {
+        draw(
+            &mut a,
+            &ctx,
+            SIZE,
+            vec![Event::PointerMoved(at + vec2(dx, 0.))],
+        );
+    }
+    draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![pointer(at + vec2(30., 0.), false, Modifiers::NONE)],
+    );
+    settle(&mut a, &ctx);
+    let dragged = position(&a, id);
+    assert!(dragged.x > 0.1, "{dragged}");
+    assert!(
+        (dragged.y - dragged.x).abs() < 1e-9 && (dragged.z - dragged.x).abs() < 1e-9,
+        "{dragged}"
+    );
+    let field = a.field_rects["delta0"].center();
+    click(&mut a, &ctx, field, Modifiers::NONE);
+    a.fields.insert("delta0".into(), "1 m".into());
+    let enter = Event::Key {
+        key: Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    draw(&mut a, &ctx, SIZE, vec![enter]);
+    settle(&mut a, &ctx);
+    let typed = position(&a, id) - dragged;
+    assert!(
+        (typed - DVec3::ONE).length() < 1e-9,
+        "moved {typed} more, fields {:?} {:?} {:?}, status {}",
+        a.fields.get("delta0"),
+        a.fields.get("delta1"),
+        a.fields.get("delta2"),
+        a.status
+    );
+}

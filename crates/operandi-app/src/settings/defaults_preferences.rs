@@ -435,6 +435,14 @@ impl crate::Operandi {
         if scene.active().is_none() {
             return "No active mesh".into();
         }
+        // Picks on a Mesh Stack's result (MSS-30) count as the selection.
+        if let Some(st) = self.editor.stack_selection() {
+            return match s.mode {
+                Mode::Vertex => counted(st.vertices.len(), "Vertex", "Vertices"),
+                Mode::Edge => counted(st.edges.len(), "Edge", "Edges"),
+                _ => counted(st.faces.len(), "Polygon", "Polygons"),
+            };
+        }
         match s.mode {
             Mode::Vertex => counted(s.vertices.len(), "Vertex", "Vertices"),
             Mode::Edge => counted(s.edges.len(), "Edge", "Edges"),

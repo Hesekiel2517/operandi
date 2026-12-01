@@ -753,6 +753,8 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         "deform.vortex.item" => "vortex",
         "deform.wrap.item" => "uv-unwrap",
         "deform.lattice.item" => "cube",
+        // The studio Cage Deformer icon (#251).
+        "deform.cage.item" => "cage-deformer",
         "deform.spline.item" => "curve",
         "deform.bezier.item" => "bezier-curve",
         "deform.curveConstraint.item" => "curve-extrude",
@@ -1616,6 +1618,18 @@ impl Operandi {
                     status,
                     &mut changes,
                 );
+            }
+            if def.id() == operandi_core::meshop_cage::CAGE_ID
+                && let Some(e) = crate::cage_ui::section(
+                    ui,
+                    &self.editor.scene,
+                    &values,
+                    item.id,
+                    op_id,
+                    &mut changes,
+                )
+            {
+                self.status = e;
             }
             if def.id() == operandi_core::meshop_cable_sim::ID
                 && let Some(e) = crate::cable_sim_ui::section(

@@ -211,15 +211,17 @@ fn headless_entries_carry_their_arguments() {
     // MU-62, MU-64), operandi.muscle.addBodyMuscles and .mirror (MU-80,
     // MU-82), the 29 render pass commands (#102), the falloff rows'
     // meshop.falloffLinkSet and meshop.falloffMove (#118),
-    // operandi.acs.controllerTurn, .controllerMove and .ikfk (ACS3 port
-    // phase 2),
+    // operandi.acs.controllerTurn, .controllerMove, .ikfk, .controllerScale
+    // and .panelSet (ACS3 port phase 2),
     // operandi.render.rendererSetting (Hydra H2),
     // operandi.passGroup.addItems / removeItems (#188), cable.simulate,
     // cable.assignSlots,
     // operandi.kit.panelGet, operandi.item.list (kit Python parts),
     // operandi.groups.* (4), operandi.scene.snapshot and
-    // operandi.scene.sample and operandi.itemGroup.add/remove (exporters).
-    assert_eq!(crate::command_exec::specs().count(), 425);
+    // operandi.scene.sample and operandi.itemGroup.add/remove (exporters),
+    // operandi.curveDeformer.setCurve / clearCurve / query (curve items),
+    // operandi.cage.add / bind / query (Cage Deformer).
+    assert_eq!(crate::command_exec::specs().count(), 433);
 }
 
 #[test]

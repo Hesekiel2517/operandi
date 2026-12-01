@@ -98,10 +98,11 @@ pub use meshops::volume_stack;
 #[allow(unused_imports)]
 pub use meshops::{
     eval_build, eval_graph, eval_state, evaluate, generator_ops, mesh_stack, mesh_stack_deform,
-    mesh_stack_editor, mesh_stack_items, mesh_stack_selection, mesh_stack_tools,
-    meshop_conditional_loop, meshop_lattice, meshop_screw, meshop_selection,
-    meshop_selection_items, meshop_tool_chain, meshop_tool_pipe, meshop_types, meshop_uv_transform,
-    meshop_wrap, procedural, screw_parts, script_mesh, splat_stack,
+    mesh_stack_editor, mesh_stack_items, mesh_stack_selection, mesh_stack_tools, meshop_cage,
+    meshop_cage_commands, meshop_conditional_loop, meshop_curve_source, meshop_lattice,
+    meshop_screw, meshop_selection, meshop_selection_items, meshop_tool_chain, meshop_tool_pipe,
+    meshop_types, meshop_uv_transform, meshop_wrap, procedural, screw_parts, script_mesh,
+    splat_stack,
 };
 #[allow(unused_imports)]
 pub(crate) use meshops::{
@@ -271,11 +272,11 @@ pub use tag_selection::{TagRegion, TagSelection};
 mod rigging;
 #[allow(unused_imports)]
 pub use rigging::{
-    acs3_biped, acs3_controllers, acs3_ik, acs3_ikfk, acs3_spline_spine, character_rig,
-    character_rig_commands, ik, ik_body, ik_commands, ik_joint, ik_switch, muscle, muscle_commands,
-    muscle_rig, pose_tool, rig, rig_commands, rig_eval, rig_expression, rig_list, rig_schematic,
-    rig_user_set, schematic_layout, schematic_pages, skeleton, skin, skin_bind, skin_commands,
-    skin_influence, skin_weights,
+    acs3_biped, acs3_controllers, acs3_ik, acs3_ikfk, acs3_links, acs3_panels, acs3_spline_spine,
+    acs3_stretch, acs3_twist, character_rig, character_rig_commands, ik, ik_body, ik_commands,
+    ik_joint, ik_switch, muscle, muscle_commands, muscle_rig, pose_tool, rig, rig_commands,
+    rig_eval, rig_expression, rig_list, rig_schematic, rig_user_set, schematic_layout,
+    schematic_pages, skeleton, skin, skin_bind, skin_commands, skin_influence, skin_weights,
 };
 pub mod command_registry;
 pub use absolute_scaling::*;
