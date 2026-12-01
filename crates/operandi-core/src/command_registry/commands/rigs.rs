@@ -192,7 +192,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.acs.options spine:4"),
     script("operandi.acs.query", Items, "Reads the scene's character rigs as JSON (UIC-163): context, options, modules, guides, joints, controllers, the spline spine's items and bound meshes.")
         .on_editor(
-            "Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now) and boundMeshes. rig limits it to one.",
+            "Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale) and boundMeshes. rig limits it to one.",
             &[jopt("rig", "integer", "Only this rig.")],
             crate::character_rig_commands::run,
         )

@@ -25,8 +25,9 @@
 //!
 //! PROVISIONAL (ACSF-Q08 in docs/SPECIFICATION_QUESTIONS.md): other shape
 //! sizes are ours (fractions of the reference size); ACS3's shoulders aim
-//! at a target; here they are plain FK until the IK step. IK, stretch,
-//! panel and switcher controllers come later.
+//! at a target; here they are plain FK. The IK (acs3_ik.rs), stretch
+//! (acs3_stretch.rs) and panel (acs3_panels.rs) controllers are made by
+//! their own modules after these.
 use crate::character_rig::{CharacterRig, Part, Side, add_locator, world_pos};
 use crate::locator::LocatorKind;
 use crate::rig::{Piece, clean};
