@@ -30,7 +30,7 @@
 153 crates/operandi-app/src/edges/edge_panel.rs form
 333 crates/operandi-app/src/files/file_chooser.rs start
 157 crates/operandi-app/src/files/image_viewer_ui.rs viewer_header
-176 crates/operandi-app/src/files/image_viewer_ui.rs viewer_picture
+162 crates/operandi-app/src/files/image_viewer_ui.rs viewer_picture
 157 crates/operandi-app/src/graphics/frame_stats.rs step_drag_bench
 719 crates/operandi-app/src/graphics/gpu.rs draw
 222 crates/operandi-app/src/graphics/gpu.rs new
@@ -64,7 +64,7 @@
 370 crates/operandi-app/src/main.rs keyboard
 298 crates/operandi-app/src/main.rs run_ok_inner
 398 crates/operandi-app/src/main.rs with_environment
-262 crates/operandi-app/src/materials/shading_panel/events.rs shading_event
+211 crates/operandi-app/src/materials/shading_panel/events.rs shading_event
 447 crates/operandi-app/src/materials/shading_panel/layer_rows.rs shading_layer_rows
 332 crates/operandi-app/src/materials/shading_panel/layer_rows.rs texture_locator_properties
 253 crates/operandi-app/src/materials/shading_panel/menus.rs layer_menu
@@ -170,7 +170,7 @@
 460 crates/operandi-core/src/edges/chamfer.rs chamfer_geometry
 179 crates/operandi-core/src/edges/diagonal_redirect.rs diagonal_redirect_geometry
 219 crates/operandi-core/src/edges/edge_bevel_junctions.rs corner_patch_wrapped
-1705 crates/operandi-core/src/edges/edge_bevel_junctions.rs general_with
+1704 crates/operandi-core/src/edges/edge_bevel_junctions.rs general_with
 155 crates/operandi-core/src/edges/edge_commands.rs edge_bridge
 404 crates/operandi-core/src/edges/edge_extrude.rs edge_extrude_with
 165 crates/operandi-core/src/edges/edge_insert.rs apply
@@ -252,7 +252,7 @@
 184 crates/operandi-core/src/nodes/node_view_board.rs board
 158 crates/operandi-core/src/painting/paint.rs edit_paint
 152 crates/operandi-core/src/painting/paint_geometry_brush.rs geometry_to_brush
-1148 crates/operandi-core/src/polygons/bevel.rs bevel_draft
+800 crates/operandi-core/src/polygons/bevel.rs bevel_draft
 202 crates/operandi-core/src/polygons/bevel_editor.rs dispatch_bevel
 214 crates/operandi-core/src/polygons/bevel_weld.rs plan
 527 crates/operandi-core/src/polygons/extrude.rs extrude_geometry
@@ -327,7 +327,7 @@
 204 crates/operandi-core/src/uv/uv_relax.rs relax_mesh
 379 crates/operandi-cycles/src/lib.rs emit
 156 crates/operandi-cycles/src/lib.rs light_volumes
-619 crates/operandi-cycles/src/lib.rs render
+614 crates/operandi-cycles/src/lib.rs render
 198 crates/operandi-cycles/src/lib.rs scene_lights
 249 crates/operandi-cycles/src/lib.rs scene_meshes_of
 206 crates/operandi-cycles/src/outputs.rs output_pictures_in

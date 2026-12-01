@@ -700,6 +700,24 @@ impl Operandi {
             basis: frame.basis,
         })
     }
+    /// 1, or −1 when the handle's frame is a mirror image (S-09: under
+    /// Local with Symmetry, the handle on a cluster across the plane from
+    /// the primary side). A ring dragged one way round on screen turns
+    /// that cluster the same way; its twin on the primary side, which
+    /// takes the angle as entered, turns the other way.
+    pub(crate) fn handle_handedness(&self) -> f64 {
+        match self.transform_handle_frame() {
+            Some(frame) if frame.basis.determinant() < 0. => -1.,
+            _ => 1.,
+        }
+    }
+    /// The sign a ring drag's on-screen angle takes about `direction`,
+    /// the ring's axis: by which side of the ring faces the camera, and
+    /// the other way round on a mirror-image frame
+    /// (`handle_handedness`).
+    pub(crate) fn ring_turn_sign(&self, direction: DVec3) -> f64 {
+        direction.dot(self.camera.basis().3).signum() * self.handle_handedness()
+    }
     pub(crate) fn transform_handle_center(&self) -> DVec3 {
         let Some(l) = self.editor.session.live.as_ref() else {
             return DVec3::ZERO;

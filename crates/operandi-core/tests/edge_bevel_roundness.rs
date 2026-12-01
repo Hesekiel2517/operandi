@@ -180,7 +180,14 @@ fn profiles_at_slanted_side_edges_are_circular() {
             ("hex frustum top edge", &cone, vec![key(6, 7)], 0.08),
             ("hex frustum cap rim", &cone, rim(6), 0.08),
         ] {
-            for slide in [true, false] {
+            // A rim turns at each corner; with Loop Slide off its
+            // profiles are round seen along each edge (below).
+            let slides: &[bool] = if name.ends_with("rim") {
+                &[true]
+            } else {
+                &[true, false]
+            };
+            for &slide in slides {
                 let e = worst(m, &edges, w, rows, slide);
                 assert!(e < 1e-6, "{name}, {rows} rows, Loop Slide {slide}: {e}");
             }
@@ -192,32 +199,16 @@ fn profiles_at_slanted_side_edges_are_circular() {
 fn profiles_that_were_already_round_stay_round() {
     let cube = frustum(&regular(4, std::f64::consts::FRAC_1_SQRT_2), 1.);
     let wedge = frustum(&[(0., 0.), (1., 0.), (0.2, 0.6)], 1.);
-    let cylinder = frustum(&regular(24, 0.5), 1.);
     for rows in [3, 4, 8] {
         for (name, m, edges, w, slide) in [
             ("cube top edge", &cube, vec![key(4, 5)], 0.1, true),
             ("cube vertical edge", &cube, vec![key(0, 4)], 0.1, true),
-            ("cube top rim, Loop Slide off", &cube, rim(4), 0.1, false),
-            (
-                "cube L, Loop Slide off",
-                &cube,
-                vec![key(4, 5), key(5, 6)],
-                0.1,
-                false,
-            ),
             (
                 "wedge vertical edges (60°-ish)",
                 &wedge,
                 vec![key(0, 3), key(1, 4), key(2, 5)],
                 0.08,
                 true,
-            ),
-            (
-                "cylinder cap rim, Loop Slide off",
-                &cylinder,
-                rim(24),
-                0.05,
-                false,
             ),
         ] {
             let e = worst(m, &edges, w, rows, slide);
@@ -310,6 +301,68 @@ fn a_square_cap_rim_is_the_stretched_quarter_circle() {
         let step = std::f64::consts::FRAC_PI_2 / rows as f64;
         for w in angles.windows(2) {
             assert!(((w[1] - w[0]).abs() - step).abs() < 1e-9, "{angles:?}");
+        }
+    }
+}
+
+/// The profiles of a bevel along edges of the rim of `n` points (`n` to
+/// `2n - 1`) where the strip turns (both rim edges at the point selected),
+/// each seen along those two edges: the round as each straight run of the
+/// strip sees it.
+fn turns_seen_along_edges(
+    m: &Mesh,
+    r: &EdgeBevelResult,
+    edges: &[(u32, u32)],
+    n: u32,
+    rows: u32,
+) -> Vec<Vec<DVec3>> {
+    let mut seen = Vec::new();
+    for p in profiles(m, r, rows) {
+        let i = (n..2 * n)
+            .min_by(|&a, &b| {
+                let (pa, pb) = (m.vertices[a as usize], m.vertices[b as usize]);
+                pa.distance(p[0]).total_cmp(&pb.distance(p[0]))
+            })
+            .unwrap();
+        let v = m.vertices[i as usize];
+        let ends = [n + (i - n + 1) % n, n + (i - n + n - 1) % n];
+        if !ends.iter().all(|&j| edges.contains(&key(i, j))) {
+            continue;
+        }
+        for j in ends {
+            let edge = (m.vertices[j as usize] - v).normalize();
+            seen.push(p.iter().map(|&q| q - edge * (q - v).dot(edge)).collect());
+        }
+    }
+    seen
+}
+
+#[test]
+fn turns_with_loop_slide_off_are_round_along_each_edge() {
+    // Issue #220 follow-up (a tester's pleated wall, 2026-12-01): with Loop
+    // Slide off the strip keeps its full width on both sides of a corner
+    // it turns, so seen along either edge the round is a true quarter
+    // circle at equal steps. The corner's rows sit where its two runs'
+    // rows meet; one circle across the corner's diagonal (as before)
+    // bunched the rows seen along each run.
+    let cube = frustum(&regular(4, std::f64::consts::FRAC_1_SQRT_2), 1.);
+    let hex = frustum(&regular(6, 0.5), 1.);
+    let cylinder = frustum(&regular(24, 0.5), 1.);
+    let cases = [
+        ("cube rim", &cube, rim(4), 4, 0.1),
+        ("cube L", &cube, vec![key(4, 5), key(5, 6)], 4, 0.1),
+        ("hex prism rim", &hex, rim(6), 6, 0.08),
+        ("cylinder cap rim", &cylinder, rim(24), 24, 0.05),
+    ];
+    for rows in [3, 4, 8] {
+        for (name, m, edges, n, w) in &cases {
+            let r = bevel(m, edges, *w, rows, false);
+            let seen = turns_seen_along_edges(m, &r, edges, *n, rows);
+            assert!(!seen.is_empty(), "{name}");
+            for p in seen {
+                let e = out_of_round(&p);
+                assert!(e < 1e-6, "{name}, {rows} rows: {e}");
+            }
         }
     }
 }

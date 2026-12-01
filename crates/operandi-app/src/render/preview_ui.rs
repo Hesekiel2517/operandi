@@ -1665,8 +1665,12 @@ mod tests {
         (a, ctx)
     }
 
+    /// Polls until `until` holds. The limit is generous because a busy
+    /// machine (a merge check beside other builds) once took over 2 s; a
+    /// passing run returns within milliseconds either way.
     fn settle(a: &mut Operandi, ctx: &egui::Context, until: impl Fn(&Operandi) -> bool) {
-        for _ in 0..500 {
+        const POLLS: u32 = 5_000; // 20 s at 4 ms
+        for _ in 0..POLLS {
             a.poll_preview(ctx);
             if until(a) {
                 return;

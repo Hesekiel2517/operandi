@@ -39,6 +39,8 @@ mod ac_rules_step3;
 mod ac_rules_step4;
 #[path = "ac_rules_step5_workplane.rs"]
 mod ac_rules_step5_workplane;
+#[path = "ac_rules_step6.rs"]
+mod ac_rules_step6;
 #[path = "ac_symmetry_rulebook.rs"]
 mod ac_symmetry_rulebook;
 #[path = "acs3_biped.rs"]
@@ -217,6 +219,8 @@ mod edge_bevel_measured;
 mod edge_bevel_normal_map;
 #[path = "edge_bevel_options.rs"]
 mod edge_bevel_options;
+#[path = "edge_bevel_pleat.rs"]
+mod edge_bevel_pleat;
 #[path = "edge_bevel_roundness.rs"]
 mod edge_bevel_roundness;
 #[path = "edge_bevel_stuck.rs"]

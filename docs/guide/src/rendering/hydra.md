@@ -80,6 +80,9 @@ Arnold kit off (`operandi.kit.disable id:arnold`) takes **Arnold
 
 What to expect:
 
+- Press F9 and the Render window shows Arnold's picture filling in,
+  sharper every half second, until it's done. Storm finishes in one
+  pass, so its picture simply appears.
 - Each render starts by checking for an Arnold licence. Without one,
   that takes about ten seconds, then Arnold renders with a watermark.
 - USD's simple shapes (a Cube prim in an imported file) don't draw in

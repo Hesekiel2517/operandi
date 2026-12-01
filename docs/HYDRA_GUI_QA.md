@@ -177,6 +177,13 @@ automatically".
 7. **Folder.** Preferences > Rendering > Arnold Folder > **Choose...**,
    pick your home folder: the note says it has no bin/libai.dylib and
    Arnold leaves the Renderer choice. **Automatic** brings it back.
+8. **Filling in** (branch render-progress). F9 with Arnold at 640 × 480:
+   the Render window shows the picture coming in, getting sharper about
+   twice a second, before the final one. Cycles at 4096 × 3000: a thin
+   white outline round the tile Cycles is rendering moves across the
+   picture, and the finished picture arrives (it used to fail with
+   "Cycles finished without producing an image"); at 1920 × 1080 (one
+   tile) there is no outline.
 
 # 3Delight kit (Mac) — checks (about 5 minutes)
 
@@ -195,4 +202,3 @@ branch hydra-3delight with its own `OPERANDI_DEV_DATA`, and the kit's
 3. **Folder.** 3Delight Folder > **Choose...** your home folder: the note
    says it has no lib/lib3delight.dylib and 3Delight leaves the Renderer
    choice; **Automatic** brings it back.
-
