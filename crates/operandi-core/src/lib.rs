@@ -206,6 +206,8 @@ pub mod item_target;
 pub mod item_transform_ops;
 #[path = "scene_items/polygon_groups.rs"]
 pub mod polygon_groups;
+#[path = "scene_items/reference_item.rs"]
+pub mod reference_item;
 #[path = "command_registry/scene_sample.rs"]
 pub mod scene_sample;
 #[path = "command_registry/scene_snapshot.rs"]

@@ -500,6 +500,7 @@ impl Scene {
             replicator: None,
             multires: None,
             usd_origin: None,
+            reference: None,
         });
         Ok(id)
     }

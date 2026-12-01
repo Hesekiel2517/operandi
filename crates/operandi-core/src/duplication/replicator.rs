@@ -1172,6 +1172,7 @@ impl Scene {
             replicator: Some(Box::default()),
             multires: None,
             usd_origin: None,
+            reference: None,
         });
         Ok(id)
     }

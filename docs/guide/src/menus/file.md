@@ -19,6 +19,7 @@ The entries of the **File** menu, in order. A **▸** opens a submenu. Keys in b
 - **Save All Images** · `operandi.image.saveAll`
 - **Scene Save Also Saves Changed Images** · `operandi.paint.alsoSaveImages`
 - **Import…** · `scene.importReference`
+- **Reference…** · `reference.add`
 - **Import MaterialX…** · `operandi.materialx.import`
 - **Export ▸**
   - **Wavefront OBJ…** · `scene.saveAs format:obj export:true`

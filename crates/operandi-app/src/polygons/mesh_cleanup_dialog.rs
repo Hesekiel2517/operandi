@@ -820,6 +820,7 @@ mod callback_tests {
                     falloff: None,
                     multires: None,
                     usd_origin: None,
+                    reference: None,
                 }
             );
             assert_eq!(

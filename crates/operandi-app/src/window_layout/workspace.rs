@@ -931,6 +931,10 @@ impl Operandi {
         if let Some(origin) = item.usd_origin.as_deref().filter(|_| !short) {
             ui.weak(origin.describe()).on_hover_text(&origin.file);
         }
+        // USD roadmap step 4: a Reference item's file, state and buttons.
+        if item.reference.is_some() && !short {
+            self.reference_rows(ui, item.id);
+        }
         // ENVIRONMENT-PLACEMENT §2: an environment has no Item Transform.
         if item.environment.is_some() {
             self.item_field_owner = None;

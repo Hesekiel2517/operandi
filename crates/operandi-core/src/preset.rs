@@ -1260,7 +1260,7 @@ impl Editor {
 
     /// `base` with `preset` loaded into it per PB-31 (`group` for a
     /// material), validated. Nothing is recorded.
-    fn preset_candidate(
+    pub(crate) fn preset_candidate(
         &self,
         base: Scene,
         preset: Preset,

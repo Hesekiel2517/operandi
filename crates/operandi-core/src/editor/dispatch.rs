@@ -99,6 +99,9 @@ impl Editor {
         if let Command::SetGuides(g) = cmd {
             return self.set_guides(*g);
         }
+        if let Command::Reference(edit) = cmd {
+            return self.reference_edit(edit);
+        }
         if let Command::MeshPaint(stroke) = cmd {
             return self.mesh_paint(*stroke);
         }

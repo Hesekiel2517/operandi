@@ -9,6 +9,11 @@
       "label": "Create Environment"
     },
     {
+      "command": "reference.add",
+      "label": "Add Reference…",
+      "tooltip": "Add Reference… · links a USD file (or another scene or model) as a Reference item"
+    },
+    {
       "command": "Freeze Instancer",
       "label": "Freeze Instancer",
       "tooltip": "Freeze Instancer · turns the selected Instancer into a group of instance items, one per copy"
