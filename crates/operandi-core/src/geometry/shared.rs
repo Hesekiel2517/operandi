@@ -79,8 +79,9 @@ impl<T> Shared<T> {
         Arc::ptr_eq(&a.0, &b.0)
     }
     /// The allocation's address: an identity while the handle is alive
-    /// (undo_memory.rs counts each allocation once).
-    pub(crate) fn addr(&self) -> usize {
+    /// (undo_memory.rs counts each allocation once; the viewport finds the
+    /// items that share one mesh by it).
+    pub fn addr(&self) -> usize {
         Arc::as_ptr(&self.0) as *const () as usize
     }
     /// Runs `check` unless it already passed for this exact allocation.

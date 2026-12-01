@@ -195,6 +195,23 @@ pies, use the **Form Editor** (see [Pie menus](pie-menus.md)).
 and **View > Close View** removes it. Press **Numpad 0** (or **Alt+0**) to
 fill the window with the view under the pointer, and again to go back.
 
+### Open a very big scene
+
+A scene with thousands of items fills in over a few moments instead of
+holding the window still until every item is ready. Items that are not
+drawn yet show as boxes, and a line in the 3D view says **Loading: N items
+still to draw**. You can orbit, select and work while it counts down. The
+mesh you are editing is always drawn first.
+
+If the line says **Graphics memory full: N items drawn as boxes** instead,
+the scene is larger than your graphics memory: the heaviest items stay
+boxes, and come back when there is room (hide or delete something big).
+They come back a few at a time and with a pause, so the view doesn't
+flicker between boxes and meshes.
+
+With **Fade Wireframe on Small Polygons** on (Preferences > Display), a
+smooth mesh too small on screen to show its wireframe draws none at all.
+
 ### Get help on anything
 
 1. Press **F1**, or choose **Help > What's This?**. The pointer turns into

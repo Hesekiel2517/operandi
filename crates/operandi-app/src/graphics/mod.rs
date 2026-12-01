@@ -41,6 +41,8 @@ pub(crate) mod session_draw_tests;
 pub(crate) mod session_handles;
 #[cfg(test)]
 pub(crate) mod session_handles_tests;
+#[cfg(test)]
+pub(crate) mod small_patches_tests;
 pub(crate) mod splat_cache;
 #[cfg(test)]
 pub(crate) mod splat_draw_tests;

@@ -48,6 +48,14 @@ fn picture_with_representation(
     let state = crate::performance_tests::headless_gpu()?;
     crate::subd_gpu::set_off(!patches);
     crate::subd_gpu::set_min_pieces(0);
+    // These meshes are small ones (subd_gpu.rs `SMALL_CLUSTERS`), which
+    // skip the culling pass: unless a test says otherwise they are drawn
+    // as a big mesh is, culling included.
+    crate::subd_gpu::set_small_clusters(if SMALL_PATH.get() {
+        crate::subd_gpu::SMALL_CLUSTERS
+    } else {
+        0
+    });
     let ctx = Context::default();
     theme::install(&ctx);
     let mut a = Operandi::empty();
@@ -81,6 +89,44 @@ fn picture_with_representation(
         .into_iter()
         .next()
         .map(|(_, size, rgba)| (rgba, size, triangles))
+}
+
+thread_local! {
+    /// `picture` draws its mesh the way a small one draws (no culling
+    /// pass, shared buffers) instead of the way a big one does.
+    static SMALL_PATH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A small mesh draws without the culling pass, from shared buffers
+/// (subd_gpu.rs `SMALL_CLUSTERS`; big-scene-perf, 2026-11-29): the picture
+/// is the one the big-mesh way gives, plain and with polygons selected
+/// (the looks live in the small item's second buffer).
+#[test]
+fn a_small_mesh_draws_as_a_big_one_does() {
+    type Setup = Box<dyn Fn(&mut Operandi)>;
+    let select: Setup = Box::new(|a| {
+        a.editor.scene.selection.mode = Mode::Polygon;
+        a.editor.scene.selection.faces = vec![100, 101, 117, 5];
+    });
+    let cases: Vec<(&str, operandi_core::Mesh, Setup)> = vec![
+        ("globe", globe(48, 24), Box::new(|_| {})),
+        ("sheet", wavy(16), Box::new(|_| {})),
+        ("selected", wavy(16), select),
+    ];
+    for (name, mesh, setup) in &cases {
+        SMALL_PATH.set(true);
+        let small = picture(mesh.clone(), setup.as_ref(), true);
+        SMALL_PATH.set(false);
+        let big = picture(mesh.clone(), setup.as_ref(), true);
+        let (Some((small, size, _)), Some((big, _, _))) = (small, big) else {
+            println!("no graphics device");
+            return;
+        };
+        keep(&format!("small {name}"), &small, size);
+        let most = small.iter().zip(&big).map(|(p, q)| p.abs_diff(*q)).max();
+        assert!(most <= Some(2), "{name}: pictures differ by {most:?}/255");
+        assert!(small.chunks(4).any(|p| p[3] > 0), "{name}: nothing drawn");
+    }
 }
 
 /// Culling the clusters that face away leaves the picture as it was: on a
@@ -732,32 +778,86 @@ fn a_crease_on_drawn_patches_makes_them_again() {
     assert!(most <= Some(2), "pictures differ by {most:?}/255");
 }
 
+/// Advanced with shadows on, and a solid receiver behind the smooth
+/// caster.
+fn shadowed(a: &mut Operandi) {
+    use crate::view_display::Style;
+    a.display.settings.active.style = Style::Advanced;
+    a.display.settings.drawing.shadows = true;
+    let id = a.editor.scene.active().unwrap().id;
+    a.run(Command::NewMesh);
+    let receiver = a.editor.scene.active_mut().unwrap();
+    receiver.mesh = operandi_core::Mesh::box_mesh(DVec3::ZERO, DVec3::new(2., 2., 0.1), 2)
+        .unwrap()
+        .into();
+    receiver.transform.translation.z = -0.4;
+    a.editor.scene.select_item(Some(id));
+    a.display.settings.inactive.style = Style::Advanced;
+}
+
+/// Patches cast into Advanced's shadow map themselves (subd_gpu.rs
+/// `PATCH_SHADOW_SHADER`; big-scene-perf, 2026-11-29: shadows used to send
+/// every smooth mesh back to its stored surface, tens of gigabytes on a
+/// film set). The picture, shadow included, is the stored surface's, for
+/// a mesh drawn the small way and the big (culled) way; and the shadow is
+/// there at all.
 #[test]
-fn viewport_uses_stored_fill_for_see_through_shadows_and_small_buffer_budgets() {
+fn patches_cast_shadows_as_the_stored_surface() {
+    for small in [false, true] {
+        SMALL_PATH.set(small);
+        let new = picture(wavy(16), &shadowed, true);
+        SMALL_PATH.set(false);
+        let old = picture(wavy(16), &shadowed, false);
+        let (Some((new, size, _)), Some((old, ..))) = (new, old) else {
+            println!("no graphics device");
+            return;
+        };
+        keep(&format!("patches shadow small={small}"), &new, size);
+        keep("stored shadow", &old, size);
+        let far = |p: &[u8], q: &[u8]| p.iter().zip(q).any(|(a, b)| a.abs_diff(*b) > 24);
+        let differ = new
+            .chunks(4)
+            .zip(old.chunks(4))
+            .filter(|(p, q)| far(p, q))
+            .count();
+        let drawn = old.chunks(4).filter(|p| p[3] > 0).count();
+        println!("small={small}: {differ} of {drawn} pixels differ by more than 24/255");
+        assert!(drawn > 0, "nothing drawn");
+        assert!(
+            differ * 100 < drawn,
+            "small={small}: {differ} of {drawn} pixels differ by more than 24/255"
+        );
+        // The caster's shadow is there: the picture differs from the
+        // one with Show Shadows off.
+        let unshadowed = picture(
+            wavy(16),
+            &|a| {
+                shadowed(a);
+                a.display.settings.drawing.shadows = false;
+            },
+            true,
+        )
+        .unwrap()
+        .0;
+        let cast = new
+            .chunks(4)
+            .zip(unshadowed.chunks(4))
+            .filter(|(p, q)| far(p, q))
+            .count();
+        assert!(cast > 200, "small={small}: only {cast} pixels in shadow");
+    }
+}
+
+#[test]
+fn viewport_uses_stored_fill_for_see_through_and_small_buffer_budgets() {
     use crate::view_display::{Style, TransparencyMode};
 
-    for case in ["see-through", "shadow", "buffer budget"] {
-        let setup = |a: &mut Operandi| match case {
-            "see-through" => {
+    for case in ["see-through", "buffer budget"] {
+        let setup = |a: &mut Operandi| {
+            if case == "see-through" {
                 a.display.settings.active.style = Style::Solid;
                 a.display.settings.active.transparency.mode = TransparencyMode::Ghost;
             }
-            "shadow" => {
-                a.display.settings.active.style = Style::Advanced;
-                a.display.settings.drawing.shadows = true;
-                // A solid receiver behind the smooth caster.
-                let id = a.editor.scene.active().unwrap().id;
-                a.run(Command::NewMesh);
-                let receiver = a.editor.scene.active_mut().unwrap();
-                receiver.mesh =
-                    operandi_core::Mesh::box_mesh(DVec3::ZERO, DVec3::new(2., 2., 0.1), 2)
-                        .unwrap()
-                        .into();
-                receiver.transform.translation.z = -0.4;
-                a.editor.scene.select_item(Some(id));
-                a.display.settings.inactive.style = Style::Advanced;
-            }
-            _ => {}
         };
         let mesh = wavy(3);
         let stored = picture(mesh.clone(), &setup, false);

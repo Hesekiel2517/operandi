@@ -578,6 +578,8 @@ impl crate::Operandi {
         }
         // Always shown: some items are graphics memory stand-ins.
         lines.extend(self.gpu_memory.note());
+        // ...and some are still to be built (a big scene fills in).
+        lines.extend(self.gpu_memory.fill.note());
         lines
     }
     pub(crate) fn draw_overlays(&self, painter: &Painter, r: Rect) {
