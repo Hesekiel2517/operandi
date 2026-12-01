@@ -16,6 +16,8 @@ docs/USD_CONFORMANCE.md). Code lives in `crates/operandi-usd`; paths below are r
 `node_graph_usd_tests.rs`, `render_usd_tests.rs`, `mesh_lights_tests.rs`
 and `import_variants.rs`. "untested" = the code path exists but no test reaches it.
 
+Where USD support is heading (USD-friendly, not USD-native): [USD_DIRECTION.md](USD_DIRECTION.md).
+
 D = done, P = partial, M = missing, n/a = no such thing on that side.
 
 | Item | Export | Import | Notes and evidence |
