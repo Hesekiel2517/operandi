@@ -962,16 +962,18 @@ OpenUSD's plugin descriptions for Storm and its image readers and writers
 library (`materialx/libraries/`, Apache-2.0, text in
 `docs/licenses/native/materialx-1.39.4/`).
 
-## Arnold's Hydra plug-in (optional, never shipped; 2026-12-01)
+## Arnold (its own kit, never shipped with Operandi; 2026-12-01)
 
-`scripts/build-hydra-arnold.sh` downloads and builds Autodesk's
+Arnold support is a separate kit, **operandi-kit-arnold** (its own
+repository, Apache-2.0), not part of Operandi. That kit builds Autodesk's
 **arnold-usd** (github.com/Autodesk/arnold-usd, tag Arnold-7.5.4.0,
-**Apache-2.0**) on the user's own machine: only its Hydra render delegate
-(`hdArnold`) and shader registry (`nodeRegistryArnold`), into the Hydra
-kit's `usd-plugins/` under `development/` (git-ignored), with its licence
-beside them. It links the user's own **Arnold SDK** (closed source,
-Autodesk's licence; each user downloads it from Autodesk). Neither is in
-Operandi's repository, releases or test builds.
+**Apache-2.0**): only its Hydra render delegate (`hdArnold`) and shader
+registry (`nodeRegistryArnold`), with its licence beside them. The user
+installs **Arnold** itself (closed source, Autodesk's licence) from
+Autodesk; the Hydra kit's helper loads it from the folder in Preferences
+> Rendering. Neither arnold-usd nor Arnold is in Operandi's repository,
+releases or test builds; `scripts/bundle-dev.sh` copies nothing of
+Arnold's.
 
 ## Booleans (2026-11-11, `operandi-core/src/slicing/boolean.rs`)
 

@@ -154,12 +154,14 @@ software OpenGL:
 
 # Hydra H6 (Arnold, Mac) — checks (about 10 minutes)
 
-Needs the Arnold SDK unpacked (the guide's "Arnold" steps 1-2), then
-`scripts/build-hydra-helper.sh` and
-`ARNOLD_SDK=<sdk> scripts/build-hydra-arnold.sh` in the branch's
-checkout. Run Operandi with
-`OPERANDI_BUNDLED_KITS=$PWD/development/hydra/kit` and its own
-`OPERANDI_DEV_DATA`.
+Needs the Arnold SDK unpacked (the guide's "Arnold" step 1), the QA app
+of branch hydra-arnold-kit (`scripts/bundle-dev.sh`) with its own
+`OPERANDI_DEV_DATA`, and the Arnold kit's `.opkit`
+(`operandi-kit-arnold/dist/arnold-0.1.0-macos-aarch64.opkit`, from its
+`scripts/release.sh`). Open the `.opkit` in Operandi and choose **Install
+and Turn On**; **Preferences > Rendering > Renderer Libraries** shows
+**Arnold Folder** with the SDK's folder and "Arnold 7.5.4.2, found
+automatically".
 
 1. **Choice.** Select the Render item: **Renderer** lists **Arnold
    (Hydra)** after Storm. Pick it: **Renderer Settings** shows Arnold's
@@ -170,3 +172,8 @@ checkout. Run Operandi with
 3. **Settings.** Set AA Samples to 1, F9 again: noisier. Back to 3.
 4. **Outputs.** Add a Depth output: F9 fills it.
 5. **Live view.** The Display menu still offers only **Storm**.
+6. **Kit off.** `operandi.kit.disable id:arnold`: **Renderer** no longer
+   lists Arnold (Hydra). `operandi.kit.enable id:arnold` brings it back.
+7. **Folder.** Preferences > Rendering > Arnold Folder > **Choose...**,
+   pick your home folder: the note says it has no bin/libai.dylib and
+   Arnold leaves the Renderer choice. **Automatic** brings it back.

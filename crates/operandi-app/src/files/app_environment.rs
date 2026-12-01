@@ -339,6 +339,10 @@ impl AppPaths {
     pub fn value_presets(&self) -> PathBuf {
         self.data_root.join("value-presets.json")
     }
+    /// Rendering > Renderer Libraries (kit_library_preferences.rs).
+    pub fn kit_library_preferences(&self) -> PathBuf {
+        self.data_root.join("kit-library-preferences.json")
+    }
     /// Rendering (render_preferences.rs).
     pub fn render_preferences(&self) -> PathBuf {
         self.data_root.join("render-preferences.json")

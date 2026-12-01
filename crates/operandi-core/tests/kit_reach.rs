@@ -130,6 +130,15 @@ fn reach() -> Vec<Reach> {
             ),
         ),
         r(
+            "Hydra render-delegate plug-ins",
+            Yes,
+            "[hydra]",
+            (
+                "crates/operandi-core/src/kits/kit_hydra.rs",
+                "pub struct HydraDecl",
+            ),
+        ),
+        r(
             "File exporters",
             Planned,
             "",

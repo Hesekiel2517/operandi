@@ -820,6 +820,8 @@ fn build() -> Commands {
     menu_answers(&mut r);
     texture_tools(&mut r);
     answers(&mut r);
+    crate::kits::kit_get_ui::register(&mut r);
+    crate::settings::kit_library_preferences::register(&mut r);
     #[cfg(feature = "painting")]
     crate::painting::register(&mut r);
     r

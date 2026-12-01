@@ -191,6 +191,9 @@ pub struct KitRenderer {
     pub cancel_grace: Duration,
     /// Kept between renders for the kit's own use (`OPERANDI_KIT_CACHE`).
     pub cache_dir: PathBuf,
+    /// More environment for its helper: the Hydra kit gets other kits'
+    /// Hydra plug-ins this way (`kit_hydra::helper_env`).
+    pub env: Vec<(String, String)>,
 }
 
 impl KitRenderer {
@@ -330,6 +333,8 @@ pub struct LoadReport {
 pub fn load(kits: &[FoundKit], state: &KitState, cache_root: &Path) -> LoadReport {
     let platform = this_platform();
     let mut report = LoadReport::default();
+    let hydra = crate::kits::kit_hydra::helper_env(kits, state);
+    report.problems.extend(hydra.problems);
     for found in kits {
         let id = found.id();
         if !state.is_on(found) {
@@ -369,6 +374,11 @@ pub fn load(kits: &[FoundKit], state: &KitState, cache_root: &Path) -> LoadRepor
                 timeout: Duration::from_secs(decl.timeout_seconds),
                 cancel_grace: Duration::from_secs(decl.cancel_grace_seconds),
                 cache_dir: cache_root.join(&id),
+                env: if id == crate::kits::kit_hydra::HOST_KIT {
+                    hydra.env.clone()
+                } else {
+                    Vec::new()
+                },
             };
             if !decl.discover || declared.helper.is_none() {
                 report.renderers.push(declared);
@@ -429,7 +439,8 @@ struct ListDoc {
 
 /// What changes when the helper or the plug-ins beside it do: the
 /// helper's and the kit's `usd-plugins` / `plugins` folders' sizes and
-/// modification times.
+/// modification times, and the extra environment (other kits' Hydra
+/// plug-ins, which come and go as those kits turn on and off).
 fn list_fingerprint(r: &KitRenderer, helper: &Path) -> String {
     let stamp = |p: &Path| {
         std::fs::metadata(p).ok().map(|m| {
@@ -445,6 +456,12 @@ fn list_fingerprint(r: &KitRenderer, helper: &Path) -> String {
     for folder in ["usd-plugins", "plugins"] {
         if let Some(s) = stamp(&r.kit_dir.join(folder)) {
             parts.push(format!("{folder}={s}"));
+        }
+    }
+    for (key, value) in &r.env {
+        parts.push(format!("{key}={value}"));
+        for path in std::env::split_paths(value) {
+            parts.push(stamp(&path).unwrap_or_default());
         }
     }
     parts.join(";")
@@ -490,6 +507,7 @@ fn run_list(declared: &KitRenderer, helper: &Path) -> Result<String> {
         .env("OPERANDI_KIT_PROTOCOL", HELPER_PROTOCOL.to_string())
         .env("OPERANDI_KIT_DIR", &declared.kit_dir)
         .env("OPERANDI_KIT_CACHE", &declared.cache_dir)
+        .envs(declared.env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -661,6 +679,7 @@ pub fn run_frame(
         .env("OPERANDI_RENDER_FRAME", frame.to_string())
         .env("OPERANDI_KIT_CACHE", &renderer.cache_dir)
         .env(RENDERER_ENV, &renderer.name)
+        .envs(renderer.env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(stderr)

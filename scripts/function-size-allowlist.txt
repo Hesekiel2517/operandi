@@ -113,7 +113,7 @@
 200 crates/operandi-app/src/settings/input_map_editor.rs input_map_window
 156 crates/operandi-app/src/settings/navigation_preferences.rs remapping_page
 242 crates/operandi-app/src/settings/preferences.rs colors_page
-177 crates/operandi-app/src/settings/preferences.rs reset_page
+172 crates/operandi-app/src/settings/preferences.rs reset_page
 184 crates/operandi-app/src/settings/selection_preferences.rs selection_page
 151 crates/operandi-app/src/settings/units_preferences.rs distance_units_page
 269 crates/operandi-app/src/slicing/path_slice_panel.rs primitive_slice_form
@@ -196,7 +196,7 @@
 186 crates/operandi-core/src/interchange/ply.rs read
 204 crates/operandi-core/src/interchange/step.rs write
 223 crates/operandi-core/src/interchange/threemf.rs read
-159 crates/operandi-core/src/kits/kit_manifest.rs check
+156 crates/operandi-core/src/kits/kit_manifest.rs check
 610 crates/operandi-core/src/lxo/convert.rs convert
 587 crates/operandi-core/src/lxo/convert.rs layer
 709 crates/operandi-core/src/lxo/decode.rs decode
