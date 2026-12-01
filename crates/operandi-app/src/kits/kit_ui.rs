@@ -483,6 +483,10 @@ fn load_picture(ctx: &egui::Context, path: &std::path::Path) -> Result<egui::Tex
     let picture = image::open(path)
         .map_err(|e| format!("Can't read {}: {e}", path.display()))?
         .to_rgba8();
+    // Over the graphics card's biggest texture it would take the app down
+    // (#239): scale it down to fit, keeping its shape.
+    let max_side = ctx.input(|i| i.max_texture_side);
+    let picture = crate::kits::kit_picture::fit_texture_limit(picture, max_side);
     let size = [picture.width() as usize, picture.height() as usize];
     let color = egui::ColorImage::from_rgba_unmultiplied(size, picture.as_raw());
     Ok(ctx.load_texture(
@@ -528,6 +532,8 @@ pub(crate) fn picture(
     path: &std::path::Path,
 ) -> (Option<egui::TextureHandle>, Option<String>) {
     ctx.request_repaint_after(IMAGE_CHECK);
+    let pass = ctx.cumulative_pass_nr();
+    crate::kits::kit_picture::settle(pass);
     PANEL_IMAGES.with(|cell| {
         let mut images = cell.borrow_mut();
         let entry = images
@@ -545,8 +551,13 @@ pub(crate) fn picture(
                 entry.texture = None;
                 entry.modified = None;
                 entry.problem = None;
+            } else if let Some(why) = crate::kits::kit_picture::blocked(path, modified) {
+                // It took the app down last time (#239): wait for a new file.
+                entry.texture = None;
+                entry.problem = Some(why);
             } else if modified != entry.modified {
                 entry.modified = modified;
+                crate::kits::kit_picture::loading(path, modified, pass);
                 match load_picture(ctx, path) {
                     Ok(t) => {
                         entry.texture = Some(t);

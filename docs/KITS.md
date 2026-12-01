@@ -388,6 +388,11 @@ path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"   # inside [permissions
   the panel is open). The kit or the program it talks to writes the file;
   the kit draws no pixels itself (KIT-4). `path` starts with one of the
   `[permissions] folders` roots and must lie inside a declared folder.
+  A picture bigger than the graphics card's largest texture (often 8192
+  pixels a side) is scaled down to fit, keeping its shape. If showing a
+  picture ever stops Operandi, the next start leaves that picture out
+  (the view says why) until the file changes, so a saved layout can't
+  stop Operandi from opening (#239). Kit views use the same loading.
 - **Commands they run** must be the kit's own `[[command]]`s or `[[python.command]]`s, or Operandi
   commands; another kit's commands are refused.
 - **Python.** `operandi.panel_set(panel, key, value)` and
