@@ -48,18 +48,32 @@ pub fn evaluate<'a>(
 ) -> Cow<'a, Scene> {
     // Time is an input from day one (AR-02); deformers and keys read it.
     let _ = time;
-    // Rig pieces first (RG-01; eval graph steps 4, 6): constrained and
-    // parented items at their evaluated worlds, for every purpose (a
-    // constrained item is picked where it shows). Mesh Stack links then read
-    // the rigged worlds.
-    let rigged = if scene.animation.rig.pieces.is_empty() {
-        None
-    } else {
-        // A jiggling muscle poses the document at other times (muscle.rs),
-        // so the copy remembers it.
-        let keep = purpose == Purpose::Final || crate::muscle::any_jiggle(scene);
-        crate::rig_eval::apply(scene, &eval.rig(scene), keep)
-    };
+    let rigged = rig_step(scene, eval, purpose);
+    shown_from(scene, rigged, mesh_stack, purpose)
+}
+
+/// Rig pieces first (RG-01; eval graph steps 4, 6): constrained and
+/// parented items at their evaluated worlds, for every purpose (a
+/// constrained item is picked where it shows). Mesh Stack links then read
+/// the rigged worlds. `None` when the scene has no rig.
+fn rig_step(scene: &Scene, eval: &crate::eval_state::EvalState, purpose: Purpose) -> Option<Scene> {
+    if scene.animation.rig.pieces.is_empty() {
+        return None;
+    }
+    // A jiggling muscle poses the document at other times (muscle.rs),
+    // so the copy remembers it.
+    let keep = purpose == Purpose::Final || crate::muscle::any_jiggle(scene);
+    crate::rig_eval::apply(scene, &eval.rig(scene), keep)
+}
+
+/// Everything after the rig: Mesh Stack results on the rigged scene,
+/// live patches, Replicators.
+fn shown_from<'a>(
+    scene: &'a Scene,
+    rigged: Option<Scene>,
+    mesh_stack: &crate::mesh_stack::Runtime,
+    purpose: Purpose,
+) -> Cow<'a, Scene> {
     let base = rigged.as_ref().unwrap_or(scene);
     let shown = match purpose {
         Purpose::Display { base_edit } => mesh_stack.display_scene(base, base_edit),
@@ -121,21 +135,46 @@ impl crate::Editor {
     /// The viewport, Cycles, export, the bridge and picking all read the
     /// shown scene through this.
     pub fn evaluated(&self, purpose: Purpose) -> Cow<'_, Scene> {
-        let scene = evaluate(
+        let rigged = rig_step(&self.scene, &self.eval, purpose);
+        // The viewport draws and picks a stack's geometry at the selected
+        // row while selecting on it (MSS-31, mesh_stack_selection.rs),
+        // read on the rigged scene the stacks evaluate on.
+        let base = rigged.as_ref().unwrap_or(&self.scene);
+        let view = match purpose {
+            Purpose::Final => None,
+            // A caller's own Edit Base Mesh item shows its Base Mesh.
+            Purpose::Display { base_edit } => self.stack_view_on(base, base_edit),
+            Purpose::Pick => self.stack_view_on(base, None),
+        };
+        let shown = shown_from(&self.scene, rigged, &self.mesh_stack, purpose);
+        match view {
+            Some(view) => view.apply(shown),
+            None => shown,
+        }
+    }
+    /// The scene Mesh Stacks evaluate on for the view and renders: the
+    /// document with the rig applied (constrained and skinned items'
+    /// joints where they are posed now). Panels and selection that ask
+    /// for a stack's result read it on this scene, through
+    /// [`Self::stack_result`], so they share the view's cached result: a
+    /// stack asked on the unposed document instead sees other inputs and
+    /// runs again, and the two would take turns forever.
+    pub fn stack_scene(&self) -> Cow<'_, Scene> {
+        evaluate(
             &self.scene,
             &self.mesh_stack,
             &self.eval,
             self.scene.time.current,
-            purpose,
-        );
-        // The viewport draws and picks a stack's geometry at the selected
-        // row while selecting on it (MSS-31, mesh_stack_selection.rs).
-        match purpose {
-            Purpose::Final => scene,
-            // A caller's own Edit Base Mesh item shows its Base Mesh.
-            Purpose::Display { base_edit } => self.with_stack_view(scene, base_edit),
-            Purpose::Pick => self.with_stack_view(scene, None),
-        }
+            Purpose::Pick,
+        )
+    }
+    /// Item `item`'s Mesh Stack result as the view shows it (see
+    /// [`Self::stack_scene`]); `None` without a stack or before the first
+    /// background result.
+    pub fn stack_result(&self, item: u64) -> Option<crate::mesh_stack::Evaluated> {
+        let scene = self.stack_scene();
+        let item = scene.item(item)?;
+        self.mesh_stack.result(&scene, item)
     }
     /// What the viewport draws: `None` when it is the document scene.
     pub fn evaluated_display(&self) -> Option<Scene> {

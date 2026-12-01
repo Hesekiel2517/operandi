@@ -907,14 +907,22 @@ fn mu71_the_view_shows_the_wobble_and_a_render_does_not() {
 
 /// An ACS3 Biped with its skeleton built and a box bound to it.
 fn bound_biped() -> (Editor, u64, u64) {
+    // (These arguments are size then centre, the other way round from
+    // what cube_geometry takes, so the "body" has no points; the tests
+    // written on it don't need any.)
+    bound_biped_of(
+        primitive::cube_geometry(DVec3::new(1.6, 1.8, 0.4), DVec3::new(0., 0.9, 0.)).unwrap(),
+    )
+}
+
+/// An ACS3 Biped with its skeleton built and `body` bound to it.
+fn bound_biped_of(body: Mesh) -> (Editor, u64, u64) {
     let mut e = Editor::default();
     ok(&mut e, "operandi.acs.rigAdd height:1.8");
     let root = e.scene.character_rigs().last().unwrap().root;
     ok(&mut e, "operandi.acs.build");
     e.scene.new_mesh().unwrap();
     let mesh = last(&e);
-    let body =
-        primitive::cube_geometry(DVec3::new(1.6, 1.8, 0.4), DVec3::new(0., 0.9, 0.)).unwrap();
     e.scene.item_mut(mesh).unwrap().mesh = body.into();
     ok(
         &mut e,
@@ -1807,6 +1815,132 @@ fn mu82_names_swap_sides() {
     assert_eq!(other_side("Muscle"), None);
 }
 
+/// A bound biped with the body muscles jiggling, the left elbow keyed
+/// from frame 0 to 12, at frame 8 (the body demo, small).
+fn jiggling_biped() -> (Editor, u64) {
+    // A body of 6 x 6 x 2 polygons a side, so pushes have points to move.
+    let body = primitive::segmented_cube(
+        DVec3::new(0., 0.9, 0.),
+        DVec3::new(1.6, 1.8, 0.4),
+        [6, 6, 2],
+    )
+    .unwrap();
+    let (mut e, root, mesh) = bound_biped_of(body);
+    ok(
+        &mut e,
+        &format!("operandi.muscle.addBodyMuscles rig:{root}"),
+    );
+    let muscles: Vec<u64> = e
+        .scene
+        .items
+        .iter()
+        .filter(|i| muscle::is_muscle(i))
+        .map(|i| i.id)
+        .collect();
+    for m in muscles {
+        set(
+            &mut e,
+            m,
+            MUSCLE_OP,
+            json!({"jiggle": 0.6, "stiffness": 0.2}),
+        );
+    }
+    ok(&mut e, "operandi.acs.context context:animate");
+    let rig = e.scene.character_rigs().last().unwrap().clone();
+    let fore = drive(&rig, "arm.L.forearm");
+    let channel = format!("{fore}:rot.Z");
+    ok(&mut e, "operandi.time.set frame:0");
+    ok(&mut e, &format!("operandi.key.set channels:{channel}"));
+    ok(&mut e, "operandi.time.set frame:12");
+    let mut transform = e.scene.item(fore).unwrap().transform.clone();
+    transform.rotation.z += 1.5;
+    e.dispatch(Command::ItemTransform {
+        item: fore,
+        transform,
+    })
+    .unwrap();
+    ok(&mut e, &format!("operandi.key.set channels:{channel}"));
+    ok(&mut e, "operandi.time.set frame:8");
+    (e, mesh)
+}
+
+/// Muscle demo speed: nothing changed, nothing runs again. The view
+/// (with the skinned mesh selected on in a component mode, MSS-31), the
+/// Mesh Stack panel's statuses and picking all read the stacks on the
+/// same rigged scene, so asking again reuses every result. Before, the
+/// panel and the stack view asked on the unposed document: each frame
+/// ran the skin's steps twice, and with background evaluation each run
+/// woke the view for another frame, forever.
+#[test]
+fn mu84_an_idle_view_runs_no_step_again() {
+    let (mut e, mesh) = jiggling_biped();
+    e.scene.selection.mode = Mode::Polygon;
+    e.scene.selection.item = Some(mesh);
+    let muscle = e
+        .scene
+        .items
+        .iter()
+        .find(|i| i.name == "Bicep_L")
+        .unwrap()
+        .id;
+    let display = evaluate::Purpose::Display { base_edit: None };
+    let frame = |e: &Editor| {
+        let shown = e.evaluated(display).into_owned();
+        e.stack_result(mesh).expect("the skin's result");
+        e.stack_result(muscle).expect("the muscle's result");
+        e.evaluated(evaluate::Purpose::Pick);
+        shown
+    };
+    let first = frame(&e);
+    let runs = e.mesh_stack.op_runs();
+    for _ in 0..3 {
+        assert_eq!(frame(&e), first);
+    }
+    assert_eq!(e.mesh_stack.op_runs(), runs, "an idle frame ran steps");
+    // The panel shows the result the view draws: posed, pushed.
+    let shown = first.item(mesh).unwrap().mesh.vertices.clone();
+    assert_eq!(e.stack_result(mesh).unwrap().mesh.vertices, shown);
+    assert_ne!(shown, e.scene.item(mesh).unwrap().mesh.vertices);
+
+    // With background evaluation (the app), once the results are in,
+    // frames start no more work.
+    e.mesh_stack.set_background(true, None);
+    frame(&e);
+    e.mesh_stack.wait();
+    let runs = e.mesh_stack.op_runs();
+    for _ in 0..3 {
+        frame(&e);
+        e.mesh_stack.wait();
+    }
+    assert_eq!(e.mesh_stack.op_runs(), runs, "background work while idle");
+}
+
+/// Muscle demo speed: the jiggle memo never changes an answer (MU-31).
+/// A frame reached by playing, by jumping, after a hand move that's
+/// undone, or in a fresh session looks the same, bit for bit.
+#[test]
+fn mu84_remembered_jiggle_looks_the_same_however_you_get_there() {
+    let display = evaluate::Purpose::Display { base_edit: None };
+    let (mut played, _) = jiggling_biped();
+    let (fresh, _) = jiggling_biped();
+    let at8 = fresh.evaluated(display).into_owned();
+    for f in 0..=8 {
+        ok(&mut played, &format!("operandi.time.set frame:{f}"));
+        played.evaluated(display);
+    }
+    assert_eq!(played.evaluated(display).into_owned(), at8);
+    // A hand move on a value no key drives changes the whole window;
+    // moving it back gives the same frame again.
+    let rig = played.scene.character_rigs().last().unwrap().clone();
+    let upper = drive(&rig, "arm.L.arm");
+    let was = played.scene.item(upper).unwrap().transform.rotation.x;
+    played.scene.item_mut(upper).unwrap().transform.rotation.x = was + 0.4;
+    let moved = played.evaluated(display).into_owned();
+    assert_ne!(moved, at8);
+    played.scene.item_mut(upper).unwrap().transform.rotation.x = was;
+    assert_eq!(played.evaluated(display).into_owned(), at8);
+}
+
 /// MU-83: writes the second demo scene: an ACS3 Biped with a stand-in
 /// body of capsules bound to it, the full set of body muscles with
 /// Jiggle on, and a one-second flex (both elbows and both knees fold
@@ -1895,6 +2029,15 @@ fn mu83_build_the_body_demo_scene() {
         &mut e,
         &format!("operandi.acs.bind rig:{root} items:{list} type:distance"),
     );
+    // The flex poses the limbs by their FK controllers: the legs' IK
+    // (ACS3's default) is turned off, as in `bound_biped`.
+    for p in e.scene.animation.rig.pieces.iter_mut() {
+        if p.kind == ik::TWO_BONE {
+            p.set("blend", 0.).unwrap();
+        } else if p.kind == "rotation" {
+            p.set("influence", 0.).unwrap();
+        }
+    }
     ok(
         &mut e,
         &format!("operandi.muscle.addBodyMuscles rig:{root}"),
@@ -1926,7 +2069,7 @@ fn mu83_build_the_body_demo_scene() {
         ("leg.L.shin", "leg.L.foot", "Thigh_Back_L", 1.1, -1.),
         ("leg.R.shin", "leg.R.foot", "Thigh_Back_R", 1.1, -1.),
     ] {
-        let joint = rig.joint(role).unwrap();
+        let joint = drive(&rig, role);
         let tip = rig.joint(tip).unwrap();
         let reach = |e: &Editor| {
             let s = e.evaluated(evaluate::Purpose::Final);
@@ -1993,4 +2136,54 @@ fn mu83_build_the_body_demo_scene() {
     }
     persistence::save(std::path::Path::new(&path), &e.scene).unwrap();
     println!("saved {path}");
+}
+
+/// How long the body demo (MU-83) takes to evaluate for the view: the
+/// same frame again (idle), the next frame (playback) and a controller
+/// turned a little (a drag), drawn as the app draws (inside the live
+/// jiggle's frame, MU-71) with stacks evaluated on this thread.
+/// Run: `OPERANDI_MUSCLE_DEMO=/path/Muscle-Demo-Body.opscene cargo test
+/// --release --locked --workspace -- muscle::mu83_demo_speed_probe --ignored --nocapture`
+#[test]
+#[ignore = "timing probe; needs OPERANDI_MUSCLE_DEMO"]
+fn mu83_demo_speed_probe() {
+    let path = std::env::var("OPERANDI_MUSCLE_DEMO").expect("OPERANDI_MUSCLE_DEMO=<file.opscene>");
+    let mut e = Editor {
+        scene: persistence::load(std::path::Path::new(&path)).unwrap(),
+        ..Default::default()
+    };
+    let display = evaluate::Purpose::Display { base_edit: None };
+    let mut live = muscle::LiveJiggle::default();
+    let mut view = |e: &Editor| {
+        let t = std::time::Instant::now();
+        let shown = live.frame(1. / 60., e.scene.time.current, || {
+            e.evaluated(display).into_owned()
+        });
+        std::hint::black_box(shown);
+        t.elapsed().as_secs_f64() * 1e3
+    };
+    let ms = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    ok(&mut e, "operandi.time.set frame:12");
+    let first = view(&e);
+    let runs = e.mesh_stack.op_runs();
+    let idle: Vec<f64> = (0..10).map(|_| view(&e)).collect();
+    let idle_runs = e.mesh_stack.op_runs() - runs;
+    let mut play = Vec::new();
+    for f in 13..37 {
+        ok(&mut e, &format!("operandi.time.set frame:{f}"));
+        play.push(view(&e));
+    }
+    let rig = e.scene.character_rigs().last().unwrap().clone();
+    let fore = drive(&rig, "arm.L.forearm");
+    let mut drag = Vec::new();
+    for n in 0..20 {
+        e.scene.item_mut(fore).unwrap().transform.rotation.x += 0.01 * (n % 3) as f64;
+        drag.push(view(&e));
+    }
+    println!(
+        "first {first:.1} ms · idle {:.1} ms ({idle_runs} steps run) · playback {:.1} ms · drag {:.1} ms",
+        ms(&idle),
+        ms(&play),
+        ms(&drag)
+    );
 }
