@@ -23,6 +23,7 @@ mod view_overlays;
 mod view_pen_draft;
 mod view_tool_handles;
 mod view_ui;
+mod view_world;
 mod within_lasso;
 mod work_plane;
 pub(crate) use crate::picking::PickCandidates;
