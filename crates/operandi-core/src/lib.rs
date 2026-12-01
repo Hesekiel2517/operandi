@@ -89,10 +89,10 @@ pub use meshops::volume_stack;
 #[allow(unused_imports)]
 pub use meshops::{
     eval_build, eval_graph, eval_state, evaluate, generator_ops, mesh_stack, mesh_stack_deform,
-    mesh_stack_editor, mesh_stack_items, mesh_stack_tools, meshop_conditional_loop, meshop_lattice,
-    meshop_screw, meshop_selection, meshop_selection_items, meshop_tool_chain, meshop_tool_pipe,
-    meshop_types, meshop_uv_transform, meshop_wrap, procedural, screw_parts, script_mesh,
-    splat_stack,
+    mesh_stack_editor, mesh_stack_items, mesh_stack_tools, meshop_conditional_loop,
+    meshop_curve_source, meshop_lattice, meshop_screw, meshop_selection, meshop_selection_items,
+    meshop_tool_chain, meshop_tool_pipe, meshop_types, meshop_uv_transform, meshop_wrap,
+    procedural, screw_parts, script_mesh, splat_stack,
 };
 #[allow(unused_imports)]
 pub(crate) use meshops::{

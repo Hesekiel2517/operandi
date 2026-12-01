@@ -146,6 +146,8 @@ mod curve_boolean;
 mod curve_commands;
 #[path = "curve_convert.rs"]
 mod curve_convert;
+#[path = "curve_deformer_items.rs"]
+mod curve_deformer_items;
 #[path = "curve_edit.rs"]
 mod curve_edit;
 #[path = "cylinder_quad_grid.rs"]
