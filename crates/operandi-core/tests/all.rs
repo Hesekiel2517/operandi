@@ -217,6 +217,8 @@ mod edge_bevel_measured;
 mod edge_bevel_normal_map;
 #[path = "edge_bevel_options.rs"]
 mod edge_bevel_options;
+#[path = "edge_bevel_pleat.rs"]
+mod edge_bevel_pleat;
 #[path = "edge_bevel_roundness.rs"]
 mod edge_bevel_roundness;
 #[path = "edge_bevel_stuck.rs"]
