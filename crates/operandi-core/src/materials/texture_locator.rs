@@ -571,6 +571,7 @@ impl Scene {
             falloff: None,
             multires: None,
             usd_origin: None,
+            reference: None,
         });
         *next = id + 1;
         self.next_id = self.next_id.max(*next);

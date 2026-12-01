@@ -281,6 +281,7 @@ pub(crate) fn mesh_item(id: u64, name: &str, mesh: Mesh) -> Item {
         falloff: None,
         multires: None,
         usd_origin: None,
+        reference: None,
     }
 }
 

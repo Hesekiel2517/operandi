@@ -112,6 +112,8 @@ pub(crate) enum Purpose {
     Open,
     /// File > Import: into the current scene (`scene.importReference`).
     Import,
+    /// File > Reference…: link the file as a Reference item.
+    AddReference,
     Export(operandi_core::interchange::ExportFormat),
     SetProject,
     ProjectFolder,
@@ -726,6 +728,7 @@ impl crate::Operandi {
             Purpose::Import => {
                 self.import_from_menu(&path, crate::import_into::ImportKinds::default(), None);
             }
+            Purpose::AddReference => self.add_reference(&path),
             Purpose::Export(format) => {
                 self.export_to(path, format);
             }

@@ -19,7 +19,14 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = USD_ORIGIN_VERSION;
+const CURRENT_VERSION: u32 = REFERENCE_VERSION;
+/// Version 84: Reference items (`Item::reference`, reference_item.rs). A
+/// v83 build would refuse the unknown field; a scene with no Reference
+/// item keeps its older number.
+const REFERENCE_VERSION: u32 = 84;
+fn has_v84_reference(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| i.reference.is_some())
+}
 /// Version 83: imported items' USD origins (`Item::usd_origin`,
 /// usd_origin.rs). A v82 build would refuse the unknown field; a scene
 /// with no item imported from USD keeps its older number.
@@ -804,7 +811,9 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v83_usd_origin(scene) {
+        version: if has_v84_reference(scene) {
+            REFERENCE_VERSION
+        } else if has_v83_usd_origin(scene) {
             USD_ORIGIN_VERSION
         } else if has_v82_shear(scene) {
             ITEM_SHEAR_VERSION
@@ -1010,6 +1019,9 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < REFERENCE_VERSION && has_v84_reference(&doc.scene) {
+        return Err("Reference items require native version 84".into());
     }
     if doc.version < USD_ORIGIN_VERSION && has_v83_usd_origin(&doc.scene) {
         return Err("USD origins require native version 83".into());

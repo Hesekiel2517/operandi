@@ -75,12 +75,20 @@ fn shown_from<'a>(
     purpose: Purpose,
 ) -> Cow<'a, Scene> {
     let base = rigged.as_ref().unwrap_or(scene);
+    // Reference items' files (reference_item.rs) under them, before the
+    // later steps so those treat the files' items like any other.
+    // Picking keeps the document's items, as for Replicators.
+    let referenced = match purpose {
+        Purpose::Pick => None,
+        _ => crate::meshops::reference_files::expand(base),
+    };
+    let base = referenced.as_ref().unwrap_or(base);
     let shown = match purpose {
         Purpose::Display { base_edit } => mesh_stack.display_scene(base, base_edit),
         Purpose::Final => mesh_stack.result_scene(base),
         Purpose::Pick => None,
     };
-    let shown = shown.or(rigged);
+    let shown = shown.or(referenced).or(rigged);
     let shown = match purpose {
         Purpose::Pick => shown,
         _ => with_patches(shown.as_ref().unwrap_or(scene)).or(shown),

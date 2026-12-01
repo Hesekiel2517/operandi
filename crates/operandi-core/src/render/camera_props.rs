@@ -671,6 +671,7 @@ mod tests {
             falloff: None,
             multires: None,
             usd_origin: None,
+            reference: None,
         });
         scene.next_id = 2;
         let cam = scene

@@ -5,6 +5,7 @@
 The entries of the **Item** menu, in order. A **▸** opens a submenu. Keys in brackets run the entry; the `code` is the command it runs.
 
 - **Create Environment** · `item.create environment`
+- **Add Reference…** · `reference.add`
 - **Freeze Instancer** · `Freeze Instancer`
 - **Transform ▸**
   - **Reset Position** · `transform.reset translation`

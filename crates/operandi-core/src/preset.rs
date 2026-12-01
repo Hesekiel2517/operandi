@@ -43,6 +43,7 @@ pub mod modo;
 pub mod online;
 pub mod pack;
 pub mod placement;
+pub mod reference_item;
 pub mod starter_meshes;
 
 /// File extension of preset files (without the dot).
@@ -1260,7 +1261,7 @@ impl Editor {
 
     /// `base` with `preset` loaded into it per PB-31 (`group` for a
     /// material), validated. Nothing is recorded.
-    fn preset_candidate(
+    pub(crate) fn preset_candidate(
         &self,
         base: Scene,
         preset: Preset,

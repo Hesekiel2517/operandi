@@ -69,4 +69,10 @@ pub(super) const COMMANDS: &[Entry] = &[
             opt("cameras", BOOL, N, Some("true")),
             opt("options", ArgType::Json, N, None),
         ]).undo(),
+    script("reference.add", Files, "Adds a Reference item that links a file (USD, an Operandi scene, or any file Import reads) instead of copying it: the file's items show and render under it, and the scene saves only the path. One undo step. Without a filename opens the file panel.")
+        .args(&[opt("filename", ArgType::Path, N, None)])
+        .undo()
+        .operandi(),
+    script("reference.makeLocal", Files, "Turns the selected Reference item's linked items into ordinary items under it, as one undo step; the item stays as a Group Locator.").undo().operandi(),
+    script("reference.reload", Files, "Reads the selected Reference items' files again (every Reference item's when none is selected), to show changes made on disk. Not an undo step.").side_effect().operandi(),
 ];

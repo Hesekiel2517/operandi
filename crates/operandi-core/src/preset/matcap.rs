@@ -330,6 +330,7 @@ fn sphere_item(mesh: Mesh) -> Item {
         falloff: None,
         multires: None,
         usd_origin: None,
+        reference: None,
     }
 }
 

@@ -569,6 +569,7 @@ impl Scene {
             falloff: Some(Box::new(FalloffItem { layers })),
             multires: None,
             usd_origin: None,
+            reference: None,
         });
         Ok(id)
     }

@@ -38,6 +38,11 @@
       "label": "Import…"
     },
     {
+      "command": "reference.add",
+      "label": "Reference…",
+      "tooltip": "Reference… · links a USD file (or another scene or model) as a Reference item: it shows and renders, but only its path is saved"
+    },
+    {
       "command": "operandi.materialx.import",
       "label": "Import MaterialX…"
     },

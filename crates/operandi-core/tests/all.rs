@@ -763,6 +763,8 @@ mod project_paths;
 #[cfg(operandi_specs)]
 #[path = "quadruple_clean_spec.rs"]
 mod quadruple_clean_spec;
+#[path = "reference_item.rs"]
+mod reference_item;
 #[path = "render_item.rs"]
 mod render_item;
 #[path = "render_outputs.rs"]

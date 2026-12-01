@@ -420,6 +420,10 @@ impl Operandi {
         if self.file_canonical(trimmed) {
             return true;
         }
+        // reference.add/makeLocal/reload (reference_ui.rs).
+        if self.reference_canonical(trimmed) {
+            return true;
+        }
         // preset.save / preset.load and their help topics (preset_ui.rs).
         if self.preset_canonical(trimmed) {
             return true;

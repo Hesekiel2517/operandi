@@ -16,6 +16,7 @@ pub mod item_list;
 pub mod item_merge;
 pub mod item_put;
 pub mod item_query;
+pub mod item_reference;
 pub mod item_shear;
 pub mod item_target;
 pub mod item_transform_ops;

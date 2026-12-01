@@ -1,5 +1,6 @@
 ## empty: Item
 Create Environment
+Add Reference…
 Freeze Instancer
 > Transform
   Reset Position (greyed: Select an item)
@@ -31,6 +32,7 @@ Freeze Instancer
   Plane in New Mesh
 ## mesh: Item
 Create Environment
+Add Reference…
 Freeze Instancer
 > Transform
   Reset Position
@@ -62,6 +64,7 @@ Freeze Instancer
   Plane in New Mesh
 ## scenes: Item
 Create Environment
+Add Reference…
 Freeze Instancer
 > Transform
   Reset Position
@@ -93,6 +96,7 @@ Freeze Instancer
   Plane in New Mesh
 ## tool: Item
 Create Environment
+Add Reference…
 Freeze Instancer
 > Transform
   Reset Position (greyed: Drop or Cancel the active tool first)
@@ -124,6 +128,7 @@ Freeze Instancer
   Plane in New Mesh
 ## item: Item
 Create Environment
+Add Reference…
 Freeze Instancer
 > Transform
   Reset Position
@@ -155,6 +160,7 @@ Freeze Instancer
   Plane in New Mesh
 ## session: Item
 Create Environment
+Add Reference…
 Freeze Instancer
 > Transform
   Reset Position
@@ -186,6 +192,7 @@ Freeze Instancer
   Plane in New Mesh
 ## modal: Item
 Create Environment (greyed: Finish the open dialog, menu or drag first)
+Add Reference… (greyed: Finish the open dialog, menu or drag first)
 Freeze Instancer (greyed: Finish the open dialog, menu or drag first)
 > Transform
   Reset Position (greyed: Finish the open dialog, menu or drag first)
@@ -217,6 +224,7 @@ Freeze Instancer (greyed: Finish the open dialog, menu or drag first)
   Plane in New Mesh (greyed: Finish the open dialog, menu or drag first)
 ## bound: Item
 Create Environment
+Add Reference…
 Freeze Instancer
 > Transform
   Reset Position

@@ -211,6 +211,7 @@ impl Operandi {
     pub(crate) fn select_at(&mut self, p: Pos2, r: Rect, mods: Modifiers) -> bool {
         let hit = self.pick_component(p, r).or_else(|| {
             self.pick_replica_copy(p, r)
+                .or_else(|| self.pick_reference_member(p, r))
                 .map(|rep| (rep, Component::Item))
         });
         let how = ClickHow::from_keys(mods.shift, mods.ctrl);

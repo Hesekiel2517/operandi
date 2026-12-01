@@ -82,6 +82,7 @@ impl Scene {
             falloff: None,
             multires: None,
             usd_origin: None,
+            reference: None,
         });
         Ok(id)
     }
