@@ -9,7 +9,7 @@ mod gesture;
 mod handle_drag;
 mod handles;
 mod lasso_select;
-mod nav_cursor;
+pub(crate) mod nav_cursor;
 mod numeric_drag;
 mod pick;
 mod pick_glyphs;
