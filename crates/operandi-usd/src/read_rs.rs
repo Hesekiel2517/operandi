@@ -1207,22 +1207,7 @@ impl Walker {
         }
         if has_payloads(prim) {
             s.insert("payload".into(), json!(true));
-            // Left out (unloaded): what it would fill, when the file says.
-            if !prim.is_loaded().unwrap_or(true) {
-                s.insert("unloaded".into(), json!(true));
-                if let Ok(Some(vt::Value::Vec3fVec(hint))) =
-                    prim.attribute("extentsHint").get::<vt::Value>()
-                    && let [lo, hi, ..] = hint.as_slice()
-                {
-                    s.insert(
-                        "extentsHint".into(),
-                        json!([
-                            [lo.x as f64, lo.y as f64, lo.z as f64],
-                            [hi.x as f64, hi.y as f64, hi.z as f64]
-                        ]),
-                    );
-                }
-            }
+            unloaded_json(prim, &mut s);
         }
         // How composition brought the prim in (the item's USD origin).
         let arcs = crate::read_rs_origin::arcs(&self.stage, prim, &self.root_dir);
@@ -1871,8 +1856,6 @@ fn prim_name(prim: &usd::Prim) -> String {
     prim.path().name().unwrap_or_default().to_string()
 }
 
-/// Whether a layer authors payloads on the prim (C++ `HasAuthoredPayloads`).
-/// An empty list (`payload = None`) is no payload, as in C++.
 /// The prims a walk visits below another: the default set (active,
 /// defined, not abstract, through instances), except that an unloaded
 /// payload prim is visited too, so it can stand in for what it leaves out.
@@ -1881,6 +1864,28 @@ fn children() -> usd::PrimPredicate {
     usd::PrimPredicate::new(S::ACTIVE.union(S::DEFINED), S::ABSTRACT).with_instance_proxies(true)
 }
 
+/// A payload prim left out (unloaded) says so, with what it would fill
+/// when the file says (its extentsHint).
+fn unloaded_json(prim: &usd::Prim, s: &mut Map<String, J>) {
+    if prim.is_loaded().unwrap_or(true) {
+        return;
+    }
+    s.insert("unloaded".into(), json!(true));
+    if let Ok(Some(vt::Value::Vec3fVec(hint))) = prim.attribute("extentsHint").get::<vt::Value>()
+        && let [lo, hi, ..] = hint.as_slice()
+    {
+        s.insert(
+            "extentsHint".into(),
+            json!([
+                [lo.x as f64, lo.y as f64, lo.z as f64],
+                [hi.x as f64, hi.y as f64, hi.z as f64]
+            ]),
+        );
+    }
+}
+
+/// Whether a layer authors payloads on the prim (C++ `HasAuthoredPayloads`).
+/// An empty list (`payload = None`) is no payload, as in C++.
 fn has_payloads(prim: &usd::Prim) -> bool {
     match prim.metadata::<vt::Value>("payload") {
         Ok(Some(vt::Value::PayloadListOp(op))) => !op.flatten().is_empty(),

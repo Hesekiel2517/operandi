@@ -933,8 +933,7 @@ impl Operandi {
         }
         // USD roadmap step 6: its prim's variant sets, as pickers.
         if item.usd_origin.is_some() && !short {
-            self.usd_variant_rows(ui, item.id);
-            self.usd_payload_rows(ui, item.id);
+            self.usd_origin_rows(ui, item.id);
         }
         // USD roadmap step 4: a Reference item's file, state and buttons.
         if item.reference.is_some() && !short {

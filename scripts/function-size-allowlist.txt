@@ -257,7 +257,7 @@
 184 crates/operandi-core/src/nodes/node_view_board.rs board
 158 crates/operandi-core/src/painting/paint.rs edit_paint
 152 crates/operandi-core/src/painting/paint_geometry_brush.rs geometry_to_brush
-1161 crates/operandi-core/src/polygons/bevel.rs bevel_draft
+1148 crates/operandi-core/src/polygons/bevel.rs bevel_draft
 202 crates/operandi-core/src/polygons/bevel_editor.rs dispatch_bevel
 214 crates/operandi-core/src/polygons/bevel_weld.rs plan
 527 crates/operandi-core/src/polygons/extrude.rs extrude_geometry
@@ -346,13 +346,13 @@
 235 crates/operandi-python/src/embed.rs item_put_of
 168 crates/operandi-usd/src/curves.rs curves_prims
 189 crates/operandi-usd/src/curves.rs line_elements
-210 crates/operandi-usd/src/import.rs add
+203 crates/operandi-usd/src/import.rs add
 260 crates/operandi-usd/src/import.rs read_mesh
 225 crates/operandi-usd/src/import_extras.rs read
 181 crates/operandi-usd/src/import_mtlx_graph.rs document
 188 crates/operandi-usd/src/plan.rs item_prim
 244 crates/operandi-usd/src/plan_extras.rs extras
 235 crates/operandi-usd/src/read_rs.rs mesh_index
-167 crates/operandi-usd/src/read_rs.rs walk
+165 crates/operandi-usd/src/read_rs.rs walk
 204 crates/operandi-uv/src/boxpack.rs box_pack_2d
 305 crates/operandi-uv/src/pack.rs optimal_pack

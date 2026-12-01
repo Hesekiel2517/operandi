@@ -424,16 +424,12 @@ impl Operandi {
         if self.reference_canonical(trimmed) {
             return true;
         }
-        // usd.exportOverrides (usd_overrides_ui.rs).
-        if self.usd_overrides_canonical(trimmed) {
-            return true;
-        }
-        // usd.payload (usd_payloads_ui.rs).
-        if self.usd_payloads_canonical(trimmed) {
-            return true;
-        }
-        // usd.setVariant (usd_variants_ui.rs).
-        if self.usd_variants_canonical(trimmed) {
+        // usd.exportOverrides (usd_overrides_ui.rs), usd.payload
+        // (usd_payloads_ui.rs), usd.setVariant (usd_variants_ui.rs).
+        if self.usd_overrides_canonical(trimmed)
+            || self.usd_payloads_canonical(trimmed)
+            || self.usd_variants_canonical(trimmed)
+        {
             return true;
         }
         // preset.save / preset.load and their help topics (preset_ui.rs).

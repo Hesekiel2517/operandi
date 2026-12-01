@@ -1208,8 +1208,7 @@ impl Operandi {
                     && scene.drawn_in_viewport(item.id, drawing.locators)
                     && let Ok(world) = scene.world_matrix(item.id)
                 {
-                    let selected = scene.selection.has_item(item.id);
-                    let color = if selected {
+                    let color = if scene.selection.has_item(item.id) {
                         theme::viewport::selection()
                     } else {
                         theme::viewport::locator()

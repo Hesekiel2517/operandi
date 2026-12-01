@@ -174,6 +174,13 @@ impl Operandi {
 
     /// Properties rows for item `id` from USD with payloads: whether they
     /// are in, and Load or Unload (UIC-116 button, running `usd.payload`).
+    /// An imported item's USD rows in Item Properties: its variant sets
+    /// (usd_variants_ui.rs), then its payload.
+    pub(crate) fn usd_origin_rows(&mut self, ui: &mut egui::Ui, id: u64) {
+        self.usd_variant_rows(ui, id);
+        self.usd_payload_rows(ui, id);
+    }
+
     pub(crate) fn usd_payload_rows(&mut self, ui: &mut egui::Ui, id: u64) {
         let Some(unloaded) = self
             .editor

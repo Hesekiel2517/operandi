@@ -744,17 +744,8 @@ impl<'a> Builder<'a> {
             && absorbed.iter().all(|&m| {
                 !self.stage.prims[m].visible || holder.is_some_and(|h| !self.stage.prims[h].visible)
             });
-        let origin =
-            (pre.is_none() && prim.proto_of.is_none() && !self.inside_instance(p)).then(|| {
-                operandi_core::usd_origin::UsdOrigin {
-                    file: self.origin_file.clone(),
-                    prim: prim.path.clone(),
-                    arcs: prim.arcs.clone(),
-                    selections: Default::default(),
-                    payload: prim.payload,
-                    unloaded: prim.unloaded.then(|| self.placeholder(prim)),
-                }
-            });
+        let origin = (pre.is_none() && prim.proto_of.is_none() && !self.inside_instance(p))
+            .then(|| self.origin(prim));
         {
             // The item just added is the last one (every way above appends);
             // searching the list for it made big imports quadratic.
@@ -952,6 +943,18 @@ impl<'a> Builder<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Where an imported item came from (USD_DIRECTION.md step 3).
+    fn origin(&self, prim: &Prim) -> operandi_core::usd_origin::UsdOrigin {
+        operandi_core::usd_origin::UsdOrigin {
+            file: self.origin_file.clone(),
+            prim: prim.path.clone(),
+            arcs: prim.arcs.clone(),
+            selections: Default::default(),
+            payload: prim.payload,
+            unloaded: prim.unloaded.then(|| self.placeholder(prim)),
+        }
     }
 
     /// The box an unloaded payload prim shows in its item's space: its
