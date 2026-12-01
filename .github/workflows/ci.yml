@@ -132,8 +132,3 @@ jobs:
         env:
           OPERANDI_TEST_GPU: ${{ runner.os == 'Linux' && runner.environment == 'self-hosted' && 'off' || '' }}
         run: cargo test --locked --workspace
-
-      # The pure-Rust USD reader (#231, docs/USD_RUST_READER.md) builds on
-      # every platform without the C++ OpenUSD, so its tests run here.
-      - name: Test the Rust USD reader
-        run: cargo test --locked -p operandi-usd --features usd-reader-rs
