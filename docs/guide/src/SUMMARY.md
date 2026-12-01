@@ -221,6 +221,7 @@
     - [LWO files](reference/lwo-files.md)
     - [LWS scene files](reference/lws-files.md)
     - [Opening LXO scenes](reference/lxo-scenes.md)
+    - [SVG files](reference/svg-files.md)
     - [USD files](reference/usd-files.md)
     - [Gaussian Splats](reference/gaussian-splats.md)
     - [VDB Volumes](reference/vdb-volumes.md)

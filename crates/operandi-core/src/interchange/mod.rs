@@ -1,5 +1,6 @@
 //! Interchange formats: OBJ, STL, glTF/GLB, PLY, Alembic, 3MF, FBX,
-//! LightWave LWO and VideoScape GEO import and export, plus SVG, STEP and IGES export. These are general-purpose formats with public
+//! LightWave LWO and VideoScape GEO import and export, SVG import (as curves) and
+//! export, plus STEP and IGES export. These are general-purpose formats with public
 //! descriptions, not Modo behavior; nothing here claims Modo parity.
 //!
 //! Import always builds a complete, validated scene before anything is
@@ -42,6 +43,9 @@ mod ply;
 mod step;
 mod stl;
 mod svg;
+mod svg_read;
+#[cfg(test)]
+mod svg_read_tests;
 #[cfg(test)]
 mod tests;
 mod threemf;
@@ -244,9 +248,9 @@ pub fn script_export_format(name: &str) -> Option<ExportFormat> {
 
 /// Extensions accepted by `import`, lower case. The USD ones need the
 /// app's USD reader (`set_usd_importer`).
-pub const IMPORT_EXTENSIONS: [&str; 15] = [
+pub const IMPORT_EXTENSIONS: [&str; 17] = [
     "obj", "stl", "gltf", "glb", "geo", "ply", "fbx", "abc", "3mf", "lwo", "lws", "usd", "usda",
-    "usdc", "usdz",
+    "usdc", "usdz", "svg", "svgz",
 ];
 
 /// The USD file extensions, lower case.
@@ -452,6 +456,11 @@ pub fn import_with(path: &Path, usd: &UsdImportOptions) -> Result<Imported> {
         // LightWave scenes load the objects they name (lws.rs).
         "lws" => {
             let scene = lws::import(&bytes, path, turn, &mut notes)?;
+            return Ok(Imported { scene, notes });
+        }
+        // SVG drawings come in as curves, at their real size (svg_read.rs).
+        "svg" | "svgz" => {
+            let scene = svg_read::import(&bytes, &stem, turn, &mut notes)?;
             return Ok(Imported { scene, notes });
         }
         // PLY carries no unit; read as metres like glTF.
