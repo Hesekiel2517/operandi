@@ -13,6 +13,13 @@ mod history;
 mod live_tool;
 mod parameters;
 mod preview;
+mod preview_deform;
+mod preview_edges;
+mod preview_extrude;
+mod preview_polygons;
+mod preview_primitives;
+mod preview_transform;
+mod preview_vertices;
 mod tool;
 
 pub use command::Command;
