@@ -11,8 +11,9 @@ building OpenUSD.
   (`bridge/operandi_usd_read.cpp`). It writes the same description
   (`StageData`: JSON plus numbered buffers), so `import.rs` builds the
   scene the same way from either reader.
-- Feature `usd-reader-rs` turns it on. In a build without `usd` (the C++
-  bridge), it is the import path. In a build with both, the C++ reader
+- Feature `usd-reader-rs` turns it on; the app always does, so the
+  workspace tests (and cloud CI) run its tests. In a build without `usd`
+  (the C++ bridge), it is the import path. In a build with both, the C++ reader
   stays the default and `OPERANDI_USD_READER=rust` picks the Rust one.
 - Export still goes through the C++ bridge (`usd` feature, Mac).
 - Dependencies: `openusd` and `openusd-schemas` 0.9.0 (MIT), plus 25
@@ -45,12 +46,13 @@ What the differences were, and what happened to them:
 | References to `.mtlx` files (OpenChessSet, 3 test assets): Rust can't open MaterialX files as layers, so those materials are missing | C++ (usdMtlx plugin) | Open: needs a MaterialX file-format layer |
 | `ParticleField3DGaussianSplat` prims skipped (4 ALab files) | C++ knows the schema; neither imports splats from USD | Open, low value |
 
-## Recommendation (for the maintainer to decide)
+## Decision
 
-Turn `usd-reader-rs` on in the app's default build, so Windows and Linux
-can import USD now (today they can't at all). Keep C++ as the default on the Mac until the two open
-gaps above are closed, then make Rust the only reader for import. Export
-stays on the C++ bridge.
+The app turns `usd-reader-rs` on in every build (Jason, 2026-12-01), so
+Windows and Linux import USD with it. The Mac's `usd` build keeps the C++
+reader as the default until the two open gaps above are closed; then the
+Rust reader can become the only one for import. Export stays on the C++
+bridge.
 
 The roadmap's later steps (origins, Reference item, override export, live
 variants) are written against `StageData`, so they work with either reader;
