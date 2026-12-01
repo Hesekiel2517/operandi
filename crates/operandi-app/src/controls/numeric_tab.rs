@@ -504,6 +504,27 @@ impl Widget for DragValue<'_> {
                 }
             }
         }
+        // UIC-53 (the handle's tooltip): a click on the right half steps
+        // up, on the left half down; whole numbers by one, other values by
+        // ten drag steps, ten times that with Shift.
+        if drag.clicked() {
+            let up = drag
+                .interact_pointer_pos()
+                .is_none_or(|p| p.x >= arrows.center().x);
+            let whole = self.integral || self.max_decimals == Some(0);
+            let mut step = if whole { 1. } else { self.speed * 10. };
+            if ui.input(|i| i.modifiers.shift) {
+                step *= 10.;
+            }
+            let mut get_set = self.value.borrow_mut();
+            let old = get_set(None);
+            let new =
+                (old + if up { step } else { -step }).clamp(*self.range.start(), *self.range.end());
+            if new != old {
+                get_set(Some(new));
+                response.mark_changed();
+            }
+        }
         if drag.drag_started() || drag.drag_stopped() {
             ui.ctx().request_repaint();
         }
