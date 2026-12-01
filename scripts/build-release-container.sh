@@ -8,7 +8,10 @@
 # (development/cycles/src) is shared.
 set -eu
 cd "$(dirname "$0")/.."
-IMAGE=operandi-linux-build:rocky8
+# The image is tagged with its Containerfile's checksum, so checkouts on
+# different branches (one with the GPU compilers, one without) never swap
+# each other's image under one shared name.
+IMAGE="operandi-linux-build:rocky8-$(cksum < scripts/linux-build-container/Containerfile | cut -d' ' -f1)"
 podman build -t "$IMAGE" scripts/linux-build-container
 OUTPUT="${OPERANDI_RELEASE_OUTPUT:-$HOME/Developer/Operandi-Builds}"
 mkdir -p "$OUTPUT" "$HOME/.cache/operandi-container-cargo" "$HOME/.cache/operandi-container-rustup"

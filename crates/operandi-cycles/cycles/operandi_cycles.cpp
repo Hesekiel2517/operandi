@@ -3402,6 +3402,18 @@ DeviceInfo pick_device(const OcSettings &s)
   return cpus.empty() ? DeviceInfo() : cpus.front();
 }
 
+/* The render device when it can denoise itself, otherwise the CPU: a GPU
+ * without OpenImageDenoise's back end for it (OIDN loads those at run time)
+ * still gets a denoised picture. */
+DeviceInfo pick_denoise_device(const DeviceInfo &device)
+{
+  if (device.denoisers & DENOISER_OPENIMAGEDENOISE) {
+    return device;
+  }
+  const vector<DeviceInfo> cpus = Device::available_devices(DEVICE_MASK_CPU);
+  return cpus.empty() ? device : cpus.front();
+}
+
 }  // namespace
 
 /* A kept renderer (operandi_cycles.h). */
@@ -3450,11 +3462,12 @@ int render(OcSession &state,
     return 1;
   }
   const bool on_gpu = device.type != DEVICE_CPU;
-  const bool denoise = s.denoise && device.denoisers != 0;
+  const DeviceInfo denoiser = pick_denoise_device(device);
+  const bool denoise = s.denoise && denoiser.denoisers != 0;
 
   SessionParams session_params;
   session_params.device = device;
-  session_params.denoise_device = device;
+  session_params.denoise_device = denoiser;
   session_params.background = true;
   /* Not headless, so Cycles hands over the picture while it renders. */
   session_params.headless = false;
@@ -3532,7 +3545,7 @@ int render(OcSession &state,
     }
     if (denoise) {
       integrator->set_denoiser_type(DENOISER_OPENIMAGEDENOISE);
-      integrator->set_denoise_use_gpu(on_gpu);
+      integrator->set_denoise_use_gpu(denoiser.type != DEVICE_CPU);
       integrator->set_denoiser_quality(DENOISER_QUALITY_HIGH);
     }
     /* Passes stay while the same ones are asked for; only where their
