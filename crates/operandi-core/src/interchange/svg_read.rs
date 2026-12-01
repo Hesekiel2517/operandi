@@ -17,7 +17,7 @@
 //! - Fill, stroke, colours, text, images, clip paths and masks are left
 //!   out and listed in the import report. Editable text waits for text
 //!   items in Operandi.
-use crate::{CurveKind, Item, Mesh, Result, Scene};
+use crate::{CurveKind, Face, Item, Mesh, PolygonRepresentation, Result, Scene};
 use glam::{DMat3, DVec2, DVec3};
 use usvg::tiny_skia_path::PathSegment;
 
@@ -226,9 +226,7 @@ pub(super) fn import(
                 split += 1;
             }
             for (piece, closed) in pieces {
-                let f =
-                    crate::meshop_curve_common::push_curve(&mut mesh, &piece, kind, closed, None);
-                mesh.faces[f].part = part.clone();
+                push_curve(&mut mesh, piece, kind, closed, part.clone());
             }
         }
         if let Some(e) = crate::mesh_too_big(mesh.vertices.len(), mesh.faces.len()) {
@@ -268,6 +266,31 @@ pub(super) fn import(
     }
     notes.push("Fill, stroke and colours aren't imported".into());
     Ok(scene)
+}
+
+/// Add one curve element. Written here rather than through the mesh ops'
+/// helper so interchange keeps to its side of docs/AREA_DEPENDENCIES.md;
+/// a fresh mesh has no maps that would need a row for it.
+fn push_curve(
+    mesh: &mut Mesh,
+    points: Vec<DVec3>,
+    curve: CurveKind,
+    closed: bool,
+    part: Option<String>,
+) {
+    let first = mesh.vertices.len() as u32;
+    mesh.vertices.extend(points);
+    mesh.faces.push(Face {
+        vertices: (first..mesh.vertices.len() as u32).collect(),
+        uv: None,
+        material: String::new(),
+        smooth: false,
+        part,
+        material_label: None,
+    });
+    let reps = &mut mesh.attributes.representations;
+    reps.resize(mesh.faces.len() - 1, PolygonRepresentation::Face);
+    reps.push(PolygonRepresentation::Polyline { closed, curve });
 }
 
 /// `points` as elements of at most [`MAX_POINTS`] points. A curve that
