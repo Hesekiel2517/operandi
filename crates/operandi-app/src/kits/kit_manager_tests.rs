@@ -604,3 +604,15 @@ fn a_multi_line_status_is_a_row_per_line() {
     let labels: Vec<&str> = rows.iter().take(3).map(|r| r.label.as_str()).collect();
     assert_eq!(labels, ["Status: Two layers", "Beauty", "Glow"]);
 }
+
+#[test]
+fn the_kit_manager_counts_what_a_kit_adds() {
+    // Listing every name ran to many lines over the buttons (Leo,
+    // 2026-12-01); the names stay in the install dialog and the tip.
+    let m =
+        operandi_core::kit_manifest::KitManifest::parse(&manifest("toy_count", "1.0.0")).unwrap();
+    assert_eq!(
+        crate::kit_manager::kit_adds_counted(&m),
+        ["2 menu entries", "1 panel"]
+    );
+}
