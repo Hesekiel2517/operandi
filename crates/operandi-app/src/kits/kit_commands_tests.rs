@@ -167,4 +167,3 @@ fn a_python_kit_starts_when_on_and_its_commands_queue_jobs() {
     a.execute("py_toy.go");
     assert!(a.status.starts_with("Unknown command"), "{}", a.status);
 }
-
