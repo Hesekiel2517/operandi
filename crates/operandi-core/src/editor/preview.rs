@@ -1208,10 +1208,12 @@ impl Editor {
                         angles.y.to_radians(),
                         angles.z.to_radians(),
                     );
-                    // FAL-M-02 / FAL-B2-02/03: with a falloff each point moves to
-                    // p + w·(T(p) − p), its weight's share of the full
-                    // transform. With Symmetry the weight is read at the
-                    // point's positive-side position (FAL-B2-04).
+                    // FAL-M-02 / FAL-B2-02/03, AC-RULES v6 section 6: with a
+                    // falloff each point moves to p + w·(T(p) − p), its
+                    // weight's share of the full transform T of the pivot
+                    // that drives it; the pivot itself is never weighted.
+                    // With Symmetry the weight is read on the falloff's
+                    // side of the plane (`MirrorMap::falloff_side`).
                     let falloff = self.active_falloff();
                     // TW-Q1: Twist and Swirl turn each point by weight ×
                     // Angle instead of blending positions (deform.rs).
@@ -1260,14 +1262,18 @@ impl Editor {
                                     crate::pivot_service::Role::Other => group.twin,
                                     _ => group.frame,
                                 };
-                                // ACS-13: the weight is read where the point's
-                                // primary-side image is.
+                                // Section 6 (ACS-13): a point across the
+                                // plane from the falloff's side takes its
+                                // weight at its mirror position, and a
+                                // vertex map's value from its mirror
+                                // partner (its own without one, ACR-Q42).
                                 let sample = map.falloff_sample_on(target.side, *stored);
                                 let w = falloff.as_ref().map_or(1., |f| {
-                                    f.weight_at_local(
+                                    f.weight_at_mirrored(
                                         world.transform_point3(sample),
                                         sample,
                                         i,
+                                        target.partner.unwrap_or(i),
                                         prepared.inputs(),
                                     )
                                 });

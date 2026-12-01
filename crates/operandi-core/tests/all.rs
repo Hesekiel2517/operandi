@@ -39,6 +39,8 @@ mod ac_rules_step3;
 mod ac_rules_step4;
 #[path = "ac_rules_step5_workplane.rs"]
 mod ac_rules_step5_workplane;
+#[path = "ac_rules_step6.rs"]
+mod ac_rules_step6;
 #[path = "ac_symmetry_rulebook.rs"]
 mod ac_symmetry_rulebook;
 #[path = "acs3_biped.rs"]
