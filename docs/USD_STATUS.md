@@ -1,5 +1,7 @@
 # USD status
 
+Import can also read USD through a pure-Rust reader (feature `usd-reader-rs`, no C++ OpenUSD needed): see [USD_RUST_READER.md](USD_RUST_READER.md).
+
 Audit of the code and tests on main `99c49012` (2026-11-19), not of the
 docs, updated for branch usd-gaps-2b (the four gap jobs: foreign data,
 curves, PointInstancer export, untested rows) and branch usd-gaps-3
