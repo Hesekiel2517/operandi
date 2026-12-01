@@ -198,10 +198,12 @@ contribute.
    cargo test --locked --workspace
    ```
 
-   CI also runs the area dependency check, which you can run yourself:
+   CI also runs the area dependency check and the function size check
+   (see "Code style" below), which you can run yourself:
 
    ```bash
    python3 scripts/area-deps.py --check --strict --no-report
+   python3 scripts/function-size.py --check
    ```
 
    The source is filed in area folders (`edges/`, `slicing/`, `settings/`
@@ -286,6 +288,49 @@ report lists what already works and what doesn't yet (see
 Don't commit build output (`target/`, `development/`), `.docx` files, your
 own scenes (`*.opscene` outside `fixtures/`), anything from Modo, or
 secrets.
+
+## Code style
+
+Everyone's code is held to the same standard, the maintainer's own
+agents included. Reviewers check pull requests against
+[docs/CODE_REVIEW.md](docs/CODE_REVIEW.md); the first rule is checked by
+CI.
+
+1. **Short functions: at most 150 code lines.** Blank lines and comments
+   don't count, so explaining a function never costs anything. When a
+   function grows past that, split it into steps with names that say what
+   each step does. CI runs `scripts/function-size.py --check` on every
+   pull request and fails on a function over the limit.
+
+   Some older functions are longer than that. They're listed in
+   `scripts/function-size-allowlist.txt` with their size on 2026-12-01,
+   and each may shrink but never grow. Nobody may add a line to that file
+   or raise a number in it; CI compares it with `main`'s copy. If your
+   change makes a listed function shorter, run
+   `python3 scripts/function-size.py --update` and commit the file, so it
+   can't grow back. Moving a function to another file is fine: the check
+   follows it by name.
+
+   Why 150: about two screens of code. Long enough for a panel or a
+   command's big `match`, short enough to hold in your head while you
+   read it.
+2. **Name your numbers.** A number whose meaning isn't obvious goes in a
+   named constant (`const SNAP_RADIUS_PX: f32 = 8.0;`) with a comment
+   saying where it comes from and what changing it does. Fine as bare
+   numbers: `0`, `1`, `2`, `0.5`, `-1`, unit conversions spelled out
+   (`* 1000.0` next to "mm"), indexes into short fixed arrays, and test
+   data. When the same tuning value appears twice, it's a constant.
+3. **One job per function.** A function either works something out,
+   changes the scene, or draws/handles input, not all three. If you need
+   "and" to describe what it does, it's probably two functions. Geometry
+   and commands stay in `operandi-core`; the app turns input into calls
+   and draws the result.
+4. **Say why, not what.** Comments explain decisions, units and surprises
+   (spec rule IDs and UI bible numbers welcome). Names explain the rest.
+
+These apply to new and changed code. Don't reformat code you aren't
+otherwise changing just to meet them; splitting the old giants is its
+own planned work.
 
 ## Reporting bugs
 
