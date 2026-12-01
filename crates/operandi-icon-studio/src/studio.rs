@@ -1450,10 +1450,12 @@ pub enum Sample {
     ExportObj,
     /// USDZ export: a page with a yellow band and an arrow out.
     ExportUsdz,
+    /// Cage Deformer: a clay ball pulled by the new wire cage round it, one corner selected and drawn out.
+    CageDeformer,
 }
 
 impl Sample {
-    pub const ALL: [Sample; 582] = [
+    pub const ALL: [Sample; 583] = [
         Sample::Cube,
         Sample::SelectedFace,
         Sample::Sphere,
@@ -2036,6 +2038,7 @@ impl Sample {
         Sample::ExportGltf,
         Sample::ExportObj,
         Sample::ExportUsdz,
+        Sample::CageDeformer,
     ];
 
     /// File stem and icon slug.
@@ -2623,6 +2626,7 @@ impl Sample {
             Sample::ExportGltf => "export-gltf",
             Sample::ExportObj => "export-obj",
             Sample::ExportUsdz => "export-usdz",
+            Sample::CageDeformer => "cage-deformer",
         }
     }
 
@@ -11779,6 +11783,62 @@ fn sample_mesh(sample: Sample) -> Result<Mesh> {
         Sample::ExportGltf => export_page("New")?,
         Sample::ExportObj => export_page("Ink")?,
         Sample::ExportUsdz => export_page("Selected")?,
+        Sample::CageDeformer => {
+            // The cage: a box of new wire with its top right corner drawn
+            // out (selected); the ball inside leans after it.
+            let h = 0.36;
+            let pull = DVec3::new(0.16, 0.14, -0.16);
+            let corner = |x: f64, y: f64, z: f64| {
+                let p = DVec3::new(x, y, z) * h;
+                if x > 0. && y > 0. && z < 0. {
+                    p + pull
+                } else {
+                    p
+                }
+            };
+            let mut parts = vec![deformed(ball(DVec3::ZERO, 0.27, CLAY)?, |v| {
+                let toward = pull.normalize();
+                let w = (v.dot(toward) / 0.27).max(0.0);
+                v + pull * 0.6 * w * w
+            })];
+            let s = [-1., 1.];
+            for &a in &s {
+                for &b in &s {
+                    parts.push(tube(
+                        &[corner(-1., a, b), corner(1., a, b)],
+                        0.025,
+                        8,
+                        "New",
+                    )?);
+                    parts.push(tube(
+                        &[corner(a, -1., b), corner(a, 1., b)],
+                        0.025,
+                        8,
+                        "New",
+                    )?);
+                    parts.push(tube(
+                        &[corner(a, b, -1.), corner(a, b, 1.)],
+                        0.025,
+                        8,
+                        "New",
+                    )?);
+                }
+            }
+            for &x in &s {
+                for &y in &s {
+                    for &z in &s {
+                        let tag = if x > 0. && y > 0. && z < 0. {
+                            "Selected"
+                        } else {
+                            "New"
+                        };
+                        let r = if tag == "Selected" { 0.07 } else { 0.045 };
+                        parts.push(ball(corner(x, y, z), r, tag)?);
+                    }
+                }
+            }
+            merge(parts)?
+        }
         Sample::LayoutPaint => {
             let pal: Vec<(f64, f64)> = (0..20)
                 .map(|k| {
