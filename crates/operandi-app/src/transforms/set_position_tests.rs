@@ -1,6 +1,6 @@
 //! Synthetic SP panel/dialog/command checks; native input is separate.
-use super::tests::{draw, key, pointer};
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 use egui::accesskit::{self, Role};
 const SIZE: Vec2 = vec2(1440., 900.);
 fn context() -> Context {

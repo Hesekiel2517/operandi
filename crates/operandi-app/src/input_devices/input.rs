@@ -39,6 +39,11 @@ pub enum GestureKind {
     Haul(Box<crate::haul_view::HaulDrag>),
     SketchStroke(SketchStroke),
     Primitive(crate::primitive_input::Gesture),
+    /// #145: dragging only the Automatic Action Center's centre, at the
+    /// press-time centre's height above the work plane (center_drag.rs).
+    CenterDrag {
+        height_from: glam::DVec3,
+    },
     /// Dragging a camera or light handle (CL-14).
     ItemHandle(crate::camera_light_handles::Grab),
     /// Dragging falloff handle `handle` from the falloff as it was at the press.
@@ -411,8 +416,9 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("Axis Rotate", "Alt+Shift+E"),
     ("Scale", "R"),
     ("Drop", "Q"),
-    // CV-03 / UIC-66: Space opens Mini Properties (a fixed key, see
-    // mini_properties.rs); its old mode cycle moves here.
+    // CV-03 / UIC-66: Space opens Mini Properties by default; both are
+    // remappable (Jason, 2026-11-30), e.g. Space for Select Next Mode.
+    (crate::mini_properties::ACTION, "Space"),
     ("Select Next Mode", "Alt+Shift+Space"),
     // macOS standard chords, requested by Jason (undo is not in the
     // default-shortcuts spec). Text fields keep their own Cmd+Z.
@@ -613,12 +619,22 @@ pub const ACTIONS: &[(&str, &str)] = &[
     (crate::pie_menu::TOGGLES_LINE, "Ctrl+1"),
     (crate::pie_menu::FALLOFFS_LINE, ""),
     (crate::pie_menu::ACTION_CENTERS_LINE, ""),
+    // #144 (Leo, 2026-11-29): Option+A / W / S choose Automatic, Origin
+    // (the world origin) and Selection, as the mode bar's Action Center
+    // menu does. Free in the factory map; remappable.
+    ("Action Center Automatic", "Alt+A"),
+    ("Action Center Origin", "Alt+W"),
+    ("Action Center Selection", "Alt+S"),
     (crate::pie_menu::MODELING_LINE, ""),
     // Jason, 2026-11-27: its own key; Alt+Space stays for UIC-63.
     (crate::pie_menu::PANELS_LINE, "Ctrl+3"),
     // Layouts stage 2 (UIC-18, LAY-32): "Ctrl" is the real Control key on
     // macOS (Cmd+Shift+Tab and Cmd+` are the system's).
     (crate::pie_menu::LAYOUTS_LINE, "Ctrl+`"),
+    // The Windows pie (window_pie.rs): Option+Space, as Leo asked
+    // (2026-11-29). Deviates from UIC-63, which gives Alt+Space to the
+    // quick-access popover (not built yet); WIN-PIE-Q2 asks the maintainer.
+    (crate::window_pie::PIE_LINE, "Alt+Space"),
     // Ctrl+Shift+Tab pages the tool tabs now (tool-tab-cycling v1.1,
     // Jason 2026-11-25): the switcher keeps Layout > Recent Layouts….
     ("Layout Switcher", ""),
@@ -841,6 +857,9 @@ pub fn load_bindings(path: &std::path::Path) -> std::collections::BTreeMap<Strin
         crate::pie_menu::SELECTION_LINE,
         crate::pie_menu::SHADING_LINE,
         crate::pie_menu::TOGGLES_LINE,
+        "Action Center Automatic",
+        "Action Center Origin",
+        "Action Center Selection",
         crate::tool_tab_cycle::NEXT,
         crate::tool_tab_cycle::PREVIOUS,
     ]
@@ -957,11 +976,6 @@ fn chord_on(text: &str, cmd_is_ctrl: bool) -> Option<(Modifiers, eframe::egui::K
             } else {
                 eframe::egui::Key::from_name(part)?
             };
-            // Plain Space is reserved for navigation and the mode cycle;
-            // with a modifier (Ctrl+Space opens the view pie) it binds.
-            if key == eframe::egui::Key::Space && mods.is_none() {
-                return None;
-            }
             return Some((mods, key));
         }
         match part.to_ascii_lowercase().as_str() {

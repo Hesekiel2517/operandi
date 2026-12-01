@@ -11,10 +11,11 @@ locators, groups) as a tree, with children under their parents. It is the
 
 | Part | What it does |
 |---|---|
-| **Add Item ▾** | Adds a new item; the arrow lists every kind (mesh, camera, light, locator, group and more). |
+| **Add Item ▾** | Adds a new item; the arrow lists every kind (mesh, camera, light, locator, group, Instancer and more). |
 | **Select**, **Filter**, **Sel** | Select items by type, show only some kinds of item, and show only the selected items. |
 | **Notes**, **F** | Show the items' notes column; **F** is a filter field to find items by name. |
 | Eye column | Click to hide or show an item; drag down the column to change several. |
+| Target column | Next to the eye. In **Vertices**, **Edges** and **Polygons** mode it shows four squares on each mesh: the orange one is the active mesh, the one component tools work on. In **Items** mode it shows a cross on every item: the orange one is the transform target, the item the tools put their handle on and turn about. Click another to change it. |
 | Name column | The items, as a tree. The scene itself is the top row. |
 
 ## Common tasks
@@ -28,10 +29,23 @@ locators, groups) as a tree, with children under their parents. It is the
   item in the **3D view** and drag it onto a row of the list: onto a row
   parents it there, between two rows puts it there.
 - **Hide an item**: click its eye.
+- **Choose the item to transform about**: in **Items** mode, click the
+  cross next to an item. It becomes the transform target and the handle
+  of **Move**, **Rotate** or **Scale** jumps to it. The other selected
+  items stay selected and move with it; an item that wasn't selected is
+  added to the selection.
 - **Right-click** a row for that item's menu.
+- **Mesh steps**: a mesh with [Mesh Stack](mesh-stack-tool-steps.md)
+  steps has a small gear on its row, and its steps show under it, the
+  last one on top. Click a step to see its values in **Properties**,
+  click its eye to turn it off or on, and press **Delete** to remove
+  that step (the mesh stays). Right-click it for the same choices.
 
 Pressing **5** switches to Items mode, where clicks in the 3D view select
 whole items.
+**Shift+A** (**View > Frame Selection**) then fits every selected item in
+the view, where it sits in the scene, children of a group included. A
+camera, light or locator is framed by its position.
 
 ## Related
 

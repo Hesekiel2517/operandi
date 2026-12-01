@@ -7,9 +7,9 @@
 //! why, ticks, native keys, order, separators and submenus, in several
 //! app states. `OPERANDI_BLESS_MENUS=1` rewrites them (only for a change
 //! that is meant, listed in docs/SPECIFICATION_QUESTIONS.md).
-use super::*;
 use crate::app_menu::{Entry, Menu, same_shape};
 use crate::form::command_form::{Control, Form, FormRef, Style};
+use crate::*;
 
 fn find_menu(a: &Operandi, ctx: &Context, id: &str) -> Menu {
     a.menu_model(ctx)
@@ -51,6 +51,7 @@ fn user_form(a: &mut Operandi, id: &str, label: &str, controls: Vec<Control>) {
             slot: None,
             columns: None,
             workbench: false,
+            compact_keys: false,
             controls,
         })
         .unwrap();
@@ -252,6 +253,7 @@ fn form_editor_names_a_live_list_as_one_item() {
         slot: None,
         columns: None,
         workbench: false,
+        compact_keys: false,
         controls: vec![both],
     };
     assert!(form.check().is_err());
@@ -473,7 +475,7 @@ fn file_export_lists_every_format() {
         .collect();
     let want: Vec<String> = operandi_core::interchange::ExportFormat::ALL
         .into_iter()
-        .map(crate::file_commands::export_line)
+        .map(crate::files::file_commands::export_line)
         .collect();
     assert_eq!(lines, want);
 }

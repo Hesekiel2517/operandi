@@ -2,9 +2,9 @@
 //! The T-numbers are the spec's acceptance cases. T9 (Cmd+Tab is the
 //! system's) and T13 (Tab in a dialog) need the real OS / are covered by
 //! the dialog tests; T12 (Tab between number fields) by numeric_tab_tests.
-use super::tests::{box_app, draw, pointer};
-use super::*;
+use crate::tests::{box_app, draw, pointer};
 use crate::toolbox::{Category, ToolSet};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 

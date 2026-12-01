@@ -18,8 +18,8 @@
 //!    source and every output mode (MeshBlend brief, Part A step 1).
 use operandi_core::Mesh;
 use operandi_core::meshblend::check;
+use operandi_core::meshblend::corpus;
 use operandi_core::meshblend::{BlendSource, Input, Recipe, Role, evaluate};
-use operandi_core::meshblend_spike::corpus;
 
 fn smooth(mut m: Mesh) -> Mesh {
     m.attributes.representations =
@@ -196,7 +196,7 @@ fn the_cut_faces_beside_strips_have_few_slivers() {
         .filter(|(f, o)| f.vertices.len() == 3 && o.item == 1)
         .count();
     if std::env::var("OPERANDI_B0_PICTURE").is_ok() {
-        use operandi_core::meshblend_spike::picture;
+        use operandi_core::meshblend::corpus::picture;
         let kind: Vec<u8> = b
             .origin
             .iter()

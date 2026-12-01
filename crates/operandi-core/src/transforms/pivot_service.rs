@@ -136,6 +136,7 @@ pub fn selection_based(center: CenterMode) -> bool {
             | CenterMode::SelectionAutoAxis
             | CenterMode::SelectionBorder
             | CenterMode::Local
+            | CenterMode::Part(_)
     )
 }
 
@@ -426,7 +427,9 @@ impl PivotRequest<'_> {
                 crate::transform_vertices(scene)?,
             )],
         };
-        let local_centres = self.context.center == CenterMode::Local;
+        // Part centres (beyond Modo) group like Local's, each part about
+        // a spot on its own box.
+        let local_centres = matches!(self.context.center, CenterMode::Local | CenterMode::Part(_));
         let local_axes = self.context.axis == AxisOrientation::Local;
         let last = self.last_selected_point();
         for (id, mut points) in meshes {
@@ -455,7 +458,12 @@ impl PivotRequest<'_> {
                 } else {
                     std::borrow::Cow::Owned(scene.selection.sole(id))
                 };
-                let clusters = crate::local_clusters(&item.mesh, &points, &selection);
+                let clusters = match self.context.center {
+                    CenterMode::Part(part) => {
+                        crate::part_clusters(&item.mesh, &points, &selection, part, world)
+                    }
+                    _ => crate::local_clusters(&item.mesh, &points, &selection),
+                };
                 let frame = |piece: LocalPiece| {
                     if local_axes {
                         piece.frame(world, primary.basis)
@@ -522,6 +530,11 @@ pub fn item_pivot_frame(context: ActionContext, scene: &Scene) -> Option<Result<
             None => DMat4::IDENTITY,
         };
         let axes = |m: DMat4| {
+            // A leaning item (item_shear.rs) shows its square axes: X as
+            // it is, Y made square to it, as in Item mode.
+            if crate::item_shear::leans(m) {
+                return crate::item_pivots::own_axes(m);
+            }
             let l = DMat3::from_mat4(m);
             DMat3::from_cols(
                 l.x_axis.normalize_or(DVec3::X),
@@ -537,7 +550,7 @@ pub fn item_pivot_frame(context: ActionContext, scene: &Scene) -> Option<Result<
         let basis = match context.axis {
             crate::AxisOrientation::Parent => axes(parent),
             crate::AxisOrientation::Item => axes(world),
-            other => other.basis().unwrap_or(DMat3::IDENTITY),
+            other => other.basis_in(scene).unwrap_or(DMat3::IDENTITY),
         };
         Ok(ActionFrame { center, basis })
     })())

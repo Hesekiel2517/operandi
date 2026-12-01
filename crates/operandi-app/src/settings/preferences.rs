@@ -270,18 +270,22 @@ pub struct PreferencesUi {
     /// The name being typed for Save to Scheme, while that row is open.
     save_name: Option<String>,
     color_status: Option<String>,
+    /// A colour changed during a press (a picker or swatch drag) and the
+    /// colour file isn't written yet: it's written once the press ends, not
+    /// on every move (each write waits for the disk).
+    colors_unsaved: bool,
     /// Reset Preferences… is asking for confirmation.
     pub confirm_reset: bool,
 }
 
-impl super::Operandi {
-    pub(super) fn open_preferences(&mut self) {
+impl crate::Operandi {
+    pub(crate) fn open_preferences(&mut self) {
         self.show_preferences = true;
         self.preferences_ui.schemes = None;
         self.preferences_ui.color_status = None;
     }
     /// Settings apply and save as they change; Close or Escape dismisses.
-    pub(super) fn preferences_window(&mut self, ctx: &egui::Context) {
+    pub(crate) fn preferences_window(&mut self, ctx: &egui::Context) {
         if !self.show_preferences {
             return;
         }
@@ -391,6 +395,13 @@ impl super::Operandi {
                 self.reset_page(self.preferences_ui.page);
             }
         });
+        // A colour changed on the last frame of a press, or the window
+        // closes (or the page changes) before the press ends: write it now.
+        let leaving = open_input_map || close || self.preferences_ui.page != Page::Colors;
+        let pressed = ctx.input(|i| i.pointer.any_down());
+        if let Some(error) = self.save_colors_when_released(pressed && !leaving) {
+            self.color_status(error);
+        }
         if open_input_map {
             self.show_preferences = false;
             self.open_input_map();
@@ -698,13 +709,14 @@ impl super::Operandi {
             });
 
         if changed {
-            let file = color_theme::ColorFile::for_preferences(state.scheme.as_ref());
-            if let Err(error) = file.save(&paths.color_theme()) {
-                status = Some(format!("Colours changed; could not save them: {error}"));
-            }
+            state.colors_unsaved = true;
             ui.ctx().request_repaint();
         }
         let folder = (import || export).then(|| crate::file_chooser::split(paths.open_dialog()).0);
+        let pressed = ui.input(|i| i.pointer.any_down());
+        if let Some(error) = self.save_colors_when_released(pressed) {
+            status = Some(error);
+        }
         if let Some(status) = status {
             self.color_status(status);
         }
@@ -733,12 +745,28 @@ impl super::Operandi {
         }
     }
 
+    /// Writes the colour file once no press is under way. The colours
+    /// apply live on every move (UIC-51); writing waits for the disk, so a
+    /// picker or swatch drag writes once, when it ends. Returns the error
+    /// to show when the write failed.
+    fn save_colors_when_released(&mut self, pressed: bool) -> Option<String> {
+        if !self.preferences_ui.colors_unsaved || pressed {
+            return None;
+        }
+        self.preferences_ui.colors_unsaved = false;
+        let paths = self.environment.paths();
+        let file = color_theme::ColorFile::for_preferences(self.preferences_ui.scheme.as_ref());
+        file.save(&paths.color_theme())
+            .err()
+            .map(|error| format!("Colours changed; could not save them: {error}"))
+    }
+
     fn color_status(&mut self, message: String) {
         self.preferences_ui.color_status = Some(message.clone());
         self.status = message;
     }
 
-    pub(super) fn import_color_scheme(&mut self, source: &std::path::Path) {
+    pub(crate) fn import_color_scheme(&mut self, source: &std::path::Path) {
         let paths = self.environment.paths();
         let message = match color_theme::import_scheme(source, &paths.color_schemes()) {
             Ok((scheme, colors, count)) => {
@@ -759,7 +787,7 @@ impl super::Operandi {
         self.color_status(message);
     }
 
-    pub(super) fn export_color_scheme(&mut self, mut path: std::path::PathBuf) {
+    pub(crate) fn export_color_scheme(&mut self, mut path: std::path::PathBuf) {
         if path.extension().is_none() {
             path.set_extension("json");
         }
@@ -779,10 +807,10 @@ impl PreferencesUi {
     }
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// Put one page's preferences back to factory values, apply and save
     /// them. Pages that share a file keep the other pages' values.
-    pub(super) fn reset_page(&mut self, page: Page) {
+    pub(crate) fn reset_page(&mut self, page: Page) {
         let paths = self.environment.paths().clone();
         let mut errors = Vec::new();
         let mut note = |r: std::io::Result<()>| {
@@ -961,7 +989,7 @@ impl super::Operandi {
     }
     /// Every page back to factory values (Edit > Reset Preferences…). The
     /// input map, saved colour schemes and viewport presets are kept.
-    pub(super) fn reset_all_preferences(&mut self) {
+    pub(crate) fn reset_all_preferences(&mut self) {
         for page in Page::ALL {
             self.reset_page(page);
         }
@@ -988,7 +1016,7 @@ impl super::Operandi {
         self.clear_fields();
     }
     /// Reset Preferences… confirmation.
-    pub(super) fn reset_preferences_dialog(&mut self, ctx: &egui::Context) {
+    pub(crate) fn reset_preferences_dialog(&mut self, ctx: &egui::Context) {
         if !self.preferences_ui.confirm_reset {
             return;
         }

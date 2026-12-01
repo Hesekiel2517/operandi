@@ -1,8 +1,8 @@
 //! Rig phase 4 in the app: the Animate > Constrain / Hierarchy menus and
 //! the Channel Links window run `operandi.rig.*` lines; driven channels
 //! show the driven light; Compensation is kept in the preferences.
-use super::*;
 use crate::tests::{box_app, draw};
+use crate::*;
 
 const SIZE: egui::Vec2 = egui::vec2(1400., 900.);
 

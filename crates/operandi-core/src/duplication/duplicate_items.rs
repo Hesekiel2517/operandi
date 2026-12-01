@@ -72,7 +72,7 @@ pub fn replicating(p: &crate::DuplicateParameters) -> bool {
 }
 
 /// The mesh item `id` shows: its own, or its instance chain's source.
-fn shown_mesh_source(scene: &Scene, id: u64) -> u64 {
+pub(crate) fn shown_mesh_source(scene: &Scene, id: u64) -> u64 {
     scene.instance_source(id).unwrap_or(id)
 }
 
@@ -98,7 +98,7 @@ pub fn copier_sources(scene: &Scene) -> Vec<u64> {
 }
 
 /// Names after `base` that aren't taken, like Duplicate: "Name (2)", ...
-fn copy_name(base: &str, taken: &mut BTreeSet<String>) -> String {
+pub(crate) fn copy_name(base: &str, taken: &mut BTreeSet<String>) -> String {
     let name = (2..)
         .map(|n| format!("{base} ({n})"))
         .find(|n| !taken.contains(n))
@@ -108,7 +108,8 @@ fn copy_name(base: &str, taken: &mut BTreeSet<String>) -> String {
 }
 
 /// A transform from a world matrix under `parent_world`, keeping a
-/// negative scale (instances can't re-make their mesh).
+/// negative scale (instances can't re-make their mesh) and a lean
+/// (item_shear.rs).
 pub(crate) fn local_transform(parent_world: DMat4, world: DMat4) -> Result<crate::Transform> {
     let local = parent_world.inverse() * world;
     // A mirroring matrix: split off a mirror on X (where the plain Mirror
@@ -124,13 +125,15 @@ pub(crate) fn local_transform(parent_world: DMat4, world: DMat4) -> Result<crate
         return Err("The copy's transform isn't finite".into());
     }
     let [x, y, z] = crate::scene::RotationOrder::Xyz.angles(rotation).to_array();
-    Ok(crate::Transform {
+    let plain = crate::Transform {
         translation,
         rotation: DVec3::new(x, y, z),
         scale,
         zxy: false,
         order: None,
-    })
+        shear: glam::DVec3::ZERO,
+    };
+    Ok(crate::item_shear::or_leaning(plain, local))
 }
 
 /// A fresh copy of `item` with id `id`: an instance of `mesh_source` or an
@@ -139,6 +142,7 @@ fn fresh(item: &Item, id: u64, instance_of: Option<u64>) -> Item {
     let mut copy = item.clone();
     copy.id = id;
     copy.source_id = None;
+    copy.usd_origin = None;
     copy.source_display_name = None;
     if instance_of.is_some() {
         copy.instance_of = instance_of;

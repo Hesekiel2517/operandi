@@ -5,15 +5,18 @@
 The entries of the **Item** menu, in order. A **▸** opens a submenu. Keys in brackets run the entry; the `code` is the command it runs.
 
 - **Create Environment** · `item.create environment`
+- **Add Reference…** · `reference.add`
 - **Freeze Instancer** · `Freeze Instancer`
 - **Transform ▸**
   - **Reset Position** · `transform.reset translation`
   - **Reset Rotation** · `transform.reset rotation`
   - **Reset Scale** · `transform.reset scale`
+  - **Reset Shear** · `transform.reset shear`
   - **Reset All** · `transform.reset all`
   - **Freeze Position** · `transform.freeze translation`
   - **Freeze Rotation** · `transform.freeze rotation`
   - **Freeze Scale** · `transform.freeze scale`
+  - **Freeze Shear** · `transform.freeze shear`
   - **Freeze All** · `transform.freeze all`
 - **Primitive ▸**
   - **Cube** · `Cube`

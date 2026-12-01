@@ -32,6 +32,10 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi().undo(),
     action("Freeze Instancer", Items, "Turns the selected Instancer into a group of instance items, one per copy, at the same places; the Instancer and its point cloud go (missing-tools-g8 RP-5).")
         .aliases(&["Freeze Replicator"]).operandi().undo(),
+    action("Assign Instance Ids", Items, "Gives each point of the selected Instancer's point cloud a stable instance id (the Replica Id map), so copies keep their random values and density when points are added, deleted or reordered.")
+        .aliases(&["Assign Replica Ids"]).operandi().undo(),
+    action("Convert to Instancer", Items, "Turns the other selected meshes that are copies of the primary selected mesh (same points, moved, turned or uniformly scaled, also when baked into the vertices) into one Instancer of it with a point per copy; mirrored or different meshes stay as they are.")
+        .aliases(&["Convert to Replicator"]).operandi().undo(),
     action("Flip", Modeling, "Reverses the selected polygons.")
         .modo("poly.flip").undo(),
     action("Flip It", Modeling, "Mirrors the selected polygons across an axis through the selection's centre, facing out; with no axis, asks for one.")
@@ -116,7 +120,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi().ui(),
     action("Relax Mesh", Modeling, "Opens Relax Mesh: evens out the selected points (whole mesh with nothing selected); open borders stay put.")
         .operandi().aliases(&["Relax Mesh..."]).ui(),
-    // Taz' kits (heat_weight.rs, auto_part.rs). Bare, each opens its
+    // Taz' kits (heat_weight.rs, auto_part.rs, skeleton_tool.rs). Bare, each opens its
     // dialog; with arguments it runs at once.
     script("operandi.heatWeight", Modeling, "Writes a weight map falling off with the distance across the surface from the selection (heat method); bare, opens the dialog.")
         .aliases(&["Heat Weight..."])
@@ -127,6 +131,11 @@ pub(super) const COMMANDS: &[Entry] = &[
         .aliases(&["Auto Part by Distance..."])
         .args(&[opt("distance", FLOAT, N, Some("0")), opt("space", ArgType::Choice(&["xz", "xy", "yz", "xyz"]), N, Some("xz")), opt("prefix", TEXT, N, Some("")), opt("random", BOOL, N, Some("true")), opt("seed", INT, N, Some("0"))])
         .example("operandi.autoPart distance:0.1 space:xyz random:false prefix:Part_")
+        .operandi().undo(),
+    script("poly.skeleton", Modeling, "Straight Skeleton: replaces each flat piece of the selected polygons (all with none selected) by its skeleton, a hip roof, a skeleton-based inset, or adds offset copies; bare, opens the dialog.")
+        .aliases(&["Straight Skeleton..."])
+        .args(&[opt("mode", ArgType::Choice(&["skeleton", "roof", "inset", "offset"]), N, Some("skeleton")), opt("height", FLOAT, N, Some("0")), opt("scale", FLOAT, N, Some("100")), opt("offset", FLOAT, N, Some("0.1")), opt("shift", FLOAT, N, Some("0")), opt("steps", INT, N, Some("1"))])
+        .example("poly.skeleton mode:roof scale:50 height:0.2")
         .operandi().undo(),
     script("sculpt.relaxMesh", Modeling, "Relax Mesh with these values and no dialog; bare, opens the dialog.")
         .args(&[

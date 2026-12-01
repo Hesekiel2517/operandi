@@ -473,8 +473,8 @@ Built:
 - IT-PHY-01: changing the rotation order (Properties) keeps the angles, so
   the item turns. Only XYZ and ZXY exist in Operandi.
 - IT-PHY-04: Ctrl+Shift dragging an item handle moves a copy and leaves the
-  original. Provisional: the copy is independent, not a linked instance
-  (Operandi has no instances).
+  original. The transform tools' Duplicate Mode (#184, TDM-Q01..Q03) picks
+  an ordinary copy (default) or a Mesh Instance.
 - SEL-PHY-03: Shift+Cmd on a polygon outside a selected perimeter selects
   the row between it and the last pick; inside a perimeter it still fills.
 - AL-PHY-02…04: Add Loop Shift-click is an ordinary click, Ctrl-click the
@@ -1435,8 +1435,9 @@ Built from the docs-only v0 spec. Every value below lives in
   the film frame with a small "up" triangle (0.3 m scale). Directional light:
   a disc with a 1 m arrow and four short rays along its direction. White,
   selection colour when selected (theme colour "Cameras and Lights").
-  Clicking a shape in a view doesn't select it yet; use the Items list.
-  Items rows show placeholder line glyphs until generated icons exist.
+  In Item mode a click within 6 points of a shape's line selects it
+  (#130, 2026-11-29); shapes win over meshes behind them, as they draw on
+  top (provisional). Items rows show placeholder line glyphs until generated icons exist.
 - CL-Q11 Camera view / undo. The view menu's "Camera" looks through the
   render camera (the one chosen with Make Render Camera, else the first
   camera). Orbit, pan and dolly use the normal mappings and move the camera
@@ -2564,7 +2565,8 @@ defined; most keep Operandi's behaviour so far. Readings to confirm:
   movement on a point, edge or polygon switches to its mode and selects
   just it (one undo step for the mode, one for the pick). Off, the click
   still opens the selection menu. Does the reference also select it?
-- **PREF-Q13 X-ray transparency.** Transparency: Selection is the hidden
+- **PREF-Q13 X-ray transparency.** Transparency: Selection (labelled Hidden
+  Selection Opacity since 2026-11-29, same saved key) is the hidden
   selection's opacity, 50 % by default (#69, 2026-11-28; it was 0 %, hidden,
   which read as missing); drawn on the
   graphics card for selected points, edges and polygon wire. Handles: the
@@ -2785,6 +2787,11 @@ Decided 2026-11-06 (settled defaults, not provisional):
   (Deformers, Dynamics, Falloffs, Forces, Particles, Procedural, Volumes,
   Other) are gone, and so is Show unsupported. An entry returns when
   Operandi can make its type.
+- **IL-Q5 Instancer in Add Item (issue #134, 2026-11-29, provisional).**
+  Particles returns with one entry, Instancer (key `replicator`): an
+  empty Replicator at the origin, no Point Source or Prototype ("(none)"
+  in Properties) until picked, undo step "New Instancer". Is Particles the
+  right category, and should a selected mesh become its Prototype?
 
 Provisional:
 
@@ -4058,8 +4065,8 @@ provisional.
 - Row icon (Jason, 2026-11-08): a little blue folder (painted
   placeholder, theme colour `items.group_locator_icon`); the Texture
   Group's folder stays in the row's text colour.
-- Viewport picking: like cameras and lights (CL-Q09), clicking a Group
-  Locator's shape in a view doesn't select it; use the Items list.
+- Viewport picking: like cameras and lights (CL-Q09), a click on a Group
+  Locator's shape selects it in Item mode (#130).
 
 ## Multiple active meshes, stage 1 (2026-11-08, branch multi-active-meshes)
 
@@ -4686,6 +4693,13 @@ whose Texture Locator is Planar, Item mode.
   every button (button mask all), so 3DxWare should hand presses to
   Operandi instead of running its own assignment. To confirm on the live
   puck that a button with a 3DxWare action does only Operandi's shortcut.
+- **SM-Q08 Push/pull zoom missing on Windows.** A tester with a SpaceMouse
+  Enterprise on Windows (raw HID, 2026-12-01) can pan and orbit but never
+  zoom. Not reproduced (no Windows puck here); the zoom code is covered by
+  tests, so the push/pull axis probably never arrives. Built: live Cap
+  Pushes / Cap Turns readouts on the 3D Mouse page to show what arrives,
+  and Zoom With (Push/Pull default, Lift/Press) as a workaround.
+  Provisional until the tester's readout says which it is.
 
 ## Slider min/max labels (ui.slider_min_max_labels, approved change to UIC-90)
 
@@ -6308,6 +6322,7 @@ Built to the most conservative reading; each is provisional and easy to change.
 - **SS-Q14** "Don't ask again" on the pick-up question is kept with the dialog settings (UIC-95 memory), not yet in the Preferences window. Clearing it needs a Preferences row.
 - **SS-Q15** (spec Q15) Hidden args `tension`, `material`, `part`, `uvmap`, `uvProj`, `cenU`, `cenV`, `rotU` are accepted by `tool.attr solid.sketch`, stored with the sketch and unused.
 - **SS-Q16** (spec Q16) Symmetry is ignored.
+- **SS-Q17** (spec 5.5, #128) Override, Jason 2026-11-29: picking a stored sketch up again rebuilds only the sketch's own polygons; the layer's other geometry stays (the spec rebuilds the whole layer). The sketch's polygons are the ones matching its cage point for point; one edited since Drop stays as an ordinary polygon.
 
 ## Draw point modes, repeat transform, drag snap (specs draw-edit-repeat-snap-2026-11-13) — 2026-11-13 (branch draw-edit-repeat-snap)
 
@@ -6322,6 +6337,7 @@ Built to the most conservative reading; each is provisional.
 - **DSN-Q6** (DSN-Q2) No hysteresis: leaving Inner Range lets the point go.
 - **DSN-Q7** (DSN-Q4) Pen has no Straight Line / Right Angle / World Axis targets in Operandi yet, so DSN-11 has nothing to act on.
 - **DSN-Q8** With snapping off, a dragged or placed Curve/B-Spline/Bezier point still joins another mesh point within 8 px (the existing join for Draw Patch). Should it, given DSN-T03/T06?
+- **DRW-Q150** (#150, Leo 2026-11-29; beyond CV-20, needs Jason's OK) A plain click on a Curve, B-Spline or Bezier in Polygons mode, with no tool on, turns on that Draw tool in Edit mode on it (Preferences > Selection: Selecting a Curve Opens Its Tool, default on). In Edit mode a plain click past its points leaves the tool and selects as usual. Shift/Ctrl clicks, the lasso and clicks under a modeling tool never open it. *Provisional.*
 ## Direct Caustics and Absorption Distance — 2026-11-13 (branch whiskey-caustics), provisional
 
 - **DC-Q01 Light kinds.** Spot, point, area and directional lights all cast
@@ -9206,6 +9222,13 @@ Spec: `docs/BEHAVIOR-USD-IMPORT.md` (Operandi's own format choice; Blender
   colour maps; the report names them. Guide and proxy purpose meshes are
   left out and named; `resetXformStack` is read as an ordinary local
   transform, with a note.
+  Provisional (2026-11-29, hydra-h4): a constant `displayColor` on
+  polygons with no bound material now shades them, as Hydra draws it: a
+  Material Group per colour, tag `displayColor_RRGGBB` (8-bit sRGB hex),
+  base colour the linear value (Pixar's Kitchen Set came in grey). Bound
+  polygons and Materials: None keep the old behaviour. A per-point or
+  per-corner displayColor stays a colour map and doesn't tint unbound
+  polygons yet.
 - **USD-IQ14** (fixed in U6) Found while testing USD-T3: the exporter writes the
   imported roughness picture layer of a MaterialX material as a plain
   value ("Procedural or layered textures written as plain values"); base
@@ -10080,7 +10103,14 @@ BEHAVIOR-ACS-FEATURES v1 (ACS-xx there; ACSF here so they don't clash with the a
 - ACSF-Q04 ACS-22 module options (vertebrae, neck joints, twist joints) are one set for the rig, shared by both sides of a mirrored pair. Lowering a count that would delete bound joints is refused ("unbind it…"). Provisional.
 - ACSF-Q05 ACS-23/25 serial pieces: vertebrae and twist joints sit evenly in line along the line between two guides, as joints of the chain (so they take weights), not yet twist-spreading drivers; that waits for controllers. Provisional.
 - ACSF-Q06 ACS-34 Fit Guides to Mesh: the rig root goes to the mesh's floor at its bounds centre, Reference Size becomes its height, guides go to the Biped template, then each is centred inside the mesh by rays: spine and head front to back, arm joints up-down and front to back, leg joints across (from their own side) and front to back, the head top, fingertip and toe tip to the mesh's surface. Assumes a T pose facing +Z with the character's left on +X. Provisional.
-- ACSF-Q08 ACS3 port phase 2 step 1 (`acs3_controllers.rs`): FK controllers follow ACS3's Biped preset for which joints have one, their names, chains and shape kinds; their sizes are ours. ACS3 drives its spine with Upper and Lower controllers through a spline and its shoulders by an aim target; here both are plain FK (Hips, Vertebra Tweaks, Upper; Shoulder Base) until the spline and IK steps. Joints follow by a Transform constraint holding the rest offset. A controller drag turns it about the view direction. Provisional.
+- ACSF-Q08 ACS3 port phase 2 step 1 (`acs3_controllers.rs`): FK controllers follow ACS3's Biped preset for which joints have one, their names, chains and shape kinds; their sizes are ours. ACS3 drives its spine with Upper and Lower controllers through a spline and its shoulders by an aim target; here both are plain FK (Hips, Vertebra Tweaks, Upper; Shoulder Base) until the spline and IK steps (the spine since step 2, ACSF-Q09). Joints follow by a Transform constraint holding the rest offset. A controller drag turns it about the view direction. Provisional.
+- ACSF-Q09 ACS3 port phase 2 step 2 (`acs3_spline_spine.rs`, from the Biped preset's Spine rig): Lower at Vertebra 1 (turned like the hips bone, the Hips under it) and Upper at the chest; vertebra points blended between them by two smooth falloffs over the Vertebra 1 to chest distance, each output aimed at the next point with a deformed up point, the chest output turned with Upper, lengths kept. Ours: "smooth" read as smoothstep (3t²−2t³); the two influences blended linearly by a Position Constraint on two pins, where ACS3's normalizing folder blends by dual quaternions (differs only when Lower and Upper turn far apart); controller box sizes halved from the preset (reference size 2). Stretch, Isolate Orientation and the Spine panel wait for the stretch-and-panels step. Provisional.
+- ACSF-Q10 ACS3 port phase 2 step 3 (`acs3_ik.rs`, from the Biped preset's Leg and Arm rigs): IK legs on and arms off by default; the reverse foot RevHeel > RevFootTip > RevFootBall > ankle goal, RevFootToes under RevFootTip; knee pole in front of the knee, elbow pole behind; Hand_IK at the wrist. Built as the two-bone IK solver on each limb's FK controller chain plus Rotation constraints (foot or hand to its goal, toes to RevFootToes). Ours: pole distances (0.36 and 0.3 of the reference size), shape sizes; bank pivots, foot twist, knee orientation and IK stretch wait for the stretch-and-panels step. Provisional.
+- ACSF-Q11 ACS3 port phase 2 step 4 (`acs3_ikfk.rs`, from `rs/ikfk.py`): a limb's switch is its IK amount (the two-bone IK's Blend and the end and toes controllers' Rotation Influence); matching on by default (to FK: FK controllers take the posed IK worlds; to IK: the hand IK controller, or the reverse foot moved by its heel, puts the goal on the FK end, and the pole goes to the middle's bend side at its old distance). In Animate a limb shows only its mode's controllers. Ours: the switch sets values, not keys (ACS3 keys both modes at the switch frame); toggle picks IK below 0.5. Provisional.
+- ACSF-Q12 ACS3 port phase 2 step 5 stretch (`acs3_stretch.rs`, from the Biped preset's `*Stretch (Ctrl)` items): a Leg or Arm Stretch's Z scale lengthens both of the limb's bones (it moves the middle and end controllers out along their rest offsets; ACS3's leg wiring lengthens the thigh) and its X/Y scale squashes the two limb joints (their Transform constraints' scale offset, so twist joints squash too and controllers keep their size); Neck Stretch lengthens the neck segments and moves the head out; Head, Spine Hips and Spine Chest Stretch scale their joint; Root Stretch scales the Root controller (it follows the Root by Position and Rotation constraints instead of hanging from it). Stretch controllers hang from the controller of their part, at the middle of its first bone. Shoulder, hand, finger, jaw and eye stretch aren't made. Cylinder sizes are the preset's halved (reference size 2). Provisional.
+- ACSF-Q13 ACS3 port phase 2 step 5 panels (`acs3_panels.rs`): Leg, Arm, Spine, Neck and finger panels with ACS3's channel names and defaults, except SoftIK, which defaults to 0 (ACS3: 0.01; Operandi's two-bone Soft eases the last share of the reach, so 0.01 moved the rest pose); the arms' IKFKBlend starts at 0 (FK) as before. IKFKBlend links to the two-bone Blend and the hand/foot/toes Rotation Influence; a rig built before panels keeps its pieces' Blend and Stretch as the panel's values. IndControllersVisible off hides that neck's or finger's segment controllers in Animate. Spine StretchAmount is the Influence of Position constraints pulling each spine output after the first (and the chest's) onto the point it aims at. Panel places and sizes are ours. Not made: Base (its only channel is CycleMode), Head, Shoulder and Eyes panels, IsolateOrientation, AutoSteppedBlending, the head's targeting channels. Provisional.
+- ACSF-Q14 ACS3 port phase 2 step 5 twist (`acs3_twist.rs`): a Twist Constraint on each limb joint and twist joint turns it about its own bone by Amount times the twist of a source controller in a reference frame (swing-twist split about the rest bone). Upper sections (thigh, upper arm): source its own controller, reference the controller above; the joint takes Auto x (Minimum - 1), so at Minimum 0 it doesn't twist. Lower sections (shin, forearm): source the foot or hand controller, reference the section's controller; the joint takes Auto x Minimum. Twist joint i of n adds Auto x (Maximum - Minimum) x i/n on top of its section joint, so the last one has the Maximum. Manual Twist isn't wired. Provisional.
+- ACSF-Q15 ACS3 port phase 2 step 5 reverse foot (`acs3_ik.rs`): RevHeel > RevFootTip > BankInner > BankOuter > BallDriven > RevFootTwist (Ctrl) > ankle goal, with RevFootBall (Ctrl) and RevFootToes (Ctrl) under the tip. RevFootBall's local rot.X, when positive, turns BallDriven (heel lift); its rot.Z splits by max/min onto the bank pivots, the side lifting the outer edge rolling on the inner pivot on both feet (ACS3 assigns min to inner, max to outer; the sign mapping is ours). The ball's negative rot.X (ACS3 sends it to the toes) does nothing yet. KneeOrientation (Ctrl) is a ring at the knee round the hip-to-ankle line; its turn from rest (rot.Z) is the two-bone Orient. Provisional.
 - ACSF-Q07 ACS3 port phase 1 (`acs3_biped.rs`, from ACS3's own source): ACSF-Q03 for the ACS3 Biped follows ACS3 (right guides drive their left twins, the whole matrix mirrored) when both sides or only centre guides moved; the moved side still leads when only one did. ACSF-Q05 follows ACS3: twist joints are leaves of their limb joint at i/(n+1), turned like it. Still ours: extra Neck Joints spread from Neck Seg 1 to the Head Base (ACS3's Biped neck has none), and Fit to Mesh's per-guide rays (ACS3 fits by hand; thigh guides, being the hip joints inside the pelvis, are only centred front to back); face, eye, finger and foot-pivot guides keep their template places relative to their parent. Provisional.
 
 - RG-Q90 Items list rig rows (rig-items-list): a piece row selects its item and stays marked; renaming stores the piece's own name (`operandi.rig.rename`, empty = the kind's label); the eye column is the piece's Enable; IK pieces delete with Remove IK. A skin row (SK-36) opens to its joint influences; its menu has Enable, Bake Weights, Duplicate and Freeze, Delete (Unbind, Setup only); Rename, Duplicate and plain Freeze (which must ask first) aren't there yet. Provisional.
@@ -10284,6 +10314,7 @@ Built: what a press off the handle does under each Action Center (`ActionContext
 - ACR-Q18 Gone with VAC-Q02: a press on the selected element no longer puts a moved centre back (under None and Automatic every press places; under the others nothing moves).
 - ACR-Q19 Item mode is unchanged; its presses come with the Item-mode step. *Done in step 4: Item mode follows the same press rule.*
 - ACR-Q20 In a UV view with a UV tool on, Element picks the UV point or edge under every click (UVT-133 was one click).
+- ACR-Q37 Automatic, a drag off the handle (#145, Leo 2026-11-29): the sheet has the same press drag the tool. Built for Automatic only: the press places the centre and dragging on moves only the centre, snapped live, with nothing in the scene moving; the handle then works the tool. None and Screen keep the sheet's press. **Answered (Jason, 2026-11-30): keep it; AC rule sheet v7 now says this.**
 
 ## Solid Sketch handles (#45, 2026-11-27)
 
@@ -10306,7 +10337,9 @@ Built: the pivot service resolves a drag's base once into groups (`pivot_service
 
 ## VDB Volumes (2026-11-28, branch vdb-volume, provisional)
 
-- **VDB-Q1** No spec yet; built from Leo's own VDBKit (MIT) and the general "volume item" idea. Start: Add Item > Volumes > VDB Volume, pick a `.vdb` (the Volumes category returns under IL-Q4). Provisional: the item type key `volume.vdb`, the channel names (VDBKit's `vdb...` names), defaults, the panel and that the scene keeps the file's path rather than a copy. Open for Research: the reference item's type and channel names (for script porting), whether it renders, plays sequences (`name.####.vdb`) and deforms. None of those are built; Cycles rendering, sequences and cage deformation come later.
+- **VDB-Q1** No spec yet; built from Leo's own VDBKit (MIT) and the general "volume item" idea. Start: Add Item > Volumes > VDB Volume, pick a `.vdb` (the Volumes category returns under IL-Q4). Provisional: the item type key `volume.vdb`, the channel names (VDBKit's `vdb...` names), defaults, the panel and that the scene keeps the file's path rather than a copy. Open for Research: the reference item's type and channel names (for script porting), whether it renders, plays sequences (`name.####.vdb`) and deforms. None of those are built; Cycles rendering and sequences come later (deformers: VDB-Q2).
+
+- **VDB-Q2** No spec (Leo asked for it on 2026-11-29, GitHub #135: deform VDB Volumes like Gaussian Splats; whether the reference app deforms VDB items is open, VDB-Q1). Built: the volume's own Mesh Stack takes Deformers-folder steps only, run through the splat carrier (`SplatDrive`) on a lattice over the volume's texel box (32 cells along the longest side, one cell of margin all round); the moved lattice is inverted (Newton's method per moved cell, first cell wins where cells fold) into a field over its box (64 cells along the longest side) holding each point's rest texel; the viewport ray marches the field's box and reads the bricks through it (trilinear). Density is resampled, not mass-preserving: a stretched part looks as dense per metre as before. Make Proxy spreads up to 20,000 points through the non-empty bricks. Provisional: the lattice and field sizes, resampled density, the empty-brick jump shortened by the field's least squeeze, the proxy first, then the item's steps; no Bake for deformed volumes (there is no VDB writer).
 
 ## Gaussian Splats (2026-11-28, branch gaussian-splats, provisional)
 
@@ -10318,11 +10351,20 @@ Built: the pivot service resolves a drag's base once into groups (`pivot_service
 Built: Item transforms go through the pivot service (`item_pivots.rs`): one frame per item, the items' pivots as the "points". Origin, Parent, Element, Screen and a placed centre turn items round that centre; every other centre is the item's own pivot. Axes: World / Work Plane / Screen as chosen, Parent the parent's, Selection / Element / Local / Pivot the item's own. Symmetry never applies. Presses follow `ActionContext::press` in Item mode too (answers ACR-Q19). VAC-Q04's refusal is gone.
 
 - ACR-Q31 **(none) in Item mode still writes the channels.** The sheet makes (none) C-AUTO + World axes, the same as Automatic. Built: with the default Action Center the values go straight into Position, Rotation and Scale as before (IT-07: one child item moves in its parent's space; Rotate adds to the three angles; Scale multiplies the item's own scale; MAM-Q10: several items move in the world). Automatic and every other Action Center use their centre and axes exactly. Kept because a World-axis uneven Scale of a turned item can't be stored (ACR-Q32), so the default Scale would stop working on any turned item. Should (none) follow the sheet anyway?
-- ACR-Q32 **An edit that would skew an item is refused.** Position, Rotation and Scale hold no skew. An uneven scale along axes turned from the item's own (Origin, Item World, Parent axes on a turned item), or a turn under an unevenly scaled parent, would need it. Built: the preview is refused with "<item> would be skewed: ..." and nothing moves; an even scale, and a scale along axes that line up with the item's own in any order, work. Alternatives: move the item and drop the skew (closest fit), or move its pivot only and leave its scale alone. Which? *Answered (Jason's card, 2026-11-28, relayed by the coordinator): step 4 merges with the refusal as built; skew support for items is a separate job afterwards.*
+- ACR-Q32 **An edit that would skew an item is refused.** Position, Rotation and Scale hold no skew. An uneven scale along axes turned from the item's own (Origin, Item World, Parent axes on a turned item), or a turn under an unevenly scaled parent, would need it. Built: the preview is refused with "<item> would be skewed: ..." and nothing moves; an even scale, and a scale along axes that line up with the item's own in any order, work. Alternatives: move the item and drop the skew (closest fit), or move its pivot only and leave its scale alone. Which? *Answered (Jason's card, 2026-11-28, relayed by the coordinator): step 4 merges with the refusal as built; skew support for items is a separate job afterwards.* *Done 2026-11-29 (item shear step 2): the edit is applied and the lean goes into the item's shear; nothing is refused.*
 - ACR-Q33 **Pivot's axes with several items.** A-PIVOT reads "the active item's own axes". Built: each item's own axes in Item mode (so Pivot and Item Local agree there); with the active item's axes for all, an uneven Scale would skew every item turned differently. Confirm.
 - ACR-Q34 **Screen before a press in Item mode** ("each item's own pivot until pressed"): `CenterMode::Screen` holds one point (ACR-Q11), so choosing Screen in Item mode puts it on the primary item's pivot; several items go round that point until a press places it.
 - ACR-Q35 **Several items with (none) or Automatic now turn and scale each about its own pivot** (the sheet's C-AUTO in Item mode). This replaces MAM-Q08's shared middle; the handle sits on the primary item. A press beside the items places one centre for all of them, which gives the old behaviour. That press now counts for one item too: with Rotate or Scale on, a press beside an item under (none) or Automatic puts the centre there and the item goes round it (before, the handle jumped to the press but the item turned in place).
 - ACR-Q36 **Details the sheet leaves open, provisional.** (a) A placed centre (C-AUTO's press, a typed centre) is one centre for every item, and stays where it was put after a Move step (in component modes the frame rides along, ACR-Q23); between drags the Item-mode frame is the Action Center's own answer, so Origin stays the origin. (b) A-ELEM uses each item's own axes, so in Item mode an Element pick only moves the centre. (c) An item's own axes under an unevenly scaled parent: X as it is, Y made square to it, Z = X × Y. (d) An item's pivot is its position, or its rig pivot (RG-14); with rig pieces the handle shows the rigged place and the edit is written to the item's own channels. (e) After a turn about another frame the three rotation angles are the set nearest the old values. (f) A Texture Locator's projection drag (PD-Q06) works under (none) only. (g) Tool presets in Item mode are unchanged (Axis Rotate keeps the user's centre).
+
+## Action Center rule sheet v6, step 5: the menu table (2026-11-30, branch ac-rewrite-5, provisional)
+
+Built: one table of the fifteen named modes and the Center and Axis lists (`action_center_modes.rs`). The toolbar menu, its ticks and label, the `action center` command and the pies, workbench presets, tool presets and the Default Action Center preferences all read it; their own lists are gone. Answers ACR-Q27 (the preferences list Local).
+
+- ACR-Q37 **Automatic's axes: the parts still open.** The sheet's A-AUTO also has an Action Axis X / Y / Z choice and an axis handle that turns the frame; A-NONE is the same without them. Not built (outside Bend's own Action Axis row). A-ORIGIN is a state of its own (`AxisOrientation::Origin`), so the Axis list's Automatic and Origin are two entries with two ticks.
+- ACR-Q38 **Automatic follows the work plane. *Decided (Jason's card, 2026-11-30): "Automatic follows the work plane".*** Built: Automatic's axes, and (none)'s (A-NONE is "as A-AUTO"), are the work plane's when it has been set off the world's ground plane, otherwise the World's (`Scene::workplane_axes`, `AxisOrientation::basis_in`); Origin's are the World's always. The explicit Work Plane XZ / YZ / XY entries stay out of the menu. Provisional details: (a) Operandi's work plane is one of three planes through a centre, with no free tilt, so "set off world" is **fixed to YZ or XY** (Work Plane > Plane); the automatic work plane, which follows the view, and one fixed to XZ give the World axes, so typed values never depend on the view. (b) The frame is that plane's as `Workplane(p)` always had it: the plane's normal on Y (YZ: X = −world Y, Y = world X, Z = world Z; XY: X = world X, Y = world Z, Z = −world Y). (c) In Item mode (none) writes straight into the channels (ACR-Q31) only while its axes are the World's; with the work plane set off world the items take the values about their own pivots in the plane's frame. (d) Every tool that reads the Action Center's frame under (none) or Automatic follows too (Bend's Action Axis Auto among them). (e) An older preferences file whose Default Action Axis names a Work Plane frame keeps that explicit frame (it does not become Automatic, which would give World axes unless the work plane is set), and stays listed in Preferences while it is the value; the test bridge still takes `axis: "xz" | "yz" | "xy"`. A tilted work plane (fitted to a polygon, say) would need the work plane itself to hold a rotation first.
+- ACR-Q39 **Item World, Item Local, Item Parent.** Built as the sheet has them: three named modes below the lists (Pivot's centre with the Origin, Local and Parent axes). Item Parent is the same pair as Pivot Center Parent Axis, so both are ticked together and the toolbar reads "Pivot · Parent Axis" for either. Jason saw these in the reference as a separate, always-ticked item-transform setting with Item World the default; that is not in the sheet and not decided.
+- ACR-Q40 **Details the sheet leaves open, provisional.** (a) The toolbar reads "Action Center" (unlit) for (none) and "Action Center: <centre>" otherwise (N31), with " · <Axis> Axis" when the axis isn't the one the mode of the centre's name has; so Selection Center Auto Axis reads "Selection · Automatic Axis" and Item World "Pivot · Origin Axis". (b) From (none), picking from the Axis list turns the centre into Automatic's (the same rule): only the default state has (none)'s axis. (c) Part (beyond the sheet) sits at the foot of the Center list; it changes the centre only. (d) The command takes each mode by name ("action center selection border"), `center <rule>` and `axis <rule>` for the lists, and the older "selection auto axis". (e) Element chosen again keeps its pick; Screen chosen again starts over from the view. (f) A tool preset's `axis = "world"` is the Origin axis rule; `auto` is Automatic's. (g) Last Selected brings Element back unpicked and Screen at the world origin with World axes.
 
 ## Keyable Properties channels (GitHub #41, 2026-11-28, provisional)
 
@@ -10342,6 +10384,8 @@ No spec; behaviour follows Leonard Billeke's PassMonkey kit (render_passes.rs).
 - RP-Q4 Batch renders name files `<name>_<pass>.<ext>` (combinations: names joined with " + "), png or exr, in the project's renders folder; the batch leaves no undo step when the scene ends as it started.
 - RP-Q5 The Image Viewer's Pass list narrows the strip to one pass's renders; strip number keys still count every slot.
 - RP-Q6 Rec leaves out selection, lock, label, tooltip, user tag, pick-walk, drop, redirect and target channels, and scene time.
+- RP-Q11 Items of a pass group (GitHub #188): an ordered item list saved with the group (native version 78). Membership changes no value; it feeds the Channels picker, Passes From Items with nothing selected, and selecting the group's items. Removing an item keeps its channels unless asked (`channels:true`); deleting an item drops it.
+- RP-Q12 Pass groups show in the Groups panel below the item groups, each with Passes / Items / Channels under it; clicking a pass activates it, its eye shows the active one. Drag and drop: items from the Items list or the 3D view, and channels by their label in Properties or the Channels panel, join the pass group they are let go over, anywhere on its rows (items go to Items, channels to Channels).
 
 ## Steve's bug batch (GitHub #85 #86 #90-#93, 2026-11-28)
 
@@ -10366,6 +10410,38 @@ Built: the Muscle and Muscle Push Mesh Stack steps, Add Muscle, Attach Muscles, 
 - MU-Q11 **Add Item.** Muscle sits in the Add Item browser's "Deformers" category (an IL-02 category that was hidden while it had nothing Operandi makes); Muscle is the only entry.
 - MU-Q12 **Icons.** Add Muscle, Attach Muscles, Set Rest and Add Arm Muscles use existing icons as placeholders (capsule, skin-mesh, update-rest-pose, biped-rig) until the studio icons Muscle and Attach Muscles are rendered and approved. *Update 2026-11-28:* studio icons `muscle` and `attach-muscles` rendered and wired (Add Muscle / Muscle step, Attach Muscles / Muscle Push step), awaiting Jason's visual approval; Set Rest and Add Arm Muscles keep their existing icons.
 - MU-Q13 **On the item (Jason, 2026-11-29).** A selected muscle shows its Muscle step in the item's Properties (in place of Subdivision), has the muscle icon in the Items list, and a new muscle gets a red wireframe colour through Draw Options (CP-D07), which the user can change; a muscle always draws in that colour, lifted halfway to white while selected (changed 2026-11-29: the view's active wire colour made a selected or last-touched muscle near black). *Built.*
+
+## Viewport zones and the Windows pie (2026-11-29, branch layout-pie-2, provisional)
+
+Built on Leo's request (window_pie.rs): three fixed zones around the view
+area, each on or off with a content the user picks, and a pie
+(`pie.windows`) that toggles them and switches layouts.
+
+- **WIN-PIE-Q1 Zones, sizes, defaults.** Leo's: Left Viewport about 40% of
+  the views' width and as tall as them; Right Viewport about 22% of the
+  width and the full height; Lower Viewport about 35% of the height, under
+  the Left one and the views but not the Right one. Defaults: Preview,
+  Mesh Stack, Schematic. Built: zones are dock-tree panes beside the view
+  area, never in its frame tree (LAY-Q11); closing one gives the views
+  exactly their room back. Provisional: after any zone change the open
+  zones go back to these sizes (a divider drag on another zone is lost);
+  one content shows in one zone at a time; a side-column panel a zone
+  shows leaves its tab group meanwhile; the zones and their contents are
+  kept per layout in `window-zones.json` in the data folder, not in the
+  layout files; in a layout already docked by hand (side columns in the
+  dock tree) the zones go around the whole tree. Until Jason's side-column
+  rework says where these kinds live.
+- **WIN-PIE-Q2 Key: Option+Space (Alt+Space).** Leo chose Alt+Space for
+  this pie (2026-11-29). UIC-63 gives Alt+Space to the quick-access
+  popover, which isn't built yet; the popover would need another key.
+  **Needs the maintainer's decision.**
+- **WIN-PIE-Q3 The strip and the pie's slots.** Each zone, and each view
+  while a zone is open, has a row of content icons from the existing
+  icon set (placeholders until the icon studio has zone icons: cube,
+  uv-unwrap, eye, render, stacked, schematic, tree-node-material,
+  tree-shader, hierarchy). On the views only 3D View and UV View act (in
+  place); the rest are greyed. The pie: W/E/S the zones, N, NE, SE, SW,
+  NW the first five layouts (Operandi ships three: Model, Animate, UV).
 
 ## Muscles, stage 2 part A: any item drives the skin (MU-60..66, 2026-11-29, branch muscles-stage2-a-item-influences, provisional)
 
@@ -10409,3 +10485,72 @@ Built: one shared library of 16 1D profiles, pickers in Bevel, Edge Bevel / Edge
 - **MSS-Q02 Copies get their own items.** A mesh that appears in an edit (Duplicate, paste, Unmerge) and shares selection items with another mesh gets copies, so a copy's selection is its own. Linking an existing item on purpose (step 2) shares.
 - **MSS-Q03 Default Blend per kind.** New rows default to Add (v1.1, Steve Hill); Select Symmetric and Select Conditional Loop default to Override, because Add would keep the selection below as well as the mirror or the loops.
 - **MSS-Q04 Index buttons.** Set / Add / Remove / Clear edit the op's lowest Select by Index row (made at the bottom when there is none); Clear empties it instead of removing it, which counts as no selection (MSS-13). Script indices for `selop.edit` now count every row, the Select by Index included.
+
+## Work Plane button aligns to the selection (GitHub #142, 2026-11-29, branch workplane-fit-selection, provisional)
+
+No spec; built from Leo's report that the reference's Work Plane button aligns the work plane to the selection on a click.
+
+- **WP-FIT-Q1 Slanted selections.** Operandi's work plane is a major plane with a centre, so the fit takes the major plane nearest the selection's normal through the middle of its bounding box. The reference turns the plane onto the selection; that needs a rotated work plane in every drawing tool. *Provisional.*
+- **WP-FIT-Q2 Nothing selected.** Built: a click goes back to the automatic plane through the origin. *Provisional.*
+- **WP-FIT-Q3 Settings.** Built: right-click on the button opens Work Plane Settings (as Snapping's button). *Provisional.*
+
+## LightWave LWO import and export (no spec; 2026-11-30, branch lwo-import, provisional)
+
+Built from the public LWO2/LWOB format documents; nothing here claims Modo parity.
+
+- LWO-Q01 **Colour space.** Surface colours (COLR) are read as sRGB and turned linear, and written back as sRGB. *Provisional.*
+- LWO-Q02 **Surface values to the material.** Base colour = COLR × DIFF; SPEC → Specular weight; GLOS → roughness 1 − GLOS; REFL → metalness; TRAN → transmission with RIND as IOR; LUMI → emission (colour × LUMI). Export inverts this (DIFF 1, so a round trip folds diffuse into the colour). *Provisional: approximate, not a renderer match.*
+- LWO-Q03 **Image layer order.** BLOKs are stacked by ordinal with the lowest at the bottom; only UV-projected IMAP layers on COLR, LUMI, SPEC, GLOS, REFL, TRAN come in. *Provisional.*
+- LWO-Q04 **Pivots.** A layer's pivot becomes the item position and points are stored relative to it (world places kept); a child's position is its pivot less its parent's. Export writes the item's world position as the pivot and bakes rotation and scale into the points. *Provisional.*
+- LWO-Q05 **LWO3.** Geometry chunks are read as LWO2's; surfaces come in by name with default settings and clips by their first still name. *Provisional: no public LWO3 document was used.*
+
+## LightWave LWS scene export and import (no spec; 2026-11-30, branch lws-scenes, provisional)
+
+Built from the public LWSC version 3 scene document; nothing here claims Modo parity.
+
+- LWS-Q01 **Object path.** Export writes the object file's absolute path in `LoadObjectLayer`; import tries that path, then beside the scene, then `Objects` beside it or one level up. *Provisional.*
+- LWS-Q02 **Zoom Factor.** Read as 2 × focal length / film width (1 / tan of half the horizontal field of view); import sets Film Fit to Horizontal. *Provisional.*
+- LWS-Q03 **Light intensity.** 100 % (1.0) means a new Operandi light of that kind's default intensity. *Provisional: no physical unit match.*
+- LWS-Q04 **Light colour.** Written and read as sRGB 0..1 (version 3); older files' 0..255 are divided by 255. *Provisional.*
+- LWS-Q05 **Spotlight cone.** `ConeAngle` is the half angle and `EdgeAngle` the soft edge, both degrees. Linear falloff (1) comes in as inverse distance. *Provisional.*
+- LWS-Q06 **Animation.** Export keys every frame of the scene range with linear spans; import keeps only the first key of each channel, with a note. *Provisional.*
+
+
+## Hydra kit, Storm shadows (2026-11-29, branch hydra-h2, provisional)
+
+- HY-Q01 **Storm shadows off on the Mac.** Storm's shadow maps don't draw with Metal in OpenUSD 26.08, so the helper turns them on only when Hgi isn't Metal (OpenGL or Vulkan: Windows and Linux), for distant lights only, and on the Mac notes "Storm can't draw shadows on macOS yet". The non-Mac path hasn't been run (Storm ships on the Mac only so far). *Provisional.* TODO: recheck Storm shadows on Metal at the next OpenUSD update.
+
+## Hydra kit, Arnold (2026-12-01, branch hydra-h6, provisional)
+
+- HY-Q02 **Arnold in the live view.** Start: Arnold's plug-in built into the kit, a live session (`operandi-hydra live`) with `OPERANDI_KIT_RENDERER=arnold`. Actions: the first picture comes red with depth; then the view (camera) changes. Arnold's log shows it rendering the new view, but the colour and depth buffers the helper reads stay empty and say converged. Unclear whether arnold-usd needs something else from the engine after a free-camera change. Built: the Display menu's live mode stays Storm only; Arnold is F9 and Render Range only. The test is `a_live_arnold_session_draws_the_red_cube_and_follows_the_camera` (ignored). *Provisional.*
+- HY-Q03 **Arnold's licence check.** Each Arnold render (and the first live picture) waits about 10 s for Autodesk's licensing before rendering with a watermark. Not changed (setting ARNOLD_LICENSE_ORDER=none would skip it but is the user's licence choice). *Provisional.*
+
+## Duplicate Mode on the transform tools (GitHub #184, 2026-11-30, branch move-duplicate-mode, provisional)
+
+Built from Leo's feature request (no spec beyond IT-PHY-04): Duplicate Mode (Duplicate / Instance) on Move, Rotate, Scale and Transform; Control+Shift on a handle in Items mode copies the selected items that way and drags the copies.
+
+- TDM-Q01 **Which items, and where.** Every selected item is copied (before: only the primary one). Each copy keeps its source's parent and goes to the end of the item list, as Item > Duplicate does; a selected child is not re-parented under its parent's copy. *Provisional.*
+- TDM-Q02 **Instance of what.** Instance makes Mesh Instances of the mesh items (an instance of an instance points at the first source); items that can't be instanced (locators, lights, cameras) are copied. In Duplicate mode a copy of an instance stays an instance of the same source, as Item > Duplicate does today. *Provisional.*
+- TDM-Q03 **One setting for the session.** The mode is shared by the four tools and kept until quit (not saved, not per tool). Greyed in Vertex, Edge and Polygon mode, where Control+Shift copies polygons (HM-06). *Provisional.*
+
+## Replicators 2.0, part 1 (stable ids, weighted variants, Convert to Instancer; 2026-11-30, branch replicator-stable-ids, provisional)
+
+Leo's Replicators 2.0 spec draft (beyond Modo where marked; built to show Jason and the community). Where the draft left room:
+
+- RP2-Q01 **Instance ids.** Built: a `Replica Id` weight map on the point cloud (whole numbers); clouds the Replica tools and Mesh Paint Replica make get one, numbered from 0. Without the map the id is the point index, so older scenes evaluate exactly as before. A duplicated or missing id gets the next id above all ids in use, in point order. Density, every random value and the evaluated copy ids follow the id. Hierarchy children take free copy numbers above the copies'. *Provisional.*
+- RP2-Q02 **Assign Instance Ids.** Built: a button in the Instancer panel while the cloud has no map (and a command phrase); points that already have a usable id keep it. One undo step; nothing to do adds none. *Provisional.*
+- RP2-Q03 **Weighted variants.** Built: an optional variant list on the Instancer (mesh, weight, on/off) that replaces the Prototype while it has rows; Use Weighted Variants starts it from the Prototype's mesh, group meshes or Mesh Paint meshes at weight 1. Pick: Random (weighted, from the Seed; equal weights pick exactly as the group did), Point Map (the `Replica Member` value names the row; a row that's off or gone picks at random), Sequential (instance id modulo the rows in use). Weight 0 or off: never picked. Falloff- and texture-driven picks come with the modifier stack. *Provisional;* the Use Weighted Variants button is parked (Leo, 2026-11-30): the panel shows the list only on Instancers that already have one.
+- RP2-Q04 **Convert to Instancer.** Built: the primary selected mesh is the prototype, every other selected mesh with the same number of points is fitted to it (rotation, translation, one uniform scale; up to 2,000 sampled points; error under 0.1 % of the copy's size). Fitted copies go and become points of one new Instancer at the root (Use Source Transforms on, so each copy keeps its exact look); mirrored copies, other shapes, meshes with children and meshes other items instance stay, counted in the undo label. Ported from Dmytro Holub's h3d_propagate_tools (MIT, DEPENDENCIES.md). *Provisional.*
+
+## Mesh Stack selections, step 6: select on the stack's result (BEHAVIOR-MESHOP-SELECTIONS v1.1 MSS-30..33, 2026-11-30, branch meshop-select-on-stack, provisional)
+
+- **MSS-Q05 The Base Mesh row's level.** MSS-31 names an op row and "otherwise the full result". Built as written: the Base Mesh row selected (outside Edit Base Mesh) selects on the full result, like no row, so leaving Edit Base Mesh (which leaves that row selected) shows the result again. Picking for an op at the very bottom stays in Edit Base Mesh, as before (MOQ-01). *Provisional.*
+- **MSS-Q06 Another row.** A selection made at one row is kept when another row is selected, but hidden there (it numbers other geometry); a pick at the new row starts fresh. Only a deleted row or a changed count clears it (MSS-32). This lets Set (MSS-43) read the selection made on the row below the op while the op's own row is selected. *Provisional.*
+- **MSS-Q07 Showing the level.** "The viewport shows that level while selecting" is read as: in Vertex, Edge or Polygon mode the active mesh draws its geometry at the selected row (the ops above are hidden); Item mode always shows the full result. Other meshes and the Storm view show their full results. *Provisional.*
+- **MSS-Q08 Not saved.** The selection on a stack isn't written to the scene file; a reopened scene starts without one. Undo and Redo carry it like any selection. *Provisional.*
+
+## Item shear, step 1 (2026-11-28, branch claude/project-thread-jkt44w, provisional)
+
+- SHEAR-Q01 **What a shear item's numbers mean.** No spec says what the three shear values of a transform do, or what the name map calls the channels. Built (our own, docs/ITEM_SHEAR.md): an item's matrix is move · turn · shear · scale; XY leans the item's Y axis toward X per unit of Y, XZ leans Z toward X, YZ leans Z toward Y; channels `shearXY`, `shearXZ`, `shearYZ` (the names our LXO reader sees on a shear item). Is that the reference's meaning and order, so a file's shear item can be imported as these channels? Until answered LXO shear items stay left out with their report line.
+- SHEAR-Q02 **Built to the recommended answers, waiting on Jason** (scope note section 5). (1) Item Transform has three Shear rows under Scale Factor, always shown (UIC-114, UIC-117; not in Mini Properties), and Shear is in the Reset and Freeze menus (the freeze spec's hidden entries). (2) The value is a plain number with no unit: how far one axis leans toward another per unit (UIC-113 wants a unit on every number; a ratio has none). An angle would read more naturally but keys unevenly. (3) A leaning item's handle shows square axes. (4) (none) in Item mode still writes straight into the channels (ACR-Q31). (5) No message when an edit leans an item. Confirm or change each.
+- SHEAR-Q03 **Step 2, provisional choices** (2026-11-29). Nothing is refused for want of a lean: Item-mode edits (was ACR-Q32), Parent keeping position, Delete moving children to the root, Parent to Group Locator, Freeze's child fix-up and the drop actions write it into the item's shear. Where the old channels can hold the result they are worked out as before, so nothing that worked changes. Details: (a) no message when an edit leans an item; (b) on a leaning source or destination, Match Position only moves, Match Rotation takes the destination's turn (its axes made square, X first) and keeps the source's shape, Match Scale takes the destination's size and lean; (c) Insert gives the source the frame's turn and place and keeps its own size and lean; (d) Place moves a leaning item and Place and Align turns it whole; (e) copies (Duplicate, Array, Instance, the Transform duplicate tools, replicas) keep a lean; (f) rig, IK and skin tools still read an item as move, turn and scale and drop a lean when they rewrite one (step 7).

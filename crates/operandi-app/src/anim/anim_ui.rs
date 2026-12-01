@@ -7,8 +7,8 @@
 //! Every action runs one of core's `operandi.time.*` / `operandi.key.*`
 //! lines (UIC-160), so a key, a button, a menu entry and a typed line do
 //! the same thing.
-use super::*;
 use crate::command_handlers::Commands;
+use crate::*;
 use operandi_core::animation::{self, AnimRequest, ChannelKey, PlayblastCamera, PlayblastFormat};
 use operandi_core::command_registry::{self as table, Area};
 use operandi_core::command_runtime::Call;
@@ -209,7 +209,7 @@ pub(crate) struct Job {
     /// Playblast: the movie the frames become (TL-71), the frames then
     /// going in a hidden folder beside it (or `<name>_frames` to keep).
     movie: Option<PathBuf>,
-    fps: f64,
+    pub(crate) fps: f64,
     /// Playblast: frames numbered 0, 1, 2.. for the encoder (any start
     /// frame, negative too), not by their frame number.
     sequential: bool,
@@ -224,6 +224,10 @@ pub(crate) struct Job {
     keep: bool,
     /// Playblast: the first frame's size, for the encoder's bitrate.
     shot_size: Option<[u32; 2]>,
+    /// Playblast: every `step`th frame is recorded (Playblast+).
+    pub(crate) step: u32,
+    /// Playblast: burn the frame numbers into the movie (Playblast+).
+    pub(crate) burn_in: bool,
 }
 
 impl Job {
@@ -306,6 +310,8 @@ impl Operandi {
                     ("Camera (view, render or id)", "camera", "view".into()),
                     ("Size (multiplier)", "scale", "1".into()),
                     ("Format (mp4, mov, images)", "format", "mp4".into()),
+                    ("Frame Step", "step", "1".into()),
+                    ("Frame Numbers (true, false)", "burnIn", "false".into()),
                     ("Folder", "folder", folder),
                     (
                         "File Name",
@@ -368,7 +374,7 @@ impl Operandi {
     }
 
     /// Once a frame, before drawing: playback, row-light requests, jobs.
-    pub(super) fn anim_frame(&mut self, ctx: &Context) {
+    pub(crate) fn anim_frame(&mut self, ctx: &Context) {
         for request in crate::form::rows::take_anim_requests() {
             self.execute(&request);
         }
@@ -552,6 +558,8 @@ impl Operandi {
             restore_camera: None,
             keep: false,
             shot_size: None,
+            step: 1,
+            burn_in: false,
         };
         match request {
             AnimRequest::RenderRange {
@@ -571,8 +579,14 @@ impl Operandi {
                 camera,
                 size,
                 keep,
+                step,
+                burn_in,
                 ..
             } => {
+                job.frames = (start..=end).step_by(step.max(1) as usize).collect();
+                job.fps = fps / f64::from(step.max(1));
+                job.step = step.max(1);
+                job.burn_in = burn_in;
                 job.scale = scale;
                 job.open = open;
                 job.keep = keep;
@@ -584,11 +598,7 @@ impl Operandi {
             AnimRequest::Cancel => unreachable!(),
         }
         self.editor.anim.playing = None;
-        self.editor.anim.progress = Some((
-            0,
-            (end - start + 1) as usize,
-            job.folder.display().to_string(),
-        ));
+        self.editor.anim.progress = Some((0, job.frames.len(), job.folder.display().to_string()));
         self.anim_ui.job = Some(job);
     }
 
@@ -710,14 +720,20 @@ impl Operandi {
                 && !job.written.is_empty()
             {
                 // Encode off the UI thread, then open (TL-71).
-                let (folder, name, fps, keep) =
-                    (job.folder.clone(), job.name.clone(), job.fps, job.keep);
-                let size = job.shot_size.unwrap_or([1920, 1080]);
+                let (folder, name, fps) = (job.folder.clone(), job.name.clone(), job.fps);
+                let options = crate::playblast_output::EncodeOptions {
+                    size: job.shot_size.unwrap_or([1920, 1080]),
+                    keep: job.keep,
+                    burn_in: job.burn_in.then(|| crate::playblast_output::BurnIn {
+                        first: job.frames.first().copied().unwrap_or_default(),
+                        step: job.step,
+                    }),
+                };
                 self.status = format!("Playblast: writing {}…", movie.display());
                 self.anim_ui.encoding = Some((
                     std::thread::spawn(move || {
                         crate::playblast_output::encode(
-                            &ffmpeg, &folder, &name, fps, &movie, size, keep,
+                            &ffmpeg, &folder, &name, fps, &movie, options,
                         )
                     }),
                     job.open,
@@ -1047,7 +1063,14 @@ pub(crate) fn save_view(
 }
 
 /// ffmpeg, if installed (an outside program: Operandi doesn't link it).
+/// `OPERANDI_FFMPEG` names one to use instead of the one on the path
+/// (a build with more encoders, or one in an unusual place).
 pub(crate) fn ffmpeg() -> Option<PathBuf> {
+    if let Some(chosen) = std::env::var_os("OPERANDI_FFMPEG").map(PathBuf::from)
+        && chosen.is_file()
+    {
+        return Some(chosen);
+    }
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();

@@ -11,10 +11,10 @@
 //! [OP, provisional] The strip is a bottom panel the bottom bar's clock
 //! button (and the Animate layout) opens, not yet a dockable panel kind
 //! (UIC-190..195): see SPECIFICATION_QUESTIONS TL-Q01.
-use super::*;
 use crate::form::status::key_red;
 use crate::icons::Icon;
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::animation::{self, AutoKey, ChannelKey, EndBehavior, MarkerShape, TimeDisplay};
 use operandi_core::time_tick::Tick;
 
@@ -180,7 +180,7 @@ fn fmt(f: f64) -> String {
 
 impl Operandi {
     /// The bottom bar's clock button (TK-70).
-    pub(super) fn timeline_toggle_button(&mut self, ui: &mut Ui) {
+    pub(crate) fn timeline_toggle_button(&mut self, ui: &mut Ui) {
         if !crate::anim_switch::enabled() {
             return;
         }
@@ -193,7 +193,7 @@ impl Operandi {
     }
 
     /// The strip, as a bottom panel above the bottom bar.
-    pub(super) fn timeline_panel(&mut self, ctx: &Context) {
+    pub(crate) fn timeline_panel(&mut self, ctx: &Context) {
         if !self.timeline.open || !crate::anim_switch::enabled() {
             self.timeline.rect = Rect::NOTHING;
             return;
@@ -1425,7 +1425,7 @@ impl Operandi {
         ui.checkbox(&mut self.timeline.by_type, "Group by Channel Type");
     }
 
-    pub(super) fn timeline_dialog(&mut self, ctx: &Context) {
+    pub(crate) fn timeline_dialog(&mut self, ctx: &Context) {
         let Some(mut d) = self.timeline.dialog.take() else {
             return;
         };
@@ -1469,7 +1469,7 @@ impl Operandi {
     }
 
     /// A one-value dialog (UIC-80): OK runs `line` with `{}` replaced.
-    pub(super) fn open_value_dialog(
+    pub(crate) fn open_value_dialog(
         &mut self,
         title: &'static str,
         label: &'static str,
@@ -1844,7 +1844,7 @@ impl Operandi {
     }
 
     /// TK-03: the settings popover; changes apply live (UIC-182).
-    pub(super) fn time_settings(&mut self, ui: &mut Ui) {
+    pub(crate) fn time_settings(&mut self, ui: &mut Ui) {
         let s = &self.editor.scene;
         let rate = s.time.rate;
         let settings = s.animation.settings.clone();

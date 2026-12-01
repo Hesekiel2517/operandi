@@ -111,7 +111,7 @@ pub struct UiPreferences {
     pub tool_tab_hide_ms: u16,
     /// Auto-Hide Tool Tabs off (TMB-25; the field keeps its first name):
     /// the tabs stay showing whatever the delay.
-    /// Pinned in tests, so the tabs are there to click.
+    /// Pinned by default (Jason, 2026-11-29).
     pub tool_tabs_pinned: bool,
     /// Compact Tool Name Delay, ms (TMB-15): how soon a Compact tool
     /// shows its name.
@@ -142,7 +142,8 @@ impl Default for UiPreferences {
             rendered_icon_outline: Default::default(),
             interface_scale: 100,
             tool_tab_hide_ms: 350,
-            tool_tabs_pinned: cfg!(test),
+            // Jason, 2026-11-29: auto-hide is off by default.
+            tool_tabs_pinned: true,
             compact_tooltip_ms: 250,
             stack_hold_ms: 350,
             tool_properties_popover: None,
@@ -190,9 +191,9 @@ impl crate::prefs_file::PrefsFile for UiPreferences {
     }
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// Preferences > Defaults > UI.
-    pub(super) fn ui_page(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn ui_page(&mut self, ui: &mut egui::Ui) {
         let before = self.ui_preferences;
         let p = &mut self.ui_preferences;
         let d = UiPreferences::default();

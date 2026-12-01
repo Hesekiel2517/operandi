@@ -1,10 +1,10 @@
 //! Navigation keys and gestures, geometry lock and hide in the app
 //! (specifications/nav-lock-hide-2026-11-07).
-use super::tests::{box_app, draw, key};
-use super::*;
 use crate::gpu_scene::Resident;
 use crate::input::NavigationKind;
 use crate::preferences::NavigationPreset;
+use crate::tests::{box_app, draw, key};
+use crate::*;
 use eframe::egui::PointerButton;
 
 const SIZE: Vec2 = vec2(1440., 900.);

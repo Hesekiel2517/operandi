@@ -8,7 +8,7 @@
 //!
 //! The mode is the user's choice, saved per layout (TMB-21, TMB-24); there
 //! is no style preference and no second code path (TMB-23, TMB-26).
-use super::*;
+use crate::*;
 use theme::chrome;
 
 /// The tool bar's mode (TMB-01).
@@ -69,6 +69,115 @@ impl ToolbarMode {
     }
 }
 
+/// How the tool bar's buttons look in Compact or in Collapsed's pop-out
+/// (the maintainer, 2026-11-30; TMB-03, TMB-11): set separately for each
+/// mode, per layout, in the Form Editor (`operandi.toolbox.buttons`).
+/// Open keeps each form's own look.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BarButtons {
+    /// The icon alone, the name in the tooltip (Compact's default).
+    Icons,
+    /// The icon, then the name (Collapsed's default).
+    IconsText,
+    /// The name alone.
+    Text,
+}
+
+impl BarButtons {
+    /// In the order the Form Editor lists them.
+    pub(crate) const ALL: [Self; 3] = [Self::Icons, Self::IconsText, Self::Text];
+
+    /// The name the Form Editor shows.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Icons => "Icons only",
+            Self::IconsText => "Icons + Text",
+            Self::Text => "Text only",
+        }
+    }
+
+    /// The command's and the layout file's word.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Self::Icons => "icons",
+            Self::IconsText => "both",
+            Self::Text => "text",
+        }
+    }
+
+    pub(crate) fn named(word: &str) -> Option<Self> {
+        let word = word.trim();
+        Self::ALL
+            .into_iter()
+            .find(|b| b.word().eq_ignore_ascii_case(word) || b.label().eq_ignore_ascii_case(word))
+    }
+
+    /// The forms' icon mode that draws this look.
+    pub(crate) fn icon_mode(self) -> crate::form::command_form::IconMode {
+        use crate::form::command_form::IconMode;
+        match self {
+            Self::Icons => IconMode::Icon,
+            Self::IconsText => IconMode::Both,
+            Self::Text => IconMode::Text,
+        }
+    }
+}
+
+/// A layout's button looks, one for Compact and one for Collapsed (the
+/// maintainer, 2026-11-30): saved with the layout next to its mode
+/// (TMB-21); files without them get the defaults, today's looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct BarButtonStyles {
+    pub(crate) compact: BarButtons,
+    pub(crate) collapsed: BarButtons,
+}
+
+impl Default for BarButtonStyles {
+    fn default() -> Self {
+        Self {
+            compact: BarButtons::Icons,
+            collapsed: BarButtons::IconsText,
+        }
+    }
+}
+
+impl BarButtonStyles {
+    /// The look for `mode`; Open has none of its own (`None`).
+    pub(crate) fn of(self, mode: ToolbarMode) -> Option<BarButtons> {
+        match mode {
+            ToolbarMode::Open => None,
+            ToolbarMode::Compact => Some(self.compact),
+            ToolbarMode::Collapsed => Some(self.collapsed),
+        }
+    }
+
+    /// The layout file's words: none for a default, so files stay as
+    /// they were.
+    pub(crate) fn compact_file_word(self) -> Option<String> {
+        let default = Self::default().compact;
+        (self.compact != default).then(|| self.compact.word().to_owned())
+    }
+
+    pub(crate) fn collapsed_file_word(self) -> Option<String> {
+        let default = Self::default().collapsed;
+        (self.collapsed != default).then(|| self.collapsed.word().to_owned())
+    }
+
+    /// A layout file's looks: the default for a missing word or one this
+    /// build doesn't know.
+    pub(crate) fn from_file(compact: Option<&str>, collapsed: Option<&str>) -> Self {
+        let default = Self::default();
+        Self {
+            compact: compact
+                .and_then(BarButtons::named)
+                .unwrap_or(default.compact),
+            collapsed: collapsed
+                .and_then(BarButtons::named)
+                .unwrap_or(default.collapsed),
+        }
+    }
+}
+
 /// The tool bar's timings (TMB-15, TMB-32; Preferences > Defaults > UI).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Timing {
@@ -126,8 +235,9 @@ pub(crate) const STRIP_HIDE_SECONDS: f64 = 0.35;
 pub(crate) const TOUCH_SHOW_SECONDS: f64 = 4.;
 /// How far either side of the bar's edge a tap shows the strip (TMB-07).
 const EDGE_TAP_REACH: f32 = 10.;
-/// The strip's gap from the bar: room for the column's resize line, which
-/// keeps working beside the strip.
+/// How far beside the strip the pointer still counts as over it. The
+/// strip itself sits flush against the bar (Sylvain, 2026-11-30): the
+/// divider it once left room for no longer drags (#166).
 const STRIP_GAP: f32 = operandi_layout::GAP + 5.;
 
 /// The tool bar's hover strip, frame to frame.
@@ -151,7 +261,23 @@ pub(crate) struct ToolbarState {
     /// splits as they are meanwhile).
     pub(crate) narrow_frame: bool,
     /// The tab strip's right edge is being dragged (keeps it showing).
+    /// The gesture belongs to the bar, not to the strip that started it,
+    /// so one drag goes on through every mode (Jason, 2026-11-29).
     pub(crate) strip_drag: bool,
+    /// How far the strip's edge sits outside the bar's column when that
+    /// drag started: the pointer's x less this is the width asked for.
+    pub(crate) strip_drag_offset: f32,
+    /// The form being drawn in Compact shows its buttons' keys.
+    pub(crate) compact_keys: bool,
+    /// Where the pointer was when this drag entered its mode (or pressed):
+    /// every later snap needs the same travel from here (Jason,
+    /// 2026-11-29: each mode breaks loose after about the same travel).
+    pub(crate) strip_drag_anchor: Option<f32>,
+    /// When the drag entered Compact on its way through: it holds there a
+    /// moment so it doesn't overshoot (Jason, 2026-11-29).
+    pub(crate) strip_drag_since: f64,
+    /// The mode beyond Compact that drag is heading for.
+    pub(crate) strip_drag_through: Option<ToolbarMode>,
     /// Open's width when that drag started.
     pub(crate) strip_drag_open: Option<f32>,
     /// Open's bar width the strip's edge asks for (applied next frame).
@@ -172,6 +298,18 @@ pub(crate) struct ToolbarState {
     /// The form being drawn is Collapsed's pop-out: one tool per row
     /// (toolbox_form.rs).
     pub(crate) drawing_list: bool,
+    /// The form being drawn is Collapsed's pop-out: its buttons show no
+    /// keys (they stay in the tooltips; Sylvain, 2026-11-30).
+    pub(crate) drawing_popout: bool,
+    /// The look of the buttons being drawn in Compact or in Collapsed's
+    /// pop-out (`BarButtons`; Open draws each form's own).
+    pub(crate) bar_icons: Option<crate::form::command_form::IconMode>,
+    /// Compact's column width for its button look with names, fitted to
+    /// the widest name in the set's tabs (`None`: icons only).
+    pub(crate) compact_fit: Option<f32>,
+    /// Collapsed: each tab's pop-out content height, as last drawn, so the
+    /// pop-out is only as tall as its tools and opens in place.
+    pub(crate) flyout_content: Vec<(crate::toolbox::Category, f32)>,
     /// Collapsed is drawing over the views (no panel of its own).
     pub(crate) collapsed_floating: bool,
     /// Collapsed: the strip's rect this frame.
@@ -188,8 +326,6 @@ pub(crate) struct ToolbarState {
     pub(crate) flyout_tool: bool,
     /// When the pointer was last over the strip or the pop-out.
     pub(crate) flyout_inside_at: f64,
-    /// A press on the tool bar's edge is being dragged (TMB-13b).
-    pub(crate) edge_drag: bool,
 }
 
 impl Default for ToolbarState {
@@ -203,6 +339,11 @@ impl Default for ToolbarState {
             laid_mode: None,
             narrow_frame: false,
             strip_drag: false,
+            strip_drag_offset: 0.,
+            compact_keys: false,
+            strip_drag_anchor: None,
+            strip_drag_since: 0.,
+            strip_drag_through: None,
             strip_drag_open: None,
             resize_to: None,
             edge_drag_width: None,
@@ -211,6 +352,10 @@ impl Default for ToolbarState {
             popout_size: None,
             drawing_compact: false,
             drawing_list: false,
+            drawing_popout: false,
+            bar_icons: None,
+            compact_fit: None,
+            flyout_content: Vec::new(),
             collapsed_floating: false,
             collapsed_strip: None,
             flyout: None,
@@ -218,7 +363,6 @@ impl Default for ToolbarState {
             flyout_locked: false,
             flyout_tool: false,
             flyout_inside_at: f64::NEG_INFINITY,
-            edge_drag: false,
         }
     }
 }
@@ -231,7 +375,7 @@ pub(crate) fn compact_width() -> f32 {
 
 /// The tool bar's width in Collapsed: just the tab strip (TMB-09).
 pub(crate) fn collapsed_width() -> f32 {
-    toolbox::VERTICAL_TOOL_TABS_WIDTH
+    toolbox::VERTICAL_TOOL_TABS_WIDTH + STRIP_EDGE_GRAB
 }
 
 /// A scroll the tool list's arrows asked for last frame: the offset to
@@ -243,8 +387,28 @@ pub(crate) fn take_scroll_jump(ui: &Ui) -> Option<f32> {
 /// Open's width when a layout opened in Compact or Collapsed and has
 /// never been Open this session.
 pub(crate) const OPEN_DEFAULT: f32 = 245.;
-/// How wide the tab strip's draggable right edge is.
-const STRIP_EDGE_GRAB: f32 = 5.;
+/// How wide the tab strip's grip is: the visible bar down its right edge
+/// that drags the tool bar's edge (Sylvain, 2026-11-30).
+pub(crate) const STRIP_EDGE_GRAB: f32 = 3.;
+
+/// The tabs' part of a tab strip: all of it but the grip on its right.
+pub(crate) fn tabs_of(strip: Rect) -> Rect {
+    Rect::from_min_max(
+        strip.min,
+        pos2(strip.right() - STRIP_EDGE_GRAB, strip.bottom()),
+    )
+}
+
+/// The strip's grip, a bar down its right edge: darker than the strip,
+/// a little lighter while the pointer is on it or dragging it.
+pub(crate) fn paint_grip(ui: &Ui, grip: Rect, lit: bool) {
+    let fill = if lit {
+        chrome::hover()
+    } else {
+        chrome::border()
+    };
+    ui.painter().rect_filled(grip, 0., fill);
+}
 /// A share that is as good as no width (Collapsed's hidden column).
 const SLIVER: f32 = 0.001;
 
@@ -255,9 +419,12 @@ const POPOUT_HEIGHT: f32 = 560.;
 const POPOUT_MIN: Vec2 = vec2(180., 140.);
 const GRIP: f32 = 12.;
 
-/// How far past a mode's width the edge is dragged before it snaps
-/// (TMB-13b).
-const EDGE_SNAP: f32 = 30.;
+/// How far the strip's edge is dragged before the bar snaps to the next
+/// mode, the same for every step either way (TMB-13b; Jason, 2026-11-29).
+const EDGE_SNAP: f32 = 40.;
+/// How long one drag holds in Compact on its way through (Jason,
+/// 2026-11-29: a brief pause, so the drag doesn't overshoot it).
+const COMPACT_PAUSE: f64 = 0.3;
 
 /// How tall a scroll cue at the top or bottom of the tool list is.
 const CUE_HEIGHT: f32 = 12.;
@@ -495,7 +662,7 @@ impl Operandi {
                 };
                 let guess = if now < compact_width() * 0.5 {
                     ToolbarMode::Collapsed
-                } else if now <= compact_width() + 2. {
+                } else if now <= self.compact_bar_width() + 2. {
                     ToolbarMode::Compact
                 } else {
                     ToolbarMode::Open
@@ -519,10 +686,11 @@ impl Operandi {
                     self.toolbar.popout_width = bar_width(tree, bar).or(self.toolbar.popout_width);
                 }
                 ToolbarMode::Compact => {
+                    let want = self.compact_bar_width();
                     if let Some(now) = bar_width(tree, bar)
-                        && (now - compact_width()).abs() > 0.5
+                        && (now - want).abs() > 0.5
                     {
-                        set_bar_width(tree, bar, now, compact_width());
+                        set_bar_width(tree, bar, now, want);
                     }
                 }
                 ToolbarMode::Collapsed => {}
@@ -540,7 +708,7 @@ impl Operandi {
         }
         let to = match mode {
             ToolbarMode::Open => self.toolbar.popout_width.unwrap_or(OPEN_DEFAULT),
-            ToolbarMode::Compact => compact_width(),
+            ToolbarMode::Compact => self.compact_bar_width(),
             ToolbarMode::Collapsed => 0.,
         };
         if set_bar_width(tree, bar, now, to).is_some() {
@@ -592,13 +760,97 @@ impl Operandi {
         Some(ToolbarMode::named(b[0]?)? == self.toolbar_mode())
     }
 
+    /// The look of the tool bar's buttons in `mode` in this layout (the
+    /// maintainer, 2026-11-30); `None` in Open, where each form keeps its
+    /// own.
+    pub(crate) fn bar_buttons(&self, mode: ToolbarMode) -> Option<BarButtons> {
+        self.layouts.bar_buttons.of(mode)
+    }
+
+    /// Sets the look of the buttons in Compact or Collapsed for this
+    /// layout. Only how the bar looks changes (TMB-05).
+    pub(crate) fn set_bar_buttons(&mut self, mode: ToolbarMode, look: BarButtons) {
+        match mode {
+            ToolbarMode::Open => return,
+            ToolbarMode::Compact => self.layouts.bar_buttons.compact = look,
+            ToolbarMode::Collapsed => self.layouts.bar_buttons.collapsed = look,
+        }
+        // The pop-out's remembered heights were for the old look.
+        self.toolbar.flyout_content.clear();
+        self.status = format!("Tool bar: {} in {}", look.label(), mode.label());
+    }
+
+    /// `operandi.toolbox.buttons mode:<compact|collapsed>
+    /// style:<icons|both|text>` (the maintainer, 2026-11-30).
+    pub(crate) fn bar_buttons_line(&mut self, rest: &str) {
+        let parsed = command::tokens(rest)
+            .map_err(|e| e.to_string())
+            .and_then(|args| {
+                operandi_core::command_args::bind(
+                    "operandi.toolbox.buttons",
+                    &args,
+                    &["mode", "style"],
+                )
+                .map(|b| (b[0].map(str::to_owned), b[1].map(str::to_owned)))
+                .map_err(|e| e.to_string())
+            });
+        let (mode, style) = match parsed {
+            Ok(words) => words,
+            Err(e) => {
+                self.status = e;
+                return;
+            }
+        };
+        let mode = match mode.as_deref().map(ToolbarMode::named) {
+            Some(Some(m @ (ToolbarMode::Compact | ToolbarMode::Collapsed))) => m,
+            _ => {
+                self.status = format!(
+                    "operandi.toolbox.buttons: mode: is compact or collapsed, not {}",
+                    mode.as_deref().unwrap_or("missing")
+                );
+                return;
+            }
+        };
+        let Some(look) = style.as_deref().and_then(BarButtons::named) else {
+            self.status = format!(
+                "operandi.toolbox.buttons: style: is icons, both or text, not {}",
+                style.as_deref().unwrap_or("missing")
+            );
+            return;
+        };
+        self.set_bar_buttons(mode, look);
+    }
+
+    /// Whether `operandi.toolbox.buttons <rest>` names the look showing.
+    pub(crate) fn bar_buttons_lit(&self, rest: &str) -> Option<bool> {
+        let args = command::tokens(rest).ok()?;
+        let b = operandi_core::command_args::bind(
+            "operandi.toolbox.buttons",
+            &args,
+            &["mode", "style"],
+        )
+        .ok()?;
+        let mode = ToolbarMode::named(b[0]?)?;
+        Some(self.bar_buttons(mode)? == BarButtons::named(b[1]?)?)
+    }
+
+    /// Compact's column width: one icon cell, or with names, as wide as
+    /// the widest name in the set's tabs needs (the maintainer,
+    /// 2026-11-30), measured as the bar draws (`compact_fit`).
+    pub(crate) fn compact_bar_width(&self) -> f32 {
+        match self.layouts.bar_buttons.compact {
+            BarButtons::Icons => compact_width(),
+            _ => self.toolbar.compact_fit.unwrap_or_else(compact_width),
+        }
+    }
+
     /// Compact's Tool Properties (Jason, 2026-11-28): a popover, as
     /// Viewport Properties is (UIC-181), `width` wide, beside the icon
     /// `column` the first time. It shows while a tool is active and stays
     /// until the tool is dropped (no roll-off); its title strip drags it,
     /// and it comes back where it was left. The circle drops the tool.
     /// Returns its rect while it shows.
-    pub(super) fn tool_properties_popout(
+    pub(crate) fn tool_properties_popout(
         &mut self,
         ui: &Ui,
         column: Rect,
@@ -703,7 +955,7 @@ impl Operandi {
     /// The tool list's scroll cues (Jason, 2026-11-28): with no scroll bar,
     /// a small arrow at the top or bottom shows there are more tools that
     /// way; clicking it scrolls most of a page.
-    pub(super) fn tool_scroll_cues<R>(
+    pub(crate) fn tool_scroll_cues<R>(
         &mut self,
         ui: &Ui,
         scrolled: &egui::scroll_area::ScrollAreaOutput<R>,
@@ -794,7 +1046,7 @@ impl Operandi {
     /// resizes Open's bar and snaps between the modes: inward past Open's
     /// narrowest to Compact, further to Collapsed, outward back.
     /// `column` is the bar.
-    pub(super) fn strip_edge(&mut self, ui: &Ui, strip: Rect, column: Rect) {
+    pub(crate) fn strip_edge(&mut self, ui: &Ui, strip: Rect, column: Rect) {
         let edge = Rect::from_min_max(
             pos2(strip.right() - STRIP_EDGE_GRAB, strip.top()),
             strip.max,
@@ -802,118 +1054,172 @@ impl Operandi {
         let response = ui.interact(edge, ui.id().with("tool-tab-strip-edge"), Sense::drag());
         self.toolbox_rects
             .insert("Tool tab strip edge".into(), edge);
-        if response.hovered() || response.dragged() {
+        if response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
         }
-        self.toolbar.strip_drag = response.dragged();
+        paint_grip(
+            ui,
+            edge,
+            response.hovered() || response.dragged() || self.toolbar.strip_drag,
+        );
         if response.drag_started() {
-            self.toolbar.strip_drag_open = self.toolbar.popout_width;
+            self.start_strip_drag(strip.right() - column.right());
         }
-        let Some(at) = ui
-            .input(|i| i.pointer.interact_pos())
-            .filter(|_| response.dragged())
-        else {
+    }
+
+    /// A press on the strip's edge (any mode) starts the bar's edge drag;
+    /// `offset` is how far the edge sits outside the bar's column.
+    pub(crate) fn start_strip_drag(&mut self, offset: f32) {
+        self.toolbar.strip_drag = true;
+        self.toolbar.strip_drag_offset = offset;
+        self.toolbar.strip_drag_anchor = None;
+        self.toolbar.strip_drag_since = 0.;
+        self.toolbar.strip_drag_through = None;
+        self.toolbar.strip_drag_open = self.toolbar.popout_width;
+    }
+
+    /// TMB-13: the strip edge's drag, run once a frame whichever mode is
+    /// showing. In Open it sizes the bar; past Open's narrowest it snaps
+    /// to Compact, further in to Collapsed, and back out the same way, all
+    /// in one drag: the strip that started it may be gone after a snap.
+    /// `column_left` is the bar's left edge.
+    pub(crate) fn strip_edge_gesture(&mut self, ctx: &egui::Context, column_left: f32) {
+        if !self.toolbar.strip_drag {
+            return;
+        }
+        let (down, pointer, pressed, now) = ctx.input(|i| {
+            (
+                i.pointer.primary_down(),
+                i.pointer.interact_pos(),
+                i.pointer.press_origin(),
+                i.time,
+            )
+        });
+        if !down {
+            self.toolbar.strip_drag = false;
+            return;
+        }
+        ctx.set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+        let Some(at) = pointer else {
             return;
         };
-        // The bar's width the pointer asks for: the strip keeps its place
-        // just outside the bar.
-        let width = at.x - column.left() - (strip.right() - column.right());
-        let open_min = operandi_layout::Pane::Toolbox.dock_min_size()[0];
+        let anchor = *self
+            .toolbar
+            .strip_drag_anchor
+            .get_or_insert(pressed.unwrap_or(at).x);
         let mode = self.toolbar_mode();
+        let open_min = operandi_layout::Pane::Toolbox.dock_min_size()[0];
+        let width = at.x - column_left - self.toolbar.strip_drag_offset;
         let to = match mode {
+            // Open follows the pointer down to its narrowest, then snaps.
             ToolbarMode::Open if width < open_min - EDGE_SNAP => ToolbarMode::Compact,
             ToolbarMode::Open => {
                 self.toolbar.resize_to = Some(width.max(open_min));
                 return;
             }
-            ToolbarMode::Compact if width < compact_width() * 0.5 => ToolbarMode::Collapsed,
-            ToolbarMode::Compact if width > open_min => ToolbarMode::Open,
-            ToolbarMode::Collapsed if width > collapsed_width() + EDGE_SNAP => ToolbarMode::Compact,
-            _ => mode,
+            ToolbarMode::Compact if at.x < anchor - EDGE_SNAP => ToolbarMode::Collapsed,
+            ToolbarMode::Compact if at.x > anchor + EDGE_SNAP => ToolbarMode::Open,
+            ToolbarMode::Collapsed if at.x > anchor + EDGE_SNAP => ToolbarMode::Compact,
+            _ => return,
         };
-        if to != mode {
-            if mode == ToolbarMode::Open {
-                // Open's width before the drag is what Open comes back to.
-                self.toolbar.edge_drag_width = self.toolbar.strip_drag_open;
-                self.toolbar.resize_to = None;
-            }
-            self.execute(&format!(
-                "operandi.toolbox.mode {}",
-                to.label().to_lowercase()
-            ));
+        // Passing through Compact holds there a moment; turning back
+        // doesn't wait.
+        let paused = mode == ToolbarMode::Compact
+            && now - self.toolbar.strip_drag_since < COMPACT_PAUSE
+            && Some(to) == self.toolbar.strip_drag_through;
+        if paused {
+            ctx.request_repaint();
+            return;
         }
+        if mode == ToolbarMode::Open {
+            // Open's width before the drag is what Open comes back to.
+            self.toolbar.edge_drag_width = self.toolbar.strip_drag_open;
+            self.toolbar.resize_to = None;
+        }
+        // The next snap counts its travel from here.
+        self.toolbar.strip_drag_anchor = Some(at.x);
+        self.toolbar.strip_drag_since = now;
+        // The mode beyond Compact this drag is heading for.
+        self.toolbar.strip_drag_through = (to == ToolbarMode::Compact).then_some(match mode {
+            ToolbarMode::Open => ToolbarMode::Collapsed,
+            _ => ToolbarMode::Open,
+        });
+        if to == ToolbarMode::Open {
+            // Open comes back at its own width and the rest of the drag
+            // sizes it from there, without a jump.
+            let open = self.toolbar.popout_width.unwrap_or(OPEN_DEFAULT);
+            self.toolbar.strip_drag_offset = at.x - column_left - open;
+        }
+        self.execute(&format!(
+            "operandi.toolbox.mode {}",
+            to.label().to_lowercase()
+        ));
     }
 
-    /// TMB-13b: dragging the tool bar's edge (the left column's divider
-    /// with the views) inward past Open's narrowest width snaps to
-    /// Compact, further in to Collapsed; dragging outward goes back. In
-    /// Open the divider resizes the bar as before until it stops at its
-    /// narrowest. `column_left` is the bar's left edge.
-    pub(crate) fn toolbar_edge_drag(
-        &mut self,
+    /// Jason, 2026-11-29: the divider between the tool bar's column and
+    /// the views no longer drags or lights up; the bar is sized by its
+    /// tab strip's edge only. Drawn after the dock tree, this takes the
+    /// pointer over that divider before the split library's own line.
+    pub(crate) fn block_bar_divider(
+        &self,
         ui: &Ui,
         tree: &egui_tiles::Tree<operandi_layout::Pane>,
-        column_left: f32,
     ) {
-        let (pressed, down, pointer) = ui.input(|i| {
-            (
-                i.pointer
-                    .primary_pressed()
-                    .then(|| i.pointer.press_origin())
-                    .flatten(),
-                i.pointer.primary_down(),
-                i.pointer.interact_pos(),
-            )
-        });
-        if let Some(at) = pressed {
-            self.toolbar.edge_drag = ui.ctx().layer_id_at(at) == Some(ui.layer_id())
-                && crate::views::side_column_divider_at(tree, at) == Some("left");
-            // Open's width before the drag: what Open comes back to.
-            self.toolbar.edge_drag_width = (self.toolbar.edge_drag
-                && self.toolbar_mode() == ToolbarMode::Open)
-                .then(|| bar_column(tree).and_then(|bar| bar_width(tree, &bar)))
-                .flatten();
-        }
-        if !down {
-            self.toolbar.edge_drag = false;
-            return;
-        }
-        let (true, Some(at)) = (self.toolbar.edge_drag, pointer) else {
+        let Some(bar) = bar_column(tree) else {
             return;
         };
-        let x = at.x - column_left;
-        let open_min = operandi_layout::Pane::Toolbox.dock_min_size()[0];
-        let mode = self.toolbar_mode();
-        let to = match mode {
-            ToolbarMode::Open if x < open_min - EDGE_SNAP => ToolbarMode::Compact,
-            ToolbarMode::Compact if x < compact_width() * 0.5 => ToolbarMode::Collapsed,
-            ToolbarMode::Compact if x > open_min => ToolbarMode::Open,
-            ToolbarMode::Collapsed if x > collapsed_width() + EDGE_SNAP => ToolbarMode::Compact,
-            _ => mode,
-        };
-        if to != mode {
-            self.execute(&format!(
-                "operandi.toolbox.mode {}",
-                to.label().to_lowercase()
-            ));
-            // The split library would carry the drag on to the next divider
-            // (the right panels' edge) once the bar's column narrows or
-            // hides; from here the gesture only snaps modes.
-            ui.ctx().stop_dragging();
+        if !tree.tiles.is_visible(bar.split) {
+            return;
         }
+        let Some(egui_tiles::Tile::Container(egui_tiles::Container::Linear(row))) =
+            tree.tiles.get(bar.row)
+        else {
+            return;
+        };
+        let visible: Vec<_> = row
+            .children
+            .iter()
+            .copied()
+            .filter(|&c| tree.tiles.is_visible(c))
+            .collect();
+        let Some(next) = visible
+            .iter()
+            .position(|&c| c == bar.split)
+            .and_then(|i| visible.get(i + 1))
+        else {
+            return;
+        };
+        let (Some(column), Some(next)) = (tree.tiles.rect(bar.split), tree.tiles.rect(*next))
+        else {
+            return;
+        };
+        let x = (column.right() + next.left()) / 2.;
+        let reach = ui.style().interaction.resize_grab_radius_side + 1.;
+        let line = Rect::from_min_max(
+            pos2(x - reach, column.top()),
+            pos2(x + reach, column.bottom()),
+        );
+        let _ = ui.interact(
+            line,
+            ui.id().with("tool-bar-divider-off"),
+            Sense::click_and_drag(),
+        );
     }
 
     /// Whether `at` is on the tool bar's strip or pop-out, which float
     /// over the view: presses there are theirs (TMB-08).
     pub(crate) fn over_toolbar_float(&self, at: Pos2) -> bool {
-        [
-            self.toolbar.strip_rect,
-            self.toolbar.popout_rect,
-            self.toolbar.flyout_rect,
-        ]
-        .into_iter()
-        .flatten()
-        .any(|r| r.contains(at))
+        // The strip edge's drag owns the pointer until release, wherever
+        // the strip has moved to.
+        self.toolbar.strip_drag
+            || [
+                self.toolbar.strip_rect,
+                self.toolbar.popout_rect,
+                self.toolbar.flyout_rect,
+            ]
+            .into_iter()
+            .flatten()
+            .any(|r| r.contains(at))
     }
 
     /// The toolbox's own tab strip (TMB-02, TMB-06..08): a vertical strip
@@ -923,7 +1229,7 @@ impl Operandi {
     /// shows while the pointer is over the tool bar or the strip and for
     /// the hide delay after; while hidden a thin grip line marks the bar's
     /// edge, and a tap there on a touch screen shows it for a few seconds.
-    pub(super) fn tool_tab_strip(
+    pub(crate) fn tool_tab_strip(
         &mut self,
         ui: &mut Ui,
         categories: &toolbox::CategoryTabs,
@@ -931,13 +1237,24 @@ impl Operandi {
     ) {
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
-        let left = column.right() + STRIP_GAP;
+        // Flush with the view's left edge: only the 1 pt line between the
+        // panes separates it from the tools (Sylvain, 2026-11-30).
+        let left = column.right() + operandi_layout::GAP;
         // Below the views' header row, so the view's own grip and menus
         // at its top-left corner stay in reach while the strip shows.
-        let top = (column.top() + crate::viewport_buttons::HEADER_CLEARANCE).min(column.bottom());
+        // The whole height of the view it floats over (Sylvain,
+        // 2026-11-30), not only the tool list's.
+        let bottom = self
+            .view_rects
+            .values()
+            .find(|r| r.contains(pos2(left + 1., column.top() + 1.)))
+            .map_or(column.bottom(), |r| r.bottom());
+        let top = (column.top() + crate::viewport_buttons::HEADER_CLEARANCE).min(bottom);
+        // The tabs, then the grip beside them, so the grip never covers
+        // the open tab's blue edge (UIC-100).
         let strip = Rect::from_min_max(
             pos2(left, top),
-            pos2(left + toolbox::CATEGORY_HIT_WIDTH, column.bottom()),
+            pos2(left + toolbox::CATEGORY_HIT_WIDTH + STRIP_EDGE_GRAB, bottom),
         );
         let edge = Rect::from_min_max(
             pos2(column.right() - EDGE_TAP_REACH, column.top()),
@@ -1030,12 +1347,12 @@ impl Operandi {
                         .show(&mut child, |ui| {
                             let tabs = Rect::from_min_size(
                                 ui.cursor().min,
-                                vec2(strip.width(), categories.compact),
+                                vec2(tabs_of(strip).width(), categories.compact),
                             );
                             self.vertical_tool_tabs(ui, tabs, categories);
                         });
                 } else {
-                    self.vertical_tool_tabs(ui, strip, categories);
+                    self.vertical_tool_tabs(ui, tabs_of(strip), categories);
                 }
                 // UIC-100: the active tab opens into the tools; a line runs
                 // down the strip's inner edge either side of it.

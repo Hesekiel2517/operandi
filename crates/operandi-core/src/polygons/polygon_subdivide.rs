@@ -34,15 +34,19 @@ pub enum SubdivideMethod {
     SdsSubdivide,
     #[default]
     CatmullClark,
+    /// Beyond Modo (after Taz's subdivide kit): Loop's triangle scheme,
+    /// `loop_subdivide.rs`. Triangles only.
+    Loop,
 }
 
 impl SubdivideMethod {
     /// Dialog order (SUB-30).
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Faceted,
         Self::Smooth,
         Self::SdsSubdivide,
         Self::CatmullClark,
+        Self::Loop,
     ];
     /// Dialog label.
     pub fn label(self) -> &'static str {
@@ -51,6 +55,7 @@ impl SubdivideMethod {
             Self::Smooth => "Smooth",
             Self::SdsSubdivide => "SDS Subdivide",
             Self::CatmullClark => "Catmull-Clark",
+            Self::Loop => "Loop",
         }
     }
     /// `poly.subdivide <type>` word. `flat`, `smooth` and `ccsds` come from
@@ -62,6 +67,8 @@ impl SubdivideMethod {
             Self::Smooth => "smooth",
             Self::SdsSubdivide => "sds",
             Self::CatmullClark => "ccsds",
+            // Operandi's word (beyond Modo).
+            Self::Loop => "loop",
         }
     }
     /// A `type:` value: the script word, the dialog label, or the dialog
@@ -397,8 +404,10 @@ struct NewPoint {
 /// Memory one polygon costs the app once it is in a scene: the mesh, its
 /// undo copy and the viewport's geometry on both sides of the graphics
 /// card. Measured at 4.6 KB on a Sphere subdivided five times (283k quads,
-/// 2026-11-12), rounded up.
-pub const BYTES_PER_POLYGON: u64 = 5_000;
+/// 2026-11-12); after the viewport's copies slimmed, 2.3 KB on a grid
+/// subdivided to 640k quads without a graphics card (2026-12-01, the app's
+/// `subdivide_memory_per_polygon` probe), rounded up for the card's buffers.
+pub const BYTES_PER_POLYGON: u64 = 3_000;
 
 /// Exactly how many polygons `mesh` has after `times` Subdivide passes of
 /// `selected` (all when empty) with `method`: every n-sided polygon becomes
@@ -412,7 +421,10 @@ pub fn subdivided_polygon_count(
 ) -> u64 {
     let faces = working_faces(mesh, selected);
     let untouched = (mesh.faces.len() - faces.len()) as u64;
-    let keeps_triangles = matches!(method, SubdivideMethod::Faceted | SubdivideMethod::Smooth);
+    let keeps_triangles = matches!(
+        method,
+        SubdivideMethod::Faceted | SubdivideMethod::Smooth | SubdivideMethod::Loop
+    );
     // The polygons being subdivided: triangles, and the corners of the rest.
     let (mut triangles, mut corners) = (0u64, 0u64);
     for &f in &faces {
@@ -482,6 +494,11 @@ pub fn subdivide_polygons(
     let faces = working_faces(mesh, selected);
     if faces.is_empty() {
         return Err("No polygons to subdivide".into());
+    }
+    if options.method == SubdivideMethod::Loop
+        && faces.iter().any(|&f| mesh.faces[f].vertices.len() != 3)
+    {
+        return Err(crate::loop_subdivide::LOOP_TRIANGLES_ONLY.into());
     }
     let corners: usize = faces.iter().map(|&f| mesh.faces[f].vertices.len()).sum();
     // No fixed polygon cap (Jason, 2026-11-12): the editor checks the
@@ -640,8 +657,22 @@ pub fn subdivide_polygons(
         })
         .collect();
 
-    // Original points: only the Catmull-Clark methods move them.
+    // Loop places its own edge points (3/8, 1/8).
+    let edge_points = if method == SubdivideMethod::Loop {
+        crate::loop_subdivide::loop_edge_points(mesh, &patch.edges, &patch.edge_faces)
+    } else {
+        edge_points
+    };
+    // Original points: only the Catmull-Clark methods and Loop move them.
     let mut vertices = mesh.vertices.clone();
+    if method == SubdivideMethod::Loop {
+        crate::loop_subdivide::loop_vertex_points(
+            mesh,
+            &patch.edges,
+            &|e| patch.interior(e),
+            &mut vertices,
+        );
+    }
     if catmull {
         let valence = valences(mesh);
         #[derive(Clone, Copy, Default)]
@@ -1949,21 +1980,26 @@ impl crate::Editor {
         })
     }
 
-    /// Refuse a Subdivide whose result needs more memory than is free
-    /// (Jason, 2026-11-12, in place of the fixed 8 million cap). Without a
-    /// free-memory source (`Editor::free_memory`) nothing is checked.
+    /// Refuse a Subdivide whose result needs more memory than the
+    /// computer has (`Editor::total_memory`; Jason, 2026-11-12, in place of
+    /// the fixed 8 million cap). More than is free only slows the computer
+    /// while the system compresses or swaps memory, and the app asks first
+    /// (subdivide_ui.rs); refusing there turned down results that fit
+    /// (a user's report, 2026-12-01). Without a total, the free memory is
+    /// the limit; without either (scripts, tests) nothing is checked.
     fn check_subdivide_memory(&self, options: &SubdivideOptions, times: u32) -> Result<()> {
-        let crate::FreeMemory(Some(free_memory)) = self.free_memory else {
-            return Ok(());
+        let (limit, which) = match (self.total_memory, self.free_memory) {
+            (crate::FreeMemory(Some(total)), _) => (total(), "this computer has"),
+            (_, crate::FreeMemory(Some(free))) => (free(), "is free"),
+            _ => return Ok(()),
         };
         let estimate = self.subdivide_estimate(options, times)?;
-        let free = free_memory();
-        if estimate.bytes > free {
+        if estimate.bytes > limit {
             return Err(format!(
-                "Subdivide would make {} polygons and needs about {} of memory, but only {} is free; nothing changed",
+                "Subdivide would make {} polygons and needs about {} of memory, but only {} {which}; nothing changed",
                 group_thousands(estimate.polygons),
                 gigabytes(estimate.bytes),
-                gigabytes(free)
+                gigabytes(limit)
             ));
         }
         Ok(())

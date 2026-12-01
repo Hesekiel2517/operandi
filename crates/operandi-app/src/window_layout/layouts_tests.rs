@@ -1,14 +1,14 @@
 //! Layouts stage 1 (specifications/layouts-2026-11-16, layouts.rs).
-use super::*;
 use crate::layouts::{LEGACY_MODEL, Layouts, SHIPPED};
 use crate::panel_registry::PanelKind;
 use crate::tests::{box_app, draw};
+use crate::*;
 use operandi_layout::{Pane, WindowLayout};
 use std::path::Path;
 
-pub(super) const SIZE: Vec2 = vec2(1440., 900.);
+pub(crate) const SIZE: Vec2 = vec2(1440., 900.);
 
-pub(super) fn frames(a: &mut Operandi, ctx: &Context, n: usize) {
+pub(crate) fn frames(a: &mut Operandi, ctx: &Context, n: usize) {
     for _ in 0..n {
         draw(a, ctx, SIZE, vec![]);
         a.persist_layout(ctx);
@@ -35,7 +35,7 @@ fn width(ctx: &Context, id: &str) -> f32 {
 }
 
 /// A fresh data folder for an app that reopens it later.
-pub(super) fn data_root() -> PathBuf {
+pub(crate) fn data_root() -> PathBuf {
     let mut app = Operandi::empty();
     // This folder outlives the app that made it (apps reopen it later), so
     // it isn't removed with it.
@@ -50,7 +50,7 @@ pub(super) fn data_root() -> PathBuf {
 }
 
 /// An app on `root` launched the way main() launches it (layout part).
-pub(super) fn launch(root: &Path, ctx: &Context) -> Operandi {
+pub(crate) fn launch(root: &Path, ctx: &Context) -> Operandi {
     theme::install(ctx);
     let mut a = Operandi::empty_at(root.to_path_buf());
     a.run(Command::NewMesh);
@@ -60,7 +60,7 @@ pub(super) fn launch(root: &Path, ctx: &Context) -> Operandi {
 }
 
 /// Keep tests of the old column controls on the layout that used them.
-pub(super) fn install_legacy_model(root: &Path) {
+pub(crate) fn install_legacy_model(root: &Path) {
     let folder = root.join("Layouts");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("Model.json"), LEGACY_MODEL).unwrap();
@@ -186,7 +186,16 @@ fn a_fresh_install_opens_model_and_writes_no_copy_until_it_changes() {
         ]
     );
     assert_eq!(a.upper_frame.front(), Some(PanelKind::Items));
-    assert_eq!(a.lower_frame.tabs, [PanelKind::Properties]);
+    // #147: Properties in front, then Vertex Maps and Statistics.
+    assert_eq!(
+        a.lower_frame.tabs,
+        [
+            PanelKind::Properties,
+            PanelKind::VertexMaps,
+            PanelKind::Statistics
+        ]
+    );
+    assert_eq!(a.lower_frame.front(), Some(PanelKind::Properties));
     let tabs = a.dots.rects[&panel_dot::Dot::ToolTabs];
     let toolbox = a.dots.rects[&panel_dot::Dot::Side(floating::Panel::Toolbox)];
     let tool_properties = a.dots.rects[&panel_dot::Dot::ToolProperties];
@@ -207,8 +216,8 @@ fn a_fresh_install_opens_model_and_writes_no_copy_until_it_changes() {
     let default = a.capture_layout().unwrap();
     assert_eq!(
         default.frame.slots().len(),
-        8,
-        "all dock leaves, no timeline"
+        10,
+        "all dock leaves and tabs (#147: Vertex Maps, Statistics), no timeline"
     );
     // LAY-41: no user copy while it matches the shipped one.
     assert!(!root.join("Layouts/Model.json").exists());

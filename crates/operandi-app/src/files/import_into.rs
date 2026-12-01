@@ -5,7 +5,7 @@
 //! (`meshes`, `shaders`, `lights`, `environments`, `cameras`, all on by
 //! default) leave out what's switched off. Opening a file in its own scene
 //! tab is `scene.open`'s job.
-use super::*;
+use crate::*;
 use operandi_core::preset::{Preset, PresetHeader, PresetKind};
 use std::path::Path;
 
@@ -74,6 +74,24 @@ pub(crate) fn filter_import(scene: &mut Scene, kinds: ImportKinds) {
 /// published), with notes on what didn't come across. The format is picked
 /// by the extension (PG-07); thumbnails use it too (PG-05).
 pub(crate) fn read_scene_file(path: &Path) -> std::result::Result<(Scene, Vec<String>), String> {
+    read_scene_file_with(path, None)
+}
+
+/// [`read_scene_file`]; `kit_options` are the option values for a file
+/// type a kit adds (`scene.importReference options:{...}`), checked
+/// against its `[[importer.option]]` tables. Other types refuse them.
+pub(crate) fn read_scene_file_with(
+    path: &Path,
+    kit_options: Option<&operandi_core::kit_import::OptionValues>,
+) -> std::result::Result<(Scene, Vec<String>), String> {
+    if let Some(options) = kit_options {
+        let Some(importer) = crate::kit_import_ui::kit_importer_for_path(path) else {
+            return Err("options only apply to file types a kit imports".into());
+        };
+        let watch = operandi_core::kit_progress::ImportWatch::new();
+        let imported = operandi_core::kit_import::run_watched(&importer, path, options, &watch)?;
+        return Ok((imported.scene, imported.notes));
+    }
     {
         let ext = path
             .extension()
@@ -112,20 +130,48 @@ impl Operandi {
     /// undo step. Returns whether anything was added.
     /// `rest_at` (PG-06's Shift-drop) puts the bottom middle of what
     /// arrives on that world point.
-    pub(super) fn import_into_current(
+    pub(crate) fn import_into_current(
         &mut self,
         path: &Path,
         kinds: ImportKinds,
         rest_at: Option<glam::DVec3>,
     ) -> bool {
+        self.import_into_current_with(path, kinds, rest_at, None)
+    }
+
+    /// [`Self::import_into_current`] with a kit importer's option values.
+    pub(crate) fn import_into_current_with(
+        &mut self,
+        path: &Path,
+        kinds: ImportKinds,
+        rest_at: Option<glam::DVec3>,
+        kit_options: Option<&operandi_core::kit_import::OptionValues>,
+    ) -> bool {
+        if self.refuse_empty_file("Import", path) {
+            return false;
+        }
         let name = crate::preset_browser::folder_name(path);
-        let (mut scene, notes) = match read_scene_file(path) {
+        let (scene, notes) = match read_scene_file_with(path, kit_options) {
             Ok(r) => r,
             Err(e) => {
                 self.status = format!("Import {name}: {e}");
                 return false;
             }
         };
+        self.add_imported_scene(&name, scene, notes, kinds, rest_at)
+    }
+
+    /// The second half of an import: `scene`'s items join the current
+    /// scene, selected, one undo step (also the end of a kit import that
+    /// ran in the background, kit_import_ui.rs).
+    pub(crate) fn add_imported_scene(
+        &mut self,
+        name: &str,
+        mut scene: Scene,
+        notes: Vec<String>,
+        kinds: ImportKinds,
+        rest_at: Option<glam::DVec3>,
+    ) -> bool {
         filter_import(&mut scene, kinds);
         if let Some(point) = rest_at {
             operandi_core::preset::placement::rest_on(&mut scene, point);

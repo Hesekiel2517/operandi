@@ -16,10 +16,10 @@ and by hand from the repo's Actions tab.
   (Mac at 10x minutes), so contributors' code never runs on Jason's.
 - Cycles and USD aren't built; their features stay off. They're the Mac
   merge check's job (below).
-- **macOS + Python** (2026-11-29): clippy and every test with
-  `--features operandi-app/python`, on GitHub's Mac, with the same pinned
-  CPython the app bundles (`scripts/fetch-python.sh`). This used to be the
-  Mac merge check's second test run.
+- Python scripting is a default feature (always on, 2026-11-30), so both
+  jobs build and test it, with the same pinned CPython the app bundles
+  (`scripts/fetch-python.sh`). The separate "macOS + Python" job
+  (2026-11-29) is gone.
 - Pushes to `merge-train/...` branches run CI too, so a merge train
   (`scripts/merge-train.sh --push`) gets a cloud result.
 - The Linux job also runs `scripts/area-deps.py --check --strict`, and
@@ -34,8 +34,8 @@ Since 2026-11-29 a merge needs two green results for the same commit:
 
 | Where | What | Why there |
 |---|---|---|
-| Cloud CI (this file's jobs) | fmt, area dependencies, clippy and every test of the plain build (Mac and Linux); clippy and every test with Python (Mac) | Needs nothing of Jason's; runs in parallel with other PRs |
-| `scripts/merge-check.sh` on Jason's Mac | fmt, area dependencies, then clippy and every test with Cycles and USD on | Cycles and USD libraries, the private spec tests and the real Apple GPU are only there |
+| Cloud CI (this file's jobs) | fmt, area dependencies, clippy and every test of the default build, Python included (Mac and Linux) | Needs nothing of Jason's; runs in parallel with other PRs |
+| `scripts/merge-check.sh` on Jason's Mac | fmt, area dependencies, then clippy and every test with Cycles and USD on (Python too, a default feature) | Cycles and USD libraries, the private spec tests and the real Apple GPU are only there |
 | Nightly (`scripts/nightly.sh`) | Cycles alone and USD alone, each with every test; monkey sessions | Catches a feature that only breaks on its own, within a day |
 
 The Mac half used to build the workspace six ways (plain clippy, each

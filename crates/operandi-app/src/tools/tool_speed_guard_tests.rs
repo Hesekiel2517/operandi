@@ -10,7 +10,7 @@
 //!
 //! `drag_step` matches every tool with no catch-all, so a new tool does not
 //! compile until it is given a drag here (or a reason it has none).
-use super::*;
+use crate::*;
 
 type Step = fn(&mut Parameters, f64);
 
@@ -287,7 +287,7 @@ fn every_tool_drag_stays_on_the_fast_path() {
             (_, Mode::Edge) => selection.edges = vec![(mid_point, mid_point + 1)],
             _ => selection.vertices = vec![mid_point],
         }
-        super::tests::draw(&mut a, &ctx, size, vec![]);
+        crate::tests::draw(&mut a, &ctx, size, vec![]);
         a.activate(tool);
         let Some(mut base) = a.editor.session.live.as_ref().map(|l| l.params.clone()) else {
             failures.push(format!("{tool:?}: didn't activate ({})", a.status));
@@ -307,7 +307,7 @@ fn every_tool_drag_stays_on_the_fast_path() {
             let mut p = base.clone();
             step(&mut p, k);
             let ok = a.run_ok(Command::Preview(p));
-            super::tests::draw(a, &ctx, size, vec![]);
+            crate::tests::draw(a, &ctx, size, vec![]);
             ok
         };
         // The first frames may change the topology (a bevel adds polygons).
@@ -377,7 +377,7 @@ fn flex_drag_stays_on_the_fast_path() {
     a.editor.scene.selection.faces = (9..15)
         .flat_map(|z| (9..15).map(move |x| z * n + x))
         .collect();
-    super::tests::draw(&mut a, &ctx, size, vec![]);
+    crate::tests::draw(&mut a, &ctx, size, vec![]);
     a.activate_deform(operandi_core::DeformPreset::Flex);
     let base = a
         .editor
@@ -391,7 +391,7 @@ fn flex_drag_stays_on_the_fast_path() {
         let mut p = base.clone();
         p.rotation_delta.x = 2. * k;
         assert!(a.run_ok(Command::Preview(p)), "{}", a.status);
-        super::tests::draw(a, &ctx, size, vec![]);
+        crate::tests::draw(a, &ctx, size, vec![]);
     };
     frame(&mut a, 1.);
     frame(&mut a, 2.);
@@ -431,7 +431,7 @@ fn flare_drag_stays_on_the_fast_path() {
     a.editor.scene.selection.faces = (9..15)
         .flat_map(|z| (9..15).map(move |x| z * n + x))
         .collect();
-    super::tests::draw(&mut a, &ctx, size, vec![]);
+    crate::tests::draw(&mut a, &ctx, size, vec![]);
     a.activate_preset("Flare");
     let base = a
         .editor
@@ -445,7 +445,7 @@ fn flare_drag_stays_on_the_fast_path() {
         let mut p = base.clone();
         p.shift = 0.01 * k;
         assert!(a.run_ok(Command::Preview(p)), "{}", a.status);
-        super::tests::draw(a, &ctx, size, vec![]);
+        crate::tests::draw(a, &ctx, size, vec![]);
     };
     frame(&mut a, 1.);
     frame(&mut a, 2.);
@@ -490,7 +490,7 @@ fn sculpt_strokes_stay_on_the_fast_path() {
         a.camera.view = crate::camera::View::Front;
         a.frame(false);
         for _ in 0..2 {
-            super::tests::draw(&mut a, &ctx, size, vec![]);
+            crate::tests::draw(&mut a, &ctx, size, vec![]);
         }
         if brush.is_vertex_map() {
             // A half-painted map, so every tool (Erase too) changes it.
@@ -518,17 +518,17 @@ fn sculpt_strokes_stay_on_the_fast_path() {
             .map(|(p, _)| p)
             .unwrap();
         let at = |k: f32| start + vec2(k * 6., -k * 3.);
-        super::tests::draw(
+        crate::tests::draw(
             &mut a,
             &ctx,
             size,
             vec![
                 Event::PointerMoved(at(0.)),
-                super::tests::pointer(at(0.), true, Modifiers::NONE),
+                crate::tests::pointer(at(0.), true, Modifiers::NONE),
             ],
         );
         for k in 1..3 {
-            super::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(at(k as f32))]);
+            crate::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(at(k as f32))]);
         }
         let counts = |a: &Operandi| {
             [
@@ -550,7 +550,7 @@ fn sculpt_strokes_stay_on_the_fast_path() {
             .clone();
         let before = counts(&a);
         for k in 3..10 {
-            super::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(at(k as f32))]);
+            crate::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(at(k as f32))]);
         }
         let after = counts(&a);
         let mesh_now = &a.editor.scene.active().unwrap().mesh;
@@ -581,11 +581,11 @@ fn sculpt_strokes_stay_on_the_fast_path() {
                 ));
             }
         }
-        super::tests::draw(
+        crate::tests::draw(
             &mut a,
             &ctx,
             size,
-            vec![super::tests::pointer(at(10.), false, Modifiers::NONE)],
+            vec![crate::tests::pointer(at(10.), false, Modifiers::NONE)],
         );
         if a.editor.history.undo.last().map(|c| c.label.as_str())
             != Some(&if brush.is_vertex_map() {
@@ -624,23 +624,23 @@ fn paint_selection_drags_stay_on_the_fast_path() {
         a.frame(false);
         a.run(Command::Mode(mode));
         for _ in 0..2 {
-            super::tests::draw(&mut a, &ctx, size, vec![]);
+            crate::tests::draw(&mut a, &ctx, size, vec![]);
         }
         // Clear of the tool bar's tab strip and side tab over the view's
         // left edge (TMB-08, TMB-13a).
         let start = a.viewport_rect.center() - vec2(110., 60.);
         let at = |k: f32| start + vec2(k * 30., k * 11.);
-        super::tests::draw(
+        crate::tests::draw(
             &mut a,
             &ctx,
             size,
             vec![
                 Event::PointerMoved(at(0.)),
-                super::tests::pointer(at(0.), true, Modifiers::NONE),
+                crate::tests::pointer(at(0.), true, Modifiers::NONE),
             ],
         );
         for k in 1..3 {
-            super::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(at(k as f32))]);
+            crate::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(at(k as f32))]);
         }
         let painted = |a: &Operandi| {
             let s = &a.editor.scene.selection;
@@ -656,7 +656,7 @@ fn paint_selection_drags_stay_on_the_fast_path() {
         };
         let (before, painted_before) = (counts(&a), painted(&a));
         for k in 3..10 {
-            super::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(at(k as f32))]);
+            crate::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(at(k as f32))]);
         }
         let after = counts(&a);
         if painted(&a) <= painted_before {
@@ -713,7 +713,7 @@ fn item_transform_drags_stay_on_the_fast_path() {
         a.camera.view = crate::camera::View::Perspective;
         a.frame(false);
         a.run(Command::Mode(Mode::Item));
-        super::tests::draw(&mut a, &ctx, size, vec![]);
+        crate::tests::draw(&mut a, &ctx, size, vec![]);
         a.activate(tool);
         let Some(base) = a.editor.session.live.as_ref().map(|l| l.params.clone()) else {
             failures.push(format!("{tool:?}: didn't activate ({})", a.status));
@@ -724,7 +724,7 @@ fn item_transform_drags_stay_on_the_fast_path() {
             let mut p = base.clone();
             step(&mut p, k);
             let ok = a.run_ok(Command::Preview(p));
-            super::tests::draw(a, &ctx, size, vec![]);
+            crate::tests::draw(a, &ctx, size, vec![]);
             ok
         };
         if !(frame(&mut a, 1.) && frame(&mut a, 2.)) {
@@ -792,16 +792,16 @@ fn scene_changes_under_a_resting_pointer_keep_the_picking_surface() {
     a.camera.view = crate::camera::View::Perspective;
     a.frame(false);
     a.run(Command::Mode(Mode::Item));
-    super::tests::draw(&mut a, &ctx, size, vec![]);
+    crate::tests::draw(&mut a, &ctx, size, vec![]);
     let over = a.viewport_rect.center();
-    super::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(over)]);
+    crate::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(over)]);
     a.activate(Tool::Move);
     let base = a.editor.session.live.as_ref().unwrap().params.clone();
     let frame = |a: &mut Operandi, k: f64| {
         let mut p = base.clone();
         p.delta.x = 0.01 * k;
         a.run(Command::Preview(p));
-        super::tests::draw(a, &ctx, size, vec![Event::PointerMoved(over)]);
+        crate::tests::draw(a, &ctx, size, vec![Event::PointerMoved(over)]);
     };
     frame(&mut a, 1.);
     frame(&mut a, 2.);
@@ -812,7 +812,7 @@ fn scene_changes_under_a_resting_pointer_keep_the_picking_surface() {
     assert_eq!(a.surface_cache.builds(), before, "picking surface rebuilt");
     // Once the scene holds still the rollover picks again.
     for _ in 0..2 {
-        super::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(over)]);
+        crate::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(over)]);
     }
     assert_eq!(a.surface_cache.builds(), before + 1);
 }
@@ -847,7 +847,7 @@ fn a_drag_release_rebuilds_picking_for_the_edited_mesh_only() {
     a.run(Command::Mode(Mode::Polygon));
     a.editor.scene.selection.faces = (10..14).collect();
     a.activate(Tool::Transform);
-    super::tests::draw(&mut a, &ctx, size, vec![]);
+    crate::tests::draw(&mut a, &ctx, size, vec![]);
     let r = a.viewport_rect;
     let start = (0..150)
         .flat_map(|y| (0..200).map(move |x| (x, y)))
@@ -856,29 +856,29 @@ fn a_drag_release_rebuilds_picking_for_the_edited_mesh_only() {
         .expect("a Transform handle on screen");
     let over = start + vec2(1., 1.);
     // The rollover has a surface before the drag.
-    super::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(start)]);
+    crate::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(start)]);
     let _ = a.pick_surface();
     let (builds, parts) = (a.surface_cache.builds(), a.surface_cache.part_builds());
     let before = a.editor.scene.item(edited).unwrap().mesh.clone();
-    super::tests::draw(
+    crate::tests::draw(
         &mut a,
         &ctx,
         size,
-        vec![super::tests::pointer(start, true, Modifiers::NONE)],
+        vec![crate::tests::pointer(start, true, Modifiers::NONE)],
     );
     let mut end = start;
     for k in 1..6 {
         end = start + vec2(k as f32 * 3., k as f32 * -2.);
-        super::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(end)]);
+        crate::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(end)]);
     }
-    super::tests::draw(
+    crate::tests::draw(
         &mut a,
         &ctx,
         size,
-        vec![super::tests::pointer(end, false, Modifiers::NONE)],
+        vec![crate::tests::pointer(end, false, Modifiers::NONE)],
     );
     for _ in 0..3 {
-        super::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(over)]);
+        crate::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(over)]);
     }
     let surface = a.pick_surface();
     assert_ne!(
@@ -929,20 +929,20 @@ fn many_pointer_moves_in_a_frame_run_one_tool_update() {
         a.frame(false);
         a.run(Command::Mode(Mode::Item));
         a.activate(Tool::Move);
-        super::tests::draw(&mut a, &ctx, size, vec![]);
+        crate::tests::draw(&mut a, &ctx, size, vec![]);
         let r = a.viewport_rect;
         let start = (0..200)
             .flat_map(|y| (0..200).map(move |x| (x, y)))
             .map(|(x, y)| r.center() + vec2(x as f32 * 2. - 200., y as f32 * 2. - 200.))
             .find(|&p| a.handle_hit(p, r).is_some())
             .expect("a Move handle");
-        super::tests::draw(
+        crate::tests::draw(
             &mut a,
             &ctx,
             size,
             vec![
                 Event::PointerMoved(start),
-                super::tests::pointer(start, true, Modifiers::NONE),
+                crate::tests::pointer(start, true, Modifiers::NONE),
             ],
         );
         (a, start)
@@ -952,11 +952,11 @@ fn many_pointer_moves_in_a_frame_run_one_tool_update() {
     let moves = (1..=20)
         .map(|k| Event::PointerMoved(start + vec2(k as f32 * 2., k as f32)))
         .collect();
-    super::tests::draw(&mut many, &ctx, size, moves);
+    crate::tests::draw(&mut many, &ctx, size, moves);
     let updates = many.editor.identities.publication - publication;
     assert!(updates <= 2, "{updates} tool updates for one frame");
     let (mut one, start) = setup();
-    super::tests::draw(
+    crate::tests::draw(
         &mut one,
         &ctx,
         size,
@@ -1004,7 +1004,7 @@ fn whole_mesh_component_drags_draw_the_cached_mesh() {
         a.frame(false);
         a.run(Command::Mode(Mode::Polygon));
         a.editor.scene.selection.faces.clear();
-        super::tests::draw(&mut a, &ctx, size, vec![]);
+        crate::tests::draw(&mut a, &ctx, size, vec![]);
         a.activate(tool);
         let Some(base) = a.editor.session.live.as_ref().map(|l| l.params.clone()) else {
             failures.push(format!("{tool:?}: didn't activate ({})", a.status));
@@ -1015,7 +1015,7 @@ fn whole_mesh_component_drags_draw_the_cached_mesh() {
             let mut p = base.clone();
             step(&mut p, k);
             let ok = a.run_ok(Command::Preview(p));
-            super::tests::draw(a, &ctx, size, vec![]);
+            crate::tests::draw(a, &ctx, size, vec![]);
             ok
         };
         if !(frame(&mut a, 1.) && frame(&mut a, 2.)) {
@@ -1074,15 +1074,15 @@ fn whole_mesh_map_finds_one_shared_map_or_none() {
         DVec3::new(0.3, -1., 2.),
     );
     let to: Vec<DVec3> = from.iter().map(|&p| map.transform_point3(p)).collect();
-    let found = super::viewport::whole_mesh_map(from, &to).expect("a map");
+    let found = crate::viewport::whole_mesh_map(from, &to).expect("a map");
     assert!(found.abs_diff_eq(map, 1e-9), "{found}");
     // One point moved on its own: no single map.
     let mut partial = to.clone();
     partial[7].z += 0.01;
-    assert!(super::viewport::whole_mesh_map(from, &partial).is_none());
+    assert!(crate::viewport::whole_mesh_map(from, &partial).is_none());
     // A mirror is refused (the cached triangles would face away).
     let mirrored: Vec<DVec3> = from.iter().map(|&p| DVec3::new(-p.x, p.y, p.z)).collect();
-    assert!(super::viewport::whole_mesh_map(from, &mirrored).is_none());
+    assert!(crate::viewport::whole_mesh_map(from, &mirrored).is_none());
 }
 
 /// Loop Slice moves a whole ring of points every frame, so its cost is the
@@ -1108,7 +1108,7 @@ fn loop_slice_drag_work_stays_near_the_ring() {
     a.frame(false);
     a.run(Command::Mode(Mode::Edge));
     a.editor.scene.selection.edges = vec![(mid_point, mid_point + 1)];
-    super::tests::draw(&mut a, &ctx, size, vec![]);
+    crate::tests::draw(&mut a, &ctx, size, vec![]);
     a.activate(Tool::LoopSlice);
     let base = a
         .editor
@@ -1122,7 +1122,7 @@ fn loop_slice_drag_work_stays_near_the_ring() {
         let mut p = base.clone();
         p.slice.loop_slice.positions = vec![0.3 + 0.02 * k];
         assert!(a.run_ok(Command::Preview(p)), "{}", a.status);
-        super::tests::draw(a, &ctx, size, vec![]);
+        crate::tests::draw(a, &ctx, size, vec![]);
     };
     // The first frames set the cut's topology.
     frame(&mut a, 1.);
@@ -1256,7 +1256,7 @@ fn image_layer_drags_compile_and_upload_nothing() {
             // Selected Filling is off; then its image shows while it moves.
             a.display.settings.drawing.selected_filling = false;
         }
-        super::tests::draw(&mut a, &ctx, size, vec![]);
+        crate::tests::draw(&mut a, &ctx, size, vec![]);
         a.activate(tool);
         let Some(base) = a.editor.session.live.as_ref().map(|l| l.params.clone()) else {
             failures.push(format!("{tool:?} {mode:?}: didn't activate"));
@@ -1266,7 +1266,7 @@ fn image_layer_drags_compile_and_upload_nothing() {
             let mut p = base.clone();
             p.delta.z = 0.01 * k;
             a.run(Command::Preview(p));
-            super::tests::draw(a, &ctx, size, vec![]);
+            crate::tests::draw(a, &ctx, size, vec![]);
         };
         frame(&mut a, 1.);
         frame(&mut a, 2.);
@@ -1363,14 +1363,14 @@ fn live_patch_redraw_stays_on_the_fast_path() {
     a.frame(false);
     a.run(Command::Mode(Mode::Vertex));
     a.editor.scene.selection.vertices = vec![4];
-    super::tests::draw(&mut a, &ctx, size, vec![]);
+    crate::tests::draw(&mut a, &ctx, size, vec![]);
     a.activate(Tool::Move);
     let base = a.editor.session.live.as_ref().unwrap().params.clone();
     let frame = |a: &mut Operandi, k: f64| {
         let mut p = base.clone();
         p.delta.y = 0.01 * k;
         assert!(a.run_ok(Command::Preview(p)), "{}", a.status);
-        super::tests::draw(a, &ctx, size, vec![]);
+        crate::tests::draw(a, &ctx, size, vec![]);
     };
     frame(&mut a, 1.);
     frame(&mut a, 2.);

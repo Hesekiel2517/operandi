@@ -78,6 +78,11 @@ open.
 To bring models from other file formats (OBJ, STL, glTF, FBX, USD and
 more) into the current scene, use **File > Import…** instead.
 
+> **Tip:** A file that Dropbox or iCloud Drive keeps online-only can't be
+> opened until it's on your Mac. Operandi says so instead of opening it. In
+> Finder, right-click the file, choose **Make Available Offline**, and open
+> it again.
+
 ### Save a scene
 
 1. Choose **File > Save**, or press **Ctrl+S**.
@@ -86,6 +91,11 @@ more) into the current scene, use **File > Import…** instead.
 To save a copy under a new name, choose **File > Save As…**. To close the
 scene, choose **File > Close Scene** (**Ctrl+W**). If the scene has unsaved
 changes, Operandi asks before closing it.
+
+To rename the scene, double-click its name at the top of the **Items**
+list, or right-click it and choose **Rename…**. A scene's name is its file
+name, so a saved scene's file is renamed in its folder. A scene that was
+never saved opens **Save As** with the new name filled in.
 
 ## Move around the 3D view
 
@@ -102,9 +112,9 @@ You move around with the **Alt** key held down and a mouse drag in the
 | Pan up and down only | **Alt+Shift** + right drag |
 | Zoom to a box | **Alt+Control** + right drag a rectangle |
 
-While you drag, the pointer turns into a sign for what the drag does: a
-circling arrow to orbit, arrows in four directions to pan, a magnifier to
-zoom.
+As soon as you hold the keys over a view, and while you drag, the
+pointer turns into a sign for what the drag does: a circling arrow to
+orbit, arrows in four directions to pan, a magnifier to zoom.
 
 You can also drag the **Navigation buttons** at the right of the
 **View header** to pan, orbit and zoom without a key held.

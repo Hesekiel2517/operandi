@@ -14,10 +14,12 @@ operandi-layout = { path = "../operandi-layout" }
 operandi-mcp = { path = "../operandi-mcp" }
 # File > Render Viewport (Cycles); links Cycles only with the `cycles` feature.
 operandi-cycles = { path = "../operandi-cycles" }
-# Python scripting (preview); embeds CPython only with the `python` feature.
+# Python scripting; embeds CPython only with the `python` feature (on by default).
 operandi-python = { path = "../operandi-python" }
-# File > Export ▸ USD; links OpenUSD only with the `usd` feature.
-operandi-usd = { path = "../operandi-usd" }
+# File > Export ▸ USD; links OpenUSD only with the `usd` feature. Import
+# always works: the pure-Rust reader is in every build (Jason, 2026-12-01;
+# docs/USD_RUST_READER.md), and the Mac's `usd` build keeps C++ as default.
+operandi-usd = { path = "../operandi-usd", features = ["usd-reader-rs"] }
 egui_tiles = { version = "=0.14.1", default-features = false, features = ["serde"] }
 glam.workspace = true
 eframe = { version = "0.33", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "x11", "wayland"] }
@@ -68,13 +70,17 @@ version = "=0.8.9"
 qa = []
 # Include the Cycles renderer (run scripts/build-cycles.sh first).
 cycles = ["operandi-cycles/cycles"]
-# Python scripting: embed CPython (scripts/fetch-python.sh, or PYO3_PYTHON).
+# Python scripting: embed CPython. On by default (Jason, 2026-11-30):
+# scripts/bundle-dev.sh and release-macos.sh link and carry the pinned
+# CPython (scripts/fetch-python.sh); a plain `cargo build` links the Python
+# PyO3 finds (PYO3_CONFIG_FILE, PYO3_PYTHON, else python3 on PATH; it needs
+# its shared libpython). `--no-default-features` leaves it out.
 python = ["operandi-python/python", "operandi-mcp/python", "operandi-usd/python"]
 # Include USD export (run scripts/build-usd.sh first).
 usd = ["operandi-usd/usd"]
 # 3D painting (PNT): New Image, paint textures, image commands, PSD/PSB.
 # On by default (the maintainer, 2026-11-19), so dev, release and CI builds
-# carry it. `--no-default-features` builds without it;
-# scripts/check-no-painting.sh checks that build has none of it.
-default = ["painting"]
+# carry it. `--no-default-features` builds without it (and without
+# Python); scripts/check-no-painting.sh checks that build has none of it.
+default = ["painting", "python"]
 painting = ["operandi-core/painting"]

@@ -28,3 +28,7 @@ local-samples/
 
 # User Guide build output (mdbook build docs/guide)
 /docs/guide/book/
+
+# Python bytecode
+__pycache__/
+*.pyc

@@ -1,6 +1,6 @@
 //! Component transform frames, the Scale center handle and the Extrude gizmo.
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 
 // Local diagnostics only: user scenes stay outside repository fixtures and
 // distributions. Compare the same debug build, geometry and camera before/after.

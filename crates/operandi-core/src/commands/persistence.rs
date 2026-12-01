@@ -19,7 +19,87 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = RIG_CONTROLLERS_VERSION;
+const CURRENT_VERSION: u32 = REFERENCE_VERSION;
+/// Version 84: Reference items (`Item::reference`, reference_item.rs). A
+/// v83 build would refuse the unknown field; a scene with no Reference
+/// item keeps its older number.
+const REFERENCE_VERSION: u32 = 84;
+fn has_v84_reference(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| i.reference.is_some())
+}
+/// Version 83: imported items' USD origins (`Item::usd_origin`,
+/// usd_origin.rs). A v82 build would refuse the unknown field; a scene
+/// with no item imported from USD keeps its older number.
+const USD_ORIGIN_VERSION: u32 = 83;
+fn has_v83_usd_origin(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| i.usd_origin.is_some())
+}
+/// Version 82: item shear (`Transform::shear`, item_shear.rs). A v81 build
+/// would refuse the unknown field; a scene with no skewed item keeps its
+/// older number.
+const ITEM_SHEAR_VERSION: u32 = 82;
+fn has_v82_shear(scene: &Scene) -> bool {
+    scene
+        .items
+        .iter()
+        .any(|i| !crate::item_shear::is_none(&i.transform.shear))
+}
+/// Version 81: deformers and a proxy on VDB Volumes (`Item::mesh_stack`
+/// and `Volume::proxy` on a volume item, volume_stack.rs). A v80 build
+/// would refuse the stack (and the unknown field); a volume without
+/// either keeps its older number.
+const VOLUME_DEFORMERS_VERSION: u32 = 81;
+fn has_v81_volume_deformers(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| {
+        i.volume
+            .as_deref()
+            .is_some_and(|v| v.proxy != 0 || i.mesh_stack.is_some())
+    })
+}
+/// Version 80: the Auto Rig's spline spine (`CharacterRig::spine_rig`,
+/// acs3_spline_spine.rs). A v79 build would refuse the unknown field.
+const SPLINE_SPINE_VERSION: u32 = 80;
+fn has_v80_spline_spine(scene: &Scene) -> bool {
+    scene
+        .animation
+        .rig
+        .characters
+        .iter()
+        .any(|c| !c.spine_rig.is_empty())
+}
+/// Version 79: settings added when the kit ports were completed (VDB
+/// Volume sequences, Gamma and Cache Frames; ...). A v78 build would
+/// refuse the unknown fields; a scene that leaves them at their defaults
+/// keeps its older number.
+const PORT_GAPS_VERSION: u32 = 79;
+fn has_v79_port_gaps(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| {
+        i.volume.as_deref().is_some_and(|v| {
+            v.sequence
+                || v.frame_offset != 0
+                || v.gamma != 1.0
+                || v.cache_frames != crate::volume::DEFAULT_CACHE_FRAMES
+        })
+    })
+}
+/// Version 78: a render pass group's item list (`PassGroup::items`,
+/// GitHub #188). A v77 build would refuse the unknown field; a scene
+/// whose pass groups list no items keeps its older number.
+const PASS_GROUP_ITEMS_VERSION: u32 = 78;
+fn has_v78_pass_items(scene: &Scene) -> bool {
+    scene
+        .render_passes
+        .groups
+        .iter()
+        .any(|g| !g.items.is_empty())
+}
+/// Version 77: kit renderers' own settings (`RenderSettings::
+/// renderer_settings`, Hydra step H2). A v76 build would refuse the
+/// unknown field.
+const RENDERER_SETTINGS_VERSION: u32 = 77;
+fn has_v77_renderer_settings(scene: &Scene) -> bool {
+    !scene.render.renderer_settings.is_empty()
+}
 /// Version 76: Auto Rig controllers (`CharacterRig::controllers` and
 /// Controller locators, acs3_controllers.rs). A v75 build would refuse the
 /// unknown field and locator kind.
@@ -731,7 +811,23 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v76_controllers(scene) {
+        version: if has_v84_reference(scene) {
+            REFERENCE_VERSION
+        } else if has_v83_usd_origin(scene) {
+            USD_ORIGIN_VERSION
+        } else if has_v82_shear(scene) {
+            ITEM_SHEAR_VERSION
+        } else if has_v81_volume_deformers(scene) {
+            VOLUME_DEFORMERS_VERSION
+        } else if has_v80_spline_spine(scene) {
+            SPLINE_SPINE_VERSION
+        } else if has_v79_port_gaps(scene) {
+            PORT_GAPS_VERSION
+        } else if has_v78_pass_items(scene) {
+            PASS_GROUP_ITEMS_VERSION
+        } else if has_v77_renderer_settings(scene) {
+            RENDERER_SETTINGS_VERSION
+        } else if has_v76_controllers(scene) {
             RIG_CONTROLLERS_VERSION
         } else if has_v75_selection_items(scene) {
             SELECTION_ITEMS_VERSION
@@ -923,6 +1019,30 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < REFERENCE_VERSION && has_v84_reference(&doc.scene) {
+        return Err("Reference items require native version 84".into());
+    }
+    if doc.version < USD_ORIGIN_VERSION && has_v83_usd_origin(&doc.scene) {
+        return Err("USD origins require native version 83".into());
+    }
+    if doc.version < ITEM_SHEAR_VERSION && has_v82_shear(&doc.scene) {
+        return Err("Item shear requires native version 82".into());
+    }
+    if doc.version < VOLUME_DEFORMERS_VERSION && has_v81_volume_deformers(&doc.scene) {
+        return Err("Deformers on VDB Volumes require native version 81".into());
+    }
+    if doc.version < SPLINE_SPINE_VERSION && has_v80_spline_spine(&doc.scene) {
+        return Err("The Auto Rig's spline spine requires native version 80".into());
+    }
+    if doc.version < PORT_GAPS_VERSION && has_v79_port_gaps(&doc.scene) {
+        return Err("These settings require native version 79".into());
+    }
+    if doc.version < PASS_GROUP_ITEMS_VERSION && has_v78_pass_items(&doc.scene) {
+        return Err("Items in render pass groups require native version 78".into());
+    }
+    if doc.version < RENDERER_SETTINGS_VERSION && has_v77_renderer_settings(&doc.scene) {
+        return Err("Renderer settings require native version 77".into());
     }
     if doc.version < RIG_CONTROLLERS_VERSION && has_v76_controllers(&doc.scene) {
         return Err("Auto Rig controllers require native version 76".into());

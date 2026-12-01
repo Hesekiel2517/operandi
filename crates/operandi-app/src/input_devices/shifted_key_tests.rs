@@ -6,7 +6,7 @@
 //! 2. Every shifted symbol matches its key's Shift binding; without Shift
 //!    the symbol doesn't take the plain key's binding.
 //! 3. The input map records Shift+] as "Shift+]", not "Shift+}".
-use super::*;
+use crate::*;
 
 fn frame(a: &mut Operandi, ctx: &Context, events: Vec<Event>) {
     ctx.options_mut(|o| o.max_passes = std::num::NonZeroUsize::MIN);

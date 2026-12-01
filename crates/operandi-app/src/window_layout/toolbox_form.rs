@@ -17,56 +17,56 @@
 //! drawn red and does nothing (UIC-221). A click runs the line through
 //! `execute`, like a menu or a typed line; Ctrl/Cmd, Shift and Alt run the
 //! control's variant lines when it has them.
-use super::*;
 use crate::button_variants::Mods;
 use crate::form::Proficiency;
 use crate::form::command_form::{self as cf, Control, FormStore, IconMode, Item, Look, Variant};
 use crate::toolbox::{ButtonStyle, CommandButton, ToolFace, cell_height, row_height};
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::command_runtime::CommandState;
 use std::path::Path;
 
 /// The built-in form files: every `*.json` in `assets/forms`, listed by
 /// build.rs.
-pub(super) const SHIPPED_FORMS: &[(&str, &str)] =
+pub(crate) const SHIPPED_FORMS: &[(&str, &str)] =
     include!(concat!(env!("OUT_DIR"), "/shipped_forms.rs"));
 
 /// The UV tab's form.
-pub(super) const UV_FORM: &str = "toolbox.uv";
+pub(crate) const UV_FORM: &str = "toolbox.uv";
 /// The Select tab's form.
-pub(super) const SELECT_FORM: &str = "toolbox.select";
+pub(crate) const SELECT_FORM: &str = "toolbox.select";
 /// The Deform tab's form.
-pub(super) const DEFORM_FORM: &str = "toolbox.deform";
+pub(crate) const DEFORM_FORM: &str = "toolbox.deform";
 /// The Duplicate tab's form.
-pub(super) const DUPLICATE_FORM: &str = "toolbox.duplicate";
+pub(crate) const DUPLICATE_FORM: &str = "toolbox.duplicate";
 /// The Vertex tab's form.
-pub(super) const VERTEX_FORM: &str = "toolbox.vertex";
+pub(crate) const VERTEX_FORM: &str = "toolbox.vertex";
 /// The Edge tab's form.
-pub(super) const EDGE_FORM: &str = "toolbox.edge";
+pub(crate) const EDGE_FORM: &str = "toolbox.edge";
 /// The Polygon tab's form.
-pub(super) const POLYGON_FORM: &str = "toolbox.polygon";
+pub(crate) const POLYGON_FORM: &str = "toolbox.polygon";
 /// The Edit tab's form.
-pub(super) const EDIT_FORM: &str = "toolbox.edit";
+pub(crate) const EDIT_FORM: &str = "toolbox.edit";
 /// The Sculpt tab's form.
-pub(super) const SCULPT_FORM: &str = "toolbox.sculpt";
+pub(crate) const SCULPT_FORM: &str = "toolbox.sculpt";
 /// The Create tab's form.
-pub(super) const CREATE_FORM: &str = "toolbox.create";
+pub(crate) const CREATE_FORM: &str = "toolbox.create";
 /// The Rig tab's form.
-pub(super) const RIG_FORM: &str = "toolbox.rig";
+pub(crate) const RIG_FORM: &str = "toolbox.rig";
 /// The Curve tab's form.
-pub(super) const CURVE_FORM: &str = "toolbox.curve";
+pub(crate) const CURVE_FORM: &str = "toolbox.curve";
 /// The Paint tab's form (painting builds only, PNT-85).
 #[cfg(feature = "painting")]
-pub(super) const PAINT_FORM: &str = "toolbox.paint";
+pub(crate) const PAINT_FORM: &str = "toolbox.paint";
 /// The Sculpt/Paint set's Vertex Map Tools and Utilities tabs (PNT-211, 212).
 #[cfg(feature = "painting")]
-pub(super) const VERTEX_MAPS_FORM: &str = "toolbox.vertexmaps";
+pub(crate) const VERTEX_MAPS_FORM: &str = "toolbox.vertexmaps";
 #[cfg(feature = "painting")]
-pub(super) const PAINT_UTILITIES_FORM: &str = "toolbox.paintutil";
+pub(crate) const PAINT_UTILITIES_FORM: &str = "toolbox.paintutil";
 /// Painting builds' own forms: not in the shipped folder, so default
 /// builds never list them.
 #[cfg(feature = "painting")]
-pub(super) const PAINTING_FORMS: &[(&str, &str)] = &[
+pub(crate) const PAINTING_FORMS: &[(&str, &str)] = &[
     (
         "toolbox.paint.json",
         include_str!("../../assets/forms-painting/toolbox.paint.json"),
@@ -87,17 +87,17 @@ pub(super) const PAINTING_FORMS: &[(&str, &str)] = &[
     ),
 ];
 /// The Topology tab's form.
-pub(super) const TOPOLOGY_FORM: &str = "toolbox.topology";
+pub(crate) const TOPOLOGY_FORM: &str = "toolbox.topology";
 /// The Setup set's tabs (Jason, 2026-11-23).
-pub(super) const SETUP_FORM: &str = "toolbox.setup";
-pub(super) const CONSTRAINTS_FORM: &str = "toolbox.setup.constraints";
-pub(super) const IK_FORM: &str = "toolbox.setup.ik";
-pub(super) const WEIGHTING_FORM: &str = "toolbox.setup.weighting";
+pub(crate) const SETUP_FORM: &str = "toolbox.setup";
+pub(crate) const CONSTRAINTS_FORM: &str = "toolbox.setup.constraints";
+pub(crate) const IK_FORM: &str = "toolbox.setup.ik";
+pub(crate) const WEIGHTING_FORM: &str = "toolbox.setup.weighting";
 /// The Game set's tabs (Jason, 2026-11-23).
-pub(super) const GAME_VERTEX_MAP_FORM: &str = "toolbox.game.vertexmap";
-pub(super) const BAKING_FORM: &str = "toolbox.game.baking";
+pub(crate) const GAME_VERTEX_MAP_FORM: &str = "toolbox.game.vertexmap";
+pub(crate) const BAKING_FORM: &str = "toolbox.game.baking";
 /// The Animation set's form (Jason, 2026-11-23).
-pub(super) const ANIMATION_FORM: &str = "toolbox.animation";
+pub(crate) const ANIMATION_FORM: &str = "toolbox.animation";
 
 /// How long a press on a tool flyout or a hold cell is held before its
 /// list opens: Preferences > Defaults > UI > Button Stack Hold Time
@@ -108,7 +108,7 @@ fn hold_seconds() -> f64 {
 
 /// The shipped forms, with the user's copies from `layouts_folder`'s
 /// Forms folder on top (LAY-87).
-pub(super) fn shipped_store(layouts_folder: Option<&Path>) -> FormStore {
+pub(crate) fn shipped_store(layouts_folder: Option<&Path>) -> FormStore {
     let user = layouts_folder.map(|f| f.join(cf::USER_FOLDER));
     #[cfg(feature = "painting")]
     {
@@ -143,12 +143,32 @@ fn as_cell(style: ButtonStyle) -> ButtonStyle {
     }
 }
 
+/// The same look as a row with its name only (the maintainer,
+/// 2026-11-30: Text only): no icon or picture.
+fn as_text(style: ButtonStyle) -> ButtonStyle {
+    match style {
+        ButtonStyle::IconRow(_) | ButtonStyle::Picture(_) => ButtonStyle::TextRow,
+        other => other,
+    }
+}
+
 /// The gap that splits groups in Compact (TMB-03: a label in Open, a
 /// space in Compact).
 const COMPACT_GROUP_GAP: f32 = 8.;
+/// How far outside a button and the options panel it opened the pointer
+/// may stray before the panel closes.
+const LEAVE_SLACK: f32 = 6.;
+
+/// Whether the pointer has left both a button and the options panel it
+/// opened (and the gap between them): the panel then closes (Sylvain,
+/// 2026-11-30). A pointer outside the window leaves it open.
+fn pointer_left(ui: &Ui, button: Rect, panel: Rect) -> bool {
+    ui.input(|i| i.pointer.hover_pos())
+        .is_some_and(|p| !button.union(panel).expand(LEAVE_SLACK).contains(p))
+}
 
 /// A control's icon: its own, or its tool's for a tool's line.
-pub(super) fn control_icon(control: &Control, line: &str) -> Option<icons::Icon> {
+pub(crate) fn control_icon(control: &Control, line: &str) -> Option<icons::Icon> {
     control
         .icon
         .as_deref()
@@ -157,6 +177,14 @@ pub(super) fn control_icon(control: &Control, line: &str) -> Option<icons::Icon>
             tool_info::by_name(&line.trim().to_lowercase()).map(|t| tool_info::info(t).icon)
         })
         .filter(|&i| i != icons::Icon::ScriptAction)
+}
+
+/// A control's Compact-only icon (`compactIcon`, TMB-04).
+fn compact_icon(control: &Control) -> Option<icons::Icon> {
+    control
+        .compact_icon
+        .as_deref()
+        .and_then(icons::Icon::from_slug)
 }
 
 /// One row of a pop-up button's list: its icon (N26) and name, lit when on.
@@ -258,7 +286,7 @@ impl Operandi {
     /// What the command `line` answers about itself now (UIC-223), or
     /// `None` when no command has that name (UIC-221). `@macro` lines are
     /// scripts the registry doesn't list; they count as known (UIC-222).
-    pub(super) fn line_state(&self, line: &str) -> Option<CommandState> {
+    pub(crate) fn line_state(&self, line: &str) -> Option<CommandState> {
         let line = line.trim();
         if line.starts_with('@') {
             return Some(CommandState::default());
@@ -267,19 +295,20 @@ impl Operandi {
     }
 
     /// The line is known and can run now (LAY-85's show-only-when).
-    pub(super) fn line_enabled(&self, line: &str) -> bool {
+    pub(crate) fn line_enabled(&self, line: &str) -> bool {
         self.line_state(line)
             .is_some_and(|s| s.unavailable.is_none())
     }
 
     /// The toolbox's proficiency level (LAY-86). Everything shows until the
     /// Base Form Proficiency preference exists (provisional, LAY-Q11).
-    pub(super) fn form_level(&self) -> Proficiency {
+    pub(crate) fn form_level(&self) -> Proficiency {
         Proficiency::Advanced
     }
 
     /// Draws form `id`.
-    pub(super) fn draw_form(&mut self, ui: &mut Ui, id: &str) {
+    pub(crate) fn draw_form(&mut self, ui: &mut Ui, id: &str) {
+        self.toolbar.compact_keys = self.forms.get(id).is_some_and(|f| f.compact_keys);
         // A workbench draws its edit tools too (layouts stage 4).
         if self.forms.get(id).is_some_and(|f| f.workbench) {
             return self.draw_workbench(ui, id);
@@ -292,9 +321,21 @@ impl Operandi {
         // TMB-03, TMB-04: Compact keeps the order and grouping as one
         // column of icons; names and group labels hide.
         let compact = self.toolbar.drawing_compact;
-        // The Collapsed pop-out (TMB-11, revised 2026-11-29): one tool per
-        // row, icon and name, under the same group headers.
+        // The Collapsed pop-out (TMB-11, revised 2026-11-29 and the
+        // maintainer, 2026-11-30): one tool per row under the same group
+        // headers, with icon and name, or the name only.
         let list = self.toolbar.drawing_list;
+        // Compact's or the pop-out's button look (the maintainer,
+        // 2026-11-30): icon, icon and name, or name.
+        let bar_icons =
+            self.toolbar
+                .bar_icons
+                .unwrap_or(if list { IconMode::Both } else { IconMode::Icon });
+        let bar_height = if bar_icons == IconMode::Icon {
+            cell_height()
+        } else {
+            row_height()
+        };
         let mut drawn = false;
         for item in items {
             if list && skip == 0 {
@@ -311,24 +352,24 @@ impl Operandi {
                                     ui,
                                     &control.tooltip,
                                     &hold.controls,
-                                    IconMode::Both,
+                                    bar_icons,
                                     size,
                                 );
                             } else {
-                                self.form_button(ui, control, IconMode::Both, Place::Column);
+                                self.form_button(ui, control, bar_icons, Place::Column);
                             }
                         }
                         continue;
                     }
                     Item::Button(control, _) => {
-                        self.form_button(ui, control, IconMode::Both, Place::Column);
+                        self.form_button(ui, control, bar_icons, Place::Column);
                         continue;
                     }
                     Item::Hold {
                         tooltip, controls, ..
                     } => {
                         let size = row(ui);
-                        self.form_hold(ui, tooltip, controls, IconMode::Both, size);
+                        self.form_hold(ui, tooltip, controls, bar_icons, size);
                         continue;
                     }
                     _ => {}
@@ -352,32 +393,32 @@ impl Operandi {
                             if control.widget.is_some() {
                                 continue;
                             }
-                            let size = vec2(ui.available_width(), cell_height());
+                            let size = vec2(ui.available_width(), bar_height);
                             if let Some(cf::FormRef::Inline(hold)) = &control.form {
                                 self.form_hold(
                                     ui,
                                     &control.tooltip,
                                     &hold.controls,
-                                    IconMode::Icon,
+                                    bar_icons,
                                     size,
                                 );
                             } else {
-                                self.form_button(ui, control, IconMode::Icon, Place::Column);
+                                self.form_button(ui, control, bar_icons, Place::Column);
                             }
                         }
                         drawn = true;
                         continue;
                     }
                     Item::Button(control, _) => {
-                        self.form_button(ui, &control, IconMode::Icon, Place::Column);
+                        self.form_button(ui, &control, bar_icons, Place::Column);
                         drawn = true;
                         continue;
                     }
                     Item::Hold {
                         tooltip, controls, ..
                     } => {
-                        let size = vec2(ui.available_width(), cell_height());
-                        self.form_hold(ui, &tooltip, &controls, IconMode::Icon, size);
+                        let size = vec2(ui.available_width(), bar_height);
+                        self.form_hold(ui, &tooltip, &controls, bar_icons, size);
                         drawn = true;
                         continue;
                     }
@@ -435,8 +476,12 @@ impl Operandi {
                     label,
                     tooltip,
                     icon,
+                    compact_icon,
                     controls,
-                } => self.form_menu(ui, &label, &tooltip, icon.as_deref(), &controls),
+                } => {
+                    let icon = icon.or(compact_icon.filter(|_| compact));
+                    self.form_menu(ui, &label, &tooltip, icon.as_deref(), &controls)
+                }
                 Item::Button(control, icons) => {
                     self.form_button(ui, &control, icons, Place::Column)
                 }
@@ -490,6 +535,77 @@ impl Operandi {
         }
     }
 
+    /// A stacked button's or a menu's face and size in Compact's column
+    /// for the bar's button look (TMB-14; the maintainer, 2026-11-30):
+    /// an icon cell, an icon row, or a row with the name only.
+    fn bar_face(&self, ui: &Ui, style: ButtonStyle) -> (ButtonStyle, Vec2) {
+        let width = ui.available_width();
+        match self.toolbar.bar_icons.unwrap_or(IconMode::Icon) {
+            IconMode::Icon => (as_cell(style), vec2(width, cell_height())),
+            IconMode::Both => (style, vec2(width, row_height())),
+            IconMode::Text => (as_text(style), vec2(width, row_height())),
+        }
+    }
+
+    /// The width a column of `forms`' buttons needs to show every name
+    /// whole with `icons` (Both or Text): Compact's column with names
+    /// (the maintainer, 2026-11-30), its insets included, never narrower
+    /// than one icon cell. A form with "Keys in Compact" makes room for
+    /// its keys too.
+    pub(crate) fn bar_fit_width(&self, ui: &Ui, forms: &[&str], icons: IconMode) -> f32 {
+        let font = FontId::proportional(crate::typography::STANDARD_SIZE);
+        let measure = |text: &str| {
+            ui.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE))
+                .size()
+                .x
+        };
+        let mut widest = 0f32;
+        for id in forms {
+            let keys = self.forms.get(id).is_some_and(|f| f.compact_keys);
+            let items = cf::plan(&self.forms, id, self.form_level(), &|l| {
+                self.line_enabled(l)
+            });
+            for item in items {
+                let controls = match item {
+                    Item::Button(control, _) => vec![*control],
+                    Item::Row(controls, _, _)
+                    | Item::Hold { controls, .. }
+                    | Item::Flyout { controls, .. } => controls,
+                    Item::Menu { label, .. } => {
+                        widest = widest.max(measure(&label));
+                        continue;
+                    }
+                    _ => continue,
+                };
+                for control in controls.iter().filter(|c| c.widget.is_none()) {
+                    let Some(line) = control.command.as_deref() else {
+                        continue;
+                    };
+                    let name = match tool_info::by_name(&line.to_lowercase()) {
+                        Some(tool) if control.label.is_empty() => tool.label(),
+                        _ => shown_label(control, line, None),
+                    };
+                    let mut width = measure(name);
+                    if keys {
+                        let key = self
+                            .bindings
+                            .get(control.shortcut.as_deref().unwrap_or(line))
+                            .filter(|b| !b.is_empty())
+                            .map_or(0., |b| measure(&crate::input::display_chord(b)) + 12.);
+                        width += key;
+                    }
+                    widest = widest.max(width);
+                }
+            }
+        }
+        let lead = match icons {
+            IconMode::Both => crate::toolbox::row_text(),
+            _ => 8.,
+        };
+        (lead + widest.ceil() + 8. + 2. * crate::toolbox::DOCK_PANEL_INSET)
+            .max(crate::toolbar_mode::compact_width())
+    }
+
     /// The escape hatch's custom widgets (`command_form::WIDGETS`).
     fn form_widget(&mut self, ui: &mut Ui, widget: &str) {
         match widget {
@@ -519,7 +635,7 @@ impl Operandi {
     }
 
     /// A form's button `width` wide (a workbench's, workbench.rs).
-    pub(super) fn form_button_sized(
+    pub(crate) fn form_button_sized(
         &mut self,
         ui: &mut Ui,
         control: &Control,
@@ -530,7 +646,7 @@ impl Operandi {
     }
 
     /// The tooltip a form button running `line` shows.
-    pub(super) fn form_button_tooltip(&self, control: &Control, line: &str) -> Option<String> {
+    pub(crate) fn form_button_tooltip(&self, control: &Control, line: &str) -> Option<String> {
         self.button_tooltip(control, line)
             .map(|tip| crate::ui_text::hover_text(&tip))
     }
@@ -612,7 +728,9 @@ impl Operandi {
                     );
                     self.form_rects.insert(line.to_owned(), response.rect);
                     self.run_shown_variant(ui, control, line, &response);
-                    if let Some(tip) = self.button_tooltip(control, line) {
+                    let tip = self.button_tooltip(control, line).unwrap_or_default();
+                    let tip = crate::ui_text::with_cut_text(&response, &tip);
+                    if !tip.is_empty() {
                         response.on_hover_text(crate::ui_text::hover_text(&tip));
                     }
                     return;
@@ -636,11 +754,12 @@ impl Operandi {
                     _ => None,
                 }
                 .or_else(|| control.icon.as_deref().and_then(icons::Icon::from_slug))
+                .or_else(|| compact_icon(control).filter(|_| compact))
                 .or_else(|| compact.then(|| shown_icon(control, line, shown)).flatten());
                 let style = match (icons, icon) {
                     (IconMode::Icon, Some(icon)) => ButtonStyle::Cell(icon),
                     (IconMode::Both, Some(icon)) => ButtonStyle::IconRow(icon),
-                    _ if compact => ButtonStyle::Initials,
+                    (IconMode::Icon, None) if compact => ButtonStyle::Initials,
                     _ => ButtonStyle::TextRow,
                 };
                 let mut button = CommandButton {
@@ -732,7 +851,9 @@ impl Operandi {
         } else if response.clicked() {
             self.run_form_line(ui, control, line);
         }
-        if let Some(tip) = self.button_tooltip(control, line) {
+        let tip = self.button_tooltip(control, line).unwrap_or_default();
+        let tip = crate::ui_text::with_cut_text(&response, &tip);
+        if !tip.is_empty() {
             response.on_hover_text(crate::ui_text::hover_text(&tip));
         }
     }
@@ -792,7 +913,7 @@ impl Operandi {
     /// Tests: the label and tooltip the button running `line` in form
     /// `form` shows for the keys held now.
     #[cfg(test)]
-    pub(super) fn form_button_for_test(&self, form: &str, line: &str) -> (String, String) {
+    pub(crate) fn form_button_for_test(&self, form: &str, line: &str) -> (String, String) {
         let items = cf::plan(&self.forms, form, Proficiency::Advanced, &|_| true);
         let control = items
             .into_iter()
@@ -813,7 +934,7 @@ impl Operandi {
     /// Tests: every form button's (form, line, tooltip shown with no key
     /// held), sub-form buttons included.
     #[cfg(test)]
-    pub(super) fn every_button_tooltip_for_test(&self) -> Vec<(String, String, String)> {
+    pub(crate) fn every_button_tooltip_for_test(&self) -> Vec<(String, String, String)> {
         let mut out = Vec::new();
         for form in self.forms.ids() {
             for item in cf::plan(&self.forms, form, Proficiency::Advanced, &|_| true) {
@@ -954,8 +1075,7 @@ impl Operandi {
         // TMB-14: a Button-Stack in Compact is its face's icon cell, with
         // the same corner marker, hold and pick.
         if self.toolbar.drawing_compact {
-            button.style = as_cell(button.style);
-            button.size = vec2(ui.available_width(), cell_height());
+            (button.style, button.size) = self.bar_face(ui, button.style);
         }
         let response = self.command_button(ui, button);
         self.form_rects
@@ -1018,10 +1138,11 @@ impl Operandi {
             self.line_tooltip(line).unwrap_or_else(|| tip_name(face))
         };
         let names: Vec<String> = (0..controls.len()).map(tip_name).collect();
-        let response = response.on_hover_text(crate::ui_text::hover_text(&format!(
-            "{face_tip} · hold or right-click for {}",
-            names.join(", ")
-        )));
+        let tip = crate::ui_text::with_cut_text(
+            &response,
+            &format!("{face_tip} · hold or right-click for {}", names.join(", ")),
+        );
+        let response = response.on_hover_text(crate::ui_text::hover_text(&tip));
         if open {
             let mut picked = None;
             let area = egui::Area::new(Id::new(("form-flyout-list", key)))
@@ -1054,6 +1175,11 @@ impl Operandi {
                 && !area.response.contains_pointer()
                 && !response.contains_pointer()
             {
+                open = false;
+            } else if !response.is_pointer_button_down_on()
+                && pointer_left(ui, response.rect, area.response.rect)
+            {
+                // Leaving the options closes them (Sylvain, 2026-11-30).
                 open = false;
             }
         }
@@ -1103,11 +1229,17 @@ impl Operandi {
             .icon
             .as_deref()
             .or(controls[0].icon.as_deref())
-            .and_then(icons::Icon::from_slug);
+            .and_then(icons::Icon::from_slug)
+            .or_else(|| {
+                self.toolbar
+                    .drawing_compact
+                    .then(|| compact_icon(&controls[worn]).or_else(|| compact_icon(&controls[0])))
+                    .flatten()
+            });
         let style = match (icons, icon) {
             (IconMode::Icon, Some(icon)) => ButtonStyle::Cell(icon),
             (IconMode::Both, Some(icon)) => ButtonStyle::IconRow(icon),
-            _ if self.toolbar.drawing_compact => ButtonStyle::Initials,
+            (IconMode::Icon, None) if self.toolbar.drawing_compact => ButtonStyle::Initials,
             _ => ButtonStyle::TextRow,
         };
         let why = if states.iter().any(|s| s.unavailable.is_none()) {
@@ -1149,8 +1281,9 @@ impl Operandi {
         }
         let open =
             (response.secondary_clicked() || held).then_some(egui::SetOpenCommand::Bool(true));
-        let chosen = egui::Popup::menu(&response)
-            .id(Id::new(("form-hold-popup", line)))
+        let popup_id = Id::new(("form-hold-popup", line));
+        let shown = egui::Popup::menu(&response)
+            .id(popup_id)
             .open_memory(open)
             .show(|ui| {
                 self.menu_owned_input = true;
@@ -1172,8 +1305,15 @@ impl Operandi {
                     ui.close();
                 }
                 picked
-            })
-            .and_then(|r| r.inner);
+            });
+        // Leaving the options closes them, as leaving a menu does.
+        if let Some(panel) = &shown
+            && !response.is_pointer_button_down_on()
+            && pointer_left(ui, response.rect, panel.response.rect)
+        {
+            egui::Popup::close_id(ui.ctx(), popup_id);
+        }
+        let chosen = shown.and_then(|r| r.inner);
         if response.clicked() {
             let was_held = ui
                 .ctx()
@@ -1195,6 +1335,7 @@ impl Operandi {
         } else {
             self.form_tooltip(tooltip, line)
         };
+        let tip = crate::ui_text::with_cut_text(&response, &tip);
         response.on_hover_text(crate::ui_text::hover_text(&tip));
     }
 
@@ -1244,7 +1385,7 @@ impl Operandi {
     }
 
     #[cfg(test)]
-    pub(super) fn form_tooltip_for_test(&self, tooltip: &str, line: &str) -> String {
+    pub(crate) fn form_tooltip_for_test(&self, tooltip: &str, line: &str) -> String {
         self.form_tooltip(tooltip, line)
     }
 
@@ -1288,8 +1429,7 @@ impl Operandi {
             )
         };
         if self.toolbar.drawing_compact {
-            button.style = as_cell(button.style);
-            button.size = vec2(ui.available_width(), cell_height());
+            (button.style, button.size) = self.bar_face(ui, button.style);
         }
         let response = self.command_button(ui, button);
         self.form_rects
@@ -1333,12 +1473,12 @@ impl Operandi {
                     })
                 })
                 .collect();
-            response.on_hover_text(crate::ui_text::hover_text(&format!(
-                "{label} · pick one: {}",
-                names.join(", ")
-            )));
+            let tip = format!("{label} · pick one: {}", names.join(", "));
+            let tip = crate::ui_text::with_cut_text(&response, &tip);
+            response.on_hover_text(crate::ui_text::hover_text(&tip));
         } else {
-            response.on_hover_text(crate::ui_text::hover_text(tooltip));
+            let tip = crate::ui_text::with_cut_text(&response, tooltip);
+            response.on_hover_text(crate::ui_text::hover_text(&tip));
         }
     }
 
@@ -1379,7 +1519,7 @@ impl Operandi {
     }
 
     /// Revert a form (LAY-87, `operandi.form.revert`).
-    pub(super) fn revert_form(&mut self, id: &str) {
+    pub(crate) fn revert_form(&mut self, id: &str) {
         let id = id.trim();
         if self.forms.shipped(id).is_none() && !self.forms.is_changed(id) {
             self.status = format!("No form called {id}");

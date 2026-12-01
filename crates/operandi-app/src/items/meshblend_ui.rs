@@ -12,7 +12,7 @@
 //! that shares its selection with viewport strip picking (#114,
 //! meshblend_strip_pick.rs; UIC-30..34).
 use crate::form::{Unit, rows};
-use crate::meshblend_strip_pick::StripPick;
+use crate::items::meshblend_strip_pick::StripPick;
 use crate::tree_list::ClickHow;
 use crate::unavailable::Gate;
 use eframe::egui::Ui;

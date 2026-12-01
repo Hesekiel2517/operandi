@@ -17,12 +17,12 @@
 //! 7. Edits of several selected strips are one undo step (A-7).
 //! 8. A corner patch shows selected only while every strip it joins is
 //!    selected; never on hover (A-10).
-use super::*;
-use crate::meshblend_strip_pick::StripPick;
+use crate::items::meshblend_strip_pick::StripPick;
 use crate::tree_list::ClickHow;
+use crate::*;
 use operandi_core::meshblend::MeshBlendCommand;
+use operandi_core::meshblend::corpus;
 use operandi_core::meshblend::op::{last_polygon_strips, last_strips};
-use operandi_core::meshblend_spike::corpus;
 
 fn smooth(mut m: operandi_core::Mesh) -> operandi_core::Mesh {
     m.attributes.representations =

@@ -85,7 +85,7 @@ impl Drop for Awake {
     }
 }
 
-impl super::Operandi {
+impl crate::Operandi {
     /// Preferences > Rendering > Render Window (IV-12, IV-13, IV-14).
     fn render_window_preferences(&mut self, ui: &mut egui::Ui) {
         use crate::image_viewer::{MAX_SLOTS_RANGE, ViewTransform};
@@ -195,12 +195,12 @@ impl super::Operandi {
     }
 
     /// Once per frame: keep the Mac awake while a final render runs.
-    pub(super) fn keep_awake_while_rendering(&mut self) {
+    pub(crate) fn keep_awake_while_rendering(&mut self) {
         let wanted = self.render_preferences.block_sleep && self.render.busy();
         self.awake.hold(wanted);
     }
     /// Preferences > Rendering.
-    pub(super) fn rendering_page(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn rendering_page(&mut self, ui: &mut egui::Ui) {
         let before = self.render_preferences;
         let samples_before = self.preview.saved.samples;
         let p = &mut self.render_preferences;

@@ -932,6 +932,8 @@ fn scene(
             replicator: None,
             falloff: None,
             multires: None,
+            usd_origin: None,
+            reference: None,
             visible,
             parent,
             transform,
@@ -974,6 +976,8 @@ fn scene(
             replicator: None,
             falloff: None,
             multires: None,
+            usd_origin: None,
+            reference: None,
             visible: true,
             parent: None,
             transform: Transform {

@@ -14,8 +14,8 @@
 //! Widget rectangles and displayed checked states are read from egui's own
 //! AccessKit output; no production instrumentation is added. No native
 //! input, focus, display-scale or reopen-in-GUI claim is made here.
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 use egui::accesskit::{self, Role, Toggled};
 use operandi_core::SmoothShiftParameters;
 

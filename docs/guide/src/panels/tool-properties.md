@@ -39,6 +39,10 @@ until you press **Space** again or click its circle. Drag its top strip to
 move it, and drag its bottom-right corner to make it bigger or smaller.
 It keeps that size until you quit Operandi.
 
+Space is only the default key. To use another, change **Mini Properties**
+in **Edit > Input Map…**; Space is then free for any
+other action, such as **Select Next Mode**.
+
 ## Related
 
 - [Interface](../interface/window.md): part 13 is Tool Properties

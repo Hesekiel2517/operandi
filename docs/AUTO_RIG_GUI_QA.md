@@ -74,3 +74,53 @@ stack of boxes (body, two arms, two legs, head) is fine.
     the Left.Arm_Forearm ring and drag around it: the forearm, hand and
     fingers turn together, and the bound mesh bends. Release, Cmd+Z: one
     step back. Switch to Form Context: the controllers hide, the joints show.
+15. **Spline spine (phase 2 step 2).** Bind a character, Animate Context.
+    Two boxes sit on the spine: a flat one low (Spine_Lower) and a big one
+    at the chest (Spine_Upper). Select Spine_Upper and drag it sideways
+    with the Move tool: the chest, neck, head and arms lean, the vertebrae
+    between curve smoothly (no kink), the hips and legs stay, and the
+    mesh's back bends with them. With no tool active, drag around
+    Spine_Upper: the chest twists and the twist fades down the spine. Drag
+    around Spine_Lower: the hips and legs swing, the chest keeps facing
+    the same way. Drag a small Tweak ring (say Spine_Vertebra2_Tweak): that
+    vertebra turns and the ones above follow, and the ring stays on its
+    vertebra while you drag. No helper locators show in any context.
+    Cmd+Z after each: one step back.
+16. **IK legs (phase 2 step 3).** In Animate Context, select
+    Left.Leg_RevHeel (the box at the left heel) and move it up and forward:
+    the foot follows and the knee bends forward towards the small ball in
+    front of it. Turn Left.Leg_RevFootBall forward: the heel lifts and the
+    toes stay on the floor. Move Left.Leg_UpVector sideways: the knee turns
+    with it. Cmd+Z each.
+17. **IK/FK switch (phase 2 step 4).** In Animate Context, turn the
+    Left.Arm_Forearm ring, then with it selected click Rig tab ▸ Switch
+    IK/FK: the arm doesn't move, its rings hide and the hand box and elbow
+    ball show. Move the hand box: the arm follows. Select the hand box and
+    Switch IK/FK again: still no jump, the rings are back. Do the same on a
+    leg after moving its heel box. Cmd+Z undoes each switch.
+18. **Stretch controllers (phase 2 step 5).** In Animate Context, a
+    flat cylinder sits halfway down each thigh and upper arm, one on the
+    neck, the head, the hips, the chest, and one on the floor at the Root.
+    Select Left.Leg_Stretch (Ctrl), switch the leg to FK (Switch IK/FK),
+    and scale it along its length with the Scale tool: the leg gets
+    longer and the foot moves down. Scale it across: the leg (and the
+    bound mesh) gets thinner, the cylinder too. Scale Root_Stretch: the
+    whole character grows from the floor. Cmd+Z each.
+19. **Panels (phase 2 step 5).** A small ring sits beside each hip, a
+    box above each shoulder, a ring behind the chest and the neck, and a
+    tiny ring above each finger. Select Left.Leg_Panel (Ctrl): Properties
+    shows IK/FK Blend, IK Stretching, Soft IK and the Thigh and Shin twist
+    sliders. Drag the heel box down past the leg's reach, then set IK
+    Stretching to 100%: the leg stretches to the heel. Set IK/FK Blend to
+    0: the leg goes back to its FK pose and the rings show. Select
+    Left.Index_Panel (Ctrl), turn Show Controllers off: that finger's
+    rings hide. Spine_Panel, Stretch Amount 100%: moving Spine_Upper up
+    stretches the spine to follow.
+20. **Foot roll, bank, twist and knee (phase 2 step 5).** Turn
+    Left.Leg_RevFootBall (Ctrl) about the forward axis: the foot rolls
+    onto its inner or outer edge (by the direction) and doesn't slide.
+    Turn the flat ring at the ball (Left.Leg_RevFootTwist) about the
+    vertical: the heel swings round the ball. Turn the ring at the knee
+    (Left.Leg_KneeOrientation): the knee swings in or out, the foot stays.
+    Turn the hand ring about the forearm: the forearm skin twists
+    gradually from elbow to wrist, not all at the wrist.

@@ -1,6 +1,7 @@
 use super::*;
 use theme::viewport as palette;
 mod base_memo;
+mod center_drag;
 mod dense_box;
 mod extend_handles;
 mod falloff_drag;
@@ -11,12 +12,14 @@ mod lasso_select;
 mod nav_cursor;
 mod numeric_drag;
 mod pick;
+mod pick_glyphs;
 pub(super) mod plane_handles;
 mod pointer_input;
 pub(crate) mod precision_handles;
 mod select_click;
 mod sketch_pen;
 mod view_ui;
+mod within_lasso;
 mod work_plane;
 pub(crate) use crate::picking::PickCandidates;
 pub(crate) use base_memo::{BaseMemo, SymmetryMemo};
@@ -33,9 +36,21 @@ pub(crate) mod bend_view;
 pub(crate) mod click_start_view;
 pub(crate) mod falloff_screen_view;
 pub(crate) mod falloff_view;
+#[cfg(test)]
+pub(crate) mod handle_tracking_tests;
+#[cfg(test)]
+pub(crate) mod item_outline_tests;
+#[cfg(test)]
+pub(crate) mod item_rollover_tests;
 pub(crate) mod meshop_handles;
+#[cfg(test)]
+pub(crate) mod meshop_handles_tests;
+#[cfg(test)]
+pub(crate) mod pick_glyphs_tests;
 pub(crate) mod tweak_view;
 pub(crate) mod twist_bevel_handles;
+#[cfg(test)]
+pub(crate) mod work_plane_tests;
 
 #[cfg(test)]
 thread_local! {

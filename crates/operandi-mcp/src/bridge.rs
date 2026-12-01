@@ -144,7 +144,7 @@ impl Bridge {
         vec![
             def(
                 "scene_info",
-                "Items (id, name, kind: mesh, camera, light, backdrop or groupLocator; parent, visibility, transform, element counts), the selection, the active tool, symmetry, and undo/redo history labels. Transforms: translation metres, rotation radians (Euler X, Y, Z), scale factors. item_get gives one item's camera, light or backdrop properties.",
+                "Items (id, name, kind: mesh, camera, light, backdrop or groupLocator; parent, visibility, transform, element counts), the selection, the active tool, symmetry, and undo/redo history labels. Transforms: translation metres, rotation radians (Euler X, Y, Z), scale factors, shear (the lean XY, XZ, YZ; 0 = none). item_get gives one item's camera, light or backdrop properties.",
                 json!({"type": "object", "properties": {}}),
             ),
             def(
@@ -202,7 +202,7 @@ impl Bridge {
             ),
             def(
                 "python_run",
-                "Run a Python script (Python scripting preview, kits plan K3). It imports operandi: operandi.run(line) runs any command (raises operandi.CommandError with the command's own message on failure), operandi.query(line) answers a query (JSON answers as Python values), with operandi.undo_group(name): folds steps into one, operandi.mesh_get()/mesh_set(points, polygons) read and write a mesh in bulk. The whole script is one undo step (UIC-227). Returns what it printed; a Python exception is an error with its traceback and leaves the scene as it was. In the running app it needs Python scripting (preview) on.",
+                "Run a Python script (kits plan K3). It imports operandi: operandi.run(line) runs any command (raises operandi.CommandError with the command's own message on failure), operandi.query(line) answers a query (JSON answers as Python values), with operandi.undo_group(name): folds steps into one, operandi.mesh_get()/mesh_set(points, polygons) read and write a mesh in bulk. The whole script is one undo step (UIC-227). Returns what it printed; a Python exception is an error with its traceback and leaves the scene as it was.",
                 json!({"type": "object", "properties": {
                     "code": {"type": "string", "description": "The script's Python source."}
                 }, "required": ["code"], "additionalProperties": false}),
@@ -268,8 +268,9 @@ impl Bridge {
                             "polygon": {"type": "integer"}
                         }}
                     }, "additionalProperties": false},
-                    "action_center": {"type": "object", "description": "Run this call under this Action Center (the earlier one comes back after): mode none, auto, selection, selection_auto_axis, border, element or screen (both need center [x, y, z], world metres: a manual centre), origin or local; axis world (default; selection for selection_auto_axis), selection, xz, yz, xy, or element with normal [x, y, z]. Parent and Pivot aren't built and are refused.", "properties": {
-                        "mode": {"type": "string"}, "center": vec3, "axis": {"type": "string"}, "normal": vec3
+                    "action_center": {"type": "object", "description": "Run this call under this Action Center (the earlier one comes back after): mode none, auto, selection, selection_auto_axis, border, element or screen (both need center [x, y, z], world metres: a manual centre), origin, local, parent, pivot, pivot_center_parent_axis, item_world, item_local, item_parent, or part (each part about a spot on its own world box: box center, bottom, top, back, front, left or right; source island, partTag or allSel); axis world (default; each mode's own for border, local, parent, pivot and the item modes), origin (World always), selection, parent, item, local, xz, yz, xy, or element with normal [x, y, z].", "properties": {
+                        "mode": {"type": "string"}, "center": vec3, "axis": {"type": "string"}, "normal": vec3,
+                        "box": {"type": "string"}, "source": {"type": "string"}
                     }, "required": ["mode"], "additionalProperties": false},
                     "falloffs": {"type": "array", "description": "Run the tool under this falloff stack instead of the current one (the falloff from before comes back after the call): the first is the falloff, the rest stack on top. vertexMap weighs each point by the selected weight map (command_run select.vertexMap / vertMap.new); invert turns the weight so far into 1 - weight. Tools without falloff refuse it.", "items": {"type": "object", "properties": {
                         "type": {"enum": ["linear", "radial", "cylinder", "vertexMap", "invert", "selection", "softSelection", "element", "coplanar", "noise", "curvature"]},
@@ -380,7 +381,7 @@ impl Bridge {
                 "panel_show",
                 "Running app only: bring a side panel to the front of its tab group so a viewport_capture or a screen shot shows it, as clicking its tab does; a panel that was closed is added back to its group (Properties to the lower group, the others to the upper). Panel layout only: no undo step, no scene change, never opens a dialog. Answers each group's tabs and which is in front.",
                 json!({"type": "object", "properties": {
-                    "panel": {"enum": PANEL_NAMES, "description": "items (Items list), shader_tree (Shader Tree), groups, properties, mesh_stack (Mesh Stack), preset_browser (Preset Browser), uv_maps (UV Maps), command_history (Command History), vertex_normal_tools (Vertex Normal Tools), statistics (Statistics), render_passes (Render Passes), tool_properties (Tool Properties), node_view (Node View)."}
+                    "panel": {"enum": PANEL_NAMES, "description": "items (Items list), shader_tree (Shader Tree), groups, properties, mesh_stack (Mesh Stack), preset_browser (Preset Browser), uv_maps (UV Maps), vertex_maps (Vertex Maps), command_history (Command History), vertex_normal_tools (Vertex Normal Tools), statistics (Statistics), import_structure (Import Structure), render_passes (Render Passes), tool_properties (Tool Properties), node_view (Node View), schematic (Schematic), preview (Preview), render (Render)."}
                 }, "required": ["panel"], "additionalProperties": false}),
             ),
             def(
@@ -508,6 +509,9 @@ impl Bridge {
                 json!({"type": "object", "properties": {"count": {"type": "integer", "minimum": 1}}}),
             ),
         ]
+        .into_iter()
+        .chain(crate::pymeshop::definitions())
+        .collect()
     }
 
     /// MCP `tools/call`. Returns structured JSON, or an error message that
@@ -672,6 +676,7 @@ impl Bridge {
                 Ok(out)
             }
             "subdivision_set" => self.staged(|e| crate::shading::subdivision_set(e, args)),
+            py if py.starts_with("pymeshop_") => crate::pymeshop::call(self, py, args),
             app if APP_TOOLS.contains(&app) => Err(format!("{app} {APP_ONLY}")),
             "undo" | "redo" => {
                 let count = opt_u64(args, "count")?.unwrap_or(1);
@@ -694,7 +699,7 @@ impl Bridge {
         }
     }
 
-    fn staged(&mut self, f: impl FnOnce(&mut Editor) -> Result<()>) -> Result<Value> {
+    pub(crate) fn staged(&mut self, f: impl FnOnce(&mut Editor) -> Result<()>) -> Result<Value> {
         let mut staged = self.editor.clone();
         f(&mut staged)?;
         // Frame renders and playblasts (TL-70/71) need the app's renderer
@@ -751,6 +756,7 @@ impl Bridge {
                         "translation": v3(i.transform.translation),
                         "rotation": v3(i.transform.rotation),
                         "scale": v3(i.transform.scale),
+                        "shear": v3(i.transform.shear),
                     },
                     "vertices": i.mesh.vertices.len(),
                     "edges": i.mesh.edges().len(),
@@ -997,20 +1003,25 @@ pub const SHADING_STYLES: [&str; 10] = [
 
 /// Side panels `panel_show` names (the app's panel registry; a test there
 /// keeps the two alike).
-pub const PANEL_NAMES: [&str; 13] = [
+pub const PANEL_NAMES: [&str; 18] = [
     "items",
     "shader_tree",
     "groups",
     "properties",
     "mesh_stack",
     "uv_maps",
+    "vertex_maps",
     "preset_browser",
     "command_history",
     "vertex_normal_tools",
     "statistics",
+    "import_structure",
     "render_passes",
     "tool_properties",
     "node_view",
+    "schematic",
+    "preview",
+    "render",
 ];
 
 /// Settings `shader_layer_set` and `shader_layer_add` share.
@@ -1355,7 +1366,11 @@ fn action_center(v: Option<&Value>) -> Result<Option<operandi_core::ActionContex
         Some(Value::Object(o)) => o,
         Some(_) => return Err("action_center is an object {mode, center?, axis?, normal?}".into()),
     };
-    crate::commands::check_keys("action_center", o, &["mode", "center", "axis", "normal"])?;
+    crate::commands::check_keys(
+        "action_center",
+        o,
+        &["mode", "center", "axis", "normal", "box", "source"],
+    )?;
     let mode = o
         .get("mode")
         .and_then(Value::as_str)
@@ -1378,19 +1393,48 @@ fn action_center(v: Option<&Value>) -> Result<Option<operandi_core::ActionContex
         "border" | "selection_border" => CenterMode::SelectionBorder,
         "origin" => CenterMode::Origin,
         "local" => CenterMode::Local,
+        "part" => {
+            let word = |key: &str| o.get(key).and_then(Value::as_str);
+            let position = match word("box") {
+                None => Default::default(),
+                Some(w) => operandi_core::PartBox::parse(w).ok_or(format!(
+                    "Unknown part box {w}; use center, bottom, top, back, front, left or right"
+                ))?,
+            };
+            let source = match word("source") {
+                None => Default::default(),
+                Some(w) => operandi_core::PartSource::parse(w).ok_or(format!(
+                    "Unknown part source {w}; use island, partTag or allSel"
+                ))?,
+            };
+            CenterMode::Part(operandi_core::PartCenter { position, source })
+        }
         "parent" => CenterMode::Parent,
-        "pivot" | "pivot_center_parent_axis" => CenterMode::Pivot,
+        // Pivot's centre with another axis rule: the table's own names
+        // (action_center_modes.rs); the axis default is below.
+        "pivot"
+        | "pivot_center_parent_axis"
+        | "item_world"
+        | "pivot_world_axis"
+        | "item_local"
+        | "item_parent" => CenterMode::Pivot,
         "element" => CenterMode::Element(point()?),
         "screen" | "manual" => CenterMode::Screen(point()?),
-        "pivot_world_axis" | "parent_center" => {
+        "parent_center" => {
             return Err(format!("Action Center {mode} isn't built yet"));
         }
         _ => {
             return Err(format!(
-                "Unknown action center mode {mode}; use none, auto, selection, selection_auto_axis, border, element, screen, origin, local, parent, pivot or pivot_center_parent_axis"
+                "Unknown action center mode {mode}; use none, auto, selection, selection_auto_axis, border, element, screen, origin, local, part, parent, pivot, pivot_center_parent_axis, item_world, item_local or item_parent"
             ));
         }
     };
+    if !matches!(center, CenterMode::Part(_)) && (o.contains_key("box") || o.contains_key("source"))
+    {
+        return Err(format!(
+            "action_center {mode} takes no box or source; they go with part"
+        ));
+    }
     if !matches!(center, CenterMode::Element(_) | CenterMode::Screen(_)) && o.contains_key("center")
     {
         return Err(format!(
@@ -1408,15 +1452,25 @@ fn action_center(v: Option<&Value>) -> Result<Option<operandi_core::ActionContex
             // AC-22: Auto Axis keeps World.
             CenterMode::SelectionBorder => AxisOrientation::Selection,
             CenterMode::Parent => AxisOrientation::Parent,
-            CenterMode::Pivot if mode == "pivot_center_parent_axis" => AxisOrientation::Parent,
+            CenterMode::Pivot
+                if matches!(mode.as_str(), "pivot_center_parent_axis" | "item_parent") =>
+            {
+                AxisOrientation::Parent
+            }
+            CenterMode::Pivot if matches!(mode.as_str(), "item_world" | "pivot_world_axis") => {
+                AxisOrientation::Origin
+            }
+            CenterMode::Pivot if mode == "item_local" => AxisOrientation::Local,
             CenterMode::Pivot => AxisOrientation::Item,
             // Local is each cluster's own centre and its own axes.
             CenterMode::Local => AxisOrientation::Local,
             _ => AxisOrientation::World,
         },
-        Some("world") => AxisOrientation::World,
+        Some("world") | Some("automatic") | Some("auto") => AxisOrientation::World,
+        // The World axes, always (the table's Origin axis rule).
+        Some("origin") => AxisOrientation::Origin,
         Some("parent") => AxisOrientation::Parent,
-        Some("item") => AxisOrientation::Item,
+        Some("item") | Some("pivot") => AxisOrientation::Item,
         Some("local") => AxisOrientation::Local,
         Some("selection") => AxisOrientation::Selection,
         Some("workplane_xz") | Some("xz") => AxisOrientation::Workplane(0),
@@ -1432,7 +1486,7 @@ fn action_center(v: Option<&Value>) -> Result<Option<operandi_core::ActionContex
         ),
         Some(other) => {
             return Err(format!(
-                "Unknown action axis {other}; use world, selection, xz, yz, xy, element, parent, item or local"
+                "Unknown action axis {other}; use world, origin, selection, xz, yz, xy, element, parent, item or local"
             ));
         }
     };
