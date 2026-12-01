@@ -1,12 +1,12 @@
 <!-- help-ids: usd.exportOverrides ; template: concept ; since: 0.1.0 -->
 # USD override layers
 
-When your scene came from USD files, **File > Export ▸ USD Overrides Only (.usda)…** saves only what you changed, as a small USD layer that sits on top of the original files. Opened in another USD program, the layer shows the scene as you edited it, and the original files are never touched. That fits a pipeline where the set, the props and the layout belong to other people and you hand back only your changes.
+When your scene came from USD files, **File > Export USD Overrides Only…** saves only what you changed, as a small USD layer that sits on top of the original files. Opened in another USD program, the layer shows the scene as you edited it, and the original files are never touched. That fits a pipeline where the set, the props and the layout belong to other people and you hand back only your changes.
 
 ## Export the overrides
 
 1. Import a USD file (**File > Import…** or **File > Open…**), and make your changes.
-2. Choose **File > Export ▸ USD Overrides Only (.usda)…**.
+2. Choose **File > Export USD Overrides Only…**.
 3. Pick where to save the layer. Next to the original file is a good place: the layer then finds it by a relative path.
 
 The status bar says what was written, for example *Wrote overrides: 2 moved, 1 deleted*, and lists anything it couldn't write.
@@ -31,7 +31,7 @@ The layer keeps the original file's units and up axis, so its numbers read the w
 
 These are listed in the status bar instead:
 
-- **New polygons** on an imported mesh (added, removed or rebuilt). Use **File > Export ▸ USD Overrides, Changed Meshes in Full (.usda)…** to write those meshes whole: their points and polygons replace the file's, and the file's UVs, normals and creases for them are switched off, because they no longer fit.
+- **New polygons** on an imported mesh (added, removed or rebuilt). Use **File > Export USD Overrides, Meshes in Full…** to write those meshes whole: their points and polygons replace the file's, and the file's UVs, normals and creases for them are switched off, because they no longer fit.
 - **Renames** and **a new parent** for an imported item: USD finds a prim by its name and place, so the layer can't say it moved.
 - **A material the file doesn't use**, on an imported or new mesh.
 - **New cameras, lights** and other new kinds of items.

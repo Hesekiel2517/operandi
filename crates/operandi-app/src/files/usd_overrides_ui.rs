@@ -1,4 +1,4 @@
-//! File > Export > USD Overrides (USD roadmap step 5, #229;
+//! File > Export USD Overrides (USD roadmap step 5, #229;
 //! operandi_usd::override_layer): only what changed since the scene's
 //! items came from USD, as a .usda layer over the original files, and the
 //! `usd.exportOverrides` command the menu runs.

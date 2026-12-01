@@ -50,6 +50,16 @@
       "form": "menu.file.export"
     },
     {
+      "command": "usd.exportOverrides",
+      "label": "Export USD Overrides Only…",
+      "tooltip": "Export USD Overrides Only… · writes only what you changed since importing from USD, as a layer over the original files"
+    },
+    {
+      "command": "usd.exportOverrides full:true",
+      "label": "Export USD Overrides, Meshes in Full…",
+      "tooltip": "Export USD Overrides, Meshes in Full… · as Overrides Only, and imported meshes whose polygons you changed are written whole"
+    },
+    {
       "command": "operandi.materialx.export",
       "label": "Export Material as MaterialX…"
     },

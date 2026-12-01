@@ -37,14 +37,14 @@ The entries of the **File** menu, in order. A **▸** opens a submenu. Keys in b
   - **USD ASCII (.usda)…** · `scene.saveAs format:usda export:true`
   - **USD Binary (.usdc)…** · `scene.saveAs format:usdc export:true`
   - **USDZ (.usdz)…** · `scene.saveAs format:usdz export:true`
-  - **USD Overrides Only (.usda)…** · `usd.exportOverrides`
-  - **USD Overrides, Changed Meshes in Full (.usda)…** · `usd.exportOverrides full:true`
   - **FBX (.fbx)…** · `scene.saveAs format:fbx export:true`
   - **3D Manufacturing (.3mf)…** · `scene.saveAs format:3mf export:true`
   - **STEP (.step)…** · `scene.saveAs format:step export:true`
   - **IGES (.iges)…** · `scene.saveAs format:iges export:true`
   - **LWO (.lwo)…** · `scene.saveAs format:lwo export:true`
   - **LWS Scene (.lws)…** · `scene.saveAs format:lws export:true`
+- **Export USD Overrides Only…** · `usd.exportOverrides`
+- **Export USD Overrides, Meshes in Full…** · `usd.exportOverrides full:true`
 - **Export Material as MaterialX…** · `operandi.materialx.export`
 - **Load Preset…** · `preset.do`
 - **Save Item Preset…** · `preset.saveAs`

@@ -115,7 +115,7 @@ pub(crate) enum Purpose {
     /// File > Reference…: link the file as a Reference item.
     AddReference,
     Export(operandi_core::interchange::ExportFormat),
-    /// File > Export > USD Overrides: `full` writes changed meshes whole.
+    /// File > Export USD Overrides: `full` writes changed meshes whole.
     ExportOverrides {
         full: bool,
     },
