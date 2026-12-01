@@ -32,6 +32,46 @@ kit, each with "(Hydra)" after its name. Storm is always there. A
 renderer that is installed but can't run on this computer shows as
 "(not available on this computer)".
 
+## Arnold
+
+Autodesk's **Arnold** can render through the Hydra kit too. Arnold isn't
+part of Operandi: it's free to download from Autodesk, and without an
+Arnold licence its pictures carry a watermark. Once it's set up, **Arnold
+(Hydra)** appears in the **Renderer** choice and renders with F9 and
+**Render Range**, with Arnold's own settings under **Renderer Settings**
+(samples, ray depths and so on).
+
+For now this needs a Mac and building one small plug-in yourself:
+
+1. Sign in at manage.autodesk.com with a free Autodesk account and
+   download the **Arnold SDK** for macOS (version 7.5.4 or later in the
+   7.5 series; a file like `Arnold-7.5.4.2-darwin.tgz`).
+2. Unpack it somewhere it can stay, for example
+   `~/Developer/Arnold-7.5.4.2-darwin`. Don't move it later: the plug-in
+   loads Arnold from there.
+3. In an Operandi checkout, build the Hydra kit and then Arnold's Hydra
+   plug-in:
+
+   ```
+   scripts/build-hydra-helper.sh
+   ARNOLD_SDK=~/Developer/Arnold-7.5.4.2-darwin scripts/build-hydra-arnold.sh
+   ```
+
+   The second script downloads Autodesk's open-source Hydra plug-in for
+   Arnold (arnold-usd) and builds it into the kit.
+4. Run Operandi from that checkout with the built kit, as the kit's
+   README says (`OPERANDI_BUNDLED_KITS=$PWD/development/hydra/kit`).
+
+What to expect:
+
+- Each render starts by checking for an Arnold licence. Without one,
+  that takes about ten seconds, then Arnold renders with a watermark.
+- USD's simple shapes (a Cube prim in an imported file) don't draw in
+  Arnold; Operandi's own meshes do.
+- The 3D view's live mode (**Display > Storm**) stays Storm only.
+  Arnold's first live picture works, but it doesn't follow the camera
+  yet.
+
 ## Storm's settings
 
 With a Hydra renderer chosen, a **Renderer Settings** section appears

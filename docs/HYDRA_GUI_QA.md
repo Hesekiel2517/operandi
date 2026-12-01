@@ -151,3 +151,22 @@ software OpenGL:
    `OPERANDI_DEV_DATA`), then do the Linux list's steps 1-5 (F9 with a
    shadow, Storm view, edit live, restart: end `operandi-hydra.exe` in
    Task Manager).
+
+# Hydra H6 (Arnold, Mac) — checks (about 10 minutes)
+
+Needs the Arnold SDK unpacked (the guide's "Arnold" steps 1-2), then
+`scripts/build-hydra-helper.sh` and
+`ARNOLD_SDK=<sdk> scripts/build-hydra-arnold.sh` in the branch's
+checkout. Run Operandi with
+`OPERANDI_BUNDLED_KITS=$PWD/development/hydra/kit` and its own
+`OPERANDI_DEV_DATA`.
+
+1. **Choice.** Select the Render item: **Renderer** lists **Arnold
+   (Hydra)** after Storm. Pick it: **Renderer Settings** shows Arnold's
+   rows (AA Samples, GI Diffuse Samples …).
+2. **F9.** A new scene with a cube, its material's colour set to red:
+   F9 renders a red, lit cube with a shadow (and Arnold's watermark
+   without a licence) after about 10 s.
+3. **Settings.** Set AA Samples to 1, F9 again: noisier. Back to 3.
+4. **Outputs.** Add a Depth output: F9 fills it.
+5. **Live view.** The Display menu still offers only **Storm**.

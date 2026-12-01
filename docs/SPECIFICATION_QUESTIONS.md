@@ -10510,6 +10510,11 @@ Built from the public LWSC version 3 scene document; nothing here claims Modo pa
 
 - HY-Q01 **Storm shadows off on the Mac.** Storm's shadow maps don't draw with Metal in OpenUSD 26.08, so the helper turns them on only when Hgi isn't Metal (OpenGL or Vulkan: Windows and Linux), for distant lights only, and on the Mac notes "Storm can't draw shadows on macOS yet". The non-Mac path hasn't been run (Storm ships on the Mac only so far). *Provisional.* TODO: recheck Storm shadows on Metal at the next OpenUSD update.
 
+## Hydra kit, Arnold (2026-12-01, branch hydra-h6, provisional)
+
+- HY-Q02 **Arnold in the live view.** Start: Arnold's plug-in built into the kit, a live session (`operandi-hydra live`) with `OPERANDI_KIT_RENDERER=arnold`. Actions: the first picture comes red with depth; then the view (camera) changes. Arnold's log shows it rendering the new view, but the colour and depth buffers the helper reads stay empty and say converged. Unclear whether arnold-usd needs something else from the engine after a free-camera change. Built: the Display menu's live mode stays Storm only; Arnold is F9 and Render Range only. The test is `a_live_arnold_session_draws_the_red_cube_and_follows_the_camera` (ignored). *Provisional.*
+- HY-Q03 **Arnold's licence check.** Each Arnold render (and the first live picture) waits about 10 s for Autodesk's licensing before rendering with a watermark. Not changed (setting ARNOLD_LICENSE_ORDER=none would skip it but is the user's licence choice). *Provisional.*
+
 ## Duplicate Mode on the transform tools (GitHub #184, 2026-11-30, branch move-duplicate-mode, provisional)
 
 Built from Leo's feature request (no spec beyond IT-PHY-04): Duplicate Mode (Duplicate / Instance) on Move, Rotate, Scale and Transform; Control+Shift on a handle in Items mode copies the selected items that way and drags the copies.

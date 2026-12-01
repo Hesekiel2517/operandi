@@ -70,6 +70,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <chrono>
 #include <thread>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -464,6 +465,12 @@ public:
         say("status", "Starting " + delegate_.label);
         bool converged = true;
         bool drawn = false;
+        const bool storm = delegate_.plugin == TfToken("HdStormRendererPlugin");
+        // How long a path tracer keeps being drawn after a change, and the
+        // pause between its pictures (about 30 a second at most).
+        constexpr auto kSettle = std::chrono::milliseconds(750);
+        constexpr auto kPathTracerPause = std::chrono::milliseconds(30);
+        auto settle_until = std::chrono::steady_clock::now();
         for (;;) {
             std::deque<JsObject> edits;
             std::optional<JsObject> view;
@@ -496,9 +503,19 @@ public:
                 }
             }
             if (!stage_ready_ || !view_ready_) continue;
+            // Path tracers (Arnold...) restart in the background after a
+            // change and can say "converged" before their first pass of
+            // the new scene or view lands: keep drawing for a moment after
+            // each change, and don't spin while they work.
+            const auto now = std::chrono::steady_clock::now();
+            if (!edits.empty() || view) settle_until = now + kSettle;
             if (!draw(&converged, &error)) {
                 std::cerr << delegate_.label << ": " << error << "\n";
                 return 1;
+            }
+            if (!storm) {
+                if (now < settle_until) converged = false;
+                if (!converged) std::this_thread::sleep_for(kPathTracerPause);
             }
             if (!drawn) {
                 drawn = true;
