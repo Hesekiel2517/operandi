@@ -4693,6 +4693,13 @@ whose Texture Locator is Planar, Item mode.
   every button (button mask all), so 3DxWare should hand presses to
   Operandi instead of running its own assignment. To confirm on the live
   puck that a button with a 3DxWare action does only Operandi's shortcut.
+- **SM-Q08 Push/pull zoom missing on Windows.** A tester with a SpaceMouse
+  Enterprise on Windows (raw HID, 2026-12-01) can pan and orbit but never
+  zoom. Not reproduced (no Windows puck here); the zoom code is covered by
+  tests, so the push/pull axis probably never arrives. Built: live Cap
+  Pushes / Cap Turns readouts on the 3D Mouse page to show what arrives,
+  and Zoom With (Push/Pull default, Lift/Press) as a workaround.
+  Provisional until the tester's readout says which it is.
 
 ## Slider min/max labels (ui.slider_min_max_labels, approved change to UIC-90)
 
