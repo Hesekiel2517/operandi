@@ -43,6 +43,8 @@ The entries of the **File** menu, in order. A **▸** opens a submenu. Keys in b
   - **IGES (.iges)…** · `scene.saveAs format:iges export:true`
   - **LWO (.lwo)…** · `scene.saveAs format:lwo export:true`
   - **LWS Scene (.lws)…** · `scene.saveAs format:lws export:true`
+- **Export USD Overrides Only…** · `usd.exportOverrides`
+- **Export USD Overrides, Meshes in Full…** · `usd.exportOverrides full:true`
 - **Export Material as MaterialX…** · `operandi.materialx.export`
 - **Load Preset…** · `preset.do`
 - **Save Item Preset…** · `preset.saveAs`

@@ -55,6 +55,10 @@ pub mod mesh_lights;
 mod mesh_lights_tests;
 #[cfg(all(test, feature = "usd"))]
 mod node_graph_usd_tests;
+#[cfg(any(feature = "usd", feature = "usd-reader-rs"))]
+pub mod override_layer;
+#[cfg(all(test, feature = "usd-reader-rs"))]
+mod override_layer_tests;
 #[cfg(all(test, feature = "usd"))]
 mod patch_export_tests;
 pub mod plan;
@@ -233,7 +237,7 @@ fn relative_references(prims: &mut [plan::XformPrim], folder: &Path) {
 }
 
 /// `file` as "./a/b.usda" when it is below `folder`.
-fn relative_asset(file: &Path, folder: &Path) -> Option<String> {
+pub(crate) fn relative_asset(file: &Path, folder: &Path) -> Option<String> {
     let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
     // The file's folder, not the file, is resolved: a file not written yet
     // can't be, and its folder may be reached through a link.

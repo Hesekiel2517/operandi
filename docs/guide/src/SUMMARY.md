@@ -223,6 +223,7 @@
     - [Opening LXO scenes](reference/lxo-scenes.md)
     - [Reference items](reference/reference-items.md)
     - [USD files](reference/usd-files.md)
+    - [USD override layers](reference/usd-overrides.md)
     - [Gaussian Splats](reference/gaussian-splats.md)
     - [VDB Volumes](reference/vdb-volumes.md)
     - [Commands]()

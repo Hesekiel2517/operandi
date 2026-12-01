@@ -75,4 +75,11 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi(),
     script("reference.makeLocal", Files, "Turns the selected Reference item's linked items into ordinary items under it, as one undo step; the item stays as a Group Locator.").undo().operandi(),
     script("reference.reload", Files, "Reads the selected Reference items' files again (every Reference item's when none is selected), to show changes made on disk. Not an undo step.").side_effect().operandi(),
+    script("usd.exportOverrides", Files, "Writes only what changed since the scene's items were imported from USD, as a .usda override layer that sublayers the original files: moved, hidden, reshaped and re-materialled items as overrides, deleted ones deactivated, new ones defined. full:true writes imported meshes whose polygons changed in full. Without a filename opens the file panel.")
+        .args(&[
+            opt("filename", ArgType::Path, N, None),
+            opt("full", BOOL, N, Some("false")),
+        ])
+        .side_effect()
+        .operandi(),
 ];

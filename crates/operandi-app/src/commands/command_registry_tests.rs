@@ -256,6 +256,11 @@ fn every_parser_name_is_in_the_registry() {
             .map(|c| c.to_string()),
     );
     names.extend(
+        crate::files::usd_overrides_ui::COMMANDS
+            .iter()
+            .map(|c| c.to_string()),
+    );
+    names.extend(
         crate::presets::preset_ui::COMMANDS
             .iter()
             .map(|(c, _)| c.to_string()),
@@ -333,6 +338,7 @@ fn every_sub_parser_is_read_by_the_registry_test() {
             "image_canonical",
             "file_canonical",
             "reference_canonical",
+            "usd_overrides_canonical",
             "preset_canonical",
             "selection_set_canonical",
             "run_registered",

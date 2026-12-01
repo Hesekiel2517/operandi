@@ -424,6 +424,10 @@ impl Operandi {
         if self.reference_canonical(trimmed) {
             return true;
         }
+        // usd.exportOverrides (usd_overrides_ui.rs).
+        if self.usd_overrides_canonical(trimmed) {
+            return true;
+        }
         // preset.save / preset.load and their help topics (preset_ui.rs).
         if self.preset_canonical(trimmed) {
             return true;
