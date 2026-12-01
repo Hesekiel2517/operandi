@@ -45,7 +45,7 @@ pub fn validate(path: &Path) -> Result<Vec<Finding>> {
     #[cfg(feature = "usd")]
     {
         let json = crate::ffi::validate(path)?;
-        serde_json::from_str(&json).map_err(|e| format!("Unreadable validation report: {e}").into())
+        serde_json::from_str(&json).map_err(|e| format!("Unreadable validation report: {e}"))
     }
     #[cfg(not(feature = "usd"))]
     {

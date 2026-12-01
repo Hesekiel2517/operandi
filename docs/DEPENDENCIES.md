@@ -888,6 +888,13 @@ no Pixar or OpenUSD branding. `crates/operandi-usd` links it only with
 `--features usd`, which macOS QA builds turn on by default since USD import
 (2026-11-18); plain `cargo` builds contain none of it.
 
+The bridge also ships two resource-only OpenUSD plugins from the same
+pack, `usdShaders` (the UsdPreviewSurface shader definitions) and
+`sdrGlslfx` (2026-11-30, issue #226), same licence. The cloud CI job
+`USD conformance` installs **usd-core** 26.11 from PyPI (Pixar's OpenUSD
+Python build, TOST-1.0) to run `scripts/usd-conformance-check.py`; it is a
+test tool only, never shipped or linked.
+
 `crates/operandi-usd/bridge/blender/` is adapted from Blender's USD exporter
 (`source/blender/io/usd/intern/usd_writer_mesh.cc`, `usd_writer_material.cc`,
 `usd_writer_camera.cc`, `usd_writer_light.cc`, `usd_light_convert.cc`,
