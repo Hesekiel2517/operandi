@@ -2105,6 +2105,8 @@ impl Operandi {
     }
     fn run_ok_inner(&mut self, c: Command) -> bool {
         self.frame_action = true;
+        // #265: a Mesh Paint stroke's shown copies aren't part of the scene.
+        self.mesh_paint_set_aside();
         // A Camera view move still settling is the newest step.
         if matches!(c, Command::Undo | Command::Redo) {
             self.flush_camera_view();

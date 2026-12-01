@@ -293,6 +293,7 @@ impl Operandi {
         self.navigation = None;
         // A stroke the pointer left keeps what it did.
         self.finish_sculpt_stroke();
+        self.finish_mesh_paint_stroke();
         #[cfg(feature = "painting")]
         self.finish_paint_stroke();
         self.sculpt.adjust_at = None;
