@@ -66,8 +66,17 @@ pub use curve_tools::{
     curves, patch, patch_live, path_tools, pen, pen_interactive, sketch, sketch_extrude,
     solid_sketch_editor, solid_sketch_store, solid_sketch_symmetry, text, topology_pen,
 };
-#[path = "commands/clipboard.rs"]
-pub mod clipboard;
+mod commands;
+#[allow(unused_imports)]
+pub use commands::{
+    clipboard, command_args, command_exec, command_line, command_names, command_record,
+    command_runtime, persistence, user_defaults,
+};
+#[allow(unused_imports)]
+pub(crate) use commands::{
+    document_state, history_completion, history_policy, history_settings, session_ownership,
+    undo_history, undo_memory,
+};
 mod slicing;
 #[allow(unused_imports)]
 pub(crate) use slicing::support_edges;
@@ -111,9 +120,18 @@ pub(crate) use meshops::{
     meshop_uv_to_mesh, meshop_uv_unwrap_relax, meshop_vertex_map_common, meshop_vortex,
     meshop_weight_influence, primitive_ops, screw_heads, screw_marks,
 };
-#[path = "scene_items/item_merge.rs"]
-pub mod item_merge;
+mod scene_items;
 pub use clipboard::{Clipboard, PastePlacement};
+#[allow(unused_imports)]
+pub use scene_items::{
+    background_constraint, guides, identity, identity_block, item_common, item_common_channels,
+    item_delete, item_extras, item_groups, item_list, item_merge, item_put, item_query, item_shear,
+    item_target, item_transform_ops, kit_item, last_mesh, polygon_groups, profile, profile_preset,
+    project, project_paths, scene, scene_index, scene_time, splat_bake_sequence, splat_item,
+    statistics, statistics_edit, volume, volume_bricks, volume_sequence,
+};
+#[allow(unused_imports)]
+pub(crate) use scene_items::{identity_editor, splat_channels, volume_channels};
 mod typeop;
 pub use curve_edit::{AddGeometry, CurveEdit};
 pub use text::{TextJustification, TextLocation, TextParameters};
@@ -132,8 +150,6 @@ pub use primitives::{
 #[allow(unused_imports)]
 pub(crate) use primitives::{cone_grid, ellipsoid_editor, shape_editor};
 pub use unit_insert::UnitShape;
-#[path = "scene_items/background_constraint.rs"]
-pub mod background_constraint;
 mod render;
 #[allow(unused_imports)]
 pub(crate) use render::environment_channels;
@@ -152,76 +168,25 @@ pub use tools::{
 pub(crate) use tools::{
     live_apply, mid_tool_undo, numeric_session, preset_store, tool_reset, tool_session, tool_yield,
 };
-#[path = "cable/cable_build.rs"]
-mod cable_build;
-#[path = "cable/cable_bundle.rs"]
-mod cable_bundle;
-#[path = "cable/cable_frames.rs"]
-mod cable_frames;
-#[path = "cable/cable_grow_tree.rs"]
-mod cable_grow_tree;
-#[path = "cable/cable_inputs.rs"]
-mod cable_inputs;
-#[path = "cable/cable_materials.rs"]
-mod cable_materials;
-#[path = "cable/cable_profiles.rs"]
-mod cable_profiles;
-#[path = "cable/cable_sections.rs"]
-mod cable_sections;
-#[path = "cable/cable_sim_bake.rs"]
-mod cable_sim_bake;
-#[path = "cable/cable_sim_newton.rs"]
-mod cable_sim_newton;
-#[path = "cable/cable_sim_rod.rs"]
-mod cable_sim_rod;
-#[path = "cable/cable_sim_scene.rs"]
-mod cable_sim_scene;
-#[path = "cable/cable_strands.rs"]
-mod cable_strands;
-#[path = "cable/cable_ties.rs"]
-mod cable_ties;
-#[path = "cable/cable_topology.rs"]
-mod cable_topology;
-#[path = "scene_items/item_common.rs"]
-pub mod item_common;
-#[path = "scene_items/item_common_channels.rs"]
-pub mod item_common_channels;
-#[path = "scene_items/item_delete.rs"]
-pub mod item_delete;
-#[path = "scene_items/item_extras.rs"]
-pub mod item_extras;
-#[path = "scene_items/item_groups.rs"]
-pub mod item_groups;
-#[path = "scene_items/item_list.rs"]
-pub mod item_list;
-#[path = "scene_items/item_put.rs"]
-pub mod item_put;
-#[path = "scene_items/item_query.rs"]
-pub mod item_query;
-#[path = "scene_items/item_shear.rs"]
-pub mod item_shear;
-#[path = "scene_items/item_target.rs"]
-pub mod item_target;
-#[path = "scene_items/item_transform_ops.rs"]
-pub mod item_transform_ops;
-#[path = "scene_items/polygon_groups.rs"]
-pub mod polygon_groups;
-#[path = "command_registry/scene_sample.rs"]
-pub mod scene_sample;
-#[path = "command_registry/scene_snapshot.rs"]
-pub mod scene_snapshot;
+mod cable;
+#[allow(unused_imports)]
+pub(crate) use cable::{
+    cable_build, cable_bundle, cable_frames, cable_grow_tree, cable_inputs, cable_materials,
+    cable_profiles, cable_sections, cable_sim_bake, cable_sim_newton, cable_sim_rod,
+    cable_sim_scene, cable_strands, cable_ties, cable_topology,
+};
 pub use drop_action::DropAction;
-#[path = "commands/command_record.rs"]
-pub mod command_record;
 pub mod editor;
 pub use command_record::{CommandClass, CommandRecord, RecordLog, Source, StepRecords};
-#[path = "commands/history_settings.rs"]
-mod history_settings;
-#[path = "commands/user_defaults.rs"]
-pub mod user_defaults;
 pub use history_settings::*;
-#[path = "geometry/component_modes.rs"]
-pub mod component_modes;
+mod geometry;
+#[allow(unused_imports)]
+pub(crate) use geometry::slice_cut;
+#[allow(unused_imports)]
+pub use geometry::{
+    component_modes, fxhash, heat_geodesic, mesh, mesh_attributes, mesh_pack, mesh_slot,
+    packed_mesh, polygon_kind, shared, topology, topology_cache,
+};
 mod polygons;
 #[allow(unused_imports)]
 pub use polygons::{
@@ -245,18 +210,10 @@ pub use deformers::{
     falloff_reach, falloff_screen, heat_weight, laplacian_smooth, poly_haul, poly_haul_modes,
     tweak,
 };
-#[path = "geometry/fxhash.rs"]
-pub mod fxhash;
-#[path = "geometry/heat_geodesic.rs"]
-pub mod heat_geodesic;
 pub mod interchange;
 pub mod lxo;
 pub use component_modes::{Mode, SetKind, SetRef};
 pub use keyholes::{KeyholeSplit, repeats_a_point, split_keyholes};
-#[path = "geometry/mesh.rs"]
-pub mod mesh;
-#[path = "geometry/polygon_kind.rs"]
-pub mod polygon_kind;
 pub use polygon_kind::{CurveKind, PolygonRepresentation};
 mod materials;
 #[allow(unused_imports)]
@@ -320,18 +277,12 @@ pub use rigging::{
     rig_user_set, schematic_layout, schematic_pages, skeleton, skin, skin_bind, skin_commands,
     skin_influence, skin_weights,
 };
-#[path = "commands/command_args.rs"]
-pub mod command_args;
-#[path = "commands/command_exec.rs"]
-pub mod command_exec;
-#[path = "commands/command_line.rs"]
-pub mod command_line;
-#[path = "commands/command_names.rs"]
-pub mod command_names;
 pub mod command_registry;
-#[path = "commands/command_runtime.rs"]
-pub mod command_runtime;
 pub use absolute_scaling::*;
+#[allow(unused_imports)]
+pub use command_registry::scene_sample;
+#[allow(unused_imports)]
+pub use command_registry::scene_snapshot;
 pub use detriangulate::{DetriangulateOptions, DetriangulatePreset};
 pub use edge_bevel::{
     CornerPattern, EdgeBevelMode, EdgeBevelOptions, EdgeBevelPreset, EdgeBevelResult,
@@ -382,15 +333,7 @@ pub use kits::{
     kit_commands, kit_folder, kit_import, kit_live, kit_manifest, kit_reference, kit_render,
     live_delta, render_renderer, render_snapshot,
 };
-#[path = "scene_items/kit_item.rs"]
-pub mod kit_item;
 pub mod meshblend;
-#[path = "scene_items/scene_time.rs"]
-pub mod scene_time;
-#[path = "scene_items/splat_bake_sequence.rs"]
-pub mod splat_bake_sequence;
-#[path = "scene_items/volume_sequence.rs"]
-pub mod volume_sequence;
 pub use axis_slice::{AxisSlice, AxisSliceMode, axis_slice_bounds, axis_slice_planes};
 pub use boolean::{BooleanOp, BooleanOptions, BooleanProblem, DriveMesh};
 pub use drill::{DrillAxis, DrillKind, DrillOp, DrillOptions};
@@ -398,24 +341,20 @@ pub use duplicate::{
     Array, Circle, CloneLine, Copies, DuplicateParameters, Lathe, Mirror, MirrorMode, RadialArray,
     Sweep, UvsAround,
 };
-#[path = "scene_items/profile.rs"]
-pub mod profile;
-pub use profile::{
-    CustomProfile, Profile, ProfileAxis, ProfileDimension, ProfileGroup, ProfilePick, ProfilePoint,
-    ProfileShape, ProfileSource,
-};
-#[path = "scene_items/profile_preset.rs"]
-pub mod profile_preset;
-#[path = "geometry/slice_cut.rs"]
-pub(crate) mod slice_cut;
 pub use edge_insert::{
     EdgeInsertOptions, add_loop, add_loop_ring, add_loop_with, add_point, add_point_with,
 };
+pub use mesh_slot::{MeshSlot, MeshView};
+pub use packed_mesh::{MeshRead, PackedMesh};
 pub use path_slice::{
     CurveSlice, CutPath, PathCutResult, PathCutter, PenSlice, PrimitiveShape, PrimitiveSlice,
     ShapePlace, SliceAxis, SliceOperation, path_cut,
 };
 pub use polygon_make::*;
+pub use profile::{
+    CustomProfile, Profile, ProfileAxis, ProfileDimension, ProfileGroup, ProfilePick, ProfilePoint,
+    ProfileShape, ProfileSource,
+};
 pub use slice::{
     EdgeSlice, LoopSlice, LoopSliceEdit, LoopSliceMode, OffsetSide, PlaneCut, PolygonSlice,
     SliceParameters, SlicePoint, SliceShow,
@@ -433,39 +372,7 @@ pub use vertex_commands::{
     vertex_merge_geometry, vertex_merge_with, vertex_slide_direction, vertex_slide_geometry,
     vertex_tear_geometry, weld_drag_geometry, weld_points,
 };
-#[path = "geometry/mesh_pack.rs"]
-pub mod mesh_pack;
-#[path = "geometry/mesh_slot.rs"]
-pub mod mesh_slot;
-#[path = "geometry/packed_mesh.rs"]
-pub mod packed_mesh;
-pub use mesh_slot::{MeshSlot, MeshView};
-pub use packed_mesh::{MeshRead, PackedMesh};
-#[path = "commands/document_state.rs"]
-mod document_state;
-#[path = "commands/persistence.rs"]
-pub mod persistence;
 pub mod preset;
-#[path = "commands/undo_history.rs"]
-mod undo_history;
-pub use undo_history::History;
-#[path = "commands/undo_memory.rs"]
-mod undo_memory;
-pub use primitive::*;
-pub use primitive_shapes::*;
-pub use shape_falloff::{FalloffSample, FalloffSpacing, ShapeFalloff, ShapeWeights};
-#[path = "scene_items/project.rs"]
-pub mod project;
-#[path = "scene_items/project_paths.rs"]
-pub mod project_paths;
-pub use primitive_uv::*;
-pub use project::Project;
-pub use radial::*;
-#[path = "scene_items/last_mesh.rs"]
-pub mod last_mesh;
-pub use multi_active::ComponentSelection;
-#[path = "scene_items/scene.rs"]
-pub mod scene;
 pub use active_task::ActiveTask;
 pub use bend::BendOptions;
 pub use deform::{DeformPreset, PushNormals, SmoothMethod, SmoothOptions};
@@ -475,22 +382,6 @@ pub use deform_finish::{
 };
 pub use editor::*;
 pub use element_center::{CenterPress, element_axes, element_frame};
-pub use mesh::*;
-pub use preset_store::{PresetKey, ToolPresets};
-pub use scene::*;
-pub use selection::*;
-pub use selection_sets::UseSetMode;
-pub use tool_preset::{PresetRow, PresetSession};
-pub use tool_session::ToolSession;
-pub use topology_pen::{PenEdit, PenMode, TopologyPenOptions};
-#[path = "scene_items/scene_index.rs"]
-pub mod scene_index;
-#[path = "geometry/shared.rs"]
-pub mod shared;
-#[path = "geometry/topology.rs"]
-pub mod topology;
-#[path = "geometry/topology_cache.rs"]
-pub mod topology_cache;
 pub use falloff::{
     ActiveFalloff, CylinderFalloff, Falloff, FalloffShape, FalloffSymmetric, LinearFalloff,
     MixMode, RadialFalloff, SelectionFalloff, VertexMapFalloff, VertexMapMode,
@@ -500,6 +391,22 @@ pub use falloff_pattern::{GrayImage, ImageFalloff, NoiseFalloff};
 pub use falloff_random::{RandomFalloff, RandomSource};
 pub use falloff_reach::{CoplanarFalloff, ElementFalloff, SoftSelectionFalloff};
 pub use falloff_screen::{AirbrushFalloff, LassoFalloff, LassoStyle, ScreenFalloff};
+pub use mesh::*;
+pub use multi_active::ComponentSelection;
+pub use preset_store::{PresetKey, ToolPresets};
+pub use primitive::*;
+pub use primitive_shapes::*;
+pub use primitive_uv::*;
+pub use project::Project;
+pub use radial::*;
+pub use scene::*;
+pub use selection::*;
+pub use selection_sets::UseSetMode;
+pub use shape_falloff::{FalloffSample, FalloffSpacing, ShapeFalloff, ShapeWeights};
+pub use tool_preset::{PresetRow, PresetSession};
+pub use tool_session::ToolSession;
+pub use topology_pen::{PenEdit, PenMode, TopologyPenOptions};
+pub use undo_history::History;
 // The rest stays under `sculpt::` (its `Stroke` would clash with egui's in
 // the app's glob imports).
 pub use sculpt::{SculptBrush, SculptEdit, SculptItemEdit, SculptSettings};
@@ -510,13 +417,11 @@ pub type Result<T> = std::result::Result<T, String>;
 
 pub use cone::*;
 pub use inset::{InsetResult, inset_geometry, shift_geometry};
+pub use mesh_attributes::*;
 pub use mesh_cleanup_ops::{CleanupOption, CleanupResult, mesh_cleanup_geometry};
 pub use smart_inset::{
     SmartInsetMode, SmartInsetParameters, SmartInsetResult, smart_inset_geometry,
 };
-#[path = "geometry/mesh_attributes.rs"]
-pub mod mesh_attributes;
-pub use mesh_attributes::*;
 
 pub use numeric_session::*;
 
@@ -543,29 +448,15 @@ pub use bevel_editor::*;
 pub use bevel_profile::*;
 
 pub use correspondence::*;
-#[path = "scene_items/identity.rs"]
-pub mod identity;
 pub use identity::*;
 
-#[path = "scene_items/identity_block.rs"]
-pub mod identity_block;
 pub use identity_block::LazyIdentity;
-
-#[path = "scene_items/identity_editor.rs"]
-mod identity_editor;
 
 pub use live_extrude::*;
 
-#[path = "commands/history_policy.rs"]
-mod history_policy;
 pub use history_policy::*;
 pub use mid_tool_undo::{ToolReopen, ToolTweaks};
 
-#[path = "commands/session_ownership.rs"]
-mod session_ownership;
-
-#[path = "commands/history_completion.rs"]
-mod history_completion;
 pub use history_completion::*;
 
 pub use mode_eligibility::*;
@@ -573,8 +464,6 @@ pub use mode_eligibility::*;
 pub use bridge::*;
 
 pub use pen_interactive::*;
-#[path = "scene_items/guides.rs"]
-pub mod guides;
 pub use reduction::*;
 pub use reduction_editor::*;
 pub use remesh::{CountMode, OctreeMode, OctreeOptions, RemeshOp, RetopoOptions, VoxelOptions};
@@ -585,19 +474,5 @@ pub use poly_haul::*;
 pub use poly_haul_modes::{HaulAmount, HaulTarget, PolyHaulMode, poly_haul_mode_geometry};
 
 pub mod solid_sketch;
-pub use solid_sketch_editor::{SketchEdit, SketchSession};
-#[path = "scene_items/splat_channels.rs"]
-mod splat_channels;
-#[path = "scene_items/splat_item.rs"]
-pub mod splat_item;
-#[path = "scene_items/statistics.rs"]
-pub mod statistics;
-#[path = "scene_items/statistics_edit.rs"]
-pub mod statistics_edit;
-#[path = "scene_items/volume.rs"]
-pub mod volume;
-#[path = "scene_items/volume_bricks.rs"]
-pub mod volume_bricks;
-#[path = "scene_items/volume_channels.rs"]
-mod volume_channels;
 pub use sketch_extrude::*;
+pub use solid_sketch_editor::{SketchEdit, SketchSession};
