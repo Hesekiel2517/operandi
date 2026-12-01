@@ -584,6 +584,46 @@ pub enum HelperLine {
     Status(String),
     /// `picture: <output name>`: that output is written and complete.
     Picture(String),
+    /// `partial: <file>`: an in-progress `combined` picture, a file in the
+    /// output folder (a plain name, as `combined.exr` is), the full
+    /// frame's size. The Render window shows it while the frame renders.
+    Partial(String),
+    /// `tiles: x,y,w,h;x,y,w,h`: the areas being worked on now, in pixels
+    /// from the frame's top-left; `tiles:` alone clears them. The Render
+    /// window outlines them.
+    Tiles(Vec<[u32; 4]>),
+}
+
+/// Most tiles one `tiles:` line may name; a longer line is ignored.
+pub const MAX_TILES: usize = 256;
+
+/// A `partial:` file name: one plain name inside the output folder.
+fn partial_name(name: &str) -> Option<String> {
+    let plain = !name.is_empty()
+        && !name.starts_with('.')
+        && !name.contains(['/', '\\', ':'])
+        && Path::new(name).components().count() == 1;
+    plain.then(|| name.to_owned())
+}
+
+/// A `tiles:` line's rectangles; `None` when any is malformed.
+fn parse_tiles(text: &str) -> Option<Vec<[u32; 4]>> {
+    let tiles: Option<Vec<[u32; 4]>> = text
+        .split(';')
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| {
+            let n: Vec<u32> = t
+                .split(',')
+                .map(|v| v.trim().parse().ok())
+                .collect::<Option<_>>()?;
+            match n[..] {
+                [x, y, w, h] if w > 0 && h > 0 => Some([x, y, w, h]),
+                _ => None,
+            }
+        })
+        .collect();
+    tiles.filter(|t| t.len() <= MAX_TILES)
 }
 
 /// Read one stdout line; `None` for lines Operandi ignores.
@@ -599,6 +639,8 @@ pub fn parse_line(line: &str) -> Option<HelperLine> {
             .map(|p| HelperLine::Progress(p.clamp(0.0, 1.0))),
         "status" => Some(HelperLine::Status(rest.into())),
         "picture" if !rest.is_empty() => Some(HelperLine::Picture(rest.into())),
+        "partial" => partial_name(rest).map(HelperLine::Partial),
+        "tiles" => parse_tiles(rest).map(HelperLine::Tiles),
         _ => None,
     }
 }

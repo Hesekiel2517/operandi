@@ -109,7 +109,20 @@ For each frame Operandi runs:
   - `progress: <0..1>`: the Render window's progress bar;
   - `status: <text>`: the Render window's status (`Building BVH`,
     `Pass 12/64`);
-  - `picture: <output name>`: that output is written and complete.
+  - `picture: <output name>`: that output is written and complete;
+  - `partial: <file>`: an in-progress `combined` picture, so the Render
+    window shows the frame filling in. `<file>` is a plain file name in
+    the output folder (no folders), EXR or PNG, the full frame's size.
+    Write it under another name and rename it before printing the line,
+    and alternate two names (`partial-0.exr`, `partial-1.exr`) so
+    Operandi never reads one while you replace it. A file it can't read
+    is skipped. Every half second or so is plenty;
+  - `tiles: x,y,w,h;x,y,w,h`: the areas you are working on now, in
+    pixels from the frame's top-left. The Render window outlines them
+    thinly while the frame renders; `tiles:` alone clears them.
+
+  `partial:` and `tiles:` are optional: a helper that never prints them
+  works as before, and the window shows the picture when the frame ends.
 - **Stderr.** Free text. When a frame fails the user sees its last five
   non-empty lines, so make the last one say what went wrong.
 - **Success.** Exit 0 with `combined.*` written. Anything else (a
@@ -278,6 +291,11 @@ Render Outputs the renderer doesn't declare are left out with one note:
 "MoonRay doesn't make: Cryptomatte, Diffuse Shading (Total)". The
 pictures that come back go through the same output processing and saving
 as Cycles' (file names, formats, OpenEXR Multilayer).
+
+While a frame renders, the Render window shows the helper's
+in-progress pictures (`partial:`) as they come, as it does for Cycles,
+with thin outlines round the tiles it says it is working on (`tiles:`).
+A helper that sends neither shows the picture when the frame ends.
 
 **The Preview keeps using Cycles** in this version. With a kit's renderer
 chosen it says "Preview uses Cycles; MoonRay previews come in a later

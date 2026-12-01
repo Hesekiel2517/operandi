@@ -170,3 +170,10 @@ checkout. Run Operandi with
 3. **Settings.** Set AA Samples to 1, F9 again: noisier. Back to 3.
 4. **Outputs.** Add a Depth output: F9 fills it.
 5. **Live view.** The Display menu still offers only **Storm**.
+6. **Filling in** (branch render-progress). F9 with Arnold at 640 × 480:
+   the Render window shows the picture coming in, getting sharper about
+   twice a second, before the final one. Cycles at 4096 × 3000: a thin
+   white outline round the tile Cycles is rendering moves across the
+   picture, and the finished picture arrives (it used to fail with
+   "Cycles finished without producing an image"); at 1920 × 1080 (one
+   tile) there is no outline.

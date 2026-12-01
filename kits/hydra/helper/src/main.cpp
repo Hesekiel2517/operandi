@@ -225,6 +225,19 @@ int render_snapshot(int argc, char** argv) {
         text << 0.1f + 0.8f * p;
         say("progress", text.str());
     };
+    // In-progress pictures (helper protocol 2's `partial:` line): two files
+    // in turn, each written under another name and renamed, so Operandi
+    // never reads one half written or while it's being replaced.
+    int partial_count = 0;
+    request.partial = [&](const Picture& picture) {
+        const std::string name = "partial-" + std::to_string(partial_count++ % 2) + ".exr";
+        const fs::path temporary = output / ("writing-" + name);
+        std::string why;
+        if (!write_picture(picture, temporary.string(), &why)) return;
+        std::error_code renamed;
+        fs::rename(temporary, output / name, renamed);
+        if (!renamed) say("partial", name);
+    };
     RenderResult result;
     if (!render_with_hydra(request, &result, &error)) {
         std::cerr << delegate.label << ": " << error << "\n";
