@@ -18,7 +18,8 @@
 # The plug-ins load libai.dylib from ARNOLD_SDK/bin, where they were built
 # (their search path points there), so the SDK must stay in place. Run
 # scripts/build-hydra-helper.sh first (it lays out the kit; rerunning it
-# removes the Arnold plug-ins, so run this again after it).
+# removes the Arnold plug-ins: run this again, or let scripts/bundle-dev.sh
+# put them back from development/arnold-usd/install).
 #
 # macOS only for now (Linux and Windows: the same steps, not yet tried).
 set -eu
@@ -90,15 +91,18 @@ cmake --build "$BUILD"
 rm -rf development/arnold-usd/install
 cmake --install "$BUILD" >/dev/null
 
+# The installed plug-ins are made ready here, once, so that
+# scripts/bundle-dev.sh can copy them into a freshly laid-out kit (which
+# build-hydra-helper.sh starts over) without the SDK being named again.
 INSTALL=development/arnold-usd/install/plugin
-for plugin in hdArnold nodeRegistryArnold; do
-    rm -rf "$KIT/usd-plugins/$plugin" "$KIT/usd-plugins/$plugin.dylib"
-done
-cp -R "$INSTALL"/. "$KIT/usd-plugins/"
-for lib in "$KIT"/usd-plugins/*Arnold*.dylib; do
+for lib in "$INSTALL"/*Arnold*.dylib; do
     # Find libusd_ms where the helper does, and libai in the user's SDK.
     install_name_tool -add_rpath "$ARNOLD_SDK/bin" "$lib" 2>/dev/null || true
     codesign --force --sign - "$lib" 2>/dev/null || true
 done
-cp "$SRC/LICENSE.md" "$KIT/usd-plugins/arnold-usd-LICENSE.md"
+cp "$SRC/LICENSE.md" "$INSTALL/arnold-usd-LICENSE.md"
+for plugin in hdArnold nodeRegistryArnold; do
+    rm -rf "$KIT/usd-plugins/$plugin" "$KIT/usd-plugins/$plugin.dylib"
+done
+cp -R "$INSTALL"/. "$KIT/usd-plugins/"
 echo "Installed Arnold's Hydra plug-ins into $KIT/usd-plugins"
