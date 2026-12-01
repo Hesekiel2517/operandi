@@ -524,7 +524,7 @@ impl Operandi {
                 // Every active mesh shows its own selected polygons
                 // (multi_active.rs); Item mode highlights every selected
                 // item (N09).
-                let s = &self.editor.scene.selection;
+                let s = &display_scene.selection;
                 let selected = (s.mode == Mode::Item && item_style && item_picked.contains(id))
                     || (s.mode == Mode::Polygon
                         && s.tag.is_none()
@@ -537,7 +537,7 @@ impl Operandi {
                         .as_ref()
                         .is_some_and(|(i, flags)| i == id && flags.get(*fi).copied() == Some(true));
                 let mirror = selected
-                    && self.editor.scene.selection.item == Some(*id)
+                    && display_scene.selection.item == Some(*id)
                     && mirror_faces.contains(&(*fi as u32));
                 let pre_color = if pre {
                     display_scene.item(*id).map_or_else(palette::rollover, |i| {
@@ -661,7 +661,7 @@ impl Operandi {
                         world.iter().map(|&p| projector.project(p)).collect();
                     // Refined point numbers are their own outline key space.
                     let trace_owner = item.id | (1 << 63);
-                    let selection = &self.editor.scene.selection;
+                    let selection = &display_scene.selection;
                     // Per-frame lookups, so the loop below does no searching
                     // or allocating for the (many) interior pieces.
                     let mut picked = vec![false; item.mesh.faces.len()];
@@ -821,7 +821,7 @@ impl Operandi {
                     .map(|(fi, _)| fi)
                     .collect();
                 for fi in lines {
-                    let s = &self.editor.scene.selection;
+                    let s = &display_scene.selection;
                     let selected = (s.item == Some(item.id) && s.mode == Mode::Item)
                         || (s.mode == Mode::Polygon && s.faces_of(item.id).contains(&(fi as u32)));
                     let pre = hover.is_some_and(|(id, f, _)| id == item.id && f == fi as u32);
@@ -1059,11 +1059,11 @@ impl Operandi {
                     Some(mode) => {
                         inferred_view = operandi_core::Selection {
                             mode,
-                            ..self.editor.scene.selection.clone()
+                            ..display_scene.selection.clone()
                         };
                         &inferred_view
                     }
-                    None => &self.editor.scene.selection,
+                    None => &display_scene.selection,
                 };
                 let mode = selection.mode;
                 let looks =
@@ -1858,14 +1858,14 @@ impl Operandi {
             if !hud {
                 shown_active.clear();
             }
-            for item in self
-                .editor
-                .scene
+            // The drawn scene's meshes: a Mesh Stack's geometry at the
+            // selected row while selecting on it (MSS-31).
+            for item in display_scene
                 .items
                 .iter()
                 .filter(|i| shown_active.contains(&i.id))
             {
-                let s = &self.editor.scene.selection;
+                let s = &display_scene.selection;
                 {
                     // Find loose points once per snapshot, not by scanning
                     // every element for every point in surface/edge modes.
@@ -1939,7 +1939,7 @@ impl Operandi {
                                         self.selection_preferences.point_radius()
                                     },
                                     if matches!(hovered_component,Some((id,Component::Vertex(v))) if id==item.id&&v==i as u32) {palette::rollover()}
-                                    else if selected_i && self.editor.scene.selection.item == Some(item.id) && mirror_vertices.contains(&(i as u32)) {
+                                    else if selected_i && display_scene.selection.item == Some(item.id) && mirror_vertices.contains(&(i as u32)) {
                                         palette::mirror_selection()
                                     } else if selected_i {
                                         palette::selection()
@@ -2218,7 +2218,7 @@ impl Operandi {
                     FontId::proportional(11.),
                     palette::label(),
                 );
-                let selection = &self.editor.scene.selection;
+                let selection = &display_scene.selection;
                 let count = match selection.mode {
                     Mode::Vertex | Mode::Edge | Mode::Polygon => selection.component_count(),
                     Mode::Item => usize::from(selection.item.is_some()),
