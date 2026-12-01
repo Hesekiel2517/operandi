@@ -17,7 +17,7 @@ use std::sync::OnceLock;
 
 /// Must equal OU_ABI_VERSION in bridge/operandi_usd.h. Bump both whenever a
 /// shared struct, enum value or function changes.
-pub const OU_ABI_VERSION: u32 = 11;
+pub const OU_ABI_VERSION: u32 = 12;
 
 #[repr(C)]
 pub struct OuXform {
@@ -229,6 +229,13 @@ unsafe extern "C" {
         fps: f64,
         start: f64,
         end: f64,
+        error: *mut c_char,
+        error_len: usize,
+    ) -> i32;
+    fn ou_add_reference(
+        stage: *mut OuStage,
+        path: *const c_char,
+        asset: *const c_char,
         error: *mut c_char,
         error_len: usize,
     ) -> i32;
@@ -547,6 +554,17 @@ impl Stage {
         // SAFETY: live stage, valid C strings, TEXT_LEN error buffer.
         self.call(|error| unsafe {
             ou_set_samples(self.0, path.as_ptr(), json.as_ptr(), error, TEXT_LEN)
+        })
+    }
+
+    /// A Reference item's file as a reference arc on the Xform at `path`
+    /// (ABI 12).
+    pub fn add_reference(&self, path: &str, asset: &str) -> Result<()> {
+        let path = c_string(path);
+        let asset = c_string(asset);
+        // SAFETY: live stage, valid C strings, TEXT_LEN error buffer.
+        self.call(|error| unsafe {
+            ou_add_reference(self.0, path.as_ptr(), asset.as_ptr(), error, TEXT_LEN)
         })
     }
 
@@ -1036,6 +1054,7 @@ pub fn write(
         children: Vec::new(),
         instancers: Vec::new(),
         anim: None,
+        reference: None,
     };
     let root_path = stage.define_xform("/", &root, plan.root_matrix)?;
     let scope = format!("{root_path}/_materials");
@@ -1129,6 +1148,7 @@ fn plain_xform(name: &str, visible: bool) -> XformPrim {
         children: Vec::new(),
         instancers: Vec::new(),
         anim: None,
+        reference: None,
     }
 }
 
@@ -1167,6 +1187,9 @@ fn write_prim(
         return Err("The item hierarchy is too deep to export".into());
     }
     let path = stage.define_xform(parent, prim, prim.matrix)?;
+    if let Some(asset) = &prim.reference {
+        stage.add_reference(&path, asset)?;
+    }
     for mesh in &prim.meshes {
         let at = write_mesh(stage, &path, mesh, written.materials)?;
         if let Some(b) = &mesh.skin {

@@ -27,7 +27,7 @@ extern "C" {
  * or function signature below changes, and bump OU_ABI_VERSION in
  * src/ffi.rs to match. The Rust side compares it, and every struct's size,
  * with the library it loaded before the first call. */
-#define OU_ABI_VERSION 11
+#define OU_ABI_VERSION 12
 
 /* Rotation orders, named like USD's rotate ops: OU_ROTATE_ZYX turns about
  * Z first, then Y, then X. */
@@ -288,6 +288,10 @@ OU_API int ou_stage_set_time(OuStage *stage, double fps, double start, double en
  *                  "values": [...]}]}.
  * An Xform written with no ops (the identity) gets translate, rotate and
  * scale ops first. */
+/* Adds a reference to `asset` (a USD file; its default prim) on the prim at
+ * `path`: a Reference item (ABI 12). The prim's customData
+ * operandi:reference = true marks it for the import. */
+OU_API int ou_add_reference(OuStage *stage, const char *path, const char *asset, char *error, size_t error_len);
 OU_API int ou_set_samples(OuStage *stage, const char *path, const char *json, char *error, size_t error_len);
 OU_API int ou_define_xform(OuStage *stage,
                            const char *parent,
