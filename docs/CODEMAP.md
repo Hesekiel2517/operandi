@@ -25,6 +25,9 @@ read [DATA_MODEL.md](DATA_MODEL.md). Paths are under `crates/`.
 
 ## Area folders
 
+Every area folder has its own `README.md` (main files, how it fits, how
+to test it, gotchas); [START_HERE.md](START_HERE.md) is the way in.
+
 Both crates file their source by area (2026-11-24). Since untangle
 batches 5 and 6 (2026-11-29, 2026-12-01) every area folder is a real
 module: `<area>/mod.rs` declares the area's files (for `viewport/` and
