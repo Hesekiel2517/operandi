@@ -160,10 +160,10 @@ shows it as "on, bundled". A scene set to Storm then says so when you
 press F9, and you can pick Cycles instead.
 
 On Windows, Storm draws with OpenGL 4.5 on the graphics card (Vulkan if
-OpenGL can't start). The Windows download doesn't carry the Hydra kit
-yet, so for now the choice shows **Storm (Hydra) (not available on this
-computer)** there unless you built the kit yourself (see the kit's
-README). A computer with no graphics driver (Microsoft Basic Display
+OpenGL can't start). The Windows download carries the kit in the
+**kits** folder beside `Operandi.exe`; keep that folder next to it, or
+the choice shows **Storm (Hydra) (not available on this computer)**. A
+computer with no graphics driver (Microsoft Basic Display
 Adapter, as in many virtual machines) can't run Storm, and the error
 says so.
 
