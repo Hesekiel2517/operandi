@@ -2422,12 +2422,18 @@ impl Operandi {
             // Render item field drag, an environment layer) is kept.
             let outer = self.editor.history.undo_fold;
             self.editor.history.undo_fold = colour_field::frame_gesture().or(outer);
-            // Subdivide checks its result against free memory (scenes
-            // replace the editor, so it is set on every command).
+            // Subdivide checks its result against the computer's memory
+            // and undo against free memory (scenes replace the editor, so
+            // they are set on every command).
             self.editor.free_memory = operandi_core::FreeMemory(Some(
                 self.subdivide_ui
                     .free_memory
                     .unwrap_or(free_memory::free_bytes),
+            ));
+            self.editor.total_memory = operandi_core::FreeMemory(Some(
+                self.subdivide_ui
+                    .total_memory
+                    .unwrap_or(free_memory::total_bytes),
             ));
             let result = self.editor.dispatch(c).map(|()| None);
             self.editor.history.undo_fold = outer;

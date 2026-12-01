@@ -437,6 +437,9 @@ pub(crate) struct SubdivideUi {
     /// Free memory as the question sees it; `None` reads the system's
     /// (tests set a figure).
     pub(crate) free_memory: Option<fn() -> u64>,
+    /// All of the computer's memory, the editor's limit; `None` reads the
+    /// system's (tests set a figure).
+    pub(crate) total_memory: Option<fn() -> u64>,
 }
 
 /// A Subdivide that would take over half of the free memory, asked first.
@@ -445,6 +448,26 @@ pub(crate) struct LargeSubdivide {
     times: u32,
     pub(crate) estimate: operandi_core::polygon_subdivide::SubdivideEstimate,
     free: u64,
+}
+
+impl LargeSubdivide {
+    /// The question: past the free memory it says the computer may slow
+    /// down while the system makes room.
+    fn message(&self) -> String {
+        use operandi_core::polygon_subdivide::{gigabytes, group_thousands};
+        let polygons = group_thousands(self.estimate.polygons);
+        let needs = gigabytes(self.estimate.bytes);
+        let free = gigabytes(self.free);
+        if self.estimate.bytes > self.free {
+            format!(
+                "This makes {polygons} polygons and needs about {needs} of memory, more than the {free} free now. The computer may slow down while it makes room. Continue?"
+            )
+        } else {
+            format!(
+                "This makes {polygons} polygons and needs about {needs} of memory ({free} is free now). Continue?"
+            )
+        }
+    }
 }
 
 impl SubdivideUi {
@@ -522,16 +545,24 @@ impl Operandi {
     }
 
     /// Run Subdivide, first asking when the result would take more than
-    /// half of the free memory (Jason, 2026-11-12). A result bigger than
-    /// all of it is refused by the editor's own check, with the numbers.
+    /// half of the free memory (Jason, 2026-11-12), more than all of it
+    /// too: the system makes room by compressing and swapping, which slows
+    /// the computer but works (a user's 3.2M-polygon Subdivide was refused
+    /// with 8.2 GB "free", 2026-12-01). A result bigger than all of the
+    /// computer's memory is refused by the editor's own check, with the
+    /// numbers.
     pub(crate) fn run_subdivide(&mut self, options: SubdivideOptions, times: u32) {
         let free = self
             .subdivide_ui
             .free_memory
             .unwrap_or(crate::free_memory::free_bytes)();
+        let total = self
+            .subdivide_ui
+            .total_memory
+            .unwrap_or(crate::free_memory::total_bytes)();
         if let Ok(estimate) = self.editor.subdivide_estimate(&options, times)
             && estimate.bytes > free / 2
-            && estimate.bytes <= free
+            && estimate.bytes <= total
         {
             self.subdivide_ui.large = Some(LargeSubdivide {
                 options,
@@ -559,18 +590,21 @@ impl Operandi {
         let Some(large) = self.subdivide_ui.large.take() else {
             return;
         };
-        use operandi_core::polygon_subdivide::{gigabytes, group_thousands};
-        let message = format!(
-            "This makes {} polygons and needs about {} of memory ({} is free now). Continue?",
-            group_thousands(large.estimate.polygons),
-            gigabytes(large.estimate.bytes),
-            gigabytes(large.free)
-        );
+        let message = large.message();
         match self.show_confirm(ctx, "Subdivide Polygons", &message, &[]) {
             form::Outcome::Ok => self.subdivide_now(large.options, large.times),
             form::Outcome::Cancel => self.status = "Subdivide canceled; nothing changed".into(),
             _ => self.subdivide_ui.large = Some(large),
         }
+    }
+
+    /// The waiting big-Subdivide question's text, for tests.
+    #[cfg(test)]
+    pub(crate) fn large_subdivide_message(&self) -> Option<String> {
+        self.subdivide_ui
+            .large
+            .as_ref()
+            .map(LargeSubdivide::message)
     }
 
     fn active_face_count(&self) -> usize {

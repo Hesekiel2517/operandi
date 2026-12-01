@@ -1904,7 +1904,11 @@
   Subdivide's fixed 8 million cap is gone (Jason): the polygon count is
   computed exactly (`subdivided_polygon_count`), a result over half of the
   free memory asks first, over all of it is refused. Memory per polygon
-  (5 KB, `BYTES_PER_POLYGON`) is measured on one scene; provisional. Other
+  (5 KB, `BYTES_PER_POLYGON`) is measured on one scene; provisional.
+  2026-12-01: re-measured at 2.3 KB, now 3 KB; past the free memory it
+  still asks (the system makes room) and only a result bigger than the
+  computer's whole memory is refused (a user's 3.2M-polygon Subdivide was
+  refused with 8.2 GB free). Other
   tools (Bevel, Extrude, Spike) keep their 8 million guards.
 
 - **Material editing (2026-11-12, branch material-editing):** distance
