@@ -22,6 +22,7 @@ use crate::Result;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Component, Path};
+use std::sync::OnceLock;
 
 /// The kit contract this build speaks. A kit names the version it was
 /// written for in `api_version`; one newer than this is refused.
@@ -34,6 +35,42 @@ use std::path::{Component, Path};
 /// `[[renderer]]` and helper protocol 2 (`kit_render`,
 /// docs/RENDER_SNAPSHOT.md). API 1 and 2 kits load as before.
 pub const KIT_API_VERSION: u32 = 3;
+
+/// The Operandi release this build is, which a kit's `min_operandi` is
+/// checked against. The app sets its own version at startup
+/// ([`set_operandi_version`]); core on its own (tests, tools) uses the core
+/// crate's version.
+static OPERANDI_VERSION: OnceLock<String> = OnceLock::new();
+
+/// Tell kit checks which Operandi release is running (the app's version,
+/// once, at startup). Later calls are ignored.
+pub fn set_operandi_version(version: &str) {
+    let _ = OPERANDI_VERSION.set(version.to_owned());
+}
+
+/// The Operandi release kits are checked against.
+pub fn operandi_version() -> &'static str {
+    OPERANDI_VERSION
+        .get()
+        .map_or(env!("CARGO_PKG_VERSION"), String::as_str)
+}
+
+/// A release version's numbers (`0.2.0` -> [0, 2, 0]); a pre-release or
+/// build suffix (`-dev`, `+abc`) is ignored. None when it isn't one.
+pub fn release_numbers(version: &str) -> Option<Vec<u64>> {
+    let core = version.trim().split(['-', '+']).next()?;
+    core.split('.').map(|n| n.parse().ok()).collect()
+}
+
+/// Whether release `have` is `need` or later (missing numbers count as 0).
+fn at_least(have: &[u64], need: &[u64]) -> bool {
+    let len = have.len().max(need.len());
+    let at = |v: &[u64], i: usize| v.get(i).copied().unwrap_or(0);
+    (0..len)
+        .map(|i| at(have, i).cmp(&at(need, i)))
+        .find(|o| o.is_ne())
+        .is_none_or(std::cmp::Ordering::is_gt)
+}
 
 /// The first kit API with `[[renderer]]`.
 pub const RENDERER_API: u32 = 3;
@@ -520,6 +557,11 @@ pub struct KitInfo {
     pub description: String,
     #[serde(default)]
     pub homepage: Option<String>,
+    /// The oldest Operandi release the kit works with (`0.2.0`); an older
+    /// Operandi refuses it with "needs Operandi 0.2.0 or newer". For
+    /// features that came without a new kit API.
+    #[serde(default)]
+    pub min_operandi: Option<String>,
 }
 
 /// One `[[importer]]`: a file type the kit's helper program turns into a
@@ -730,21 +772,43 @@ pub const FIELD_KINDS: [&str; 10] = [
     "distance", "angle", "percent", "number", "count", "choice", "check", "text", "item", "items",
 ];
 
+/// Refuse a `[kit]` table that needs a newer kit API or a newer Operandi
+/// than this build, with what to update.
+fn refuse_newer(kit: &toml::Value) -> Result<()> {
+    if let Some(v) = kit.get("api_version").and_then(toml::Value::as_integer)
+        && v > i64::from(KIT_API_VERSION)
+    {
+        return Err(format!(
+            "This kit needs kit API {v}; this Operandi has API {KIT_API_VERSION}. Update Operandi to use it."
+        ));
+    }
+    let Some(min) = kit.get("min_operandi") else {
+        return Ok(());
+    };
+    let Some(need) = min.as_str().and_then(release_numbers) else {
+        return Err(format!(
+            "min_operandi = {min} must be an Operandi version in quotes, like \"0.2.0\""
+        ));
+    };
+    let running = operandi_version();
+    match release_numbers(running) {
+        Some(have) if !at_least(&have, &need) => Err(format!(
+            "This kit needs Operandi {} or newer; this is Operandi {running}. Update Operandi to use it.",
+            min.as_str().unwrap_or_default().trim()
+        )),
+        _ => Ok(()),
+    }
+}
+
 impl KitManifest {
     /// Read and check a manifest's text.
     pub fn parse(text: &str) -> Result<Self> {
-        // Look at api_version first, so a kit for a newer contract gets
-        // "needs a newer Operandi" rather than an unknown-field error.
+        // Look at what the kit needs first, so a kit for a newer contract or
+        // a newer Operandi says so rather than giving an unknown-field error.
         if let Ok(table) = text.parse::<toml::Table>()
-            && let Some(v) = table
-                .get("kit")
-                .and_then(|k| k.get("api_version"))
-                .and_then(toml::Value::as_integer)
-            && v > i64::from(KIT_API_VERSION)
+            && let Some(kit) = table.get("kit")
         {
-            return Err(format!(
-                "This kit needs kit API {v}; this Operandi has API {KIT_API_VERSION}. Update Operandi to use it."
-            ));
+            refuse_newer(kit)?;
         }
         let manifest: KitManifest =
             toml::from_str(text).map_err(|e| format!("{MANIFEST_FILE}: {}", e.message()))?;
