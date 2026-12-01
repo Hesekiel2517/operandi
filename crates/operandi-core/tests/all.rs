@@ -47,6 +47,8 @@ mod acs3_biped;
 mod acs3_controllers;
 #[path = "acs3_ik.rs"]
 mod acs3_ik;
+#[path = "acs3_ikfk.rs"]
+mod acs3_ikfk;
 #[path = "acs3_spline_spine.rs"]
 mod acs3_spline_spine;
 #[path = "action_center_islands.rs"]

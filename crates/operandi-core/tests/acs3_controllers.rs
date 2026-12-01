@@ -97,9 +97,11 @@ fn build_makes_fk_controllers_that_the_joints_follow() {
 fn animate_shows_controllers_in_place_of_joints() {
     let mut e = built();
     let r = rig(&e);
+    // An FK arm controller (the legs start IK, so their FK rings hide in
+    // Animate: acs3_ikfk.rs).
     let (ctrl, joint) = (
-        r.controller("leg.L.shin").unwrap(),
-        r.joint("leg.L.shin").unwrap(),
+        r.controller("arm.L.forearm").unwrap(),
+        r.joint("arm.L.forearm").unwrap(),
     );
     assert!(
         character_rig::hidden_by_context(&e.scene, ctrl),

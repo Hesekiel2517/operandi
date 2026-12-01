@@ -1196,6 +1196,11 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `controller` (string, required): The controller's id, the role of the joint it drives (arm.L.forearm), or spine.C.lower / spine.C.upper.
   - `axis` (string): The world axis x,y,z to turn about (default 0,0,1).
   - `angle` (number, required): How far to turn, in radians.
+- **`operandi.acs.ikfk`** — Switch an arm or leg of the rig between IK and FK, one undo step. With match on (the default) the controllers being switched to first take the limb's current pose: FK controllers copy the IK pose, or the IK hand (or reverse foot) and pole move to the FK pose. In the Animate context only the active mode's controllers show.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `limb` (string): arm.L, arm.R, leg.L or leg.R (default the limb of the selected controller).
+  - `to` (string): ik, fk or toggle (default toggle).
+  - `match` (boolean): Match the pose before switching (default true).
 - **`operandi.acs.guideFit`** — Fit the rig's guides to a character mesh (mesh, default the selected mesh), one undo step: the rig stands on the mesh's floor at its centre, its reference size becomes the mesh's height and the guides go to their places; with embed (default true) each guide moves into the middle of the mesh where it is (limb centres, head top, finger and toe tips). Best on a T-pose character facing +Z.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
   - `mesh` (integer): The character's mesh item (default the selected mesh).

@@ -83,6 +83,20 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.acs.controllerTurn controller:arm.L.forearm axis:0,0,1 angle:0.5"),
+    script("operandi.acs.ikfk", Items, "Switch IK/FK (ACS3 port phase 2): an Auto Rig arm or leg switches between IK and FK, matching so it doesn't jump.")
+        .on_editor(
+            "Switch an arm or leg of the rig between IK and FK, one undo step. With match on (the default) the controllers being switched to first take the limb's current pose: FK controllers copy the IK pose, or the IK hand (or reverse foot) and pole move to the FK pose. In the Animate context only the active mode's controllers show.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("limb", "string", "arm.L, arm.R, leg.L or leg.R (default the limb of the selected controller)."),
+            jopt("to", "string", "ik, fk or toggle (default toggle)."),
+            jopt("match", "boolean", "Match the pose before switching (default true)."),
+        ],
+            crate::character_rig_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.ikfk limb:arm.L to:ik"),
     script("operandi.acs.guideFit", Items, "Fit Guides to Mesh (ACS-34): the rig takes the mesh's height and place, and each guide moves into the middle of its limb.")
         .on_editor(
             "Fit the rig's guides to a character mesh (mesh, default the selected mesh), one undo step: the rig stands on the mesh's floor at its centre, its reference size becomes the mesh's height and the guides go to their places; with embed (default true) each guide moves into the middle of the mesh where it is (limb centres, head top, finger and toe tips). Best on a T-pose character facing +Z.",

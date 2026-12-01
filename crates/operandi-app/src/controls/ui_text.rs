@@ -130,6 +130,34 @@ fn tidy(text: &str) -> String {
     trimmed.to_owned()
 }
 
+/// UIC-319: a widget that drew its text cut off with "…" notes the full
+/// text against its response (`None` clears it), and whoever sets the
+/// tooltip adds it with [`with_cut_text`]. Kept in the context's memory
+/// by widget id, so it never leaks onto another widget's tooltip.
+pub(crate) fn note_cut(response: &eframe::egui::Response, full: Option<&str>) {
+    let key = response.id.with("uic-319-cut");
+    response.ctx.data_mut(|d| match full {
+        Some(full) => d.insert_temp(key, full.to_owned()),
+        None => d.remove::<String>(key),
+    });
+}
+
+/// `tip` with the full text of `response`'s cut-off label first (UIC-319),
+/// unless the tip already starts with it; `tip` unchanged when nothing was
+/// cut.
+pub(crate) fn with_cut_text(response: &eframe::egui::Response, tip: &str) -> String {
+    let key = response.id.with("uic-319-cut");
+    match response.ctx.data(|d| d.get_temp::<String>(key)) {
+        Some(full) if tip.trim().is_empty() => full,
+        // "Automatic Retopology..." is already named by a tip starting
+        // "Automatic Retopology · ...".
+        Some(full) if !tip.starts_with(full.trim_end_matches(['.', '…']).trim_end()) => {
+            format!("{full}\n{tip}")
+        }
+        _ => tip.to_owned(),
+    }
+}
+
 /// Hover text as users see it: no spec codes and no command lines.
 pub(crate) fn hover_text(text: &str) -> String {
     without_command_names(&without_spec_codes(text))

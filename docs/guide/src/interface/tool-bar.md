@@ -1,11 +1,13 @@
-<!-- help-ids: Toolbox, operandi.toolbox.mode, Tool Tabs ; template: panel ; since: 0.1.0 -->
+<!-- help-ids: Toolbox, operandi.toolbox.mode, operandi.toolbox.buttons, Tool Tabs ; template: panel ; since: 0.1.0 -->
 # The tool bar
 
 The tool bar on the left holds the tools of the tab you picked. It has
 three modes. **Open** shows each tool's icon and name. **Compact** shows
 one narrow column of icons, so the view gets more room, and the tool's
 settings pop out only while you use a tool. **Collapsed** shows only the
-tabs; a tab opens its tools beside it.
+tabs; a tab opens a list of its tools beside it, each with its icon and
+name. You can change how the buttons look in **Compact** and in
+**Collapsed**: icons only, icons and text, or text only.
 
 ## Parts of the tool bar
 
@@ -41,7 +43,15 @@ tabs; a tab opens its tools beside it.
 
 Stacked buttons (the ones with a small corner mark) work the same in every
 mode: click to use the tool shown, hold the button or right-click it to
-pick another one, which then shows on the button.
+pick another one, which then shows on the button. Their list closes as
+soon as the pointer leaves both the button and the list.
+
+The tabs sit right against the view's left edge in every mode and run its
+full height.
+
+The thin, darker bar down the right edge of the tabs is the tool bar's
+grip: it lightens under the pointer. Drag it to resize the tool bar in
+**Open**, or to switch between **Open**, **Compact** and **Collapsed**.
 
 ## Common tasks
 
@@ -65,12 +75,51 @@ command on its own steps to the next mode.
 
 ### Use a tool from the Collapsed tool bar
 
-1. Point at a tab (or click it). Its tools open beside the strip, one per
-   row with icon and name, under the same group headers as in **Open**.
+1. Point at a tab (or click it). Its tools open right beside that tab,
+   centred on it, one tool to a row with its icon and name, under the
+   same group labels as in **Open**. The pop-out is a little narrower
+   than the tool bar is in **Open**, and only as tall as its tools; a tab
+   with more tools than fit scrolls. Hover a button for the tool's keys
+   (the pop-out shows no keys on its buttons); **Shift** and **Ctrl**
+   switch a button to its other versions, as in the other modes. The
+   pop-out stays inside the view: it never covers the view's header row,
+   and near the bottom it moves up so all of it shows.
 2. Click a tool. The pop-out closes and the tool's **Tool Properties**
    open in their popover, which stays until you drop the tool.
 
 If you move away without picking a tool, the pop-out closes.
+
+### Change how the buttons look
+
+**Compact** and **Collapsed** each have a button style with three
+choices:
+
+| Style | What each button shows |
+| --- | --- |
+| **Icons only** | The tool's icon. Rest the pointer on it to see the name. |
+| **Icons + Text** | The icon, then the tool's name. |
+| **Text only** | The tool's name. |
+
+At first **Compact** uses **Icons only** and **Collapsed** uses **Icons +
+Text**. To change them:
+
+1. Open **System > Form Editor**.
+2. Select one of the toolbox's forms (any tab, for example
+   **toolbox.create**), or nothing at all.
+3. Under **Tool Bar Buttons**, pick a style for **Compact** and one for
+   **Collapsed**.
+
+With names, **Compact** widens to fit the longest name in your tabs; with
+**Icons only** it is one icon wide again. In **Collapsed**, **Icons
+only** makes the pop-out one icon wide, still one tool to a row. Keys stay
+in the tooltips. **Open** isn't affected: each form keeps its own look
+there.
+
+The styles belong to the layout, like its mode: each layout remembers its
+own, and layouts saved before they existed get the defaults. To set them
+with a key or a script, use **operandi.toolbox.buttons** with the mode
+(**compact** or **collapsed**) and the style (**icons**, **both** or
+**text**), for example `operandi.toolbox.buttons compact both`.
 
 ### Keep Tool Properties in a panel of its own
 
