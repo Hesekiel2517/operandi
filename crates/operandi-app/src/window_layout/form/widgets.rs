@@ -463,12 +463,14 @@ fn check(ui: &mut Ui, rect: Rect, id: Id, text: &str, on: &mut bool, mixed: bool
             Stroke::new(1.8f32, theme::on_orange()),
         ));
     }
-    let (galley, _) = fitted(
+    let (galley, cut) = fitted(
         ui,
         text,
         (rect.width() - CHECK - CHECK_GAP).max(0.),
         text_colour(ui),
     );
+    // UIC-115/319: cut text shows in full in the tooltip.
+    crate::ui_text::note_cut(&response, cut.then_some(text));
     let at = pos2(
         boxed.right() + CHECK_GAP,
         rect.center().y - galley.size().y / 2.,

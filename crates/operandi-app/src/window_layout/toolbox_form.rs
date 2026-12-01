@@ -143,9 +143,29 @@ fn as_cell(style: ButtonStyle) -> ButtonStyle {
     }
 }
 
+/// The same look as a row with its name only (the maintainer,
+/// 2026-11-30: Text only): no icon or picture.
+fn as_text(style: ButtonStyle) -> ButtonStyle {
+    match style {
+        ButtonStyle::IconRow(_) | ButtonStyle::Picture(_) => ButtonStyle::TextRow,
+        other => other,
+    }
+}
+
 /// The gap that splits groups in Compact (TMB-03: a label in Open, a
 /// space in Compact).
 const COMPACT_GROUP_GAP: f32 = 8.;
+/// How far outside a button and the options panel it opened the pointer
+/// may stray before the panel closes.
+const LEAVE_SLACK: f32 = 6.;
+
+/// Whether the pointer has left both a button and the options panel it
+/// opened (and the gap between them): the panel then closes (Sylvain,
+/// 2026-11-30). A pointer outside the window leaves it open.
+fn pointer_left(ui: &Ui, button: Rect, panel: Rect) -> bool {
+    ui.input(|i| i.pointer.hover_pos())
+        .is_some_and(|p| !button.union(panel).expand(LEAVE_SLACK).contains(p))
+}
 
 /// A control's icon: its own, or its tool's for a tool's line.
 pub(super) fn control_icon(control: &Control, line: &str) -> Option<icons::Icon> {
@@ -301,9 +321,21 @@ impl Operandi {
         // TMB-03, TMB-04: Compact keeps the order and grouping as one
         // column of icons; names and group labels hide.
         let compact = self.toolbar.drawing_compact;
-        // The Collapsed pop-out (TMB-11, revised 2026-11-29): one tool per
-        // row, icon and name, under the same group headers.
+        // The Collapsed pop-out (TMB-11, revised 2026-11-29 and the
+        // maintainer, 2026-11-30): one tool per row under the same group
+        // headers, with icon and name, or the name only.
         let list = self.toolbar.drawing_list;
+        // Compact's or the pop-out's button look (the maintainer,
+        // 2026-11-30): icon, icon and name, or name.
+        let bar_icons =
+            self.toolbar
+                .bar_icons
+                .unwrap_or(if list { IconMode::Both } else { IconMode::Icon });
+        let bar_height = if bar_icons == IconMode::Icon {
+            cell_height()
+        } else {
+            row_height()
+        };
         let mut drawn = false;
         for item in items {
             if list && skip == 0 {
@@ -320,24 +352,24 @@ impl Operandi {
                                     ui,
                                     &control.tooltip,
                                     &hold.controls,
-                                    IconMode::Both,
+                                    bar_icons,
                                     size,
                                 );
                             } else {
-                                self.form_button(ui, control, IconMode::Both, Place::Column);
+                                self.form_button(ui, control, bar_icons, Place::Column);
                             }
                         }
                         continue;
                     }
                     Item::Button(control, _) => {
-                        self.form_button(ui, control, IconMode::Both, Place::Column);
+                        self.form_button(ui, control, bar_icons, Place::Column);
                         continue;
                     }
                     Item::Hold {
                         tooltip, controls, ..
                     } => {
                         let size = row(ui);
-                        self.form_hold(ui, tooltip, controls, IconMode::Both, size);
+                        self.form_hold(ui, tooltip, controls, bar_icons, size);
                         continue;
                     }
                     _ => {}
@@ -361,32 +393,32 @@ impl Operandi {
                             if control.widget.is_some() {
                                 continue;
                             }
-                            let size = vec2(ui.available_width(), cell_height());
+                            let size = vec2(ui.available_width(), bar_height);
                             if let Some(cf::FormRef::Inline(hold)) = &control.form {
                                 self.form_hold(
                                     ui,
                                     &control.tooltip,
                                     &hold.controls,
-                                    IconMode::Icon,
+                                    bar_icons,
                                     size,
                                 );
                             } else {
-                                self.form_button(ui, control, IconMode::Icon, Place::Column);
+                                self.form_button(ui, control, bar_icons, Place::Column);
                             }
                         }
                         drawn = true;
                         continue;
                     }
                     Item::Button(control, _) => {
-                        self.form_button(ui, &control, IconMode::Icon, Place::Column);
+                        self.form_button(ui, &control, bar_icons, Place::Column);
                         drawn = true;
                         continue;
                     }
                     Item::Hold {
                         tooltip, controls, ..
                     } => {
-                        let size = vec2(ui.available_width(), cell_height());
-                        self.form_hold(ui, &tooltip, &controls, IconMode::Icon, size);
+                        let size = vec2(ui.available_width(), bar_height);
+                        self.form_hold(ui, &tooltip, &controls, bar_icons, size);
                         drawn = true;
                         continue;
                     }
@@ -501,6 +533,77 @@ impl Operandi {
                 }
             }
         }
+    }
+
+    /// A stacked button's or a menu's face and size in Compact's column
+    /// for the bar's button look (TMB-14; the maintainer, 2026-11-30):
+    /// an icon cell, an icon row, or a row with the name only.
+    fn bar_face(&self, ui: &Ui, style: ButtonStyle) -> (ButtonStyle, Vec2) {
+        let width = ui.available_width();
+        match self.toolbar.bar_icons.unwrap_or(IconMode::Icon) {
+            IconMode::Icon => (as_cell(style), vec2(width, cell_height())),
+            IconMode::Both => (style, vec2(width, row_height())),
+            IconMode::Text => (as_text(style), vec2(width, row_height())),
+        }
+    }
+
+    /// The width a column of `forms`' buttons needs to show every name
+    /// whole with `icons` (Both or Text): Compact's column with names
+    /// (the maintainer, 2026-11-30), its insets included, never narrower
+    /// than one icon cell. A form with "Keys in Compact" makes room for
+    /// its keys too.
+    pub(super) fn bar_fit_width(&self, ui: &Ui, forms: &[&str], icons: IconMode) -> f32 {
+        let font = FontId::proportional(crate::typography::STANDARD_SIZE);
+        let measure = |text: &str| {
+            ui.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE))
+                .size()
+                .x
+        };
+        let mut widest = 0f32;
+        for id in forms {
+            let keys = self.forms.get(id).is_some_and(|f| f.compact_keys);
+            let items = cf::plan(&self.forms, id, self.form_level(), &|l| {
+                self.line_enabled(l)
+            });
+            for item in items {
+                let controls = match item {
+                    Item::Button(control, _) => vec![*control],
+                    Item::Row(controls, _, _)
+                    | Item::Hold { controls, .. }
+                    | Item::Flyout { controls, .. } => controls,
+                    Item::Menu { label, .. } => {
+                        widest = widest.max(measure(&label));
+                        continue;
+                    }
+                    _ => continue,
+                };
+                for control in controls.iter().filter(|c| c.widget.is_none()) {
+                    let Some(line) = control.command.as_deref() else {
+                        continue;
+                    };
+                    let name = match tool_info::by_name(&line.to_lowercase()) {
+                        Some(tool) if control.label.is_empty() => tool.label(),
+                        _ => shown_label(control, line, None),
+                    };
+                    let mut width = measure(name);
+                    if keys {
+                        let key = self
+                            .bindings
+                            .get(control.shortcut.as_deref().unwrap_or(line))
+                            .filter(|b| !b.is_empty())
+                            .map_or(0., |b| measure(&crate::input::display_chord(b)) + 12.);
+                        width += key;
+                    }
+                    widest = widest.max(width);
+                }
+            }
+        }
+        let lead = match icons {
+            IconMode::Both => crate::toolbox::row_text(),
+            _ => 8.,
+        };
+        (lead + widest.ceil() + 8. + 2. * crate::toolbox::DOCK_PANEL_INSET)
+            .max(crate::toolbar_mode::compact_width())
     }
 
     /// The escape hatch's custom widgets (`command_form::WIDGETS`).
@@ -625,7 +728,9 @@ impl Operandi {
                     );
                     self.form_rects.insert(line.to_owned(), response.rect);
                     self.run_shown_variant(ui, control, line, &response);
-                    if let Some(tip) = self.button_tooltip(control, line) {
+                    let tip = self.button_tooltip(control, line).unwrap_or_default();
+                    let tip = crate::ui_text::with_cut_text(&response, &tip);
+                    if !tip.is_empty() {
                         response.on_hover_text(crate::ui_text::hover_text(&tip));
                     }
                     return;
@@ -654,7 +759,7 @@ impl Operandi {
                 let style = match (icons, icon) {
                     (IconMode::Icon, Some(icon)) => ButtonStyle::Cell(icon),
                     (IconMode::Both, Some(icon)) => ButtonStyle::IconRow(icon),
-                    _ if compact => ButtonStyle::Initials,
+                    (IconMode::Icon, None) if compact => ButtonStyle::Initials,
                     _ => ButtonStyle::TextRow,
                 };
                 let mut button = CommandButton {
@@ -746,7 +851,9 @@ impl Operandi {
         } else if response.clicked() {
             self.run_form_line(ui, control, line);
         }
-        if let Some(tip) = self.button_tooltip(control, line) {
+        let tip = self.button_tooltip(control, line).unwrap_or_default();
+        let tip = crate::ui_text::with_cut_text(&response, &tip);
+        if !tip.is_empty() {
             response.on_hover_text(crate::ui_text::hover_text(&tip));
         }
     }
@@ -968,8 +1075,7 @@ impl Operandi {
         // TMB-14: a Button-Stack in Compact is its face's icon cell, with
         // the same corner marker, hold and pick.
         if self.toolbar.drawing_compact {
-            button.style = as_cell(button.style);
-            button.size = vec2(ui.available_width(), cell_height());
+            (button.style, button.size) = self.bar_face(ui, button.style);
         }
         let response = self.command_button(ui, button);
         self.form_rects
@@ -1032,10 +1138,11 @@ impl Operandi {
             self.line_tooltip(line).unwrap_or_else(|| tip_name(face))
         };
         let names: Vec<String> = (0..controls.len()).map(tip_name).collect();
-        let response = response.on_hover_text(crate::ui_text::hover_text(&format!(
-            "{face_tip} · hold or right-click for {}",
-            names.join(", ")
-        )));
+        let tip = crate::ui_text::with_cut_text(
+            &response,
+            &format!("{face_tip} · hold or right-click for {}", names.join(", ")),
+        );
+        let response = response.on_hover_text(crate::ui_text::hover_text(&tip));
         if open {
             let mut picked = None;
             let area = egui::Area::new(Id::new(("form-flyout-list", key)))
@@ -1068,6 +1175,11 @@ impl Operandi {
                 && !area.response.contains_pointer()
                 && !response.contains_pointer()
             {
+                open = false;
+            } else if !response.is_pointer_button_down_on()
+                && pointer_left(ui, response.rect, area.response.rect)
+            {
+                // Leaving the options closes them (Sylvain, 2026-11-30).
                 open = false;
             }
         }
@@ -1127,7 +1239,7 @@ impl Operandi {
         let style = match (icons, icon) {
             (IconMode::Icon, Some(icon)) => ButtonStyle::Cell(icon),
             (IconMode::Both, Some(icon)) => ButtonStyle::IconRow(icon),
-            _ if self.toolbar.drawing_compact => ButtonStyle::Initials,
+            (IconMode::Icon, None) if self.toolbar.drawing_compact => ButtonStyle::Initials,
             _ => ButtonStyle::TextRow,
         };
         let why = if states.iter().any(|s| s.unavailable.is_none()) {
@@ -1169,8 +1281,9 @@ impl Operandi {
         }
         let open =
             (response.secondary_clicked() || held).then_some(egui::SetOpenCommand::Bool(true));
-        let chosen = egui::Popup::menu(&response)
-            .id(Id::new(("form-hold-popup", line)))
+        let popup_id = Id::new(("form-hold-popup", line));
+        let shown = egui::Popup::menu(&response)
+            .id(popup_id)
             .open_memory(open)
             .show(|ui| {
                 self.menu_owned_input = true;
@@ -1192,8 +1305,15 @@ impl Operandi {
                     ui.close();
                 }
                 picked
-            })
-            .and_then(|r| r.inner);
+            });
+        // Leaving the options closes them, as leaving a menu does.
+        if let Some(panel) = &shown
+            && !response.is_pointer_button_down_on()
+            && pointer_left(ui, response.rect, panel.response.rect)
+        {
+            egui::Popup::close_id(ui.ctx(), popup_id);
+        }
+        let chosen = shown.and_then(|r| r.inner);
         if response.clicked() {
             let was_held = ui
                 .ctx()
@@ -1215,6 +1335,7 @@ impl Operandi {
         } else {
             self.form_tooltip(tooltip, line)
         };
+        let tip = crate::ui_text::with_cut_text(&response, &tip);
         response.on_hover_text(crate::ui_text::hover_text(&tip));
     }
 
@@ -1308,8 +1429,7 @@ impl Operandi {
             )
         };
         if self.toolbar.drawing_compact {
-            button.style = as_cell(button.style);
-            button.size = vec2(ui.available_width(), cell_height());
+            (button.style, button.size) = self.bar_face(ui, button.style);
         }
         let response = self.command_button(ui, button);
         self.form_rects
@@ -1353,12 +1473,12 @@ impl Operandi {
                     })
                 })
                 .collect();
-            response.on_hover_text(crate::ui_text::hover_text(&format!(
-                "{label} · pick one: {}",
-                names.join(", ")
-            )));
+            let tip = format!("{label} · pick one: {}", names.join(", "));
+            let tip = crate::ui_text::with_cut_text(&response, &tip);
+            response.on_hover_text(crate::ui_text::hover_text(&tip));
         } else {
-            response.on_hover_text(crate::ui_text::hover_text(tooltip));
+            let tip = crate::ui_text::with_cut_text(&response, tooltip);
+            response.on_hover_text(crate::ui_text::hover_text(&tip));
         }
     }
 

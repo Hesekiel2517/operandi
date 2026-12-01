@@ -1097,3 +1097,60 @@ fn n24_holding_a_pop_up_cell_opens_its_list() {
         "the release ending the hold runs nothing"
     );
 }
+
+/// Holds `line`'s button until its options open, releases, then returns
+/// whether `listed` shows after the pointer moves to `to` (a few frames).
+fn options_after_moving(
+    a: &mut Operandi,
+    ctx: &Context,
+    line: &str,
+    listed: &str,
+    to: impl Fn(Rect) -> Pos2,
+) -> bool {
+    let button = button_by_line(a, line);
+    let at = button.center();
+    draw(a, ctx, SIZE, vec![Event::PointerMoved(at)]);
+    draw(a, ctx, SIZE, vec![pointer(at, true, Modifiers::NONE)]);
+    let mut shapes = String::new();
+    for _ in 0..30 {
+        shapes = format!("{:?}", draw(a, ctx, SIZE, vec![]).shapes);
+    }
+    assert!(
+        shapes.contains(listed),
+        "{line}: the hold opens its options"
+    );
+    draw(a, ctx, SIZE, vec![pointer(at, false, Modifiers::NONE)]);
+    draw(a, ctx, SIZE, vec![Event::PointerMoved(to(button))]);
+    for _ in 0..3 {
+        shapes = format!("{:?}", draw(a, ctx, SIZE, vec![]).shapes);
+    }
+    shapes.contains(listed)
+}
+
+#[test]
+fn held_options_close_when_the_pointer_leaves_them() {
+    // Sylvain, 2026-11-30: a button's options, opened by holding it, close
+    // once the pointer is off both the button and its options; moving
+    // onto the options keeps them.
+    let ctx = Context::default();
+    let far = |b: Rect| b.center() + vec2(400., 300.);
+    let mut a = box_app(&ctx, toolbox::Category::Create, Mode::Item);
+    assert!(
+        !options_after_moving(&mut a, &ctx, "Tube", "Solid Sketch", far),
+        "a hold cell's list closes"
+    );
+    let mut a = box_app(&ctx, toolbox::Category::Deform, Mode::Item);
+    assert!(
+        !options_after_moving(&mut a, &ctx, "flyout:Soft Drag", "Soft Move", far),
+        "a stacked button's list closes"
+    );
+    // Staying on the button keeps them open.
+    let mut a = box_app(&ctx, toolbox::Category::Deform, Mode::Item);
+    assert!(options_after_moving(
+        &mut a,
+        &ctx,
+        "flyout:Soft Drag",
+        "Soft Move",
+        |b| b.center() + vec2(2., 0.)
+    ));
+}

@@ -961,6 +961,7 @@ impl Operandi {
     fn form_editor_properties(&mut self, ui: &mut Ui) {
         let Some((id, index)) = self.form_editor.selected.clone() else {
             ui.weak("Select a form or one of its controls.");
+            self.tool_bar_looks(ui);
             return;
         };
         let Some(form) = self.forms.get(&id).cloned() else {
@@ -1104,6 +1105,52 @@ impl Operandi {
         }
     }
 
+    /// The tool bar's button looks in this layout (the maintainer,
+    /// 2026-11-30; TMB-03, TMB-11): Compact's and Collapsed's, each Icons
+    /// only, Icons + Text or Text only. They belong to the layout, not to
+    /// a form, so every tab's form shows the same pair; picking one runs
+    /// `operandi.toolbox.buttons` (UIC-225: a UI command) like a key or a
+    /// script would.
+    fn tool_bar_looks(&mut self, ui: &mut Ui) {
+        use crate::toolbar_mode::{BarButtons, ToolbarMode};
+        ui.add_space(6.);
+        ui.label(RichText::new("Tool Bar Buttons").strong())
+            .on_hover_text("How the tool bar's buttons look in Compact and in Collapsed, saved with this layout");
+        for mode in [ToolbarMode::Compact, ToolbarMode::Collapsed] {
+            let Some(now) = self.bar_buttons(mode) else {
+                continue;
+            };
+            ui.horizontal(|ui| {
+                ui.add_sized([96., 18.], egui::Label::new(mode.label()));
+                let mut picked = None;
+                egui::ComboBox::from_id_salt(("form-editor-bar-buttons", mode.label()))
+                    .selected_text(now.label())
+                    .show_ui(ui, |ui| {
+                        for look in BarButtons::ALL {
+                            if ui.selectable_label(look == now, look.label()).clicked() {
+                                picked = Some(look);
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text(format!(
+                        "The {} tool bar's buttons in this layout: the icon, the icon and the name, or the name",
+                        mode.label()
+                    ));
+                if let Some(look) = picked
+                    && look != now
+                {
+                    self.execute(&format!(
+                        "operandi.toolbox.buttons {} {}",
+                        mode.label().to_lowercase(),
+                        look.word()
+                    ));
+                }
+            });
+        }
+        ui.add_space(6.);
+    }
+
     fn form_properties(&mut self, ui: &mut Ui, form: &Form) {
         let id = form.id.clone();
         let shipped = self.forms.shipped(&id).is_some();
@@ -1187,6 +1234,11 @@ impl Operandi {
                 );
             }
         });
+        // The tool bar's own look, with its tab forms (the maintainer,
+        // 2026-11-30).
+        if id.starts_with("toolbox.") {
+            self.tool_bar_looks(ui);
+        }
         self.form_text_field(
             ui,
             "Show Only When",

@@ -185,10 +185,13 @@ pub struct Editor {
     /// Cut/Copy's app-wide clipboard (clipboard.rs); not scene data and
     /// not undone.
     pub clipboard: Option<Box<crate::Clipboard>>,
-    /// Memory free for the app now, in bytes; Subdivide refuses a result
-    /// that needs more (`Editor::subdivide_estimate`). The app sets it;
-    /// without it (scripts, tests) nothing is checked.
+    /// Memory free for the app now, in bytes (the undo history's budget).
+    /// The app sets it; without it (scripts, tests) nothing is checked.
     pub free_memory: FreeMemory,
+    /// All of the computer's memory, in bytes: Subdivide refuses a result
+    /// that needs more (`Editor::subdivide_estimate`); without it, more
+    /// than `free_memory`. The app sets it with `free_memory`.
+    pub total_memory: FreeMemory,
     /// The kit commands this session has on (kit API 2; kit_commands.rs).
     /// The app sets it before lines run, as with `free_memory`: scenes
     /// replace the editor.
