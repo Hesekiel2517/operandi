@@ -964,6 +964,10 @@ pub fn hidden_by_context(scene: &Scene, id: u64) -> bool {
             // In Animate a limb shows its IK or its FK controllers, by its
             // switch (acs3_ikfk.rs).
             || (c.context == RigContext::Animate && crate::acs3_ikfk::off_mode(scene, c, id))
+            // A neck's or finger's panel can hide its own controllers
+            // (ACS3's IndControllersVisible, acs3_panels.rs).
+            || (c.context == RigContext::Animate
+                && crate::rigging::acs3_panels::hides(scene, c, id))
             || (c.context == RigContext::Animate
                 && !c.controllers.is_empty()
                 && c.joints.iter().any(|p| p.item == id))

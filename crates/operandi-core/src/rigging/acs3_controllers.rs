@@ -46,6 +46,9 @@ pub enum Shape {
     Box,
     /// A wire sphere, `size.x` the radius.
     Sphere,
+    /// A cylinder along the local Z (ACS3's stretch controllers): `size.x`
+    /// the radius, `size.z` the height.
+    Cylinder,
 }
 
 /// How one controller is drawn: shape, size and offset in the
@@ -311,6 +314,12 @@ pub fn look(rig: &CharacterRig, role: &str) -> Option<Look> {
     if crate::acs3_ik::is_ik_role(role) {
         return crate::acs3_ik::look(role);
     }
+    if crate::rigging::acs3_stretch::is_role(role) {
+        return crate::rigging::acs3_stretch::look(role);
+    }
+    if crate::rigging::acs3_panels::is_role(role) {
+        return crate::rigging::acs3_panels::look(role);
+    }
     plan(rig)
         .into_iter()
         .find(|p| p.role == role)
@@ -417,25 +426,35 @@ pub fn build(scene: &mut Scene, root: u64) -> Result<()> {
         .controllers
         .iter()
         .filter(|p| !made.iter().any(|m| m.role == p.role))
-        .filter(|p| !crate::acs3_ik::is_ik_role(&p.role))
+        .filter(|p| !built_elsewhere(&p.role))
         .map(|p| p.item)
         .filter(|id| scene.item(*id).is_some())
         .collect();
     if !stale.is_empty() {
         scene.delete_items(&stale, crate::item_delete::ChildrenOnDelete::MoveToRoot)?;
     }
-    // The IK controllers are acs3_ik's to keep (it runs last).
+    // The IK, stretch and panel controllers are their own modules' to
+    // keep (they run after this).
     made.extend(
         rig.controllers
             .iter()
-            .filter(|p| crate::acs3_ik::is_ik_role(&p.role))
+            .filter(|p| built_elsewhere(&p.role))
             .cloned(),
     );
     let c = scene.character_rig_mut(root).expect("checked");
     c.controllers = made;
     c.controllers_group = Some(group);
     crate::acs3_spline_spine::build(scene, root)?;
-    crate::acs3_ik::build(scene, root)
+    crate::acs3_ik::build(scene, root)?;
+    crate::rigging::acs3_stretch::build(scene, root)?;
+    crate::rigging::acs3_panels::build(scene, root)
+}
+
+/// Controllers another module makes and keeps (IK, stretch, panels).
+fn built_elsewhere(role: &str) -> bool {
+    crate::acs3_ik::is_ik_role(role)
+        || crate::rigging::acs3_stretch::is_role(role)
+        || crate::rigging::acs3_panels::is_role(role)
 }
 
 /// Gives item `id` world matrix `world` (rotation and place; unit scale).
@@ -532,6 +551,22 @@ pub fn lines(world: DMat4, look: Look, size: f64) -> Vec<[DVec3; 2]> {
             let mut out = ring(DVec3::X, DVec3::Y, s.x);
             out.extend(ring(DVec3::Y, DVec3::Z, s.x));
             out.extend(ring(DVec3::Z, DVec3::X, s.x));
+            out
+        }
+        Shape::Cylinder => {
+            let h = DVec3::Z * (s.z / 2.);
+            let shift = |lines: Vec<[DVec3; 2]>, by: DVec3| -> Vec<[DVec3; 2]> {
+                // The rings are drawn through `p`, so move them by a
+                // world offset along the controller's Z.
+                let by = world.transform_vector3(by);
+                lines.into_iter().map(|[a, b]| [a + by, b + by]).collect()
+            };
+            let mut out = shift(ring(DVec3::X, DVec3::Y, s.x), h);
+            out.extend(shift(ring(DVec3::X, DVec3::Y, s.x), -h));
+            for side in [DVec3::X, DVec3::Y, -DVec3::X, -DVec3::Y] {
+                let r = side * s.x;
+                out.push([p(r - h), p(r + h)]);
+            }
             out
         }
         Shape::Box => {

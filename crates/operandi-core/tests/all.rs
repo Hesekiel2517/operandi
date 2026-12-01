@@ -51,6 +51,8 @@ mod acs3_ik;
 mod acs3_ikfk;
 #[path = "acs3_spline_spine.rs"]
 mod acs3_spline_spine;
+#[path = "acs3_stretch_panels.rs"]
+mod acs3_stretch_panels;
 #[path = "action_center_islands.rs"]
 mod action_center_islands;
 #[path = "action_center_local_axes.rs"]
