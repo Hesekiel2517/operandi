@@ -413,10 +413,12 @@ pub fn instance_flags() -> wgpu::InstanceFlags {
     }
     flags.with_env()
 }
-/// Frames the GPU may queue before the app waits. wgpu's default of two
-/// shows a click up to a frame later than needed; an editor wants the
-/// answer to input more than the last bit of throughput.
-pub const FRAME_LATENCY: u32 = 1;
+/// Frames the GPU may queue before the app waits: wgpu's default of two.
+/// One (tried 2026-12-01, PR #272) showed a click a frame sooner but made
+/// resizing the main window sluggish on macOS (the same commit built
+/// with two resized smoothly). Keep two unless resizing gets its own
+/// answer.
+pub const FRAME_LATENCY: u32 = 2;
 
 /// The graphics setup the app asks for: egui's, with the adapter's own
 /// buffer limits instead of WebGPU's 256 MiB defaults, so a subdivision
