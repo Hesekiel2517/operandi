@@ -454,7 +454,7 @@ fn row(a: &mut Operandi, kind: Toggle) -> Vec<u64> {
 /// draw from a stored surface even in the patch picture.
 fn row_pictures(kind: Toggle, name: &str, stored_items: usize) -> Option<(Vec<u8>, Vec<u8>)> {
     let picture = |patches: bool| {
-        let state = super::performance_tests::headless_gpu()?;
+        let state = crate::performance_tests::headless_gpu()?;
         crate::subd_gpu::set_off(!patches);
         let ctx = Context::default();
         theme::install(&ctx);
@@ -469,7 +469,7 @@ fn row_pictures(kind: Toggle, name: &str, stored_items: usize) -> Option<(Vec<u8
         // Nothing selected but the last made (the mesh being edited).
         row(&mut a, kind);
         for _ in 0..3 {
-            super::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
+            crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
         }
         crate::subd_gpu::set_off(false);
         let gpu = a.viewport_gpu.as_ref().unwrap();
@@ -538,7 +538,7 @@ fn a_big_scene_draws_catmull_clark_patches_as_the_stored_surface() {
 
 /// The sheets on a graphics card, looked at from above one corner.
 fn staged() -> Option<(Operandi, Context, Vec<u64>)> {
-    let state = super::performance_tests::headless_gpu()?;
+    let state = crate::performance_tests::headless_gpu()?;
     let ctx = Context::default();
     theme::install(&ctx);
     let mut a = Operandi::empty();
@@ -554,7 +554,7 @@ fn staged() -> Option<(Operandi, Context, Vec<u64>)> {
 
 fn drawn(a: &mut Operandi, ctx: &Context) -> Vec<u8> {
     for _ in 0..3 {
-        super::tests::draw(a, ctx, vec2(900., 600.), vec![]);
+        crate::tests::draw(a, ctx, vec2(900., 600.), vec![]);
     }
     let gpu = a.viewport_gpu.as_ref().unwrap();
     let (_, _, rgba) = gpu.read_views().into_iter().next().unwrap();
@@ -650,7 +650,7 @@ fn a_scene_fills_in_over_frames() {
     // No time at all: the mesh being edited and one more each frame.
     a.gpu_memory.fill.time = Some(std::time::Duration::ZERO);
     let size = vec2(900., 600.);
-    super::tests::draw(&mut a, &ctx, size, vec![]);
+    crate::tests::draw(&mut a, &ctx, size, vec![]);
     assert!(a.resident_cache.holds(ids[5]), "the mesh being edited");
     assert_eq!((built(&a), a.gpu_memory.fill.waiting), (2, 4));
     assert_eq!(
@@ -658,12 +658,12 @@ fn a_scene_fills_in_over_frames() {
         Some("Loading: 4 items still to draw")
     );
     for left in (0..4).rev() {
-        super::tests::draw(&mut a, &ctx, size, vec![]);
+        crate::tests::draw(&mut a, &ctx, size, vec![]);
         assert_eq!((built(&a), a.gpu_memory.fill.waiting), (6 - left, left));
     }
     assert_eq!(a.gpu_memory.fill.note(), None);
     // Built items never wait again, whatever the time.
-    super::tests::draw(&mut a, &ctx, size, vec![]);
+    crate::tests::draw(&mut a, &ctx, size, vec![]);
     assert_eq!((built(&a), a.gpu_memory.fill.waiting), (6, 0));
 
     // With no limit (tests, picture captures) one frame builds them all.
@@ -671,7 +671,7 @@ fn a_scene_fills_in_over_frames() {
     a.force_resident = true;
     assert_eq!(a.gpu_memory.fill.time, None);
     let ids = instances(&mut a, &mesh, 6);
-    super::tests::draw(&mut a, &ctx, size, vec![]);
+    crate::tests::draw(&mut a, &ctx, size, vec![]);
     assert!(ids.iter().all(|&id| a.resident_cache.holds(id)));
     assert_eq!(a.gpu_memory.fill.waiting, 0);
 }
