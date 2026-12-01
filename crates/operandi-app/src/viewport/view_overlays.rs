@@ -413,4 +413,58 @@ impl Operandi {
             self.draw_tweak_range(painter, *center, r);
         }
     }
+
+    /// What a view draws over the scene that a playblast leaves out
+    /// (TL-71): locators, labels, item handles, the camera and render
+    /// frames, and the frame time.
+    pub(super) fn draw_view_hud(&self, ui: &mut Ui, ctx: &Context, painter: &Painter, r: Rect) {
+        self.draw_backdrop_outline(painter, r);
+        self.draw_locators(painter, r);
+        self.draw_selection_normals(painter, r);
+        self.draw_item_labels(painter, r);
+        self.draw_item_extras(painter, r);
+        // CP-A06: the hovered item's Tooltip.
+        if self
+            .editor
+            .scene
+            .items
+            .iter()
+            .any(|i| !i.common.extras.tooltip.is_empty())
+            && self.navigation.is_none()
+            && let Some(p) = ctx.pointer_hover_pos().filter(|p| r.contains(*p))
+            && let Some(tip) = self.item_tooltip(p, r)
+        {
+            let galley = painter.layout_no_wrap(
+                tip,
+                FontId::proportional(12.),
+                theme::viewport::selection(),
+            );
+            let at = p + vec2(14., 14.);
+            painter.rect_filled(
+                Rect::from_min_size(at, galley.size()).expand(3.),
+                3.,
+                theme::viewport::colored_wire(),
+            );
+            painter.galley(at, galley, theme::viewport::selection());
+        }
+        self.draw_item_handles(painter, r);
+        self.draw_storm_status(ui, self.drawing_view, r);
+        self.draw_camera_overlay(painter, r);
+        self.draw_render_frame(painter, r);
+        self.draw_overlays(painter, r);
+        // Window > Frame Time, or while an orbit benchmark runs.
+        if self.show_frame_time || self.orbit_bench.is_some() {
+            painter.text(
+                r.right_top() + vec2(-10., 10.),
+                Align2::RIGHT_TOP,
+                format!(
+                    "{}\n{}",
+                    self.frame_stats.label(),
+                    self.frame_stats.rebuilds_label()
+                ),
+                FontId::monospace(12.),
+                theme::text(),
+            );
+        }
+    }
 }

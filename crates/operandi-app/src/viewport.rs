@@ -18,6 +18,7 @@ mod pointer_input;
 pub(crate) mod precision_handles;
 mod select_click;
 mod sketch_pen;
+mod view_components;
 mod view_grids;
 mod view_overlays;
 mod view_pen_draft;
