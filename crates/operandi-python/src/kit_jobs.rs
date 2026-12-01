@@ -31,6 +31,35 @@ pub struct KitJob {
 pub const MAX_WAITING: usize = 10_000;
 
 static JOBS: Mutex<VecDeque<KitJob>> = Mutex::new(VecDeque::new());
+
+thread_local! {
+    /// A queue of this thread's own, once [`own_queue_on_this_thread`]
+    /// was called (tests only).
+    static OWN: std::cell::RefCell<Option<VecDeque<KitJob>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Gives the calling thread a job queue of its own: from now on its
+/// [`push`], [`next`], [`waiting`] and [`forget`] use it instead of the
+/// app's shared one. For tests, which run side by side in one process:
+/// another test drawing a frame takes jobs from the shared queue
+/// (`python_next_kit_job`), so a test reading the queue it filled must
+/// keep its jobs out of it. The app never calls this.
+pub fn own_queue_on_this_thread() {
+    OWN.with(|q| {
+        q.borrow_mut().get_or_insert_with(VecDeque::new);
+    });
+}
+
+/// Runs `f` on this thread's own queue if it has one, else the shared one.
+fn with_jobs<R>(f: impl FnOnce(&mut VecDeque<KitJob>) -> R) -> R {
+    let mut f = Some(f);
+    let own = OWN.with(|q| q.borrow_mut().as_mut().map(|q| (f.take().unwrap())(q)));
+    match own {
+        Some(r) => r,
+        None => (f.take().unwrap())(&mut JOBS.lock().unwrap_or_else(|e| e.into_inner())),
+    }
+}
 static PRINTED: Mutex<Vec<Printed>> = Mutex::new(Vec::new());
 type Waker = Box<dyn Fn() + Send + Sync>;
 static WAKER: OnceLock<Waker> = OnceLock::new();
@@ -56,8 +85,7 @@ fn wake() {
 
 /// Queues a job and wakes the app.
 pub fn push(job: KitJob) {
-    {
-        let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
+    with_jobs(|jobs| {
         if jobs.len() >= MAX_WAITING
             && let Some(dropped) = jobs.pop_front()
         {
@@ -67,25 +95,23 @@ pub fn push(job: KitJob) {
             ));
         }
         jobs.push_back(job);
-    }
+    });
     wake();
 }
 
 /// The next job, oldest first.
 pub fn next() -> Option<KitJob> {
-    JOBS.lock().unwrap_or_else(|e| e.into_inner()).pop_front()
+    with_jobs(|jobs| jobs.pop_front())
 }
 
 /// Whether a job waits.
 pub fn waiting() -> bool {
-    !JOBS.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+    with_jobs(|jobs| !jobs.is_empty())
 }
 
 /// Drops the waiting jobs of `kit` (it was turned off).
 pub fn forget(kit: &str) {
-    JOBS.lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .retain(|j| j.kit != kit);
+    with_jobs(|jobs| jobs.retain(|j| j.kit != kit));
 }
 
 /// Keeps text printed outside a job.
