@@ -416,8 +416,9 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("Axis Rotate", "Alt+Shift+E"),
     ("Scale", "R"),
     ("Drop", "Q"),
-    // CV-03 / UIC-66: Space opens Mini Properties (a fixed key, see
-    // mini_properties.rs); its old mode cycle moves here.
+    // CV-03 / UIC-66: Space opens Mini Properties by default; both are
+    // remappable (Jason, 2026-11-30), e.g. Space for Select Next Mode.
+    (crate::mini_properties::ACTION, "Space"),
     ("Select Next Mode", "Alt+Shift+Space"),
     // macOS standard chords, requested by Jason (undo is not in the
     // default-shortcuts spec). Text fields keep their own Cmd+Z.
@@ -975,11 +976,6 @@ fn chord_on(text: &str, cmd_is_ctrl: bool) -> Option<(Modifiers, eframe::egui::K
             } else {
                 eframe::egui::Key::from_name(part)?
             };
-            // Plain Space is reserved for navigation and the mode cycle;
-            // with a modifier (Ctrl+Space opens the view pie) it binds.
-            if key == eframe::egui::Key::Space && mods.is_none() {
-                return None;
-            }
             return Some((mods, key));
         }
         match part.to_ascii_lowercase().as_str() {

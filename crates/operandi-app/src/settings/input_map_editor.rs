@@ -79,8 +79,6 @@ pub enum Captured {
     Chord(String),
     /// Plain Escape: stop recording without changing anything.
     Cancel,
-    /// A key that can't be bound (plain Space, which navigation reserves).
-    Reserved,
 }
 
 /// The key's name in the input map's text form. Symbols stay symbols
@@ -143,9 +141,6 @@ pub fn capture(events: &[Event], numbers: &[crate::native::NumberKey]) -> Option
         } => {
             if *key == Key::Escape && modifiers.is_none() {
                 return Some(Captured::Cancel);
-            }
-            if *key == Key::Space && modifiers.is_none() {
-                return Some(Captured::Reserved);
             }
             // Shift+] arrives as "}": record the key under it, as the
             // factory bindings spell it ("Shift+]").
@@ -354,9 +349,6 @@ impl Operandi {
             let captured = ctx.input(|i| capture(&i.events, &self.native_numbers));
             match captured {
                 Some(Captured::Cancel) => self.input_map_ui.recording = None,
-                Some(Captured::Reserved) => {
-                    self.status = "Plain Space is reserved for navigation; press another key or add a modifier".into();
-                }
                 Some(Captured::Chord(chord)) => {
                     self.input_map_ui.recording = None;
                     match target {
@@ -964,7 +956,7 @@ impl Operandi {
         if !input::bindings_valid(&self.bindings_draft)
             || problems_in_layout(&self.bindings_draft, &self.layout_keys_draft) > 0
         {
-            self.status = "Use valid unique chords; plain Space is reserved; only supported keypad digit/decimal chords may be assigned".into();
+            self.status = "Use valid unique chords; only supported keypad digit/decimal chords may be assigned".into();
             return;
         }
         let path = self.environment.paths().input_map();
@@ -1007,9 +999,6 @@ mod tests {
                 Modifiers::CTRL,
                 crate::tests::PLATFORM_CMD | Modifiers::SHIFT,
             ] {
-                if key == Key::Space && mods.is_none() {
-                    continue;
-                }
                 let text = chord_text(mods, key, false);
                 assert!(
                     input::matches_chord(&text, key, mods),
@@ -1069,7 +1058,7 @@ mod tests {
         );
         assert_eq!(
             capture(&[key(Key::Space, Modifiers::NONE)], &[]),
-            Some(Captured::Reserved)
+            Some(Captured::Chord("Space".into()))
         );
         let pad = crate::native::NumberKey {
             digit: 4,

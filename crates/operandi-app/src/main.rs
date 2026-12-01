@@ -3366,17 +3366,30 @@ impl Operandi {
                 return;
             }
         }
-        // CV-03 / MP-01 / UIC-66: a Space tap or hold opens Mini Properties
-        // at the pointer; Space again closes it. Alt+Shift+Space (the old
-        // mode cycle) is the Input Map's "Select Next Mode".
-        let space = ctx.input(|i| {
-            i.events.iter().any(|event| {
-                matches!(event,
-                    Event::Key { key: Key::Space, pressed: true, repeat: false, modifiers, .. }
-                        if modifiers.is_none())
+        // CV-03 / MP-01 / UIC-66: the Mini Properties key (Space by default,
+        // remappable) opens it at the pointer; the same key again closes it.
+        let mini_chord = self
+            .bindings
+            .get(mini_properties::ACTION)
+            .cloned()
+            .unwrap_or_default();
+        let mini_hit = ctx.input(|i| {
+            i.events.iter().find_map(|event| match event {
+                Event::Key {
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                    ..
+                } if input::matches_chord(&mini_chord, *key, *modifiers) => {
+                    Some((*modifiers, *key))
+                }
+                _ => None,
             })
         });
-        if space && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Space)) {
+        if let Some((modifiers, key)) = mini_hit
+            && ctx.input_mut(|i| i.consume_key(modifiers, key))
+        {
             self.mini_properties_anchor = ctx.pointer_hover_pos();
             self.execute(mini_properties::SPACE_LINE);
             ctx.request_repaint();
@@ -3484,6 +3497,7 @@ impl Operandi {
                                     || self.vertex_weld,
                             )
                             && !pie_menu::is_pie(action)
+                            && action != mini_properties::ACTION
                             && !image_viewer_ui::is_viewer_action(action)
                             && (action != "Tool Properties"
                                 || (!scene_focused
