@@ -392,6 +392,13 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   normal colour; rollover outlines in the rollover colour. Preferences >
   Selection > Item Highlight can bring back the fill/wire style. [OP]
   (Jason 2026-11-30.)
+- **UIC-318** Action Center Automatic: a press off the transform handle
+  places the centre there, and dragging on moves only the centre, snapped
+  live when snapping is on; nothing in the scene moves. The handle then
+  works the tool. Action Center None and Screen keep their press (it
+  drags the tool). Alt+A, Alt+W and Alt+S pick Automatic, Origin and
+  Selection. [OP] (Jason 2026-11-30, PR #181; AC rule sheet v7,
+  ACR-Q37.)
 
 ## 8. Dialogs (command option boxes)
 

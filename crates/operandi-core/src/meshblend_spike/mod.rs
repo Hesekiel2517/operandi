@@ -28,19 +28,7 @@ pub mod sharp;
 pub mod strip_bevel;
 pub mod strip_builder;
 
-use crate::Face;
-
-/// A plain polygon with the given corners.
-pub(crate) fn poly(vertices: Vec<u32>) -> Face {
-    Face {
-        vertices,
-        uv: None,
-        material: String::new(),
-        smooth: false,
-        part: None,
-        material_label: None,
-    }
-}
+pub(crate) use crate::meshblend::strips::poly;
 
 /// What a strip method made: the mesh, which polygons are strip (or corner
 /// patch) polygons, and why any strip couldn't be built.

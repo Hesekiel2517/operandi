@@ -1,9 +1,9 @@
 //! The "GL: n" viewport readout: triangles drawn for the visible scene,
 //! subdivision included, counted from the cached GPU geometry when the
 //! views hold it and from the polygon list otherwise.
-use super::tests::draw;
-use super::*;
 use crate::defaults_preferences::thousands;
+use crate::tests::draw;
+use crate::*;
 
 /// A new scene whose active item is a 24-side, 12-segment sphere: 240
 /// quads and 48 pole triangles.

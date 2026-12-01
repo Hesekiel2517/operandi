@@ -1008,7 +1008,16 @@ impl Operandi {
                 .items
                 .iter()
                 .map(|i| i.id)
-                .filter(|id| stand_ins.contains(id) || (over_cap && self.draws_as_box(*id, true)))
+                .filter(|id| {
+                    stand_ins.contains(id)
+                        || (over_cap && self.draws_as_box(*id, true))
+                        // G8 RP-3: copies of an Instancer this view doesn't
+                        // shade draw as wire boxes. Their mesh is already
+                        // the box's twelve lines (`boxed_replicas`), which
+                        // the graphics card's shaded pass has no triangles
+                        // for, so they go through the box strokes here.
+                        || self.replica_boxed(*id)
+                })
                 .collect();
             let held: std::collections::BTreeSet<u64> =
                 resident.difference(stand_ins).copied().collect();
@@ -1127,7 +1136,12 @@ impl Operandi {
                     kinds: Vec::new(),
                 };
                 // VDB Volumes whose voxels are read (volume_ui.rs).
-                draw.kinds = crate::volume_ui::volume_draws(&mut self.volumes, display_scene);
+                draw.kinds = crate::volume_ui::volume_draws(
+                    &mut self.volumes,
+                    display_scene,
+                    &self.editor.scene,
+                    &self.editor.mesh_stack,
+                );
                 // Gaussian Splats whose splats are read (splat_ui.rs).
                 draw.kinds.extend(crate::splat_ui::splat_draws(
                     &mut self.splat_clouds,
@@ -2305,6 +2319,8 @@ impl Operandi {
             self.draw_duplicate(&painter, r);
             // G9 GD-1: guide lines draw with any tool.
             self.draw_guides(&painter, r);
+            // #42: the footprint of a radius being dragged out.
+            self.draw_radius_feedback(&painter, r);
             self.draw_utility(&painter, r, response.hover_pos());
             self.draw_curve_tool(
                 &painter,
@@ -2509,19 +2525,12 @@ impl Operandi {
                     kind == HandleKind::Rings
                         || (kind == HandleKind::Combined && (3..6).contains(&axis))
                 }) {
+                    // #156: a closed ring, no arrowhead.
                     let ring = self.rotation_ring(axis % 3, r);
                     painter.add(Shape::line(
-                        ring.clone(),
+                        ring,
                         Stroke::new(self.handle_preferences.line_width, color),
                     ));
-                    if ring.len() > 1 {
-                        handle_arrow_head(
-                            &painter,
-                            ring[ring.len() - 2],
-                            ring[ring.len() - 1],
-                            color,
-                        );
-                    }
                 } else {
                     if uniform {
                         // PH-31: a larger circle for uniform scale; only its
@@ -2804,6 +2813,9 @@ impl Operandi {
             }
             let request =
                 std::mem::take(&mut self.selection_context_requested) && !self.view_passive;
+            if request {
+                self.menu_not_applicable = self.not_applicable_now();
+            }
             egui::Popup::new(
                 Id::new("selection-context"),
                 ctx.clone(),
@@ -2813,6 +2825,10 @@ impl Operandi {
             .open_memory(request.then_some(egui::SetOpenCommand::Bool(true)))
             .show(|ui| {
                 self.menu_owned_input = true;
+                ui.set_min_width(170.);
+                if self.context_modeling_operations(ui) {
+                    ui.close();
+                }
                 ui.label("Lasso Style");
                 for style in lasso::Style::ALL {
                     ui.selectable_value(&mut self.lasso_style, style, style.label());

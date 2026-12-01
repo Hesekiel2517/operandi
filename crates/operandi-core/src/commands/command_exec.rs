@@ -1692,6 +1692,10 @@ pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Optio
     if let Some(answer) = crate::kit_reference::answer(e, &name, &a) {
         return Some(answer);
     }
+    // Kits' panel values (kit_panel.rs).
+    if let Some(answer) = crate::kit_panel::answer(e, &name, &a) {
+        return Some(answer);
+    }
     // The renderer choice and render snapshots (render_renderer.rs).
     if let Some(answer) = crate::render_renderer::answer(e, &name, &a) {
         return Some(answer);
@@ -1751,6 +1755,22 @@ pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Optio
     }
     // The evaluation graph (eval_state.rs), read any time.
     if let Some(answer) = crate::eval_state::answer(e, &name, &a) {
+        return Some(answer);
+    }
+    // Every item with its tags (item_query.rs), for scripts and kits.
+    if let Some(answer) = crate::item_query::answer(e, &name, &a) {
+        return Some(answer);
+    }
+    // The evaluated scene for bridges to outside renderers (kit API 2).
+    if let Some(answer) = crate::scene_snapshot::answer(e, &name, &a) {
+        return Some(answer);
+    }
+    // Items' worlds, lenses and lights over a frame range (exporters).
+    if let Some(answer) = crate::scene_sample::answer(e, &name, &a) {
+        return Some(answer);
+    }
+    // Kits' panel values (kit_panel.rs), for a kit's Python.
+    if let Some(answer) = crate::kit_panel::answer(e, &name, &a) {
         return Some(answer);
     }
     if a.get("value").and_then(Value::as_str).map(str::trim) != Some("?") {

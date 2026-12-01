@@ -38,10 +38,10 @@ fn built() -> Editor {
     e
 }
 
-/// Centre 11 (root, hips, 3 vertebrae, chest, neck, head, jaw, 2
-/// eyeballs) and 23 a side (shoulder, arm, forearm, hand, 15 finger
-/// segments, thigh, shin, foot, toes).
-const CONTROLLERS: usize = 57;
+/// Centre 13 (root, spine Lower and Upper, hips, 3 vertebra and the
+/// chest Tweaks, neck, head, jaw, 2 eyeballs) and 23 a side (shoulder,
+/// arm, forearm, hand, 15 finger segments, thigh, shin, foot, toes).
+const CONTROLLERS: usize = 59;
 
 #[test]
 fn build_makes_fk_controllers_that_the_joints_follow() {
@@ -63,7 +63,9 @@ fn build_makes_fk_controllers_that_the_joints_follow() {
     // their joints, turned like them.
     near(posed(&e, c("root.C.main")).w_axis.truncate(), DVec3::ZERO);
     for p in &r.controllers {
-        if p.role == "root.C.main" {
+        // Root on the ground; the spine's Lower and Upper drive no joint
+        // (acs3_spline_spine.rs tests them).
+        if ["root.C.main", "spine.C.lower", "spine.C.upper"].contains(&p.role.as_str()) {
             continue;
         }
         let j = r.joint(&p.role).unwrap();
@@ -194,9 +196,19 @@ fn controllers_save_as_native_76_and_the_simple_biped_has_none() {
     let e = built();
     let bytes = persistence::encode(&e.scene).unwrap();
     let doc: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(doc["version"], 76);
+    // 80 with the spline spine (acs3_spline_spine.rs).
+    assert_eq!(doc["version"], 80);
     let back = persistence::decode(&bytes).unwrap();
     assert_eq!(back.character_rigs(), e.scene.character_rigs());
+    let mut old = doc.clone();
+    old["version"] = 75.into();
+    let msg = persistence::decode(&serde_json::to_vec(&old).unwrap()).unwrap_err();
+    assert!(msg.contains("version 80"), "{msg}");
+    // Without the spline spine's items a scene is still 76.
+    let mut plain = e.scene.clone();
+    plain.animation.rig.characters[0].spine_rig.clear();
+    let doc: Value = serde_json::from_slice(&persistence::encode(&plain).unwrap()).unwrap();
+    assert_eq!(doc["version"], 76);
     let mut old = doc.clone();
     old["version"] = 75.into();
     let msg = persistence::decode(&serde_json::to_vec(&old).unwrap()).unwrap_err();

@@ -1,6 +1,6 @@
 //! Tab and Shift+Tab between Tool Properties numeric fields (UIC-51).
-use super::tests::{box_app, draw, pointer};
-use super::*;
+use crate::tests::{box_app, draw, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 

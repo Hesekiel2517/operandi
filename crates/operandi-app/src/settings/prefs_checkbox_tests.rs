@@ -3,9 +3,9 @@
 //! state, greyed with the reason (prefs-checkbox-refresh). The Python box
 //! once stayed unticked: the row's group diff paired leaves by position,
 //! and a field the JSON left out shifted them, so the click was undone.
-use super::tests::draw;
-use super::*;
 use crate::preferences::Page;
+use crate::tests::draw;
+use crate::*;
 use egui::accesskit::{self, Role, Toggled};
 
 const SIZE: Vec2 = vec2(1440., 1400.);

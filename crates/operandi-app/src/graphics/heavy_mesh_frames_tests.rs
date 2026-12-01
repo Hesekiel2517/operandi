@@ -9,8 +9,8 @@
 //! point (what a deformer does to the viewport each frame); posing the
 //! elbow of a skinned arm (evaluation + skin + redraw). Each drag also
 //! prints the bytes uploaded per frame.
-use super::perf_drags_tests::{Bench, drag, report};
-use super::*;
+use crate::perf_drags_tests::{Bench, drag, report};
+use crate::*;
 use operandi_core::mesh_stack::{MeshOp, MeshStack, OpKind};
 use operandi_core::skin::{self, SkinValues};
 use std::collections::BTreeMap;
@@ -53,7 +53,7 @@ fn grid(side: u32, size: f64) -> operandi_core::Mesh {
 }
 
 fn bench() -> (Bench, Operandi) {
-    let state = super::performance_tests::headless_gpu().expect("graphics device");
+    let state = crate::performance_tests::headless_gpu().expect("graphics device");
     let ctx = Context::default();
     theme::install(&ctx);
     ctx.data_mut(|d| d.insert_temp(Id::new("simulation-scale"), 2f32));
@@ -91,7 +91,7 @@ fn heavy_mesh_frames() {
     // The first frame builds the whole mesh's GPU geometry (as opening it,
     // or an edit that changes its polygons, does).
     let first = b.frame(&mut a, vec![]);
-    super::perf_drags_tests::one("grid1m/first_frame_full_build", first);
+    crate::perf_drags_tests::one("grid1m/first_frame_full_build", first);
     let mut still: Vec<f64> = (0..20).map(|_| b.frame(&mut a, vec![])).collect();
     report("grid1m/still_frame", &mut still);
     let points = a.editor.scene.items[0].mesh.vertices.len() as u32;
@@ -232,7 +232,7 @@ fn heavy_instancing_frames() {
             a.editor.scene.select_item(Some(source));
             let t = std::time::Instant::now();
             a.run(command.clone());
-            let command_ms = super::perf_drags_tests::ms(t);
+            let command_ms = crate::perf_drags_tests::ms(t);
             let frame = b.frame(&mut a, vec![]);
             println!(
                 "PERF grid700k/{label}_copy{k} command_ms={command_ms:.1} frame_ms={frame:.1} total_ms={:.1}",

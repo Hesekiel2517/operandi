@@ -43,6 +43,8 @@ mod ac_symmetry_rulebook;
 mod acs3_biped;
 #[path = "acs3_controllers.rs"]
 mod acs3_controllers;
+#[path = "acs3_spline_spine.rs"]
+mod acs3_spline_spine;
 #[path = "action_center_islands.rs"]
 mod action_center_islands;
 #[path = "action_center_local_axes.rs"]
@@ -355,6 +357,8 @@ mod join_symmetry;
 mod kit_commands;
 #[path = "kit_live.rs"]
 mod kit_live;
+#[path = "kit_packages.rs"]
+mod kit_packages;
 #[path = "kit_reference.rs"]
 mod kit_reference;
 #[path = "kit_renderers.rs"]
@@ -473,6 +477,12 @@ mod meshop_assign_selection_set;
 mod meshop_bevel_regions;
 #[path = "meshop_bridge.rs"]
 mod meshop_bridge;
+#[path = "meshop_cable_geometry.rs"]
+mod meshop_cable_geometry;
+#[path = "meshop_cable_grow.rs"]
+mod meshop_cable_grow;
+#[path = "meshop_cable_sim.rs"]
+mod meshop_cable_sim;
 #[path = "meshop_chamfer_edit.rs"]
 mod meshop_chamfer_edit;
 #[path = "meshop_curve_boolean.rs"]
@@ -523,6 +533,8 @@ mod meshop_option_order;
 mod meshop_part_tag;
 #[path = "meshop_polygon_type.rs"]
 mod meshop_polygon_type;
+#[path = "meshop_python.rs"]
+mod meshop_python;
 #[path = "meshop_radial_sweep.rs"]
 mod meshop_radial_sweep;
 #[path = "meshop_screw.rs"]
@@ -964,6 +976,8 @@ mod uv_seams_symmetry;
 mod uv_tools_spec;
 #[path = "uv_transform_pipe.rs"]
 mod uv_transform_pipe;
+#[path = "vdb_deformers.rs"]
+mod vdb_deformers;
 #[path = "vdb_volumes.rs"]
 mod vdb_volumes;
 #[path = "vertex_bevel_round.rs"]
@@ -986,6 +1000,8 @@ mod vertex_variation;
 mod weld_drag;
 #[path = "workflow.rs"]
 mod workflow;
+#[path = "workplane_fit.rs"]
+mod workplane_fit;
 
 /// Test files that build as their own program (`[[test]]` in Cargo.toml)
 /// because they count something process-wide, which every other test here

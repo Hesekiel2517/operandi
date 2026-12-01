@@ -153,8 +153,9 @@ impl Editor {
             .active()
             .filter(|i| i.takes_mesh_stack())
             .ok_or("Select a mesh item to add a mesh operation to")?;
-        // GS-Q2: a splat stack takes deformers only (splat_stack.rs).
-        if item.is_splats() && !crate::splat_stack::takes_op(type_id) {
+        // GS-Q2, VDB-Q2: splat and volume stacks take deformers only
+        // (splat_stack.rs, volume_stack.rs).
+        if item.deformers_only() && !crate::splat_stack::takes_op(type_id) {
             return Err(crate::splat_stack::NOT_A_DEFORMER.into());
         }
         let id = item.id;
@@ -906,6 +907,12 @@ pub(crate) fn script_command(
                 crate::meshop_wrap::bind(&e.scene, op.item, op.op)?,
             );
             Command::MeshOpSet { op, values }
+        }
+        "cable.simulate" => {
+            crate::meshop_cable_sim::simulate_command(e, op_or_selected("deformer")?)?
+        }
+        "cable.assignSlots" => {
+            crate::meshop_cable_geometry::assign_slots_command(e, op_or_selected("deformer")?)?
         }
         // Registry rev 3: the menu's Mirror and Array (a Clone Effector
         // with its generator).

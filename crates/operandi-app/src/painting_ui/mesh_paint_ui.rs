@@ -11,9 +11,9 @@
 //! turns it about the normal), Linear (A to B), Array (a rectangle's grid)
 //! and Radial (a ring from the centre out to the drag point). Shift snaps
 //! Linear and Radial to 45° steps and makes Array's rectangle square.
-use super::*;
 use crate::create_utility::{Utility, UtilityDrag};
 use crate::tool_form::{self as tf, ToolForm};
+use crate::*;
 use operandi_core::duplicate_items::ParentMode;
 use operandi_core::mesh_paint::{
     GeometrySource, MeshPaintSettings, MeshPaintStroke, PaintEffect, PaintMode, PaintParameter,
@@ -22,7 +22,7 @@ use operandi_core::mesh_paint::{
 
 /// A Mesh Paint gesture in progress.
 #[derive(Clone, Debug, Default)]
-pub(super) struct Gesture {
+pub(crate) struct Gesture {
     /// Where the press was, on screen.
     pub start: Pos2,
     /// The pointer now.
@@ -68,7 +68,7 @@ impl Operandi {
     }
 
     /// A press with Mesh Paint on.
-    pub(super) fn mesh_paint_press(
+    pub(crate) fn mesh_paint_press(
         &mut self,
         pos: Pos2,
         r: Rect,
@@ -96,7 +96,7 @@ impl Operandi {
         input::GestureKind::Utility(UtilityDrag::MeshPaint)
     }
 
-    pub(super) fn mesh_paint_drag(&mut self, pos: Pos2, r: Rect) {
+    pub(crate) fn mesh_paint_drag(&mut self, pos: Pos2, r: Rect) {
         self.mesh_paint.at = pos;
         if self.mesh_paint_settings().map(|s| s.mode) == Some(PaintMode::Strokes) {
             self.mesh_paint_dab(pos, r);
@@ -140,7 +140,7 @@ impl Operandi {
     }
 
     /// Release: the click or stroke becomes one command.
-    pub(super) fn mesh_paint_release(&mut self, r: Rect) {
+    pub(crate) fn mesh_paint_release(&mut self, r: Rect) {
         let Some(s) = self.mesh_paint_settings() else {
             return;
         };
@@ -271,7 +271,7 @@ impl Operandi {
     }
 
     /// The brush circle (Strokes) or the gesture's line, rectangle or ring.
-    pub(super) fn draw_mesh_paint(&self, painter: &egui::Painter, hover: Option<Pos2>, _r: Rect) {
+    pub(crate) fn draw_mesh_paint(&self, painter: &egui::Painter, hover: Option<Pos2>, _r: Rect) {
         let Some(s) = self.mesh_paint_settings() else {
             return;
         };
@@ -311,7 +311,7 @@ fn snap45(from: Pos2, to: Pos2) -> Pos2 {
 }
 
 /// Mesh Paint's Tool Properties (the spec's settings).
-pub(super) fn mesh_paint_form(f: &mut ToolForm<Utility>, s: &MeshPaintSettings) {
+pub(crate) fn mesh_paint_form(f: &mut ToolForm<Utility>, s: &MeshPaintSettings) {
     fn read(u: &Utility) -> MeshPaintSettings {
         match u {
             Utility::MeshPaint(s) => *s,

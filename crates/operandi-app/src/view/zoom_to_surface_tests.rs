@@ -3,9 +3,9 @@
 //! fix-stuck-zoom: drag zoom (toward the press), the Zoom In/Out keys and
 //! the header's Zoom button (toward the view centre) follow the same rule,
 //! and Symmetry changes none of it.
-use super::tests::box_app;
-use super::*;
 use crate::input::NavigationKind;
+use crate::tests::box_app;
+use crate::*;
 
 fn view() -> Rect {
     Rect::from_min_size(pos2(200., 50.), vec2(1200., 800.))
@@ -414,7 +414,7 @@ fn navigating_shows_its_sign_in_place_of_the_pointer() {
     let ctx = Context::default();
     theme::install(&ctx);
     let size = vec2(1200., 800.);
-    let _ = super::tests::draw(&mut a, &ctx, size, vec![]);
+    let _ = crate::tests::draw(&mut a, &ctx, size, vec![]);
     let at = a.viewport_rect.center();
     for kind in [
         NavigationKind::Orbit,
@@ -428,7 +428,7 @@ fn navigating_shows_its_sign_in_place_of_the_pointer() {
             modifiers: Default::default(),
             button: egui::PointerButton::Primary,
         });
-        let out = super::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(at)]);
+        let out = crate::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(at)]);
         assert_eq!(
             out.platform_output.cursor_icon,
             egui::CursorIcon::None,
@@ -436,6 +436,6 @@ fn navigating_shows_its_sign_in_place_of_the_pointer() {
         );
     }
     a.navigation = None;
-    let out = super::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(at)]);
+    let out = crate::tests::draw(&mut a, &ctx, size, vec![Event::PointerMoved(at)]);
     assert_ne!(out.platform_output.cursor_icon, egui::CursorIcon::None);
 }

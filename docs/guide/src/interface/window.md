@@ -64,9 +64,17 @@ numbers match the list below.
     grid works the same way.
 15. **Work Plane**: the plane that new shapes are drawn and placed on.
     Unless you fix it, Operandi turns it to face the view; here it is the
-    upright **XY** plane. It shows only while **Show Work Plane** is on
-    (in the settings that **Work Plane…** in the **Mode bar** opens, or
-    **Preferences > Display**), which is off in a new install.
+    upright **XY** plane. Click **Work Plane** in the **Mode bar** to lay
+    it on what you have selected: it moves to the middle of the selection
+    and turns to the main plane (XZ, YZ or XY) that faces it most, and
+    stays there until you change it. Click it with nothing selected to go
+    back to the automatic plane. The work plane can't yet tilt to a
+    slanted selection; it takes the nearest of the three. Right-click
+    **Work Plane** for its settings (**Align to Selection** and
+    **Reset / Automatic** are there too). In scripts and the Input Map
+    the same action is `operandi.workPlane.alignToSelection`. The work plane shows only while
+    **Show Work Plane** is on (in those settings, or **Preferences >
+    Display**), which is off in a new install.
 16. **Axis marker**: shows which way X, Y and Z point. The line under it
     names the work plane (here **XY**, picked automatically).
 17. **Readout**: what is selected, how much the screen is drawing (**GL**),
@@ -102,6 +110,11 @@ When a tool is active, two more parts appear: the **Tool handles** in the
 **Tool hint** above the message line, which tells you how to finish or
 leave the tool. [Bevel (polygons)](../modeling/polygon-bevel.md) shows
 both.
+
+**Rotate** and **Transform** show a closed ring for each axis. While you
+drag one ring, the other rings turn with it, so the handle shows the turn
+as it happens; when you let go, the rings line up with the axes again,
+ready for the next drag.
 
 A tool stays on while you use the rest of the window. Change a value in
 **Properties**, click a button in the **Items** list or the **Mesh

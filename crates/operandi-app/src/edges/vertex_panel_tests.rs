@@ -1,8 +1,8 @@
 //! M3 Vertex panel: headless panel, shortcut, click and command routing.
 //! Geometry oracles live in `operandi-core/tests/m3_vertex_tools.rs`.
-use super::tests::{draw, key, pointer};
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 
 /// 3×3 quads in z = 0 facing +z; point `r * 4 + c` at (c, r, 0).
 fn grid() -> operandi_core::Mesh {

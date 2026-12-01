@@ -3,8 +3,8 @@
 //! `operandi_core::duplicate_transform`). DX-24: the placer's rows and
 //! handles are the whole form; the copier sections (Clone Effector and
 //! any item-copy rows) don't apply and are left out (UIC-117).
-use super::*;
 use crate::tool_form::{self as tf, ToolForm};
+use crate::*;
 use operandi_core::duplicate_transform as dt;
 
 type Form = ToolForm<Parameters>;
@@ -27,7 +27,7 @@ pub(crate) fn is_transform(p: &Parameters) -> bool {
 }
 
 impl Operandi {
-    pub(super) fn duplicate_transform_form(&self, tool: Tool, p: &Parameters, f: &mut Form) {
+    pub(crate) fn duplicate_transform_form(&self, tool: Tool, p: &Parameters, f: &mut Form) {
         // The ordinary tool's form, less its copier: one place draws each
         // placer's rows.
         let mut full = Form::new();

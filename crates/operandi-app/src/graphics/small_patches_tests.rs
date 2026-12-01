@@ -3,7 +3,7 @@
 //! thousands of small Subdivision meshes, whose stored surfaces took tens
 //! of gigabytes. Items showing one mesh share one set of patches, and only
 //! the meshes being edited keep an evaluated surface.
-use super::*;
+use crate::*;
 use operandi_core::Shared;
 use operandi_core::subdivision::{PATCH_MIN_PIECES, Toggle};
 use std::sync::Arc;

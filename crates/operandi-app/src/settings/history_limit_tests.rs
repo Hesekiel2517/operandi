@@ -3,8 +3,8 @@
 //! that asked "did that record a step?" by comparing lengths got the wrong
 //! answer in a normal session (Astra P4-003, P4-004). It asks the history's
 //! mark now (`Editor::history_mark`, `recorded_since`, `steps_since`).
-use super::tests::box_app;
-use super::*;
+use crate::tests::box_app;
+use crate::*;
 
 /// A box in Polygon mode with one polygon selected and a full history of
 /// `limit` steps.

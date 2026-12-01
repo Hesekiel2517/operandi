@@ -6,11 +6,11 @@
 //! Provisional for v1: the list shows only the selected mesh (Single item
 //! view, MO-28); Add Operator is a menu, not the preset browser (MO-15); no
 //! Ghosted/Hide/Filter header buttons yet (MO-25), no Defer/Pause (MO-29).
-use super::*;
 use crate::tree_list::{
     Cell, Column, DropAt, Heading, RowIcon, Selected, TreeEvent, TreeHooks, TreeRow, TreeSpec,
 };
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_core::mesh_stack::{OpKind, OpStatus, op_defs};
 use operandi_core::mesh_stack_editor::{IndexEdit, OpRef, OpRow, SelOpEdit};
 use operandi_core::meshop_selection::{Blend, SelKind, SelOp};
@@ -686,6 +686,8 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         "operandi.skin.item" => "skin-mesh",
         "operandi.muscle.item" => "muscle",
         "operandi.musclePush.item" => "attach-muscles",
+        // Placeholder until the studio renders its own icon.
+        "python.meshop.item" => "script-action",
         "prim.sphere.item" => "sphere",
         "prim.cylinder.item" => "cylinder",
         "prim.cone.item" => "cone",
@@ -778,6 +780,11 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         | "curve.star.item" => "bezier-curve",
         "curve.extrude.item" => "sketch-extrude",
         "curve.sweep" | "laceGeom" => "curve-extrude",
+        // Placeholder icon: cable.geometry (borrowed until a studio icon).
+        // Placeholder icon: cable.grow (borrowed until a studio icon).
+        "cable.grow" => "curve",
+        "cable.sim" => "curve",
+        "cable.geometry" => "curve-extrude",
         "curve.clone.item" | "pen.clone.item" | "scatter.clone.item" => "clone",
         "surfaceConstraint.meshop.item" => "pen",
         "uvrect.meshop.item" | "uvfit.meshop.item" | "vertexmaptransfer" => "tree-uv-map",
@@ -915,7 +922,7 @@ impl TreeHooks<OpKey> for Hooks {
 
 impl Operandi {
     /// The Mesh Stack panel body (registered in panel_registry.rs).
-    pub(super) fn mesh_stack_section(&mut self, ui: &mut Ui, _area: Rect) {
+    pub(crate) fn mesh_stack_section(&mut self, ui: &mut Ui, _area: Rect) {
         let Some(item) = self
             .editor
             .scene
@@ -1223,7 +1230,7 @@ impl Operandi {
     }
 
     /// The active mesh and its selected op row, when an op is selected.
-    pub(super) fn selected_mesh_op(&self) -> Option<(operandi_core::scene::Item, u64)> {
+    pub(crate) fn selected_mesh_op(&self) -> Option<(operandi_core::scene::Item, u64)> {
         let item = self
             .editor
             .scene
@@ -1236,7 +1243,7 @@ impl Operandi {
     /// The mesh operation picked in the Items list, when it is also the
     /// op selected in the mesh stack (#162: Delete then removes that
     /// operation, not its mesh).
-    pub(super) fn picked_mesh_op_row(&self) -> Option<OpRef> {
+    pub(crate) fn picked_mesh_op_row(&self) -> Option<OpRef> {
         let Some(crate::items_tree::ItemKey::MeshOp(_, item, op)) = self.rig_row else {
             return None;
         };
@@ -1247,7 +1254,7 @@ impl Operandi {
 
     /// The Properties panel body for the selected op: its own tab, or
     /// one of its falloffs' tabs (MSF-04).
-    pub(super) fn mesh_op_properties_panel(&mut self, ui: &mut Ui, tab: &str) {
+    pub(crate) fn mesh_op_properties_panel(&mut self, ui: &mut Ui, tab: &str) {
         let Some((item, op)) = self.selected_mesh_op() else {
             return;
         };
@@ -1598,6 +1605,33 @@ impl Operandi {
                     muscle_section(ui, &self.editor.scene, item.id, op_id, &mut changes)
             {
                 self.status = e;
+            }
+            if def.id() == operandi_core::meshop_python::PYTHON_MESHOP {
+                let status = evaluated.and_then(|e| e.statuses.get(index));
+                dragged |= crate::python_meshop_ui::sections(
+                    ui,
+                    item.id,
+                    op_id,
+                    &values,
+                    status,
+                    &mut changes,
+                );
+            }
+            if def.id() == operandi_core::meshop_cable_sim::ID
+                && let Some(e) = crate::cable_sim_ui::section(
+                    ui,
+                    &self.editor.scene,
+                    &values,
+                    item.id,
+                    op_id,
+                    &mut changes,
+                )
+            {
+                self.status = e;
+            }
+            if def.id() == operandi_core::meshop_cable_geometry::ID {
+                let status = evaluated.and_then(|e| e.statuses.get(index));
+                crate::cable_sim_ui::geometry_section(ui, status, &mut changes);
             }
             if def.id() == operandi_core::meshblend::MESHBLEND_OP {
                 let status = evaluated.and_then(|e| e.statuses.get(index));

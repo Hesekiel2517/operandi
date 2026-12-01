@@ -74,6 +74,26 @@ operandi.undo(); operandi.redo()                     # CommandError when there's
   stay) or points and polygons (the mesh is rebuilt; UV maps, vertex maps
   and component selection go). The same edit is the command
   `operandi.mesh.setData` (MCP `command_run`).
+- `put_items(entries, label, instances=False)` creates and changes many
+  items (meshes and groups: name, parent, points and polygons or a `weld`
+  of CAD-style per-face points, material, tags, visibility, position,
+  rotation, scale, `instance_of` for Mesh Instances) as **one** undo step and
+  returns their ids. Every command checks and records the whole scene, so
+  a bridge bringing in hundreds of objects one command at a time slows
+  with the square of the scene; `put_items` builds the meshes on the
+  script's thread and costs the app one short edit
+  (`crates/operandi-core/src/scene_items/item_put.rs`). With
+  `instances=True` copies among the meshes (same polygons, points turned,
+  moved, scaled or mirrored) become Mesh Instances of the first.
+
+Items and tags, and kits' own Python (kit API 2, docs/KITS.md):
+
+```python
+operandi.items(tag="PLID")                 # [{"id", "name", "kind", "parent", "visible", "selected", "tags"}]
+operandi.set_tag(cube, "PLID", 11); operandi.tag(cube, "PLID")
+operandi.post(fn, "Label", kit="my_kit")   # from a kit's own thread: fn on Operandi's turn
+operandi.every(0.5, fn, "Label", kit="my_kit").stop()
+```
 
 ## How it runs
 

@@ -10,16 +10,16 @@
 //!
 //! Keys are Operandi's own for now (provisional, to be matched to Modo's
 //! preference names later). Percents are 0–1 at the command boundary.
-use super::*;
 use crate::navigation_preferences::{InputDevice, ZoomDragAxis};
 use crate::preferences::Page;
 use crate::prefs_file::PrefsFile;
+use crate::*;
 use operandi_core::channels::{ChannelType, ChannelValue, parse, text};
 
 type SetResult = std::result::Result<(), String>;
 
 /// A page's preference values before its rows draw.
-pub(super) struct PrefSnapshot {
+pub(crate) struct PrefSnapshot {
     entries: Vec<(usize, ChannelValue)>,
     groups: Vec<(&'static Group, serde_json::Value)>,
     colors: Option<crate::color_theme::Overrides>,
@@ -360,9 +360,14 @@ pub(crate) static GROUPS: &[Group] = &[
         [Application, AutoSave],
         undo_autosave,
         undo_autosave::UndoAutosavePreferences,
-        |a, _| {
-            // The Experimental switch takes effect at once, as on the page.
+        |a, old| {
+            // The Experimental switch takes effect at once, as on the page:
+            // kits' Python parts start or stop with it.
+            let was = old.get("python_preview").and_then(|v| v.as_bool());
             crate::python_switch::set_preference(a.undo_autosave.python_preview);
+            if was != Some(a.undo_autosave.python_preview) {
+                a.load_kits();
+            }
             a.save_undo_autosave()
         }
     ),
@@ -750,7 +755,7 @@ pub(crate) fn pref_for_label(page: Page, label: &str) -> Option<&'static str> {
 
 impl Operandi {
     /// `pref.value <name> <value|?>`. False when `text` isn't one.
-    pub(super) fn pref_value_command(&mut self, line: &str) -> bool {
+    pub(crate) fn pref_value_command(&mut self, line: &str) -> bool {
         let Ok(args) = command::tokens(line) else {
             return false;
         };
@@ -900,7 +905,7 @@ impl Operandi {
     }
 
     /// The current values of `page`'s preferences, before its rows draw.
-    pub(super) fn pref_snapshot(&self, page: Page) -> PrefSnapshot {
+    pub(crate) fn pref_snapshot(&self, page: Page) -> PrefSnapshot {
         let entries: Vec<(usize, ChannelValue)> = all_prefs()
             .iter()
             .enumerate()
@@ -927,7 +932,7 @@ impl Operandi {
     /// After `page`'s rows drew: each preference a row changed is put back
     /// and set again through `pref.value` (UIC-164), so the row edit and
     /// the command are the same path.
-    pub(super) fn pref_rows_through_commands(&mut self, before: PrefSnapshot) {
+    pub(crate) fn pref_rows_through_commands(&mut self, before: PrefSnapshot) {
         for (group, old) in before.groups {
             let new = (group.get)(self);
             if new != old {

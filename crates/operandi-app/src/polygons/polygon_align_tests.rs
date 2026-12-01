@@ -1,8 +1,8 @@
 //! MP-C08 Align app routes: panel row, poly.align, remapped key, acknowledgment,
 //! focus/modal precedence, history and task-local save/reopen.
-use super::tests::{draw, key, pointer};
-use super::toolbox_form_tests::button_by_line;
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::toolbox_form_tests::button_by_line;
+use crate::*;
 use operandi_core::{Mesh, persistence};
 
 /// ALN-F01 swapped-slot variant (B at slot 0) with a sparse UV map on A.

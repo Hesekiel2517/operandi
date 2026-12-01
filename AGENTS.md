@@ -260,14 +260,19 @@ debug builds.
     `COMMAND_EXPANSIONS`, `ARG_RENAMES`; `command_registry/tool_ids.rs`
     `TOOL_PHRASES`; `operandi-mcp` `bridge.rs` `TOOLS`, `APP_TOOLS` and
     `protocol.rs` `NON_EDITING_TOOLS`.
-  - `mod` lines in `operandi-core/src/lib.rs` and `operandi-app/src/main.rs`:
-    add yours inside an existing block of `mod` lines; `cargo fmt` sorts
-    each block. Source files live in area folders (`polygons/`, `render/`,
-    `window_layout/` ...; the list is in
-    [docs/CODEMAP.md](docs/CODEMAP.md)): put a new file in its area's
-    folder and give its `mod` line a `#[path = "<area>/<file>.rs"]`, as
-    its neighbours have. The folders are only for filing; module paths
-    stay `crate::<module>`.
+  - `mod` lines: source files live in area folders (`polygons/`,
+    `render/`, `window_layout/` ...; the list is in
+    [docs/CODEMAP.md](docs/CODEMAP.md)). Put a new file in its area's
+    folder. Most areas are real modules (untangle batch 5, 2026-11-29):
+    add `pub(crate) mod <file>;` (or `pub mod` in core when other crates
+    use it) to `<area>/mod.rs`, in sorted place, and name it from other
+    areas as `crate::<area>::<file>`. Don't add new names to the root's
+    `use <area>::{...}` re-export lines; they only keep old paths working.
+    For the areas still filed from the root (core `scene_items`,
+    `commands`, `geometry`; app `window_layout`, `commands`, `viewport`),
+    add a `#[path = "<area>/<file>.rs"]` `mod` line inside an existing
+    block in `lib.rs` / `main.rs`, as its neighbours have; `cargo fmt`
+    sorts each block.
   - Not sorted yet (put your line in sorted place within its section if
     there is one, but don't reorder them in a feature branch):
     `COMMANDS` (one file per area under

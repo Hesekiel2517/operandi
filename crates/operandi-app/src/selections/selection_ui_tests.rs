@@ -1,6 +1,6 @@
 //! Viewport picking, paint and lasso selection, Frame Selection.
-use super::tests::{box_app, draw, face, key, pointer};
-use super::*;
+use crate::tests::{box_app, draw, face, key, pointer};
+use crate::*;
 use operandi_core::Mesh;
 
 #[test]
