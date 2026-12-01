@@ -252,7 +252,6 @@
 184 crates/operandi-core/src/nodes/node_view_board.rs board
 158 crates/operandi-core/src/painting/paint.rs edit_paint
 152 crates/operandi-core/src/painting/paint_geometry_brush.rs geometry_to_brush
-800 crates/operandi-core/src/polygons/bevel.rs bevel_draft
 202 crates/operandi-core/src/polygons/bevel_editor.rs dispatch_bevel
 214 crates/operandi-core/src/polygons/bevel_weld.rs plan
 527 crates/operandi-core/src/polygons/extrude.rs extrude_geometry
