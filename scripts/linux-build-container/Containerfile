@@ -17,12 +17,14 @@ RUN curl -fsSL https://github.com/plougher/squashfs-tools/archive/refs/tags/4.6.
  && rm -rf /tmp/squashfs-tools-4.6.1
 # The GPU kernel compilers for Cycles (scripts/build-cycles.sh): NVIDIA's
 # nvcc (CUDA 12.9, the last with GTX 900-1000 cards) and AMD's hipcc (ROCm
-# 6.4). Only the kernels they compile ship, never the compilers.
+# 6.4). Only the kernels they compile ship, never the compilers. EPEL's own
+# (older, ROCm 5) rocm-* / hip* packages are hidden so AMD's are used.
 RUN dnf config-manager --add-repo \
         https://developer.download.nvidia.com/compute/cuda/repos/rhel8/x86_64/cuda-rhel8.repo \
  && printf '%s\n' '[rocm]' 'name=ROCm 6.4' 'baseurl=https://repo.radeon.com/rocm/rhel8/6.4/main' \
         'enabled=1' 'gpgcheck=1' 'gpgkey=https://repo.radeon.com/rocm/rocm.gpg.key' \
         > /etc/yum.repos.d/rocm.repo \
+ && dnf config-manager --save --setopt='epel.exclude=rocm* hip* hsa* comgr*' \
  && dnf -y install cuda-nvcc-12-9 cuda-cudart-devel-12-9 hipcc hip-devel rocm-device-libs \
  && dnf clean all
 # GCC 14 from gcc-toolset; its newer C++ library parts are linked into the

@@ -15,12 +15,17 @@ IMAGE="operandi-linux-build:rocky8-$(cksum < scripts/linux-build-container/Conta
 podman build -t "$IMAGE" scripts/linux-build-container
 OUTPUT="${OPERANDI_RELEASE_OUTPUT:-$HOME/Developer/Operandi-Builds}"
 mkdir -p "$OUTPUT" "$HOME/.cache/operandi-container-cargo" "$HOME/.cache/operandi-container-rustup"
+# A linked worktree's .git is a file pointing into the main checkout's .git
+# folder; mount that folder at the same path so git works in the container.
+COMMON=$(cd "$(git rev-parse --git-common-dir)" && pwd)
+GIT_MOUNT=
+[ "$COMMON" = "$PWD/.git" ] || GIT_MOUNT="-v $COMMON:$COMMON:z"
 # The repo is mounted at /src and the output folder at /out. Cargo's
 # download cache stays on the host between runs.
 # OPERANDI_DEFAULT_UPDATE_CHANNEL (test builds) is passed through when set.
 # shellcheck disable=SC2086
 podman run --rm \
-    -v "$PWD:/src:Z" -v "$OUTPUT:/out:Z" \
+    -v "$PWD:/src:Z" -v "$OUTPUT:/out:Z" $GIT_MOUNT \
     -v "$HOME/.cache/operandi-container-cargo:/root/.cargo/registry:Z" \
     -v "$HOME/.cache/operandi-container-rustup:/root/.rustup:Z" \
     -w /src \
