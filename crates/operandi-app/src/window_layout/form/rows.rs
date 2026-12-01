@@ -545,8 +545,10 @@ const OVERRIDDEN_TIP: &str = "Overridden on this instance · right-click: Revert
 pub(crate) use crate::value_display::{MIXED, mixed, take_mixed};
 
 /// The label column for a row whose label is `width` wide, recording it
-/// for the scope's next frame.
-fn label_column(width: f32, available: f32) -> (f32, Id) {
+/// for the scope's next frame. A label wider than `cap` goes above its
+/// field (UIC-319), so it neither widens the column nor is recorded.
+fn label_column(width: f32, available: f32, cap: f32) -> (f32, Id) {
+    let width = if width > cap { 0. } else { width };
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         if s.scopes.is_empty() {
@@ -572,11 +574,34 @@ pub(crate) struct RowRects {
 
 /// Allocates one row in `ui` for a label `label_width` wide.
 /// The row is `take_extra()` taller (min/max labels under its field); the
-/// label, light and field keep the top `ROW_HEIGHT`.
-fn allocate(ui: &mut Ui, label_width: f32) -> (RowRects, Id) {
+/// label, light and field keep the top `ROW_HEIGHT`. A label the column
+/// would cut off goes on its own line above the field, which then spans
+/// the row (UIC-319); the label rect is then exactly the label's width,
+/// so the right-aligned label reads left-aligned. `status` makes room for
+/// the light before such a label.
+fn allocate(ui: &mut Ui, label_width: f32, status: bool) -> (RowRects, Id) {
     let width = ui.available_width().max(0.);
-    let (longest, scope) = label_column(label_width, width);
+    let (longest, scope) = label_column(label_width, width, layout::label_cap(width));
     let cols = layout::panel_layout(width, longest, false, 0.);
+    if cols.label_above(label_width) {
+        let s = layout::stacked_row(&cols, label_width, status);
+        let height = s.height + take_extra();
+        let (row, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+        let x = row.left();
+        let rects = RowRects {
+            row,
+            label: Rect::from_min_size(
+                pos2(x + s.label_x, row.top()),
+                vec2(s.label_width, LABEL_LINE),
+            ),
+            circle: pos2(x + s.circle_x, row.top() + LABEL_LINE / 2.),
+            field: Rect::from_min_size(
+                pos2(x + s.field_x, row.top() + s.field_top),
+                vec2(s.field_width, ROW_HEIGHT),
+            ),
+        };
+        return (rects, scope);
+    }
     let height = ROW_HEIGHT + take_extra();
     let (row, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let x = row.left();
@@ -607,7 +632,7 @@ fn paint_status(ui: &Ui, at: Pos2, status: Option<ChannelStatus>) {
 pub(crate) fn frame(ui: &mut Ui, label: Option<&str>, tooltip: &str) -> (RowRects, Response) {
     let status = take_status();
     let width = label.map_or(0., |l| widgets::text_width(ui, l).ceil());
-    let (rects, _) = allocate(ui, width);
+    let (rects, _) = allocate(ui, width, status.is_some());
     let response = match label {
         Some(text) if is_overridden(text) => {
             let tip = if tooltip.is_empty() {
@@ -713,9 +738,12 @@ pub(crate) fn row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -
 pub(crate) fn label_cell(ui: &mut Ui, label: &str) -> Response {
     let status = take_status();
     let width = widgets::text_width(ui, label).ceil();
+    // A caller-laid row can't stack its label (UIC-319), so a long one
+    // widens the column to the UIC-111 cap and is cut there.
     let (longest, _) = label_column(
         if label.is_empty() { 0. } else { width },
         ui.available_width(),
+        f32::INFINITY,
     );
     let cols = layout::panel_layout(ui.available_width().max(0.), longest, false, 0.);
     let (cell, _) = ui.allocate_exact_size(
@@ -788,7 +816,8 @@ pub(crate) fn field(
     let mut fields: Fields = ui.data_mut(|d| d.get_temp(key)).unwrap_or_default();
     let out = widgets::field(ui, rect, id, row, value, &mut fields, mixed);
     ui.data_mut(|d| d.insert_temp(key, fields));
-    let response = widgets::hover(out.response, &row.tooltip);
+    let tip = crate::ui_text::with_cut_text(&out.response, &row.tooltip);
+    let response = widgets::hover(out.response, &tip);
     if out.changed {
         let mut r = response;
         r.mark_changed();
@@ -1277,6 +1306,43 @@ mod tests {
             lefts.iter().all(|x| (x - lefts[0]).abs() < 0.5),
             "{lefts:?}"
         );
+    }
+
+    #[test]
+    fn a_narrow_scope_puts_a_long_label_above_and_keeps_a_short_one_inline() {
+        // UIC-319: "Foreground Opacity" doesn't fit 45% of a 160 wide
+        // panel, so it sits on its own line, left-aligned, with its field
+        // spanning the row; "Size" stays on the three columns, and the
+        // long label doesn't widen their label column.
+        let ctx = Context::default();
+        let mut got = None;
+        for _ in 0..2 {
+            run(&ctx, |ui| {
+                ui.allocate_ui(vec2(160., 300.), |ui| {
+                    scope(ui, "narrow", |ui| {
+                        let (short, _) = frame(ui, Some("Size"), "");
+                        status(false);
+                        let (long, _) = frame(ui, Some("Foreground Opacity"), "");
+                        got = Some((short, long, ui.min_rect().left()));
+                    });
+                });
+            });
+        }
+        let (short, long, left) = got.unwrap();
+        assert_eq!(short.row.height(), ROW_HEIGHT);
+        assert!(short.label.bottom() <= short.field.bottom());
+        assert!(
+            (short.label.top() - short.field.top()).abs() < 0.5,
+            "short label inline"
+        );
+        assert!(short.field.left() < left + 70., "{short:?}");
+        assert_eq!(long.row.height(), LABEL_LINE + ROW_HEIGHT);
+        assert!(long.label.bottom() <= long.field.top() + 0.5, "{long:?}");
+        assert!((long.field.left() - (left + LEFT_MARGIN)).abs() < 0.5);
+        assert!((long.field.right() - (left + 160. - RIGHT_MARGIN)).abs() < 0.5);
+        // Left-aligned after its status light.
+        assert!((long.label.left() - (left + LEFT_MARGIN + CIRCLE + GAP)).abs() < 0.5);
+        assert!(long.circle.x < long.label.left());
     }
 
     #[test]

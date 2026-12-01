@@ -92,3 +92,9 @@ stack of boxes (body, two arms, two legs, head) is fine.
     front of it. Turn Left.Leg_RevFootBall forward: the heel lifts and the
     toes stay on the floor. Move Left.Leg_UpVector sideways: the knee turns
     with it. Cmd+Z each.
+17. **IK/FK switch (phase 2 step 4).** In Animate Context, turn the
+    Left.Arm_Forearm ring, then with it selected click Rig tab ▸ Switch
+    IK/FK: the arm doesn't move, its rings hide and the hand box and elbow
+    ball show. Move the hand box: the arm follows. Select the hand box and
+    Switch IK/FK again: still no jump, the rings are back. Do the same on a
+    leg after moving its heel box. Cmd+Z undoes each switch.

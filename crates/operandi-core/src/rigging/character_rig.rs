@@ -961,6 +961,9 @@ pub fn hidden_by_context(scene: &Scene, id: u64) -> bool {
             // Controllers show in Animate only; there they stand in for
             // the joints (ACS3's Animate context shows its controllers).
             || (c.context != RigContext::Animate && c.controllers.iter().any(|p| p.item == id))
+            // In Animate a limb shows its IK or its FK controllers, by its
+            // switch (acs3_ikfk.rs).
+            || (c.context == RigContext::Animate && crate::acs3_ikfk::off_mode(scene, c, id))
             || (c.context == RigContext::Animate
                 && !c.controllers.is_empty()
                 && c.joints.iter().any(|p| p.item == id))
