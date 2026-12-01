@@ -126,8 +126,10 @@ fn moving_to_another_scene_keeps_it_and_a_second_copy_drops_it() {
 fn file_import_keeps_it_once() {
     // File > Import adds a file's items as an assembly preset.
     let (e, imported, _) = editor();
-    let mut file = Scene::default();
-    file.items = e.scene.branch(imported).unwrap();
+    let file = Scene {
+        items: e.scene.branch(imported).unwrap(),
+        ..Default::default()
+    };
     let preset = || {
         Box::new(preset::Preset {
             header: preset::PresetHeader {
