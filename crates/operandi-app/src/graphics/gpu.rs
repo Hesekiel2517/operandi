@@ -413,12 +413,21 @@ pub fn instance_flags() -> wgpu::InstanceFlags {
     }
     flags.with_env()
 }
+/// Frames the GPU may queue before the app waits. wgpu's default of two
+/// shows a click up to a frame later than needed; an editor wants the
+/// answer to input more than the last bit of throughput.
+pub const FRAME_LATENCY: u32 = 1;
+
 /// The graphics setup the app asks for: egui's, with the adapter's own
 /// buffer limits instead of WebGPU's 256 MiB defaults, so a subdivision
 /// surface's patches (subd_gpu.rs, ~1.8 GB for 145M triangles) fit in
-/// single storage buffers. Only raises limits the adapter has.
+/// single storage buffers. Only raises limits the adapter has. Queues
+/// [`FRAME_LATENCY`] frames.
 pub fn wgpu_configuration() -> egui_wgpu::WgpuConfiguration {
-    let mut config = egui_wgpu::WgpuConfiguration::default();
+    let mut config = egui_wgpu::WgpuConfiguration {
+        desired_maximum_frame_latency: Some(FRAME_LATENCY),
+        ..Default::default()
+    };
     if let egui_wgpu::WgpuSetup::CreateNew(create) = &mut config.wgpu_setup {
         create.instance_descriptor.flags = instance_flags();
         let base = create.device_descriptor.clone();

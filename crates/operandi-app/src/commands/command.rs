@@ -424,8 +424,12 @@ impl Operandi {
         if self.reference_canonical(trimmed) {
             return true;
         }
-        // usd.exportOverrides (usd_overrides_ui.rs).
-        if self.usd_overrides_canonical(trimmed) {
+        // usd.exportOverrides (usd_overrides_ui.rs), usd.payload
+        // (usd_payloads_ui.rs), usd.setVariant (usd_variants_ui.rs).
+        if self.usd_overrides_canonical(trimmed)
+            || self.usd_payloads_canonical(trimmed)
+            || self.usd_variants_canonical(trimmed)
+        {
             return true;
         }
         // preset.save / preset.load and their help topics (preset_ui.rs).
@@ -1267,15 +1271,21 @@ impl Operandi {
     /// The active tool's panel fields (key, label), for tests.
     #[cfg(test)]
     pub(crate) fn tool_attr_fields(&self) -> Vec<(String, String)> {
+        self.tool_attr_rows()
+            .into_iter()
+            .map(|row| (row.key, row.label))
+            .collect()
+    }
+
+    /// The live tool's Tool Properties rows, whole (the wiring sweep reads
+    /// each row's kind and limits to pick a different value). For tests.
+    #[cfg(test)]
+    pub(crate) fn tool_attr_rows(&self) -> Vec<form::Row> {
         macro_rules! fields_of {
             ($($t:ty),*) => {
                 $(if let Some(p) = <$t as tool_form::ToolFields>::params(self) {
                     let form = <$t as tool_form::ToolFields>::form(self, &p);
-                    return form
-                        .fields()
-                        .iter()
-                        .map(|f| (f.row.key.clone(), f.row.label.clone()))
-                        .collect();
+                    return form.fields().iter().map(|f| f.row.clone()).collect();
                 })*
             };
         }

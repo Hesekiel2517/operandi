@@ -24,55 +24,7 @@ impl Operandi {
                 .is_some_and(|p| self.handle_hit(p, r) == Some(axis));
             // MN-09.2: the tooltip shows while hovered, not mid-drag.
             if hovered && self.navigation.is_none() {
-                let primitive_side = axis >= 3
-                    && self
-                        .editor
-                        .session
-                        .live
-                        .as_ref()
-                        .is_some_and(|l| l.tool.is_primitive());
-                // What Ctrl does on this handle; it is read at the press
-                // (HM-01/12a).
-                let tool = self.editor.session.live.as_ref().map(|l| l.tool);
-                let family = match tool {
-                    Some(Tool::Transform | Tool::EdgeExtend) if axis < 9 => Some(axis / 3),
-                    Some(Tool::Rotate) if axis < 3 => Some(1),
-                    Some(Tool::Scale) if axis < 3 => Some(2),
-                    _ => None,
-                };
-                let ctrl_hint = if primitive_side {
-                    ". Ctrl-drag: move the whole shape without resizing. Hold Ctrl as you press; it can't be added mid-drag."
-                } else if axis == FREE_HANDLE {
-                    ". Ctrl-drag: keep to the work-plane axis you head toward first (Rotate: snap to Rotation Snap Angle)."
-                } else {
-                    match family {
-                        Some(1) => ". Ctrl-drag: turn in steps of Rotation Snap Angle.",
-                        Some(2) => ". Ctrl-drag: scale all three axes equally.",
-                        _ => "",
-                    }
-                };
-                // PH-10: a plane circle's tooltip says what it does (UIC-05).
-                let text = match tool.filter(|_| is_plane_handle(axis)) {
-                    Some(t) => Self::plane_handle_tooltip(self.plane_tool(t), axis),
-                    // MN-09.1: the other tools' handles say what they
-                    // are and what a drag changes.
-                    None if tool.is_some_and(|t| {
-                        !t.transforms_items()
-                            && !t.is_primitive()
-                            && t.card().handles.kind != HandleKind::None
-                    }) =>
-                    {
-                        let t = tool.unwrap();
-                        format!(
-                            "{}{ctrl_hint}",
-                            crate::handle_tips::live_tool_tip(t, t.card().handles.kind, axis)
-                        )
-                    }
-                    None => format!(
-                        "{} {label}{ctrl_hint}",
-                        tool.map(|t| t.label()).unwrap_or("Handle")
-                    ),
-                };
+                let text = self.handle_tooltip(axis, &label);
                 response.clone().on_hover_text(text);
             }
             let dragging = self.navigation.as_ref().is_some_and(|g| match &g.kind {
@@ -109,29 +61,7 @@ impl Operandi {
                 continue;
             }
             if axis == FREE_HANDLE {
-                // The free handle: a small square where the axes meet.
-                let square = Rect::from_center_size(
-                    end,
-                    Vec2::splat(
-                        self.handle_preferences.plane_point_size() * self.handle_zoom.get(),
-                    ),
-                );
-                painter.rect_filled(
-                    square,
-                    1.,
-                    if hovered || dragging {
-                        palette::handle_active()
-                    } else {
-                        Color32::WHITE
-                    }
-                    .gamma_multiply(fade),
-                );
-                painter.rect_stroke(
-                    square,
-                    1.,
-                    Stroke::new(1_f32, Color32::from_gray(40)),
-                    egui::StrokeKind::Outside,
-                );
+                self.draw_free_handle(painter, end, hovered || dragging, fade);
                 continue;
             }
             let uniform = axis == SCALE_UNIFORM_HANDLE
@@ -148,47 +78,7 @@ impl Operandi {
                 .live
                 .as_ref()
                 .is_some_and(|l| scale_look_handle(l.tool, axis));
-            let color = if hovered || dragging {
-                palette::handle_active()
-            } else if uniform || scale_look {
-                palette::handles()[2]
-            } else {
-                palette::handles()[if self.editor.session.live.as_ref().is_some_and(|l| {
-                    // Handle 0 runs along the normal: blue.
-                    matches!(
-                        l.tool.card().handles.kind,
-                        HandleKind::Pair | HandleKind::Normal
-                    )
-                }) {
-                    if axis == 0 { 2 } else { 0 }
-                } else if self
-                    .editor
-                    .session
-                    .live
-                    .as_ref()
-                    .is_some_and(|l| l.tool == Tool::Transform)
-                {
-                    axis % 3
-                } else if self
-                    .editor
-                    .session
-                    .live
-                    .as_ref()
-                    .is_some_and(|l| l.tool == Tool::EdgeExtend)
-                {
-                    // Local handles match Bevel's: red Inset, blue Shift.
-                    match axis {
-                        EXTEND_INSET_HANDLE => 0,
-                        EXTEND_SHIFT_HANDLE => 2,
-                        a => a % 3,
-                    }
-                } else if axis < 3 {
-                    axis
-                } else {
-                    (axis - 3) / 2
-                }
-                .min(2)]
-            };
+            let color = self.handle_color(axis, hovered || dragging, uniform || scale_look);
             let color = color.gamma_multiply(fade);
             if self.editor.session.live.as_ref().is_some_and(|l| {
                 let kind = l.tool.card().handles.kind;
@@ -242,6 +132,131 @@ impl Operandi {
             }
             // Handle roles stay named for tooltips/accessibility; the
             // viewport draws no ink labels (user correction 2026-10-30).
+        }
+    }
+
+    /// What a handle's tooltip says: its tool and role, and what Ctrl does
+    /// on it (MN-09.1, PH-10).
+    fn handle_tooltip(&self, axis: usize, label: &str) -> String {
+        let primitive_side = axis >= 3
+            && self
+                .editor
+                .session
+                .live
+                .as_ref()
+                .is_some_and(|l| l.tool.is_primitive());
+        // What Ctrl does on this handle; it is read at the press
+        // (HM-01/12a).
+        let tool = self.editor.session.live.as_ref().map(|l| l.tool);
+        let family = match tool {
+            Some(Tool::Transform | Tool::EdgeExtend) if axis < 9 => Some(axis / 3),
+            Some(Tool::Rotate) if axis < 3 => Some(1),
+            Some(Tool::Scale) if axis < 3 => Some(2),
+            _ => None,
+        };
+        let ctrl_hint = if primitive_side {
+            ". Ctrl-drag: move the whole shape without resizing. Hold Ctrl as you press; it can't be added mid-drag."
+        } else if axis == FREE_HANDLE {
+            ". Ctrl-drag: keep to the work-plane axis you head toward first (Rotate: snap to Rotation Snap Angle)."
+        } else {
+            match family {
+                Some(1) => ". Ctrl-drag: turn in steps of Rotation Snap Angle.",
+                Some(2) => ". Ctrl-drag: scale all three axes equally.",
+                _ => "",
+            }
+        };
+        // PH-10: a plane circle's tooltip says what it does (UIC-05).
+        match tool.filter(|_| is_plane_handle(axis)) {
+            Some(t) => Self::plane_handle_tooltip(self.plane_tool(t), axis),
+            // MN-09.1: the other tools' handles say what they
+            // are and what a drag changes.
+            None if tool.is_some_and(|t| {
+                !t.transforms_items()
+                    && !t.is_primitive()
+                    && t.card().handles.kind != HandleKind::None
+            }) =>
+            {
+                let t = tool.unwrap();
+                format!(
+                    "{}{ctrl_hint}",
+                    crate::handle_tips::live_tool_tip(t, t.card().handles.kind, axis)
+                )
+            }
+            None => format!(
+                "{} {label}{ctrl_hint}",
+                tool.map(|t| t.label()).unwrap_or("Handle")
+            ),
+        }
+    }
+
+    /// The free handle: a small square where the axes meet.
+    fn draw_free_handle(&self, painter: &Painter, end: Pos2, active: bool, fade: f32) {
+        // The free handle: a small square where the axes meet.
+        let square = Rect::from_center_size(
+            end,
+            Vec2::splat(self.handle_preferences.plane_point_size() * self.handle_zoom.get()),
+        );
+        painter.rect_filled(
+            square,
+            1.,
+            if active {
+                palette::handle_active()
+            } else {
+                Color32::WHITE
+            }
+            .gamma_multiply(fade),
+        );
+        painter.rect_stroke(
+            square,
+            1.,
+            Stroke::new(1_f32, Color32::from_gray(40)),
+            egui::StrokeKind::Outside,
+        );
+    }
+
+    /// A handle's colour: the active colour while hovered or dragged, blue
+    /// for scale-style handles, else its axis colour.
+    fn handle_color(&self, axis: usize, active: bool, blue: bool) -> Color32 {
+        if active {
+            palette::handle_active()
+        } else if blue {
+            palette::handles()[2]
+        } else {
+            palette::handles()[if self.editor.session.live.as_ref().is_some_and(|l| {
+                // Handle 0 runs along the normal: blue.
+                matches!(
+                    l.tool.card().handles.kind,
+                    HandleKind::Pair | HandleKind::Normal
+                )
+            }) {
+                if axis == 0 { 2 } else { 0 }
+            } else if self
+                .editor
+                .session
+                .live
+                .as_ref()
+                .is_some_and(|l| l.tool == Tool::Transform)
+            {
+                axis % 3
+            } else if self
+                .editor
+                .session
+                .live
+                .as_ref()
+                .is_some_and(|l| l.tool == Tool::EdgeExtend)
+            {
+                // Local handles match Bevel's: red Inset, blue Shift.
+                match axis {
+                    EXTEND_INSET_HANDLE => 0,
+                    EXTEND_SHIFT_HANDLE => 2,
+                    a => a % 3,
+                }
+            } else if axis < 3 {
+                axis
+            } else {
+                (axis - 3) / 2
+            }
+            .min(2)]
         }
     }
 }

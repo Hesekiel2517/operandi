@@ -931,6 +931,10 @@ impl Operandi {
         if let Some(origin) = item.usd_origin.as_deref().filter(|_| !short) {
             ui.weak(origin.describe()).on_hover_text(&origin.file);
         }
+        // USD roadmap step 6: its prim's variant sets, as pickers.
+        if item.usd_origin.is_some() && !short {
+            self.usd_origin_rows(ui, item.id);
+        }
         // USD roadmap step 4: a Reference item's file, state and buttons.
         if item.reference.is_some() && !short {
             self.reference_rows(ui, item.id);

@@ -55,6 +55,71 @@ pub(super) struct ProjectedFace<'a> {
     plain: bool,
 }
 
+/// How one frame shades a projected face: the display styles' colours
+/// and the camera, which every style's light is fixed to.
+struct FaceShading {
+    style_colors: crate::display_shading::StyleColors,
+    view_basis: crate::display_shading::ViewBasis,
+    eye: DVec3,
+    forward: DVec3,
+    perspective: bool,
+}
+
+impl FaceShading {
+    /// The direction to the eye from a face's center, in double precision.
+    fn toward_eye(&self, center: DVec3) -> DVec3 {
+        if self.perspective {
+            self.eye - center
+        } else {
+            -self.forward
+        }
+    }
+
+    /// The direction to the eye from a face's center.
+    fn to_eye(&self, center: DVec3) -> glam::Vec3 {
+        self.toward_eye(center).as_vec3()
+    }
+
+    /// The face is turned away from the eye (or edge-on).
+    fn faces_away(&self, normal: DVec3, center: DVec3) -> bool {
+        normal.dot(self.toward_eye(center)) <= 0.
+    }
+}
+
+/// An outline edge's priority where edges share a line: selected over
+/// pre-highlighted over plain.
+fn outline_priority(selected: bool, pre: bool) -> u8 {
+    if selected { 2 } else { u8::from(pre) }
+}
+
+/// A polygon's unit normal and the average of its corners.
+fn face_normal_and_center(world: &[DVec3], v: &[u32]) -> (DVec3, DVec3) {
+    let n = v.len();
+    let mut normal = DVec3::ZERO;
+    let mut center = DVec3::ZERO;
+    let p0 = world[v[0] as usize];
+    for i in 0..n {
+        let p = world[v[i] as usize];
+        normal += (p - p0).cross(world[v[(i + 1) % n] as usize] - p0);
+        center += p;
+    }
+    (normal.normalize_or_zero(), center / n as f64)
+}
+
+/// One flag per polygon of `item`: selected in Polygon mode (not a tag
+/// selection). A per-frame lookup, so the face loop does no searching.
+fn picked_polygons(selection: &operandi_core::Selection, item: &operandi_core::Item) -> Vec<bool> {
+    let mut picked = vec![false; item.mesh.faces.len()];
+    if selection.mode == Mode::Polygon && selection.tag.is_none() {
+        for &f in selection.faces_of(item.id) {
+            if let Some(p) = picked.get_mut(f as usize) {
+                *p = true;
+            }
+        }
+    }
+    picked
+}
+
 /// MO-27: the Edit Base Mesh ghost draws at most this many edges.
 const GHOST_EDGE_BUDGET: usize = 200_000;
 /// The sides of a flat Ellipsoid's or Cylinder's preview disc.
@@ -280,6 +345,26 @@ impl Operandi {
         (triangles, outlines)
     }
 
+    /// This frame's shading for projected faces.
+    fn face_shading(&self) -> FaceShading {
+        let (eye, right, up, forward) = self.camera.basis();
+        FaceShading {
+            // The display styles' colours, read once per frame.
+            style_colors: crate::display_shading::StyleColors {
+                matcap: self.display.settings.drawing.matcap,
+                ..crate::display_shading::StyleColors::live()
+            },
+            view_basis: crate::display_shading::ViewBasis::new(
+                right.as_vec3(),
+                up.as_vec3(),
+                forward.as_vec3(),
+            ),
+            eye,
+            forward,
+            perspective: self.camera.view == View::Perspective,
+        }
+    }
+
     /// Flat polygons: their fill and their edges.
     fn flat_faces(
         &self,
@@ -305,25 +390,7 @@ impl Operandi {
             item_picked,
             whole_rollover,
         } = *marks;
-        let (eye, _, _, forward) = self.camera.basis();
-        let style_colors = crate::display_shading::StyleColors {
-            matcap: self.display.settings.drawing.matcap,
-            ..crate::display_shading::StyleColors::live()
-        };
-        // The camera's axes: every style's light is fixed to the view.
-        let view_basis = {
-            let (_, right, up, forward) = self.camera.basis();
-            crate::display_shading::ViewBasis::new(right.as_vec3(), up.as_vec3(), forward.as_vec3())
-        };
-        // The direction to the eye from a face's center.
-        let to_eye = |center: DVec3| {
-            let d = if self.camera.view == View::Perspective {
-                eye - center
-            } else {
-                -forward
-            };
-            d.as_vec3()
-        };
+        let shading = self.face_shading();
         // N09: every selected item shows selected in Item mode, not
         // only the primary (a set: one lookup per face).
         for ProjectedFace {
@@ -382,9 +449,9 @@ impl Operandi {
                 *style,
                 base,
                 normal.as_vec3(),
-                to_eye(*center),
-                &view_basis,
-                &style_colors,
+                shading.to_eye(*center),
+                &shading.view_basis,
+                &shading.style_colors,
                 ((mirror || selected) && fill_on) || pre,
             );
             let color = if live_item == Some(*id)
@@ -435,13 +502,7 @@ impl Operandi {
                         ends: [*a, *b],
                         gradient,
                         color,
-                        priority: if selected {
-                            2
-                        } else if pre {
-                            1
-                        } else {
-                            0
-                        },
+                        priority: outline_priority(selected, pre),
                     },
                 );
             }
@@ -480,25 +541,7 @@ impl Operandi {
         let shown = |i: &operandi_core::Item| {
             i.visible && !display_hidden.contains(&i.id) && !self.show_meshes_hides(i)
         };
-        let (eye, _, _, forward) = self.camera.basis();
-        let style_colors = crate::display_shading::StyleColors {
-            matcap: self.display.settings.drawing.matcap,
-            ..crate::display_shading::StyleColors::live()
-        };
-        // The camera's axes: every style's light is fixed to the view.
-        let view_basis = {
-            let (_, right, up, forward) = self.camera.basis();
-            crate::display_shading::ViewBasis::new(right.as_vec3(), up.as_vec3(), forward.as_vec3())
-        };
-        // The direction to the eye from a face's center.
-        let to_eye = |center: DVec3| {
-            let d = if self.camera.view == View::Perspective {
-                eye - center
-            } else {
-                -forward
-            };
-            d.as_vec3()
-        };
+        let shading = self.face_shading();
         // N09: every selected item shows selected in Item mode, not
         // only the primary (a set: one lookup per face).
         for item in display_scene.items.iter().filter(|i| {
@@ -529,14 +572,7 @@ impl Operandi {
             let selection = &display_scene.selection;
             // Per-frame lookups, so the loop below does no searching
             // or allocating for the (many) interior pieces.
-            let mut picked = vec![false; item.mesh.faces.len()];
-            if selection.mode == Mode::Polygon && selection.tag.is_none() {
-                for &f in selection.faces_of(item.id) {
-                    if let Some(p) = picked.get_mut(f as usize) {
-                        *p = true;
-                    }
-                }
-            }
+            let picked = picked_polygons(selection, item);
             let whole =
                 item_style && selection.mode == Mode::Item && item_picked.contains(&item.id);
             let ndc: Vec<Option<[f32; 3]>> = screen
@@ -556,23 +592,8 @@ impl Operandi {
                 }
                 let v = &face.vertices;
                 let n = v.len();
-                let mut normal = DVec3::ZERO;
-                let mut center = DVec3::ZERO;
-                let p0 = world[v[0] as usize];
-                for i in 0..n {
-                    let p = world[v[i] as usize];
-                    normal += (p - p0).cross(world[v[(i + 1) % n] as usize] - p0);
-                    center += p;
-                }
-                let normal = normal.normalize_or_zero();
-                let center = center / n as f64;
-                if !wireframe
-                    && normal.dot(if self.camera.view == View::Perspective {
-                        eye - center
-                    } else {
-                        -forward
-                    }) <= 0.
-                {
+                let (normal, center) = face_normal_and_center(&world, v);
+                if !wireframe && shading.faces_away(normal, center) {
                     continue;
                 }
                 if v.iter().any(|&i| ndc[i as usize].is_none()) {
@@ -596,9 +617,9 @@ impl Operandi {
                         look.style,
                         base,
                         normal.as_vec3(),
-                        to_eye(center),
-                        &view_basis,
-                        &style_colors,
+                        shading.to_eye(center),
+                        &shading.view_basis,
+                        &shading.style_colors,
                         (selected && fill_on) || pre,
                     );
                     for i in 1..n.saturating_sub(1) {
@@ -637,13 +658,7 @@ impl Operandi {
                             ends: [points[i], points[(i + 1) % n]],
                             gradient,
                             color,
-                            priority: if selected {
-                                2
-                            } else if pre {
-                                1
-                            } else {
-                                0
-                            },
+                            priority: outline_priority(selected, pre),
                         },
                     );
                 }
@@ -743,7 +758,7 @@ impl Operandi {
                                     ends: [*qa, *qb],
                                     gradient: Vec2::ZERO,
                                     color,
-                                    priority: if selected { 2 } else { u8::from(pre) },
+                                    priority: outline_priority(selected, pre),
                                 },
                             );
                         }
@@ -769,13 +784,7 @@ impl Operandi {
                                 ends: [qa, qb],
                                 gradient: Vec2::ZERO,
                                 color,
-                                priority: if selected {
-                                    2
-                                } else if pre {
-                                    1
-                                } else {
-                                    0
-                                },
+                                priority: outline_priority(selected, pre),
                             },
                         );
                     }

@@ -980,7 +980,10 @@ Added 2026-11-14, the maintainer's OK.
   maintainer, 2026-11-27). A floating window (UIC-183), including Preview
   and Render, stays in front of Operandi's main window, so clicking the
   main window never buries it. It stays above Operandi only, not above
-  other apps. [OP]
+  other apps. [OP] Exception (the maintainer, 2026-12-01, #240): while a
+  dialog is open in the main window (Preferences, a confirm, a form),
+  floating windows are plain windows, so the dialog is never hidden under
+  them; they go back on top when it closes.
 
 ## 14. Layouts
 

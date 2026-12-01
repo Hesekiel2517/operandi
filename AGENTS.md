@@ -311,6 +311,24 @@ debug builds.
   or function)? Bump `OC_ABI_VERSION` there and in `operandi-cycles/src/lib.rs`,
   then rerun `scripts/build-cycles.sh`.
 
+### Code style
+
+Every contributor's code meets the same bar (the maintainer, 2026-12-01);
+details and reasons are in "Code style" in
+[CONTRIBUTING.md](CONTRIBUTING.md#code-style), and reviews use
+[docs/CODE_REVIEW.md](docs/CODE_REVIEW.md).
+
+- **At most 150 code lines per function** (blank and comment lines are
+  free). CI runs `scripts/function-size.py --check --base <main>`. The
+  older giants in `scripts/function-size-allowlist.txt` may only shrink:
+  never add a line or raise a number there. When you shorten one, run
+  `python3 scripts/function-size.py --update` and commit the file.
+- **Named constants instead of magic numbers:** a tuning value, tolerance,
+  pixel size or limit gets a `const` with a comment on where it comes from.
+- **One job per function:** working something out, changing the scene and
+  handling input/drawing are separate functions.
+- Comments say why; names say what.
+
 ### Icons
 
 **Every new icon is rendered with the icon studio** (the maintainer,

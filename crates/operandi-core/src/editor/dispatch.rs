@@ -102,6 +102,9 @@ impl Editor {
         if let Command::Reference(edit) = cmd {
             return self.reference_edit(edit);
         }
+        if let Command::UsdVariant(switch) = cmd {
+            return self.switch_variant(*switch);
+        }
         if let Command::MeshPaint(stroke) = cmd {
             return self.mesh_paint(*stroke);
         }

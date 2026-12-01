@@ -2105,6 +2105,8 @@ impl Operandi {
     }
     fn run_ok_inner(&mut self, c: Command) -> bool {
         self.frame_action = true;
+        // #265: a Mesh Paint stroke's shown copies aren't part of the scene.
+        self.mesh_paint_set_aside();
         // A Camera view move still settling is the newest step.
         if matches!(c, Command::Undo | Command::Redo) {
             self.flush_camera_view();
@@ -4073,12 +4075,38 @@ impl eframe::App for Operandi {
         identity_audit::capture(self, ctx);
         self.sync_window_title(ctx);
         log_ring::note_status(&self.status);
+        follow_input(ctx);
         self.end_frame(ctx);
         // After the first frame, so the window is up before any prompt.
         self.launch_update_check(ctx);
         bug_report::test_crash_after_first_frame();
     }
 }
+/// A frame that had a click, a key or typed text asks for one more.
+/// Much of what input does lands after the panels that show it were drawn
+/// (shortcuts run in `keyboard` after `compose`, a viewport click changes
+/// the selection after the item list drew), and an idle app draws only on
+/// input: without the extra frame a click showed only on the next mouse
+/// move, a small delay on every click (Leo, 2026-12-01). The next frame
+/// has no input, so the app comes to rest after it.
+pub(crate) fn follow_input(ctx: &Context) {
+    let acted = ctx.input(|i| {
+        i.events.iter().any(|e| {
+            matches!(
+                e,
+                Event::PointerButton { .. }
+                    | Event::Key { .. }
+                    | Event::Text(_)
+                    | Event::Paste(_)
+                    | Event::MouseWheel { .. }
+            )
+        })
+    });
+    if acted {
+        ctx.request_repaint();
+    }
+}
+
 /// Scene equality for unsaved-changes and recovery checks, which run
 /// several times a frame. A mesh counts as unchanged only when it is the
 /// same shared allocation: comparing a large mesh's contents polygon by

@@ -33,7 +33,10 @@ impl Operandi {
         self.hold_pointer();
         // HM-01: modifiers are decided at the press.
         self.begin_constrain(modifiers);
-        if self.non_primary_tool_press(ui, press) || self.secondary_tool_press(press) {
+        if self.non_primary_tool_press(ui, press)
+            || self.middle_tool_press(press)
+            || self.secondary_tool_press(press)
+        {
             return;
         }
         // The shared drag layer (DL-01..09): after navigation,
@@ -249,6 +252,16 @@ impl Operandi {
             });
             return true;
         }
+        false
+    }
+
+    /// The middle button's own gestures, and the draw tools' non-primary
+    /// press. True when one took the press.
+    fn middle_tool_press(&mut self, press: Press) -> bool {
+        let pos = press.pos;
+        let r = press.r;
+        let button = press.button;
+        let modifiers = press.modifiers;
         // MN-03.1: a drawn Cube, Sphere or Cylinder: a middle drag
         // keeps it and starts a copy at the pointer with the same
         // settings, which the drag then adjusts.
@@ -520,7 +533,8 @@ impl Operandi {
         }
         self.release_field_for_view_press(ui.ctx());
         if self.mode_press(ui, press)
-            || self.brush_or_click_tool_press(ui, press)
+            || self.brush_press(ui, press)
+            || self.click_tool_press(ui, press)
             || self.pen_or_drop_press(ui, press)
         {
             return;
@@ -695,9 +709,8 @@ impl Operandi {
         false
     }
 
-    /// The brushes and the click-driven tools. True when one took the
-    /// press.
-    fn brush_or_click_tool_press(&mut self, ui: &Ui, press: Press) -> bool {
+    /// The paint and sculpt brushes. True when one took the press.
+    fn brush_press(&mut self, ui: &Ui, press: Press) -> bool {
         let pos = press.pos;
         let r = press.r;
         let modifiers = press.modifiers;
@@ -750,6 +763,15 @@ impl Operandi {
             });
             return true;
         }
+        false
+    }
+
+    /// The click-driven tools: armed Edge tools, armed commands, welds.
+    /// True when one took the press.
+    fn click_tool_press(&mut self, ui: &Ui, press: Press) -> bool {
+        let pos = press.pos;
+        let r = press.r;
+        let modifiers = press.modifiers;
         // Armed Edge panel tool (Add Loop / Add Point): a click on
         // an edge adds one; Ctrl places it at the middle, Shift
         // is an ordinary click (AL-PHY-02/03), and Command does

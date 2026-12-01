@@ -48,36 +48,28 @@ impl Operandi {
         });
     }
 
-    /// The pointer shows what the navigation drag does (Leo, 2026-11-28):
-    /// a drawn sign in place of the system pointer.
-    pub(super) fn draw_navigation_cursor(
-        &self,
-        ui: &Ui,
-        painter: &Painter,
-        response: &Response,
-        r: Rect,
-    ) {
-        // The pointer shows what the navigation drag does (Leo,
-        // 2026-11-28): a drawn sign in place of the system pointer.
+    /// The pointer shows what the navigation drag does (Leo, 2026-11-28),
+    /// as the system pointer's shape: a drawn sign trailed the mouse
+    /// (2026-12-01).
+    pub(super) fn set_navigation_cursor(&self, ui: &Ui, response: &Response, r: Rect) {
         if let Some(g) = &self.navigation
             && let input::GestureKind::Navigate(kind) = g.kind
             && r.contains(g.last)
         {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::None);
-            nav_cursor::draw(painter, g.last, kind);
-        } else if let Some(at) = response.hover_pos().filter(|_| self.navigation.is_none())
+            ui.ctx().set_cursor_icon(nav_cursor::icon(kind, true));
+        } else if response.hover_pos().is_some()
+            && self.navigation.is_none()
             && let Some(kind) = nav_cursor::waiting(
                 self.input_preferences.navigation,
                 ui.input(|i| i.modifiers),
                 ui.input(|i| i.pointer.any_down()),
             )
         {
-            // #238: the sign shows as soon as the keys are held, before
-            // the press, so the pointer says what a drag will do.
-            ui.ctx().set_cursor_icon(egui::CursorIcon::None);
-            nav_cursor::draw(painter, at, kind);
-            // Holding a key sends no pointer events: draw the release too.
-            ui.ctx().request_repaint();
+            // #238: the shape shows as soon as the keys are held, before
+            // the press, so the pointer says what a drag will do. A key
+            // press or release is input, so the frames that change it
+            // come by themselves.
+            ui.ctx().set_cursor_icon(nav_cursor::icon(kind, false));
         }
     }
 
@@ -565,7 +557,7 @@ impl Operandi {
         self.draw_pen_draft(painter, r);
         self.draw_sketch_feedback(painter, r);
         self.draw_gesture_outlines(painter);
-        self.draw_navigation_cursor(ui, painter, response, r);
+        self.set_navigation_cursor(ui, response, r);
         self.paint_weld_drag(painter, r);
     }
 
