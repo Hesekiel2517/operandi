@@ -1059,6 +1059,8 @@ AUTHORS.md and the guide's Auto Rig page.
 Phase 2 step 3, `acs3_ik.rs` (also with the notice): the Biped preset's
 Leg and Arm IK set-ups (reverse foot pivots, ankle goal, poles, Hand IK
 controller, the legs-IK / arms-FK defaults).
+Phase 2 step 4, `acs3_ikfk.rs` (also with the notice): the IK/FK
+switcher and its matching (`rs/ikfk.py`).
 
 ## qk screws (2026-11-30, Screw op; GitHub #185)
 

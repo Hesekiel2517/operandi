@@ -401,6 +401,12 @@
       "tooltip": "Build the bind skeleton on the guides, or move it onto them; bound meshes keep their weights (ACS-32) · operandi.acs.build"
     },
     {
+      "command": "operandi.acs.ikfk to:toggle",
+      "label": "Switch IK/FK",
+      "icon": "ik-fk-switch",
+      "tooltip": "Switch the selected controller's arm or leg between IK and FK, matching the pose so it doesn't jump (ACS3) · operandi.acs.ikfk"
+    },
+    {
       "command": "operandi.acs.bind",
       "label": "Bind to Rig",
       "icon": "skin-mesh",

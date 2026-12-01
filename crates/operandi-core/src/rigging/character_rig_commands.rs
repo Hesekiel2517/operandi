@@ -321,6 +321,38 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
             })?;
             Ok(None)
         }
+        "operandi.acs.ikfk" => {
+            // Phase 2 step 4: a limb's IK/FK switch, matching by default.
+            let root = target_rig(&e.scene, a)?;
+            let rig = e.scene.character_rig(root).ok_or(NO_RIG)?.clone();
+            let limb = match text(a, "limb") {
+                Some(t) => crate::acs3_ikfk::parse_limb(t)
+                    .ok_or_else(|| format!("limb is arm.L, arm.R, leg.L or leg.R, not {t}"))?,
+                None => e
+                    .scene
+                    .selection
+                    .item
+                    .and_then(|i| rig.role_of(i))
+                    .and_then(crate::acs3_ikfk::limb_of)
+                    .ok_or("Select a controller of the arm or leg to switch, or give limb")?,
+            };
+            let now = crate::acs3_ikfk::amount(&e.scene, &rig, limb).ok_or_else(|| {
+                format!("The {} has no IK; Build Skeleton makes it", limb.label())
+            })?;
+            let ik = match text(a, "to").map(str::trim).unwrap_or("toggle") {
+                "ik" | "IK" => true,
+                "fk" | "FK" => false,
+                "toggle" => now < 0.5,
+                other => return Err(format!("to is ik, fk or toggle, not {other}")),
+            };
+            let matching = flag(a, "match")?.unwrap_or(true);
+            let label = if ik { "Switch to IK" } else { "Switch to FK" };
+            e.anim_step(label, |e| {
+                crate::acs3_ikfk::switch(&mut e.scene, &rig, limb, ik, matching)?;
+                Ok(true)
+            })?;
+            Ok(None)
+        }
         "operandi.acs.guideMove" => {
             let root = target_rig(&e.scene, a)?;
             let guide = guide_arg(&e.scene, root, a)?;
