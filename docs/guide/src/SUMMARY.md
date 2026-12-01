@@ -222,6 +222,7 @@
     - [LWS scene files](reference/lws-files.md)
     - [Opening LXO scenes](reference/lxo-scenes.md)
     - [Reference items](reference/reference-items.md)
+    - [SVG files](reference/svg-files.md)
     - [USD files](reference/usd-files.md)
     - [USD override layers](reference/usd-overrides.md)
     - [Gaussian Splats](reference/gaussian-splats.md)

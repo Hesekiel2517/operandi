@@ -589,6 +589,13 @@ The shared icon renderer uses resvg 0.48.1 with all default features disabled.
 Only bundled admitted SVG paths/gradients are rendered; no fonts, external
 images, runtime network loading or system-font scanning is needed. This keeps
 editable SVG artwork intact and avoids a bespoke, incomplete SVG interpreter.
+
+## SVG import — 2026-12-01
+
+Core's SVG import (`interchange/svg_read.rs`, issue #267) reads files with
+usvg 0.48.1 (Apache-2.0 OR MIT), the same version resvg already brings in,
+with default features off and only `svgz` on. No text shaping, fonts or
+external images: text and images are listed in the import report instead.
 Raster sizes follow drawable scale and textures are cached per egui context.
 The new dependency closure below is from locked cargo metadata; license texts
 are retained under `docs/licenses/<crate>-<version>/`. No project license is chosen.
