@@ -305,3 +305,55 @@ fn every_sample_imports() {
         t.elapsed().as_secs_f64()
     );
 }
+
+#[test]
+fn an_x_up_axis_is_passed_on_as_written() {
+    let path =
+        std::env::temp_dir().join(format!("operandi-read-rs-up-x-{}.usda", std::process::id()));
+    std::fs::write(
+        &path,
+        "#usda 1.0\n(\n    upAxis = \"X\"\n)\n\ndef Xform \"A\"\n{\n}\n",
+    )
+    .unwrap();
+    let stage = read_rs::read(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(stage.up_axis, "X", "the C++ reader says X too");
+}
+
+#[test]
+fn a_graphs_connections_without_values_are_read() {
+    let stage = read_rs::read(&fixtures().join("graph_connections.usda")).unwrap();
+    let m = &stage.materials[0];
+    assert_eq!(m.graph_terminal, "surface");
+    let multiply = m.graph.iter().find(|p| p.path == "Multiply").unwrap();
+    let in1 = multiply.inputs.iter().find(|i| i.name == "in1").unwrap();
+    assert_eq!(in1.source.as_ref().map(|s| s.path.as_str()), Some("Noise"));
+}
+
+/// A file opened through a symlinked folder keeps that folder in its
+/// pictures' paths, as the C++ reader does (macOS's temporary folder is
+/// such a link).
+#[cfg(unix)]
+#[test]
+fn pictures_keep_the_folder_the_file_was_opened_through() {
+    let base = std::env::temp_dir().join(format!("operandi-read-rs-link-{}", std::process::id()));
+    let (real, link) = (base.join("real"), base.join("link"));
+    std::fs::create_dir_all(&real).unwrap();
+    std::fs::copy(fixtures().join("usd_t1/usd_t1.usdc"), real.join("t1.usdc")).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let stage = read_rs::read(&link.join("t1.usdc")).unwrap();
+    let _ = std::fs::remove_dir_all(&base);
+    let anchored: Vec<&str> = stage
+        .materials
+        .iter()
+        .flat_map(|m| &m.nodes)
+        .flat_map(|n| &n.inputs)
+        .filter_map(|i| i.anchored.as_deref())
+        .filter(|a| !a.is_empty())
+        .collect();
+    assert!(!anchored.is_empty());
+    let link = link.to_string_lossy();
+    for a in anchored {
+        assert!(a.starts_with(link.as_ref()), "{a}");
+    }
+}

@@ -51,6 +51,7 @@ pub fn read_raw(path: &Path) -> R<(J, Vec<Vec<u8>>)> {
             "The file's timeCodesPerSecond is {tcps:.6}; OpenUSD can't read a stage's animation unless it is positive"
         ));
     }
+    LINKS.with(|l| *l.borrow_mut() = links(path));
     let mut walker = Walker::new(stage.clone());
     walker.root_dir = path
         .canonicalize()
@@ -66,6 +67,49 @@ pub fn read_raw(path: &Path) -> R<(J, Vec<Vec<u8>>)> {
     }
     let json = walker.json()?;
     Ok((json, walker.buffers))
+}
+
+thread_local! {
+    /// (real folder, folder as given) for each folder above the opened file
+    /// that a symlink moves: the openusd crate reports layers by their real
+    /// paths, where the C++ reader keeps the path as opened (the import
+    /// compares picture paths against folders the user named).
+    static LINKS: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The folders above `path` whose real path differs from the path as
+/// given, deepest first.
+fn links(path: &Path) -> Vec<(String, String)> {
+    let Ok(given) = std::path::absolute(path) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for dir in given.ancestors().skip(1) {
+        if let Ok(real) = dir.canonicalize()
+            && real != dir
+        {
+            out.push((
+                real.to_string_lossy().into_owned(),
+                dir.to_string_lossy().into_owned(),
+            ));
+        }
+    }
+    out
+}
+
+/// `path` with a real folder put back as the path the file was opened
+/// through (see `LINKS`).
+fn as_opened(path: &str) -> String {
+    LINKS.with(|l| {
+        for (real, given) in l.borrow().iter() {
+            if let Some(rest) = path.strip_prefix(real.as_str())
+                && (rest.is_empty() || rest.starts_with('/') || rest.starts_with('['))
+            {
+                return format!("{given}{rest}");
+            }
+        }
+        path.to_string()
+    })
 }
 
 /// Writes the asset `resolved` names (a file, or `package.usdz[inner]`) to
@@ -227,8 +271,14 @@ fn value_json(attr: &usd::Attribute) -> Option<Map<String, J>> {
         V::AssetPath(a) => {
             let written = a.authored_path.clone();
             o.insert("value".into(), json!(written));
-            o.insert("resolved".into(), json!(a.resolved_path().unwrap_or("")));
-            o.insert("anchored".into(), json!(anchored(attr, &written)));
+            o.insert(
+                "resolved".into(),
+                json!(as_opened(a.resolved_path().unwrap_or(""))),
+            );
+            o.insert(
+                "anchored".into(),
+                json!(as_opened(&anchored(attr, &written))),
+            );
             return Some(o);
         }
         V::Float(f) => fmt_num(*f as f64),
@@ -1368,9 +1418,15 @@ impl Walker {
 
     /// The whole description (C++ `Walker::json`).
     fn json(&mut self) -> R<J> {
-        let up = geom::stage_up_axis(&self.stage)
-            .map(|a| a.as_token().to_string())
-            .unwrap_or_else(|_| "Y".into());
+        // The token as authored, like C++ UsdGeomGetStageUpAxis: the typed
+        // reading refuses "X", which the C++ reader passes on.
+        use openusd_schemas::geom::StageMetadata as _;
+        let up = match self.stage.up_axis() {
+            Ok(Some(token)) => token.as_str().to_string(),
+            _ => geom::stage_up_axis(&self.stage)
+                .map(|a| a.as_token().to_string())
+                .unwrap_or_else(|_| "Y".into()),
+        };
         let mpu = geom::stage_meters_per_unit(&self.stage).unwrap_or(0.01);
         let default_prim = self
             .stage
@@ -1514,7 +1570,9 @@ fn value_producing(attr: &usd::Attribute) -> Vec<usd::Attribute> {
 fn connected_sources(attr: &usd::Attribute, stage: &usd::Stage) -> Vec<(sdf::Path, bool, String)> {
     let mut out = Vec::new();
     for path in attr.connections().unwrap_or_default() {
-        let Some(name) = path.name() else {
+        // The property's name: what follows the '.' of a property path
+        // (`name()` gives the whole last part, "Shader.outputs:out").
+        let Some((_, name)) = path.as_str().rsplit_once('.') else {
             continue;
         };
         let name = name.to_string();
@@ -1751,9 +1809,11 @@ fn prim_name(prim: &usd::Prim) -> String {
 }
 
 /// Whether a layer authors payloads on the prim (C++ `HasAuthoredPayloads`).
+/// An empty list (`payload = None`) is no payload, as in C++.
 fn has_payloads(prim: &usd::Prim) -> bool {
-    matches!(
-        prim.metadata::<vt::Value>("payload"),
-        Ok(Some(vt::Value::PayloadListOp(_) | vt::Value::Payload(_)))
-    )
+    match prim.metadata::<vt::Value>("payload") {
+        Ok(Some(vt::Value::PayloadListOp(op))) => !op.flatten().is_empty(),
+        Ok(Some(vt::Value::Payload(_))) => true,
+        _ => false,
+    }
 }
