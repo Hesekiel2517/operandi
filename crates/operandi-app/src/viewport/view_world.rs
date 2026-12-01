@@ -7,7 +7,13 @@
 //! drawing caches, so this can't be a method on `Operandi` (that would
 //! borrow all of it). `WorldFrame` borrows just the parts it needs, under
 //! the names they have on `Operandi`, so the code reads the same.
+use super::view_components::{HIGHLIGHT_EDGE_WIDTH, WEIGHTED_EDGE_BRIGHTNESS, WEIGHTED_EDGE_WIDTH};
 use super::*;
+
+/// A tag selection's outline is a little wider than a selected edge.
+const TAG_OUTLINE_WIDTH: f32 = 2.5;
+/// A point dot is two triangles: six corners in the dot list.
+const CORNERS_PER_DOT: usize = 6;
 
 /// What one view's graphics-card frame is built from: the parts of
 /// `Operandi` it reads and fills, then this frame's own facts.
@@ -73,33 +79,33 @@ pub(super) struct WorldFrame<'a> {
     pub radii: [f32; 2],
 }
 
+/// What one frame's walks over the items share.
+struct ItemPass {
+    /// A tool, a drag or playback is running: an item whose placement
+    /// alone changed reuses its geometry through a matrix.
+    live: bool,
+    /// Every shown active mesh (multi_active.rs).
+    active_ids: std::collections::HashSet<u64>,
+    /// The last selected mesh, active while nothing is (VP-05).
+    remembered: Option<u64>,
+    /// Every selected item (N09).
+    item_picked: std::collections::HashSet<u64>,
+}
+
+/// Selected polygons built into an item's geometry: whole item, polygons,
+/// their symmetry half.
+type PickedFill = (
+    bool,
+    std::collections::BTreeSet<u32>,
+    std::collections::BTreeSet<u32>,
+);
+
 impl WorldFrame<'_> {
     /// Builds the frame: looks and lights, then each resident item's
     /// geometry, the active meshes' point dots, Edge mode's strokes and a
     /// tag selection's outline.
-    pub(super) fn build(self) -> crate::gpu::WorldDraw {
+    pub(super) fn build(mut self) -> crate::gpu::WorldDraw {
         let display_scene = self.display_scene;
-        let r = self.r;
-        let ctx = self.ctx;
-        let view_started = self.view_started;
-        let env_light = self.env_light;
-        let whole = self.whole;
-        let resident = self.resident;
-        let held = self.held;
-        let boxed = self.boxed;
-        let box_wire = self.box_wire;
-        let waiting_wire = self.waiting_wire;
-        let muscle_wire = self.muscle_wire;
-        let hover = self.hover;
-        let polygon_rollovers = self.polygon_rollovers;
-        let mirror_vertices = self.mirror_vertices;
-        let mirror_faces = self.mirror_faces;
-        let item_style = self.item_style;
-        let item_outline = self.item_outline;
-        let whole_rollover = self.whole_rollover;
-        let selections_drawn = self.selections_drawn;
-        let wide_wire = self.wide_wire;
-        let radii = self.radii;
         // A point or edge tool started from another mode shows the
         // elements it works on, on the smooth surface where there
         // is one, as that mode's selection (SI-17, SI-Q05,
@@ -115,7 +121,42 @@ impl WorldFrame<'_> {
             }
             None => &display_scene.selection,
         };
-        let mode = selection.mode;
+        let mut draw = self.start_draw(selection.mode);
+        let pass = self.begin_items(&draw);
+        self.add_items(&mut draw, selection, &pass);
+        self.add_point_dots(&mut draw, selection, &pass);
+        self.add_edge_mode_edges(&mut draw, selection, &pass);
+        self.add_tag_outline(&mut draw, selection);
+        self.resident_cache.retain(self.held);
+        if self.resident_cache.deferred() {
+            self.ctx.request_repaint();
+        }
+        draw
+    }
+
+    /// `item` as this frame draws it: a mesh a component transform moves
+    /// as a whole draws as it was before the drag, through the drag's map
+    /// (`whole_mesh_drag`).
+    fn placed(
+        &self,
+        item: &operandi_core::Item,
+        matrix: glam::DMat4,
+    ) -> (operandi_core::Item, glam::DMat4) {
+        match self.whole {
+            Some((base, map)) if base.id == item.id => (base.clone(), matrix * *map),
+            _ => (item.clone(), matrix),
+        }
+    }
+
+    /// The frame before any item is in it: the camera, the two looks, the
+    /// view's light, and the volumes and splats to draw.
+    fn start_draw(&mut self, mode: Mode) -> crate::gpu::WorldDraw {
+        let display_scene = self.display_scene;
+        let r = self.r;
+        let ctx = self.ctx;
+        let env_light = self.env_light;
+        let selections_drawn = self.selections_drawn;
+        let wide_wire = self.wide_wire;
         let looks = crate::gpu::Look::pair(self.display, mode).map(|look| crate::gpu::Look {
             fade_small_wire: self.viewport_preferences.fade_small_wire,
             checker: self.display.settings.drawing.checker,
@@ -202,6 +243,18 @@ impl WorldFrame<'_> {
         // Selection x-ray opacity (0 = off) rides in the camera
         // uniform's spare slot.
         draw.camera[23] = self.selection_preferences.xray_opacity();
+        draw
+    }
+
+    /// Readies the caches for this frame's item walk: materials, which
+    /// meshes keep evaluated surfaces, and the patches built ahead on
+    /// worker threads.
+    fn begin_items(&mut self, draw: &crate::gpu::WorldDraw) -> ItemPass {
+        let display_scene = self.display_scene;
+        let ctx = self.ctx;
+        let resident = self.resident;
+        let boxed = self.boxed;
+        let muscle_wire = self.muscle_wire;
         // Selection Fill Opacity / Selection Style, before any
         // geometry is built: a change rebuilds the fill colours.
         crate::theme::set_selection_fill(self.selection_preferences.fill_percent());
@@ -225,10 +278,6 @@ impl WorldFrame<'_> {
             || self.editor.anim.playing.is_some()
             || self.anim_ui.time_moved;
         self.resident_cache.begin_frame(ctx.cumulative_pass_nr());
-        let placed = |item: &'_ operandi_core::Item, matrix: glam::DMat4| match &whole {
-            Some((base, map)) if base.id == item.id => (base.clone(), matrix * *map),
-            _ => (item.clone(), matrix),
-        };
         // Every selected mesh draws as active (multi_active.rs).
         // A set: with thousands of items selected, a list search per
         // item made this frame cost grow with the square of the count.
@@ -277,11 +326,32 @@ impl WorldFrame<'_> {
                 until,
             );
         }
-        // Show Selections (Viewport Properties > Visibility).
-        let shows_selections = selections_drawn;
-        let shows_filling = shows_selections && self.display.settings.drawing.selected_filling;
-        let item_picked: std::collections::HashSet<u64> =
-            self.editor.scene.selected_items().into_iter().collect();
+        ItemPass {
+            live,
+            active_ids,
+            remembered,
+            item_picked: self.editor.scene.selected_items().into_iter().collect(),
+        }
+    }
+
+    /// Every resident item's geometry, selection tint and rollover.
+    fn add_items(
+        &mut self,
+        draw: &mut crate::gpu::WorldDraw,
+        selection: &operandi_core::Selection,
+        pass: &ItemPass,
+    ) {
+        let display_scene = self.display_scene;
+        let ctx = self.ctx;
+        let view_started = self.view_started;
+        let resident = self.resident;
+        let item_outline = self.item_outline;
+        let &ItemPass {
+            live,
+            ref active_ids,
+            remembered,
+            ref item_picked,
+        } = pass;
         // How many of `draw.items` the graphics card already has
         // (a big scene uploads as it builds, below).
         let mut sent = 0;
@@ -293,33 +363,10 @@ impl WorldFrame<'_> {
             let Ok(matrix) = display_scene.world_matrix(item.id) else {
                 continue;
             };
-            if boxed.contains(&item.id) {
-                box_strokes(
-                    &item.mesh,
-                    matrix,
-                    box_wire[&item.id],
-                    &mut draw.overlay.edges,
-                );
+            if self.draws_stand_in(draw, item, matrix, pass) {
                 continue;
             }
-            // MU-41: a muscle shows as wire, so the skin over it is
-            // what you see.
-            if let Some(&color) = muscle_wire.get(&item.id) {
-                wire_strokes(&item.mesh, matrix, color, &mut draw.overlay.edges);
-                continue;
-            }
-            // An item not built yet waits as a box once this
-            // frame has built for long enough (gpu_memory.rs
-            // `Fill`); the meshes being edited never wait.
-            if !active_ids.contains(&item.id)
-                && remembered != Some(item.id)
-                && !self.resident_cache.holds(item.id)
-                && !self.gpu_memory.fill.admit()
-            {
-                box_strokes(&item.mesh, matrix, waiting_wire, &mut draw.overlay.edges);
-                continue;
-            }
-            let (item, matrix) = placed(item, matrix);
+            let (item, matrix) = self.placed(item, matrix);
             let item = &item;
             // VP-04/05: every selected mesh item is active, and
             // the last selected one while nothing is.
@@ -353,32 +400,7 @@ impl WorldFrame<'_> {
             // Show Selections / Show Selected Filling off: no fill
             // (two views that differ re-tint the selected polygons
             // each frame; VP-Q06).
-            let picked = (shows_filling
-                && ((selection.mode == Mode::Item
-                    && item_style
-                    && item_picked.contains(&item.id))
-                    || (selection.mode == Mode::Polygon
-                        && selection.tag.is_none()
-                        && !selection.faces_of(item.id).is_empty())))
-            .then(|| {
-                let faces = if selection.mode == Mode::Polygon {
-                    selection.faces_of(item.id).iter().copied().collect()
-                } else {
-                    Default::default()
-                };
-                // Symmetry pairs belong to the primary.
-                let mirror = if selection.item == Some(item.id) {
-                    mirror_faces.iter().copied().collect()
-                } else {
-                    Default::default()
-                };
-                let picked: (
-                    bool,
-                    std::collections::BTreeSet<u32>,
-                    std::collections::BTreeSet<u32>,
-                ) = (selection.mode == Mode::Item, faces, mirror);
-                picked
-            });
+            let picked = self.picked_fill(item, selection, item_picked);
             // A whole selected item draws its unselected geometry
             // with the selection applied on the graphics card
             // (gpu.rs `Selected`), so selecting it or switching
@@ -420,108 +442,15 @@ impl WorldFrame<'_> {
                 &display_scene.smoothing,
                 live,
             );
-            // An inactive mesh whose polygons are too small on screen
-            // for their wire keeps only its outline and sharp edges;
-            // the corners of its box show where it is (Fade
-            // Wireframe on Small Polygons, Jason 2026-11-13).
-            let inactive = &draw.looks[1];
-            if group == crate::gpu::LookGroup::Inactive
-                && inactive.fade_small_wire
-                && inactive.style != crate::view_display::Style::Wireframe
-                && inactive.overlay != crate::view_display::Overlay::None
-                && item.mesh.faces.len() >= DENSE_BOX_POLYGONS
-                && let Some((lo, hi)) = item.mesh.shared().bounds()
-                && too_dense_for_wire(
-                    &self.camera.projector(r),
-                    lo,
-                    hi,
-                    matrix,
-                    item.mesh.faces.len(),
-                )
-            {
-                box_corner_strokes(
-                    lo,
-                    hi,
-                    matrix,
-                    crate::theme::viewport::dense_mesh_box(),
-                    &mut draw.overlay.edges,
-                );
-            }
+            self.mark_dense_mesh(draw, group, item, matrix);
             draw.items
                 .push((item.id, generation, geometry, patch, group, placement));
-            // A big scene's first frame (or a rebuild of everything:
-            // a material or colour change) uploads as it goes and
-            // gives the built lists back, instead of holding every
-            // item's until the frame is drawn (big-scene-perf,
-            // 2026-11-29: the lists were over half its memory).
-            if self.resident_cache.pending_bytes() > crate::gpu_scene::RELEASE_BYTES
-                && let Some(gpu) = self.viewport_gpu.as_mut()
-            {
-                gpu.upload(&draw.items[sent..]);
-                self.resident_cache.release(
-                    |id, generation| gpu.holds(id, generation),
-                    &active_ids,
-                    crate::gpu_memory::list_budget(),
-                );
-                for (id, _, geometry, ..) in &mut draw.items[sent..] {
-                    if let Some(now) = self.resident_cache.geometry(*id) {
-                        *geometry = now;
-                    }
-                }
-                sent = draw.items.len();
-            }
+            sent = self.upload_built(draw, sent, active_ids);
             if self.display.settings.drawing.uv_seams && group != crate::gpu::LookGroup::Hidden {
                 let (seams, generation, placement) = self.resident_cache.seams(item, matrix, live);
                 draw.seams.push((item.id, generation, seams, placement));
             }
-            if whole_rollover == Some(item.id) {
-                if item_style {
-                    draw.whole_rollover.insert(item.id);
-                }
-                if item_outline {
-                    draw.outlined_rollover.insert(item.id);
-                }
-            }
-            // The rollover lies on the smooth surface: a patch
-            // item's is made when the pointer first rests on it.
-            let on_surface = |cache: &crate::subdivision_view::SubdivisionCache| {
-                smooth.clone().or_else(|| {
-                    operandi_core::subdivision::has_smooth(&item.mesh)
-                        .then(|| cache.get(item))
-                        .flatten()
-                })
-            };
-            if let Some((id, f, _)) = hover
-                && id == item.id
-                && self.editor.session.live.is_none()
-                && polygon_rollovers
-            {
-                draw.overlay_look = group;
-                crate::gpu_scene::rollover(
-                    item,
-                    matrix,
-                    f as usize,
-                    on_surface(self.subdivision_cache).as_deref(),
-                    &mut draw.overlay,
-                );
-            }
-            // PB-110: the material group a dragged material would
-            // land on, highlighted as a whole.
-            if let Some(drop) = &self.preset_browser.drop_hover
-                && drop.item == item.id
-            {
-                draw.overlay_look = group;
-                let smooth = on_surface(self.subdivision_cache);
-                for &f in &drop.faces {
-                    crate::gpu_scene::rollover(
-                        item,
-                        matrix,
-                        f,
-                        smooth.as_deref(),
-                        &mut draw.overlay,
-                    );
-                }
-            }
+            self.add_item_rollovers(draw, group, item, matrix, &smooth);
         }
         // Items left waiting: another frame builds more.
         if self.gpu_memory.fill.waiting > 0 {
@@ -530,8 +459,245 @@ impl WorldFrame<'_> {
         self.gpu_memory.fill.end(view_started.elapsed());
         // Image layers the items' polygons asked for, drawn per pixel.
         draw.materials = self.resident_cache.gpu_materials();
-        // Each active mesh's point dots, depth-tested on the graphics
-        // card instead of a ray cast per point per frame.
+    }
+
+    /// Items that draw as wire instead of being built: boxed ones,
+    /// muscles, and ones waiting their turn. True when `item` was one.
+    fn draws_stand_in(
+        &mut self,
+        draw: &mut crate::gpu::WorldDraw,
+        item: &operandi_core::Item,
+        matrix: glam::DMat4,
+        pass: &ItemPass,
+    ) -> bool {
+        let boxed = self.boxed;
+        let box_wire = self.box_wire;
+        let waiting_wire = self.waiting_wire;
+        let muscle_wire = self.muscle_wire;
+        let &ItemPass {
+            ref active_ids,
+            remembered,
+            ..
+        } = pass;
+        if boxed.contains(&item.id) {
+            box_strokes(
+                &item.mesh,
+                matrix,
+                box_wire[&item.id],
+                &mut draw.overlay.edges,
+            );
+            return true;
+        }
+        // MU-41: a muscle shows as wire, so the skin over it is
+        // what you see.
+        if let Some(&color) = muscle_wire.get(&item.id) {
+            wire_strokes(&item.mesh, matrix, color, &mut draw.overlay.edges);
+            return true;
+        }
+        // An item not built yet waits as a box once this
+        // frame has built for long enough (gpu_memory.rs
+        // `Fill`); the meshes being edited never wait.
+        if !active_ids.contains(&item.id)
+            && remembered != Some(item.id)
+            && !self.resident_cache.holds(item.id)
+            && !self.gpu_memory.fill.admit()
+        {
+            box_strokes(&item.mesh, matrix, waiting_wire, &mut draw.overlay.edges);
+            return true;
+        }
+        false
+    }
+
+    /// The selected polygons that tint `item`'s geometry: (whole item,
+    /// polygons, their symmetry half), or none when nothing fills.
+    fn picked_fill(
+        &self,
+        item: &operandi_core::Item,
+        selection: &operandi_core::Selection,
+        item_picked: &std::collections::HashSet<u64>,
+    ) -> Option<PickedFill> {
+        let mirror_faces = self.mirror_faces;
+        let item_style = self.item_style;
+        let selections_drawn = self.selections_drawn;
+        // Show Selections (Viewport Properties > Visibility).
+        let shows_filling = selections_drawn && self.display.settings.drawing.selected_filling;
+        (shows_filling
+            && ((selection.mode == Mode::Item && item_style && item_picked.contains(&item.id))
+                || (selection.mode == Mode::Polygon
+                    && selection.tag.is_none()
+                    && !selection.faces_of(item.id).is_empty())))
+        .then(|| {
+            let faces = if selection.mode == Mode::Polygon {
+                selection.faces_of(item.id).iter().copied().collect()
+            } else {
+                Default::default()
+            };
+            // Symmetry pairs belong to the primary.
+            let mirror = if selection.item == Some(item.id) {
+                mirror_faces.iter().copied().collect()
+            } else {
+                Default::default()
+            };
+            let picked: (
+                bool,
+                std::collections::BTreeSet<u32>,
+                std::collections::BTreeSet<u32>,
+            ) = (selection.mode == Mode::Item, faces, mirror);
+            picked
+        })
+    }
+
+    /// Fade Wireframe on Small Polygons: the corners of a dense inactive
+    /// mesh's box show where it is.
+    fn mark_dense_mesh(
+        &self,
+        draw: &mut crate::gpu::WorldDraw,
+        group: crate::gpu::LookGroup,
+        item: &operandi_core::Item,
+        matrix: glam::DMat4,
+    ) {
+        let r = self.r;
+        // An inactive mesh whose polygons are too small on screen
+        // for their wire keeps only its outline and sharp edges;
+        // the corners of its box show where it is (Fade
+        // Wireframe on Small Polygons, Jason 2026-11-13).
+        let inactive = &draw.looks[1];
+        if group == crate::gpu::LookGroup::Inactive
+            && inactive.fade_small_wire
+            && inactive.style != crate::view_display::Style::Wireframe
+            && inactive.overlay != crate::view_display::Overlay::None
+            && item.mesh.faces.len() >= DENSE_BOX_POLYGONS
+            && let Some((lo, hi)) = item.mesh.shared().bounds()
+            && too_dense_for_wire(
+                &self.camera.projector(r),
+                lo,
+                hi,
+                matrix,
+                item.mesh.faces.len(),
+            )
+        {
+            box_corner_strokes(
+                lo,
+                hi,
+                matrix,
+                crate::theme::viewport::dense_mesh_box(),
+                &mut draw.overlay.edges,
+            );
+        }
+    }
+
+    /// A big scene uploads as it builds and gives the built lists back.
+    /// Returns how many of `draw.items` the graphics card now has.
+    fn upload_built(
+        &mut self,
+        draw: &mut crate::gpu::WorldDraw,
+        mut sent: usize,
+        active_ids: &std::collections::HashSet<u64>,
+    ) -> usize {
+        // A big scene's first frame (or a rebuild of everything:
+        // a material or colour change) uploads as it goes and
+        // gives the built lists back, instead of holding every
+        // item's until the frame is drawn (big-scene-perf,
+        // 2026-11-29: the lists were over half its memory).
+        if self.resident_cache.pending_bytes() > crate::gpu_scene::RELEASE_BYTES
+            && let Some(gpu) = self.viewport_gpu.as_mut()
+        {
+            gpu.upload(&draw.items[sent..]);
+            self.resident_cache.release(
+                |id, generation| gpu.holds(id, generation),
+                active_ids,
+                crate::gpu_memory::list_budget(),
+            );
+            for (id, _, geometry, ..) in &mut draw.items[sent..] {
+                if let Some(now) = self.resident_cache.geometry(*id) {
+                    *geometry = now;
+                }
+            }
+            sent = draw.items.len();
+        }
+        sent
+    }
+
+    /// The pointer's marks on `item`: the whole-item rollover, the polygon
+    /// under the pointer, and the material group a dragged material would
+    /// land on.
+    fn add_item_rollovers(
+        &self,
+        draw: &mut crate::gpu::WorldDraw,
+        group: crate::gpu::LookGroup,
+        item: &operandi_core::Item,
+        matrix: glam::DMat4,
+        smooth: &Option<crate::subdivision_view::Surface>,
+    ) {
+        let hover = self.hover;
+        let polygon_rollovers = self.polygon_rollovers;
+        let item_style = self.item_style;
+        let item_outline = self.item_outline;
+        let whole_rollover = self.whole_rollover;
+        if whole_rollover == Some(item.id) {
+            if item_style {
+                draw.whole_rollover.insert(item.id);
+            }
+            if item_outline {
+                draw.outlined_rollover.insert(item.id);
+            }
+        }
+        // The rollover lies on the smooth surface: a patch
+        // item's is made when the pointer first rests on it.
+        let on_surface = |cache: &crate::subdivision_view::SubdivisionCache| {
+            smooth.clone().or_else(|| {
+                operandi_core::subdivision::has_smooth(&item.mesh)
+                    .then(|| cache.get(item))
+                    .flatten()
+            })
+        };
+        if let Some((id, f, _)) = hover
+            && id == item.id
+            && self.editor.session.live.is_none()
+            && polygon_rollovers
+        {
+            draw.overlay_look = group;
+            crate::gpu_scene::rollover(
+                item,
+                matrix,
+                f as usize,
+                on_surface(self.subdivision_cache).as_deref(),
+                &mut draw.overlay,
+            );
+        }
+        // PB-110: the material group a dragged material would
+        // land on, highlighted as a whole.
+        if let Some(drop) = &self.preset_browser.drop_hover
+            && drop.item == item.id
+        {
+            draw.overlay_look = group;
+            let smooth = on_surface(self.subdivision_cache);
+            for &f in &drop.faces {
+                crate::gpu_scene::rollover(item, matrix, f, smooth.as_deref(), &mut draw.overlay);
+            }
+        }
+    }
+
+    /// Each active mesh's point dots, depth-tested on the graphics card
+    /// instead of a ray cast per point per frame.
+    fn add_point_dots(
+        &mut self,
+        draw: &mut crate::gpu::WorldDraw,
+        selection: &operandi_core::Selection,
+        pass: &ItemPass,
+    ) {
+        let display_scene = self.display_scene;
+        let resident = self.resident;
+        let mirror_vertices = self.mirror_vertices;
+        let selections_drawn = self.selections_drawn;
+        let radii = self.radii;
+        let &ItemPass {
+            live,
+            ref active_ids,
+            ..
+        } = pass;
+        let topology = draw.topology;
+        let shows_selections = selections_drawn;
         for item in display_scene
             .items
             .iter()
@@ -540,7 +706,7 @@ impl WorldFrame<'_> {
             let Ok(matrix) = display_scene.world_matrix(item.id) else {
                 continue;
             };
-            let (item, matrix) = placed(item, matrix);
+            let (item, matrix) = self.placed(item, matrix);
             let item = &item;
             let mirror = if selection.item == Some(item.id) {
                 mirror_vertices.iter().copied().collect()
@@ -592,11 +758,26 @@ impl WorldFrame<'_> {
                         (v as usize) < n && !std::mem::replace(&mut seen[v as usize], true)
                     })
                     .count();
-                xray_from = (dots.len().saturating_sub(selected * 6)) as u32;
+                xray_from = (dots.len().saturating_sub(selected * CORNERS_PER_DOT)) as u32;
             }
             draw.dots
                 .push((item.id, generation, dots, placement, xray_from));
         }
+    }
+
+    /// Edge mode: the active items' creased, locked and selected edges,
+    /// depth-tested on the graphics card like the points.
+    fn add_edge_mode_edges(
+        &mut self,
+        draw: &mut crate::gpu::WorldDraw,
+        selection: &operandi_core::Selection,
+        pass: &ItemPass,
+    ) {
+        let display_scene = self.display_scene;
+        let resident = self.resident;
+        let selections_drawn = self.selections_drawn;
+        let active_ids = &pass.active_ids;
+        let shows_selections = selections_drawn;
         // Edge mode: the active item's creased and selected edges,
         // depth-tested on the graphics card like the points (a CPU
         // hidden-line test needs the picking surface, which a drag
@@ -608,7 +789,7 @@ impl WorldFrame<'_> {
             let Ok(matrix) = display_scene.world_matrix(item.id) else {
                 continue;
             };
-            let (item, matrix) = placed(item, matrix);
+            let (item, matrix) = self.placed(item, matrix);
             let item = &item;
             // On the smooth surface where the edge has one (the
             // cage floats off it), else on the cage.
@@ -665,8 +846,10 @@ impl WorldFrame<'_> {
                             out,
                             pa,
                             pb,
-                            1.5 + 2. * w,
-                            palette::edge_weight().gamma_multiply(0.35 + 0.65 * w),
+                            WEIGHTED_EDGE_WIDTH[0] + WEIGHTED_EDGE_WIDTH[1] * w,
+                            palette::edge_weight().gamma_multiply(
+                                WEIGHTED_EDGE_BRIGHTNESS[0] + WEIGHTED_EDGE_BRIGHTNESS[1] * w,
+                            ),
                         );
                     }
                 }
@@ -674,7 +857,13 @@ impl WorldFrame<'_> {
             for (edge, segments) in &paths {
                 if locked.contains(edge) {
                     for &(pa, pb) in segments {
-                        crate::gpu_scene::stroke_width(out, pa, pb, 2., palette::locked());
+                        crate::gpu_scene::stroke_width(
+                            out,
+                            pa,
+                            pb,
+                            HIGHLIGHT_EDGE_WIDTH,
+                            palette::locked(),
+                        );
                     }
                 }
             }
@@ -687,20 +876,35 @@ impl WorldFrame<'_> {
                         // line (2 device px standard, 4 on Retina)
                         // fully covers the 1-device-pixel plain wire
                         // (`plain_wire_width`).
-                        crate::gpu_scene::stroke_width(out, pa, pb, 2., palette::selection());
+                        crate::gpu_scene::stroke_width(
+                            out,
+                            pa,
+                            pb,
+                            HIGHLIGHT_EDGE_WIDTH,
+                            palette::selection(),
+                        );
                         crate::gpu_scene::stroke_width(
                             &mut draw.xray_edges,
                             pa,
                             pb,
-                            2.,
+                            HIGHLIGHT_EDGE_WIDTH,
                             palette::selection(),
                         );
                     }
                 }
             }
         }
-        // Tag selection modes: the selected regions' outline in the
-        // selection colour, depth-tested like selected edges.
+    }
+
+    /// Tag selection modes: the selected regions' outline in the selection
+    /// colour, depth-tested like selected edges.
+    fn add_tag_outline(
+        &mut self,
+        draw: &mut crate::gpu::WorldDraw,
+        selection: &operandi_core::Selection,
+    ) {
+        let display_scene = self.display_scene;
+        let resident = self.resident;
         if selection.tag.is_some()
             && selection.mode == Mode::Polygon
             && let Some(item) = display_scene
@@ -709,7 +913,7 @@ impl WorldFrame<'_> {
                 .find(|i| Some(i.id) == selection.item && resident.contains(&i.id))
             && let Ok(matrix) = display_scene.world_matrix(item.id)
         {
-            let (item, matrix) = placed(item, matrix);
+            let (item, matrix) = self.placed(item, matrix);
             let item = &item;
             let wanted = crate::tag_mode_ui::outline(
                 item,
@@ -725,21 +929,22 @@ impl WorldFrame<'_> {
             for (_, segments) in &paths {
                 for &(pa, pb) in segments {
                     let out = &mut draw.overlay.edges;
-                    crate::gpu_scene::stroke_width(out, pa, pb, 2.5, palette::selection());
+                    crate::gpu_scene::stroke_width(
+                        out,
+                        pa,
+                        pb,
+                        TAG_OUTLINE_WIDTH,
+                        palette::selection(),
+                    );
                     crate::gpu_scene::stroke_width(
                         &mut draw.xray_edges,
                         pa,
                         pb,
-                        2.,
+                        HIGHLIGHT_EDGE_WIDTH,
                         palette::selection(),
                     );
                 }
             }
         }
-        self.resident_cache.retain(held);
-        if self.resident_cache.deferred() {
-            ctx.request_repaint();
-        }
-        draw
     }
 }

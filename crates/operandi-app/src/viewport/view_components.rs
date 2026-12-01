@@ -4,13 +4,13 @@
 //! them. Was a section of `view_ui` (untangle batch 7).
 use super::*;
 
-/// The width of a selected or pre-highlighted edge drawn with the painter.
-const HIGHLIGHT_EDGE_WIDTH: f32 = 2.;
+/// The width of a selected, locked or pre-highlighted edge, in points.
+pub(super) const HIGHLIGHT_EDGE_WIDTH: f32 = 2.;
 /// EW-08: a weighted edge's brightness, as [at no weight, added at full
 /// weight].
-const WEIGHTED_EDGE_BRIGHTNESS: [f32; 2] = [0.35, 0.65];
+pub(super) const WEIGHTED_EDGE_BRIGHTNESS: [f32; 2] = [0.35, 0.65];
 /// EW-08: a weighted edge's width, as [at no weight, added at full weight].
-const WEIGHTED_EDGE_WIDTH: [f32; 2] = [1.5, 2.];
+pub(super) const WEIGHTED_EDGE_WIDTH: [f32; 2] = [1.5, 2.];
 /// A highlighted cage edge is cut into this many pieces, each hidden or
 /// shown on its own, so an edge half behind the mesh draws half.
 const HIDDEN_LINE_STEPS: u32 = 32;
