@@ -726,6 +726,13 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `mesh` (integer): Accepted, not used yet.
 - **`deformer.rebind`** — Rebind a Wrap mesh operation, as its Rebind button does: stick each point of the step's input to its nearest spot on the Target as they are now, and save that binding with the step. Refuses when the op isn't a Wrap or has no Target.
   - `deformer` (string): The Wrap op, op:<item>:<op>; default the selected one.
+- **`operandi.curveDeformer.clearCurve`** — Set the Curve Item of a Spline Deformer, Bezier Deformer or Curve Constraint step back to none: it follows the mesh's own curves again. One undo step.
+  - `deformer` (string): The step, op:<item>:<op>; default the selected one.
+- **`operandi.curveDeformer.query`** — Read the Spline Deformer, Bezier Deformer and Curve Constraint steps as JSON: steps (item, name, op, deformer, type, curveItem, index, source own/item/missing, and with a Curve Item its curveItemName and curves; problem when the step has one). item limits it to one item's steps.
+  - `item` (integer): Only this item's steps.
+- **`operandi.curveDeformer.setCurve`** — Make a Spline Deformer, Bezier Deformer or Curve Constraint step follow a curve of another mesh item (Curve Index counts that item's curves), live where the item sits and as its own stack shapes it. curve:0 goes back to the mesh's own curves. One undo step.
+  - `deformer` (string): The step, op:<item>:<op>; default the selected one.
+  - `curve` (integer): The curve item's id; 0 clears it.
 - **`cable.simulate`** — Simulate a Cable Sim mesh operation, as its Simulate button does: pin the drawn cable's ends to parts of the scene, solve every sample from Start Frame to End Frame with collision, and save the bake with the step. Refuses when the op isn't a Cable Sim or no end can be pinned.
   - `deformer` (string): The Cable Sim op, op:<item>:<op>; default the selected one.
 - **`cable.assignSlots`** — Write the slot order that sorts the wires round each sheath mouth by their exit angle (at the current time) into the Cable Geometry step's Slot Order, as its Assign Slots button does. Refuses when the op isn't a Cable Geometry or there is nothing to sort.

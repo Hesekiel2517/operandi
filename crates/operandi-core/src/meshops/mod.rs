@@ -35,6 +35,7 @@ pub(crate) mod meshop_curve_fill;
 pub(crate) mod meshop_curve_rebuild;
 pub(crate) mod meshop_curve_rebuild_spans;
 pub(crate) mod meshop_curve_slice;
+pub mod meshop_curve_source;
 pub(crate) mod meshop_curve_sweep;
 pub(crate) mod meshop_curve_winding;
 pub(crate) mod meshop_cutter_common;

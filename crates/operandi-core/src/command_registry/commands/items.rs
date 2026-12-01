@@ -397,6 +397,39 @@ pub(super) const COMMANDS: &[Entry] = &[
             )],
         )
         .example("deformer.rebind deformer:op:2:5"),
+    // The curve deformers' Curve Item (meshop_curve_source.rs; deformer
+    // sources step 5), Operandi's own names, reachable over MCP.
+    script("operandi.curveDeformer.clearCurve", Modeling, "Clears a curve deformer step's Curve Item, so it follows the mesh's own curves again.")
+        .on_editor(
+            "Set the Curve Item of a Spline Deformer, Bezier Deformer or Curve Constraint step back to none: it follows the mesh's own curves again. One undo step.",
+            &[jopt("deformer", "string", "The step, op:<item>:<op>; default the selected one.")],
+            crate::meshop_curve_source::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.curveDeformer.clearCurve deformer:op:2:5"),
+    script("operandi.curveDeformer.query", Modeling, "Reads every curve deformer step and where its curve comes from, as JSON (UIC-163).")
+        .on_editor(
+            "Read the Spline Deformer, Bezier Deformer and Curve Constraint steps as JSON: steps (item, name, op, deformer, type, curveItem, index, source own/item/missing, and with a Curve Item its curveItemName and curves; problem when the step has one). item limits it to one item's steps.",
+            &[jopt("item", "integer", "Only this item's steps.")],
+            crate::meshop_curve_source::run,
+        )
+        .query()
+        .quiet()
+        .operandi()
+        .example("operandi.curveDeformer.query"),
+    script("operandi.curveDeformer.setCurve", Modeling, "Sets a curve deformer step's Curve Item: the other mesh item whose curve it follows.")
+        .on_editor(
+            "Make a Spline Deformer, Bezier Deformer or Curve Constraint step follow a curve of another mesh item (Curve Index counts that item's curves), live where the item sits and as its own stack shapes it. curve:0 goes back to the mesh's own curves. One undo step.",
+            &[
+            jopt("deformer", "string", "The step, op:<item>:<op>; default the selected one."),
+            jopt("curve", "integer", "The curve item's id; 0 clears it."),
+        ],
+            crate::meshop_curve_source::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.curveDeformer.setCurve deformer:op:2:5 curve:7"),
     // Cable Sim's Simulate button as a command (qkCableKit port).
     script("cable.simulate", Modeling, "Bakes a Cable Sim mesh operation over its frame range.")
         .operandi()
