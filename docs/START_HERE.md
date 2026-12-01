@@ -150,6 +150,5 @@ belongs in the code's own comments and in `docs/`.
   in a private repository. The tests that read them only build when it's
   present. The code comments and tests are the public record of the
   behaviour.
-- Some very large files (`gpu_scene.rs`, `window_layout/` files,
-  `viewport/view_ui.rs`, `pointer_input.rs`) are due to be split.
-  Their READMEs are kept short until that happens.
+- Some very large files (`gpu_scene.rs`, `window_layout/` files) are
+  due to be split. Their READMEs are kept short until that happens.
