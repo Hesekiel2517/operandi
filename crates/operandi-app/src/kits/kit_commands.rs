@@ -70,7 +70,7 @@ impl Operandi {
     /// `restart` start again (a new version, `operandi.kit.reload`).
     fn reload_kits_restarting(&mut self, restart: &[String]) -> Vec<String> {
         let paths = self.environment.paths();
-        operandi_core::kit_hydra::set_library_folders(
+        operandi_core::kits::kit_hydra::set_library_folders(
             crate::settings::kit_library_preferences::load_folders(paths),
         );
         let found = kit_folder::discover_all(&paths.kits(), paths.bundled_kits().as_deref());

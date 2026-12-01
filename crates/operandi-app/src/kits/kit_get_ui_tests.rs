@@ -5,7 +5,7 @@
 use crate::online_library::Fetch;
 use crate::*;
 use operandi_core::kit_folder::{self, KitState};
-use operandi_core::kit_get;
+use operandi_core::kits::kit_get;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};

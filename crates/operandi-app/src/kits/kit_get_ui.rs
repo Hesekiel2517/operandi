@@ -11,7 +11,7 @@
 //! note show each step, and errors say plainly what's missing (no
 //! network, no release yet, nothing for this computer).
 use crate::online_library::Fetch;
-use operandi_core::kit_get::{self, GettableKit};
+use operandi_core::kits::kit_get::{self, GettableKit};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};

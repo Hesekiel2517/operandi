@@ -13,8 +13,8 @@
 use super::*;
 use operandi_core::camera_light::{LightKind, LightSettings};
 use operandi_core::kit_folder::{self, KitState};
-use operandi_core::kit_hydra;
 use operandi_core::kit_render::{self, KitRenderer};
+use operandi_core::kits::kit_hydra;
 use operandi_core::shader_tree::NodeKind;
 use operandi_core::{Command, Editor, Mesh, Transform};
 use std::path::PathBuf;

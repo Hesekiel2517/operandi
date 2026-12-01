@@ -2,8 +2,8 @@
 //! table, the helper's environment as kits turn on and off, and finding
 //! a library folder (the Arnold kit and Autodesk's Arnold).
 use operandi_core::kit_folder::{self, KitState};
-use operandi_core::kit_hydra::{self, LIBRARIES_ENV, PLUGIN_PATHS_ENV};
 use operandi_core::kit_manifest::KitManifest;
+use operandi_core::kits::kit_hydra::{self, LIBRARIES_ENV, PLUGIN_PATHS_ENV};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

@@ -319,13 +319,9 @@ pub use polygon_subdivide::{
 pub use polygon_triple::*;
 pub use set_position::*;
 pub use skeleton_tool::{SkeletonMode, SkeletonOptions, SkeletonOutcome, skeleton_geometry};
-mod kits;
+pub mod kits;
 #[allow(unused_imports)]
 pub use kits::kit_fields;
-#[allow(unused_imports)]
-pub use kits::kit_get;
-#[allow(unused_imports)]
-pub use kits::kit_hydra;
 #[allow(unused_imports)]
 pub use kits::kit_meshop;
 #[allow(unused_imports)]

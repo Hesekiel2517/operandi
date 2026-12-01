@@ -7,7 +7,7 @@
 use crate::prefs_file::PrefsFile;
 use crate::unavailable::Gate;
 use eframe::egui;
-use operandi_core::kit_hydra::{self, LibraryCheck};
+use operandi_core::kits::kit_hydra::{self, LibraryCheck};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -243,7 +243,7 @@ impl crate::Operandi {
 
 /// A kit Operandi can get, and whether it's here already.
 struct Gettable {
-    kit: &'static operandi_core::kit_get::GettableKit,
+    kit: &'static operandi_core::kits::kit_get::GettableKit,
     /// Installed: `Some(on)`.
     installed: Option<bool>,
 }
@@ -254,7 +254,7 @@ impl crate::Operandi {
         let paths = self.environment.paths();
         let state = operandi_core::kit_folder::KitState::read(&paths.kit_state());
         let found = operandi_core::kit_folder::discover(&paths.kits());
-        operandi_core::kit_get::GETTABLE
+        operandi_core::kits::kit_get::GETTABLE
             .iter()
             .map(|kit| Gettable {
                 kit,
