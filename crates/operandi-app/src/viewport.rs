@@ -22,6 +22,7 @@ mod view_components;
 mod view_grids;
 mod view_overlays;
 mod view_pen_draft;
+mod view_projected;
 mod view_tool_handles;
 mod view_ui;
 mod view_world;
