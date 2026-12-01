@@ -212,7 +212,6 @@ pub fn export(path: &Path, scene: &Scene, format: ExportFormat) -> Result<Export
     if plan.polygons == 0 && plan.curves == 0 && !references {
         return Err("Nothing to export: no item has polygons or curves".into());
     }
-    let mut plan = plan;
     let mut notes = plan.notes.clone();
     write_file(path, &mut plan, format, scene, &mut notes)?;
     Ok(ExportReport {
