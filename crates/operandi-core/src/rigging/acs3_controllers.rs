@@ -308,6 +308,9 @@ pub fn plan(rig: &CharacterRig) -> Vec<ControllerPlan> {
 /// The look of the controller with `role` (None if the template has no
 /// such controller).
 pub fn look(rig: &CharacterRig, role: &str) -> Option<Look> {
+    if crate::acs3_ik::is_ik_role(role) {
+        return crate::acs3_ik::look(role);
+    }
     plan(rig)
         .into_iter()
         .find(|p| p.role == role)
@@ -414,16 +417,25 @@ pub fn build(scene: &mut Scene, root: u64) -> Result<()> {
         .controllers
         .iter()
         .filter(|p| !made.iter().any(|m| m.role == p.role))
+        .filter(|p| !crate::acs3_ik::is_ik_role(&p.role))
         .map(|p| p.item)
         .filter(|id| scene.item(*id).is_some())
         .collect();
     if !stale.is_empty() {
         scene.delete_items(&stale, crate::item_delete::ChildrenOnDelete::MoveToRoot)?;
     }
+    // The IK controllers are acs3_ik's to keep (it runs last).
+    made.extend(
+        rig.controllers
+            .iter()
+            .filter(|p| crate::acs3_ik::is_ik_role(&p.role))
+            .cloned(),
+    );
     let c = scene.character_rig_mut(root).expect("checked");
     c.controllers = made;
     c.controllers_group = Some(group);
-    crate::acs3_spline_spine::build(scene, root)
+    crate::acs3_spline_spine::build(scene, root)?;
+    crate::acs3_ik::build(scene, root)
 }
 
 /// Gives item `id` world matrix `world` (rotation and place; unit scale).

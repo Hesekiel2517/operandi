@@ -86,3 +86,9 @@ stack of boxes (body, two arms, two legs, head) is fine.
     vertebra turns and the ones above follow, and the ring stays on its
     vertebra while you drag. No helper locators show in any context.
     Cmd+Z after each: one step back.
+16. **IK legs (phase 2 step 3).** In Animate Context, select
+    Left.Leg_RevHeel (the box at the left heel) and move it up and forward:
+    the foot follows and the knee bends forward towards the small ball in
+    front of it. Turn Left.Leg_RevFootBall forward: the heel lifts and the
+    toes stay on the floor. Move Left.Leg_UpVector sideways: the knee turns
+    with it. Cmd+Z each.
