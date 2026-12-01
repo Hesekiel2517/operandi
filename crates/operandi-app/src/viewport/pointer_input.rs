@@ -459,36 +459,13 @@ impl Operandi {
                         });
                         continue;
                     }
-                    // MN-03.2: a transform tool's right-drag, where its row in
-                    // the hauls table has no right button, sets up the falloff
-                    // in use: Linear from the press to the pointer, Radial and
-                    // Cylinder around the press, Screen's circle.
+                    // MN-03.2 / RB-08/09: the falloff's right drag; FO-47:
+                    // Soft Selection Radius; UIC-320: a transform tool's
+                    // right press places the Action Center
+                    // (right_press_center.rs).
                     if button == PointerButton::Secondary
                         && input::navigation(modifiers).is_none()
-                        && let Some(kind) = self.right_drag_falloff_setup(pos, r)
-                    {
-                        self.navigation = Some(input::Navigation {
-                            kind,
-                            start: pos,
-                            last: pos,
-                            modifiers,
-                            button,
-                        });
-                        continue;
-                    }
-                    // FO-47 / FO-Q05 (provisional): with a Soft Selection
-                    // falloff under a live tool, a right-drag changes
-                    // Radius, right for more, left for less.
-                    if button == PointerButton::Secondary
-                        && input::navigation(modifiers).is_none()
-                        && let Some((layer, f)) = falloff_panel::soft_selection_layer(&self.editor)
-                        && self
-                            .editor
-                            .session
-                            .live
-                            .as_ref()
-                            .is_some_and(|l| l.tool.card().layers.falloff)
-                        && let Some(kind) = self.begin_falloff_radius(layer, f.radius, pos, r)
+                        && let Some(kind) = self.right_press_tool(pos, r, modifiers)
                     {
                         self.navigation = Some(input::Navigation {
                             kind,

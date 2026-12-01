@@ -335,8 +335,16 @@ impl Operandi {
         r: Rect,
         snapped: bool,
     ) -> input::GestureKind {
-        let Some(point) = self.center_press_point(self.transform_handle_center(), pos, r) else {
+        if !self.place_center(tool, pos, r, snapped) {
             return input::GestureKind::Blocked;
+        }
+        self.free_transform_drag(tool)
+    }
+    /// The placement half of `place_center_press`, shared with the right
+    /// press (UIC-320, RB-02). False when nothing was placed.
+    pub(super) fn place_center(&mut self, tool: Tool, pos: Pos2, r: Rect, snapped: bool) -> bool {
+        let Some(point) = self.center_press_point(self.transform_handle_center(), pos, r) else {
+            return false;
         };
         // The step so far is kept before the centre moves, so the snap
         // below sees the mesh as it now is.
@@ -350,15 +358,11 @@ impl Operandi {
         } else {
             point
         };
-        let placed = if snapped {
+        if snapped {
             self.run_ok(Command::SetActionCenter(point))
         } else {
             self.run_ok(Command::ActionContext(self.screen_context(point)))
-        };
-        if !placed {
-            return input::GestureKind::Blocked;
         }
-        self.free_transform_drag(tool)
     }
     /// Where a press at `pos` puts the tool's centre, before any snap: on
     /// the work plane this view draws on (XZ, YZ or XY through the work
@@ -397,6 +401,15 @@ impl Operandi {
     /// done before the press is kept as its own step, as for a placed
     /// centre.
     pub(super) fn element_press(&mut self, tool: Tool, pos: Pos2, r: Rect) -> input::GestureKind {
+        if !self.pick_element_center(tool, pos, r) {
+            return input::GestureKind::Blocked;
+        }
+        self.free_transform_drag(tool)
+    }
+    /// The pick half of `element_press`, shared with the right press
+    /// (UIC-320, RB-02). False only when the pick was refused; a press on
+    /// empty space changes nothing and is not a refusal.
+    pub(super) fn pick_element_center(&mut self, tool: Tool, pos: Pos2, r: Rect) -> bool {
         let picked = self.element_pick_any(pos, r).and_then(|pick| {
             operandi_core::element_frame(&self.editor.scene, pick.grab.item, pick.grab.element).ok()
         });
@@ -409,11 +422,9 @@ impl Operandi {
                 self.run(Command::Drop);
                 self.activate(tool);
             }
-            if !self.run_ok(Command::ActionContext(context)) {
-                return input::GestureKind::Blocked;
-            }
+            return self.run_ok(Command::ActionContext(context));
         }
-        self.free_transform_drag(tool)
+        true
     }
     /// FO-45: an Element falloff press picks the element under the pointer
     /// (the falloff's Mode decides which kinds), puts the action centre on

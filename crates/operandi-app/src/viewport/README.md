@@ -16,6 +16,9 @@ for the current layout after that lands.
 - `handles.rs`, `handle_drag.rs`, `plane_handles.rs`: the live tool's
   handles and dragging them. Tool-specific handles: `*_handles.rs`,
   `bend_view.rs`, `tweak_view.rs`.
+- `center_drag.rs`, `right_press_center.rs`: placing the Action Center
+  with a left press off the handle and with a right press (UIC-318,
+  UIC-320).
 - `pick.rs`, `pick_glyphs.rs`, `select_click.rs`, `lasso_select.rs`:
   picking and clicking.
 - `gesture.rs`, `nav_cursor.rs`: navigation gestures.
