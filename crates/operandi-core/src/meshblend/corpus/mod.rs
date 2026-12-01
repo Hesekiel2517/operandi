@@ -1,11 +1,23 @@
-//! The B0 corpus: small original scenes, one per acceptance case in
-//! meshblend-2026-11-24 `cases.json` (BLD-C01..C27) and per row of
+//! The MeshBlend test corpus: small original scenes, one per acceptance
+//! case in meshblend-2026-11-24 `cases.json` (BLD-C01..C27) and per row of
 //! FAILURES.md that a scene can show. Only the inputs live here; what each
-//! case expects is in the spec.
-use super::poly;
-use super::sharp::{Role, Source};
+//! case expects is in the spec. Tests only; nothing here is reachable from
+//! the UI.
+//!
+//! This was the B0 spike (`meshblend_spike`, PLAN.md phase B0), which
+//! compared two strip prototypes so Jason could pick the strip method
+//! (Q07). Prototype D won and became [`super::strips`]; the losing
+//! prototype and the comparison run were removed in untangle batch 6.
+//! What's left: the scenes, [`sharp`] (a plain sharp union of a scene's
+//! sources, for the corpus checks) and [`picture`] (PNG drawings for
+//! debugging).
+pub mod picture;
+pub mod sharp;
+
+use super::strips::poly;
 use crate::Mesh;
 use glam::DVec3;
+use sharp::{Role, Source};
 
 /// One scene: sources and strip settings.
 #[derive(Clone, Debug)]

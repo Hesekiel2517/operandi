@@ -21,13 +21,13 @@
 //!    is a closed mesh of quads and triangles (ST-13, ST-10).
 use glam::DVec3;
 use operandi_core::mesh_stack::{OpStatus, Runtime};
+use operandi_core::meshblend::check;
 use operandi_core::meshblend::{MeshBlendCommand, Recipe, Role, recipe_of};
-use operandi_core::meshblend_spike::check;
 use operandi_core::{Command, Editor, Mesh, persistence};
 
 /// A subdivision-surface box (Tab on), so MeshBlend reads it smooth.
 fn boxed(centre: [f64; 3]) -> Mesh {
-    smooth(operandi_core::meshblend_spike::corpus::boxed(
+    smooth(operandi_core::meshblend::corpus::boxed(
         centre,
         [1., 1., 1.],
         [2, 2, 2],
@@ -199,7 +199,7 @@ fn an_open_source_is_left_out_with_a_reason() {
     let mut e = Editor::default();
     let open = mesh(
         &mut e,
-        smooth(operandi_core::meshblend_spike::corpus::boxed(
+        smooth(operandi_core::meshblend::corpus::boxed(
             [0.; 3], [1.; 3], [2; 3], true,
         )),
     );
@@ -487,11 +487,11 @@ fn plain_polygons_blend_as_they_are() {
     let mut e = Editor::default();
     let cube = mesh(
         &mut e,
-        operandi_core::meshblend_spike::corpus::boxed([0.; 3], [1.; 3], [1; 3], false),
+        operandi_core::meshblend::corpus::boxed([0.; 3], [1.; 3], [1; 3], false),
     );
     let cyl = mesh(
         &mut e,
-        operandi_core::meshblend_spike::corpus::cylinder([0.3, 0.5, 0.3], 0.3, 0.8, 24, 1),
+        operandi_core::meshblend::corpus::cylinder([0.3, 0.5, 0.3], 0.3, 0.8, 24, 1),
     );
     e.scene.select_item(Some(cube));
     e.scene.toggle_item(cyl);

@@ -1,4 +1,5 @@
-//! Smooth sources and the sharp boolean both strip prototypes start from.
+//! Smooth sources and their sharp boolean, for the corpus checks (the
+//! B0 spike's shared first stage).
 //!
 //! * SB-20: each source becomes its Catmull-Clark surface at the scene's
 //!   level (0 = the cage, n-gons split, SB-21).
@@ -212,6 +213,19 @@ pub fn build(sources: &[Source], level: u8) -> Result<Sharp> {
 }
 
 impl Sharp {
+    /// This result as the strip builder's input (`meshblend::strips`),
+    /// sources numbered as items 0, 1, ...
+    pub fn joined(&self) -> crate::meshblend::strips::Joined {
+        crate::meshblend::strips::Joined {
+            pos: self.pos.clone(),
+            tris: self.tris.clone(),
+            source: self.source.clone(),
+            face: self.face.clone(),
+            names: self.names.clone(),
+            items: (0..self.names.len() as u64).collect(),
+        }
+    }
+
     /// The sharp result as polygons: triangles only, unwelded nothing.
     pub fn mesh(&self) -> Mesh {
         Mesh {
@@ -219,7 +233,7 @@ impl Sharp {
             faces: self
                 .tris
                 .iter()
-                .map(|t| super::poly(t.to_vec()))
+                .map(|t| crate::meshblend::strips::poly(t.to_vec()))
                 .collect::<Vec<_>>()
                 .into(),
             ..Default::default()

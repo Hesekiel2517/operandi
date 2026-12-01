@@ -475,8 +475,8 @@ mod mesh_stack_stress;
 mod mesh_stack_tools;
 #[path = "meshblend.rs"]
 mod meshblend;
-#[path = "meshblend_spike.rs"]
-mod meshblend_spike;
+#[path = "meshblend_corpus.rs"]
+mod meshblend_corpus;
 #[path = "meshblend_strips.rs"]
 mod meshblend_strips;
 #[path = "meshop_arc.rs"]

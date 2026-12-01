@@ -385,7 +385,6 @@ pub use kits::{
 #[path = "scene_items/kit_item.rs"]
 pub mod kit_item;
 pub mod meshblend;
-pub mod meshblend_spike;
 #[path = "scene_items/scene_time.rs"]
 pub mod scene_time;
 #[path = "scene_items/splat_bake_sequence.rs"]
