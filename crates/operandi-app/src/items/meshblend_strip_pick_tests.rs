@@ -361,3 +361,28 @@ fn a_corner_patch_shows_selected_with_all_its_strips() {
         );
     }
 }
+
+/// Found in the QA app (2026-12-01): in Item mode with no tool, a press
+/// on an item goes to Drop Action first (DA-4), which keeps it until the
+/// release, so Pick Strips never saw a click. While Pick Strips is on,
+/// Drop Action leaves the press to it; off, a press on the item is a drop
+/// as before.
+#[test]
+fn in_item_mode_a_press_is_the_strip_pickers_while_pick_strips_is_on() {
+    let (mut a, blend, r) = two();
+    a.run(Command::Mode(operandi_core::Mode::Item));
+    let at = over(&a, blend, r, |s| s == Some(0));
+    assert!(
+        a.drop_press(at, r, Modifiers::NONE),
+        "off: the press on the item starts a drop"
+    );
+    a.drop_drag = None;
+    a.strip_pick.picking = true;
+    assert!(
+        !a.drop_press(at, r, Modifiers::NONE),
+        "on: Drop Action leaves the press to Pick Strips"
+    );
+    let id = last_strips(&values(&a, blend))[0].id.clone();
+    assert!(press(&mut a, at, r, Modifiers::NONE, 0.));
+    assert!(a.strip_pick.is_selected(&id), "{}", a.status);
+}
