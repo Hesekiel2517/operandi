@@ -116,6 +116,17 @@ or framework file is used or bundled. On macOS, libloading 0.8.9 (ISC,
 already in the tree through wgpu) loads the 3DxWare client framework at
 run time when the user has installed it.
 
+Pure-Rust USD reader prototype (2026-12-01, branch usd-rust-reader, USD
+roadmap step 7, #231): openusd 0.9.0 and openusd-schemas 0.9.0 (both MIT,
+<https://github.com/mxpv/openusd>), optional in `operandi-usd` behind the
+`usd-reader-rs` feature and off in every default build. They bring 25
+more crates new to the tree, all under MIT, Apache-2.0 or a choice that
+includes one of them (Unlicense OR MIT, CC0-1.0 OR MIT-0 OR Apache-2.0),
+among them logos, lz4_flex, zip, derive_more and strum; openusd-build is
+their build-time schema generator. No C++ and no
+OpenUSD code; the crates are their authors' own Rust implementation of the
+USD file formats and composition.
+
 One transitive dependency, block 0.1.6 (through Metal bindings), emits a future Rust
 compatibility warning; the current build passes. Milestone 1 had no authored unsafe Rust or FFI. Milestone 1.1 adds one bounded macOS termination adapter, described below.
 

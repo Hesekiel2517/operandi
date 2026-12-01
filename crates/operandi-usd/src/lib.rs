@@ -60,6 +60,10 @@ mod plan_tests;
 pub mod point_instancer;
 #[cfg(all(test, feature = "usd"))]
 mod point_instancer_tests;
+#[cfg(feature = "usd-reader-rs")]
+pub mod read_rs;
+#[cfg(all(test, feature = "usd-reader-rs"))]
+mod read_rs_tests;
 pub mod render_usd;
 #[cfg(all(test, feature = "usd"))]
 mod render_usd_tests;
@@ -112,28 +116,60 @@ pub fn import(
     path: &Path,
     options: &interchange::UsdImportOptions,
 ) -> Result<interchange::Imported> {
-    #[cfg(feature = "usd")]
+    #[cfg(any(feature = "usd", feature = "usd-reader-rs"))]
     {
-        let stage = ffi::read(path)?;
+        let stage = read_stage(path)?;
         import::build(&stage, path, options, &FileAssets)
     }
-    #[cfg(not(feature = "usd"))]
+    #[cfg(not(any(feature = "usd", feature = "usd-reader-rs")))]
     {
         let _ = (path, options);
         Err("This build of Operandi doesn't include USD support".into())
     }
 }
 
-/// Pictures on disk and inside .usdz packages, through OpenUSD.
-#[cfg(feature = "usd")]
+/// Which reader import uses: the pure-Rust one (`usd-reader-rs`) when it is
+/// the only one built in, or when OPERANDI_USD_READER=rust picks it over
+/// the C++ bridge's.
+#[cfg(feature = "usd-reader-rs")]
+fn rust_reader() -> bool {
+    !cfg!(feature = "usd") || std::env::var("OPERANDI_USD_READER").is_ok_and(|v| v == "rust")
+}
+
+/// Reads `path` with the reader this build uses.
+#[cfg(any(feature = "usd", feature = "usd-reader-rs"))]
+pub fn read_stage(path: &Path) -> Result<stage::StageData> {
+    #[cfg(feature = "usd-reader-rs")]
+    if rust_reader() {
+        return read_rs::read(path);
+    }
+    #[cfg(feature = "usd")]
+    {
+        ffi::read(path)
+    }
+    #[cfg(not(feature = "usd"))]
+    unreachable!("rust_reader() is always true without the C++ bridge")
+}
+
+/// Pictures on disk and inside .usdz packages.
+#[cfg(any(feature = "usd", feature = "usd-reader-rs"))]
 struct FileAssets;
-#[cfg(feature = "usd")]
+#[cfg(any(feature = "usd", feature = "usd-reader-rs"))]
 impl import::Assets for FileAssets {
     fn image_size(&self, path: &Path) -> Option<(u32, u32)> {
         image::image_dimensions(path).ok()
     }
     fn copy_packaged(&self, resolved: &str, destination: &Path) -> Result<()> {
-        ffi::copy_asset(resolved, destination)
+        #[cfg(feature = "usd-reader-rs")]
+        if rust_reader() {
+            return read_rs::copy_asset(resolved, destination);
+        }
+        #[cfg(feature = "usd")]
+        {
+            ffi::copy_asset(resolved, destination)
+        }
+        #[cfg(not(feature = "usd"))]
+        unreachable!("rust_reader() is always true without the C++ bridge")
     }
 }
 

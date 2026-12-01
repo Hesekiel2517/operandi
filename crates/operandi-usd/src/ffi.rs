@@ -147,6 +147,12 @@ pub struct OuReader {
 /// Reads the USD file at `path` into a [`StageData`] (the bridge walks the
 /// stage once; its description and buffers are copied out, then freed).
 pub fn read(path: &Path) -> Result<crate::stage::StageData> {
+    let (json, buffers) = read_raw(path)?;
+    crate::stage::StageData::parse(&json, buffers)
+}
+
+/// The reader's JSON and buffers as it hands them over, before parsing.
+pub fn read_raw(path: &Path) -> Result<(String, Vec<Vec<u8>>)> {
     ready()?;
     let c_path = c_string(&path.to_string_lossy());
     let mut error = [0 as c_char; TEXT_LEN];
@@ -177,7 +183,7 @@ pub fn read(path: &Path) -> Result<crate::stage::StageData> {
             });
         }
         ou_read_free(reader);
-        crate::stage::StageData::parse(&json, buffers)
+        Ok((json, buffers))
     }
 }
 
