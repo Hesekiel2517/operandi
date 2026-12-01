@@ -229,3 +229,109 @@ fn acs_spline_spine_through_the_bridge() {
     .unwrap_err();
     assert!(e.contains("isn't one of the rig's controllers"), "{e}");
 }
+
+#[test]
+fn acs_stretch_and_panels_through_the_bridge() {
+    // ACS3 port phase 2 step 5: the stretch and panel controllers are
+    // driven by command_run (controllerScale, panelSet, ikfk) and read back
+    // with operandi.acs.query (panels, stretchScale, posed joints).
+    let mut b = Bridge::new();
+    run(&mut b, "operandi.acs.rigAdd", json!({"height": 2.0}));
+    let root = rig(&mut b)["root"].as_u64().unwrap();
+    run(&mut b, "operandi.acs.build", json!({"rig": root}));
+    run(
+        &mut b,
+        "operandi.acs.context",
+        json!({"rig": root, "context": "animate"}),
+    );
+    let r = rig(&mut b);
+    assert_eq!(
+        part(&r["controllers"], "leg.L.stretch")["name"],
+        "Left.Leg_Stretch (Ctrl)"
+    );
+    let panel = part(&r["panels"], "leg.L.panel");
+    assert_eq!(panel["channels"]["IKFKBlend"], 1.0);
+    assert_eq!(panel["channels"]["IKStretching"], 0.0);
+    assert_eq!(r["stretchScale"]["root.C.stretch"], json!([1.0, 1.0, 1.0]));
+
+    // The arm to FK (its default), its stretch controller scaled along Z:
+    // the hand moves out along the arm.
+    let len = |r: &Value| {
+        let (a, c) = (
+            posed(part(&r["joints"], "arm.L.arm")),
+            posed(part(&r["joints"], "arm.L.hand")),
+        );
+        (0..3).map(|i| (a[i] - c[i]).powi(2)).sum::<f64>().sqrt()
+    };
+    let before = len(&r);
+    run(
+        &mut b,
+        "operandi.acs.controllerScale",
+        json!({"rig": root, "controller": "arm.L.stretch", "scale": "1,1,1.25"}),
+    );
+    let r = rig(&mut b);
+    assert!(
+        (len(&r) - 1.25 * before).abs() < 1e-6,
+        "{} vs {before}",
+        len(&r)
+    );
+    assert_eq!(r["stretchScale"]["arm.L.stretch"], json!([1.0, 1.0, 1.25]));
+
+    // IK stretching on the leg: the heel pulled down past the leg's reach,
+    // the foot follows it all the way once stretching is on.
+    let heel = part(&r["controllers"], "leg.L.ikHeel")["id"]
+        .as_u64()
+        .unwrap();
+    run(
+        &mut b,
+        "operandi.acs.controllerMove",
+        json!({"rig": root, "controller": heel.to_string(), "offset": "0,-0.4,0"}),
+    );
+    let goal = |r: &Value| posed(part(&r["controllers"], "leg.L.ikGoal"));
+    let foot = |r: &Value| posed(part(&r["joints"], "leg.L.foot"));
+    let r = rig(&mut b);
+    assert!((foot(&r)[1] - goal(&r)[1]).abs() > 0.2);
+    run(
+        &mut b,
+        "operandi.acs.panelSet",
+        json!({"rig": root, "panel": "leg.L", "channel": "IKStretching", "value": 1}),
+    );
+    let r = rig(&mut b);
+    let (f, g) = (foot(&r), goal(&r));
+    assert!((0..3).all(|i| (f[i] - g[i]).abs() < 1e-6), "{f:?} vs {g:?}");
+    assert_eq!(
+        part(&r["panels"], "leg.L.panel")["channels"]["IKStretching"],
+        1.0
+    );
+
+    // The IK/FK switch writes the panel's IKFKBlend.
+    run(
+        &mut b,
+        "operandi.acs.ikfk",
+        json!({"rig": root, "limb": "arm.R", "to": "ik"}),
+    );
+    let r = rig(&mut b);
+    assert_eq!(
+        part(&r["panels"], "arm.R.panel")["channels"]["IKFKBlend"],
+        1.0
+    );
+
+    // Undo steps back one command at a time.
+    call(&mut b, "undo", json!({})).unwrap();
+    call(&mut b, "undo", json!({})).unwrap();
+    let r = rig(&mut b);
+    assert_eq!(
+        part(&r["panels"], "leg.L.panel")["channels"]["IKStretching"],
+        0.0
+    );
+
+    // Refusals read plainly.
+    let e = call(
+        &mut b,
+        "command_run",
+        json!({"command": "operandi.acs.panelSet",
+               "args": {"panel": "leg.L", "channel": "Wobble", "value": 1}}),
+    )
+    .unwrap_err();
+    assert!(e.contains("has no channel Wobble"), "{e}");
+}
