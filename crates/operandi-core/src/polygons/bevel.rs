@@ -351,7 +351,6 @@ fn bevel_draft(
     placer: Option<&dyn RingPlacer>,
 ) -> Result<BevelDraft> {
     source.require_surface_elements()?;
-    let mut validation_error = None;
     check_amounts(shift, inset, p)?;
     let samples = ring_samples(p, profile, placer)?;
     let divisions = samples.len() as u32;
@@ -401,24 +400,7 @@ fn bevel_draft(
         });
     }
     let incidence = source.edge_counts();
-    let mut out = source.clone();
-    let mut descendants = selected.to_vec();
-    // Each output vertex/corner has an explicit source donor, even for bands.
-    let mut levels = vec![0.; source.vertices.len()];
-    let mut uv_offsets: BTreeMap<(String, usize, usize), DVec2> = BTreeMap::new();
-    let mut origins: Vec<u32> = (0..source.vertices.len() as u32).collect();
-    let mut donors: Vec<Vec<(usize, usize)>> = source
-        .faces
-        .iter()
-        .enumerate()
-        .map(|(f, x)| (0..x.vertices.len()).map(|c| (f, c)).collect())
-        .collect();
-    let mut bands = Vec::new();
-    let mut band_corners = BTreeMap::new();
-    let mut weld_edge_donors: BTreeMap<(u32, u32), BTreeSet<(u32, u32)>> = BTreeMap::new();
-    let mut welded_uv_owners: BTreeMap<u32, (usize, usize)> = BTreeMap::new();
-    let mut owners: Vec<usize> = (0..source.faces.len()).collect();
-    let mut collapsed_caps: BTreeSet<usize> = BTreeSet::new();
+    let mut build = BevelBuild::start(source, selected);
     let ask = BevelAsk {
         source,
         selected,
@@ -430,11 +412,16 @@ fn bevel_draft(
         placer,
     };
     let skin_vertices = if p.thicken {
-        add_skin_points(ask, &incidence, &mut out, &mut origins, &mut levels)
+        add_skin_points(
+            ask,
+            &incidence,
+            &mut build.out,
+            &mut build.origins,
+            &mut build.levels,
+        )
     } else {
         BTreeMap::new()
     };
-    let mut square_cache = BTreeMap::new();
     let total_boundary: usize = regions
         .iter()
         .filter(|r| {
@@ -442,10 +429,25 @@ fn bevel_draft(
         })
         .map(|r| r.boundary.len())
         .sum();
-    let mut boundary_offset = 0;
-    // Which placed region each cap belongs to (the fold check below).
-    let mut cap_regions: BTreeMap<usize, usize> = BTreeMap::new();
     for (region_index, region) in regions.into_iter().enumerate() {
+        let BevelBuild {
+            out,
+            descendants,
+            levels,
+            uv_offsets,
+            origins,
+            donors,
+            bands,
+            band_corners,
+            weld_edge_donors,
+            welded_uv_owners,
+            owners,
+            collapsed_caps,
+            square_cache,
+            boundary_offset,
+            cap_regions,
+            validation_error,
+        } = &mut build;
         if let Some(placer) = placer {
             if placer.skip(region_index) {
                 continue;
@@ -828,8 +830,8 @@ fn bevel_draft(
                 v = outgoing[&v].b;
             }
         }
-        let region_offset = boundary_offset;
-        boundary_offset += region.boundary.len();
+        let region_offset = *boundary_offset;
+        *boundary_offset += region.boundary.len();
         let boundary: BTreeSet<_> = outgoing.keys().copied().collect();
         let mut previous: BTreeMap<_, _> = region.vertices.iter().map(|&v| (v, v)).collect();
         // Outer keeps the selected cap fixed and displaces the source-side
@@ -1080,7 +1082,7 @@ fn bevel_draft(
                 }
             }
             if p.auto_weld {
-                record_weld_edge_donors(source, &region.faces, &current, &mut weld_edge_donors);
+                record_weld_edge_donors(source, &region.faces, &current, weld_edge_donors);
             }
             if final_level && p.edges == BevelEdges::Inner {
                 for &f in &region.faces {
@@ -1146,6 +1148,23 @@ fn bevel_draft(
             }
         }
     }
+    let BevelBuild {
+        mut out,
+        mut descendants,
+        levels,
+        uv_offsets,
+        origins,
+        donors,
+        bands,
+        band_corners,
+        weld_edge_donors,
+        welded_uv_owners,
+        owners,
+        collapsed_caps,
+        cap_regions,
+        mut validation_error,
+        ..
+    } = build;
     let (uv_donors, uv_origins) = uv_ownership(source, &out, &donors, &origins, &welded_uv_owners);
     transfer(
         source,
@@ -1204,6 +1223,71 @@ struct BevelAsk<'a> {
     weights: Option<&'a [f64]>,
     profile: Option<&'a crate::Profile>,
     placer: Option<&'a dyn RingPlacer>,
+}
+
+/// What a Bevel has built so far: the output mesh and the bookkeeping that
+/// ties every new point, corner and polygon back to the source.
+struct BevelBuild {
+    out: Mesh,
+    /// The selected polygons' descendants (the caps, and Thicken's skins).
+    descendants: Vec<u32>,
+    /// Per output point: how far along the inset it sits (Connected UVs).
+    levels: Vec<f64>,
+    /// Per map and source corner: the UV move a full inset gives it.
+    uv_offsets: BTreeMap<(String, usize, usize), DVec2>,
+    /// Per output point: the source point it came from.
+    origins: Vec<u32>,
+    /// Per output polygon corner: the source (polygon, corner) it copies.
+    donors: Vec<Vec<(usize, usize)>>,
+    bands: Vec<Band>,
+    /// Per wall polygon: which of its four built corners survived.
+    band_corners: BTreeMap<usize, Vec<usize>>,
+    weld_edge_donors: BTreeMap<(u32, u32), BTreeSet<(u32, u32)>>,
+    /// Auto Weld: the source corner a merged point takes its UV from.
+    welded_uv_owners: BTreeMap<u32, (usize, usize)>,
+    /// Per output polygon: the source polygon it belongs to.
+    owners: Vec<usize>,
+    /// Caps whose corners all welded together; removed at the end.
+    collapsed_caps: BTreeSet<usize>,
+    /// Square Corner points already made, by source point and position.
+    square_cache: BTreeMap<(u32, [u64; 3]), u32>,
+    /// Boundary edges of the regions built so far (strip UV ordinals).
+    boundary_offset: usize,
+    /// Which placed region each cap belongs to (the fold check).
+    cap_regions: BTreeMap<usize, usize>,
+    /// The first problem found that refuses the result.
+    validation_error: Option<String>,
+}
+
+impl BevelBuild {
+    /// The build before any region: the source mesh, every point, corner
+    /// and polygon its own donor.
+    fn start(source: &Mesh, selected: &[u32]) -> Self {
+        Self {
+            out: source.clone(),
+            descendants: selected.to_vec(),
+            // Each output vertex/corner has an explicit source donor, even for bands.
+            levels: vec![0.; source.vertices.len()],
+            uv_offsets: BTreeMap::new(),
+            origins: (0..source.vertices.len() as u32).collect(),
+            donors: source
+                .faces
+                .iter()
+                .enumerate()
+                .map(|(f, x)| (0..x.vertices.len()).map(|c| (f, c)).collect())
+                .collect(),
+            bands: Vec::new(),
+            band_corners: BTreeMap::new(),
+            weld_edge_donors: BTreeMap::new(),
+            welded_uv_owners: BTreeMap::new(),
+            owners: (0..source.faces.len()).collect(),
+            collapsed_caps: BTreeSet::new(),
+            square_cache: BTreeMap::new(),
+            boundary_offset: 0,
+            cap_regions: BTreeMap::new(),
+            validation_error: None,
+        }
+    }
 }
 
 /// One wall polygon of a band: its index in the output, its place along
