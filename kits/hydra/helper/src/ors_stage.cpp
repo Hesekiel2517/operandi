@@ -36,9 +36,12 @@
 #include <pxr/usd/usdLux/shadowAPI.h>
 #include <pxr/usd/usdLux/shapingAPI.h>
 #include <pxr/usd/usdLux/sphereLight.h>
+#include <pxr/usd/usdMtlx/materialXConfigAPI.h>
 #include <pxr/usd/usdShade/material.h>
 #include <pxr/usd/usdShade/materialBindingAPI.h>
 #include <pxr/usd/usdShade/shader.h>
+
+#include <MaterialXCore/Generated.h>
 
 #include <algorithm>
 #include <cmath>
@@ -443,6 +446,12 @@ public:
                     const std::string& name)
         : stage_(stage), path_(path), notes_(notes), name_(name) {
         material_ = UsdShadeMaterial::Define(stage, path);
+        // Say which MaterialX the OpenPBR network is written in (OpenPBR is
+        // new in 1.39). Renderers that bring their own MaterialX shaders
+        // (3Delight) otherwise assume 1.38 and find no OpenPBR.
+        UsdMtlxMaterialXConfigAPI::Apply(material_.GetPrim())
+            .CreateConfigMtlxVersionAttr(VtValue(std::to_string(MATERIALX_MAJOR_VERSION) + "." +
+                                                 std::to_string(MATERIALX_MINOR_VERSION)));
         openpbr_ = shader("OpenPBR", "ND_open_pbr_surface_surfaceshader");
         preview_ = shader("PreviewSurface", "UsdPreviewSurface");
         material_.CreateSurfaceOutput(TfToken("mtlx"))

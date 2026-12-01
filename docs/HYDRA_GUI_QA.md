@@ -177,3 +177,22 @@ automatically".
 7. **Folder.** Preferences > Rendering > Arnold Folder > **Choose...**,
    pick your home folder: the note says it has no bin/libai.dylib and
    Arnold leaves the Renderer choice. **Automatic** brings it back.
+
+# 3Delight kit (Mac) — checks (about 5 minutes)
+
+Needs 3Delight 2.9 installed (`/Applications/3Delight`), the QA app of
+branch hydra-3delight with its own `OPERANDI_DEV_DATA`, and the kit's
+`.opkit` (`operandi-kit-3delight/dist/delight-0.1.0-macos-aarch64.opkit`).
+
+1. **Get.** Preferences > Rendering > Renderer Libraries shows **Get
+   3Delight Kit…** under Get Arnold Kit…, with a tooltip naming
+   operandi3d/operandi-kit-3delight. (Until that repository has a release,
+   open the `.opkit` instead.) After **Install and Turn On** the button
+   goes and **3Delight Folder** reads "3Delight 2.9.220, found
+   automatically".
+2. **F9.** Renderer > **3Delight (Hydra)**; a red cube with a light
+   renders red and lit (not black), close to Storm's picture.
+3. **Folder.** 3Delight Folder > **Choose...** your home folder: the note
+   says it has no lib/lib3delight.dylib and 3Delight leaves the Renderer
+   choice; **Automatic** brings it back.
+

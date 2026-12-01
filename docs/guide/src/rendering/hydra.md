@@ -88,6 +88,49 @@ What to expect:
   Arnold's first live picture works, but it doesn't follow the camera
   yet.
 
+## 3Delight
+
+**3Delight** can render through the Hydra kit as well. Like Arnold, it
+isn't part of Operandi: you install 3Delight from its maker, and a small
+separate kit, the **3Delight kit**, connects it. 3Delight's free licence
+renders on up to 12 processor cores and allows commercial work. Once
+both are in place, **3Delight (Hydra)** appears in the **Renderer**
+choice and renders with F9 and **Render Range**, with 3Delight's own
+settings under **Renderer Settings** (Pixel Samples, Shading Samples,
+ray depths and so on).
+
+1. **Install 3Delight.** Download 3Delight for your computer from
+   3delight.com (3Delight 2.9) and run its installer. On the Mac it goes
+   to `/Applications/3Delight`.
+2. **Install the 3Delight kit.** In **Preferences > Rendering > Renderer
+   Libraries**, click **Get 3Delight Kit…**, or download the kit's
+   `.opkit` for your computer from the kit's releases
+   (github.com/operandi3d/operandi-kit-3delight) and open it in
+   Operandi. Choose **Install and Turn On**. (The kit's files are named
+   `delight-…`: a kit's name can't start with a digit.)
+3. **Check the 3Delight folder.** **Preferences > Rendering > Renderer
+   Libraries > 3Delight Folder** shows where Operandi found 3Delight and
+   its version, for example "3Delight 2.9.220, found automatically".
+   Operandi looks in the usual install places (`/Applications/3Delight`
+   on the Mac, `/opt/3delight-*` on Linux, `C:\Program Files\3Delight`
+   on Windows). If 3Delight is somewhere else, click **Choose...** and
+   pick the folder that has `lib` in it (`bin` on Windows); **Automatic**
+   goes back to searching.
+
+The note under **3Delight Folder** reads like Arnold's: "wasn't found",
+"has no lib/lib3delight.dylib" (`lib3delight.so` on Linux,
+`bin\3Delight.dll` on Windows) when the chosen folder isn't 3Delight's,
+or a warning when it isn't the 3Delight 2.9 the kit was built for.
+`operandi.kit.libraryFolder pref:delight_folder path:<folder>` sets the
+folder from a script, and `operandi.kit.disable id:delight` takes
+**3Delight (Hydra)** out of the **Renderer** choice.
+
+What to expect:
+
+- Materials render from their OpenPBR values, through 3Delight's own
+  MaterialX shaders, so colours come out close to Storm's.
+- The 3D view's live mode (**Display > Storm**) stays Storm only.
+
 ## Storm's settings
 
 With a Hydra renderer chosen, a **Renderer Settings** section appears
