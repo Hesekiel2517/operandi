@@ -311,11 +311,6 @@ fn get_kit_rows(
     run
 }
 
-/// Registers this file's commands with the app's handlers.
-pub(crate) fn register(r: &mut crate::command_handlers::Commands) {
-    crate::command_handlers::on_words(r, &[COMMAND], |a, c| a.kit_library_folder_command(c.rest));
-}
-
 /// The saved folders, for `kit_hydra` before kits load.
 pub(crate) fn load_folders(paths: &crate::app_environment::AppPaths) -> BTreeMap<String, PathBuf> {
     KitLibraryPreferences::load(&paths.kit_library_preferences()).folders

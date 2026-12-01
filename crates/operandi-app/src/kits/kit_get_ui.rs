@@ -217,8 +217,3 @@ impl crate::Operandi {
         self.kit_manager.get.last = Some(self.status.clone());
     }
 }
-
-/// Registers `operandi.kit.get` with the app's handlers.
-pub(crate) fn register(r: &mut crate::command_handlers::Commands) {
-    crate::command_handlers::on_words(r, &[COMMAND], |a, c| a.kit_get_command(c.rest));
-}
