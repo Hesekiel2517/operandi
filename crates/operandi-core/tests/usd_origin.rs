@@ -16,6 +16,8 @@ fn chair() -> UsdOrigin {
             prim: "/Chair".into(),
         }],
         selections: Default::default(),
+        payload: false,
+        unloaded: None,
     }
 }
 

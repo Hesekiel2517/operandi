@@ -428,6 +428,10 @@ impl Operandi {
         if self.usd_overrides_canonical(trimmed) {
             return true;
         }
+        // usd.payload (usd_payloads_ui.rs).
+        if self.usd_payloads_canonical(trimmed) {
+            return true;
+        }
         // usd.setVariant (usd_variants_ui.rs).
         if self.usd_variants_canonical(trimmed) {
             return true;

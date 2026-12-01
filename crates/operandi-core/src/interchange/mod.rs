@@ -299,6 +299,9 @@ pub struct UsdImportOptions {
     /// Where pictures packed in a .usdz are unpacked: the scene's project
     /// folder when it has one, else `<file>_textures` beside the file.
     pub texture_folder: Option<std::path::PathBuf>,
+    /// Load every payload (on), or open fast and leave them out, each
+    /// payload prim showing as a box to load later (#230).
+    pub load_payloads: bool,
 }
 impl Default for UsdImportOptions {
     fn default() -> Self {
@@ -312,6 +315,7 @@ impl Default for UsdImportOptions {
             graphs_file: None,
             instances: true,
             texture_folder: None,
+            load_payloads: true,
         }
     }
 }

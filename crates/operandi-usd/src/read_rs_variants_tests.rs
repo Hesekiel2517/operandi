@@ -79,9 +79,11 @@ fn a_switch_is_one_undo_step_and_saves() {
     let undo = e.history.undo.len();
     e.dispatch(Command::UsdVariant(Box::new(VariantSwitch {
         file: file.to_string_lossy().into_owned(),
-        prim: "/Shelf".into(),
+        prims: vec!["/Shelf".into()],
         selections: selections.clone(),
         imported: switched,
+        label: "Switch Variant".into(),
+        bounds: Default::default(),
     })))
     .unwrap();
     assert_eq!(e.history.undo.len(), undo + 1);

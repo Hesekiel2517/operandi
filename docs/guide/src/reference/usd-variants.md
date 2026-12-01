@@ -38,5 +38,6 @@ A scene with a variant you picked saves as a version older builds of Operandi ca
 
 ## Related
 
+- [USD payloads](usd-payloads.md)
 - [USD override layers](usd-overrides.md)
 - [Reference items](reference-items.md)

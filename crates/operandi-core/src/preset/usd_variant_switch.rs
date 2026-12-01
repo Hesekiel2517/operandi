@@ -22,20 +22,30 @@ use crate::scene_items::item_delete::ChildrenOnDelete;
 use crate::usd_origin::VariantSelections;
 use std::collections::{BTreeSet, HashMap};
 
-/// The undo step.
+/// The undo step for a variant.
 pub const SWITCH_VARIANT: &str = "Switch Variant";
+/// The undo steps for payloads.
+pub const LOAD_PAYLOAD: &str = "Load Payload";
+pub const UNLOAD_PAYLOAD: &str = "Unload Payload";
 
-/// A variant switch (`Command::UsdVariant`).
+/// A variant switch or payload load or unload (`Command::UsdVariant`):
+/// the file composed again, swapped in at `prims`.
 #[derive(Clone, Debug)]
 pub struct VariantSwitch {
     /// The USD file (as items' origins name it).
     pub file: String,
-    /// The prim whose variant set changed.
-    pub prim: String,
+    /// The prims whose variant or load state changed.
+    pub prims: Vec<String>,
     /// Every selection now made for the file.
     pub selections: VariantSelections,
-    /// The file imported with `selections`.
+    /// The file imported with `selections` and its payloads as they now
+    /// are.
     pub imported: Scene,
+    /// The undo step's name.
+    pub label: String,
+    /// For prims just unloaded: the box what they held filled, in their
+    /// item's space.
+    pub bounds: std::collections::BTreeMap<String, [glam::DVec3; 2]>,
 }
 
 impl crate::Editor {
@@ -44,17 +54,15 @@ impl crate::Editor {
         self.require_idle()?;
         let VariantSwitch {
             file,
-            prim,
+            prims,
             selections,
             imported,
+            label,
+            bounds,
         } = switch;
+        let below = |o: &crate::usd_origin::UsdOrigin| prims.iter().any(|p| o.at_or_below(p));
         let from_file = |i: &crate::Item| i.usd_origin.as_deref().is_some_and(|o| o.file == file);
-        let under = |i: &crate::Item| {
-            from_file(i)
-                && i.usd_origin
-                    .as_deref()
-                    .is_some_and(|o| o.at_or_below(&prim))
-        };
+        let under = |i: &crate::Item| from_file(i) && i.usd_origin.as_deref().is_some_and(below);
         let old: Vec<u64> = self
             .scene
             .items
@@ -63,35 +71,43 @@ impl crate::Editor {
             .map(|i| i.id)
             .collect();
         if old.is_empty() {
-            return Err(format!("Nothing in the scene came from {prim}"));
+            return Err(format!(
+                "Nothing in the scene came from {}",
+                prims.join(", ")
+            ));
         }
-        // The old prim item's own place carries over to its new one.
-        let kept = self
+        // Each old prim item's own place carries over to its new one.
+        let kept: HashMap<String, (String, crate::scene::Transform, bool, bool)> = self
             .scene
             .items
             .iter()
-            .find(|i| from_file(i) && i.usd_origin.as_deref().is_some_and(|o| o.prim == prim))
-            .map(|i| {
-                (
-                    i.name.clone(),
-                    i.transform.clone(),
-                    i.visible,
-                    i.hides_children,
-                )
-            });
+            .filter(|i| from_file(i))
+            .filter_map(|i| {
+                let o = i.usd_origin.as_deref()?;
+                prims.contains(&o.prim).then(|| {
+                    (
+                        o.prim.clone(),
+                        (
+                            i.name.clone(),
+                            i.transform.clone(),
+                            i.visible,
+                            i.hides_children,
+                        ),
+                    )
+                })
+            })
+            .collect();
         // Where the old top items hung: the item for each one's parent
         // prim.
         let mut source = imported;
         let new_ids: BTreeSet<u64> = source
             .items
             .iter()
-            .filter(|i| under_prim(i, &prim))
+            .filter(|i| i.usd_origin.as_deref().is_some_and(below))
             .map(|i| i.id)
             .collect();
         if new_ids.is_empty() {
-            return Err(format!(
-                "The file shows nothing at {prim} with that variant"
-            ));
+            return Err(format!("The file shows nothing at {}", prims.join(", ")));
         }
         let hang: HashMap<String, String> = source
             .items
@@ -130,10 +146,15 @@ impl crate::Editor {
                 origin.file = file.clone();
                 origin.selections = selections.clone();
             }
-            if let (Some((name, transform, visible, hides)), Some(origin)) =
-                (&kept, item.usd_origin.as_deref())
-                && origin.prim == prim
+            let Some(origin) = item.usd_origin.as_deref_mut() else {
+                continue;
+            };
+            if let Some(b) = bounds.get(&origin.prim)
+                && origin.unloaded.is_some()
             {
+                origin.unloaded = Some(*b);
+            }
+            if let Some((name, transform, visible, hides)) = kept.get(&origin.prim) {
                 item.name = name.clone();
                 item.transform = transform.clone();
                 item.visible = *visible;
@@ -177,13 +198,7 @@ impl crate::Editor {
         candidate.validate()?;
         self.next_item_id = self.next_item_id.max(candidate.next_id);
         let before = std::mem::replace(&mut self.scene, candidate);
-        self.record(SWITCH_VARIANT.into(), before);
+        self.record(label, before);
         Ok(())
     }
-}
-
-fn under_prim(item: &crate::Item, prim: &str) -> bool {
-    item.usd_origin
-        .as_deref()
-        .is_some_and(|o| o.at_or_below(prim))
 }

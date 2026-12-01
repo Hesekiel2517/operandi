@@ -20,15 +20,15 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
 const CURRENT_VERSION: u32 = USD_VARIANTS_VERSION;
-/// Version 85: variant selections made in Operandi on items from USD
-/// (`UsdOrigin::selections`, usd_variant_switch.rs). A v84 build would
+/// Version 85: variant selections and payload state on items from USD
+/// (`UsdOrigin::selections`, `payload`, `unloaded`; usd_variant_switch.rs). A v84 build would
 /// refuse the unknown field; a scene with none keeps its older number.
 const USD_VARIANTS_VERSION: u32 = 85;
 fn has_v85_variant_selections(scene: &Scene) -> bool {
     scene.items.iter().any(|i| {
         i.usd_origin
             .as_ref()
-            .is_some_and(|o| !o.selections.is_empty())
+            .is_some_and(|o| !o.selections.is_empty() || o.payload || o.unloaded.is_some())
     })
 }
 /// Version 84: Reference items (`Item::reference`, reference_item.rs). A
@@ -1034,7 +1034,7 @@ fn decode_document(
         return Err("These Render Outputs require native version 55".into());
     }
     if doc.version < USD_VARIANTS_VERSION && has_v85_variant_selections(&doc.scene) {
-        return Err("USD variant selections require native version 85".into());
+        return Err("USD variant selections and payloads require native version 85".into());
     }
     if doc.version < REFERENCE_VERSION && has_v84_reference(&doc.scene) {
         return Err("Reference items require native version 84".into());

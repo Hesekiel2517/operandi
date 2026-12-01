@@ -5,7 +5,7 @@
 //! composes with it, one undo step. `usd.setVariant` does the same.
 use crate::*;
 use operandi_core::command_args;
-use operandi_core::preset::usd_variant_switch::VariantSwitch;
+use operandi_core::preset::usd_variant_switch::{SWITCH_VARIANT, VariantSwitch};
 use operandi_usd::read_rs_variants::{self, VariantSet};
 use std::collections::HashMap;
 use std::path::Path;
@@ -85,17 +85,24 @@ impl Operandi {
             .entry(found.prim.clone())
             .or_default()
             .insert(set.to_string(), variant.to_string());
-        let imported = read_rs_variants::import_with_selections(
-            Path::new(&origin.file),
-            &selections,
-            &Default::default(),
-        )?
-        .scene;
+        // Payloads stay as they are.
+        let unload =
+            crate::files::usd_payloads_ui::unloaded_prims(&self.editor.scene, &origin.file);
+        let how = read_rs_variants::Composed {
+            selections: Some(&selections),
+            unload: &unload,
+            load_none: false,
+        };
+        let imported =
+            read_rs_variants::import_with(Path::new(&origin.file), &how, &Default::default())?
+                .scene;
         if self.run_ok(Command::UsdVariant(Box::new(VariantSwitch {
             file: origin.file.clone(),
-            prim: found.prim.clone(),
+            prims: vec![found.prim.clone()],
             selections,
             imported,
+            label: SWITCH_VARIANT.into(),
+            bounds: Default::default(),
         }))) {
             self.status = format!("{set} = {variant}");
         }

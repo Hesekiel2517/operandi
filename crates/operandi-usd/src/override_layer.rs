@@ -146,14 +146,22 @@ pub fn override_layer(
     let sources = files
         .into_iter()
         .map(|file| {
-            let selections = scene
-                .items
-                .iter()
-                .filter_map(|i| i.usd_origin.as_deref())
-                .find(|o| o.file == file)
+            let origins = || {
+                scene
+                    .items
+                    .iter()
+                    .filter_map(|i| i.usd_origin.as_deref())
+                    .filter(|o| o.file == file)
+            };
+            let selections = origins()
+                .next()
                 .map(|o| o.selections.clone())
                 .unwrap_or_default();
-            Source::read(file, selections)
+            let unload: Vec<String> = origins()
+                .filter(|o| o.unloaded.is_some())
+                .map(|o| o.prim.clone())
+                .collect();
+            Source::read(file, selections, &unload)
         })
         .collect::<Result<Vec<_>>>()?;
     let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -203,17 +211,29 @@ impl Assets for NoAssets {
 
 impl Source {
     /// `file` as it shows with `selections` (variants switched in
-    /// Operandi, which the layer then selects too).
-    fn read(file: &str, selections: VariantSelections) -> Result<Self> {
+    /// Operandi, which the layer then selects too) and `unload` (payload
+    /// prims left out, which a layer can't say: loading is the opener's
+    /// choice).
+    fn read(file: &str, selections: VariantSelections, unload: &[String]) -> Result<Self> {
         let path = Path::new(file);
         #[cfg(feature = "usd-reader-rs")]
-        let stage = if selections.is_empty() {
+        let stage = if selections.is_empty() && unload.is_empty() {
             crate::read_stage(path)
         } else {
-            crate::read_rs_variants::read_with_selections(path, &selections)
+            crate::read_rs_variants::read_with(
+                path,
+                &crate::read_rs_variants::Composed {
+                    selections: Some(&selections),
+                    unload,
+                    load_none: false,
+                },
+            )
         };
         #[cfg(not(feature = "usd-reader-rs"))]
-        let stage = crate::read_stage(path);
+        let stage = {
+            let _ = unload;
+            crate::read_stage(path)
+        };
         let stage = stage.map_err(|e| format!("Can't read {file}: {e}"))?;
         let options = UsdImportOptions {
             graphs_sidecar: false,
