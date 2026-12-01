@@ -355,6 +355,8 @@ pub const KINDS: &[&str] = &[
     "mod.math",
     "mod.clamp",
     "mod.switch",
+    // The Auto Rig's twist spreading (acs3_twist.rs); not in the menus.
+    "twist",
 ];
 
 /// Modifier kinds (RG-60..62), in menu order.
@@ -403,6 +405,7 @@ pub fn label(kind: &str) -> String {
         "mod.math" => "Math".into(),
         "mod.clamp" => "Clamp".into(),
         "mod.switch" => "Switch".into(),
+        "twist" => "Twist Constraint".into(),
         other => match crate::ik::label(other) {
             Some(l) => l.into(),
             None => format!("{other} (missing)"),
@@ -425,6 +428,9 @@ pub fn default_value(kind: &str, name: &str) -> Option<f64> {
     }
     if crate::ik::is_ik(kind) {
         return crate::ik::default_value(kind, name);
+    }
+    if kind == crate::rigging::acs3_twist::KIND {
+        return crate::rigging::acs3_twist::default_value(name);
     }
     if let Some(axis) = name.strip_prefix("affect.") {
         return XYZ.contains(&axis).then_some(1.);
@@ -495,6 +501,10 @@ pub fn channel_names(piece: &Piece) -> Vec<String> {
             return out;
         }
         "mod.expression" | "mod.math" => return out,
+        "twist" => {
+            out.extend(crate::rigging::acs3_twist::CHANNELS.map(String::from));
+            return out;
+        }
         k if crate::ik::is_ik(k) => {
             out.extend(crate::ik::channel_names(k));
             return out;

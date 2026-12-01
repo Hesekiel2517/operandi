@@ -16,8 +16,10 @@ operandi-mcp = { path = "../operandi-mcp" }
 operandi-cycles = { path = "../operandi-cycles" }
 # Python scripting; embeds CPython only with the `python` feature (on by default).
 operandi-python = { path = "../operandi-python" }
-# File > Export ▸ USD; links OpenUSD only with the `usd` feature.
-operandi-usd = { path = "../operandi-usd" }
+# File > Export ▸ USD; links OpenUSD only with the `usd` feature. Import
+# always works: the pure-Rust reader is in every build (Jason, 2026-12-01;
+# docs/USD_RUST_READER.md), and the Mac's `usd` build keeps C++ as default.
+operandi-usd = { path = "../operandi-usd", features = ["usd-reader-rs"] }
 egui_tiles = { version = "=0.14.1", default-features = false, features = ["serde"] }
 glam.workspace = true
 eframe = { version = "0.33", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "x11", "wayland"] }

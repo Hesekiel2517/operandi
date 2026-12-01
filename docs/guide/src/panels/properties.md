@@ -18,6 +18,14 @@ settings.
 | **User Channels** | Channels you add yourself. |
 | **Tags** | Tags on the item. |
 
+An item imported from a USD file shows where it came from as a grey line
+on its first page, for example "From USD: set.usda, /World/Chair_01
+(reference to chair.usda)": the file you opened, the item's path in it,
+and the references, payloads, variants or sublayers that brought it in.
+Point at the line to see the file's full path. You can't edit it. A
+copy of the item (Duplicate, Merge, Unmerge pieces) doesn't have one,
+because it is a new item.
+
 Other kinds of item (cameras, lights, the render item) show their own
 pages. A shader tree layer's settings show here when you click it in the
 [Shader Tree](shader-tree.md).
@@ -34,7 +42,9 @@ button's name) shows in full in its tooltip.
   until you press **Return** or **Tab**, or click somewhere else; **Esc**
   puts the old value back.
 - **Link X, Y and Z**: click the chain at the end of the first row, so
-  changing one changes all three.
+  changing one changes all three, whether you type a value or drag a
+  row's arrows. Tool Properties X, Y and Z rows (such as Move's
+  Position) have the same chain.
 - **Animate a value**: click the dot before a field to set a key on it.
 - **Select channels**: click a row's label to select that value; its
   status light gets an orange bar. **Shift**-click another label to

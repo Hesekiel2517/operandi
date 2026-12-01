@@ -53,6 +53,8 @@ mod acs3_ik;
 mod acs3_ikfk;
 #[path = "acs3_spline_spine.rs"]
 mod acs3_spline_spine;
+#[path = "acs3_stretch_panels.rs"]
+mod acs3_stretch_panels;
 #[path = "action_center_islands.rs"]
 mod action_center_islands;
 #[path = "action_center_local_axes.rs"]
@@ -112,6 +114,8 @@ mod bridge_clean_spec;
 mod bridge_edges;
 #[path = "bridge_s1.rs"]
 mod bridge_s1;
+#[path = "cage_deformer.rs"]
+mod cage_deformer;
 #[path = "camera_light.rs"]
 mod camera_light;
 #[path = "camera_properties.rs"]
@@ -154,6 +158,8 @@ mod curve_boolean;
 mod curve_commands;
 #[path = "curve_convert.rs"]
 mod curve_convert;
+#[path = "curve_deformer_items.rs"]
+mod curve_deformer_items;
 #[path = "curve_edit.rs"]
 mod curve_edit;
 #[path = "cylinder_quad_grid.rs"]
@@ -371,6 +377,8 @@ mod kit_commands;
 mod kit_live;
 #[path = "kit_packages.rs"]
 mod kit_packages;
+#[path = "kit_reach.rs"]
+mod kit_reach;
 #[path = "kit_reference.rs"]
 mod kit_reference;
 #[path = "kit_renderers.rs"]
@@ -477,8 +485,8 @@ mod mesh_stack_stress;
 mod mesh_stack_tools;
 #[path = "meshblend.rs"]
 mod meshblend;
-#[path = "meshblend_spike.rs"]
-mod meshblend_spike;
+#[path = "meshblend_corpus.rs"]
+mod meshblend_corpus;
 #[path = "meshblend_strips.rs"]
 mod meshblend_strips;
 #[path = "meshop_arc.rs"]
@@ -688,6 +696,8 @@ mod poly_reduce_clean_spec;
 mod polygon_align_basic;
 #[path = "polygon_bevel_measured.rs"]
 mod polygon_bevel_measured;
+#[path = "polygon_bevel_weld_segments.rs"]
+mod polygon_bevel_weld_segments;
 #[path = "polygon_collapse_basic.rs"]
 mod polygon_collapse_basic;
 #[path = "polygon_connected_double_click.rs"]
@@ -757,6 +767,8 @@ mod project_paths;
 #[cfg(operandi_specs)]
 #[path = "quadruple_clean_spec.rs"]
 mod quadruple_clean_spec;
+#[path = "reference_item.rs"]
+mod reference_item;
 #[path = "render_item.rs"]
 mod render_item;
 #[path = "render_outputs.rs"]
@@ -976,6 +988,8 @@ mod unit_primitive_clean_spec;
 mod unit_primitives;
 #[path = "unit_shapes.rs"]
 mod unit_shapes;
+#[path = "usd_origin.rs"]
+mod usd_origin;
 #[path = "uv_atlas_peel_export.rs"]
 mod uv_atlas_peel_export;
 #[path = "uv_editing.rs"]

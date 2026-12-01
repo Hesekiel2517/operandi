@@ -9,6 +9,8 @@ pub(crate) mod ac_local_walls_tests;
 #[cfg(test)]
 pub(crate) mod ac_press_tests;
 #[cfg(test)]
+pub(crate) mod ac_right_press_tests;
+#[cfg(test)]
 pub(crate) mod ac_rules_step1_tests;
 #[cfg(test)]
 pub(crate) mod ac_rules_step3_tests;

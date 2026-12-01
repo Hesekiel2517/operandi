@@ -1,12 +1,12 @@
 //! Bounded toolbox amendment: persistent transforms, exclusive categories and
 //! an extensible four-column primitive grid. No scene/model state is owned here.
-use super::*;
+use crate::*;
 
 /// D-08, UIC-197: the set selects toolbox forms independently of docking.
 /// Picking a set never changes the layout (Jason, 2026-11-23): no view
 /// opens, closes or moves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ToolSet {
+pub(crate) enum ToolSet {
     Model,
     Uv,
     /// Sculpting and painting (was "Paint"; the old name still reads).
@@ -20,7 +20,7 @@ pub(super) enum ToolSet {
 
 impl ToolSet {
     /// The toolset bar's order (Jason, 2026-11-23).
-    pub(super) const ALL: &[Self] = &[
+    pub(crate) const ALL: &[Self] = &[
         Self::Model,
         Self::Uv,
         Self::Brush,
@@ -30,7 +30,7 @@ impl ToolSet {
         Self::Game,
     ];
 
-    pub(super) fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Model => "Model",
             Self::Uv => "UV",
@@ -44,7 +44,7 @@ impl ToolSet {
 
     /// The set a command line or saved layout names; the old "Paint" set
     /// is Brush now.
-    pub(super) fn named(name: &str) -> Option<Self> {
+    pub(crate) fn named(name: &str) -> Option<Self> {
         let name = name.trim();
         if name.eq_ignore_ascii_case("Paint") {
             return Some(Self::Brush);
@@ -57,7 +57,7 @@ impl ToolSet {
 
     /// The set's toolbox tabs, in strip order (Jason, 2026-11-23). A set
     /// with one tab draws no strip.
-    pub(super) fn tabs(self) -> Vec<Category> {
+    pub(crate) fn tabs(self) -> Vec<Category> {
         // The Rig tab waits for the animation switch.
         let rig = crate::anim_switch::enabled().then_some(Category::Rig);
         match self {
@@ -104,12 +104,12 @@ impl ToolSet {
         }
     }
 
-    pub(super) fn first_category(self) -> Option<Category> {
+    pub(crate) fn first_category(self) -> Option<Category> {
         self.tabs().first().copied()
     }
 
     /// The first set, in bar order, with `tab` among its tabs.
-    pub(super) fn with_tab(tab: Category) -> Option<Self> {
+    pub(crate) fn with_tab(tab: Category) -> Option<Self> {
         Self::ALL
             .iter()
             .copied()
@@ -118,7 +118,7 @@ impl ToolSet {
 }
 
 impl Operandi {
-    pub(super) fn select_tool_set(&mut self, set: ToolSet) {
+    pub(crate) fn select_tool_set(&mut self, set: ToolSet) {
         self.layouts.tool_set = set;
         if let Some(first) = set.first_category() {
             self.category = first;
@@ -128,7 +128,7 @@ impl Operandi {
 
     /// Open toolbox tab `tab`: in the current set when it has it, else in
     /// the first set that does. False when no set has it.
-    pub(super) fn show_toolbox_tab(&mut self, tab: Category) -> bool {
+    pub(crate) fn show_toolbox_tab(&mut self, tab: Category) -> bool {
         if !self.layouts.tool_set.tabs().contains(&tab) {
             let Some(set) = ToolSet::with_tab(tab) else {
                 return false;
@@ -155,7 +155,7 @@ impl Operandi {
 
     /// The tab the toolbox body draws: the current one when its set has
     /// it, else the set's first (none for a set without tabs).
-    pub(super) fn shown_category(&self) -> Option<Category> {
+    pub(crate) fn shown_category(&self) -> Option<Category> {
         let tabs = self.layouts.tool_set.tabs();
         if tabs.contains(&self.category) {
             Some(self.category)
@@ -166,7 +166,7 @@ impl Operandi {
 }
 
 /// The form a toolbox tab draws.
-pub(super) fn form_for(shown: Category) -> &'static str {
+pub(crate) fn form_for(shown: Category) -> &'static str {
     use crate::toolbox_form as forms;
     match shown {
         Category::Create => forms::CREATE_FORM,
@@ -204,28 +204,28 @@ pub(super) fn form_for(shown: Category) -> &'static str {
 /// keep their height and draw the icon larger.
 /// Default Form Icon Size (Preferences > Defaults > UI) scales these:
 /// Small 0.8×, Normal (as sized above), Large 1.25×.
-pub(super) fn row_height() -> f32 {
+pub(crate) fn row_height() -> f32 {
     sized(30.)
 }
 /// Text-only rows (commands without an icon) stay compact.
-pub(super) const TEXT_ROW_HEIGHT: f32 = 22.;
-pub(super) fn row_icon() -> f32 {
+pub(crate) const TEXT_ROW_HEIGHT: f32 = 22.;
+pub(crate) fn row_icon() -> f32 {
     sized(28.)
 }
-pub(super) fn cell_height() -> f32 {
+pub(crate) fn cell_height() -> f32 {
     sized(34.)
 }
-pub(super) fn cell_icon() -> f32 {
+pub(crate) fn cell_icon() -> f32 {
     sized(32.)
 }
 /// Where a row's text starts, just right of its icon.
-pub(super) fn row_text() -> f32 {
+pub(crate) fn row_text() -> f32 {
     row_icon() + 6.
 }
 thread_local! {
     static ICON_SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.) };
 }
-pub(super) fn set_icon_scale(scale: f32) {
+pub(crate) fn set_icon_scale(scale: f32) {
     ICON_SCALE.with(|c| c.set(scale.clamp(0.5, 2.)));
 }
 fn sized(points: f32) -> f32 {
@@ -234,7 +234,7 @@ fn sized(points: f32) -> f32 {
 use theme::chrome;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum Category {
+pub(crate) enum Category {
     #[default]
     Create,
     /// Jason, 2026-11-04: selection commands, just below Create.
@@ -290,7 +290,7 @@ pub(super) enum Category {
 }
 impl Category {
     #[cfg(not(feature = "painting"))]
-    pub(super) const ALL: [Self; 21] = [
+    pub(crate) const ALL: [Self; 21] = [
         Self::Create,
         Self::Select,
         Self::Deform,
@@ -314,7 +314,7 @@ impl Category {
         Self::Animation,
     ];
     #[cfg(feature = "painting")]
-    pub(super) const ALL: [Self; 24] = [
+    pub(crate) const ALL: [Self; 24] = [
         Self::Create,
         Self::Select,
         Self::Deform,
@@ -341,12 +341,12 @@ impl Category {
         Self::Animation,
     ];
     /// The tab a command line names (`operandi.toolbox.tab uv`).
-    pub(super) fn named(name: &str) -> Option<Self> {
+    pub(crate) fn named(name: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
             .find(|c| c.label().eq_ignore_ascii_case(name.trim()))
     }
-    pub(super) fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Create => "Create",
             Self::Select => "Select",
@@ -380,32 +380,32 @@ impl Category {
 }
 // PAR-014a–d: appearance choices calibrated at actual scale, not a conversion
 // of the handoff's approximate screenshot pixels. Preserve the old grid band.
-pub(super) const CATEGORY_HIT_WIDTH: f32 = 22.;
+pub(crate) const CATEGORY_HIT_WIDTH: f32 = 22.;
 /// The message line's strip under Tool Properties.
 pub(crate) const MESSAGE_LINE_HEIGHT: f32 = 18.;
-pub(super) const DOCK_PANEL_INSET: f32 = 4.;
+pub(crate) const DOCK_PANEL_INSET: f32 = 4.;
 /// A docked vertical strip is as wide as its tabs plus padding, like the
 /// horizontal one is one row high (Jason, 2026-11-19).
-pub(super) const VERTICAL_TOOL_TABS_WIDTH: f32 = CATEGORY_HIT_WIDTH + 2. * DOCK_PANEL_INSET;
+pub(crate) const VERTICAL_TOOL_TABS_WIDTH: f32 = CATEGORY_HIT_WIDTH + 2. * DOCK_PANEL_INSET;
 const CATEGORY_BAND: f32 = 22.;
 const CATEGORY_FONT_SIZE: f32 = crate::typography::STANDARD_SIZE;
 
-pub(super) struct CategoryTabs {
+pub(crate) struct CategoryTabs {
     entries: Vec<(Category, f32)>,
     gaps: f32,
     labels: f32,
     /// The strip's length with each tab just its label plus a little room.
-    pub(super) compact: f32,
+    pub(crate) compact: f32,
     natural: f32,
 }
 
 impl CategoryTabs {
-    pub(super) fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
     /// The tabs, in strip order.
-    pub(super) fn entries(&self) -> impl Iterator<Item = Category> + '_ {
+    pub(crate) fn entries(&self) -> impl Iterator<Item = Category> + '_ {
         self.entries.iter().map(|&(c, _)| c)
     }
 }
@@ -419,7 +419,7 @@ fn category_color(active: bool) -> Color32 {
 }
 
 /// Tabs on the right: each tab rounds its two outer (right) corners.
-pub(super) fn category_corners(_index: usize, _count: usize) -> CornerRadius {
+pub(crate) fn category_corners(_index: usize, _count: usize) -> CornerRadius {
     CornerRadius {
         ne: 3,
         se: 3,
@@ -430,7 +430,7 @@ pub(super) fn category_corners(_index: usize, _count: usize) -> CornerRadius {
 /// Keep the native-scale glyph atlas and clockwise quarter turn. Center the ink
 /// bounds (rather than ascent/descent whitespace), then snap the final origin to
 /// physical pixels. No scaled galley or label texture.
-pub(super) fn category_text(
+pub(crate) fn category_text(
     ui: &Ui,
     label: &str,
     rect: Rect,
@@ -453,7 +453,7 @@ pub(super) fn category_text(
 }
 
 /// What a form's tool cell shows ([`Operandi::tool_cell`]).
-pub(super) struct ToolFace<'a> {
+pub(crate) struct ToolFace<'a> {
     pub active: bool,
     /// Accessibility name, and the drawn text of a row.
     pub label: &'a str,
@@ -465,7 +465,7 @@ pub(super) struct ToolFace<'a> {
 
 /// A small tag in a cell's top-left corner (the primitives' "Item" and
 /// "Unit" while Shift or Ctrl shows that variant).
-pub(super) fn paint_corner_tag(ui: &Ui, rect: Rect, tag: &str, active: bool) {
+pub(crate) fn paint_corner_tag(ui: &Ui, rect: Rect, tag: &str, active: bool) {
     ui.painter().text(
         rect.left_top() + vec2(2., 1.),
         Align2::LEFT_TOP,
@@ -481,7 +481,7 @@ pub(super) fn paint_corner_tag(ui: &Ui, rect: Rect, tag: &str, active: bool) {
 
 /// How a [`CommandButton`] arranges its content.
 #[derive(Clone, Copy)]
-pub(super) enum ButtonStyle {
+pub(crate) enum ButtonStyle {
     /// Grid cell: centred 24-point icon; shortcut in the bottom-right corner.
     Cell(icons::Icon),
     /// Row: 20-point icon at the left, then the label; shortcut at the right.
@@ -505,7 +505,7 @@ pub(super) enum ButtonStyle {
 /// A label's initials for an [`ButtonStyle::Initials`] cell: the first
 /// letters of its first two words ("Mesh Cleanup" MC), or a single
 /// word's first two letters ("Bridge" Br).
-pub(super) fn initials(label: &str) -> String {
+pub(crate) fn initials(label: &str) -> String {
     let words: Vec<&str> = label
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
@@ -525,7 +525,7 @@ pub(super) fn initials(label: &str) -> String {
 /// A toolbox button for anything that is not a [`Tool`] (commands, dialogs,
 /// click modes and the numeric Cone/Ellipsoid/Spike/Bridge/Reduction
 /// sessions). [`Operandi::toolbox_button`] draws the `Tool` buttons.
-pub(super) struct CommandButton<'a> {
+pub(crate) struct CommandButton<'a> {
     /// Key in `toolbox_rects`; tests find the button by it.
     pub key: &'a str,
     /// Drawn text (not drawn for `Cell`) and accessibility name.
@@ -543,7 +543,7 @@ pub(super) struct CommandButton<'a> {
 impl<'a> CommandButton<'a> {
     /// A full-width row (taller with an icon), enabled and inactive, showing the binding of
     /// the action named `key`. Adjust fields with struct update syntax.
-    pub(super) fn row(ui: &Ui, key: &'a str, label: &'a str, style: ButtonStyle) -> Self {
+    pub(crate) fn row(ui: &Ui, key: &'a str, label: &'a str, style: ButtonStyle) -> Self {
         Self {
             key,
             label,
@@ -567,7 +567,7 @@ impl<'a> CommandButton<'a> {
 impl Operandi {
     /// Draw a [`CommandButton`] and return its response. The caller handles
     /// clicks and sets the tooltip.
-    pub(super) fn command_button(&mut self, ui: &mut Ui, button: CommandButton) -> Response {
+    pub(crate) fn command_button(&mut self, ui: &mut Ui, button: CommandButton) -> Response {
         let enabled = button.unavailable.is_none();
         let sense = if enabled {
             Sense::click()
@@ -722,7 +722,7 @@ impl Operandi {
         response
     }
 
-    pub(super) fn toolbox_button(&mut self, ui: &mut Ui, tool: Tool, size: Vec2, icon_only: bool) {
+    pub(crate) fn toolbox_button(&mut self, ui: &mut Ui, tool: Tool, size: Vec2, icon_only: bool) {
         if self.tool_button(ui, tool, size, icon_only, None) {
             self.activate(tool);
         }
@@ -731,7 +731,7 @@ impl Operandi {
     /// Draws a tool's button; true when it was clicked (the caller starts
     /// the tool). `lit` is the tool command's own answer (UIC-223) when a
     /// form draws it; `None` reads the live tool here.
-    pub(super) fn tool_button(
+    pub(crate) fn tool_button(
         &mut self,
         ui: &mut Ui,
         tool: Tool,
@@ -774,7 +774,7 @@ impl Operandi {
     /// A tool's cell: the bordered tool button showing `face`. The caller
     /// runs the click and sets the tooltip (batch 7: a form's Cube, Sphere
     /// and Cylinder wear their held variant).
-    pub(super) fn tool_cell(
+    pub(crate) fn tool_cell(
         &mut self,
         ui: &mut Ui,
         tool: Tool,
@@ -866,7 +866,7 @@ impl Operandi {
         response
     }
 
-    pub(super) fn toolbox(&mut self, ui: &mut Ui) {
+    pub(crate) fn toolbox(&mut self, ui: &mut Ui) {
         chrome::apply(ui);
         self.help_region(ui.max_rect(), crate::help_mode::TOOLBOX);
         self.follow_tab_set();
@@ -1144,7 +1144,7 @@ impl Operandi {
         }
     }
 
-    pub(super) fn tool_categories(&self, ui: &Ui) -> CategoryTabs {
+    pub(crate) fn tool_categories(&self, ui: &Ui) -> CategoryTabs {
         // The set decides the tabs (Jason, 2026-11-23).
         let categories = self.layouts.tool_set.tabs();
         let entries: Vec<_> = categories
@@ -1181,7 +1181,7 @@ impl Operandi {
     }
 
     // UIC-100: retain the original rotated type, outline and active edge.
-    pub(super) fn vertical_tool_tabs(
+    pub(crate) fn vertical_tool_tabs(
         &mut self,
         ui: &mut Ui,
         tabs: Rect,
@@ -1267,7 +1267,7 @@ impl Operandi {
 
     // D-07 assigns orientation by dock side. UIC-71 and UIC-193 give the
     // standalone strip the same grip and floating behaviour as other panels.
-    pub(super) fn tool_tabs_panel(&mut self, ui: &mut Ui, panel: Rect) {
+    pub(crate) fn tool_tabs_panel(&mut self, ui: &mut Ui, panel: Rect) {
         chrome::apply(ui);
         let area = ui.max_rect();
         self.help_region(area, crate::help_mode::TOOLBOX);
@@ -1369,7 +1369,7 @@ impl Operandi {
     }
 
     /// The thin message strip at the bottom of Tool Properties.
-    pub(super) fn message_line(&mut self, ui: &mut Ui, strip: Rect) {
+    pub(crate) fn message_line(&mut self, ui: &mut Ui, strip: Rect) {
         ui.painter().hline(
             strip.x_range(),
             strip.top(),
@@ -1393,7 +1393,7 @@ impl Operandi {
         self.layouts.message_line_rect = Some(response.rect);
     }
 
-    pub(super) fn tool_properties_panel(&mut self, parent: &mut Ui, rect: Rect, docked: bool) {
+    pub(crate) fn tool_properties_panel(&mut self, parent: &mut Ui, rect: Rect, docked: bool) {
         // With the mode bar at the bottom of a dock-tree layout, the
         // message line sits in that bottom row instead (views.rs).
         let in_band = self.layouts.mixed_dock && self.layouts.mode_bar_bottom;
@@ -1478,7 +1478,7 @@ impl Operandi {
 
 impl Operandi {
     /// A tab's name in the strip: a toolbox set names its own (PNT-211).
-    pub(super) fn category_tab_label(&self, c: Category) -> &'static str {
+    pub(crate) fn category_tab_label(&self, c: Category) -> &'static str {
         #[cfg(feature = "painting")]
         if let Some(label) = self.paint_set_label(c) {
             return label;

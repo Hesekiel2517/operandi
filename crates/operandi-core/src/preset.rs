@@ -43,7 +43,9 @@ pub mod modo;
 pub mod online;
 pub mod pack;
 pub mod placement;
+pub mod reference_item;
 pub mod starter_meshes;
+pub mod usd_variant_switch;
 
 /// File extension of preset files (without the dot).
 pub const PRESET_EXTENSION: &str = "oppreset";
@@ -1260,7 +1262,7 @@ impl Editor {
 
     /// `base` with `preset` loaded into it per PB-31 (`group` for a
     /// material), validated. Nothing is recorded.
-    fn preset_candidate(
+    pub(crate) fn preset_candidate(
         &self,
         base: Scene,
         preset: Preset,
@@ -1331,6 +1333,10 @@ impl Editor {
                     return Err("This preset holds no items".into());
                 }
                 let ids = insert_items(&mut candidate, &mut next, &source.items, &source.images)?;
+                // File > Import brings a USD file's items in this way: they
+                // keep their USD origins, unless an item here already stands
+                // for the same prim (usd_origin.rs).
+                candidate.drop_repeated_usd_origins();
                 animation::carry(&mut candidate, &mut next, &source, &ids)?;
                 // The meshes' material groups come along when this scene
                 // has none for their tags (provisional, PB-Q6).

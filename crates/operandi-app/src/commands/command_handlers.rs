@@ -7,7 +7,7 @@
 //! Handlers attach to registry entries by name, so a handler for a
 //! command the registry doesn't list can't be written, and two handlers
 //! for one command are refused when the registry is built.
-use super::*;
+use crate::*;
 use operandi_core::command_registry::{self as table, Area, ArgType, Unit};
 use operandi_core::command_runtime::{Call, CommandState, HostHandler, Registry};
 use std::rc::Rc;
@@ -32,7 +32,7 @@ fn on(r: &mut Commands, names: &[&str], run: HostHandler<Operandi>) {
 }
 
 /// [`on`] for a handler that reads the line's words itself (`c.rest`).
-pub(super) fn on_words(r: &mut Commands, names: &[&str], run: HostHandler<Operandi>) {
+pub(crate) fn on_words(r: &mut Commands, names: &[&str], run: HostHandler<Operandi>) {
     attach(r, names, run, false);
 }
 
@@ -782,7 +782,7 @@ fn bench_drag(a: &mut Operandi, c: &Call<'_>) {
 impl Operandi {
     /// Runs `text` through its registry handler; false when no handler
     /// takes it (the older parsers in `execute` do).
-    pub(super) fn run_registered(&mut self, text: &str) -> bool {
+    pub(crate) fn run_registered(&mut self, text: &str) -> bool {
         let line = text.trim();
         // Kit commands bind their own arguments (kit_command_run.rs).
         if self.run_kit_line(line) {
@@ -1525,6 +1525,17 @@ fn workbench(r: &mut Commands) {
 /// The typed phrases that used to be `execute`'s big `match` (one line,
 /// one command, no arguments unless the handler reads `c.rest`).
 fn phrases(r: &mut Commands) {
+    tool_phrases(r);
+    clipboard_and_curve_phrases(r);
+    history_and_view_phrases(r);
+    selection_phrases(r);
+    subdivision_and_item_phrases(r);
+    retopo_and_polygon_phrases(r);
+    snapping_and_view_phrases(r);
+}
+
+/// Tools, primitives and their resets.
+fn tool_phrases(r: &mut Commands) {
     on(r, &["pen interactive", "polygon pen"], |a, _| {
         a.start_interactive_pen()
     });
@@ -1632,6 +1643,10 @@ fn phrases(r: &mut Commands) {
             a.run(command);
         },
     );
+}
+
+/// Cut, copy and paste, merging items, curves and patches, Smooth Shift.
+fn clipboard_and_curve_phrases(r: &mut Commands) {
     on(r, &["cone"], |a, _| a.run(Command::ArmCone));
     on(r, &["cut selection"], |a, _| a.run(Command::CutSelection));
     on(r, &["copy selection"], |a, _| a.copy_selection());
@@ -1724,6 +1739,10 @@ fn phrases(r: &mut Commands) {
         &["smooth shift cancel", "thicken cancel", "cancel"],
         |a, _| a.run(Command::Cancel),
     );
+}
+
+/// Undo and redo, preferences, views, selection modes and symmetrize.
+fn history_and_view_phrases(r: &mut Commands) {
     on(r, &["continue", "repeat"], |a, _| a.run(Command::Continue));
     on(r, &["undo"], |a, _| a.run(Command::Undo));
     on(r, &["redo"], |a, _| a.run(Command::Redo));
@@ -1809,6 +1828,10 @@ fn phrases(r: &mut Commands) {
             merge: true,
         })
     });
+}
+
+/// Selection: grow, loops, connected, boundary; Delete and Flip.
+fn selection_phrases(r: &mut Commands) {
     on(r, &["toggle symmetry"], |a, _| {
         a.run(Command::ToggleSymmetry)
     });
@@ -1904,6 +1927,10 @@ fn phrases(r: &mut Commands) {
     on_words(r, &["Flip It Origin"], |a, c| {
         flip_it(a, "FlipItOrigin", c.rest)
     });
+}
+
+/// Subdivision, instances, the other panels' own phrases, items and dialogs.
+fn subdivision_and_item_phrases(r: &mut Commands) {
     on(r, &["toggle subdivision"], |a, _| {
         a.run(Command::ToggleSubdivision(
             operandi_core::subdivision::Toggle::Subdivision,
@@ -2019,6 +2046,10 @@ fn phrases(r: &mut Commands) {
     on(r, &["relax mesh"], |a, _| a.open_relax_mesh());
     on(r, &["triple fan"], |a, _| a.run(Command::TripleFan));
     on(r, &["tack tool"], |a, _| a.utility_by_name("tack tool"));
+}
+
+/// Retopology, selection paths, remeshing, UVs and polygon commands.
+fn retopo_and_polygon_phrases(r: &mut Commands) {
     // TC-53: the selected curves (polygons) join the named set; other
     // sets they're in stay.
     on(r, &["retopo edge lock"], |a, _| {
@@ -2128,6 +2159,10 @@ fn phrases(r: &mut Commands) {
     on(r, &["parent to group locator"], |a, _| {
         a.run(Command::ParentToGroupLocator)
     });
+}
+
+/// Snapping, rendering, framing and the remaining view phrases.
+fn snapping_and_view_phrases(r: &mut Commands) {
     on(r, &["snapping toggle"], |a, _| a.snapping_key());
     on(r, &["constrain to background"], |a, _| {
         a.toggle_background_constraint()

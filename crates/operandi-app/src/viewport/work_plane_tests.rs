@@ -1,7 +1,7 @@
 //! Issue #142: the Work Plane button and Work Plane Settings run
 //! `operandi.workPlane.alignToSelection` (UIC-220/221), which fits the work
 //! plane to the selection and goes back to automatic with nothing selected.
-use super::*;
+use crate::*;
 use operandi_core::workplane_fit::ALIGN_TO_SELECTION;
 
 #[test]

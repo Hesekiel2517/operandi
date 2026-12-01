@@ -1,9 +1,9 @@
 //! The seven toolbox sets (Jason, 2026-11-23): their tabs, one-form sets
 //! (UV, Animation, Workbench) without a strip, the old Paint name, and
 //! tabs that open their set.
-use super::tests::{box_app, draw};
-use super::*;
+use crate::tests::{box_app, draw};
 use crate::toolbox::{Category, ToolSet};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 

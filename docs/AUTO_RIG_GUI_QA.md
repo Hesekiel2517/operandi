@@ -98,3 +98,29 @@ stack of boxes (body, two arms, two legs, head) is fine.
     ball show. Move the hand box: the arm follows. Select the hand box and
     Switch IK/FK again: still no jump, the rings are back. Do the same on a
     leg after moving its heel box. Cmd+Z undoes each switch.
+18. **Stretch controllers (phase 2 step 5).** In Animate Context, a
+    flat cylinder sits halfway down each thigh and upper arm, one on the
+    neck, the head, the hips, the chest, and one on the floor at the Root.
+    Select Left.Leg_Stretch (Ctrl), switch the leg to FK (Switch IK/FK),
+    and scale it along its length with the Scale tool: the leg gets
+    longer and the foot moves down. Scale it across: the leg (and the
+    bound mesh) gets thinner, the cylinder too. Scale Root_Stretch: the
+    whole character grows from the floor. Cmd+Z each.
+19. **Panels (phase 2 step 5).** A small ring sits beside each hip, a
+    box above each shoulder, a ring behind the chest and the neck, and a
+    tiny ring above each finger. Select Left.Leg_Panel (Ctrl): Properties
+    shows IK/FK Blend, IK Stretching, Soft IK and the Thigh and Shin twist
+    sliders. Drag the heel box down past the leg's reach, then set IK
+    Stretching to 100%: the leg stretches to the heel. Set IK/FK Blend to
+    0: the leg goes back to its FK pose and the rings show. Select
+    Left.Index_Panel (Ctrl), turn Show Controllers off: that finger's
+    rings hide. Spine_Panel, Stretch Amount 100%: moving Spine_Upper up
+    stretches the spine to follow.
+20. **Foot roll, bank, twist and knee (phase 2 step 5).** Turn
+    Left.Leg_RevFootBall (Ctrl) about the forward axis: the foot rolls
+    onto its inner or outer edge (by the direction) and doesn't slide.
+    Turn the flat ring at the ball (Left.Leg_RevFootTwist) about the
+    vertical: the heel swings round the ball. Turn the ring at the knee
+    (Left.Leg_KneeOrientation): the knee swings in or out, the foot stays.
+    Turn the hand ring about the forearm: the forearm skin twists
+    gradually from elbow to wrist, not all at the wrist.

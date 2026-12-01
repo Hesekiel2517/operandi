@@ -24,6 +24,40 @@ The user guide's page for people installing kits is
 Kits written for an older API keep working unchanged: an
 `api_version = 1` or `2` kit loads and behaves exactly as it always did.
 
+## Kit reach
+
+Every kind of thing Operandi has, and whether a kit can add one. When a
+change adds a new kind of thing (a new list of tools, operations, file
+types, nodes ...), add its row here and in
+`crates/operandi-core/tests/kit_reach.rs`: that test fails when the two
+disagree, when `kit.toml` gains a table that isn't a Yes row, or when a
+row's code has moved. Everything a kit can't add, it can still *drive*
+when it has a command: kit commands and Python run any command line.
+
+| Kind of thing | Kits can add it | kit.toml | Code |
+|---|---|---|---|
+| File importers | Yes | `[[importer]]` | `kits/kit_import.rs` |
+| Commands made of command lines | Yes | `[[command]]` | `kits/kit_commands.rs` |
+| A Python part: commands and timers | Yes | `[python]` | `kits/kit_manifest.rs` |
+| Mesh operations | Yes | `[[meshop]]` | `meshops/meshop_types.rs` |
+| Entries in the Kits menu | Yes | `[[menu]]` | `kits/kit_manifest.rs` |
+| Panels | Yes | `[[panel]]` | `kits/kit_manifest.rs` |
+| Views | Yes | `[[view]]` | `kits/kit_manifest.rs` |
+| Outside renderers | Yes | `[[renderer]]` | `kits/kit_render.rs` |
+| File exporters | Planned | - | `interchange/mod.rs` |
+| Item kinds | Planned | - | `scene_items/kit_item.rs` |
+| Entries in Operandi's own menus, pies and toolbars | Planned | - | app `window_layout/form/command_form.rs` |
+| Key bindings | Planned | - | app `window_layout/layout_keys.rs` |
+| Preferences of its own | No | - | app `settings/prefs_commands.rs` |
+| Interactive tools | No | - | `command_registry/tool_ids.rs` |
+| Falloff kinds | No | - | `deformers/falloff.rs` |
+| Shader tree layer kinds | No | - | `materials/shader_tree/layers.rs` |
+| Paint inks | No | - | `painting/paint_inks.rs` |
+| Sculpt brushes | No | - | `sculpting/sculpt.rs` |
+
+Paths are under `crates/operandi-core/src/` unless they say app
+(`crates/operandi-app/src/`).
+
 ## The guide
 
 The pages live in the User Guide, so they are published with it at
@@ -388,6 +422,11 @@ path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"   # inside [permissions
   the panel is open). The kit or the program it talks to writes the file;
   the kit draws no pixels itself (KIT-4). `path` starts with one of the
   `[permissions] folders` roots and must lie inside a declared folder.
+  A picture bigger than the graphics card's largest texture (often 8192
+  pixels a side) is scaled down to fit, keeping its shape. If showing a
+  picture ever stops Operandi, the next start leaves that picture out
+  (the view says why) until the file changes, so a saved layout can't
+  stop Operandi from opening (#239). Kit views use the same loading.
 - **Commands they run** must be the kit's own `[[command]]`s or `[[python.command]]`s, or Operandi
   commands; another kit's commands are refused.
 - **Python.** `operandi.panel_set(panel, key, value)` and

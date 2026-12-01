@@ -2,9 +2,9 @@
 //! (no switch since 2026-11-30); scripts run between frames through the
 //! typed-line path, as one undo step, with their output and errors in the
 //! Script Console.
-use super::*;
 use crate::python_ui::Line;
 use crate::tests::{box_app, draw};
+use crate::*;
 
 const SIZE: egui::Vec2 = egui::vec2(1400., 900.);
 

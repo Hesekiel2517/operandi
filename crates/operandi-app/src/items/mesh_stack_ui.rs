@@ -753,6 +753,8 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         "deform.vortex.item" => "vortex",
         "deform.wrap.item" => "uv-unwrap",
         "deform.lattice.item" => "cube",
+        // The studio Cage Deformer icon (#251).
+        "deform.cage.item" => "cage-deformer",
         "deform.spline.item" => "curve",
         "deform.bezier.item" => "bezier-curve",
         "deform.curveConstraint.item" => "curve-extrude",
@@ -970,7 +972,7 @@ impl Operandi {
                 }
             }
         });
-        let evaluated = self.editor.mesh_stack.result(&self.editor.scene, &item);
+        let evaluated = self.editor.stack_result(item.id);
         let ops = item.mesh_stack.as_ref().map_or(&[][..], |s| &s.ops[..]);
         let row_sel = self.editor.meshop_row.filter(|r| r.item == item.id);
         let mut rows = Vec::new();
@@ -1262,7 +1264,7 @@ impl Operandi {
             self.falloff_item_rows(ui, falloff, Some(OpRef { item: item.id, op }));
             return;
         }
-        let evaluated = self.editor.mesh_stack.result(&self.editor.scene, &item);
+        let evaluated = self.editor.stack_result(item.id);
         self.mesh_op_properties(ui, &item, evaluated.as_ref());
     }
 
@@ -1301,7 +1303,7 @@ impl Operandi {
         let Some((op, _)) = operandi_core::muscle::muscle_op(&self.editor.scene, item.id) else {
             return;
         };
-        let evaluated = self.editor.mesh_stack.result(&self.editor.scene, item);
+        let evaluated = self.editor.stack_result(item.id);
         self.op_properties(ui, item, op, evaluated.as_ref());
     }
 
@@ -1616,6 +1618,18 @@ impl Operandi {
                     status,
                     &mut changes,
                 );
+            }
+            if def.id() == operandi_core::meshop_cage::CAGE_ID
+                && let Some(e) = crate::cage_ui::section(
+                    ui,
+                    &self.editor.scene,
+                    &values,
+                    item.id,
+                    op_id,
+                    &mut changes,
+                )
+            {
+                self.status = e;
             }
             if def.id() == operandi_core::meshop_cable_sim::ID
                 && let Some(e) = crate::cable_sim_ui::section(

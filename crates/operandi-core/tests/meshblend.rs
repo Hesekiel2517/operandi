@@ -21,13 +21,13 @@
 //!    is a closed mesh of quads and triangles (ST-13, ST-10).
 use glam::DVec3;
 use operandi_core::mesh_stack::{OpStatus, Runtime};
+use operandi_core::meshblend::check;
 use operandi_core::meshblend::{MeshBlendCommand, Recipe, Role, recipe_of};
-use operandi_core::meshblend_spike::check;
 use operandi_core::{Command, Editor, Mesh, persistence};
 
 /// A subdivision-surface box (Tab on), so MeshBlend reads it smooth.
 fn boxed(centre: [f64; 3]) -> Mesh {
-    smooth(operandi_core::meshblend_spike::corpus::boxed(
+    smooth(operandi_core::meshblend::corpus::boxed(
         centre,
         [1., 1., 1.],
         [2, 2, 2],
@@ -199,7 +199,7 @@ fn an_open_source_is_left_out_with_a_reason() {
     let mut e = Editor::default();
     let open = mesh(
         &mut e,
-        smooth(operandi_core::meshblend_spike::corpus::boxed(
+        smooth(operandi_core::meshblend::corpus::boxed(
             [0.; 3], [1.; 3], [2; 3], true,
         )),
     );
@@ -487,11 +487,11 @@ fn plain_polygons_blend_as_they_are() {
     let mut e = Editor::default();
     let cube = mesh(
         &mut e,
-        operandi_core::meshblend_spike::corpus::boxed([0.; 3], [1.; 3], [1; 3], false),
+        operandi_core::meshblend::corpus::boxed([0.; 3], [1.; 3], [1; 3], false),
     );
     let cyl = mesh(
         &mut e,
-        operandi_core::meshblend_spike::corpus::cylinder([0.3, 0.5, 0.3], 0.3, 0.8, 24, 1),
+        operandi_core::meshblend::corpus::cylinder([0.3, 0.5, 0.3], 0.3, 0.8, 24, 1),
     );
     e.scene.select_item(Some(cube));
     e.scene.toggle_item(cyl);
@@ -534,4 +534,84 @@ fn a_strip_override_is_one_undo_step_and_saves() {
     assert_eq!(persistence::decode(&bytes).unwrap(), e.scene);
     e.dispatch(Command::Undo).unwrap();
     assert_eq!(recipe(&e, blend), before);
+}
+
+/// #289: once a mesh is in a MeshBlend only the result draws, so the
+/// sources hide (display only, SB-16: they still shape the result). Taking
+/// a source out shows it again. Each change rides in its edit's undo step.
+#[test]
+fn sources_hide_while_they_are_in_a_blend() {
+    let (mut e, a, b, blend) = two_boxes();
+    let shown = |e: &Editor, id: u64| e.scene.item(id).unwrap().visible;
+    assert!(!shown(&e, a) && !shown(&e, b), "new hides the sources");
+    assert!(shown(&e, blend));
+    assert_eq!(
+        result(&e, blend).statuses,
+        [OpStatus::Ok],
+        "hidden still blends"
+    );
+
+    run(
+        &mut e,
+        MeshBlendCommand::Clear {
+            blend: Some(blend),
+            source: b,
+        },
+    )
+    .unwrap();
+    assert!(shown(&e, b), "a source taken out shows again");
+    assert!(!shown(&e, a));
+    e.dispatch(Command::Undo).unwrap();
+    assert!(!shown(&e, b), "undo hides it again");
+    e.dispatch(Command::Redo).unwrap();
+
+    run(
+        &mut e,
+        MeshBlendCommand::AddSource {
+            blend: Some(blend),
+            source: b,
+            role: Role::Subtract,
+            of: vec![],
+        },
+    )
+    .unwrap();
+    assert!(!shown(&e, b), "addSource hides the mesh");
+    e.dispatch(Command::Undo).unwrap();
+    assert!(shown(&e, b), "undo shows it");
+
+    // Back past the creation: both sources show again.
+    e.dispatch(Command::Undo).unwrap();
+    e.dispatch(Command::Undo).unwrap();
+    assert!(e.scene.item(blend).is_none());
+    assert!(shown(&e, a) && shown(&e, b));
+}
+
+/// A mesh that is a source of two MeshBlends stays hidden when only one of
+/// them lets it go.
+#[test]
+fn a_source_shared_by_two_blends_stays_hidden_until_both_let_go() {
+    let (mut e, a, _b, first) = two_boxes();
+    e.scene.select_item(Some(a));
+    run(&mut e, MeshBlendCommand::New).unwrap();
+    let second = e.scene.selection.item.unwrap();
+    assert_ne!(second, first);
+    let shown = |e: &Editor| e.scene.item(a).unwrap().visible;
+    run(
+        &mut e,
+        MeshBlendCommand::Clear {
+            blend: Some(first),
+            source: a,
+        },
+    )
+    .unwrap();
+    assert!(!shown(&e), "still in the second blend");
+    run(
+        &mut e,
+        MeshBlendCommand::Clear {
+            blend: Some(second),
+            source: a,
+        },
+    )
+    .unwrap();
+    assert!(shown(&e), "in no blend: shows");
 }

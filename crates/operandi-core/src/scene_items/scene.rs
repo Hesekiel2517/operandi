@@ -272,6 +272,15 @@ pub struct Item {
     /// `mesh` holds now and every level's detail. Native version 64.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multires: Option<crate::Shared<crate::multires::Multires>>,
+    /// Where the item came from when it was imported from USD
+    /// (usd_origin.rs); `None` for items made in Operandi and for copies.
+    /// Native version 83.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usd_origin: Option<Box<crate::usd_origin::UsdOrigin>>,
+    /// The file a Reference item links (reference_item.rs); its contents
+    /// show under it but aren't saved. Native version 84.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<Box<crate::item_reference::Reference>>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -570,6 +579,8 @@ impl Scene {
             replicator: None,
             falloff: None,
             multires: None,
+            usd_origin: None,
+            reference: None,
         });
         self.selection = Selection {
             item: Some(id),

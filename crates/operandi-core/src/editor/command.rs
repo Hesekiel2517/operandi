@@ -146,6 +146,10 @@ pub enum Command {
     VertexNormals(Box<crate::vertex_normals::NormalCommand>),
     /// The scene's Guides (guides.rs, G9 GD-1..GD-3).
     SetGuides(Box<crate::guides::Guides>),
+    /// Add a Reference item or make one local (reference_item.rs).
+    Reference(crate::reference_item::ReferenceEdit),
+    /// Switch a USD variant (usd_variant_switch.rs, #230): one undo step.
+    UsdVariant(Box<crate::preset::usd_variant_switch::VariantSwitch>),
     /// One Mesh Paint click or stroke (mesh_paint.rs, MP-16).
     MeshPaint(Box<crate::mesh_paint::MeshPaintStroke>),
     /// Diagonal Re-Direct (diagonal_redirect.rs, MT4).

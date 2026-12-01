@@ -14,7 +14,9 @@ use crate::app_menu::{Entry, Menu, line_action};
 use crate::menu_forms::Maker;
 use crate::*;
 use operandi_core::kit_folder::{FoundKit, KitState};
-use operandi_core::kit_manifest::{KITS_MENU, MenuDecl, PANEL_STATUS, PanelButton, PanelField};
+use operandi_core::kit_manifest::{
+    KITS_MENU, MenuDecl, PANEL_STATUS, PanelButton, PanelField, PythonDecl,
+};
 use operandi_core::kit_panel::{self, KitPanel};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -43,6 +45,19 @@ pub(crate) struct KitUi {
 pub(crate) struct KitMenu {
     pub(crate) kit: String,
     pub(crate) decl: MenuDecl,
+    /// The entry runs one of its kit's `[[python.command]]`s. Worked out
+    /// when the kit's manifest is read, not while the menu is drawn: the
+    /// menu is built every frame.
+    pub(crate) python: bool,
+}
+
+/// Whether menu line `command` runs a `[[python.command]]` that kit
+/// `kit`'s manifest declares (`<kit id>.<name>`).
+fn runs_kit_python(kit: &str, python: Option<&PythonDecl>, command: &str) -> bool {
+    let head = command.split_whitespace().next().unwrap_or("");
+    head.split_once('.').is_some_and(|(ns, name)| {
+        ns == kit && python.is_some_and(|p| p.commands.iter().any(|c| c.name == name))
+    })
 }
 
 /// The kits menu's tree from `entries`: submenus by name, in the order
@@ -253,6 +268,7 @@ impl Operandi {
             menus.extend(m.menus.iter().map(|d| KitMenu {
                 kit: m.kit.id.clone(),
                 decl: d.clone(),
+                python: runs_kit_python(&m.kit.id, m.python.as_ref(), &d.command),
             }));
             // Button icons as files on this computer (the manifest holds
             // them relative to the kit folder).
@@ -320,11 +336,7 @@ impl Operandi {
             // (kit_command_run.rs), so one answer covers both kinds. A
             // `[[python.command]]` runs only while the kit's Python does.
             let line = e.decl.command.trim();
-            let head = line.split_whitespace().next().unwrap_or("");
-            let python = head
-                .split_once('.')
-                .is_some_and(|(ns, _)| ns == e.kit && self.kit_python_declares(&e.kit, head));
-            let why = if python {
+            let why = if e.python {
                 (!self.kit_pythons.running.contains_key(&e.kit)).then(|| {
                     format!(
                         "Kit {} isn't running (its Python part hasn't started)",
@@ -403,15 +415,6 @@ impl Operandi {
         }
     }
 
-    /// Whether kit `kit`'s manifest declares the `[[python.command]]`
-    /// `head` (`<kit id>.<name>`).
-    fn kit_python_declares(&self, kit: &str, head: &str) -> bool {
-        let name = head.split_once('.').map_or(head, |(_, n)| n);
-        operandi_core::kit_folder::installed(&self.environment.paths().kits(), kit)
-            .and_then(|m| m.python)
-            .is_some_and(|p| p.commands.iter().any(|c| c.name == name))
-    }
-
     /// Panel button `index` of `panel_id` runs its line.
     pub(crate) fn press_kit_panel_button(&mut self, panel_id: &str, index: usize) {
         let Some(p) = kit_panel::panel(panel_id) else {
@@ -483,6 +486,10 @@ fn load_picture(ctx: &egui::Context, path: &std::path::Path) -> Result<egui::Tex
     let picture = image::open(path)
         .map_err(|e| format!("Can't read {}: {e}", path.display()))?
         .to_rgba8();
+    // Over the graphics card's biggest texture it would take the app down
+    // (#239): scale it down to fit, keeping its shape.
+    let max_side = ctx.input(|i| i.max_texture_side);
+    let picture = crate::kits::kit_picture::fit_texture_limit(picture, max_side);
     let size = [picture.width() as usize, picture.height() as usize];
     let color = egui::ColorImage::from_rgba_unmultiplied(size, picture.as_raw());
     Ok(ctx.load_texture(
@@ -528,6 +535,8 @@ pub(crate) fn picture(
     path: &std::path::Path,
 ) -> (Option<egui::TextureHandle>, Option<String>) {
     ctx.request_repaint_after(IMAGE_CHECK);
+    let pass = ctx.cumulative_pass_nr();
+    crate::kits::kit_picture::settle(pass);
     PANEL_IMAGES.with(|cell| {
         let mut images = cell.borrow_mut();
         let entry = images
@@ -545,8 +554,13 @@ pub(crate) fn picture(
                 entry.texture = None;
                 entry.modified = None;
                 entry.problem = None;
+            } else if let Some(why) = crate::kits::kit_picture::blocked(path, modified) {
+                // It took the app down last time (#239): wait for a new file.
+                entry.texture = None;
+                entry.problem = Some(why);
             } else if modified != entry.modified {
                 entry.modified = modified;
+                crate::kits::kit_picture::loading(path, modified, pass);
                 match load_picture(ctx, path) {
                     Ok(t) => {
                         entry.texture = Some(t);

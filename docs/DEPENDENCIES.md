@@ -116,6 +116,17 @@ or framework file is used or bundled. On macOS, libloading 0.8.9 (ISC,
 already in the tree through wgpu) loads the 3DxWare client framework at
 run time when the user has installed it.
 
+Pure-Rust USD reader prototype (2026-12-01, branch usd-rust-reader, USD
+roadmap step 7, #231): openusd 0.9.0 and openusd-schemas 0.9.0 (both MIT,
+<https://github.com/mxpv/openusd>), optional in `operandi-usd` behind the
+`usd-reader-rs` feature and off in every default build. They bring 25
+more crates new to the tree, all under MIT, Apache-2.0 or a choice that
+includes one of them (Unlicense OR MIT, CC0-1.0 OR MIT-0 OR Apache-2.0),
+among them logos, lz4_flex, zip, derive_more and strum; openusd-build is
+their build-time schema generator. No C++ and no
+OpenUSD code; the crates are their authors' own Rust implementation of the
+USD file formats and composition.
+
 One transitive dependency, block 0.1.6 (through Metal bindings), emits a future Rust
 compatibility warning; the current build passes. Milestone 1 had no authored unsafe Rust or FFI. Milestone 1.1 adds one bounded macOS termination adapter, described below.
 
@@ -578,6 +589,13 @@ The shared icon renderer uses resvg 0.48.1 with all default features disabled.
 Only bundled admitted SVG paths/gradients are rendered; no fonts, external
 images, runtime network loading or system-font scanning is needed. This keeps
 editable SVG artwork intact and avoids a bespoke, incomplete SVG interpreter.
+
+## SVG import — 2026-12-01
+
+Core's SVG import (`interchange/svg_read.rs`, issue #267) reads files with
+usvg 0.48.1 (Apache-2.0 OR MIT), the same version resvg already brings in,
+with default features off and only `svgz` on. No text shaping, fonts or
+external images: text and images are listed in the import report instead.
 Raster sizes follow drawable scale and textures are cached per egui context.
 The new dependency closure below is from locked cargo metadata; license texts
 are retained under `docs/licenses/<crate>-<version>/`. No project license is chosen.
@@ -888,6 +906,13 @@ no Pixar or OpenUSD branding. `crates/operandi-usd` links it only with
 `--features usd`, which macOS QA builds turn on by default since USD import
 (2026-11-18); plain `cargo` builds contain none of it.
 
+The bridge also ships two resource-only OpenUSD plugins from the same
+pack, `usdShaders` (the UsdPreviewSurface shader definitions) and
+`sdrGlslfx` (2026-11-30, issue #226), same licence. The cloud CI job
+`USD conformance` installs **usd-core** 26.11 from PyPI (Pixar's OpenUSD
+Python build, TOST-1.0) to run `scripts/usd-conformance-check.py`; it is a
+test tool only, never shipped or linked.
+
 `crates/operandi-usd/bridge/blender/` is adapted from Blender's USD exporter
 (`source/blender/io/usd/intern/usd_writer_mesh.cc`, `usd_writer_material.cc`,
 `usd_writer_camera.cc`, `usd_writer_light.cc`, `usd_light_convert.cc`,
@@ -936,6 +961,17 @@ OpenUSD's plugin descriptions for Storm and its image readers and writers
 (`usd-plugins/`, TOST-1.0) and **MaterialX** 1.39.4's standard node
 library (`materialx/libraries/`, Apache-2.0, text in
 `docs/licenses/native/materialx-1.39.4/`).
+
+## Arnold's Hydra plug-in (optional, never shipped; 2026-12-01)
+
+`scripts/build-hydra-arnold.sh` downloads and builds Autodesk's
+**arnold-usd** (github.com/Autodesk/arnold-usd, tag Arnold-7.5.4.0,
+**Apache-2.0**) on the user's own machine: only its Hydra render delegate
+(`hdArnold`) and shader registry (`nodeRegistryArnold`), into the Hydra
+kit's `usd-plugins/` under `development/` (git-ignored), with its licence
+beside them. It links the user's own **Arnold SDK** (closed source,
+Autodesk's licence; each user downloads it from Autodesk). Neither is in
+Operandi's repository, releases or test builds.
 
 ## Booleans (2026-11-11, `operandi-core/src/slicing/boolean.rs`)
 

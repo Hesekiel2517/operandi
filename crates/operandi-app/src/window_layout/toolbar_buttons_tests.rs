@@ -1,9 +1,9 @@
 //! The tool bar's button looks in Compact and Collapsed (the maintainer,
 //! 2026-11-30; TMB-03, TMB-11, TMB-21): Icons only, Icons + Text or Text
 //! only, set per layout with `operandi.toolbox.buttons`.
-use super::tests::draw;
-use super::*;
+use crate::tests::draw;
 use crate::toolbar_mode::{BarButtons, ToolbarMode};
+use crate::*;
 use operandi_layout::{Pane, WindowLayout};
 
 const SIZE: Vec2 = vec2(1440., 900.);

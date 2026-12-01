@@ -263,16 +263,16 @@ debug builds.
   - `mod` lines: source files live in area folders (`polygons/`,
     `render/`, `window_layout/` ...; the list is in
     [docs/CODEMAP.md](docs/CODEMAP.md)). Put a new file in its area's
-    folder. Most areas are real modules (untangle batch 5, 2026-11-29):
-    add `pub(crate) mod <file>;` (or `pub mod` in core when other crates
-    use it) to `<area>/mod.rs`, in sorted place, and name it from other
-    areas as `crate::<area>::<file>`. Don't add new names to the root's
-    `use <area>::{...}` re-export lines; they only keep old paths working.
-    For the areas still filed from the root (core `scene_items`,
-    `commands`, `geometry`; app `window_layout`, `commands`, `viewport`),
-    add a `#[path = "<area>/<file>.rs"]` `mod` line inside an existing
-    block in `lib.rs` / `main.rs`, as its neighbours have; `cargo fmt`
-    sorts each block.
+    folder. Every area is a real module (untangle batches 5 and 6,
+    2026-11-29 / 2026-12-01): add `pub(crate) mod <file>;` (or `pub mod`
+    in core when other crates use it) to `<area>/mod.rs`, in sorted
+    place, and name it from other areas as `crate::<area>::<file>`.
+    Where a folder belongs to a module file of the same name
+    (`viewport.rs` owns `viewport/`, `command_registry.rs` owns
+    `command_registry/`), the `mod` line goes in that file. Don't add
+    `#[path]` lines to `lib.rs` / `main.rs`, and don't add new names to
+    the root's `use <area>::{...}` re-export lines; they only keep old
+    paths working.
   - Not sorted yet (put your line in sorted place within its section if
     there is one, but don't reorder them in a feature branch):
     `COMMANDS` (one file per area under
@@ -310,6 +310,24 @@ debug builds.
 - Changing the Cycles C interface (`operandi_cycles.h`: a struct, enum value
   or function)? Bump `OC_ABI_VERSION` there and in `operandi-cycles/src/lib.rs`,
   then rerun `scripts/build-cycles.sh`.
+
+### Code style
+
+Every contributor's code meets the same bar (the maintainer, 2026-12-01);
+details and reasons are in "Code style" in
+[CONTRIBUTING.md](CONTRIBUTING.md#code-style), and reviews use
+[docs/CODE_REVIEW.md](docs/CODE_REVIEW.md).
+
+- **At most 150 code lines per function** (blank and comment lines are
+  free). CI runs `scripts/function-size.py --check --base <main>`. The
+  older giants in `scripts/function-size-allowlist.txt` may only shrink:
+  never add a line or raise a number there. When you shorten one, run
+  `python3 scripts/function-size.py --update` and commit the file.
+- **Named constants instead of magic numbers:** a tuning value, tolerance,
+  pixel size or limit gets a `const` with a comment on where it comes from.
+- **One job per function:** working something out, changing the scene and
+  handling input/drawing are separate functions.
+- Comments say why; names say what.
 
 ### Icons
 

@@ -2,9 +2,9 @@
 //! the typed parser in both directions, and the UIC-164 check: every menu
 //! entry, toolbox button and property row runs a command, or is a known
 //! gap listed in `command_registry_gaps.rs`.
-use super::tests::{box_app, draw};
-use super::*;
 use crate::command_registry_gaps::{CHROME_EXEMPT, KNOWN_GAPS};
+use crate::tests::{box_app, draw};
+use crate::*;
 use operandi_core::command_registry::{self as registry, ArgType, TOOL_IDS};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -251,6 +251,26 @@ fn every_parser_name_is_in_the_registry() {
             .map(|(c, _)| c.to_string()),
     );
     names.extend(
+        crate::files::reference_ui::COMMANDS
+            .iter()
+            .map(|c| c.to_string()),
+    );
+    names.extend(
+        crate::files::usd_overrides_ui::COMMANDS
+            .iter()
+            .map(|c| c.to_string()),
+    );
+    names.extend(
+        crate::files::usd_payloads_ui::COMMANDS
+            .iter()
+            .map(|c| c.to_string()),
+    );
+    names.extend(
+        crate::files::usd_variants_ui::COMMANDS
+            .iter()
+            .map(|c| c.to_string()),
+    );
+    names.extend(
         crate::presets::preset_ui::COMMANDS
             .iter()
             .map(|(c, _)| c.to_string()),
@@ -308,7 +328,11 @@ fn every_sub_parser_is_read_by_the_registry_test() {
         let from = source.find(start).unwrap();
         let to = from + source[from..].find(end).unwrap();
         for line in source[from..to].lines() {
-            if let Some(rest) = line.trim().strip_prefix("if self.")
+            // `if self.a(..)` or a further `|| self.b(..)` line of it.
+            let line = line.trim();
+            if let Some(rest) = line
+                .strip_prefix("if self.")
+                .or_else(|| line.strip_prefix("|| self."))
                 && let Some((name, _)) = rest.split_once('(')
                 && !name.contains('.')
             {
@@ -327,6 +351,10 @@ fn every_sub_parser_is_read_by_the_registry_test() {
             "backdrop_canonical",
             "image_canonical",
             "file_canonical",
+            "reference_canonical",
+            "usd_overrides_canonical",
+            "usd_payloads_canonical",
+            "usd_variants_canonical",
             "preset_canonical",
             "selection_set_canonical",
             "run_registered",
@@ -1049,7 +1077,7 @@ fn shading_rows_driven_through_the_panel_part_3() {
 /// Every third layer kind, starting at `part`: each row clicked and
 /// dragged must run its own command.
 fn shading_rows_driven(part: usize) {
-    use super::tests::pointer;
+    use crate::tests::pointer;
     use operandi_core::shader_tree::{NewLayer, Node};
     let size = vec2(1440., 4000.);
     let ctx = Context::default();

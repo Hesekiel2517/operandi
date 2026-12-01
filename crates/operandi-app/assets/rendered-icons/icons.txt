@@ -44,6 +44,7 @@ bspline-instance BsplineInstance
 bspline-replica BsplineReplica
 bug Bug
 build-skeleton BuildSkeleton
+cage-deformer CageDeformer
 camera Camera
 center-all CenterAll
 center-x CenterX

@@ -1,8 +1,8 @@
 //! The Collapsed tool bar (TMB-09, TMB-10, TMB-11, TMB-30).
-use super::tests::draw;
-use super::*;
+use crate::tests::draw;
 use crate::toolbar_mode::{ToolbarMode, collapsed_width};
 use crate::toolbox::Category;
+use crate::*;
 use operandi_layout::Pane;
 
 const SIZE: Vec2 = vec2(1440., 900.);

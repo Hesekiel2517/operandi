@@ -2,10 +2,10 @@
 //! toolbox_form.rs): the file format, shipped and user layering with
 //! Revert, unknown lines, head/tail slots, show-only-when, proficiency,
 //! and the UV tab drawn from its form.
-use super::tests::{draw, draw_held, pointer};
-use super::*;
 use crate::form::Proficiency;
 use crate::form::command_form::{self as cf, Form, FormStore, Item};
+use crate::tests::{draw, draw_held, pointer};
+use crate::*;
 use glam::DVec2;
 
 const SIZE: Vec2 = vec2(1440., 1400.);
@@ -13,7 +13,7 @@ const SIZE: Vec2 = vec2(1440., 1400.);
 /// Where the toolbox drew the form button that runs `line` last frame.
 /// Tests find buttons by their command line, never by position, so a tab
 /// can move onto a form (or its buttons move) without touching them.
-pub(super) fn button_by_line(a: &Operandi, line: &str) -> Rect {
+pub(crate) fn button_by_line(a: &Operandi, line: &str) -> Rect {
     *a.form_rects.get(line).unwrap_or_else(|| {
         panic!(
             "no form button runs {line:?}; drawn: {:?}",
@@ -23,7 +23,7 @@ pub(super) fn button_by_line(a: &Operandi, line: &str) -> Rect {
 }
 
 /// Clicks the form button that runs `line`, with `mods` held.
-pub(super) fn click_line(a: &mut Operandi, ctx: &Context, line: &str, mods: Modifiers) {
+pub(crate) fn click_line(a: &mut Operandi, ctx: &Context, line: &str, mods: Modifiers) {
     let at = button_by_line(a, line).center();
     draw_held(a, ctx, SIZE, vec![Event::PointerMoved(at)], mods);
     draw_held(
@@ -61,7 +61,7 @@ fn uv_app(ctx: &Context) -> Operandi {
                     })
                     .collect(),
             );
-            mesh.faces.push(super::tests::face(corners));
+            mesh.faces.push(crate::tests::face(corners));
         }
     }
     mesh.uv_maps.insert("Texture".into(), rows);

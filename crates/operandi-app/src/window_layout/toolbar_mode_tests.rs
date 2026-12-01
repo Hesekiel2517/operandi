@@ -1,10 +1,10 @@
 //! The three-mode tool bar, step 1 (TMB-01..08, TMB-21, TMB-22, TMB-28,
 //! TMB-29): Open and Compact, the hover strip on the viewport side, and
 //! the top row of tabs gone.
-use super::tests::draw;
-use super::*;
+use crate::tests::draw;
 use crate::toolbar_mode::{STRIP_HIDE_SECONDS, ToolbarMode};
 use crate::toolbox::Category;
+use crate::*;
 use operandi_layout::{Pane, WindowLayout};
 
 const SIZE: Vec2 = vec2(1440., 900.);

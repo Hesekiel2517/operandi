@@ -655,6 +655,7 @@ pub enum Icon {
     ExportGltf,
     ExportObj,
     ExportUsdz,
+    CageDeformer,
 }
 /// One table: each icon's file in assets/icons (named as in the generator's
 /// output) and its embedded artwork. Add Loop uses the Loop Cut artwork;
@@ -1347,6 +1348,7 @@ icon_files! {
     ExportGltf => "export-gltf",
     ExportObj => "export-obj",
     ExportUsdz => "export-usdz",
+    CageDeformer => "cage-deformer",
 }
 
 fn rasterize(icon: Icon, pixels: u32) -> Result<ColorImage, String> {

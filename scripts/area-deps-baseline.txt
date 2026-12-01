@@ -195,7 +195,6 @@ app/selections -> app/(root)
 app/selections -> app/input_devices
 app/settings -> app/(root)
 app/settings -> app/anim
-app/settings -> app/commands
 app/settings -> app/files
 app/settings -> app/graphics
 app/settings -> app/input_devices

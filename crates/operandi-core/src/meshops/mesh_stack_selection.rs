@@ -11,7 +11,7 @@
 //! element counts there (MSS-32).
 //!
 //! - In a component mode the viewport shows the current level and picks
-//!   on it ([`Editor::with_stack_view`], read by `Editor::evaluated`).
+//!   on it ([`Editor::stack_view_on`], read by `Editor::evaluated`).
 //! - Selection commands aimed at that mesh run on a scratch copy whose
 //!   mesh is the level's, and only the selection comes back
 //!   ([`Editor::stack_select`]). Direct tools still never run on the
@@ -53,6 +53,36 @@ pub struct StackSelection {
 impl StackSelection {
     pub fn is_empty(&self) -> bool {
         self.vertices.is_empty() && self.edges.is_empty() && self.faces.is_empty()
+    }
+}
+
+/// What [`Editor::stack_view_on`] puts into the shown scene: the active
+/// mesh's geometry at its level and the selection made there.
+pub(crate) struct StackView {
+    item: u64,
+    mesh: Shared<Mesh>,
+    shown: Option<StackSelection>,
+}
+
+impl StackView {
+    /// `scene` with the active mesh shown at its level (MSS-31).
+    pub(crate) fn apply(self, scene: Cow<'_, Scene>) -> Cow<'_, Scene> {
+        let mut out = scene.into_owned();
+        if let Some(i) = out.item_mut(self.item) {
+            i.mesh = self.mesh.into();
+            // Lock and hide sets number the Base Mesh (SAFE-06).
+            i.elements = Default::default();
+        }
+        let sel = &mut out.selection;
+        let (vertices, edges, faces) = self
+            .shown
+            .map(|s| (s.vertices, s.edges, s.faces))
+            .unwrap_or_default();
+        sel.vertices = vertices;
+        sel.edges = edges;
+        sel.faces = faces;
+        sel.others.remove(&self.item);
+        Cow::Owned(out)
     }
 }
 
@@ -99,11 +129,26 @@ impl Editor {
     /// background evaluation may still be running). `None` before the
     /// first result or when the level's op is gone.
     pub fn stack_level_mesh(&self, item: u64, level: StackLevel) -> Option<(Shared<Mesh>, bool)> {
-        let i = self.scene.item(item)?;
+        self.scene.item(item)?.mesh_stack.as_ref()?;
+        // On the scene the view's stacks evaluate on (rig applied), so
+        // this reuses the view's results instead of evaluating the stack
+        // again unposed.
+        self.level_mesh_on(&self.stack_scene(), item, level)
+    }
+
+    /// [`Self::stack_level_mesh`] on `base`, the scene the stacks
+    /// evaluate on ([`Editor::stack_scene`]).
+    fn level_mesh_on(
+        &self,
+        base: &Scene,
+        item: u64,
+        level: StackLevel,
+    ) -> Option<(Shared<Mesh>, bool)> {
+        let i = base.item(item)?;
         i.mesh_stack.as_ref()?;
         match level {
-            StackLevel::Op(op) => self.mesh_stack.level(&self.scene, i, Some(op)),
-            StackLevel::Top => self.mesh_stack.level(&self.scene, i, None),
+            StackLevel::Op(op) => self.mesh_stack.level(base, i, Some(op)),
+            StackLevel::Top => self.mesh_stack.level(base, i, None),
         }
     }
 
@@ -132,36 +177,33 @@ impl Editor {
         (counts(&mesh) == s.counts).then_some(s)
     }
 
-    /// The viewport's view of `scene` (Display and Pick, AR-01): in a
+    /// The viewport's view of the scene (Display and Pick, AR-01): in a
     /// component mode the active mesh with a stack shows, and is picked
     /// on, its geometry at the current row, with the selection made
-    /// there (MSS-31).
+    /// there (MSS-31). `None` when nothing changes. `base` is the scene
+    /// the stacks evaluate on ([`Editor::stack_scene`]), so the level is
+    /// read from the view's cached results, once ([`Self::stack_view`]
+    /// and [`Self::stack_selection`] in one).
     /// `base_edit` is an item the caller shows as its Base Mesh.
-    pub(crate) fn with_stack_view<'a>(
-        &self,
-        scene: Cow<'a, Scene>,
-        base_edit: Option<u64>,
-    ) -> Cow<'a, Scene> {
-        let Some((item, _, mesh)) = self.stack_view().filter(|(i, _, _)| Some(*i) != base_edit)
-        else {
-            return scene;
-        };
-        let shown = self.stack_selection().cloned();
-        let mut out = scene.into_owned();
-        if let Some(i) = out.item_mut(item) {
-            i.mesh = mesh.into();
-            // Lock and hide sets number the Base Mesh (SAFE-06).
-            i.elements = Default::default();
+    pub(crate) fn stack_view_on(&self, base: &Scene, base_edit: Option<u64>) -> Option<StackView> {
+        if self.scene.selection.mode == Mode::Item {
+            return None;
         }
-        let sel = &mut out.selection;
-        let (vertices, edges, faces) = shown
-            .map(|s| (s.vertices, s.edges, s.faces))
-            .unwrap_or_default();
-        sel.vertices = vertices;
-        sel.edges = edges;
-        sel.faces = faces;
-        sel.others.remove(&item);
-        Cow::Owned(out)
+        let item = self
+            .scene
+            .selection
+            .item
+            .filter(|i| Some(*i) != base_edit)?;
+        let level = self.stack_level(item)?;
+        let (mesh, _) = self.level_mesh_on(base, item, level)?;
+        let shown = self
+            .scene
+            .selection
+            .on_stack
+            .as_deref()
+            .filter(|s| s.item == item && s.level == level && counts(&mesh) == s.counts)
+            .cloned();
+        Some(StackView { item, mesh, shown })
     }
 
     /// MSS-30: a selection command aimed at the active mesh while it

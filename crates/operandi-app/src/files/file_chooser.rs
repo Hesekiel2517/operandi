@@ -112,7 +112,13 @@ pub(crate) enum Purpose {
     Open,
     /// File > Import: into the current scene (`scene.importReference`).
     Import,
+    /// File > Reference…: link the file as a Reference item.
+    AddReference,
     Export(operandi_core::interchange::ExportFormat),
+    /// File > Export USD Overrides: `full` writes changed meshes whole.
+    ExportOverrides {
+        full: bool,
+    },
     SetProject,
     ProjectFolder,
     BackupDirectory,
@@ -726,9 +732,11 @@ impl crate::Operandi {
             Purpose::Import => {
                 self.import_from_menu(&path, crate::import_into::ImportKinds::default(), None);
             }
+            Purpose::AddReference => self.add_reference(&path),
             Purpose::Export(format) => {
                 self.export_to(path, format);
             }
+            Purpose::ExportOverrides { full } => self.export_overrides_to(&path, full),
             Purpose::SetProject => match operandi_core::Project::open(&path) {
                 Ok(project) => self.set_project(project),
                 Err(error) => self.status = error,

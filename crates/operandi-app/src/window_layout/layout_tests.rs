@@ -1,6 +1,6 @@
 //! Panel layout, display scale, fonts, colors and the toolbox category strip.
-use super::tests::{box_app, draw, pointer};
-use super::*;
+use crate::tests::{box_app, draw, pointer};
+use crate::*;
 
 #[test]
 fn t11_011_014_simulated_layout_picks_handles_across_scale_matrix() {

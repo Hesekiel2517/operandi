@@ -8,7 +8,7 @@
 //!
 //! The mode is the user's choice, saved per layout (TMB-21, TMB-24); there
 //! is no style preference and no second code path (TMB-23, TMB-26).
-use super::*;
+use crate::*;
 use theme::chrome;
 
 /// The tool bar's mode (TMB-01).
@@ -850,7 +850,7 @@ impl Operandi {
     /// until the tool is dropped (no roll-off); its title strip drags it,
     /// and it comes back where it was left. The circle drops the tool.
     /// Returns its rect while it shows.
-    pub(super) fn tool_properties_popout(
+    pub(crate) fn tool_properties_popout(
         &mut self,
         ui: &Ui,
         column: Rect,
@@ -955,7 +955,7 @@ impl Operandi {
     /// The tool list's scroll cues (Jason, 2026-11-28): with no scroll bar,
     /// a small arrow at the top or bottom shows there are more tools that
     /// way; clicking it scrolls most of a page.
-    pub(super) fn tool_scroll_cues<R>(
+    pub(crate) fn tool_scroll_cues<R>(
         &mut self,
         ui: &Ui,
         scrolled: &egui::scroll_area::ScrollAreaOutput<R>,
@@ -1046,7 +1046,7 @@ impl Operandi {
     /// resizes Open's bar and snaps between the modes: inward past Open's
     /// narrowest to Compact, further to Collapsed, outward back.
     /// `column` is the bar.
-    pub(super) fn strip_edge(&mut self, ui: &Ui, strip: Rect, column: Rect) {
+    pub(crate) fn strip_edge(&mut self, ui: &Ui, strip: Rect, column: Rect) {
         let edge = Rect::from_min_max(
             pos2(strip.right() - STRIP_EDGE_GRAB, strip.top()),
             strip.max,
@@ -1069,7 +1069,7 @@ impl Operandi {
 
     /// A press on the strip's edge (any mode) starts the bar's edge drag;
     /// `offset` is how far the edge sits outside the bar's column.
-    pub(super) fn start_strip_drag(&mut self, offset: f32) {
+    pub(crate) fn start_strip_drag(&mut self, offset: f32) {
         self.toolbar.strip_drag = true;
         self.toolbar.strip_drag_offset = offset;
         self.toolbar.strip_drag_anchor = None;
@@ -1229,7 +1229,7 @@ impl Operandi {
     /// shows while the pointer is over the tool bar or the strip and for
     /// the hide delay after; while hidden a thin grip line marks the bar's
     /// edge, and a tap there on a touch screen shows it for a few seconds.
-    pub(super) fn tool_tab_strip(
+    pub(crate) fn tool_tab_strip(
         &mut self,
         ui: &mut Ui,
         categories: &toolbox::CategoryTabs,

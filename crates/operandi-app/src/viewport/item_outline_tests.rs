@@ -1,8 +1,8 @@
 //! Item mode's silhouette outline (UIC-316) and picking what Item mode
 //! draws (a MeshBlend Item has no mesh of its own).
-use super::tests::{box_app, draw};
-use super::*;
 use crate::selection_preferences::{ItemHighlight, SelectionPreferences};
+use crate::tests::{box_app, draw};
+use crate::*;
 
 fn view_rect() -> Rect {
     Rect::from_min_size(Pos2::ZERO, vec2(800., 600.))

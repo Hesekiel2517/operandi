@@ -14,8 +14,8 @@
 //!
 //! The normal test run tries a few seeds; the nightly run tries many
 //! (`OPERANDI_MONKEY_SEEDS=2000 cargo test ... monkey -- --ignored`).
-use super::command_contract_tests::{SLOW, Setup, close_result_windows, commands, differences};
-use super::*;
+use crate::command_contract_tests::{SLOW, Setup, close_result_windows, commands, differences};
+use crate::*;
 use operandi_core::persistence;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -141,7 +141,7 @@ fn session(seed: u64, count: usize, lines: &[String]) -> std::result::Result<(),
 
 /// `session`, starting from `fixed` instead of a setup the seed picks
 /// (the live patch sessions, patch_safety_tests.rs).
-pub(super) fn session_in(
+pub(crate) fn session_in(
     fixed: Option<Setup>,
     seed: u64,
     count: usize,
@@ -230,7 +230,7 @@ pub(super) fn session_in(
 }
 
 /// The lines a monkey can type: every contract command's example.
-pub(super) fn lines() -> Vec<String> {
+pub(crate) fn lines() -> Vec<String> {
     commands()
         .into_iter()
         .filter(|(name, _)| !SLOW.contains(name) && !LEFT_OUT.contains(name))

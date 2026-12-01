@@ -4,8 +4,8 @@
 // operandi-hydra: Operandi's Hydra renderer kit helper.
 //
 //   operandi-hydra usd <file.usd> <out.exr|out.png> [--width W] [--height H] [--camera /Path]
-//       Render a USD file with Storm (a camera in the file, else one that
-//       frames the whole stage).
+//       Render a USD file with Storm, or the delegate OPERANDI_KIT_RENDERER
+//       names (a camera in the file, else one that frames the whole stage).
 //   operandi-hydra stats <image.exr|png>
 //       Print a picture's size, how much of it is covered (alpha > 0.5),
 //       its mean colour and its centre pixel: the smoke tests read this.
@@ -103,6 +103,16 @@ int render_usd_file(int argc, char** argv) {
         }
     }
     request.camera_light_if_unlit = true;
+    // OPERANDI_KIT_RENDERER picks another installed delegate (Storm when unset).
+    if (const char* wanted = std::getenv("OPERANDI_KIT_RENDERER"); wanted && *wanted) {
+        Delegate delegate;
+        if (!delegate_named(wanted, &delegate)) {
+            std::cerr << "Hydra: no render delegate called " << wanted
+                      << " is installed beside the helper\n";
+            return 1;
+        }
+        request.plugin = delegate.plugin;
+    }
     RenderResult result;
     std::string error;
     if (!render_with_hydra(request, &result, &error) ||
@@ -285,10 +295,13 @@ int image_stats(int argc, char** argv) {
         if (value(p * 4 + 3) > 0.5f) ++covered;
     }
     const size_t centre = (size_t(height / 2) * width + width / 2) * 4;
-    std::printf("size %d %d covered %.4f mean %.5f %.5f %.5f centre %.5f %.5f %.5f %.5f\n", width,
-                height, double(covered) / pixels, sum[0] / pixels, sum[1] / pixels,
-                sum[2] / pixels, value(centre), value(centre + 1), value(centre + 2),
-                value(centre + 3));
+    char line[256];
+    std::snprintf(line, sizeof line,
+                  "size %d %d covered %.4f mean %.5f %.5f %.5f centre %.5f %.5f %.5f %.5f", width,
+                  height, double(covered) / pixels, sum[0] / pixels, sum[1] / pixels,
+                  sum[2] / pixels, value(centre), value(centre + 1), value(centre + 2),
+                  value(centre + 3));
+    std::cout << line << std::endl;
     return 0;
 }
 
@@ -296,11 +309,9 @@ int image_stats(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     if (argc < 2) return usage();
-#if defined(_WIN32)
-    // Lines end in \n, as on the other platforms (Operandi reads them;
-    // a \r would end up in the `frames:` path).
-    _setmode(_fileno(stdout), _O_BINARY);
-#endif
+    // Render delegates may print to stdout (Arnold's log does); only the
+    // helper's own lines may reach Operandi there.
+    protect_protocol_stdout();
     setup_plugins(argv[0]);
     const std::string mode = argv[1];
     if (mode == "render") return render_snapshot(argc, argv);

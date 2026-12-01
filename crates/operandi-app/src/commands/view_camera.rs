@@ -3,8 +3,8 @@
 //! an outside renderer can follow the viewport while the user navigates
 //! (the Octane Live Bridge's camera follows the view). It needs the window,
 //! so the app answers it; a script outside the app gets "isn't a query".
-use super::*;
 use crate::command_handlers::Commands;
+use crate::*;
 use operandi_core::command_registry::{self as table, Area};
 use serde_json::{Value, json};
 
