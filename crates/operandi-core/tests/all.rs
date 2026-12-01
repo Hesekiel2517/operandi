@@ -694,6 +694,8 @@ mod poly_reduce_clean_spec;
 mod polygon_align_basic;
 #[path = "polygon_bevel_measured.rs"]
 mod polygon_bevel_measured;
+#[path = "polygon_bevel_weld_segments.rs"]
+mod polygon_bevel_weld_segments;
 #[path = "polygon_collapse_basic.rs"]
 mod polygon_collapse_basic;
 #[path = "polygon_connected_double_click.rs"]
