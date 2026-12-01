@@ -11,7 +11,7 @@ settings.
 
 | Tab | Holds |
 |---|---|
-| **Mesh** | The item's name, **Item Transform** (position, rotation and scale, with **Reset** and **Freeze**) and **Subdivision**. |
+| **Mesh** | The item's name, **Item Transform** (position, rotation, scale and shear, with **Reset** and **Freeze**) and **Subdivision**. |
 | **Surface** | Smoothing and other surface settings. |
 | **Display** | How the item draws in the 3D view. |
 | **Assembly** | Settings for the item's place in an assembly. |
@@ -39,9 +39,12 @@ button's name) shows in full in its tooltip.
 - **Select channels**: click a row's label to select that value; its
   status light gets an orange bar. **Shift**-click another label to
   select every row in between, **Cmd**-click (**Ctrl** on Windows and
-  Linux) to add or remove one row, or drag down the labels from an
-  unselected one to select each row you pass. Dragging a selected label
-  takes the channels into the [Schematic](../rigging/schematic.md).
+  Linux) to add or remove one row, or press a label and drag up or down
+  over the others to select every row from there to the pointer (drag
+  back to let rows go again; hold **Cmd** to add them to the selection).
+  Dragging a selected label straight out of Properties, without passing
+  another row, takes the selected channels into the
+  [Schematic](../rigging/schematic.md).
 - **Copy values to another item**: select the channels, point at
   Properties and press **Cmd+C** (or right-click one of them and choose
   **Copy**). Select the other item, point at Properties and press

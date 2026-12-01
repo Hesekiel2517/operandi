@@ -485,9 +485,11 @@ impl Operandi {
             .ok_or("Open a tool first: the preset re-runs the open tool with its action centre, falloff and symmetry")?;
         let tool = live.tool;
         let mut lines = Vec::new();
-        if let Some(name) = crate::pie_menu::center_name(&self.editor.action_context) {
-            lines.push(format!("action center {name}"));
-        }
+        // The Action Center, as the table's own phrases
+        // (`action_center_menu.rs`).
+        lines.extend(crate::view::action_center_menu::lines(
+            &self.editor.action_context,
+        ));
         match &self.editor.spatial_falloff {
             None => lines.push("Falloff none".into()),
             Some(Falloff::Linear(_)) => lines.push("Falloff linear".into()),

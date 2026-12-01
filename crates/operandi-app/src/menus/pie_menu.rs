@@ -551,53 +551,15 @@ fn style_named(name: &str) -> Option<view_display::Style> {
     })
 }
 
-/// The Action Center menu's choices (workspace.rs `context_bar`) that set a
-/// context directly; Element and Screen wait for a viewport click.
-fn center_named(name: &str) -> Option<ActionContext> {
-    let world = |center| ActionContext {
-        center,
+/// Part as the `action center part` phrase puts it in force: each part
+/// about the middle of its own box, with the World axes (beyond the rule
+/// sheet, after Taz's PartActionCenter kit; the Action Center menu's
+/// Center list picks the box side). Every other phrase is a pick from
+/// core's table of modes (`action_center_menu.rs`).
+fn part_center() -> ActionContext {
+    ActionContext {
+        center: CenterMode::Part(Default::default()),
         axis: AxisOrientation::World,
-    };
-    Some(match name {
-        "automatic" => world(CenterMode::Automatic),
-        "selection" => ActionContext {
-            center: CenterMode::Selection,
-            axis: AxisOrientation::Selection,
-        },
-        "selection auto axis" => world(CenterMode::SelectionAutoAxis),
-        "origin" => world(CenterMode::Origin),
-        "local" => ActionContext::LOCAL,
-        // Beyond Modo (Taz's PartActionCenter): each part about the middle
-        // of its own box; the Action Center menu picks the box side.
-        "part" => world(CenterMode::Part(Default::default())),
-        _ => return None,
-    })
-}
-
-/// The Action Center menu's name for `context`, when it is one of the
-/// choices that set it directly (a workbench pipe preset puts it back).
-pub(crate) fn center_name(context: &ActionContext) -> Option<&'static str> {
-    [
-        "automatic",
-        "selection",
-        "selection auto axis",
-        "origin",
-        "local",
-        "part",
-    ]
-    .into_iter()
-    .find(|n| center_named(n).as_ref() == Some(context))
-}
-
-/// The Action Centers that aren't one fixed pair: Element takes its pick
-/// and Screen its place from the view (`action_center_click.rs`).
-fn center_from_view(name: &str) -> bool {
-    // Match arms, so `pie_phrase_choices_match_the_registry` reads the
-    // names.
-    #[allow(clippy::match_like_matches_macro)]
-    match name {
-        "element" | "screen" => true,
-        _ => false,
     }
 }
 
@@ -713,28 +675,25 @@ impl Operandi {
             return (None, Mark::Toggle(self.palette_open(hash)));
         }
         if let Some(rest) = lowered.strip_prefix("action center ") {
-            let current = self.editor.action_context;
-            if let Some(context) = center_named(rest) {
-                let active = match context.center {
-                    // The menu marks these by centre alone.
-                    CenterMode::SelectionAutoAxis => current.center == context.center,
-                    _ => current == context,
-                };
+            if rest == "part" {
                 let why = if self.field_errors.is_empty() {
                     self.editor
-                        .validate_action_context(context)
+                        .validate_action_context(part_center())
                         .err()
                         .map(|e| e.to_string())
                 } else {
                     Some(crate::unavailable::FIELD_ERRORS.to_owned())
                 };
-                return (why, Mark::Choice(active));
-            }
-            if center_from_view(rest) {
                 return (
-                    None,
-                    Mark::Choice(current.center.label().eq_ignore_ascii_case(rest)),
+                    why,
+                    Mark::Choice(self.editor.action_context == part_center()),
                 );
+            }
+            // The table's modes and its Center and Axis lists: ticked and
+            // greyed exactly as in the Action Center menu.
+            if let Some(pick) = crate::view::action_center_menu::Pick::named(rest) {
+                let (ticked, why) = self.pick_state(pick);
+                return (why, Mark::Choice(ticked));
             }
         }
         if let Some(rest) = lowered.strip_prefix("falloff ") {
@@ -886,26 +845,18 @@ impl Operandi {
             return true;
         }
         if let Some(rest) = lowered.strip_prefix("action center ") {
-            if let Some(context) = center_named(rest) {
+            if rest == "part" {
                 if !self.field_errors.is_empty() {
                     self.status =
                         "Correct or revert invalid numeric fields before changing Action Center"
                             .into();
                 } else {
-                    self.choose_action_context(context);
+                    self.choose_action_context(part_center());
                 }
                 return true;
             }
-            if center_from_view(rest) {
-                if !self.field_errors.is_empty() {
-                    self.status =
-                        "Correct or revert invalid numeric fields before changing Action Center"
-                            .into();
-                } else if rest == "element" {
-                    self.choose_element_center();
-                } else {
-                    self.choose_screen_center();
-                }
+            if let Some(pick) = crate::view::action_center_menu::Pick::named(rest) {
+                self.choose_pick(pick);
                 return true;
             }
         }

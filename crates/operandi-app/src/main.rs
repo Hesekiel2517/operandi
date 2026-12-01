@@ -1,5 +1,9 @@
 mod files;
 #[allow(unused_imports)]
+use files::kit_import_ui;
+#[allow(unused_imports)]
+use files::kit_structure_ui;
+#[allow(unused_imports)]
 use files::{
     about, app_environment, bug_report, bug_report_capture, file_chooser, file_commands,
     image_decode, image_viewer, image_viewer_ui, import, import_into, interchange_ui,
@@ -56,6 +60,16 @@ mod command_history;
 #[path = "commands/command_history_ui.rs"]
 mod command_history_ui;
 mod create_tools;
+#[path = "commands/view_camera.rs"]
+mod view_camera;
+#[cfg(test)]
+#[path = "viewport/work_plane_tests.rs"]
+mod work_plane_tests;
+#[allow(unused_imports)]
+use create_tools::radius_feedback;
+#[cfg(test)]
+#[allow(unused_imports)]
+use create_tools::radius_feedback_tests;
 #[cfg(test)]
 #[allow(unused_imports)]
 use create_tools::{
@@ -70,6 +84,20 @@ use create_tools::{
     pen_interactive_ui, primitive_input, primitive_panel, shape_panel, solid_sketch_ui,
 };
 mod items;
+#[allow(unused_imports)]
+use items::cable_sim_ui;
+#[allow(unused_imports)]
+use items::python_meshop_ui;
+#[allow(unused_imports)]
+use items::transform_target;
+#[cfg(test)]
+#[allow(unused_imports)]
+use items::transform_target_tests;
+#[allow(unused_imports)]
+use items::vertex_maps_ui;
+#[cfg(test)]
+#[allow(unused_imports)]
+use items::vertex_maps_ui_tests;
 #[allow(unused_imports)]
 use items::{
     create_utility, duplicate_item_rows, groups_ui, item_common_ui, item_extras_ui, item_list_ui,
@@ -121,6 +149,15 @@ use crate::prefs_file::PrefsFile;
 use snaps_panel::SnapPreset;
 #[cfg(test)]
 #[allow(unused_imports)]
+use view::action_center_keys_tests;
+#[cfg(test)]
+#[allow(unused_imports)]
+use view::frame_selection_tests;
+#[cfg(test)]
+#[allow(unused_imports)]
+use view::rotate_ring_tests;
+#[cfg(test)]
+#[allow(unused_imports)]
 use view::{
     ac_item_press_tests, ac_local_walls_tests, ac_press_tests, ac_rules_step1_tests,
     ac_rules_step3_tests, active_mesh_pick_tests, camera_view_settle_tests, extend_handles_tests,
@@ -145,6 +182,8 @@ use menus::{
 #[allow(unused_imports)]
 use menus::{handle_style_menu_tests, menu_forms_tests, pie_engine_tests, pie_menu_tests};
 mod graphics;
+#[allow(unused_imports)]
+use graphics::volume_deform_cache;
 #[allow(unused_imports)]
 use graphics::{
     backdrop_gpu, environment_gpu, frame_stats, free_memory, gpu, gpu_arena, gpu_backend,
@@ -320,6 +359,15 @@ mod guide_shortcuts_tests;
 mod i2_route;
 mod kits;
 #[allow(unused_imports)]
+use kits::kit_manager;
+#[cfg(test)]
+#[allow(unused_imports)]
+use kits::kit_manager_tests;
+#[allow(unused_imports)]
+use kits::kit_ui;
+#[allow(unused_imports)]
+use kits::kit_view;
+#[allow(unused_imports)]
 use kits::{kit_command_run, kit_commands};
 #[cfg(test)]
 #[allow(unused_imports)]
@@ -389,8 +437,6 @@ use uv::{
 #[cfg(test)]
 #[allow(unused_imports)]
 use uv::{uv_dialogs_tests, uv_editing_tests};
-#[path = "commands/python_switch.rs"]
-mod python_switch;
 #[path = "commands/python_ui.rs"]
 mod python_ui;
 #[cfg(test)]
@@ -483,6 +529,10 @@ struct Operandi {
     commands: std::rc::Rc<command_handlers::Commands>,
     /// The kit commands registered in `commands` (kit_command_run.rs).
     kits: kit_command_run::KitsLoaded,
+    /// The install dialog and the Kit Manager (kit_manager.rs).
+    kit_manager: kit_manager::KitManager,
+    /// The Kits menu's entries and kit panels (kit_ui.rs).
+    kit_ui: kit_ui::KitUi,
     surface_cache: picking::SurfaceCache,
     /// MU-71: the muscles' live wobble in the 3D view (muscle_live_ui.rs).
     muscle_live: muscle_live_ui::MuscleLive,
@@ -693,6 +743,9 @@ struct Operandi {
     rig_row: Option<items_tree::ItemKey>,
     /// The Items list's scene root row: collapsed, and where it was drawn.
     scene_collapsed: bool,
+    /// While a rename of a never-saved scene opens Save As: the name it
+    /// suggests (`rename_scene`).
+    scene_save_name: Option<String>,
     scene_root_rect: Option<Rect>,
     show_plane: bool,
     show_diagnostics: bool,
@@ -801,6 +854,13 @@ struct Operandi {
     remesh: Option<remesh_dialog::RemeshDialog>,
     remesh_job: Option<remesh_dialog::RemeshJob>,
     remesh_last_voxel: bool,
+    /// A kit importer's options dialog, and its import running on a worker
+    /// (kit_import_ui.rs).
+    kit_import_ask: Option<kit_import_ui::KitImportAsk>,
+    kit_import_job: Option<kit_import_ui::KitImportJob>,
+    /// The Import Structure panel: a file's parts to pick before a kit
+    /// imports it (kit_structure_ui.rs).
+    import_structure: Box<kit_structure_ui::ImportStructure>,
     /// UV Unwrap... or Pack UVs... while open (uv_dialogs.rs).
     uv_dialog: Option<uv_dialogs::UvDialog>,
     /// Atlas Unwrap..., Bake Curvature/Thickness... or Pad Texture to
@@ -953,6 +1013,8 @@ struct Operandi {
     vertex_normal_tools: vertex_normal_ui::VnState,
     /// The Statistics panel (statistics_ui.rs).
     statistics: Box<statistics_ui::StatsState>,
+    /// The Vertex Maps panel (vertex_maps_ui.rs, #147).
+    vertex_maps: Box<vertex_maps_ui::VertexMapsPanel>,
     /// The Render Passes panel and pass batch renders (render_passes_ui.rs).
     passes_ui: render_passes_ui::PassesUi,
     mesh_constraint_popover: Option<Pos2>,
@@ -991,6 +1053,8 @@ struct Operandi {
     snap_preset: Option<(SnapPreset, ActionContext)>,
     /// Planar Rotate Snap's rest direction and axis points.
     planar: viewport::precision_handles::PlanarState,
+    /// The footprint the current radius drag sets (#42, radius_feedback.rs).
+    radius_feedback: Option<radius_feedback::RadiusFeedback>,
     /// The snapping key held since it toggled (SN-02).
     snap_hold: Option<snapping::Hold>,
     /// Vertex targets for the current drag (SN-09).
@@ -1077,6 +1141,8 @@ struct Operandi {
     pose: pose_tool_ui::PoseTool,
     /// The Script Console and the running script (python_ui.rs).
     python: python_ui::PythonConsole,
+    /// Kits whose Python part is started (kit API 2).
+    kit_pythons: kit_commands::KitPythons,
     anim_ui: anim_ui::AnimUi,
     /// The Form Editor (layouts stage 7, form_editor.rs).
     form_editor: form_editor::State,
@@ -1107,6 +1173,9 @@ struct Operandi {
     /// a plain lasso keeps only the selected elements it encloses, through.
     lasso_within: bool,
     selection_context_requested: bool,
+    /// Menu entries that can't apply to the selection, by label, with why
+    /// (`not_applicable_now`), set when a selection menu opens.
+    menu_not_applicable: std::collections::BTreeMap<&'static str, String>,
     /// A Command-press waiting for its release to open the modeling menu.
     modeling_menu_pressed: bool,
     /// Edge mode: time and place of the last ordinary select press, so the
@@ -1329,7 +1398,6 @@ impl Operandi {
             app.set_mcp(&cc.egui_ctx, true);
         }
         let _ = std::fs::create_dir_all(app.environment.paths().data_root());
-        app.load_kits();
         app.first_run_tip();
         app.viewport_preferences = viewport_preferences::ViewportPreferences::load(
             &app.environment.paths().viewport_display(),
@@ -1414,7 +1482,7 @@ impl Operandi {
         app.undo_autosave =
             undo_autosave::UndoAutosavePreferences::load(&app.environment.paths().undo_autosave());
         app.editor.rig_compensation = app.undo_autosave.rig_compensation;
-        python_switch::set_preference(app.undo_autosave.python_preview);
+        app.load_kits();
         app.update_check.prefs =
             update_check::UpdatePreferences::load(&app.environment.paths().update_preferences());
         app.online.prefs =
@@ -1485,6 +1553,8 @@ impl Operandi {
         Self {
             commands: command_handlers::registry(),
             kits: Default::default(),
+            kit_manager: Default::default(),
+            kit_ui: Default::default(),
             surface_cache: Default::default(),
             muscle_live: Default::default(),
             backdrop_images: Default::default(),
@@ -1613,6 +1683,7 @@ impl Operandi {
             open_skins: Default::default(),
             rig_row: None,
             scene_collapsed: false,
+            scene_save_name: None,
             scene_root_rect: None,
             show_plane: false,
             show_diagnostics: false,
@@ -1674,6 +1745,9 @@ impl Operandi {
             remesh: None,
             remesh_job: None,
             remesh_last_voxel: true,
+            kit_import_ask: None,
+            kit_import_job: None,
+            import_structure: Default::default(),
             uv_dialog: None,
             bake_dialog: None,
             bake_pending: None,
@@ -1758,6 +1832,7 @@ impl Operandi {
             mesh_constraint: Default::default(),
             vertex_normal_tools: Default::default(),
             statistics: Default::default(),
+            vertex_maps: Default::default(),
             passes_ui: Default::default(),
             mesh_constraint_popover: None,
             mesh_constraint_pinned: false,
@@ -1775,6 +1850,7 @@ impl Operandi {
             )),
             snap_preset: None,
             planar: Default::default(),
+            radius_feedback: None,
             snap_hold: None,
             snap_session: Default::default(),
             snap_service: Default::default(),
@@ -1823,6 +1899,7 @@ impl Operandi {
             skeleton: Default::default(),
             pose: Default::default(),
             python: Default::default(),
+            kit_pythons: Default::default(),
             anim_ui: Default::default(),
             form_editor: Default::default(),
             field_rects: BTreeMap::new(),
@@ -1842,6 +1919,7 @@ impl Operandi {
             lasso_partial_held: false,
             lasso_within: false,
             selection_context_requested: false,
+            menu_not_applicable: Default::default(),
             modeling_menu_pressed: false,
             last_component_press: None,
             select_press_hit: false,
@@ -2654,7 +2732,9 @@ impl Operandi {
             .and_then(|mut f| f.read_exact(&mut magic))
             .is_ok()
             && &magic == b"FORM";
-        if form
+        // LWO files are FORM containers too: a FORM file is an LXO only
+        // when its extension isn't one the interchange readers take.
+        if form && !interchange::is_importable(&path)
             || path
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("lxo"))
@@ -2665,6 +2745,12 @@ impl Operandi {
         // USD asks its import options first (docs/BEHAVIOR-USD-IMPORT.md).
         if interchange::is_usd(&path) {
             self.ask_usd_import(path);
+            return;
+        }
+        // A kit's file type asks its options and reads in the background
+        // (kit_import_ui.rs).
+        if kit_import_ui::kit_importer_for_path(&path).is_some() {
+            self.open_with_kit(&path);
             return;
         }
         if interchange::is_importable(&path) {
@@ -2789,9 +2875,6 @@ impl Operandi {
         if self.uv_view_frame(selection) {
             return;
         }
-        fn selected_whole_item(scene: &operandi_core::Scene, id: u64) -> bool {
-            scene.selection.item == Some(id) && scene.selection.mode == Mode::Item
-        }
         // Frame what the views show: an open tool's preview included, and
         // for items with a Mesh Stack their result (AR-01), not their Base
         // Mesh, which may be empty.
@@ -2803,14 +2886,33 @@ impl Operandi {
             .flatten();
         let framing_tool = tool_points.is_some();
         let mut points = tool_points.unwrap_or_default();
+        // #164: Items mode frames every selected item; the component modes
+        // the selection on the active mesh.
+        let whole_items: std::collections::HashSet<u64> = if scene.selection.mode == Mode::Item {
+            scene.selected_items().into_iter().collect()
+        } else {
+            Default::default()
+        };
+        let selected_whole_item = |id: u64| whole_items.contains(&id);
         for i in scene
             .items
             .iter()
             .filter(|i| !framing_tool && scene.shows(i))
         {
-            if selection && Some(i.id) != scene.selection.item {
+            let targeted = if scene.selection.mode == Mode::Item {
+                selected_whole_item(i.id)
+            } else {
+                Some(i.id) == scene.selection.item
+            };
+            if selection && !targeted {
                 continue;
             }
+            // #164: where the item really is, its parents' moves included.
+            let world = scene.world_matrix(i.id).ok();
+            let place = |v: DVec3| match world {
+                Some(m) => m.transform_point3(v),
+                None => i.transform.point(v),
+            };
             if selection {
                 let selected = &scene.selection;
                 match selected.mode {
@@ -2818,13 +2920,13 @@ impl Operandi {
                         selected
                             .vertices
                             .iter()
-                            .map(|&v| i.transform.point(i.mesh.vertices[v as usize])),
+                            .map(|&v| place(i.mesh.vertices[v as usize])),
                     ),
                     Mode::Edge => {
                         for &(a, b) in &selected.edges {
                             points.extend([
-                                i.transform.point(i.mesh.vertices[a as usize]),
-                                i.transform.point(i.mesh.vertices[b as usize]),
+                                place(i.mesh.vertices[a as usize]),
+                                place(i.mesh.vertices[b as usize]),
                             ]);
                         }
                     }
@@ -2834,21 +2936,22 @@ impl Operandi {
                                 i.mesh.faces[f as usize]
                                     .vertices
                                     .iter()
-                                    .map(|&v| i.transform.point(i.mesh.vertices[v as usize])),
+                                    .map(|&v| place(i.mesh.vertices[v as usize])),
                             );
                         }
                     }
-                    Mode::Item => {
-                        points.extend(i.mesh.vertices.iter().map(|&v| i.transform.point(v)))
-                    }
+                    // An item with no points (a camera, light or
+                    // locator) frames by its position.
+                    Mode::Item if i.mesh.vertices.is_empty() => points.push(place(DVec3::ZERO)),
+                    Mode::Item => points.extend(i.mesh.vertices.iter().map(|&v| place(v))),
                 }
             } else {
-                points.extend(i.mesh.vertices.iter().map(|&v| i.transform.point(v)));
+                points.extend(i.mesh.vertices.iter().map(|&v| place(v)));
             }
             // BD-42: view fitting includes the Backdrops this view draws
             // (unless Include Backdrops in Viewport Fitting is off).
             if self.viewport_preferences.backdrop_fitting
-                && (!selection || selected_whole_item(scene, i.id))
+                && (!selection || selected_whole_item(i.id))
                 && self.display.settings.drawing.backdrops
                 && i.backdrop
                     .as_ref()
@@ -2858,12 +2961,12 @@ impl Operandi {
                 points.extend(corners);
             }
             // Gaussian Splats frame by their box.
-            if (!selection || selected_whole_item(scene, i.id))
+            if (!selection || selected_whole_item(i.id))
                 && let Some(s) = i.splats.as_deref()
                 && let Some([lo, hi]) = splat_ui::splat_box(&self.splat_clouds, s)
             {
                 points.extend((0..8).map(|k| {
-                    i.transform.point(DVec3::new(
+                    place(DVec3::new(
                         if k & 1 == 0 { lo.x } else { hi.x },
                         if k & 2 == 0 { lo.y } else { hi.y },
                         if k & 4 == 0 { lo.z } else { hi.z },
@@ -2871,13 +2974,13 @@ impl Operandi {
                 }));
             }
             // A VDB Volume frames by its box.
-            if (!selection || selected_whole_item(scene, i.id))
+            if (!selection || selected_whole_item(i.id))
                 && let Some(v) = i.volume.as_deref()
                 && let Some([lo, hi]) =
-                    volume_ui::volume_box(&self.volumes, v, scene.time.current_frame())
+                    volume_ui::volume_box(&self.volumes, i.id, v, scene.time.current_frame())
             {
                 points.extend((0..8).map(|k| {
-                    i.transform.point(DVec3::new(
+                    place(DVec3::new(
                         if k & 1 == 0 { lo.x } else { hi.x },
                         if k & 2 == 0 { lo.y } else { hi.y },
                         if k & 4 == 0 { lo.z } else { hi.z },
@@ -2971,6 +3074,7 @@ impl Operandi {
             ),
             (self.mesh_cleanup.is_some(), "Mesh Cleanup dialog"),
             (self.set_part.is_some(), "Set Part dialog"),
+            (self.kit_manager.dialog_open(), "kit dialog"),
             (self.saving_profile(), "Save Profile Preset dialog"),
             (self.selection_set.is_some(), "Selection Set dialog"),
             (self.set_position.is_some(), "Set Position dialog"),
@@ -2999,6 +3103,8 @@ impl Operandi {
             ),
             (self.remesh.is_some(), "Remesh dialog"),
             (self.remesh_job.is_some(), "Remesh progress"),
+            (self.kit_import_ask.is_some(), "kit import options dialog"),
+            (self.kit_import_job.is_some(), "kit import progress"),
             (self.uv_dialog.is_some(), "UV dialog"),
             (self.bake_dialog.is_some(), "bake dialog"),
             #[cfg(feature = "painting")]
@@ -3260,17 +3366,30 @@ impl Operandi {
                 return;
             }
         }
-        // CV-03 / MP-01 / UIC-66: a Space tap or hold opens Mini Properties
-        // at the pointer; Space again closes it. Alt+Shift+Space (the old
-        // mode cycle) is the Input Map's "Select Next Mode".
-        let space = ctx.input(|i| {
-            i.events.iter().any(|event| {
-                matches!(event,
-                    Event::Key { key: Key::Space, pressed: true, repeat: false, modifiers, .. }
-                        if modifiers.is_none())
+        // CV-03 / MP-01 / UIC-66: the Mini Properties key (Space by default,
+        // remappable) opens it at the pointer; the same key again closes it.
+        let mini_chord = self
+            .bindings
+            .get(mini_properties::ACTION)
+            .cloned()
+            .unwrap_or_default();
+        let mini_hit = ctx.input(|i| {
+            i.events.iter().find_map(|event| match event {
+                Event::Key {
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                    ..
+                } if input::matches_chord(&mini_chord, *key, *modifiers) => {
+                    Some((*modifiers, *key))
+                }
+                _ => None,
             })
         });
-        if space && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Space)) {
+        if let Some((modifiers, key)) = mini_hit
+            && ctx.input_mut(|i| i.consume_key(modifiers, key))
+        {
             self.mini_properties_anchor = ctx.pointer_hover_pos();
             self.execute(mini_properties::SPACE_LINE);
             ctx.request_repaint();
@@ -3378,6 +3497,7 @@ impl Operandi {
                                     || self.vertex_weld,
                             )
                             && !pie_menu::is_pie(action)
+                            && action != mini_properties::ACTION
                             && !image_viewer_ui::is_viewer_action(action)
                             && (action != "Tool Properties"
                                 || (!scene_focused
@@ -3546,6 +3666,9 @@ impl Operandi {
         // A registry command with a handler (command_handlers.rs). Lines no
         // handler takes yet go through the older parsers below.
         if self.run_registered(text) {
+            return;
+        }
+        if self.kit_python_command(text) {
             return;
         }
         if self.sculpt_execute(text) {
@@ -3779,6 +3902,7 @@ impl Operandi {
         self.dialogs(ctx);
         self.mesh_cleanup_dialog(ctx);
         self.set_part_dialog(ctx);
+        self.kit_manager_dialogs(ctx);
         self.save_profile_dialog(ctx);
         self.selection_set_dialog(ctx);
         self.preset_dialog_window(ctx);
@@ -3803,6 +3927,7 @@ impl Operandi {
         self.environment_preset_dialog(ctx);
         self.environment_drop_menu(ctx);
         self.remesh_dialogs(ctx);
+        self.kit_import_dialogs(ctx);
         self.uv_dialogs(ctx);
         self.bake_dialogs(ctx);
         #[cfg(feature = "painting")]
@@ -3919,6 +4044,12 @@ impl eframe::App for Operandi {
             let ctx = ctx.clone();
             std::sync::Arc::new(move || ctx.request_repaint())
         });
+        // MSS-32: a selection made on a stack's geometry is cleared once a
+        // background result shows its level changed.
+        self.editor.settle_stack_selection();
+        if let Some(note) = self.editor.stack_selection_note.take() {
+            self.status = note;
+        }
         // Interface Scale (ui_preferences.rs) before anything is laid out.
         ui_preferences::sync_zoom(ctx);
         let zoom = ctx.zoom_factor();
@@ -4000,8 +4131,8 @@ impl eframe::App for Operandi {
         self.keep_sculpt_exclusive();
         self.keep_draw_valid();
         self.sync_symmetry_notice();
-        // What the last Reset or Freeze skipped (locked items, children
-        // that would shear), however it was run.
+        // What the last Reset or Freeze skipped (locked items, animated
+        // channels), however it was run.
         if let Some(note) = self.editor.transform_note.take() {
             self.status = note;
         }
@@ -4096,6 +4227,7 @@ fn main() -> eframe::Result {
     let environment = app_environment::AppEnvironment::capture();
     // Crash files go to <data folder>/crashes (OPERANDI_DEV_DATA for QA apps).
     bug_report::install_panic_hook(environment.paths().crashes());
+    operandi_python::setup_meshops(environment.paths().data_root(), true);
     // Bulk thumbnail re-render (PB-114 look change): no window opens.
     let args = command_line_words(std::env::args_os().skip(1));
     if args.first().map(String::as_str) == Some("--rerender-thumbnails") {

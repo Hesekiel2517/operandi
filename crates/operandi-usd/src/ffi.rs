@@ -1020,6 +1020,7 @@ pub fn write(
         rotate: [0.0; 3],
         order: crate::plan::RotateOrder::Xyz,
         scale: [1.0; 3],
+        matrix: None,
         visible: true,
         meshes: Vec::new(),
         curves: Vec::new(),
@@ -1112,6 +1113,7 @@ fn plain_xform(name: &str, visible: bool) -> XformPrim {
         rotate: [0.0; 3],
         order: crate::plan::RotateOrder::Xyz,
         scale: [1.0; 3],
+        matrix: None,
         visible,
         meshes: Vec::new(),
         curves: Vec::new(),
@@ -1158,7 +1160,7 @@ fn write_prim(
     if depth > 10_000 {
         return Err("The item hierarchy is too deep to export".into());
     }
-    let path = stage.define_xform(parent, prim, None)?;
+    let path = stage.define_xform(parent, prim, prim.matrix)?;
     for mesh in &prim.meshes {
         let at = write_mesh(stage, &path, mesh, written.materials)?;
         if let Some(b) = &mesh.skin {

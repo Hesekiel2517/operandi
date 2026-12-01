@@ -67,6 +67,44 @@ pub struct Look {
 /// mesh's polygons are smaller than that on screen, the wire would cover
 /// them completely (and cost most of the frame).
 pub const WIRE_FADE_GONE: f32 = 2.;
+
+/// Fade Wireframe on Small Polygons, for a whole patch surface: one drawn
+/// smaller across than `WIRE_FADE_GONE` points draws no wire at all, so
+/// the card isn't asked to fade every one of its cage edges away (on a
+/// film set seen whole, the wire of items under a pixel across was two
+/// thirds of what the card spent on a frame, big-scene-perf 2026-11-29).
+/// Its outline and sharp edges, which the fade keeps, go with it: at that
+/// size they are a dot the fill covers. `camera` is the view's uniform
+/// (eye, right, up, forward, params, view); `whole` takes the surface's
+/// own space to the world; `bounds` are its patches' (`PatchGpu::bounds`).
+fn wire_gone(camera: &[f32; 24], whole: glam::DMat4, bounds: Option<([f32; 3], [f32; 3])>) -> bool {
+    let Some((lo, hi)) = bounds else {
+        return false;
+    };
+    let (lo, hi) = (
+        glam::Vec3::from(lo).as_dvec3(),
+        glam::Vec3::from(hi).as_dvec3(),
+    );
+    let centre = whole.transform_point3((lo + hi) * 0.5);
+    let scale = (0..3)
+        .map(|i| whole.col(i).truncate().length())
+        .fold(0., f64::max);
+    let radius = (hi - lo).length() * 0.5 * scale;
+    let v =
+        |i: usize| glam::DVec3::new(camera[i] as f64, camera[i + 1] as f64, camera[i + 2] as f64);
+    let (eye, forward) = (v(0), v(12));
+    let (sx, sy) = (camera[16] as f64, camera[17] as f64);
+    let (w, h) = (camera[20] as f64, camera[21] as f64);
+    let mut across = 2. * radius * (sx * w).max(sy * h) * 0.5;
+    if camera[18] > 0.5 {
+        let z = (centre - eye).dot(forward);
+        if z <= radius {
+            return false;
+        }
+        across /= z;
+    }
+    across.is_finite() && across < f64::from(WIRE_FADE_GONE)
+}
 pub const WIRE_FADE_FULL: f32 = 6.;
 /// Edges where the polygons turn more than this many degrees are sharp and
 /// keep their wire (Operandi's choice, provisional).
@@ -102,6 +140,11 @@ pub const CLEAR_BINDING: u32 = ENV_BINDING + 1;
 /// (`BehindGpu`): refraction shifts what they show of it.
 pub const BEHIND_BINDING: u32 = CLEAR_BINDING + 1;
 impl Look {
+    /// Fade Wireframe on Small Polygons applies: wireframe-only groups
+    /// never fade, or a dense mesh would vanish.
+    pub fn fades_small_wire(&self) -> bool {
+        self.fade_small_wire && self.fills()
+    }
     pub fn of(group: crate::view_display::Group) -> Self {
         Self {
             style: group.style,
@@ -212,11 +255,7 @@ impl Look {
         .chain(self.env.rows())
         .chain([
             // Wireframe-only groups never fade: a dense mesh would vanish.
-            if self.fade_small_wire && self.fills() {
-                1.
-            } else {
-                0.
-            },
+            if self.fades_small_wire() { 1. } else { 0. },
             WIRE_FADE_GONE,
             WIRE_FADE_FULL,
             WIRE_FADE_SHARP.to_radians().cos(),
@@ -975,6 +1014,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 samples,
                 &plain_world_shader(),
                 [&camera_layout, &look_layout, &patch_scene_layout],
+                [&shadow_pass_layout, &shadow_clear_layout],
             )
         });
         Self {
@@ -1067,6 +1107,14 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             .values()
             .filter(|b| b.patches.is_some())
             .count()
+    }
+    /// Small items' net lists sent to the card so far (tests): one per
+    /// net, however many items show it.
+    #[cfg(test)]
+    pub fn patch_net_uploads(&self) -> u64 {
+        self.patch_pipelines
+            .as_ref()
+            .map_or(0, crate::subd_gpu::PatchPipelines::net_uploads)
     }
     /// Whether `net`'s patches fit this device's buffer limits.
     pub fn patches_fit(&self, net: &operandi_core::subdivision::patches::PatchNet) -> bool {
@@ -1209,25 +1257,25 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 // topology, UVs appeared) are made again before the new
                 // generation counts as uploaded (Astra P6-001: they stayed
                 // stale while marked current).
+                let pipelines = self.patch_pipelines.as_ref();
+                let pipelines =
+                    || pipelines.expect("patches are only made where their pipelines exist");
                 match (&mut b.patches, &geometry.patches) {
-                    (Some(p), Some(draw)) => match p.update(queue, draw, b.built) {
-                        Some(sent) => uploaded.set(uploaded.get() + sent),
-                        None => {
-                            let pipelines = self
-                                .patch_pipelines
-                                .as_ref()
-                                .expect("patches are only made where their pipelines exist");
-                            let (gpu, sent) =
-                                crate::subd_gpu::PatchGpu::new(device, pipelines, draw, b.built);
-                            uploaded.set(uploaded.get() + sent);
-                            b.patches = Some(gpu);
+                    (Some(p), Some(draw)) => {
+                        let pipelines = pipelines();
+                        match p.update(device, queue, pipelines, draw, b.built) {
+                            Some(sent) => uploaded.set(uploaded.get() + sent),
+                            None => {
+                                let (gpu, sent) = crate::subd_gpu::PatchGpu::new(
+                                    device, pipelines, draw, b.built,
+                                );
+                                uploaded.set(uploaded.get() + sent);
+                                b.patches = Some(gpu);
+                            }
                         }
-                    },
+                    }
                     (None, Some(draw)) => {
-                        let pipelines = self
-                            .patch_pipelines
-                            .as_ref()
-                            .expect("patches are only made where their pipelines exist");
+                        let pipelines = pipelines();
                         let (gpu, sent) =
                             crate::subd_gpu::PatchGpu::new(device, pipelines, draw, b.built);
                         uploaded.set(uploaded.get() + sent);
@@ -1255,7 +1303,8 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             // Patches: the same net only rewrites its looks and placement.
             let patches = geometry.patches.as_ref().map(|draw| {
                 if let Some(mut old) = old_patches
-                    && let Some(sent) = old.update(queue, draw, geometry.built)
+                    && let Some(sent) =
+                        old.update(device, queue, self.patch_pipelines(), draw, geometry.built)
                 {
                     uploaded.set(uploaded.get() + sent);
                     return old;
@@ -1788,6 +1837,8 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 .iter()
                 .filter_map(|(id, ..)| self.resident.get(id))
                 .filter_map(|b| b.patches.as_ref().map(|p| (b, p)))
+                // A small item's clusters all draw (`SMALL_CLUSTERS`).
+                .filter(|(_, p)| p.culls())
                 .collect();
             if !patched.is_empty() {
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -2209,6 +2260,8 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                     let Some(k) = shown(*group) else { continue };
                     if let Some(p) = &b.patches
                         && world.looks[k].wire()
+                        && !(world.looks[k].fades_small_wire()
+                            && wire_gone(&world.camera, b.matrix.as_dmat4() * b.built, p.bounds()))
                     {
                         pass.set_bind_group(1, &looks[k].1, &[]);
                         p.draw_wire(&mut pass, 0);
@@ -2491,11 +2544,16 @@ impl ViewportGpu {
                 // lighter by the share they cut away.
                 let lighter = (b.clear && look.glass_on())
                     || (b.cut && look.style == crate::view_display::Style::Advanced);
-                (look.fills() && b.fill_count > 0).then_some((b, lighter))
+                (look.fills() && (b.fill_count > 0 || b.patches.is_some())).then_some((b, lighter))
             })
             .collect();
         let bounds = casters.iter().fold(None, |acc, (b, _)| {
-            union(acc, moved_bounds(b.bounds, b.matrix))
+            // Patches: their controls' bounds, placed as they were built.
+            let patches = b
+                .patches
+                .as_ref()
+                .and_then(|p| moved_bounds(p.bounds(), b.built.as_mat4()));
+            union(acc, moved_bounds(union(b.bounds, patches), b.matrix))
         });
         let (lo, hi) = bounds.unwrap_or(([-1.; 3], [1.; 3]));
         let (matrix, toward) = shadow_matrix(world.key_light, lo, hi);
@@ -2556,7 +2614,10 @@ impl ViewportGpu {
         pass.set_pipeline(&self.shadow_pass);
         pass.set_bind_group(0, &self.shadow.pass_group, &[]);
         let mut runs = Runs::default();
-        for (b, _) in casters.iter().filter(|(_, clear)| !clear) {
+        for (b, _) in casters
+            .iter()
+            .filter(|(b, clear)| !clear && b.fill_count > 0)
+        {
             runs.push(
                 &self.fill_arena,
                 &b.fill,
@@ -2566,6 +2627,23 @@ impl ViewportGpu {
             );
         }
         runs.draw(&mut pass, 2, 1);
+        // Subdivision polygons drawn as patches cast from their patches
+        // (subd_gpu.rs `PATCH_SHADOW_SHADER`).
+        let patched = |clear: bool| {
+            casters
+                .iter()
+                .filter(move |(_, c)| *c == clear)
+                .filter_map(|(b, _)| b.patches.as_ref())
+        };
+        if let Some(pipelines) = &self.patch_pipelines
+            && patched(false).next().is_some()
+        {
+            pass.set_pipeline(&pipelines.shadow);
+            pass.set_bind_group(0, &self.shadow.pass_group, &[]);
+            for p in patched(false) {
+                p.draw_shadow(&mut pass);
+            }
+        }
         // Items with see-through polygons: a dithered depth pass that
         // leaves out a share of texels equal to how much shows through, so
         // the lookup's 3×3 filter sees a lighter shadow. Scenes without
@@ -2580,9 +2658,13 @@ impl ViewportGpu {
                     entries: &[self.materials.shadow_entry(0)],
                 });
             pass.set_pipeline(&self.shadow_clear_pass);
+            pass.set_bind_group(0, &self.shadow.pass_group, &[]);
             pass.set_bind_group(2, &table, &[]);
             let mut runs = Runs::default();
-            for (b, _) in casters.iter().filter(|(_, clear)| *clear) {
+            for (b, _) in casters
+                .iter()
+                .filter(|(b, clear)| *clear && b.fill_count > 0)
+            {
                 runs.push(
                     &self.fill_arena,
                     &b.fill,
@@ -2592,6 +2674,16 @@ impl ViewportGpu {
                 );
             }
             runs.draw(&mut pass, 3, 1);
+            if let Some(pipelines) = &self.patch_pipelines
+                && patched(true).next().is_some()
+            {
+                pass.set_pipeline(&pipelines.shadow_clear);
+                pass.set_bind_group(0, &self.shadow.pass_group, &[]);
+                pass.set_bind_group(2, &table, &[]);
+                for p in patched(true) {
+                    p.draw_shadow(&mut pass);
+                }
+            }
         }
     }
 }
@@ -2878,12 +2970,11 @@ fn merged(ranges: &[std::ops::Range<usize>]) -> Vec<std::ops::Range<usize>> {
 
 /// The look index of a shown group.
 impl WorldDraw {
-    /// The transparency override and the shadow map both read stored fill.
+    /// The transparency override reads stored fill. (The shadow map did
+    /// too until patches got a shadow pass of their own: subd_gpu.rs
+    /// `PATCH_SHADOW_SHADER`.)
     pub fn needs_stored_fill(&self, group: LookGroup) -> bool {
-        shown(group).is_some_and(|index| {
-            let look = &self.looks[index];
-            look.see_through() || (self.shadows && look.fills())
-        })
+        shown(group).is_some_and(|index| self.looks[index].see_through())
     }
 }
 
@@ -4361,6 +4452,31 @@ mod tests {
         };
         let w = f32::from_le_bytes(s.bytes()[12..16].try_into().unwrap());
         assert!((w - 0.4).abs() < 1e-6);
+    }
+    #[test]
+    fn a_patch_surface_too_small_for_its_wire_draws_none() {
+        // A perspective camera at the origin looking down -Z (forward),
+        // scale 1 (a 90° view), 1000 × 1000 pixels: a unit cube's
+        // surface 1,000 away is about a pixel across, 100 away about ten.
+        let mut camera = [0.; 24];
+        camera[4] = 1.;
+        camera[9] = 1.;
+        camera[14] = -1.;
+        camera[16] = 1.;
+        camera[17] = 1.;
+        camera[18] = 1.;
+        camera[20] = 1_000.;
+        camera[21] = 1_000.;
+        let cube = Some(([-0.5; 3], [0.5; 3]));
+        let at = |z: f64| glam::DMat4::from_translation(glam::DVec3::new(0., 0., -z));
+        assert!(super::wire_gone(&camera, at(1_000.), cube));
+        assert!(!super::wire_gone(&camera, at(100.), cube));
+        // Scaled up ten times it shows again; around the eye it always does.
+        let big = at(1_000.) * glam::DMat4::from_scale(glam::DVec3::splat(10.));
+        assert!(!super::wire_gone(&camera, big, cube));
+        assert!(!super::wire_gone(&camera, at(0.), cube));
+        // No patches, nothing to decide.
+        assert!(!super::wire_gone(&camera, at(1_000.), None));
     }
     use super::Look;
 

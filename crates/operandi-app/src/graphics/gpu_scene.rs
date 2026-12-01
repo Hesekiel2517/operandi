@@ -320,6 +320,24 @@ pub const PATCH_HIDDEN: u32 = 1;
 pub const PATCH_LOOK: usize = 6;
 pub const PATCH_FACETED: u32 = 2;
 
+/// A mesh's patches counted before they are built (`Resident::weight`):
+/// the patches, their level, and whether they are Catmull-Clark ones.
+type PatchCount = (u64, u8, bool);
+/// The mesh `PatchCount` is of: its stamp and the two display levels
+/// counted at.
+type PatchCounted = (u64, (u8, u8));
+/// The most meshes `Resident::weight` remembers the patch counts of
+/// before it starts over (each edit of a mesh is a new stamp).
+const PATCH_COUNTS: usize = 1 << 16;
+
+/// What an item drawing shared patches adds of its own, in the memory
+/// watch's triangles (`Resident::weight`): a look per cage polygon here
+/// and on the card (about 50 bytes of a stored triangle's 600), and its
+/// placement and bindings.
+fn own_weight(item: &Item) -> u64 {
+    item.mesh.faces.len() as u64 / 12 + 2
+}
+
 /// What changed since the last upload: the item's blocks to rewrite on the
 /// graphics card, if it still holds generation `from`.
 #[derive(Debug, Clone)]
@@ -1750,6 +1768,11 @@ pub struct Resident {
             (u64, operandi_core::subdivision::SubdivisionSettings, u64),
         >,
     >,
+    /// Patches of meshes not held here that would draw as patches
+    /// (`weight`), by the mesh's stamp and the two display levels counted
+    /// at. By mesh, not by item: a set's million items show a few dozen
+    /// meshes, and counting one reads its every polygon.
+    patch_counts: std::sync::Mutex<operandi_core::fxhash::FxHashMap<PatchCounted, PatchCount>>,
     /// Items whose lists are held here (`release` gives them back).
     listed: operandi_core::fxhash::FxHashSet<u64>,
     /// Bytes of lists built since the last `release`.
@@ -2414,6 +2437,12 @@ impl Resident {
         self.items.get(&item).map(|e| e.geometry.clone())
     }
 
+    /// Whether `item` has been built (its geometry is cached here, with
+    /// or without its lists).
+    pub fn holds(&self, item: u64) -> bool {
+        self.items.contains_key(&item)
+    }
+
     /// The generation of `item`'s geometry if its lists were given back:
     /// the graphics card must hold it (else `forget`).
     pub fn released(&self, item: u64) -> Option<u64> {
@@ -2539,6 +2568,83 @@ impl Resident {
         let t = operandi_core::subdivision::drawn_triangles(&item.mesh, &settings);
         counted.insert(item.id, (stamp, settings, t));
         (t, false)
+    }
+
+    /// What the graphics memory watch counts for `item` (gpu_memory.rs):
+    /// its drawn triangles, except that smooth polygons drawn as patches
+    /// count a quarter of a triangle a patch instead of the triangles the
+    /// card samples from it (a patch is about 140 bytes, a stored triangle
+    /// about 600). `lean`: the scene is a big one, where a mesh not built
+    /// yet will draw as patches if it can (subdivision_view.rs `plan`);
+    /// `edited`: the item is one being edited, whose Catmull-Clark
+    /// polygons keep the stored surface even then (`SubdivisionCache::
+    /// patches`). `sharers`: how many shown items show this item's mesh,
+    /// itself included; a small mesh's patches are on the card once for
+    /// all of them (subd_gpu.rs `NetLists`), so each counts its share of
+    /// them and what it adds of its own (`own_weight`).
+    pub fn weight(&self, item: &Item, lean: bool, edited: bool, sharers: u64) -> (u64, bool) {
+        let patched = |triangles: u64, sampled: u64, patches: u64, level: u8| {
+            let whole = patches / 4;
+            let small = patches
+                <= u64::from(crate::subd_gpu::SMALL_CLUSTERS)
+                    * u64::from(operandi_core::subdivision::patches::fill_per_cluster(level));
+            let patches = if sharers > 1 && small {
+                (whole.div_ceil(sharers) + own_weight(item)).min(whole)
+            } else {
+                whole
+            };
+            triangles.saturating_sub(sampled) + patches
+        };
+        if let Some(e) = self.items.get(&item.id)
+            && let Some(triangles) = self.drawn_triangles(item)
+        {
+            return match &e.geometry.patches {
+                Some(p) => (
+                    patched(
+                        triangles,
+                        p.net.triangles(),
+                        p.net.patches.len() as u64,
+                        p.net.level,
+                    ),
+                    true,
+                ),
+                None => (triangles, true),
+            };
+        }
+        let (triangles, _) = self.triangles(item);
+        if !lean || !item.elements.locked.is_empty() {
+            return (triangles, false);
+        }
+        let settings = item.subdivision.clone().unwrap_or_default();
+        let levels = (settings.subdivision_level, settings.catmull_clark_level);
+        let stamp = item.mesh.stamp();
+        let mut patches = self.patch_counts.lock().unwrap_or_else(|e| e.into_inner());
+        let (count, level, polygonal) = match patches.get(&(stamp, levels)) {
+            Some(n) => *n,
+            None => {
+                use operandi_core::subdivision::patches::{
+                    POLYGONAL_LEVEL, Scheme, patch_count, scheme,
+                };
+                let n = match scheme(&item.mesh, &settings) {
+                    Some(Scheme::Curved) => {
+                        (patch_count(&item.mesh), settings.subdivision_level, false)
+                    }
+                    Some(Scheme::Polygonal) => (patch_count(&item.mesh), POLYGONAL_LEVEL, true),
+                    None => (0, 0, false),
+                };
+                if patches.len() >= PATCH_COUNTS {
+                    patches.clear();
+                }
+                patches.insert((stamp, levels), n);
+                n
+            }
+        };
+        if polygonal && edited {
+            return (triangles, false);
+        }
+        // Each patch is L² quads of the count.
+        let sampled = count * 2 * u64::from(level).pow(2);
+        (patched(triangles, sampled, count, level), false)
     }
 
     /// Cage polygons rewritten by patches so far (Frame Time).
@@ -2718,8 +2824,9 @@ impl Resident {
         // Topology Mode: a point whose polygons all face away is hidden.
         let back = topology.and_then(|t| t.hide_back).map(|(at, perspective)| {
             let mut normal = vec![DVec3::ZERO; mesh.vertices.len()];
+            let to_world = operandi_core::item_shear::normal_matrix(matrix);
             for f in 0..mesh.faces.len() {
-                let n = matrix.transform_vector3(mesh.normal(f));
+                let n = to_world * mesh.normal(f);
                 for &v in &mesh.faces[f].vertices {
                     if let Some(s) = normal.get_mut(v as usize) {
                         *s += n;

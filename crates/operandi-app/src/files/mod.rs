@@ -26,6 +26,8 @@ pub(crate) mod import_into;
 pub(crate) mod interchange_ui;
 #[cfg(test)]
 pub(crate) mod journal_tests;
+pub(crate) mod kit_import_ui;
+pub(crate) mod kit_structure_ui;
 #[cfg(test)]
 pub(crate) mod new_scene_empty_mesh_tests;
 pub(crate) mod open_documents;

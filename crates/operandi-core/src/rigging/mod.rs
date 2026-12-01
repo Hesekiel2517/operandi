@@ -4,6 +4,7 @@
 
 pub mod acs3_biped;
 pub mod acs3_controllers;
+pub mod acs3_ik;
 pub mod acs3_spline_spine;
 pub mod character_rig;
 pub mod character_rig_commands;

@@ -665,8 +665,13 @@ fn icons_needed() {
                     controls.extend(cs.into_iter().map(|c| (c, "stack")))
                 }
                 Item::Menu {
-                    controls: cs, icon, ..
-                } if icon.is_none() => controls.extend(cs.into_iter().map(|c| (c, "menu"))),
+                    controls: cs,
+                    icon,
+                    compact_icon,
+                    ..
+                } if icon.is_none() && compact_icon.is_none() => {
+                    controls.extend(cs.into_iter().map(|c| (c, "menu")))
+                }
                 _ => {}
             }
         }
@@ -677,6 +682,7 @@ fn icons_needed() {
             };
             if control.widget.is_some()
                 || crate::toolbox_form::control_icon(&control, line).is_some()
+                || control.compact_icon.is_some()
             {
                 continue;
             }
@@ -707,5 +713,6 @@ fn icons_needed() {
     if let Ok(path) = std::env::var("OPERANDI_ICONS_NEEDED") {
         std::fs::write(path, &out).unwrap();
     }
-    assert!(total > 0);
+    // Every shipped toolbox button has an icon in Compact (2026-11-30).
+    assert_eq!(total, 0, "{out}");
 }

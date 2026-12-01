@@ -1,6 +1,8 @@
 //! Portable modeling state. No window, graphics, or platform API dependencies.
 mod transforms;
 #[allow(unused_imports)]
+pub use transforms::workplane_fit;
+#[allow(unused_imports)]
 pub(crate) use transforms::{absolute_scaling, set_position};
 #[allow(unused_imports)]
 pub use transforms::{
@@ -73,12 +75,24 @@ pub(crate) use slicing::support_edges;
 pub use slicing::{axis_slice, boolean, dicer, drill, path_slice, slice};
 mod meshops;
 #[allow(unused_imports)]
+pub use meshops::meshop_cable_geometry;
+#[allow(unused_imports)]
+pub(crate) use meshops::meshop_cable_grow;
+#[allow(unused_imports)]
+pub use meshops::meshop_cable_sim;
+#[allow(unused_imports)]
+pub use meshops::meshop_python;
+#[allow(unused_imports)]
+pub use meshops::meshop_python_data;
+#[allow(unused_imports)]
+pub use meshops::volume_stack;
+#[allow(unused_imports)]
 pub use meshops::{
     eval_build, eval_graph, eval_state, evaluate, generator_ops, mesh_stack, mesh_stack_deform,
-    mesh_stack_editor, mesh_stack_items, mesh_stack_tools, meshop_conditional_loop, meshop_lattice,
-    meshop_screw, meshop_selection, meshop_selection_items, meshop_tool_chain, meshop_tool_pipe,
-    meshop_types, meshop_uv_transform, meshop_wrap, procedural, screw_parts, script_mesh,
-    splat_stack,
+    mesh_stack_editor, mesh_stack_items, mesh_stack_selection, mesh_stack_tools,
+    meshop_conditional_loop, meshop_lattice, meshop_screw, meshop_selection,
+    meshop_selection_items, meshop_tool_chain, meshop_tool_pipe, meshop_types, meshop_uv_transform,
+    meshop_wrap, procedural, screw_parts, script_mesh, splat_stack,
 };
 #[allow(unused_imports)]
 pub(crate) use meshops::{
@@ -138,6 +152,36 @@ pub use tools::{
 pub(crate) use tools::{
     live_apply, mid_tool_undo, numeric_session, preset_store, tool_reset, tool_session, tool_yield,
 };
+#[path = "cable/cable_build.rs"]
+mod cable_build;
+#[path = "cable/cable_bundle.rs"]
+mod cable_bundle;
+#[path = "cable/cable_frames.rs"]
+mod cable_frames;
+#[path = "cable/cable_grow_tree.rs"]
+mod cable_grow_tree;
+#[path = "cable/cable_inputs.rs"]
+mod cable_inputs;
+#[path = "cable/cable_materials.rs"]
+mod cable_materials;
+#[path = "cable/cable_profiles.rs"]
+mod cable_profiles;
+#[path = "cable/cable_sections.rs"]
+mod cable_sections;
+#[path = "cable/cable_sim_bake.rs"]
+mod cable_sim_bake;
+#[path = "cable/cable_sim_newton.rs"]
+mod cable_sim_newton;
+#[path = "cable/cable_sim_rod.rs"]
+mod cable_sim_rod;
+#[path = "cable/cable_sim_scene.rs"]
+mod cable_sim_scene;
+#[path = "cable/cable_strands.rs"]
+mod cable_strands;
+#[path = "cable/cable_ties.rs"]
+mod cable_ties;
+#[path = "cable/cable_topology.rs"]
+mod cable_topology;
 #[path = "scene_items/item_common.rs"]
 pub mod item_common;
 #[path = "scene_items/item_common_channels.rs"]
@@ -150,10 +194,22 @@ pub mod item_extras;
 pub mod item_groups;
 #[path = "scene_items/item_list.rs"]
 pub mod item_list;
+#[path = "scene_items/item_put.rs"]
+pub mod item_put;
+#[path = "scene_items/item_query.rs"]
+pub mod item_query;
+#[path = "scene_items/item_shear.rs"]
+pub mod item_shear;
 #[path = "scene_items/item_target.rs"]
 pub mod item_target;
 #[path = "scene_items/item_transform_ops.rs"]
 pub mod item_transform_ops;
+#[path = "scene_items/polygon_groups.rs"]
+pub mod polygon_groups;
+#[path = "command_registry/scene_sample.rs"]
+pub mod scene_sample;
+#[path = "command_registry/scene_snapshot.rs"]
+pub mod scene_snapshot;
 pub use drop_action::DropAction;
 #[path = "commands/command_record.rs"]
 pub mod command_record;
@@ -204,6 +260,8 @@ pub mod polygon_kind;
 pub use polygon_kind::{CurveKind, PolygonRepresentation};
 mod materials;
 #[allow(unused_imports)]
+pub use materials::shader_osl;
+#[allow(unused_imports)]
 pub use materials::{
     blender_principled, colour_math, cycles_noise, cycles_voronoi, dispersion, editor_color,
     gradient, material, material_values, process_occlusion, shader_eval, shader_func,
@@ -241,6 +299,8 @@ pub use edges::{
 pub(crate) use edges::{bridge_commands, bridge_editor, edge_bevel_junctions};
 mod duplication;
 #[allow(unused_imports)]
+pub use duplication::best_fit;
+#[allow(unused_imports)]
 pub(crate) use duplication::duplicate_hierarchy;
 #[allow(unused_imports)]
 pub use duplication::{
@@ -254,11 +314,11 @@ pub use tag_selection::{TagRegion, TagSelection};
 mod rigging;
 #[allow(unused_imports)]
 pub use rigging::{
-    acs3_biped, acs3_controllers, acs3_spline_spine, character_rig, character_rig_commands, ik,
-    ik_body, ik_commands, ik_joint, ik_switch, muscle, muscle_commands, muscle_rig, pose_tool, rig,
-    rig_commands, rig_eval, rig_expression, rig_list, rig_schematic, rig_user_set,
-    schematic_layout, schematic_pages, skeleton, skin, skin_bind, skin_commands, skin_influence,
-    skin_weights,
+    acs3_biped, acs3_controllers, acs3_ik, acs3_spline_spine, character_rig,
+    character_rig_commands, ik, ik_body, ik_commands, ik_joint, ik_switch, muscle, muscle_commands,
+    muscle_rig, pose_tool, rig, rig_commands, rig_eval, rig_expression, rig_list, rig_schematic,
+    rig_user_set, schematic_layout, schematic_pages, skeleton, skin, skin_bind, skin_commands,
+    skin_influence, skin_weights,
 };
 #[path = "commands/command_args.rs"]
 pub mod command_args;
@@ -307,6 +367,16 @@ pub use polygon_triple::*;
 pub use set_position::*;
 pub use skeleton_tool::{SkeletonMode, SkeletonOptions, SkeletonOutcome, skeleton_geometry};
 mod kits;
+#[allow(unused_imports)]
+pub use kits::kit_fields;
+#[allow(unused_imports)]
+pub use kits::kit_meshop;
+#[allow(unused_imports)]
+pub use kits::kit_panel;
+#[allow(unused_imports)]
+pub use kits::kit_progress;
+#[allow(unused_imports)]
+pub use kits::kit_structure;
 #[allow(unused_imports)]
 pub use kits::{
     kit_commands, kit_folder, kit_import, kit_live, kit_manifest, kit_reference, kit_render,

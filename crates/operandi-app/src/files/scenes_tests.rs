@@ -729,3 +729,63 @@ fn geometry_generations_differ_across_rebuilt_caches() {
     let second = build();
     assert_ne!(first, second, "a fresh cache must not reuse a generation");
 }
+
+/// The tester (2026-11-30): the scene's name renames from the Items list. A
+/// saved scene's file is renamed in its folder; bad names and a name taken
+/// by another file are refused and change nothing.
+#[test]
+fn renaming_the_scene_renames_its_file() {
+    let mut a = app();
+    edit(&mut a);
+    let file = scratch(&a, "rename-me.opscene");
+    let _ = std::fs::remove_file(scratch(&a, "Renamed Scene.opscene"));
+    assert!(a.save(file.clone()));
+    a.rename_scene("  Renamed Scene ");
+    let renamed = scratch(&a, "Renamed Scene.opscene");
+    assert_eq!(a.path.as_deref(), Some(renamed.as_path()), "{}", a.status);
+    assert!(renamed.exists() && !file.exists());
+    assert_eq!(a.scene_row_name(a.scenes.active), "Renamed Scene");
+    for bad in ["", "  ", "a/b", "what?", ".."] {
+        a.rename_scene(bad);
+        assert_eq!(a.path.as_deref(), Some(renamed.as_path()), "{bad:?}");
+    }
+    // Taken by another file: refused.
+    let other = scratch(&a, "Taken.opscene");
+    std::fs::write(&other, "x").unwrap();
+    a.rename_scene("Taken");
+    assert_eq!(a.path.as_deref(), Some(renamed.as_path()), "{}", a.status);
+    let _ = std::fs::remove_file(&other);
+    let _ = std::fs::remove_file(&renamed);
+}
+
+/// Double-clicking the current scene's name opens it for renaming.
+#[test]
+fn double_clicking_the_scene_name_starts_a_rename() {
+    use crate::tests::draw;
+    let mut a = app();
+    let ctx = egui::Context::default();
+    let size = egui::vec2(1440., 900.);
+    draw(&mut a, &ctx, size, vec![]);
+    draw(&mut a, &ctx, size, vec![]);
+    let at = a.scene_root_rect.expect("the scene row is drawn").center();
+    let press = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    draw(&mut a, &ctx, size, vec![egui::Event::PointerMoved(at)]);
+    draw(
+        &mut a,
+        &ctx,
+        size,
+        vec![press(true), press(false), press(true), press(false)],
+    );
+    draw(&mut a, &ctx, size, vec![]);
+    let here = a.scenes.active_tab().id;
+    assert!(
+        matches!(&a.items_tree.rename, Some((crate::items_tree::ItemKey::Scene(s), _)) if *s == here),
+        "{}",
+        a.status
+    );
+}

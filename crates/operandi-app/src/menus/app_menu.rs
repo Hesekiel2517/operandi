@@ -151,17 +151,10 @@ impl Operandi {
         if !crate::anim_switch::enabled() {
             menus.retain(|m| m.id != "menu.animate");
         }
-        // The scripting switch (python_switch.rs): no script entries while off.
-        if !crate::python_switch::enabled() {
-            for m in &mut menus {
-                m.entries.retain(|e| {
-                    !matches!(e, Entry::Item(Item { action: Action::Line(n), .. })
-                        if action_line(*n).is_some_and(|l| l.starts_with("operandi.python.")))
-                });
-            }
-        }
         #[cfg(feature = "painting")]
         self.painting_menus(&mut menus, &item);
+        // Kits that are on add the Kits menu (kit_ui.rs, KIT-4).
+        self.kit_menus(&mut menus, &item);
         menus
     }
     /// The in-window menu bar (Windows, Linux): every menu of
@@ -802,10 +795,12 @@ mod tests {
                 "Reset Position",
                 "Reset Rotation",
                 "Reset Scale",
+                "Reset Shear",
                 "Reset All",
                 "Freeze Position",
                 "Freeze Rotation",
                 "Freeze Scale",
+                "Freeze Shear",
                 "Freeze All",
             ]
         );

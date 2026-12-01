@@ -1174,7 +1174,7 @@ impl Operandi {
                 );
                 let selected = scene.selection.has_item(item.id);
                 (selected || !shown)
-                    .then(|| crate::volume_ui::volume_box(&self.volumes, v, frame))
+                    .then(|| crate::volume_ui::volume_box(&self.volumes, item.id, v, frame))
                     .flatten()
                     .or_else(|| (!shown).then_some([DVec3::splat(-0.5), DVec3::splat(0.5)]))
                     .map(|b| (b, !shown))

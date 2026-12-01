@@ -21,6 +21,11 @@ impl Operandi {
         // built first (big-scene-perf: ALab ran past 150 GB on its first
         // frame). The watch asks at most every quarter second.
         self.watch_gpu_memory();
+        // A big scene fills in over frames (gpu_memory.rs `Fill`).
+        let view_started = std::time::Instant::now();
+        self.gpu_memory
+            .fill
+            .begin(self.mcp.capturing() || self.playblasting());
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
         {
@@ -1003,7 +1008,16 @@ impl Operandi {
                 .items
                 .iter()
                 .map(|i| i.id)
-                .filter(|id| stand_ins.contains(id) || (over_cap && self.draws_as_box(*id, true)))
+                .filter(|id| {
+                    stand_ins.contains(id)
+                        || (over_cap && self.draws_as_box(*id, true))
+                        // G8 RP-3: copies of an Instancer this view doesn't
+                        // shade draw as wire boxes. Their mesh is already
+                        // the box's twelve lines (`boxed_replicas`), which
+                        // the graphics card's shaded pass has no triangles
+                        // for, so they go through the box strokes here.
+                        || self.replica_boxed(*id)
+                })
                 .collect();
             let held: std::collections::BTreeSet<u64> =
                 resident.difference(stand_ins).copied().collect();
@@ -1012,6 +1026,9 @@ impl Operandi {
                 .iter()
                 .map(|&id| (id, self.plain_wire_as(active_now.contains(&id))))
                 .collect();
+            // The wire of an item waiting to be built (its box;
+            // gpu_memory.rs `Fill`).
+            let waiting_wire = self.plain_wire_as(false);
             // MU-41: muscles draw as wire only, always in their own Draw
             // Options colour (CP-D07; a new muscle gets a red), brighter
             // while selected. Only a muscle with no colour of its own uses
@@ -1119,7 +1136,12 @@ impl Operandi {
                     kinds: Vec::new(),
                 };
                 // VDB Volumes whose voxels are read (volume_ui.rs).
-                draw.kinds = crate::volume_ui::volume_draws(&mut self.volumes, display_scene);
+                draw.kinds = crate::volume_ui::volume_draws(
+                    &mut self.volumes,
+                    display_scene,
+                    &self.editor.scene,
+                    &self.editor.mesh_stack,
+                );
                 // Gaussian Splats whose splats are read (splat_ui.rs).
                 draw.kinds.extend(crate::splat_ui::splat_draws(
                     &mut self.splat_clouds,
@@ -1173,6 +1195,44 @@ impl Operandi {
                     .into_iter()
                     .collect();
                 let remembered = self.editor.scene.remembered_mesh();
+                // A big scene draws every smooth mesh that can as patches
+                // and keeps evaluated surfaces only for the meshes being
+                // edited (subdivision_view.rs `plan`).
+                self.subdivision_cache.plan(
+                    ctx.cumulative_pass_nr(),
+                    display_scene
+                        .items
+                        .iter()
+                        .filter(|i| resident.contains(&i.id)),
+                    active_ids.iter().copied(),
+                    crate::subdivision_view::patterned(display_scene),
+                    draw.needs_stored_fill(crate::gpu::LookGroup::Inactive),
+                );
+                // The patches of the next meshes to build for the first
+                // time are made on worker threads before the items are
+                // walked (subdivision_view.rs `prepare`; they are over
+                // half the work of opening a film set).
+                if self.viewport_gpu.is_some()
+                    && crate::subd_gpu::on()
+                    && !draw.needs_stored_fill(crate::gpu::LookGroup::Inactive)
+                    && let Some((count, until)) = self.gpu_memory.fill.ahead()
+                {
+                    self.subdivision_cache.prepare(
+                        display_scene
+                            .items
+                            .iter()
+                            .filter(|i| {
+                                resident.contains(&i.id)
+                                    && !boxed.contains(&i.id)
+                                    && !muscle_wire.contains_key(&i.id)
+                                    && !active_ids.contains(&i.id)
+                                    && remembered != Some(i.id)
+                                    && !self.resident_cache.holds(i.id)
+                            })
+                            .take(count),
+                        until,
+                    );
+                }
                 // Show Selections (Viewport Properties > Visibility).
                 let shows_selections = selections_drawn;
                 let shows_filling =
@@ -1205,6 +1265,17 @@ impl Operandi {
                         wire_strokes(&item.mesh, matrix, color, &mut draw.overlay.edges);
                         continue;
                     }
+                    // An item not built yet waits as a box once this
+                    // frame has built for long enough (gpu_memory.rs
+                    // `Fill`); the meshes being edited never wait.
+                    if !active_ids.contains(&item.id)
+                        && remembered != Some(item.id)
+                        && !self.resident_cache.holds(item.id)
+                        && !self.gpu_memory.fill.admit()
+                    {
+                        box_strokes(&item.mesh, matrix, waiting_wire, &mut draw.overlay.edges);
+                        continue;
+                    }
                     let (item, matrix) = placed(item, matrix);
                     let item = &item;
                     // VP-04/05: every selected mesh item is active, and
@@ -1218,7 +1289,8 @@ impl Operandi {
                     };
                     // Subdivision polygons draw as patches on the graphics
                     // card when they can (subd_gpu.rs); the CPU surface is
-                    // then only for the rollover, picking and overlays.
+                    // then only for the rollover, picking and overlays,
+                    // which ask for it when they need it.
                     let patches = self
                         .viewport_gpu
                         .as_ref()
@@ -1228,9 +1300,10 @@ impl Operandi {
                                 .patches(item)
                                 .filter(|net| gpu.patches_fit(net))
                         });
-                    let smooth = operandi_core::subdivision::has_smooth(&item.mesh)
-                        .then(|| self.subdivision_cache.get(item))
-                        .flatten();
+                    let smooth = (patches.is_none()
+                        && operandi_core::subdivision::has_smooth(&item.mesh))
+                    .then(|| self.subdivision_cache.get(item))
+                    .flatten();
                     // Only Item and Polygon selections color the mesh; in other
                     // modes the key stays the same, so selecting points or
                     // edges never rebuilds the mesh geometry.
@@ -1301,11 +1374,7 @@ impl Operandi {
                             item,
                             matrix,
                             picked,
-                            if patches.is_some() {
-                                None
-                            } else {
-                                smooth.as_deref()
-                            },
+                            smooth.as_deref(),
                             patches.as_ref(),
                             &display_scene.smoothing,
                             live,
@@ -1375,6 +1444,15 @@ impl Operandi {
                             draw.outlined_rollover.insert(item.id);
                         }
                     }
+                    // The rollover lies on the smooth surface: a patch
+                    // item's is made when the pointer first rests on it.
+                    let on_surface = |cache: &crate::subdivision_view::SubdivisionCache| {
+                        smooth.clone().or_else(|| {
+                            operandi_core::subdivision::has_smooth(&item.mesh)
+                                .then(|| cache.get(item))
+                                .flatten()
+                        })
+                    };
                     if let Some((id, f, _)) = hover
                         && id == item.id
                         && self.editor.session.live.is_none()
@@ -1385,7 +1463,7 @@ impl Operandi {
                             item,
                             matrix,
                             f as usize,
-                            smooth.as_deref(),
+                            on_surface(&self.subdivision_cache).as_deref(),
                             &mut draw.overlay,
                         );
                     }
@@ -1395,6 +1473,7 @@ impl Operandi {
                         && drop.item == item.id
                     {
                         draw.overlay_look = group;
+                        let smooth = on_surface(&self.subdivision_cache);
                         for &f in &drop.faces {
                             crate::gpu_scene::rollover(
                                 item,
@@ -1406,6 +1485,11 @@ impl Operandi {
                         }
                     }
                 }
+                // Items left waiting: another frame builds more.
+                if self.gpu_memory.fill.waiting > 0 {
+                    ctx.request_repaint();
+                }
+                self.gpu_memory.fill.end(view_started.elapsed());
                 // Image layers the items' polygons asked for, drawn per pixel.
                 draw.materials = self.resident_cache.gpu_materials();
                 // Each active mesh's point dots, depth-tested on the graphics
@@ -2235,6 +2319,8 @@ impl Operandi {
             self.draw_duplicate(&painter, r);
             // G9 GD-1: guide lines draw with any tool.
             self.draw_guides(&painter, r);
+            // #42: the footprint of a radius being dragged out.
+            self.draw_radius_feedback(&painter, r);
             self.draw_utility(&painter, r, response.hover_pos());
             self.draw_curve_tool(
                 &painter,
@@ -2439,19 +2525,12 @@ impl Operandi {
                     kind == HandleKind::Rings
                         || (kind == HandleKind::Combined && (3..6).contains(&axis))
                 }) {
+                    // #156: a closed ring, no arrowhead.
                     let ring = self.rotation_ring(axis % 3, r);
                     painter.add(Shape::line(
-                        ring.clone(),
+                        ring,
                         Stroke::new(self.handle_preferences.line_width, color),
                     ));
-                    if ring.len() > 1 {
-                        handle_arrow_head(
-                            &painter,
-                            ring[ring.len() - 2],
-                            ring[ring.len() - 1],
-                            color,
-                        );
-                    }
                 } else {
                     if uniform {
                         // PH-31: a larger circle for uniform scale; only its
@@ -2734,6 +2813,9 @@ impl Operandi {
             }
             let request =
                 std::mem::take(&mut self.selection_context_requested) && !self.view_passive;
+            if request {
+                self.menu_not_applicable = self.not_applicable_now();
+            }
             egui::Popup::new(
                 Id::new("selection-context"),
                 ctx.clone(),
@@ -2743,6 +2825,10 @@ impl Operandi {
             .open_memory(request.then_some(egui::SetOpenCommand::Bool(true)))
             .show(|ui| {
                 self.menu_owned_input = true;
+                ui.set_min_width(170.);
+                if self.context_modeling_operations(ui) {
+                    ui.close();
+                }
                 ui.label("Lasso Style");
                 for style in lasso::Style::ALL {
                     ui.selectable_value(&mut self.lasso_style, style, style.label());

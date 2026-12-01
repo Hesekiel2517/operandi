@@ -43,6 +43,16 @@ pub(super) struct McpState {
     pub(super) stroke: Option<crate::mcp_pointer::StrokeRun>,
 }
 
+impl McpState {
+    /// A viewport capture is waiting for its picture: the view draws
+    /// whole (gpu_memory.rs `Fill`).
+    pub(super) fn capturing(&self) -> bool {
+        self.waiting
+            .iter()
+            .any(|w| matches!(w.kind, Wait::Capture(_)))
+    }
+}
+
 /// A call whose answer comes on a later frame.
 struct Waiting {
     message: Value,
@@ -345,9 +355,6 @@ impl Operandi {
             // keep app-wide settings (Bevel recipes, Cone preset), the saved
             // copy and the window title right.
             match tool {
-                "python_run" if !crate::python_switch::enabled() => {
-                    return Now(Some(protocol::refusal(&message, crate::python_switch::OFF)));
-                }
                 "scene_new" => {
                     self.initialize_new_document();
                     if args.get("empty_mesh").and_then(serde_json::Value::as_bool) == Some(false) {
@@ -1014,11 +1021,13 @@ fn panel_name(kind: panel_registry::PanelKind) -> &'static str {
         PanelKind::MeshStack => "mesh_stack",
         PanelKind::PresetBrowser => "preset_browser",
         PanelKind::UvMaps => "uv_maps",
+        PanelKind::VertexMaps => "vertex_maps",
         PanelKind::CommandHistory => "command_history",
         PanelKind::VertexNormalTools => "vertex_normal_tools",
         PanelKind::Statistics => "statistics",
         PanelKind::RenderPasses => "render_passes",
         PanelKind::NodeView => "node_view",
+        PanelKind::ImportStructure => "import_structure",
         PanelKind::ToolProperties => "tool_properties",
         PanelKind::Schematic => "schematic",
         PanelKind::Preview => "preview",

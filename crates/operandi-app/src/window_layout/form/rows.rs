@@ -80,12 +80,33 @@ struct State {
     order_pass: u64,
     /// #133: the row last clicked without Shift, where a range starts.
     anchor: Option<String>,
-    /// #133: a drag down the labels that selects each row it passes, with
-    /// the rows it has asked for so far.
-    sweep: Option<BTreeSet<String>>,
+    /// #133: the rows drawn selected this pass and the last (what a
+    /// Cmd-sweep keeps when it moves back off a row).
+    selected_rows: BTreeSet<String>,
+    last_selected_rows: BTreeSet<String>,
+    /// #133: a drag over the labels that selects the rows it spans.
+    sweep: Option<Sweep>,
     /// #133: the pass in which the pointer was last over a scope with
     /// channel rows.
     over_channels_pass: Option<u64>,
+}
+
+/// #133: a press on a channel label dragged over the rows: the rows from
+/// `start` to the one under the pointer are selected, following the
+/// pointer back as well as on.
+struct Sweep {
+    start: String,
+    /// The row under the pointer the sweep last selected up to; `None`
+    /// until the pointer reaches another row when the drag began on a
+    /// selected label (that drag may still carry the selection to the
+    /// Schematic, #54).
+    current: Option<String>,
+    /// Cmd held: the sweep adds to the selection instead of replacing it.
+    add: bool,
+    /// The rows that were selected when it began (a Cmd-sweep leaves them).
+    before: BTreeSet<String>,
+    /// The rows it has selected so far.
+    swept: BTreeSet<String>,
 }
 
 /// A row that is a keyable channel (anim_ui.rs builds it).
@@ -155,15 +176,19 @@ fn range_in(order: &[String], from: &str, to: &str) -> Option<Vec<String>> {
 
 /// #133: notes a channel row `first` in this pass's row order, and that
 /// the innermost scope shows channels.
-fn note_channel_row(ui: &Ui, first: &str) {
+fn note_channel_row(ui: &Ui, first: &str, selected: bool) {
     let pass = ui.ctx().cumulative_pass_nr();
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         if s.order_pass != pass {
             s.last_order = std::mem::take(&mut s.order);
+            s.last_selected_rows = std::mem::take(&mut s.selected_rows);
             s.order_pass = pass;
         }
         s.order.push(first.to_owned());
+        if selected {
+            s.selected_rows.insert(first.to_owned());
+        }
         if let Some(scope) = s.scopes.last_mut() {
             scope.channels = true;
         }
@@ -191,8 +216,10 @@ fn anim_controls(ui: &mut Ui, label: &Response, circle: Pos2, row: &AnimRow) {
     }
     let list = row.channels.join(",");
     let first = &row.channels[0];
-    note_channel_row(ui, first);
-    sweep_over(ui, label, row);
+    note_channel_row(ui, first, row.selected);
+    #[cfg(test)]
+    crate::ui_inventory::row_rect(&format!("channel {first}"), label.rect);
+    sweep_over(ui, label, circle, first);
     let light = ui.interact(
         Rect::from_center_size(circle, vec2(CIRCLE + 4., ROW_HEIGHT)),
         ui.id().with(("anim-light", circle.y as i32)),
@@ -203,26 +230,41 @@ fn anim_controls(ui: &mut Ui, label: &Response, circle: Pos2, row: &AnimRow) {
     }
     let light = light.on_hover_text("Click to set a key here, or remove the key on this frame");
     if label.drag_started() {
-        if row.selected {
-            // #54: a selected label drags the channels into the Schematic.
+        // #133: a drag over the labels selects the rows from here to the
+        // one under the pointer, down or up; Cmd adds them to the
+        // selection there was.
+        let add = ui.input(|i| i.modifiers.command);
+        let current = if row.selected {
+            // #54: a selected label carries the selection into the
+            // Schematic, until the pointer reaches another row and makes
+            // it a sweep.
             label.dnd_set_drag_payload(ChannelDrag {
                 channels: row.channels.clone(),
                 selected: row.selected,
             });
+            None
         } else {
-            // #133: from an unselected label the drag sweeps down (or up)
-            // the labels, selecting each row it passes; Cmd keeps the
-            // selection there was.
-            let add = ui.input(|i| i.modifiers.command);
             request(format!(
                 "operandi.channel.select channels:{first} add:{add}"
             ));
-            STATE.with(|s| {
-                let mut s = s.borrow_mut();
-                s.sweep = Some(BTreeSet::from([first.clone()]));
-                s.anchor = Some(first.clone());
+            Some(first.clone())
+        };
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let before = if s.last_selected_rows.is_empty() {
+                s.selected_rows.clone()
+            } else {
+                s.last_selected_rows.clone()
+            };
+            s.sweep = Some(Sweep {
+                start: first.clone(),
+                swept: current.iter().cloned().collect(),
+                current,
+                add,
+                before,
             });
-        }
+            s.anchor = Some(first.clone());
+        });
     }
     if label.clicked() {
         // #133: Cmd/Ctrl-click toggles one row, Shift-click selects the
@@ -287,26 +329,79 @@ fn anim_controls(ui: &mut Ui, label: &Response, circle: Pos2, row: &AnimRow) {
     }
 }
 
-/// #133: while a label sweep is on, selects `row` once the pointer is
-/// level with its label; ends the sweep when the button comes up.
-fn sweep_over(ui: &Ui, label: &Response, row: &AnimRow) {
+/// #133: while a label sweep is on and the pointer is level with this
+/// row's label (left of the field column), selects the rows from where the
+/// sweep began to this one and lets go of the rows it no longer spans;
+/// ends the sweep when the button comes up.
+fn sweep_over(ui: &Ui, label: &Response, circle: Pos2, first: &str) {
     let (down, at) = ui.input(|i| (i.pointer.primary_down(), i.pointer.interact_pos()));
-    let first = &row.channels[0];
-    let pick = STATE.with(|s| {
+    let rows = label.rect.y_range().expand(ROW_GAP / 2.);
+    let level = at.is_some_and(|p| rows.contains(p.y) && p.x <= circle.x + CIRCLE);
+    let lines = STATE.with(|s| {
         let mut s = s.borrow_mut();
         if !down {
             s.sweep = None;
-            return false;
+            return Vec::new();
         }
-        let Some(swept) = s.sweep.as_mut() else {
-            return false;
+        let order = if s.last_order.is_empty() {
+            s.order.clone()
+        } else {
+            s.last_order.clone()
         };
-        let level = at.is_some_and(|p| label.rect.y_range().contains(p.y));
-        level && !row.selected && swept.insert(first.clone())
+        let Some(sweep) = s.sweep.as_mut() else {
+            return Vec::new();
+        };
+        if !level || sweep.current.as_deref() == Some(first) {
+            return Vec::new();
+        }
+        if sweep.current.is_none() && sweep.start == first {
+            // Still on the selected label the drag began on.
+            return Vec::new();
+        }
+        let Some(range) = range_in(&order, &sweep.start, first) else {
+            return Vec::new();
+        };
+        let lines = sweep_lines(sweep, range);
+        sweep.current = Some(first.to_owned());
+        lines
     });
-    if pick {
-        request(format!("operandi.channel.select channels:{first} add:true"));
+    if !lines.is_empty() {
+        // A sweep, not a drag into the Schematic.
+        egui::DragAndDrop::clear_payload(ui.ctx());
     }
+    for line in lines {
+        request(line);
+    }
+}
+
+/// #133: the selection commands that take a sweep to `range` from what it
+/// selected so far, and notes the rows it now has.
+fn sweep_lines(sweep: &mut Sweep, range: Vec<String>) -> Vec<String> {
+    let range: BTreeSet<String> = range.into_iter().collect();
+    let mut lines = Vec::new();
+    if sweep.add {
+        let new: Vec<&str> = range.difference(&sweep.swept).map(|r| r.as_str()).collect();
+        if !new.is_empty() {
+            lines.push(format!(
+                "operandi.channel.select channels:{} add:true",
+                new.join(",")
+            ));
+        }
+        // Rows left behind go back off, unless they were selected before.
+        for row in sweep.swept.difference(&range) {
+            if !sweep.before.contains(row) {
+                lines.push(format!("operandi.channel.select channel:{row} add:true"));
+            }
+        }
+    } else if range != sweep.swept {
+        let list: Vec<&str> = range.iter().map(|r| r.as_str()).collect();
+        lines.push(format!(
+            "operandi.channel.select channels:{} add:false",
+            list.join(",")
+        ));
+    }
+    sweep.swept = range;
+    lines
 }
 
 // The UI runs on one thread per app (and one per test), so the row state
@@ -667,7 +762,9 @@ pub(crate) fn label_cell(ui: &mut Ui, label: &str) -> Response {
     paint_status(ui, circle, status);
     let response = widgets::label(ui, label_rect, label, "");
     if let Some(row) = anim {
-        let response = response.interact(Sense::click());
+        // #133: a drag over the labels selects rows (Item Transform's
+        // rows are drawn this way).
+        let response = response.interact(Sense::click_and_drag());
         anim_controls(ui, &response, circle, &row);
         return response;
     }

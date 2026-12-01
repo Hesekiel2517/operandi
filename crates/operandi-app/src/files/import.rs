@@ -43,6 +43,11 @@ impl Operandi {
         if self.has_modal() {
             return;
         }
+        // A kit package (Finder, a drop): what it adds, then install.
+        if operandi_core::kit_folder::is_package(&path) {
+            self.ask_install_kit(&path);
+            return;
+        }
         self.queued_open = Some(path);
         self.request_file(FileAction::Open);
     }

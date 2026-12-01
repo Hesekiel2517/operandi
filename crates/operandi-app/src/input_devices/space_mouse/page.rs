@@ -105,11 +105,6 @@ impl Operandi {
             use crate::input_map_editor::Captured;
             match captured {
                 Some(Captured::Cancel) => m.recording = None,
-                Some(Captured::Reserved) => {
-                    self.status =
-                        "Plain Space is reserved for navigation; press another key or add a modifier"
-                            .into();
-                }
                 Some(Captured::Chord(chord)) => {
                     m.prefs.buttons.0[button] = chord;
                     m.recording = None;

@@ -108,7 +108,8 @@ pub(crate) fn copy_name(base: &str, taken: &mut BTreeSet<String>) -> String {
 }
 
 /// A transform from a world matrix under `parent_world`, keeping a
-/// negative scale (instances can't re-make their mesh).
+/// negative scale (instances can't re-make their mesh) and a lean
+/// (item_shear.rs).
 pub(crate) fn local_transform(parent_world: DMat4, world: DMat4) -> Result<crate::Transform> {
     let local = parent_world.inverse() * world;
     // A mirroring matrix: split off a mirror on X (where the plain Mirror
@@ -124,13 +125,15 @@ pub(crate) fn local_transform(parent_world: DMat4, world: DMat4) -> Result<crate
         return Err("The copy's transform isn't finite".into());
     }
     let [x, y, z] = crate::scene::RotationOrder::Xyz.angles(rotation).to_array();
-    Ok(crate::Transform {
+    let plain = crate::Transform {
         translation,
         rotation: DVec3::new(x, y, z),
         scale,
         zxy: false,
         order: None,
-    })
+        shear: glam::DVec3::ZERO,
+    };
+    Ok(crate::item_shear::or_leaning(plain, local))
 }
 
 /// A fresh copy of `item` with id `id`: an instance of `mesh_source` or an

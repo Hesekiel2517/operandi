@@ -920,6 +920,15 @@ fn bound_biped() -> (Editor, u64, u64) {
         &mut e,
         &format!("operandi.acs.bind rig:{root} items:{mesh} type:distance"),
     );
+    // These tests pose the limbs by their FK controllers: the legs' IK
+    // (ACS3's default, acs3_ik.rs) is turned off.
+    for p in e.scene.animation.rig.pieces.iter_mut() {
+        if p.kind == ik::TWO_BONE {
+            p.set("blend", 0.).unwrap();
+        } else if p.kind == "rotation" {
+            p.set("influence", 0.).unwrap();
+        }
+    }
     (e, root, mesh)
 }
 

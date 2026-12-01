@@ -11,6 +11,8 @@
 2. Click **Cylinder** in the **Primitives** section of the **Create** tool tab.
 3. Drag in the **3D view**. The drag draws the cylinder's base flat on the
    **Work Plane**, from where you press to where you let go.
+   While you drag, a shaded yellow circle on the plane shows the radius
+   you are drawing.
 4. Drag a side handle to give the flat draft its height, or type its **Radius**.
    In a Top, Front or Right view, where you look straight down on the draft,
    drag anywhere up the screen: the Cylinder grows toward you.

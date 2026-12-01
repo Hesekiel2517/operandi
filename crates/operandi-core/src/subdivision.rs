@@ -323,6 +323,74 @@ pub type Side = Option<(u32, u32)>;
 /// `soften`: negative sharpness (EW2-04, the Subdivision kind only) pushes
 /// edge points away from the edge instead of being ignored.
 fn catmull_clark_step(net: &Net, rule: BoundaryRule, soften: bool) -> Net {
+    let Stepped {
+        points,
+        corner_edge,
+        edge_id,
+        ..
+    } = step_points(net, rule, soften);
+    let n_points = net.points.len();
+    let corners: usize = net.faces.iter().map(Vec::len).sum();
+    // The new quads.
+    let mut faces = Vec::with_capacity(corners);
+    let mut sides = Vec::with_capacity(corners);
+    let face_base = points.len() - net.faces.len();
+    for (fi, f) in net.faces.iter().enumerate() {
+        let center = (face_base + fi) as u32;
+        let n = f.len();
+        let ids = &corner_edge[fi];
+        for i in 0..n {
+            let prev = n_points as u32 + ids[(i + n - 1) % n];
+            let next = n_points as u32 + ids[i];
+            faces.push(vec![f[i], next, center, prev]);
+            // A child's first side is half of the parent's side i, its last
+            // half of side i-1; the two inner sides are new.
+            let parent = &net.sides[fi];
+            sides.push(vec![parent[i], None, None, parent[(i + n - 1) % n]]);
+        }
+    }
+    // SDV-07: each half of a sharp edge carries sharpness s - 1.
+    let mut sharp = BTreeMap::new();
+    for (k, &s) in &net.sharp {
+        // EW2-04: a negative weight carries on unchanged to the patch stage.
+        let child = if s > 1.0 {
+            s - 1.0
+        } else if soften && s < 0.0 {
+            s
+        } else {
+            continue;
+        };
+        if let Some(&id) = edge_id.get(k) {
+            let mid = n_points as u32 + id;
+            sharp.insert(edge_key(k.0, mid), child);
+            sharp.insert(edge_key(mid, k.1), child);
+        }
+    }
+    Net {
+        points,
+        faces,
+        sharp,
+        sides,
+    }
+}
+
+/// What one Catmull-Clark step works out before its quads are written.
+struct Stepped {
+    /// The old points' new places, then the edge points, then the polygon
+    /// points.
+    points: Vec<DVec3>,
+    /// Per polygon, per corner: the edge to the next corner (edges are
+    /// numbered in first-seen order; edge e's point is `n_points + e`).
+    corner_edge: Vec<Vec<u32>>,
+    edge_id: crate::fxhash::FxHashMap<(u32, u32), u32>,
+    /// How many polygons use each edge.
+    edge_uses: Vec<u32>,
+}
+
+/// The points of one Catmull-Clark step of `net` (`catmull_clark_step`
+/// writes the quads between them; the patches of a Catmull-Clark surface
+/// need only the points of the last step: patches.rs `polygonal`).
+fn step_points(net: &Net, rule: BoundaryRule, soften: bool) -> Stepped {
     // Flat arrays and a fast hash: this runs on every frame of a drag on a
     // subdivided mesh, so it avoids sorted maps and per-point lists.
     let n_points = net.points.len();
@@ -462,47 +530,16 @@ fn catmull_clark_step(net: &Net, rule: BoundaryRule, soften: bool) -> Net {
             Some(q) => smooth + (q - smooth) * average,
         };
     }
-    // Face points and the new quads.
-    let mut faces = Vec::with_capacity(corners);
-    let mut sides = Vec::with_capacity(corners);
+    // Polygon points.
     let face_base = n_points + edges.len();
-    for (fi, f) in net.faces.iter().enumerate() {
-        let center = (face_base + fi) as u32;
-        points[center as usize] = face_points[fi];
-        let n = f.len();
-        let ids = &corner_edge[fi];
-        for i in 0..n {
-            let prev = n_points as u32 + ids[(i + n - 1) % n];
-            let next = n_points as u32 + ids[i];
-            faces.push(vec![f[i], next, center, prev]);
-            // A child's first side is half of the parent's side i, its last
-            // half of side i-1; the two inner sides are new.
-            let parent = &net.sides[fi];
-            sides.push(vec![parent[i], None, None, parent[(i + n - 1) % n]]);
-        }
+    for (fi, p) in face_points.iter().enumerate() {
+        points[face_base + fi] = *p;
     }
-    // SDV-07: each half of a sharp edge carries sharpness s - 1.
-    let mut sharp = BTreeMap::new();
-    for (k, &s) in &net.sharp {
-        // EW2-04: a negative weight carries on unchanged to the patch stage.
-        let child = if s > 1.0 {
-            s - 1.0
-        } else if soften && s < 0.0 {
-            s
-        } else {
-            continue;
-        };
-        if let Some(&id) = edge_id.get(k) {
-            let mid = n_points as u32 + id;
-            sharp.insert(edge_key(k.0, mid), child);
-            sharp.insert(edge_key(mid, k.1), child);
-        }
-    }
-    Net {
+    Stepped {
         points,
-        faces,
-        sharp,
-        sides,
+        corner_edge,
+        edge_id,
+        edge_uses: edge_faces.iter().map(|f| f.1).collect(),
     }
 }
 

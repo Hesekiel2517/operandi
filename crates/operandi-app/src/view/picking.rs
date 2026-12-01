@@ -99,6 +99,9 @@ pub(crate) struct Surface {
 struct PartKey {
     item: operandi_core::Item,
     matrix: glam::DMat4,
+    /// Whether its smooth surface was asked for (subdivision_view.rs
+    /// `evaluates`: in a big scene only for the meshes being edited).
+    smooth: bool,
 }
 /// Reuse while the scene's items are equal: the surface depends only on
 /// their meshes, placements and visibility, never on the selection, so
@@ -136,6 +139,8 @@ pub(crate) struct SurfaceCache {
     builds: std::cell::Cell<u64>,
     /// Item parts built so far (each surface build reuses the others).
     part_builds: std::cell::Cell<u64>,
+    /// The subdivision cache's `epoch` the kept surfaces were built at.
+    epoch: std::cell::Cell<u64>,
 }
 impl SurfaceCache {
     pub fn builds(&self) -> u64 {
@@ -172,6 +177,13 @@ impl SurfaceCache {
         scene: &Scene,
         smooth: &crate::subdivision_view::SubdivisionCache,
     ) -> std::sync::Arc<Surface> {
+        // The items whose surface is evaluated change with the meshes
+        // being edited in a big scene: the kept surfaces go, and their
+        // parts are built again where an item's `smooth` changed.
+        let epoch = smooth.epoch();
+        if self.epoch.replace(epoch) != epoch {
+            self.entry.borrow_mut().clear();
+        }
         {
             let mut entry = self.entry.borrow_mut();
             if let Some(k) = entry
@@ -188,17 +200,18 @@ impl SurfaceCache {
         let mut parts = self.parts.borrow_mut();
         let mut kept = std::collections::HashMap::with_capacity(parts.len());
         let surface = std::sync::Arc::new(Surface::assemble(scene, |item, matrix| {
+            let evaluates = smooth.evaluates(item);
             let mut had = parts.remove(&item.id).unwrap_or_default();
-            let entry = match had
-                .iter()
-                .position(|(key, _)| key.matrix == matrix && key.item == *item)
-            {
+            let entry = match had.iter().position(|(key, _)| {
+                key.matrix == matrix && key.smooth == evaluates && key.item == *item
+            }) {
                 Some(k) => had.remove(k),
                 None => {
                     self.part_builds.set(self.part_builds.get() + 1);
                     let key = PartKey {
                         item: item.clone(),
                         matrix,
+                        smooth: evaluates,
                     };
                     (
                         key,
@@ -273,9 +286,10 @@ fn same_picked(stored: &[operandi_core::Item], scene: &Scene) -> bool {
 
 impl crate::Operandi {
     /// The surface viewport picking and snapping read: the evaluated
-    /// scene's Pick view (AR-01, `operandi_core::evaluate`), which is the
-    /// document scene until picking can map results back to Base Mesh
-    /// elements (AR-04).
+    /// scene's Pick view (AR-01, `operandi_core::evaluate`): the document
+    /// scene, except that in a component mode the active mesh with a
+    /// Mesh Stack is picked on its geometry at the selected row (MSS-31,
+    /// `mesh_stack_selection.rs`).
     pub(crate) fn pick_surface(&self) -> std::sync::Arc<Surface> {
         let scene = self
             .editor

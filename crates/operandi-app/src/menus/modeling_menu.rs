@@ -91,7 +91,7 @@ pub(crate) fn entries(mode: Mode) -> (&'static str, &'static [Entry]) {
                 Action("Split Polygon", "Split"),
                 Action("Merge…", "Vertex Merge"),
                 JoinPoints,
-                Missing("Center"),
+                Action("Center", "Center All"),
                 Action("Align…", "Vertex Align"),
             ],
         ),
@@ -99,7 +99,6 @@ pub(crate) fn entries(mode: Mode) -> (&'static str, &'static [Entry]) {
             "Modeling Operations",
             &[
                 Action("Bevel", "Edge Bevel"),
-                Action("Chamfer", "Edge Chamfer"),
                 Action("Extrude", "Edge Extrude"),
                 Action("Extend", "Extend"),
                 Action("Slide", "Slide"),
@@ -175,9 +174,43 @@ impl Operandi {
     fn entry_enabled(&self, entry: Entry) -> bool {
         self.entry_unavailable(entry).is_none()
     }
+    /// The entries that can't apply to the selection as it is (the tester,
+    /// 2026-11-30: Join, Align and Unbevel greyed when they don't apply),
+    /// by label, with why. Worked out once when a menu opens: Join and
+    /// Unbevel on edges are tried on a copy of the scene.
+    pub(crate) fn not_applicable_now(&self) -> std::collections::BTreeMap<&'static str, String> {
+        let mut out = std::collections::BTreeMap::new();
+        let s = &self.editor.scene.selection;
+        match s.mode {
+            Mode::Vertex => {
+                if s.component_count() < 2 {
+                    out.insert("Join", "Select two or more points to join".into());
+                    out.insert("Align…", "Select two or more points to align".into());
+                }
+            }
+            Mode::Edge => {
+                for (label, command) in [
+                    ("Join", operandi_core::EdgeCommand::Join),
+                    ("Unbevel", operandi_core::EdgeCommand::Unbevel),
+                ] {
+                    let mut trial = self.editor.clone();
+                    if let Err(e) = trial.dispatch(Command::EdgeCommand(command)) {
+                        out.insert(label, e.to_string());
+                    }
+                }
+            }
+            _ => {}
+        }
+        out
+    }
     /// Why an entry is greyed now (`None` = it can run).
     fn entry_unavailable(&self, entry: Entry) -> Option<String> {
         use crate::unavailable::{TOOL_ACTIVE, first, unless};
+        if let Some(label) = entry.label()
+            && let Some(why) = self.menu_not_applicable.get(label)
+        {
+            return Some(why.clone());
+        }
         let mode = self.editor.scene.selection.mode;
         let live = self.editor_tool_active();
         let idle = unless(!live, TOOL_ACTIVE);
@@ -240,6 +273,9 @@ impl Operandi {
     /// Draw the menu while it is open; runs the chosen entry.
     pub(crate) fn modeling_menu(&mut self, ui: &Ui) {
         let request = std::mem::take(&mut self.modeling_menu_requested);
+        if request {
+            self.menu_not_applicable = self.not_applicable_now();
+        }
         let (title, list) = entries(self.editor.scene.selection.mode);
         let mut chosen = None;
         egui::Popup::new(
@@ -252,32 +288,65 @@ impl Operandi {
         .show(|ui| {
             self.menu_owned_input = true;
             ui.set_min_width(170.);
-            ui.menu_button(title, |ui| {
-                ui.set_min_width(190.);
-                for &entry in list {
-                    let Some(label) = entry.label() else {
-                        ui.separator();
-                        continue;
-                    };
-                    // #88: the shortcut at the entry's right end (UIC-22).
-                    let shortcut = match entry {
-                        Action(_, action) => self.menu_shortcut(action),
-                        _ => String::new(),
-                    };
-                    let why = self.entry_unavailable(entry);
-                    let button = ui.gated(
-                        why.as_deref(),
-                        Button::new(label).shortcut_text(shortcut.trim_start()),
-                    );
-                    if button.clicked() {
-                        chosen = Some(entry);
-                        ui.close();
-                    }
-                }
-            });
+            chosen = self.operations_submenu(ui, title, list);
         });
         if let Some(entry) = chosen {
             self.run_entry(entry);
+        }
+    }
+    /// The operations submenu `title` with `list`'s entries, greyed where
+    /// they can't run; the entry chosen, if any.
+    pub(crate) fn operations_submenu(
+        &mut self,
+        ui: &mut Ui,
+        title: &str,
+        list: &[Entry],
+    ) -> Option<Entry> {
+        let mut chosen = None;
+        ui.menu_button(title, |ui| {
+            ui.set_min_width(190.);
+            for &entry in list {
+                let Some(label) = entry.label() else {
+                    ui.separator();
+                    continue;
+                };
+                // #88: the shortcut at the entry's right end (UIC-22).
+                let shortcut = match entry {
+                    Action(_, action) => self.menu_shortcut(action),
+                    _ => String::new(),
+                };
+                let why = self.entry_unavailable(entry);
+                let button = ui.gated(
+                    why.as_deref(),
+                    Button::new(label).shortcut_text(shortcut.trim_start()),
+                );
+                if button.clicked() {
+                    chosen = Some(entry);
+                    ui.close();
+                }
+            }
+        });
+        chosen
+    }
+    /// The right-click menu's Modeling Operations (the tester, 2026-11-30):
+    /// in Vertices, Edges and Polygons modes with something selected, the
+    /// same list as the Command-click menu. True if an entry ran.
+    pub(crate) fn context_modeling_operations(&mut self, ui: &mut Ui) -> bool {
+        let mode = self.editor.scene.selection.mode;
+        if !matches!(mode, Mode::Vertex | Mode::Edge | Mode::Polygon)
+            || self.editor.scene.selection.component_count() == 0
+        {
+            return false;
+        }
+        let (title, list) = entries(mode);
+        let chosen = self.operations_submenu(ui, title, list);
+        ui.separator();
+        match chosen {
+            Some(entry) => {
+                self.run_entry(entry);
+                true
+            }
+            None => false,
         }
     }
 }
@@ -380,6 +449,87 @@ mod tests {
         }
     }
 
+    /// A plain right-click and release where it is.
+    fn right_click(a: &mut Operandi, ctx: &Context, at: Pos2) -> Vec<accesskit::Node> {
+        let right = |pressed| Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        nodes(a, ctx, vec![Event::PointerMoved(at), right(true)]);
+        nodes(a, ctx, vec![right(false)]);
+        nodes(a, ctx, vec![])
+    }
+
+    /// The tester (2026-11-30): with points, edges or polygons selected, a
+    /// right-click's menu leads with Modeling Operations; with nothing
+    /// selected it doesn't show.
+    #[test]
+    fn right_click_offers_modeling_operations_with_a_selection() {
+        for (mode, last) in [
+            (Mode::Vertex, "Align…"),
+            (Mode::Edge, "Unbevel"),
+            (Mode::Polygon, "Triple"),
+        ] {
+            {
+                let (mut a, ctx, at) = app(mode);
+                let shown = right_click(&mut a, &ctx, at);
+                assert!(
+                    button(&shown, "Modeling Operations").is_none(),
+                    "{mode:?}: nothing selected"
+                );
+            }
+            let (mut a, ctx, at) = app(mode);
+            match mode {
+                Mode::Vertex => a.editor.scene.selection.vertices = vec![0],
+                Mode::Edge => {
+                    let e = a.editor.scene.active().unwrap().mesh.edges()[0];
+                    a.editor.scene.selection.edges = vec![e];
+                }
+                _ => a.editor.scene.selection.faces = vec![0],
+            }
+            let (scene, history) = (a.editor.scene.clone(), a.editor.history.undo.len());
+            let shown = right_click(&mut a, &ctx, at);
+            let root = button(&shown, "Modeling Operations").expect("the submenu");
+            let shown = nodes(&mut a, &ctx, vec![Event::PointerMoved(root.center())]);
+            let shown = if button(&shown, last).is_none() {
+                click(&mut a, &ctx, root.center(), Modifiers::NONE)
+            } else {
+                shown
+            };
+            assert!(button(&shown, last).is_some(), "{mode:?}: {last} listed");
+            assert_eq!(a.editor.scene, scene, "{mode:?}: the click changed nothing");
+            assert_eq!(a.editor.history.undo.len(), history);
+        }
+    }
+
+    /// Join and Align need two or more points; Join and Unbevel on edges
+    /// are greyed when they can't apply to the selection.
+    #[test]
+    fn join_align_and_unbevel_grey_when_they_dont_apply() {
+        let mut a = box_app();
+        a.run(Command::Mode(Mode::Vertex));
+        a.editor.scene.selection.vertices = vec![0];
+        let not = a.not_applicable_now();
+        assert!(
+            not.contains_key("Join") && not.contains_key("Align…"),
+            "{not:?}"
+        );
+        a.editor.scene.selection.vertices = vec![0, 1];
+        assert!(a.not_applicable_now().is_empty());
+        a.run(Command::Mode(Mode::Edge));
+        let e = a.editor.scene.active().unwrap().mesh.edges()[0];
+        a.editor.scene.selection.edges = vec![e];
+        let not = a.not_applicable_now();
+        assert!(
+            not.contains_key("Unbevel"),
+            "one plain edge isn't a bevel: {not:?}"
+        );
+        // Trying them changes nothing.
+        assert_eq!(a.editor.scene.selection.edges, vec![e]);
+    }
+
     /// POP-PHY-02/04/06: the measured entries, in order, with one separator.
     #[test]
     fn entries_follow_the_measured_order() {
@@ -430,7 +580,30 @@ mod tests {
                 "Align…"
             ]
         );
-        assert_eq!(labels(Mode::Edge).len(), 19);
+        // The tester's list (2026-11-30): no Chamfer here.
+        assert_eq!(
+            labels(Mode::Edge),
+            [
+                "Bevel",
+                "Extrude",
+                "Extend",
+                "Slide",
+                "Bridge",
+                "Add Loop",
+                "Edge Weight",
+                "—",
+                "Spin",
+                "Remove",
+                "Collapse",
+                "Join",
+                "Split",
+                "Grow Quads",
+                "Fill Quads",
+                "Split Normals",
+                "Edges to Curves",
+                "Unbevel"
+            ]
+        );
         // Every Action names an action the input map knows.
         for mode in [Mode::Polygon, Mode::Edge, Mode::Vertex, Mode::Item] {
             for entry in entries(mode).1 {

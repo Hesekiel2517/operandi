@@ -622,6 +622,7 @@ impl Operandi {
                 match prefix {
                     "translation" => transform.translation[a] = v,
                     "rotation" => transform.rotation[a] = v.to_radians(),
+                    "shear" => transform.shear[a] = v,
                     _ => transform.scale[a] = v,
                 }
             }
@@ -638,7 +639,12 @@ impl Operandi {
         result
     }
 
-    /// Position, Rotation and Scale Factor rows over every selected item.
+    /// Position, Rotation, Scale Factor and Shear rows over every selected
+    /// item (the `groups` asked for). The Shear rows (item_shear.rs) are
+    /// vector rows like the rest (UIC-114), always shown (UIC-117), a plain
+    /// number: how far one axis leans toward another per unit (provisional,
+    /// SHEAR-Q02). Mini Properties keeps to Position, Rotation and Scale
+    /// (MP-03).
     fn item_transform_rows(
         &mut self,
         ui: &mut Ui,
@@ -651,6 +657,7 @@ impl Operandi {
             ("translation", "Position", numeric::Quantity::Distance),
             ("rotation", "Rotation", numeric::Quantity::Angle),
             ("scale", "Scale Factor", numeric::Quantity::Scalar),
+            ("shear", "Shear", numeric::Quantity::Scalar),
         ] {
             if !groups.contains(&prefix) {
                 continue;
@@ -661,15 +668,10 @@ impl Operandi {
             for axis in 0..3 {
                 let key = format!("{prefix}{axis}");
                 // RG-04: a channel a rig piece drives greys, naming the piece.
-                let group = match prefix {
-                    "translation" => "pos",
-                    "rotation" => "rot",
-                    _ => "scl",
-                };
                 let rig_driver = operandi_core::rig::driven_by(
                     &self.editor.scene,
                     item.id,
-                    &format!("{group}.{}", ["X", "Y", "Z"][axis]),
+                    &channel_name(prefix, axis),
                 )
                 .map(|p| format!("Driven by {}", operandi_core::rig::label(&p.kind)));
                 let current = channel(&item.transform, prefix, axis);
@@ -689,23 +691,18 @@ impl Operandi {
                                 // (TK-20). Jason 2026-11-23: no
                                 // changed-from-default fill on transform rows;
                                 // animation lights cover it.
-                                self.anim_row(
-                                    &format!(
-                                        "{}.{}",
-                                        match prefix {
-                                            "translation" => "pos",
-                                            "rotation" => "rot",
-                                            _ => "scl",
-                                        },
-                                        ["X", "Y", "Z"][axis]
-                                    ),
-                                    false,
-                                );
-                                // UIC-114: "Position X", then "Y", "Z".
-                                let shown = if axis == 0 {
-                                    format!("{label} X")
+                                self.anim_row(&channel_name(prefix, axis), false);
+                                // UIC-114: "Position X", then "Y", "Z"
+                                // (Shear: "Shear XY", then "XZ", "YZ").
+                                let axes = if prefix == "shear" {
+                                    ["XY", "XZ", "YZ"]
                                 } else {
-                                    ["X", "Y", "Z"][axis].to_owned()
+                                    ["X", "Y", "Z"]
+                                };
+                                let shown = if axis == 0 {
+                                    format!("{label} {}", axes[0])
+                                } else {
+                                    axes[axis].to_owned()
                                 };
                                 crate::option_row::label(ui, &shown);
                                 let width = crate::form::rows::rest_width(ui).max(50.);
@@ -951,7 +948,7 @@ impl Operandi {
             || !same_selection
         {
             self.item_fields.clear();
-            for prefix in ["translation", "rotation", "scale"] {
+            for prefix in ["translation", "rotation", "scale", "shear"] {
                 for axis in 0..3 {
                     let values: Vec<f64> = selected
                         .iter()
@@ -1023,7 +1020,13 @@ impl Operandi {
                     &mut order,
                     &operandi_core::scene::RotationOrder::ALL.map(|o| (o, o.label())),
                 );
-                self.item_transform_rows(ui, &item, driven_rotation, &["scale"]);
+                // Mini Properties (MP-03) leaves the Shear rows out.
+                let rest: &[&str] = if short {
+                    &["scale"]
+                } else {
+                    &["scale", "shear"]
+                };
+                self.item_transform_rows(ui, &item, driven_rotation, rest);
             });
             // The row runs item.channel rotOrder (UIC-164/165).
             if order != item.transform.rotation_order() {
@@ -1055,7 +1058,12 @@ impl Operandi {
         } else if item.texture.is_some() {
             ui.weak("Holds the scene's Texture Locators.");
         } else if item.is_group_locator() {
-            ui.weak("Moves, rotates and scales the items parented under it.");
+            if let Some(rep) = self.group_replicator(item.id) {
+                // An Instancer's group shows its settings.
+                self.replicator_properties(ui, &rep);
+            } else {
+                ui.weak("Moves, rotates and scales the items parented under it.");
+            }
         } else if item.replicator.is_some() {
             self.replicator_properties(ui, &item);
         } else if item.volume.is_some() {
@@ -1297,193 +1305,16 @@ impl Operandi {
     }
     pub(super) fn context_bar(&mut self, ui: &mut Ui) {
         // N31 (Jason, 2026-11-17): the button names the action centre in use
-        // and is lit (UIC-01) whenever it isn't None.
-        let current = self.editor.action_context;
-        let set = current != ActionContext::default();
-        let label = if set {
-            format!("Action Center: {}", current.center.label())
-        } else {
-            "Action Center".to_owned()
-        };
+        // and is lit (UIC-01) whenever it isn't None. AC-RULES v6 section
+        // 3: the label is the centre, plus the axis when it isn't the
+        // centre's own; the menu is core's one table of modes
+        // (`action_center_menu.rs`).
+        let set = self.editor.action_context != ActionContext::default();
+        let label = self.action_center_label();
         egui::containers::menu::MenuButton::from_button(
             icons::button(ui, icons::Icon::ActionCenter, &label).selected(set),
         )
-        .ui(ui, |ui| {
-            self.menu_owned_input = true;
-            let current = self.editor.action_context;
-            ui.label(format!(
-                "Center: {} · Axis: {}",
-                current.center.label(),
-                current.axis.label()
-            ));
-            if self.editor.session.live.is_some() && self.editor.validate_action_context(current).is_err() {
-                ui.weak("Drop or Cancel the current tool to change its center or axes.");
-            }
-            self.action_context_choice(
-                ui,
-                Button::selectable(current == ActionContext::default(), "None"),
-                ActionContext::default(),
-            );
-            let automatic = ActionContext {
-                center: CenterMode::Automatic,
-                axis: AxisOrientation::World,
-            };
-            self.action_context_choice(
-                ui,
-                Button::selectable(current == automatic, "Automatic"),
-                automatic,
-            )
-            .on_hover_text("Centre of the bounding box of what the tool moves (the whole mesh with nothing selected)");
-            // action-center-scale-2026-11-06 F2/F3.
-            for center in [CenterMode::SelectionBorder, CenterMode::SelectionAutoAxis] {
-                // AC-21: Selection Border takes the selection's axes;
-                // AC-22: Auto Axis keeps World's.
-                let axis = if center == CenterMode::SelectionBorder {
-                    AxisOrientation::Selection
-                } else {
-                    AxisOrientation::World
-                };
-                let context = ActionContext { center, axis };
-                // Tooltips per UIC-04.
-                let tip = if center == CenterMode::SelectionBorder {
-                    "Middle of the edges where the selected polygons meet the rest of the mesh, with axes that follow the selection's shape (X along its length)"
-                } else {
-                    "Center of the selection, with the World axes"
-                };
-                self.action_context_choice(
-                    ui,
-                    Button::selectable(current.center == center, center.label()),
-                    context,
-                )
-                .on_hover_text(tip);
-            }
-            // C-ELEM, C-SCREEN: in force when chosen; every press off the
-            // handle then picks or places. Tooltips per UIC-04.
-            for (label, tip) in [
-                (
-                    "Element",
-                    "The polygon, edge or point you press with a transform tool on, with axes from its normal. Press another to move there",
-                ),
-                (
-                    "Screen",
-                    "Where you press in the view with a transform tool on, with axes that face the view",
-                ),
-            ] {
-                let on = current.center.label() == label;
-                let error = (!self.field_errors.is_empty()).then_some(
-                    "Correct or revert invalid numeric fields before changing Action Center",
-                );
-                if ui
-                    .gated(error, Button::selectable(on, label))
-                    .on_hover_text(tip)
-                    .clicked()
-                {
-                    if label == "Element" {
-                        self.choose_element_center();
-                    } else {
-                        self.choose_screen_center();
-                    }
-                    ui.close();
-                }
-            }
-            let selection = ActionContext {
-                center: CenterMode::Selection,
-                axis: AxisOrientation::Selection,
-            };
-            self.action_context_choice(
-                ui,
-                Button::new("Selection").selected(current == selection),
-                selection,
-            )
-            .on_hover_text(
-                // A-SEL (AC-RULES v6); tooltip per UIC-04.
-                "Center of the selection, with axes that follow its shape: X along its longest direction, Z through its thinnest (a flat patch's normal)",
-            );
-            let origin = ActionContext {
-                center: CenterMode::Origin,
-                axis: AxisOrientation::World,
-            };
-            self.action_context_choice(ui, Button::selectable(current == origin, "Origin"), origin);
-            // C-LOCAL with A-LOCAL: each cluster's own centre and axes.
-            self.action_context_choice(
-                ui,
-                Button::selectable(current == ActionContext::LOCAL, "Local"),
-                ActionContext::LOCAL,
-            )
-            .on_hover_text("Each connected piece about its own centre, with axes from its own polygons");
-            self.part_center_menu(ui, current);
-            // The rulebook's item rows (ACS table, pivot_service.rs): one
-            // centre rule plus one axis rule each. Tooltips per UIC-04.
-            for (label, center, axis, tip) in [
-                (
-                    "Parent",
-                    CenterMode::Parent,
-                    AxisOrientation::Parent,
-                    "The parent item's pivot, with the parent's axes",
-                ),
-                (
-                    "Pivot",
-                    CenterMode::Pivot,
-                    AxisOrientation::Item,
-                    "The mesh item's own pivot, with the item's axes",
-                ),
-                (
-                    "Pivot Center Parent Axis",
-                    CenterMode::Pivot,
-                    AxisOrientation::Parent,
-                    "The mesh item's own pivot, with the parent's axes",
-                ),
-            ] {
-                let context = ActionContext { center, axis };
-                self.action_context_choice(
-                    ui,
-                    Button::selectable(current == context, label),
-                    context,
-                )
-                .on_hover_text(tip);
-            }
-            ui.separator();
-            ui.menu_button("Center", |ui| {
-                for center in [
-                    CenterMode::None,
-                    CenterMode::Selection,
-                    CenterMode::Origin,
-                    CenterMode::Automatic,
-                ] {
-                    let context = ActionContext {
-                        center,
-                        ..self.editor.action_context
-                    };
-                    self.action_context_choice(
-                        ui,
-                        Button::selectable(
-                            self.editor.action_context.center == center,
-                            center.label(),
-                        ),
-                        context,
-                    );
-                }
-            });
-            ui.menu_button("Axis", |ui| {
-                for axis in [
-                    AxisOrientation::World,
-                    AxisOrientation::Workplane(self.actual_plane()),
-                    AxisOrientation::Selection,
-                ] {
-                    let context = ActionContext {
-                        axis,
-                        ..self.editor.action_context
-                    };
-                    self.action_context_choice(
-                        ui,
-                        Button::new(axis.label()).selected(self.editor.action_context.axis == axis),
-                        context,
-                    );
-                }
-                ui.weak("Explicit major-plane frame; held for this tool task");
-            });
-            ui.weak("Center and axis changes update the active tool.");
-        });
+        .ui(ui, |ui| self.action_center_menu(ui));
         let label = format!(
             "Falloff: {}",
             self.editor.spatial_falloff.map_or("None", |f| f.label())
@@ -1545,12 +1376,17 @@ impl Operandi {
         if snapping.secondary_clicked() {
             self.open_snapping_options();
         }
-        let workplane = icons::button(ui, icons::Icon::Workplane, "Work Plane…");
-        if ui
-            .add(workplane)
-            .on_hover_text("Work plane construction and display settings")
-            .clicked()
-        {
+        // Issue #142: a click aligns the work plane to the selection (back
+        // to automatic with nothing selected); a right-click opens its
+        // settings, as Snapping's button does.
+        let workplane = icons::button(ui, icons::Icon::Workplane, "Work Plane");
+        let workplane = ui.add(workplane).on_hover_text(
+            "Click: align the work plane to the selection (nothing selected: back to automatic). Right-click: Work Plane Settings",
+        );
+        if workplane.clicked() {
+            self.execute(operandi_core::workplane_fit::ALIGN_TO_SELECTION);
+        }
+        if workplane.secondary_clicked() {
             self.show_plane = !self.show_plane;
         }
         // DA-1: Drop Action, after Work Plane and before Render.
@@ -1812,6 +1648,11 @@ impl Operandi {
                             plane.plane = axis;
                             plane.fixed = true;
                         }
+                        // Runs after this frame's edits below, so the
+                        // fitted plane isn't overwritten by `plane`.
+                        let align = rows::button(ui, "Align to Selection")
+                            .on_hover_text("Fix the work plane through the selection, in the major plane that faces it; nothing selected: back to automatic")
+                            .clicked();
                         if rows::button(ui, "Reset / Automatic")
                             .on_hover_text("Back to the automatic plane through the origin")
                             .clicked()
@@ -1821,6 +1662,9 @@ impl Operandi {
                         }
                         if plane != app.editor.scene.workplane {
                             app.run(Command::Workplane(plane));
+                        }
+                        if align {
+                            app.execute(operandi_core::workplane_fit::ALIGN_TO_SELECTION);
                         }
                         rows::section(ui, "Display", false, |ui| {
                             rows::check(ui, "Ground Grid", &mut app.display.settings.drawing.grid)
@@ -1999,8 +1843,21 @@ fn channel(t: &operandi_core::scene::Transform, prefix: &str, axis: usize) -> f6
     match prefix {
         "translation" => t.translation[axis],
         "rotation" => t.rotation[axis].to_degrees(),
+        "shear" => t.shear[axis],
         _ => t.scale[axis],
     }
+}
+
+/// The channel an Item Transform row edits: "pos.X" ... "scl.Z", or a
+/// shear channel ("shearXY").
+fn channel_name(prefix: &str, axis: usize) -> String {
+    let group = match prefix {
+        "translation" => "pos",
+        "rotation" => "rot",
+        "shear" => return operandi_core::item_shear::CHANNELS[axis].to_owned(),
+        _ => "scl",
+    };
+    format!("{group}.{}", ["X", "Y", "Z"][axis])
 }
 
 /// The unit an Item Transform channel's text carries.

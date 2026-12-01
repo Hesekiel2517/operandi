@@ -1056,6 +1056,9 @@ constraints. Its
 compiled plug-ins are not used, and nothing from the Modo SDK it builds
 against. Not a crate dependency. Credited in About, the Auto Rig tooltip,
 AUTHORS.md and the guide's Auto Rig page.
+Phase 2 step 3, `acs3_ik.rs` (also with the notice): the Biped preset's
+Leg and Arm IK set-ups (reverse foot pivots, ankle goal, poles, Hand IK
+controller, the legs-IK / arms-FK defaults).
 
 ## qk screws (2026-11-30, Screw op; GitHub #185)
 
@@ -1118,7 +1121,7 @@ only, no code.
 
 ## Python scripting (2026-11-22, `crates/operandi-python`)
 
-Python scripting (preview) embeds CPython through PyO3 (pyo3, pyo3-ffi,
+Python scripting embeds CPython through PyO3 (pyo3, pyo3-ffi,
 pyo3-macros, pyo3-build-config: MIT OR Apache-2.0; target-lexicon:
 Apache-2.0 WITH LLVM-exception, a build-time helper). They are used only
 with the `python` feature; without it the crate builds with no Python.
@@ -1136,6 +1139,26 @@ Unsafe Rust: `operandi-python/src/embed.rs` starts the interpreter with an
 isolated `PyConfig` and uses `PyThreadState_SetAsyncExc` for Stop; each
 block carries its safety reason.
 
+
+## Cable ops from qkCableKit (2026-11-28, `operandi-core/src/cable`)
+
+The Cable Geometry, Cable Grow and Cable Sim ops (`meshops/meshop_cable_geometry.rs`,
+`meshops/meshop_cable_grow.rs`, `meshops/meshop_cable_sim.rs`) and their core in `cable/cable_*.rs` are
+ported from qkCableKit, Leonard Billeke's own kit
+for Modo (github.com/Hesekiel2517/qkCableKit at commit
+9e0f9c2fb962b72cd5068806b80fdfbe824a3485; Copyright (c) 2026 Leonard Billeke; MIT). The
+numpy geometry code (`libs/qkcable/geo`) and the growth code
+(`libs/qkgrow`) were translated to Rust with the same algorithms, and so
+was the simulation (`libs/qkcable`: graph, newton, pins, collider, driver,
+cacheio, growth; the dense solve is hand-written Gaussian elimination
+instead of numpy's); the MIT notice is kept in `docs/licenses/qkcablekit/LICENSE`
+and named at the top of every ported file. The kit's Modo glue (`lxserv`,
+`qkcable_modo`) was not copied: the ops read and write Operandi's mesh and
+scene in their own way, and Cable Sim keeps its bake in the scene instead of
+a cache file. No Foundry or SDK code is involved; the kit's own credits
+(rotation minimizing frames after Wang, Jüttler, Zheng and Liu, ACM TOG
+27(1), 2008) carry over. numpy, which the kit bundles, isn't used. No new
+crate.
 
 ## glTF stage 1 import (2026-11-28, `operandi-core/src/interchange/gltf_scene.rs`)
 
@@ -1333,3 +1356,33 @@ whose notices are kept here:
 - Copyright (c) 2026 Leonard Billeke (PassMonkey, MIT)
 
 Source: https://github.com/Hesekiel2517/passmonkey (LICENSE). No new crate.
+
+## Python Mesh Op sandbox from pyMop (2026-11-30, `operandi-python/src/meshop_runtime.py`)
+
+The Python Mesh Op's sandbox follows the design of pyMop's `sandbox.py`
+(Python Mesh Operator for Modo, version 2.7.2; Copyright (c) 2020
+ShawnFrueh; MIT): an explicit namespace, builtins without the escape
+hatches, a guarded `__import__` with an allow list, and static refusal of
+double-underscore attribute access. Its module allow list and removed
+builtins are taken from it (pruned: no Modo modules, no `time`). The code
+is rewritten for Operandi; nothing of pyMop's Modo mesh API, operator,
+editor, utilities or AI glue is used, and the shipped example scripts
+(`operandi-core/src/meshops/python_presets/`) are new, written for
+Operandi's own `run(mesh, channels)` API. The MCP tools (`pymeshop_*`,
+`operandi-mcp/src/pymeshop.rs`) follow the shape of pyMop's agent loop
+(list, get, validate, set code, channels, presets), again rewritten. The
+MIT text is in `LICENSES/MIT-pyMop.txt` and at the top of
+`meshop_runtime.py`. No new crate.
+
+## Convert to Instancer from h3d_propagate_tools (2026-11-30, `operandi-core/src/duplication/best_fit.rs`)
+
+`best_fit.rs` (the best-fit rigid transform with one uniform scale, the
+Jacobi eigen-solver, point sampling and the copy checks: same point count,
+fit error against a tolerance, mirrors refused) is ported from the
+h3d_propagate_tools Modo kit, version 2.1 (`scripts/fit_utils.py`,
+`scripts/mesh_fit.py`), from Python to Rust and glam. Nothing of the kit's
+Modo glue (`lx`, `modo` modules) is used. Copyright (c) 2025-2026 Dmytro
+Holub; Copyright (c) 2026 Leonard Billeke (the 2026 update the two ported
+files belong to). MIT, confirmed by Dmytro Holub on 2026-11-30. The MIT text is in `LICENSES/MIT-h3d_propagate_tools.txt`;
+the notice is at the top of the file and in `NOTICE`. Thank you, Dmytro.
+No new crate.

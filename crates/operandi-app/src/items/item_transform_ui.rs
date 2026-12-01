@@ -4,8 +4,8 @@
 //! at its right end; the name never changes. Picking an entry runs `transform.reset` or
 //! `transform.freeze` on the item selection at once and closes the menu,
 //! through the same command the Item > Transform menu and scripts use
-//! (buttons, menus and commands share one operation). Shear is hidden until
-//! there is a shear channel (section 10 Q6).
+//! (buttons, menus and commands share one operation). Shear is listed now
+//! that items hold one (item_shear.rs; hidden until then, section 10 Q6).
 use crate::unavailable::Gate;
 use crate::*;
 use operandi_core::camera_props::TransformReset;

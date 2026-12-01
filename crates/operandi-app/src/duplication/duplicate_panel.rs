@@ -440,6 +440,15 @@ fn clone_rows() -> Vec<tf::Item<Parameters>> {
         true,
         "",
     );
+    f.field(
+        check(
+            "clone_between",
+            "Between",
+            |p| p.duplicate.clone.between,
+            |p, on| p.duplicate.clone.between = on,
+        )
+        .tip("Offset, Scale and Rotate reach the last clone; the clones in between share them out"),
+    );
     to_items(f)
 }
 

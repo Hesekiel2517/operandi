@@ -110,6 +110,12 @@ impl Operandi {
                     p.position = a;
                     radial.radius = extent;
                 }
+                // #42: the footprint shows while the radii are dragged out.
+                self.note_radius_drag(crate::radius_feedback::RadiusFeedback {
+                    anchor: *center,
+                    center: p.position,
+                    radius: radial.radius,
+                });
                 if (0..3)
                     .filter(|&axis| axis != normal)
                     .all(|axis| radial.radius[axis] > 1e-8)
@@ -281,6 +287,17 @@ impl Operandi {
             1 => 0,
             _ => 2,
         };
+        // #42: the footprint shows while the radii are dragged out: each
+        // in-plane size without Ctrl, the round radius with it.
+        self.note_radius_drag(if uniform {
+            crate::radius_feedback::RadiusFeedback::round(anchor, radius, normal)
+        } else {
+            crate::radius_feedback::RadiusFeedback {
+                anchor,
+                center: anchor,
+                radius: crate::session_draw::flat_extent(anchor, q, normal),
+            }
+        });
         // Without Ctrl: a flat base on the plane centred on the press, each
         // in-plane size following the drag (drag-creation-2026-11-06; height
         // comes from the centre handle, `session_draw`).

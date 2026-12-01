@@ -11,6 +11,8 @@
 2. Click **Sphere** in the **Primitives** section of the **Create** tool tab.
 3. Drag in the **3D view**. The drag draws the sphere's base flat on the
    **Work Plane**, from where you press to where you let go.
+   While you drag, a shaded yellow circle on the plane shows the radius
+   you are drawing.
 4. Drag a side handle to give the flat draft its depth, or type its **Radius**.
 5. Fine-tune it: drag its handles, or type values in **Tool Properties**.
 6. Press **Q** (or **Esc**), or click **Sphere** again, to drop the tool

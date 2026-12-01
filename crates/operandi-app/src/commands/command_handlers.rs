@@ -1124,6 +1124,9 @@ fn menu_commands(r: &mut Commands) {
         a.close_view(a.active_view)
     });
     on(r, &["viewport.split"], |a, _| a.split_view());
+    on(r, &["operandi.workPlane.alignToSelection"], |a, _| {
+        a.align_workplane_to_selection()
+    });
     on(r, &["viewport.detach"], |a, _| {
         a.tear_off_view(a.active_view)
     });
@@ -1941,6 +1944,12 @@ fn phrases(r: &mut Commands) {
     on(r, &["freeze instancer"], |a, _| {
         a.run(Command::FreezeReplicator)
     });
+    on(r, &["convert to instancer"], |a, _| {
+        a.run(Command::ConvertToReplicator)
+    });
+    on(r, &["assign instance ids"], |a, _| {
+        a.run(Command::AssignReplicaIds)
+    });
     on(r, &["instancers"], |a, _| {
         use crate::view_display::ReplicatorDisplay as R;
         let d = &mut a.display.settings.drawing;
@@ -2390,8 +2399,11 @@ fn tables(r: &mut Commands) {
             "operandi.kit.enable",
             "operandi.kit.install",
             "operandi.kit.list",
+            "operandi.kit.manager",
             "operandi.kit.openFolder",
+            "operandi.kit.panelSet",
             "operandi.kit.reload",
+            "operandi.kit.remove",
         ],
         |a, c| a.kit_command(c.entry.name, c.rest),
     );

@@ -686,6 +686,8 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         "operandi.skin.item" => "skin-mesh",
         "operandi.muscle.item" => "muscle",
         "operandi.musclePush.item" => "attach-muscles",
+        // Placeholder until the studio renders its own icon.
+        "python.meshop.item" => "script-action",
         "prim.sphere.item" => "sphere",
         "prim.cylinder.item" => "cylinder",
         "prim.cone.item" => "cone",
@@ -778,6 +780,11 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         | "curve.star.item" => "bezier-curve",
         "curve.extrude.item" => "sketch-extrude",
         "curve.sweep" | "laceGeom" => "curve-extrude",
+        // Placeholder icon: cable.geometry (borrowed until a studio icon).
+        // Placeholder icon: cable.grow (borrowed until a studio icon).
+        "cable.grow" => "curve",
+        "cable.sim" => "curve",
+        "cable.geometry" => "curve-extrude",
         "curve.clone.item" | "pen.clone.item" | "scatter.clone.item" => "clone",
         "surfaceConstraint.meshop.item" => "pen",
         "uvrect.meshop.item" | "uvfit.meshop.item" | "vertexmaptransfer" => "tree-uv-map",
@@ -1599,6 +1606,33 @@ impl Operandi {
             {
                 self.status = e;
             }
+            if def.id() == operandi_core::meshop_python::PYTHON_MESHOP {
+                let status = evaluated.and_then(|e| e.statuses.get(index));
+                dragged |= crate::python_meshop_ui::sections(
+                    ui,
+                    item.id,
+                    op_id,
+                    &values,
+                    status,
+                    &mut changes,
+                );
+            }
+            if def.id() == operandi_core::meshop_cable_sim::ID
+                && let Some(e) = crate::cable_sim_ui::section(
+                    ui,
+                    &self.editor.scene,
+                    &values,
+                    item.id,
+                    op_id,
+                    &mut changes,
+                )
+            {
+                self.status = e;
+            }
+            if def.id() == operandi_core::meshop_cable_geometry::ID {
+                let status = evaluated.and_then(|e| e.statuses.get(index));
+                crate::cable_sim_ui::geometry_section(ui, status, &mut changes);
+            }
             if def.id() == operandi_core::meshblend::MESHBLEND_OP {
                 let status = evaluated.and_then(|e| e.statuses.get(index));
                 (blend_commands, blend_dragged) =
@@ -1624,12 +1658,14 @@ impl Operandi {
                         (
                             "Set",
                             IndexEdit::Set,
-                            "Use the polygons selected on the Base Mesh",
+                            "Use the polygons selected at this operation's input (the row \
+                             below it), or in Edit Base Mesh",
                         ),
                         (
                             "Add",
                             IndexEdit::Add,
-                            "Add the polygons selected on the Base Mesh",
+                            "Add the polygons selected at this operation's input (the row \
+                             below it), or in Edit Base Mesh",
                         ),
                         (
                             "Remove",
@@ -1645,7 +1681,8 @@ impl Operandi {
                     rows::note(
                         ui,
                         "Polygon numbers can point at other polygons once an op below changes \
-                         the topology. Select polygons in Edit Base Mesh to set them.",
+                         the topology. To set them, select the row below this operation, pick \
+                         polygons in the viewport, then select this operation again.",
                     );
                     let active = self.editor.primitive_weights();
                     let (edit, open) =

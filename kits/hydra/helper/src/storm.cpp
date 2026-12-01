@@ -218,16 +218,12 @@ bool render_with_hydra(const RenderRequest& r, RenderResult* out, std::string* e
     std::string who = UsdImagingGLEngine::GetRendererDisplayName(plugin);
     if (who.empty() || who == "GL") who = "Storm";
     // The Hgi outlives the engine that draws with it.
-    HgiUniquePtr hgi = Hgi::CreatePlatformDefaultHgi();
-    if (!hgi || !hgi->IsBackendSupported()) {
-        *error = "This computer's graphics card can't run Hydra (no supported Hgi backend)";
-        return false;
-    }
+    HgiUniquePtr hgi = make_hgi(error);
+    if (!hgi) return false;
     const bool storm = plugin == TfToken("HdStormRendererPlugin");
     // Storm's shadow maps (shadows.cpp) only on OpenGL and Vulkan: with
     // Metal they don't draw in OpenUSD 26.08, so the Mac keeps them off.
-    // Recheck at the next OpenUSD update. Provisional: the OpenGL/Vulkan
-    // path hasn't been run yet (Storm ships on the Mac only so far).
+    // Recheck at the next OpenUSD update. OpenGL (Linux) draws them.
     // Path tracers draw shadows themselves.
     const bool metal = hgi->GetAPIName() == HgiTokens->Metal;
     bool storm_shadows = storm && r.shadows && !metal;

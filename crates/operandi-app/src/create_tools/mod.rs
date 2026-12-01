@@ -36,6 +36,9 @@ pub(crate) mod primitive_modifier_tests;
 pub(crate) mod primitive_panel;
 #[cfg(test)]
 pub(crate) mod primitive_ui_tests;
+pub(crate) mod radius_feedback;
+#[cfg(test)]
+pub(crate) mod radius_feedback_tests;
 pub(crate) mod shape_panel;
 pub(crate) mod solid_sketch_ui;
 #[cfg(test)]

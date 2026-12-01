@@ -14,6 +14,11 @@ pub(crate) mod ac_rules_step1_tests;
 pub(crate) mod ac_rules_step3_tests;
 pub(crate) mod action_center_click;
 #[cfg(test)]
+pub(crate) mod action_center_keys_tests;
+pub(crate) mod action_center_menu;
+#[cfg(test)]
+pub(crate) mod action_center_menu_tests;
+#[cfg(test)]
 pub(crate) mod active_mesh_pick_tests;
 pub(crate) mod camera;
 #[cfg(test)]
@@ -22,6 +27,8 @@ pub(crate) mod cursor_wrap;
 pub(crate) mod duplicate_view;
 #[cfg(test)]
 pub(crate) mod extend_handles_tests;
+#[cfg(test)]
+pub(crate) mod frame_selection_tests;
 #[cfg(test)]
 pub(crate) mod gizmo_grab_tests;
 pub(crate) mod handle_ids;
@@ -39,6 +46,8 @@ pub(crate) mod picking;
 pub(crate) mod placement_snap_tests;
 #[cfg(test)]
 pub(crate) mod plane_handles_tests;
+#[cfg(test)]
+pub(crate) mod rotate_ring_tests;
 pub(crate) mod selection_normals;
 pub(crate) mod slice_view;
 pub(crate) mod snap_kinds;

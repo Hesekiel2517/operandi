@@ -278,9 +278,18 @@ impl Operandi {
         if let Some(path) = &self.path {
             return path.display().to_string();
         }
-        match &self.project {
+        let default = match &self.project {
             Some(p) => p.scenes().join("Untitled.opscene").display().to_string(),
             None => self.environment.paths().save_dialog().to_owned(),
+        };
+        // A never-saved scene that was renamed: that name, in the same
+        // folder.
+        match &self.scene_save_name {
+            Some(name) => std::path::Path::new(&default)
+                .with_file_name(format!("{name}.opscene"))
+                .display()
+                .to_string(),
+            None => default,
         }
     }
 }

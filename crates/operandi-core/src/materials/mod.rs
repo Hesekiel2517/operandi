@@ -17,6 +17,7 @@ pub mod shader_func;
 pub mod shader_instances;
 pub mod shader_layer_menu;
 pub mod shader_library;
+pub mod shader_osl;
 pub mod shader_tree;
 pub mod shader_wgsl;
 pub mod shading;

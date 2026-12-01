@@ -1507,6 +1507,16 @@ impl Operandi {
                     Target::Drop(at) => self.shift_drop_point(at),
                     Target::Default => None,
                 };
+                // A kit's file type asks its options and imports in the
+                // background (kit_import_ui.rs).
+                if crate::kit_import_ui::kit_importer_for_path(&entry.path).is_some() {
+                    self.import_from_menu(
+                        &entry.path,
+                        crate::import_into::ImportKinds::default(),
+                        rest,
+                    );
+                    return true;
+                }
                 self.import_into_current(
                     &entry.path,
                     crate::import_into::ImportKinds::default(),

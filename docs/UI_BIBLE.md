@@ -281,6 +281,10 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   Its bottom-right corner drags to resize it; it keeps its top-left corner
   while you drag, and opens at that size until you quit. (the maintainer,
   2026-11-24, issue #8.)
+  Its key is the Input Map's **Mini Properties** action: **Space** by
+  default, but remappable like any other key, and plain Space can be bound
+  to any action (for example Space for Select Next Mode and Shift+Space
+  for Items). Whatever key opens it closes it. (the maintainer, 2026-11-30.)
 
 ## 7. Viewports, windows, drag and drop
 
@@ -392,6 +396,13 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   normal colour; rollover outlines in the rollover colour. Preferences >
   Selection > Item Highlight can bring back the fill/wire style. [OP]
   (Jason 2026-11-30.)
+- **UIC-318** Action Center Automatic: a press off the transform handle
+  places the centre there, and dragging on moves only the centre, snapped
+  live when snapping is on; nothing in the scene moves. The handle then
+  works the tool. Action Center None and Screen keep their press (it
+  drags the tool). Alt+A, Alt+W and Alt+S pick Automatic, Origin and
+  Selection. [OP] (Jason 2026-11-30, PR #181; AC rule sheet v7,
+  ACR-Q37.)
 
 ## 8. Dialogs (command option boxes)
 

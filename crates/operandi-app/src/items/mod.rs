@@ -2,6 +2,7 @@
 //! from the crate root with `#[path]`; the root re-exports them, so
 //! `crate::<module>` paths still work.
 
+pub(crate) mod cable_sim_ui;
 pub(crate) mod create_utility;
 #[cfg(test)]
 pub(crate) mod create_utility_tests;
@@ -23,6 +24,7 @@ pub(crate) mod mesh_stack_falloff_ui;
 pub(crate) mod mesh_stack_tests;
 pub(crate) mod mesh_stack_ui;
 pub(crate) mod meshblend_ui;
+pub(crate) mod python_meshop_ui;
 pub(crate) mod replica_rows;
 #[cfg(test)]
 pub(crate) mod replica_safety_tests;
@@ -36,5 +38,11 @@ pub(crate) mod splat_ui;
 pub(crate) mod statistics_ui;
 #[cfg(test)]
 pub(crate) mod statistics_ui_tests;
+pub(crate) mod transform_target;
+#[cfg(test)]
+pub(crate) mod transform_target_tests;
+pub(crate) mod vertex_maps_ui;
+#[cfg(test)]
+pub(crate) mod vertex_maps_ui_tests;
 pub(crate) mod vertex_normal_ui;
 pub(crate) mod volume_ui;
