@@ -17,8 +17,24 @@ mkdir -p "$OUTPUT" "$HOME/.cache/operandi-container-cargo" "$HOME/.cache/operand
 # download cache stays on the host between runs.
 # OPERANDI_DEFAULT_UPDATE_CHANNEL (test builds) and OPERANDI_HYDRA are
 # passed through when set.
+#
+# From a worktree (scripts/new-worktree.sh), git's own folder lives in the
+# main checkout, so it is mounted at the same path (read-only) for the
+# build's commit stamp; and when the worktree has no Cycles download of
+# its own, the main checkout's development/cycles/src (Blender's library
+# pack, which the Hydra kit uses too) is mounted in its place.
+set --
+COMMON="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
+if [ "$COMMON" != "$PWD/.git" ]; then
+    set -- "$@" -v "$COMMON:$COMMON:ro"
+    MAIN_SRC="$(dirname "$COMMON")/development/cycles/src"
+    if [ ! -d development/cycles/src/lib ] && [ -d "$MAIN_SRC/lib" ]; then
+        mkdir -p development/cycles/src
+        set -- "$@" -v "$MAIN_SRC:/src/development/cycles/src"
+    fi
+fi
 # shellcheck disable=SC2086
-podman run --rm \
+podman run --rm "$@" \
     -v "$PWD:/src:Z" -v "$OUTPUT:/out:Z" \
     -v "$HOME/.cache/operandi-container-cargo:/root/.cargo/registry:Z" \
     -v "$HOME/.cache/operandi-container-rustup:/root/.rustup:Z" \
