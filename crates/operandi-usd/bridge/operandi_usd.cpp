@@ -1209,6 +1209,19 @@ int ou_define_mesh_extras(OuStage *stage,
       UsdSkelBindingAPI binding = UsdSkelBindingAPI::Apply(target.GetPrim());
       binding.CreateBlendShapesAttr(VtValue(names));
       binding.CreateBlendShapeTargetsRel().SetTargets(targets);
+      /* UsdSkelBindingAPI only counts below a SkelRoot (the
+       * SkelBindingApiValidator rule, issue #226): without a skeleton's
+       * root above it, the top prim (/root) becomes one, as ou_define_skel
+       * does for skins. */
+      bool rooted = false;
+      UsdPrim top = target.GetPrim();
+      for (UsdPrim p = top; p && !p.IsPseudoRoot(); p = p.GetParent()) {
+        rooted = rooted || p.IsA<UsdSkelRoot>();
+        top = p;
+      }
+      if (!rooted && top.GetTypeName() == TfToken("Xform")) {
+        top.SetTypeName(TfToken("SkelRoot"));
+      }
     }
 
     set_custom(target.GetPrim(), root);
@@ -1327,14 +1340,18 @@ int ou_define_curves(OuStage *stage,
     }
     curves.CreateCurveVertexCountsAttr().Set(counts);
     curves.CreatePointsAttr().Set(points);
-    VtVec3fArray extent;
-    if (UsdGeomPointBased::ComputeExtent(points, &extent)) {
-      curves.CreateExtentAttr().Set(extent);
-    }
     std::vector<float> widths;
+    VtFloatArray written_widths;
     if (get("widths", widths) && widths.size() == points.size()) {
-      curves.CreateWidthsAttr().Set(VtFloatArray(widths.begin(), widths.end()));
+      written_widths = VtFloatArray(widths.begin(), widths.end());
+      curves.CreateWidthsAttr().Set(written_widths);
       curves.SetWidthsInterpolation(UsdGeomTokens->vertex);
+    }
+    /* The extent covers the curves' widths too, as OpenUSD computes it
+     * (issue #226). */
+    VtVec3fArray extent;
+    if (UsdGeomCurves::ComputeExtent(points, written_widths, &extent)) {
+      curves.CreateExtentAttr().Set(extent);
     }
     auto visible = root.find("visible");
     if (visible != root.end() && visible->second.IsBool() && !visible->second.GetBool()) {

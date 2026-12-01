@@ -895,11 +895,38 @@ fn uv_map_names(mesh: &Mesh) -> Vec<String> {
 }
 
 /// The point remapping of `faces`: all points in order when `whole`, else
-/// only the points those faces use.
+/// only the points those faces use. Either way points only the mesh's
+/// polylines and curves use stay out: they go with the curves prims
+/// (curves.rs), and the import would bring them back twice (found by the
+/// export round trip, issue #226).
 fn point_map(mesh: &Mesh, faces: &[usize], whole: bool) -> (Vec<u32>, Vec<Option<u32>>) {
     if whole {
-        let all: Vec<u32> = (0..mesh.vertices.len() as u32).collect();
-        let map = all.iter().map(|&p| Some(p)).collect();
+        let mut curve_only = vec![false; mesh.vertices.len()];
+        if mesh.has_polylines() {
+            for (f, face) in mesh.faces.iter().enumerate() {
+                if matches!(
+                    mesh.attributes.representations.get(f),
+                    Some(PolygonRepresentation::Polyline { .. })
+                ) {
+                    for &v in &face.vertices {
+                        curve_only[v as usize] = true;
+                    }
+                }
+            }
+            for &f in faces {
+                for &v in &mesh.faces[f].vertices {
+                    curve_only[v as usize] = false;
+                }
+            }
+        }
+        let mut map = vec![None; mesh.vertices.len()];
+        let mut all = Vec::with_capacity(mesh.vertices.len());
+        for p in 0..mesh.vertices.len() {
+            if !curve_only[p] {
+                map[p] = Some(all.len() as u32);
+                all.push(p as u32);
+            }
+        }
         return (all, map);
     }
     let mut map = vec![None; mesh.vertices.len()];
