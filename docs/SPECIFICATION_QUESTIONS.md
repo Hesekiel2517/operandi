@@ -10537,6 +10537,8 @@ Built from the public LWSC version 3 scene document; nothing here claims Modo pa
 
 - HY-Q02 **Arnold in the live view.** Start: Arnold's plug-in built into the kit, a live session (`operandi-hydra live`) with `OPERANDI_KIT_RENDERER=arnold`. Actions: the first picture comes red with depth; then the view (camera) changes. Arnold's log shows it rendering the new view, but the colour and depth buffers the helper reads stay empty and say converged. Unclear whether arnold-usd needs something else from the engine after a free-camera change. Built: the Display menu's live mode stays Storm only; Arnold is F9 and Render Range only. The test is `a_live_arnold_session_draws_the_red_cube_and_follows_the_camera` (ignored). *Provisional.*
 - HY-Q03 **Arnold's licence check.** Each Arnold render (and the first live picture) waits about 10 s for Autodesk's licensing before rendering with a watermark. Not changed (setting ARNOLD_LICENSE_ORDER=none would skip it but is the user's licence choice). *Provisional.*
+- HY-Q04 **Another Arnold version than the kit's** (branch hydra-arnold-kit). Start: the Arnold kit (built for 7.5) on, Arnold Folder pointing at a 7.4 or 7.6 install. Provisional: the library is still loaded and Preferences warns ("This is Arnold 7.4…; the Arnold kit was built for Arnold 7.5. It may not load."); a crash only stops the helper. Alternative: refuse a different major.minor outright.
+- HY-Q05 **Get Arnold Kit… picks the newest release with a package for this computer**, not the newest Operandi can load; a kit for a newer kit API is then refused by the Install Kit dialog. Provisional until releases carry a minimum Operandi version.
 
 ## Duplicate Mode on the transform tools (GitHub #184, 2026-11-30, branch move-duplicate-mode, provisional)
 

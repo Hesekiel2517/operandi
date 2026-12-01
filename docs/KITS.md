@@ -49,6 +49,7 @@ when it has a command: kit commands and Python run any command line.
 | Panels | Yes | `[[panel]]` | `kits/kit_manifest.rs` |
 | Views | Yes | `[[view]]` | `kits/kit_manifest.rs` |
 | Outside renderers | Yes | `[[renderer]]` | `kits/kit_render.rs` |
+| Hydra render-delegate plug-ins | Yes | `[hydra]` | `kits/kit_hydra.rs` |
 | File exporters | Planned | - | `interchange/mod.rs` |
 | Item kinds | Planned | - | `scene_items/kit_item.rs` |
 | Entries in Operandi's own menus, pies and toolbars | Planned | - | app `window_layout/form/command_form.rs` |

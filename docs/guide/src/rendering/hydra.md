@@ -34,33 +34,49 @@ renderer that is installed but can't run on this computer shows as
 
 ## Arnold
 
-The **Arnold** renderer can render through the Hydra kit too. Arnold isn't
-part of Operandi: it's a free download from its maker, and without an
-Arnold licence its pictures carry a watermark. Once it's set up, **Arnold
-(Hydra)** appears in the **Renderer** choice and renders with F9 and
-**Render Range**, with Arnold's own settings under **Renderer Settings**
-(samples, ray depths and so on).
+**Arnold** can render through the Hydra kit too. Arnold isn't
+part of Operandi, and Operandi never ships it: you install Arnold from
+Arnold's maker, and a small separate kit, the **Arnold kit**, connects it. Once
+both are in place, **Arnold (Hydra)** appears in the **Renderer** choice
+and renders with F9 and **Render Range**, with Arnold's own settings
+under **Renderer Settings** (samples, ray depths and so on). Without an
+Arnold licence its pictures carry a watermark.
 
-For now this needs a Mac and building one small plug-in yourself:
+1. **Install Arnold.** From Arnold's download site, with a free account
+   there, download the **Arnold SDK** for your
+   computer (Arnold 7.5, for example `Arnold-7.5.4.2-darwin.tgz`), then
+   unpack it somewhere it can stay, such as
+   `~/Developer/Arnold-7.5.4.2-darwin`. If you already have Arnold
+   installed as part of another application, that works too.
+2. **Install the Arnold kit.** In **Preferences > Rendering > Renderer
+   Libraries**, click **Get Arnold Kit…**, or download the kit's `.opkit`
+   for your computer from the kit's releases
+   (github.com/operandi3d/operandi-kit-arnold) and open it in Operandi.
+   Choose **Install and Turn On**.
+3. **Check the Arnold folder.** **Preferences > Rendering > Renderer
+   Libraries > Arnold Folder** shows where Operandi found Arnold and its
+   version. Operandi looks in the usual places (the Arnold installer's
+   folders, and `Arnold-*` folders in your home and
+   `~/Developer` folders). If Arnold is somewhere else, click
+   **Choose...** and pick the folder that has `bin` in it; **Automatic**
+   goes back to searching.
 
-1. Sign in to Arnold's download site with a free account from its maker
-   and download the **Arnold SDK** for macOS (version 7.5.4 or later in the
-   7.5 series; a file like `Arnold-7.5.4.2-darwin.tgz`).
-2. Unpack it somewhere it can stay, for example
-   `~/Developer/Arnold-7.5.4.2-darwin`. Don't move it later: the plug-in
-   loads Arnold from there.
-3. In an Operandi checkout, build the Hydra kit and then Arnold's Hydra
-   plug-in:
+What the note under **Arnold Folder** tells you:
 
-   ```
-   scripts/build-hydra-helper.sh
-   ARNOLD_SDK=~/Developer/Arnold-7.5.4.2-darwin scripts/build-hydra-arnold.sh
-   ```
+- **"Arnold 7.5.4.2, found automatically"**: all set.
+- **"Arnold wasn't found"**: Operandi found no Arnold. Install it, or
+  choose its folder. Until then **Arnold (Hydra)** isn't offered.
+- **"… has no bin/libai.dylib"** (`libai.so` on Linux, `ai.dll` on
+  Windows): the chosen folder isn't Arnold's. Pick the folder above
+  `bin`.
+- **"This is Arnold 7.4…; the Arnold kit was built for Arnold 7.5"**:
+  another Arnold version. It may work; if Arnold (Hydra) fails, install
+  the version the kit names, or a newer kit.
 
-   The second script downloads Arnold's open-source Hydra plug-in
-   (arnold-usd) and builds it into the kit.
-4. Run Operandi from that checkout with the built kit, as the kit's
-   README says (`OPERANDI_BUNDLED_KITS=$PWD/development/hydra/kit`).
+`operandi.kit.libraryFolder pref:arnold_folder path:<folder>` sets the
+folder from a script (`auto:true` goes back to searching). Turning the
+Arnold kit off (`operandi.kit.disable id:arnold`) takes **Arnold
+(Hydra)** out of the **Renderer** choice.
 
 What to expect:
 
