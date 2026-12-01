@@ -541,6 +541,14 @@ impl StageData {
         Ok(data)
     }
 
+    /// The same, from a JSON value (the Rust reader, read_rs.rs).
+    pub fn from_value(json: serde_json::Value, buffers: Vec<Vec<u8>>) -> Result<Self, String> {
+        let mut data: StageData =
+            serde_json::from_value(json).map_err(|e| format!("Unreadable USD description: {e}"))?;
+        data.buffers = buffers;
+        Ok(data)
+    }
+
     fn bytes(&self, r: &BufRef, elem: Elem, width: usize) -> Result<&[u8], String> {
         let bytes = self
             .buffers
