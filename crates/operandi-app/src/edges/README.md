@@ -7,6 +7,8 @@ in the viewport. Geometry is in core's
 [`polygons/vertex_commands.rs`](../../../operandi-core/src/polygons/README.md).
 
 - `edge_panel.rs`, `vertex_panel.rs`, `bridge_panel.rs`.
+- `edge_slide_panel.rs`: Edge Slide's own tool-panel rows (Mode,
+  Direction, Use Handle Vector, Duplicate, Segments).
 - Tests: `edge_tab_tests.rs`, `vertex_panel_tests.rs`,
   `edge_loop_delete_tests.rs`. Geometry oracles live in core's tests; the
   app tests check routing (panel, shortcut, click, command).

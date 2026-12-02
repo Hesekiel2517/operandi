@@ -249,6 +249,8 @@ mod edge_insert;
 mod edge_loop_delete;
 #[path = "edge_loop_double_click.rs"]
 mod edge_loop_double_click;
+#[path = "edge_slide_duplicate.rs"]
+mod edge_slide_duplicate;
 #[cfg(operandi_specs)]
 #[path = "edge_slide_measured.rs"]
 mod edge_slide_measured;
