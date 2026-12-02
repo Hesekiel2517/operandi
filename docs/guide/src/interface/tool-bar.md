@@ -28,7 +28,10 @@ name. You can change how the buttons look in **Compact** and in
    the tool bar. The tabs pick which tools show, so in **Open** and
    **Compact** they run only beside the tools: they start under the
    **Transform** row and stop where **Tool Properties** begins, which
-   takes the tool bar's full width below them. They always show. In
+   takes the tool bar's full width below them. They always show, and
+   they are part of the tool bar: in UI build mode they have no pad of
+   their own and move with the tool bar. (A layout saved with the tabs
+   moved out on their own opens with them back inside.) In
    **Collapsed** the strip is all of the tool bar: it always shows,
    floating over the view's left edge, and the view takes the full width.
 4. **Tool Properties**: the active tool's settings. In **Open** they sit
@@ -56,12 +59,21 @@ right edge of the tabs.
 Drag the tool bar's right edge (the right edge of the tabs in
 **Collapsed**); the pointer turns into a resize arrow over it. This edge is the tool bar's only handle: the line between
 the tool bar and the view doesn't drag. In **Open** dragging the edge
-sizes the tool bar; drag inward past its narrowest width and it snaps to
-**Compact**, and further in to **Collapsed**. Drag outward to go back.
-Each snap takes about the same travel, and one drag can go all the way
-and turn back without letting go. On the way through, the drag holds in
-**Compact** for a moment, so it's easy to stop there. **Layout > Tool
-Bar** has the three modes too.
+sizes the tool bar, smoothly, all the way down to one icon wide, where
+it becomes **Compact**. On the way the buttons adapt: rows of icons wrap
+onto more lines, names shorten with "…" and then leave just the icon
+(the name stays in the tooltip), group labels shorten, the
+**Transform** row wraps two to a row and then hides (its keys still
+work), and below about 150 points **Tool Properties** opens as a popover
+instead of under the tools. Drag further in and it snaps to
+**Collapsed**. Drag outward to go back: out of **Compact** the tool bar
+is **Open** again at once and follows the pointer. One drag can go all
+the way and turn back without letting go; on the way through, the drag
+holds in **Compact** for a moment, so it's easy to stop there. **Layout
+> Tool Bar** has the three modes too.
+
+Resizing the window doesn't change the tool bar's width: the views take
+the difference.
 
 Switching keeps the tool you are using and the tab you are on. Each layout
 remembers its own mode, and layouts saved before the modes existed open in

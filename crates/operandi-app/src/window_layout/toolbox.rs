@@ -889,58 +889,11 @@ impl Operandi {
         // one joins the content, the others are darker and set back.
         // TMB-28: the Transform row, Mesh Cleanup and New Mesh show only in
         // Open; their keys work in every mode.
+        let none = Rect::from_min_max(area.min, pos2(area.right(), area.top() - 4.));
         let top = if compact {
-            Rect::from_min_max(area.min, pos2(area.right(), area.top() - 4.))
+            none
         } else {
-            ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
-                // Shared by every tab, so it spans the full panel width.
-                let width = (ui.available_width() - 6.) / 4.;
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 2.;
-                    for tool in [Tool::Transform, Tool::Move, Tool::Rotate, Tool::Scale] {
-                        self.toolbox_button(ui, tool, vec2(width, cell_height()), true);
-                    }
-                });
-                // Persistent text-only common modeling actions.
-                ui.horizontal(|ui| {
-                    let spacing = 2.;
-                    ui.spacing_mut().item_spacing.x = spacing;
-                    let half = (ui.available_width() - spacing) / 2.;
-                    let cleanup = CommandButton {
-                        size: vec2(half, TEXT_ROW_HEIGHT),
-                        shortcut: None,
-                        ..CommandButton::row(
-                            ui,
-                            "Mesh Cleanup",
-                            "Mesh Cleanup...",
-                            ButtonStyle::Centered,
-                        )
-                    };
-                    let cleanup = self.command_button(ui, cleanup);
-                    if cleanup.clicked() && !self.has_modal() {
-                        self.open_mesh_cleanup();
-                    }
-                    cleanup.on_hover_text("Mesh Cleanup... · remove supported floating vertices");
-                    let new_mesh = CommandButton {
-                        size: vec2(half, TEXT_ROW_HEIGHT),
-                        shortcut: None,
-                        ..CommandButton::row(ui, "New Mesh", "New Mesh", ButtonStyle::Centered)
-                    };
-                    let new_mesh = self.command_button(ui, new_mesh);
-                    if new_mesh.clicked() && !self.has_modal() {
-                        self.run(Command::NewMesh);
-                    }
-                    let binding = self
-                        .bindings
-                        .get("New Mesh")
-                        .filter(|b| !b.is_empty())
-                        .map(|b| format!(" · {b} (Scenes focus)"))
-                        .unwrap_or_default();
-                    new_mesh.on_hover_text(format!("New Mesh{binding}"));
-                });
-            })
-            .response
-            .rect
+            self.shared_rows(ui, area).unwrap_or(none)
         };
         let body = Rect::from_min_max(pos2(area.left(), top.bottom() + 4.), area.max);
         // A set with one tab (or none) draws no strip (Jason, 2026-11-23).
@@ -981,7 +934,10 @@ impl Operandi {
         // only; Tool Properties pops out beside it while a tool is active.
         // TMB-44: with a Tool Properties panel elsewhere the bar has none.
         let props_away = self.tool_properties_elsewhere();
-        let compact_here = (compact || props_away) && combined && self.panel_maximized.is_none();
+        // Sylvain, 2026-12-02: a narrow Open bar shows Tool Properties as
+        // Compact's popover too; there's no room for its fields below.
+        let popover = compact || self.open_props_popover();
+        let compact_here = (popover || props_away) && combined && self.panel_maximized.is_none();
         let props_height = if compact_here { 0. } else { props_height };
         let divider = if combined && self.tool_properties_open && !compact_here {
             tool_split::DIVIDER_HEIGHT
@@ -998,7 +954,7 @@ impl Operandi {
         };
         let icons = self.compact_bar_width() - self.inner_strip_width() - 2. * DOCK_PANEL_INSET;
         // The bar: Compact's icon column and strip, or the whole panel.
-        let column = if compact_here {
+        let column = if compact_here && compact {
             Rect::from_min_max(
                 panel.min,
                 pos2(
@@ -1044,9 +1000,9 @@ impl Operandi {
                     .unwrap_or(crate::toolbar_mode::OPEN_DEFAULT),
             )
         } else {
-            compact_here.then_some(panel.width())
+            compact_here.then_some(panel.width().max(crate::toolbar_mode::PROPS_MIN_BAR))
         };
-        match popout_width.filter(|_| compact && !props_away) {
+        match popout_width.filter(|_| popover && !props_away) {
             Some(width) => {
                 self.tool_properties_popout(ui, column, width);
             }
@@ -1128,6 +1084,84 @@ impl Operandi {
         if combined && !compact_here {
             self.tool_properties_panel(ui, props_rect, !self.is_floating(floating::Panel::Toolbox));
         }
+    }
+
+    /// The rows every tab shares (Jason, 2026-11-01; TMB-28): Transform,
+    /// Move, Rotate and Scale, then Mesh Cleanup and New Mesh, across the
+    /// bar's full width. As the bar narrows (Sylvain, 2026-12-02) the four
+    /// wrap two to a row and the two commands stack; narrower than two
+    /// icon cells they hide, as in Compact (their keys still work).
+    /// Returns the rows' rect, or `None` when hidden.
+    fn shared_rows(&mut self, ui: &mut Ui, area: Rect) -> Option<Rect> {
+        let spacing = 2.;
+        let fits = |per: f32| (area.width() - spacing * (per - 1.)) / per >= cell_height();
+        let per = [4_usize, 2].into_iter().find(|&n| fits(n as f32))?;
+        let rect = ui
+            .scope_builder(UiBuilder::new().max_rect(area), |ui| {
+                let width = (ui.available_width() - spacing * (per as f32 - 1.)) / per as f32;
+                let transforms = [Tool::Transform, Tool::Move, Tool::Rotate, Tool::Scale];
+                for row in transforms.chunks(per) {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = spacing;
+                        for &tool in row {
+                            self.toolbox_button(ui, tool, vec2(width, cell_height()), true);
+                        }
+                    });
+                }
+                // Persistent text-only common modeling actions: side by
+                // side with the four across, else one to a row.
+                let side_by_side = per == 4;
+                let half = if side_by_side {
+                    (ui.available_width() - spacing) / 2.
+                } else {
+                    ui.available_width()
+                };
+                let mut draw = |ui: &mut Ui| {
+                    ui.spacing_mut().item_spacing.x = spacing;
+                    self.mesh_cleanup_button(ui, half);
+                    self.new_mesh_button(ui, half);
+                };
+                if side_by_side {
+                    ui.horizontal(|ui| draw(ui));
+                } else {
+                    draw(ui);
+                }
+            })
+            .response
+            .rect;
+        Some(rect)
+    }
+
+    fn mesh_cleanup_button(&mut self, ui: &mut Ui, width: f32) {
+        let cleanup = CommandButton {
+            size: vec2(width, TEXT_ROW_HEIGHT),
+            shortcut: None,
+            ..CommandButton::row(ui, "Mesh Cleanup", "Mesh Cleanup...", ButtonStyle::Centered)
+        };
+        let cleanup = self.command_button(ui, cleanup);
+        if cleanup.clicked() && !self.has_modal() {
+            self.open_mesh_cleanup();
+        }
+        cleanup.on_hover_text("Mesh Cleanup... · remove supported floating vertices");
+    }
+
+    fn new_mesh_button(&mut self, ui: &mut Ui, width: f32) {
+        let new_mesh = CommandButton {
+            size: vec2(width, TEXT_ROW_HEIGHT),
+            shortcut: None,
+            ..CommandButton::row(ui, "New Mesh", "New Mesh", ButtonStyle::Centered)
+        };
+        let new_mesh = self.command_button(ui, new_mesh);
+        if new_mesh.clicked() && !self.has_modal() {
+            self.run(Command::NewMesh);
+        }
+        let binding = self
+            .bindings
+            .get("New Mesh")
+            .filter(|b| !b.is_empty())
+            .map(|b| format!(" · {b} (Scenes focus)"))
+            .unwrap_or_default();
+        new_mesh.on_hover_text(format!("New Mesh{binding}"));
     }
 
     /// Compact's buttons with names: the column fits the widest name in

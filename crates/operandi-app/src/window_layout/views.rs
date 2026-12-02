@@ -928,7 +928,7 @@ impl Operandi {
         if let Some(bar) = &bar {
             self.lay_bar(tree, bar);
             use crate::toolbar_mode::ToolbarMode;
-            if mode != ToolbarMode::Open && tree.tiles.is_visible(bar.props) {
+            if self.bar_props_away() && tree.tiles.is_visible(bar.props) {
                 tree.tiles.set_visible(bar.props, false);
                 hid.push(bar.props);
             }

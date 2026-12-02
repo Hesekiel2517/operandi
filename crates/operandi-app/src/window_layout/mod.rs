@@ -64,6 +64,8 @@ pub(crate) mod toolbar_collapsed_tests;
 pub(crate) mod toolbar_mode;
 #[cfg(test)]
 pub(crate) mod toolbar_mode_tests;
+#[cfg(test)]
+pub(crate) mod toolbar_width_tests;
 pub(crate) mod toolbox;
 pub(crate) mod toolbox_form;
 #[cfg(test)]

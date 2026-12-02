@@ -67,6 +67,51 @@ fn the_model_layout_has_no_top_row_of_tabs_and_the_strip_sits_on_the_viewport_si
 }
 
 #[test]
+fn a_layout_with_the_tabs_docked_on_their_own_opens_with_them_inside() {
+    // Sylvain, 2026-12-02: the tabs are part of the Toolbox; a file that
+    // docked them as a strip of their own (UI build mode) opens with them
+    // inside the bar, and the bar's sizing works again.
+    let mut old: serde_json::Value =
+        serde_json::from_str(include_str!("../../assets/layouts/model.json")).unwrap();
+    let frame = old["frame"].take();
+    old["frame"] = serde_json::json!({
+        "type": "split",
+        "dir": "row",
+        "children": [
+            { "fraction": 0.97, "frame": frame },
+            {
+                "fraction": 0.03,
+                "frame": {
+                    "type": "dock_panel",
+                    "pane": "tool_tabs",
+                    "frame": {
+                        "type": "panel",
+                        "kind": "Tool Tabs",
+                        "settings": { "horizontal": false }
+                    }
+                }
+            }
+        ]
+    });
+    let doc = WindowLayout::from_json(&old.to_string()).expect("the layout reads");
+    let (mut a, ctx) = model();
+    a.apply_layout_doc(&doc).unwrap();
+    idle(&mut a, &ctx);
+    assert!(!a.views.panes().contains(&Pane::ToolTabs));
+    assert_eq!(a.layouts.tool_tabs_horizontal, None);
+    let tools = leaf(&a, Pane::Toolbox);
+    assert!(
+        tools
+            .expand(0.5)
+            .contains_rect(a.toolbox_rects["Category Create"])
+    );
+    assert!(
+        crate::toolbar_mode::bar_column(&a.views.main).is_some(),
+        "the bar sizes again"
+    );
+}
+
+#[test]
 fn an_old_layout_with_the_row_of_tabs_opens_with_the_strip_instead() {
     // TMB-02, TMB-22: files saved before (the shipped Model had the row).
     let mut old: serde_json::Value =
