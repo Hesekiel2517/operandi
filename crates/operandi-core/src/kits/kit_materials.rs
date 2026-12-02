@@ -2,7 +2,7 @@
 //! renderer kits slice C step 2).
 //!
 //! A kit declares a material kind and its values (`[[material.field]]`,
-//! the `[[meshop.field]]` kinds). `shader.create <kit>.<name>` adds one to
+//! the `[[meshop.field]]` kinds). `operandi.shader.create <kit>.<name>` adds one to
 //! the Shader Tree: an ordinary Material layer, so Material Groups, masks,
 //! Enable, Opacity and order work as for any material, that carries the
 //! kit's values in [`LayerExtras::kit`] (the same [`KitItem`] data a kit

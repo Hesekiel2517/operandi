@@ -1,10 +1,10 @@
-<!-- help-ids: shader.create ; template: concept ; since: 0.1.0 -->
+<!-- help-ids: operandi.shader.create ; template: concept ; since: 0.1.0 -->
 # Kit materials
 
 A renderer kit (API 3) can add its own kinds of material: materials its
 renderer draws and Cycles doesn't know. Once the kit is on:
 
-- `shader.create <kit id>.<name>` adds one to the Shader Tree, placed
+- `operandi.shader.create <kit id>.<name>` adds one to the Shader Tree, placed
   as Add Layer places a Material: inside the selected Material Group
   (give it with `layer:<id>`), else at the top. A kit usually offers it
   as a Kits menu entry (`[[menu]]` with that command).
@@ -46,7 +46,7 @@ color = [0.8, 0.1, 0.1]
 
 [[menu]]
 label = "Add Car Paint"
-command = "shader.create studio.paint"
+command = "operandi.shader.create studio.paint"
 ```
 
 | Field | Type | Required | Notes |

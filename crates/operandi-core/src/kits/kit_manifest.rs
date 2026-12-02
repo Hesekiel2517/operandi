@@ -153,7 +153,7 @@ pub struct KitManifest {
 
 /// One `[[material]]`: a material kind a kit's renderer draws (an Octane
 /// material): a name, a label, the stand-in colour Cycles shows and its
-/// values (`[[material.field]]`). `shader.create <kit>.<name>` adds one.
+/// values (`[[material.field]]`). `operandi.shader.create <kit>.<name>` adds one.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MaterialKindDecl {

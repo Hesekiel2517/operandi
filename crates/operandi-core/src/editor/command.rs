@@ -355,7 +355,7 @@ pub enum Command {
     /// `item.create <kit>.<name>`: one new item of a turned-on kit's kind
     /// (kits::kit_items), placed like Add Item's, alone selected.
     AddKitItem(String),
-    /// `shader.create <kit>.<name>`: a turned-on kit's material in the
+    /// `operandi.shader.create <kit>.<name>`: a turned-on kit's material in the
     /// Shader Tree, placed as Add Layer places a Material relative to
     /// `selected` (kits::kit_materials).
     AddKitMaterial {

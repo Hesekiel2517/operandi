@@ -125,7 +125,8 @@ pub(super) const COMMANDS: &[Entry] = &[
             jreq("layer", "integer", "The Image Map layer's id."),
         ],
         ),
-    script("shader.create", Shading, "Adds a material a turned-on kit declares (type: <kit>.<name>) to the Shader Tree, placed as Add Layer places a Material relative to layer: (default the top). One undo step.")
+    script("operandi.shader.create", Shading, "Adds a material a turned-on kit declares (type: <kit>.<name>) to the Shader Tree, placed as Add Layer places a Material relative to layer: (default the top). One undo step.")
+        .operandi()
         .args(&[arg("type", ArgType::Text, N), opt("layer", INT, N, None)])
         .undo()
         .headless(
@@ -135,7 +136,7 @@ pub(super) const COMMANDS: &[Entry] = &[
                 jopt("layer", "integer", "The selected layer it is placed relative to."),
             ],
         )
-        .example("shader.create studio.paint"),
+        .example("operandi.shader.create studio.paint"),
     script("texture.delete", Shading, "Deletes texture layer item: (a layer id) from the Shader Tree or an environment, with the Texture Locator no other layer uses (Clear Image on an environment). One undo step.")
         .args(&[arg("item", INT, N)])
         .undo()

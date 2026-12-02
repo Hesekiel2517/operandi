@@ -1,5 +1,5 @@
 //! Materials from kits (`[[material]]`, kits::kit_materials; renderer
-//! kits slice C): shader.create adds a turned-on kit's material to the
+//! kits slice C): operandi.shader.create adds a turned-on kit's material to the
 //! Shader Tree as a Material in the kind's stand-in colour carrying the
 //! kit's values; item.channel sets them (one undo step each); it saves
 //! and reopens; and operandi.scene.snapshot names it for the tags it
@@ -73,7 +73,7 @@ fn paint(e: &Editor) -> u64 {
 fn shader_create_adds_a_stand_in_material_with_the_kits_values() {
     kit_on();
     let mut e = Editor::default();
-    line(&mut e, "shader.create matkit.paint").unwrap();
+    line(&mut e, "operandi.shader.create matkit.paint").unwrap();
     let node = e.scene.shader_tree.get(paint(&e)).unwrap().clone();
     assert_eq!(node.name, "Car Paint");
     let NodeKind::Material(m) = &node.kind else {
@@ -90,14 +90,14 @@ fn shader_create_adds_a_stand_in_material_with_the_kits_values() {
             .iter()
             .all(|n| n.extras.kit.is_none())
     );
-    assert!(line(&mut e, "shader.create matkit.nothing").is_err());
+    assert!(line(&mut e, "operandi.shader.create matkit.nothing").is_err());
 }
 
 #[test]
 fn item_channel_sets_and_reads_a_kit_material_value() {
     kit_on();
     let mut e = Editor::default();
-    line(&mut e, "shader.create matkit.paint").unwrap();
+    line(&mut e, "operandi.shader.create matkit.paint").unwrap();
     let id = paint(&e);
     line(&mut e, &format!("item.channel flakes 0.5 layer:{id}")).unwrap();
     line(&mut e, &format!("item.channel coat off layer:{id}")).unwrap();
@@ -125,7 +125,7 @@ fn item_channel_sets_and_reads_a_kit_material_value() {
 fn a_kit_material_saves_as_v88_and_reopens() {
     kit_on();
     let mut e = Editor::default();
-    line(&mut e, "shader.create matkit.paint").unwrap();
+    line(&mut e, "operandi.shader.create matkit.paint").unwrap();
     let id = paint(&e);
     let bytes = persistence::encode(&e.scene).unwrap();
     assert!(String::from_utf8_lossy(&bytes).contains("\"version\": 88"));
@@ -150,7 +150,11 @@ fn the_snapshot_names_the_kit_material_each_tag_uses() {
         .shader_tree
         .ensure_material("Red", &Material::default())
         .unwrap();
-    line(&mut e, &format!("shader.create matkit.paint layer:{red}")).unwrap();
+    line(
+        &mut e,
+        &format!("operandi.shader.create matkit.paint layer:{red}"),
+    )
+    .unwrap();
     let id = paint(&e);
     let text = scene_snapshot::answer(&e, "operandi.scene.snapshot", &Default::default())
         .unwrap()

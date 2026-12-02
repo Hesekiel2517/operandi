@@ -1143,7 +1143,7 @@ fn built_in_lights_and_images(
             };
             Command::ShaderTree(crate::shader_tree::ShaderTreeEdit::SetImage { node, image })
         }
-        "shader.create" => Command::AddKitMaterial {
+        "operandi.shader.create" => Command::AddKitMaterial {
             kind: req_str(a, "type")?.into(),
             selected: opt_u64(a, "layer")?,
         },
