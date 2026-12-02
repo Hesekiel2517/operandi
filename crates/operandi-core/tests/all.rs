@@ -257,6 +257,8 @@ mod edge_loop_delete;
 mod edge_loop_double_click;
 #[path = "edge_relax_chains.rs"]
 mod edge_relax_chains;
+#[path = "edge_relax_tension_propagate.rs"]
+mod edge_relax_tension_propagate;
 #[path = "edge_slide_duplicate.rs"]
 mod edge_slide_duplicate;
 #[cfg(operandi_specs)]
