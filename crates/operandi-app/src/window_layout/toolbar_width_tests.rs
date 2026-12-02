@@ -123,3 +123,30 @@ fn a_narrow_open_bar_shows_tool_properties_as_a_popover() {
     let popout = a.toolbar.popout_rect.expect("Tool Properties pops out");
     assert!(popout.left() >= leaf(&a, Pane::Toolbox).right() - 1.);
 }
+
+#[test]
+fn open_is_never_dragged_wider_than_its_buttons_need() {
+    // Sylvain, 2026-12-02: wider than every button whole (icon, full
+    // name, key; each row on one line) only adds empty space.
+    let (mut a, ctx) = model();
+    let full = a.open_full_width(&ctx);
+    assert!(full > crate::toolbar_mode::PROPS_MIN_BAR, "{full}");
+    drag_to_width(&mut a, &ctx, full + 300.);
+    assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
+    let bar = leaf(&a, Pane::Toolbox).width();
+    assert!((bar - full).abs() < 1.5, "{bar} not {full}");
+    // Narrower than that is still free.
+    drag_to_width(&mut a, &ctx, full - 40.);
+    let bar = leaf(&a, Pane::Toolbox).width();
+    assert!((bar - (full - 40.)).abs() < 3., "{bar}");
+}
+
+#[test]
+fn collapsed_draws_one_grip() {
+    // Sylvain, 2026-12-02: its strip's grip only, not the bar's as well.
+    let (mut a, ctx) = model();
+    a.execute("operandi.toolbox.mode collapsed");
+    idle(&mut a, &ctx, SIZE);
+    assert!(a.toolbox_rects.contains_key("Collapsed strip edge"));
+    assert!(!a.toolbox_rects.contains_key("Tool bar grip"));
+}
