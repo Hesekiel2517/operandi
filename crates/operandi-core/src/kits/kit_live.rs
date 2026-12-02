@@ -187,6 +187,7 @@ impl LiveSession {
             .env("OPERANDI_KIT_DIR", &renderer.kit_dir)
             .env("OPERANDI_KIT_CACHE", &renderer.cache_dir)
             .env(RENDERER_ENV, &renderer.name)
+            .envs(renderer.env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(stderr)

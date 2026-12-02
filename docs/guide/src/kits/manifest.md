@@ -15,7 +15,7 @@ written for. A newer Operandi keeps loading older kits unchanged.
 |---|---|---|
 | 1 | `[kit]`, `[[importer]]`, helper protocol 1 | first kit release |
 | 2 | `[[command]]` and `[[command.arg]]`; `[[menu]]`, `[[panel]]`, `[[panel.field]]`, `[[panel.button]]` | kit commands; the Kits menu and kit panels |
-| 3 | `[[renderer]]`, helper protocol 2 | renderer kits |
+| 3 | `[[renderer]]`, helper protocol 2; `[hydra]` (December 2026) | renderer kits; Hydra plug-in kits |
 
 - A kit for a **newer** API than the running Operandi is refused with
   "This kit needs kit API N; this Operandi has API M. Update Operandi to
@@ -181,6 +181,51 @@ is in [renderers](renderers.md); the scene format the helper reads is
 | `timeout_seconds` | integer | no | Per frame; default 86400, at most 7 days. |
 | `cancel_grace_seconds` | integer | no | Default 5, at most 60. |
 | `[renderer.helper]` | table | yes | Platform keys and paths as for `[importer.helper]`. |
+
+## [hydra]
+
+API 3. Hydra render-delegate plug-ins for Operandi's bundled Hydra kit,
+from a kit of their own (the Arnold kit is one). Operandi hands the
+Hydra kit's helper the plug-in folders of the kits that are on
+(`OPERANDI_HYDRA_PLUGIN_PATHS`) and the libraries they need
+(`OPERANDI_HYDRA_LIBRARIES`, loaded first and globally), so a plug-in
+needs no path to its library baked in. The helper then lists the new
+renderers like its own ("Arnold (Hydra)"); turning the kit off removes
+them. The code is `crates/operandi-core/src/kits/kit_hydra.rs`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `plugins` | text | yes | A folder inside the kit with OpenUSD plug-in descriptions (a `plugInfo.json` at its top). |
+| `[[hydra.library]]` | tables | no | Libraries the user installs separately. |
+
+Each `[[hydra.library]]`:
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `name` | text | yes | What users know it as; Preferences > Rendering shows "<name> Folder". |
+| `pref` | text | yes | The saved preference holding its folder (`arnold_folder`): lower-case letters, digits and `_`. Kits naming the same key share the folder. |
+| `file` | table | yes | The library inside its folder per system: keys `macos`, `linux`, `windows` (`macos = "bin/libai.dylib"`). A folder is valid when it has this file. |
+| `search` | table | no | Folders to try when the preference is empty, per system, as lists. `~` is the home folder; `*` matches within one folder name. A folder whose version matches `built_for` wins, else the newest by name. |
+| `version_marker` | text | no | Text just before the version number inside the library file (`"core-"`), so Preferences can show the version. |
+| `built_for` | text | no | The version the plug-ins were built for (`"7.5"`); another version gets a warning but is still used. |
+
+A kit whose library isn't found adds no plug-ins, and kit loading
+reports why ("Kit arnold: Arnold wasn't found…").
+
+```toml
+[hydra]
+plugins = "usd-plugins"
+
+[[hydra.library]]
+name = "Arnold"
+pref = "arnold_folder"
+file = { macos = "bin/libai.dylib", linux = "bin/libai.so", windows = "bin/ai.dll" }
+version_marker = "core-"
+built_for = "7.5"
+
+[hydra.library.search]
+macos = ["/Applications/Arnold*", "~/Developer/Arnold-*-darwin"]
+```
 
 ## A full example
 

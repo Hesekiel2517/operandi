@@ -37,6 +37,8 @@
 #include "scene/integrator.h"
 #include "util/colorspace.h"
 #include "util/path.h"
+
+#include <filesystem>
 #include "util/set.h"
 #include "util/transform.h"
 #include "util/version.h"
@@ -122,6 +124,7 @@ class BufferOutputDriver : public OutputDriver {
 
   bool update_render_tile(const Tile &tile) override
   {
+    report_tile(tile);
     if (control_ == nullptr || control_->on_preview == nullptr || !gather(tile)) {
       return false;
     }
@@ -155,6 +158,9 @@ class BufferOutputDriver : public OutputDriver {
     if (control_ != nullptr && control_->on_preview != nullptr) {
       control_->on_preview(control_->user, area_.data(), uint32_t(width_), uint32_t(height_));
     }
+    if (control_ != nullptr && control_->on_tile != nullptr) {
+      control_->on_tile(control_->user, 0, 0, 0, 0);
+    }
     written = true;
   }
 
@@ -163,6 +169,26 @@ class BufferOutputDriver : public OutputDriver {
   vector<std::pair<std::string, float *>> groups;
 
  private:
+  /* Tells the caller which tile is rendering, in the whole picture's
+   * top-left pixels, when the rendered area is split into tiles. */
+  void report_tile(const Tile &tile)
+  {
+    if (control_ == nullptr || control_->on_tile == nullptr) {
+      return;
+    }
+    const bool whole = tile.size.x >= width_ && tile.size.y >= height_;
+    if (whole) {
+      control_->on_tile(control_->user, 0, 0, 0, 0);
+      return;
+    }
+    const int top = height_ - (tile.offset.y + tile.size.y);
+    control_->on_tile(control_->user,
+                      uint32_t(x_ + tile.offset.x),
+                      uint32_t(y_ + top),
+                      uint32_t(tile.size.x),
+                      uint32_t(tile.size.y));
+  }
+
   bool gather(const Tile &tile)
   {
     return gather_pass(tile, "combined", area_);
@@ -3473,6 +3499,16 @@ int render(OcSession &state,
   session_params.headless = false;
   session_params.samples = int(s.samples == 0 ? 1 : s.samples);
   session_params.threads = int(s.threads); /* 0 = all cores */
+  /* A picture bigger than one tile (over 2048 x 2048 pixels) renders tile
+   * by tile into a file; keep that file in the system's temporary folder,
+   * not whatever folder Operandi was started from. */
+  {
+    std::error_code ec;
+    const std::filesystem::path temp = std::filesystem::temp_directory_path(ec);
+    if (!ec) {
+      session_params.temp_dir = temp.string();
+    }
+  }
   session_params.time_limit = s.time_limit > 0.0f ? double(s.time_limit) : 0.0;
 
   SceneParams scene_params;
@@ -3486,6 +3522,15 @@ int render(OcSession &state,
     state.session.reset();
     state.kept = Kept();
     state.session = make_unique<Session>(session_params, scene_params);
+    /* A tiled render's tiles go to a file; once it's full, read it back
+     * through the output driver (the whole picture arrives as one tile)
+     * and delete it, as Cycles' own apps do. Without this a picture over
+     * 2048 x 2048 pixels never arrives. */
+    Session *tiled = state.session.get();
+    state.session->full_buffer_written_cb = [tiled](string_view filename) {
+      tiled->process_full_buffer_from_disk(filename);
+      path_remove(string(filename));
+    };
     auto driver = make_unique<BufferOutputDriver>(
         rgba_out, int(s.width), int(rx), int(ry), int(rw), int(rh), control);
     state.driver = driver.get();

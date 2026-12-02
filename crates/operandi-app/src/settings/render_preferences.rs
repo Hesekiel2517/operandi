@@ -260,6 +260,7 @@ impl crate::Operandi {
             );
         });
         self.render_window_preferences(ui);
+        self.kit_library_preferences_ui(ui);
         crate::form::rows::note(
             ui,
             "Network rendering, the geometry cache and the other renderers' panels are \

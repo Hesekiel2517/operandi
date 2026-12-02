@@ -30,7 +30,7 @@
 153 crates/operandi-app/src/edges/edge_panel.rs form
 333 crates/operandi-app/src/files/file_chooser.rs start
 157 crates/operandi-app/src/files/image_viewer_ui.rs viewer_header
-176 crates/operandi-app/src/files/image_viewer_ui.rs viewer_picture
+162 crates/operandi-app/src/files/image_viewer_ui.rs viewer_picture
 157 crates/operandi-app/src/graphics/frame_stats.rs step_drag_bench
 719 crates/operandi-app/src/graphics/gpu.rs draw
 222 crates/operandi-app/src/graphics/gpu.rs new
@@ -113,7 +113,7 @@
 200 crates/operandi-app/src/settings/input_map_editor.rs input_map_window
 156 crates/operandi-app/src/settings/navigation_preferences.rs remapping_page
 242 crates/operandi-app/src/settings/preferences.rs colors_page
-177 crates/operandi-app/src/settings/preferences.rs reset_page
+172 crates/operandi-app/src/settings/preferences.rs reset_page
 184 crates/operandi-app/src/settings/selection_preferences.rs selection_page
 151 crates/operandi-app/src/settings/units_preferences.rs distance_units_page
 269 crates/operandi-app/src/slicing/path_slice_panel.rs primitive_slice_form
@@ -196,7 +196,7 @@
 186 crates/operandi-core/src/interchange/ply.rs read
 204 crates/operandi-core/src/interchange/step.rs write
 223 crates/operandi-core/src/interchange/threemf.rs read
-159 crates/operandi-core/src/kits/kit_manifest.rs check
+156 crates/operandi-core/src/kits/kit_manifest.rs check
 610 crates/operandi-core/src/lxo/convert.rs convert
 587 crates/operandi-core/src/lxo/convert.rs layer
 709 crates/operandi-core/src/lxo/decode.rs decode
@@ -252,7 +252,6 @@
 184 crates/operandi-core/src/nodes/node_view_board.rs board
 158 crates/operandi-core/src/painting/paint.rs edit_paint
 152 crates/operandi-core/src/painting/paint_geometry_brush.rs geometry_to_brush
-800 crates/operandi-core/src/polygons/bevel.rs bevel_draft
 202 crates/operandi-core/src/polygons/bevel_editor.rs dispatch_bevel
 214 crates/operandi-core/src/polygons/bevel_weld.rs plan
 527 crates/operandi-core/src/polygons/extrude.rs extrude_geometry
@@ -327,7 +326,7 @@
 204 crates/operandi-core/src/uv/uv_relax.rs relax_mesh
 379 crates/operandi-cycles/src/lib.rs emit
 156 crates/operandi-cycles/src/lib.rs light_volumes
-619 crates/operandi-cycles/src/lib.rs render
+614 crates/operandi-cycles/src/lib.rs render
 198 crates/operandi-cycles/src/lib.rs scene_lights
 249 crates/operandi-cycles/src/lib.rs scene_meshes_of
 206 crates/operandi-cycles/src/outputs.rs output_pictures_in
