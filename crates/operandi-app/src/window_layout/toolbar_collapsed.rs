@@ -12,14 +12,9 @@ use crate::toolbar_mode::STRIP_HIDE_SECONDS;
 use crate::*;
 use theme::chrome;
 
-/// Tool Properties' width in the pop-out, and the tool list's base, when
-/// the bar has never been open in this layout.
+/// Tool Properties' width in the pop-out when the bar has never been
+/// open in this layout.
 const PROPERTIES_WIDTH: f32 = 260.;
-const OPEN_WIDTH: f32 = 240.;
-/// The pop-out's tool list with names is this share of the bar's width in
-/// Open: about a quarter narrower than it was (the maintainer,
-/// 2026-11-30: "20-30% less wide").
-pub(crate) const LIST_SHARE: f32 = 0.75;
 /// How far outside the strip and the pop-out the pointer may stray before
 /// it counts as leaving.
 const SLACK: f32 = 8.;
@@ -208,7 +203,7 @@ impl Operandi {
     fn collapsed_flyout(&mut self, ctx: &Context, area: Rect, strip: Rect, tab: toolbox::Category) {
         let inset = toolbox::DOCK_PANEL_INSET;
         let look = self.collapsed_look();
-        let icons = self.collapsed_list_width();
+        let icons = self.collapsed_list_width(ctx);
         let properties = self
             .toolbar
             .flyout_locked
@@ -342,13 +337,23 @@ impl Operandi {
             .unwrap_or(crate::toolbar_mode::BarButtons::IconsText)
     }
 
-    /// The pop-out's tool list width, its insets included: a quarter
-    /// narrower than the bar in Open with names (the maintainer,
-    /// 2026-11-30), one icon cell wide with icons only.
-    pub(crate) fn collapsed_list_width(&self) -> f32 {
-        match self.collapsed_look() {
-            crate::toolbar_mode::BarButtons::Icons => crate::toolbar_mode::compact_width(),
-            _ => (self.toolbar.popout_width.unwrap_or(OPEN_WIDTH) * LIST_SHARE).round(),
+    /// The pop-out's tool list width, its insets included: one icon cell
+    /// wide with icons only; with names, as wide as the longest name in
+    /// the set's tabs needs (Sylvain, 2026-12-02), as Compact fits its
+    /// column. The pop-out shows no keys, so they take no room.
+    pub(crate) fn collapsed_list_width(&self, ctx: &Context) -> f32 {
+        let look = self.collapsed_look();
+        if look == crate::toolbar_mode::BarButtons::Icons {
+            return crate::toolbar_mode::compact_width();
         }
+        let forms: Vec<&str> = self
+            .layouts
+            .tool_set
+            .tabs()
+            .into_iter()
+            .map(toolbox::form_for)
+            .collect();
+        self.bar_fit_width(ctx, &forms, look.icon_mode(), false)
+            .ceil()
     }
 }

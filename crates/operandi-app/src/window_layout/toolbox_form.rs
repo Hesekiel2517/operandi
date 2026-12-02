@@ -552,16 +552,22 @@ impl Operandi {
     /// (the maintainer, 2026-11-30), its insets included, never narrower
     /// than one icon cell. A form with "Keys in Compact" makes room for
     /// its keys too.
-    pub(crate) fn bar_fit_width(&self, ui: &Ui, forms: &[&str], icons: IconMode) -> f32 {
+    pub(crate) fn bar_fit_width(
+        &self,
+        ctx: &egui::Context,
+        forms: &[&str],
+        icons: IconMode,
+        with_keys: bool,
+    ) -> f32 {
         let font = FontId::proportional(crate::typography::STANDARD_SIZE);
         let measure = |text: &str| {
-            ui.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE))
+            ctx.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE))
                 .size()
                 .x
         };
         let mut widest = 0f32;
         for id in forms {
-            let keys = self.forms.get(id).is_some_and(|f| f.compact_keys);
+            let keys = with_keys && self.forms.get(id).is_some_and(|f| f.compact_keys);
             let items = cf::plan(&self.forms, id, self.form_level(), &|l| {
                 self.line_enabled(l)
             });
