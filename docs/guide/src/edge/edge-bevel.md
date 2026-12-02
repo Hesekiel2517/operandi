@@ -14,7 +14,8 @@
    bevel selected (its whole strip, ends included); a middle drag then
    changes the new bevel's **Depth**. When the same bevel can't be made on
    those edges, the status line says why and nothing changes. Edge Chamfer
-   selects nothing, so it has nothing to repeat on.
+   selects nothing after a chamfer, so its middle-click chamfers every edge
+   of the mesh.
 5. Press **Q**, or click **Drop Tool**, to keep the result. **Cancel** takes it back.
 
 ![The same edge cut flat with Edge Chamfer, 0.15 m](../images/edge-chamfer.png)

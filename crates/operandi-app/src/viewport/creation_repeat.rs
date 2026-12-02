@@ -23,6 +23,9 @@ pub(crate) const NOTHING_TO_REPEAT: &str = "Nothing to repeat yet: drag or type 
 
 /// The status line when the last step left nothing selected. A repeat on
 /// nothing would act on every element (the tools' empty-selection rule).
+/// Not for Edge Chamfer, which selects nothing after every step: its
+/// repeat chamfers every edge, as the reference's (MR-03a; Jason chose
+/// it, 2026-12-02).
 pub(crate) const NOTHING_LEFT_SELECTED: &str =
     "Nothing to repeat on: the last step left nothing selected";
 
@@ -58,7 +61,7 @@ impl Operandi {
         };
         let refusal = if self.editor.scene == live.base {
             Some(NOTHING_TO_REPEAT.to_string())
-        } else if !self.step_left_a_selection(live.tool) {
+        } else if live.tool != Tool::EdgeChamfer && !self.step_left_a_selection(live.tool) {
             Some(NOTHING_LEFT_SELECTED.to_string())
         } else {
             self.repeat_trial(&live).err()

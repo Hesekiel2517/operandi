@@ -3,7 +3,7 @@
 //! the step and makes another with the same values on what it left
 //! selected; a drag shapes the new step; each repeat is one undo step.
 use crate::tools::drag_anywhere_tests::{Rig, TWO, bevel_handle, counts};
-use crate::viewport::creation_repeat::{NOTHING_LEFT_SELECTED, NOTHING_TO_REPEAT};
+use crate::viewport::creation_repeat::NOTHING_TO_REPEAT;
 use crate::*;
 
 impl Rig {
@@ -335,22 +335,29 @@ fn inset_middle_drag_shapes_the_repeat_from_its_values() {
     assert_ne!(second.inset, 0., "the drag starts from the repeat");
 }
 
-/// Edge Chamfer leaves nothing selected, so its repeat has nothing to act
-/// on; it never falls back to every edge.
+/// MR-03a (Jason chose the reference's way, 2026-12-02): Edge Chamfer
+/// selects nothing after a step, so its repeat chamfers every edge of the
+/// mesh, like Edge Bevel with nothing selected; again on the next click.
 #[test]
-fn edge_chamfer_repeat_needs_a_selection_left() {
+fn edge_chamfer_repeat_chamfers_every_edge() {
     let mut rig = Rig::new(Mode::Edge);
+    box_with_top_edge(&mut rig);
     rig.stepped(Tool::EdgeChamfer, |p| p.chamfer.offset = 0.1);
-    let one = counts(&rig);
-    let selected = rig.a.editor.scene.selection.edges.len();
+    assert_eq!(counts(&rig), (10, 7), "{}", rig.a.status);
+    assert!(rig.a.editor.scene.selection.edges.is_empty());
     rig.middle_click();
-    if selected == 0 {
-        assert_eq!(counts(&rig), one);
-        assert_eq!(rig.a.status, NOTHING_LEFT_SELECTED);
-    } else {
-        assert!(counts(&rig).0 > one.0, "{}", rig.a.status);
-    }
+    assert_eq!(counts(&rig), (30, 32), "{}", rig.a.status);
+    // The reference's third step makes 120 / 122. Ours stops at the 0.1
+    // chamfer edges, which the same Width would pass (MR-Q6): the repeat
+    // is refused and nothing changes.
+    rig.middle_click();
+    assert_eq!(counts(&rig), (30, 32), "{}", rig.a.status);
+    assert!(rig.a.status.contains("reaches the far end"), "{}", rig.a.status);
     assert_eq!(rig.tool(), Some(Tool::EdgeChamfer));
+    // One Undo takes back the one repeat that was made.
+    rig.a.run(Command::Undo);
+    rig.frame(vec![]);
+    assert_eq!(counts(&rig), (10, 7), "{}", rig.a.status);
 }
 
 /// Edge Extend repeats from the edges it made, with the same offset.
