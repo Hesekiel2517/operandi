@@ -2261,6 +2261,9 @@ struct Live {
     status: Option<String>,
     /// A kit renderer's notes for the user (`note:` lines and its own).
     notes: Vec<String>,
+    /// The areas being rendered now (x, y, width, height in pixels from
+    /// the frame's top-left), which the Render window outlines.
+    tiles: Vec<[u32; 4]>,
 }
 
 const RUN: u32 = 0;
@@ -2355,6 +2358,19 @@ impl RenderControl {
     /// A kit renderer's in-progress picture of the rendered area.
     pub fn show_preview(&self, rgba: &[f32]) {
         self.report_preview(rgba);
+    }
+    /// The areas being rendered now (a kit renderer's `tiles:` line);
+    /// empty when none are, or when the renderer doesn't say.
+    pub fn set_tiles(&self, tiles: Vec<[u32; 4]>) {
+        if let Ok(mut live) = self.live.lock() {
+            live.tiles = tiles;
+        }
+    }
+    pub fn tiles(&self) -> Vec<[u32; 4]> {
+        self.live
+            .lock()
+            .map(|l| l.tiles.clone())
+            .unwrap_or_default()
     }
     /// Names the render step that follows the main render (shown with
     /// the progress); `None` back to the main render.
@@ -3655,24 +3671,39 @@ impl Pass {
     }
 }
 
-/// Where Cycles' kernel sources live; GPU devices compile them on first use.
-/// In order: `OPERANDI_CYCLES_RESOURCES`, the app bundle's
-/// `Contents/Resources/cycles`, then the development build folder.
+/// Where Cycles' GPU files live: kernel sources (`source/`, which Metal
+/// compiles on first use) and precompiled CUDA / HIP kernels (`lib/`).
+/// In order: `OPERANDI_CYCLES_RESOURCES`, the packaged app's folder (see
+/// [`packaged_resource_dirs`]), then the development build folder.
 pub fn resource_path() -> Option<std::path::PathBuf> {
     let has_source = |p: &std::path::Path| p.join("source").is_dir();
     if let Some(p) = std::env::var_os("OPERANDI_CYCLES_RESOURCES") {
         return Some(p.into());
     }
-    if let Some(bundle) = std::env::current_exe()
+    if let Some(packaged) = std::env::current_exe()
         .ok()
-        .and_then(|exe| Some(exe.parent()?.parent()?.join("Resources/cycles")))
-        .filter(|p| has_source(p))
+        .and_then(|exe| Some(packaged_resource_dirs(exe.parent()?)))
+        .and_then(|dirs| dirs.into_iter().find(|p| has_source(p)))
     {
-        return Some(bundle);
+        return Some(packaged);
     }
     option_env!("OPERANDI_CYCLES_DEV_RESOURCES")
         .map(std::path::PathBuf::from)
         .filter(|p| has_source(p))
+}
+
+/// Where each package puts Cycles' resources, from the program's folder:
+/// the macOS app bundle (`Contents/MacOS/../Resources/cycles`), the Linux
+/// AppImage (`usr/bin/../share/cycles`) and the Windows zip (`cycles` next
+/// to `Operandi.exe`). scripts/macos-app-bundle.sh and
+/// scripts/build-release.sh put them there.
+fn packaged_resource_dirs(exe_dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut dirs = vec![exe_dir.join("cycles")];
+    if let Some(up) = exe_dir.parent() {
+        dirs.push(up.join("Resources/cycles"));
+        dirs.push(up.join("share/cycles"));
+    }
+    dirs
 }
 
 impl Image {
@@ -3952,7 +3983,7 @@ mod abi {
     /// v26 (material values): OcSurface.values, OcSettings.value_*.
     /// v27 (Cycles built-in outputs): OcMesh names and segment colour,
     /// the manifest callback, the UV / Segment / cryptomatte passes.
-    pub const OC_ABI_VERSION: u32 = 29;
+    pub const OC_ABI_VERSION: u32 = 30;
 
     /// One shared struct: its name, its size here and its size in the library.
     pub struct StructSize {
@@ -4362,6 +4393,31 @@ mod ffi {
         user: *mut c_void,
         on_progress: Option<unsafe extern "C" fn(*mut c_void, u32, u32, u32)>,
         on_preview: Option<unsafe extern "C" fn(*mut c_void, *const f32, u32, u32)>,
+        on_tile: Option<unsafe extern "C" fn(*mut c_void, u32, u32, u32, u32)>,
+    }
+
+    impl OcControl {
+        /// The C side's view of `control`: its command word and callbacks.
+        fn for_render(control: &RenderControl) -> Self {
+            OcControl {
+                command: control.command.as_ptr(),
+                user: control as *const RenderControl as *mut c_void,
+                on_progress: Some(on_progress),
+                on_preview: Some(on_preview),
+                on_tile: Some(on_tile),
+            }
+        }
+    }
+
+    unsafe extern "C" fn on_tile(user: *mut c_void, x: u32, y: u32, width: u32, height: u32) {
+        // SAFETY: as in `on_progress`.
+        let control = unsafe { &*(user as *const RenderControl) };
+        let tiles = if width == 0 || height == 0 {
+            Vec::new()
+        } else {
+            vec![[x, y, width, height]]
+        };
+        control.set_tiles(tiles);
     }
 
     unsafe extern "C" fn on_progress(user: *mut c_void, done: u32, total: u32, paused: u32) {
@@ -5155,12 +5211,7 @@ mod ffi {
             denoised: 0,
             samples: 0,
         };
-        let mut raw_control = OcControl {
-            command: control.command.as_ptr(),
-            user: control as *const RenderControl as *mut c_void,
-            on_progress: Some(on_progress),
-            on_preview: Some(on_preview),
-        };
+        let mut raw_control = OcControl::for_render(control);
         let mut error = [0 as c_char; 512];
         // SAFETY: every pointer refers to memory owned by this function or
         // borrowed from `meshes` (or `resources`, `lights`, `control`) for the
@@ -5251,6 +5302,17 @@ mod tests {
             -DVec3::Z,
             1.0 / 1.8,
         )
+    }
+
+    #[test]
+    fn packaged_resources_are_found_beside_each_platforms_program() {
+        let found = |exe_dir: &str| packaged_resource_dirs(std::path::Path::new(exe_dir));
+        let want = |p: &str| std::path::PathBuf::from(p);
+        // Windows zip: cycles\ next to Operandi.exe.
+        assert!(found("/x/Operandi").contains(&want("/x/Operandi/cycles")));
+        // macOS bundle and Linux AppImage.
+        assert!(found("/A.app/Contents/MacOS").contains(&want("/A.app/Contents/Resources/cycles")));
+        assert!(found("/app/usr/bin").contains(&want("/app/usr/share/cycles")));
     }
 
     #[test]
@@ -8948,10 +9010,22 @@ mod replica_render_tests;
 mod snapshot_tests;
 
 #[cfg(test)]
+mod kit_renderer_3delight_match_tests;
+
+#[cfg(test)]
+mod kit_renderer_3delight_tests;
+
+#[cfg(test)]
 mod kit_renderer_arnold_tests;
 
 #[cfg(test)]
 mod kit_renderer_hydra_tests;
+
+#[cfg(test)]
+mod kit_renderer_partial_tests;
+
+#[cfg(all(test, feature = "cycles"))]
+mod tile_outline_tests;
 
 #[cfg(test)]
 mod kit_renderer_tests;

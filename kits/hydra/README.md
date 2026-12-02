@@ -33,9 +33,9 @@ settings and outputs, and Operandi offers one Renderer entry each.
   of the kit removes them) and set `GALLIUM_DRIVER=llvmpipe`. Testing
   only: never commit or ship them.
 - The Windows release and test zip carry the kit in `kits/hydra` beside
-  `Operandi.exe` (`scripts/build-release.sh`; the app looks there).
-- Running Operandi from a Linux or Windows checkout (the Linux release
-  doesn't bundle the kit yet): point Operandi at the built kit with
+  `Operandi.exe`, and the Linux AppImage in `usr/lib/operandi/kits/hydra`
+  (`scripts/build-release.sh`; the app looks there).
+- Running Operandi from a Linux or Windows checkout: point Operandi at the built kit with
   `OPERANDI_BUNDLED_KITS=development/hydra/kit` (the folder that holds
   `hydra/`), e.g. `OPERANDI_BUNDLED_KITS=$PWD/development/hydra/kit cargo
   run --profile qa -p operandi-app`.

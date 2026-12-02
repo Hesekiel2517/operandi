@@ -6,6 +6,7 @@
 //! Provisional for v1: the list shows only the selected mesh (Single item
 //! view, MO-28); Add Operator is a menu, not the preset browser (MO-15); no
 //! Ghosted/Hide/Filter header buttons yet (MO-25), no Defer/Pause (MO-29).
+use crate::meshblend_ui::sections as blend_sections;
 use crate::tree_list::{
     Cell, Column, DropAt, Heading, RowIcon, Selected, TreeEvent, TreeHooks, TreeRow, TreeSpec,
 };
@@ -839,7 +840,9 @@ impl Operandi {
     ) -> Option<String> {
         let (state, anchor) = self.add_browsers.get_mut(key)?;
         let out = crate::add_browser::show(ctx, key, title, *anchor, &catalog, state);
-        if state.open {
+        // #280: a pinned browser leaves the keys to the app unless the
+        // pointer is over it.
+        if state.open && state.owns_keys {
             self.menu_owned_input = true;
         }
         out.added
@@ -1650,7 +1653,7 @@ impl Operandi {
             if def.id() == operandi_core::meshblend::MESHBLEND_OP {
                 let status = evaluated.and_then(|e| e.statuses.get(index));
                 (blend_commands, blend_dragged) =
-                    crate::meshblend_ui::sections(ui, &self.editor.scene, item, status);
+                    blend_sections(ui, &self.editor.scene, item, status, &mut self.strip_pick);
             }
             if op.kind.takes_selection() {
                 rows::section(ui, "Selection", false, |ui| {

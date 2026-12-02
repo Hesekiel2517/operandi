@@ -38,6 +38,8 @@ pub(super) struct Highlights<'a> {
     pub item_picked: &'a std::collections::HashSet<u64>,
     /// Item mode: the item under the pointer.
     pub whole_rollover: Option<u64>,
+    /// MeshBlend strips (#114): selected, and the hovered one.
+    pub strips: &'a crate::items::meshblend_strip_pick::StripMarks,
 }
 
 /// One front-facing polygon, projected to the screen.
@@ -389,6 +391,7 @@ impl Operandi {
             item_style,
             item_picked,
             whole_rollover,
+            strips,
         } = *marks;
         let shading = self.face_shading();
         // N09: every selected item shows selected in Item mode, not
@@ -444,6 +447,8 @@ impl Operandi {
             } else {
                 palette::solid()
             };
+            let strip_mark = strips.of(*id, *fi);
+            let base = strip_mark.unwrap_or(base);
             // Faces are flat on this path; the center stands for the face.
             let fill = crate::display_shading::face_color(
                 *style,
@@ -452,7 +457,9 @@ impl Operandi {
                 shading.to_eye(*center),
                 &shading.view_basis,
                 &shading.style_colors,
-                ((mirror || selected) && fill_on) || pre,
+                // A strip mark shows like a rollover, whatever the
+                // Selection Fill setting (#114).
+                ((mirror || selected) && fill_on) || pre || strip_mark.is_some(),
             );
             let color = if live_item == Some(*id)
                 && self.editor.session.live.as_ref().is_some_and(|l| {

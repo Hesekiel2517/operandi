@@ -110,7 +110,25 @@ When **Symmetry** is on and your selection has a mirrored half, the **+** side i
 
 If nothing on the **+** side is selected, the handle goes to the other side and **Selection** and **Selection Border** use the World axes.
 
+A selected polygon that lies across the mirror plane counts whole for the **Selection** and **Selection Border** axes: all its corners are measured, the ones on the other side too. The same goes for a selected edge that crosses the plane. The center still comes from the points on the **+** side.
+
 **Origin**, **Parent** and **Pivot** keep their fixed centers when Symmetry is on.
+
+### Local with Symmetry
+
+Under **Local** each cluster keeps its own center, and a cluster on the other side of the mirror plane moves as the mirror image of its twin. Select a patch on each arm of a figure, choose **Local** and move along blue: both patches go out from their own arm. Move along red and they go the same distance along each arm, as mirror images.
+
+When the cluster you selected last is on the other side, the handle sits on it and shows the mirror image of its twin's axes. Each arrow points the way its value moves the cluster under the handle, and a ring turns that cluster the way you drag. Its twin on the **+** side does the mirror image, and typed values still read as they apply to the **+** side.
+
+### A falloff with Symmetry
+
+A falloff fades the two sides as mirror images of each other. Operandi reads the falloff on the **+** side of the mirror plane: a point on the other side takes the strength found at its mirror position. So set the falloff up over the **+** side of your model, even when you drag from the other side.
+
+A **Vertex Map** falloff does the same with painted weights: a point on the other side takes the weight of the point that mirrors it. A point with no mirror partner uses its own weight.
+
+Falloffs that come from the selection itself, such as **Selection** and **Soft Selection**, are not mirrored. Each point keeps the strength its own selection gives it.
+
+The handle's center is never faded by a falloff. Points are blended toward where the full move, turn or scale about that center would put them.
 
 ## In Items mode
 

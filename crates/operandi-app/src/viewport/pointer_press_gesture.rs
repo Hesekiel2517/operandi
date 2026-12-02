@@ -95,6 +95,11 @@ impl Operandi {
             self.begin_solid_draw(true, pos, r)
         } else if let Some(l) = self.editor.session.live.clone() {
             self.live_tool_press(l, press, continues, screen_rule)
+        } else if let Some(kind) =
+            self.strip_press(pos, r, modifiers, press_time, double_click_delay)
+        {
+            // MeshBlend Pick Strips takes the press (#114).
+            kind
         } else if let Some(kind) = self.fill_press(pos, r, modifiers) {
             kind
         } else if modeling_menu::wants_menu(modifiers) {

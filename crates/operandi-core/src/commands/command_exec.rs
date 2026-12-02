@@ -1855,6 +1855,9 @@ pub fn answer(e: &Editor, given: &str, given_args: &Map<String, Value>) -> Optio
     if let Some(answer) = crate::character_rig_commands::answer(e, &name, &a) {
         return Some(answer);
     }
+    if let Some(answer) = crate::rigging::acs3_bind_commands::answer(e, &name, &a) {
+        return Some(answer);
+    }
     if let Some(answer) = crate::skeleton::answer(e, &name, &a) {
         return Some(answer);
     }

@@ -39,8 +39,14 @@ mod ac_rules_step3;
 mod ac_rules_step4;
 #[path = "ac_rules_step5_workplane.rs"]
 mod ac_rules_step5_workplane;
+#[path = "ac_rules_step6.rs"]
+mod ac_rules_step6;
 #[path = "ac_symmetry_rulebook.rs"]
 mod ac_symmetry_rulebook;
+#[path = "acs3_attach.rs"]
+mod acs3_attach;
+#[path = "acs3_bind.rs"]
+mod acs3_bind;
 #[path = "acs3_biped.rs"]
 mod acs3_biped;
 #[path = "acs3_controllers.rs"]
@@ -49,6 +55,10 @@ mod acs3_controllers;
 mod acs3_ik;
 #[path = "acs3_ikfk.rs"]
 mod acs3_ikfk;
+#[path = "acs3_retarget.rs"]
+mod acs3_retarget;
+#[path = "acs3_spaces.rs"]
+mod acs3_spaces;
 #[path = "acs3_spline_spine.rs"]
 mod acs3_spline_spine;
 #[path = "acs3_stretch_panels.rs"]
@@ -217,6 +227,8 @@ mod edge_bevel_measured;
 mod edge_bevel_normal_map;
 #[path = "edge_bevel_options.rs"]
 mod edge_bevel_options;
+#[path = "edge_bevel_pleat.rs"]
+mod edge_bevel_pleat;
 #[path = "edge_bevel_roundness.rs"]
 mod edge_bevel_roundness;
 #[path = "edge_bevel_stuck.rs"]
@@ -371,6 +383,8 @@ mod item_transforms_measured;
 mod join_symmetry;
 #[path = "kit_commands.rs"]
 mod kit_commands;
+#[path = "kit_hydra.rs"]
+mod kit_hydra;
 #[path = "kit_live.rs"]
 mod kit_live;
 #[path = "kit_packages.rs"]

@@ -921,6 +921,8 @@ struct Operandi {
     item_list: item_list_ui::ItemListUi,
     /// A viewport press on an item that may become a drop.
     drop_drag: Option<drop_action_ui::DropDrag>,
+    /// MeshBlend Pick Strips and the strip selection (#114).
+    strip_pick: crate::items::meshblend_strip_pick::StripPick,
     snapping: snapping::SnappingPreferences,
     /// Mesh Constraint's saved settings (MC-06), its popover's place while
     /// open, pinned (UIC-64) and entered (background_ui.rs).
@@ -1460,12 +1462,15 @@ impl Operandi {
         Ok(())
     }
 
-    fn with_environment(environment: app_environment::AppEnvironment) -> Self {
-        // File > Export ▸ USD, scene.saveAs and the MCP bridge reach the
-        // USD writer through interchange (operandi-usd links OpenUSD only
-        // with the `usd` feature).
+    /// File > Export ▸ USD, scene.saveAs and the MCP bridge reach the USD
+    /// writer through interchange (operandi-usd links OpenUSD only with the
+    /// `usd` feature).
+    fn install_usd_interchange() {
         operandi_core::interchange::set_usd_exporter(operandi_usd::export);
         operandi_core::interchange::set_usd_importer(operandi_usd::import);
+    }
+    fn with_environment(environment: app_environment::AppEnvironment) -> Self {
+        Self::install_usd_interchange();
         Self {
             commands: command_handlers::registry(),
             kits: Default::default(),
@@ -1739,6 +1744,7 @@ impl Operandi {
             drop_action: Default::default(),
             item_list: Default::default(),
             drop_drag: None,
+            strip_pick: Default::default(),
             snapping: Default::default(),
             snapping_options: None,
             panel_popover: None,
@@ -3982,6 +3988,7 @@ impl eframe::App for Operandi {
         // Selection Fill Opacity / Selection Style for every view's drawing.
         theme::set_selection_fill(self.selection_preferences.fill_percent());
         self.sync_tag_shader_selection();
+        self.strip_pick.sync(&self.editor.scene);
         self.take_picker_color_units();
         self.poll_import();
         self.poll_choice(ctx);
@@ -4170,6 +4177,8 @@ fn main() -> eframe::Result {
     let environment = app_environment::AppEnvironment::capture();
     // Crash files go to <data folder>/crashes (OPERANDI_DEV_DATA for QA apps).
     bug_report::install_panic_hook(environment.paths().crashes());
+    // Kits' min_operandi is checked against this app's version.
+    operandi_core::kit_manifest::set_operandi_version(env!("CARGO_PKG_VERSION"));
     operandi_python::setup_meshops(environment.paths().data_root(), true);
     // Bulk thumbnail re-render (PB-114 look change): no window opens.
     let args = command_line_words(std::env::args_os().skip(1));

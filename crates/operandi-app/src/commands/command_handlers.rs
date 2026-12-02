@@ -820,9 +820,20 @@ fn build() -> Commands {
     menu_answers(&mut r);
     texture_tools(&mut r);
     answers(&mut r);
+    kit_downloads_and_libraries(&mut r);
     #[cfg(feature = "painting")]
     crate::painting::register(&mut r);
     r
+}
+
+/// Get Arnold Kit… (`operandi.kit.get`, kit_get_ui.rs) and the renderer
+/// library folders (`operandi.kit.libraryFolder`,
+/// kit_library_preferences.rs).
+fn kit_downloads_and_libraries(r: &mut Commands) {
+    on_words(r, &["operandi.kit.get"], |a, c| a.kit_get_command(c.rest));
+    on_words(r, &["operandi.kit.libraryFolder"], |a, c| {
+        a.kit_library_folder_command(c.rest)
+    });
 }
 
 /// Texture > Atlas Unwrap..., the bakes and Pad Texture to UVs...: the
@@ -1993,6 +2004,7 @@ fn subdivision_and_item_phrases(r: &mut Commands) {
     crate::schematic_ui::register(r);
     crate::pose_tool_ui::register(r);
     crate::skeleton_tool_ui::register(r);
+    crate::rigging::auto_rig_files_ui::register(r);
     crate::bind_dialog_ui::register(r);
     crate::influence_dialog_ui::register(r);
     crate::python_ui::register(r);

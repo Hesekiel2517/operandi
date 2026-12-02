@@ -16,6 +16,7 @@ use std::io::Write;
 use std::path::Path;
 
 mod abc;
+mod bvh;
 mod cad;
 #[cfg(test)]
 mod cad_tests;
@@ -248,9 +249,9 @@ pub fn script_export_format(name: &str) -> Option<ExportFormat> {
 
 /// Extensions accepted by `import`, lower case. The USD ones need the
 /// app's USD reader (`set_usd_importer`).
-pub const IMPORT_EXTENSIONS: [&str; 17] = [
+pub const IMPORT_EXTENSIONS: [&str; 18] = [
     "obj", "stl", "gltf", "glb", "geo", "ply", "fbx", "abc", "3mf", "lwo", "lws", "usd", "usda",
-    "usdc", "usdz", "svg", "svgz",
+    "usdc", "usdz", "svg", "svgz", "bvh",
 ];
 
 /// The USD file extensions, lower case.
@@ -460,6 +461,12 @@ pub fn import_with(path: &Path, usd: &UsdImportOptions) -> Result<Imported> {
         // LightWave scenes load the objects they name (lws.rs).
         "lws" => {
             let scene = lws::import(&bytes, path, turn, &mut notes)?;
+            return Ok(Imported { scene, notes });
+        }
+        // Motion capture comes in as keyed joints (bvh.rs), for the Auto
+        // Rig's retargeting.
+        "bvh" => {
+            let scene = bvh::import(&bytes, &mut notes)?;
             return Ok(Imported { scene, notes });
         }
         // SVG drawings come in as curves, at their real size (svg_read.rs).

@@ -69,6 +69,38 @@ meshes it joins. Tick **Override Defaults** to give that strip its own
 so its settings stay with it. Scripts use `meshblend.strip` with the id
 in the strip's tooltip.
 
+### Picking strips in the viewport
+
+Click **Pick Strips** at the top of **MeshBlend Strips** to pick strips by
+clicking them in the viewport. The button stays lit while it's on. Hover
+over a join and the whole strip lights up; click it to select it. Its row
+in the list is selected too and scrolls into view.
+
+- **Shift+click** adds a strip, and **Ctrl+click** adds or removes one.
+- **Double-click** a strip to select every strip of the MeshBlend.
+- Click anywhere else, including the result's other polygons and the
+  corner patches where strips meet, to clear the strip selection.
+
+A corner patch, where three strips meet, isn't a strip of its own, so it
+never lights up under the pointer. It shows selected once every strip
+that meets there is selected, for example after a double-click.
+
+Rows in **MeshBlend Strips** select the same strips, as in other lists:
+click one, Shift+click for a range, Ctrl+click to add or remove one.
+Selected strips show in the selection color in every 3D view.
+
+With several strips selected, changing **Override Defaults**, **Width** or
+**Profile** on one of them changes them all, and one undo puts them all
+back. Changing Width or Profile also turns Override Defaults on for each.
+
+The selection is kept while you move or edit the meshes. A strip that
+goes away leaves the selection, and isn't selected again if it comes back.
+Picking strips isn't an undo step. While Pick Strips is on, clicks in the
+viewport only pick strips, and the result's polygons are never selected
+for editing: change the shape through its sources. Pick Strips turns off
+when you select something other than the MeshBlend. In **Draft** output
+there are no strips, so it finds nothing.
+
 If a strip is too wide to fit on the meshes, MeshBlend narrows it and the
 **MeshBlend** row's tooltip says the width it used. If no strip fits at all,
 the joins are shown sharp, with a note. The shape never collapses.

@@ -48,7 +48,9 @@ extern "C" {
 /* v29 (node editing, NE-03): OC_EXPR_NODE and, at the end of OcSurface,
  * expr_sockets / expr_socket_count. Surfaces without free nodes render
  * exactly as in v28. */
-#define OC_ABI_VERSION 29
+/* v30 (render progress): OcControl.on_tile, the tile Cycles is rendering
+ * when it splits a big picture into tiles. NULL = not told, as in v29. */
+#define OC_ABI_VERSION 30
 
 /* Structs shared with Rust, for oc_struct_size. */
 enum {
@@ -746,6 +748,10 @@ typedef struct OcControl {
    * first, covering the region only (the whole picture without one).
    * Borrowed for the call. */
   void (*on_preview)(void *user, const float *rgba, uint32_t width, uint32_t height);
+  /* The tile being rendered when Cycles splits the picture into tiles (a
+   * big picture): x, y, width, height in pixels from the whole picture's
+   * top-left. width 0: no tile (it finished, or the picture is one tile). */
+  void (*on_tile)(void *user, uint32_t x, uint32_t y, uint32_t width, uint32_t height);
 } OcControl;
 
 /* Renders and fills rgba_out (width * height * 4 linear floats,
