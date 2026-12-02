@@ -8984,6 +8984,9 @@ mod replica_render_tests;
 mod snapshot_tests;
 
 #[cfg(test)]
+mod kit_renderer_3delight_match_tests;
+
+#[cfg(test)]
 mod kit_renderer_3delight_tests;
 
 #[cfg(test)]

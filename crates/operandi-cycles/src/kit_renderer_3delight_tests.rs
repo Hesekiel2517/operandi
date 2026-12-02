@@ -38,7 +38,7 @@ fn delight_kit() -> Option<PathBuf> {
 
 /// A Kits folder with the built Hydra kit and the 3Delight kit, when both
 /// are built.
-fn kit_with_3delight() -> Option<PathBuf> {
+pub(super) fn kit_with_3delight() -> Option<PathBuf> {
     let hydra = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../development/hydra/kit/hydra");
     let helper = hydra.join(format!(
         "bin/{}/operandi-hydra{}",
@@ -83,7 +83,7 @@ fn link(from: &std::path::Path, to: &std::path::Path) {
     let _ = std::os::windows::fs::symlink_dir(from, to);
 }
 
-fn delight(kits: &std::path::Path, caches: &std::path::Path) -> KitRenderer {
+pub(super) fn delight(kits: &std::path::Path, caches: &std::path::Path) -> KitRenderer {
     let mut state = KitState::default();
     state.enabled.insert("hydra".into());
     state.enabled.insert("delight".into());
@@ -112,7 +112,7 @@ fn turning_the_3delight_kit_off_removes_3delight() {
     let _ = std::fs::remove_dir_all(&caches);
 }
 
-fn temp(tag: &str) -> PathBuf {
+pub(super) fn temp(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("oc-3delight-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -122,7 +122,7 @@ fn temp(tag: &str) -> PathBuf {
 /// 3Delight's free licence runs one render at a time ("E5050 Cannot run
 /// more than one 3Delight free license at once"; the other picture comes
 /// back empty), so the render tests take turns.
-fn one_render_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+pub(super) fn one_render_at_a_time() -> std::sync::MutexGuard<'static, ()> {
     static RENDERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
     RENDERS.lock().unwrap_or_else(|e| e.into_inner())
 }

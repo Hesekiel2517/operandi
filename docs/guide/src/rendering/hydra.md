@@ -140,7 +140,15 @@ folder from a script, and `operandi.kit.disable id:delight` takes
 What to expect:
 
 - Materials render from their OpenPBR values, through 3Delight's own
-  MaterialX shaders, so colours come out close to Storm's.
+  MaterialX shaders. Image maps and lights come out as bright as in
+  Cycles, but **every surface looks glossier and paler than in Cycles**:
+  3Delight 2.9.220 gives the specular reflection of these shaders its
+  full strength at every angle (it ignores the material's IOR), so a
+  white sheen as bright as the lighting lies over the colours, and lit
+  sides look blown out. This is in 3Delight, not in your scene; Cycles
+  shows the materials as they are.
+- A scene with no lights renders by its environment alone, as in
+  Cycles (3Delight's own camera light is off).
 - The 3D view's live mode (**Display > Storm**) stays Storm only.
 
 ## Storm's settings
