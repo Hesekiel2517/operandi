@@ -16,8 +16,9 @@ use crate::mesh_stack_builtin::{check, choice, count, finite, xyz};
 use crate::meshop_types::{Field, FieldKind, OpContext, OpDef, Typed, TypedOp};
 use crate::teapot::TeapotParameters;
 use crate::{
-    CapsuleEnds, CapsuleParameters, ConeCap, ConeParameters, CubeShape, CylinderCap, CylinderShape,
-    EllipsoidParameters, Mesh, PolygonRepresentation, Result, SphereShape, TorusParameters,
+    CapsuleEnds, CapsuleParameters, ConeCap, ConeParameters, CubeRounding, CubeShape, CylinderCap,
+    CylinderShape, EllipsoidParameters, Mesh, PolygonRepresentation, Result, SphereShape,
+    TorusParameters,
 };
 use crate::{FalloffSample, FalloffSpacing, ShapeFalloff};
 use glam::DVec3;
@@ -176,7 +177,16 @@ pub struct CubeOp {
     pub segments_y: u32,
     #[serde(rename = "segmentsZ")]
     pub segments_z: u32,
-    /// The spine a falloff shapes the cube along.
+    /// Rounding (RC-01). Older scenes have none: a plain box.
+    #[serde(default)]
+    pub radius: f64,
+    #[serde(rename = "segmentsR", default = "rounding_segments")]
+    pub segments_r: u32,
+    #[serde(default = "sharp_on")]
+    pub sharp: bool,
+    #[serde(default)]
+    pub bulge: f64,
+    /// The rounding axis, and the spine a falloff shapes the cube along.
     pub axis: u32,
     #[serde(rename = "makeUVs")]
     pub make_uvs: bool,
@@ -209,6 +219,12 @@ impl CubeOp {
             position: vec3(self.cen_x, self.cen_y, self.cen_z, "Position")?,
             size: vec3(self.size_x, self.size_y, self.size_z, "Size")?,
             segments: [self.segments_x, self.segments_y, self.segments_z],
+            rounding: CubeRounding {
+                radius: self.radius,
+                segments: self.segments_r,
+                sharp: self.sharp,
+                bulge: self.bulge,
+            },
             make_uvs: self.make_uvs,
             axis: axis_of(self.axis)?,
             falloff: self.drive()?,
@@ -221,6 +237,7 @@ impl From<&CubeShape> for CubeOp {
             position: p,
             size,
             segments: [sx, sy, sz],
+            rounding,
             make_uvs,
             axis,
             falloff,
@@ -235,6 +252,10 @@ impl From<&CubeShape> for CubeOp {
             segments_x: sx,
             segments_y: sy,
             segments_z: sz,
+            radius: rounding.radius,
+            segments_r: rounding.segments,
+            sharp: rounding.sharp,
+            bulge: rounding.bulge,
             axis: axis as u32,
             make_uvs,
             falloff_scale: falloff.scale,
@@ -247,6 +268,12 @@ impl From<&CubeShape> for CubeOp {
             falloff: None,
         }
     }
+}
+fn rounding_segments() -> u32 {
+    CubeRounding::default().segments
+}
+fn sharp_on() -> bool {
+    CubeRounding::default().sharp
 }
 impl Default for CubeOp {
     fn default() -> Self {
@@ -282,9 +309,9 @@ pub struct SphereOp {
     pub sides: u32,
     pub segments: u32,
     pub axis: u32,
-    /// Sphere Mode: 0 Globe, 1 Tessellated.
+    /// Sphere Mode: 0 Globe, 1 Tessellated, 2 Quad Ball.
     pub method: u32,
-    /// Tessellated's Subdivision Level.
+    /// Tessellated's and Quad Ball's Subdivision Level.
     pub level: u32,
     #[serde(rename = "makeUVs")]
     pub make_uvs: bool,
@@ -313,8 +340,8 @@ pub struct SphereOp {
 }
 impl SphereOp {
     pub fn shape(&self) -> Result<SphereShape> {
-        if self.method > 1 {
-            return Err("Sphere Mode must be 0 (Globe) or 1 (Tessellated)".into());
+        if self.method > 2 {
+            return Err("Sphere Mode must be 0 (Globe), 1 (Tessellated) or 2 (Quad Ball)".into());
         }
         Ok(SphereShape {
             position: vec3(self.cen_x, self.cen_y, self.cen_z, "Position")?,
@@ -322,7 +349,8 @@ impl SphereOp {
             sides: self.sides,
             segments: self.segments,
             axis: axis_of(self.axis)?,
-            level: (self.method == 1).then_some(self.level),
+            level: (self.method > 0).then_some(self.level),
+            quad_ball: self.method == 2,
             make_uvs: self.make_uvs,
             falloff: self.drive()?,
         })
@@ -337,6 +365,7 @@ impl From<&SphereShape> for SphereOp {
             segments,
             axis,
             level,
+            quad_ball,
             make_uvs,
             falloff,
         } = *s;
@@ -350,7 +379,11 @@ impl From<&SphereShape> for SphereOp {
             sides,
             segments,
             axis: axis as u32,
-            method: u32::from(level.is_some()),
+            method: match (level, quad_ball) {
+                (None, _) => 0,
+                (Some(_), false) => 1,
+                (Some(_), true) => 2,
+            },
             level: level.unwrap_or(0),
             make_uvs,
             falloff_scale: falloff.scale,
@@ -1192,7 +1225,19 @@ pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
         "Segments",
         FieldKind::Count { min: 1, max: BIG },
     ));
-    cube.extend([axis(), make_uvs()]);
+    cube.extend([
+        Field::new("radius", "Radius", FieldKind::Distance),
+        count(
+            "segmentsR",
+            "Radius Segments",
+            1,
+            CubeRounding::MAX_SEGMENTS,
+        ),
+        check("sharp", "Sharp"),
+        number("bulge", "Bulge"),
+        axis(),
+        make_uvs(),
+    ]);
     cube.extend(falloff_fields());
 
     let mut sphere = position().to_vec();
@@ -1200,8 +1245,11 @@ pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
     sphere.extend([
         count("sides", "Sides", 3, BIG),
         count("segments", "Segments", 2, BIG),
-        // Quad Ball isn't built, so it's left out (UIC-117).
-        choice("method", "Sphere Mode", &["Globe", "Tessellated"]),
+        choice(
+            "method",
+            "Sphere Mode",
+            &["Globe", "Tessellated", "Quad Ball"],
+        ),
         count("level", "Subdivision Level", 0, 6),
         axis(),
         make_uvs(),
@@ -1472,6 +1520,66 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(SphereOp::from(&s).shape().unwrap(), s);
+        let s = SphereShape {
+            level: Some(2),
+            quad_ball: true,
+            ..Default::default()
+        };
+        assert_eq!(SphereOp::from(&s).shape().unwrap(), s);
+        let c = CubeShape {
+            rounding: CubeRounding {
+                radius: 0.1,
+                segments: 2,
+                sharp: false,
+                bulge: 0.3,
+            },
+            axis: 0,
+            ..Default::default()
+        };
+        assert_eq!(CubeOp::from(&c).shape().unwrap(), c);
+    }
+
+    /// A Cube op saved before rounding existed still loads, as a plain
+    /// box with the starting rounding values.
+    #[test]
+    fn cube_ops_without_rounding_still_load() {
+        let mut values = serde_json::to_value(CubeOp::default()).unwrap();
+        let map = values.as_object_mut().unwrap();
+        for key in ["radius", "segmentsR", "sharp", "bulge"] {
+            assert!(map.remove(key).is_some(), "{key}");
+        }
+        let op: CubeOp = serde_json::from_value(values).unwrap();
+        assert_eq!(op.shape().unwrap().rounding, CubeRounding::default());
+    }
+
+    #[test]
+    fn rounded_cube_and_quad_ball_ops_match_their_tools() {
+        let shape = CubeShape {
+            rounding: CubeRounding {
+                radius: 0.15,
+                ..Default::default()
+            },
+            segments: [2, 1, 3],
+            axis: 2,
+            ..Default::default()
+        };
+        let op = run(
+            "prim.cube.item",
+            serde_json::to_value(CubeOp::from(&shape)).unwrap(),
+        )
+        .unwrap();
+        same(&op, &shape.mesh().unwrap());
+        let shape = SphereShape {
+            level: Some(3),
+            quad_ball: true,
+            ..Default::default()
+        };
+        let op = run(
+            "prim.sphere.item",
+            serde_json::to_value(SphereOp::from(&shape)).unwrap(),
+        )
+        .unwrap();
+        same(&op, &shape.mesh().unwrap());
     }
 
     #[test]

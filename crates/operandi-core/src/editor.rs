@@ -187,8 +187,8 @@ pub struct Editor {
     pub cylinder_unit_resolution: Option<[u32; 2]>,
     /// Last dropped Cylinder caps (bottom, top) and axis.
     pub cylinder_shape: Option<([crate::CylinderCap; 2], usize)>,
-    /// Last dropped Sphere axis and mode.
-    pub sphere_shape: Option<(usize, Option<u32>)>,
+    /// Last dropped Sphere axis and mode (level, and Quad Ball or not).
+    pub sphere_shape: Option<(usize, Option<u32>, bool)>,
     /// Make UVs turned off at the last Drop of Cube, Sphere, Cylinder (in
     /// that order). Stored as "off" so the default is on.
     pub primitive_uvs_off: [bool; 3],
