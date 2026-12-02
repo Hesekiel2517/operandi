@@ -21,7 +21,10 @@ click **Edge Relax**. The run becomes a smooth curve:
 - Dragging **Offset** slides the run's second and second-to-last points
   outward along its end edges (inward for a negative Offset).
 
-A closed loop of edges, or a selection that branches, is refused.
+On a closed loop of edges (four or more), every point is smoothed from
+the points around it, worst first: a point pulled out of a round loop
+goes back onto the circle, and the corners of a square loop round off.
+Offset does nothing on a loop. A selection that branches is refused.
 
 ## Related
 

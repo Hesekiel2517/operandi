@@ -2296,8 +2296,17 @@ only; these readings are Operandi's own until measured.
   out along the end edges. Matches the spec's straight-end cases exactly
   and its symmetric zig-zag closely; the asymmetric cases (ERX2-A, B2)
   differ slightly: known differences until the rule is pinned down. Not built
-  yet: Tension, Depth, Propagate, Add Point. Closed loops are refused (the
-  reference's result there is a quirk; a clean rule needs Jason's OK).
+  yet: Tension, Depth, Propagate, Add Point. Closed loops: see ER-Q02.
+- **ER-Q02 Edge Relax on closed loops — approved deviation** (Jason,
+  2026-12-02: "design a proper close loop tool"). The reference treats a
+  loop as a chain with an arbitrary start and throws points across it;
+  Operandi doesn't copy that. Built: every point is recomputed once,
+  most-out-of-line first, from the two points on each side (leaving itself
+  out): a Hermite between its neighbours whose ends follow the circles
+  through the neighbouring points, sized to trace a circular arc, at its
+  chord place. A point pushed off a round loop goes back exactly onto
+  the circle; a clean round loop doesn't move; a square loop rounds off.
+  Offset does nothing on a loop. Loops of three edges are refused.
 - **TA1-Q04 Stop Negative Slide.** Built: negative amounts do nothing and
   each point stops at its rail's end (and merges there). Unclear whether
   it also stops at 100 %.

@@ -105,11 +105,71 @@ fn offset_slides_the_inner_ends_out_along_the_end_edges() {
 }
 
 #[test]
-fn short_closed_and_branching_selections_are_refused() {
+fn short_and_branching_selections_are_refused() {
     let m = zig_zag();
     // Two edges: too short.
     assert!(edge_relax_geometry(&m, &chain_edges(4)[1..3], 0.).is_err());
-    // A closed loop: the border of the grid.
+    // A branch: the chain plus an edge up from its middle.
+    let mut branch = chain_edges(4);
+    branch.push((7, 12));
+    assert!(edge_relax_geometry(&m, &branch, 0.).is_err());
+}
+
+/// A tube of `n` quads round, radius 1: ring 0 (points 0..n) at z 0,
+/// ring 1 at z 1.
+fn tube(n: u32) -> Mesh {
+    let mut vertices = Vec::new();
+    for z in 0..2 {
+        for k in 0..n {
+            let a = std::f64::consts::TAU * k as f64 / n as f64;
+            vertices.push(DVec3::new(a.cos(), a.sin(), z as f64));
+        }
+    }
+    let faces = (0..n)
+        .map(|k| {
+            let j = (k + 1) % n;
+            face(&[k, j, n + j, n + k])
+        })
+        .collect::<Vec<_>>();
+    Mesh {
+        vertices,
+        faces: faces.into(),
+        ..Default::default()
+    }
+}
+
+fn ring_edges(n: u32) -> Vec<(u32, u32)> {
+    (0..n).map(|k| (k, (k + 1) % n)).collect()
+}
+
+#[test]
+fn a_closed_loop_puts_a_pushed_point_back_on_its_circle() {
+    // ER-Q02 (approved deviation): every point of a loop is relaxed.
+    for n in [6, 8, 12] {
+        let clean = tube(n);
+        let mut pushed = clean.clone();
+        pushed.vertices[0] *= DVec3::new(1.4, 1.4, 1.);
+        pushed.vertices[0].z = 0.3;
+        let out = edge_relax_geometry(&pushed, &ring_edges(n), 0.).unwrap();
+        for (k, (a, b)) in clean.vertices.iter().zip(&out.vertices).enumerate() {
+            assert!(a.distance(*b) < 1e-9, "n {n}, point {k}: {b}");
+        }
+        // A clean round loop stays as it is.
+        let same = edge_relax_geometry(&clean, &ring_edges(n), 0.).unwrap();
+        assert!(
+            clean
+                .vertices
+                .iter()
+                .zip(&same.vertices)
+                .all(|(a, b)| a.distance(*b) < 1e-9)
+        );
+    }
+}
+
+#[test]
+fn a_square_loop_rounds_off_and_a_tiny_loop_is_refused() {
+    // The border of the zig-zag grid: a 4 x 2 rectangle of 12 points.
+    let m = zig_zag();
     let border = vec![
         (0, 1),
         (1, 2),
@@ -124,12 +184,23 @@ fn short_closed_and_branching_selections_are_refused() {
         (10, 5),
         (5, 0),
     ];
-    let err = edge_relax_geometry(&m, &border, 0.).unwrap_err();
-    assert!(err.contains("closed"), "{err}");
-    // A branch: the chain plus an edge up from its middle.
-    let mut branch = chain_edges(4);
-    branch.push((7, 12));
-    assert!(edge_relax_geometry(&m, &branch, 0.).is_err());
+    let out = edge_relax_geometry(&m, &border, 0.).unwrap();
+    // Corners move in; points off the loop stay.
+    assert!(
+        out.vertices[0].distance(m.vertices[0]) > 0.1,
+        "{}",
+        out.vertices[0]
+    );
+    for i in 6..9 {
+        assert!(near(out.vertices[i], m.vertices[i]));
+    }
+    // A triangle of edges is too small to be a loop.
+    let tri = Mesh {
+        vertices: vec![DVec3::ZERO, DVec3::X, DVec3::Y],
+        faces: vec![face(&[0, 1, 2])].into(),
+        ..Default::default()
+    };
+    assert!(edge_relax_geometry(&tri, &[(0, 1), (1, 2), (2, 0)], 0.).is_err());
 }
 
 #[test]
