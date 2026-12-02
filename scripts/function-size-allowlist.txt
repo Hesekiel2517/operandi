@@ -178,7 +178,6 @@
 237 crates/operandi-core/src/interchange/lwo.rs build
 228 crates/operandi-core/src/interchange/lwo.rs parse_lwo2
 175 crates/operandi-core/src/interchange/lwo.rs surface
-379 crates/operandi-core/src/interchange/lwo_write.rs write
 252 crates/operandi-core/src/interchange/lws.rs export
 186 crates/operandi-core/src/interchange/ply.rs read
 204 crates/operandi-core/src/interchange/step.rs write
