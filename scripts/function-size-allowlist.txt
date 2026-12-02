@@ -15,7 +15,6 @@
 196 crates/operandi-app/src/commands/command_handlers.rs menu_commands
 269 crates/operandi-app/src/commands/command_handlers.rs tables
 205 crates/operandi-app/src/commands/mcp.rs mcp_begin
-1054 crates/operandi-app/src/commands/qa.rs offscreen
 156 crates/operandi-app/src/controls/colour_field.rs show
 431 crates/operandi-app/src/controls/tree_list.rs body
 163 crates/operandi-app/src/create_tools/cone_panel.rs form
@@ -25,7 +24,6 @@
 165 crates/operandi-app/src/create_tools/primitive_panel.rs radial_form
 151 crates/operandi-app/src/create_tools/solid_sketch_ui.rs form
 325 crates/operandi-app/src/deformers/deform_panel.rs deform_finish_form
-974 crates/operandi-app/src/deformers/falloff_panel.rs layer_items
 155 crates/operandi-app/src/edges/edge_panel.rs edge_bevel_property
 153 crates/operandi-app/src/edges/edge_panel.rs form
 333 crates/operandi-app/src/files/file_chooser.rs start

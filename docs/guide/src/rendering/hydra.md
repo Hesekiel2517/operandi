@@ -231,7 +231,9 @@ so it also works over SSH or with no desktop running. It needs Mesa's
 (or your driver's) EGL and OpenGL 4.5, and your user must be allowed to
 use the graphics card: on most distributions that means being in the
 `render` group. If Storm can't start, the render's error (or the view's
-"Storm stopped" note) says which of these is missing.
+"Storm stopped" note) says which of these is missing. The Linux
+download (the AppImage) carries the kit inside it; there is nothing
+extra to install.
 
 ## For kit authors: seeing what Storm got
 
