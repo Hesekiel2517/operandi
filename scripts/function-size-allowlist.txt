@@ -310,7 +310,6 @@
 194 crates/operandi-core/src/uv/uv_charts.rs charts
 171 crates/operandi-core/src/uv/uv_edit.rs plan
 189 crates/operandi-core/src/uv/uv_ops.rs script_command
-508 crates/operandi-core/src/uv/uv_ops.rs uv_op
 163 crates/operandi-core/src/uv/uv_peel.rs peel_mesh
 157 crates/operandi-core/src/uv/uv_project.rs project_mesh
 204 crates/operandi-core/src/uv/uv_relax.rs relax_mesh
