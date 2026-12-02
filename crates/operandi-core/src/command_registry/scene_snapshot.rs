@@ -225,6 +225,7 @@ fn snapshot(scene: &crate::Scene, geometry: &Geometry) -> Value {
         "environment": environment(scene),
         "lights": lights(scene),
         "scatters": scatters(scene),
+        "kit_items": crate::kits::kit_items::snapshot(scene, rows),
         "outputs": outputs(&tree),
         "meshes": meshes,
     })

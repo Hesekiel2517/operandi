@@ -526,6 +526,7 @@ impl Operandi {
             Some(i) if i.replicator.is_some() => vec![crate::replicator_ui::REPLICATOR_TAB],
             Some(i) if i.volume.is_some() => vec![crate::volume_ui::VOLUME_TAB],
             Some(i) if i.splats.is_some() => vec![crate::splat_ui::SPLATS_TAB],
+            Some(i) if i.kit.is_some() => vec![crate::items::kit_item_ui::KIT_ITEM_TAB],
             Some(i) if i.is_falloff() => vec![crate::mesh_stack_falloff_ui::FALLOFF_TAB],
             // ENVIRONMENT-PLACEMENT §2: only its own tab (Intensity, the
             // Visible to … switches and the LPE label); no Transform and
@@ -1027,6 +1028,8 @@ impl Operandi {
             self.volume_properties(ui, item);
         } else if item.splats.is_some() {
             self.splat_properties(ui, item);
+        } else if item.kit.is_some() {
+            self.kit_item_properties(ui, item);
         } else if item.is_falloff() {
             self.falloff_item_rows(ui, item.id, None);
         } else if operandi_core::muscle::is_muscle(item) {

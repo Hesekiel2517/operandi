@@ -18,6 +18,7 @@ pub(crate) mod item_list_header_tests;
 pub(crate) mod item_list_ui;
 pub(crate) mod item_transform_ui;
 pub(crate) mod items_tree;
+pub(crate) mod kit_item_ui;
 #[cfg(test)]
 pub(crate) mod mesh_stack_falloff_tests;
 pub(crate) mod mesh_stack_falloff_ui;

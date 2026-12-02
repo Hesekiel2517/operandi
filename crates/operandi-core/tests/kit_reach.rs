@@ -139,21 +139,21 @@ fn reach() -> Vec<Reach> {
             ),
         ),
         r(
+            "Item kinds",
+            Yes,
+            "[[item]]",
+            (
+                "crates/operandi-core/src/kits/kit_items.rs",
+                "pub struct KitItemKind",
+            ),
+        ),
+        r(
             "File exporters",
             Planned,
             "",
             (
                 "crates/operandi-core/src/interchange/mod.rs",
                 "pub enum ExportFormat",
-            ),
-        ),
-        r(
-            "Item kinds",
-            Planned,
-            "",
-            (
-                "crates/operandi-core/src/scene_items/kit_item.rs",
-                "pub struct KitItem",
             ),
         ),
         r(

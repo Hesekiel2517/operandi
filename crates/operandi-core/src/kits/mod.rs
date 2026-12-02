@@ -8,6 +8,7 @@ pub mod kit_folder;
 pub mod kit_get;
 pub mod kit_hydra;
 pub mod kit_import;
+pub mod kit_items;
 pub mod kit_live;
 pub mod kit_manifest;
 pub mod kit_meshop;

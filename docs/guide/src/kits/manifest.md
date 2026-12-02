@@ -15,7 +15,7 @@ written for. A newer Operandi keeps loading older kits unchanged.
 |---|---|---|
 | 1 | `[kit]`, `[[importer]]`, helper protocol 1 | first kit release |
 | 2 | `[[command]]` and `[[command.arg]]`; `[[menu]]`, `[[panel]]`, `[[panel.field]]`, `[[panel.button]]` | kit commands; the Kits menu and kit panels |
-| 3 | `[[renderer]]`, helper protocol 2; `[hydra]` (December 2026) | renderer kits; Hydra plug-in kits |
+| 3 | `[[renderer]]`, helper protocol 2; `[hydra]`, `[[item]]` (December 2026) | renderer kits; Hydra plug-in kits; kit item kinds |
 
 - A kit for a **newer** API than the running Operandi is refused with
   "This kit needs kit API N; this Operandi has API M. Update Operandi to
@@ -184,6 +184,19 @@ is in [renderers](renderers.md); the scene format the helper reads is
 | `discover` | true/false | no | The helper lists its renderers (`<helper> list`). |
 | `live` | true/false | no | The helper runs live sessions; the Preview window draws with it. |
 | `[renderer.helper]` | table | yes | Platform keys and paths as for `[importer.helper]`. |
+
+## [[item]]
+
+API 3. One table per item kind, its fields first and `[[item.field]]`
+tables last. The full behaviour is on [item kinds](items.md).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `name` | text | yes | Letters and digits, starting lower case; the item type is `<kit id>.<name>`. |
+| `label` | text | yes | The new item's name and its Properties tab heading. |
+| `version` | integer | no | Default 1; saved on each item. |
+| `size` | three numbers | no | Its box in metres, centred on its origin; default `[1.0, 1.0, 1.0]`. |
+| `[[item.field]]` | tables | no | As `[[meshop.field]]`. |
 
 ## [hydra]
 

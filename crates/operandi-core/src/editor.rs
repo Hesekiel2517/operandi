@@ -7,6 +7,7 @@ mod context;
 mod dispatch;
 mod dispatch_commands;
 mod dispatch_items;
+mod dispatch_kit_items;
 mod dispatch_routes;
 mod finish;
 mod history;
