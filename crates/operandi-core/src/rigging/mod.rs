@@ -29,6 +29,7 @@ pub mod ik_commands;
 pub mod ik_joint;
 pub mod ik_switch;
 pub mod muscle;
+pub mod muscle_collide;
 pub mod muscle_commands;
 pub mod muscle_rig;
 pub mod pose_tool;
