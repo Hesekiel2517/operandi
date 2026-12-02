@@ -917,7 +917,6 @@ impl Operandi {
         // its strip floats over the views instead.
         // TMB-13: the strip edge's drag, whichever mode is showing.
         self.strip_edge_gesture(ui.ctx(), ui.max_rect().left());
-        let mode = self.toolbar_mode();
         let bar = crate::toolbar_mode::bar_column(tree).filter(|_| {
             !matches!(
                 self.panel_maximized,
@@ -927,25 +926,24 @@ impl Operandi {
         let mut hid = Vec::new();
         if let Some(bar) = &bar {
             self.lay_bar(tree, bar);
-            use crate::toolbar_mode::ToolbarMode;
             if self.bar_props_away() && tree.tiles.is_visible(bar.props) {
                 tree.tiles.set_visible(bar.props, false);
                 hid.push(bar.props);
             }
-            if mode == ToolbarMode::Collapsed && tree.tiles.is_visible(bar.split) {
-                tree.tiles.set_visible(bar.split, false);
-                hid.push(bar.split);
-            }
+            // Collapsed keeps its column, the strip's width, so the views
+            // start after it and nothing of theirs sits under the tabs
+            // (Sylvain, 2026-12-02).
         }
         self.toolbar.narrow_frame = !hid.is_empty();
         let laid = bar.is_some();
+        self.toolbar.collapsed_column = collapsed_bar && laid;
         self.draw_tree(ui, tree, requests, count, None, true);
         for id in hid {
             tree.tiles.set_visible(id, true);
         }
-        // Collapsed: the strip floats over the views' left edge.
-        // (When the column couldn't be hidden, the bar's own pane shows
-        // the strip instead.)
+        // Collapsed: the strip is drawn in its own column, on its own
+        // layer so its pop-out can open over the views. (Without a laid
+        // column, the bar's own pane shows the strip instead.)
         if collapsed_bar && laid {
             self.collapsed_float(ui);
         } else if tree.tiles.find_pane(&Pane::Toolbox).is_some()
