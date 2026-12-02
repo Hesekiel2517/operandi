@@ -4634,65 +4634,62 @@ mod ffi {
             .into_owned()
     }
 
-    pub fn render(
-        meshes: &[RenderMesh],
-        s: &Settings,
-        mut rgba: Vec<f32>,
-        control: &RenderControl,
-        session: Option<&mut RawSession>,
-    ) -> Result<Image> {
-        check_abi()?;
-        let v = |d: glam::DVec3| d.as_vec3().to_array();
-        // Everything a surface points at, kept alive for the whole call.
-        struct Owned {
-            exprs: Vec<OcExpr>,
-            // Owns the strings `path_ptrs` points at.
-            _paths: Vec<CString>,
-            path_ptrs: Vec<*const c_char>,
-            _attributes: Vec<CString>,
-            attribute_ptrs: Vec<*const c_char>,
-            graph: Option<OwnedGraph>,
+    /// A point or direction as the three floats the C side reads.
+    fn vec3f(d: glam::DVec3) -> [f32; 3] {
+        d.as_vec3().to_array()
+    }
+
+    // Everything a surface points at, kept alive for the whole call.
+    struct OwnedSurface {
+        exprs: Vec<OcExpr>,
+        // Owns the strings `path_ptrs` points at.
+        _paths: Vec<CString>,
+        path_ptrs: Vec<*const c_char>,
+        _attributes: Vec<CString>,
+        attribute_ptrs: Vec<*const c_char>,
+        graph: Option<OwnedGraph>,
+    }
+
+    impl OwnedSurface {
+        fn of(sh: &super::RenderShader) -> Self {
+            let paths: Vec<CString> = sh
+                .images
+                .iter()
+                .map(|p| CString::new(p.as_str()).unwrap_or_default())
+                .collect();
+            let path_ptrs = paths.iter().map(|p| p.as_ptr()).collect();
+            let attributes: Vec<CString> = sh
+                .attributes
+                .iter()
+                .map(|a| CString::new(a.as_str()).unwrap_or_default())
+                .collect();
+            OwnedSurface {
+                exprs: sh
+                    .ops
+                    .iter()
+                    .map(|o| OcExpr {
+                        op: o.op,
+                        mode: o.mode,
+                        a: o.a,
+                        b: o.b,
+                        fac: o.fac,
+                        value: o.value,
+                        image: o.image,
+                        xform: o.xform,
+                    })
+                    .collect(),
+                _paths: paths,
+                path_ptrs,
+                attribute_ptrs: attributes.iter().map(|a| a.as_ptr()).collect(),
+                _attributes: attributes,
+                graph: sh.node_graph.as_ref().map(OwnedGraph::of),
+            }
         }
-        let owned: Vec<Option<Owned>> = meshes
-            .iter()
-            .map(|m| {
-                m.shader.as_ref().map(|sh| {
-                    let paths: Vec<CString> = sh
-                        .images
-                        .iter()
-                        .map(|p| CString::new(p.as_str()).unwrap_or_default())
-                        .collect();
-                    let path_ptrs = paths.iter().map(|p| p.as_ptr()).collect();
-                    let attributes: Vec<CString> = sh
-                        .attributes
-                        .iter()
-                        .map(|a| CString::new(a.as_str()).unwrap_or_default())
-                        .collect();
-                    Owned {
-                        exprs: sh
-                            .ops
-                            .iter()
-                            .map(|o| OcExpr {
-                                op: o.op,
-                                mode: o.mode,
-                                a: o.a,
-                                b: o.b,
-                                fac: o.fac,
-                                value: o.value,
-                                image: o.image,
-                                xform: o.xform,
-                            })
-                            .collect(),
-                        _paths: paths,
-                        path_ptrs,
-                        attribute_ptrs: attributes.iter().map(|a| a.as_ptr()).collect(),
-                        _attributes: attributes,
-                        graph: sh.node_graph.as_ref().map(OwnedGraph::of),
-                    }
-                })
-            })
-            .collect();
-        let surface_groups: Vec<Option<CString>> = meshes
+    }
+
+    /// Each mesh's light group name, kept alive for the call.
+    fn surface_groups(meshes: &[RenderMesh]) -> Vec<Option<CString>> {
+        meshes
             .iter()
             .map(|m| {
                 m.shader
@@ -4700,95 +4697,110 @@ mod ffi {
                     .and_then(|s| s.lightgroup.as_deref())
                     .and_then(|g| CString::new(g).ok())
             })
-            .collect();
-        let surfaces: Vec<Option<OcSurface>> = meshes
-            .iter()
-            .zip(&owned)
-            .zip(&surface_groups)
-            .map(|((m, o), group)| {
-                let (sh, o) = (m.shader.as_ref()?, o.as_ref()?);
-                let beam = sh.volume;
-                Some(OcSurface {
-                    exprs: o.exprs.as_ptr(),
-                    expr_count: o.exprs.len() as u32,
-                    inputs: sh.inputs,
-                    images: o.path_ptrs.as_ptr(),
-                    image_count: o.path_ptrs.len() as u32,
-                    visible_to_camera: sh.visible_to_camera as u32,
-                    visible_to_diffuse: sh.visible_to_diffuse as u32,
-                    visible_to_glossy: sh.visible_to_glossy as u32,
-                    visible_to_transmission: sh.visible_to_transmission as u32,
-                    cast_shadows: sh.cast_shadows as u32,
-                    shadow_catcher: sh.shadow_catcher as u32,
-                    image_filters: sh.image_filters.as_ptr(),
-                    image_raw: sh.image_raw.as_ptr(),
-                    bump: sh.bump,
-                    normal_map: sh.normal_map,
-                    displacement: sh.displacement,
-                    coat_bump: sh.coat_bump,
-                    transparency_mode: sh.transparency_mode,
-                    transparency_amount: sh.transparency_amount,
-                    transparency_color: sh.transparency_color,
-                    refraction_ior: sh.refraction_ior,
-                    refraction_roughness: sh.refraction_roughness,
-                    volume: beam.is_some() as u32,
-                    volume_color: beam.map_or([0.0; 3], |b| b.color),
-                    volume_density: beam.map_or(0.0, |b| b.density),
-                    volume_attenuation: beam.map_or(0.0, |b| b.attenuation),
-                    volume_origin: beam.map_or([0.0; 3], |b| b.origin),
-                    lightgroup: group.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
-                    image_vectors: sh.image_vectors.as_ptr(),
-                    image_extensions: sh.image_extensions.as_ptr(),
-                    holdout: sh.look.holdout,
-                    fog_type: sh.look.fog.map_or(0, |f| f.kind),
-                    fog_color: sh.look.fog.map_or([0.0; 3], |f| f.color),
-                    fog_use_environment: sh.look.fog.is_some_and(|f| f.use_environment) as u32,
-                    fog_start: sh.look.fog.map_or(0.0, |f| f.start),
-                    fog_end: sh.look.fog.map_or(0.0, |f| f.end),
-                    fog_density: sh.look.fog.map_or(0.0, |f| f.density),
-                    ramps: sh.ramps.as_ptr().cast(),
-                    ramp_count: sh.ramps.len() as u32,
-                    attributes: o.attribute_ptrs.as_ptr(),
-                    attribute_count: o.attribute_ptrs.len() as u32,
-                    rounded_edge: sh.rounded_edge,
-                    absorption_color: sh.absorption.0,
-                    absorption_density: sh.absorption.1,
-                    nodes: o
-                        .graph
-                        .as_ref()
-                        .map_or(std::ptr::null(), |g| g.nodes.as_ptr()),
-                    node_count: o.graph.as_ref().map_or(0, |g| g.nodes.len() as u32),
-                    node_links: o
-                        .graph
-                        .as_ref()
-                        .map_or(std::ptr::null(), |g| g.links.as_ptr()),
-                    node_link_count: o.graph.as_ref().map_or(0, |g| g.links.len() as u32),
-                    node_mix: sh.node_graph.as_ref().map_or(-1, |g| g.mix),
-                    scatter_color: sh.scatter.0,
-                    scatter_density: sh.scatter.1,
-                    scatter_anisotropy: sh.scatter.2,
-                    thin_wall: sh.thin_wall as u32,
-                    glass_principled: sh.glass_principled as u32,
-                    output_groups: sh.output_groups,
-                    values: sh.values,
-                    expr_sockets: o
-                        .graph
-                        .as_ref()
-                        .map_or(std::ptr::null(), |g| g.sockets.as_ptr()),
-                    expr_socket_count: o.graph.as_ref().map_or(0, |g| g.sockets.len() as u32),
-                })
-            })
-            .collect();
-        // Cryptomatte names, kept alive for the call.
+            .collect()
+    }
+
+    /// One mesh's surface as the C side reads it; `None` without a shader.
+    /// Its pointers borrow from the mesh, `o` and `group`.
+    fn oc_surface(
+        m: &RenderMesh,
+        o: &Option<OwnedSurface>,
+        group: &Option<CString>,
+    ) -> Option<OcSurface> {
+        let (sh, o) = (m.shader.as_ref()?, o.as_ref()?);
+        let beam = sh.volume;
+        Some(OcSurface {
+            exprs: o.exprs.as_ptr(),
+            expr_count: o.exprs.len() as u32,
+            inputs: sh.inputs,
+            images: o.path_ptrs.as_ptr(),
+            image_count: o.path_ptrs.len() as u32,
+            visible_to_camera: sh.visible_to_camera as u32,
+            visible_to_diffuse: sh.visible_to_diffuse as u32,
+            visible_to_glossy: sh.visible_to_glossy as u32,
+            visible_to_transmission: sh.visible_to_transmission as u32,
+            cast_shadows: sh.cast_shadows as u32,
+            shadow_catcher: sh.shadow_catcher as u32,
+            image_filters: sh.image_filters.as_ptr(),
+            image_raw: sh.image_raw.as_ptr(),
+            bump: sh.bump,
+            normal_map: sh.normal_map,
+            displacement: sh.displacement,
+            coat_bump: sh.coat_bump,
+            transparency_mode: sh.transparency_mode,
+            transparency_amount: sh.transparency_amount,
+            transparency_color: sh.transparency_color,
+            refraction_ior: sh.refraction_ior,
+            refraction_roughness: sh.refraction_roughness,
+            volume: beam.is_some() as u32,
+            volume_color: beam.map_or([0.0; 3], |b| b.color),
+            volume_density: beam.map_or(0.0, |b| b.density),
+            volume_attenuation: beam.map_or(0.0, |b| b.attenuation),
+            volume_origin: beam.map_or([0.0; 3], |b| b.origin),
+            lightgroup: group.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
+            image_vectors: sh.image_vectors.as_ptr(),
+            image_extensions: sh.image_extensions.as_ptr(),
+            holdout: sh.look.holdout,
+            fog_type: sh.look.fog.map_or(0, |f| f.kind),
+            fog_color: sh.look.fog.map_or([0.0; 3], |f| f.color),
+            fog_use_environment: sh.look.fog.is_some_and(|f| f.use_environment) as u32,
+            fog_start: sh.look.fog.map_or(0.0, |f| f.start),
+            fog_end: sh.look.fog.map_or(0.0, |f| f.end),
+            fog_density: sh.look.fog.map_or(0.0, |f| f.density),
+            ramps: sh.ramps.as_ptr().cast(),
+            ramp_count: sh.ramps.len() as u32,
+            attributes: o.attribute_ptrs.as_ptr(),
+            attribute_count: o.attribute_ptrs.len() as u32,
+            rounded_edge: sh.rounded_edge,
+            absorption_color: sh.absorption.0,
+            absorption_density: sh.absorption.1,
+            nodes: o
+                .graph
+                .as_ref()
+                .map_or(std::ptr::null(), |g| g.nodes.as_ptr()),
+            node_count: o.graph.as_ref().map_or(0, |g| g.nodes.len() as u32),
+            node_links: o
+                .graph
+                .as_ref()
+                .map_or(std::ptr::null(), |g| g.links.as_ptr()),
+            node_link_count: o.graph.as_ref().map_or(0, |g| g.links.len() as u32),
+            node_mix: sh.node_graph.as_ref().map_or(-1, |g| g.mix),
+            scatter_color: sh.scatter.0,
+            scatter_density: sh.scatter.1,
+            scatter_anisotropy: sh.scatter.2,
+            thin_wall: sh.thin_wall as u32,
+            glass_principled: sh.glass_principled as u32,
+            output_groups: sh.output_groups,
+            values: sh.values,
+            expr_sockets: o
+                .graph
+                .as_ref()
+                .map_or(std::ptr::null(), |g| g.sockets.as_ptr()),
+            expr_socket_count: o.graph.as_ref().map_or(0, |g| g.sockets.len() as u32),
+        })
+    }
+
+    /// The Cryptomatte names of each mesh (object, asset, material), kept
+    /// alive for the call.
+    fn mesh_names(meshes: &[RenderMesh]) -> Vec<[CString; 3]> {
         let c = |t: &str| CString::new(t.replace('\0', "")).unwrap_or_default();
-        let names: Vec<[CString; 3]> = meshes
+        meshes
             .iter()
             .map(|m| [c(&m.name), c(&m.asset_name), c(&m.material_name)])
-            .collect();
-        let raw: Vec<OcMesh> = meshes
+            .collect()
+    }
+
+    /// The meshes as the C side reads them. Their pointers borrow from
+    /// `meshes`, `surfaces` and `names`.
+    fn oc_meshes(
+        meshes: &[RenderMesh],
+        surfaces: &[Option<OcSurface>],
+        names: &[[CString; 3]],
+    ) -> Vec<OcMesh> {
+        meshes
             .iter()
-            .zip(&surfaces)
-            .zip(&names)
+            .zip(surfaces)
+            .zip(names)
             .map(|((m, surface), names)| OcMesh {
                 name: names[0].as_ptr(),
                 asset_name: names[1].as_ptr(),
@@ -4836,30 +4848,32 @@ mod ffi {
                     std::ptr::null()
                 },
             })
-            .collect();
-        // Keep the C string alive for the whole call.
-        let resources = super::resource_path()
-            .and_then(|p| CString::new(p.to_string_lossy().into_owned()).ok());
-        // IES texts, kept alive for the whole call; NUL bytes can't be in a
-        // C string, so such a file is dropped (the light renders plain).
-        let ies: Vec<Option<CString>> = s
-            .lights
+            .collect()
+    }
+
+    // IES texts, kept alive for the whole call; NUL bytes can't be in a
+    // C string, so such a file is dropped (the light renders plain).
+    fn ies_texts(s: &Settings) -> Vec<Option<CString>> {
+        s.lights
             .iter()
             .flatten()
             .map(|l| l.ies.as_deref().and_then(|t| CString::new(t).ok()))
-            .collect();
-        // Light groups and gobo layers, kept alive for the call.
-        // Per light: its light group name, its gobo layer image paths, raw
-        // pointers to those paths, and each layer's blend mode and opacity.
-        type LightExtras = (
-            Option<CString>,
-            Vec<CString>,
-            Vec<*const c_char>,
-            Vec<u32>,
-            Vec<f32>,
-        );
-        let light_extras: Vec<LightExtras> = s
-            .lights
+            .collect()
+    }
+
+    // Light groups and gobo layers, kept alive for the call.
+    // Per light: its light group name, its gobo layer image paths, raw
+    // pointers to those paths, and each layer's blend mode and opacity.
+    type LightExtras = (
+        Option<CString>,
+        Vec<CString>,
+        Vec<*const c_char>,
+        Vec<u32>,
+        Vec<f32>,
+    );
+
+    fn light_extras(s: &Settings) -> Vec<LightExtras> {
+        s.lights
             .iter()
             .flatten()
             .map(|l| {
@@ -4874,13 +4888,17 @@ mod ffi {
                 let opacities = l.layers.iter().map(|(.., o)| *o).collect();
                 (group, images, ptrs, blends, opacities)
             })
-            .collect();
-        let lights: Vec<OcLight> = s
-            .lights
+            .collect()
+    }
+
+    /// The scene's lights as the C side reads them. Their pointers borrow
+    /// from `ies` and `extras`.
+    fn oc_lights(s: &Settings, ies: &[Option<CString>], extras: &[LightExtras]) -> Vec<OcLight> {
+        s.lights
             .iter()
             .flatten()
-            .zip(&ies)
-            .zip(&light_extras)
+            .zip(ies)
+            .zip(extras)
             .map(|((l, ies), extra)| {
                 use super::LightShape;
                 let (kind, angle, radius, spot_size, spot_blend, size, ellipse) = match l.shape {
@@ -4910,10 +4928,10 @@ mod ffi {
                 |(l, (ies, extra), kind, angle, radius, spot_size, spot_blend, size, ellipse)| {
                     OcLight {
                         kind,
-                        position: v(l.position),
-                        right: v(l.right),
-                        up: v(l.up),
-                        direction: v(l.direction),
+                        position: vec3f(l.position),
+                        right: vec3f(l.right),
+                        up: vec3f(l.up),
+                        direction: vec3f(l.direction),
                         strength: l.strength,
                         angle,
                         radius,
@@ -4943,85 +4961,47 @@ mod ffi {
                     }
                 },
             )
-            .collect();
-        // LP-22: a picture per light group, written by the C side.
-        let group_names: Vec<CString> = s
-            .light_groups
-            .iter()
-            .filter_map(|g| CString::new(g.as_str()).ok())
-            .collect();
-        let group_name_ptrs: Vec<*const c_char> = group_names.iter().map(|c| c.as_ptr()).collect();
-        // Group D: the world's light group (Light Path Expressions).
-        let world_group: Option<CString> = s
-            .world_lightgroup
-            .as_deref()
-            .and_then(|g| CString::new(g).ok());
-        let mut group_pixels: Vec<Vec<f32>> = group_names
-            .iter()
-            .map(|_| vec![0.0; s.width as usize * s.height as usize * 4])
-            .collect();
-        let group_out_ptrs: Vec<*mut f32> =
-            group_pixels.iter_mut().map(|p| p.as_mut_ptr()).collect();
-        // Render Output passes, written by the C side.
-        let pass_codes: Vec<u32> = s.passes.iter().map(|p| *p as u32).collect();
-        let mut pass_pixels: Vec<Vec<f32>> = s
-            .passes
-            .iter()
-            .map(|_| vec![0.0; s.width as usize * s.height as usize * 4])
-            .collect();
-        let pass_out_ptrs: Vec<*mut f32> = pass_pixels.iter_mut().map(|p| p.as_mut_ptr()).collect();
-        // Material values (OC_VALUE_*), written like the passes.
-        let value_codes: Vec<u32> = s.values.iter().map(|v| v.index() as u32).collect();
-        let mut value_pixels: Vec<Vec<f32>> = s
-            .values
-            .iter()
-            .map(|_| vec![0.0; s.width as usize * s.height as usize * 4])
-            .collect();
-        let value_out_ptrs: Vec<*mut f32> =
-            value_pixels.iter_mut().map(|p| p.as_mut_ptr()).collect();
-        let mut manifests: Vec<(u32, String)> = Vec::new();
-        let aspect = s.width as f64 / s.height.max(1) as f64;
-        // Cycles' orthographic view plane is sized by its shorter side.
-        let ortho_half_short = s.view.orthographic.map_or(0.0, |half_h| {
-            if aspect >= 1.0 {
-                half_h
-            } else {
-                half_h * aspect
-            }
-        });
-        let bounces = s.light_paths.bounce_limits(s.rays.depths);
-        // Cycles' sky is Z-up: Operandi (x, y, z) is its (x, -z, y), with
-        // `item_inverse` applied (identity for a scene's environment).
-        let sky_frame = |l: &super::EnvironmentLayer| {
-            let zup = glam::DMat3::from_cols(
-                glam::DVec3::new(1.0, 0.0, 0.0),
-                glam::DVec3::new(0.0, 0.0, 1.0),
-                glam::DVec3::new(0.0, -1.0, 0.0),
-            );
-            zup * l.item_inverse
-        };
-        let rows = |m: glam::DMat3| {
-            let mut out = [0.0f32; 9];
-            for r in 0..3 {
-                let row = m.row(r);
-                out[r * 3] = row.x as f32;
-                out[r * 3 + 1] = row.y as f32;
-                out[r * 3 + 2] = row.z as f32;
-            }
-            out
-        };
-        // Cycles stores 2π - r and then places the sun at
-        // (-cos e sin(2π - r), cos e cos(2π - r), sin e), which is
-        // (cos e sin r, cos e cos r, sin e).
-        let sun_angles = |l: &super::EnvironmentLayer| {
-            l.sky.as_ref().map_or((0.0, 0.0), |s| {
-                let d = (sky_frame(l) * s.toward_sun).normalize_or_zero();
-                let e = d.z.clamp(-1.0, 1.0).asin();
-                let r = d.x.atan2(d.y);
-                (e as f32, r as f32)
-            })
-        };
-        // Image paths and layer arrays live until the render returns.
+            .collect()
+    }
+
+    // Cycles' sky is Z-up: Operandi (x, y, z) is its (x, -z, y), with
+    // `item_inverse` applied (identity for a scene's environment).
+    fn sky_frame(l: &super::EnvironmentLayer) -> glam::DMat3 {
+        let zup = glam::DMat3::from_cols(
+            glam::DVec3::new(1.0, 0.0, 0.0),
+            glam::DVec3::new(0.0, 0.0, 1.0),
+            glam::DVec3::new(0.0, -1.0, 0.0),
+        );
+        zup * l.item_inverse
+    }
+
+    /// A matrix as nine floats, row by row.
+    fn rows(m: glam::DMat3) -> [f32; 9] {
+        let mut out = [0.0f32; 9];
+        for r in 0..3 {
+            let row = m.row(r);
+            out[r * 3] = row.x as f32;
+            out[r * 3 + 1] = row.y as f32;
+            out[r * 3 + 2] = row.z as f32;
+        }
+        out
+    }
+
+    // Cycles stores 2π - r and then places the sun at
+    // (-cos e sin(2π - r), cos e cos(2π - r), sin e), which is
+    // (cos e sin r, cos e cos r, sin e).
+    fn sun_angles(l: &super::EnvironmentLayer) -> (f32, f32) {
+        l.sky.as_ref().map_or((0.0, 0.0), |s| {
+            let d = (sky_frame(l) * s.toward_sun).normalize_or_zero();
+            let e = d.z.clamp(-1.0, 1.0).asin();
+            let r = d.x.atan2(d.y);
+            (e as f32, r as f32)
+        })
+    }
+
+    /// The image paths of the world's texture layers, in order, kept alive
+    /// until the render returns.
+    fn env_paths(s: &Settings) -> Result<Vec<CString>> {
         let mut env_paths: Vec<CString> = Vec::new();
         for l in &s.world {
             for t in &l.layers {
@@ -5030,11 +5010,16 @@ mod ffi {
                 }
             }
         }
+        Ok(env_paths)
+    }
+
+    /// Each environment's texture layers as the C side reads them; image
+    /// layers point into `env_paths` (see `env_paths`).
+    fn env_layers(s: &Settings, env_paths: &[CString]) -> Vec<Vec<OcEnvLayer>> {
         let mut path_at = env_paths.iter();
         let to_cycles = super::image_frame_to_cycles();
         let probe_to_cycles = super::probe_frame_to_cycles();
-        let env_layers: Vec<Vec<OcEnvLayer>> = s
-            .world
+        s.world
             .iter()
             .map(|l| {
                 l.layers
@@ -5074,11 +5059,15 @@ mod ffi {
                     })
                     .collect()
             })
-            .collect();
-        let environments: Vec<OcEnvironment> = s
-            .world
+            .collect()
+    }
+
+    /// The world's environments as the C side reads them. Their pointers
+    /// borrow from `env_layers`.
+    fn oc_environments(s: &Settings, env_layers: &[Vec<OcEnvLayer>]) -> Vec<OcEnvironment> {
+        s.world
             .iter()
-            .zip(&env_layers)
+            .zip(env_layers)
             .map(|(l, layers)| {
                 use operandi_core::environment::EnvironmentType as T;
                 let m = &l.material;
@@ -5099,7 +5088,7 @@ mod ffi {
                     sky_exponent: m.sky_exponent as f32,
                     ground_exponent: m.ground_exponent as f32,
                     intensity: l.intensity,
-                    up: v(l.up),
+                    up: vec3f(l.up),
                     visible: l.visible.map(u32::from),
                     material_opacity: l.material_opacity,
                     material_invert: l.material_invert as u32,
@@ -5114,17 +5103,69 @@ mod ffi {
                     aerosol: l.sky.as_ref().map_or(0.0, |s| s.aerosol),
                 }
             })
-            .collect();
-        let settings = OcSettings {
+            .collect()
+    }
+
+    /// A blank picture (width × height RGBA floats) for each of `count`
+    /// outputs the C side writes.
+    fn blank_pictures(count: usize, s: &Settings) -> Vec<Vec<f32>> {
+        (0..count)
+            .map(|_| vec![0.0; s.width as usize * s.height as usize * 4])
+            .collect()
+    }
+
+    /// Everything `oc_settings` points at; `render` keeps it all alive for
+    /// the call.
+    struct SettingsParts<'a> {
+        environments: &'a [OcEnvironment],
+        resources: &'a Option<CString>,
+        lights: &'a [OcLight],
+        group_name_ptrs: &'a [*const c_char],
+        group_out_ptrs: &'a [*mut f32],
+        pass_codes: &'a [u32],
+        pass_out_ptrs: &'a [*mut f32],
+        value_codes: &'a [u32],
+        value_out_ptrs: &'a [*mut f32],
+        /// The `Vec<(u32, String)>` `on_manifest` fills.
+        manifest_user: *mut c_void,
+        world_group: &'a Option<CString>,
+    }
+
+    /// The render settings as the C side reads them.
+    fn oc_settings(s: &Settings, parts: SettingsParts) -> OcSettings {
+        let SettingsParts {
+            environments,
+            resources,
+            lights,
+            group_name_ptrs,
+            group_out_ptrs,
+            pass_codes,
+            pass_out_ptrs,
+            value_codes,
+            value_out_ptrs,
+            manifest_user,
+            world_group,
+        } = parts;
+        let aspect = s.width as f64 / s.height.max(1) as f64;
+        // Cycles' orthographic view plane is sized by its shorter side.
+        let ortho_half_short = s.view.orthographic.map_or(0.0, |half_h| {
+            if aspect >= 1.0 {
+                half_h
+            } else {
+                half_h * aspect
+            }
+        });
+        let bounces = s.light_paths.bounce_limits(s.rays.depths);
+        OcSettings {
             width: s.width,
             height: s.height,
             samples: s.samples.max(1),
-            camera_right: v(s.view.right),
-            camera_up: v(s.view.up),
-            camera_forward: v(s.view.forward),
-            camera_position: v(s.view.position),
+            camera_right: vec3f(s.view.right),
+            camera_up: vec3f(s.view.up),
+            camera_forward: vec3f(s.view.forward),
+            camera_position: vec3f(s.view.position),
             fov: s.cycles_fov() as f32,
-            sun_direction: v(s.sun_direction),
+            sun_direction: vec3f(s.sun_direction),
             sun_strength: s.sun_strength,
             environments: environments.as_ptr(),
             environment_count: environments.len() as u32,
@@ -5198,13 +5239,105 @@ mod ffi {
             value_passes: value_codes.as_ptr(),
             value_out: value_out_ptrs.as_ptr(),
             value_count: value_codes.len() as u32,
-            manifest_user: (&mut manifests as *mut Vec<(u32, String)>).cast(),
+            manifest_user,
             on_cryptomatte_manifest: Some(on_manifest),
             world_lightgroup: world_group
                 .as_ref()
                 .map_or(std::ptr::null(), |c| c.as_ptr()),
             lamps_only: s.lamps_only as u32,
-        };
+        }
+    }
+
+    /// The Cryptomatte manifests the C side reported, by type.
+    fn cryptomatte_manifests(
+        manifests: Vec<(u32, String)>,
+    ) -> Vec<(super::CryptomatteType, String)> {
+        manifests
+            .into_iter()
+            .filter_map(|(kind, json)| {
+                let kind = match kind {
+                    0 => super::CryptomatteType::Object,
+                    1 => super::CryptomatteType::Material,
+                    2 => super::CryptomatteType::Asset,
+                    _ => return None,
+                };
+                Some((kind, json))
+            })
+            .collect()
+    }
+
+    pub fn render(
+        meshes: &[RenderMesh],
+        s: &Settings,
+        mut rgba: Vec<f32>,
+        control: &RenderControl,
+        session: Option<&mut RawSession>,
+    ) -> Result<Image> {
+        check_abi()?;
+        // Everything the C side points at is kept alive for the whole call.
+        let owned: Vec<Option<OwnedSurface>> = meshes
+            .iter()
+            .map(|m| m.shader.as_ref().map(OwnedSurface::of))
+            .collect();
+        let surface_groups = surface_groups(meshes);
+        let surfaces: Vec<Option<OcSurface>> = meshes
+            .iter()
+            .zip(&owned)
+            .zip(&surface_groups)
+            .map(|((m, o), group)| oc_surface(m, o, group))
+            .collect();
+        let names = mesh_names(meshes);
+        let raw = oc_meshes(meshes, &surfaces, &names);
+        // Keep the C string alive for the whole call.
+        let resources = super::resource_path()
+            .and_then(|p| CString::new(p.to_string_lossy().into_owned()).ok());
+        let ies = ies_texts(s);
+        let light_extras = light_extras(s);
+        let lights = oc_lights(s, &ies, &light_extras);
+        // LP-22: a picture per light group, written by the C side.
+        let group_names: Vec<CString> = s
+            .light_groups
+            .iter()
+            .filter_map(|g| CString::new(g.as_str()).ok())
+            .collect();
+        let group_name_ptrs: Vec<*const c_char> = group_names.iter().map(|c| c.as_ptr()).collect();
+        // Group D: the world's light group (Light Path Expressions).
+        let world_group: Option<CString> = s
+            .world_lightgroup
+            .as_deref()
+            .and_then(|g| CString::new(g).ok());
+        let mut group_pixels = blank_pictures(group_names.len(), s);
+        let group_out_ptrs: Vec<*mut f32> =
+            group_pixels.iter_mut().map(|p| p.as_mut_ptr()).collect();
+        // Render Output passes, written by the C side.
+        let pass_codes: Vec<u32> = s.passes.iter().map(|p| *p as u32).collect();
+        let mut pass_pixels = blank_pictures(s.passes.len(), s);
+        let pass_out_ptrs: Vec<*mut f32> = pass_pixels.iter_mut().map(|p| p.as_mut_ptr()).collect();
+        // Material values (OC_VALUE_*), written like the passes.
+        let value_codes: Vec<u32> = s.values.iter().map(|v| v.index() as u32).collect();
+        let mut value_pixels = blank_pictures(s.values.len(), s);
+        let value_out_ptrs: Vec<*mut f32> =
+            value_pixels.iter_mut().map(|p| p.as_mut_ptr()).collect();
+        let mut manifests: Vec<(u32, String)> = Vec::new();
+        let env_paths = env_paths(s)?;
+        let env_layers = env_layers(s, &env_paths);
+        let environments = oc_environments(s, &env_layers);
+        let settings = oc_settings(
+            s,
+            SettingsParts {
+                environments: &environments,
+                resources: &resources,
+                lights: &lights,
+                group_name_ptrs: &group_name_ptrs,
+                group_out_ptrs: &group_out_ptrs,
+                pass_codes: &pass_codes,
+                pass_out_ptrs: &pass_out_ptrs,
+                value_codes: &value_codes,
+                value_out_ptrs: &value_out_ptrs,
+                manifest_user: (&mut manifests as *mut Vec<(u32, String)>).cast(),
+                world_group: &world_group,
+            },
+        );
         let mut report = OcReport {
             device: [0; 128],
             used_gpu: 0,
@@ -5273,18 +5406,7 @@ mod ffi {
                 .collect(),
             passes: s.passes.iter().copied().zip(pass_pixels).collect(),
             values: s.values.iter().copied().zip(value_pixels).collect(),
-            cryptomatte_manifests: manifests
-                .into_iter()
-                .filter_map(|(kind, json)| {
-                    let kind = match kind {
-                        0 => super::CryptomatteType::Object,
-                        1 => super::CryptomatteType::Material,
-                        2 => super::CryptomatteType::Asset,
-                        _ => return None,
-                    };
-                    Some((kind, json))
-                })
-                .collect(),
+            cryptomatte_manifests: cryptomatte_manifests(manifests),
         })
     }
 }

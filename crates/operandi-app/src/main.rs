@@ -3355,9 +3355,6 @@ impl Operandi {
             self.scene_focus_tab = None;
         }
         let scene_focused = ctx.memory(|m| m.has_focus(focus));
-        let scene_hovered = ctx
-            .pointer_hover_pos()
-            .is_some_and(|p| self.scene_rect.contains(p));
         let viewport_hovered = ctx
             .pointer_hover_pos()
             .is_some_and(|p| self.viewport_rect.contains(p));
@@ -3456,7 +3453,6 @@ impl Operandi {
                             // SC-080 / UIC-70: Esc drops the selection of
                             // the view under the pointer, not a panel's.
                             && (action != "Drop Selection" || pointer_over_view)
-                            && (action != "New Mesh" || scene_hovered)
                             && (!action.ends_with(" View") || pointer_over_view)
                             && (!viewport_buttons::pointer_view_action(action)
                                 || pointer_over_view
@@ -4080,6 +4076,10 @@ impl eframe::App for Operandi {
         // What the last Reset or Freeze skipped (locked items, animated
         // channels), however it was run.
         if let Some(note) = self.editor.transform_note.take() {
+            self.status = note;
+        }
+        // The meshes a several-mesh tool left as they were, and why.
+        if let Some(note) = self.editor.skipped_meshes_note.take() {
             self.status = note;
         }
         self.keyboard(ctx);

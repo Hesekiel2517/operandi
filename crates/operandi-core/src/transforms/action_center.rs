@@ -1011,13 +1011,17 @@ pub fn edge_slide_handle_frame(
     };
     let world = base.world_matrix(item.id).ok()?;
     let mesh = &item.mesh;
-    // Half way, so the probe never merges points (ES-04) and keeps ids.
-    let probe = crate::edge_slide_geometry(mesh, &base.selection.edges, 0.5).ok()?;
+    // A quarter of the way, so the probe never merges points (ES-04) and
+    // keeps ids, and two selected loops sliding toward each other along a
+    // shared rail (SL-02) don't meet half way.
+    const PROBE: f64 = 0.25;
+    let probe = crate::edge_slide_geometry(mesh, &base.selection.edges, PROBE).ok()?;
     let pa = world.transform_point3(mesh.vertices[a as usize]);
     let pb = world.transform_point3(mesh.vertices[b as usize]);
     let qa = world.transform_point3(probe.vertices[a as usize]);
     let qb = world.transform_point3(probe.vertices[b as usize]);
-    let rail = (qa - pa) + (qb - pb);
+    // The average of the two rails, whole.
+    let rail = ((qa - pa) + (qb - pb)) * (0.5 / PROBE);
     Some(((pa + pb) / 2., rail.normalize_or_zero(), rail.length()))
 }
 

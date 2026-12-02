@@ -1787,11 +1787,12 @@ fn bridge_run(e: &mut Editor, params: Option<&Value>) -> Result<()> {
 /// `tool_run`'s `slide` schema (its own function: one json! macro would
 /// pass the recursion limit).
 fn slide_schema() -> Value {
-    json!({"type": "object", "description": "edge.slide / vert.slide options over the Reset values: interpolation (percent, default, or distance; only distance given means distance), percent (fraction of each rail, positive toward the chain's left), distance (metres), stop (Stop Negative Slide), loop (Vertex Slide: stay within the edge, default true), merge (Vertex Slide; Edge Slide always merges, false is refused), preserve_curvature, tension (1 = 100 %), slip_uvs, face_handle. mode radial, reverse false and duplicate false are accepted; the others aren't built and are refused. Edges slide in the order they were picked (select keeps pick order).", "additionalProperties": false, "properties": {
+    json!({"type": "object", "description": "edge.slide / vert.slide options over the Reset values: interpolation (percent, default, or distance; only distance given means distance), percent (fraction of each rail; Radial: positive toward the side nearer the mesh's origin), distance (metres), stop (Stop Negative Slide), loop (Loop Slide, default true; Vertex Slide: stay within the edge), merge (Vertex Slide; Edge Slide Radial always merges so false is refused, Linear never merges), preserve_curvature, tension (1 = 100 %), slip_uvs, face_handle. Edge Slide only: mode (radial, default, or linear), direction [x, y, z] and use_handle_vector (linear only; direction picks each point's side), duplicate (slide a copy, leaving the edges), segments (extra rows with duplicate). reverse false is accepted; true isn't built and is refused. Edges slide in the order they were picked (select keeps pick order).", "additionalProperties": false, "properties": {
         "interpolation": {"enum": ["percent", "distance"]}, "percent": {"type": "number"}, "distance": {"type": "number"},
         "stop": {"type": "boolean"}, "loop": {"type": "boolean"}, "merge": {"type": "boolean"},
         "preserve_curvature": {"type": "boolean"}, "tension": {"type": "number"}, "slip_uvs": {"type": "boolean"},
-        "mode": {"type": "string"}, "reverse": {"type": "boolean"}, "duplicate": {"type": "boolean"}, "face_handle": {"type": "boolean"}
+        "mode": {"enum": ["radial", "linear"]}, "reverse": {"type": "boolean"}, "duplicate": {"type": "boolean"}, "face_handle": {"type": "boolean"},
+        "direction": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}, "use_handle_vector": {"type": "boolean"}, "segments": {"type": "integer", "minimum": 0}
     }})
 }
 
@@ -1799,7 +1800,7 @@ fn slide_schema() -> Value {
 /// over the Slide tool's Reset values (ES-D-01). Options Operandi's Slide
 /// doesn't have yet are refused unless given at their default.
 fn slide_options(tool: Tool, p: &mut operandi_core::Parameters, v: &Value) -> Result<()> {
-    const KEYS: [&str; 13] = [
+    const KEYS: [&str; 16] = [
         "interpolation",
         "percent",
         "distance",
@@ -1813,6 +1814,9 @@ fn slide_options(tool: Tool, p: &mut operandi_core::Parameters, v: &Value) -> Re
         "reverse",
         "duplicate",
         "face_handle",
+        "direction",
+        "use_handle_vector",
+        "segments",
     ];
     if !matches!(tool, Tool::EdgeSlide | Tool::VertexSlide) {
         return Err(format!("{} takes no slide options", tool.label()));
@@ -1865,27 +1869,74 @@ fn slide_options(tool: Tool, p: &mut operandi_core::Parameters, v: &Value) -> Re
     if let Some(on) = flag("face_handle")? {
         p.vertex_slide_face_handle = on;
     }
-    match (tool, flag("merge")?) {
-        (Tool::VertexSlide, Some(on)) => p.vertex_slide_merge = on,
-        // Edge Slide always merges a point that lands on its neighbour
-        // (ES-04, Radial mode).
-        (_, Some(false)) => {
-            return Err(
-                "Edge Slide's Merge off only applies when Mode is Linear, which isn't built yet"
-                    .into(),
-            );
+    if tool == Tool::VertexSlide {
+        if let Some(on) = flag("merge")? {
+            p.vertex_slide_merge = on;
         }
-        _ => {}
-    }
-    if let Some(m) = get("mode")
-        && !m.as_str().is_some_and(|m| m.eq_ignore_ascii_case("radial"))
-    {
-        return Err("Slide Mode is Radial only; Linear isn't built yet".into());
-    }
-    for key in ["reverse", "duplicate"] {
-        if flag(key)? == Some(true) {
-            return Err(format!("Slide's {key} option isn't built yet"));
+        for key in [
+            "mode",
+            "direction",
+            "use_handle_vector",
+            "duplicate",
+            "segments",
+        ] {
+            if get(key).is_some() {
+                return Err(format!("Vertex Slide's {key} option isn't built yet"));
+            }
         }
+    } else {
+        edge_slide_options(p, o)?;
+    }
+    if flag("reverse")? == Some(true) {
+        return Err("Slide's reverse option isn't built yet".into());
+    }
+    Ok(())
+}
+
+/// Edge Slide's own `slide` options (SL-04/SL-05): mode (radial or
+/// linear), direction [x, y, z] and use_handle_vector (Linear only), merge
+/// (Radial always merges, so false is refused there; Linear never merges),
+/// duplicate and segments.
+fn edge_slide_options(p: &mut operandi_core::Parameters, o: &Map<String, Value>) -> Result<()> {
+    let get = |k: &str| o.get(k).filter(|v| !v.is_null());
+    let flag = |k: &str| get(k).map(boolean).transpose();
+    let x = &mut p.slide_extras;
+    if let Some(m) = get("mode") {
+        x.linear = match m.as_str().map(str::to_ascii_lowercase).as_deref() {
+            Some("radial") => false,
+            Some("linear") => true,
+            _ => return Err("Slide mode is radial or linear".into()),
+        };
+    }
+    if let Some(d) = get("direction") {
+        let d: Vec<f64> = d
+            .as_array()
+            .filter(|a| a.len() == 3)
+            .map(|a| a.iter().filter_map(Value::as_f64).collect())
+            .filter(|a: &Vec<f64>| a.len() == 3)
+            .ok_or("slide direction is [x, y, z]")?;
+        x.direction = glam::DVec3::new(d[0], d[1], d[2]);
+    }
+    if let Some(on) = flag("use_handle_vector")? {
+        x.use_handle_vector = on;
+    }
+    let linear_only = (x.direction != glam::DVec3::ZERO || x.use_handle_vector) && !x.linear;
+    if linear_only {
+        return Err(
+            "Slide's direction and use_handle_vector only apply when mode is linear".into(),
+        );
+    }
+    if flag("merge")? == Some(false) && !x.linear {
+        return Err("Edge Slide's Merge off only applies when mode is linear".into());
+    }
+    if let Some(on) = flag("duplicate")? {
+        x.duplicate = on;
+    }
+    if let Some(n) = get("segments") {
+        x.segments = n
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or("slide segments is a whole number")?;
     }
     Ok(())
 }
