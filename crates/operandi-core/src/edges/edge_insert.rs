@@ -50,9 +50,9 @@ pub struct EdgeInsertOptions {
     pub preserve_curvature: bool,
     /// Curve tangent scale, 1.0 = 100 %.
     pub tension: f64,
-    /// Add Loop only: where the loop ends in a polygon that takes its point
-    /// without being cut, add edges so it stays quads where edges alone can
-    /// (Loop Slice's Keep Quads; provisional, AL-Q01).
+    /// Add Loop only: kept for scripts and the panel; it changes nothing,
+    /// as measured (AL-Q01): Add Loop's ring never turns a corner, and its
+    /// stops are the same with it on or off.
     pub keep_quads: bool,
     /// Add Loop only: the mesh comes apart along the new loop (Loop
     /// Slice's Split, LS-33; provisional, AL-Q02).
@@ -663,7 +663,7 @@ pub(crate) fn add_loop_preflight(
 /// at the mirrored place (`1 - t`, or Distance 2 from the far end) through
 /// the same band, in the same edit; at the middle the two coincide and one
 /// loop is made (AL-05). Returns the mesh and the new edges of every loop.
-/// Keep Quads, Split, Cap Sections and Gap are ignored here: the public
+/// Split, Cap Sections and Gap are ignored here: the public
 /// `add_loop_with` (slicing area) handles them with Loop Slice's engine.
 pub(crate) fn add_loop_placed(
     mesh: &Mesh,

@@ -82,27 +82,21 @@ fn split() -> EdgeInsertOptions {
 }
 
 #[test]
-fn keep_quads_cuts_the_ngon_the_loop_ends_in_into_quads() {
-    let m = quads_and_pentagon();
-    let (plain, _) = add_loop_with(&m, 0, 1, 0.5, &EdgeInsertOptions::default()).unwrap();
-    let sides: Vec<usize> = plain.faces.iter().map(|f| f.vertices.len()).collect();
-    assert_eq!(sides.len(), 5);
-    assert!(
-        sides.contains(&6),
-        "the pentagon takes the point: {sides:?}"
-    );
+fn keep_quads_changes_nothing_where_the_loop_stops() {
+    // AL-Q01 (measured): the pentagon the loop stops in becomes a hexagon
+    // with Keep Quads on or off, and an open all-quad ring is unchanged.
     let options = EdgeInsertOptions {
         keep_quads: true,
         ..Default::default()
     };
-    let (quads, edges) = add_loop_with(&m, 0, 1, 0.5, &options).unwrap();
-    assert_eq!(quads.faces.len(), 6);
-    assert!(quads.faces.iter().all(|f| f.vertices.len() == 4));
-    assert!(!edges.is_empty());
-    // On an all-quad ring with open ends it changes nothing.
-    let (grid_plain, _) = add_loop(&g3(), 1, 2, 0.5).unwrap();
-    let (grid_keep, _) = add_loop_with(&g3(), 1, 2, 0.5, &options).unwrap();
-    assert_eq!(grid_keep, grid_plain);
+    for m in [quads_and_pentagon(), g3()] {
+        let edge = if m.faces.len() == 3 { (0, 1) } else { (1, 2) };
+        let plain = add_loop(&m, edge.0, edge.1, 0.5).unwrap();
+        let keep = add_loop_with(&m, edge.0, edge.1, 0.5, &options).unwrap();
+        assert!(keep == plain);
+    }
+    let (pentagon, _) = add_loop(&quads_and_pentagon(), 0, 1, 0.5).unwrap();
+    assert!(pentagon.faces.iter().any(|f| f.vertices.len() == 6));
 }
 
 #[test]

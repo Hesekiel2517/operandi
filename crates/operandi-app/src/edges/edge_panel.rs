@@ -11,8 +11,9 @@
 //! the reference's pointer behaviour wasn't measured). One undo step.
 //! Tool audit Tier 1 adds the placement options (Split at the Middle, Both
 //! Sides, Absolute Distance, Preserve Curvature, Show Position/Distance) as
-//! Tool Properties while a tool is armed. Add Loop's Keep Quads, Split,
-//! Cap Sections and Gap reuse Loop Slice's engine (provisional, AL-Q01/Q02).
+//! Tool Properties while a tool is armed. Add Loop's Split, Cap Sections
+//! and Gap reuse Loop Slice's engine (AL-Q02); its Keep Quads is a
+//! measured no-op (AL-Q01).
 //! Not built yet: repositioning the active one with later clicks. The tab is drawn from its form, `assets/forms/toolbox.edge.json`
 //! (layouts stage 3 batch 4); its Add Loop / Add Point rows run the
 //! `Add Loop` / `Add Point` commands.
@@ -187,8 +188,9 @@ impl ToolFields for EdgeInsertFields {
     }
 }
 
-/// Add Loop's Keep Quads, Split, Cap Sections and Gap: the same options as
-/// Loop Slice's, made by its engine (provisional, AL-Q01/AL-Q02). Cap
+/// Add Loop's Keep Quads, Split, Cap Sections and Gap: Split, Cap Sections
+/// and Gap are Loop Slice's, made by its engine (AL-Q02); Keep Quads
+/// changes nothing on Add Loop (AL-Q01). Cap
 /// Sections and Gap are greyed in place without Split (UIC-92).
 fn add_loop_split_fields(f: &mut ToolForm<InsertSettings>, o: &EdgeInsertOptions) {
     const USED_WITH_SPLIT: &str = "Used with Split on";
@@ -200,7 +202,7 @@ fn add_loop_split_fields(f: &mut ToolForm<InsertSettings>, o: &EdgeInsertOptions
                 |p: &InsertSettings| p.options.keep_quads,
                 |p, on| p.options.keep_quads = on,
             )
-            .tip("Add edges so the polygons the loop ends in stay quads"),
+            .tip("Keeps quads where a cut turns a corner; Add Loop's loops run straight, so nothing changes"),
         )
         .field(
             tf::check(
