@@ -1146,7 +1146,7 @@ impl Operandi {
             self.item_fields.clear();
             for prefix in ["translation", "rotation", "scale", "shear"] {
                 for axis in 0..3 {
-                    let text = item_field_text(&selected, &item, prefix, axis);
+                    let text = item_field_text(&selected, item, prefix, axis);
                     self.item_fields.insert(format!("{prefix}{axis}"), text);
                 }
             }
