@@ -478,14 +478,16 @@ pub fn gigabytes(bytes: u64) -> String {
     format!("{:.1} GB", bytes as f64 / 1e9)
 }
 
-/// SUB-10..21: subdivide `selected` polygons of `mesh` (all when empty)
-/// once with `options`. `seed` drives Fractal.
-pub fn subdivide_polygons(
+/// Per output polygon from the patch: its patch polygon and, per corner,
+/// which point of that polygon it is.
+type Recipes = Vec<(usize, Vec<Corner>)>;
+
+/// Refuses what Subdivide can't work on and returns the polygons to split.
+fn check_subdivide(
     mesh: &Mesh,
     selected: &[u32],
     options: &SubdivideOptions,
-    seed: u64,
-) -> Result<SubdivideOutcome> {
+) -> Result<Vec<usize>> {
     options.validate()?;
     mesh.validate()?;
     if !mesh.attributes.extrude_edge_uses.is_empty() {
@@ -500,30 +502,28 @@ pub fn subdivide_polygons(
     {
         return Err(crate::loop_subdivide::LOOP_TRIANGLES_ONLY.into());
     }
-    let corners: usize = faces.iter().map(|&f| mesh.faces[f].vertices.len()).sum();
-    // No fixed polygon cap (Jason, 2026-11-12): the editor checks the
-    // result against free memory first (`Editor::subdivide_estimate`).
-    // Point and polygon numbers must still fit the mesh's 32-bit indices.
-    if subdivided_polygon_count(mesh, selected, options.method, 1) > u32::MAX as u64 / 2 {
-        return Err(
-            "Subdivide would make more polygons than a mesh can hold; nothing changed".into(),
-        );
-    }
-    let method = options.method;
-    let patch = Patch::new(mesh, faces);
-    let n_points = mesh.vertices.len();
-    let p = |v: u32| mesh.vertices[v as usize];
-    let normals: Vec<DVec3> = (0..mesh.faces.len()).map(|f| mesh.normal(f)).collect();
-    let max_angle = options.max_angle_degrees.to_radians();
-    let catmull = matches!(
-        method,
-        SubdivideMethod::CatmullClark | SubdivideMethod::SdsSubdivide
-    );
-    // Triangles split into four triangles in Faceted and Smooth (SUB-20).
-    let has_centre = |f: usize| catmull || mesh.faces[f].vertices.len() != 3;
+    Ok(faces)
+}
 
-    // Polygons around each patch point (Smooth's corner normals).
-    let corner_normals = (method == SubdivideMethod::Smooth).then(|| {
+/// One Subdivide pass: the mesh, its patch and the settings every step reads.
+struct Pass<'a> {
+    mesh: &'a Mesh,
+    patch: &'a Patch,
+    options: &'a SubdivideOptions,
+    /// Every polygon's normal.
+    normals: &'a [DVec3],
+    max_angle: f64,
+    /// A Catmull-Clark method (they move the original points).
+    catmull: bool,
+}
+
+impl<'a> Pass<'a> {
+    /// Polygons around each patch point (Smooth's corner normals).
+    fn corner_normals(&self) -> CornerNormals<'a> {
+        let mesh = self.mesh;
+        let patch = self.patch;
+        let normals = self.normals;
+        let max_angle = self.max_angle;
         let mut around: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
         for &f in &patch.faces {
             for &v in &mesh.faces[f].vertices {
@@ -541,399 +541,522 @@ pub fn subdivide_polygons(
             }
         }
         CornerNormals {
-            normals: &normals,
+            normals,
             around,
             max_angle,
         }
-    });
+    }
 
-    // Centre points (SUB-10: the corners' average; Smooth pushes it out).
-    let centres: Vec<DVec3> = patch
-        .faces
-        .iter()
-        .map(|&f| {
-            let v = &mesh.faces[f].vertices;
-            let n = v.len();
-            let average = v.iter().map(|&i| p(i)).sum::<DVec3>() / n as f64;
-            match &corner_normals {
-                Some(cn) if n >= 4 => {
-                    // SUB-21 (provisional): average of the curved diagonals
-                    // from each corner to the one across.
-                    (0..n)
-                        .map(|i| {
-                            let j = (i + n / 2) % n;
-                            hermite_mid(p(v[i]), cn.get(f, v[i]), p(v[j]), cn.get(f, v[j]))
-                        })
-                        .sum::<DVec3>()
-                        / n as f64
+    /// Centre points (SUB-10: the corners' average; Smooth pushes it out).
+    fn face_centres(&self, corner_normals: &Option<CornerNormals<'_>>) -> Vec<DVec3> {
+        let mesh = self.mesh;
+        let patch = self.patch;
+        let p = |v: u32| mesh.vertices[v as usize];
+        patch
+            .faces
+            .iter()
+            .map(|&f| {
+                let v = &mesh.faces[f].vertices;
+                let n = v.len();
+                let average = v.iter().map(|&i| p(i)).sum::<DVec3>() / n as f64;
+                match corner_normals {
+                    Some(cn) if n >= 4 => {
+                        // SUB-21 (provisional): average of the curved diagonals
+                        // from each corner to the one across.
+                        (0..n)
+                            .map(|i| {
+                                let j = (i + n / 2) % n;
+                                hermite_mid(p(v[i]), cn.get(f, v[i]), p(v[j]), cn.get(f, v[j]))
+                            })
+                            .sum::<DVec3>()
+                            / n as f64
+                    }
+                    _ => average,
                 }
-                _ => average,
+            })
+            .collect()
+    }
+
+    /// Edge sharpness for the Catmull-Clark methods: SUB-13 weights (as
+    /// sharpness = 10 x weight, the subdivision spec's rule) or SUB-11's angle.
+    fn sharpness(&self) -> Vec<f64> {
+        let mesh = self.mesh;
+        let patch = self.patch;
+        let options = self.options;
+        let method = self.options.method;
+        let max_angle = self.max_angle;
+        let weights: BTreeMap<(u32, u32), f64> = mesh
+            .attributes
+            .creases
+            .iter()
+            .map(|c| (edge_key(c.a, c.b), c.weight))
+            .collect();
+        (0..patch.edges.len())
+            .map(|e| {
+                if !patch.interior(e) {
+                    return 0.;
+                }
+                match method {
+                    SubdivideMethod::CatmullClark if !options.ignore_edge_weights => {
+                        10. * weights
+                            .get(&patch.edges[e])
+                            .copied()
+                            .unwrap_or(0.)
+                            .clamp(0., 1.)
+                    }
+                    SubdivideMethod::SdsSubdivide => {
+                        let [f, g] = [patch.edge_faces[e][0], patch.edge_faces[e][1]];
+                        let angle = first_corner_normal(mesh, f)
+                            .dot(first_corner_normal(mesh, g))
+                            .clamp(-1., 1.)
+                            .acos();
+                        if angle > max_angle + 1e-12 {
+                            f64::INFINITY
+                        } else {
+                            0.
+                        }
+                    }
+                    _ => 0.,
+                }
+            })
+            .collect()
+    }
+
+    /// The new point on each patch edge.
+    fn edge_points(
+        &self,
+        centres: &[DVec3],
+        patch_index: &FxHashMap<usize, usize>,
+        sharpness: &[f64],
+        corner_normals: &Option<CornerNormals<'_>>,
+    ) -> Vec<DVec3> {
+        let mesh = self.mesh;
+        let patch = self.patch;
+        let method = self.options.method;
+        let normals = self.normals;
+        let max_angle = self.max_angle;
+        let catmull = self.catmull;
+        let p = |v: u32| mesh.vertices[v as usize];
+        let edge_points: Vec<DVec3> = (0..patch.edges.len())
+            .map(|e| {
+                let (a, b) = patch.edges[e];
+                let mid = (p(a) + p(b)) / 2.;
+                match method {
+                    _ if catmull => {
+                        if !patch.interior(e) {
+                            return mid;
+                        }
+                        let [f, g] = [patch.edge_faces[e][0], patch.edge_faces[e][1]];
+                        let smooth =
+                            (p(a) + p(b) + centres[patch_index[&f]] + centres[patch_index[&g]])
+                                / 4.;
+                        smooth + (mid - smooth) * sharpness[e].min(1.)
+                    }
+                    SubdivideMethod::Smooth => {
+                        let cn = corner_normals.as_ref().expect("Smooth has corner normals");
+                        let around = &patch.mesh_faces[e];
+                        let sharp = match around.as_slice() {
+                            // An open border: curve within its one polygon.
+                            [_] => false,
+                            [f, g] => dihedral(normals, *f, *g) > max_angle + 1e-12,
+                            _ => true,
+                        };
+                        if sharp {
+                            return mid;
+                        }
+                        let end = |v: u32| {
+                            around
+                                .iter()
+                                .map(|&f| cn.get(f, v))
+                                .sum::<DVec3>()
+                                .normalize_or_zero()
+                        };
+                        hermite_mid(p(a), end(a), p(b), end(b))
+                    }
+                    _ => mid,
+                }
+            })
+            .collect();
+
+        // Loop places its own edge points (3/8, 1/8).
+        if method == SubdivideMethod::Loop {
+            crate::loop_subdivide::loop_edge_points(mesh, &patch.edges, &patch.edge_faces)
+        } else {
+            edge_points
+        }
+    }
+
+    /// Original points: only the Catmull-Clark methods and Loop move them.
+    fn move_points(&self, centres: &[DVec3], sharpness: &[f64], vertices: &mut [DVec3]) {
+        let mesh = self.mesh;
+        let patch = self.patch;
+        let options = self.options;
+        let method = self.options.method;
+        let catmull = self.catmull;
+        let p = |v: u32| mesh.vertices[v as usize];
+        if method == SubdivideMethod::Loop {
+            crate::loop_subdivide::loop_vertex_points(
+                mesh,
+                &patch.edges,
+                &|e| patch.interior(e),
+                vertices,
+            );
+        }
+        if catmull {
+            let valence = valences(mesh);
+            #[derive(Clone, Copy, Default)]
+            struct Around {
+                centres: DVec3,
+                face_count: u32,
+                mids: DVec3,
+                edge_count: u32,
+                boundary: [DVec3; 2],
+                boundary_count: u32,
+                sharp: [DVec3; 2],
+                sharp_count: u32,
+                sharp_sum: f64,
             }
-        })
-        .collect();
+            let mut around: FxHashMap<u32, Around> = FxHashMap::default();
+            for (i, &f) in patch.faces.iter().enumerate() {
+                for &v in &mesh.faces[f].vertices {
+                    let a = around.entry(v).or_default();
+                    a.centres += centres[i];
+                    a.face_count += 1;
+                }
+            }
+            for (e, &(x, y)) in patch.edges.iter().enumerate() {
+                let open = !patch.interior(e);
+                let s = sharpness[e];
+                for (v, other) in [(x, y), (y, x)] {
+                    let a = around
+                        .get_mut(&v)
+                        .expect("patch edge point is a patch point");
+                    a.mids += (p(v) + p(other)) / 2.;
+                    a.edge_count += 1;
+                    if open {
+                        if a.boundary_count < 2 {
+                            a.boundary[a.boundary_count as usize] = p(other);
+                        }
+                        a.boundary_count += 1;
+                    } else if s > 0. {
+                        if a.sharp_count < 2 {
+                            a.sharp[a.sharp_count as usize] = p(other);
+                        }
+                        a.sharp_count += 1;
+                        a.sharp_sum += s;
+                    }
+                }
+            }
+            let crease_corners = method == SubdivideMethod::CatmullClark
+                && options.boundary == SubdivideBoundary::CreaseAll;
+            for (&v, a) in &around {
+                let old = p(v);
+                vertices[v as usize] = if a.boundary_count > 0 {
+                    // SUB-10/12/14: patch outline and open borders.
+                    if a.boundary_count == 2 && !(crease_corners && valence[v as usize] == 2) {
+                        (a.boundary[0] + 6. * old + a.boundary[1]) / 8.
+                    } else {
+                        old
+                    }
+                } else {
+                    let n = a.edge_count as f64;
+                    let f = a.centres / a.face_count as f64;
+                    let r = a.mids / n;
+                    let smooth = (f + 2. * r + (n - 3.) * old) / n;
+                    let rule = match a.sharp_count {
+                        0 | 1 => None,
+                        2 => Some((a.sharp[0] + 6. * old + a.sharp[1]) / 8.),
+                        _ => Some(old),
+                    };
+                    let average = a.sharp_sum / a.sharp_count.max(1) as f64;
+                    match rule {
+                        None => smooth,
+                        Some(q) if average >= 1. => q,
+                        Some(q) => smooth + (q - smooth) * average,
+                    }
+                };
+            }
+        }
+    }
+
+    /// Adds the new points: centres first, then edge points (SUB-16's
+    /// order). Returns them with each patch polygon's centre point and the
+    /// first edge point.
+    fn add_new_points(
+        &self,
+        centres: &[DVec3],
+        edge_points: &[DVec3],
+        vertices: &mut Vec<DVec3>,
+    ) -> Result<(Vec<NewPoint>, Vec<u32>, u32)> {
+        let mesh = self.mesh;
+        let patch = self.patch;
+        let catmull = self.catmull;
+        let has_centre = |f: usize| catmull || mesh.faces[f].vertices.len() != 3;
+        let mut new_points: Vec<NewPoint> = Vec::new();
+        let mut centre_id = vec![u32::MAX; patch.faces.len()];
+        for (i, &f) in patch.faces.iter().enumerate() {
+            if has_centre(f) {
+                centre_id[i] = vertices.len() as u32;
+                vertices.push(centres[i]);
+                new_points.push(NewPoint {
+                    sources: mesh.faces[f].vertices.clone(),
+                    face: f,
+                });
+            }
+        }
+        let edge_base = vertices.len() as u32;
+        for (e, &(a, b)) in patch.edges.iter().enumerate() {
+            vertices.push(edge_points[e]);
+            new_points.push(NewPoint {
+                sources: vec![a, b],
+                face: patch.edge_faces[e][0],
+            });
+        }
+        if vertices.len() > u32::MAX as usize / 2 {
+            return Err("Mesh point budget exceeded".into());
+        }
+        Ok((new_points, centre_id, edge_base))
+    }
+
+    /// Polygons, in mesh order; each patch polygon is replaced by its
+    /// pieces. Also returns the new polygons and their recipes.
+    fn out_faces(
+        &self,
+        corners: usize,
+        patch_index: &FxHashMap<usize, usize>,
+        centre_id: &[u32],
+        edge_base: u32,
+    ) -> (Vec<OutFace>, Vec<u32>, Recipes) {
+        let mesh = self.mesh;
+        let patch = self.patch;
+        let catmull = self.catmull;
+        let has_centre = |f: usize| catmull || mesh.faces[f].vertices.len() != 3;
+        let edge_point = |e: usize| edge_base + e as u32;
+        let mut out_faces: Vec<OutFace> = Vec::with_capacity(mesh.faces.len() + corners);
+        let mut new_faces = Vec::new();
+        // Per output polygon from the patch: its patch polygon and, per corner,
+        // which point of that polygon it is (for the smoothed UVs below).
+        let mut recipes: Vec<(usize, Vec<Corner>)> = Vec::new();
+        for (f, face) in mesh.faces.iter().enumerate() {
+            let v = &face.vertices;
+            let n = v.len();
+            if !patch.in_patch[f] {
+                // SUB-14: an unselected neighbour takes the outline edge points.
+                let mut vs = Vec::with_capacity(n + 2);
+                let mut donors = Vec::with_capacity(n + 2);
+                let mut blends = Vec::with_capacity(n + 2);
+                let mut inserted = false;
+                for i in 0..n {
+                    vs.push(v[i]);
+                    donors.push(Some((f, i)));
+                    blends.push(None);
+                    let closing = i + 1 < n || !mesh.is_polyline(f);
+                    if !mesh.is_polyline(f)
+                        && closing
+                        && let Some(&e) = patch.edge_id.get(&edge_key(v[i], v[(i + 1) % n]))
+                    {
+                        vs.push(edge_point(e));
+                        donors.push(None);
+                        blends.push(Some(vec![((f, i), 0.5), ((f, (i + 1) % n), 0.5)]));
+                        inserted = true;
+                    }
+                }
+                out_faces.push(if inserted {
+                    OutFace {
+                        template: f,
+                        vertices: vs,
+                        donors,
+                        blends,
+                    }
+                } else {
+                    OutFace::copy(mesh, f, v.clone())
+                });
+                continue;
+            }
+            let pi = patch_index[&f];
+            let sides = &patch.sides[pi];
+            let edge_blend =
+                |i: usize| -> CornerBlend { vec![((f, i), 0.5), ((f, (i + 1) % n), 0.5)] };
+            let mut push = |out_faces: &mut Vec<OutFace>, recipe: Vec<Corner>| {
+                let mut vs = Vec::with_capacity(recipe.len());
+                let mut donors = Vec::with_capacity(recipe.len());
+                let mut blends = Vec::with_capacity(recipe.len());
+                for c in &recipe {
+                    match *c {
+                        Corner::Original(i) => {
+                            vs.push(v[i]);
+                            donors.push(Some((f, i)));
+                            blends.push(None);
+                        }
+                        Corner::Edge(i) => {
+                            vs.push(edge_point(sides[i]));
+                            donors.push(None);
+                            blends.push(Some(edge_blend(i)));
+                        }
+                        Corner::Centre => {
+                            vs.push(centre_id[pi]);
+                            donors.push(None);
+                            blends.push(Some((0..n).map(|c| ((f, c), 1. / n as f64)).collect()));
+                        }
+                    }
+                }
+                new_faces.push(out_faces.len() as u32);
+                out_faces.push(OutFace {
+                    template: f,
+                    vertices: vs,
+                    donors,
+                    blends,
+                });
+                recipes.push((pi, recipe));
+            };
+            if has_centre(f) {
+                for i in 0..n {
+                    push(
+                        &mut out_faces,
+                        vec![
+                            Corner::Original(i),
+                            Corner::Edge(i),
+                            Corner::Centre,
+                            Corner::Edge((i + n - 1) % n),
+                        ],
+                    );
+                }
+            } else {
+                // SUB-20: a triangle becomes four triangles.
+                for i in 0..3 {
+                    push(
+                        &mut out_faces,
+                        vec![
+                            Corner::Original(i),
+                            Corner::Edge(i),
+                            Corner::Edge((i + 2) % 3),
+                        ],
+                    );
+                }
+                push(
+                    &mut out_faces,
+                    vec![Corner::Edge(0), Corner::Edge(1), Corner::Edge(2)],
+                );
+            }
+        }
+        (out_faces, new_faces, recipes)
+    }
+
+    /// Edge weights on split edges (rebuild keeps only unsplit ones). The
+    /// Catmull-Clark methods used them for this step, so each half carries
+    /// sharpness s - 1 (weight - 0.1), as a further subdivision level would
+    /// (provisional, SUBT-Q02); the other methods keep the weight.
+    fn split_edge_weights(&self, edge_base: u32, out: &mut Mesh) {
+        let mesh = self.mesh;
+        let patch = self.patch;
+        let options = self.options;
+        let method = self.options.method;
+        let edge_point = |e: usize| edge_base + e as u32;
+        let lowers = method == SubdivideMethod::CatmullClark && !options.ignore_edge_weights;
+        for c in &mesh.attributes.creases {
+            if let Some(&e) = patch.edge_id.get(&edge_key(c.a, c.b)) {
+                let w = if lowers && c.weight > 0. {
+                    c.weight - 0.1
+                } else {
+                    c.weight
+                };
+                if lowers && c.weight > 0. && w <= 1e-12 {
+                    continue;
+                }
+                let m = edge_point(e);
+                for (a, b) in [(c.a, m), (m, c.b)] {
+                    let (a, b) = (a.min(b), a.max(b));
+                    out.attributes
+                        .creases
+                        .push(crate::MeshCrease { a, b, weight: w });
+                }
+            }
+        }
+        out.attributes.creases.sort_by_key(|c| (c.a, c.b));
+        out.attributes.creases.dedup_by_key(|c| (c.a, c.b));
+    }
+
+    /// SUB-31 Fractal (provisional): each new point moves by a random vector
+    /// up to Fractal% of its polygon's mean edge length.
+    fn fractal(&self, seed: u64, n_points: usize, new_points: &[NewPoint], out: &mut Mesh) {
+        let mesh = self.mesh;
+        let options = self.options;
+        let p = |v: u32| mesh.vertices[v as usize];
+        if options.fractal_percent > 0. {
+            let mut rng = Rng(seed ^ 0x9E37_79B9_7F4A_7C15);
+            let size = |f: usize| {
+                let v = &mesh.faces[f].vertices;
+                (0..v.len())
+                    .map(|i| p(v[i]).distance(p(v[(i + 1) % v.len()])))
+                    .sum::<f64>()
+                    / v.len() as f64
+            };
+            for (k, np) in new_points.iter().enumerate() {
+                let amount = options.fractal_percent / 100. * size(np.face);
+                out.vertices[n_points + k] += rng.ball() * amount;
+            }
+        }
+    }
+}
+
+/// SUB-10..21: subdivide `selected` polygons of `mesh` (all when empty)
+/// once with `options`. `seed` drives Fractal.
+pub fn subdivide_polygons(
+    mesh: &Mesh,
+    selected: &[u32],
+    options: &SubdivideOptions,
+    seed: u64,
+) -> Result<SubdivideOutcome> {
+    let faces = check_subdivide(mesh, selected, options)?;
+    let corners: usize = faces.iter().map(|&f| mesh.faces[f].vertices.len()).sum();
+    // No fixed polygon cap (Jason, 2026-11-12): the editor checks the
+    // result against free memory first (`Editor::subdivide_estimate`).
+    // Point and polygon numbers must still fit the mesh's 32-bit indices.
+    if subdivided_polygon_count(mesh, selected, options.method, 1) > u32::MAX as u64 / 2 {
+        return Err(
+            "Subdivide would make more polygons than a mesh can hold; nothing changed".into(),
+        );
+    }
+    let patch = Patch::new(mesh, faces);
+    let n_points = mesh.vertices.len();
+    let normals: Vec<DVec3> = (0..mesh.faces.len()).map(|f| mesh.normal(f)).collect();
+    let pass = Pass {
+        mesh,
+        patch: &patch,
+        options,
+        normals: &normals,
+        max_angle: options.max_angle_degrees.to_radians(),
+        catmull: matches!(
+            options.method,
+            SubdivideMethod::CatmullClark | SubdivideMethod::SdsSubdivide
+        ),
+    };
+    let corner_normals = (options.method == SubdivideMethod::Smooth).then(|| pass.corner_normals());
+    let centres = pass.face_centres(&corner_normals);
     let patch_index: FxHashMap<usize, usize> = patch
         .faces
         .iter()
         .enumerate()
         .map(|(i, &f)| (f, i))
         .collect();
-
-    // Edge sharpness for the Catmull-Clark methods: SUB-13 weights (as
-    // sharpness = 10 x weight, the subdivision spec's rule) or SUB-11's angle.
-    let weights: BTreeMap<(u32, u32), f64> = mesh
-        .attributes
-        .creases
-        .iter()
-        .map(|c| (edge_key(c.a, c.b), c.weight))
-        .collect();
-    let sharpness: Vec<f64> = (0..patch.edges.len())
-        .map(|e| {
-            if !patch.interior(e) {
-                return 0.;
-            }
-            match method {
-                SubdivideMethod::CatmullClark if !options.ignore_edge_weights => {
-                    10. * weights
-                        .get(&patch.edges[e])
-                        .copied()
-                        .unwrap_or(0.)
-                        .clamp(0., 1.)
-                }
-                SubdivideMethod::SdsSubdivide => {
-                    let [f, g] = [patch.edge_faces[e][0], patch.edge_faces[e][1]];
-                    let angle = first_corner_normal(mesh, f)
-                        .dot(first_corner_normal(mesh, g))
-                        .clamp(-1., 1.)
-                        .acos();
-                    if angle > max_angle + 1e-12 {
-                        f64::INFINITY
-                    } else {
-                        0.
-                    }
-                }
-                _ => 0.,
-            }
-        })
-        .collect();
-
-    // Edge points.
-    let edge_points: Vec<DVec3> = (0..patch.edges.len())
-        .map(|e| {
-            let (a, b) = patch.edges[e];
-            let mid = (p(a) + p(b)) / 2.;
-            match method {
-                _ if catmull => {
-                    if !patch.interior(e) {
-                        return mid;
-                    }
-                    let [f, g] = [patch.edge_faces[e][0], patch.edge_faces[e][1]];
-                    let smooth =
-                        (p(a) + p(b) + centres[patch_index[&f]] + centres[patch_index[&g]]) / 4.;
-                    smooth + (mid - smooth) * sharpness[e].min(1.)
-                }
-                SubdivideMethod::Smooth => {
-                    let cn = corner_normals.as_ref().expect("Smooth has corner normals");
-                    let around = &patch.mesh_faces[e];
-                    let sharp = match around.as_slice() {
-                        // An open border: curve within its one polygon.
-                        [_] => false,
-                        [f, g] => dihedral(&normals, *f, *g) > max_angle + 1e-12,
-                        _ => true,
-                    };
-                    if sharp {
-                        return mid;
-                    }
-                    let end = |v: u32| {
-                        around
-                            .iter()
-                            .map(|&f| cn.get(f, v))
-                            .sum::<DVec3>()
-                            .normalize_or_zero()
-                    };
-                    hermite_mid(p(a), end(a), p(b), end(b))
-                }
-                _ => mid,
-            }
-        })
-        .collect();
-
-    // Loop places its own edge points (3/8, 1/8).
-    let edge_points = if method == SubdivideMethod::Loop {
-        crate::loop_subdivide::loop_edge_points(mesh, &patch.edges, &patch.edge_faces)
-    } else {
-        edge_points
-    };
-    // Original points: only the Catmull-Clark methods and Loop move them.
+    let sharpness = pass.sharpness();
+    let edge_points = pass.edge_points(&centres, &patch_index, &sharpness, &corner_normals);
     let mut vertices = mesh.vertices.clone();
-    if method == SubdivideMethod::Loop {
-        crate::loop_subdivide::loop_vertex_points(
-            mesh,
-            &patch.edges,
-            &|e| patch.interior(e),
-            &mut vertices,
-        );
-    }
-    if catmull {
-        let valence = valences(mesh);
-        #[derive(Clone, Copy, Default)]
-        struct Around {
-            centres: DVec3,
-            face_count: u32,
-            mids: DVec3,
-            edge_count: u32,
-            boundary: [DVec3; 2],
-            boundary_count: u32,
-            sharp: [DVec3; 2],
-            sharp_count: u32,
-            sharp_sum: f64,
-        }
-        let mut around: FxHashMap<u32, Around> = FxHashMap::default();
-        for (i, &f) in patch.faces.iter().enumerate() {
-            for &v in &mesh.faces[f].vertices {
-                let a = around.entry(v).or_default();
-                a.centres += centres[i];
-                a.face_count += 1;
-            }
-        }
-        for (e, &(x, y)) in patch.edges.iter().enumerate() {
-            let open = !patch.interior(e);
-            let s = sharpness[e];
-            for (v, other) in [(x, y), (y, x)] {
-                let a = around
-                    .get_mut(&v)
-                    .expect("patch edge point is a patch point");
-                a.mids += (p(v) + p(other)) / 2.;
-                a.edge_count += 1;
-                if open {
-                    if a.boundary_count < 2 {
-                        a.boundary[a.boundary_count as usize] = p(other);
-                    }
-                    a.boundary_count += 1;
-                } else if s > 0. {
-                    if a.sharp_count < 2 {
-                        a.sharp[a.sharp_count as usize] = p(other);
-                    }
-                    a.sharp_count += 1;
-                    a.sharp_sum += s;
-                }
-            }
-        }
-        let crease_corners = method == SubdivideMethod::CatmullClark
-            && options.boundary == SubdivideBoundary::CreaseAll;
-        for (&v, a) in &around {
-            let old = p(v);
-            vertices[v as usize] = if a.boundary_count > 0 {
-                // SUB-10/12/14: patch outline and open borders.
-                if a.boundary_count == 2 && !(crease_corners && valence[v as usize] == 2) {
-                    (a.boundary[0] + 6. * old + a.boundary[1]) / 8.
-                } else {
-                    old
-                }
-            } else {
-                let n = a.edge_count as f64;
-                let f = a.centres / a.face_count as f64;
-                let r = a.mids / n;
-                let smooth = (f + 2. * r + (n - 3.) * old) / n;
-                let rule = match a.sharp_count {
-                    0 | 1 => None,
-                    2 => Some((a.sharp[0] + 6. * old + a.sharp[1]) / 8.),
-                    _ => Some(old),
-                };
-                let average = a.sharp_sum / a.sharp_count.max(1) as f64;
-                match rule {
-                    None => smooth,
-                    Some(q) if average >= 1. => q,
-                    Some(q) => smooth + (q - smooth) * average,
-                }
-            };
-        }
-    }
-
-    // New points: centres first, then edge points (SUB-16's order).
-    let mut new_points: Vec<NewPoint> = Vec::new();
-    let mut centre_id = vec![u32::MAX; patch.faces.len()];
-    for (i, &f) in patch.faces.iter().enumerate() {
-        if has_centre(f) {
-            centre_id[i] = vertices.len() as u32;
-            vertices.push(centres[i]);
-            new_points.push(NewPoint {
-                sources: mesh.faces[f].vertices.clone(),
-                face: f,
-            });
-        }
-    }
-    let edge_base = vertices.len() as u32;
-    for (e, &(a, b)) in patch.edges.iter().enumerate() {
-        vertices.push(edge_points[e]);
-        new_points.push(NewPoint {
-            sources: vec![a, b],
-            face: patch.edge_faces[e][0],
-        });
-    }
-    if vertices.len() > u32::MAX as usize / 2 {
-        return Err("Mesh point budget exceeded".into());
-    }
-    let edge_point = |e: usize| edge_base + e as u32;
-
-    // Polygons, in mesh order; each patch polygon is replaced by its pieces.
-    let mut out_faces: Vec<OutFace> = Vec::with_capacity(mesh.faces.len() + corners);
-    let mut new_faces = Vec::new();
-    // Per output polygon from the patch: its patch polygon and, per corner,
-    // which point of that polygon it is (for the smoothed UVs below).
-    let mut recipes: Vec<(usize, Vec<Corner>)> = Vec::new();
-    for (f, face) in mesh.faces.iter().enumerate() {
-        let v = &face.vertices;
-        let n = v.len();
-        if !patch.in_patch[f] {
-            // SUB-14: an unselected neighbour takes the outline edge points.
-            let mut vs = Vec::with_capacity(n + 2);
-            let mut donors = Vec::with_capacity(n + 2);
-            let mut blends = Vec::with_capacity(n + 2);
-            let mut inserted = false;
-            for i in 0..n {
-                vs.push(v[i]);
-                donors.push(Some((f, i)));
-                blends.push(None);
-                let closing = i + 1 < n || !mesh.is_polyline(f);
-                if !mesh.is_polyline(f)
-                    && closing
-                    && let Some(&e) = patch.edge_id.get(&edge_key(v[i], v[(i + 1) % n]))
-                {
-                    vs.push(edge_point(e));
-                    donors.push(None);
-                    blends.push(Some(vec![((f, i), 0.5), ((f, (i + 1) % n), 0.5)]));
-                    inserted = true;
-                }
-            }
-            out_faces.push(if inserted {
-                OutFace {
-                    template: f,
-                    vertices: vs,
-                    donors,
-                    blends,
-                }
-            } else {
-                OutFace::copy(mesh, f, v.clone())
-            });
-            continue;
-        }
-        let pi = patch_index[&f];
-        let sides = &patch.sides[pi];
-        let edge_blend = |i: usize| -> CornerBlend { vec![((f, i), 0.5), ((f, (i + 1) % n), 0.5)] };
-        let mut push = |out_faces: &mut Vec<OutFace>, recipe: Vec<Corner>| {
-            let mut vs = Vec::with_capacity(recipe.len());
-            let mut donors = Vec::with_capacity(recipe.len());
-            let mut blends = Vec::with_capacity(recipe.len());
-            for c in &recipe {
-                match *c {
-                    Corner::Original(i) => {
-                        vs.push(v[i]);
-                        donors.push(Some((f, i)));
-                        blends.push(None);
-                    }
-                    Corner::Edge(i) => {
-                        vs.push(edge_point(sides[i]));
-                        donors.push(None);
-                        blends.push(Some(edge_blend(i)));
-                    }
-                    Corner::Centre => {
-                        vs.push(centre_id[pi]);
-                        donors.push(None);
-                        blends.push(Some((0..n).map(|c| ((f, c), 1. / n as f64)).collect()));
-                    }
-                }
-            }
-            new_faces.push(out_faces.len() as u32);
-            out_faces.push(OutFace {
-                template: f,
-                vertices: vs,
-                donors,
-                blends,
-            });
-            recipes.push((pi, recipe));
-        };
-        if has_centre(f) {
-            for i in 0..n {
-                push(
-                    &mut out_faces,
-                    vec![
-                        Corner::Original(i),
-                        Corner::Edge(i),
-                        Corner::Centre,
-                        Corner::Edge((i + n - 1) % n),
-                    ],
-                );
-            }
-        } else {
-            // SUB-20: a triangle becomes four triangles.
-            for i in 0..3 {
-                push(
-                    &mut out_faces,
-                    vec![
-                        Corner::Original(i),
-                        Corner::Edge(i),
-                        Corner::Edge((i + 2) % 3),
-                    ],
-                );
-            }
-            push(
-                &mut out_faces,
-                vec![Corner::Edge(0), Corner::Edge(1), Corner::Edge(2)],
-            );
-        }
-    }
+    pass.move_points(&centres, &sharpness, &mut vertices);
+    let (new_points, centre_id, edge_base) =
+        pass.add_new_points(&centres, &edge_points, &mut vertices)?;
+    let (out_faces, new_faces, recipes) =
+        pass.out_faces(corners, &patch_index, &centre_id, edge_base);
     let mut out = rebuild(mesh, vertices, out_faces, &[], "Subdivide")?;
-
-    // Edge weights on split edges (rebuild keeps only unsplit ones). The
-    // Catmull-Clark methods used them for this step, so each half carries
-    // sharpness s - 1 (weight - 0.1), as a further subdivision level would
-    // (provisional, SUBT-Q02); the other methods keep the weight.
-    let lowers = method == SubdivideMethod::CatmullClark && !options.ignore_edge_weights;
-    for c in &mesh.attributes.creases {
-        if let Some(&e) = patch.edge_id.get(&edge_key(c.a, c.b)) {
-            let w = if lowers && c.weight > 0. {
-                c.weight - 0.1
-            } else {
-                c.weight
-            };
-            if lowers && c.weight > 0. && w <= 1e-12 {
-                continue;
-            }
-            let m = edge_point(e);
-            for (a, b) in [(c.a, m), (m, c.b)] {
-                let (a, b) = (a.min(b), a.max(b));
-                out.attributes
-                    .creases
-                    .push(crate::MeshCrease { a, b, weight: w });
-            }
-        }
-    }
-    out.attributes.creases.sort_by_key(|c| (c.a, c.b));
-    out.attributes.creases.dedup_by_key(|c| (c.a, c.b));
+    pass.split_edge_weights(edge_base, &mut out);
 
     // SUB-32: Linear UVs off smooths the UVs with the same Catmull-Clark
     // step (provisional); Faceted and Smooth never change the UV layout.
-    if catmull && !options.linear_uvs {
+    if pass.catmull && !options.linear_uvs {
         smooth_uvs(mesh, &patch, &new_faces, &recipes, &mut out);
     }
     interpolate_point_data(&mut out, n_points, &new_points);
-
-    // SUB-31 Fractal (provisional): each new point moves by a random vector
-    // up to Fractal% of its polygon's mean edge length.
-    if options.fractal_percent > 0. {
-        let mut rng = Rng(seed ^ 0x9E37_79B9_7F4A_7C15);
-        let size = |f: usize| {
-            let v = &mesh.faces[f].vertices;
-            (0..v.len())
-                .map(|i| p(v[i]).distance(p(v[(i + 1) % v.len()])))
-                .sum::<f64>()
-                / v.len() as f64
-        };
-        for (k, np) in new_points.iter().enumerate() {
-            let amount = options.fractal_percent / 100. * size(np.face);
-            out.vertices[n_points + k] += rng.ball() * amount;
-        }
-    }
+    pass.fractal(seed, n_points, &new_points, &mut out);
     let out = finish(out, "Subdivide")?;
     Ok(SubdivideOutcome {
         mesh: out,

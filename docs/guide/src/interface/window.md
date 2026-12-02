@@ -45,10 +45,18 @@ numbers match the list below.
 8. **Navigation buttons**: drag these to pan, turn and zoom the view, fill
    the window with it, or open its settings (the gear).
 9. **Toolbox**: click a tool to start using it. The buttons at the top
-   (**Mesh Cleanup...**, **New Mesh**) are always there.
+   (**Mesh Cleanup...**, **New Mesh**) are always there. **New Mesh** adds
+   an empty mesh item to the **Items list** and selects it, ready to model
+   into: just above the selected item, or at the bottom of the list when
+   nothing is selected. Press **N** anywhere to do the same; a tool in use
+   is dropped first, keeping what it did.
 10. **Items list**: every item in your scene. Click one to select it; click
     the eye to hide or show it. A new scene starts with a **Mesh**, a
-    **Camera** and a **Directional Light**.
+    **Camera** and a **Directional Light**. Right-click an item for more:
+    **Duplicate** opens a submenu with **Duplicate** (a copy in the same
+    place), **Duplicate Hierarchy** (a copy with all its children) and
+    **Instance** (a copy that shares the original's geometry). The copy
+    goes right under the original in the list, after its children.
 11. **3D view**: where you see and shape your model. Drag in empty space
     to use the active tool.
 12. **Properties**: settings for the selected item. With an item selected,

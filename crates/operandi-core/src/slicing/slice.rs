@@ -123,6 +123,14 @@ pub struct LoopSlice {
     /// The rings to cut: an edge of each, in the session's base mesh.
     /// Set from the selection at activation or by clicking an edge.
     pub rings: Vec<(u32, u32)>,
+    /// Add Loop's Absolute Distance: when not empty, every ring edge is
+    /// sliced at these distances (mesh units) instead of `positions`, each
+    /// measured from the edge's start side, or from its far end when its
+    /// flag is set. Kept 1 %..99 % along the edge, as Add Loop does.
+    pub distances: Vec<(f64, bool)>,
+    /// Add Loop's Keep Quads: apply Keep Quads to the polygons the ring
+    /// ends in even with Slice Selected off (provisional, AL-Q01).
+    pub keep_quads_anywhere: bool,
 }
 impl Default for LoopSlice {
     fn default() -> Self {
@@ -146,6 +154,8 @@ impl Default for LoopSlice {
             gap: 0.,
             profile: crate::ProfilePick::default(),
             rings: Vec::new(),
+            distances: Vec::new(),
+            keep_quads_anywhere: false,
         }
     }
 }
@@ -837,6 +847,34 @@ fn profile_places(points: &[crate::ProfilePoint]) -> Vec<LoopPlace> {
         .collect()
 }
 
+/// Add Loop's Absolute Distance keeps each slice at least this far (as a
+/// fraction of the edge) from the edge's ends, like its click's 1 % steps.
+const DISTANCE_END_MARGIN: f64 = 0.01;
+
+/// The slices across one ring edge `width` long: the picked profile's
+/// loops, Add Loop's absolute distances, or `positions`.
+fn edge_places(o: &LoopSlice, width: f64) -> Vec<LoopPlace> {
+    if let Some(points) = o.profile.lay(width, o.inset) {
+        return profile_places(&points);
+    }
+    let place = |t: f64| LoopPlace {
+        t,
+        x: t,
+        depth: o.inset,
+    };
+    if o.distances.is_empty() {
+        return o.positions.iter().map(|&t| place(t)).collect();
+    }
+    let width = width.max(f64::MIN_POSITIVE);
+    o.distances
+        .iter()
+        .map(|&(d, from_end)| {
+            let t = if from_end { 1. - d / width } else { d / width };
+            place(t.clamp(DISTANCE_END_MARGIN, 1. - DISTANCE_END_MARGIN))
+        })
+        .collect()
+}
+
 /// A ring's cuts: for each ring edge and loop, the cut on the slice's low
 /// side and (with Split) on its high side.
 struct RingCuts {
@@ -1032,18 +1070,7 @@ pub(crate) fn loop_slice_cut(
                 .normalize_or_zero();
             let (pp, pq) = (mesh.vertices[p as usize], mesh.vertices[q as usize]);
             let width = pp.distance(pq);
-            let places: Vec<LoopPlace> = match o.profile.lay(width, o.inset) {
-                Some(points) => profile_places(&points),
-                None => o
-                    .positions
-                    .iter()
-                    .map(|&t| LoopPlace {
-                        t,
-                        x: t,
-                        depth: o.inset,
-                    })
-                    .collect(),
-            };
+            let places = edge_places(o, width);
             loops = places.len();
             let closed_end = faces.len() > cut_by[e];
             // Gap: each side moves half of it along the edge (LS-33,
@@ -1120,16 +1147,9 @@ pub(crate) fn loop_slice_cut(
     if cuts.is_empty() {
         return Ok((mesh.clone(), Vec::new(), Vec::new()));
     }
-    if o.keep_quads
-        && let Some(allowed) = &allowed
-    {
-        chords.extend(keep_quads_chords(
-            mesh,
-            &point_faces,
-            &cuts,
-            &rings,
-            allowed,
-        ));
+    if o.keep_quads && (allowed.is_some() || o.keep_quads_anywhere) {
+        let within = allowed.as_ref();
+        chords.extend(keep_quads_chords(mesh, &point_faces, &cuts, &rings, within));
     }
     let r = cut(mesh, &cuts, &[], &chords)?;
     let (mut out, mut pieces) = (r.mesh, r.pieces);
@@ -1143,15 +1163,15 @@ pub(crate) fn loop_slice_cut(
     Ok((out, new_edges, pieces))
 }
 
-/// Keep Quads: the polygons inside the selection that take slice points
-/// but aren't cut across (where the ring stops at a triangle or n-gon)
-/// get chords that keep them quads.
+/// Keep Quads: the polygons inside the selection (`allowed`; every polygon
+/// when `None`) that take slice points but aren't cut across (where the
+/// ring stops at a triangle or n-gon) get chords that keep them quads.
 fn keep_quads_chords(
     mesh: &Mesh,
     point_faces: &crate::topology_cache::PointFaces,
     cuts: &[EdgeCut],
     rings: &[RingCuts],
-    allowed: &BTreeSet<usize>,
+    allowed: Option<&BTreeSet<usize>>,
 ) -> Vec<Chord> {
     let split: BTreeSet<usize> = rings
         .iter()
@@ -1173,7 +1193,7 @@ fn keep_quads_chords(
     let mut ends: BTreeSet<usize> = BTreeSet::new();
     for &(a, b) in on_edge.keys() {
         for f in faces_of_edge(mesh, point_faces, a, b) {
-            if allowed.contains(&f) && !split.contains(&f) {
+            if allowed.is_none_or(|s| s.contains(&f)) && !split.contains(&f) {
                 ends.insert(f);
             }
         }

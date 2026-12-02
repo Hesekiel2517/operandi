@@ -303,7 +303,7 @@ pub enum Command {
     /// New Mesh Item: an empty top-level mesh, the only selected item.
     NewMesh,
     /// The item list's New: like New Mesh, but beside the selected item
-    /// (same parent; spec new-mesh NM08).
+    /// (same parent; spec new-mesh NM08), just above it in the list.
     NewMeshBeside,
     NewNamedMesh(String),
     /// BD-01 Create Backdrop: a new Backdrop item at the origin, selected.

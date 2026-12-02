@@ -179,9 +179,12 @@ impl Editor {
         p: &Parameters,
     ) -> Result<()> {
         let item = scene.active().ok_or("Select a mesh for Edge Bevel")?;
-        // TA-06: nothing selected bevels every edge (Edge Bevel only;
-        // activation refuses Edge Chamfer without a selection).
-        let edges = if live.tool == Tool::EdgeBevel && scene.selection.edges.is_empty() {
+        // TA-06: nothing selected bevels every edge. Activation refuses
+        // Edge Chamfer without a selection, so it gets here with none only
+        // by a middle-click repeat after a chamfer (which selects nothing):
+        // that chamfers every edge, as the reference does (MR-03a; Jason,
+        // 2026-12-02).
+        let edges = if scene.selection.edges.is_empty() {
             item.mesh.edges()
         } else {
             scene.selection.edges.clone()
