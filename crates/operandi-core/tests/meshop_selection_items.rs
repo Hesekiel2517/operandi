@@ -229,6 +229,40 @@ fn a_shared_item_drives_two_meshes_with_their_own_row_settings() {
     assert_eq!(back.selection_item_users(shared).len(), 2);
 }
 
+/// MSS-20/21: Existing in the Add browser links an item already in the
+/// scene on top, with a new row's settings; one undo step takes it out.
+#[test]
+fn linking_an_existing_item_shares_it() {
+    let (mut e, a) = cube_stack();
+    let first = add(&mut e, a, TRI);
+    add_row(&mut e, first, index("0-3"));
+    let second = add(&mut e, a, TRI);
+    let shared = op(&e, first).selection[0].item;
+    e.dispatch(Command::MeshOpSelOp {
+        op: second,
+        edit: SelOpEdit::Link(shared),
+    })
+    .unwrap();
+    let row = &op(&e, second).selection[0];
+    assert_eq!(row.item, shared);
+    assert_eq!(
+        (row.enable, row.invert, row.blend),
+        (true, false, Blend::Add)
+    );
+    assert_eq!(e.scene.selection_item_users(shared), [first, second]);
+    assert_eq!(e.scene.selection_items.items.len(), 1, "no copy was made");
+    e.dispatch(Command::Undo).unwrap();
+    assert!(op(&e, second).selection.is_empty());
+    // A gone item is refused.
+    assert!(
+        e.dispatch(Command::MeshOpSelOp {
+            op: second,
+            edit: SelOpEdit::Link(999),
+        })
+        .is_err()
+    );
+}
+
 /// MSS-22: removing a row keeps its item; deleting the op deletes the
 /// items nothing else uses, and keeps the shared ones.
 #[test]
