@@ -256,7 +256,6 @@
 204 crates/operandi-core/src/polygons/reduction_qem.rs build
 228 crates/operandi-core/src/polygons/reduction_qem.rs reduce_general
 179 crates/operandi-core/src/polygons/smart_inset.rs smart_inset_geometry
-551 crates/operandi-core/src/polygons/smooth_shift.rs smooth_shift_geometry_about
 220 crates/operandi-core/src/polygons/smooth_shift.rs transfer
 306 crates/operandi-core/src/polygons/spike.rs spike_geometry_weighted
 245 crates/operandi-core/src/polygons/vertex_commands.rs bevel_cap
