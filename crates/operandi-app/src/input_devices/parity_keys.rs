@@ -36,13 +36,6 @@ const ADDED: &[&str] = &[
     "Action Center Element",
 ];
 
-/// The Curve tab's commands by the names their keys use (KD-01), and the
-/// line each runs.
-const CURVE_ACTIONS: &[(&str, &str)] = &[
-    ("Make Closed Curve", "poly.makeCurveClosed"),
-    ("Make Open Curve", "poly.makeCurveOpen"),
-];
-
 /// Give a map saved before these keys existed (`stored`) the new factory
 /// keys in `bindings` where it can; see the module comment.
 pub(crate) fn migrate(
@@ -79,19 +72,6 @@ fn chord_taken(stored: &BTreeMap<String, String>, action: &str, default: &str) -
             && binding.contains("Numpad") == keypad
             && matches_chord(binding, key, mods)
     })
-}
-
-/// The Curve tab key actions' handlers.
-pub(crate) fn register(r: &mut crate::command_handlers::Commands) {
-    let names: Vec<&str> = CURVE_ACTIONS.iter().map(|(name, _)| *name).collect();
-    crate::command_handlers::on_words(r, &names, |a, c| {
-        if let Some((_, line)) = CURVE_ACTIONS
-            .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(c.entry.name))
-        {
-            a.execute_line(line);
-        }
-    });
 }
 
 #[cfg(test)]
