@@ -194,6 +194,9 @@ pub struct KitRenderer {
     /// More environment for its helper: the Hydra kit gets other kits'
     /// Hydra plug-ins this way (`kit_hydra::helper_env`).
     pub env: Vec<(String, String)>,
+    /// Its helper runs live sessions (`live = true`): the Preview window
+    /// draws with it.
+    pub live: bool,
 }
 
 impl KitRenderer {
@@ -379,6 +382,7 @@ pub fn load(kits: &[FoundKit], state: &KitState, cache_root: &Path) -> LoadRepor
                 } else {
                     Vec::new()
                 },
+                live: decl.live,
             };
             if !decl.discover || declared.helper.is_none() {
                 report.renderers.push(declared);

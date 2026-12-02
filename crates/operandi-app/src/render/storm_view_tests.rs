@@ -43,6 +43,7 @@ fn storm(dir: &Path, script: &str) -> KitRenderer {
         cancel_grace: Duration::from_secs(2),
         cache_dir: dir.join("cache"),
         env: Vec::new(),
+        live: true,
     }
 }
 
