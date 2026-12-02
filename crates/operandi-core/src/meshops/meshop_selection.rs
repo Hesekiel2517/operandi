@@ -517,6 +517,14 @@ pub struct SelOp {
     pub invert: bool,
     #[serde(rename = "blendmode")]
     pub blend: Blend,
+    /// Convert from (MSS-70): the kind this row picks in, converted to
+    /// the op's kind; `None` picks in the op's own kind.
+    #[serde(
+        default,
+        rename = "convertfrom",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub convert: Option<SelElement>,
     #[serde(flatten)]
     pub kind: SelKind,
 }
@@ -528,6 +536,7 @@ impl SelOp {
             enable: true,
             invert: false,
             blend: kind.default_blend(),
+            convert: None,
             kind,
         }
     }
@@ -591,6 +600,15 @@ impl<'a> Elements<'a> {
             }
         }
         out
+    }
+    /// `picked`, elements of `from`'s kind, as this kind (MSS-70), by the
+    /// rules selection ops already use.
+    fn converted(&self, from: &Elements, picked: &[bool]) -> Vec<bool> {
+        match from.element {
+            SelElement::Polygon => self.of_polygons(picked),
+            SelElement::Edge => self.of_edges(picked),
+            SelElement::Point => self.of_points(picked),
+        }
     }
     /// Picked edges (numbered as `edges`) as this kind.
     fn of_edges(&self, picked: &[bool]) -> Vec<bool> {
@@ -1288,16 +1306,21 @@ pub(crate) fn index_past_end(
     mesh: &Mesh,
     element: SelElement,
 ) -> Option<(u32, usize)> {
-    let count = element.count(mesh);
     rows.iter()
         .filter(|r| r.counts())
         .filter_map(|r| match &r.kind {
-            SelKind::Index { index, .. } => crate::mesh_stack::SelectByIndex::parse(index).ok(),
+            SelKind::Index { index, .. } => {
+                // A converted row numbers its own kind (MSS-70).
+                let count = r.convert.unwrap_or(element).count(mesh);
+                let s = crate::mesh_stack::SelectByIndex::parse(index).ok()?;
+                s.polygons
+                    .into_iter()
+                    .find(|&n| n as usize >= count)
+                    .map(|n| (n, count))
+            }
             _ => None,
         })
-        .flat_map(|s| s.polygons)
-        .find(|&n| n as usize >= count)
-        .map(|n| (n, count))
+        .next()
 }
 
 /// An op's Selection input, resolved on `mesh` (MSS-10..15): `rows` are
@@ -1319,8 +1342,21 @@ pub fn resolve(rows: &[SelOp], mesh: &Mesh, element: SelElement) -> Result<Optio
     for s in rows.iter().filter(|s| s.counts()) {
         // MSS-44: numbers past the end are skipped, not an error (the
         // row says so, mesh_stack.rs).
-        let within = within_count(s, el.count());
-        let mut mine = within.as_ref().unwrap_or(s).picks(&el, &sel)?;
+        let mut mine = match s.convert.filter(|&from| from != element) {
+            None => {
+                let within = within_count(s, el.count());
+                within.as_ref().unwrap_or(s).picks(&el, &sel)?
+            }
+            // MSS-70: picks in its own kind (the selection so far handed
+            // over to it), then handed back in the op's kind.
+            Some(from) => {
+                let src = Elements::new(mesh, from);
+                let below = src.converted(&el, &sel);
+                let within = within_count(s, src.count());
+                let picked = within.as_ref().unwrap_or(s).picks(&src, &below)?;
+                el.converted(&src, &picked)
+            }
+        };
         if s.invert {
             mine.iter_mut().for_each(|b| *b = !*b);
         }

@@ -117,6 +117,13 @@ pub struct SelLink {
     /// Always saved: a new row's default (Add) isn't the old rows' one.
     #[serde(rename = "blendmode")]
     pub blend: Blend,
+    /// Convert from (MSS-70), the row's own like its Blend (MSS-14).
+    #[serde(
+        default,
+        rename = "convertfrom",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub convert: Option<crate::meshop_types::SelElement>,
     /// A row read from an old scene: its kind, until [`adopt_legacy`]
     /// makes it an item (`item` is 0 meanwhile). Never saved.
     #[serde(skip)]
@@ -132,6 +139,7 @@ impl SelLink {
             enable: true,
             invert: false,
             blend: Blend::Add,
+            convert: None,
             legacy: None,
         }
     }
@@ -142,6 +150,7 @@ impl SelLink {
             enable: s.enable,
             invert: s.invert,
             blend: s.blend,
+            convert: s.convert,
             legacy: None,
         }
     }
@@ -166,6 +175,7 @@ impl SelLink {
             enable: self.enable,
             invert: self.invert,
             blend: self.blend,
+            convert: self.convert,
             kind,
         })
     }
