@@ -525,9 +525,9 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.acs.options spine:4"),
-    script("operandi.acs.query", Items, "Reads the scene's character rigs as JSON (UIC-163): context, options, modules, guides, joints, controllers, the spline spine's items, controller spaces and bound meshes.")
+    script("operandi.acs.query", Items, "Reads the scene's character rigs as JSON (UIC-163): context, options, modules, guides, joints, controllers, the spline spine's items, controller spaces, bound meshes and retargeting.")
         .on_editor(
-            "Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale), spaces (each Dynamic controller's role, switcher, current space, its spaces World, Default and added ones, and whether it is animated), boundMeshes, bindMeshes (id, name, bound) and attach (attachments, resolutions and the shown resolution). rig limits it to one.",
+            "Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale), spaces (each Dynamic controller's role, switcher, current space, its spaces World, Default and added ones, and whether it is animated), boundMeshes, bindMeshes (id, name, bound) attach (attachments, resolutions and the shown resolution) and retarget (source, sourceName and links: role, controller, source, sourceName). rig limits it to one.",
             &[jopt("rig", "integer", "Only this rig.")],
             crate::character_rig_commands::run,
         )
@@ -535,6 +535,140 @@ pub(super) const COMMANDS: &[Entry] = &[
         .quiet()
         .operandi()
         .example("operandi.acs.query"),
+    script("operandi.acs.retargetInit", Items, "Initialize Retargeting (ACS3 port phase 3): picks the skeleton whose motion the rig takes, and links its joints to the rig's controllers by name.")
+        .on_editor(
+            "Set the rig's retarget source to source (the root of another skeleton, default the selected item) and, unless autoLink is false, link its joints to the controllers by ACS3's name map (mixamorig:LeftArm, LeftUpLeg, lShldr ...; the source root drives the Root controller). Needs an ACS3 Biped with its skeleton built. One undo step.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("source", "integer", "The source skeleton's root item (default the selected item)."),
+            jopt("autoLink", "boolean", "Link joints to controllers by name (default true)."),
+        ],
+            crate::rigging::acs3_retarget_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.retargetInit source:42"),
+    script("operandi.acs.retargetAutoLink", Items, "Auto Link (ACS3 Add Links): links the source skeleton's joints to the rig's controllers by name again.")
+        .on_editor(
+            "Replace the rig's retarget links with ACS3's name matches on its source skeleton. One undo step.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+        ],
+            crate::rigging::acs3_retarget_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.retargetAutoLink"),
+    script("operandi.acs.retargetLink", Items, "Link Controller (retargeting): one controller follows one source joint, or no longer follows any.")
+        .on_editor(
+            "Link controller (an id or a role such as arm.L.forearm) to source joint source (an item in the source skeleton; none unlinks it). A source joint drives one controller, so its old link goes. One undo step.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jreq("controller", "string", "The controller: an item id or a role (arm.L.forearm, root.C.main)."),
+            jreq("source", "string", "A joint of the source skeleton (item id), or none."),
+        ],
+            crate::rigging::acs3_retarget_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.retargetLink controller:arm.L.hand source:57"),
+    script("operandi.acs.retargetClearLinks", Items, "Clear Links (ACS3): removes every retarget link; the source skeleton stays picked.")
+        .on_editor(
+            "Remove every retarget link of the rig. One undo step.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+        ],
+            crate::rigging::acs3_retarget_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.retargetClearLinks"),
+    script("operandi.acs.retargetBake", Items, "Bake Retargeting (ACS3): keys the linked controllers on every frame so the rig moves like the source skeleton.")
+        .on_editor(
+            "Key the rig's linked controllers on every frame from from to to (default the current range): each takes its source joint's turn since the rest pose (world space), and the Root controller puts the hips where the source's root goes, scaled by hip height. Rotation keys on every linked controller and position keys on the Root only; those channels' old keys go. The arms and legs switch to FK. One undo step.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("from", "integer", "First frame (default the current range's start)."),
+            jopt("to", "integer", "Last frame (default the current range's end)."),
+        ],
+            crate::rigging::acs3_retarget_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.retargetBake from:0 to:120"),
+    script("operandi.acs.retargetReduceKeys", Items, "Reduce Keys (ACS3): thins out the keys a retarget bake made while the motion stays within a tolerance.")
+        .on_editor(
+            "Remove keys from the channels a retarget bake writes wherever the curve stays within tolerance of every original key (default 0.0017: 0.1 degree, 0.1 mm). One undo step.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("tolerance", "number", "Largest change allowed, radians or metres (default 0.0017)."),
+        ],
+            crate::rigging::acs3_retarget_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.retargetReduceKeys tolerance:0.005"),
+    script("operandi.acs.retargetCleanUp", Items, "Clean Up Retargeting (ACS3): forgets the source skeleton and its links; baked keys stay.")
+        .on_editor(
+            "Remove the rig's retargeting (source and links). Baked keys stay. One undo step.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+        ],
+            crate::rigging::acs3_retarget_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.retargetCleanUp"),
+    script("operandi.acs.retargetMapSave", Items, "Save Retarget Map (ACS3 retarget map file): writes the links to a file, controller to source joint name.")
+        .on_editor(
+            "Write the rig's retarget links to filename as JSON: each controller role with its source joint's name. Changes nothing in the scene.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jreq("filename", "string", "The map file to write (.json)."),
+        ],
+            crate::rigging::acs3_retarget_commands::run,
+        )
+        .side_effect()
+        .operandi()
+        .example("operandi.acs.retargetMapSave filename:/tmp/mixamo.json"),
+    script("operandi.acs.retargetMapLoad", Items, "Load Retarget Map (ACS3 retarget map file): links the controllers to the source joints a map file names.")
+        .on_editor(
+            "Read a retarget map file and link each controller it names to the source joint of that name (exactly, else by ACS3's name key). Replaces the rig's links. One undo step.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jreq("filename", "string", "The map file to read."),
+        ],
+            crate::rigging::acs3_retarget_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.retargetMapLoad filename:/tmp/mixamo.json"),
+    script("operandi.acs.presetSave", Items, "Save Rig Preset (ACS3 Save Guide / Save Pose / Save Action): writes the rig's guide, pose or action to a .rigpreset file.")
+        .on_editor(
+            "Write a preset of kind guide (every guide's channels and the reference size), pose (the selected controllers' channels, or all controllers' when none is selected) or action (every keyed controller channel's curve) to filename. Changes nothing in the scene.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jreq("kind", "string", "guide, pose or action."),
+            jreq("filename", "string", "The .rigpreset file to write."),
+        ],
+            crate::rigging::acs3_preset_commands::run,
+        )
+        .side_effect()
+        .operandi()
+        .example("operandi.acs.presetSave kind:pose filename:/tmp/wave.rigpreset"),
+    script("operandi.acs.presetLoad", Items, "Load Rig Preset (ACS3 apply preset): puts a guide, pose or action preset on the rig.")
+        .on_editor(
+            "Load a .rigpreset file onto the rig, one undo step. A guide preset places the guides (Setup mode) and sets the reference size; a pose preset sets and keys the controllers at the current time, mirrored when mirror is true (auto: when a one-sided pose loads onto a selected controller of the other side); an action preset replaces its channels' curves.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jreq("filename", "string", "The .rigpreset file to read."),
+            jopt("mirror", "string", "Pose presets: auto (default), true or false."),
+        ],
+            crate::rigging::acs3_preset_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.presetLoad filename:/tmp/wave.rigpreset mirror:true"),
     // Muscles (muscle.rs, muscle_commands.rs; spec muscles-2026-11-28).
     // Operandi's own names. MU-24: each is reachable over MCP.
     script("operandi.muscle.add", Items, "Add Muscle (MU-16): a new mesh item whose Mesh Stack is a Muscle step, a capsule between two items that bulges as they come together.")

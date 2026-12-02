@@ -26,7 +26,7 @@
 325 crates/operandi-app/src/deformers/deform_panel.rs deform_finish_form
 155 crates/operandi-app/src/edges/edge_panel.rs edge_bevel_property
 153 crates/operandi-app/src/edges/edge_panel.rs form
-333 crates/operandi-app/src/files/file_chooser.rs start
+330 crates/operandi-app/src/files/file_chooser.rs start
 157 crates/operandi-app/src/files/image_viewer_ui.rs viewer_header
 162 crates/operandi-app/src/files/image_viewer_ui.rs viewer_picture
 157 crates/operandi-app/src/graphics/frame_stats.rs step_drag_bench

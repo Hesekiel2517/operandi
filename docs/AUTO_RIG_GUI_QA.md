@@ -159,3 +159,18 @@ stack of boxes (body, two arms, two legs, head) is fine.
     the proxies hide; Shift+click swaps back. **Box Proxies**: a box
     along every bone. **Show All Resolutions** shows everything. Save,
     reopen: the same resolution shows. Cmd+Z each: one step back each time.
+24. **Retargeting (phase 3).** Build a Biped's skeleton, then File ▸
+    Import a BVH motion capture file (any walk). Select the BVH's root
+    joint (Hips) and click Initialize Retargeting on the Rig tab: no
+    error. Click Bake Retargeting: scrub the timeline, the rig walks with
+    the BVH (arms and legs in FK). Reduce Keys: the walk looks the same,
+    the Graph Editor shows fewer keys. Save Retarget Map…: a file panel
+    opens; save. Clear Links, then Load Retarget Map… with that file and
+    Bake again: same walk. Clean Up Retargeting, Cmd+Z each step.
+25. **Rig presets (phase 3).** Pose the left hand's fingers, select the
+    left finger controllers and Save Pose Preset…. Select a right finger
+    controller and Load Preset… with that file: the right hand takes the
+    same pose, mirrored. Save Guide Preset… on one rig, make a New Biped
+    Rig and Load Preset…: its guides move to match. Save Action Preset…
+    after a bake, clear the keys, Load Preset…: the motion comes back.
+    Cmd+Z undoes each load.

@@ -19,7 +19,19 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = BIND_MESHES_VERSION;
+const CURRENT_VERSION: u32 = RETARGET_VERSION;
+/// Version 87: the Auto Rig's retargeting (`CharacterRig::retarget`,
+/// acs3_retarget.rs). A v86 build would refuse the unknown field; a scene
+/// with no retargeting keeps its older number.
+const RETARGET_VERSION: u32 = 87;
+fn has_v87_retarget(scene: &Scene) -> bool {
+    scene
+        .animation
+        .rig
+        .characters
+        .iter()
+        .any(|c| c.retarget.is_some())
+}
 /// Version 86: the Auto Rig's bind meshes, attachments and resolutions
 /// (`CharacterRig::bind_meshes`, `attachments`, `resolutions`; acs3_bind.rs,
 /// acs3_attach.rs). A v85 build would refuse the unknown field; a scene
@@ -823,7 +835,9 @@ fn native_version(
     preset: Option<&crate::preset::PresetHeader>,
     has_graphs: bool,
 ) -> u32 {
-    if has_v86_bind_meshes(scene) {
+    if has_v87_retarget(scene) {
+        RETARGET_VERSION
+    } else if has_v86_bind_meshes(scene) {
         BIND_MESHES_VERSION
     } else if has_v85_variant_selections(scene) {
         USD_VARIANTS_VERSION
@@ -1356,6 +1370,9 @@ fn check_newer_features(doc: &Document) -> Result<()> {
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < RETARGET_VERSION && has_v87_retarget(&doc.scene) {
+        return Err("The Auto Rig's retargeting requires native version 87".into());
     }
     if doc.version < BIND_MESHES_VERSION && has_v86_bind_meshes(&doc.scene) {
         return Err(

@@ -605,6 +605,7 @@ fn rig_json(scene: &Scene, c: &CharacterRig) -> Value {
         "boundMeshes": cr::bound_meshes(scene, c),
         "bindMeshes": crate::rigging::acs3_bind::meshes_json(scene, c),
         "attach": crate::rigging::acs3_attach::json(scene, c),
+        "retarget": crate::rigging::acs3_retarget::query(scene, c),
     })
 }
 

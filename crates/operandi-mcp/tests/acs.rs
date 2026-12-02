@@ -485,3 +485,86 @@ fn acs_space_switching_through_the_bridge() {
     .unwrap_err();
     assert!(e.contains("World and Default"), "{e}");
 }
+
+/// ACS3 port phase 3: a BVH imported through the bridge retargets onto
+/// the rig, and a pose preset saves and loads.
+#[test]
+fn acs_retarget_and_presets_through_the_bridge() {
+    const BVH: &str = "HIERARCHY
+ROOT Hips
+{
+  OFFSET 0 100 0
+  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+  JOINT LeftUpLeg
+  {
+    OFFSET 10 -5 0
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    End Site
+    {
+      OFFSET 0 -90 0
+    }
+  }
+}
+MOTION
+Frames: 2
+Frame Time: 0.0416667
+0 100 0 0 0 0 0 0 0
+0 100 20 0 0 0 0 -45 0
+";
+    let dir = std::env::temp_dir().join(format!("operandi-acs-retarget-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("walk.bvh");
+    std::fs::write(&file, BVH).unwrap();
+    let mut b = Bridge::new();
+    run(&mut b, "operandi.acs.rigAdd", json!({"height": 1.8}));
+    run(&mut b, "operandi.acs.build", json!({}));
+    let out = call(
+        &mut b,
+        "scene_import",
+        json!({"path": file.to_str().unwrap()}),
+    )
+    .unwrap();
+    let hips = out["imported"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["name"] == "Hips")
+        .expect("Hips imported")["id"]
+        .as_u64()
+        .unwrap();
+    run(&mut b, "operandi.acs.retargetInit", json!({"source": hips}));
+    let r = rig(&mut b);
+    assert_eq!(r["retarget"]["source"], hips);
+    let links = r["retarget"]["links"].as_array().unwrap();
+    assert!(
+        links
+            .iter()
+            .any(|l| l["role"] == "leg.L.thigh" && l["sourceName"] == "LeftUpLeg")
+    );
+    assert!(
+        links
+            .iter()
+            .any(|l| l["role"] == "root.C.main" && l["source"] == hips)
+    );
+    run(
+        &mut b,
+        "operandi.acs.retargetBake",
+        json!({"from": 0, "to": 1}),
+    );
+    run(&mut b, "operandi.acs.retargetReduceKeys", json!({}));
+    // A pose preset round trip.
+    let preset = dir.join("pose.rigpreset");
+    run(
+        &mut b,
+        "operandi.acs.presetSave",
+        json!({"kind": "pose", "filename": preset.to_str().unwrap()}),
+    );
+    assert!(preset.is_file());
+    run(
+        &mut b,
+        "operandi.acs.presetLoad",
+        json!({"filename": preset.to_str().unwrap(), "mirror": false}),
+    );
+    run(&mut b, "operandi.acs.retargetCleanUp", json!({}));
+    assert!(rig(&mut b)["retarget"].is_null());
+}

@@ -250,6 +250,10 @@ pub struct CharacterRig {
     pub resolutions: Vec<crate::rigging::acs3_attach::Resolution>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolution: Option<String>,
+    /// Retargeting (acs3_retarget.rs, ACS3 port phase 3): the source
+    /// skeleton and its links. Native 87.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retarget: Option<crate::rigging::acs3_retarget::Retarget>,
 }
 
 fn yes() -> bool {
@@ -851,6 +855,7 @@ pub fn add_biped(
         attachments: Vec::new(),
         resolutions: Vec::new(),
         resolution: None,
+        retarget: None,
     });
     Ok(root)
 }

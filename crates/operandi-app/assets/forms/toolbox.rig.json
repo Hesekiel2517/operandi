@@ -666,6 +666,74 @@
       "id": "rig-auto-rig-options"
     },
     {
+      "divider": "Retarget",
+      "id": "rig-retarget"
+    },
+    {
+      "command": "operandi.acs.retargetInit",
+      "label": "Initialize Retargeting",
+      "tooltip": "Select the source skeleton's root (a BVH or another rig's joints), then click: links the rig's controllers to its joints by name. After Auto Character System 3 by Lukasz Pazera (MIT) · operandi.acs.retargetInit"
+    },
+    {
+      "command": "operandi.acs.retargetAutoLink",
+      "label": "Auto Link",
+      "tooltip": "Link the controllers to the source joints again by their names · operandi.acs.retargetAutoLink"
+    },
+    {
+      "command": "operandi.acs.retargetBake",
+      "label": "Bake Retargeting",
+      "tooltip": "Key every linked controller on every frame of the current range so the rig follows the source; arms and legs switch to FK · operandi.acs.retargetBake"
+    },
+    {
+      "command": "operandi.acs.retargetReduceKeys",
+      "label": "Reduce Keys",
+      "tooltip": "Remove baked keys the curves don't need (within about 0.1 degree) · operandi.acs.retargetReduceKeys"
+    },
+    {
+      "command": "operandi.acs.retargetClearLinks",
+      "label": "Clear Links",
+      "tooltip": "Unlink every controller; the source skeleton stays picked · operandi.acs.retargetClearLinks"
+    },
+    {
+      "command": "operandi.acs.retargetMapSaveDialog",
+      "label": "Save Retarget Map…",
+      "tooltip": "Save the links as a map file, to reuse on another source with the same joint names · operandi.acs.retargetMapSaveDialog"
+    },
+    {
+      "command": "operandi.acs.retargetMapLoadDialog",
+      "label": "Load Retarget Map…",
+      "tooltip": "Link the controllers from a map file, matching the source joints by name · operandi.acs.retargetMapLoadDialog"
+    },
+    {
+      "command": "operandi.acs.retargetCleanUp",
+      "label": "Clean Up Retargeting",
+      "tooltip": "Forget the source skeleton and links; baked keys stay · operandi.acs.retargetCleanUp"
+    },
+    {
+      "divider": "Rig Presets",
+      "id": "rig-presets"
+    },
+    {
+      "command": "operandi.acs.presetSaveDialog kind:guide",
+      "label": "Save Guide Preset…",
+      "tooltip": "Save where the rig's guides are, to fit another rig the same way · operandi.acs.presetSaveDialog kind:guide"
+    },
+    {
+      "command": "operandi.acs.presetSaveDialog kind:pose",
+      "label": "Save Pose Preset…",
+      "tooltip": "Save the selected controllers' pose (all of them when none is selected) · operandi.acs.presetSaveDialog kind:pose"
+    },
+    {
+      "command": "operandi.acs.presetSaveDialog kind:action",
+      "label": "Save Action Preset…",
+      "tooltip": "Save the controllers' animation curves · operandi.acs.presetSaveDialog kind:action"
+    },
+    {
+      "command": "operandi.acs.presetLoadDialog",
+      "label": "Load Preset…",
+      "tooltip": "Load a guide, pose or action preset onto the rig. A one-sided pose lands on the side you've selected, mirrored · operandi.acs.presetLoadDialog"
+    },
+    {
       "divider": "Muscles",
       "id": "rig-muscles"
     },
