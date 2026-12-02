@@ -166,7 +166,6 @@
 179 crates/operandi-core/src/edges/diagonal_redirect.rs diagonal_redirect_geometry
 219 crates/operandi-core/src/edges/edge_bevel_junctions.rs corner_patch_wrapped
 155 crates/operandi-core/src/edges/edge_commands.rs edge_bridge
-404 crates/operandi-core/src/edges/edge_extrude.rs edge_extrude_with
 165 crates/operandi-core/src/edges/edge_insert.rs apply
 495 crates/operandi-core/src/editor/activate.rs handle_activate_native
 265 crates/operandi-core/src/editor/dispatch.rs dispatch_inner
