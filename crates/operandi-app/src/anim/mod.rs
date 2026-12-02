@@ -16,4 +16,6 @@ pub(crate) mod channel_panel_ui;
 pub(crate) mod channel_row;
 pub(crate) mod clip_picker;
 pub(crate) mod playblast_output;
+#[cfg(test)]
+pub(crate) mod time_settings_tests;
 pub(crate) mod timeline;

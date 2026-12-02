@@ -810,6 +810,24 @@ impl PreferencesUi {
 impl crate::Operandi {
     /// Put one page's preferences back to factory values, apply and save
     /// them. Pages that share a file keep the other pages' values.
+    /// Preferences > Rendering back to factory values, the renderer
+    /// library folders to Automatic included; the saves' results.
+    fn reset_rendering_page(
+        &mut self,
+        paths: &crate::app_environment::AppPaths,
+    ) -> Vec<std::io::Result<()>> {
+        self.render_preferences = Default::default();
+        let mut results = vec![self.render_preferences.save(&paths.render_preferences())];
+        let folder_before = self.render.prefs.recent_frames_folder.clone();
+        self.render.prefs = Default::default();
+        results.push(self.render.prefs.save(&paths.image_viewer_preferences()));
+        if folder_before.is_some() {
+            self.load_render_history();
+        }
+        results.push(self.reset_kit_library_folders());
+        results
+    }
+
     pub(crate) fn reset_page(&mut self, page: Page) {
         let paths = self.environment.paths().clone();
         let mut errors = Vec::new();
@@ -965,13 +983,8 @@ impl crate::Operandi {
                 note(self.file_io_preferences.save(&paths.file_io_preferences()));
             }
             Page::Rendering => {
-                self.render_preferences = Default::default();
-                note(self.render_preferences.save(&paths.render_preferences()));
-                let folder_before = self.render.prefs.recent_frames_folder.clone();
-                self.render.prefs = Default::default();
-                note(self.render.prefs.save(&paths.image_viewer_preferences()));
-                if folder_before.is_some() {
-                    self.load_render_history();
+                for r in self.reset_rendering_page(&paths) {
+                    note(r);
                 }
             }
             Page::Ui => {

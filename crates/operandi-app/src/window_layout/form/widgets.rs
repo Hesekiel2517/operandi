@@ -836,6 +836,33 @@ pub(super) fn button_width_for(ui: &Ui, text: &str, hint: Option<&str>) -> f32 {
     needed.ceil()
 }
 
+/// How long a clicked button keeps its pressed colour (seconds): a quick
+/// click presses and lets go within one frame, and a button whose command
+/// takes a moment would otherwise never show it was hit.
+const CLICK_FLASH: f64 = 0.15;
+
+/// Whether the button was clicked less than [`CLICK_FLASH`] ago (a click
+/// starts the flash and asks for the frame that ends it).
+fn just_clicked(ui: &Ui, response: &Response) -> bool {
+    let key = response.id.with("clicked-at");
+    let now = ui.input(|i| i.time);
+    if response.clicked() {
+        ui.data_mut(|d| d.insert_temp(key, now));
+    }
+    let Some(at) = ui.data(|d| d.get_temp::<f64>(key)) else {
+        return false;
+    };
+    let left = CLICK_FLASH - (now - at);
+    if left > 0. {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs_f64(left));
+        true
+    } else {
+        ui.data_mut(|d| d.remove::<f64>(key));
+        false
+    }
+}
+
 pub(super) fn paint_button(
     ui: &Ui,
     rect: Rect,
@@ -861,7 +888,7 @@ pub(super) fn paint_button_lit(
     let enabled = ui.is_enabled() && response.enabled();
     let fill = if !enabled {
         theme::control().gamma_multiply(0.7)
-    } else if response.is_pointer_button_down_on() {
+    } else if response.is_pointer_button_down_on() || just_clicked(ui, response) {
         theme::pressed()
     } else if response.hovered() {
         theme::hover()
@@ -978,5 +1005,49 @@ pub(super) fn natural_width(ui: &Ui, row: &Row) -> f32 {
             .min(super::layout::dialog::MAX_MESSAGE)
             .ceil(),
         _ => 0.,
+    }
+}
+
+#[cfg(test)]
+mod click_flash_tests {
+    use super::*;
+    use eframe::egui::{Context, Event, PointerButton, RawInput};
+
+    #[test]
+    fn a_clicked_button_shows_it_was_hit_for_a_moment() {
+        let ctx = Context::default();
+        let rect = Rect::from_min_size(pos2(10., 10.), vec2(80., 20.));
+        let at = rect.center();
+        let press = |pressed| Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let frame = |time: f64, events: Vec<Event>| {
+            let mut flashed = false;
+            let mut clicked = false;
+            let _ = ctx.run(
+                RawInput {
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    eframe::egui::CentralPanel::default().show(ctx, |ui| {
+                        let r = ui.interact(rect, ui.id().with("b"), Sense::click());
+                        clicked = r.clicked();
+                        flashed = just_clicked(ui, &r);
+                    });
+                },
+            );
+            (clicked, flashed)
+        };
+        frame(0.0, vec![Event::PointerMoved(at)]);
+        // Pressed and let go between two frames: no frame sees it down.
+        frame(0.02, vec![press(true)]);
+        assert_eq!(frame(0.04, vec![press(false)]), (true, true));
+        assert_eq!(frame(0.10, vec![]), (false, true), "still showing");
+        assert_eq!(frame(0.30, vec![]), (false, false), "over");
     }
 }

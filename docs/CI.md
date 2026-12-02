@@ -27,6 +27,10 @@ and by hand from the repo's Actions tab.
   link against the flow inside a dependency cycle (see
   [AREA_DEPENDENCIES.md](AREA_DEPENDENCIES.md); what to do is in
   CONTRIBUTING.md, step 5).
+- The Linux job also runs `scripts/function-size.py --check --base` against
+  main: it fails when a function passes 150 code lines, when an
+  allowlisted long function grows, or when a branch adds or raises a line
+  in `scripts/function-size-allowlist.txt` (CONTRIBUTING.md, "Code style").
 
 ## The merge check: cloud half and Mac half
 

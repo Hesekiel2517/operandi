@@ -589,6 +589,13 @@ The shared icon renderer uses resvg 0.48.1 with all default features disabled.
 Only bundled admitted SVG paths/gradients are rendered; no fonts, external
 images, runtime network loading or system-font scanning is needed. This keeps
 editable SVG artwork intact and avoids a bespoke, incomplete SVG interpreter.
+
+## SVG import — 2026-12-01
+
+Core's SVG import (`interchange/svg_read.rs`, issue #267) reads files with
+usvg 0.48.1 (Apache-2.0 OR MIT), the same version resvg already brings in,
+with default features off and only `svgz` on. No text shaping, fonts or
+external images: text and images are listed in the import report instead.
 Raster sizes follow drawable scale and textures are cached per egui context.
 The new dependency closure below is from locked cargo metadata; license texts
 are retained under `docs/licenses/<crate>-<version>/`. No project license is chosen.
@@ -955,16 +962,18 @@ OpenUSD's plugin descriptions for Storm and its image readers and writers
 library (`materialx/libraries/`, Apache-2.0, text in
 `docs/licenses/native/materialx-1.39.4/`).
 
-## Arnold's Hydra plug-in (optional, never shipped; 2026-12-01)
+## Arnold (its own kit, never shipped with Operandi; 2026-12-01)
 
-`scripts/build-hydra-arnold.sh` downloads and builds Autodesk's
+Arnold support is a separate kit, **operandi-kit-arnold** (its own
+repository, Apache-2.0), not part of Operandi. That kit builds Autodesk's
 **arnold-usd** (github.com/Autodesk/arnold-usd, tag Arnold-7.5.4.0,
-**Apache-2.0**) on the user's own machine: only its Hydra render delegate
-(`hdArnold`) and shader registry (`nodeRegistryArnold`), into the Hydra
-kit's `usd-plugins/` under `development/` (git-ignored), with its licence
-beside them. It links the user's own **Arnold SDK** (closed source,
-Autodesk's licence; each user downloads it from Autodesk). Neither is in
-Operandi's repository, releases or test builds.
+**Apache-2.0**): only its Hydra render delegate (`hdArnold`) and shader
+registry (`nodeRegistryArnold`), with its licence beside them. The user
+installs **Arnold** itself (closed source, Autodesk's licence) from
+Autodesk; the Hydra kit's helper loads it from the folder in Preferences
+> Rendering. Neither arnold-usd nor Arnold is in Operandi's repository,
+releases or test builds; `scripts/bundle-dev.sh` copies nothing of
+Arnold's.
 
 ## Booleans (2026-11-11, `operandi-core/src/slicing/boolean.rs`)
 

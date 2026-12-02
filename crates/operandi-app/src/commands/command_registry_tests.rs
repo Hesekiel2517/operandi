@@ -261,6 +261,16 @@ fn every_parser_name_is_in_the_registry() {
             .map(|c| c.to_string()),
     );
     names.extend(
+        crate::files::usd_payloads_ui::COMMANDS
+            .iter()
+            .map(|c| c.to_string()),
+    );
+    names.extend(
+        crate::files::usd_variants_ui::COMMANDS
+            .iter()
+            .map(|c| c.to_string()),
+    );
+    names.extend(
         crate::presets::preset_ui::COMMANDS
             .iter()
             .map(|(c, _)| c.to_string()),
@@ -318,7 +328,11 @@ fn every_sub_parser_is_read_by_the_registry_test() {
         let from = source.find(start).unwrap();
         let to = from + source[from..].find(end).unwrap();
         for line in source[from..to].lines() {
-            if let Some(rest) = line.trim().strip_prefix("if self.")
+            // `if self.a(..)` or a further `|| self.b(..)` line of it.
+            let line = line.trim();
+            if let Some(rest) = line
+                .strip_prefix("if self.")
+                .or_else(|| line.strip_prefix("|| self."))
                 && let Some((name, _)) = rest.split_once('(')
                 && !name.contains('.')
             {
@@ -339,6 +353,8 @@ fn every_sub_parser_is_read_by_the_registry_test() {
             "file_canonical",
             "reference_canonical",
             "usd_overrides_canonical",
+            "usd_payloads_canonical",
+            "usd_variants_canonical",
             "preset_canonical",
             "selection_set_canonical",
             "run_registered",

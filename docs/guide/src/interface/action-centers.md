@@ -110,7 +110,25 @@ When **Symmetry** is on and your selection has a mirrored half, the **+** side i
 
 If nothing on the **+** side is selected, the handle goes to the other side and **Selection** and **Selection Border** use the World axes.
 
+A selected polygon that lies across the mirror plane counts whole for the **Selection** and **Selection Border** axes: all its corners are measured, the ones on the other side too. The same goes for a selected edge that crosses the plane. The center still comes from the points on the **+** side.
+
 **Origin**, **Parent** and **Pivot** keep their fixed centers when Symmetry is on.
+
+### Local with Symmetry
+
+Under **Local** each cluster keeps its own center, and a cluster on the other side of the mirror plane moves as the mirror image of its twin. Select a patch on each arm of a figure, choose **Local** and move along blue: both patches go out from their own arm. Move along red and they go the same distance along each arm, as mirror images.
+
+When the cluster you selected last is on the other side, the handle sits on it and shows the mirror image of its twin's axes. Each arrow points the way its value moves the cluster under the handle, and a ring turns that cluster the way you drag. Its twin on the **+** side does the mirror image, and typed values still read as they apply to the **+** side.
+
+### A falloff with Symmetry
+
+A falloff fades the two sides as mirror images of each other. Operandi reads the falloff on the **+** side of the mirror plane: a point on the other side takes the strength found at its mirror position. So set the falloff up over the **+** side of your model, even when you drag from the other side.
+
+A **Vertex Map** falloff does the same with painted weights: a point on the other side takes the weight of the point that mirrors it. A point with no mirror partner uses its own weight.
+
+Falloffs that come from the selection itself, such as **Selection** and **Soft Selection**, are not mirrored. Each point keeps the strength its own selection gives it.
+
+The handle's center is never faded by a falloff. Points are blended toward where the full move, turn or scale about that center would put them.
 
 ## In Items mode
 
@@ -173,6 +191,20 @@ Under **Automatic** a drag beside the handle moves only the handle: it follows t
 ### Screen
 
 **Screen** is in force as soon as you choose it: the center starts in the middle of the box around what the tool moves, and the axes face the view as it is at that moment (X to the right, Y up, Z toward you). Each press places the center the same way **(none)** does, but never snaps, and takes the view's axes again. Turning the view afterward does not turn the axes.
+
+### Right-click placement
+
+With **Move**, **Rotate**, **Scale** or **Transform** on, a right press in the view places the center instead of opening the context menu, and does nothing else: your model, your selection and the Action Center stay as they are, and the tool does not drag.
+
+- Under **Automatic**, **(none)** and **Screen** the center goes where you pressed, the same way a left press puts it there. With **Snapping** on it snaps at the press (**Screen** never snaps).
+- Under **Element** the right press picks the polygon, edge or point under the pointer.
+- Under every other Action Center a right press does nothing.
+
+Dragging with the right button held does not move the center: it stays where you pressed. Then drag the handle with the left button to work the tool about that spot. Like a left-press placement, it lasts until you drop or switch the tool or change the selection.
+
+With a **Linear** falloff on, the right drag shapes the falloff instead: where you press is its end and where you let go is its start (under **Automatic** the center also goes to the press). With a **Radial** falloff, the falloff is centered on the center, and how far you drag across and up the view sets its size along those directions; a plain right-click makes it 0. With **Symmetry** on, the falloff is set on the + side.
+
+**Shift**+right press keeps its own meaning and places nothing. **Alt**+right press, and any right-button view navigation your input preset uses, stay navigation. **Ctrl** (**Cmd** on a Mac) makes no difference.
 
 ## Element
 

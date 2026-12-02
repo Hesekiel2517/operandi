@@ -444,7 +444,15 @@ pub struct MaterialLooks {
     graph_images: std::collections::BTreeMap<String, u64>,
     /// Graphs flattened per layer settings (derived data, like `programs`).
     graph_flats: Arc<GraphFlats>,
+    /// The selection sets the tree's groups mask by (G-01), sorted. A
+    /// polygon's context names the ones it is in as a bit mask over this
+    /// list (`SetMask`), so polygons in no masked set share one look.
+    set_names: Vec<String>,
 }
+/// Which of `MaterialLooks::set_names` a polygon is in, one bit each.
+/// Sets past the 64th masked name are not told apart (provisional; a tree
+/// masking by that many selection sets is not expected).
+pub type SetMask = u64;
 /// The colour a polygon context folds to, or `None` for the plain fill.
 type Looked = Option<Color32>;
 
@@ -495,6 +503,11 @@ impl MaterialLooks {
             _ => scene.shader_tree.resolved().into_owned(),
         });
         looks.mapped &= untouched;
+        looks.set_names = looks
+            .tree
+            .as_ref()
+            .map(masked_set_names)
+            .unwrap_or_default();
         looks.parents = scene
             .items
             .iter()
@@ -587,8 +600,9 @@ impl MaterialLooks {
         item: u64,
         material: &str,
         part: Option<&str>,
+        sets: SetMask,
     ) -> Option<operandi_core::shader_eval::Expr> {
-        let (base, textures) = self.base(item, material, part)?;
+        let (base, textures) = self.base(item, material, part, sets)?;
         (textures && base.varies_by_pattern()).then_some(base)
     }
     /// A polygon context's Diffuse Color × Amount, and whether the winning
@@ -598,8 +612,9 @@ impl MaterialLooks {
         item: u64,
         material: &str,
         part: Option<&str>,
+        sets: SetMask,
     ) -> Option<(operandi_core::shader_eval::Expr, bool)> {
-        let surface = self.surface(item, material, part)?;
+        let surface = self.surface(item, material, part, sets)?;
         Some(Self::base_of(&surface))
     }
     fn base_of(
@@ -618,6 +633,7 @@ impl MaterialLooks {
         item: u64,
         material: &str,
         part: Option<&str>,
+        sets: SetMask,
     ) -> Option<operandi_core::shader_eval::Surface> {
         use operandi_core::shader_eval::Context;
         let tree = self.tree.as_ref()?;
@@ -636,14 +652,15 @@ impl MaterialLooks {
             ancestors.push(id);
             at = self.parents.get(&id);
         }
+        // The masked selection sets this polygon is in (G-01), as renders
+        // fold them (#264).
+        let sets: Vec<&str> = self.set_names_in(sets).collect();
         let surface = tree.evaluate(&Context {
             item,
             ancestors: &ancestors,
             material,
             part,
-            // Provisional: the viewport colour isn't split by selection set
-            // yet, so set masks (G-01) show only in renders.
-            sets: &[],
+            sets: &sets,
             locators: self.frames.get(&item).unwrap_or(&self.locators),
         });
         Some(self.with_graph(tree, surface, item))
@@ -735,12 +752,18 @@ impl MaterialLooks {
     /// winning shader shows textures and the colour reads an image that
     /// the GPU can draw (`shader_wgsl::translate`). `None` keeps the
     /// vertex colour (images as their average).
-    fn program(&self, item: u64, material: &str, part: Option<&str>) -> Option<Arc<Instance>> {
-        let key = (item, material.to_owned(), part.map(str::to_owned));
+    fn program(
+        &self,
+        item: u64,
+        material: &str,
+        part: Option<&str>,
+        sets: SetMask,
+    ) -> Option<Arc<Instance>> {
+        let key = (item, material.to_owned(), part.map(str::to_owned), sets);
         if let Some(found) = self.programs.lock().contexts.get(&key) {
             return found.clone();
         }
-        let made = self.make_program(item, material, part);
+        let made = self.make_program(item, material, part, sets);
         let mut table = self.programs.lock();
         let found = made.map(|m| table.add(m));
         // `add` may have filled image slots the translation asked for.
@@ -750,8 +773,14 @@ impl MaterialLooks {
     /// The program drawing a context's colour per pixel (if its colour
     /// reads images) and its Advanced-style principled values (if not the
     /// plain fill's); `None` when it needs neither.
-    fn make_program(&self, item: u64, material: &str, part: Option<&str>) -> Option<Made> {
-        let surface = self.surface(item, material, part)?;
+    fn make_program(
+        &self,
+        item: u64,
+        material: &str,
+        part: Option<&str>,
+        sets: SetMask,
+    ) -> Option<Made> {
+        let surface = self.surface(item, material, part, sets)?;
         let (base, textures) = Self::base_of(&surface);
         let plain = base.constant().is_some_and(|c| self.colour_of(c).is_none());
         let params = self.principled_of(&surface, textures, plain);
@@ -878,8 +907,8 @@ impl MaterialLooks {
         Color32::from(eframe::egui::Rgba::from_rgb(r, g, b))
     }
     /// Folds the tree for one polygon context.
-    fn look(&self, item: u64, material: &str, part: Option<&str>) -> Looked {
-        let (base, textures) = self.base(item, material, part)?;
+    fn look(&self, item: u64, material: &str, part: Option<&str>, sets: SetMask) -> Looked {
+        let (base, textures) = self.base(item, material, part, sets)?;
         // GL Display off on the winning shader: no textures in the
         // viewport, so image layers cover nothing.
         let value = base.eval(&|id, _filtering| self.image_average(id, textures));
@@ -888,6 +917,47 @@ impl MaterialLooks {
     fn flat(&self, tag: &str) -> bool {
         self.all_flat || (!self.flat.is_empty() && self.flat.contains(Self::key(tag)))
     }
+    /// The masked selection sets polygon `f` of `mesh` is in. Zero (and no
+    /// work) when no group masks by a selection set.
+    fn set_mask(&self, mesh: &Mesh, f: usize) -> SetMask {
+        let sets = &mesh.attributes.polygon_sets;
+        if self.set_names.is_empty() || sets.is_empty() {
+            return 0;
+        }
+        let f = f as u32;
+        self.set_names
+            .iter()
+            .take(SetMask::BITS as usize)
+            .enumerate()
+            .filter(|(_, name)| sets.get(*name).is_some_and(|s| s.contains(&f)))
+            .fold(0, |mask, (i, _)| mask | 1 << i)
+    }
+    /// The names a `SetMask` stands for.
+    fn set_names_in(&self, sets: SetMask) -> impl Iterator<Item = &str> {
+        self.set_names
+            .iter()
+            .take(SetMask::BITS as usize)
+            .enumerate()
+            .filter(move |(i, _)| sets & (1 << i) != 0)
+            .map(|(_, name)| name.as_str())
+    }
+}
+
+/// The selection sets `tree`'s groups mask by, sorted and once each.
+fn masked_set_names(tree: &operandi_core::shader_tree::ShaderTree) -> Vec<String> {
+    use operandi_core::shader_tree::{NodeKind, TagMask, TagType};
+    let names: BTreeSet<&str> = tree
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            NodeKind::Group(g) if g.tag_type == TagType::SelectionSet => match &g.tag {
+                TagMask::Name(name) => Some(name.as_str()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    names.into_iter().map(str::to_owned).collect()
 }
 
 /// Diffuse Color × Diffuse Amount of an untouched tree: polygons that
@@ -1383,7 +1453,7 @@ impl ProgramTable {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
-type ContextKey = (u64, String, Option<String>);
+type ContextKey = (u64, String, Option<String>, SetMask);
 /// What one polygon context draws with (`MaterialLooks::make_program`):
 /// the colour program, the Advanced style's principled values and its
 /// per-pixel list.
@@ -2960,8 +3030,8 @@ enum SideStroke {
 }
 
 /// Everything one build needs about an item.
-/// A polygon context: material tag and part.
-type LookKey<'a> = (&'a str, Option<&'a str>);
+/// A polygon context: material tag, part and masked selection sets.
+type LookKey<'a> = (&'a str, Option<&'a str>, SetMask);
 
 /// One polygon's UVs in the map a material program reads.
 enum UvRows<'a> {
@@ -3022,11 +3092,11 @@ struct Source<'a> {
     /// The polygon across each side (`plain_sides`).
     mates: Held<'a, operandi_core::topology_cache::SideMates>,
     map: VertexMap<'a>,
-    /// Colours already folded, by (material tag, part).
-    looked: std::cell::RefCell<HashMap<(&'a str, Option<&'a str>), Looked>>,
-    /// Procedural surfaces' colour expressions, by (material tag, part).
+    /// Colours already folded, by polygon context.
+    looked: std::cell::RefCell<HashMap<LookKey<'a>, Looked>>,
+    /// Procedural surfaces' colour expressions, by polygon context.
     patterned: std::cell::RefCell<HashMap<LookKey<'a>, Option<operandi_core::shader_eval::Expr>>>,
-    /// Material programs (images drawn per pixel), by (material tag, part).
+    /// Material programs (images drawn per pixel), by polygon context.
     programs: std::cell::RefCell<HashMap<LookKey<'a>, Option<Arc<Instance>>>>,
     /// A full build's world polygon normals (cage, then smooth pieces);
     /// a patch computes the few it needs instead.
@@ -3904,12 +3974,11 @@ impl<'a> Source<'a> {
         if selected || mirrored {
             return None;
         }
-        let face = &self.item.mesh.faces[f];
-        let key = (face.material.as_str(), face.part.as_deref());
+        let key = self.look_key(f);
         self.patterned
             .borrow_mut()
             .entry(key)
-            .or_insert_with(|| self.materials.pattern(self.item.id, key.0, key.1))
+            .or_insert_with(|| self.materials.pattern(self.item.id, key.0, key.1, key.2))
             .clone()
     }
 
@@ -3925,12 +3994,11 @@ impl<'a> Source<'a> {
 
     /// The program of polygon `f`'s material, whatever its state.
     fn material_program(&self, f: usize) -> Option<Arc<Instance>> {
-        let face = &self.item.mesh.faces[f];
-        let key = (face.material.as_str(), face.part.as_deref());
+        let key = self.look_key(f);
         self.programs
             .borrow_mut()
             .entry(key)
-            .or_insert_with(|| self.materials.program(self.item.id, key.0, key.1))
+            .or_insert_with(|| self.materials.program(self.item.id, key.0, key.1, key.2))
             .clone()
     }
 
@@ -3944,14 +4012,26 @@ impl<'a> Source<'a> {
         (0..self.item.mesh.faces.len()).any(|f| self.material_program(f).is_some_and(|p| p.cut))
     }
 
+    /// Polygon `f`'s context: material tag, part and the masked selection
+    /// sets it is in.
+    fn look_key(&self, f: usize) -> LookKey<'a> {
+        let item: &'a Item = self.item;
+        let mesh = &item.mesh;
+        let face = &mesh.faces[f];
+        (
+            face.material.as_str(),
+            face.part.as_deref(),
+            self.materials.set_mask(mesh, f),
+        )
+    }
+
     fn look(&self, f: usize) -> Looked {
-        let face = &self.item.mesh.faces[f];
-        let key = (face.material.as_str(), face.part.as_deref());
+        let key = self.look_key(f);
         *self
             .looked
             .borrow_mut()
             .entry(key)
-            .or_insert_with(|| self.materials.look(self.item.id, key.0, key.1))
+            .or_insert_with(|| self.materials.look(self.item.id, key.0, key.1, key.2))
     }
 
     /// The selected polygons' wire in the selection color, drawn on top,
@@ -4027,23 +4107,56 @@ pub fn look_dirty_faces(old: &Mesh, new: &Mesh) -> Option<Vec<usize>> {
     {
         return None;
     }
-    if operandi_core::Shared::same(&old.faces, &new.faces) || old.faces.len() != new.faces.len() {
-        return Some(Vec::new());
+    // A polygon that joined or left a selection set may now take a
+    // set-masked material (G-01, #264).
+    let mut dirty = if operandi_core::Shared::same(a, b) {
+        Vec::new()
+    } else {
+        set_dirty_faces(&a.polygon_sets, &b.polygon_sets)
+    };
+    if !operandi_core::Shared::same(&old.faces, &new.faces) && old.faces.len() == new.faces.len() {
+        dirty.extend(
+            old.faces
+                .iter()
+                .zip(new.faces.iter())
+                .enumerate()
+                .filter(|(_, (x, y))| {
+                    x.material != y.material
+                        || x.part != y.part
+                        || x.material_label != y.material_label
+                        || x.smooth != y.smooth
+                })
+                .map(|(f, _)| f),
+        );
     }
-    Some(
-        old.faces
-            .iter()
-            .zip(new.faces.iter())
-            .enumerate()
-            .filter(|(_, (x, y))| {
-                x.material != y.material
-                    || x.part != y.part
-                    || x.material_label != y.material_label
-                    || x.smooth != y.smooth
-            })
-            .map(|(f, _)| f)
-            .collect(),
-    )
+    let faces = new.faces.len();
+    dirty.retain(|&f| f < faces);
+    dirty.sort_unstable();
+    dirty.dedup();
+    Some(dirty)
+}
+
+/// Polygons in a selection set on one side and not the other.
+fn set_dirty_faces(
+    old: &std::collections::BTreeMap<String, BTreeSet<u32>>,
+    new: &std::collections::BTreeMap<String, BTreeSet<u32>>,
+) -> Vec<usize> {
+    if old == new {
+        return Vec::new();
+    }
+    let empty = BTreeSet::new();
+    let names: BTreeSet<&String> = old.keys().chain(new.keys()).collect();
+    let mut dirty = Vec::new();
+    for name in names {
+        let (x, y) = (
+            old.get(name).unwrap_or(&empty),
+            new.get(name).unwrap_or(&empty),
+        );
+        if x != y {
+            dirty.extend(x.symmetric_difference(y).map(|&f| f as usize));
+        }
+    }
+    dirty
 }
 
 /// The polygons whose UVs changed when only UV values changed (the same
@@ -5541,6 +5654,73 @@ mod tests {
         assert_eq!(face_color(&g, 1), linear([0., 1., 0.]));
     }
 
+    /// #264: a group masked by a Selection Set (G-01) colours the polygons
+    /// in that set in the viewport, as it does in renders, and assigning
+    /// the set after the item was drawn updates their colour.
+    #[test]
+    fn selection_set_groups_colour_the_viewport() {
+        use operandi_core::shader_tree::{NewLayer, NodeKind, TagMask, TagType};
+        let mut mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 2).unwrap();
+        mesh.attributes
+            .polygon_sets
+            .insert("truc".into(), [1, 2].into());
+        let mut scene = operandi_core::Scene::default();
+        scene.new_mesh().unwrap();
+        scene.items[0].mesh = mesh.into();
+        let tree = &mut scene.shader_tree;
+        let group = tree.add(NewLayer::Group, None).unwrap();
+        set_node(tree, group, |n| {
+            if let NodeKind::Group(g) = &mut n.kind {
+                g.tag_type = TagType::SelectionSet;
+                g.tag = TagMask::Name("truc".into());
+            }
+        });
+        let material = tree.add(NewLayer::Material, Some(group)).unwrap();
+        assert_eq!(tree.get(material).unwrap().parent, Some(group));
+        set_node(tree, material, |n| {
+            if let NodeKind::Material(m) = &mut n.kind {
+                m.diffuse_color = [1., 0., 0.];
+                m.diffuse_amount = 0.5;
+            }
+        });
+        let red = linear([0.5, 0., 0.]);
+        let looks = MaterialLooks::of(&scene);
+        let g = fill_of(&scene, looks.clone());
+        assert_eq!(face_color(&g, 1), red);
+        assert_eq!(face_color(&g, 2), red);
+        assert_eq!(face_color(&g, 0), palette::solid());
+
+        // Polygon 0 joins the set: its colour follows without a new tree.
+        let mut resident = Resident::default();
+        resident.set_materials(looks);
+        let draw = |resident: &mut Resident, item: &Item| {
+            resident
+                .item(
+                    item,
+                    DMat4::IDENTITY,
+                    None,
+                    None,
+                    &SmoothingSettings::default(),
+                )
+                .0
+        };
+        let before = draw(&mut resident, &scene.items[0]);
+        assert_eq!(face_color(&before, 0), palette::solid());
+        let old = scene.items[0].mesh.shared().clone();
+        let mut item = scene.items[0].clone();
+        let mut mesh: Mesh = (*old).clone();
+        mesh.attributes
+            .polygon_sets
+            .get_mut("truc")
+            .unwrap()
+            .insert(0);
+        assert_eq!(look_dirty_faces(&old, &mesh), Some(vec![0]));
+        item.mesh = mesh.into();
+        let after = draw(&mut resident, &item);
+        assert_eq!(face_color(&after, 0), red);
+        assert_eq!(face_color(&after, 3), palette::solid());
+    }
+
     /// Viewport materials (VM-1): a material's principled values reach the
     /// fill shader as an instance with its own rows, with no program when
     /// its colour reads no image; plain polygons keep instance 0, and a
@@ -5633,7 +5813,7 @@ mod tests {
         let mut resident = Resident::default();
         let looks = MaterialLooks::of(&scene);
         let instance = looks
-            .program(scene.items[0].id, "Red", None)
+            .program(scene.items[0].id, "Red", None, 0)
             .expect("an instance");
         resident.set_materials(looks);
         let g = resident
@@ -5674,7 +5854,7 @@ mod tests {
             });
             let mut resident = Resident::default();
             let looks = MaterialLooks::of(&scene);
-            let instance = looks.program(scene.items[0].id, "Red", None);
+            let instance = looks.program(scene.items[0].id, "Red", None, 0);
             resident.set_materials(looks);
             let g = resident
                 .item(

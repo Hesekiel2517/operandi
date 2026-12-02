@@ -1,0 +1,164 @@
+//! Polygon Extrude's live preview.
+
+use super::*;
+
+impl Editor {
+    pub(super) fn preview_extrude(
+        &mut self,
+        mut scene: Scene,
+        p: Parameters,
+        apply: bool,
+    ) -> Result<()> {
+        let live = self.session.live.as_ref().ok_or("No active tool")?;
+        let selected = extrude_selected_faces(&scene, live)?;
+        let item = scene.active().ok_or("Select a mesh")?;
+        let world = scene.world_matrix(item.id)?;
+        if !item.mesh.attributes.polygon_sets.is_empty()
+            && (world != glam::DMat4::IDENTITY || self.action_context != Default::default())
+        {
+            return Err(
+                "I1-S named sets require identity world transform and neutral context".into(),
+            );
+        }
+        if !world.is_finite() || world.determinant().abs() < 1e-15 {
+            return Err("Extrude requires an invertible world transform".into());
+        }
+        if !apply && p.extent == DVec3::ZERO {
+            self.extrude_moved_caps = scene.selection.faces.clone();
+            self.scene = scene;
+            if let Some(ids) = &live.identity_base {
+                self.identities.current = ids.clone();
+                self.identities.observe(&self.scene)?;
+            }
+            let l = self.session.live.as_mut().unwrap();
+            l.identity_preview = None;
+            l.params = p;
+            l.applied = true;
+            l.preview_error = None;
+            return Ok(());
+        }
+        let mut source = item.mesh.clone();
+        // Facing is evaluated in world coordinates, including mirrored
+        // transforms; stored attributes remain authored local payloads.
+        for v in &mut source.vertices {
+            *v = world.transform_point3(*v);
+        }
+        let map = p
+            .extrude_uv_map
+            .as_deref()
+            .filter(|n| source.uv_maps.contains_key(*n));
+        let mut result = crate::extrude_geometry(
+            &source,
+            &selected,
+            p.extent,
+            p.extrude_sides,
+            p.extrude_mode,
+            p.extrude_uvs,
+            map,
+        )?;
+        let inverse = world.inverse();
+        for (index, v) in result.mesh.vertices.iter_mut().enumerate() {
+            // Preserve untouched local coordinates exactly; a world/local
+            // roundtrip must not introduce drift in unselected geometry.
+            if index < source.vertices.len() && *v == source.vertices[index] {
+                *v = item.mesh.vertices[index];
+            } else {
+                *v = inverse.transform_point3(*v);
+            }
+        }
+        // SYM3-12: the extrude offset is mirrored for the caps on the
+        // partner side (a normal-only extrude is symmetric anyway).
+        let symmetry = self.active_symmetry();
+        if symmetry.axis.is_some() && p.extent != DVec3::ZERO {
+            let primary = self.symmetry_primary(&scene);
+            let v = inverse.transform_vector3(p.extent);
+            let moved: Vec<u32> = result
+                .moved_caps
+                .iter()
+                .filter_map(|&f| result.mesh.faces.get(f as usize))
+                .flat_map(|f| f.vertices.iter().copied())
+                .collect();
+            let tolerance = crate::symmetry::match_tolerance(&item.mesh);
+            symmetry.mirror_offset(&mut result.mesh.vertices, &moved, v, primary, tolerance);
+        }
+        let topology_changed = result.mesh != *item.mesh;
+        let source_ids = live
+            .identity_base
+            .as_ref()
+            .and_then(|ids| ids.meshes.get(&item.id))
+            .ok_or("Missing extrusion stage identity basis")?;
+        let ids = if let Some((old_plan, ids)) = &live.identity_preview
+            && old_plan == &result.correspondence
+        {
+            ids.validate(&result.mesh)?;
+            ids.clone()
+        } else {
+            self.identities.with_ids(|next| {
+                source_ids.transported(&item.mesh, &result.mesh, &result.correspondence, next)
+            })?
+        };
+        self.identities
+            .current
+            .meshes
+            .insert(item.id, ids.clone().into());
+        self.session.live.as_mut().unwrap().identity_preview =
+            Some((result.correspondence.clone(), ids));
+        scene.active_mut().unwrap().mesh = result.mesh.into();
+        // While the tool is live the moving caps stay selected (a
+        // continuation extrudes them again); Apply, and Drop
+        // (`select_extrude_caps`), select both caps (PE-M-03).
+        scene.selection.faces = if apply {
+            result.caps
+        } else {
+            result.moved_caps.clone()
+        };
+        if topology_changed {
+            scene.selection.vertices.clear();
+            scene.selection.edges.clear();
+        }
+        scene.validate()?;
+        self.extrude_moved_caps = result.moved_caps;
+        self.identities.observe(&scene)?;
+        self.finish_preview(scene, p, None)
+    }
+}
+
+/// The polygons Extrude works on, as indices into the active mesh: the
+/// selection (or every polygon when nothing is selected, PE-O-03), resolved
+/// through the drag's identity basis.
+fn extrude_selected_faces(scene: &Scene, live: &Live) -> Result<Vec<u32>> {
+    let item = scene.active().ok_or("Select a mesh")?;
+    let source_ids = live
+        .identity_base
+        .as_ref()
+        .and_then(|ids| ids.meshes.get(&item.id))
+        .ok_or("Missing extrusion identity basis")?;
+    source_ids.validate_shared(item.mesh.shared())?;
+    // Stable ordered targets are resolved once into this private
+    // kernel view; neither a coordinate nor a stale dense offset
+    // supplies correspondence after the edit.
+    // PE-O-03: with nothing selected every polygon is extruded.
+    let faces: Vec<u32> = if scene.selection.faces.is_empty() {
+        (0..item.mesh.faces.len() as u32).collect()
+    } else {
+        scene.selection.faces.clone()
+    };
+    let targets = faces
+        .iter()
+        .map(|&f| {
+            source_ids
+                .faces
+                .get(f as usize)
+                .copied()
+                .map(|face| crate::FaceHandle {
+                    scope: source_ids.scope,
+                    face,
+                })
+                .ok_or_else(|| String::from("Invalid source face target"))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    targets
+        .into_iter()
+        .map(|h| source_ids.face_index(h))
+        .collect::<Result<Vec<_>>>()
+}

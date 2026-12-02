@@ -632,6 +632,28 @@ impl ActiveFalloff {
         point: u32,
         inputs: PointInputs<'_>,
     ) -> f64 {
+        self.weight_at_mirrored(world, local, point, point, inputs)
+    }
+    /// [`Self::weight_at_local`] for a point whose weight is read across
+    /// the Symmetry plane (AC-RULES v6 section 6): `world` and `local` are
+    /// its mirror position, and `map_point` is its mirror partner, whose
+    /// vertex map value it takes (its own id when it has no partner,
+    /// ACR-Q42).
+    ///
+    /// Only the Vertex Map layers read `map_point`. The layers worked out
+    /// from the selection or drawn over the mesh (Selection, Soft
+    /// Selection, Element, Coplanar, Screen, Lasso, Airbrush, Image, Path,
+    /// Curvature, Random) keep the point's own value: Symmetry doesn't
+    /// mirror the selection (S-06), so a partner that isn't selected would
+    /// hand a selected point no weight at all.
+    pub fn weight_at_mirrored(
+        &self,
+        world: DVec3,
+        local: DVec3,
+        point: u32,
+        map_point: u32,
+        inputs: PointInputs<'_>,
+    ) -> f64 {
         let at = |on: bool| if on { world } else { local };
         let layer = |i: usize, f: Falloff| -> f64 {
             match f {
@@ -644,11 +666,11 @@ impl ActiveFalloff {
                 Falloff::VertexMap(_)
                     if let Some(w) = inputs.layers.get(i).and_then(Option::as_ref) =>
                 {
-                    w.get(point as usize).copied().unwrap_or(0.)
+                    w.get(map_point as usize).copied().unwrap_or(0.)
                 }
                 Falloff::VertexMap(_) => match (&self.weight_map, inputs.map) {
                     (None, _) => 1.,
-                    (Some(_), Some(m)) => m.get(&point).copied().unwrap_or(0.),
+                    (Some(_), Some(m)) => m.get(&map_point).copied().unwrap_or(0.),
                     (Some(_), None) => 0.,
                 },
                 Falloff::Selection(s) => s.weight(inputs.rings.map_or(RING_INNER, |r| {

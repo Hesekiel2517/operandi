@@ -194,6 +194,12 @@ pub fn fit_zoom(area: Rect, size: [u32; 2], ppp: f32) -> f32 {
 }
 
 /// Where the picture sits: centred in `area`, moved by `pan` points.
+/// Width of the outline round a tile being rendered (points): thin, so
+/// it doesn't hide the picture filling in.
+const TILE_OUTLINE_WIDTH: f32 = 1.0;
+/// Its white's opacity (0-255): visible on dark and light pictures alike.
+const TILE_OUTLINE_ALPHA: u8 = 150;
+
 pub fn picture_rect(area: Rect, size: [u32; 2], zoom: f32, ppp: f32, pan: Vec2) -> Rect {
     let points = Vec2::new(size[0] as f32, size[1] as f32) * zoom / ppp.max(0.01);
     Rect::from_center_size(area.center() + pan, points)
@@ -1962,19 +1968,46 @@ impl Operandi {
         if response.drag_stopped() {
             self.render.drag_from = None;
         }
-        let outline = self
-            .render
-            .job
-            .as_ref()
-            .and_then(|j| j.region)
-            .or(self.render.region);
-        if let Some(r) = outline {
+        self.render_outlines(&ui.painter_at(area), shown, size);
+    }
+
+    /// The region's outline, and while a render runs the tiles it is
+    /// working on (thin and neutral, not the accent: UIC-01 keeps that
+    /// for on/selected), over the shown picture.
+    fn render_outlines(&self, painter: &egui::Painter, shown: Rect, size: [u32; 2]) {
+        let job = self.render.job.as_ref();
+        if let Some(r) = job.and_then(|j| j.region).or(self.render.region) {
             let rect = crate::render_ui::region_rect(shown, size, r);
-            ui.painter_at(area).rect_stroke(
+            painter.rect_stroke(
                 rect,
                 0.,
                 Stroke::new(1.5_f32, theme::orange()),
                 egui::StrokeKind::Middle,
+            );
+        }
+        // Only over the live picture, not a history slot being looked at.
+        let Some(job) = job.filter(|_| self.render.viewer.primary.is_none()) else {
+            return;
+        };
+        for [x, y, w, h] in job.control.tiles() {
+            let tile = crate::render_ui::region_rect(
+                shown,
+                size,
+                operandi_cycles::Region {
+                    x,
+                    y,
+                    width: w,
+                    height: h,
+                },
+            );
+            painter.rect_stroke(
+                tile,
+                0.,
+                Stroke::new(
+                    TILE_OUTLINE_WIDTH,
+                    Color32::from_white_alpha(TILE_OUTLINE_ALPHA),
+                ),
+                egui::StrokeKind::Inside,
             );
         }
     }

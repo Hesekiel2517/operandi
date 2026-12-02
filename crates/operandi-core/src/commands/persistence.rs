@@ -19,7 +19,18 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = REFERENCE_VERSION;
+const CURRENT_VERSION: u32 = USD_VARIANTS_VERSION;
+/// Version 85: variant selections and payload state on items from USD
+/// (`UsdOrigin::selections`, `payload`, `unloaded`; usd_variant_switch.rs). A v84 build would
+/// refuse the unknown field; a scene with none keeps its older number.
+const USD_VARIANTS_VERSION: u32 = 85;
+fn has_v85_variant_selections(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| {
+        i.usd_origin
+            .as_ref()
+            .is_some_and(|o| !o.selections.is_empty() || o.payload || o.unloaded.is_some())
+    })
+}
 /// Version 84: Reference items (`Item::reference`, reference_item.rs). A
 /// v83 build would refuse the unknown field; a scene with no Reference
 /// item keeps its older number.
@@ -811,7 +822,9 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: if has_v84_reference(scene) {
+        version: if has_v85_variant_selections(scene) {
+            USD_VARIANTS_VERSION
+        } else if has_v84_reference(scene) {
             REFERENCE_VERSION
         } else if has_v83_usd_origin(scene) {
             USD_ORIGIN_VERSION
@@ -1019,6 +1032,9 @@ fn decode_document(
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < USD_VARIANTS_VERSION && has_v85_variant_selections(&doc.scene) {
+        return Err("USD variant selections and payloads require native version 85".into());
     }
     if doc.version < REFERENCE_VERSION && has_v84_reference(&doc.scene) {
         return Err("Reference items require native version 84".into());

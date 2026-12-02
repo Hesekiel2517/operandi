@@ -18,9 +18,12 @@ replaces the sharp crease with a round or a chamfer.
 
 1. Select the meshes to blend in the **Items list**.
 2. Choose **Geometry > New MeshBlend**. A new item named **MeshBlend**
-   appears, selected, showing the union of the meshes.
-3. Hide the source meshes in the viewport so you can see the result. Hiding
-   a source doesn't take it out of the result.
+   appears, selected, showing the union of the meshes. The source meshes
+   are hidden so only the result draws. They still shape it: show one
+   again in the **Items list** to edit it. Hiding a source never takes it
+   out of the result.
+3. A mesh you add later with **Add Primary** or a Trim button is hidden the
+   same way.
 4. Select the **MeshBlend** row in the item's **Mesh Operations** list to
    see its properties.
 5. To cut with a mesh, set its **Role** to **Subtractive Trim**. To keep only
@@ -113,7 +116,7 @@ Each source has its own section.
 | **In Result** | Off leaves the source out of the result without changing its role. | On |
 | **Subdivision** | For a mesh with subdivision on: how finely its smooth surface becomes polygons, 0 to 3. At 0 the mesh is used as it is. Each step makes about four times as many polygons. | 2 |
 | **Keep Cage Points** | Uses the mesh's own points instead of its smooth surface, even with subdivision on. | Off |
-| **Take Out of MeshBlend** | Removes the source. It's an ordinary mesh again. | |
+| **Take Out of MeshBlend** | Removes the source. It's an ordinary mesh again and is shown (unless another MeshBlend still uses it). | |
 
 Below the sources:
 

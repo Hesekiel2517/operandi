@@ -145,7 +145,7 @@ pub(crate) fn sections(
                 out.push(source(blend, s.item, None, None, Some(cage)));
             }
             if rows::button(ui, "Take Out of MeshBlend")
-                .on_hover_text("Clear its role: it is an ordinary mesh again (meshblend.clearRole)")
+                .on_hover_text("Clear its role: it is an ordinary mesh again and is shown (meshblend.clearRole)")
                 .clicked()
             {
                 out.push(Command::MeshBlend(C::Clear {
@@ -156,6 +156,88 @@ pub(crate) fn sections(
         });
     }
     // SB-36: each strip by its stable id, with its own Width and Profile.
+    strip_section(ui, scene, item, &recipe, pick, &mut out, &mut dragged);
+    rows::section(ui, "MeshBlend", false, |ui| {
+        // Meshes that could be added: not sources yet, not this item.
+        let mut candidates: Vec<(u64, String)> = vec![(0, "(choose a mesh)".into())];
+        candidates.extend(
+            scene
+                .items
+                .iter()
+                .filter(|i| i.is_mesh() && i.id != item.id && recipe.source(i.id).is_none())
+                .map(|i| (i.id, i.name.clone())),
+        );
+        let options: Vec<(u64, &str)> = candidates.iter().map(|(i, n)| (*i, n.as_str())).collect();
+        for (label, role, tip) in [
+            (
+                "Add Primary",
+                Role::Primary,
+                "Add a mesh whose volume joins the result (meshblend.addSource)",
+            ),
+            (
+                "Add Subtractive Trim",
+                Role::Subtract,
+                "Add a mesh that cuts its volume out of every Primary (meshblend.addSource role:subtract)",
+            ),
+            (
+                "Add Intersect Trim",
+                Role::Intersect,
+                "Add a mesh that keeps only where it overlaps every Primary (meshblend.addSource role:intersect)",
+            ),
+        ] {
+            let mut pick = 0u64;
+            rows::choice_d(ui, label, &mut pick, &0, &options, tip);
+            if pick != 0 {
+                out.push(Command::MeshBlend(C::AddSource {
+                    blend,
+                    source: pick,
+                    role,
+                    of: Vec::new(),
+                }));
+            }
+        }
+        if rows::button(ui, "Convert to Mesh")
+            .on_hover_text(
+                "Freeze the result into this item as an ordinary mesh (meshblend.convert)",
+            )
+            .clicked()
+        {
+            out.push(Command::MeshBlend(C::Convert {
+                blend,
+                duplicate: false,
+            }));
+        }
+        if rows::button(ui, "Duplicate and Convert")
+            .on_hover_text("Make a new ordinary mesh from the result; this MeshBlend stays live (meshblend.convert duplicate:true)")
+            .clicked()
+        {
+            out.push(Command::MeshBlend(C::Convert {
+                blend,
+                duplicate: true,
+            }));
+        }
+    });
+    (out, dragged)
+}
+
+/// The MeshBlend Strips section (SB-36): each strip by its stable id, with
+/// its own Width and Profile, as a list whose selection is Pick Strips'
+/// (#114). Edits go to `out`; `dragged` is set while a value is dragged.
+fn strip_section(
+    ui: &mut Ui,
+    scene: &operandi_core::Scene,
+    item: &Item,
+    recipe: &operandi_core::meshblend::Recipe,
+    pick: &mut StripPick,
+    out: &mut Vec<Command>,
+    dragged: &mut bool,
+) {
+    let blend = Some(item.id);
+    let name = |id: u64| {
+        scene
+            .item(id)
+            .map_or_else(|| format!("Missing item {id}"), |i| i.name.clone())
+    };
     let values = item
         .mesh_stack
         .as_ref()
@@ -248,7 +330,7 @@ pub(crate) fn sections(
                         "This strip's Strip Width; with several strips selected, all of them \
                          (meshblend.strip width)",
                     );
-                    dragged |= r.dragged();
+                    *dragged |= r.dragged();
                     if r.changed() {
                         for id in targets(&s.id, pick) {
                             out.push(strip(blend, &id, Some(true), Some(w), None));
@@ -265,7 +347,7 @@ pub(crate) fn sections(
                         "This strip's Strip Profile: 0 % chamfer, 100 % round; with several \
                          strips selected, all of them (meshblend.strip profile)",
                     );
-                    dragged |= r.dragged();
+                    *dragged |= r.dragged();
                     if r.changed() {
                         for id in targets(&s.id, pick) {
                             out.push(strip(blend, &id, Some(true), None, Some(p / 100.)));
@@ -275,67 +357,6 @@ pub(crate) fn sections(
             }
         });
     }
-    rows::section(ui, "MeshBlend", false, |ui| {
-        // Meshes that could be added: not sources yet, not this item.
-        let mut candidates: Vec<(u64, String)> = vec![(0, "(choose a mesh)".into())];
-        candidates.extend(
-            scene
-                .items
-                .iter()
-                .filter(|i| i.is_mesh() && i.id != item.id && recipe.source(i.id).is_none())
-                .map(|i| (i.id, i.name.clone())),
-        );
-        let options: Vec<(u64, &str)> = candidates.iter().map(|(i, n)| (*i, n.as_str())).collect();
-        for (label, role, tip) in [
-            (
-                "Add Primary",
-                Role::Primary,
-                "Add a mesh whose volume joins the result (meshblend.addSource)",
-            ),
-            (
-                "Add Subtractive Trim",
-                Role::Subtract,
-                "Add a mesh that cuts its volume out of every Primary (meshblend.addSource role:subtract)",
-            ),
-            (
-                "Add Intersect Trim",
-                Role::Intersect,
-                "Add a mesh that keeps only where it overlaps every Primary (meshblend.addSource role:intersect)",
-            ),
-        ] {
-            let mut pick = 0u64;
-            rows::choice_d(ui, label, &mut pick, &0, &options, tip);
-            if pick != 0 {
-                out.push(Command::MeshBlend(C::AddSource {
-                    blend,
-                    source: pick,
-                    role,
-                    of: Vec::new(),
-                }));
-            }
-        }
-        if rows::button(ui, "Convert to Mesh")
-            .on_hover_text(
-                "Freeze the result into this item as an ordinary mesh (meshblend.convert)",
-            )
-            .clicked()
-        {
-            out.push(Command::MeshBlend(C::Convert {
-                blend,
-                duplicate: false,
-            }));
-        }
-        if rows::button(ui, "Duplicate and Convert")
-            .on_hover_text("Make a new ordinary mesh from the result; this MeshBlend stays live (meshblend.convert duplicate:true)")
-            .clicked()
-        {
-            out.push(Command::MeshBlend(C::Convert {
-                blend,
-                duplicate: true,
-            }));
-        }
-    });
-    (out, dragged)
 }
 
 fn strip(

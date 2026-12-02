@@ -434,7 +434,7 @@ impl Operandi {
                     ui.set_max_width((ui.available_width() - room).max(0.));
                     // One tab's rows share one label edge (UIC-111).
                     crate::form::rows::scope(ui, &format!("properties/{tab}"), |ui| {
-                        if self.shading_tab() {
+                        if self.shading_tab() && !self.shading_light_selected() {
                             self.shading_properties(ui);
                         } else if self.mesh_op_tab() {
                             self.mesh_op_properties_panel(ui, tab);
@@ -451,7 +451,8 @@ impl Operandi {
         if self.mesh_op_tab() {
             return vec![crate::mesh_stack_ui::MESH_OP_TAB];
         }
-        if self.shading_tab() {
+        // #279: a light picked in the Shader Tree shows its own tabs.
+        if self.shading_tab() && !self.shading_light_selected() {
             use crate::environment_ui::{
                 ENVIRONMENT_MATERIAL_TAB, ENVIRONMENT_TAB, EnvironmentRow,
             };
@@ -930,6 +931,10 @@ impl Operandi {
         // read-only line (like a shader instance's "Instance of", UIC-117).
         if let Some(origin) = item.usd_origin.as_deref().filter(|_| !short) {
             ui.weak(origin.describe()).on_hover_text(&origin.file);
+        }
+        // USD roadmap step 6: its prim's variant sets, as pickers.
+        if item.usd_origin.is_some() && !short {
+            self.usd_origin_rows(ui, item.id);
         }
         // USD roadmap step 4: a Reference item's file, state and buttons.
         if item.reference.is_some() && !short {

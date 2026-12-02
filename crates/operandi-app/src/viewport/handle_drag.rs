@@ -269,7 +269,7 @@ impl Operandi {
                     let b = p - o;
                     let angle = (a.x * b.y - a.y * b.x).atan2(a.dot(b));
                     params.delta[axis] +=
-                        angle.to_degrees() as f64 * direction.dot(self.camera.basis().3).signum();
+                        angle.to_degrees() as f64 * self.ring_turn_sign(direction);
                     // Ctrl held as the drag began: whole steps of Rotation
                     // Snap Angle.
                     if self.handle_constrain {
@@ -335,8 +335,16 @@ impl Operandi {
         r: Rect,
         snapped: bool,
     ) -> input::GestureKind {
-        let Some(point) = self.center_press_point(self.transform_handle_center(), pos, r) else {
+        if !self.place_center(tool, pos, r, snapped) {
             return input::GestureKind::Blocked;
+        }
+        self.free_transform_drag(tool)
+    }
+    /// The placement half of `place_center_press`, shared with the right
+    /// press (UIC-320, RB-02). False when nothing was placed.
+    pub(super) fn place_center(&mut self, tool: Tool, pos: Pos2, r: Rect, snapped: bool) -> bool {
+        let Some(point) = self.center_press_point(self.transform_handle_center(), pos, r) else {
+            return false;
         };
         // The step so far is kept before the centre moves, so the snap
         // below sees the mesh as it now is.
@@ -350,15 +358,11 @@ impl Operandi {
         } else {
             point
         };
-        let placed = if snapped {
+        if snapped {
             self.run_ok(Command::SetActionCenter(point))
         } else {
             self.run_ok(Command::ActionContext(self.screen_context(point)))
-        };
-        if !placed {
-            return input::GestureKind::Blocked;
         }
-        self.free_transform_drag(tool)
     }
     /// Where a press at `pos` puts the tool's centre, before any snap: on
     /// the work plane this view draws on (XZ, YZ or XY through the work
@@ -397,6 +401,15 @@ impl Operandi {
     /// done before the press is kept as its own step, as for a placed
     /// centre.
     pub(super) fn element_press(&mut self, tool: Tool, pos: Pos2, r: Rect) -> input::GestureKind {
+        if !self.pick_element_center(tool, pos, r) {
+            return input::GestureKind::Blocked;
+        }
+        self.free_transform_drag(tool)
+    }
+    /// The pick half of `element_press`, shared with the right press
+    /// (UIC-320, RB-02). False only when the pick was refused; a press on
+    /// empty space changes nothing and is not a refusal.
+    pub(super) fn pick_element_center(&mut self, tool: Tool, pos: Pos2, r: Rect) -> bool {
         let picked = self.element_pick_any(pos, r).and_then(|pick| {
             operandi_core::element_frame(&self.editor.scene, pick.grab.item, pick.grab.element).ok()
         });
@@ -409,11 +422,9 @@ impl Operandi {
                 self.run(Command::Drop);
                 self.activate(tool);
             }
-            if !self.run_ok(Command::ActionContext(context)) {
-                return input::GestureKind::Blocked;
-            }
+            return self.run_ok(Command::ActionContext(context));
         }
-        self.free_transform_drag(tool)
+        true
     }
     /// FO-45: an Element falloff press picks the element under the pointer
     /// (the falloff's Mode decides which kinds), puts the action centre on
@@ -574,10 +585,12 @@ impl Operandi {
                         .unwrap_or(0)
                 };
                 let (about_up, about_right) = (nearest(up), nearest(right));
+                // A mirror-image frame (S-09) turns the other way round.
+                let handed = frame.basis.determinant().signum();
                 params.delta[about_up] +=
-                    d.x as f64 * 0.5 * frame.basis.col(about_up).dot(up).signum();
+                    d.x as f64 * 0.5 * frame.basis.col(about_up).dot(up).signum() * handed;
                 params.delta[about_right] +=
-                    d.y as f64 * 0.5 * frame.basis.col(about_right).dot(right).signum();
+                    d.y as f64 * 0.5 * frame.basis.col(about_right).dot(right).signum() * handed;
                 // HM-20/21: Ctrl (held at the press) turns in whole steps of
                 // Rotation Snap Angle, on a haul as on a ring.
                 if self.handle_constrain {

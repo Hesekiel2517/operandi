@@ -39,6 +39,8 @@ mod ac_rules_step3;
 mod ac_rules_step4;
 #[path = "ac_rules_step5_workplane.rs"]
 mod ac_rules_step5_workplane;
+#[path = "ac_rules_step6.rs"]
+mod ac_rules_step6;
 #[path = "ac_symmetry_rulebook.rs"]
 mod ac_symmetry_rulebook;
 #[path = "acs3_biped.rs"]
@@ -217,6 +219,8 @@ mod edge_bevel_measured;
 mod edge_bevel_normal_map;
 #[path = "edge_bevel_options.rs"]
 mod edge_bevel_options;
+#[path = "edge_bevel_pleat.rs"]
+mod edge_bevel_pleat;
 #[path = "edge_bevel_roundness.rs"]
 mod edge_bevel_roundness;
 #[path = "edge_bevel_stuck.rs"]
@@ -371,6 +375,8 @@ mod item_transforms_measured;
 mod join_symmetry;
 #[path = "kit_commands.rs"]
 mod kit_commands;
+#[path = "kit_hydra.rs"]
+mod kit_hydra;
 #[path = "kit_live.rs"]
 mod kit_live;
 #[path = "kit_packages.rs"]
@@ -694,6 +700,8 @@ mod poly_reduce_clean_spec;
 mod polygon_align_basic;
 #[path = "polygon_bevel_measured.rs"]
 mod polygon_bevel_measured;
+#[path = "polygon_bevel_weld_segments.rs"]
+mod polygon_bevel_weld_segments;
 #[path = "polygon_collapse_basic.rs"]
 mod polygon_collapse_basic;
 #[path = "polygon_connected_double_click.rs"]

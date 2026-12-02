@@ -1462,12 +1462,15 @@ impl Operandi {
         Ok(())
     }
 
-    fn with_environment(environment: app_environment::AppEnvironment) -> Self {
-        // File > Export ▸ USD, scene.saveAs and the MCP bridge reach the
-        // USD writer through interchange (operandi-usd links OpenUSD only
-        // with the `usd` feature).
+    /// File > Export ▸ USD, scene.saveAs and the MCP bridge reach the USD
+    /// writer through interchange (operandi-usd links OpenUSD only with the
+    /// `usd` feature).
+    fn install_usd_interchange() {
         operandi_core::interchange::set_usd_exporter(operandi_usd::export);
         operandi_core::interchange::set_usd_importer(operandi_usd::import);
+    }
+    fn with_environment(environment: app_environment::AppEnvironment) -> Self {
+        Self::install_usd_interchange();
         Self {
             commands: command_handlers::registry(),
             kits: Default::default(),
@@ -2108,6 +2111,8 @@ impl Operandi {
     }
     fn run_ok_inner(&mut self, c: Command) -> bool {
         self.frame_action = true;
+        // #265: a Mesh Paint stroke's shown copies aren't part of the scene.
+        self.mesh_paint_set_aside();
         // A Camera view move still settling is the newest step.
         if matches!(c, Command::Undo | Command::Redo) {
             self.flush_camera_view();
@@ -4077,12 +4082,38 @@ impl eframe::App for Operandi {
         identity_audit::capture(self, ctx);
         self.sync_window_title(ctx);
         log_ring::note_status(&self.status);
+        follow_input(ctx);
         self.end_frame(ctx);
         // After the first frame, so the window is up before any prompt.
         self.launch_update_check(ctx);
         bug_report::test_crash_after_first_frame();
     }
 }
+/// A frame that had a click, a key or typed text asks for one more.
+/// Much of what input does lands after the panels that show it were drawn
+/// (shortcuts run in `keyboard` after `compose`, a viewport click changes
+/// the selection after the item list drew), and an idle app draws only on
+/// input: without the extra frame a click showed only on the next mouse
+/// move, a small delay on every click (Leo, 2026-12-01). The next frame
+/// has no input, so the app comes to rest after it.
+pub(crate) fn follow_input(ctx: &Context) {
+    let acted = ctx.input(|i| {
+        i.events.iter().any(|e| {
+            matches!(
+                e,
+                Event::PointerButton { .. }
+                    | Event::Key { .. }
+                    | Event::Text(_)
+                    | Event::Paste(_)
+                    | Event::MouseWheel { .. }
+            )
+        })
+    });
+    if acted {
+        ctx.request_repaint();
+    }
+}
+
 /// Scene equality for unsaved-changes and recovery checks, which run
 /// several times a frame. A mesh counts as unchanged only when it is the
 /// same shared allocation: comparing a large mesh's contents polygon by
@@ -4146,6 +4177,8 @@ fn main() -> eframe::Result {
     let environment = app_environment::AppEnvironment::capture();
     // Crash files go to <data folder>/crashes (OPERANDI_DEV_DATA for QA apps).
     bug_report::install_panic_hook(environment.paths().crashes());
+    // Kits' min_operandi is checked against this app's version.
+    operandi_core::kit_manifest::set_operandi_version(env!("CARGO_PKG_VERSION"));
     operandi_python::setup_meshops(environment.paths().data_root(), true);
     // Bulk thumbnail re-render (PB-114 look change): no window opens.
     let args = command_line_words(std::env::args_os().skip(1));

@@ -4,11 +4,11 @@
 //!
 //! | Script | What it does |
 //! |---|---|
-//! | `meshblend.new` | A new MeshBlend Item from the selected meshes, all Primaries (SB-01, SB-60) |
-//! | `meshblend.addSource` | Adds a mesh as a source with a role and, for a Trim, its Primaries (SB-11) |
+//! | `meshblend.new` | A new MeshBlend Item from the selected meshes, all Primaries (SB-01, SB-60); hides them (#289) |
+//! | `meshblend.addSource` | Adds a mesh as a source with a role and, for a Trim, its Primaries (SB-11); hides it (#289) |
 //! | `meshblend.role` | Changes a source's role (SB-10); relationships are kept |
 //! | `meshblend.trim` / `meshblend.untrim` | Adds or removes Trim ↔ Primary relationships (SB-11) |
-//! | `meshblend.clearRole` | Takes a source out; it is an ordinary mesh again (SB-12) |
+//! | `meshblend.clearRole` | Takes a source out; it is an ordinary mesh again and shows (SB-12, #289) |
 //! | `meshblend.source` | Per-source settings: enabled, Subdivision, Keep cage points |
 //! | `meshblend.convert` | Freezes the result into an ordinary mesh, in place or as a copy (SB-53) |
 //! | `meshblend.strip` | One strip's own Width and Profile, by its stable id (SB-36, ST-07) |
@@ -284,8 +284,23 @@ impl Editor {
         let (op, mut recipe) = recipe_of(&self.scene, id).expect("checked");
         edit(self, id, &mut recipe)?;
         recipe.check()?;
+        let was: Vec<u64> = recipe_of(&self.scene, id)
+            .map(|(_, r)| r.sources.iter().map(|s| s.item).collect())
+            .unwrap_or_default();
         let before = self.scene.clone();
         set_recipe(&mut self.scene, id, op, &recipe);
+        // #289: a mesh that joins the blend is hidden, so only the result
+        // draws; one taken out is an ordinary mesh again and shows. Both
+        // ride in this edit's undo step. Hiding is display only (SB-16).
+        let now: Vec<u64> = recipe.sources.iter().map(|s| s.item).collect();
+        for &joined in now.iter().filter(|s| !was.contains(s)) {
+            set_visible(&mut self.scene, joined, false);
+        }
+        for &left in was.iter().filter(|s| !now.contains(s)) {
+            if !is_source_of_any_blend(&self.scene, left) {
+                set_visible(&mut self.scene, left, true);
+            }
+        }
         if let Some((item, _)) = crate::mesh_stack::find_loop(&self.scene) {
             let name = self
                 .scene
@@ -360,6 +375,10 @@ impl Editor {
             }],
             next_id: 2,
         });
+        // #289: the sources hide so only the result draws.
+        for &source in &picked {
+            set_visible(&mut self.scene, source, false);
+        }
         self.meshop_row = Some(OpRow {
             item: id,
             op: Some(1),
@@ -387,6 +406,21 @@ fn primaries_or_all(r: &Recipe, of: &[u64]) -> Result<Vec<u64>> {
         }
     }
     Ok(of.to_vec())
+}
+
+fn set_visible(scene: &mut crate::Scene, item: u64, visible: bool) {
+    if let Some(i) = scene.item_mut(item) {
+        i.visible = visible;
+    }
+}
+
+/// Whether `item` is a source of any MeshBlend Item in the scene.
+fn is_source_of_any_blend(scene: &crate::Scene, item: u64) -> bool {
+    scene
+        .items
+        .iter()
+        .filter_map(|i| recipe_of(scene, i.id))
+        .any(|(_, r)| r.source(item).is_some())
 }
 
 fn set_recipe(scene: &mut crate::Scene, item: u64, op: u64, recipe: &Recipe) {

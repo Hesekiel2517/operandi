@@ -1196,18 +1196,19 @@ impl Operandi {
             if (item.volume.is_some() || item.splats.is_some()) && volume_box.is_none() {
                 continue;
             }
-            if item.kit.is_some() || volume_box.is_some() {
+            // An unloaded USD payload (#230): a dashed box where it goes.
+            let payload_box = item.usd_origin.as_ref().and_then(|o| o.unloaded);
+            if item.kit.is_some() || volume_box.is_some() || payload_box.is_some() {
                 let (bounds, dashed) = match (&volume_box, &item.kit) {
                     (Some((b, dashed)), _) => (Some(*b), *dashed),
                     (None, Some(kit)) => (kit.bounds, true),
-                    (None, None) => (None, true),
+                    (None, None) => (payload_box, true),
                 };
                 if let Some([lo, hi]) = bounds
                     && scene.drawn_in_viewport(item.id, drawing.locators)
                     && let Ok(world) = scene.world_matrix(item.id)
                 {
-                    let selected = scene.selection.has_item(item.id);
-                    let color = if selected {
+                    let color = if scene.selection.has_item(item.id) {
                         theme::viewport::selection()
                     } else {
                         theme::viewport::locator()

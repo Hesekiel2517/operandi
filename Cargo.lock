@@ -3071,6 +3071,7 @@ dependencies = [
  "toml",
  "ttf-parser",
  "ufbx",
+ "usvg",
  "vdb-rs",
 ]
 
@@ -3150,6 +3151,7 @@ dependencies = [
  "glam 0.30.10",
  "operandi-core",
  "pyo3",
+ "pyo3-build-config",
  "serde_json",
 ]
 
@@ -4569,6 +4571,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "977d0a4abdef933f424a99fe09f95576e089b90aebc6f016a3bc813762493e91"
 dependencies = [
  "data-url",
+ "flate2",
  "imagesize",
  "kurbo",
  "log",

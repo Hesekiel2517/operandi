@@ -5,6 +5,8 @@
 pub mod kit_commands;
 pub mod kit_fields;
 pub mod kit_folder;
+pub mod kit_get;
+pub mod kit_hydra;
 pub mod kit_import;
 pub mod kit_live;
 pub mod kit_manifest;

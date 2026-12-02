@@ -261,7 +261,50 @@ fn strip_of(document: &Scene, faces: usize, item: u64, face: usize) -> Option<St
     last_strips(&v).get(index).map(|s| s.id.clone())
 }
 
+/// One frame's strip highlights in a view: the item Pick Strips works on
+/// and its result polygons' colours (selected strips, and the hovered one).
+#[derive(Default)]
+pub(crate) struct StripMarks {
+    pub item: Option<u64>,
+    pub marks: std::collections::HashMap<usize, Color32>,
+}
+
+impl StripMarks {
+    /// The colour of `face` of `item`, if it is marked.
+    pub(crate) fn of(&self, item: u64, face: usize) -> Option<Color32> {
+        (self.item == Some(item))
+            .then(|| self.marks.get(&face).copied())
+            .flatten()
+    }
+}
+
 impl crate::Operandi {
+    /// The strips a view highlights this frame: the selected strips, and
+    /// with Pick Strips on the whole strip under the pointer (A-1, A-6).
+    pub(crate) fn view_strip_marks(
+        &self,
+        display_scene: &Scene,
+        hover: Option<Pos2>,
+        r: Rect,
+    ) -> StripMarks {
+        let picking = self.strip_pick.picking
+            && self.navigation.is_none()
+            && self.editor.session.live.is_none();
+        let hovered = hover.filter(|_| picking).and_then(|p| {
+            self.strip_pick
+                .strip_at(display_scene, &self.editor.scene, &self.camera, p, r)
+        });
+        let marks = self
+            .strip_pick
+            .marks(display_scene, &self.editor.scene, hovered.as_deref())
+            .into_iter()
+            .collect();
+        StripMarks {
+            item: self.strip_pick.item(),
+            marks,
+        }
+    }
+
     /// A viewport press while Pick Strips is on: it picks strips and
     /// nothing else (A-9: result polygons are never selected for
     /// editing). `None` when strip picking is off, so the press goes on to

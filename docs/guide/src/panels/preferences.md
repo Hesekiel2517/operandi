@@ -107,6 +107,24 @@ On Windows Operandi reads the device directly, so the 3D mouse maker's own
 settings app doesn't change how the view moves in Operandi. Use this page
 instead.
 
+## Renderer Libraries
+
+On the **Rendering** page. Some renderer kits connect software you
+install yourself: the **Arnold kit** needs Arnold. For each
+such kit that is on, this section has a **<name> Folder** row (**Arnold
+Folder**) showing where Operandi found it, with:
+
+- **Choose...**: pick the folder yourself (the one with `bin` in it).
+- **Automatic**: forget your choice and look in the usual install places
+  again.
+- A note with the version found, or what's wrong ("wasn't found", "has
+  no bin/libai.dylib", or a version other than the one the kit was
+  built for).
+
+**Get Arnold Kit…** downloads and installs the Arnold kit when it isn't
+installed yet. It gets only the kit; Arnold itself comes from Arnold's download site.
+See [Rendering with Storm (Hydra)](../rendering/hydra.md#arnold).
+
 ## Common tasks
 
 - **Change a setting**: pick a page on the left and change the row. It

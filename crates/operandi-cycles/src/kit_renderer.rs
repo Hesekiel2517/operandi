@@ -54,8 +54,12 @@ pub fn render(
                 }
                 // The window shows the picture when the frame ends.
                 HelperLine::Picture(_) => {}
+                HelperLine::Partial(file) => show_partial(&out_dir.join(file), settings, control),
+                HelperLine::Tiles(tiles) => control.set_tiles(tiles.clone()),
             },
-        )?;
+        );
+        control.set_tiles(Vec::new());
+        let run = run?;
         for n in &snapshot.notes {
             control.add_note(n.clone());
         }
@@ -79,6 +83,27 @@ pub fn render(
         let _ = std::fs::remove_dir_all(&out_dir);
     }
     result
+}
+
+/// A `partial:` picture into the Render window: the rendered area of it
+/// (the region, or the whole frame). One that can't be read yet (half
+/// written, the wrong size) is skipped; the next one comes soon.
+fn show_partial(file: &Path, settings: &Settings, control: &RenderControl) {
+    let (w, h) = (settings.width, settings.height);
+    let Ok(rgba) = read_picture(file, w, h, false) else {
+        return;
+    };
+    match settings.region {
+        None => control.show_preview(&rgba),
+        Some(r) => {
+            let mut area = Vec::with_capacity(r.width as usize * r.height as usize * 4);
+            for y in r.y..r.y + r.height {
+                let row = (y * w + r.x) as usize * 4;
+                area.extend_from_slice(&rgba[row..row + r.width as usize * 4]);
+            }
+            control.show_preview(&area);
+        }
+    }
 }
 
 /// The helper's pictures as an [`Image`].

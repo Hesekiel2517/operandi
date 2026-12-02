@@ -419,7 +419,9 @@ header.
 
 Other formats (OBJ, glTF, FBX, USD, LXO and the rest) are importers and
 exporters that convert to and from this `Scene`; see
-[FILE_FORMATS.md](FILE_FORMATS.md).
+[FILE_FORMATS.md](FILE_FORMATS.md). USD stays an interchange format, not
+the native one; why, and how imported items will keep their USD origin, is
+in [USD_DIRECTION.md](USD_DIRECTION.md).
 
 ## Rules of thumb for contributors
 
