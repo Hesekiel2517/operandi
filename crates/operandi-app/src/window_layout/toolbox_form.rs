@@ -104,6 +104,12 @@ pub(crate) const ANIMATION_FORM: &str = "toolbox.animation";
 /// (TMB-32; 0.35 s by default, N24, UIC-25).
 /// The gap between buttons on a row.
 const ROW_SPACING: f32 = 2.;
+/// The room either side of a button's text (as `bar_fit_width` allows).
+const BUTTON_PADDING: f32 = 8.;
+/// The gap before a key drawn after a button's name.
+const KEY_GAP: f32 = 12.;
+/// A group label's lead: its disclosure arrow and the gap after it.
+const HEADER_LEAD: f32 = 24.;
 /// About four letters of a name at the standard size: narrower than its
 /// icon and this, a named button shows its icon alone (Sylvain,
 /// 2026-12-02).
@@ -649,6 +655,82 @@ impl Operandi {
         };
         (lead + widest.ceil() + 8. + 2. * crate::toolbox::DOCK_PANEL_INSET)
             .max(crate::toolbar_mode::compact_width())
+    }
+
+    /// The widest the Open bar needs to be for every button of the set's
+    /// tabs to show whole: names and keys in full, each row on one line,
+    /// group labels unshortened (Sylvain, 2026-12-02: dragging the bar
+    /// wider than this only adds empty space). Its insets and tab strip
+    /// included.
+    pub(crate) fn open_full_width(&self, ctx: &egui::Context) -> f32 {
+        let font = FontId::proportional(crate::typography::STANDARD_SIZE);
+        let measure = |text: &str| {
+            ctx.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE))
+                .size()
+                .x
+        };
+        // One button at its natural width: an icon cell, or its lead
+        // (the icon), its name, its key where Open shows one and padding.
+        let natural = |control: &Control, icons: IconMode, keys: bool| -> f32 {
+            let Some(line) = control.command.as_deref() else {
+                return 0.;
+            };
+            if icons == IconMode::Icon {
+                return cell_height();
+            }
+            let name = match tool_info::by_name(&line.to_lowercase()) {
+                Some(tool) if control.label.is_empty() => tool.label(),
+                _ => shown_label(control, line, None),
+            };
+            let lead = if icons == IconMode::Both {
+                crate::toolbox::row_text()
+            } else {
+                BUTTON_PADDING
+            };
+            let key = self
+                .bindings
+                .get(control.shortcut.as_deref().unwrap_or(line))
+                .filter(|b| keys && !control.no_shortcut && !b.is_empty())
+                .map_or(0., |b| measure(&crate::input::display_chord(b)) + KEY_GAP);
+            lead + measure(name) + key + BUTTON_PADDING
+        };
+        let widest_of = |controls: &[Control], icons: IconMode| {
+            controls
+                .iter()
+                .filter(|c| c.widget.is_none())
+                .map(|c| natural(c, icons, false))
+                .fold(0f32, f32::max)
+        };
+        let mut widest = 0f32;
+        for tab in self.layouts.tool_set.tabs() {
+            let items = cf::plan(
+                &self.forms,
+                crate::toolbox::form_for(tab),
+                self.form_level(),
+                &|l| self.line_enabled(l),
+            );
+            for item in items {
+                let width = match item {
+                    Item::Button(control, icons) => natural(&control, icons, true),
+                    Item::Row(controls, icons, columns) => {
+                        let n = controls.len().max(columns).max(1) as f32;
+                        n * widest_of(&controls, icons).max(cell_height()) + ROW_SPACING * (n - 1.)
+                    }
+                    Item::Hold {
+                        controls, icons, ..
+                    } => widest_of(&controls, icons),
+                    Item::Heading { label, .. } | Item::Section { label, .. } => {
+                        measure(&label) + HEADER_LEAD
+                    }
+                    Item::Menu { label, .. } => {
+                        crate::toolbox::row_text() + measure(&label) + BUTTON_PADDING
+                    }
+                    _ => 0.,
+                };
+                widest = widest.max(width);
+            }
+        }
+        widest.ceil() + 3. * crate::toolbox::DOCK_PANEL_INSET + self.inner_strip_width()
     }
 
     /// The escape hatch's custom widgets (`command_form::WIDGETS`).

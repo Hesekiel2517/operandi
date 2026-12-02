@@ -312,7 +312,21 @@ corner, subdivision at its render level) comes only for the meshes named,
 so a bridge polling with `operandi.every` asks again only when a
 `revision` changed. `time:<seconds>` (Python `time=`) reads the scene
 at another moment, posed and evaluated, without moving the document's
-time; the answer's `time` gives current, fps, start and end. The Octane Live Bridge kit (its own repository) uses it. Code:
+time; the answer's `time` gives current, fps, start and end. `lxo:true`
+(Python `lxo=True`) adds `lxo`: the records an LXO import kept because
+Operandi has no item for them, as the file had them (plug-in materials,
+node graphs and settings, the shader tree, the render item, and the
+extra channels plug-ins add to cameras, lights and meshes). Each has the
+file's `id` and `kind`, its `name`, the Operandi `item` it became (if
+any), `channels` (vectors as `name.X`), `links` (`graph`, `to`,
+`ordinal`), `channel_links` leaving it (`from` channel into `to`'s
+`to_channel`), `gradients` (keys `[position, value]`) and `keys` (a
+keyed channel's keys `[seconds, value]`). Values from the file's setup
+and scene action layers override the item's own. They are saved
+with the scene, don't follow edits in Operandi, and LXO export doesn't
+write them back. Without `lxo:true` a scene that has them answers only
+`lxo_kept` {source (the file's name), items (how many)}, so a polling
+kit asks for the records again only when that changes. The Octane Live Bridge kit (its own repository) uses it. Code:
 `operandi-core/src/command_registry/scene_snapshot.rs`.
 
 **Following the viewport.** `operandi.view.camera`, in Python

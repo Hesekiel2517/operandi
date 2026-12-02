@@ -141,6 +141,10 @@ pub struct RadialFalloff {
     /// FO-35, as for Linear.
     #[serde(default)]
     pub world: bool,
+    /// Solid Core (GitHub #214): the share of the radius, 0 to 1, that
+    /// stays at full weight; Shape eases over the rest.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub solid_core: f64,
 }
 impl Default for RadialFalloff {
     fn default() -> Self {
@@ -149,6 +153,7 @@ impl Default for RadialFalloff {
             size: DVec3::ONE,
             shape: FalloffShape::Linear,
             world: false,
+            solid_core: 0.,
         }
     }
 }
@@ -157,6 +162,7 @@ impl RadialFalloff {
         if !self.center.is_finite() || !self.size.is_finite() {
             return Err("Radial falloff needs a finite Center and Size".into());
         }
+        validate_core(self.solid_core)?;
         self.shape.validate()
     }
     /// FAL-R-01; a zero Size axis doesn't limit the weight (FAL-B2-05).
@@ -170,8 +176,7 @@ impl RadialFalloff {
                 sum += (offset / size).powi(2);
             }
         }
-        let d = sum.sqrt();
-        if d >= 1. { 0. } else { self.shape.weight(d) }
+        cored_weight(self.shape, self.solid_core, sum.sqrt())
     }
 }
 
@@ -187,6 +192,9 @@ pub struct CylinderFalloff {
     pub axis: usize,
     pub shape: FalloffShape,
     pub world: bool,
+    /// Solid Core (GitHub #214), as Radial's.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub solid_core: f64,
 }
 impl Default for CylinderFalloff {
     /// FO-42 (measured): Center 0,0,0, Size 1,1,1, Axis Y, Linear, World
@@ -198,6 +206,7 @@ impl Default for CylinderFalloff {
             axis: 1,
             shape: FalloffShape::Linear,
             world: false,
+            solid_core: 0.,
         }
     }
 }
@@ -209,6 +218,7 @@ impl CylinderFalloff {
         if self.axis > 2 {
             return Err("Cylinder Axis must be X, Y or Z".into());
         }
+        validate_core(self.solid_core)?;
         self.shape.validate()
     }
     /// d = length of the two non-Axis components of (p − Center) / Size;
@@ -221,9 +231,35 @@ impl CylinderFalloff {
                 sum += ((point[axis] - self.center[axis]) / size).powi(2);
             }
         }
-        let d = sum.sqrt();
-        if d >= 1. { 0. } else { self.shape.weight(d) }
+        cored_weight(self.shape, self.solid_core, sum.sqrt())
     }
+}
+
+/// The weight at normalised distance `d` (0 at the centre, 1 at the edge)
+/// with a Solid Core (GitHub #214): full weight out to `core`, then
+/// `shape` eases over what is left of the radius, 0 from the edge on.
+/// A core of 0 is the plain shape.
+fn cored_weight(shape: FalloffShape, core: f64, d: f64) -> f64 {
+    if d >= 1. {
+        return 0.;
+    }
+    let core = core.clamp(0., 1.);
+    if d <= core {
+        return shape.weight(0.);
+    }
+    shape.weight((d - core) / (1. - core))
+}
+
+fn validate_core(core: f64) -> Result<()> {
+    if core.is_finite() && (0. ..=1.).contains(&core) {
+        Ok(())
+    } else {
+        Err("Solid Core must be between 0 and 100%".into())
+    }
+}
+
+fn is_zero(value: &f64) -> bool {
+    *value == 0.
 }
 
 // Which tools a falloff scales is each tool's card (`ToolCard::layers`,
