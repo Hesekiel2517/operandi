@@ -247,3 +247,155 @@ fn a_dielectric_reflects_only_its_fresnel_share() {
     };
     assert_matches("black dielectric", c, d, 0.25);
 }
+
+/// Noise: the RMS difference between each middle pixel and the mean of
+/// its four neighbours, over the middle half of a picture of a plane
+/// whose shading changes slowly.
+fn noise(image: &Image, w: u32, h: u32) -> f32 {
+    let at = |x: u32, y: u32, c: usize| image.rgba[((y * w + x) * 4) as usize + c];
+    let (mut sum, mut n) = (0f64, 0f64);
+    for y in h / 4..3 * h / 4 {
+        for x in w / 4..3 * w / 4 {
+            for c in 0..3 {
+                let around =
+                    (at(x - 1, y, c) + at(x + 1, y, c) + at(x, y - 1, c) + at(x, y + 1, c)) / 4.;
+                sum += f64::from(at(x, y, c) - around).powi(2);
+                n += 1.;
+            }
+        }
+    }
+    (sum / n).sqrt() as f32
+}
+
+/// Probe for the Samples mapping: noise and time of Cycles at
+/// `OPERANDI_PROBE_SAMPLES` (64) and of 3Delight at each
+/// `pixel,shading` pair in `OPERANDI_PROBE_NSI` (e.g. "8,64 4,64").
+#[test]
+#[ignore = "probe: prints noise and render times"]
+fn probe_3delight_sampling() {
+    let Some(kits) = kit_with_3delight() else {
+        return;
+    };
+    const PW: u32 = 400;
+    const PH: u32 = 400;
+    let samples: u32 = std::env::var("OPERANDI_PROBE_SAMPLES")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(64);
+    let mut e = facing_plane([0.5; 3]);
+    e.scene
+        .add_light(
+            LightSettings::new(LightKind::Area),
+            Transform {
+                translation: DVec3::new(1., 1., 2.),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let meshes = scene_meshes(&e.scene).unwrap();
+    let mut settings = final_settings(&e.scene, PW, PH, view(), &[]);
+    settings.world = vec![EnvironmentLayer::flat([0.3, 0.3, 0.3], 1.0)];
+    settings.dome = [0.; 3];
+    settings.samples = samples;
+    settings.denoise = false;
+    settings.gpu = false;
+    let started = std::time::Instant::now();
+    let image = render(&meshes, &settings).unwrap();
+    eprintln!(
+        "cycles cpu {samples}: noise {:.4} ({:.2} s)",
+        noise(&image, PW, PH),
+        started.elapsed().as_secs_f64()
+    );
+    let _turn = one_render_at_a_time();
+    let pairs = std::env::var("OPERANDI_PROBE_NSI").unwrap_or_else(|_| "8,64".into());
+    for pair in pairs.split_whitespace() {
+        let (p, s) = pair.split_once(',').unwrap();
+        let mut scene = e.scene.clone();
+        scene.render.renderer = "hydra.nsi".into();
+        let values = scene
+            .render
+            .renderer_settings
+            .entry("hydra.nsi".into())
+            .or_default();
+        values.insert(
+            "nsi:global:pixelsamples".into(),
+            operandi_core::render_settings::SettingValue::Int(p.parse().unwrap()),
+        );
+        values.insert(
+            "nsi:global:shadingsamples".into(),
+            operandi_core::render_settings::SettingValue::Int(s.parse().unwrap()),
+        );
+        values.insert(
+            "nsi:global:denoiseipr".into(),
+            operandi_core::render_settings::SettingValue::Bool(false),
+        );
+        let out = temp("probe");
+        let renderer = delight(&kits, &out.join("caches"));
+        let names = vec!["combined".to_owned()];
+        let prepared = snapshot::prepare(&scene, &meshes, &settings, &names);
+        let started = std::time::Instant::now();
+        let image = kit_renderer::render(
+            &renderer,
+            prepared,
+            &meshes,
+            &settings,
+            None,
+            &RenderControl::default(),
+        )
+        .unwrap();
+        eprintln!(
+            "3delight {p},{s}: noise {:.4} ({:.2} s)",
+            noise(&image, PW, PH),
+            started.elapsed().as_secs_f64()
+        );
+        let _ = std::fs::remove_dir_all(&out);
+    }
+}
+
+/// Operandi's Samples reach 3Delight as its shading samples (and Denoise
+/// as its denoiser): a picture at 4 samples is far noisier than one at
+/// 64. Before, 3Delight always rendered with HydraNSI's own 64.
+#[test]
+fn samples_set_3delight_s_shading_samples() {
+    let Some(kits) = kit_with_3delight() else {
+        return;
+    };
+    const SW: u32 = 96;
+    const SH: u32 = 96;
+    let mut e = facing_plane([0.5; 3]);
+    e.scene
+        .add_light(
+            LightSettings::new(LightKind::Area),
+            Transform {
+                translation: DVec3::new(1., 1., 2.),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let meshes = scene_meshes(&e.scene).unwrap();
+    let _turn = one_render_at_a_time();
+    let at = |samples: u32| {
+        let mut settings = final_settings(&e.scene, SW, SH, view(), &[]);
+        settings.world = Vec::new();
+        settings.samples = samples;
+        settings.denoise = false;
+        let out = temp(&format!("samples-{samples}"));
+        let renderer = delight(&kits, &out.join("caches"));
+        let names = vec!["combined".to_owned()];
+        let prepared = snapshot::prepare(&e.scene, &meshes, &settings, &names);
+        let image = kit_renderer::render(
+            &renderer,
+            prepared,
+            &meshes,
+            &settings,
+            None,
+            &RenderControl::default(),
+        )
+        .unwrap();
+        let _ = std::fs::remove_dir_all(&out);
+        noise(&image, SW, SH)
+    };
+    let (few, many) = (at(4), at(64));
+    // 16x the samples is 4x less noise; allow for chance.
+    assert!(few > 2.5 * many, "noise at 4 samples {few}, at 64 {many}");
+}

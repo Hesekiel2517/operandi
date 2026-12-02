@@ -32,6 +32,7 @@
 #include <pxr/imaging/hio/image.h>
 #include <pxr/usd/usdGeom/camera.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <pxr/usd/sdf/layer.h>
@@ -51,6 +52,26 @@ using namespace operandi_hydra;
 namespace {
 
 namespace fs = std::filesystem;
+
+// 3Delight's quality from Operandi's Samples and Denoise, unless the
+// Render item sets 3Delight's own rows (it stores only changed values).
+// 3Delight spreads its shading samples over a pixel's camera samples, so
+// shading samples are its samples per pixel, as Cycles' Samples are:
+// measured 2026-12-01 (3Delight 2.9.220, 400x400 plane under an area
+// light), noise fell as 1/sqrt(shading samples) and render time didn't
+// change with pixel samples (1 to 8). Pixel samples only add edge
+// anti-aliasing (and motion blur), so they follow Samples up to
+// HydraNSI's own default.
+constexpr int kDelightMaxPixelSamples = 8;
+
+void delight_quality(const JsObject& render, std::map<std::string, VtValue>* settings) {
+    const int samples = std::max(1, int(number_at(render, "samples", 64)));
+    settings->emplace("nsi:global:shadingsamples", VtValue(samples));
+    settings->emplace("nsi:global:pixelsamples", VtValue(std::min(samples, kDelightMaxPixelSamples)));
+    // HydraNSI denoises by default; follow the Final Color output's
+    // Denoising row as Cycles does.
+    settings->emplace("nsi:global:denoiseipr", VtValue(flag_at(render, "denoise", false)));
+}
 
 int usage() {
     std::cerr << "usage: operandi-hydra render <snapshot folder> <output folder>\n"
@@ -215,6 +236,7 @@ int render_snapshot(int argc, char** argv) {
                 else if (v.IsString()) request.settings[key] = VtValue(v.GetString());
             }
         }
+        if (delegate.name == "nsi") delight_quality(*render, &request.settings);
     }
     request.stage = scene.stage;
     request.camera = scene.camera;
