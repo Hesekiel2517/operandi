@@ -825,36 +825,7 @@ fn scene(
     for stack in stacks.values_mut() {
         stack.sort_by_key(|(ordinal, _)| *ordinal);
     }
-    let skipped: BTreeSet<&str> = items
-        .values()
-        .map(|i| i.kind.as_str())
-        .filter(|k| {
-            !scene_kind(k)
-                && !matches!(*k, "translation" | "rotation" | "scale" | "shear")
-                && !super::cameras_lights::handled(k)
-                && !super::rig_import::handled(k)
-        })
-        .collect();
-    // Kept for kits (kept.rs): one note instead of an omission per type.
-    let mut kept_kinds = Vec::new();
-    for kind in skipped {
-        if super::kept::kept_kind(kind) {
-            kept_kinds.push(kind);
-        } else {
-            report.omit(format!("{kind} items (not modelling)"));
-        }
-    }
-    if !kept_kinds.is_empty() {
-        let n = items
-            .values()
-            .filter(|i| kept_kinds.contains(&i.kind.as_str()))
-            .count();
-        report.notes.push(format!(
-            "{n} items Operandi has no item for were kept with the scene for kits ({} types: {})",
-            kept_kinds.len(),
-            kept_kinds.join(", ")
-        ));
-    }
+    super::import_extras::report_skipped(&items, &mut report);
     let mut scene = Scene::default();
     // Joints, IK goals and the skins' weight-map names (LXA-60/61/80).
     let rig_plan = super::rig_import::plan(&items, &extras);
@@ -869,37 +840,7 @@ fn scene(
         let item = &items[&id];
         let transform = item_transform(stacks.get(&id).map_or(&[][..], |s| s), &mut report);
         // `allOff` hides the item and everything under it (GV-01).
-        // The scene action's value wins over the setup action's and the
-        // item's own (Modo keeps an item's eye switched in Animate mode
-        // there; LXA-01 layer order).
-        fn action_text(layer: &super::actions::Layer, id: u32) -> Option<&str> {
-            layer
-                .records
-                .get(&id)
-                .and_then(|r| r.get("visible"))
-                .and_then(|r| match &r.value {
-                    Some(Value::Text(t)) => Some(t.as_str()),
-                    _ => None,
-                })
-        }
-        let eye_of = |id: u32| {
-            action_text(&extras.actions.scene, id)
-                .or_else(|| action_text(&extras.actions.setup, id))
-                .or_else(|| items.get(&id).and_then(|i| text(i, "visible")))
-        };
-        // A mesh instance that sets no eye of its own has its source's: Modo
-        // shares the channels an instance doesn't change (a hidden source
-        // hides its untouched instances, as the reference renders them).
-        let eye = eye_of(id).or_else(|| {
-            (item.kind == "meshInst")
-                .then(|| {
-                    item.links
-                        .iter()
-                        .find(|(graph, _, _)| graph == "source")
-                        .and_then(|(_, source, _)| eye_of(*source))
-                })
-                .flatten()
-        });
+        let eye = super::import_extras::eye(id, &items, &extras);
         let (visible, hides_children) = match eye {
             None | Some("default") => (true, false),
             Some("off") => (false, false),
@@ -1059,19 +1000,7 @@ fn scene(
         }
     }
     scene.next_id = scene.items.iter().map(|i| i.id).max().unwrap_or(0) + 1;
-    // The render camera: the render item's first camera link (graph
-    // shadeLoc), when that camera was imported (provisional: a render pass
-    // can choose another one; passes aren't read yet).
-    scene.render_camera = items
-        .values()
-        .find(|i| i.kind == "polyRender")
-        .and_then(|r| {
-            r.links.iter().find(|(graph, target, _)| {
-                graph == "shadeLoc" && items.get(target).is_some_and(|i| i.kind == "camera")
-            })
-        })
-        .map(|(_, target, _)| u64::from(*target) + 1)
-        .filter(|id| scene.items.iter().any(|i| i.id == *id));
+    scene.render_camera = super::import_extras::render_camera(&items, &scene);
     // Rig pieces, then keys and the scene's time (they key piece channels
     // too), then what needs the setup pose (spec lxo-import-anim-rig).
     super::user_channels::create(&mut scene, &items, &mut report);
@@ -1079,15 +1008,7 @@ fn scene(
     super::anim_import::apply(&mut scene, &items, &extras, &pieces, &mut report)?;
     super::rig_import::finish(&mut scene, &rig_plan, &mut report);
     super::schematic_import::apply(&mut scene, &items, &pieces, &mut report);
-    // What Operandi has no item or setting for, kept for kits (kept.rs).
-    let imported_ids: BTreeSet<u32> = scene.items.iter().filter_map(|i| i.source_id).collect();
-    scene.lxo_kept = super::kept::gather(
-        &items,
-        &extras.clinks,
-        &extras.envelopes,
-        &extras.actions,
-        &|id| imported_ids.contains(&id).then(|| u64::from(id) + 1),
-    );
+    super::import_extras::keep(&mut scene, &items, &extras);
     let first = scene
         .items
         .iter()

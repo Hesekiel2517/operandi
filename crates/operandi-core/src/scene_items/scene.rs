@@ -462,8 +462,8 @@ pub struct Scene {
     /// An imported LXO's records Operandi has no item for (plug-in
     /// materials and settings), kept for kits (lxo/kept.rs). Saved only
     /// when there are any.
-    #[serde(default, skip_serializing_if = "crate::lxo::kept::Kept::is_empty")]
-    pub lxo_kept: crate::lxo::kept::Kept,
+    #[serde(default, skip_serializing_if = "crate::kept_records::Kept::is_empty")]
+    pub lxo_kept: crate::kept_records::Kept,
 }
 fn unit_draw_size() -> f64 {
     1.
