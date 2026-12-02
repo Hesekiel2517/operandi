@@ -309,8 +309,9 @@ pub(super) const COMMANDS: &[Entry] = &[
         .args(&[opt("mode", ArgType::Choice(&["open", "compact", "collapsed"]), N, None)])
         .example("operandi.toolbox.mode compact")
         .ui(),
-    // Jason's pin dot on the tool tab strip (2026-11-28).
-    script("operandi.toolbox.pinTabs", Tools, "Pins the tool tabs on:true so they stay showing beside the tool bar, or lets them hide again a moment after the pointer leaves it (on:false); bare toggles. Preferences > Defaults > UI > Auto-Hide Tool Tabs is the same switch.")
+    // Jason's pin dot on the tool tab strip (2026-11-28). The tabs always
+    // show inside the tool bar since 2026-12-02; kept for old scripts.
+    script("operandi.toolbox.pinTabs", Tools, "Kept so older scripts still run: the tool tabs always show inside the tool bar now, so this changes nothing whatever on: says.")
         .operandi()
         .args(&[opt("on", BOOL, N, None)])
         .example("operandi.toolbox.pinTabs on:true")

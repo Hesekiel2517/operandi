@@ -119,10 +119,40 @@ FAL-Q01..Q09. Operandi's readings:
 - Extrude (FAL-T-04, FAL-Q04) and Smooth Shift/Thicken (FAL-Q06) refuse an
   active falloff until the topology rule is known. Every other tool except
   Move/Rotate/Scale/Transform, Bevel, Edge Bevel/Chamfer and Vertex Bevel
-  refuses it too (unmeasured).
+  refuses it too (unmeasured). *Superseded 2026-12-02 by
+  falloff-more-tools-2026-12-02, below.*
 - FAL-O-09 and FAL-O-10 bevel border points/edges, which Operandi's Edge
   Bevel and Vertex Bevel don't support yet (edge-bevel-chamfer topic). The
   weight rule is tested on a closed box edge and an interior point instead.
+
+## Falloff on more tools — 2026-12-02 (falloff-more-tools-2026-12-02)
+
+Extrude, Smooth Shift, Thicken, Inset, Shift, Extend, Edge Extrude, Edge
+Relax and Vertex Slide now take the falloff (FOM-01..09, FAL-B3-01).
+Readings and open points:
+
+- FOM-Q01. *Answered (research, spec v1.1 FOM-10).* Extend's Shift moves
+  the new edges outward in the source polygon's plane and Inset moves them
+  against its normal. Operandi had the two the other way round (from the
+  guide-based EXT-RS reading); fixed, including the Local handles' arrows.
+  Haul Local still maps a horizontal drag to Inset, vertical to Shift.
+- FOM-Q02. *Answered (FOM-10).* Vertex Slide keeps merging under a
+  falloff: a point merges when its weighted slide lands on its neighbour.
+- FOM-Q03. *Answered (spec v1.2).* The d1-off cases were really Merge on
+  (Radial mode refuses Merge off) and are gone. The d2 cases (Distance 2,
+  Loop Slide on, Stop off) overshoot to -1 and fold the end polygon in
+  the reference (ES-05: no clamp with Stop off). Operandi's Loop Slide
+  refuses a Distance longer than the edge instead. That's a Slide
+  deviation with or without a falloff, so it's left for its own fix; the
+  d2 cases stay out of this branch's tests.
+- Edge Extrude, an edge with one zero-weight end: unmeasured inside the
+  mesh; its new points at that end sit on the original, as Extend's do
+  (provisional). The reference leaves unused points where left-out edges
+  were; Operandi makes none.
+- Edge Relax: only bevel strips are relaxed (as before), so the zig-zag
+  cases can't run; Offset's weighted share is tested on a bevel strip.
+- Merge's weighted distance rule isn't derived (FOM-08), so Merge still
+  refuses a falloff, with Smart Inset, Chamfer Edit, Poly Haul and Tear.
 
 ## Selection — 2026-11-02 (provisional readings)
 
@@ -422,10 +452,9 @@ Built:
   Loop case except Split give the reference's points and polygons.
 
 Not built, or departing on purpose:
-- ES-Q01: positive slide goes to the chain's left side, which follows
-  winding and point order. The reference keeps its side under reversed
-  winding and renumbering and flips it under a reflection, so five ES2
-  cases slide the other way. The rule isn't pinned down yet.
+- ES-Q01: fixed 2026-12-02 (see "Slide fixes" below): positive slide
+  now goes to the side nearer the mesh's origin, and all 16 ES2 cases
+  pass. The general rule is still provisional.
 - AL-Q02: how a click or drag becomes Add Loop's percent. The measured
   values round to 0.5% or 1% inconsistently; Operandi uses the exact
   fraction. Split (AL-04) isn't built.
@@ -2272,6 +2301,41 @@ only; these readings are Operandi's own until measured.
   Tension; no such neighbour → the straight edge. Straight, even runs give
   the plain cut. Unclear: the reference's curve type and what Tension
   0 % / 200 % do. The same curve is used by Slide.
+- **AL-Q01 Add Loop Keep Quads** (2026-12-02). Answered by spec v1.2
+  (hands-on): a loop's stops are the same with Keep Quads on or off (a
+  triangle becomes a quad, a pentagon a hexagon). Add Loop's ring never
+  turns a corner, so Keep Quads changes nothing on Add Loop; built that
+  way. Pole stops not measured.
+- **AL-Q02 Add Loop Split / Cap Sections / Gap** (2026-12-02). Built:
+  exactly Loop Slice's options (LS-33): Split leaves two separate loops,
+  Gap opens that width centred on the loop, Cap Sections closes each side
+  of a loop that runs all the way round; Cap Sections and Gap do nothing
+  without Split (greyed). Both Sides and Absolute Distance place the loops
+  as usual; with Split, two absolute distances that cross on a short edge
+  are refused instead of hugging (TA1-Q02). Matches spec v1 AL2-02
+  (measured on Loop Slice: Split doubles points, caps only on a ring that
+  goes all the way round, Gap half each way). Both Sides confirmed by
+  hands-on (v1.2); Offset from End still unmeasured (ALQ-2).
+
+- **ER-Q01 Edge Relax on plain edges** (2026-12-02, spec add-loop-options
+  v1.1 AL2-04). Built: a selection with no bevel strip relaxes each open
+  chain p0..pn-1 (3+ edges): p0, p1, pn-2, pn-1 stay; p2..pn-3 go onto a
+  cubic Hermite from p1 to pn-2 with unit end directions × chord length,
+  each at its projection fraction along p1→pn-2; Offset slides p1/pn-2
+  out along the end edges. Matches the spec's straight-end cases exactly
+  and its symmetric zig-zag closely; the asymmetric cases (ERX2-A, B2)
+  differ slightly: known differences until the rule is pinned down. Not built
+  yet: Tension, Depth, Propagate, Add Point. Closed loops: see ER-Q02.
+- **ER-Q02 Edge Relax on closed loops — approved deviation** (Jason,
+  2026-12-02: "design a proper close loop tool"). The reference treats a
+  loop as a chain with an arbitrary start and throws points across it;
+  Operandi doesn't copy that. Built: every point is recomputed once,
+  most-out-of-line first, from the two points on each side (leaving itself
+  out): a Hermite between its neighbours whose ends follow the circles
+  through the neighbouring points, sized to trace a circular arc, at its
+  chord place. A point pushed off a round loop goes back exactly onto
+  the circle; a clean round loop doesn't move; a square loop rounds off.
+  Offset does nothing on a loop. Loops of three edges are refused.
 - **TA1-Q04 Stop Negative Slide.** Built: negative amounts do nothing and
   each point stops at its rail's end (and merges there). Unclear whether
   it also stops at 100 %.
@@ -10619,3 +10683,25 @@ Leo's Replicators 2.0 spec draft (beyond Modo where marked; built to show Jason 
 - RCQ-Q03 **Radius bigger than half a side.** Not measured. Built: the rounding stops at half the smallest side, and points that meet are welded. A rounded box with a zero side (the flat draft) is the plain flat polygon. *Provisional.*
 - RCQ-Q04 **UVs.** Rounded boxes and Quad Balls use Operandi's Cube UV layout (faces placed by their facing), not the measured cross layout (PRIM-C-02 isn't built for the plain Cube either). *Provisional.*
 - RCQ-Q05 **Middle drag (RC-06).** Middle drag on the Cube keeps MN-03.1 (copy the drawn shape); rounding is set on the panel only. Telling the two apart would need a new gesture rule.
+
+## Middle-click repeat for the geometry creation tools (middle-click repeat spec v1, MR-01..07, 2026-12-02, branch creation-tools-middle-repeat, provisional)
+
+- **MR-Q1 What a middle drag drives.** Built: a tool whose drag-layer row has a middle entry (Edge Bevel, Edge Chamfer: Depth) drives it on the new step; Polygon Bevel drives its Shift (Jason, 2026-12-02); the others drive what their plain left drag away from the handles does (Extrude: free move; Vertex Bevel: Inset; Inset, Shift, Smart Inset, Edge Extrude, Edge Extend, Vertex Extrude: their drag-anywhere values). *Provisional* until research watches it.
+- **MR-Q2 Edge tools act on what the step selected** (answered for Edge Bevel/Chamfer by spec v2 MR-03a, measured by script). Edge Bevel repeats on the whole strip it selected, end rungs included: a 1 m box edge at Width 0.1 or 0.3 goes 10/7 then 14/11 with 12 edges selected, as measured. Where our Edge Bevel can't make the same step on that selection (the flat grid's middle edge, where the end edges are short; more than one Segment), the repeat is refused: nothing changes, the status line says why, and the middle drag changes the current bevel's Depth as before. Edge Extrude repeats on the ridge edges, Edge Extend on the new edges. Edge Chamfer selects nothing after a step, so its repeat chamfers every edge of the mesh, as the reference does (Jason chose this over a refusal, 2026-12-02): a box edge goes 10/7, then 30/32 as measured. The same refusal stops any repeat whose step left nothing selected.
+- **MR-Q3 A fresh tool.** Built: with nothing made yet (the scene still as the tool found it) a middle press changes nothing and the status line says "Nothing to repeat yet: drag or type a value first", as Polygon Bevel (Jason, 2026-12-02). *Provisional.*
+- **MR-Q4 Smooth Shift and Thicken keep their own middle gesture:** a click repeats (clone), a middle drag changes Scale / Max Angle of the current step, not a new one. Unchanged here; the spec says "keep". Twist Bevel (an Operandi extra) has no repeat for now (Jason, 2026-12-02).
+- **MR-Q5 Continue for more tools.** The repeat starts the next step with Continue, which now also works for Inset, Shift, Smart Inset, Edge Bevel, Edge Chamfer, Edge Extrude, Vertex Bevel and Vertex Extrude (`Tool::repeats_on_middle`). Their Shift+click is unchanged (no Shift+click continue added).
+
+## Slide fixes (slide fixes spec v2 SL-01..07, 2026-12-02, branch slide-parity-2026-12-02)
+
+- **SL-Q01 Which side is positive (SL-02, ES-Q01).** Built: in Radial mode a positive amount slides each connected group of selected edges toward the side whose rail ends are nearer the mesh's own origin (local, so moving the item changes nothing), summed over the group; a tie (a loop through the origin) goes toward -X, then -Y, then -Z. It ignores winding, numbering, pick order, action centre and view. It passes all 16 batch-2 cases and every v2 straight-loop row, and 2 of the 7 slanted loops that cross the origin; the other 5 are listed as known differences in `tests/edge_slide_duplicate.rs`. The spec suggested deciding from the loop's centre, but that fits only 1 of the 7 slanted rows, so the summed distances stayed. *Provisional* for slanted loops.
+- **SL-Q02 Duplicate (SL-05).** Built as measured: the original stays, the copy is an inserted loop (each slid point cut into its rail, the polygons on the slide side split), both the original and the copy end up selected, an open chain's end leaves a 5-sided neighbour, Segments N adds N evenly spaced rows between them, and at exactly 100 % in Radial the copy merges into the neighbour (nothing added, the neighbour's edges join the selection). *Provisional:* past 100 %, or some points at 100 % and others not (falloff), is refused with a message; Linear at 100 % is refused (it never merges); with Segments only the original and the outer copy are selected; Vertex Slide's Duplicate stays greyed.
+- **SL-Q03 Linear, Direction, Use Handle Vector, Merge (SL-04).** Built: Mode (Radial/Linear) and Direction X/Y/Z; in Linear each point slides along whichever of its rails points most along Direction (zero slides nothing) and never merges. Use Handle Vector is kept and shown (Linear only) with no effect, as measured by script. Merge stays a greyed row: Radial always merges and Linear never does, so the setting can't change a result; the test bridge refuses `merge: false` in Radial. *Provisional:* landing exactly on the neighbour in Linear would leave zero-width polygons and is refused. The Mesh Stack op keeps its saved `mode`/`dir` channels unused, since the order of its Mode values isn't recorded.
+- **SL-Q04 Grid-loop distance (SL-03).** The ES-O-ES-grid-loop-dist case has a Distance value but Percent interpolation (the reset value), so the reference doesn't move; Operandi's test reads it the same way and passes. The 11-27 fail is likely the check script treating it as Distance.
+- **SL-Q05 Loop Slide on edges.** Now a plain checkbox; the measured edge slides came out the same with it off, so it changes nothing on edges (Vertex Slide keeps its ±100 % meaning).
+
+## Bridge parity (2026-12-02, branch bridge-parity, spec bridge-parity-2026-12-02)
+
+- Q-BR2-01 **Uneven inner rings.** With Segments above 1, the reference's inner-ring points don't follow one rule across BRP-uneven-4-6-s3, -6-4-s3, -4-8-s2 and -4-3-s2: some columns head for a corner of the smaller loop and others for an edge midpoint (4→6: corners 0,1,1,2 then the midpoints of edges 2-3 and 3-0), and in 4→8 the octagon's ring starts a quarter turn round. Operandi shares the smaller loop's points out evenly (nearest whole share, halves up, best start) and runs each column to its shared point; counts and the triangles' row match. Wanted: the rule, or a case with a non-square smaller loop. *Provisional.*
+- Q-BR2-02 **Odd section with Continuous off.** The spec text says the leftover section is left alone and not removed, but BRP-ms3-continuous-off measures it removed (4 polygons out). Built as measured: Remove Polygons takes every selected polygon. *Provisional.*
+- Q-BR2-03 **Pairing ties.** Ties go to the later start in the second loop's stored order (BRP-rot45, -orient, -ms3-picks-021, -ms4), except the closing bridge of BRP-ms4-close, which takes the earlier. Built: later everywhere. Also: Close Bridges with Continuous off, and Reverse Direction on a chain's later bridges, are unmeasured (built: Close needs Continuous; Reverse flips every bridge's second end). *Provisional.*

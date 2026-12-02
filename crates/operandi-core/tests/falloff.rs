@@ -422,21 +422,7 @@ fn fal_t03_vertex_bevel_interior_point() {
     }
 }
 
-/// FAL-T-04 is not built: Extrude's topology rule under a falloff is open
-/// (FAL-Q04), so Extrude refuses an active falloff and changes nothing.
-#[test]
-#[cfg(operandi_specs)]
-fn fal_t04_extrude_refuses_falloff() {
-    let o = oracle("FAL-O-08");
-    let mut e = editor(&o);
-    e.dispatch(Command::Mode(Mode::Polygon)).unwrap();
-    e.scene.selection.faces = vec![0, 1];
-    e.dispatch(Command::SpatialFalloff(Some(strip_falloff())))
-        .unwrap();
-    let before = e.scene.clone();
-    assert!(e.dispatch(Command::Activate(Tool::Extrude)).is_err());
-    assert_eq!(e.scene, before);
-}
+// FAL-T-04 (Extrude under a falloff) is tested in falloff_more_tools.rs.
 
 /// Rotate and Scale take the weighted share too; Cancel and Undo restore
 /// the scene; a live Move re-applies when the falloff changes.

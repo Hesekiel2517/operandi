@@ -1187,15 +1187,13 @@ impl Operandi {
             }
         }
         let mut views = built.layout;
-        // TMB-02: the row of tabs along the top is gone everywhere. A file
-        // that docks the strip as a row (every layout saved before the
-        // three-mode tool bar) opens with the toolbox's own strip instead.
-        let tool_tabs_horizontal = if tool_tabs_horizontal == Some(true) {
-            let _ = views.remove(Pane::ToolTabs);
-            None
-        } else {
-            tool_tabs_horizontal
-        };
+        // TMB-02: the tool tabs are part of the Toolbox (Sylvain,
+        // 2026-12-02). A file with them as a panel of their own (a row
+        // along the top, as every layout before the three-mode tool bar,
+        // or a strip docked anywhere) opens with them inside the bar.
+        let _ = tool_tabs_horizontal;
+        let _ = views.remove(Pane::ToolTabs);
+        let tool_tabs_horizontal = None;
         // A layout of empty panels only (LAY-74) has no view to make active:
         // its first panel's key stands in, with no camera of its own.
         let active = views

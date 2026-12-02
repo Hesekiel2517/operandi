@@ -12,7 +12,9 @@
 3. Drag the handles, or type **Extent** and click **Apply**.
 4. **Shift**-click in the view away from the handles to extrude again from
    the new caps (**Continue on Caps**).
-5. Press **Q**, or click **Drop Tool**, to keep the result. **Cancel** takes it back.
+5. Middle-click to extrude again from the new caps by the same amount;
+   a middle drag then moves the new extrusion.
+6. Press **Q**, or click **Drop Tool**, to keep the result. **Cancel** takes it back.
 
 ## Properties
 

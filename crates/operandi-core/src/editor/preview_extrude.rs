@@ -1,6 +1,7 @@
 //! Polygon Extrude's live preview.
 
 use super::*;
+use crate::polygons::falloff_topology::{FalloffExtrudePlan, falloff_extrude_plan};
 
 impl Editor {
     pub(super) fn preview_extrude(
@@ -23,7 +24,11 @@ impl Editor {
         if !world.is_finite() || world.determinant().abs() < 1e-15 {
             return Err("Extrude requires an invertible world transform".into());
         }
-        if !apply && p.extent == DVec3::ZERO {
+        let weights = self.falloff_weights(&scene, item.id)?;
+        let plan = extrude_falloff_plan(&item.mesh, selected, p.extrude_mode, weights.as_deref());
+        // With every selected polygon left out by a zero-weight corner
+        // nothing moves, as with no extent.
+        if (!apply && p.extent == DVec3::ZERO) || plan.extruded.is_empty() {
             self.extrude_moved_caps = scene.selection.faces.clone();
             self.scene = scene;
             if let Some(ids) = &live.identity_base {
@@ -49,12 +54,13 @@ impl Editor {
             .filter(|n| source.uv_maps.contains_key(*n));
         let mut result = crate::extrude_geometry(
             &source,
-            &selected,
+            &plan.extruded,
             p.extent,
             p.extrude_sides,
-            p.extrude_mode,
+            plan.mode,
             p.extrude_uvs,
             map,
+            weights.as_deref(),
         )?;
         let inverse = world.inverse();
         for (index, v) in result.mesh.vertices.iter_mut().enumerate() {
@@ -79,7 +85,20 @@ impl Editor {
                 .flat_map(|f| f.vertices.iter().copied())
                 .collect();
             let tolerance = crate::symmetry::match_tolerance(&item.mesh);
-            symmetry.mirror_offset(&mut result.mesh.vertices, &moved, v, primary, tolerance);
+            // Under a falloff each point moved by its weight's share of the
+            // extent (the weight is read on the + side, FAL-B2-04).
+            let sources = &result.correspondence.vertex_sources;
+            let share = |q: u32| {
+                let source = sources.get(q as usize).copied().unwrap_or(q);
+                weights.as_deref().map_or(1., |w| w[source as usize])
+            };
+            symmetry.mirror_offsets(
+                &mut result.mesh.vertices,
+                &moved,
+                |q| v * share(q),
+                primary,
+                tolerance,
+            );
         }
         let topology_changed = result.mesh != *item.mesh;
         let source_ids = live
@@ -107,19 +126,42 @@ impl Editor {
         // While the tool is live the moving caps stay selected (a
         // continuation extrudes them again); Apply, and Drop
         // (`select_extrude_caps`), select both caps (PE-M-03).
+        // Polygons a falloff left out stay selected (FAL-O-F2-01-w0).
+        let mut moved_caps = result.moved_caps;
+        moved_caps.extend_from_slice(&plan.left_out);
         scene.selection.faces = if apply {
-            result.caps
+            let mut caps = result.caps;
+            caps.extend_from_slice(&plan.left_out);
+            caps
         } else {
-            result.moved_caps.clone()
+            moved_caps.clone()
         };
         if topology_changed {
             scene.selection.vertices.clear();
             scene.selection.edges.clear();
         }
         scene.validate()?;
-        self.extrude_moved_caps = result.moved_caps;
+        self.extrude_moved_caps = moved_caps;
         self.identities.observe(&scene)?;
         self.finish_preview(scene, p, None)
+    }
+}
+
+/// Without a falloff Extrude extrudes the whole selection; with one,
+/// polygons with a weight-zero corner are left out (FAL-T-04, FOM-06).
+fn extrude_falloff_plan(
+    source: &crate::Mesh,
+    selected: Vec<u32>,
+    mode: crate::ExtrudeMode,
+    weights: Option<&[f64]>,
+) -> FalloffExtrudePlan {
+    match weights {
+        Some(weights) => falloff_extrude_plan(source, &selected, mode, weights),
+        None => FalloffExtrudePlan {
+            extruded: selected,
+            left_out: Vec::new(),
+            mode,
+        },
     }
 }
 

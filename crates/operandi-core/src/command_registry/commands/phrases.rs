@@ -20,10 +20,12 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo(),
     action("Delete Item Forward", Items, "Deletes the selection (forward delete key).")
         .operandi().undo(),
+    // KD-03: the "Items:" names are their Items-mode keys (Ctrl+D,
+    // Ctrl+Alt+D), apart from Ctrl+D's Reset Tool Attributes elsewhere.
     action("Duplicate Hierarchy", Items, "Copies each selected item with all its children, keeping the links; the copies are selected.")
-        .operandi().undo(),
+        .aliases(&["Items: Duplicate Hierarchy"]).operandi().undo(),
     action("Duplicate Item", Items, "Copies the selected item in place, named Name (2), and selects the copy.")
-        .operandi().undo(),
+        .aliases(&["Items: Duplicate"]).operandi().undo(),
     action("New Mesh", Items, "Adds an empty mesh.")
         .operandi().undo(),
     action("Merge Instance", Items, "Bakes the selected mesh's one instance back into it, placed where the instance is; the instance item goes (missing-tools-g3 MT12).")

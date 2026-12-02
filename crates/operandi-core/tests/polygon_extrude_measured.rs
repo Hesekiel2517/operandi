@@ -94,6 +94,7 @@ fn check_with(o: &Value, inspect: &mut dyn FnMut(&Mesh)) -> std::result::Result<
         mode,
         ExtrudeUvs::None,
         None,
+        None,
     )?;
     let mesh = &result.mesh;
     inspect(mesh);

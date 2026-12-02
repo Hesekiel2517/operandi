@@ -102,6 +102,7 @@ impl TypedOp for ExtrudeOp {
             mode,
             uvs,
             None,
+            None,
         )?;
         let mut mesh = r.mesh;
         let n = ctx.input.faces.len() as u32;
@@ -781,6 +782,7 @@ impl TypedOp for EdgeExtrudeOp {
             self.shift,
             self.inset,
             material,
+            None,
         )?;
         Ok(new_polygons(ctx, mesh))
     }
