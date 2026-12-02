@@ -18,6 +18,9 @@ on the left. Every tool page in this guide lists its rows.
   them. In the **3D view**, a falloff's points (a **Linear** falloff's
   start and end, a **Radial** or **Cylinder** falloff's center) snap to
   points, edges and polygons as you drag them while **Snapping** is on.
+  A **Radial** or **Cylinder** falloff's **Solid Core** keeps that share
+  of its radius at full strength; **Shape** eases over the rest (0%, the
+  default, eases from the centre).
 - Its buttons: **Apply** (run once with these values), **Drop Tool** (keep
   the result and close the tool), **Cancel** (take the result back) and,
   where the tool has one, **Reset**.
