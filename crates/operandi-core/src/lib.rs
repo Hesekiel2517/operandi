@@ -128,7 +128,7 @@ pub use clipboard::{Clipboard, PastePlacement};
 pub use scene_items::{
     background_constraint, guides, identity, identity_block, item_common, item_common_channels,
     item_delete, item_extras, item_groups, item_list, item_merge, item_put, item_query,
-    item_reference, item_shear, item_target, item_transform_ops, kit_item, last_mesh,
+    item_reference, item_shear, item_target, item_transform_ops, kept_records, kit_item, last_mesh,
     polygon_groups, profile, profile_preset, project, project_paths, scene, scene_index,
     scene_time, splat_bake_sequence, splat_item, statistics, statistics_edit, usd_origin, volume,
     volume_bricks, volume_sequence,

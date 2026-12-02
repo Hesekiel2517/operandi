@@ -446,6 +446,8 @@ mod lxo_anim_rig_spec;
 mod lxo_animation;
 #[path = "lxo_budget_preflight.rs"]
 mod lxo_budget_preflight;
+#[path = "lxo_kept.rs"]
+mod lxo_kept;
 #[path = "lxo_legacy.rs"]
 mod lxo_legacy;
 #[path = "lxo_local_corpus.rs"]

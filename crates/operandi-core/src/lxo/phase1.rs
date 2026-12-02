@@ -825,19 +825,7 @@ fn scene(
     for stack in stacks.values_mut() {
         stack.sort_by_key(|(ordinal, _)| *ordinal);
     }
-    let skipped: BTreeSet<&str> = items
-        .values()
-        .map(|i| i.kind.as_str())
-        .filter(|k| {
-            !scene_kind(k)
-                && !matches!(*k, "translation" | "rotation" | "scale" | "shear")
-                && !super::cameras_lights::handled(k)
-                && !super::rig_import::handled(k)
-        })
-        .collect();
-    for kind in skipped {
-        report.omit(format!("{kind} items (not modelling)"));
-    }
+    super::import_extras::report_skipped(&items, &mut report);
     let mut scene = Scene::default();
     // Joints, IK goals and the skins' weight-map names (LXA-60/61/80).
     let rig_plan = super::rig_import::plan(&items, &extras);
@@ -852,7 +840,8 @@ fn scene(
         let item = &items[&id];
         let transform = item_transform(stacks.get(&id).map_or(&[][..], |s| s), &mut report);
         // `allOff` hides the item and everything under it (GV-01).
-        let (visible, hides_children) = match text(item, "visible") {
+        let eye = super::import_extras::eye(id, &items, &extras);
+        let (visible, hides_children) = match eye {
             None | Some("default") => (true, false),
             Some("off") => (false, false),
             Some("allOff") => (false, true),
@@ -1011,6 +1000,7 @@ fn scene(
         }
     }
     scene.next_id = scene.items.iter().map(|i| i.id).max().unwrap_or(0) + 1;
+    scene.render_camera = super::import_extras::render_camera(&items, &scene);
     // Rig pieces, then keys and the scene's time (they key piece channels
     // too), then what needs the setup pose (spec lxo-import-anim-rig).
     super::user_channels::create(&mut scene, &items, &mut report);
@@ -1018,6 +1008,7 @@ fn scene(
     super::anim_import::apply(&mut scene, &items, &extras, &pieces, &mut report)?;
     super::rig_import::finish(&mut scene, &rig_plan, &mut report);
     super::schematic_import::apply(&mut scene, &items, &pieces, &mut report);
+    super::import_extras::keep(&mut scene, &items, &extras);
     let first = scene
         .items
         .iter()

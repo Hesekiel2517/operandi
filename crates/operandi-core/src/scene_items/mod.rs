@@ -20,6 +20,7 @@ pub mod item_reference;
 pub mod item_shear;
 pub mod item_target;
 pub mod item_transform_ops;
+pub mod kept_records;
 pub mod kit_item;
 pub mod last_mesh;
 pub mod polygon_groups;
