@@ -80,6 +80,8 @@ mod action_centers;
 mod active_task;
 #[path = "add_loop_slide_options.rs"]
 mod add_loop_slide_options;
+#[path = "add_loop_split_options.rs"]
+mod add_loop_split_options;
 #[path = "animation_graph.rs"]
 mod animation_graph;
 #[path = "animation_time_keys.rs"]

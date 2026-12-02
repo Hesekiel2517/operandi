@@ -2,6 +2,7 @@
 //! from the crate root with `#[path]`; the root re-exports them, so
 //! `crate::<module>` paths still work.
 
+pub mod add_loop_split;
 pub mod axis_slice;
 pub mod boolean;
 pub mod dicer;
