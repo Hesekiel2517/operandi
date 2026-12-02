@@ -450,6 +450,7 @@ public:
     Session(fs::path folder, Delegate delegate)
         : folder_(std::move(folder)), delegate_(std::move(delegate)), frames_(folder_) {
         if (const char* cache = std::getenv("OPERANDI_KIT_CACHE")) options_.cache_dir = cache;
+        options_.preview_surface_for_textures = delegate_.name == "storm";
     }
 
     int run() {

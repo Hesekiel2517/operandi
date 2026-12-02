@@ -155,6 +155,11 @@ int render_snapshot(int argc, char** argv) {
     say("status", "Building the USD stage");
     BuildOptions options;
     if (const char* cache = std::getenv("OPERANDI_KIT_CACHE")) options.cache_dir = cache;
+    // Only Storm draws textured materials through UsdPreviewSurface
+    // (BuildOptions); "" picks Storm (delegate_named).
+    if (const char* renderer = std::getenv("OPERANDI_KIT_RENDERER"); renderer && *renderer) {
+        options.preview_surface_for_textures = std::strcmp(renderer, "storm") == 0;
+    }
     BuiltScene scene;
     if (!build_stage(snapshot, options, &scene, &error)) {
         std::cerr << "Hydra: the snapshot couldn't be read: " << error << "\n";

@@ -124,6 +124,15 @@ The note under **3Delight Folder** reads like Arnold's: "wasn't found",
 "has no lib/lib3delight.dylib" (`lib3delight.so` on Linux,
 `bin\3Delight.dll` on Windows) when the chosen folder isn't 3Delight's,
 or a warning when it isn't the 3Delight 2.9 the kit was built for.
+
+The free licence also runs **one 3Delight render at a time** on a
+computer: while another program (or a second Operandi) is rendering
+with 3Delight, a render comes back empty. Materials with image maps
+reach 3Delight as MaterialX, maps included (Storm's preview-surface
+fallback, below, is for Storm only). The render window's **Statistics**
+name the renderer and its kit under **Device**; Operandi doesn't know
+whether a kit renderer uses the processor or the graphics card
+(3Delight and Arnold use the processor), so it doesn't say.
 `operandi.kit.libraryFolder pref:delight_folder path:<folder>` sets the
 folder from a script, and `operandi.kit.disable id:delight` takes
 **3Delight (Hydra)** out of the **Renderer** choice.
@@ -177,8 +186,9 @@ render's notes instead of guessing. Things to expect there:
   whose network Operandi can't turn into layers): Storm draws the
   graph's plain values and image maps; an input that is computed some
   other way (a noise, say) is left at its default.
-- **Materials with image maps** are drawn through USD's preview surface
-  rather than MaterialX in this version: colour, roughness, metalness,
+- **Materials with image maps** are drawn by Storm through USD's preview
+  surface rather than MaterialX in this version (other renderers get
+  MaterialX): colour, roughness, metalness,
   coat, emission, opacity and normal maps all show, but OpenPBR's other
   lobes (sheen, subsurface, thin film) don't.
 - **No shadows on the Mac**: Storm lights every surface a light faces,

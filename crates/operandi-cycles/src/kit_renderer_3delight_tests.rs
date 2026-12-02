@@ -119,6 +119,14 @@ fn temp(tag: &str) -> PathBuf {
     dir
 }
 
+/// 3Delight's free licence runs one render at a time ("E5050 Cannot run
+/// more than one 3Delight free license at once"; the other picture comes
+/// back empty), so the render tests take turns.
+fn one_render_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+    static RENDERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    RENDERS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// How much redder than green or blue the cube's centre must be.
 const RED_OVER_OTHERS: f32 = 2.5;
 
@@ -173,6 +181,7 @@ fn the_hydra_kit_renders_a_red_lit_cube_with_3delight() {
     let Some(kits) = kit_with_3delight() else {
         return;
     };
+    let _turn = one_render_at_a_time();
     let out = temp("render");
     let renderer = delight(&kits, &out.join("caches"));
     let e = red_lit_cube();
@@ -196,6 +205,56 @@ fn the_hydra_kit_renders_a_red_lit_cube_with_3delight() {
             && centre[0] > RED_OVER_OTHERS * centre[1]
             && centre[0] > RED_OVER_OTHERS * centre[2],
         "the cube is red: {centre:?}"
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+/// A textured material renders its colour map with 3Delight, not black.
+/// Jason's toy biplane (imported USDZ maps) rendered solid black: textured
+/// materials reached every delegate as UsdPreviewSurface only (a Storm
+/// workaround), and 3Delight has no MaterialX shader for its primvar
+/// reader (E6103), so the shader group failed. Other delegates now get
+/// the OpenPBR MaterialX network, image reads included.
+#[test]
+fn a_textured_material_renders_its_colour_map_with_3delight() {
+    let Some(kits) = kit_with_3delight() else {
+        return;
+    };
+    let _turn = one_render_at_a_time();
+    let out = temp("textured");
+    let mut renderer = delight(&kits, &out.join("caches"));
+    renderer
+        .env
+        .push(("OPERANDI_HYDRA_DUMP_USDA".into(), "1".into()));
+    let mut e = red_lit_cube();
+    // The maps paint the cube red over a grey base colour.
+    for n in &mut e.scene.shader_tree.nodes {
+        if let NodeKind::Material(m) = &mut n.kind {
+            m.diffuse_color = [0.5, 0.5, 0.5];
+        }
+    }
+    super::snapshot_tests::usdz_style_maps(&mut e, &out.join("maps"), [255, 0, 0]);
+    let scene = e.evaluated(operandi_core::evaluate::Purpose::Final);
+    let meshes = scene_meshes(&scene).unwrap();
+    let view = View::perspective(DVec3::new(0., 0., 4.), DVec3::X, DVec3::Y, -DVec3::Z, 0.4);
+    let settings = final_settings(&scene, W, H, view, &[]);
+    let names = vec!["combined".to_owned()];
+    let control = RenderControl::default();
+    let prepared = snapshot::prepare(&scene, &meshes, &settings, &names);
+    let image =
+        kit_renderer::render(&renderer, prepared, &meshes, &settings, None, &control).unwrap();
+    // The stage kept the MaterialX network for 3Delight (the helper copies
+    // the dumped stage into the kit cache).
+    let usda = std::fs::read_to_string(renderer.cache_dir.join("last-scene.usda")).unwrap();
+    assert!(usda.contains("outputs:mtlx:surface"), "{usda}");
+    let at = ((H / 2) * W + W / 2) as usize * 4;
+    let centre = &image.rgba[at..at + 4];
+    assert!(centre[3] > 0.99, "the cube covers the centre: {centre:?}");
+    assert!(
+        centre[0] > 0.05
+            && centre[0] > RED_OVER_OTHERS * centre[1]
+            && centre[0] > RED_OVER_OTHERS * centre[2],
+        "the cube is the colour map's red, not black: {centre:?}"
     );
     let _ = std::fs::remove_dir_all(&out);
 }

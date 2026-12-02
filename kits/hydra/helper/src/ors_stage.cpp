@@ -705,7 +705,8 @@ public:
     }
 };
 
-std::vector<UsdShadeMaterial> build_materials(const JsObject& json, BuiltScene* out) {
+std::vector<UsdShadeMaterial> build_materials(const JsObject& json, const BuildOptions& options,
+                                             BuiltScene* out) {
     std::vector<UsdShadeMaterial> materials;
     const JsArray* list = array_at(json, "materials");
     if (!list) return materials;
@@ -797,7 +798,7 @@ std::vector<UsdShadeMaterial> build_materials(const JsObject& json, BuiltScene* 
             transmissive.push_back(name);
         }
         if (flag_at(m, "approximate", false)) approximate.push_back(name);
-        if (b.textured()) {
+        if (b.textured() && options.preview_surface_for_textures) {
             b.prefer_preview_surface();
             textured.push_back(name);
         }
@@ -1012,7 +1013,7 @@ bool build_stage(const Snapshot& snapshot, const BuildOptions& options, BuiltSce
     std::set<size_t> replaced;
     build_lights(json, out, &replaced);
     build_world(json, options, out);
-    out->materials = build_materials(json, out);
+    out->materials = build_materials(json, options, out);
     if (!build_meshes(snapshot, out->materials, replaced, out, error)) return false;
     const JsObject* cam = object_at(json, "camera");
     (void)cam;
