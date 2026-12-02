@@ -247,7 +247,6 @@
 202 crates/operandi-core/src/polygons/bevel_editor.rs dispatch_bevel
 214 crates/operandi-core/src/polygons/bevel_weld.rs plan
 527 crates/operandi-core/src/polygons/extrude.rs extrude_geometry
-276 crates/operandi-core/src/polygons/mesh_cleanup_ops.rs mesh_cleanup_geometry
 162 crates/operandi-core/src/polygons/polygon.rs edit_polygons
 304 crates/operandi-core/src/polygons/polygon_collapse.rs collapse_faces
 168 crates/operandi-core/src/polygons/polygon_merge.rs hole_free_pieces
