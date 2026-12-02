@@ -1720,13 +1720,18 @@ mod tests {
         settle(&mut a, &ctx, |a| {
             a.preview.picture.as_ref().is_some_and(|p| p.coarse)
         });
-        // Pause and resume the same job.
-        let first = Arc::as_ptr(&a.preview.job.as_ref().unwrap().control);
+        // Pause and resume the same job. The test holds each job's control
+        // (not just its address) so a restarted job can never be handed the
+        // freed allocation's address and look like the old one.
+        let first = Arc::clone(&a.preview.job.as_ref().unwrap().control);
         a.preview_status_click();
         assert_eq!(a.preview.status(), Status::Paused);
         a.preview_status_click();
         assert_eq!(a.preview.status(), Status::Rendering);
-        assert_eq!(Arc::as_ptr(&a.preview.job.as_ref().unwrap().control), first);
+        assert!(Arc::ptr_eq(
+            &a.preview.job.as_ref().unwrap().control,
+            &first
+        ));
         // An edit restarts it (after the settle time).
         a.editor.scene.items[0].transform.translation.x += 1.0;
         a.preview.last_check = None;
@@ -1734,16 +1739,16 @@ mod tests {
             a.preview
                 .job
                 .as_ref()
-                .is_some_and(|j| Arc::as_ptr(&j.control) != first)
+                .is_some_and(|j| !Arc::ptr_eq(&j.control, &first))
         });
         // A light path change restarts it too.
-        let second = Arc::as_ptr(&a.preview.job.as_ref().unwrap().control);
+        let second = Arc::clone(&a.preview.job.as_ref().unwrap().control);
         a.preview.options.light_paths.glossy = false;
         settle(&mut a, &ctx, |a| {
             a.preview
                 .job
                 .as_ref()
-                .is_some_and(|j| Arc::as_ptr(&j.control) != second)
+                .is_some_and(|j| !Arc::ptr_eq(&j.control, &second))
         });
         assert!(!a.preview.request.as_ref().unwrap().light_paths.glossy);
         a.close_preview();
