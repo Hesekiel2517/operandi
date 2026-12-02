@@ -17,6 +17,7 @@ use glam::{DMat4, DVec3};
 use operandi_core::shading::SmoothingSettings;
 use operandi_core::{Item, Mesh, Shared};
 use std::collections::{BTreeSet, HashMap};
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
 /// A filled-triangle corner in world space: its smooth-shading normal
@@ -337,6 +338,11 @@ const PATCH_COUNTS: usize = 1 << 16;
 fn own_weight(item: &Item) -> u64 {
     item.mesh.faces.len() as u64 / 12 + 2
 }
+
+/// What `Resident` gives for an item: its geometry, the geometry's
+/// generation, the blocks changed since the generation before (an edit
+/// patched in place), and the matrix to draw the geometry through.
+pub type Drawn = (Arc<ItemGeometry>, u64, Option<Patch>, glam::Mat4);
 
 /// What changed since the last upload: the item's blocks to rewrite on the
 /// graphics card, if it still holds generation `from`.
@@ -2235,7 +2241,7 @@ impl Resident {
         patches: Option<&Arc<operandi_core::subdivision::patches::PatchNet>>,
         smoothing: &SmoothingSettings,
         live: bool,
-    ) -> (Arc<ItemGeometry>, u64, Option<Patch>, glam::Mat4) {
+    ) -> Drawn {
         let key = Key {
             smoothing: smoothing.clone(),
             mesh: MeshRef(item.mesh.shared().clone()),
@@ -2249,132 +2255,22 @@ impl Resident {
             patched: patches.is_some(),
             tints: tints(),
         };
-        if let Some(entry) = self.items.get(&item.id)
-            && entry.key == key
-        {
-            if let Some(d) = delta(matrix, entry.matrix, live) {
-                return (entry.geometry.clone(), entry.generation, None, d);
-            }
-            // Only its placement changed and nothing is live: rebuilt at
-            // its new place, within the frame's budget; past it, drawn
-            // through a matrix for now and rebuilt on a later frame.
-            if self.settle_pass.is_some() {
-                let faces = item.mesh.faces.len();
-                if faces > self.settle_budget
-                    && self.settle_budget < SETTLE_POLYGONS
-                    && let Some(d) = delta(matrix, entry.matrix, true)
-                {
-                    self.deferred = true;
-                    return (entry.geometry.clone(), entry.generation, None, d);
-                }
-                self.settle_budget = self.settle_budget.saturating_sub(faces);
-            }
+        if let Some(drawn) = self.reused(item, &key, matrix, live) {
+            return drawn;
         }
         // An edit: the item's mesh and/or polygon selection changed,
         // nothing else. Its lists are then kept for the next edit to patch
         // (`release`); an item built for any other reason gives them back
         // once the graphics card holds them.
-        let edited = self.items.get(&item.id).is_some_and(|entry| {
-            entry.key.patched == key.patched
-                && entry.matrix.to_cols_array() == matrix.to_cols_array()
-                && entry.key.subdivision == key.subdivision
-                && entry.key.smoothing == key.smoothing
-                && entry.key.palette == key.palette
-                && entry.key.materials == key.materials
-                && entry.key.elements == key.elements
-                && entry.key.show_locked == key.show_locked
-                && entry.key.tints == key.tints
-        });
-        // Points moved and/or the polygon selection changed, nothing else:
-        // rewrite only the polygons near the moved points and those whose
-        // selection state changed (a paint-select drag adds one at a time).
-        // Patches: moved points come with the updated net (its changed
-        // chunks go up); a selection change rewrites the changed polygons'
-        // looks. Lists given back can't be patched: built again below,
-        // once, and kept.
-        if edited
-            && let Some(entry) = self.items.get_mut(&item.id)
-            && !entry.geometry.released
-            // Weight edits don't move points: the weight tint rebuilds.
-            && key.tints.weights.as_ref().is_none_or(|name| {
-                entry.key.mesh.attributes.point_weights.get(name)
-                    == item.mesh.attributes.point_weights.get(name)
-            })
-            // UV distortion is against the whole map's ratio, so any mesh
-            // change can recolour every polygon: rebuild.
-            && (!key.tints.distortion || entry.key.mesh == key.mesh)
-            && let Some(mut dirty) =
-                operandi_core::subdivision::dirty_faces(&entry.key.mesh, &item.mesh)
-            && let Some(uv_dirty) = uv_dirty_faces(&entry.key.mesh, &item.mesh)
-            && let Some(look_dirty) = look_dirty_faces(&entry.key.mesh, &item.mesh)
-            && let Some(changed) =
-                selection_changes(&entry.key.selected, &key.selected, item.mesh.faces.len())
-        {
-            if !changed.is_empty() || !uv_dirty.is_empty() || !look_dirty.is_empty() {
-                dirty.extend(uv_dirty);
-                dirty.extend(look_dirty);
-                dirty.extend(changed);
-                dirty.sort_unstable();
-                dirty.dedup();
+        let edited = self.is_edit(item.id, &key, matrix);
+        let key = if edited {
+            match self.patched_edit(item, matrix, key, smooth, patches, smoothing) {
+                ControlFlow::Break(drawn) => return drawn,
+                ControlFlow::Continue(key) => key,
             }
-            // A subdivision surface's smooth normals reach one polygon
-            // further: pieces next to the moved ones share their points.
-            if smooth.is_some() && !dirty.is_empty() {
-                let around = item.mesh.point_faces();
-                let mut wider = dirty.clone();
-                for &f in &dirty {
-                    for &v in &item.mesh.faces[f].vertices {
-                        wider.extend(around.of(v).iter().map(|&g| g as usize));
-                    }
-                }
-                wider.sort_unstable();
-                wider.dedup();
-                dirty = wider;
-            }
-            let from = entry.generation;
-            let same_selection = entry.key.selected == key.selected;
-            let geometry = Arc::make_mut(&mut entry.geometry);
-            if let Some(work) = patch(
-                geometry,
-                item,
-                matrix,
-                &key.selected,
-                smooth,
-                patches,
-                smoothing,
-                &key.materials,
-                &dirty,
-                same_selection,
-            ) {
-                self.patched_pieces += work.pieces;
-                self.patch_piece_normals += work.piece_normals;
-                let ranges = Patch {
-                    from,
-                    fill: dirty
-                        .iter()
-                        .map(|&f| geometry.fill_ranges[f].clone())
-                        .collect(),
-                    edges: dirty
-                        .iter()
-                        .map(|&f| geometry.edge_ranges[f].clone())
-                        .collect(),
-                    highlight: work.highlight,
-                    highlight_ranges: work.highlight_ranges,
-                };
-                self.next_generation = fresh_generation();
-                self.patches += 1;
-                self.patched_polygons += dirty.len() as u64;
-                entry.generation = self.next_generation;
-                entry.key = key;
-                entry.edited = self.settle_pass.or(Some(0));
-                return (
-                    entry.geometry.clone(),
-                    entry.generation,
-                    Some(ranges),
-                    glam::Mat4::IDENTITY,
-                );
-            }
-        }
+        } else {
+            key
+        };
         let geometry = Arc::new(build(
             item,
             matrix,
@@ -2384,13 +2280,179 @@ impl Resident {
             smoothing,
             &key.materials,
         ));
+        self.keep_built(item.id, key, matrix, geometry, edited)
+    }
+
+    /// The cached geometry when nothing it depends on changed: as it is,
+    /// or, when only its placement did, through a matrix (`delta`).
+    fn reused(&mut self, item: &Item, key: &Key, matrix: DMat4, live: bool) -> Option<Drawn> {
+        let entry = self.items.get(&item.id).filter(|e| e.key == *key)?;
+        if let Some(d) = delta(matrix, entry.matrix, live) {
+            return Some((entry.geometry.clone(), entry.generation, None, d));
+        }
+        // Only its placement changed and nothing is live: rebuilt at
+        // its new place, within the frame's budget; past it, drawn
+        // through a matrix for now and rebuilt on a later frame.
+        if self.settle_pass.is_some() {
+            let faces = item.mesh.faces.len();
+            if faces > self.settle_budget
+                && self.settle_budget < SETTLE_POLYGONS
+                && let Some(d) = delta(matrix, entry.matrix, true)
+            {
+                self.deferred = true;
+                return Some((entry.geometry.clone(), entry.generation, None, d));
+            }
+            self.settle_budget = self.settle_budget.saturating_sub(faces);
+        }
+        None
+    }
+
+    /// Whether drawing item `id` with `key` at `matrix` is an edit of what
+    /// is cached: its mesh and/or polygon selection changed, nothing else.
+    fn is_edit(&self, id: u64, key: &Key, matrix: DMat4) -> bool {
+        self.items.get(&id).is_some_and(|entry| {
+            entry.key.patched == key.patched
+                && entry.matrix.to_cols_array() == matrix.to_cols_array()
+                && entry.key.subdivision == key.subdivision
+                && entry.key.smoothing == key.smoothing
+                && entry.key.palette == key.palette
+                && entry.key.materials == key.materials
+                && entry.key.elements == key.elements
+                && entry.key.show_locked == key.show_locked
+                && entry.key.tints == key.tints
+        })
+    }
+
+    /// The polygons an edit (`is_edit`) of `entry`'s item changed: those
+    /// near the moved points and those whose selection state changed (a
+    /// paint-select drag adds one at a time). `None` when the cached lists
+    /// can't be patched: they were given back, or the change isn't one a
+    /// patch can follow.
+    fn edit_polygons(entry: &Entry, item: &Item, key: &Key, smooth: bool) -> Option<Vec<usize>> {
+        if entry.geometry.released {
+            return None;
+        }
+        // Weight edits don't move points: the weight tint rebuilds.
+        let weights_kept = key.tints.weights.as_ref().is_none_or(|name| {
+            entry.key.mesh.attributes.point_weights.get(name)
+                == item.mesh.attributes.point_weights.get(name)
+        });
+        // UV distortion is against the whole map's ratio, so any mesh
+        // change can recolour every polygon: rebuild.
+        if !weights_kept || (key.tints.distortion && entry.key.mesh != key.mesh) {
+            return None;
+        }
+        let mut dirty = operandi_core::subdivision::dirty_faces(&entry.key.mesh, &item.mesh)?;
+        let uv_dirty = uv_dirty_faces(&entry.key.mesh, &item.mesh)?;
+        let look_dirty = look_dirty_faces(&entry.key.mesh, &item.mesh)?;
+        let changed = selection_changes(&entry.key.selected, &key.selected, item.mesh.faces.len())?;
+        if !changed.is_empty() || !uv_dirty.is_empty() || !look_dirty.is_empty() {
+            dirty.extend(uv_dirty);
+            dirty.extend(look_dirty);
+            dirty.extend(changed);
+            dirty.sort_unstable();
+            dirty.dedup();
+        }
+        // A subdivision surface's smooth normals reach one polygon
+        // further: pieces next to the moved ones share their points.
+        if smooth && !dirty.is_empty() {
+            let around = item.mesh.point_faces();
+            let mut wider = dirty.clone();
+            for &f in &dirty {
+                for &v in &item.mesh.faces[f].vertices {
+                    wider.extend(around.of(v).iter().map(|&g| g as usize));
+                }
+            }
+            wider.sort_unstable();
+            wider.dedup();
+            dirty = wider;
+        }
+        Some(dirty)
+    }
+
+    /// An edit drawn by rewriting only the changed polygons' blocks
+    /// (`edit_polygons`) in the cached lists. Patches: moved points come
+    /// with the updated net (its changed chunks go up); a selection change
+    /// rewrites the changed polygons' looks. Goes on with `key` when the
+    /// lists can't be patched (given back, or a block changed size): built
+    /// again, once, and kept.
+    fn patched_edit(
+        &mut self,
+        item: &Item,
+        matrix: DMat4,
+        key: Key,
+        smooth: Option<&crate::subdivision_view::Evaluated>,
+        patches: Option<&Arc<operandi_core::subdivision::patches::PatchNet>>,
+        smoothing: &SmoothingSettings,
+    ) -> ControlFlow<Drawn, Key> {
+        let Some(entry) = self.items.get_mut(&item.id) else {
+            return ControlFlow::Continue(key);
+        };
+        let Some(dirty) = Self::edit_polygons(entry, item, &key, smooth.is_some()) else {
+            return ControlFlow::Continue(key);
+        };
+        let from = entry.generation;
+        let same_selection = entry.key.selected == key.selected;
+        let geometry = Arc::make_mut(&mut entry.geometry);
+        let Some(work) = patch(
+            geometry,
+            item,
+            matrix,
+            &key.selected,
+            smooth,
+            patches,
+            smoothing,
+            &key.materials,
+            &dirty,
+            same_selection,
+        ) else {
+            return ControlFlow::Continue(key);
+        };
+        self.patched_pieces += work.pieces;
+        self.patch_piece_normals += work.piece_normals;
+        let ranges = Patch {
+            from,
+            fill: dirty
+                .iter()
+                .map(|&f| geometry.fill_ranges[f].clone())
+                .collect(),
+            edges: dirty
+                .iter()
+                .map(|&f| geometry.edge_ranges[f].clone())
+                .collect(),
+            highlight: work.highlight,
+            highlight_ranges: work.highlight_ranges,
+        };
+        self.next_generation = fresh_generation();
+        self.patches += 1;
+        self.patched_polygons += dirty.len() as u64;
+        entry.generation = self.next_generation;
+        entry.key = key;
+        entry.edited = self.settle_pass.or(Some(0));
+        ControlFlow::Break((
+            entry.geometry.clone(),
+            entry.generation,
+            Some(ranges),
+            glam::Mat4::IDENTITY,
+        ))
+    }
+
+    /// Caches item `id`'s freshly built `geometry` under a new generation.
+    fn keep_built(
+        &mut self,
+        id: u64,
+        key: Key,
+        matrix: DMat4,
+        geometry: Arc<ItemGeometry>,
+        edited: bool,
+    ) -> Drawn {
         self.full_builds += 1;
         self.next_generation = fresh_generation();
         let generation = self.next_generation;
-        self.listed.insert(item.id);
+        self.listed.insert(id);
         self.pending += geometry.bytes();
         self.items.insert(
-            item.id,
+            id,
             Entry {
                 key,
                 matrix,

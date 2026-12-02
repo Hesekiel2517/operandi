@@ -1189,9 +1189,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
     /// Uploads the items whose geometry changed (a new generation), whole
     /// or only a drag's changed blocks. Returns the bytes sent.
     fn sync_items(&mut self, items: &[WorldItem]) -> u64 {
-        let device = &self.state.device;
-        let queue = &self.state.queue;
-        let uploaded = std::cell::Cell::new(0u64);
+        let mut uploaded = 0;
         for (id, generation, geometry, patch, _, matrix) in items {
             let current = self.resident.get(id).map(|b| b.generation);
             if current == Some(*generation) {
@@ -1205,166 +1203,161 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             // viewport builds it again when the card doesn't hold it,
             // view_ui.rs `holds`.)
             debug_assert!(!geometry.released, "released geometry to upload");
-            let new_highlight = || {
-                let highlight_bytes = edge_bytes(&geometry.highlight);
-                uploaded.set(uploaded.get() + highlight_bytes.len() as u64);
-                (!highlight_bytes.is_empty()).then(|| {
-                    VertexChunks::new(
-                        device,
-                        "Operandi resident highlight",
-                        &highlight_bytes,
-                        EDGE_STRIDE,
-                        // COPY_DST: a drag rewrites moved polygons' sides.
-                        wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                    )
-                })
+            uploaded += match patch {
+                // A drag: rewrite only the changed polygons' blocks in place.
+                Some(patch) if current == Some(patch.from) => {
+                    self.patch_item(*id, *generation, *matrix, geometry, patch)
+                }
+                _ => self.upload_item(*id, *generation, *matrix, geometry),
             };
-            // A drag: rewrite only the changed polygons' blocks in place.
-            if let Some(patch) = patch
-                && current == Some(patch.from)
-                && let Some(b) = self.resident.get_mut(id)
-            {
-                // Adjacent blocks go up as one write: a large patch was
-                // thousands of tiny writes a frame, which slowed long drags.
-                let fill_ranges = merged(&patch.fill);
-                for range in &fill_ranges {
-                    b.bounds = union(b.bounds, bounds_of(&geometry.fill[range.clone()]));
-                    b.programs |= geometry.fill[range.clone()].iter().any(|v| v.program != 0);
-                }
-                let sent = upload_ranges(
-                    &b.fill,
-                    &self.fill_arena,
-                    queue,
-                    &geometry.fill,
-                    &fill_ranges,
-                    FILL_STRIDE,
-                    fill_vertex,
-                );
-                uploaded.set(uploaded.get() + sent);
-                b.clear = geometry.clear;
-                b.cut = geometry.cut;
-                let sent = upload_ranges(
-                    &b.edges,
-                    &self.edge_arena,
-                    queue,
-                    &geometry.edges,
-                    &merged(&patch.edges),
-                    EDGE_STRIDE,
-                    edge_vertex,
-                );
-                uploaded.set(uploaded.get() + sent);
-                if patch.highlight {
-                    b.highlight = new_highlight();
-                    b.highlight_count = geometry.highlight.len() as u32;
-                } else if let Some(buffer) = &b.highlight {
-                    // Only the moved selected polygons' sides.
-                    for range in merged(&patch.highlight_ranges) {
-                        let bytes = edge_bytes(&geometry.highlight[range.clone()]);
-                        uploaded.set(uploaded.get() + bytes.len() as u64);
-                        buffer.write(queue, range.start as u32, &bytes);
-                    }
-                }
-                // Patches the update can't take (a crease changed their
-                // topology, UVs appeared) are made again before the new
-                // generation counts as uploaded (Astra P6-001: they stayed
-                // stale while marked current).
-                let pipelines = self.patch_pipelines.as_ref();
-                let pipelines =
-                    || pipelines.expect("patches are only made where their pipelines exist");
-                match (&mut b.patches, &geometry.patches) {
-                    (Some(p), Some(draw)) => {
-                        let pipelines = pipelines();
-                        match p.update(device, queue, pipelines, draw, b.built) {
-                            Some(sent) => uploaded.set(uploaded.get() + sent),
-                            None => {
-                                let (gpu, sent) = crate::subd_gpu::PatchGpu::new(
-                                    device, pipelines, draw, b.built,
-                                );
-                                uploaded.set(uploaded.get() + sent);
-                                b.patches = Some(gpu);
-                            }
-                        }
-                    }
-                    (None, Some(draw)) => {
-                        let pipelines = pipelines();
-                        let (gpu, sent) =
-                            crate::subd_gpu::PatchGpu::new(device, pipelines, draw, b.built);
-                        uploaded.set(uploaded.get() + sent);
-                        b.patches = Some(gpu);
-                    }
-                    (Some(_), None) => b.patches = None,
-                    (None, None) => {}
-                }
-                b.generation = *generation;
-                b.matrix = *matrix;
-                continue;
-            }
-            let highlight = new_highlight();
-            let fill = fill_bytes(&geometry.fill);
-            let edges = edge_bytes(&geometry.edges);
-            uploaded.set(uploaded.get() + (fill.len() + edges.len()) as u64);
-            let (placement, old_patches) = match self.resident.remove(id) {
-                Some(old) => {
-                    old.fill.release(&mut self.fill_arena);
-                    old.edges.release(&mut self.edge_arena);
-                    (old.placement, old.patches)
-                }
-                None => (None, None),
-            };
-            // Patches: the same net only rewrites its looks and placement.
-            let patches = geometry.patches.as_ref().map(|draw| {
-                if let Some(mut old) = old_patches
-                    && let Some(sent) =
-                        old.update(device, queue, self.patch_pipelines(), draw, geometry.built)
-                {
-                    uploaded.set(uploaded.get() + sent);
-                    return old;
-                }
-                let (gpu, sent) = crate::subd_gpu::PatchGpu::new(
-                    device,
-                    self.patch_pipelines(),
-                    draw,
-                    geometry.built,
-                );
-                uploaded.set(uploaded.get() + sent);
-                gpu
-            });
-            self.resident.insert(
-                *id,
-                ResidentBuffers {
-                    generation: *generation,
-                    fill: Store::upload(
-                        &mut self.fill_arena,
-                        device,
-                        queue,
-                        "Operandi resident fill",
-                        &fill,
-                    ),
-                    fill_count: geometry.fill.len() as u32,
-                    edges: Store::upload(
-                        &mut self.edge_arena,
-                        device,
-                        queue,
-                        "Operandi resident edges",
-                        &edges,
-                    ),
-                    edge_count: geometry.edges.len() as u32,
-                    programs: geometry.fill.iter().any(|v| v.program != 0),
-                    clear: geometry.clear,
-                    cut: geometry.cut,
-                    highlight,
-                    highlight_count: geometry.highlight.len() as u32,
-                    bounds: bounds_of(&geometry.fill),
-                    placement,
-                    whole: false,
-                    rollover: false,
-                    matrix: *matrix,
-                    built: geometry.built,
-                    patches,
-                },
-            );
         }
-        uploaded.get()
+        uploaded
+    }
+    /// Rewrites in place the blocks of item `id` that `patch` changed (the
+    /// card holds the generation it starts from), leaving the item at
+    /// `generation`. Returns the bytes sent.
+    fn patch_item(
+        &mut self,
+        id: u64,
+        generation: u64,
+        matrix: glam::Mat4,
+        geometry: &crate::gpu_scene::ItemGeometry,
+        patch: &crate::gpu_scene::Patch,
+    ) -> u64 {
+        let device = &self.state.device;
+        let queue = &self.state.queue;
+        let Some(b) = self.resident.get_mut(&id) else {
+            return 0;
+        };
+        let mut uploaded = 0;
+        // Adjacent blocks go up as one write: a large patch was
+        // thousands of tiny writes a frame, which slowed long drags.
+        let fill_ranges = merged(&patch.fill);
+        for range in &fill_ranges {
+            b.bounds = union(b.bounds, bounds_of(&geometry.fill[range.clone()]));
+            b.programs |= geometry.fill[range.clone()].iter().any(|v| v.program != 0);
+        }
+        uploaded += upload_ranges(
+            &b.fill,
+            &self.fill_arena,
+            queue,
+            &geometry.fill,
+            &fill_ranges,
+            FILL_STRIDE,
+            fill_vertex,
+        );
+        b.clear = geometry.clear;
+        b.cut = geometry.cut;
+        uploaded += upload_ranges(
+            &b.edges,
+            &self.edge_arena,
+            queue,
+            &geometry.edges,
+            &merged(&patch.edges),
+            EDGE_STRIDE,
+            edge_vertex,
+        );
+        if patch.highlight {
+            let (highlight, sent) = highlight_chunks(device, geometry);
+            uploaded += sent;
+            b.highlight = highlight;
+            b.highlight_count = geometry.highlight.len() as u32;
+        } else if let Some(buffer) = &b.highlight {
+            // Only the moved selected polygons' sides.
+            for range in merged(&patch.highlight_ranges) {
+                let bytes = edge_bytes(&geometry.highlight[range.clone()]);
+                uploaded += bytes.len() as u64;
+                buffer.write(queue, range.start as u32, &bytes);
+            }
+        }
+        uploaded += patch_patches(
+            device,
+            queue,
+            self.patch_pipelines.as_ref(),
+            &mut b.patches,
+            &geometry.patches,
+            b.built,
+        );
+        b.generation = generation;
+        b.matrix = matrix;
+        uploaded
+    }
+    /// Uploads item `id`'s whole geometry, in place of what the card held
+    /// for it. Returns the bytes sent.
+    fn upload_item(
+        &mut self,
+        id: u64,
+        generation: u64,
+        matrix: glam::Mat4,
+        geometry: &crate::gpu_scene::ItemGeometry,
+    ) -> u64 {
+        let device = &self.state.device;
+        let queue = &self.state.queue;
+        let (highlight, mut uploaded) = highlight_chunks(device, geometry);
+        let fill = fill_bytes(&geometry.fill);
+        let edges = edge_bytes(&geometry.edges);
+        uploaded += (fill.len() + edges.len()) as u64;
+        let (placement, old_patches) = match self.resident.remove(&id) {
+            Some(old) => {
+                old.fill.release(&mut self.fill_arena);
+                old.edges.release(&mut self.edge_arena);
+                (old.placement, old.patches)
+            }
+            None => (None, None),
+        };
+        // Patches: the same net only rewrites its looks and placement.
+        let patches = geometry.patches.as_ref().map(|draw| {
+            if let Some(mut old) = old_patches
+                && let Some(sent) =
+                    old.update(device, queue, self.patch_pipelines(), draw, geometry.built)
+            {
+                uploaded += sent;
+                return old;
+            }
+            let (gpu, sent) = crate::subd_gpu::PatchGpu::new(
+                device,
+                self.patch_pipelines(),
+                draw,
+                geometry.built,
+            );
+            uploaded += sent;
+            gpu
+        });
+        self.resident.insert(
+            id,
+            ResidentBuffers {
+                generation,
+                fill: Store::upload(
+                    &mut self.fill_arena,
+                    device,
+                    queue,
+                    "Operandi resident fill",
+                    &fill,
+                ),
+                fill_count: geometry.fill.len() as u32,
+                edges: Store::upload(
+                    &mut self.edge_arena,
+                    device,
+                    queue,
+                    "Operandi resident edges",
+                    &edges,
+                ),
+                edge_count: geometry.edges.len() as u32,
+                programs: geometry.fill.iter().any(|v| v.program != 0),
+                clear: geometry.clear,
+                cut: geometry.cut,
+                highlight,
+                highlight_count: geometry.highlight.len() as u32,
+                bounds: bounds_of(&geometry.fill),
+                placement,
+                whole: false,
+                rollover: false,
+                matrix,
+                built: geometry.built,
+                patches,
+            },
+        );
+        uploaded
     }
     /// Uploads `items` now, ahead of `draw`, and sends the writes on their
     /// way: the viewport does it every few hundred megabytes of a big
@@ -3151,6 +3144,64 @@ fn shadow_clear_pipeline(
         cache: None,
     });
     (table_layout, pipeline)
+}
+/// An item's selection highlight as a buffer of its own (`None` when
+/// nothing is highlighted), and the bytes packed for it.
+fn highlight_chunks(
+    device: &wgpu::Device,
+    geometry: &crate::gpu_scene::ItemGeometry,
+) -> (Option<VertexChunks>, u64) {
+    let bytes = edge_bytes(&geometry.highlight);
+    let chunks = (!bytes.is_empty()).then(|| {
+        VertexChunks::new(
+            device,
+            "Operandi resident highlight",
+            &bytes,
+            EDGE_STRIDE,
+            // COPY_DST: a drag rewrites moved polygons' sides.
+            wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        )
+    });
+    (chunks, bytes.len() as u64)
+}
+/// Brings the patches `held` on the card for a patched item up to `draw`.
+/// Patches the update can't take (a crease changed their topology, UVs
+/// appeared) are made again before the new generation counts as uploaded
+/// (Astra P6-001: they stayed stale while marked current). Returns the
+/// bytes sent.
+fn patch_patches(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    pipelines: Option<&crate::subd_gpu::PatchPipelines>,
+    held: &mut Option<crate::subd_gpu::PatchGpu>,
+    draw: &Option<std::sync::Arc<crate::gpu_scene::PatchDraw>>,
+    built: glam::DMat4,
+) -> u64 {
+    let pipelines = || pipelines.expect("patches are only made where their pipelines exist");
+    match (held.as_mut(), draw) {
+        (Some(p), Some(draw)) => {
+            let pipelines = pipelines();
+            match p.update(device, queue, pipelines, draw, built) {
+                Some(sent) => sent,
+                None => {
+                    let (gpu, sent) =
+                        crate::subd_gpu::PatchGpu::new(device, pipelines, draw, built);
+                    *held = Some(gpu);
+                    sent
+                }
+            }
+        }
+        (None, Some(draw)) => {
+            let (gpu, sent) = crate::subd_gpu::PatchGpu::new(device, pipelines(), draw, built);
+            *held = Some(gpu);
+            sent
+        }
+        (Some(_), None) => {
+            *held = None;
+            0
+        }
+        (None, None) => 0,
+    }
 }
 
 /// `ranges` with touching or overlapping ones joined, in order.
