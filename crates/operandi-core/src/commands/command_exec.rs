@@ -188,7 +188,13 @@ pub fn help_entry(spec: &CommandSpec) -> Value {
             entry["types"] = json!(
                 crate::item_list::AddItemKind::ALL
                     .iter()
-                    .map(|k| k.key())
+                    .map(|k| k.key().to_owned())
+                    // Turned-on kits' item kinds (`[[item]]`).
+                    .chain(
+                        crate::kits::kit_items::kit_item_kinds()
+                            .into_iter()
+                            .map(|k| k.id)
+                    )
                     .collect::<Vec<_>>()
             );
         }
@@ -452,10 +458,13 @@ fn built_in_scene_items(
         // unselect or hide; `pattern` defaults to "*".
         "item.create" => {
             let kind = req_str(a, "type")?;
-            Command::AddItem(
-                crate::item_list::AddItemKind::from_key(kind)
-                    .ok_or(format!("Unknown item type {kind}"))?,
-            )
+            match crate::item_list::AddItemKind::from_key(kind) {
+                Some(k) => Command::AddItem(k),
+                None if crate::kits::kit_items::kind(kind).is_some() => {
+                    Command::AddKitItem(kind.into())
+                }
+                None => return Err(format!("Unknown item type {kind}")),
+            }
         }
         "item.pattern" => {
             let action = req_str(a, "action")?;
@@ -1134,6 +1143,10 @@ fn built_in_lights_and_images(
             };
             Command::ShaderTree(crate::shader_tree::ShaderTreeEdit::SetImage { node, image })
         }
+        "operandi.shader.create" => Command::AddKitMaterial {
+            kind: req_str(a, "type")?.into(),
+            selected: opt_u64(a, "layer")?,
+        },
         "texture.delete" => {
             use crate::shader_tree::NodeKind;
             let id = opt_u64(a, "item")?.ok_or("item is required")?;

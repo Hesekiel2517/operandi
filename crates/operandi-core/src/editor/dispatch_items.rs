@@ -917,7 +917,7 @@ impl Editor {
                 }
                 "Mesh Visibility"
             }
-            _ => return Err("Unsupported command".into()),
+            cmd => self.item_command_kit(cmd)?,
         })
     }
 }

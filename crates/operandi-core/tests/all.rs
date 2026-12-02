@@ -399,8 +399,12 @@ mod join_symmetry;
 mod kit_commands;
 #[path = "kit_hydra.rs"]
 mod kit_hydra;
+#[path = "kit_item_kinds.rs"]
+mod kit_item_kinds;
 #[path = "kit_live.rs"]
 mod kit_live;
+#[path = "kit_materials.rs"]
+mod kit_materials;
 #[path = "kit_packages.rs"]
 mod kit_packages;
 #[path = "kit_reach.rs"]
@@ -849,6 +853,8 @@ mod scripts_gate;
 mod sculpt_brush_engine;
 #[path = "sculpt_selection.rs"]
 mod sculpt_selection;
+#[path = "select_ops_keep_tool.rs"]
+mod select_ops_keep_tool;
 #[path = "select_tools.rs"]
 mod select_tools;
 #[path = "selection_continuation_m15.rs"]

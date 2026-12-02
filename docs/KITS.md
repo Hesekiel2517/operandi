@@ -20,6 +20,8 @@ The user guide's page for people installing kits is
 | 2 | run a Python part: commands, timers, mesh operations, permissions (`[python]`, `[[python.command]]`) | [Kit API 2: a Python part](#kit-api-2-a-python-part) |
 | 2 | add entries to a Kits menu, panels with values, buttons and pictures, and views (`[[menu]]`, `[[panel]]`, `[[view]]`) | [Kit menus and panels](guide/src/kits/ui.md), [Kit UI](#kit-ui-menu-and-panel-api-2) |
 | 3 | add an outside renderer to the Render item's **Renderer** choice, run by a helper program that reads a render snapshot | [Renderers](guide/src/kits/renderers.md), [The render snapshot](guide/src/kits/ors.md) |
+| 3 | add item kinds with their own values, edited in Properties and listed in the scene snapshot (`[[item]]`) | [Item kinds](guide/src/kits/items.md) |
+| 3 | add materials to the Shader Tree that their renderer draws, with a stand-in look in Cycles (`[[material]]`) | [Kit materials](guide/src/kits/materials.md) |
 
 Kits written for an older API keep working unchanged: an
 `api_version = 1` or `2` kit loads and behaves exactly as it always did.
@@ -50,14 +52,15 @@ when it has a command: kit commands and Python run any command line.
 | Views | Yes | `[[view]]` | `kits/kit_manifest.rs` |
 | Outside renderers | Yes | `[[renderer]]` | `kits/kit_render.rs` |
 | Hydra render-delegate plug-ins | Yes | `[hydra]` | `kits/kit_hydra.rs` |
+| Item kinds | Yes | `[[item]]` | `kits/kit_items.rs` |
+| Shader Tree materials | Yes | `[[material]]` | `kits/kit_materials.rs` |
 | File exporters | Planned | - | `interchange/mod.rs` |
-| Item kinds | Planned | - | `scene_items/kit_item.rs` |
 | Entries in Operandi's own menus, pies and toolbars | Planned | - | app `window_layout/form/command_form.rs` |
 | Key bindings | Planned | - | app `window_layout/layout_keys.rs` |
 | Preferences of its own | No | - | app `settings/prefs_commands.rs` |
 | Interactive tools | No | - | `command_registry/tool_ids.rs` |
 | Falloff kinds | No | - | `deformers/falloff.rs` |
-| Shader tree layer kinds | No | - | `materials/shader_tree/layers.rs` |
+| Other Shader Tree layer kinds | No | - | `materials/shader_tree/layers.rs` |
 | Paint inks | No | - | `painting/paint_inks.rs` |
 | Sculpt brushes | No | - | `sculpting/sculpt.rs` |
 
@@ -475,8 +478,7 @@ through all of them:
 
 - exporters through the same helper route;
 - kit panels docked into layouts, kit entries in Operandi's own menus
-  where the UI bible allows them, keys kits bind themselves, kit item
-  kinds;
+  where the UI bible allows them, keys kits bind themselves;
 - Modo-style kits, step by step, each step flipping rows of `PART_RULES`
   (and the port report) to works: help, script aliases, key mappings and
   icons (step 3), forms such as menus, toolbars and pies (step 4), Python
@@ -484,7 +486,8 @@ through all of them:
   access;
 - renderer kits slice B (live, progressive frames in the Preview, a
   change feed, renderer settings declared as data) and slice C
-  (renderer-owned materials, items, nodes and outputs), then USD
+  (renderer-owned nodes and outputs; kit item kinds and materials are
+  done), then USD
   snapshots;
 - an in-app list of kits to download.
 
