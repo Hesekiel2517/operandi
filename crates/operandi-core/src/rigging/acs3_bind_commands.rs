@@ -22,7 +22,7 @@ fn is_mesh(scene: &Scene, id: u64) -> bool {
 }
 
 /// The selected mesh items, in pick order.
-fn picked_meshes(scene: &Scene) -> Vec<u64> {
+pub(crate) fn picked_meshes(scene: &Scene) -> Vec<u64> {
     scene
         .picked_items()
         .into_iter()
@@ -31,7 +31,7 @@ fn picked_meshes(scene: &Scene) -> Vec<u64> {
 }
 
 /// `items`, else the selected meshes; never empty.
-fn meshes_arg(scene: &Scene, a: &Args, none: &str) -> Result<Vec<u64>> {
+pub(crate) fn meshes_arg(scene: &Scene, a: &Args, none: &str) -> Result<Vec<u64>> {
     let meshes = ids(a, "items")?.unwrap_or_else(|| picked_meshes(scene));
     if meshes.is_empty() {
         return Err(none.into());
@@ -65,7 +65,7 @@ fn bound_meshes_arg(scene: &Scene, rig: &CharacterRig, a: &Args, all: bool) -> R
 
 /// Runs `edit` as one undo step in the rig's Form context (Setup mode).
 /// The context stays Form; if the edit fails it goes back.
-fn form_step(
+pub(crate) fn form_step(
     e: &mut Editor,
     root: u64,
     label: &str,

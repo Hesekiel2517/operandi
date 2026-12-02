@@ -167,6 +167,132 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.acs.selectDeforming"),
+    // ACS3 attachments and resolutions (acs3_attach.rs; ACS3 by Lukasz Pazera, MIT).
+    script("operandi.acs.rigidAttach", Items, "Attach Rigid Meshes (ACS-41, ACS3 rigid meshes): items follow one joint of the rig rigidly, keeping where they are.")
+        .on_editor(
+            "Attach the items (default the selected items that aren't the rig's) to joint (an id or role, default the last selected joint) with a Transform constraint holding their rest offset, one undo step in the Form context. An item attached before moves to the new joint.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("items", "string", "Item ids, comma separated (default the selected items)."),
+            jopt("joint", "string", "The joint: an id or a role such as head.C.base (default the last selected joint)."),
+        ],
+            crate::rigging::acs3_attach_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.rigidAttach joint:head.C.base"),
+    script("operandi.acs.detach", Items, "Detach from Rig (ACS3 detachItem): rigid meshes or proxies stop following the rig and stay where they are.")
+        .on_editor(
+            "Detach the items (default the selected items) from the rig, one undo step in the Form context; each keeps its place.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("items", "string", "Item ids, comma separated (default the selected items)."),
+        ],
+            crate::rigging::acs3_attach_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.detach"),
+    script("operandi.acs.proxyAutoSetup", Items, "Bind Proxies (ACS-41, ACS3 rs.bind.proxyAutoSetup): each bound mesh cut into one rigid piece per joint by its weights, in a new resolution.")
+        .on_editor(
+            "Cut each bound bind mesh (of the current resolution) into one mesh per joint (a polygon goes to the joint with the most weight on its points), attach each to its joint as a proxy, put them in a new resolution name and show it; one undo step in the Form context. The first time, the bind meshes go in a Default resolution.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("name", "string", "The new resolution (default Proxy)."),
+        ],
+            crate::rigging::acs3_attach_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.proxyAutoSetup"),
+    script("operandi.acs.boxProxyAutoSetup", Items, "Box Proxies (ACS3 rs.bind.boxProxyAutoSetup): a box along each bone, following its joint, in a new resolution.")
+        .on_editor(
+            "Make a box along each joint's bone to its first child joint, 0.3 of its length across, attach it to the joint as a proxy, put them in a new resolution name and show it; one undo step in the Form context.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("name", "string", "The new resolution (default Box Proxy)."),
+        ],
+            crate::rigging::acs3_attach_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.boxProxyAutoSetup"),
+    script("operandi.acs.resolutionAdd", Items, "Add Resolution (ACS-13, ACS3 rs.bind.addResolution): a named set of meshes shown together.")
+        .on_editor(
+            "Add resolution name holding the meshes (items, default the selected meshes), one undo step.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jreq("name", "string", "The resolution's name."),
+            jopt("items", "string", "Mesh item ids, comma separated (default the selected meshes)."),
+        ],
+            crate::rigging::acs3_attach_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.resolutionAdd name:High"),
+    script("operandi.acs.resolutionRemove", Items, "Remove Resolution (ACS3 rs.bind.removeResolution); its meshes stay.")
+        .on_editor(
+            "Remove resolution name, one undo step; if it was shown, every mesh shows.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jreq("name", "string", "The resolution's name."),
+        ],
+            crate::rigging::acs3_attach_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.resolutionRemove name:Proxy"),
+    script("operandi.acs.resolutionRename", Items, "Rename Resolution (ACS3 rs.bind.renameResolution).")
+        .on_editor(
+            "Rename resolution name to newName, one undo step.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jreq("name", "string", "The resolution's name."),
+            jreq("newName", "string", "Its new name."),
+        ],
+            crate::rigging::acs3_attach_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.resolutionRename name:Proxy newName:Low"),
+    script("operandi.acs.resolutionSet", Items, "Switch Resolution (ACS-13, ACS3 rs.bind.switchResolution): shows one resolution's meshes and hides the others'.")
+        .on_editor(
+            "Show resolution name: meshes in other resolutions hide, meshes in none always show; no name shows every mesh. One undo step.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("name", "string", "The resolution (none: show every mesh)."),
+        ],
+            crate::rigging::acs3_attach_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.resolutionSet name:Proxy"),
+    script("operandi.acs.resolutionAssign", Items, "Add to Resolution (ACS3 addToResolution): meshes join a resolution.")
+        .on_editor(
+            "Add the meshes (items, default the selected meshes) to resolution name, one undo step.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jreq("name", "string", "The resolution's name."),
+            jopt("items", "string", "Mesh item ids, comma separated (default the selected meshes)."),
+        ],
+            crate::rigging::acs3_attach_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.resolutionAssign name:High"),
+    script("operandi.acs.resolutionUnassign", Items, "Take out of Resolution (ACS3 removeFromResolution): meshes leave a resolution.")
+        .on_editor(
+            "Take the meshes (items, default the selected meshes) out of resolution name, one undo step.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jreq("name", "string", "The resolution's name."),
+            jopt("items", "string", "Mesh item ids, comma separated (default the selected meshes)."),
+        ],
+            crate::rigging::acs3_attach_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.resolutionUnassign name:High"),
     script("operandi.acs.build", Items, "Build Skeleton / Apply Guides (ACS-32, ACS-40): the bind skeleton snaps to the guides, made the first time.")
         .on_editor(
             "Build the rig's bind skeleton from its guides under a Skeleton group, or move the existing joints onto the guides, one undo step in Setup mode. Joints keep their ids, so bound meshes keep their weights; joints a lower option count drops are deleted unless a mesh is bound to them.",
@@ -324,7 +450,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.acs.options spine:4"),
     script("operandi.acs.query", Items, "Reads the scene's character rigs as JSON (UIC-163): context, options, modules, guides, joints, controllers, the spline spine's items and bound meshes.")
         .on_editor(
-            "Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale) and boundMeshes. rig limits it to one.",
+            "Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale), boundMeshes, bindMeshes (id, name, bound) and attach (attachments, resolutions and the shown resolution). rig limits it to one.",
             &[jopt("rig", "integer", "Only this rig.")],
             crate::character_rig_commands::run,
         )

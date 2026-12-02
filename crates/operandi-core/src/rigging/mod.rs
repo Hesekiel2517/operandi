@@ -2,6 +2,8 @@
 //! from the crate root with `#[path]`; the root re-exports them, so
 //! `crate::<module>` paths still work.
 
+pub mod acs3_attach;
+pub mod acs3_attach_commands;
 pub mod acs3_bind;
 pub mod acs3_bind_commands;
 pub mod acs3_biped;

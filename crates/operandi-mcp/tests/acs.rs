@@ -174,6 +174,32 @@ fn acs_biped_guides_skeleton_and_bind_through_the_bridge() {
         json!({"rig": root, "items": mesh.to_string()}),
     );
     assert_eq!(rig(&mut b)["boundMeshes"], json!([mesh]));
+
+    // Bind proxies, then switch resolutions and detach one proxy.
+    run(&mut b, "operandi.acs.proxyAutoSetup", json!({"rig": root}));
+    let attach = rig(&mut b)["attach"].clone();
+    assert_eq!(attach["resolution"], "Proxy");
+    let proxy = attach["attachments"][0]["item"].clone();
+    assert_eq!(attach["attachments"][0]["kind"], "proxy");
+    run(
+        &mut b,
+        "operandi.acs.resolutionSet",
+        json!({"rig": root, "name": "Default"}),
+    );
+    run(
+        &mut b,
+        "operandi.acs.detach",
+        json!({"rig": root, "items": proxy.to_string()}),
+    );
+    let attach = rig(&mut b)["attach"].clone();
+    assert_eq!(attach["resolution"], "Default");
+    assert!(
+        attach["attachments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["item"] != proxy)
+    );
 }
 
 #[test]

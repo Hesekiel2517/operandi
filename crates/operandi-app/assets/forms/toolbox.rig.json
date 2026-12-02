@@ -488,6 +488,58 @@
         "style": "flyout",
         "controls": [
           {
+            "command": "operandi.acs.rigidAttach",
+            "label": "Attach Rigid Meshes",
+            "icon": "constrain-transform",
+            "tooltip": "Select the meshes, then the joint: the meshes follow the joint rigidly, without weights (ACS3) · Shift+click: Detach · operandi.acs.rigidAttach",
+            "variants": {
+              "shift": {
+                "line": "operandi.acs.detach",
+                "label": "Detach from Rig",
+                "tooltip": "The selected items stop following the rig and stay where they are · operandi.acs.detach"
+              }
+            }
+          },
+          {
+            "command": "operandi.acs.proxyAutoSetup",
+            "label": "Bind Proxies",
+            "icon": "split-weights",
+            "tooltip": "Cut each bound mesh into one rigid piece per joint by its weights, in a new Proxy resolution (ACS-13) · operandi.acs.proxyAutoSetup"
+          },
+          {
+            "command": "operandi.acs.boxProxyAutoSetup",
+            "label": "Box Proxies",
+            "icon": "cube",
+            "tooltip": "A box along each bone, attached to its joint, in a new Box Proxy resolution (ACS-13) · operandi.acs.boxProxyAutoSetup"
+          },
+          {
+            "command": "operandi.acs.resolutionSet name:Default",
+            "label": "Show Default Resolution",
+            "icon": "context-meshes",
+            "tooltip": "Show the bind meshes and hide the proxies (ACS-13) · Shift+click: Show Proxies · operandi.acs.resolutionSet",
+            "variants": {
+              "shift": {
+                "line": "operandi.acs.resolutionSet name:Proxy",
+                "label": "Show Proxy Resolution",
+                "tooltip": "Show the bind proxies and hide the bind meshes (ACS-13) · operandi.acs.resolutionSet"
+              }
+            }
+          },
+          {
+            "command": "operandi.acs.resolutionSet",
+            "label": "Show All Resolutions",
+            "icon": "vertex-show",
+            "tooltip": "Show every resolution's meshes at once (ACS-13) · operandi.acs.resolutionSet"
+          }
+        ]
+      },
+      "id": "rig-auto-rig-attach"
+    },
+    {
+      "form": {
+        "style": "flyout",
+        "controls": [
+          {
             "command": "operandi.acs.options spine:more",
             "label": "More Vertebrae",
             "icon": "more-joints",

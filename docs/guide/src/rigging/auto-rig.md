@@ -1,4 +1,4 @@
-<!-- help-ids: operandi.acs.rigAdd, operandi.acs.guideFit, operandi.acs.guideMove, operandi.acs.guideMirror, operandi.acs.guideReset, operandi.acs.options, operandi.acs.context, operandi.acs.ikfk, operandi.acs.panelSet, operandi.acs.controllerMove, operandi.acs.controllerScale, operandi.acs.controllerTurn, operandi.acs.build, operandi.acs.bind, operandi.acs.meshAssign, operandi.acs.meshUnassign, operandi.acs.unbind, operandi.acs.bindFromMap, operandi.acs.bindMap, operandi.acs.bindCopy, operandi.acs.bindTransfer, operandi.acs.mirrorWeights, operandi.acs.optimize, operandi.acs.selectDeforming, operandi.acs.query ; template: tool ; since: 0.1.0 -->
+<!-- help-ids: operandi.acs.rigAdd, operandi.acs.guideFit, operandi.acs.guideMove, operandi.acs.guideMirror, operandi.acs.guideReset, operandi.acs.options, operandi.acs.context, operandi.acs.ikfk, operandi.acs.panelSet, operandi.acs.controllerMove, operandi.acs.controllerScale, operandi.acs.controllerTurn, operandi.acs.build, operandi.acs.bind, operandi.acs.meshAssign, operandi.acs.meshUnassign, operandi.acs.unbind, operandi.acs.bindFromMap, operandi.acs.bindMap, operandi.acs.bindCopy, operandi.acs.bindTransfer, operandi.acs.mirrorWeights, operandi.acs.optimize, operandi.acs.selectDeforming, operandi.acs.rigidAttach, operandi.acs.detach, operandi.acs.proxyAutoSetup, operandi.acs.boxProxyAutoSetup, operandi.acs.resolutionAdd, operandi.acs.resolutionRemove, operandi.acs.resolutionRename, operandi.acs.resolutionSet, operandi.acs.resolutionAssign, operandi.acs.resolutionUnassign, operandi.acs.query ; template: tool ; since: 0.1.0 -->
 # Auto Rig
 
 **Auto Rig** builds a biped skeleton for your character: you fit a set of guides to the character, build the skeleton from them and bind the mesh to it.
@@ -108,6 +108,22 @@ The **Bind** flyout next to **Bind to Rig** holds the tools for binding meshes a
 | **Select Deforming Joints** | Selects the joints that move the selected mesh. |
 
 Each is one undo step. Bound meshes from copying and transferring join the rig's bind meshes.
+
+## Rigid meshes, proxies and resolutions
+
+Not everything on a character needs weights. A helmet, a buckle or a robot's armour plate can simply follow one joint. The **Attach** flyout holds these tools.
+
+| Button | What it does |
+|---|---|
+| **Attach Rigid Meshes** | Select the meshes, then the joint (last). The meshes stay where they are and follow that joint rigidly from now on. Attaching an item again moves it to the new joint. Shift+click: **Detach from Rig**, which lets the selected items go where they stand. |
+| **Bind Proxies** | Cuts each bound mesh into one piece per joint, by its weights (each polygon goes to the joint with the most weight on it), and attaches each piece to its joint. Proxies are light, so the rig plays back fast while you animate. |
+| **Box Proxies** | A box along each bone, attached to its joint. Quicker still, and handy before the character is modelled. |
+| **Show Default Resolution** | Shows the bind meshes and hides the proxies. Shift+click shows the proxies instead. |
+| **Show All Resolutions** | Shows every resolution's meshes at once. |
+
+A **resolution** is a named set of meshes. When the rig shows one, the meshes in its other resolutions hide; meshes in no resolution always show. The first proxies put the bind meshes in a **Default** resolution and the proxies in **Proxy** (box proxies in **Box Proxy**), then show the proxies. Scripts can add, rename, remove and fill their own resolutions with `operandi.acs.resolutionAdd`, `resolutionRename`, `resolutionRemove`, `resolutionAssign` and `resolutionUnassign`, and pick one with `operandi.acs.resolutionSet name:<name>`.
+
+Each is one undo step, and the attachments and resolutions are saved with the scene.
 
 ## Properties
 

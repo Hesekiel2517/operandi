@@ -223,8 +223,11 @@ fn headless_entries_carry_their_arguments() {
     // operandi.cage.add / bind / query (Cage Deformer),
     // operandi.acs.meshAssign / meshUnassign / unbind / bindFromMap /
     // bindMap / bindCopy / bindTransfer / mirrorWeights / optimize /
-    // selectDeforming (ACS3 bind tools).
-    assert_eq!(crate::command_exec::specs().count(), 443);
+    // selectDeforming (ACS3 bind tools), operandi.acs.rigidAttach /
+    // detach / proxyAutoSetup / boxProxyAutoSetup / resolutionAdd /
+    // resolutionRemove / resolutionRename / resolutionSet /
+    // resolutionAssign / resolutionUnassign (ACS3 attachments).
+    assert_eq!(crate::command_exec::specs().count(), 453);
 }
 
 #[test]

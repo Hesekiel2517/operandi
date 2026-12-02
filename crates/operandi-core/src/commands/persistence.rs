@@ -20,17 +20,15 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
 const CURRENT_VERSION: u32 = BIND_MESHES_VERSION;
-/// Version 86: the Auto Rig's bind meshes (`CharacterRig::bind_meshes`,
-/// acs3_bind.rs). A v85 build would refuse the unknown field; a scene
+/// Version 86: the Auto Rig's bind meshes, attachments and resolutions
+/// (`CharacterRig::bind_meshes`, `attachments`, `resolutions`; acs3_bind.rs,
+/// acs3_attach.rs). A v85 build would refuse the unknown field; a scene
 /// whose rigs have none keeps its older number.
 const BIND_MESHES_VERSION: u32 = 86;
 fn has_v86_bind_meshes(scene: &Scene) -> bool {
-    scene
-        .animation
-        .rig
-        .characters
-        .iter()
-        .any(|c| !c.bind_meshes.is_empty())
+    scene.animation.rig.characters.iter().any(|c| {
+        !c.bind_meshes.is_empty() || !c.attachments.is_empty() || !c.resolutions.is_empty()
+    })
 }
 /// Version 85: variant selections and payload state on items from USD
 /// (`UsdOrigin::selections`, `payload`, `unloaded`; usd_variant_switch.rs). A v84 build would
@@ -1360,7 +1358,10 @@ fn check_newer_features(doc: &Document) -> Result<()> {
         return Err("These Render Outputs require native version 55".into());
     }
     if doc.version < BIND_MESHES_VERSION && has_v86_bind_meshes(&doc.scene) {
-        return Err("The Auto Rig's bind meshes require native version 86".into());
+        return Err(
+            "The Auto Rig's bind meshes, attachments and resolutions require native version 86"
+                .into(),
+        );
     }
     if doc.version < USD_VARIANTS_VERSION && has_v85_variant_selections(&doc.scene) {
         return Err("USD variant selections and payloads require native version 85".into());

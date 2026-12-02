@@ -138,3 +138,14 @@ stack of boxes (body, two arms, two legs, head) is fine.
     Joints** with the mesh selected selects the joints that move it.
     **Optimize Bind** takes unused joints out (check Properties ▸ skin
     influences). Cmd+Z each: one step back each time.
+23. **Rigid meshes, proxies and resolutions (ACS3 port).** On a built,
+    bound rig: make a small cube by the head, select it, then the head
+    joint, Rig tab ▸ Auto Rig ▸ Attach flyout ▸ **Attach Rigid Meshes**.
+    In Animate, turn the head controller: the cube turns with the head.
+    Shift+click the button (**Detach from Rig**) with the cube selected:
+    it stays where it is and stops following. **Bind Proxies**: the body
+    hides and separate pieces appear, one per joint, and follow the
+    controllers. **Show Default Resolution**: the body comes back and
+    the proxies hide; Shift+click swaps back. **Box Proxies**: a box
+    along every bone. **Show All Resolutions** shows everything. Save,
+    reopen: the same resolution shows. Cmd+Z each: one step back each time.

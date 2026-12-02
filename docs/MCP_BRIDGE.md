@@ -1237,6 +1237,41 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.acs.selectDeforming`** — Select the joints of the rig with some weight on item (default the selected mesh), one undo step.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
   - `item` (integer): The bound mesh (default the selected one).
+- **`operandi.acs.rigidAttach`** — Attach the items (default the selected items that aren't the rig's) to joint (an id or role, default the last selected joint) with a Transform constraint holding their rest offset, one undo step in the Form context. An item attached before moves to the new joint.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Item ids, comma separated (default the selected items).
+  - `joint` (string): The joint: an id or a role such as head.C.base (default the last selected joint).
+- **`operandi.acs.detach`** — Detach the items (default the selected items) from the rig, one undo step in the Form context; each keeps its place.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Item ids, comma separated (default the selected items).
+- **`operandi.acs.proxyAutoSetup`** — Cut each bound bind mesh (of the current resolution) into one mesh per joint (a polygon goes to the joint with the most weight on its points), attach each to its joint as a proxy, put them in a new resolution name and show it; one undo step in the Form context. The first time, the bind meshes go in a Default resolution.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string): The new resolution (default Proxy).
+- **`operandi.acs.boxProxyAutoSetup`** — Make a box along each joint's bone to its first child joint, 0.3 of its length across, attach it to the joint as a proxy, put them in a new resolution name and show it; one undo step in the Form context.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string): The new resolution (default Box Proxy).
+- **`operandi.acs.resolutionAdd`** — Add resolution name holding the meshes (items, default the selected meshes), one undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string, required): The resolution's name.
+  - `items` (string): Mesh item ids, comma separated (default the selected meshes).
+- **`operandi.acs.resolutionRemove`** — Remove resolution name, one undo step; if it was shown, every mesh shows.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string, required): The resolution's name.
+- **`operandi.acs.resolutionRename`** — Rename resolution name to newName, one undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string, required): The resolution's name.
+  - `newName` (string, required): Its new name.
+- **`operandi.acs.resolutionSet`** — Show resolution name: meshes in other resolutions hide, meshes in none always show; no name shows every mesh. One undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string): The resolution (none: show every mesh).
+- **`operandi.acs.resolutionAssign`** — Add the meshes (items, default the selected meshes) to resolution name, one undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string, required): The resolution's name.
+  - `items` (string): Mesh item ids, comma separated (default the selected meshes).
+- **`operandi.acs.resolutionUnassign`** — Take the meshes (items, default the selected meshes) out of resolution name, one undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string, required): The resolution's name.
+  - `items` (string): Mesh item ids, comma separated (default the selected meshes).
 - **`operandi.acs.build`** — Build the rig's bind skeleton from its guides under a Skeleton group, or move the existing joints onto the guides, one undo step in Setup mode. Joints keep their ids, so bound meshes keep their weights; joints a lower option count drops are deleted unless a mesh is bound to them.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
 - **`operandi.acs.context`** — Switch the rig's context: guide shows only its guides, the others its skeleton; every context but animate is Setup mode. A view state saved with the scene: not an undo step.
@@ -1288,7 +1323,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `shinTwist` (string): Shin twist joints (default 1).
   - `symmetry` (string): Guide symmetry (ACS-31): true, false or toggle.
   - `referenceSize` (number): The character's height in metres; guides scale to it.
-- **`operandi.acs.query`** — Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale) and boundMeshes. rig limits it to one.
+- **`operandi.acs.query`** — Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale), boundMeshes, bindMeshes (id, name, bound) and attach (attachments, resolutions and the shown resolution). rig limits it to one.
   - `rig` (integer): Only this rig.
 - **`operandi.muscle.add`** — Add a muscle: a mesh item with a Muscle step running from start to end (any two items; default the first two selected, or two new locators 30 cm apart when nothing is selected). Its Rest Length is their distance now. One undo step; the muscle is selected.
   - `start` (integer): The item the muscle starts at (default the first selected item).
