@@ -307,6 +307,8 @@ mod falloff_random;
 mod falloff_reach;
 #[path = "falloff_screen.rs"]
 mod falloff_screen;
+#[path = "falloff_solid_core.rs"]
+mod falloff_solid_core;
 #[path = "fix_black_dots_spec.rs"]
 mod fix_black_dots_spec;
 #[path = "flip_basic.rs"]

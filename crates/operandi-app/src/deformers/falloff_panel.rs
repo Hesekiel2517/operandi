@@ -437,6 +437,34 @@ fn linear_rows(i: usize, l: operandi_core::LinearFalloff, rows: &mut LayerRows) 
     fields.extend(layer_shape(i, SHAPE, l.shape));
 }
 
+/// Solid Core (GitHub #214) of a Radial or Cylinder layer: the share of
+/// the radius at full weight before Shape eases the rest.
+fn solid_core_field(i: usize) -> tf::Field<FalloffP> {
+    fn core(f: &mut Falloff) -> Option<&mut f64> {
+        match f {
+            Falloff::Radial(r) => Some(&mut r.solid_core),
+            Falloff::Cylinder(c) => Some(&mut c.solid_core),
+            _ => None,
+        }
+    }
+    tf::percent(
+        &format!("falloff{i}_solidCore"),
+        "Solid Core",
+        " %",
+        move |p: &FalloffP| core(&mut layer(p, i)).map_or(0., |c| *c),
+        move |p, v| {
+            if !v.is_finite() || !(0. ..=100.).contains(&v) {
+                return Err("Solid Core must be between 0 and 100%".into());
+            }
+            if let Some(c) = layer_mut(p, i).and_then(core) {
+                *c = v / 100.;
+            }
+            Ok(())
+        },
+    )
+    .tip("How much of the radius stays at full weight; Shape eases over the rest")
+}
+
 /// FO-41.
 fn radial_rows(i: usize, r: operandi_core::RadialFalloff, rows: &mut LayerRows) {
     let world = || world_check(i);
@@ -489,6 +517,7 @@ fn radial_rows(i: usize, r: operandi_core::RadialFalloff, rows: &mut LayerRows) 
         buttons.push(draw());
     }
     fields.extend(layer_shape(i, SHAPE, r.shape));
+    fields.push(solid_core_field(i));
 }
 
 /// FO-42.
@@ -560,6 +589,7 @@ fn cylinder_rows(i: usize, c: CylinderFalloff, rows: &mut LayerRows) {
         buttons.push(draw());
     }
     fields.extend(layer_shape(i, SHAPE, c.shape));
+    fields.push(solid_core_field(i));
 }
 
 /// FO-49 (weight maps; colour and morph maps are batch 5).
