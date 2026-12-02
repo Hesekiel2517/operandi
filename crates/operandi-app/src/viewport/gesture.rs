@@ -163,11 +163,17 @@ impl Operandi {
                 self.drag_meshop_handle(grab, g.start, pos, r)
             }
             input::GestureKind::FalloffDraw { origin } => self.falloff_draw_drag(*origin, pos, r),
+            input::GestureKind::RightFalloff(drag) => {
+                self.right_falloff_drag(*drag, g.start, pos, r)
+            }
             input::GestureKind::Airbrush(stroke) => self.airbrush_drag(pos, r, *stroke),
             input::GestureKind::AirbrushSize { layer, start } => {
                 self.airbrush_size_drag(*layer, *start, g.start, pos)
             }
             input::GestureKind::ItemHandle(grab) => self.drag_item_handle(*grab, pos, r),
+            input::GestureKind::CenterDrag { height_from } => {
+                self.center_drag_move(*height_from, pos, r)
+            }
             input::GestureKind::SolidDraw {
                 cone,
                 plane,
@@ -294,6 +300,7 @@ impl Operandi {
         self.navigation = None;
         // A stroke the pointer left keeps what it did.
         self.finish_sculpt_stroke();
+        self.finish_mesh_paint_stroke();
         #[cfg(feature = "painting")]
         self.finish_paint_stroke();
         self.sculpt.adjust_at = None;

@@ -1,6 +1,7 @@
 use super::*;
 use theme::viewport as palette;
 mod base_memo;
+mod center_drag;
 mod dense_box;
 mod extend_handles;
 mod falloff_drag;
@@ -8,15 +9,27 @@ mod gesture;
 mod handle_drag;
 mod handles;
 mod lasso_select;
-mod nav_cursor;
+pub(crate) mod nav_cursor;
 mod numeric_drag;
 mod pick;
+mod pick_glyphs;
 pub(super) mod plane_handles;
 mod pointer_input;
+mod pointer_press;
+mod pointer_press_gesture;
+mod pointer_release;
 pub(crate) mod precision_handles;
 mod select_click;
 mod sketch_pen;
+mod view_components;
+mod view_grids;
+mod view_overlays;
+mod view_pen_draft;
+mod view_projected;
+mod view_tool_handles;
 mod view_ui;
+mod view_world;
+mod within_lasso;
 mod work_plane;
 pub(crate) use crate::picking::PickCandidates;
 pub(crate) use base_memo::{BaseMemo, SymmetryMemo};
@@ -28,14 +41,27 @@ use operandi_core::click_select::{self, Click, ClickHow};
 use operandi_core::tool_card::{HandleAnchor, HandleAxes, HandleKind};
 use plane_handles::is_plane_handle;
 #[cfg(test)]
-pub(crate) use view_ui::scale_look_handle;
+pub(crate) use view_tool_handles::scale_look_handle;
 pub(crate) mod bend_view;
 pub(crate) mod click_start_view;
 pub(crate) mod falloff_screen_view;
 pub(crate) mod falloff_view;
+#[cfg(test)]
+pub(crate) mod handle_tracking_tests;
+#[cfg(test)]
+pub(crate) mod item_outline_tests;
+#[cfg(test)]
+pub(crate) mod item_rollover_tests;
 pub(crate) mod meshop_handles;
+#[cfg(test)]
+pub(crate) mod meshop_handles_tests;
+#[cfg(test)]
+pub(crate) mod pick_glyphs_tests;
+pub(crate) mod right_press_center;
 pub(crate) mod tweak_view;
 pub(crate) mod twist_bevel_handles;
+#[cfg(test)]
+pub(crate) mod work_plane_tests;
 
 #[cfg(test)]
 thread_local! {

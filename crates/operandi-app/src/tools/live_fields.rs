@@ -6,25 +6,25 @@
 //! Each tool's rows edit its `Parameters`; the rows every live tool shares
 //! sit around them: the title, the selected camera or light's channels (CL-14), Negative Scale (IT-04/05) and the
 //! Drop / Cancel buttons. One publish hands all of it to the editor.
-use super::*;
 use crate::form::Unit;
 use crate::tool_form::{self as tf, ToolFields, ToolForm};
+use crate::*;
 use operandi_core::camera_light::{CameraEdit, ItemChannelEdit, LightEdit, LightKind};
 
 /// The live tool's panel.
-pub(super) struct LiveFields;
+pub(crate) struct LiveFields;
 
 /// What the live panel edits: the tool's parameters plus the rows that
 /// belong to the scene rather than the tool.
 #[derive(Clone, PartialEq)]
-pub(super) struct LiveP {
-    pub(super) params: Parameters,
+pub(crate) struct LiveP {
+    pub(crate) params: Parameters,
     /// The selected camera or light's channels, in the units shown.
-    pub(super) channels: Vec<f64>,
+    pub(crate) channels: Vec<f64>,
 }
 
 /// The live tool this panel serves.
-pub(super) fn live_tool(app: &Operandi) -> Option<&Live> {
+pub(crate) fn live_tool(app: &Operandi) -> Option<&Live> {
     app.editor
         .session
         .live
@@ -40,7 +40,7 @@ fn params_mut(p: &mut LiveP) -> &mut Parameters {
 }
 
 /// The message for a refused field, naming it.
-pub(super) fn refusal(label: &str, error: impl std::fmt::Display) -> String {
+pub(crate) fn refusal(label: &str, error: impl std::fmt::Display) -> String {
     format!("{label}: {error}. Correct the field or Escape to revert.")
 }
 
@@ -154,7 +154,7 @@ fn configure(tool: Tool, p: Parameters) -> Command {
 }
 
 /// The live panel's title: the tool and the selection mode.
-pub(super) fn live_title<P>(app: &Operandi, tool: Tool) -> tf::Item<P> {
+pub(crate) fn live_title<P>(app: &Operandi, tool: Tool) -> tf::Item<P> {
     tf::Item::Title(format!(
         "{} · {:?}",
         app.editor.live_tool_label().unwrap_or(tool.label()),
@@ -163,7 +163,7 @@ pub(super) fn live_title<P>(app: &Operandi, tool: Tool) -> tf::Item<P> {
 }
 
 /// Drop Tool and Cancel, and the typing hint, under every live tool.
-pub(super) fn live_footer<P>(app: &Operandi, f: &mut ToolForm<P>) {
+pub(crate) fn live_footer<P>(app: &Operandi, f: &mut ToolForm<P>) {
     // CS-01/21: an armed tool says how to start it and offers Apply, which
     // runs it once with these values and leaves it armed (Extrude has its
     // own Apply row).
@@ -192,7 +192,7 @@ pub(super) fn live_footer<P>(app: &Operandi, f: &mut ToolForm<P>) {
 }
 
 /// One of the selected camera or light's channels (CL-14).
-pub(super) struct ChannelRow {
+pub(crate) struct ChannelRow {
     key: &'static str,
     label: &'static str,
     /// The value as stored.
@@ -223,7 +223,7 @@ fn num(
 }
 
 /// A distance in metres.
-pub(super) fn dist(
+pub(crate) fn dist(
     key: &str,
     label: &str,
     get: impl Fn(&Parameters) -> f64 + 'static,
@@ -233,7 +233,7 @@ pub(super) fn dist(
 }
 
 /// A plain number shown with no unit.
-pub(super) fn plain(
+pub(crate) fn plain(
     key: &str,
     label: &str,
     get: impl Fn(&Parameters) -> f64 + 'static,
@@ -243,7 +243,7 @@ pub(super) fn plain(
 }
 
 /// Three fields for a vector in `unit` (suffix `suffix`).
-pub(super) fn vec3(
+pub(crate) fn vec3(
     f: &mut Form,
     key: &str,
     label: &str,
@@ -354,7 +354,7 @@ fn uv_tool_form(tool: Tool, p: &Parameters, f: &mut Form) {
 }
 
 /// A dropdown over the parameters.
-pub(super) fn pick<T: PartialEq + Clone + 'static>(
+pub(crate) fn pick<T: PartialEq + Clone + 'static>(
     key: &str,
     label: &str,
     options: &[(T, &str)],
@@ -365,7 +365,7 @@ pub(super) fn pick<T: PartialEq + Clone + 'static>(
 }
 
 /// A whole number from `lo` to `hi`, refused with `refusal`.
-pub(super) fn whole(
+pub(crate) fn whole(
     key: &str,
     label: &str,
     range: (f64, f64),
@@ -377,7 +377,7 @@ pub(super) fn whole(
 }
 
 /// A checkbox over the parameters.
-pub(super) fn check(
+pub(crate) fn check(
     key: &str,
     label: &str,
     get: impl Fn(&Parameters) -> bool + 'static,
@@ -391,7 +391,7 @@ pub(super) fn check(
 /// values as its option labels. Integers pick the options in the panel's
 /// order, which is the reference order (spec v1.1): planeHandle none,
 /// move, scale; hauling global, local; uvs none, u, v.
-pub(super) fn edge_extend_attr(attr: &str, value: &str) -> (String, String) {
+pub(crate) fn edge_extend_attr(attr: &str, value: &str) -> (String, String) {
     let key = match attr.to_ascii_lowercase().as_str() {
         "offx" => "delta0",
         "offy" => "delta1",
@@ -503,7 +503,7 @@ fn greyed_check(key: &str, label: &str, on: bool, why: &str) -> tf::Field<Parame
 /// Use Material and Material Name for Vertex Bevel, Vertex Extrude and
 /// Edge Extrude (VTO-T02/T03, extrude-2026-11-05; defaults off and
 /// empty). The name is applied as typed, like Polygon Bevel's (BV-R16).
-pub(super) fn vertex_material_fields(p: &Parameters, f: &mut Form) {
+pub(crate) fn vertex_material_fields(p: &Parameters, f: &mut Form) {
     f.field(
         check(
             "vertex_use_material",
@@ -526,7 +526,7 @@ pub(super) fn vertex_material_fields(p: &Parameters, f: &mut Form) {
 
 /// Slide options shared by Edge Slide and Vertex Slide (tool audit Tier
 /// 1; provisional readings TA1-Q04..Q06).
-pub(super) fn slide_extras(p: &Parameters, f: &mut Form, edges: bool) {
+pub(crate) fn slide_extras(p: &Parameters, f: &mut Form, edges: bool) {
     f.separator().field(
         check(
             "slide_stop_negative",
@@ -605,7 +605,7 @@ pub(super) fn slide_extras(p: &Parameters, f: &mut Form, edges: bool) {
 impl Operandi {
     /// A field's name in messages: the long name where the row label is
     /// short ("+/−", an axis letter), else the label.
-    pub(super) fn field_name(key: &str, label: &str) -> String {
+    pub(crate) fn field_name(key: &str, label: &str) -> String {
         let known = matches!(
             key,
             "bevel_segments"
@@ -631,6 +631,29 @@ impl Operandi {
         } else {
             label.into()
         }
+    }
+
+    /// #184 Duplicate Mode: what Ctrl+Shift on a handle copies the selected
+    /// items as. Items mode only; a component drag copies polygons (HM-06),
+    /// so it's greyed there (UIC-117).
+    fn duplicate_mode_field(&self) -> tf::Field<Parameters> {
+        use operandi_core::transform_duplicate::TransformDuplicate;
+        let options: Vec<(TransformDuplicate, &str)> = TransformDuplicate::ALL
+            .iter()
+            .map(|m| (*m, m.label()))
+            .collect();
+        pick(
+            "transform_duplicate",
+            "Duplicate Mode",
+            &options,
+            |p| p.transform_duplicate,
+            |p, m| p.transform_duplicate = m,
+        )
+        .enabled_if(
+            self.editor.scene.selection.mode == Mode::Item,
+            "Ctrl+Shift in Vertex, Edge or Polygon mode copies the selected polygons",
+        )
+        .tip("What Ctrl+Shift dragging a handle makes before it moves: Duplicate copies the selected items, Instance makes Mesh Instances of the selected meshes. The originals stay where they are.")
     }
 
     fn center_axis_note(&self) -> String {
@@ -935,7 +958,8 @@ impl Operandi {
                     |p| p.scale_delta,
                     |p, a, v| p.scale_delta[a] = v,
                 );
-                f.note(self.center_axis_note())
+                f.field(self.duplicate_mode_field())
+                    .note(self.center_axis_note())
                     .note("Scale, Rotate, then Move");
             }
             // Size Absolute (snaps-precision C): Absolute is the base size,
@@ -1042,6 +1066,7 @@ impl Operandi {
                         },
                     );
                 }
+                f.field(self.duplicate_mode_field());
                 f.note(self.center_axis_note()).note(
                     if self.editor.scene.selection.mode == Mode::Item {
                         "Editing item transform"
@@ -1404,7 +1429,7 @@ impl Operandi {
     /// or light, its own channels (area Width and Height, spot Cone Angle
     /// and Soft Edge, camera Focal Length and Focus Distance, point
     /// Radius; directional none). Each change is a tweak of the tool.
-    pub(super) fn channel_rows(&self) -> Vec<ChannelRow> {
+    pub(crate) fn channel_rows(&self) -> Vec<ChannelRow> {
         let live = live_tool(self).map(|l| l.tool);
         let scene = &self.editor.scene;
         if !live.is_some_and(operandi_core::camera_light::tool_shows_item_channels)
@@ -1572,7 +1597,7 @@ impl Operandi {
 
 /// Edge Slide and Vertex Slide's Interpolation: switching resets the
 /// amount to 0.
-pub(super) fn interpolation(key: &str) -> tf::Field<Parameters> {
+pub(crate) fn interpolation(key: &str) -> tf::Field<Parameters> {
     pick(
         key,
         "Interpolation",

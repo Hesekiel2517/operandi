@@ -120,6 +120,8 @@ pub enum Command {
     HeatWeight(crate::heat_weight::HeatWeightOptions),
     /// Auto Part by Distance (`operandi.autoPart`, auto_part.rs): one step.
     AutoPart(crate::auto_part::AutoPartOptions),
+    /// Straight Skeleton (`poly.skeleton`, skeleton_tool.rs): one step.
+    Skeleton(crate::SkeletonOptions),
     /// Select tab tools (select_tools.rs, SL-xx): one undo step that
     /// changes only the selection.
     SelectTool(crate::select_tools::SelectRequest),
@@ -128,6 +130,13 @@ pub enum Command {
     /// Freeze Replicator (replicator.rs, G8 RP-5): the selected Replicator
     /// becomes instance items in its group.
     FreezeReplicator,
+    /// Assign Instance Ids (replicator.rs, Replicators 2.0 phase 0): the
+    /// selected Replicator's points get stable instance ids.
+    AssignReplicaIds,
+    /// Convert to Instancer (replicator.rs, best_fit.rs): the selected
+    /// meshes that are copies of the primary selected mesh become points
+    /// of one new Replicator of it (best_fit.rs).
+    ConvertToReplicator,
     /// A Replicator's settings (Properties, replicator.rs, G8 RP-2).
     SetReplicator {
         item: u64,
@@ -137,6 +146,10 @@ pub enum Command {
     VertexNormals(Box<crate::vertex_normals::NormalCommand>),
     /// The scene's Guides (guides.rs, G9 GD-1..GD-3).
     SetGuides(Box<crate::guides::Guides>),
+    /// Add a Reference item or make one local (reference_item.rs).
+    Reference(crate::reference_item::ReferenceEdit),
+    /// Switch a USD variant (usd_variant_switch.rs, #230): one undo step.
+    UsdVariant(Box<crate::preset::usd_variant_switch::VariantSwitch>),
     /// One Mesh Paint click or stroke (mesh_paint.rs, MP-16).
     MeshPaint(Box<crate::mesh_paint::MeshPaintStroke>),
     /// Diagonal Re-Direct (diagonal_redirect.rs, MT4).
@@ -355,8 +368,9 @@ pub enum Command {
         item: u64,
         splats: Box<crate::splat_item::SplatItem>,
     },
-    /// A proxy mesh for Gaussian Splats `item`: a child mesh item of these
-    /// points (in the item's space), set as its Proxy, one undo step.
+    /// A proxy mesh for Gaussian Splats or VDB Volume `item`: a child mesh
+    /// item of these points (in the item's space), set as its Proxy, one
+    /// undo step.
     MakeSplatProxy {
         item: u64,
         points: Vec<glam::DVec3>,
@@ -493,6 +507,11 @@ pub enum Command {
     /// POP-PHY-10 Duplicate: a coincident copy of the selected item, named
     /// "Name (2)" (the next free number), alone selected.
     DuplicateItem,
+    /// #184 / IT-PHY-04: before a Ctrl+Shift handle drag of a transform
+    /// tool, copies of every selected item (Duplicate) or instances of the
+    /// selected mesh items (Instance), in place; the copies end up
+    /// selected (transform_duplicate.rs).
+    DuplicateForDrag(crate::transform_duplicate::TransformDuplicate),
     /// DX-38 Instance: an instance of each selected mesh item in the same
     /// place (duplicate_items.rs); the instances end up selected.
     InstanceItems,

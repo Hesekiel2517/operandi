@@ -1,5 +1,6 @@
-//! Interchange formats: OBJ, STL, glTF/GLB, PLY, Alembic, 3MF, FBX and
-//! VideoScape GEO import and export, plus SVG, STEP and IGES export. These are general-purpose formats with public
+//! Interchange formats: OBJ, STL, glTF/GLB, PLY, Alembic, 3MF, FBX,
+//! LightWave LWO and VideoScape GEO import and export, SVG import (as curves) and
+//! export, plus STEP and IGES export. These are general-purpose formats with public
 //! descriptions, not Modo behavior; nothing here claims Modo parity.
 //!
 //! Import always builds a complete, validated scene before anything is
@@ -30,11 +31,21 @@ mod gltf_write;
 #[cfg(test)]
 mod gltf_write_tests;
 mod iges;
+mod lwo;
+#[cfg(test)]
+mod lwo_tests;
+mod lwo_write;
+mod lws;
+#[cfg(test)]
+mod lws_tests;
 mod obj;
 mod ply;
 mod step;
 mod stl;
 mod svg;
+mod svg_read;
+#[cfg(test)]
+mod svg_read_tests;
 #[cfg(test)]
 mod tests;
 mod threemf;
@@ -80,9 +91,15 @@ pub enum ExportFormat {
     Step,
     /// IGES 5.3: the same faces as untrimmed B-spline surfaces (`iges.rs`).
     Iges,
+    /// LightWave object, LWO2 (`lwo_write.rs`): layers, pivots, maps and
+    /// surfaces.
+    Lwo,
+    /// LightWave scene (`lws.rs`): items, hierarchy, lights and cameras,
+    /// with the meshes in an .lwo beside it.
+    Lws,
 }
 impl ExportFormat {
-    pub const ALL: [ExportFormat; 19] = [
+    pub const ALL: [ExportFormat; 21] = [
         Self::Obj,
         Self::StlBinary,
         Self::StlAscii,
@@ -102,6 +119,8 @@ impl ExportFormat {
         Self::ThreeMf,
         Self::Step,
         Self::Iges,
+        Self::Lwo,
+        Self::Lws,
     ];
     /// Menu and panel title.
     pub fn label(self) -> &'static str {
@@ -125,6 +144,8 @@ impl ExportFormat {
             Self::ThreeMf => "3D Manufacturing (.3mf)",
             Self::Step => "STEP (.step)",
             Self::Iges => "IGES (.iges)",
+            Self::Lwo => "LWO (.lwo)",
+            Self::Lws => "LWS Scene (.lws)",
         }
     }
     pub fn extension(self) -> &'static str {
@@ -146,6 +167,8 @@ impl ExportFormat {
             Self::ThreeMf => "3mf",
             Self::Step => "step",
             Self::Iges => "iges",
+            Self::Lwo => "lwo",
+            Self::Lws => "lws",
         }
     }
     /// One of the USD formats, which keep the scene's structure.
@@ -170,7 +193,7 @@ pub fn has_usd_exporter() -> bool {
 
 /// scene.saveAs `format:` values, in `command_registry::EXPORT_FORMATS`
 /// order.
-pub const SCRIPT_EXPORT_FORMATS: [ExportFormat; 19] = [
+pub const SCRIPT_EXPORT_FORMATS: [ExportFormat; 21] = [
     ExportFormat::Obj,
     ExportFormat::StlBinary,
     ExportFormat::StlAscii,
@@ -190,6 +213,8 @@ pub const SCRIPT_EXPORT_FORMATS: [ExportFormat; 19] = [
     ExportFormat::ThreeMf,
     ExportFormat::Step,
     ExportFormat::Iges,
+    ExportFormat::Lwo,
+    ExportFormat::Lws,
 ];
 
 /// The export format a file name's extension names: the first in
@@ -223,8 +248,9 @@ pub fn script_export_format(name: &str) -> Option<ExportFormat> {
 
 /// Extensions accepted by `import`, lower case. The USD ones need the
 /// app's USD reader (`set_usd_importer`).
-pub const IMPORT_EXTENSIONS: [&str; 13] = [
-    "obj", "stl", "gltf", "glb", "geo", "ply", "fbx", "abc", "3mf", "usd", "usda", "usdc", "usdz",
+pub const IMPORT_EXTENSIONS: [&str; 17] = [
+    "obj", "stl", "gltf", "glb", "geo", "ply", "fbx", "abc", "3mf", "lwo", "lws", "usd", "usda",
+    "usdc", "usdz", "svg", "svgz",
 ];
 
 /// The USD file extensions, lower case.
@@ -273,6 +299,9 @@ pub struct UsdImportOptions {
     /// Where pictures packed in a .usdz are unpacked: the scene's project
     /// folder when it has one, else `<file>_textures` beside the file.
     pub texture_folder: Option<std::path::PathBuf>,
+    /// Load every payload (on), or open fast and leave them out, each
+    /// payload prim showing as a box to load later (#230).
+    pub load_payloads: bool,
 }
 impl Default for UsdImportOptions {
     fn default() -> Self {
@@ -286,6 +315,7 @@ impl Default for UsdImportOptions {
             graphs_file: None,
             instances: true,
             texture_folder: None,
+            load_payloads: true,
         }
     }
 }
@@ -421,6 +451,22 @@ pub fn import_with(path: &Path, usd: &UsdImportOptions) -> Result<Imported> {
             return Ok(Imported { scene, notes });
         }
         "geo" => geo::read(&bytes, &stem, &mut notes)?,
+        // LightWave objects keep their layers, pivots, maps and surfaces
+        // (lwo.rs), so they build their own scene.
+        "lwo" => {
+            let scene = lwo::import(&bytes, path, turn, &mut notes)?;
+            return Ok(Imported { scene, notes });
+        }
+        // LightWave scenes load the objects they name (lws.rs).
+        "lws" => {
+            let scene = lws::import(&bytes, path, turn, &mut notes)?;
+            return Ok(Imported { scene, notes });
+        }
+        // SVG drawings come in as curves, at their real size (svg_read.rs).
+        "svg" | "svgz" => {
+            let scene = svg_read::import(&bytes, &stem, turn, &mut notes)?;
+            return Ok(Imported { scene, notes });
+        }
         // PLY carries no unit; read as metres like glTF.
         "ply" => scaled(ply::read(&bytes, &stem, &mut notes)?, FileUnit::Meters),
         // ufbx has already converted the file to Y-up metres.
@@ -670,6 +716,18 @@ pub fn export(path: &Path, scene: &Scene, format: ExportFormat) -> Result<Export
     if matches!(format, ExportFormat::Step | ExportFormat::Iges) {
         return cad::export(path, scene, format);
     }
+    // LightWave keeps layers, pivots and hierarchy: items aren't flattened
+    // and hidden items are written as hidden layers.
+    if format == ExportFormat::Lwo {
+        let mut report = ExportReport::default();
+        let data = lwo_write::write(scene, &mut report, lwo_write::Places::World)?;
+        write_atomic(path, &data)?;
+        return Ok(report);
+    }
+    // A LightWave scene writes its meshes to an .lwo beside it (lws.rs).
+    if format == ExportFormat::Lws {
+        return lws::export(path, scene);
+    }
     // glTF keeps the hierarchy (gltf_write): items aren't baked.
     if matches!(format, ExportFormat::Gltf | ExportFormat::Glb) {
         let mut notes = Vec::new();
@@ -772,6 +830,8 @@ pub fn export(path: &Path, scene: &Scene, format: ExportFormat) -> Result<Export
             return Ok(report);
         }
         ExportFormat::Lxo => unreachable!("LXO returns through export_lxo above"),
+        ExportFormat::Lwo => unreachable!("LWO returns through lwo_write above"),
+        ExportFormat::Lws => unreachable!("LWS returns through lws::export above"),
         ExportFormat::Step | ExportFormat::Iges => {
             unreachable!("STEP and IGES return through cad::export above")
         }

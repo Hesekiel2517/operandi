@@ -5,11 +5,21 @@ mod activate;
 mod command;
 mod context;
 mod dispatch;
+mod dispatch_commands;
+mod dispatch_items;
+mod dispatch_routes;
 mod finish;
 mod history;
 mod live_tool;
 mod parameters;
 mod preview;
+mod preview_deform;
+mod preview_edges;
+mod preview_extrude;
+mod preview_polygons;
+mod preview_primitives;
+mod preview_transform;
+mod preview_vertices;
 mod tool;
 
 pub use command::Command;
@@ -185,10 +195,13 @@ pub struct Editor {
     /// Cut/Copy's app-wide clipboard (clipboard.rs); not scene data and
     /// not undone.
     pub clipboard: Option<Box<crate::Clipboard>>,
-    /// Memory free for the app now, in bytes; Subdivide refuses a result
-    /// that needs more (`Editor::subdivide_estimate`). The app sets it;
-    /// without it (scripts, tests) nothing is checked.
+    /// Memory free for the app now, in bytes (the undo history's budget).
+    /// The app sets it; without it (scripts, tests) nothing is checked.
     pub free_memory: FreeMemory,
+    /// All of the computer's memory, in bytes: Subdivide refuses a result
+    /// that needs more (`Editor::subdivide_estimate`); without it, more
+    /// than `free_memory`. The app sets it with `free_memory`.
+    pub total_memory: FreeMemory,
     /// The kit commands this session has on (kit API 2; kit_commands.rs).
     /// The app sets it before lines run, as with `free_memory`: scenes
     /// replace the editor.
@@ -230,6 +243,10 @@ pub struct Editor {
     /// What the last Reset or Freeze skipped, for the status line
     /// (item_transform_ops.rs, spec section 7).
     pub transform_note: Option<String>,
+    /// Why the selection on a Mesh Stack was cleared or not captured
+    /// (MSS-32, MSS-41, mesh_stack_selection.rs); the app shows and
+    /// clears it.
+    pub stack_selection_note: Option<String>,
 }
 pub const BACKDROP_NO_GEOMETRY: &str =
     "A Backdrop has no geometry to edit; select a mesh, or use Move, Rotate or Scale on it";

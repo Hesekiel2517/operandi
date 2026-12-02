@@ -4,8 +4,8 @@
 // operandi-hydra: Operandi's Hydra renderer kit helper.
 //
 //   operandi-hydra usd <file.usd> <out.exr|out.png> [--width W] [--height H] [--camera /Path]
-//       Render a USD file with Storm (a camera in the file, else one that
-//       frames the whole stage).
+//       Render a USD file with Storm, or the delegate OPERANDI_KIT_RENDERER
+//       names (a camera in the file, else one that frames the whole stage).
 //   operandi-hydra stats <image.exr|png>
 //       Print a picture's size, how much of it is covered (alpha > 0.5),
 //       its mean colour and its centre pixel: the smoke tests read this.
@@ -13,12 +13,22 @@
 //   operandi-hydra render <snapshot folder> <output folder>
 //       Renderer-kit helper protocol 2 (docs/guide/src/kits/renderers.md):
 //       read the render snapshot, build a USD stage from it in memory,
-//       render it with Storm and write combined.exr.
+//       render it with the Hydra delegate OPERANDI_KIT_RENDERER names
+//       (Storm by default) and write combined.exr and the other outputs
+//       asked for that the delegate makes.
+//   operandi-hydra live <session folder>
+//       A live session for one 3D view (renderers.md, "Live sessions"):
+//       the scene and then its changes on stdin, pictures back through a
+//       shared file in the session folder.
+//   operandi-hydra list
+//       The installed Hydra delegates as JSON: one Renderer entry each,
+//       with their settings and outputs ("Listing renderers" there).
 //
 // docs/guide/src/kits/hydra.md describes the kit.
 #include "helper.h"
 #include "stage.h"
 
+#include <pxr/base/js/value.h>
 #include <pxr/imaging/hio/image.h>
 #include <pxr/usd/usdGeom/camera.h>
 
@@ -30,6 +40,11 @@
 #include <iostream>
 #include <sstream>
 
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 PXR_NAMESPACE_USING_DIRECTIVE
 using namespace operandi_hydra;
 
@@ -39,6 +54,8 @@ namespace fs = std::filesystem;
 
 int usage() {
     std::cerr << "usage: operandi-hydra render <snapshot folder> <output folder>\n"
+                 "       operandi-hydra live <session folder>\n"
+                 "       operandi-hydra list\n"
                  "       operandi-hydra usd <file.usd> <out.exr|out.png> [--width W] [--height H] "
                  "[--camera /Path]\n"
                  "       operandi-hydra stats <image>\n";
@@ -86,14 +103,25 @@ int render_usd_file(int argc, char** argv) {
         }
     }
     request.camera_light_if_unlit = true;
-    Picture picture;
+    // OPERANDI_KIT_RENDERER picks another installed delegate (Storm when unset).
+    if (const char* wanted = std::getenv("OPERANDI_KIT_RENDERER"); wanted && *wanted) {
+        Delegate delegate;
+        if (!delegate_named(wanted, &delegate)) {
+            std::cerr << "Hydra: no render delegate called " << wanted
+                      << " is installed beside the helper\n";
+            return 1;
+        }
+        request.plugin = delegate.plugin;
+    }
+    RenderResult result;
     std::string error;
-    if (!render_with_storm(request, &picture, &error) || !write_picture(picture, output, &error)) {
+    if (!render_with_hydra(request, &result, &error) ||
+        !write_picture(result.combined, output, &error)) {
         std::cerr << error << "\n";
         return 1;
     }
-    std::cout << "Rendered " << input << " to " << output << " (" << picture.width << "x"
-              << picture.height << ")\n";
+    std::cout << "Rendered " << input << " to " << output << " (" << result.combined.width << "x"
+              << result.combined.height << ")\n";
     return 0;
 }
 
@@ -121,7 +149,7 @@ int render_snapshot(int argc, char** argv) {
     Snapshot snapshot;
     std::string error;
     if (!read_snapshot(snapshot_dir.string(), &snapshot, &error)) {
-        std::cerr << "Storm (Hydra): " << error << "\n";
+        std::cerr << "Hydra: " << error << "\n";
         return 1;
     }
     say("status", "Building the USD stage");
@@ -129,7 +157,7 @@ int render_snapshot(int argc, char** argv) {
     if (const char* cache = std::getenv("OPERANDI_KIT_CACHE")) options.cache_dir = cache;
     BuiltScene scene;
     if (!build_stage(snapshot, options, &scene, &error)) {
-        std::cerr << "Storm (Hydra): the snapshot couldn't be read: " << error << "\n";
+        std::cerr << "Hydra: the snapshot couldn't be read: " << error << "\n";
         return 1;
     }
     say("progress", "0.1");
@@ -157,39 +185,89 @@ int render_snapshot(int argc, char** argv) {
         return 0;
     }
 
-    say("status", "Rendering with Storm");
+    Delegate delegate;
+    const char* wanted = std::getenv("OPERANDI_KIT_RENDERER");
+    if (!delegate_named(wanted ? wanted : "", &delegate)) {
+        std::cerr << "Hydra: no render delegate called " << wanted
+                  << " is installed beside the helper\n";
+        return 1;
+    }
+    say("status", "Rendering with " + delegate.label);
     RenderRequest request;
+    request.plugin = delegate.plugin;
+    request.segment_colours = scene.segment_colours;
+    if (const JsObject* render = object_at(snapshot.json, "render")) {
+        if (const JsArray* outputs = array_at(*render, "outputs")) {
+            for (const JsValue& o : *outputs) {
+                if (o.IsString() && o.GetString() != "combined") request.outputs.push_back(o.GetString());
+            }
+        }
+        if (const JsObject* settings = object_at(*render, "renderer_settings")) {
+            for (const auto& [key, v] : *settings) {
+                if (v.IsBool()) request.settings[key] = VtValue(v.GetBool());
+                else if (v.IsInt()) request.settings[key] = VtValue(int(v.GetInt()));
+                else if (v.IsReal()) request.settings[key] = VtValue(v.GetReal());
+                else if (v.IsString()) request.settings[key] = VtValue(v.GetString());
+            }
+        }
+    }
     request.stage = scene.stage;
     request.camera = scene.camera;
     request.width = scene.width;
     request.height = scene.height;
     request.clear = scene.clear;
     request.dome_visible = scene.dome_visible;
+    request.shadows = scene.casts_shadows;
+    request.shadows_beyond_distant = scene.shadows_beyond_distant;
     request.cancelled = cancelled;
     request.progress = [](float p) {
         std::ostringstream text;
         text << 0.1f + 0.8f * p;
         say("progress", text.str());
     };
-    Picture picture;
-    if (!render_with_storm(request, &picture, &error)) {
-        std::cerr << "Storm (Hydra): " << error << "\n";
+    // In-progress pictures (helper protocol 2's `partial:` line): two files
+    // in turn, each written under another name and renamed, so Operandi
+    // never reads one half written or while it's being replaced.
+    int partial_count = 0;
+    request.partial = [&](const Picture& picture) {
+        const std::string name = "partial-" + std::to_string(partial_count++ % 2) + ".exr";
+        const fs::path temporary = output / ("writing-" + name);
+        std::string why;
+        if (!write_picture(picture, temporary.string(), &why)) return;
+        std::error_code renamed;
+        fs::rename(temporary, output / name, renamed);
+        if (!renamed) say("partial", name);
+    };
+    RenderResult result;
+    if (!render_with_hydra(request, &result, &error)) {
+        std::cerr << delegate.label << ": " << error << "\n";
         return 1;
     }
-    say("status", "Writing the picture");
-    // Written under another name, then renamed: Operandi never sees half a
-    // file.
-    const fs::path partial = output / "combined.partial.exr";
-    if (!write_picture(picture, partial.string(), &error)) {
-        std::cerr << "Storm (Hydra): " << error << "\n";
+    for (const std::string& note : result.notes) say("note", note);
+    say("status", "Writing the pictures");
+    // Each written under another name, then renamed: Operandi never sees
+    // half a file. combined goes last; the others first.
+    auto save = [&](const std::string& name, const Picture& picture) {
+        const fs::path partial = output / (name + ".partial.exr");
+        if (!write_picture(picture, partial.string(), &error)) return false;
+        fs::rename(partial, output / (name + ".exr"), ec);
+        if (ec) {
+            error = "couldn't save " + name + ".exr: " + ec.message();
+            return false;
+        }
+        say("picture", name);
+        return true;
+    };
+    for (const auto& [name, picture] : result.outputs) {
+        if (!save(name, picture)) {
+            std::cerr << delegate.label << ": " << error << "\n";
+            return 1;
+        }
+    }
+    if (!save("combined", result.combined)) {
+        std::cerr << delegate.label << ": " << error << "\n";
         return 1;
     }
-    fs::rename(partial, output / "combined.exr", ec);
-    if (ec) {
-        std::cerr << "Storm (Hydra): couldn't save combined.exr: " << ec.message() << "\n";
-        return 1;
-    }
-    say("picture", "combined");
     say("progress", "1");
     return 0;
 }
@@ -230,10 +308,13 @@ int image_stats(int argc, char** argv) {
         if (value(p * 4 + 3) > 0.5f) ++covered;
     }
     const size_t centre = (size_t(height / 2) * width + width / 2) * 4;
-    std::printf("size %d %d covered %.4f mean %.5f %.5f %.5f centre %.5f %.5f %.5f %.5f\n", width,
-                height, double(covered) / pixels, sum[0] / pixels, sum[1] / pixels,
-                sum[2] / pixels, value(centre), value(centre + 1), value(centre + 2),
-                value(centre + 3));
+    char line[256];
+    std::snprintf(line, sizeof line,
+                  "size %d %d covered %.4f mean %.5f %.5f %.5f centre %.5f %.5f %.5f %.5f", width,
+                  height, double(covered) / pixels, sum[0] / pixels, sum[1] / pixels,
+                  sum[2] / pixels, value(centre), value(centre + 1), value(centre + 2),
+                  value(centre + 3));
+    std::cout << line << std::endl;
     return 0;
 }
 
@@ -241,10 +322,15 @@ int image_stats(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     if (argc < 2) return usage();
+    // Render delegates may print to stdout (Arnold's log does); only the
+    // helper's own lines may reach Operandi there.
+    protect_protocol_stdout();
     setup_plugins(argv[0]);
     const std::string mode = argv[1];
     if (mode == "render") return render_snapshot(argc, argv);
     if (mode == "usd") return render_usd_file(argc, argv);
     if (mode == "stats") return image_stats(argc, argv);
+    if (mode == "list" && argc == 2) return list_delegates();
+    if (mode == "live" && argc == 3) return run_live(argv[2]);
     return usage();
 }

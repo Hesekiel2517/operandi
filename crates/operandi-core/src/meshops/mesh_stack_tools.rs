@@ -1470,6 +1470,7 @@ impl TypedOp for LinearCloneOp {
             offset: DVec3::new(self.off_x, self.off_y, self.off_z),
             scale: DVec3::new(self.scl_x, self.scl_y, self.scl_z) * 100.,
             rotate: DVec3::new(self.ang_p, self.ang_h, self.ang_b) * (180. / std::f64::consts::PI),
+            between: self.between,
             copies: copies(self.replace, self.flip, self.merge, self.dist)?,
         };
         let faces: Vec<usize> = ctx
@@ -2043,6 +2044,7 @@ impl TypedOp for SmoothOp {
             "Strength and Sharp Angle",
         )?;
         let o = crate::deform::SmoothOptions {
+            method: crate::deform::SmoothMethod::Average,
             strength: self.strn,
             iterations: self.iter,
             lock_boundary: self.lock_bound,

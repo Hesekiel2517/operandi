@@ -85,7 +85,8 @@ An `Item` is one entry in the Items list. Every item, whatever its kind,
 has the same struct:
 
 - `id: u64` (stable for the item's life), `name`, `visible`, `transform`
-  (`translation`, `rotation` in radians, `scale`, and the rotation order).
+  (`translation`, `rotation` in radians, `scale`, the rotation order, and
+  `shear`, the item's lean, left out when zero).
 - `parent: Option<u64>`: the hierarchy. There is no tree structure in
   memory: `items` is flat and each item names its parent's id (`None` is a
   root). Siblings keep their order in `items`, so list order is the order
@@ -418,7 +419,9 @@ header.
 
 Other formats (OBJ, glTF, FBX, USD, LXO and the rest) are importers and
 exporters that convert to and from this `Scene`; see
-[FILE_FORMATS.md](FILE_FORMATS.md).
+[FILE_FORMATS.md](FILE_FORMATS.md). USD stays an interchange format, not
+the native one; why, and how imported items will keep their USD origin, is
+in [USD_DIRECTION.md](USD_DIRECTION.md).
 
 ## Rules of thumb for contributors
 

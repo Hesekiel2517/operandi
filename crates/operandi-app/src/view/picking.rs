@@ -82,7 +82,7 @@ struct Part {
 type Rank = (usize, usize);
 
 #[derive(Default)]
-pub(super) struct Surface {
+pub(crate) struct Surface {
     /// Visible items' parts in scene order.
     parts: Vec<std::sync::Arc<Part>>,
     /// Item id -> index in `parts`.
@@ -99,6 +99,9 @@ pub(super) struct Surface {
 struct PartKey {
     item: operandi_core::Item,
     matrix: glam::DMat4,
+    /// Whether its smooth surface was asked for (subdivision_view.rs
+    /// `evaluates`: in a big scene only for the meshes being edited).
+    smooth: bool,
 }
 /// Reuse while the scene's items are equal: the surface depends only on
 /// their meshes, placements and visibility, never on the selection, so
@@ -122,7 +125,7 @@ const KEPT: usize = 2;
 /// One item's part, with what it was built from.
 type KeptPart = (PartKey, std::sync::Arc<Part>);
 #[derive(Default)]
-pub(super) struct SurfaceCache {
+pub(crate) struct SurfaceCache {
     // Interior mutability so click handlers (which borrow the app
     // immutably) share it instead of building a fresh surface per click.
     // The last `KEPT` surfaces, the latest first.
@@ -136,6 +139,8 @@ pub(super) struct SurfaceCache {
     builds: std::cell::Cell<u64>,
     /// Item parts built so far (each surface build reuses the others).
     part_builds: std::cell::Cell<u64>,
+    /// The subdivision cache's `epoch` the kept surfaces were built at.
+    epoch: std::cell::Cell<u64>,
 }
 impl SurfaceCache {
     pub fn builds(&self) -> u64 {
@@ -172,6 +177,13 @@ impl SurfaceCache {
         scene: &Scene,
         smooth: &crate::subdivision_view::SubdivisionCache,
     ) -> std::sync::Arc<Surface> {
+        // The items whose surface is evaluated change with the meshes
+        // being edited in a big scene: the kept surfaces go, and their
+        // parts are built again where an item's `smooth` changed.
+        let epoch = smooth.epoch();
+        if self.epoch.replace(epoch) != epoch {
+            self.entry.borrow_mut().clear();
+        }
         {
             let mut entry = self.entry.borrow_mut();
             if let Some(k) = entry
@@ -188,17 +200,18 @@ impl SurfaceCache {
         let mut parts = self.parts.borrow_mut();
         let mut kept = std::collections::HashMap::with_capacity(parts.len());
         let surface = std::sync::Arc::new(Surface::assemble(scene, |item, matrix| {
+            let evaluates = smooth.evaluates(item);
             let mut had = parts.remove(&item.id).unwrap_or_default();
-            let entry = match had
-                .iter()
-                .position(|(key, _)| key.matrix == matrix && key.item == *item)
-            {
+            let entry = match had.iter().position(|(key, _)| {
+                key.matrix == matrix && key.smooth == evaluates && key.item == *item
+            }) {
                 Some(k) => had.remove(k),
                 None => {
                     self.part_builds.set(self.part_builds.get() + 1);
                     let key = PartKey {
                         item: item.clone(),
                         matrix,
+                        smooth: evaluates,
                     };
                     (
                         key,
@@ -273,13 +286,27 @@ fn same_picked(stored: &[operandi_core::Item], scene: &Scene) -> bool {
 
 impl crate::Operandi {
     /// The surface viewport picking and snapping read: the evaluated
-    /// scene's Pick view (AR-01, `operandi_core::evaluate`), which is the
-    /// document scene until picking can map results back to Base Mesh
-    /// elements (AR-04).
+    /// scene's Pick view (AR-01, `operandi_core::evaluate`): the document
+    /// scene, except that in a component mode the active mesh with a
+    /// Mesh Stack is picked on its geometry at the selected row (MSS-31,
+    /// `mesh_stack_selection.rs`).
     pub(crate) fn pick_surface(&self) -> std::sync::Arc<Surface> {
         let scene = self
             .editor
             .evaluated(operandi_core::evaluate::Purpose::Pick);
+        // Item mode picks what is drawn: an item whose Mesh Stack makes its
+        // mesh (a MeshBlend Item has none of its own) is hit on its shown
+        // result. Only the item is picked there, so nothing has to map
+        // back to Base Mesh elements; component modes keep the document's
+        // meshes (AR-04).
+        if self.editor.scene.selection.mode == operandi_core::Mode::Item
+            && let Some(shown) = self
+                .editor
+                .mesh_stack
+                .display_scene(&scene, self.editor.base_edit)
+        {
+            return self.surface_cache.get(&shown, &self.subdivision_cache);
+        }
         self.surface_cache.get(&scene, &self.subdivision_cache)
     }
 }
@@ -290,7 +317,7 @@ pub(crate) fn limit(items: &[u64]) -> Option<&[u64]> {
     (!items.is_empty()).then_some(items)
 }
 /// Convert a screen-space span fraction to its world-space fraction.
-pub(super) fn span_world_parameter(camera: &Camera, t: f32, za: f64, zb: f64) -> f64 {
+pub(crate) fn span_world_parameter(camera: &Camera, t: f32, za: f64, zb: f64) -> f64 {
     let t = t as f64;
     if camera.view == crate::camera::View::Perspective {
         (t / zb) / ((1. - t) / za + t / zb)

@@ -25,9 +25,17 @@ read [DATA_MODEL.md](DATA_MODEL.md). Paths are under `crates/`.
 
 ## Area folders
 
-Both crates file their source by area (2026-11-24). The folders are only
-for filing: each file's `mod` line in `lib.rs` / `main.rs` carries a
-`#[path]`, so module paths are still `crate::<module>`. A few systems that
+Every area folder has its own `README.md` (main files, how it fits, how
+to test it, gotchas); [START_HERE.md](START_HERE.md) is the way in.
+
+Both crates file their source by area (2026-11-24). Since untangle
+batches 5 and 6 (2026-11-29, 2026-12-01) every area folder is a real
+module: `<area>/mod.rs` declares the area's files (for `viewport/` and
+`command_registry/`, their own `viewport.rs` / `command_registry.rs`
+does), and `lib.rs` / `main.rs` re-export each of them under its old
+name, so `crate::<module>` (and `operandi_core::<module>`) paths still
+work. New code can name the full path, `crate::<area>::<module>`. The
+roots have no `#[path]` lines left. A few systems that
 were already split into their own folders (`editor/`, `command_registry/`,
 `viewport/`, `materialx/`, `subdivision/`, `layouts/`, `theme/` ...) stay
 at the top of `src/`.
@@ -35,6 +43,7 @@ at the top of `src/`.
 | `operandi-core/src/` | Holds |
 |---|---|
 | `anim/` | Animation: keys, curves, channels, scene time and the animation graph. |
+| `cable/` | Cable ops' core (from qkCableKit): frames, rings, junctions, profiles, strands, bundles, cable ties, materials, the growth tree, the cable simulation (rods, solver, pins, colliders, bake). |
 | `commands/` | Command plumbing: names, arguments, the record and history, undo memory, saving. |
 | `curve_tools/` | Curves, patches, pens, sketches, text and Solid Sketch. |
 | `deformers/` | Deformers, falloffs, Tweak and polygon hauls. |
@@ -72,7 +81,7 @@ at the top of `src/`.
 | `graphics/` | GPU drawing: scene buffers, subdivision, materials, grid, matcaps. |
 | `input_devices/` | Keyboard, mouse, tablet and 3D mouse input. |
 | `items/` | Item list, item properties, groups, mesh stack and replicators. |
-| `kits/` | The `operandi.kit.*` commands, loading kits at start-up, and running kit commands. |
+| `kits/` | The `operandi.kit.*` commands, loading kits at start-up, running kit commands, the install dialog and Kit Manager, the Kits menu and kit panels. |
 | `materials/` | Shading panel, materials and display shading. |
 | `menus/` | Menus: app, native, help, modeling and pie menus. |
 | `nodes/` | Node editor, graph editor and MaterialX UI. |
@@ -96,7 +105,7 @@ at the top of `src/`.
 
 | Job | Start here |
 |---|---|
-| Tool list, tool enum, every `Command` | `operandi-core/src/editor/`: `tool.rs` (`enum Tool`), `command.rs` (`enum Command`), `dispatch.rs` (runs a `Command`), `activate.rs`, `finish.rs` (Apply/Drop/Cancel), `history.rs` (undo), `preview.rs` (`preview_one` = per-tool geometry arm); `editor.rs` holds the `Editor` struct |
+| Tool list, tool enum, every `Command` | `operandi-core/src/editor/`: `tool.rs` (`enum Tool`), `command.rs` (`enum Command`), `dispatch.rs` (runs a `Command`), `activate.rs`, `finish.rs` (Apply/Drop/Cancel), `history.rs` (undo), `preview.rs` (`preview_one` = one line per tool; each tool's geometry is in a `preview_*.rs` file); `editor.rs` holds the `Editor` struct |
 | What a tool is (family, modes, layers, handles) | `operandi-core/src/tools/tool_card.rs` |
 | Preset buttons (Soft Move, Flex, Flare, Flip It ...): pipe layers + tool | `operandi-core/presets/factory-tool-presets.toml` (data), `operandi-core/src/tools/tool_preset.rs` (activate / drop rules) |
 | Drag controls (hauls): which value each mouse button drags per tool | `operandi-core/presets/factory-hauls.toml` (data), `operandi-core/src/tools/haul.rs` (axis lock, steps, feel numbers), `operandi-app/src/view/haul_view.rs` (viewport) |
@@ -134,13 +143,18 @@ at the top of `src/`.
 | Form Editor (layouts stage 7: System > Form Editor palette, tree/search/Find Form, properties, `operandi.form.*`), menus drawn from forms (`menu.*` forms, `menu_from_form`, `Action::Line`) | `operandi-app/src/window_layout/form_editor.rs`, `app_menu.rs`, `assets/forms/menu.*.json`, `command_handlers.rs` `menu_answers` |
 | Menus as forms: the whole menu bar (`menu.bar` and `menu.*` forms), live lists (`LISTS`), `{title}` placeholders, the in-window bar, menu snapshots | `operandi-app/src/menus/menu_forms.rs`, `menu_forms_tests.rs`, `menu_snapshots/`, `app_menu.rs`, `native_menu.rs`, `command_handlers.rs` `menu_commands` / `menu_answers` |
 | Pie menus as forms (UIC-308..313: shipped `pie.*` forms, sub-pies, the name in the centre, `operandi.pie.*`, `operandi.form.slot`/`swap`, Export/Import Pie, the Form Editor's ring) | `operandi-app/assets/forms/pie.*.json`, `operandi-app/src/menus/pie_menu.rs` (widget, gesture), `pie_forms.rs` (forms, commands, files), `window_layout/form_editor_pie.rs` (ring editor, Pick, icon picker), `window_layout/form_icons.rs` (custom icons, Pick, `operandi.form.pick`/`setIcon`/`chooseIcon`), `operandi-core/src/command_registry/commands/pies.rs` |
+| Viewport zones and the Windows pie (`pie.windows`: Left/Right/Lower Viewport around the view area, their content strips, kept per layout in window-zones.json; Preview and Render drawn in a zone; `operandi.layout.zone`) | `operandi-app/src/window_layout/window_pie.rs`, `operandi-layout/src/edge_dock.rs`, `render/preview_ui.rs` `preview_panel`, `files/image_viewer_ui.rs` `render_panel` |
 | Palettes (layouts stage 6: palette files, open/close toggle, Toggle Palettes, Layout > Windows/Palettes, floating views app-wide across switches, `layout.window`) | `operandi-app/src/window_layout/palettes.rs`, `assets/palettes/*.json`, `floating.rs` (side-panel palettes), `uv_editor.rs` |
 | Per-layout key maps (layouts stage 5: `keys` in a layout file, the effective `bindings`, `operandi.layout.setKey` / `clearKeys`; the Input Map's "Keys for" scope) | `operandi-app/src/window_layout/layout_keys.rs`, `input_map_editor.rs` |
 | User layouts, layout bar, quick switcher, pieces, content arrow (`operandi.layout.*`, `operandi.viewport.*`, `operandi.panel.kind`) | `operandi-app/src/window_layout/layouts_edit.rs` |
 | Final renders (Cycles) | `operandi-cycles/src/lib.rs`, `operandi-cycles/cycles/operandi_cycles.{h,cpp}` |
 | 3D painting (painting builds only): images, image commands, PSD | `operandi-paint/src/` (pixels, blend, io, psd), `operandi-core/src/painting/paint.rs`, `operandi-app/src/painting_ui/painting.rs`; vendored `vendor/craft-psd` |
 | MCP bridge | `operandi-mcp/src/bridge.rs`, `operandi-app/src/commands/mcp.rs` |
-| Python scripting (interpreter, `operandi` module, Script Console, switch) | `operandi-python/src/` (`lib.rs`, `embed.rs`, `operandi.py`), `operandi-app/src/commands/python_ui.rs`, `python_switch.rs`, `operandi-core/src/meshops/script_mesh.rs` |
+| Cable Geometry (curves to cable meshes) | `operandi-core/src/meshops/meshop_cable_geometry.rs`, core in `operandi-core/src/cable/cable_*.rs`; guide `docs/guide/src/curve/cable-geometry.md` |
+| Cable Grow (curves grow as lines along a tree) | `operandi-core/src/meshops/meshop_cable_grow.rs`, core in `operandi-core/src/cable/cable_grow_tree.rs`; guide `docs/guide/src/curve/cable-grow.md` |
+| Cable Sim (cable physics, baked into the step) | `operandi-core/src/meshops/meshop_cable_sim.rs` (op, Simulate, `cable.simulate`), core in `operandi-core/src/cable/cable_sim_*.rs`, bake rows `operandi-app/src/items/cable_sim_ui.rs`; guide `docs/guide/src/curve/cable-sim.md` |
+| Python scripting (interpreter, `operandi` module, Script Console) | `operandi-python/src/` (`lib.rs`, `embed.rs`, `operandi.py`), `operandi-app/src/commands/python_ui.rs`, `operandi-core/src/meshops/script_mesh.rs` |
+| Python Mesh Op (script op, sandbox, trust gate, `pymeshop_*` bridge tools, Properties) | `operandi-core/src/meshops/meshop_python.rs`, `python_presets/`, `operandi-python/src/meshop.rs`, `meshop_runtime.py`, `operandi-mcp/src/pymeshop.rs`, `operandi-app/src/items/python_meshop_ui.rs` |
 | Command records, History/Results logs, Command History panel (`cmds.batch`, `cmds.undoTo`, `history.*`) | `operandi-core/src/commands/command_record.rs`, `operandi-app/src/commands/command_history.rs`, `command_history_ui.rs` |
 
 ## Adding a tool: the usual file list

@@ -1,6 +1,6 @@
 //! Explicit opt-in application render harness. Never enabled in the delivered
 //! bundle. Uses eframe's own capture, not a screenshot of any other application.
-use super::*;
+use crate::*;
 pub fn offscreen_requested() -> bool {
     std::env::var_os("OPERANDI_QA_OFFSCREEN").is_some()
 }
@@ -365,6 +365,15 @@ pub fn offscreen(environment: app_environment::AppEnvironment) -> Result<()> {
     };
     // Where the height drag pressed (the handle moves once the base rises).
     let mut height_from: Option<Pos2> = None;
+    // OPERANDI_QA_HOVER=<a toolbox rect's key, e.g. "Category Create">:
+    // from frame 8 the pointer rests on its centre (the Collapsed tool
+    // bar's pop-out opens on hover).
+    let hover = std::env::var("OPERANDI_QA_HOVER").ok();
+    let frames = if hover.is_some() {
+        frames.max(16)
+    } else {
+        frames
+    };
     for frame in 0..frames {
         let mut raw = RawInput {
             screen_rect: Some(Rect::from_min_size(
@@ -564,6 +573,7 @@ pub fn offscreen(environment: app_environment::AppEnvironment) -> Result<()> {
                 if let Ok(stage) = std::env::var("OPERANDI_QA_POLYGON_STAGE") {
                     let mut p = app
                         .editor
+                        .session
                         .live
                         .as_ref()
                         .ok_or("QA polygon activation failed")?
@@ -580,6 +590,7 @@ pub fn offscreen(environment: app_environment::AppEnvironment) -> Result<()> {
                         p.inset = 0.;
                         p.extent = app
                             .editor
+                            .session
                             .live
                             .as_ref()
                             .unwrap()
@@ -596,7 +607,7 @@ pub fn offscreen(environment: app_environment::AppEnvironment) -> Result<()> {
                     if stage != "A" {
                         app.editor.dispatch(Command::Continue)?;
                         if stage == "B" {
-                            let mut p = app.editor.live.as_ref().unwrap().params.clone();
+                            let mut p = app.editor.session.live.as_ref().unwrap().params.clone();
                             p.shift = 0.15;
                             p.inset = 0.05;
                             p.extent = DVec3::new(0.25, 0., 0.2);
@@ -604,6 +615,7 @@ pub fn offscreen(environment: app_environment::AppEnvironment) -> Result<()> {
                                 p.inset = 0.;
                                 p.extent = app
                                     .editor
+                                    .session
                                     .live
                                     .as_ref()
                                     .unwrap()
@@ -633,6 +645,7 @@ pub fn offscreen(environment: app_environment::AppEnvironment) -> Result<()> {
                 if matches!(tool, Tool::Sphere | Tool::Cylinder) && primitive_drag.is_none() {
                     let mut p = app
                         .editor
+                        .session
                         .live
                         .as_ref()
                         .ok_or("QA primitive did not activate")?
@@ -817,7 +830,12 @@ pub fn offscreen(environment: app_environment::AppEnvironment) -> Result<()> {
                 ];
             }
             if frame == 6 && stage == "solid" {
-                let live = app.editor.live.as_ref().ok_or("QA Cube did not activate")?;
+                let live = app
+                    .editor
+                    .session
+                    .live
+                    .as_ref()
+                    .ok_or("QA Cube did not activate")?;
                 let normal = (0..3)
                     .find(|&n| live.params.size[n] == 0.)
                     .ok_or("QA Cube is not flat")?;
@@ -980,6 +998,11 @@ pub fn offscreen(environment: app_environment::AppEnvironment) -> Result<()> {
                 });
             }
         }
+        if frame >= 8
+            && let Some(at) = hover.as_ref().and_then(|k| app.toolbox_rects.get(k))
+        {
+            raw.events.push(Event::PointerMoved(at.center()));
+        }
         if frame + 2 == frames
             && let Some(commands) = &final_commands
         {
@@ -1124,7 +1147,7 @@ pub fn offscreen(environment: app_environment::AppEnvironment) -> Result<()> {
         .iter()
         .map(|(k, r)| (k.clone(), [r.left(), r.top(), r.width(), r.height()]))
         .collect();
-    let record = serde_json::json!({"smooth_shift_parameters":app.editor.live.as_ref().filter(|l|l.tool.is_smooth_shift()).map(|l|{let p=l.params.smooth_shift;serde_json::json!({"offset":p.offset,"scale":p.scale,"angle":p.angle,"thicken":p.thicken,"sharp":p.sharp,"angle_weight":p.angle_weight,"both_sides":p.both_sides,"interactive":l.applied})}),"spike_strength":app.editor.spike.as_ref().map(|s|s.requested),"ellipsoid":app.editor.ellipsoid.as_ref().map(|s|serde_json::json!({"position":s.requested.position,"radius":s.requested.radius,"top":s.requested.bulge_top,"side":s.requested.bulge_side,"preview_counts":s.preview.as_ref().map(|m|[m.vertices.len(),m.edges().len(),m.faces.len()]),"error":s.error})),"action_context":{"center":app.editor.action_context.center.label(),"axis":app.editor.action_context.axis.label()},"action_frame":app.editor.live.as_ref().and_then(|l|l.action_frame).map(|f|serde_json::json!({"center":f.center,"basis":f.basis})),"polygon_parameters":app.editor.live.as_ref().map(|l|serde_json::json!({"shift":l.params.shift,"inset":l.params.inset,"extent":l.params.extent,"sides":l.params.extrude_sides,"grouped":l.params.group_polygons})),"ground_axes":app.ground_axes,"ground_grid":app.display.settings.drawing.grid,"workplane_display":app.viewport_preferences.workplane_display,"workplane_opacity":app.viewport_preferences.workplane_opacity,"mesh_counts":app.editor.scene.active().map(|i|[i.mesh.vertices.len(),i.mesh.edges().len(),i.mesh.faces.len()]),"primitive_parameters":app.editor.live.as_ref().map(|l|serde_json::json!({"position":l.params.position,"size":l.params.size,"radius":l.params.radial.map(|r|r.radius)})),"gesture_captured":app.navigation.is_some(),"status":app.status,"camera":{"yaw":app.camera.yaw,"pitch":app.camera.pitch,"distance":app.camera.distance,"target":app.camera.target},"actual_plane":app.actual_plane(),"grid_step":grid::spacing(&app.camera,r,app.actual_plane(),app.editor.scene.workplane.center),"handles":app.handles(r).iter().map(|h|serde_json::json!({"id":h.0,"origin":[h.1.x,h.1.y],"end":[h.2.x,h.2.y],"label":h.3})).collect::<Vec<_>>(),"typography":typography::diagnostics(&ctx),"selected_edges":selected_edges,"msaa_samples":app.viewport_gpu.as_ref().map(|g|g.sample_count()),"toolbox":toolbox,"capture":size,"logical_content":[ctx.content_rect().width(),ctx.content_rect().height()],"viewport":[r.left(),r.top(),r.width(),r.height()],"scale":ctx.pixels_per_point(),"native_scale":null,"gpu":app.gpu,"selection":app.editor.scene.selection.faces,"history":app.editor.undo.len(),"live":app.editor.live.as_ref().map(|l|l.tool.label()),"method":"offscreen egui/wgpu; synthetic pointer events; no physical display claim"});
+    let record = serde_json::json!({"smooth_shift_parameters":app.editor.session.live.as_ref().filter(|l|l.tool.is_smooth_shift()).map(|l|{let p=l.params.smooth_shift;serde_json::json!({"offset":p.offset,"scale":p.scale,"angle":p.angle,"thicken":p.thicken,"sharp":p.sharp,"angle_weight":p.angle_weight,"both_sides":p.both_sides,"interactive":l.applied})}),"spike_strength":app.editor.session.spike.as_ref().map(|s|s.requested),"ellipsoid":app.editor.session.ellipsoid.as_ref().map(|s|serde_json::json!({"position":s.requested.position,"radius":s.requested.radius,"top":s.requested.bulge_top,"side":s.requested.bulge_side,"preview_counts":s.preview.as_ref().map(|m|[m.vertices.len(),m.edges().len(),m.faces.len()]),"error":s.error})),"action_context":{"center":app.editor.action_context.center.label(),"axis":app.editor.action_context.axis.label()},"action_frame":app.editor.session.live.as_ref().and_then(|l|l.action_frame).map(|f|serde_json::json!({"center":f.center,"basis":f.basis})),"polygon_parameters":app.editor.session.live.as_ref().map(|l|serde_json::json!({"shift":l.params.shift,"inset":l.params.inset,"extent":l.params.extent,"sides":l.params.extrude_sides,"grouped":l.params.group_polygons})),"ground_axes":app.ground_axes,"ground_grid":app.display.settings.drawing.grid,"workplane_display":app.viewport_preferences.workplane_display,"workplane_opacity":app.viewport_preferences.workplane_opacity,"mesh_counts":app.editor.scene.active().map(|i|[i.mesh.vertices.len(),i.mesh.edges().len(),i.mesh.faces.len()]),"primitive_parameters":app.editor.session.live.as_ref().map(|l|serde_json::json!({"position":l.params.position,"size":l.params.size,"radius":l.params.radial.map(|r|r.radius)})),"gesture_captured":app.navigation.is_some(),"status":app.status,"camera":{"yaw":app.camera.yaw,"pitch":app.camera.pitch,"distance":app.camera.distance,"target":app.camera.target},"actual_plane":app.actual_plane(),"grid_step":grid::spacing(&app.camera,r,app.actual_plane(),app.editor.scene.workplane.center),"handles":app.handles(r).iter().map(|h|serde_json::json!({"id":h.0,"origin":[h.1.x,h.1.y],"end":[h.2.x,h.2.y],"label":h.3})).collect::<Vec<_>>(),"typography":typography::diagnostics(&ctx),"selected_edges":selected_edges,"msaa_samples":app.viewport_gpu.as_ref().map(|g|g.sample_count()),"toolbox":toolbox,"capture":size,"logical_content":[ctx.content_rect().width(),ctx.content_rect().height()],"viewport":[r.left(),r.top(),r.width(),r.height()],"scale":ctx.pixels_per_point(),"native_scale":null,"gpu":app.gpu,"selection":app.editor.scene.selection.faces,"history":app.editor.history.undo.len(),"live":app.editor.session.live.as_ref().map(|l|l.tool.label()),"method":"offscreen egui/wgpu; synthetic pointer events; no physical display claim"});
     std::fs::write(format!("{prefix}.json"), record.to_string()).map_err(|e| e.to_string())?;
     Ok(())
 }

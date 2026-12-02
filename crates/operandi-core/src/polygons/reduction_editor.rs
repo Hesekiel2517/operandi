@@ -299,6 +299,7 @@ fn reduced_selection(
         // Reduction edits only the primary; other meshes keep theirs.
         others: selection.others.clone(),
         tag: selection.tag.clone(),
+        on_stack: selection.on_stack.clone(),
         vertices: selection
             .vertices
             .iter()

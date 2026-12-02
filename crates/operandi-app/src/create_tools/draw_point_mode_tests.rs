@@ -1,8 +1,8 @@
 //! SPEC-DRAW-POINT-MODE (Add / Insert / Edit / Delete on the draw tools,
 //! Pen and Tube) and SPEC-DRAG-SNAP-POINTS (draw-tool points snap while
 //! dragged), through viewport clicks in the Front view (work plane XY).
-use super::*;
 use crate::draw_tools::{DrawKind, DrawMode};
+use crate::*;
 use operandi_core::curves::{self, CurveKind, bezier_anchors, bezier_points};
 use operandi_core::{CurveEdit, PolygonRepresentation};
 

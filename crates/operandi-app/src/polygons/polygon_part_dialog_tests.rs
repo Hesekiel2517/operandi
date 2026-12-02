@@ -9,8 +9,8 @@
 //! face 0 explicitly selected) with independently authored rich attributes,
 //! plus an unrelated box whose even faces are tagged "Unrelated". Expected
 //! scenes are the source with only face 0's part changed.
-use super::tests::{draw, key, pointer};
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 use egui::accesskit::{self, Role};
 use glam::{DVec2, DVec4};
 use operandi_core::Mesh;
@@ -322,9 +322,11 @@ fn part_002_cancel_escape_and_list_choice_leave_scene_and_history_exact() {
                             | "Front"
                             | "Right"
                             | "Material"
-                            | crate::item_transform_ui::MENU_TEXT
                     )
                 )
+                && !n
+                    .value()
+                    .is_some_and(|v| crate::item_transform_ui::MENU_TEXTS.contains(&v))
         })
         .expect("existing-name list")
         .clone();
@@ -370,9 +372,11 @@ fn part_002_cancel_escape_and_list_choice_leave_scene_and_history_exact() {
                             | "Front"
                             | "Right"
                             | "Material"
-                            | crate::item_transform_ui::MENU_TEXT
                     )
                 )
+                && !n
+                    .value()
+                    .is_some_and(|v| crate::item_transform_ui::MENU_TEXTS.contains(&v))
         })
         .unwrap()
         .clone();

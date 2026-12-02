@@ -1,8 +1,8 @@
 //! Animation in the app (BEHAVIOR-TIME-KEYS, BEHAVIOR-TIMELINE): the
 //! Items-mode keys, the status light, playback, the timeline strip, the
 //! Animate layout, and per-document keys and undo.
-use super::*;
 use crate::tests::{box_app, draw, draw_held};
+use crate::*;
 use operandi_core::animation::{self, ChannelKey};
 
 const SIZE: egui::Vec2 = egui::vec2(1400., 900.);
@@ -267,8 +267,11 @@ fn playblast_frames_encode_to_a_movie() {
         "Ball_v001",
         24.,
         &movie,
-        [33, 21],
-        false,
+        crate::playblast_output::EncodeOptions {
+            size: [33, 21],
+            keep: false,
+            burn_in: Some(crate::playblast_output::BurnIn { first: 10, step: 2 }),
+        },
     )
     .unwrap();
     assert!(std::fs::metadata(&out).unwrap().len() > 0, "{codec}");
@@ -336,8 +339,33 @@ fn playblast_looks_through_a_camera_at_an_exact_size() {
     );
     a.execute("operandi.render.cancelRange");
     frames(&mut a, &ctx, 1);
+    // Playblast+'s frame step: every third frame, the movie's rate a third.
+    a.execute(&format!(
+        "operandi.view.playblast start:-3 end:4 step:3 burnIn:true format:images open:false folder:{{{}}}",
+        dir.display()
+    ));
+    frames(&mut a, &ctx, 1);
+    let job = a
+        .anim_ui
+        .job
+        .as_ref()
+        .unwrap_or_else(|| panic!("{}", a.status));
+    assert_eq!(job.frames, vec![-3, 0, 3]);
+    assert_eq!(job.step, 3);
+    assert!(job.burn_in);
+    let rate = a.editor.scene.time.rate.as_f64();
+    assert!((job.fps - rate / 3.).abs() < 1e-9, "{}", job.fps);
+    a.execute("operandi.render.cancelRange");
+    frames(&mut a, &ctx, 1);
     // Bad arguments are refused before anything changes.
-    for bad in ["camera:99999", "width:100", "scale:9", "format:gif"] {
+    for bad in [
+        "camera:99999",
+        "width:100",
+        "scale:9",
+        "format:gif",
+        "step:0",
+        "step:101",
+    ] {
         a.execute(&format!("operandi.view.playblast open:false {bad}"));
         frames(&mut a, &ctx, 1);
         assert!(a.anim_ui.job.is_none(), "{bad}");
@@ -602,4 +630,176 @@ fn graph_editor_speed_probe() {
     }
     let per = started.elapsed().as_secs_f64() * 1000. / count as f64;
     println!("GE-X7: {n} curves x 1000 keys, graph shown {shown}: {per:.2} ms per frame");
+}
+
+/// #133: with the pointer over Properties' channel rows, Cmd+C copies the
+/// selected channels' values and Cmd+V pastes them onto the item selected
+/// since.
+#[test]
+fn cmd_c_and_cmd_v_over_properties_copy_and_paste_channels() {
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let (mut a, id) = items_app();
+    a.editor.scene.item_mut(id).unwrap().transform.translation = glam::DVec3::new(1., 2., 3.);
+    crate::ui_inventory::take_rects();
+    frames(&mut a, &ctx, 3);
+    let rects = crate::ui_inventory::take_rects();
+    let row = *rects
+        .get("Rotation Order")
+        .unwrap_or_else(|| panic!("the item's Properties rows: {:?}", rects.keys()));
+    a.execute(&format!(
+        "operandi.channel.select channels:{id}:pos.X,{id}:pos.Y,{id}:pos.Z"
+    ));
+    let _ = draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(row.center())]);
+    assert!(crate::form::rows::pointer_over_channels(&ctx));
+    let _ = draw(&mut a, &ctx, SIZE, vec![Event::Copy]);
+    assert_eq!(a.editor.anim.channel_clipboard.len(), 3, "{}", a.status);
+    assert!(a.editor.clipboard.is_none(), "no geometry copied");
+    // Another item, then Cmd+V over Properties.
+    a.run(Command::NewMesh);
+    a.run(Command::Mode(Mode::Item));
+    let b = a.editor.scene.active().unwrap().id;
+    assert_ne!(b, id);
+    frames(&mut a, &ctx, 2);
+    let _ = draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![
+            Event::PointerMoved(row.center()),
+            Event::Paste(String::new()),
+        ],
+    );
+    let read = |n: &str| animation::read(&a.editor.scene, &ChannelKey::new(b, n)).unwrap();
+    assert_eq!(
+        [read("pos.X"), read("pos.Y"), read("pos.Z")],
+        [1., 2., 3.],
+        "{}",
+        a.status
+    );
+}
+
+/// Presses on `from`'s label and drags to each of `to` in turn, then lets go.
+fn sweep_labels(a: &mut Operandi, ctx: &Context, from: Pos2, to: &[Pos2], modifiers: Modifiers) {
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers,
+    };
+    let _ = draw_held(a, ctx, SIZE, vec![Event::PointerMoved(from)], modifiers);
+    let _ = draw_held(a, ctx, SIZE, vec![button(from, true)], modifiers);
+    for &p in to {
+        // In small steps, as a real drag sends them.
+        for t in [0.5, 1.] {
+            let at = from + (p - from) * t;
+            let _ = draw_held(a, ctx, SIZE, vec![Event::PointerMoved(at)], modifiers);
+        }
+    }
+    let end = *to.last().unwrap_or(&from);
+    let _ = draw_held(a, ctx, SIZE, vec![button(end, false)], modifiers);
+    frames(a, ctx, 2);
+}
+
+/// #133 follow-up (Leo): press a channel label in Item Transform and drag
+/// over the rows: the rows from the press to the pointer are selected,
+/// dragging back lets go of the rows left, a drag from a selected label
+/// sweeps once it reaches another row, and Cmd adds to the selection.
+#[test]
+fn dragging_over_channel_labels_selects_the_rows_passed() {
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let (mut a, id) = items_app();
+    crate::ui_inventory::take_rects();
+    frames(&mut a, &ctx, 3);
+    let rects = crate::ui_inventory::take_rects();
+    let at = |n: &str| {
+        rects
+            .get(&format!("channel {id}:{n}"))
+            .unwrap_or_else(|| panic!("{n}: {:?}", rects.keys()))
+            .center()
+    };
+    let names = |a: &Operandi| {
+        let mut v: Vec<String> = a
+            .editor
+            .anim
+            .selected_channels
+            .iter()
+            .map(|k| k.channel.clone())
+            .collect();
+        v.sort();
+        v
+    };
+    sweep_labels(&mut a, &ctx, at("pos.X"), &[at("pos.Z")], Modifiers::NONE);
+    assert_eq!(names(&a), ["pos.X", "pos.Y", "pos.Z"], "{}", a.status);
+    // From the selected Position X down to Rotation X, then back to Y.
+    sweep_labels(
+        &mut a,
+        &ctx,
+        at("pos.X"),
+        &[at("rot.X"), at("pos.Y")],
+        Modifiers::NONE,
+    );
+    assert_eq!(names(&a), ["pos.X", "pos.Y"]);
+    // Cmd adds the Scale rows to it.
+    sweep_labels(
+        &mut a,
+        &ctx,
+        at("scl.X"),
+        &[at("scl.Z"), at("scl.Y")],
+        Modifiers::COMMAND,
+    );
+    assert_eq!(names(&a), ["pos.X", "pos.Y", "scl.X", "scl.Y"]);
+}
+
+/// #133 (Leo): after the first channel, clicks on the other Item Transform
+/// labels did nothing (the "Y" and "Z" labels shared one widget id). Click,
+/// Shift-click, Cmd-click and a drag each change the selection.
+#[test]
+fn clicks_on_every_item_transform_label_select_channels() {
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let (mut a, id) = items_app();
+    crate::ui_inventory::take_rects();
+    frames(&mut a, &ctx, 3);
+    let rects = crate::ui_inventory::take_rects();
+    let at = |n: &str| {
+        rects
+            .get(&format!("channel {id}:{n}"))
+            .unwrap_or_else(|| panic!("{n}: {:?}", rects.keys()))
+            .center()
+    };
+    let names = |a: &Operandi| {
+        let mut v: Vec<String> = a
+            .editor
+            .anim
+            .selected_channels
+            .iter()
+            .map(|k| k.channel.clone())
+            .collect();
+        v.sort();
+        v
+    };
+    let click = |a: &mut Operandi, p: Pos2, modifiers: Modifiers| {
+        let button = |pressed| Event::PointerButton {
+            pos: p,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers,
+        };
+        let _ = draw_held(a, &ctx, SIZE, vec![Event::PointerMoved(p)], modifiers);
+        let _ = draw_held(a, &ctx, SIZE, vec![button(true)], modifiers);
+        let _ = draw_held(a, &ctx, SIZE, vec![button(false)], modifiers);
+        frames(a, &ctx, 2);
+    };
+    click(&mut a, at("pos.X"), Modifiers::NONE);
+    assert_eq!(names(&a), ["pos.X"], "{}", a.status);
+    click(&mut a, at("pos.Z"), Modifiers::SHIFT);
+    assert_eq!(names(&a), ["pos.X", "pos.Y", "pos.Z"], "{}", a.status);
+    click(&mut a, at("pos.Y"), Modifiers::COMMAND);
+    assert_eq!(names(&a), ["pos.X", "pos.Z"], "{}", a.status);
+    click(&mut a, at("pos.Y"), Modifiers::NONE);
+    assert_eq!(names(&a), ["pos.Y"], "{}", a.status);
+    sweep_labels(&mut a, &ctx, at("pos.X"), &[at("pos.Z")], Modifiers::NONE);
+    assert_eq!(names(&a), ["pos.X", "pos.Y", "pos.Z"], "{}", a.status);
 }

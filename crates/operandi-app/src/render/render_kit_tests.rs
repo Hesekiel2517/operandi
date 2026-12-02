@@ -8,6 +8,10 @@ use operandi_core::kit_render::{self, KitRenderer};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+/// The kit renderer table is one per process: tests that fill it take
+/// turns.
+pub(crate) static TABLE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn folder(tag: &str) -> PathBuf {
     let dir =
         std::env::temp_dir().join(format!("operandi-render-kit-{tag}-{}", std::process::id()));
@@ -43,6 +47,9 @@ fn stand_in(dir: &Path) -> KitRenderer {
     }
     KitRenderer {
         id: "standin.r".into(),
+        name: "r".into(),
+        settings: Vec::new(),
+        unavailable: None,
         kit_id: "standin".into(),
         kit_name: "Stand-in".into(),
         kit_dir: kit,
@@ -52,6 +59,7 @@ fn stand_in(dir: &Path) -> KitRenderer {
         timeout: Duration::from_secs(60),
         cancel_grace: Duration::from_secs(2),
         cache_dir: dir.join("cache"),
+        env: Vec::new(),
     }
 }
 
@@ -90,6 +98,7 @@ fn the_renderer_command_sets_queries_and_undoes() {
 #[cfg(unix)]
 #[test]
 fn a_kit_renderer_renders_through_its_helper_like_an_mcp_render() {
+    let _turn = TABLE.lock().unwrap_or_else(|e| e.into_inner());
     let dir = folder("ok");
     let renderer = stand_in(&dir);
     let (mut a, ctx) = app();

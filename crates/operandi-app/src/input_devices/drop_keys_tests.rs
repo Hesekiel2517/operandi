@@ -1,8 +1,8 @@
 //! Q drops any tool and Esc drops the selection (drop_keys.rs; Jason,
 //! 2026-11-21, from the Model the Mug tutorial). The behaviour is shared,
 //! so these run it across many tools and every selection mode.
-use super::tests::{draw, key, pointer};
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 1500.);
 
@@ -70,7 +70,7 @@ fn type_text(a: &mut Operandi, ctx: &Context, field: &str, new: &str) {
 
 /// The box scene with polygon 0 selected, in `mode`.
 fn selected_box(mode: Mode) -> Operandi {
-    let mut a = super::tests::box_app();
+    let mut a = crate::tests::box_app();
     a.run(Command::Mode(mode));
     let face = a.editor.scene.active().unwrap().mesh.faces[0]
         .vertices

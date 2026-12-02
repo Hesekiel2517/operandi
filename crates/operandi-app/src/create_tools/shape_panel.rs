@@ -2,11 +2,11 @@
 //! the shared draft text (confirmed on Enter or leaving the field); linked
 //! sizes are resolved by the parameter setters in operandi-core, and every
 //! field is refreshed from the accepted values so links show at once.
-use super::*;
+use crate::*;
 
 impl Operandi {
     /// Start (or, on the same tool, drop) one of the four primitives.
-    pub(super) fn arm_shape(&mut self, kind: ShapeKind) {
+    pub(crate) fn arm_shape(&mut self, kind: ShapeKind) {
         let before = self.editor.session.shape.as_ref().map(|s| s.kind());
         self.run(Command::ArmShape(kind));
         // A new Tube path has no current point yet (DPM-08).
@@ -531,7 +531,7 @@ fn tube(f: &mut ToolForm<P>, t: &TubeParameters, current: Option<usize>) {
 }
 
 /// Torus, Capsule, Arc, Tube and Text Tool Properties (NPR).
-pub(super) struct ShapeFields;
+pub(crate) struct ShapeFields;
 
 impl ToolFields for ShapeFields {
     type P = ShapeParameters;

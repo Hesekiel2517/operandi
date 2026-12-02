@@ -993,7 +993,11 @@ fn polygon_count_estimate_is_exact() {
         ],
         &[&[0, 1, 2, 3], &[1, 4, 2], &[3, 2, 5, 6, 7], &[8, 9, 10, 11]],
     );
-    for method in SubdivideMethod::ALL {
+    // Loop takes triangles only (its count is checked in subdivide_loop.rs).
+    for method in SubdivideMethod::ALL
+        .into_iter()
+        .filter(|m| *m != SubdivideMethod::Loop)
+    {
         for selected in [&[][..], &[1, 2][..]] {
             let mut current = m.clone();
             let mut sel = selected.to_vec();
@@ -1052,6 +1056,35 @@ fn subdivide_refuses_a_result_bigger_than_free_memory() {
     );
     e.free_memory = FreeMemory(Some(|| 1 << 40));
     e.scene.selection.mode = Mode::Polygon;
+    e.dispatch(Command::SubdividePolygons { options, times: 2 })
+        .unwrap();
+    assert_eq!(e.scene.active().unwrap().mesh.faces.len(), 1600);
+}
+
+/// With the computer's total memory known, that is the limit: past the free
+/// memory goes ahead (the system makes room), past the total is refused.
+#[test]
+fn subdivide_refuses_only_past_the_computers_memory_when_known() {
+    let mut e = Editor::default();
+    e.dispatch(Command::NewMesh).unwrap();
+    e.scene.active_mut().unwrap().mesh = grid(10).into();
+    e.scene.selection.mode = Mode::Polygon;
+    let options = SubdivideOptions::default();
+    e.free_memory = FreeMemory(Some(|| 1_000));
+    e.total_memory = FreeMemory(Some(|| 1_000_000));
+    let err = e
+        .dispatch(Command::SubdividePolygons {
+            options: options.clone(),
+            times: 2,
+        })
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("1,600 polygons") && err.contains("this computer has"),
+        "{err}"
+    );
+    assert_eq!(e.scene.active().unwrap().mesh.faces.len(), 100);
+    e.total_memory = FreeMemory(Some(|| 1 << 40));
     e.dispatch(Command::SubdividePolygons { options, times: 2 })
         .unwrap();
     assert_eq!(e.scene.active().unwrap().mesh.faces.len(), 1600);

@@ -17,6 +17,12 @@ pub struct Transform {
     /// [`Transform::set_rotation_order`]. Native version 43.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<RotationOrder>,
+    /// The item's lean (item_shear.rs): XY, XZ and YZ, where XY is how far
+    /// the item's Y axis leans toward its X per unit of Y. Zero for an item
+    /// that isn't skewed. The matrix is move · turn · shear · scale.
+    /// Native version 82.
+    #[serde(default, skip_serializing_if = "crate::item_shear::is_none")]
+    pub shear: DVec3,
 }
 impl Default for Transform {
     fn default() -> Self {
@@ -26,6 +32,7 @@ impl Default for Transform {
             scale: DVec3::ONE,
             zxy: false,
             order: None,
+            shear: DVec3::ZERO,
         }
     }
 }
@@ -133,7 +140,17 @@ impl Transform {
         self.rotation_order().angles(q)
     }
     pub fn matrix(&self) -> DMat4 {
-        DMat4::from_scale_rotation_translation(self.scale, self.rotation_quat(), self.translation)
+        self.matrix_turned(self.rotation_quat())
+    }
+    /// The matrix with `rotation` in place of the item's own (a target or
+    /// a Physical Sun turns it): move · `rotation` · shear · scale.
+    pub fn matrix_turned(&self, rotation: glam::DQuat) -> DMat4 {
+        if self.shear == DVec3::ZERO {
+            return DMat4::from_scale_rotation_translation(self.scale, rotation, self.translation);
+        }
+        DMat4::from_translation(self.translation)
+            * DMat4::from_quat(rotation)
+            * DMat4::from_mat3(crate::item_shear::shape(self.shear, self.scale))
     }
     /// The rotation the angles make in this transform's order.
     pub fn rotation_quat(&self) -> glam::DQuat {
@@ -255,6 +272,15 @@ pub struct Item {
     /// `mesh` holds now and every level's detail. Native version 64.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multires: Option<crate::Shared<crate::multires::Multires>>,
+    /// Where the item came from when it was imported from USD
+    /// (usd_origin.rs); `None` for items made in Operandi and for copies.
+    /// Native version 83.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usd_origin: Option<Box<crate::usd_origin::UsdOrigin>>,
+    /// The file a Reference item links (reference_item.rs); its contents
+    /// show under it but aren't saved. Native version 84.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<Box<crate::item_reference::Reference>>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -280,6 +306,12 @@ pub struct Selection {
     /// polygons here. `item`'s stay in the fields above. Native version 29.
     #[serde(default, skip_serializing_if = "crate::multi_active::no_others")]
     pub others: crate::multi_active::OtherComponents,
+    /// Components picked on a Mesh Stack's geometry (MSS-30..32,
+    /// mesh_stack_selection.rs): `item`'s selection while it shows its
+    /// stack's result. Not saved: a reopened scene starts without it
+    /// (provisional).
+    #[serde(skip)]
+    pub on_stack: Option<Box<crate::meshops::mesh_stack_selection::StackSelection>>,
 }
 /// How many world units one unit of an item's own space is, for turning
 /// world distances into the item's units. Uniform scale is assumed (the X
@@ -547,6 +579,8 @@ impl Scene {
             replicator: None,
             falloff: None,
             multires: None,
+            usd_origin: None,
+            reference: None,
         });
         self.selection = Selection {
             item: Some(id),
@@ -694,8 +728,16 @@ impl Scene {
             }
             if let Some(volume) = &i.volume {
                 volume.validate()?;
-                if !i.mesh.vertices.is_empty() || i.mesh_stack.is_some() {
-                    return Err("A VDB Volume holds no mesh or Mesh Stack".into());
+                if !i.mesh.vertices.is_empty() {
+                    return Err("A VDB Volume holds no mesh".into());
+                }
+                // Its stack holds deformers only (volume_stack.rs, VDB-Q2).
+                if i.mesh_stack.as_ref().is_some_and(|s| {
+                    s.ops
+                        .iter()
+                        .any(|o| !crate::splat_stack::takes_op(o.kind.type_id()))
+                }) {
+                    return Err(crate::splat_stack::NOT_A_DEFORMER.into());
                 }
             }
             if let Some(splats) = &i.splats {
@@ -721,6 +763,8 @@ impl Scene {
             if !i.transform.translation.is_finite()
                 || !i.transform.rotation.is_finite()
                 || !i.transform.scale.is_finite()
+                || !i.transform.shear.is_finite()
+                || i.transform.shear.abs().max_element() > 1e8
                 || i.transform.scale.abs().min_element() <= 1e-8
                 || i.transform.scale.abs().max_element() > 1e8
                 || i.transform.translation.abs().max_element() > 1e9
@@ -728,7 +772,8 @@ impl Scene {
             {
                 *finite_transform_range = i.transform.translation.is_finite()
                     && i.transform.rotation.is_finite()
-                    && i.transform.scale.is_finite();
+                    && i.transform.scale.is_finite()
+                    && i.transform.shear.is_finite();
                 return Err("Invalid item transform".into());
             }
             i.mesh.validate()?;
@@ -1041,11 +1086,11 @@ impl Scene {
             // (LP-04, LP-SUN-01); its children follow.
             if let Some(rotation) = self.driven_rotation(item, matrix, aim_depth) {
                 let position = matrix.w_axis.truncate();
-                matrix = DMat4::from_scale_rotation_translation(
-                    item.transform.scale,
-                    rotation,
-                    position,
-                );
+                matrix = Transform {
+                    translation: position,
+                    ..item.transform.clone()
+                }
+                .matrix_turned(rotation);
             }
         }
         if !matrix.is_finite() {
@@ -1055,8 +1100,9 @@ impl Scene {
     }
     /// SEL-IT-01..03. Refuses a missing item, itself or a descendant as
     /// parent. Keeping the position decomposes the new local matrix into
-    /// translation, rotation (in the item's rotation order) and scale; shear
-    /// from a non-uniformly scaled parent can't be kept and is refused.
+    /// translation, rotation (in the item's rotation order) and scale; the
+    /// lean a non-uniformly scaled parent leaves goes into the item's shear
+    /// (item_shear.rs).
     pub fn set_parent(
         &mut self,
         item: u64,
@@ -1110,8 +1156,14 @@ impl Scene {
                     .iter()
                     .fold(1., |a: f64, &b| a.max(b)),
             ) {
-                self.items[index] = previous;
-                return Err("Keeping the position here would need shear; parent without keeping the position".into());
+                // The plain channels can't hold it: the item leans.
+                let Some(leaning) = crate::item_shear::from_matrix(local, &previous.transform)
+                else {
+                    self.items[index] = previous;
+                    return Err("Keeping the position here isn't possible: the item would be squashed flat; parent without keeping the position".into());
+                };
+                self.items[index].transform = leaning;
+                return Ok(());
             }
             self.items[index].transform = transform;
         }
@@ -1252,7 +1304,7 @@ impl Scene {
     }
     /// An item and all its descendants, root first, ready to go into
     /// another scene: the root is unparented with its world transform
-    /// (its local one when that would need shear).
+    /// (its local one under a parent with no inverse).
     pub fn branch(&self, root: u64) -> Result<Vec<Item>> {
         if !self.item(root).is_some() {
             return Err("Missing item".into());

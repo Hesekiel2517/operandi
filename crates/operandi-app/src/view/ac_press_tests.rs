@@ -2,8 +2,8 @@
 //! does under each Action Center (GitHub #32, #39). Element picks on every
 //! press; Automatic, None and Screen place the centre on every press;
 //! every other centre stays put; a handle always wins.
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 
@@ -476,4 +476,63 @@ fn choosing_another_action_center_ends_element_picking() {
     assert!(!rig.a.preset_center_click);
     rig.press(DVec3::new(10., 10., 0.), Vec2::ZERO);
     assert_eq!(rig.a.editor.action_context, origin);
+}
+
+/// #145: under Automatic a drag off the handle moves only the centre. It
+/// goes where the press lands and then follows the pointer on the work
+/// plane; the mesh never moves and the tool has nothing to apply. The
+/// handle still works the tool afterward, about the new centre.
+#[test]
+fn automatic_drags_only_the_centre() {
+    let mut rig = Rig::new(Mode::Polygon);
+    rig.context(CenterMode::Automatic, AxisOrientation::World);
+    rig.activate(Tool::Move);
+    let before = rig.a.editor.scene.active().unwrap().mesh.vertices.clone();
+    let from = DVec3::new(-5., 13., 0.);
+    let by = rig.screen(DVec3::new(-1., 13., 0.)) - rig.screen(from);
+    rig.press(from, by);
+    close(rig.center(), DVec3::new(-1., 13., 0.), "followed the drag");
+    assert_eq!(rig.delta(), DVec3::ZERO, "the tool didn't move");
+    assert_eq!(rig.a.editor.scene.active().unwrap().mesh.vertices, before);
+    assert_eq!(rig.a.editor.action_context.center, CenterMode::Automatic);
+    // The handle, now at the new centre, still moves the selection.
+    let at = rig.screen(rig.center());
+    assert!(rig.a.handle_hit(at, rig.a.viewport_rect).is_some());
+    rig.press_at(at, vec2(40., 0.));
+    assert_ne!(rig.a.editor.scene.active().unwrap().mesh.vertices, before);
+}
+
+/// #145: with Snapping on, the dragged centre snaps live to what is under
+/// the pointer, so it can be pushed onto a point of the model (here a
+/// point of the other mesh, 2 m nearer the eye: in depth too).
+#[test]
+fn a_dragged_automatic_centre_snaps_onto_a_point() {
+    let mut rig = Rig::new(Mode::Polygon);
+    rig.context(CenterMode::Automatic, AxisOrientation::World);
+    rig.activate(Tool::Rotate);
+    rig.a.snapping.enabled = true;
+    let before = rig.a.editor.scene.active().unwrap().mesh.vertices.clone();
+    let from = rig.screen(DVec3::new(-5., 13., 0.));
+    let to = rig.screen(DVec3::new(20., 0., 2.)) + vec2(5., -4.);
+    assert_eq!(rig.a.handle_hit(from, rig.a.viewport_rect), None);
+    rig.press_at(from, to - from);
+    assert_eq!(
+        rig.center(),
+        DVec3::new(20., 0., 2.),
+        "snapped onto the point"
+    );
+    assert_eq!(rig.a.editor.scene.active().unwrap().mesh.vertices, before);
+    assert!(rig.a.snap_marker.is_none(), "the release clears the marker");
+}
+
+/// #145: None keeps the rule sheet's press: it places the centre and the
+/// same press drags the tool.
+#[test]
+fn none_still_drags_the_tool_from_a_placed_centre() {
+    let mut rig = Rig::new(Mode::Polygon);
+    rig.activate(Tool::Move);
+    assert_eq!(rig.a.editor.action_context.center, CenterMode::None);
+    let before = rig.a.editor.scene.active().unwrap().mesh.vertices.clone();
+    rig.press(DVec3::new(-5., 13., 0.), vec2(40., 0.));
+    assert_ne!(rig.a.editor.scene.active().unwrap().mesh.vertices, before);
 }

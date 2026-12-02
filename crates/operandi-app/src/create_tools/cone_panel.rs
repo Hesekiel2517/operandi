@@ -1,12 +1,12 @@
 //! Bounded numeric Cone controls. No unverified draw/handle mapping is assigned.
-use super::*;
 use crate::form::Unit;
 use crate::primitive_panel::{plain, plain_vector, polygon_type, uv_map, whole};
 use crate::tool_form::{self as tf, Button, ToolFields, ToolForm};
+use crate::*;
 use operandi_core::{ConeCap, ConeParameters, PolygonRepresentation};
 
 /// Cone's Tool Properties (CA-D01).
-pub(super) struct ConeFields;
+pub(crate) struct ConeFields;
 
 impl ToolFields for ConeFields {
     type P = ConeParameters;

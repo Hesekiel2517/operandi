@@ -27,13 +27,22 @@ The **Highlight** section of the **Selection** page sets how the
 selection looks in the views:
 
 - **Selection Style**: **Fill + Wires** (the default) tints selected
-  polygons (Polygon mode) and selected items (Item mode) in the selection
-  colour and draws their wire. **Wires Only** draws just the wire, so the
+  polygons (Polygon mode), and selected items in Item mode when **Item
+  Highlight** includes Style, in the selection colour and draws their
+  wire. **Wires Only** draws just the wire, so the
   material colour stays visible, which helps while you assign materials.
 - **Selection Fill Opacity**: how strongly the tint covers the selection.
   100% (the default) is the full selection colour; lower values mix it
   with the polygons' own colour. While a polygon is selected, its image or
   pattern shows as its base colour. Greyed with **Wires Only**.
+- **Item Highlight**: how a selected item shows in Item mode.
+  **Outline** (the default) draws only the item's outer silhouette in the
+  selection colour: no tint, and the edges inside it keep their usual
+  colour. The item under the pointer gets the same outline in the
+  rollover colour. **Style** brings back the tint and selection wire set
+  by **Selection Style** and **Selection Fill Opacity**; **Outline +
+  Style** draws both. Vertex, Edge and Polygon modes are not affected. Two
+  selected items that touch on screen share one outline.
 - **Hidden Selection Opacity** (called *Transparency: Selection* before):
   how much of the selected points, edges and polygon outlines shows where
   a surface hides them, so you can see what is selected without turning
@@ -72,6 +81,49 @@ world's up direction. The first time you orbit a 3D view, a small note at
 the bottom of the view asks **Try Trackball Rotation?**: **Turn On** turns
 it on, **No Thanks** keeps the usual orbit. The note goes by itself after
 17 seconds and never comes back.
+
+## 3D Mouse
+
+The **3D Mouse** page sets up a 3D mouse (a puck with a cap you push and
+twist). Twist and tilt the cap to orbit, push it sideways or lift and
+press it to pan, and push it away or pull it toward you to zoom. The view
+under the pointer moves.
+
+- **Cap Pushes** and **Cap Turns** show, while a device is connected, how
+  far the cap is pushed and turned right now, from -100 to 100. If a
+  number stays at 0 however you move the cap, Operandi isn't receiving
+  that motion from the device.
+- **Zoom With** picks the push that zooms Perspective and Orthographic
+  views. **Push/Pull** (the default) zooms as you push the cap away or
+  pull it toward you, and lifting pans up and down. **Lift/Press** swaps
+  them: lift the cap to zoom in, press it to zoom out, and push it away
+  or pull it back to pan up and down. Top, Front and the other fixed
+  views always zoom with Lift/Press.
+- **Speed**, **Dead Zone**, **Motions**, **Roll with Sideways Tilt** and
+  the **Invert** rows change how far, how soon and which way the view
+  moves; **Buttons** gives each puck button a shortcut.
+
+On Windows Operandi reads the device directly, so the 3D mouse maker's own
+settings app doesn't change how the view moves in Operandi. Use this page
+instead.
+
+## Renderer Libraries
+
+On the **Rendering** page. Some renderer kits connect software you
+install yourself: the **Arnold kit** needs Arnold. For each
+such kit that is on, this section has a **<name> Folder** row (**Arnold
+Folder**) showing where Operandi found it, with:
+
+- **Choose...**: pick the folder yourself (the one with `bin` in it).
+- **Automatic**: forget your choice and look in the usual install places
+  again.
+- A note with the version found, or what's wrong ("wasn't found", "has
+  no bin/libai.dylib", or a version other than the one the kit was
+  built for).
+
+**Get Arnold Kit…** downloads and installs the Arnold kit when it isn't
+installed yet. It gets only the kit; Arnold itself comes from Arnold's download site.
+See [Rendering with Storm (Hydra)](../rendering/hydra.md#arnold).
 
 ## Common tasks
 

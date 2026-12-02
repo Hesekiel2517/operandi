@@ -185,8 +185,9 @@ pub fn item_get(e: &Editor, args: &Map<String, Value>) -> Result<Value> {
             "translation": [t.translation.x, t.translation.y, t.translation.z],
             "rotation": [t.rotation.x, t.rotation.y, t.rotation.z],
             "scale": [t.scale.x, t.scale.y, t.scale.z],
+            "shear": [t.shear.x, t.shear.y, t.shear.z],
         },
-        "transform_units": {"translation": "m", "rotation": "rad, Euler XYZ", "scale": "factor"},
+        "transform_units": {"translation": "m", "rotation": "rad, Euler XYZ", "scale": "factor", "shear": "lean per unit: XY, XZ, YZ"},
     });
     if let Some(c) = &i.camera {
         out["camera"] = camera_json(scene, i.id, c);

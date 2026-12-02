@@ -1,0 +1,210 @@
+//! Live previews of the edge tools: one function per tool, called from
+//! `Editor::preview_one` (preview.rs).
+
+use super::*;
+
+impl Editor {
+    /// Edge Extend with Symmetry and a rotation or scale: each half turns about its own centre.
+    pub(super) fn preview_edge_extend_mirrored(
+        &self,
+        scene: &mut Scene,
+        live: &Live,
+        p: &Parameters,
+    ) -> Result<()> {
+        // N27 (Jason, 2026-11-17): with Symmetry, Rotate and Scale
+        // turn each half about its own centre, the far half
+        // mirrored, instead of both about the point between them.
+        let frame = live.action_frame.ok_or("Missing action frame")?;
+        let at_zero = self.session.extend_from_click;
+        let symmetry = self.active_symmetry();
+        crate::symmetry_sides::two_pass(scene, symmetry, |scene, mirrored| {
+            let edges = scene.selection.edges.clone();
+            let item = scene.active().ok_or("Select a mesh for Extend")?;
+            let world = scene.world_matrix(item.id)?;
+            let mut points: Vec<u32> = edges.iter().flat_map(|&(a, b)| [a, b]).collect();
+            points.sort_unstable();
+            points.dedup();
+            let centre = points
+                .iter()
+                .filter_map(|&v| item.mesh.vertices.get(v as usize))
+                .map(|&q| world.transform_point3(q))
+                .sum::<DVec3>()
+                / points.len().max(1) as f64;
+            let mirror =
+                crate::symmetry_sides::WorldMirror::new(symmetry, world).filter(|_| mirrored);
+            let (basis, offset) = match &mirror {
+                // A mirrored basis gives the mirror image of the
+                // same rotate and scale (M·B·R·S·Bᵀ·M).
+                Some(m) => (
+                    glam::DMat3::from_mat4(m.matrix) * frame.basis,
+                    m.vector(frame.basis * p.delta),
+                ),
+                None => (frame.basis, frame.basis * p.delta),
+            };
+            let shape = crate::ExtendShape {
+                offset,
+                inset: p.inset,
+                shift: p.shift,
+                rotate: p.rotation_delta,
+                scale: p.scale_delta,
+                frame: crate::ActionFrame {
+                    center: centre,
+                    basis,
+                },
+                segments: p.segments[0],
+                make_uvs: p.edge_extend.make_uvs,
+            };
+            let (mesh, outer) = if at_zero {
+                crate::edge_extend_at_zero(&item.mesh, &edges, world, &shape)?
+            } else {
+                crate::edge_extend_shaped(&item.mesh, &edges, world, &shape)?
+            };
+            scene.active_mut().ok_or("Select a mesh")?.mesh = mesh.into();
+            // PF-12: the new edges' points are the point selection too, so
+            // Vertex mode shows them.
+            scene.selection.vertices = crate::topology::edge_points(&outer);
+            scene.selection.edges = outer;
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    /// Edge Extend on the selected edges.
+    pub(super) fn preview_edge_extend(
+        &self,
+        scene: &mut Scene,
+        live: &Live,
+        p: &Parameters,
+    ) -> Result<()> {
+        let edges = scene.selection.edges.clone();
+        let item = scene.active().ok_or("Select a mesh for Extend")?;
+        // Offset is along the action axes (as Move's); the shape
+        // works in world space and maps back to the mesh.
+        let frame = live.action_frame.ok_or("Missing action frame")?;
+        let shape = crate::ExtendShape {
+            offset: frame.basis * p.delta,
+            inset: p.inset,
+            shift: p.shift,
+            rotate: p.rotation_delta,
+            scale: p.scale_delta,
+            frame,
+            segments: p.segments[0],
+            make_uvs: p.edge_extend.make_uvs,
+        };
+        let world = scene.world_matrix(item.id)?;
+        let (mut mesh, outer) = if self.session.extend_from_click {
+            crate::edge_extend_at_zero(&item.mesh, &edges, world, &shape)?
+        } else {
+            crate::edge_extend_shaped(&item.mesh, &edges, world, &shape)?
+        };
+        // SYM3-12: the offset is mirrored for the partner side.
+        let symmetry = self.active_symmetry();
+        if symmetry.axis.is_some() && shape.offset != DVec3::ZERO {
+            let primary = self.symmetry_primary(scene);
+            let v = world.inverse().transform_vector3(shape.offset);
+            let moved: Vec<u32> = outer.iter().flat_map(|&(a, b)| [a, b]).collect();
+            let tolerance = crate::symmetry::match_tolerance(&item.mesh);
+            symmetry.mirror_offset(&mut mesh.vertices, &moved, v, primary, tolerance);
+        }
+        scene.active_mut().unwrap().mesh = mesh.into();
+        // PF-12: the new edges' points are the point selection too, so
+        // Vertex mode shows them.
+        scene.selection.vertices = crate::topology::edge_points(&outer);
+        scene.selection.edges = outer;
+        Ok(())
+    }
+
+    /// Edge Crease: the subdivision weight of the selected edges.
+    pub(super) fn preview_edge_crease(&self, scene: &mut Scene, p: &Parameters) -> Result<()> {
+        let edges = scene.selection.edges.clone();
+        let item = scene.active().ok_or("Select a mesh for Edge Weight")?;
+        let mesh =
+            crate::edge_crease_geometry(&item.mesh, &edges, p.shift, p.edge_weight_additive)?;
+        scene.active_mut().unwrap().mesh = mesh.into();
+        Ok(())
+    }
+
+    /// Edge Slide along the neighbouring polygons.
+    pub(super) fn preview_edge_slide(&self, scene: &mut Scene, p: &Parameters) -> Result<()> {
+        let edges = scene.selection.edges.clone();
+        let item = scene.active().ok_or("Select a mesh for Slide")?;
+        let weights = self.falloff_weights(scene, item.id)?;
+        let (mesh, after) = crate::edge_slide_extra(
+            &item.mesh,
+            &edges,
+            p.shift,
+            p.edge_slide_distance,
+            weights.as_deref(),
+            &p.slide_extras,
+        )?;
+        let merged = mesh.vertices.len() != item.mesh.vertices.len();
+        let mut mesh = mesh;
+        if !merged {
+            // SYM3-12: the slide direction is mirrored for the
+            // partner side.
+            let symmetry = self.active_symmetry();
+            let primary = self.symmetry_primary(scene);
+            symmetry.mirror_moved(&item.mesh, &mut mesh, primary);
+        }
+        scene.active_mut().unwrap().mesh = mesh.into();
+        if merged {
+            // ES-04: merged points renumber the mesh.
+            scene.selection.edges = after;
+            scene.selection.vertices.clear();
+            scene.selection.faces.clear();
+        }
+        Ok(())
+    }
+
+    /// Edge Extrude on the selected edges.
+    pub(super) fn preview_edge_extrude(&self, scene: &mut Scene, p: &Parameters) -> Result<()> {
+        let edges = scene.selection.edges.clone();
+        let item = scene.active().ok_or("Select a mesh for Edge Extrude")?;
+        // Use Material tags the ridge quads (extrude-2026-11-05, EE08).
+        let material = p.vertex_use_material.then_some(p.vertex_material.as_str());
+        let (mesh, raised) =
+            crate::edge_extrude_with(&item.mesh, &edges, p.shift, p.inset, material)?;
+        scene.active_mut().unwrap().mesh = mesh.into();
+        // The ridge edges and their points are selected after.
+        scene.selection.vertices = crate::topology::edge_points(&raised);
+        scene.selection.edges = raised;
+        Ok(())
+    }
+
+    /// Edge Bevel and Edge Chamfer.
+    pub(super) fn preview_edge_bevel(
+        &self,
+        scene: &mut Scene,
+        live: &Live,
+        p: &Parameters,
+    ) -> Result<()> {
+        let item = scene.active().ok_or("Select a mesh for Edge Bevel")?;
+        // TA-06: nothing selected bevels every edge (Edge Bevel only;
+        // activation refuses Edge Chamfer without a selection).
+        let edges = if live.tool == Tool::EdgeBevel && scene.selection.edges.is_empty() {
+            item.mesh.edges()
+        } else {
+            scene.selection.edges.clone()
+        };
+        // Widths are world distances; the mesh is local (uniform
+        // scale assumed for the basic profile).
+        let scale = crate::scene::uniform_scale(scene.world_matrix(item.id)?);
+        let weights = self.falloff_weights(scene, item.id)?;
+        let settings = crate::EdgeBevelSettings {
+            width: p.chamfer.offset / scale,
+            rows: p.chamfer.segments,
+            depth: p.chamfer.depth,
+            chamfer: live.tool == Tool::EdgeChamfer,
+            options: p.edge_bevel.clone(),
+        };
+        let result = crate::edge_bevel_with(&item.mesh, &edges, &settings, weights.as_deref())?;
+        scene.active_mut().unwrap().mesh = result.mesh.into();
+        // EBC-J-01 / EBC-P-02: Edge Bevel selects the strips' edges,
+        // Edge Chamfer nothing (the original edges with Square).
+        // EBC-B3 oracles: the points selected are the ends of those
+        // edges.
+        scene.selection.vertices = crate::topology::edge_points(&result.selected_after);
+        scene.selection.edges = result.selected_after;
+        Ok(())
+    }
+}

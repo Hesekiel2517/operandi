@@ -52,6 +52,21 @@ The Linux build is an AppImage for x86_64.
 Each release also lists a `SHA256SUMS.txt` file, so you can check that a
 download arrived intact.
 
+### Rendering on the graphics card
+
+Renders use your graphics card when Operandi supports it, and your
+computer's processor otherwise. Nothing needs switching on.
+
+- **macOS:** the Mac's built-in graphics.
+- **Windows:** NVIDIA and AMD cards, with their normal drivers.
+- **Linux:** NVIDIA cards with NVIDIA's own driver. AMD cards also need
+  AMD's HIP runtime (part of ROCm, often packaged as `libamdhip64` or
+  `rocm-hip-runtime`).
+
+If the card can't render a picture (an old driver, or a scene too big
+for its memory), Operandi finishes it on the processor and keeps using
+the processor until you restart.
+
 ## First launch
 
 Operandi opens with a new, empty scene and the **Model** tool set. The big
@@ -78,6 +93,11 @@ open.
 To bring models from other file formats (OBJ, STL, glTF, FBX, USD and
 more) into the current scene, use **File > Import…** instead.
 
+> **Tip:** A file that Dropbox or iCloud Drive keeps online-only can't be
+> opened until it's on your Mac. Operandi says so instead of opening it. In
+> Finder, right-click the file, choose **Make Available Offline**, and open
+> it again.
+
 ### Save a scene
 
 1. Choose **File > Save**, or press **Ctrl+S**.
@@ -86,6 +106,11 @@ more) into the current scene, use **File > Import…** instead.
 To save a copy under a new name, choose **File > Save As…**. To close the
 scene, choose **File > Close Scene** (**Ctrl+W**). If the scene has unsaved
 changes, Operandi asks before closing it.
+
+To rename the scene, double-click its name at the top of the **Items**
+list, or right-click it and choose **Rename…**. A scene's name is its file
+name, so a saved scene's file is renamed in its folder. A scene that was
+never saved opens **Save As** with the new name filled in.
 
 ## Move around the 3D view
 
@@ -102,9 +127,9 @@ You move around with the **Alt** key held down and a mouse drag in the
 | Pan up and down only | **Alt+Shift** + right drag |
 | Zoom to a box | **Alt+Control** + right drag a rectangle |
 
-While you drag, the pointer turns into a sign for what the drag does: a
-circling arrow to orbit, arrows in four directions to pan, a magnifier to
-zoom.
+As soon as you hold the keys over a view, and while you drag, the
+pointer shows what the drag does: a hand to orbit (closed while you
+drag), a four-way cross to pan, a magnifier to zoom.
 
 You can also drag the **Navigation buttons** at the right of the
 **View header** to pan, orbit and zoom without a key held.

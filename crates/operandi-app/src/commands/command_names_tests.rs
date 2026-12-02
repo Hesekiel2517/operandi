@@ -1,8 +1,8 @@
 //! Name-map renames (command_names.rs): every old tool id, command verb and
 //! argument name still works through `execute` and does exactly what the new
 //! name does.
-use super::tests::box_app;
-use super::*;
+use crate::tests::box_app;
+use crate::*;
 use operandi_core::command_names::{COMMAND_RENAMES, TOOL_RENAMES};
 
 /// Runs `old` on one copy of `setup` and `new` on another; both must end in

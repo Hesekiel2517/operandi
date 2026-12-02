@@ -5,8 +5,8 @@
 //! shortcuts and tests keep working on "the" view. While another view draws,
 //! its camera is swapped in and it takes no input (`view_passive`). A press
 //! inside a view makes it the active one.
-use super::*;
 use crate::unavailable::Gate;
+use crate::*;
 use operandi_layout::Pane;
 
 /// The bottom row shared by the mode bar and the message line.
@@ -33,12 +33,18 @@ struct Views<'a> {
 
 impl egui_tiles::Behavior<Pane> for Views<'_> {
     fn tab_title_for_pane(&mut self, pane: &Pane) -> egui::WidgetText {
-        self.app.views.title_of(*pane).into()
+        let title = self.app.views.title_of(*pane);
+        // A kit view's tab shows its label (Octane Render).
+        if let Some(id) = operandi_core::kit_panel::view_of_kind(&title)
+            && let Some(v) = operandi_core::kit_panel::kit_view(id)
+        {
+            return v.decl.label.into();
+        }
+        title.into()
     }
 
-    /// The grab hand on every tab: a tab reorders along its own row any
-    /// time; only dragging it out waits for UI build mode (Jason,
-    /// 2026-11-23).
+    /// The grab hand on every tab: a tab reorders along its own row, or
+    /// drags out to float or dock, at any time (UIC-156).
     fn tab_hover_cursor_icon(&self) -> egui::CursorIcon {
         egui::CursorIcon::Grab
     }
@@ -49,9 +55,30 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
         _tile: egui_tiles::TileId,
         pane: &mut Pane,
     ) -> egui_tiles::UiResponse {
+        // A viewport zone and the views beside one wear a strip of content
+        // icons on top (window_pie.rs).
+        let mut strip_body;
+        let ui: &mut Ui = match self.app.zone_strip(ui, *pane) {
+            Some(body) => {
+                strip_body = ui.new_child(UiBuilder::new().max_rect(body));
+                &mut strip_body
+            }
+            None => ui,
+        };
         // 3D and UV views draw alike; a UV pane's view shows UV space.
         if let Some(view) = pane.view_key() {
             self.app.view_pane(ui, view);
+        } else if let Pane::Missing(key) = *pane
+            && let Some(id) = self
+                .app
+                .views
+                .missing
+                .get(&key)
+                .and_then(|k| operandi_core::kit_panel::view_of_kind(k))
+                .map(str::to_owned)
+        {
+            // A kit's [[view]] (kit_view.rs).
+            self.app.kit_view_pane(ui, key, &id);
         } else if let Pane::Missing(key) = *pane {
             // LAY-49: a kind this build lacks is an empty panel with its
             // name. LAY-74: an Empty slot is one to build from. Both take
@@ -144,6 +171,30 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
                     .clicked()
                 {
                     self.requests.close = Some(pane);
+                    ui.close();
+                }
+            });
+        } else if let Some(&Pane::DockTab(key)) = tiles.get_pane(&tile_id)
+            && let Some((group, _)) = &self.tab_row
+        {
+            // UIC-156: a registry tab in a tab row (a floating panel's, or
+            // the dock tree's) floats and closes from its menu.
+            let source = crate::panel_dot::TabSource::Tree {
+                window: self.window,
+                row: *group,
+                tile: tile_id,
+            };
+            let name = self.app.views.title_of(Pane::DockTab(key));
+            response.context_menu(|ui| {
+                self.app.menu_owned_input = true;
+                if ui.button("Float Tab").clicked() {
+                    self.app.request_float_tab(source);
+                    ui.close();
+                }
+                if let Some(kind) = layouts::kind_named(&name)
+                    && ui.button("Close Tab").clicked()
+                {
+                    self.app.request_close_panel(kind);
                     ui.close();
                 }
             });
@@ -578,7 +629,11 @@ impl Operandi {
                 self.environment.title(),
                 self.views.window_title(&tree)
             );
-            let title_bar = dock_tabs.then(|| self.views.window_title(&tree));
+            // UIC-156: a floating panel of tabs has one header. Alone, the
+            // panel's own header; with company, the tab row. No title
+            // strip above either.
+            let tabs_only = self.dots.tab_windows.contains_key(&id);
+            let title_bar = (dock_tabs && !tabs_only).then(|| self.views.window_title(&tree));
             let spec = floating::OsWindow {
                 id: viewport_id,
                 title,
@@ -593,6 +648,9 @@ impl Operandi {
                     .show(ctx, |ui| {
                         if let Some(title) = &title_bar {
                             app.dock_window_title(ui, floating::DockWindow::Tree(id), title);
+                        }
+                        if tabs_only {
+                            app.dock_float_tabs(ui, id);
                         }
                         let mut body = ui
                             .new_child(UiBuilder::new().max_rect(ui.available_rect_before_wrap()));
@@ -988,8 +1046,16 @@ impl Operandi {
     }
 
     fn draw_registry_dock_tab(&mut self, ui: &mut Ui, key: u32, area: Rect, body: Rect) {
-        let name = self.views.title_of(Pane::DockTab(key));
+        let pane = Pane::DockTab(key);
+        let name = self.views.title_of(pane);
         let kind = layouts::kind_named(&name).unwrap_or(panel_registry::PanelKind::Missing(0));
+        // UIC-156: in a floating panel's tab row the tab is the header
+        // (its menu has Float Tab and Close Tab).
+        if self.dots.tabbed.contains(&pane) {
+            self.panel_dot(ui, crate::panel_dot::Dot::Tab(key), area, None);
+            self.registry_panel_body(ui, area, body, kind, &name);
+            return;
+        }
         let header = Rect::from_min_size(body.min, vec2(body.width(), 22.));
         ui.painter()
             .rect_filled(header, 0., theme::workspace::tab_strip());
@@ -1000,7 +1066,20 @@ impl Operandi {
             crate::typography::standard_font(),
             theme::text(),
         );
-        self.registry_tab_close(ui, kind, Pane::DockTab(key), header, area);
+        // Alone in a floating panel, the header is also the handle that
+        // drags it back to a tab row or a dock target (under the header's
+        // own click and menu, which sit on top).
+        if let Some(&window) = self.dots.dock_windows.get(&pane)
+            && self.dots.tab_windows.get(&window) == Some(&true)
+        {
+            let source = floating::DockWindow::Tree(window);
+            let handle = ui.interact(header, Id::new(("float-tab-handle", key)), Sense::drag());
+            #[cfg(test)]
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(Id::new(("dock-title-test", source)), header));
+            self.track_dock_title(&handle, source);
+        }
+        self.registry_tab_close(ui, kind, pane, header, area);
         self.panel_dot(
             ui,
             crate::panel_dot::Dot::Tab(key),
@@ -1092,7 +1171,7 @@ impl Operandi {
     }
 
     /// Close a floating view window: its views are discarded.
-    pub(super) fn discard_view_window(&mut self, window: u32) {
+    pub(crate) fn discard_view_window(&mut self, window: u32) {
         let panes = self.views.discard_window(window);
         if !panes.is_empty() {
             self.forget_unlisted_views();
@@ -1188,7 +1267,7 @@ impl Operandi {
 
     /// Make `view` the active one: its camera and display become `camera`
     /// and `display`.
-    pub(super) fn activate_view(&mut self, view: u32) {
+    pub(crate) fn activate_view(&mut self, view: u32) {
         if view == self.active_view {
             return;
         }
@@ -1209,13 +1288,13 @@ impl Operandi {
     /// View > Split View (the dot menu's Split Horizontal): the active
     /// view's place splits at half, side by side; the right half is a copy
     /// of it (camera and display settings) and becomes the active view.
-    pub(super) fn split_view(&mut self) {
+    pub(crate) fn split_view(&mut self) {
         self.split_panel(self.active_view, operandi_layout::Side::Right);
     }
 
     /// Close one view (View > Close View, the dot menu's Delete): its
     /// neighbours fill the space. Never the main window's last view.
-    pub(super) fn close_view(&mut self, view: u32) {
+    pub(crate) fn close_view(&mut self, view: u32) {
         let pane = self.view_pane_of(view);
         match self.views.remove(pane) {
             Ok(()) => {
@@ -1228,7 +1307,7 @@ impl Operandi {
     /// Whether Delete / Close View applies to `view`: not the main
     /// window's last view, not a view alone in a floating window, and not
     /// a maximised view.
-    pub(super) fn can_close_view(&self, view: u32) -> bool {
+    pub(crate) fn can_close_view(&self, view: u32) -> bool {
         let pane = self.view_pane_of(view);
         !self.views.last_in_main(pane)
             && !self.views.alone_in_window(pane)
@@ -1238,7 +1317,7 @@ impl Operandi {
     /// Layouts migration only (layouts.rs): the old view-layout.json and
     /// view-displays.json, read once as the Model layout's views. A file
     /// that doesn't load leaves a single view.
-    pub(super) fn load_views(&mut self) {
+    pub(crate) fn load_views(&mut self) {
         if let Ok(text) = std::fs::read_to_string(self.environment.paths().view_layout())
             && let Ok(views) = operandi_layout::Layout::from_json(&text)
             && views.panes().iter().all(|p| p.view_key().is_some())

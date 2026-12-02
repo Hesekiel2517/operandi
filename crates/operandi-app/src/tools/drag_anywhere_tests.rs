@@ -2,8 +2,8 @@
 //! drag on its handle (Jason, 2026-11-04; DRAG-Q01): up/down acts like the
 //! move arrow, left/right like the scale widget. Each press-to-release is
 //! one undo step and the tool stays active.
-use super::tests::{draw, pointer};
-use super::*;
+use crate::tests::{draw, pointer};
+use crate::*;
 
 /// 3×3 quads in z = 0 facing +z; point `r * 4 + c` at (c, r, 0).
 fn grid() -> operandi_core::Mesh {

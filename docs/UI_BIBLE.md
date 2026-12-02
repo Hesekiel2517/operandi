@@ -254,7 +254,8 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
 - **UIC-60** Right-click inside any viewport (3D, UV, …) or its header opens
   a context menu. Its entries depend on the current mode and on what is
   under the pointer (e.g. selection actions in component modes). [ref]
-  See UIC-07.
+  See UIC-07. Exception: with a transform tool active, a right press in
+  the 3D viewport places the Action Center (UIC-320).
 - **UIC-61** Any panel can be opened as a popover and works normally inside
   it. [ref] Popover vs floating window: section 13.
 - **UIC-62** A popover closes when the pointer leaves it; no click needed.
@@ -281,6 +282,10 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   Its bottom-right corner drags to resize it; it keeps its top-left corner
   while you drag, and opens at that size until you quit. (the maintainer,
   2026-11-24, issue #8.)
+  Its key is the Input Map's **Mini Properties** action: **Space** by
+  default, but remappable like any other key, and plain Space can be bound
+  to any action (for example Space for Select Next Mode and Shift+Space
+  for Items). Whatever key opens it closes it. (the maintainer, 2026-11-30.)
 
 ## 7. Viewports, windows, drag and drop
 
@@ -387,6 +392,27 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   Builders don't add a "drop the tool first" guard to a panel or command;
   if one seems needed, log a spec question. [OP] (Jason 2026-11-27, from
   issue #36.)
+- **UIC-316** Item mode: a selected item shows only its outer silhouette
+  outline in accent (UIC-01); no fill tint, interior edges keep their
+  normal colour; rollover outlines in the rollover colour. Preferences >
+  Selection > Item Highlight can bring back the fill/wire style. [OP]
+  (Jason 2026-11-30.)
+- **UIC-318** Action Center Automatic: a press off the transform handle
+  places the centre there, and dragging on moves only the centre, snapped
+  live when snapping is on; nothing in the scene moves. The handle then
+  works the tool. Action Center None and Screen keep their press (it
+  drags the tool). Alt+A, Alt+W and Alt+S pick Automatic, Origin and
+  Selection. [OP] (Jason 2026-11-30, PR #181; AC rule sheet v7,
+  ACR-Q37.)
+- **UIC-320** With a transform tool active, a right press in the 3D
+  viewport places the Action Center instead of opening the context menu,
+  in Automatic, None and Screen (at the pointer, snapped on the press when
+  snapping is on; Screen never snaps) and Element (picks the element). It
+  never moves geometry, the selection or the Action Center mode, and
+  dragging on does not move the centre. In the other Action Centers a
+  right press does nothing. With a linear falloff the right drag sets its
+  end (press) and start (release); with a radial falloff it sets the
+  radii. Shift and Alt keep their own meanings. [OP] (Jason 2026-12-01.)
 
 ## 8. Dialogs (command option boxes)
 
@@ -572,7 +598,13 @@ small header row at the top holds the preset pop-ups.
   as the tab's longest label, so labels hug their fields (the same rule
   as UIC-86). A label longer than about 45% of the panel width is cut off
   with "…", and the full text goes in its tooltip [OP]. Labels are Title
-  Case with no colon. [ref]
+  Case with no colon. [ref] In a panel too narrow for a label, see
+  UIC-319: it goes above its field instead of being cut.
+- **UIC-319** In a panel too narrow for a field's label (one UIC-111 would
+  cut off), the label goes on its own line above the field, left-aligned,
+  and the field spans the row; rows whose labels fit keep the three
+  columns. Any label or button text cut off with "…" shows its full text
+  in the tooltip. (The maintainer, 2026-11-30.)
 - **UIC-112** **Channel status light:** a small circle sits between label
   and field on every row whose value is a channel (something that can be
   keyed, linked or driven). It is the channel's status light, the same
@@ -795,6 +827,24 @@ type icons and names; the selected rows darker with names in accent.
   tab **out** of its row (to dock or float it) still needs UI build mode,
   like every other panel move. Tool tabs (Create, Select…) are not
   reorderable.
+  Change (the maintainer, 2026-11-29; may be revisited): tabs can leave
+  their panel **outside UI build mode**. Dragging a tab out of its tab row
+  and releasing it outside the panel floats that tab as its own window. A
+  tab's right-click menu reads **Float Panel** (floats the whole group),
+  **Float Tab** (floats just that tab; greyed on a one-tab group), Dock at
+  Left/Right/Top/Bottom, Close Tab. A floated tab docks back like any
+  floating panel and is saved with the layout. This overrides the 11-23
+  note above and UIC-71 for tabs only; other panel moves still need UI
+  build mode.
+  Addition (the maintainer, 2026-11-29): a floated tab's window has **one
+  header**, the panel's own: no title strip above it and no tab row. A tab
+  dropped on a floating panel of tabs joins it; the window then shows a
+  tab row in place of the header, and goes back to the one header when it
+  is down to one tab. Tabs move between floating and docked panels at any
+  time: a tab of a floating panel drags to a docked tab row, a dock guide
+  target, another floating panel, or out to float alone, and a lone
+  floated tab drags the same way by its header. Title strips of other
+  floating windows still need UI build mode.
 - **UIC-157** **Plumbing:** every panel kind registers itself once in a
   panel-type registry (name, category, how to create it). The + menu, the
   layout save/load and any later "new window" command all read that
@@ -940,7 +990,10 @@ Added 2026-11-14, the maintainer's OK.
   maintainer, 2026-11-27). A floating window (UIC-183), including Preview
   and Render, stays in front of Operandi's main window, so clicking the
   main window never buries it. It stays above Operandi only, not above
-  other apps. [OP]
+  other apps. [OP] Exception (the maintainer, 2026-12-01, #240): while a
+  dialog is open in the main window (Preferences, a confirm, a form),
+  floating windows are plain windows, so the dialog is never hidden under
+  them; they go back on top when it closes.
 
 ## 14. Layouts
 
@@ -1048,8 +1101,13 @@ TMB-32, TMB-43..45.
   of a panel; layouts saved with the top row open with the toolbox's own
   strip. Updates UIC-197 (the set buttons stay in the tool set bar).
 - **TMB-03 / TMB-04** Compact keeps Open's order and grouping (groups split
-  by a gap instead of a label) and is one icon wide: never two buttons on
-  a row. A button without an icon shows its initials (provisional).
+  by a gap instead of a label), never two buttons on a row. Its buttons
+  are icons by default, one icon wide; a button without an icon shows its
+  initials (provisional). A button style per layout (Form Editor, Tool
+  Bar Buttons; `operandi.toolbox.buttons`) picks Icons only, Icons + Text
+  or Text only; with names the column widens to fit the longest name in
+  the set's tabs, and keys stay off unless the form's "Keys in Compact" is
+  on (the maintainer, 2026-11-30).
 - **TMB-05** Changing mode never changes the active tool or the shown tab.
 - **TMB-06..08** The strip sits on the viewport side and shows while the
   pointer is over the tool bar or the strip, hiding 0.35 s after it leaves
@@ -1060,8 +1118,24 @@ TMB-32, TMB-43..45.
 - **TMB-09..11** Collapsed: only the tab strip, always shown, floating
   over the view's left edge under its header row; the view slides all the
   way over (revised 2026-11-29). Hovering or clicking a tab opens its
-  tools beside the strip, one tool per row with icon and name under the
-  group headers, never two to a row; moving away closes it.
+  tools in front of that tab, one tool per row under the group headers,
+  never two to a row, with icon and name by default (the button style of
+  TMB-03 / TMB-04, set for Collapsed on its own: Icons only makes it one
+  icon wide, still one per row); with names the pop-out is about a
+  quarter narrower than the bar in Open; it shows no keys on its buttons
+  (they stay in the tooltips). The pop-out is centred on the hovered tab
+  but stays inside the view, below its header row, is only as tall as its
+  tools (taller than the view, it scrolls) and opens in place without a
+  jump; the tab's own tooltip doesn't show while its pop-out is open, and
+  with no pop-out open no tab shows the open tab's edge; moving away
+  closes it (the maintainer, 2026-11-30, from Sylvain's proposal). In
+  every mode the tab strip sits flush against the view's left edge and
+  runs the view's full height; its right edge carries a visible 3 pt
+  grip, darker than the strip and lighter under the pointer, which is the
+  bar's drag handle (TMB-13) and sits beside the tabs so the open tab's
+  edge shows; nothing of the strip draws over the view's header row. A held button's list (a hold cell's, a stacked button's)
+  closes when the pointer leaves both the button and the list (the
+  maintainer, 2026-11-30, from Sylvain's proposal).
 - **TMB-13** Modes switch only by dragging the tool bar's edge, which is
   the tab strip's right edge in every mode, with the resize cursor over it
   (the maintainer, 2026-11-29): inward past Open's narrowest width snaps
@@ -1077,9 +1151,12 @@ TMB-32, TMB-43..45.
   (0.35 s), Compact Tool Name Delay (0.25 s), Button Stack Hold Time
   (0.35 s).
 - **TMB-21 / TMB-22 / TMB-24** The mode is saved per layout; files without
-  one open in Open.
+  one open in Open. The button styles for Compact and Collapsed are saved
+  next to it; files without them get the defaults (Compact Icons only,
+  Collapsed Icons + Text; the maintainer, 2026-11-30).
 - **TMB-23 / TMB-26** No "tool bar style" preference and no second code
-  path for an old style.
+  path for an old style. (The button style of TMB-03 / TMB-04 is a
+  per-layout setting, not a preference.)
 - **TMB-25** Preferences has an "Auto-hide tool tabs" switch, on by
   default; off keeps the tabs always visible (revised 2026-11-29, the
   maintainer).

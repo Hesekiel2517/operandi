@@ -6,16 +6,16 @@
 //! tools: the app holds their settings, each viewport action runs one core
 //! command (one undo step), and Measure never changes the scene. Turning on
 //! any modeling tool turns a utility tool off, and the other way round.
-use super::*;
 use crate::form::Unit;
 use crate::tool_form::{self as tf, ToolFields, ToolForm};
+use crate::*;
 use operandi_core::{
     GroundAlign, GroundMode, PastePlacement, QuickAlign, QuickAlignKind, SelectionAxisMode,
 };
 
 /// The Create utilities' Tool Properties (Paste Tool, Ruler, Protractor,
 /// Dimensions, Ground Align, Quick Align).
-pub(super) struct UtilityFields;
+pub(crate) struct UtilityFields;
 
 /// Three distance fields of one utility's vector.
 fn utility_vec(
@@ -314,13 +314,13 @@ fn paste(u: &Utility) -> PastePlacement {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Ruler {
+pub(crate) struct Ruler {
     pub start: DVec3,
     pub end: DVec3,
     pub angle_snap: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Protractor {
+pub(crate) struct Protractor {
     pub center: DVec3,
     pub start: DVec3,
     pub end: DVec3,
@@ -354,7 +354,7 @@ impl Protractor {
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) struct QuickAlignOptions {
+pub(crate) struct QuickAlignOptions {
     pub orientation: bool,
     pub connected: bool,
     pub flatten: bool,
@@ -362,7 +362,7 @@ pub(super) struct QuickAlignOptions {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Utility {
+pub(crate) enum Utility {
     PasteTool(PastePlacement),
     Ruler(Ruler),
     Protractor(Protractor),
@@ -445,7 +445,7 @@ fn snap_angle(dir: DVec3, normal: DVec3, step_degrees: f64) -> DVec3 {
 
 impl Operandi {
     /// Turn a utility tool on, or off when it is already on.
-    pub(super) fn activate_utility(&mut self, utility: Utility) {
+    pub(crate) fn activate_utility(&mut self, utility: Utility) {
         if self
             .utility
             .is_some_and(|u| std::mem::discriminant(&u) == std::mem::discriminant(&utility))
@@ -511,7 +511,7 @@ impl Operandi {
 
     /// Turn a utility on or off by its command name (shortcuts and the
     /// command line).
-    pub(super) fn utility_by_name(&mut self, name: &str) {
+    pub(crate) fn utility_by_name(&mut self, name: &str) {
         let utility = match name {
             "quick align" => Utility::QuickAlign(Default::default()),
             "ground align" => Utility::GroundAlign(Default::default()),
@@ -546,7 +546,7 @@ impl Operandi {
         })
     }
 
-    pub(super) fn drop_utility(&mut self) {
+    pub(crate) fn drop_utility(&mut self) {
         if let Some(u) = self.utility.take() {
             self.status = format!("{} off", u.label());
         }
@@ -566,20 +566,20 @@ impl Operandi {
         }
     }
 
-    pub(super) fn copy_selection(&mut self) {
+    pub(crate) fn copy_selection(&mut self) {
         match self.editor.copy_selection() {
             Ok(()) => self.status = "Copied".into(),
             Err(e) => self.status = e,
         }
     }
-    pub(super) fn paste_selection(&mut self) {
+    pub(crate) fn paste_selection(&mut self) {
         if self.editor.clipboard.is_none() {
             // CLP-13: nothing to paste does nothing.
             return;
         }
         self.run(Command::PasteSelection);
     }
-    pub(super) fn toggle_paste_tool(&mut self) {
+    pub(crate) fn toggle_paste_tool(&mut self) {
         if self.editor.clipboard.is_none() {
             self.status = "Paste Tool: Cut or Copy something first".into();
             return;
@@ -588,7 +588,7 @@ impl Operandi {
     }
 
     /// Called once a frame: a modeling tool that came on turns this off.
-    pub(super) fn keep_utility_exclusive(&mut self) {
+    pub(crate) fn keep_utility_exclusive(&mut self) {
         if self.utility.is_some() && self.editor.session.has_active_task() {
             self.utility = None;
         }
@@ -596,7 +596,7 @@ impl Operandi {
 
     // ------------------------------------------------------------- panel
 
-    pub(super) fn nothing_selected(&self) -> bool {
+    pub(crate) fn nothing_selected(&self) -> bool {
         let s = &self.editor.scene.selection;
         match s.mode {
             Mode::Vertex => s.vertices.is_empty(),
@@ -611,7 +611,7 @@ impl Operandi {
     /// A press while a utility tool is on. `None` leaves the press to the
     /// normal viewport handling. Right-press only means something to the
     /// Align tools: Rotate To Ground, and Quick Align's normal arrows.
-    pub(super) fn utility_press(
+    pub(crate) fn utility_press(
         &mut self,
         pos: Pos2,
         r: Rect,
@@ -777,7 +777,7 @@ impl Operandi {
             .collect()
     }
 
-    pub(super) fn utility_drag(&mut self, drag: &UtilityDrag, start: Pos2, pos: Pos2, r: Rect) {
+    pub(crate) fn utility_drag(&mut self, drag: &UtilityDrag, start: Pos2, pos: Pos2, r: Rect) {
         match *drag {
             UtilityDrag::RetopoSketch => self.retopo_sketch_drag(pos, r),
             UtilityDrag::MeshPaint => self.mesh_paint_drag(pos, r),
@@ -862,7 +862,7 @@ impl Operandi {
         }
     }
 
-    pub(super) fn utility_release(&mut self, drag: &UtilityDrag, pos: Pos2, r: Rect) {
+    pub(crate) fn utility_release(&mut self, drag: &UtilityDrag, pos: Pos2, r: Rect) {
         match *drag {
             UtilityDrag::RetopoSketch => return self.retopo_sketch_release(),
             UtilityDrag::MeshPaint => return self.mesh_paint_release(r),
@@ -925,7 +925,7 @@ impl Operandi {
 
     /// Dimensions: the measured box as (size, centre, axes), world space.
     /// Nothing selected measures every point of the active mesh (DIM-03).
-    pub(super) fn dimension_box(&self) -> Option<(DVec3, DVec3, [DVec3; 3])> {
+    pub(crate) fn dimension_box(&self) -> Option<(DVec3, DVec3, [DVec3; 3])> {
         let Some(Utility::Dimensions { orient }) = self.utility else {
             return None;
         };
@@ -966,7 +966,7 @@ impl Operandi {
 
     /// `view_hover`: the pointer while it is over the view itself (none
     /// while it works a panel field), for overlays that follow it.
-    pub(super) fn draw_utility(&self, painter: &egui::Painter, r: Rect, view_hover: Option<Pos2>) {
+    pub(crate) fn draw_utility(&self, painter: &egui::Painter, r: Rect, view_hover: Option<Pos2>) {
         let Some(utility) = self.utility else {
             return;
         };
@@ -1147,7 +1147,7 @@ impl Operandi {
 }
 
 /// Measurements show four decimals in the current units (RUL-05).
-pub(super) fn label_in_units(metres: f64) -> String {
+pub(crate) fn label_in_units(metres: f64) -> String {
     let text = operandi_core::units::format_distance(metres);
     // format_distance already uses the user's units; keep it as is.
     text

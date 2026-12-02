@@ -34,7 +34,7 @@ mod viewport_options;
 /// format strings).
 pub const EXPORT_FORMATS: ArgType = ArgType::Choice(&[
     "obj", "stl", "stlAscii", "gltf", "glb", "geo", "svg", "lxo", "ply", "plyAscii", "abc", "usd",
-    "usda", "usdc", "usdz", "fbx", "3mf", "step", "iges",
+    "usda", "usdc", "usdz", "fbx", "3mf", "step", "iges", "lwo", "lws",
 ]);
 const ON_OFF_QUERY: ArgType = ArgType::Choice(&["on", "off", "?"]);
 const AXES: ArgType = ArgType::Choice(&["x", "y", "z", "xy", "yz", "zx", "all"]);
@@ -52,6 +52,7 @@ const ITEM_TYPES: ArgType = ArgType::Choice(&[
     "light.point",
     "light.portal",
     "light.spot",
+    "replicator",
 ]);
 const CLEANUP_ARGS: &[Arg] = &[
     arg("floatingVertex", BOOL, N),

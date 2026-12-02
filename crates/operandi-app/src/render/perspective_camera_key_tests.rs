@@ -1,7 +1,7 @@
 //! Numpad "." Perspective View, SC-054 "Perspective (press again:
 //! camera)": Perspective, then the scene's camera, then back.
-use super::tests::box_app;
-use super::*;
+use crate::tests::box_app;
+use crate::*;
 
 #[test]
 fn press_again_goes_to_the_camera_and_back() {

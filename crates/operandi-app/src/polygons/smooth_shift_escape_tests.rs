@@ -7,8 +7,8 @@
 //! assigned to an action that is unavailable or context-gated in that state
 //! are never captured by the Smooth Shift fallback. No physical-input or native-focus
 //! claim.
-use super::tests::{draw, key, pointer};
-use super::*;
+use crate::tests::{draw, key, pointer};
+use crate::*;
 use operandi_core::SmoothShiftParameters;
 
 const SIZE: Vec2 = vec2(1440., 900.);

@@ -37,6 +37,8 @@
 #include "scene/integrator.h"
 #include "util/colorspace.h"
 #include "util/path.h"
+
+#include <filesystem>
 #include "util/set.h"
 #include "util/transform.h"
 #include "util/version.h"
@@ -122,6 +124,7 @@ class BufferOutputDriver : public OutputDriver {
 
   bool update_render_tile(const Tile &tile) override
   {
+    report_tile(tile);
     if (control_ == nullptr || control_->on_preview == nullptr || !gather(tile)) {
       return false;
     }
@@ -155,6 +158,9 @@ class BufferOutputDriver : public OutputDriver {
     if (control_ != nullptr && control_->on_preview != nullptr) {
       control_->on_preview(control_->user, area_.data(), uint32_t(width_), uint32_t(height_));
     }
+    if (control_ != nullptr && control_->on_tile != nullptr) {
+      control_->on_tile(control_->user, 0, 0, 0, 0);
+    }
     written = true;
   }
 
@@ -163,6 +169,26 @@ class BufferOutputDriver : public OutputDriver {
   vector<std::pair<std::string, float *>> groups;
 
  private:
+  /* Tells the caller which tile is rendering, in the whole picture's
+   * top-left pixels, when the rendered area is split into tiles. */
+  void report_tile(const Tile &tile)
+  {
+    if (control_ == nullptr || control_->on_tile == nullptr) {
+      return;
+    }
+    const bool whole = tile.size.x >= width_ && tile.size.y >= height_;
+    if (whole) {
+      control_->on_tile(control_->user, 0, 0, 0, 0);
+      return;
+    }
+    const int top = height_ - (tile.offset.y + tile.size.y);
+    control_->on_tile(control_->user,
+                      uint32_t(x_ + tile.offset.x),
+                      uint32_t(y_ + top),
+                      uint32_t(tile.size.x),
+                      uint32_t(tile.size.y));
+  }
+
   bool gather(const Tile &tile)
   {
     return gather_pass(tile, "combined", area_);
@@ -3375,19 +3401,43 @@ void sync_scene(Kept &kept, Scene *scene, const OcMesh *meshes, uint32_t mesh_co
   sync_meshes(kept, scene, meshes, mesh_count, s);
 }
 
-/* The GPU when asked for and present, otherwise the CPU. */
+/* Set once a GPU render fails (no kernel for this card, a driver or HIP
+ * runtime too old, out of graphics memory...): the rest of this run renders
+ * on the CPU instead of failing every time. */
+std::atomic<bool> gpu_failed{false};
+
+/* The GPU when asked for, present and not failed, otherwise the CPU. */
 DeviceInfo pick_device(const OcSettings &s)
 {
-  if (s.use_gpu) {
+  if (s.use_gpu && !gpu_failed) {
     const vector<DeviceInfo> gpus = Device::available_devices(DEVICE_MASK_METAL | DEVICE_MASK_CUDA |
                                                               DEVICE_MASK_OPTIX | DEVICE_MASK_HIP |
                                                               DEVICE_MASK_ONEAPI);
+    /* An NVIDIA RTX card is listed twice, as CUDA and as OptiX; OptiX uses
+     * its ray tracing cores, so it wins. */
+    for (const DeviceInfo &gpu : gpus) {
+      if (gpu.type == DEVICE_OPTIX) {
+        return gpu;
+      }
+    }
     if (!gpus.empty()) {
       return gpus.front();
     }
   }
   const vector<DeviceInfo> cpus = Device::available_devices(DEVICE_MASK_CPU);
   return cpus.empty() ? DeviceInfo() : cpus.front();
+}
+
+/* The render device when it can denoise itself, otherwise the CPU: a GPU
+ * without OpenImageDenoise's back end for it (OIDN loads those at run time)
+ * still gets a denoised picture. */
+DeviceInfo pick_denoise_device(const DeviceInfo &device)
+{
+  if (device.denoisers & DENOISER_OPENIMAGEDENOISE) {
+    return device;
+  }
+  const vector<DeviceInfo> cpus = Device::available_devices(DEVICE_MASK_CPU);
+  return cpus.empty() ? device : cpus.front();
 }
 
 }  // namespace
@@ -3438,16 +3488,27 @@ int render(OcSession &state,
     return 1;
   }
   const bool on_gpu = device.type != DEVICE_CPU;
-  const bool denoise = s.denoise && device.denoisers != 0;
+  const DeviceInfo denoiser = pick_denoise_device(device);
+  const bool denoise = s.denoise && denoiser.denoisers != 0;
 
   SessionParams session_params;
   session_params.device = device;
-  session_params.denoise_device = device;
+  session_params.denoise_device = denoiser;
   session_params.background = true;
   /* Not headless, so Cycles hands over the picture while it renders. */
   session_params.headless = false;
   session_params.samples = int(s.samples == 0 ? 1 : s.samples);
   session_params.threads = int(s.threads); /* 0 = all cores */
+  /* A picture bigger than one tile (over 2048 x 2048 pixels) renders tile
+   * by tile into a file; keep that file in the system's temporary folder,
+   * not whatever folder Operandi was started from. */
+  {
+    std::error_code ec;
+    const std::filesystem::path temp = std::filesystem::temp_directory_path(ec);
+    if (!ec) {
+      session_params.temp_dir = temp.string();
+    }
+  }
   session_params.time_limit = s.time_limit > 0.0f ? double(s.time_limit) : 0.0;
 
   SceneParams scene_params;
@@ -3461,6 +3522,15 @@ int render(OcSession &state,
     state.session.reset();
     state.kept = Kept();
     state.session = make_unique<Session>(session_params, scene_params);
+    /* A tiled render's tiles go to a file; once it's full, read it back
+     * through the output driver (the whole picture arrives as one tile)
+     * and delete it, as Cycles' own apps do. Without this a picture over
+     * 2048 x 2048 pixels never arrives. */
+    Session *tiled = state.session.get();
+    state.session->full_buffer_written_cb = [tiled](string_view filename) {
+      tiled->process_full_buffer_from_disk(filename);
+      path_remove(string(filename));
+    };
     auto driver = make_unique<BufferOutputDriver>(
         rgba_out, int(s.width), int(rx), int(ry), int(rw), int(rh), control);
     state.driver = driver.get();
@@ -3520,7 +3590,7 @@ int render(OcSession &state,
     }
     if (denoise) {
       integrator->set_denoiser_type(DENOISER_OPENIMAGEDENOISE);
-      integrator->set_denoise_use_gpu(on_gpu);
+      integrator->set_denoise_use_gpu(denoiser.type != DEVICE_CPU);
       integrator->set_denoiser_quality(DENOISER_QUALITY_HIGH);
     }
     /* Passes stay while the same ones are asked for; only where their
@@ -3774,6 +3844,22 @@ extern "C" void oc_session_free(OcSession *session)
   }
 }
 
+namespace {
+
+/* True when `error` came from Cycles itself (a device, kernel or render
+ * failure), not from Operandi's input checks or a cancel; only those are
+ * worth retrying on the CPU. */
+bool failed_in_cycles(const char *error)
+{
+  if (error == nullptr) {
+    return false;
+  }
+  const std::string message(error);
+  return message.rfind("Cycles", 0) == 0 && message != "Cycles found no render device";
+}
+
+}  // namespace
+
 extern "C" int oc_session_render(OcSession *session,
                                  const OcMesh *meshes,
                                  uint32_t mesh_count,
@@ -3792,6 +3878,16 @@ extern "C" int oc_session_render(OcSession *session,
   }
   /* Exceptions must not cross into Rust. */
   try {
+    const bool on_gpu = pick_device(*settings).type != DEVICE_CPU;
+    const int result = render(
+        *session, meshes, mesh_count, *settings, rgba_out, control, report, error, error_len);
+    if (result == 0 || !on_gpu || !failed_in_cycles(error)) {
+      return result;
+    }
+    /* The GPU couldn't render it: say why on the console, then render this
+     * and every later picture on the CPU (pick_device). */
+    std::fprintf(stderr, "Operandi: GPU render failed (%s); using the CPU from now on\n", error);
+    gpu_failed = true;
     return render(*session, meshes, mesh_count, *settings, rgba_out, control, report, error, error_len);
   }
   catch (const std::exception &e) {

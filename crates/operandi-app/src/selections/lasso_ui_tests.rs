@@ -1,8 +1,8 @@
 //! Right-drag lasso in Vertex mode through the viewport's own events, on
 //! geometry the tools make (Jason's QA, 2026-11-10).
-use super::tests::{draw, pointer};
-use super::*;
 use crate::draw_tools::DrawKind;
+use crate::tests::{draw, pointer};
+use crate::*;
 
 const SIZE: Vec2 = vec2(1440., 900.);
 

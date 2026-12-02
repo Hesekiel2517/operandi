@@ -16,6 +16,9 @@ struct Target {
     depth: wgpu::Texture,
     multisampled: Option<wgpu::Texture>,
     id: TextureId,
+    /// Item mode's silhouette mask, made when the view first outlines an
+    /// item (item_outline_gpu.rs).
+    outline: Option<crate::item_outline_gpu::OutlineTarget>,
 }
 /// How one group of items draws in a view (view_display.rs): its style,
 /// overlay and smoothing, as the shader's `Look` uniform.
@@ -64,6 +67,44 @@ pub struct Look {
 /// mesh's polygons are smaller than that on screen, the wire would cover
 /// them completely (and cost most of the frame).
 pub const WIRE_FADE_GONE: f32 = 2.;
+
+/// Fade Wireframe on Small Polygons, for a whole patch surface: one drawn
+/// smaller across than `WIRE_FADE_GONE` points draws no wire at all, so
+/// the card isn't asked to fade every one of its cage edges away (on a
+/// film set seen whole, the wire of items under a pixel across was two
+/// thirds of what the card spent on a frame, big-scene-perf 2026-11-29).
+/// Its outline and sharp edges, which the fade keeps, go with it: at that
+/// size they are a dot the fill covers. `camera` is the view's uniform
+/// (eye, right, up, forward, params, view); `whole` takes the surface's
+/// own space to the world; `bounds` are its patches' (`PatchGpu::bounds`).
+fn wire_gone(camera: &[f32; 24], whole: glam::DMat4, bounds: Option<([f32; 3], [f32; 3])>) -> bool {
+    let Some((lo, hi)) = bounds else {
+        return false;
+    };
+    let (lo, hi) = (
+        glam::Vec3::from(lo).as_dvec3(),
+        glam::Vec3::from(hi).as_dvec3(),
+    );
+    let centre = whole.transform_point3((lo + hi) * 0.5);
+    let scale = (0..3)
+        .map(|i| whole.col(i).truncate().length())
+        .fold(0., f64::max);
+    let radius = (hi - lo).length() * 0.5 * scale;
+    let v =
+        |i: usize| glam::DVec3::new(camera[i] as f64, camera[i + 1] as f64, camera[i + 2] as f64);
+    let (eye, forward) = (v(0), v(12));
+    let (sx, sy) = (camera[16] as f64, camera[17] as f64);
+    let (w, h) = (camera[20] as f64, camera[21] as f64);
+    let mut across = 2. * radius * (sx * w).max(sy * h) * 0.5;
+    if camera[18] > 0.5 {
+        let z = (centre - eye).dot(forward);
+        if z <= radius {
+            return false;
+        }
+        across /= z;
+    }
+    across.is_finite() && across < f64::from(WIRE_FADE_GONE)
+}
 pub const WIRE_FADE_FULL: f32 = 6.;
 /// Edges where the polygons turn more than this many degrees are sharp and
 /// keep their wire (Operandi's choice, provisional).
@@ -99,6 +140,11 @@ pub const CLEAR_BINDING: u32 = ENV_BINDING + 1;
 /// (`BehindGpu`): refraction shifts what they show of it.
 pub const BEHIND_BINDING: u32 = CLEAR_BINDING + 1;
 impl Look {
+    /// Fade Wireframe on Small Polygons applies: wireframe-only groups
+    /// never fade, or a dense mesh would vanish.
+    pub fn fades_small_wire(&self) -> bool {
+        self.fade_small_wire && self.fills()
+    }
     pub fn of(group: crate::view_display::Group) -> Self {
         Self {
             style: group.style,
@@ -209,11 +255,7 @@ impl Look {
         .chain(self.env.rows())
         .chain([
             // Wireframe-only groups never fade: a dense mesh would vanish.
-            if self.fade_small_wire && self.fills() {
-                1.
-            } else {
-                0.
-            },
+            if self.fades_small_wire() { 1. } else { 0. },
             WIRE_FADE_GONE,
             WIRE_FADE_FULL,
             WIRE_FADE_SHARP.to_radians().cos(),
@@ -321,6 +363,14 @@ pub struct WorldDraw {
     /// selected item is but in the rollover colours; a selected item
     /// shows selected.
     pub whole_rollover: std::collections::BTreeSet<u64>,
+    /// Items drawn with their silhouette outline in the selection colour
+    /// (Item mode, Item Highlight Outline or Outline + Style; UIC-316,
+    /// UIC-01), and the item under the pointer outlined in the rollover
+    /// colour (item_outline_gpu.rs).
+    pub outlined: std::collections::BTreeSet<u64>,
+    pub outlined_rollover: std::collections::BTreeSet<u64>,
+    /// That outline's width in pixels.
+    pub outline_width: f32,
     /// Image layers drawn per pixel (gpu_scene.rs `GpuMaterials`).
     pub materials: Option<std::sync::Arc<crate::gpu_scene::GpuMaterials>>,
     /// HDRI stage 3: the picture whose blurred copy the Advanced style's
@@ -363,12 +413,23 @@ pub fn instance_flags() -> wgpu::InstanceFlags {
     }
     flags.with_env()
 }
+/// Frames the GPU may queue before the app waits: wgpu's default of two.
+/// One (tried 2026-12-01, PR #272) showed a click a frame sooner but made
+/// resizing the main window sluggish on macOS (the same commit built
+/// with two resized smoothly). Keep two unless resizing gets its own
+/// answer.
+pub const FRAME_LATENCY: u32 = 2;
+
 /// The graphics setup the app asks for: egui's, with the adapter's own
 /// buffer limits instead of WebGPU's 256 MiB defaults, so a subdivision
 /// surface's patches (subd_gpu.rs, ~1.8 GB for 145M triangles) fit in
-/// single storage buffers. Only raises limits the adapter has.
+/// single storage buffers. Only raises limits the adapter has. Queues
+/// [`FRAME_LATENCY`] frames.
 pub fn wgpu_configuration() -> egui_wgpu::WgpuConfiguration {
-    let mut config = egui_wgpu::WgpuConfiguration::default();
+    let mut config = egui_wgpu::WgpuConfiguration {
+        desired_maximum_frame_latency: Some(FRAME_LATENCY),
+        ..Default::default()
+    };
     if let egui_wgpu::WgpuSetup::CreateNew(create) = &mut config.wgpu_setup {
         create.instance_descriptor.flags = instance_flags();
         let base = create.device_descriptor.clone();
@@ -729,6 +790,10 @@ pub struct ViewportGpu {
     /// Selection x-ray: the hidden parts of selected strokes and points.
     xray_edges: wgpu::RenderPipeline,
     xray_dots: wgpu::RenderPipeline,
+    /// Item mode's silhouette (item_outline_gpu.rs): the resident fills'
+    /// mask pipelines (selected, rollover) and the outline drawn from it.
+    outline_mask: [wgpu::RenderPipeline; 2],
+    item_outline: crate::item_outline_gpu::OutlinePipeline,
     shadow_pass: wgpu::RenderPipeline,
     /// See-through casters' lighter shadows (`shadow_clear_pipeline`).
     shadow_clear_pass: wgpu::RenderPipeline,
@@ -780,6 +845,8 @@ pub struct ViewportGpu {
     grid: crate::grid::Renderer,
     backdrops: crate::backdrop_gpu::Renderer,
     sky: crate::environment_gpu::Renderer,
+    /// Hydra H4: Storm's picture in views in the Storm shading mode.
+    storm: crate::storm_gpu::Renderer,
     /// Item kinds that aren't meshes (item_kinds_gpu.rs): VDB Volumes.
     kinds: Vec<Box<dyn crate::item_kinds_gpu::KindRenderer>>,
     /// One render target per view (views.rs), by view key.
@@ -882,6 +949,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         let grid = crate::grid::Renderer::new(device, samples);
         let backdrops = crate::backdrop_gpu::Renderer::new(device, samples);
         let sky = crate::environment_gpu::Renderer::new(device, samples);
+        let storm = crate::storm_gpu::Renderer::new(device, samples);
         let kind_targets = crate::item_kinds_gpu::Targets {
             color: wgpu::TextureFormat::Rgba8Unorm,
             depth: wgpu::TextureFormat::Depth32Float,
@@ -914,9 +982,11 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             clear: world_clear,
             clear_over: world_clear_over,
             glass: world_glass,
+            outline_mask,
             layout: world_layout,
         } = world_pipelines(device, samples, &shadow_sample_layout, &placement_layout);
         let identity = Placement::new(device, &state.queue, &placement_layout);
+        let item_outline = crate::item_outline_gpu::OutlinePipeline::new(device, samples);
 
         let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("Operandi shadow compare"),
@@ -955,6 +1025,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 samples,
                 &plain_world_shader(),
                 [&camera_layout, &look_layout, &patch_scene_layout],
+                [&shadow_pass_layout, &shadow_clear_layout],
             )
         });
         Self {
@@ -978,6 +1049,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             grid,
             backdrops,
             sky,
+            storm,
             kinds,
             state,
             triangles,
@@ -990,6 +1062,8 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             topology_dots,
             xray_edges,
             xray_dots,
+            outline_mask,
+            item_outline,
             world_clear,
             world_clear_over,
             world_glass,
@@ -1044,6 +1118,14 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             .values()
             .filter(|b| b.patches.is_some())
             .count()
+    }
+    /// Small items' net lists sent to the card so far (tests): one per
+    /// net, however many items show it.
+    #[cfg(test)]
+    pub fn patch_net_uploads(&self) -> u64 {
+        self.patch_pipelines
+            .as_ref()
+            .map_or(0, crate::subd_gpu::PatchPipelines::net_uploads)
     }
     /// Whether `net`'s patches fit this device's buffer limits.
     pub fn patches_fit(&self, net: &operandi_core::subdivision::patches::PatchNet) -> bool {
@@ -1186,25 +1268,25 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 // topology, UVs appeared) are made again before the new
                 // generation counts as uploaded (Astra P6-001: they stayed
                 // stale while marked current).
+                let pipelines = self.patch_pipelines.as_ref();
+                let pipelines =
+                    || pipelines.expect("patches are only made where their pipelines exist");
                 match (&mut b.patches, &geometry.patches) {
-                    (Some(p), Some(draw)) => match p.update(queue, draw, b.built) {
-                        Some(sent) => uploaded.set(uploaded.get() + sent),
-                        None => {
-                            let pipelines = self
-                                .patch_pipelines
-                                .as_ref()
-                                .expect("patches are only made where their pipelines exist");
-                            let (gpu, sent) =
-                                crate::subd_gpu::PatchGpu::new(device, pipelines, draw, b.built);
-                            uploaded.set(uploaded.get() + sent);
-                            b.patches = Some(gpu);
+                    (Some(p), Some(draw)) => {
+                        let pipelines = pipelines();
+                        match p.update(device, queue, pipelines, draw, b.built) {
+                            Some(sent) => uploaded.set(uploaded.get() + sent),
+                            None => {
+                                let (gpu, sent) = crate::subd_gpu::PatchGpu::new(
+                                    device, pipelines, draw, b.built,
+                                );
+                                uploaded.set(uploaded.get() + sent);
+                                b.patches = Some(gpu);
+                            }
                         }
-                    },
+                    }
                     (None, Some(draw)) => {
-                        let pipelines = self
-                            .patch_pipelines
-                            .as_ref()
-                            .expect("patches are only made where their pipelines exist");
+                        let pipelines = pipelines();
                         let (gpu, sent) =
                             crate::subd_gpu::PatchGpu::new(device, pipelines, draw, b.built);
                         uploaded.set(uploaded.get() + sent);
@@ -1232,7 +1314,8 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             // Patches: the same net only rewrites its looks and placement.
             let patches = geometry.patches.as_ref().map(|draw| {
                 if let Some(mut old) = old_patches
-                    && let Some(sent) = old.update(queue, draw, geometry.built)
+                    && let Some(sent) =
+                        old.update(device, queue, self.patch_pipelines(), draw, geometry.built)
                 {
                     uploaded.set(uploaded.get() + sent);
                     return old;
@@ -1543,6 +1626,11 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         }
         self.cameras.remove(&view);
         self.looks.remove(&view);
+        self.storm.forget(view);
+    }
+    /// Free a view's Storm picture (its Storm shading mode turned off).
+    pub fn forget_storm(&mut self, view: u32) {
+        self.storm.forget(view);
     }
     pub fn sample_count(&self) -> u32 {
         self.samples
@@ -1559,6 +1647,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         backdrops: &crate::backdrop_gpu::Frame,
         sky: Option<&crate::environment_gpu::SkyDraw>,
         world: Option<&WorldDraw>,
+        storm: Option<&crate::storm_gpu::StormDraw>,
     ) -> TextureId {
         let size = size.map(|x| x.clamp(1, 8192));
         if let Some(world) = world {
@@ -1703,6 +1792,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                     depth,
                     multisampled,
                     id,
+                    outline: None,
                 },
             );
         }
@@ -1734,9 +1824,14 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             .backdrops
             .prepare(&self.state.device, &self.state.queue, backdrops);
         // HDRI stage 2: the environment picture behind everything.
-        let sky = sky.map(|s| {
+        let sky = sky.filter(|_| storm.is_none()).map(|s| {
             self.sky
                 .prepare(&self.state.device, &self.state.queue, &backdrops_camera, s)
+        });
+        // Hydra H4: Storm's picture and depth, under everything else.
+        let storm = storm.map(|s| {
+            self.storm
+                .prepare(&self.state.device, &self.state.queue, view, s)
         });
         let tb = buffer(triangles);
         let eb = buffer(edges);
@@ -1753,6 +1848,8 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 .iter()
                 .filter_map(|(id, ..)| self.resident.get(id))
                 .filter_map(|b| b.patches.as_ref().map(|p| (b, p)))
+                // A small item's clusters all draw (`SMALL_CLUSTERS`).
+                .filter(|(_, p)| p.culls())
                 .collect();
             if !patched.is_empty() {
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -1793,6 +1890,27 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             ];
             self.behind = BehindGpu::new(&self.state.device, grown);
             self.rebuild_scene_group();
+        }
+        // Item mode's silhouette (UIC-316): the view's mask, made the
+        // first time it outlines something, and this frame's colours.
+        let outlining =
+            world.filter(|w| !(w.outlined.is_empty() && w.outlined_rollover.is_empty()));
+        if let Some(world) = outlining {
+            let target = self.targets.get_mut(&view).expect("target allocated above");
+            let outline = target.outline.get_or_insert_with(|| {
+                crate::item_outline_gpu::OutlineTarget::new(
+                    &self.state.device,
+                    &self.item_outline,
+                    size,
+                    self.samples,
+                )
+            });
+            outline.write(
+                &self.state.queue,
+                crate::theme::viewport::selection(),
+                crate::theme::viewport::rollover(),
+                world.outline_width,
+            );
         }
         let target = self.targets.get(&view).expect("target allocated above");
         let cv = target.color.create_view(&Default::default());
@@ -1856,6 +1974,9 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             });
             if let Some(sky) = &sky {
                 self.sky.draw(&mut pass, sky);
+            }
+            if let Some(storm) = &storm {
+                self.storm.draw(&mut pass, storm);
             }
             match &backdrops {
                 // Original-compatible A5 (Perspective): the pictures first,
@@ -2077,6 +2198,11 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 kind.draw_blended(&mut pass, view);
             }
         }
+        if let Some(world) = outlining
+            && let Some(outline) = &target.outline
+        {
+            self.outline_mask_pass(world, view, outline, &dv, &mut encoder);
+        }
         {
             // A separate pass also marks the depth attachment read-only. The
             // surface buffer is the sole visibility oracle for every outline.
@@ -2145,6 +2271,8 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                     let Some(k) = shown(*group) else { continue };
                     if let Some(p) = &b.patches
                         && world.looks[k].wire()
+                        && !(world.looks[k].fades_small_wire()
+                            && wire_gone(&world.camera, b.matrix.as_dmat4() * b.built, p.bounds()))
                     {
                         pass.set_bind_group(1, &looks[k].1, &[]);
                         p.draw_wire(&mut pass, 0);
@@ -2201,6 +2329,14 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                         pass.set_bind_group(3, &b.placement.group, &[]);
                         b.buffer.draw(&mut pass, 0..b.count);
                     }
+                }
+                // Item mode's silhouette over the wire (UIC-316): its own
+                // group 0, so the camera's goes back for what follows.
+                if outlining.is_some()
+                    && let Some(outline) = &target.outline
+                {
+                    self.item_outline.draw(&mut pass, outline);
+                    pass.set_bind_group(0, &self.cameras[&view].1, &[]);
                 }
             }
             pass.set_pipeline(&self.outlines);
@@ -2323,6 +2459,86 @@ impl ShadowMap {
 }
 
 impl ViewportGpu {
+    /// Item mode's silhouette mask (item_outline_gpu.rs): the outlined
+    /// items' fills, wherever they show (depth-tested against `depth`, not
+    /// written), red for selected and green for the rollover.
+    fn outline_mask_pass(
+        &self,
+        world: &WorldDraw,
+        view: u32,
+        outline: &crate::item_outline_gpu::OutlineTarget,
+        depth: &wgpu::TextureView,
+        encoder: &mut wgpu::CommandEncoder,
+    ) {
+        let (attachment, resolve) = outline.views();
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Operandi item outline mask"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &attachment,
+                depth_slice: None,
+                resolve_target: resolve.as_ref(),
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: depth,
+                depth_ops: (!self.read_only_depth).then_some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+        });
+        let looks = &self.looks[&view];
+        for (channel, items) in [&world.outlined, &world.outlined_rollover]
+            .into_iter()
+            .enumerate()
+        {
+            if items.is_empty() {
+                continue;
+            }
+            let drawn = || {
+                world.items.iter().filter_map(|(id, _, _, _, group, _)| {
+                    let k = shown(*group)?;
+                    items
+                        .contains(id)
+                        .then(|| self.resident.get(id).map(|b| (b, k)))
+                        .flatten()
+                })
+            };
+            pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+            pass.set_bind_group(2, &self.scene_group, &[]);
+            pass.set_pipeline(&self.outline_mask[channel]);
+            let mut runs = Runs::default();
+            for (b, k) in drawn() {
+                if b.fill_count > 0 {
+                    runs.push(
+                        &self.fill_arena,
+                        &b.fill,
+                        0..b.fill_count,
+                        Some(&looks[k].1),
+                        self.fill_placement(b),
+                    );
+                }
+            }
+            runs.draw(&mut pass, 1, 3);
+            // Subdivision patches: the clusters culled for this view.
+            if let Some(patches) = &self.patch_pipelines {
+                pass.set_pipeline(&patches.outline_mask[channel]);
+                pass.set_bind_group(2, &self.patch_scene_group, &[]);
+                for (b, k) in drawn() {
+                    if let Some(p) = &b.patches {
+                        pass.set_bind_group(1, &looks[k].1, &[]);
+                        p.draw_fill(&mut pass, 0);
+                    }
+                }
+            }
+        }
+    }
     /// Write this view's shadow uniform and, when it draws shadows, render
     /// the shown meshes' depth from the key light into the shadow map.
     fn shadow_pass(&mut self, world: &WorldDraw, encoder: &mut wgpu::CommandEncoder) {
@@ -2339,11 +2555,16 @@ impl ViewportGpu {
                 // lighter by the share they cut away.
                 let lighter = (b.clear && look.glass_on())
                     || (b.cut && look.style == crate::view_display::Style::Advanced);
-                (look.fills() && b.fill_count > 0).then_some((b, lighter))
+                (look.fills() && (b.fill_count > 0 || b.patches.is_some())).then_some((b, lighter))
             })
             .collect();
         let bounds = casters.iter().fold(None, |acc, (b, _)| {
-            union(acc, moved_bounds(b.bounds, b.matrix))
+            // Patches: their controls' bounds, placed as they were built.
+            let patches = b
+                .patches
+                .as_ref()
+                .and_then(|p| moved_bounds(p.bounds(), b.built.as_mat4()));
+            union(acc, moved_bounds(union(b.bounds, patches), b.matrix))
         });
         let (lo, hi) = bounds.unwrap_or(([-1.; 3], [1.; 3]));
         let (matrix, toward) = shadow_matrix(world.key_light, lo, hi);
@@ -2404,7 +2625,10 @@ impl ViewportGpu {
         pass.set_pipeline(&self.shadow_pass);
         pass.set_bind_group(0, &self.shadow.pass_group, &[]);
         let mut runs = Runs::default();
-        for (b, _) in casters.iter().filter(|(_, clear)| !clear) {
+        for (b, _) in casters
+            .iter()
+            .filter(|(b, clear)| !clear && b.fill_count > 0)
+        {
             runs.push(
                 &self.fill_arena,
                 &b.fill,
@@ -2414,6 +2638,23 @@ impl ViewportGpu {
             );
         }
         runs.draw(&mut pass, 2, 1);
+        // Subdivision polygons drawn as patches cast from their patches
+        // (subd_gpu.rs `PATCH_SHADOW_SHADER`).
+        let patched = |clear: bool| {
+            casters
+                .iter()
+                .filter(move |(_, c)| *c == clear)
+                .filter_map(|(b, _)| b.patches.as_ref())
+        };
+        if let Some(pipelines) = &self.patch_pipelines
+            && patched(false).next().is_some()
+        {
+            pass.set_pipeline(&pipelines.shadow);
+            pass.set_bind_group(0, &self.shadow.pass_group, &[]);
+            for p in patched(false) {
+                p.draw_shadow(&mut pass);
+            }
+        }
         // Items with see-through polygons: a dithered depth pass that
         // leaves out a share of texels equal to how much shows through, so
         // the lookup's 3×3 filter sees a lighter shadow. Scenes without
@@ -2428,9 +2669,13 @@ impl ViewportGpu {
                     entries: &[self.materials.shadow_entry(0)],
                 });
             pass.set_pipeline(&self.shadow_clear_pass);
+            pass.set_bind_group(0, &self.shadow.pass_group, &[]);
             pass.set_bind_group(2, &table, &[]);
             let mut runs = Runs::default();
-            for (b, _) in casters.iter().filter(|(_, clear)| *clear) {
+            for (b, _) in casters
+                .iter()
+                .filter(|(b, clear)| *clear && b.fill_count > 0)
+            {
                 runs.push(
                     &self.fill_arena,
                     &b.fill,
@@ -2440,6 +2685,16 @@ impl ViewportGpu {
                 );
             }
             runs.draw(&mut pass, 3, 1);
+            if let Some(pipelines) = &self.patch_pipelines
+                && patched(true).next().is_some()
+            {
+                pass.set_pipeline(&pipelines.shadow_clear);
+                pass.set_bind_group(0, &self.shadow.pass_group, &[]);
+                pass.set_bind_group(2, &table, &[]);
+                for p in patched(true) {
+                    p.draw_shadow(&mut pass);
+                }
+            }
         }
     }
 }
@@ -2726,12 +2981,11 @@ fn merged(ranges: &[std::ops::Range<usize>]) -> Vec<std::ops::Range<usize>> {
 
 /// The look index of a shown group.
 impl WorldDraw {
-    /// The transparency override and the shadow map both read stored fill.
+    /// The transparency override reads stored fill. (The shadow map did
+    /// too until patches got a shadow pass of their own: subd_gpu.rs
+    /// `PATCH_SHADOW_SHADER`.)
     pub fn needs_stored_fill(&self, group: LookGroup) -> bool {
-        shown(group).is_some_and(|index| {
-            let look = &self.looks[index];
-            look.see_through() || (self.shadows && look.fills())
-        })
+        shown(group).is_some_and(|index| self.looks[index].see_through())
     }
 }
 
@@ -3473,6 +3727,9 @@ struct DotOut { @builtin(position) position: vec4<f32>, @location(0) color: vec4
   if (dot(in.corner, in.corner) > 1.0) { discard; }
   return vec4<f32>(in.color.rgb, in.color.a * cam.view.w);
 }
+// Item mode's silhouette mask (item_outline_gpu.rs): the pipeline's write
+// mask picks the channel.
+@fragment fn fs_outline_mask() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }
 "#;
 
 /// Pipelines for geometry kept on the graphics card; the shader projects
@@ -3688,6 +3945,18 @@ fn world_pipelines(
         clear: clear(false),
         clear_over: clear(true),
         glass: glass_pipelines(device, &layout, samples, &shader),
+        outline_mask: crate::item_outline_gpu::mask_pipelines(
+            device,
+            &layout,
+            samples,
+            &shader,
+            "vs_fill",
+            &[wgpu::VertexBufferLayout {
+                array_stride: FILL_STRIDE,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &fill_attributes,
+            }],
+        ),
         layout,
     }
 }
@@ -4177,6 +4446,7 @@ struct WorldPipelines {
     clear: wgpu::RenderPipeline,
     clear_over: wgpu::RenderPipeline,
     glass: [wgpu::RenderPipeline; GLASS_PASSES],
+    outline_mask: [wgpu::RenderPipeline; 2],
     layout: wgpu::PipelineLayout,
 }
 
@@ -4193,6 +4463,31 @@ mod tests {
         };
         let w = f32::from_le_bytes(s.bytes()[12..16].try_into().unwrap());
         assert!((w - 0.4).abs() < 1e-6);
+    }
+    #[test]
+    fn a_patch_surface_too_small_for_its_wire_draws_none() {
+        // A perspective camera at the origin looking down -Z (forward),
+        // scale 1 (a 90° view), 1000 × 1000 pixels: a unit cube's
+        // surface 1,000 away is about a pixel across, 100 away about ten.
+        let mut camera = [0.; 24];
+        camera[4] = 1.;
+        camera[9] = 1.;
+        camera[14] = -1.;
+        camera[16] = 1.;
+        camera[17] = 1.;
+        camera[18] = 1.;
+        camera[20] = 1_000.;
+        camera[21] = 1_000.;
+        let cube = Some(([-0.5; 3], [0.5; 3]));
+        let at = |z: f64| glam::DMat4::from_translation(glam::DVec3::new(0., 0., -z));
+        assert!(super::wire_gone(&camera, at(1_000.), cube));
+        assert!(!super::wire_gone(&camera, at(100.), cube));
+        // Scaled up ten times it shows again; around the eye it always does.
+        let big = at(1_000.) * glam::DMat4::from_scale(glam::DVec3::splat(10.));
+        assert!(!super::wire_gone(&camera, big, cube));
+        assert!(!super::wire_gone(&camera, at(0.), cube));
+        // No patches, nothing to decide.
+        assert!(!super::wire_gone(&camera, at(1_000.), None));
     }
     use super::Look;
 

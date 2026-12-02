@@ -3,9 +3,9 @@
 //! sub-commands, undo unchanged, the Undos tab's drag row, the History
 //! tab keeping undone mistakes, Results with failure messages, the undo
 //! preferences and the collapsed dock (UIC-224..229, HIS, CMD).
-use super::tests::{PLATFORM_CMD, box_app, draw};
-use super::*;
 use crate::command_history_ui::UndoKey;
+use crate::tests::{PLATFORM_CMD, box_app, draw};
+use crate::*;
 use operandi_core::{CommandClass, CommandRecord, Source};
 
 const SIZE: Vec2 = vec2(1440., 900.);

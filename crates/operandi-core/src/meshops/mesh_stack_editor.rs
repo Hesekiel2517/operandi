@@ -153,8 +153,9 @@ impl Editor {
             .active()
             .filter(|i| i.takes_mesh_stack())
             .ok_or("Select a mesh item to add a mesh operation to")?;
-        // GS-Q2: a splat stack takes deformers only (splat_stack.rs).
-        if item.is_splats() && !crate::splat_stack::takes_op(type_id) {
+        // GS-Q2, VDB-Q2: splat and volume stacks take deformers only
+        // (splat_stack.rs, volume_stack.rs).
+        if item.deformers_only() && !crate::splat_stack::takes_op(type_id) {
             return Err(crate::splat_stack::NOT_A_DEFORMER.into());
         }
         let id = item.id;
@@ -169,16 +170,31 @@ impl Editor {
             None => len,
         };
         // MO-20 auto-capture: the components selected on the mesh become a
-        // Select by Index. They number the Base Mesh, so they're captured
-        // only when the op's input is the Base Mesh (provisional, MOQ-01).
-        // #19: in the kind the op picks (polygons, edges or points), from
-        // the matching selection mode.
+        // Select by Index. #19: in the kind the op picks (polygons, edges or
+        // points), from the matching selection mode.
         let element = kind
             .def()
             .map_or(SelElement::Polygon, |d| d.selection_element());
-        let captured = (kind.takes_selection() && at == 0)
-            .then(|| self.picked_on(id, element))
-            .flatten()
+        // MSS-40/41: a selection made on the stack's geometry is captured
+        // when it was made at the level the new op reads (its input), and
+        // then cleared (MSS-42). A Base Mesh selection (Edit Base Mesh, or a
+        // mesh without a stack yet) numbers the Base Mesh, so it's captured
+        // only when the op's input is the Base Mesh (MOQ-01).
+        let on_stack = self.stack_level(id).is_some();
+        let mut note = None;
+        let picked = if !kind.takes_selection() {
+            None
+        } else if on_stack {
+            self.picked_on_stack(id, element, at).unwrap_or_else(|n| {
+                note = Some(n);
+                None
+            })
+        } else if at == 0 {
+            self.picked_on(id, element)
+        } else {
+            None
+        };
+        let captured = picked
             .filter(|(p, _)| !p.is_empty())
             .map(|(polygons, made_on)| SelKind::Index {
                 index: SelectByIndex {
@@ -216,6 +232,9 @@ impl Editor {
         };
         let label = format!("Add {}", kind.label());
         let before = self.scene.clone();
+        if captured.is_some() && on_stack {
+            self.scene.selection.on_stack = None;
+        }
         // MSS-01: the captured numbers are a Select by Index item of their
         // own, linked as the op's bottom row.
         let selection: Vec<SelLink> = captured
@@ -242,6 +261,9 @@ impl Editor {
             op: Some(op),
         });
         self.record(label, before);
+        if let Some(note) = note {
+            self.stack_selection_note = Some(note.into());
+        }
         Ok(())
     }
 
@@ -391,10 +413,26 @@ impl Editor {
             l.view(&self.scene.selection_items)
                 .is_some_and(|v| matches!(v.kind, SelKind::Index { .. }))
         });
-        let (picked, made_on) = self.picked_on(r.item, element).unwrap_or_default();
+        // MSS-43: on the stack's geometry, the selection made at the op's
+        // input (the row below it); in Edit Base Mesh, the Base Mesh's.
+        let (picked, made_on) = if self.stack_level(r.item).is_some() {
+            match self.picked_on_stack(r.item, element, i) {
+                Ok(p) => p.unwrap_or_default(),
+                Err(_) if edit == IndexEdit::Clear => Default::default(),
+                Err(_) => {
+                    return Err(format!(
+                        "Those {} were selected on another row: select them with the row below \
+                         this operation selected",
+                        element.plural()
+                    ));
+                }
+            }
+        } else {
+            self.picked_on(r.item, element).unwrap_or_default()
+        };
         if edit != IndexEdit::Clear && picked.is_empty() {
             return Err(format!(
-                "Select {} on the Base Mesh first (Edit Base Mesh)",
+                "Select {} first, with the row below this operation selected (or in Edit Base Mesh)",
                 element.plural()
             ));
         }
@@ -793,6 +831,8 @@ impl Editor {
             }
             s.others.remove(&id);
         }
+        // MSS-32: the selection on a stack's geometry.
+        self.settle_stack_selection();
     }
 }
 
@@ -906,6 +946,12 @@ pub(crate) fn script_command(
                 crate::meshop_wrap::bind(&e.scene, op.item, op.op)?,
             );
             Command::MeshOpSet { op, values }
+        }
+        "cable.simulate" => {
+            crate::meshop_cable_sim::simulate_command(e, op_or_selected("deformer")?)?
+        }
+        "cable.assignSlots" => {
+            crate::meshop_cable_geometry::assign_slots_command(e, op_or_selected("deformer")?)?
         }
         // Registry rev 3: the menu's Mirror and Array (a Clone Effector
         // with its generator).
