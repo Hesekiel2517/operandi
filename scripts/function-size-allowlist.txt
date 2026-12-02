@@ -228,7 +228,6 @@
 270 crates/operandi-core/src/meshops/mesh_stack_editor.rs script_command
 346 crates/operandi-core/src/meshops/meshop_cable_geometry.rs run
 235 crates/operandi-core/src/meshops/meshop_cable_grow.rs run
-624 crates/operandi-core/src/meshops/meshop_cable_sim.rs simulate_watched
 172 crates/operandi-core/src/meshops/meshop_lace.rs run
 166 crates/operandi-core/src/meshops/meshop_selection.rs menu
 460 crates/operandi-core/src/meshops/meshop_selection.rs picks
