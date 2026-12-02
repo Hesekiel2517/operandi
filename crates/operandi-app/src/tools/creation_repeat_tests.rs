@@ -352,7 +352,11 @@ fn edge_chamfer_repeat_chamfers_every_edge() {
     // is refused and nothing changes.
     rig.middle_click();
     assert_eq!(counts(&rig), (30, 32), "{}", rig.a.status);
-    assert!(rig.a.status.contains("reaches the far end"), "{}", rig.a.status);
+    assert!(
+        rig.a.status.contains("reaches the far end"),
+        "{}",
+        rig.a.status
+    );
     assert_eq!(rig.tool(), Some(Tool::EdgeChamfer));
     // One Undo takes back the one repeat that was made.
     rig.a.run(Command::Undo);
