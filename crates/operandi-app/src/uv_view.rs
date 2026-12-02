@@ -1352,6 +1352,29 @@ impl Operandi {
     }
 
     fn paint_uv_view(&self, painter: &egui::Painter, r: Rect, uv: &UvView) {
+        self.paint_uv_grid(painter, r, uv);
+        let Some(item) = self.editor.scene.active() else {
+            return;
+        };
+        let Some(map) = self.uv_view_map(uv) else {
+            painter.text(
+                r.center_top() + vec2(0., 40.),
+                Align2::CENTER_TOP,
+                "No UV map: UV Unwrap makes one",
+                FontId::proportional(11.),
+                theme::viewport::label().gamma_multiply(0.8),
+            );
+            return;
+        };
+        let geometry = uv_geometry(&item.mesh, &map);
+        self.paint_uv_polygons(painter, r, uv, &item.mesh, &geometry);
+        self.paint_uv_selection(painter, r, uv, &geometry);
+        self.paint_uv_overlays(painter, r, uv, &geometry);
+    }
+
+    /// The UV view's backdrop: background, the 0-1 tile, Checker, the
+    /// paint image, grid, axes, labels and tile numbers.
+    fn paint_uv_grid(&self, painter: &egui::Painter, r: Rect, uv: &UvView) {
         use theme::viewport as palette;
         painter.rect_filled(r, 0., palette::background());
         let tile = Rect::from_two_pos(uv.to_screen(r, DVec2::ZERO), uv.to_screen(r, DVec2::ONE));
@@ -1439,22 +1462,18 @@ impl Operandi {
                 );
             }
         }
-        let _ = tile;
+    }
 
-        let Some(item) = self.editor.scene.active() else {
-            return;
-        };
-        let Some(map) = self.uv_view_map(uv) else {
-            painter.text(
-                r.center_top() + vec2(0., 40.),
-                Align2::CENTER_TOP,
-                "No UV map: UV Unwrap makes one",
-                font,
-                label,
-            );
-            return;
-        };
-        let geometry = uv_geometry(&item.mesh, &map);
+    /// The UV polygons: overlay and selection fills, wireframe and seams.
+    fn paint_uv_polygons(
+        &self,
+        painter: &egui::Painter,
+        r: Rect,
+        uv: &UvView,
+        mesh: &operandi_core::Mesh,
+        geometry: &UvGeometry,
+    ) {
+        use theme::viewport as palette;
         let sel = &self.editor.scene.selection;
         let mode = sel.mode;
         let faces: std::collections::BTreeSet<u32> = sel.faces.iter().copied().collect();
@@ -1471,7 +1490,7 @@ impl Operandi {
             painter.add(mesh);
         };
         if uv.show_distortion {
-            let colours = distortion_colours(&item.mesh, &geometry.polygons);
+            let colours = distortion_colours(mesh, &geometry.polygons);
             for ((_, _, q), c) in geometry.polygons.iter().zip(colours) {
                 fill(screen(q), c);
             }
@@ -1516,6 +1535,19 @@ impl Operandi {
         for (a, b) in &geometry.seams {
             painter.line_segment([uv.to_screen(r, *a), uv.to_screen(r, *b)], seam);
         }
+    }
+
+    /// The selected edges (Edge mode) or every point (Vertex mode).
+    fn paint_uv_selection(
+        &self,
+        painter: &egui::Painter,
+        r: Rect,
+        uv: &UvView,
+        geometry: &UvGeometry,
+    ) {
+        use theme::viewport as palette;
+        let sel = &self.editor.scene.selection;
+        let mode = sel.mode;
         let selected = palette::selection();
         match mode {
             Mode::Edge => {
@@ -1553,6 +1585,19 @@ impl Operandi {
             }
             _ => {}
         }
+    }
+
+    /// What is drawn over the UVs: lasso, UV Symmetry line, coverage,
+    /// tool handles and brushes.
+    fn paint_uv_overlays(
+        &self,
+        painter: &egui::Painter,
+        r: Rect,
+        uv: &UvView,
+        geometry: &UvGeometry,
+    ) {
+        use theme::viewport as palette;
+        let label = palette::label().gamma_multiply(0.8);
         if let Some(Drag::Lasso { path }) = &uv.drag {
             let mut outline = lasso::outline(self.lasso_style, path);
             if let Some(&first) = outline.first() {
