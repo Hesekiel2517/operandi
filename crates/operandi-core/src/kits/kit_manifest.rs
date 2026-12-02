@@ -562,6 +562,12 @@ pub struct KitInfo {
     pub description: String,
     #[serde(default)]
     pub homepage: Option<String>,
+    /// A known issue people should hear about before they turn the kit
+    /// on (`3Delight currently renders materials too shiny ...`): one or
+    /// two sentences the install and turn-on dialogs show. Optional, so
+    /// kits without it load unchanged; no new kit API.
+    #[serde(default)]
+    pub notice: Option<String>,
     /// The oldest Operandi release the kit works with (`0.2.0`); an older
     /// Operandi refuses it with "needs Operandi 0.2.0 or newer". For
     /// features that came without a new kit API.

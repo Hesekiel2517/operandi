@@ -139,14 +139,17 @@ folder from a script, and `operandi.kit.disable id:delight` takes
 
 What to expect:
 
+- **Known issue:** 3Delight currently renders materials too shiny (a
+  bug in 3Delight's MaterialX shaders that ignores how reflective a
+  surface should be). We've reported it to 3Delight's makers; it will
+  look right once they fix it. The install and **Turn On Kit** dialogs
+  show the same note. Cycles shows the materials as they are.
 - Materials render from their OpenPBR values, through 3Delight's own
-  MaterialX shaders. Image maps and lights come out as bright as in
-  Cycles, but **every surface looks glossier and paler than in Cycles**:
-  3Delight 2.9.220 gives the specular reflection of these shaders its
-  full strength at every angle (it ignores the material's IOR), so a
-  white sheen as bright as the lighting lies over the colours, and lit
-  sides look blown out. This is in 3Delight, not in your scene; Cycles
-  shows the materials as they are.
+  MaterialX shaders; image maps and light strengths match Cycles.
+- **Samples** on the Render item set 3Delight's shading samples (its
+  samples per pixel) and the Final Color output's **Denoising** row turns
+  3Delight's denoiser on or off, unless you change 3Delight's own rows
+  under **Renderer Settings**.
 - A scene with no lights renders by its environment alone, as in
   Cycles (3Delight's own camera light is off).
 - The 3D view's live mode (**Display > Storm**) stays Storm only.
