@@ -35,9 +35,10 @@ built or sent to the card.
    Instance several times and move each aside: each shows without a
    pause, and Frame Time stays at GPU mesh 0, uploaded 0.0 MB.
 2. **Moving builds nothing.** Move, rotate and scale an instance with the
-   tools, then drop the tool (Space): still GPU mesh 0. (A pause when the
-   pointer next rolls over the view is the picking data, a separate
-   fix; Frame Time shows it as "picking 1".)
+   tools, then drop the tool (Space): still GPU mesh 0. With branch
+   `big-scene-picking` there is no pause either when the pointer next
+   rolls over the view (without it, the picking data of the moved
+   instance is rebuilt there).
 3. **Uneven scale and mirror.** Scale one instance unevenly, and give
    another a negative scale on one axis: both shade correctly, neither is
    inside out.
