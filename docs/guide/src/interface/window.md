@@ -47,8 +47,8 @@ numbers match the list below.
 9. **Toolbox**: click a tool to start using it. The buttons at the top
    (**Mesh Cleanup...**, **New Mesh**) are always there. **New Mesh** adds
    an empty mesh item to the **Items list** and selects it, ready to model
-   into, at the bottom of the list (in the selected item's group, if it
-   has one). Press **N** anywhere to do the same; a tool in use
+   into: just above the selected item, or at the bottom of the list when
+   nothing is selected. Press **N** anywhere to do the same; a tool in use
    is dropped first, keeping what it did.
 10. **Items list**: every item in your scene. Click one to select it; click
     the eye to hide or show it. A new scene starts with a **Mesh**, a

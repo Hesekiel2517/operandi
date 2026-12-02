@@ -726,7 +726,7 @@ mod callback_tests {
     #[test]
     fn new_mesh_from_the_menu_resolves_smooth_shift_stage_against_ss_o_001() {
         // The Add Item menu keeps the stage; the button and N drop the tool
-        // first (`new_mesh_drops_the_tool_and_goes_last`).
+        // first (`new_mesh_drops_the_tool_and_goes_above_the_selection`).
         let route = "menu";
         {
             let mut a = app();
@@ -847,10 +847,10 @@ mod callback_tests {
     }
     /// N and the New Mesh button (the tester, 2026-11-27), anywhere: a tool
     /// in use is dropped first, as Q does, keeping its result; the new empty
-    /// mesh goes at the end of the list (NM07) and is selected; Undo takes
+    /// mesh goes just above the selected item and is selected; Undo takes
     /// it away again.
     #[test]
-    fn new_mesh_drops_the_tool_and_goes_last() {
+    fn new_mesh_drops_the_tool_and_goes_above_the_selection() {
         for route in ["row", "callable", "n", "n over a view"] {
             let mut a = app();
             a.editor.scene.new_mesh().unwrap();
@@ -909,12 +909,8 @@ mod callback_tests {
             let new = scene.active().unwrap();
             assert!(new.mesh.vertices.is_empty(), "{route}");
             assert_eq!(scene.selection.item, Some(new.id), "{route}");
-            assert_eq!(scene.items.last().map(|i| i.id), Some(new.id), "{route}");
-            assert_eq!(
-                scene.item_index(source),
-                Some(at),
-                "{route}: kept its place"
-            );
+            assert_eq!(scene.item_index(new.id), Some(at), "{route}: above");
+            assert_eq!(scene.item_index(source), Some(at + 1), "{route}");
             assert_eq!(scene.item(source).unwrap().mesh, shifted, "{route}: kept");
             assert_eq!(a.editor.history.undo.last().unwrap().label, "New Mesh");
             let with = a.editor.scene.clone();
