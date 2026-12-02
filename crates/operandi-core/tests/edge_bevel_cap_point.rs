@@ -159,3 +159,35 @@ fn chamfer_and_width_mode_stay_closed_at_the_cap() {
         }
     }
 }
+
+/// Square and Sharp run a row through the original edge; at the cap
+/// that row ends on the kept corner. Their fill there used to be
+/// degenerate, so the bevel was refused and Edge Shape snapped back to
+/// Round in the panel (Jason, 2026-12-02).
+#[test]
+fn square_and_sharp_end_their_ridge_at_the_corner() {
+    for shape in [EdgeBevelShape::Square, EdgeBevelShape::Sharp] {
+        let settings = EdgeBevelSettings {
+            width: 0.1,
+            rows: 1,
+            depth: 100.,
+            chamfer: false,
+            options: EdgeBevelOptions {
+                shape,
+                ..Default::default()
+            },
+        };
+        let r = edge_bevel_with(&capped_box(), &[(0, 4)], &settings, None)
+            .unwrap_or_else(|e| panic!("{shape:?}: {e}"));
+        r.mesh.validate().unwrap();
+        assert_closed(&r.mesh);
+        assert_eq!(
+            r.mesh.faces.len(),
+            capped_box().faces.len() + 2,
+            "{shape:?}"
+        );
+        // Both flat strips meet the corner: the ridge ends there.
+        let v = index_of(&r.mesh, CORNER);
+        assert_eq!(polygons_at(&r.mesh, v).len(), 4, "{shape:?}");
+    }
+}

@@ -607,6 +607,10 @@ struct Corner {
     next: u32,
 }
 
+/// A row point this close to a kept end point is that point (mesh units;
+/// well under any width the tool takes, well over rounding).
+const ON_KEPT_POINT: f64 = 1e-9;
+
 /// A crossing this close to a profile point (as a share of the profile
 /// segment) uses that point.
 const CROSS_SNAP: f64 = 1e-6;
@@ -2688,14 +2692,24 @@ fn rebuild_polygons(facts: &Strips, build: &mut Build) {
 fn peak_ends(facts: &Strips, build: &mut Build) {
     let Build {
         ref out,
-        ref ends,
+        ref mut ends,
         ref kept,
         ref across,
         ref mut peaks,
         ..
     } = *build;
-    for (&(x, y, v), run) in ends {
+    for (&(x, y, v), run) in ends.iter_mut() {
         if !across.contains_key(&v) || !kept.contains(&v) {
+            continue;
+        }
+        // Square and Sharp put a row through the original edge, so one row
+        // point of this end lands on the kept point: it is that point (the
+        // ridge ends there), and the opening closes with no fill or peak.
+        // (Before, the fill around it was degenerate and the bevel was
+        // refused, so Edge Shape snapped back to Round; Jason 2026-12-02.)
+        let at_point = |id: &u32| out.vertices[*id as usize].distance(facts.p(v)) < ON_KEPT_POINT;
+        if let Some(i) = run[1..run.len() - 1].iter().position(at_point) {
+            run[i + 1] = v;
             continue;
         }
         let sides = [facts.face_of[&(x, y)], facts.face_of[&(y, x)]];
