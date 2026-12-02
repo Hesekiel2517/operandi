@@ -93,6 +93,31 @@ The parts that make the spine bend (its outputs and the points it aims at) are h
 
 The shoulders are plain FK for now. With the Spine panel's **Stretch Amount** up, the vertebrae spread out (or close up) to follow Spine_Upper wherever it goes.
 
+## Retargeting
+
+Retargeting moves motion from another skeleton (a BVH motion capture file, or another character's joints) onto the rig. It needs a built skeleton.
+
+1. Import the motion with **File ▸ Import** (`.bvh` files come in as joints with a key on every frame; the scene takes the file's frame rate and range).
+2. Select the source skeleton's root joint and click **Initialize Retargeting** on the Rig tab. The rig's controllers link to the source joints by name; common motion capture names (`Hips`, `Spine2`, `LeftArm`, `RightUpLeg` and the like, with or without a `prefix:`) are recognized.
+3. Click **Bake Retargeting**. Every linked controller gets a key on every frame of the current range, so the rig follows the source. The arms and legs switch to FK first.
+4. **Reduce Keys** removes baked keys the curves don't need.
+5. **Clean Up Retargeting** forgets the source and links; the keys stay. You can delete the source skeleton then.
+
+**Auto Link** links by name again, and **Clear Links** unlinks every controller. **Save Retarget Map…** saves the links by joint name, and **Load Retarget Map…** links a new source with the same names the same way. To link one controller by hand, run `operandi.acs.retargetLink controller:arm.L.forearm source:<joint id>` (`source:none` unlinks it).
+
+The hips go where the source's hips go, scaled by the two characters' hip heights, so a shorter character takes shorter steps.
+
+## Rig presets
+
+Presets save part of a rig to a `.rigpreset` file and load it onto any Biped:
+
+- **Save Guide Preset…** saves where the guides are, to fit another rig the same way.
+- **Save Pose Preset…** saves the selected controllers' pose (all of them when none is selected).
+- **Save Action Preset…** saves the controllers' animation curves.
+- **Load Preset…** loads any of them. A pose is keyed at the current frame and an action replaces the curves it holds; each is one undo step.
+
+A pose saved from one side's controllers (a left hand, say) lands mirrored when you load it with the other side's controller selected.
+
 ## Properties
 
 | Name | What it does | Default |
@@ -112,4 +137,4 @@ The shoulders are plain FK for now. With the Spine panel's **Stretch Amount** up
 
 ## Related
 
-- [Python scripting](../scripting/python.md): every Auto Rig button is a command (`operandi.acs.*`) you can run from scripts and the test bridge. `operandi.acs.panelSet panel:leg.L channel:IKStretching value:1` sets a panel channel, and `operandi.acs.controllerScale controller:leg.L.stretch scale:1,1,1.2` scales a Stretch controller.
+- [Python scripting](../scripting/python.md): every Auto Rig button is a command (`operandi.acs.*`; retargeting is `operandi.acs.retarget*`, presets `operandi.acs.presetSave` and `presetLoad`) you can run from scripts and the test bridge. `operandi.acs.panelSet panel:leg.L channel:IKStretching value:1` sets a panel channel, and `operandi.acs.controllerScale controller:leg.L.stretch scale:1,1,1.2` scales a Stretch controller.

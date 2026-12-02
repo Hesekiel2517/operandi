@@ -236,6 +236,10 @@ pub struct CharacterRig {
     /// Never shown. Native 80.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spine_rig: Vec<Part>,
+    /// Retargeting (acs3_retarget.rs, ACS3 port phase 3): the source
+    /// skeleton and its links. Native 87.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retarget: Option<crate::rigging::acs3_retarget::Retarget>,
 }
 
 fn yes() -> bool {
@@ -833,6 +837,7 @@ pub fn add_biped(
         controllers: Vec::new(),
         controllers_group: None,
         spine_rig: Vec::new(),
+        retarget: None,
     });
     Ok(root)
 }

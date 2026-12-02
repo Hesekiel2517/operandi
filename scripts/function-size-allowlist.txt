@@ -28,7 +28,7 @@
 974 crates/operandi-app/src/deformers/falloff_panel.rs layer_items
 155 crates/operandi-app/src/edges/edge_panel.rs edge_bevel_property
 153 crates/operandi-app/src/edges/edge_panel.rs form
-333 crates/operandi-app/src/files/file_chooser.rs start
+330 crates/operandi-app/src/files/file_chooser.rs start
 157 crates/operandi-app/src/files/image_viewer_ui.rs viewer_header
 162 crates/operandi-app/src/files/image_viewer_ui.rs viewer_picture
 157 crates/operandi-app/src/graphics/frame_stats.rs step_drag_bench
@@ -160,8 +160,7 @@
 252 crates/operandi-core/src/commands/command_line.rs parse_sculpt
 164 crates/operandi-core/src/commands/command_line.rs parse_vertex
 195 crates/operandi-core/src/commands/history_policy.rs history_eligibility
-314 crates/operandi-core/src/commands/persistence.rs decode_document
-199 crates/operandi-core/src/commands/persistence.rs encode_document
+297 crates/operandi-core/src/commands/persistence.rs decode_document
 267 crates/operandi-core/src/curve_tools/pen_interactive.rs interactive_pen_command
 168 crates/operandi-core/src/duplication/duplicate.rs weld_new
 233 crates/operandi-core/src/duplication/duplicate_sweep.rs sweep_geometry

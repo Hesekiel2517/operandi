@@ -14,7 +14,7 @@ type Args = Map<String, Value>;
 /// The refusal when there's no rig to work on.
 pub const NO_RIG: &str = "Add a Biped rig first (Rig tab ▸ New Biped Rig)";
 
-fn id_arg(a: &Args, name: &str) -> Result<Option<u64>> {
+pub(crate) fn id_arg(a: &Args, name: &str) -> Result<Option<u64>> {
     match a.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(n)) => n
@@ -50,7 +50,7 @@ fn ids(a: &Args, name: &str) -> Result<Option<Vec<u64>>> {
     }
 }
 
-fn num(a: &Args, name: &str) -> Result<Option<f64>> {
+pub(crate) fn num(a: &Args, name: &str) -> Result<Option<f64>> {
     match a.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(n)) => Ok(n.as_f64()),
@@ -63,7 +63,7 @@ fn num(a: &Args, name: &str) -> Result<Option<f64>> {
     }
 }
 
-fn flag(a: &Args, name: &str) -> Result<Option<bool>> {
+pub(crate) fn flag(a: &Args, name: &str) -> Result<Option<bool>> {
     match a.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Bool(b)) => Ok(Some(*b)),
@@ -72,7 +72,7 @@ fn flag(a: &Args, name: &str) -> Result<Option<bool>> {
     }
 }
 
-fn text<'a>(a: &'a Args, name: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(a: &'a Args, name: &str) -> Option<&'a str> {
     a.get(name).and_then(Value::as_str)
 }
 
@@ -141,7 +141,7 @@ fn guide_arg(scene: &Scene, root: u64, a: &Args) -> Result<u64> {
 /// Runs `edit` as one undo step in Setup mode (ACS-02: guides and the
 /// bind skeleton are the rig's setup state), then puts Setup back as the
 /// rig's context wants it.
-fn setup_step(
+pub(crate) fn setup_step(
     e: &mut Editor,
     root: u64,
     label: &str,
@@ -650,12 +650,13 @@ fn rig_json(scene: &Scene, c: &CharacterRig) -> Value {
             })
             .collect::<Map<String, Value>>(),
         "boundMeshes": cr::bound_meshes(scene, c),
+        "retarget": crate::rigging::acs3_retarget::query(scene, c),
     })
 }
 
 /// The controller `controller` names (an item id, or the role of the
 /// joint it drives, or `spine.C.lower` / `spine.C.upper`).
-fn controller_arg(scene: &Scene, root: u64, a: &Args) -> Result<u64> {
+pub(crate) fn controller_arg(scene: &Scene, root: u64, a: &Args) -> Result<u64> {
     let rig = scene.character_rig(root).ok_or(NO_RIG)?;
     let ctrl = match a.get("controller") {
         Some(Value::Number(n)) => n.as_u64().ok_or("controller is an item id or a role")?,

@@ -1248,8 +1248,43 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `shinTwist` (string): Shin twist joints (default 1).
   - `symmetry` (string): Guide symmetry (ACS-31): true, false or toggle.
   - `referenceSize` (number): The character's height in metres; guides scale to it.
-- **`operandi.acs.query`** — Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale) and boundMeshes. rig limits it to one.
+- **`operandi.acs.query`** — Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale), boundMeshes and retarget (source, sourceName and links: role, controller, source, sourceName). rig limits it to one.
   - `rig` (integer): Only this rig.
+- **`operandi.acs.retargetInit`** — Set the rig's retarget source to source (the root of another skeleton, default the selected item) and, unless autoLink is false, link its joints to the controllers by ACS3's name map (mixamorig:LeftArm, LeftUpLeg, lShldr ...; the source root drives the Root controller). Needs an ACS3 Biped with its skeleton built. One undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `source` (integer): The source skeleton's root item (default the selected item).
+  - `autoLink` (boolean): Link joints to controllers by name (default true).
+- **`operandi.acs.retargetAutoLink`** — Replace the rig's retarget links with ACS3's name matches on its source skeleton. One undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+- **`operandi.acs.retargetLink`** — Link controller (an id or a role such as arm.L.forearm) to source joint source (an item in the source skeleton; none unlinks it). A source joint drives one controller, so its old link goes. One undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string, required): The controller: an item id or a role (arm.L.forearm, root.C.main).
+  - `source` (string, required): A joint of the source skeleton (item id), or none.
+- **`operandi.acs.retargetClearLinks`** — Remove every retarget link of the rig. One undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+- **`operandi.acs.retargetBake`** — Key the rig's linked controllers on every frame from from to to (default the current range): each takes its source joint's turn since the rest pose (world space), and the Root controller puts the hips where the source's root goes, scaled by hip height. Rotation keys on every linked controller and position keys on the Root only; those channels' old keys go. The arms and legs switch to FK. One undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `from` (integer): First frame (default the current range's start).
+  - `to` (integer): Last frame (default the current range's end).
+- **`operandi.acs.retargetReduceKeys`** — Remove keys from the channels a retarget bake writes wherever the curve stays within tolerance of every original key (default 0.0017: 0.1 degree, 0.1 mm). One undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `tolerance` (number): Largest change allowed, radians or metres (default 0.0017).
+- **`operandi.acs.retargetCleanUp`** — Remove the rig's retargeting (source and links). Baked keys stay. One undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+- **`operandi.acs.retargetMapSave`** — Write the rig's retarget links to filename as JSON: each controller role with its source joint's name. Changes nothing in the scene.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `filename` (string, required): The map file to write (.json).
+- **`operandi.acs.retargetMapLoad`** — Read a retarget map file and link each controller it names to the source joint of that name (exactly, else by ACS3's name key). Replaces the rig's links. One undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `filename` (string, required): The map file to read.
+- **`operandi.acs.presetSave`** — Write a preset of kind guide (every guide's channels and the reference size), pose (the selected controllers' channels, or all controllers' when none is selected) or action (every keyed controller channel's curve) to filename. Changes nothing in the scene.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `kind` (string, required): guide, pose or action.
+  - `filename` (string, required): The .rigpreset file to write.
+- **`operandi.acs.presetLoad`** — Load a .rigpreset file onto the rig, one undo step. A guide preset places the guides (Setup mode) and sets the reference size; a pose preset sets and keys the controllers at the current time, mirrored when mirror is true (auto: when a one-sided pose loads onto a selected controller of the other side); an action preset replaces its channels' curves.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `filename` (string, required): The .rigpreset file to read.
+  - `mirror` (string): Pose presets: auto (default), true or false.
 - **`operandi.muscle.add`** — Add a muscle: a mesh item with a Muscle step running from start to end (any two items; default the first two selected, or two new locators 30 cm apart when nothing is selected). Its Rest Length is their distance now. One undo step; the muscle is selected.
   - `start` (integer): The item the muscle starts at (default the first selected item).
   - `end` (integer): The item it ends at (default the second selected item).

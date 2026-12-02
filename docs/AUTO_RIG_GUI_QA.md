@@ -124,3 +124,18 @@ stack of boxes (body, two arms, two legs, head) is fine.
     (Left.Leg_KneeOrientation): the knee swings in or out, the foot stays.
     Turn the hand ring about the forearm: the forearm skin twists
     gradually from elbow to wrist, not all at the wrist.
+21. **Retargeting (phase 3).** Build a Biped's skeleton, then File ▸
+    Import a BVH motion capture file (any walk). Select the BVH's root
+    joint (Hips) and click Initialize Retargeting on the Rig tab: no
+    error. Click Bake Retargeting: scrub the timeline, the rig walks with
+    the BVH (arms and legs in FK). Reduce Keys: the walk looks the same,
+    the Graph Editor shows fewer keys. Save Retarget Map…: a file panel
+    opens; save. Clear Links, then Load Retarget Map… with that file and
+    Bake again: same walk. Clean Up Retargeting, Cmd+Z each step.
+22. **Rig presets (phase 3).** Pose the left hand's fingers, select the
+    left finger controllers and Save Pose Preset…. Select a right finger
+    controller and Load Preset… with that file: the right hand takes the
+    same pose, mirrored. Save Guide Preset… on one rig, make a New Biped
+    Rig and Load Preset…: its guides move to match. Save Action Preset…
+    after a bake, clear the keys, Load Preset…: the motion comes back.
+    Cmd+Z undoes each load.
