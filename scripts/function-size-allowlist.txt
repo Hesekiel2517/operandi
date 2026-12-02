@@ -291,7 +291,6 @@
 184 crates/operandi-core/src/rigging/ik_commands.rs run
 226 crates/operandi-core/src/rigging/ik_switch.rs run
 157 crates/operandi-core/src/rigging/pose_tool.rs run
-1187 crates/operandi-core/src/rigging/rig_commands.rs run
 167 crates/operandi-core/src/rigging/schematic_layout.rs layout_group
 239 crates/operandi-core/src/rigging/schematic_pages.rs run
 156 crates/operandi-core/src/rigging/skeleton.rs run
