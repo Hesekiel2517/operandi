@@ -5,7 +5,6 @@
 pub(crate) mod display_shading;
 pub(crate) mod editor_color_ui;
 pub(crate) mod gradient_ui;
-pub(crate) mod kit_material_ui;
 #[cfg(test)]
 pub(crate) mod material_editing_tests;
 pub(crate) mod material_layout;

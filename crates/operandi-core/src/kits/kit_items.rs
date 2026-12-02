@@ -181,7 +181,8 @@ pub fn value_command(
 }
 
 impl Scene {
-    /// `item.channel <key> <value>` on a kit's thing whose kind is loaded
+    /// `item.channel <key> <value>` on a kit item or kit material whose kind
+    /// is loaded
     /// (anim/channels.rs asks through this method, so it doesn't reach
     /// up into the kits): the command that sets the value, or `None`.
     pub fn kit_value_command(
@@ -191,6 +192,13 @@ impl Scene {
         text: &str,
     ) -> Option<Result<Command>> {
         value_command(self, target, key, text)
+            .or_else(|| super::kit_materials::value_command(self, target, key, text))
+    }
+
+    /// [`snapshot`] as a method, so the scene snapshot (command_registry)
+    /// doesn't name the kits area.
+    pub fn kit_items_snapshot(&self, rows: impl Fn(glam::DMat4) -> Value) -> Value {
+        snapshot(self, rows)
     }
 
     /// A new item of kit kind `kind` at the origin, its values at their

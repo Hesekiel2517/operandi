@@ -380,9 +380,6 @@ pub fn command_for(scene: &Scene, target: Target, name: &str, value: &str) -> Re
     if let Some(command) = scene.kit_value_command(target, name, value) {
         return command;
     }
-    if let Some(command) = crate::kits::kit_materials::value_command(scene, target, name, value) {
-        return command;
-    }
     if find(scene, target, name).is_none()
         && let Some(k) = kit(scene, target)
         && k.value_text(name).is_some()

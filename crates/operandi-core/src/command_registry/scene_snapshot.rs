@@ -198,7 +198,7 @@ fn snapshot(scene: &crate::Scene, geometry: &Geometry) -> Value {
                 let p = tree.evaluate(&ctx).principled();
                 let mut m = material(scene, &p);
                 // The kit material that shades the tag (kit_materials.rs).
-                if let Some(id) = crate::kits::kit_materials::topmost(&tree, &ctx)
+                if let Some(id) = tree.kit_material_at(&ctx)
                     && let Value::Object(o) = &mut m
                 {
                     o.insert("kit_layer".into(), json!(id));
@@ -232,8 +232,8 @@ fn snapshot(scene: &crate::Scene, geometry: &Geometry) -> Value {
         "environment": environment(scene),
         "lights": lights(scene),
         "scatters": scatters(scene),
-        "kit_items": crate::kits::kit_items::snapshot(scene, rows),
-        "kit_layers": crate::kits::kit_materials::snapshot(&tree),
+        "kit_items": scene.kit_items_snapshot(rows),
+        "kit_layers": tree.kit_layers_snapshot(),
         "outputs": outputs(&tree),
         "meshes": meshes,
     })

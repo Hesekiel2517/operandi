@@ -237,6 +237,19 @@ pub fn topmost(tree: &ShaderTree, ctx: &crate::shader_eval::Context) -> Option<N
         .map(|n| n.id)
 }
 
+impl ShaderTree {
+    /// [`topmost`] and [`snapshot`] as methods, so the scene snapshot
+    /// (command_registry) asks the tree instead of naming the kits area
+    /// (docs/AREA_DEPENDENCIES.md).
+    pub fn kit_material_at(&self, ctx: &crate::shader_eval::Context) -> Option<NodeId> {
+        topmost(self, ctx)
+    }
+
+    pub fn kit_layers_snapshot(&self) -> Value {
+        snapshot(self)
+    }
+}
+
 /// Whether every layer around `node` is switched on.
 fn ancestors_enabled(tree: &ShaderTree, node: &Node) -> bool {
     let mut at = node.parent;
