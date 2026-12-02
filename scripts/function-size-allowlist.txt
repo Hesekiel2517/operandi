@@ -162,7 +162,6 @@
 233 crates/operandi-core/src/duplication/duplicate_sweep.rs sweep_geometry
 172 crates/operandi-core/src/duplication/replicator.rs copies
 232 crates/operandi-core/src/edges/bridge.rs bridge_geometry
-460 crates/operandi-core/src/edges/chamfer.rs chamfer_geometry
 179 crates/operandi-core/src/edges/diagonal_redirect.rs diagonal_redirect_geometry
 219 crates/operandi-core/src/edges/edge_bevel_junctions.rs corner_patch_wrapped
 155 crates/operandi-core/src/edges/edge_commands.rs edge_bridge
