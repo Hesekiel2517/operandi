@@ -3082,6 +3082,7 @@ impl Operandi {
         // anything draws, so the old field accepts and the new one opens.
         numeric_tab::begin_pass(ctx);
         self.release_idle_field_over_view(ctx);
+        self.accept_item_field_on_press(ctx);
         self.drop_key_in_tool_field(ctx);
         self.frame_status = self.status.clone();
         self.frame_action = false;

@@ -517,3 +517,19 @@ fn a_click_away_accepts_an_item_transform_field() {
     settle(&mut a, &ctx);
     assert_eq!(position(&a, id), DVec3::new(0., 0., 4.), "{}", a.status);
 }
+
+/// #159, UIC-51: a click on empty space in the 3D view accepts the typed
+/// value, though the same click deselects the item and hides the field.
+#[test]
+fn a_click_that_deselects_still_accepts_an_item_transform_field() {
+    let (mut a, ctx, id) = item_app();
+    let field = a.field_rects["item-translation2"].center();
+    click(&mut a, &ctx, field, Modifiers::NONE);
+    a.item_fields.insert("translation2".into(), "4".into());
+    // Empty space in the 3D view, beside the box.
+    let away = pos2(SIZE.x * 0.4, SIZE.y * 0.5);
+    click(&mut a, &ctx, away, Modifiers::NONE);
+    settle(&mut a, &ctx);
+    assert_eq!(a.editor.scene.selection.item, None, "the click deselects");
+    assert_eq!(position(&a, id), DVec3::new(0., 0., 4.), "{}", a.status);
+}
