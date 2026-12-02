@@ -32,8 +32,9 @@ name. You can change how the buttons look in **Compact** and in
    they are part of the tool bar: in UI build mode they have no pad of
    their own and move with the tool bar. (A layout saved with the tabs
    moved out on their own opens with them back inside.) In
-   **Collapsed** the strip is all of the tool bar: it always shows,
-   floating over the view's left edge, and the view takes the full width.
+   **Collapsed** the strip is all of the tool bar: it always shows, in a
+   narrow column of its own, and the view starts right after it, so the
+   tabs never cover the view's menus, axes or info text.
 4. **Tool Properties**: the active tool's settings. In **Open** they sit
    under the tools. In **Compact** they open as a popover when you pick a
    tool and stay until you drop the tool. Drag its title strip to move it
@@ -72,8 +73,10 @@ the way and turn back without letting go; on the way through, the drag
 holds in **Compact** for a moment, so it's easy to stop there. **Layout
 > Tool Bar** has the three modes too.
 
-Resizing the window doesn't change the tool bar's width: the views take
-the difference.
+Dragging outward stops once every button shows whole, with its full
+name and key and each row on one line: any wider would only add empty
+space. Resizing the window doesn't change the tool bar's width: the
+views take the difference.
 
 Switching keeps the tool you are using and the tab you are on. Each layout
 remembers its own mode, and layouts saved before the modes existed open in

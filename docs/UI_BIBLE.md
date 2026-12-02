@@ -1121,9 +1121,11 @@ TMB-32, TMB-43..45.
   starts, and Tool Properties takes the bar's full width below it. It
   always shows; Compact's column is its icons plus the strip. (Before:
   the strip floated over the view's edge and hid when the pointer left.)
-- **TMB-09..11** Collapsed: only the tab strip, always shown, floating
-  over the view's left edge under its header row; the view slides all the
-  way over (revised 2026-11-29). Hovering or clicking a tab opens its
+- **TMB-09..11** Collapsed: only the tab strip, always shown, in a column
+  of its own as wide as the strip, from the top; the views start after it,
+  so nothing of a view (its header, axes, info text) sits under the tabs
+  (revised 2026-12-02, Sylvain's proposal, awaiting the maintainer's OK;
+  before, it floated over the view's left edge). Hovering or clicking a tab opens its
   tools in front of that tab, one tool per row under the group headers,
   never two to a row, with icon and name by default (the button style of
   TMB-03 / TMB-04, set for Collapsed on its own: Icons only makes it one
@@ -1137,9 +1139,8 @@ TMB-32, TMB-43..45.
   jump; the tab's own tooltip doesn't show while its pop-out is open, and
   with no pop-out open no tab shows the open tab's edge; moving away
   closes it (the maintainer, 2026-11-30, from Sylvain's proposal). In
-  Collapsed the tab strip sits flush against the view's left edge and
-  runs the view's full height; nothing of it draws over the view's
-  header row. In every mode the bar's right edge carries a visible 3 pt
+  Collapsed the tab strip runs the column's full height, flush against
+  the view's left edge (2026-12-02). In every mode the bar's right edge carries a visible 3 pt
   grip, darker than the strip and lighter under the pointer, which is the
   bar's drag handle (TMB-13) and sits beside the tabs so the open tab's
   edge shows; in Open and Compact it runs the bar's full height, beside
@@ -1156,8 +1157,10 @@ TMB-32, TMB-43..45.
   (never narrower than one icon cell), names shorten with "…" and then
   leave the icon, headings shorten, the Transform row wraps two to a row
   and hides under two cells, and under 150 pt (grip-set) Tool
-  Properties is Compact's popover. Resizing the window never changes the
-  bar's width. No side tab, arrows, pin dot or double-click toggle
+  Properties is Compact's popover. Dragging outward stops at the width
+  where every button of the set's tabs shows whole (full name and key,
+  each row on one line). Resizing the window never changes the bar's
+  width. No side tab, arrows, pin dot or double-click toggle
   (removed 2026-11-29, the maintainer). Mode commands stay for scripts
   and keys. One drag passes every mode and can turn back without a
   release; each snap takes the same travel; a drag passing through holds

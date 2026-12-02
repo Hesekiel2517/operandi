@@ -870,11 +870,8 @@ impl Operandi {
         chrome::apply(ui);
         self.help_region(ui.max_rect(), crate::help_mode::TOOLBOX);
         self.follow_tab_set();
-        // TMB-09: Collapsed is only the tab strip (toolbar_collapsed.rs).
-        if self.toolbar_mode() == crate::toolbar_mode::ToolbarMode::Collapsed {
-            self.toolbar.strip_rect = None;
-            self.toolbar.popout_rect = None;
-            return self.collapsed_toolbar(ui);
+        if self.toolbox_collapsed(ui) {
+            return;
         }
         self.toolbar.flyout = None;
         self.toolbar.flyout_rect = None;
@@ -1084,6 +1081,21 @@ impl Operandi {
         if combined && !compact_here {
             self.tool_properties_panel(ui, props_rect, !self.is_floating(floating::Panel::Toolbox));
         }
+    }
+
+    /// TMB-09: Collapsed is only the tab strip (toolbar_collapsed.rs). In
+    /// the dock tree the views draw it in this column (`collapsed_float`)
+    /// and the pane itself stays empty. True when Collapsed.
+    fn toolbox_collapsed(&mut self, ui: &mut Ui) -> bool {
+        if self.toolbar_mode() != crate::toolbar_mode::ToolbarMode::Collapsed {
+            return false;
+        }
+        self.toolbar.strip_rect = None;
+        self.toolbar.popout_rect = None;
+        if !self.toolbar.collapsed_column {
+            self.collapsed_toolbar(ui);
+        }
+        true
     }
 
     /// The rows every tab shares (Jason, 2026-11-01; TMB-28): Transform,

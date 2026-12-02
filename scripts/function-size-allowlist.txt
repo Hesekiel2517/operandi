@@ -56,7 +56,7 @@
 410 crates/operandi-app/src/items/volume_ui.rs volume_properties
 175 crates/operandi-app/src/kits/kit_commands.rs kit_command_result
 224 crates/operandi-app/src/kits/kit_view.rs kit_view_body
-181 crates/operandi-app/src/layouts.rs apply_layout_doc
+178 crates/operandi-app/src/layouts.rs apply_layout_doc
 157 crates/operandi-app/src/main.rs execute_line
 369 crates/operandi-app/src/main.rs keyboard
 298 crates/operandi-app/src/main.rs run_ok_inner
@@ -138,10 +138,10 @@
 220 crates/operandi-app/src/window_layout/layouts_edit.rs layout_command
 152 crates/operandi-app/src/window_layout/panel_registry.rs group_tabs
 176 crates/operandi-app/src/window_layout/panels.rs dialogs
-178 crates/operandi-app/src/window_layout/toolbox.rs toolbox
+176 crates/operandi-app/src/window_layout/toolbox.rs toolbox
 190 crates/operandi-app/src/window_layout/toolbox_form.rs draw_form
 192 crates/operandi-app/src/window_layout/toolbox_form.rs form_button
-209 crates/operandi-app/src/window_layout/views.rs draw_dock_tree
+204 crates/operandi-app/src/window_layout/views.rs draw_dock_tree
 171 crates/operandi-app/src/window_layout/views.rs viewport
 217 crates/operandi-app/src/window_layout/workbench.rs workbench_run
 184 crates/operandi-app/src/window_layout/workspace.rs item_properties_view
