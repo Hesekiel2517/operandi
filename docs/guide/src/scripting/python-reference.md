@@ -70,9 +70,9 @@ The item's tag of type kind ("" when it has none).
 
 Sets the item's tag of type kind; "" removes it (one undo step).
 
-### `operandi.scene_snapshot(geometry=None, time=None)`
+### `operandi.scene_snapshot(geometry=None, time=None, lxo=False)`
 
-The evaluated scene for a bridge to an outside renderer, as a dict: time, render size, render camera, every mesh (id, name, parent, visible, world, revision), materials by tag, lights, Replicators as scatters and the environment. geometry: mesh ids (or "all") whose points, polygons, tags, UVs and normals come too. time: seconds, the scene at that moment (the document doesn't move).
+The evaluated scene for a bridge to an outside renderer, as a dict: time, render size, render camera, every mesh (id, name, parent, visible, world, revision), materials by tag, lights, Replicators as scatters and the environment. geometry: mesh ids (or "all") whose points, polygons, tags, UVs and normals come too. time: seconds, the scene at that moment (the document doesn't move). lxo: True adds "lxo", the records an LXO import kept for kits (plug-in materials, node graphs and settings).
 
 ### `operandi.view_camera()`
 

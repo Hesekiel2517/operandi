@@ -459,6 +459,11 @@ pub struct Scene {
     /// save writes the graphs themselves.
     #[serde(skip)]
     pub material_pins: crate::materialx::saved::Pins,
+    /// An imported LXO's records Operandi has no item for (plug-in
+    /// materials and settings), kept for kits (lxo/kept.rs). Saved only
+    /// when there are any.
+    #[serde(default, skip_serializing_if = "crate::lxo::kept::Kept::is_empty")]
+    pub lxo_kept: crate::lxo::kept::Kept,
 }
 fn unit_draw_size() -> f64 {
     1.
@@ -497,6 +502,7 @@ impl Default for Scene {
             last_mesh: Default::default(),
             index: Default::default(),
             material_pins: Default::default(),
+            lxo_kept: Default::default(),
         }
     }
 }

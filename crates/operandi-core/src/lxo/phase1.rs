@@ -1018,6 +1018,15 @@ fn scene(
     super::anim_import::apply(&mut scene, &items, &extras, &pieces, &mut report)?;
     super::rig_import::finish(&mut scene, &rig_plan, &mut report);
     super::schematic_import::apply(&mut scene, &items, &pieces, &mut report);
+    // What Operandi has no item or setting for, kept for kits (kept.rs).
+    let imported_ids: BTreeSet<u32> = scene.items.iter().filter_map(|i| i.source_id).collect();
+    scene.lxo_kept = super::kept::gather(
+        &items,
+        &extras.clinks,
+        &extras.envelopes,
+        &extras.actions,
+        &|id| imported_ids.contains(&id).then(|| u64::from(id) + 1),
+    );
     let first = scene
         .items
         .iter()
