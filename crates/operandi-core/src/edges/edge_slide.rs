@@ -24,9 +24,9 @@ pub struct SlideExtras {
     /// Clamp the amount to 0..1 of each rail: negative slides do nothing
     /// and no point passes its rail's far end.
     pub stop_negative: bool,
-    /// Vertex Slide: keep each point within its edge (±100 %). Off lets the
-    /// point carry on past the end along the edge's line. Edge Slide follows
-    /// ES-05 (never clamped) whatever this says.
+    /// Vertex Slide: Percent stays within ±100 %. A Distance is never
+    /// clamped by this (ES-05: only Stop clamps), and off it changed nothing
+    /// measured (SL-04, provisional). Edge Slide ignores it.
     pub loop_slide: bool,
     /// Points follow a curve through the rail's neighbours instead of the
     /// straight rail (the same curve as Add Loop's).

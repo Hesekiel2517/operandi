@@ -17,6 +17,8 @@
 | **Merge Vertices** | A point that reaches its neighbour merges with it. | Off |
 | **Face Handle** | Kept as a setting; it doesn't change the slide yet. | Off |
 
+With **Interpolation** set to Distance, a distance longer than the edge carries the point past its neighbour, which can fold the polygon at the end. Turn on **Stop Negative Slide** to halt each point at its neighbour instead; with **Merge Vertices** on it then merges there.
+
 ## Related
 
 - [Vertex tab](index.md)
