@@ -723,12 +723,28 @@ impl Camera {
         if t < 0. { None } else { Some(o + d * t) }
     }
 }
-pub fn triangle_hit(o: DVec3, d: DVec3, a: DVec3, b: DVec3, c: DVec3) -> Option<f64> {
+/// The least determinant (the ray's direction against the triangle's two
+/// sides, a volume) at which `triangle_hit_over` counts a world-space
+/// triangle as facing the ray rather than edge-on or facing away.
+pub const TRIANGLE_HIT_LEAST: f64 = 1e-10;
+/// Where ray `o`, `d` hits the front of triangle `a`, `b`, `c`, as a
+/// distance along `d`. `least` is the facing test: `TRIANGLE_HIT_LEAST`
+/// in world space; for a ray and triangle taken into another space
+/// (picking.rs `Place`), that scaled by the space's determinant, since
+/// the tested volume scales with it.
+pub fn triangle_hit_over(
+    o: DVec3,
+    d: DVec3,
+    a: DVec3,
+    b: DVec3,
+    c: DVec3,
+    least: f64,
+) -> Option<f64> {
     let e = b - a;
     let f = c - a;
     let h = d.cross(f);
     let det = e.dot(h);
-    if det <= 1e-10 {
+    if det <= least {
         return None;
     }
     let inv = 1. / det;
