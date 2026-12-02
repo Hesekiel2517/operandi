@@ -32,7 +32,9 @@ These are the keys Operandi starts with. You can change any of them in the **Inp
 | Materials | **4** |
 | Items | **5** |
 | Drop Cube | **Escape** |
+| Vertex Map Set Value | **Shift+W** |
 | Bevel | **B** |
+| Polygon Bevel | **Shift+B** |
 | Sketch Extrude | **Alt+B** |
 | Extrude | **Shift+X** |
 | Extend | **Z** |
@@ -52,6 +54,7 @@ These are the keys Operandi starts with. You can change any of them in the **Inp
 | Tool Properties | **K** |
 | Transform | **Y** |
 | Flex | **Shift+Y** |
+| Soft Drag | **Control+T** |
 | Bend | **Control+E** |
 | Move | **W** |
 | Element Move | **T** |
@@ -67,9 +70,13 @@ These are the keys Operandi starts with. You can change any of them in the **Inp
 | Paste Selection | **Ctrl+V** |
 | Quick Align | **Shift+R** |
 | Preset Browser Popover | **F6** |
+| Make Closed Curve | **Control+P** |
+| Make Open Curve | **Shift+O** |
 | Redo | **Shift+Ctrl+Z** |
 | Preferences | **Ctrl+,** |
 | Reset Tool Attributes | **Ctrl+D** |
+| Items: Duplicate Hierarchy | **Ctrl+D** |
+| Items: Duplicate | **Control+Alt+D** |
 | Flip | **F** |
 | Toggle Subdivision | **Tab** |
 | Toggle Catmull-Clark | **Shift+Tab** |
@@ -78,6 +85,13 @@ These are the keys Operandi starts with. You can change any of them in the **Inp
 | Instance | **Shift+D** |
 | Frame All | **A** |
 | Parent to Group Locator | **Control+G** |
+| Parent in Place | **P** |
+| Unparent in Place | **Shift+P** |
+| Parent | **Control+P** |
+| Unparent | **Control+Shift+P** |
+| Add Locator | **L** |
+| Select Item Channels | **Z** |
+| Select Animated Items | **Shift+Z** |
 | Snapping Toggle | **X** |
 | Snapping Options | **F11** |
 | Element Snap | **Control+Shift+T** |
@@ -92,6 +106,13 @@ These are the keys Operandi starts with. You can change any of them in the **Inp
 | Image Viewer: Fit Image | **Ctrl+A** |
 | Image Viewer: Save Image | **Ctrl+S** |
 | Frame Selection | **Shift+A** |
+| Items: Frame Selection | **F** |
+| Smaller Handles | **Minus** |
+| Larger Handles | **Equals** |
+| Toggle Handle Style | **0** |
+| Toggle Handles | **Control+0** |
+| Repeat Last Command | **Alt+R** |
+| Repeat Last Edit | **Control+R** |
 | Zoom In | **Period** |
 | Zoom Out | **Comma** |
 | Turn | **Slash** |
@@ -133,6 +154,8 @@ These are the keys Operandi starts with. You can change any of them in the **Inp
 | Loop Slice | **Alt+C** |
 | Edge Slice | **G** |
 | Polygon Slice | **Shift+C** |
+| Mirror | **Shift+V** |
+| Radial Sweep | **Shift+L** |
 | Pie: View Direction | **Control+Space** |
 | Pie: Selection & Transforms | **Alt+Q** |
 | Pie: Shading Style | **Control+2** |
@@ -140,6 +163,12 @@ These are the keys Operandi starts with. You can change any of them in the **Inp
 | Action Center Automatic | **Alt+A** |
 | Action Center Origin | **Alt+W** |
 | Action Center Selection | **Alt+S** |
+| Action Center Selection Center Auto Axis | **Alt+D** |
+| Action Center Pivot | **Alt+E** |
+| Action Center Screen | **Alt+F** |
+| Action Center Pivot Center Parent Axis | **Alt+G** |
+| Action Center Local | **Alt+X** |
+| Action Center Element | **Alt+Z** |
 | Pie: Panels | **Control+3** |
 | Pie: Layouts | **Control+` (backtick)** |
 | operandi.pie.open pie.windows | **Alt+Space** |

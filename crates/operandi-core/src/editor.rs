@@ -187,8 +187,8 @@ pub struct Editor {
     pub cylinder_unit_resolution: Option<[u32; 2]>,
     /// Last dropped Cylinder caps (bottom, top) and axis.
     pub cylinder_shape: Option<([crate::CylinderCap; 2], usize)>,
-    /// Last dropped Sphere axis and mode.
-    pub sphere_shape: Option<(usize, Option<u32>)>,
+    /// Last dropped Sphere axis and mode (level, and Quad Ball or not).
+    pub sphere_shape: Option<(usize, Option<u32>, bool)>,
     /// Make UVs turned off at the last Drop of Cube, Sphere, Cylinder (in
     /// that order). Stored as "off" so the default is on.
     pub primitive_uvs_off: [bool; 3],
@@ -240,6 +240,10 @@ pub struct Editor {
     /// What the last headless command that writes a file (a bake) wants on
     /// the status line; the app shows and clears it.
     pub command_note: Option<String>,
+    /// The meshes the last several-mesh tool run left as they were, each
+    /// with why (multi_tools.rs); the app shows and clears it, so a skip
+    /// is never silent.
+    pub skipped_meshes_note: Option<String>,
     /// What the last Reset or Freeze skipped, for the status line
     /// (item_transform_ops.rs, spec section 7).
     pub transform_note: Option<String>,

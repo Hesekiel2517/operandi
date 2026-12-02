@@ -29,7 +29,7 @@ impl ToolFields for PrimitiveFields {
         let mut f = ToolForm::new();
         f.push(crate::live_fields::live_title(app, tool));
         if tool == Tool::Box {
-            box_form(&mut f);
+            box_form(&mut f, p);
         } else {
             radial_form(&mut f, tool, p);
         }
@@ -106,7 +106,7 @@ fn make_uvs() -> tf::Field<Parameters> {
     .command(|app, p| app.run(Command::PrimitiveUvs(p.make_uvs)))
 }
 
-fn box_form(f: &mut ToolForm<Parameters>) {
+fn box_form(f: &mut ToolForm<Parameters>, p: &Parameters) {
     position(f);
     f.fields_from(tf::vector(
         "size",
@@ -143,37 +143,36 @@ fn box_form(f: &mut ToolForm<Parameters>) {
         .collect(),
     );
     f.separator();
-    let rounding = "Rounding is unavailable in this build";
-    f.unbuilt("Radius", "0 m", rounding)
-        .unbuilt("Radius Segments", "3", rounding)
-        .unbuilt("Sharp", "Off", "Sharp rounding support is unavailable")
-        .unbuilt("Bulge", "0", "Bulge is unavailable")
-        .unbuilt("Axis", "X / Y / Z", "Rounding axis choices are unavailable")
-        .field(make_uvs())
-        .unbuilt(
-            "Distortion Compensation",
-            "Off",
-            "UV compensation is unavailable",
-        )
-        .unbuilt("Gaps", "0%", "UV gaps are unavailable")
-        .separator()
-        .field(tf::choice(
-            "box_handle_mode",
-            "Handle Mode",
-            &[
-                (BoxHandleMode::FromCenter, "Resize from Center"),
-                (BoxHandleMode::Resize, "Resize"),
-                (BoxHandleMode::MoveAll, "Move All"),
-            ],
-            |p: &Parameters| p.box_handle_mode,
-            |p, m| p.box_handle_mode = m,
-        ))
-        .unbuilt(
-            "Show Corner",
-            "Off",
-            "Corner handles and constraints are unavailable",
-        )
-        .separator();
+    rounding_rows(f, p);
+    f.field(
+        tf::axis(|p: &Parameters| p.radial_axis, |p, a| p.radial_axis = a)
+            .tip("The axis the corners round around; the falloff shapes the cube along it too"),
+    )
+    .field(make_uvs())
+    .unbuilt(
+        "Distortion Compensation",
+        "Off",
+        "UV compensation is unavailable",
+    )
+    .unbuilt("Gaps", "0%", "UV gaps are unavailable")
+    .separator()
+    .field(tf::choice(
+        "box_handle_mode",
+        "Handle Mode",
+        &[
+            (BoxHandleMode::FromCenter, "Resize from Center"),
+            (BoxHandleMode::Resize, "Resize"),
+            (BoxHandleMode::MoveAll, "Move All"),
+        ],
+        |p: &Parameters| p.box_handle_mode,
+        |p, m| p.box_handle_mode = m,
+    ))
+    .unbuilt(
+        "Show Corner",
+        "Off",
+        "Corner handles and constraints are unavailable",
+    )
+    .separator();
     for (key, label, max) in [("min", "Min", false), ("max", "Max", true)] {
         f.fields_from(tf::vector(
             key,
@@ -199,6 +198,103 @@ fn box_form(f: &mut ToolForm<Parameters>) {
         false,
         "Apply is unavailable while Cube is interactive; edits replace the live preview",
     ));
+}
+
+/// The Cube's rounding rows (spec rounded-cube-quad-ball-2026-12-02,
+/// RC-01): Radius 0 is a sharp box. Bulge needs a Radius (RC-05), so it's
+/// greyed with the reason until there is one (UIC-117).
+fn rounding_rows(f: &mut ToolForm<Parameters>, p: &Parameters) {
+    let max = CubeRounding::MAX_SEGMENTS;
+    f.field(
+        tf::number(
+            "cube_radius",
+            "Radius",
+            Unit::Distance,
+            |p: &Parameters| p.cube_rounding.radius,
+            |p, v| {
+                if !v.is_finite() || v < 0. {
+                    return Err("Radius must be zero or more".into());
+                }
+                p.cube_rounding.radius = v;
+                Ok(())
+            },
+        )
+        .tip("Rounds every edge and corner; the box keeps its size"),
+    )
+    .field(
+        tf::count(
+            "radius_segments",
+            "Radius Segments",
+            (1., f64::from(max)),
+            "Radius Segments requires a whole number from 1 to 64",
+            |p: &Parameters| f64::from(p.cube_rounding.segments),
+            |p, n| p.cube_rounding.segments = n,
+        )
+        .tip("Rows across each rounded edge"),
+    )
+    .field(
+        tf::check(
+            "cube_sharp",
+            "Sharp",
+            |p: &Parameters| p.cube_rounding.sharp,
+            |p, on| p.cube_rounding.sharp = on,
+        )
+        .tip("Adds a holding row beside each rounded edge so it stays crisp when subdivided"),
+    )
+    .field(
+        tf::number(
+            "cube_bulge",
+            "Bulge",
+            Unit::Scalar,
+            |p: &Parameters| p.cube_rounding.bulge,
+            |p, v| {
+                let mut r = p.cube_rounding;
+                r.bulge = v;
+                r.validate()?;
+                p.cube_rounding = r;
+                Ok(())
+            },
+        )
+        .tip("Makes the rounding fuller (above 0) or flatter (below 0)")
+        .enabled_if(
+            p.cube_rounding.rounds(),
+            "Bulge needs a Radius above 0 (corner radius must be non-zero)",
+        ),
+    );
+}
+
+/// PRIM-S-02 / QB-01: Globe, Tessellated (an icosahedron split Level
+/// times) or Quad Ball (a cube cage split Level times).
+fn sphere_mode_rows(f: &mut ToolForm<Parameters>, p: &Parameters) {
+    f.separator()
+        .field(tf::choice(
+            "sphere_mode",
+            "Sphere Mode",
+            &[(0, "Globe"), (1, "Tessellated"), (2, "Quad Ball")],
+            |p: &Parameters| match (p.sphere_level, p.sphere_quad_ball) {
+                (None, _) => 0,
+                (Some(_), false) => 1,
+                (Some(_), true) => 2,
+            },
+            |p, mode| {
+                p.sphere_level = match mode {
+                    0 => None,
+                    _ => p.sphere_level.or(Some(0)),
+                };
+                p.sphere_quad_ball = mode == 2;
+            },
+        ))
+        .field(
+            tf::count(
+                "sphere_level",
+                "Subdivision Level",
+                (0., 6.),
+                "Subdivision Level requires an integer from 0 to 6",
+                |p: &Parameters| p.sphere_level.unwrap_or(0) as f64,
+                |p, n| p.sphere_level = Some(n),
+            )
+            .enabled_if(p.sphere_level.is_some(), "Unavailable in Globe mode"),
+        );
 }
 
 fn radial_form(f: &mut ToolForm<Parameters>, tool: Tool, p: &Parameters) {
@@ -245,35 +341,7 @@ fn radial_form(f: &mut ToolForm<Parameters>, tool: Tool, p: &Parameters) {
             },
         ));
     if sphere {
-        // PRIM-S-02: Globe, or Tessellated (an icosahedron split Level
-        // times). Quad Ball isn't built.
-        f.separator()
-            .field(
-                tf::choice(
-                    "sphere_mode",
-                    "Sphere Mode",
-                    &[(0, "Globe"), (1, "Tessellated"), (2, "Quad Ball")],
-                    |p: &Parameters| usize::from(p.sphere_level.is_some()),
-                    |p, mode| {
-                        p.sphere_level = match mode {
-                            0 => None,
-                            _ => p.sphere_level.or(Some(0)),
-                        }
-                    },
-                )
-                .greyed_option(2, "Quad Ball isn't available yet"),
-            )
-            .field(
-                tf::count(
-                    "sphere_level",
-                    "Subdivision Level",
-                    (0., 6.),
-                    "Subdivision Level requires an integer from 0 to 6",
-                    |p: &Parameters| p.sphere_level.unwrap_or(0) as f64,
-                    |p, n| p.sphere_level = Some(n),
-                )
-                .enabled_if(p.sphere_level.is_some(), "Unavailable in Globe mode"),
-            );
+        sphere_mode_rows(f, p);
     }
     f.field(tf::fixed(
         "Polygon Type",
@@ -466,14 +534,8 @@ pub(crate) fn plain_vector<P>(
 /// falloff's handles stay usable while the tool is live, so the falloff
 /// can be turned on, switched and moved without dropping the shape.
 fn falloff_section(f: &mut ToolForm<Parameters>, app: &Operandi, tool: Tool) {
-    let mut extra = Vec::new();
-    if tool == Tool::Box {
-        // The Cube has no Axis of its own; the falloff shapes it along this.
-        extra.push(
-            tf::axis(|p: &Parameters| p.radial_axis, |p, a| p.radial_axis = a)
-                .tip("The axis the falloff shapes the cube along"),
-        );
-    }
+    // The Cube's Axis row (with its rounding) is the falloff's axis too.
+    let extra = Vec::new();
     let fit = Button::run("Fit Falloff to Shape", |app: &mut Operandi| {
         let fitted = app.editor.primitive_fit_falloff();
         match fitted.and_then(|f| app.editor.dispatch(Command::SpatialFalloff(Some(f)))) {
