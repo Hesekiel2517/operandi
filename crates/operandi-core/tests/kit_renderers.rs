@@ -278,6 +278,7 @@ fn renderer(tag: &str, script: &str) -> (KitRenderer, PathBuf, PathBuf) {
         cancel_grace: Duration::from_secs(5),
         cache_dir: root.join("cache"),
         env: Vec::new(),
+        live: false,
     };
     (r, snapshot, output)
 }

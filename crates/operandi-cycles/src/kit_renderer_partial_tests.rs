@@ -75,6 +75,7 @@ fn renderer(kit: &Path) -> KitRenderer {
         cancel_grace: Duration::from_secs(2),
         cache_dir: kit.join("cache"),
         env: Vec::new(),
+        live: false,
     }
 }
 

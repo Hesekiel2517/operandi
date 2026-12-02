@@ -91,6 +91,69 @@ What to expect:
   Arnold's first live picture works, but it doesn't follow the camera
   yet.
 
+## 3Delight
+
+**3Delight** can render through the Hydra kit as well. Like Arnold, it
+isn't part of Operandi: you install 3Delight from its maker, and a small
+separate kit, the **3Delight kit**, connects it. 3Delight's free licence
+renders on up to 12 processor cores and allows commercial work. Once
+both are in place, **3Delight (Hydra)** appears in the **Renderer**
+choice and renders with F9 and **Render Range**, with 3Delight's own
+settings under **Renderer Settings** (Pixel Samples, Shading Samples,
+ray depths and so on).
+
+1. **Install 3Delight.** Download 3Delight for your computer from
+   3delight.com (3Delight 2.9) and run its installer. On the Mac it goes
+   to `/Applications/3Delight`.
+2. **Install the 3Delight kit.** In **Preferences > Rendering > Renderer
+   Libraries**, click **Get 3Delight Kit…**, or download the kit's
+   `.opkit` for your computer from the kit's releases
+   (github.com/operandi3d/operandi-kit-3delight) and open it in
+   Operandi. Choose **Install and Turn On**. (The kit's files are named
+   `delight-…`: a kit's name can't start with a digit.)
+3. **Check the 3Delight folder.** **Preferences > Rendering > Renderer
+   Libraries > 3Delight Folder** shows where Operandi found 3Delight and
+   its version, for example "3Delight 2.9.220, found automatically".
+   Operandi looks in the usual install places (`/Applications/3Delight`
+   on the Mac, `/opt/3delight-*` on Linux, `C:\Program Files\3Delight`
+   on Windows). If 3Delight is somewhere else, click **Choose...** and
+   pick the folder that has `lib` in it (`bin` on Windows); **Automatic**
+   goes back to searching.
+
+The note under **3Delight Folder** reads like Arnold's: "wasn't found",
+"has no lib/lib3delight.dylib" (`lib3delight.so` on Linux,
+`bin\3Delight.dll` on Windows) when the chosen folder isn't 3Delight's,
+or a warning when it isn't the 3Delight 2.9 the kit was built for.
+
+The free licence also runs **one 3Delight render at a time** on a
+computer: while another program (or a second Operandi) is rendering
+with 3Delight, a render comes back empty. Materials with image maps
+reach 3Delight as MaterialX, maps included (Storm's preview-surface
+fallback, below, is for Storm only). The render window's **Statistics**
+name the renderer and its kit under **Device**; Operandi doesn't know
+whether a kit renderer uses the processor or the graphics card
+(3Delight and Arnold use the processor), so it doesn't say.
+`operandi.kit.libraryFolder pref:delight_folder path:<folder>` sets the
+folder from a script, and `operandi.kit.disable id:delight` takes
+**3Delight (Hydra)** out of the **Renderer** choice.
+
+What to expect:
+
+- **Known issue:** 3Delight currently renders materials too shiny (a
+  bug in 3Delight's MaterialX shaders that ignores how reflective a
+  surface should be). We've reported it to 3Delight's makers; it will
+  look right once they fix it. The install and **Turn On Kit** dialogs
+  show the same note. Cycles shows the materials as they are.
+- Materials render from their OpenPBR values, through 3Delight's own
+  MaterialX shaders; image maps and light strengths match Cycles.
+- **Samples** on the Render item set 3Delight's shading samples (its
+  samples per pixel) and the Final Color output's **Denoising** row turns
+  3Delight's denoiser on or off, unless you change 3Delight's own rows
+  under **Renderer Settings**.
+- A scene with no lights renders by its environment alone, as in
+  Cycles (3Delight's own camera light is off).
+- The 3D view's live mode (**Display > Storm**) stays Storm only.
+
 ## Storm's settings
 
 With a Hydra renderer chosen, a **Renderer Settings** section appears
@@ -134,8 +197,9 @@ render's notes instead of guessing. Things to expect there:
   whose network Operandi can't turn into layers): Storm draws the
   graph's plain values and image maps; an input that is computed some
   other way (a noise, say) is left at its default.
-- **Materials with image maps** are drawn through USD's preview surface
-  rather than MaterialX in this version: colour, roughness, metalness,
+- **Materials with image maps** are drawn by Storm through USD's preview
+  surface rather than MaterialX in this version (other renderers get
+  MaterialX): colour, roughness, metalness,
   coat, emission, opacity and normal maps all show, but OpenPBR's other
   lobes (sheen, subsurface, thin film) don't.
 - **No shadows on the Mac**: Storm lights every surface a light faces,
@@ -163,8 +227,35 @@ Outputs:
 | **Shading Normal**, **Geometric Normal** | The world-space normal of the surface Storm drew. |
 | **Segment ID** | Each item's segment colour. |
 
-Other Render Outputs are left out, with a note naming them. The Render
-Preview keeps using Cycles.
+Other Render Outputs are left out, with a note naming them.
+
+## Storm in the Preview
+
+With **Storm (Hydra)** (or another Hydra renderer, such as Arnold) chosen
+as the Render item's renderer, the **Preview** window (**F8**) draws with
+it too, so the Preview shows what **F9** will render. Press Play as
+usual. Storm's picture is ready almost at once and the status reads
+**Finished**; a path tracer such as Arnold refines while the status reads
+**Rendering**. The status bar names the renderer.
+
+- Edits, the Preview's camera popup, navigating in the picture and the
+  window's size all update the picture as they do with Cycles, without
+  starting the renderer again.
+- **Pause** holds the renderer where it is (Arnold keeps its samples);
+  pressing the button again carries on. With the picture **Finished**,
+  the button draws it again from the start.
+- **F9** pauses the Preview while the final render runs and carries on
+  after.
+- Options that only Cycles reads (Shadows, Global Illumination,
+  Reflections, Refractions, the thread choice) and the Preview Settings'
+  Samples, Noise Threshold and Denoise grey out with "Used by Cycles".
+  The renderer's own settings (Render item > **Renderer Settings**)
+  apply instead.
+- A scene with no lights is lit from the camera, as in the Storm shading
+  mode below (F9 would render it black).
+- Not yet: film offset, panoramic cameras and depth of field in the
+  Preview (F9 has them), and pictures past 8 bits per colour (Save Image
+  saves what you see).
 
 ## Storm in the viewport
 

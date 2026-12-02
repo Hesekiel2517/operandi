@@ -1699,12 +1699,7 @@ impl Operandi {
                         "Polygons (after subdivision)".into(),
                         format!("{} triangles", s.triangles),
                     ));
-                    let kind = if s.device.contains("CPU") {
-                        "CPU"
-                    } else {
-                        "GPU"
-                    };
-                    device.push(("Device".into(), format!("{kind} · {}", s.device)));
+                    device.push(("Device".into(), device_text(&s.device)));
                     device.push((
                         "Denoised".into(),
                         if s.denoised { "Yes" } else { "No" }.into(),
@@ -2099,6 +2094,20 @@ impl Operandi {
 use crate::icons;
 
 /// The x on a hovered thumbnail.
+/// The Statistics tab's Device row: where the picture rendered. Cycles
+/// names its device ("CPU", or a graphics card); a kit renderer only says
+/// which renderer and kit it was, since Operandi doesn't know where it
+/// ran, and claiming "GPU" for a CPU renderer (3Delight) would be wrong.
+fn device_text(device: &str) -> String {
+    if operandi_cycles::kit_renderer::is_kit_device(device) || device == "CPU" {
+        device.to_owned()
+    } else if device.contains("CPU") {
+        format!("CPU · {device}")
+    } else {
+        format!("GPU · {device}")
+    }
+}
+
 fn paint_x(painter: &egui::Painter, rect: Rect, enabled: bool, hot: bool) {
     painter.rect_filled(
         rect,
@@ -2165,6 +2174,17 @@ mod tests {
             repeat: false,
             modifiers,
         }
+    }
+
+    #[test]
+    fn the_device_row_claims_no_gpu_for_a_kit_renderer() {
+        let kit = operandi_cycles::kit_renderer::kit_device("3Delight (Hydra)", "hydra");
+        assert_eq!(device_text(&kit), "3Delight (Hydra) (kit hydra)");
+        assert_eq!(device_text("CPU"), "CPU");
+        assert_eq!(
+            device_text("Apple M1 Max (Metal)"),
+            "GPU · Apple M1 Max (Metal)"
+        );
     }
 
     #[test]

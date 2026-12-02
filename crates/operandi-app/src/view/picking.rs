@@ -541,6 +541,17 @@ impl Surface {
             std::sync::Arc::new(Part::build(item, matrix, smooth))
         })
     }
+    /// The surface of `scene`'s item `id` alone: MeshBlend strip picking
+    /// (meshblend_strip_pick.rs) picks on that item's drawn result.
+    pub fn of_item(scene: &Scene, id: u64) -> Self {
+        Self::assemble(scene, |item, matrix| {
+            std::sync::Arc::new(if item.id == id {
+                Part::build(item, matrix, None)
+            } else {
+                Part::default()
+            })
+        })
+    }
     /// The surface of `scene`'s drawn items, each item's part from `part`
     /// (built fresh, or reused by `SurfaceCache`).
     fn assemble(

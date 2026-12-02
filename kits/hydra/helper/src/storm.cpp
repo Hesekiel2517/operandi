@@ -298,6 +298,13 @@ bool render_with_hydra(const RenderRequest& r, RenderResult* out, std::string* e
         engine.SetRenderBufferSize(GfVec2i(r.width, r.height));
         engine.SetFraming(CameraUtilFraming(GfRect2i(GfVec2i(0, 0), r.width, r.height)));
         engine.SetRendererSetting(TfToken("domeLightCameraVisibility"), VtValue(r.dome_visible));
+        // 3Delight (HydraNSI) adds a camera headlight to a scene with no
+        // lights; Cycles, the source of truth, renders such a scene by
+        // its world alone (black without one). Only a `usd` preview asks
+        // for a light when the stage has none.
+        if (!r.camera_light_if_unlit) {
+            engine.SetRendererSetting(TfToken("cameraLightIntensity"), VtValue(0.0f));
+        }
         if (storm_shadows && !engine.enable_shadows(true)) {
             storm_shadows = false;
             set_shadow_options(ShadowOptions{});

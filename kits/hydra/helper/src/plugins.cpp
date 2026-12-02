@@ -116,6 +116,29 @@ void preload_library(const std::string& path) {
 #endif
 }
 
+// Environment defaults for renderers other kits add, set only when the
+// user hasn't set them. Arnold 7.5.4.2 crashed inside its usage
+// analytics (ADP) in AiRenderBegin on Windows, so ADP is off; CER is
+// Arnold's crash reporter, off so a crash never sends a report home.
+struct EnvDefault {
+    const char* name;
+    const char* value;
+};
+constexpr EnvDefault kRendererEnvDefaults[] = {
+    {"ARNOLD_ADP_DISABLE", "1"},
+    {"ARNOLD_CER_ENABLED", "0"},
+};
+
+// Set `name` to `value` unless the environment already has it.
+void set_env_default(const char* name, const char* value) {
+    if (std::getenv(name)) return;
+#ifdef _WIN32
+    _putenv_s(name, value);
+#else
+    setenv(name, value, 0);
+#endif
+}
+
 }  // namespace
 
 std::string kit_dir(const std::string& exe) {
@@ -125,6 +148,8 @@ std::string kit_dir(const std::string& exe) {
 }
 
 void setup_plugins(const std::string& exe) {
+    // Before any renderer library or plug-in loads and reads them.
+    for (const EnvDefault& e : kRendererEnvDefaults) set_env_default(e.name, e.value);
     const fs::path kit = kit_dir(exe);
     // MaterialX's standard library (node definitions Storm compiles
     // MaterialX materials with). Must be set before OpenUSD reads it.
