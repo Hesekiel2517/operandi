@@ -66,6 +66,64 @@ impl Editor {
             .active()
             .ok_or("Select a mesh; use New Mesh before creating a primitive")?;
         let item_transform = self.scene.selection.mode == Mode::Item && t.transforms_items();
+        self.check_start_item(t, item, item_transform)?;
+        self.check_start_polygons(t, item)?;
+        let (params, bend_frame) = self.start_parameters(t)?;
+        self.check_start_edges(t, item)?;
+        self.check_start_points(t, item)?;
+        self.check_start_card(t, item)?;
+        let params = self.start_values_from_selection(t, item, params)?;
+        let params = self.start_values_from_last_use(t, params);
+        self.session.live = Some(Live {
+            identity_base: Some(self.identities.current.clone()),
+            identity_preview: None,
+            tool: t,
+            base: self.scene.clone(),
+            params,
+            applied: false,
+            preview_error: None,
+            pivots: Default::default(),
+            // The action-centre layer: tools that work about a frame
+            // capture it now.
+            placed_centre: None,
+            action_frame: if let Some(frame) = bend_frame {
+                Some(frame)
+            } else if t.card().layers.action_centre == crate::tool_card::ActionCentre::Frame {
+                Some(self.pivot_frame(&self.scene, t)?)
+            } else {
+                None
+            },
+        });
+        // Smooth works straight away at its starting Strength; Drag and the
+        // fields then adjust that one result (deform.rs). So do the Deform
+        // finish tools (deform_finish.rs).
+        if t.shows_result_at_once() {
+            let p = self
+                .session
+                .live
+                .as_ref()
+                .ok_or("No active tool")?
+                .params
+                .clone();
+            self.preview(p, false)?;
+        }
+        // Loop Slice with a ring from the selection shows its slice at once
+        // (part of the activation step). A ring it can't cut is dropped, and
+        // the tool waits for a click on an edge.
+        if t == Tool::LoopSlice
+            && let Some(p) = self.session.live.as_ref().map(|l| l.params.clone())
+            && !p.slice.loop_slice.rings.is_empty()
+            && self.preview(p, false).is_err()
+            && let Some(live) = self.session.live.as_mut()
+        {
+            live.params.slice.loop_slice.rings.clear();
+        }
+        Ok(AfterCommand::BumpRevision)
+    }
+
+    /// The item can take the tool: not driven by a rig piece, has geometry
+    /// to edit, is shown, and its transform can be undone.
+    fn check_start_item(&self, t: Tool, item: &crate::Item, item_transform: bool) -> Result<()> {
         // RG-04: a rig piece drives the transform the tool would change;
         // dragging it would only edit the hidden own value.
         if item_transform {
@@ -126,6 +184,12 @@ impl Editor {
         {
             return Err("The selected mesh is empty".into());
         }
+        Ok(())
+    }
+
+    /// The polygon tools' selection rules, and the Symmetry and Deform
+    /// refusals.
+    fn check_start_polygons(&self, t: Tool, item: &crate::Item) -> Result<()> {
         if matches!(t, Tool::Bevel | Tool::TwistBevel | Tool::Extrude) || t.is_smooth_shift() {
             if self.scene.selection.mode != Mode::Polygon {
                 return Err("Select polygons explicitly in Polygon mode".into());
@@ -168,6 +232,12 @@ impl Editor {
                 t.label()
             ));
         }
+        Ok(())
+    }
+
+    /// The settings every tool starts from, and Bend's frame and fitted
+    /// spine.
+    fn start_parameters(&self, t: Tool) -> Result<(Parameters, Option<crate::ActionFrame>)> {
         let params = Parameters {
             position: self.scene.workplane.center,
             // User-admitted Operandi sample settings, not factory defaults.
@@ -211,6 +281,12 @@ impl Editor {
         } else {
             params
         };
+        Ok((params, bend_frame))
+    }
+
+    /// The edge tools need edges they can work on; each is probed with a
+    /// tiny change.
+    fn check_start_edges(&self, t: Tool, item: &crate::Item) -> Result<()> {
         if t.card().family == crate::tool_card::Family::Edge {
             // TA-06 (tool-activation v1): Edge Bevel with nothing selected
             // acts on every edge, and so does Edge Extrude (extrude-2026-11-05,
@@ -256,6 +332,12 @@ impl Editor {
                 crate::edge_extrude_geometry(&item.mesh, edges, 1e-6, 1e-6)?;
             }
         }
+        Ok(())
+    }
+
+    /// The vertex tools need points they can work on; each is probed with
+    /// a tiny change.
+    fn check_start_points(&self, t: Tool, item: &crate::Item) -> Result<()> {
         if t.card().family == crate::tool_card::Family::Vertex {
             // Vertex Extrude with nothing selected acts on every point
             // (extrude-2026-11-05, VE08), and so does Vertex Bevel (GitHub
@@ -303,6 +385,12 @@ impl Editor {
         if t == Tool::VertexCreate && self.scene.selection.mode != Mode::Vertex {
             return Err("Create works in Vertex mode".into());
         }
+        Ok(())
+    }
+
+    /// The modes and context the tool's card asks for, and the probes of
+    /// Chamfer, the Insets, Poly Haul and Sketch Extrude.
+    fn check_start_card(&self, t: Tool, item: &crate::Item) -> Result<()> {
         // The path tools start only in the modes their card names; the
         // copier buttons (DX-11/30) work on items in any mode.
         if matches!(t, Tool::CurveExtrude | Tool::CurveClone)
@@ -363,6 +451,17 @@ impl Editor {
         if t == Tool::SketchExtrude {
             crate::validate_sketch_target(&item.mesh, &self.scene.selection.faces)?;
         }
+        Ok(())
+    }
+
+    /// Starting values read from the selection and from the last use of the
+    /// edge, vertex and polygon tools.
+    fn start_values_from_selection(
+        &self,
+        t: Tool,
+        item: &crate::Item,
+        params: Parameters,
+    ) -> Result<Parameters> {
         // Edge Weight starts at the first selected edge's current weight.
         let params = if t == Tool::EdgeCrease {
             let first = self.scene.selection.edges.first().copied();
@@ -482,6 +581,12 @@ impl Editor {
         } else {
             params
         };
+        Ok(params)
+    }
+
+    /// Starting values kept from the last use of Duplicate, the Slices,
+    /// Smooth Shift and the primitives.
+    fn start_values_from_last_use(&self, t: Tool, params: Parameters) -> Parameters {
         let params = if t.is_duplicate() {
             let mut duplicate = self
                 .presets
@@ -539,7 +644,7 @@ impl Editor {
             },
             _ => params,
         };
-        let params = match t {
+        match t {
             Tool::Box => Parameters {
                 segments: self.presets.get::<crate::CubePreset>().segments,
                 ..params
@@ -563,52 +668,7 @@ impl Editor {
                 params
             }
             _ => params,
-        };
-        self.session.live = Some(Live {
-            identity_base: Some(self.identities.current.clone()),
-            identity_preview: None,
-            tool: t,
-            base: self.scene.clone(),
-            params,
-            applied: false,
-            preview_error: None,
-            pivots: Default::default(),
-            // The action-centre layer: tools that work about a frame
-            // capture it now.
-            placed_centre: None,
-            action_frame: if let Some(frame) = bend_frame {
-                Some(frame)
-            } else if t.card().layers.action_centre == crate::tool_card::ActionCentre::Frame {
-                Some(self.pivot_frame(&self.scene, t)?)
-            } else {
-                None
-            },
-        });
-        // Smooth works straight away at its starting Strength; Drag and the
-        // fields then adjust that one result (deform.rs). So do the Deform
-        // finish tools (deform_finish.rs).
-        if t.shows_result_at_once() {
-            let p = self
-                .session
-                .live
-                .as_ref()
-                .ok_or("No active tool")?
-                .params
-                .clone();
-            self.preview(p, false)?;
         }
-        // Loop Slice with a ring from the selection shows its slice at once
-        // (part of the activation step). A ring it can't cut is dropped, and
-        // the tool waits for a click on an edge.
-        if t == Tool::LoopSlice
-            && let Some(p) = self.session.live.as_ref().map(|l| l.params.clone())
-            && !p.slice.loop_slice.rings.is_empty()
-            && self.preview(p, false).is_err()
-            && let Some(live) = self.session.live.as_mut()
-        {
-            live.params.slice.loop_slice.rings.clear();
-        }
-        Ok(AfterCommand::BumpRevision)
     }
 
     /// Continue the live tool on a new stage (e.g. Shift-click on caps).
@@ -618,8 +678,13 @@ impl Editor {
             .live
             .as_ref()
             .ok_or("Activate Bevel or Extrude first")?;
-        if !live.tool.card().continues {
-            return Err("Continuation is available for Bevel, Extrude and Edge Extend only".into());
+        // The middle-click repeat (MR-03) continues the creation tools
+        // that don't continue on Shift too.
+        if !live.tool.card().continues && !live.tool.repeats_on_middle() {
+            return Err(format!(
+                "{} can't continue on its result",
+                live.tool.label()
+            ));
         }
         if live.tool == Tool::EdgeExtend {
             return self.continue_edge_extend();

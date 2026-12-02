@@ -19,6 +19,7 @@ pub(crate) mod mouse_rule_tests;
 pub(crate) mod native;
 #[cfg(test)]
 pub(crate) mod nav_lock_hide_tests;
+pub(crate) mod parity_keys;
 #[cfg(test)]
 pub(crate) mod shifted_key_tests;
 pub(crate) mod space_mouse;
