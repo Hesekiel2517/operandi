@@ -122,6 +122,8 @@ mod box_haul;
 mod bridge_clean_spec;
 #[path = "bridge_edges.rs"]
 mod bridge_edges;
+#[path = "bridge_parity_spec.rs"]
+mod bridge_parity_spec;
 #[path = "bridge_s1.rs"]
 mod bridge_s1;
 #[path = "cage_deformer.rs"]

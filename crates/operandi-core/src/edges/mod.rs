@@ -5,6 +5,8 @@
 pub mod bridge;
 pub(crate) mod bridge_commands;
 pub(crate) mod bridge_editor;
+pub(crate) mod bridge_pairing;
+pub(crate) mod bridge_runs;
 pub mod chamfer;
 pub mod diagonal_redirect;
 pub mod edge_bevel;
