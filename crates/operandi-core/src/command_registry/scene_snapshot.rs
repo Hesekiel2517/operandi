@@ -227,7 +227,14 @@ fn snapshot(scene: &crate::Scene, geometry: &Geometry) -> Value {
                     locators: &locators,
                 };
                 let p = tree.evaluate(&ctx).principled();
-                materials.insert(face.material.clone(), material(scene, &p));
+                let mut m = material(scene, &p);
+                // The kit material that shades the tag (kit_materials.rs).
+                if let Some(id) = tree.kit_material_at(&ctx)
+                    && let Value::Object(o) = &mut m
+                {
+                    o.insert("kit_layer".into(), json!(id));
+                }
+                materials.insert(face.material.clone(), m);
             }
         }
         let wanted = match geometry {
@@ -256,6 +263,8 @@ fn snapshot(scene: &crate::Scene, geometry: &Geometry) -> Value {
         "environment": environment(scene),
         "lights": lights(scene),
         "scatters": scatters(scene),
+        "kit_items": scene.kit_items_snapshot(rows),
+        "kit_layers": tree.kit_layers_snapshot(),
         "outputs": outputs(&tree),
         "meshes": meshes,
     })

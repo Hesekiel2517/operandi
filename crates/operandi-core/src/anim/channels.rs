@@ -323,6 +323,8 @@ fn item_tag_command(
 fn kit(scene: &Scene, target: Target) -> Option<&crate::kit_item::KitItem> {
     match target {
         Target::Item(id) => scene.item(id)?.kit.as_deref(),
+        // A kit material (kit_materials.rs).
+        Target::Layer(id) => scene.shader_tree.get(id)?.extras.kit.as_deref(),
         _ => None,
     }
 }
@@ -373,6 +375,9 @@ pub fn command_for(scene: &Scene, target: Target, name: &str, value: &str) -> Re
         return command;
     }
     if let Some(command) = output_field_command(scene, target, name, value) {
+        return command;
+    }
+    if let Some(command) = scene.kit_value_command(target, name, value) {
         return command;
     }
     if find(scene, target, name).is_none()

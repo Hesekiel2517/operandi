@@ -173,6 +173,8 @@ fn item_level(cmd: &Command) -> bool {
             | Command::AddBackdrop { .. }
             | Command::LoadImage { .. }
             | Command::AddItem(..)
+            | Command::AddKitItem(_)
+            | Command::SetKitItemValue { .. }
             | Command::ItemPattern { .. }
             | Command::NewCamera
             | Command::NewLight { .. }

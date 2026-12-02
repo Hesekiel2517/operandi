@@ -526,6 +526,7 @@ impl Operandi {
             Some(i) if i.replicator.is_some() => vec![crate::replicator_ui::REPLICATOR_TAB],
             Some(i) if i.volume.is_some() => vec![crate::volume_ui::VOLUME_TAB],
             Some(i) if i.splats.is_some() => vec![crate::splat_ui::SPLATS_TAB],
+            Some(i) if i.kit.is_some() => vec![crate::items::kit_item_ui::KIT_ITEM_TAB],
             Some(i) if i.is_falloff() => vec![crate::mesh_stack_falloff_ui::FALLOFF_TAB],
             // ENVIRONMENT-PLACEMENT §2: only its own tab (Intensity, the
             // Visible to … switches and the LPE label); no Transform and
@@ -800,9 +801,7 @@ impl Operandi {
                                     .background_color(palette::list())
                                     .text_color(palette::field_text()),
                                 );
-                                self.field_rects
-                                    .insert(format!("item-{key}"), response.rect);
-                                self.text_editors.insert(response.id);
+                                self.note_item_field(&key, &response);
                                 crate::numeric_tab::register(
                                     ui,
                                     &response,
@@ -826,22 +825,10 @@ impl Operandi {
                                 if !self.editor_input_allowed(ui.ctx()) {
                                     return;
                                 }
-                                if response.has_focus() && ui.input(|i| i.key_pressed(Key::Escape))
+                                let shown = item_field_text(&selected, item, prefix, axis);
+                                if let Some(text) =
+                                    self.item_field_entry(ui, &response, &key, &shown)
                                 {
-                                    self.item_field_owner = None;
-                                    self.field_errors.remove(&format!("item-{key}"));
-                                    response.surrender_focus();
-                                    return;
-                                }
-                                if (response.has_focus() || response.lost_focus())
-                                    && ui.input(|i| i.key_pressed(Key::Enter))
-                                {
-                                    let text = self.item_fields[&key].clone();
-                                    if text == crate::form::rows::MIXED {
-                                        // Untouched "(mixed)": nothing to write.
-                                        response.surrender_focus();
-                                        return;
-                                    }
                                     self.fold_serial = self.fold_serial.wrapping_add(1);
                                     let gesture = 0x17E5_0000_0000_0000 ^ self.fold_serial;
                                     // UIC-57: how Enter is pressed picks the link
@@ -867,6 +854,8 @@ impl Operandi {
                                             self.field_errors
                                                 .insert(format!("item-{key}"), error.clone());
                                             self.status = error;
+                                            // A typed value that doesn't parse
+                                            // keeps the field, even after Tab.
                                             response.request_focus();
                                         }
                                     }
@@ -877,6 +866,103 @@ impl Operandi {
                 );
             }
         }
+    }
+
+    /// What a focused Item Transform field writes this frame, if anything
+    /// (UIC-51). Esc puts the old value back. Enter writes; so do Tab (it
+    /// moves focus to the next field) and a click elsewhere (#159), but
+    /// only when the text was changed from `shown`, so tabbing through
+    /// doesn't round the values. An untouched "(mixed)" or an emptied
+    /// field writes nothing.
+    fn item_field_entry(
+        &mut self,
+        ui: &Ui,
+        response: &egui::Response,
+        key: &str,
+        shown: &str,
+    ) -> Option<String> {
+        let active = response.has_focus() || response.lost_focus();
+        if active && ui.input(|i| i.key_pressed(Key::Escape)) {
+            self.item_field_owner = None;
+            self.field_errors.remove(&format!("item-{key}"));
+            response.surrender_focus();
+            return None;
+        }
+        let enter = active && ui.input(|i| i.key_pressed(Key::Enter));
+        let left_edited = crate::numeric_tab::accepted(response)
+            && self.item_fields.get(key).map(String::as_str) != Some(shown);
+        if !enter && !left_edited {
+            return None;
+        }
+        let text = self.item_fields[key].clone();
+        if text == crate::form::rows::MIXED || text.trim().is_empty() {
+            self.item_field_owner = None;
+            response.surrender_focus();
+            return None;
+        }
+        Some(text)
+    }
+
+    /// #159, UIC-51: a press anywhere outside the focused Item Transform
+    /// field accepts its typed value before the press acts. A press that
+    /// changes the selection (on empty space in a 3D view, on a row of the
+    /// Items list) would otherwise hide the field before it sees its focus
+    /// go, and the typing would be lost. Start of a frame, before anything
+    /// draws; a value that doesn't parse is left to the field, which keeps
+    /// it and shows the error if it is still drawn.
+    pub(crate) fn accept_item_field_on_press(&mut self, ctx: &Context) {
+        let Some(key) = ctx
+            .memory(|m| m.focused())
+            .and_then(|id| ctx.data(|d| d.get_temp::<String>(item_field_key_id(id))))
+        else {
+            return;
+        };
+        let Some(&rect) = self.field_rects.get(&format!("item-{key}")) else {
+            return;
+        };
+        let pressed_away = ctx.input(|i| {
+            i.events.iter().any(|e| {
+                matches!(e, Event::PointerButton { pos, pressed: true, .. } if !rect.contains(*pos))
+            })
+        });
+        let Some((prefix, axis)) = item_field_channel(&key).filter(|_| pressed_away) else {
+            return;
+        };
+        let Some(item) = self.editor.scene.active().cloned() else {
+            return;
+        };
+        let shown = item_field_text(&self.transform_targets(), &item, prefix, axis);
+        let Some(text) = self
+            .item_fields
+            .get(&key)
+            .cloned()
+            .filter(|t| *t != shown && t != crate::form::rows::MIXED && !t.trim().is_empty())
+        else {
+            return;
+        };
+        let Ok(value) = numeric::parse_quantity(&text, item_field_quantity(prefix)) else {
+            return;
+        };
+        self.fold_serial = self.fold_serial.wrapping_add(1);
+        let gesture = 0x17E5_0000_0000_0000 ^ self.fold_serial;
+        let mode = self.link_modes.get(prefix).copied().unwrap_or_default();
+        match self.set_transform_channel(prefix, axis, value, None, mode, gesture) {
+            Ok(()) => {
+                self.field_errors.remove(&format!("item-{key}"));
+                self.status = "Item transform updated".into();
+            }
+            Err(error) => self.status = error,
+        }
+    }
+
+    /// Records a drawn Item Transform field: its place (presses, tests),
+    /// that it takes typing, and which field its widget is (#159).
+    fn note_item_field(&mut self, key: &str, response: &egui::Response) {
+        self.field_rects
+            .insert(format!("item-{key}"), response.rect);
+        self.text_editors.insert(response.id);
+        let id = item_field_key_id(response.id);
+        response.ctx.data_mut(|d| d.insert_temp(id, key.to_owned()));
     }
 
     fn item_properties(&mut self, ui: &mut Ui, tab: &str) {
@@ -946,70 +1032,7 @@ impl Operandi {
             self.environment_item_rows(ui, item.id);
             return;
         }
-        // UIC-56/57/118: the fields show every selected item; "(mixed)"
-        // where they differ. Refreshed when any of their transforms change.
-        let selected = self.transform_targets();
-        let signature: Vec<(u64, operandi_core::scene::Transform)> = selected
-            .iter()
-            .map(|i| (i.id, i.transform.clone()))
-            .collect();
-        let signature_id = Id::new("item-fields-selection");
-        let same_selection = ui.data(|d| {
-            d.get_temp::<Vec<(u64, operandi_core::scene::Transform)>>(signature_id)
-                .is_some_and(|s| s == signature)
-        });
-        if self.item_field_owner.as_ref() != Some(&(item.id, item.transform.clone()))
-            || !same_selection
-        {
-            self.item_fields.clear();
-            for prefix in ["translation", "rotation", "scale", "shear"] {
-                for axis in 0..3 {
-                    let values: Vec<f64> = selected
-                        .iter()
-                        .map(|i| channel(&i.transform, prefix, axis))
-                        .collect();
-                    let first = channel(&item.transform, prefix, axis);
-                    let text = if values.iter().any(|v| (v - first).abs() > 1e-12) {
-                        crate::form::rows::MIXED.to_owned()
-                    } else {
-                        number_text(first, channel_unit(prefix))
-                    };
-                    self.item_fields.insert(format!("{prefix}{axis}"), text);
-                }
-            }
-            self.item_field_owner = Some((item.id, item.transform.clone()));
-            ui.data_mut(|d| d.insert_temp(signature_id, signature));
-        }
-        // RG-04: a field a rig piece drives shows the evaluated value
-        // (greyed below), not the hidden own value.
-        let driven: Vec<(&str, usize)> = ["translation", "rotation", "scale"]
-            .into_iter()
-            .flat_map(|prefix| (0..3).map(move |axis| (prefix, axis)))
-            .filter(|(prefix, axis)| {
-                let group = match *prefix {
-                    "translation" => "pos",
-                    "rotation" => "rot",
-                    _ => "scl",
-                };
-                operandi_core::rig::driven_by(
-                    &self.editor.scene,
-                    item.id,
-                    &format!("{group}.{}", ["X", "Y", "Z"][*axis]),
-                )
-                .is_some()
-            })
-            .collect();
-        if !driven.is_empty() {
-            let baked = operandi_core::rig_eval::baked_scene(&self.editor.scene);
-            if let Some(t) = baked.item(item.id).map(|i| i.transform.clone()) {
-                for (prefix, axis) in driven {
-                    self.item_fields.insert(
-                        format!("{prefix}{axis}"),
-                        number_text(channel(&t, prefix, axis), channel_unit(prefix)),
-                    );
-                }
-            }
-        }
+        self.refresh_item_fields(ui, &item);
         crate::form::rows::section(ui, "Item Transform", false, |ui| {
             // IT-PHY-01: changing the order keeps the angles as typed.
             let mut order = item.transform.rotation_order();
@@ -1057,12 +1080,18 @@ impl Operandi {
         if short {
             return;
         }
+        self.item_kind_rows(ui, &item);
+    }
+
+    /// The rows of the active item's own kind under its Item Transform
+    /// (backdrop, camera, light, volume ...; a mesh's subdivision).
+    fn item_kind_rows(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
         if item.backdrop.is_some() {
-            self.backdrop_properties(ui, &item);
+            self.backdrop_properties(ui, item);
         } else if item.camera.is_some() {
-            self.camera_view_tab(ui, &item);
+            self.camera_view_tab(ui, item);
         } else if item.light.is_some() {
-            self.light_properties(ui, &item);
+            self.light_properties(ui, item);
         } else if item.texture_locator().is_some() {
             // Its projection settings sit with the layers that use it.
             ui.weak(
@@ -1079,18 +1108,80 @@ impl Operandi {
                 ui.weak("Moves, rotates and scales the items parented under it.");
             }
         } else if item.replicator.is_some() {
-            self.replicator_properties(ui, &item);
+            self.replicator_properties(ui, item);
         } else if item.volume.is_some() {
-            self.volume_properties(ui, &item);
+            self.volume_properties(ui, item);
         } else if item.splats.is_some() {
-            self.splat_properties(ui, &item);
+            self.splat_properties(ui, item);
+        } else if item.kit.is_some() {
+            self.kit_item_properties(ui, item);
         } else if item.is_falloff() {
             self.falloff_item_rows(ui, item.id, None);
-        } else if operandi_core::muscle::is_muscle(&item) {
+        } else if operandi_core::muscle::is_muscle(item) {
             // A muscle's shape is its Muscle step; subdivision isn't for it.
-            self.muscle_item_properties(ui, &item);
+            self.muscle_item_properties(ui, item);
         } else {
-            self.subdivision_properties(ui, &item);
+            self.subdivision_properties(ui, item);
+        }
+    }
+
+    /// Refill the Item Transform fields' texts when the active item, the
+    /// selection or a transform changed.
+    fn refresh_item_fields(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
+        // UIC-56/57/118: the fields show every selected item; "(mixed)"
+        // where they differ. Refreshed when any of their transforms change.
+        let selected = self.transform_targets();
+        let signature: Vec<(u64, operandi_core::scene::Transform)> = selected
+            .iter()
+            .map(|i| (i.id, i.transform.clone()))
+            .collect();
+        let signature_id = Id::new("item-fields-selection");
+        let same_selection = ui.data(|d| {
+            d.get_temp::<Vec<(u64, operandi_core::scene::Transform)>>(signature_id)
+                .is_some_and(|s| s == signature)
+        });
+        if self.item_field_owner.as_ref() != Some(&(item.id, item.transform.clone()))
+            || !same_selection
+        {
+            self.item_fields.clear();
+            for prefix in ["translation", "rotation", "scale", "shear"] {
+                for axis in 0..3 {
+                    let text = item_field_text(&selected, item, prefix, axis);
+                    self.item_fields.insert(format!("{prefix}{axis}"), text);
+                }
+            }
+            self.item_field_owner = Some((item.id, item.transform.clone()));
+            ui.data_mut(|d| d.insert_temp(signature_id, signature));
+        }
+        // RG-04: a field a rig piece drives shows the evaluated value
+        // (greyed below), not the hidden own value.
+        let driven: Vec<(&str, usize)> = ["translation", "rotation", "scale"]
+            .into_iter()
+            .flat_map(|prefix| (0..3).map(move |axis| (prefix, axis)))
+            .filter(|(prefix, axis)| {
+                let group = match *prefix {
+                    "translation" => "pos",
+                    "rotation" => "rot",
+                    _ => "scl",
+                };
+                operandi_core::rig::driven_by(
+                    &self.editor.scene,
+                    item.id,
+                    &format!("{group}.{}", ["X", "Y", "Z"][*axis]),
+                )
+                .is_some()
+            })
+            .collect();
+        if !driven.is_empty() {
+            let baked = operandi_core::rig_eval::baked_scene(&self.editor.scene);
+            if let Some(t) = baked.item(item.id).map(|i| i.transform.clone()) {
+                for (prefix, axis) in driven {
+                    self.item_fields.insert(
+                        format!("{prefix}{axis}"),
+                        number_text(channel(&t, prefix, axis), channel_unit(prefix)),
+                    );
+                }
+            }
         }
     }
     /// SS-01 smoothing of the scene's default material, which shades every
@@ -1872,6 +1963,50 @@ fn channel_name(prefix: &str, axis: usize) -> String {
         _ => "scl",
     };
     format!("{group}.{}", ["X", "Y", "Z"][axis])
+}
+
+/// Where egui's memory keeps which Item Transform field (its key) the
+/// text widget `id` is.
+fn item_field_key_id(id: Id) -> Id {
+    Id::new("item-field-key").with(id)
+}
+
+/// An Item Transform field key's group and axis (`translation0` is
+/// Position X).
+fn item_field_channel(key: &str) -> Option<(&'static str, usize)> {
+    let (prefix, axis) = key.split_at(key.len().checked_sub(1)?);
+    let prefix = ["translation", "rotation", "scale", "shear"]
+        .into_iter()
+        .find(|p| *p == prefix)?;
+    Some((prefix, axis.parse::<usize>().ok().filter(|a| *a < 3)?))
+}
+
+/// The kind of number an Item Transform group's fields take.
+fn item_field_quantity(prefix: &str) -> numeric::Quantity {
+    match prefix {
+        "translation" => numeric::Quantity::Distance,
+        "rotation" => numeric::Quantity::Angle,
+        _ => numeric::Quantity::Scalar,
+    }
+}
+
+/// What an Item Transform field shows for the selected items: the primary
+/// item's value, or "(mixed)" where the selection differs (UIC-118).
+fn item_field_text(
+    selected: &[operandi_core::Item],
+    item: &operandi_core::Item,
+    prefix: &str,
+    axis: usize,
+) -> String {
+    let first = channel(&item.transform, prefix, axis);
+    if selected
+        .iter()
+        .any(|i| (channel(&i.transform, prefix, axis) - first).abs() > 1e-12)
+    {
+        crate::form::rows::MIXED.to_owned()
+    } else {
+        number_text(first, channel_unit(prefix))
+    }
 }
 
 /// The unit an Item Transform channel's text carries.

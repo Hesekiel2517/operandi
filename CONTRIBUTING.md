@@ -273,7 +273,7 @@ nothing from reverse engineering Modo or copied from it, and no Foundry
 material.
 
 **Making a kit** (an optional add-on, such as an importer for a new file
-type) doesn't need a change to Operandi at all: a kit lives in its own
+type, a renderer, a new kind of item or a renderer's own material) doesn't need a change to Operandi at all: a kit lives in its own
 repository and people install it from a zip.
 [docs/KITS.md](docs/KITS.md) leads to the kit developer guide (published in the User Guide as "Making kits"); its
 [getting-started tutorial](docs/guide/src/kits/getting-started.md) builds a kit end

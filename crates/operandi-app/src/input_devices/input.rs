@@ -1100,9 +1100,30 @@ pub fn preferences_key_equivalent(binding: Option<&str>) -> &'static str {
     if cmd_comma { "," } else { "" }
 }
 /// Actions that keep a live Move, Rotate, Scale or Transform tool and
-/// re-target it instead of needing Drop first (UIC-306).
+/// re-target it instead of needing Drop first (UIC-306): every selection
+/// operation (`Command::Selection`; UIC-307, Jason 2026-11-21). Select Symmetrical
+/// isn't one and still waits for Drop.
 pub fn keeps_transform(action: &str) -> bool {
-    matches!(action, "Grow" | "Shrink")
+    matches!(
+        action,
+        "Grow"
+            | "Shrink"
+            | "Loop"
+            | "Ring"
+            | "Select All"
+            | "Invert"
+            | "Connected"
+            | "Invert Connected"
+            | "Convert to Vertices"
+            | "Convert to Edges"
+            | "Convert to Polygons"
+            | "Boundary"
+            | "Select More"
+            | "Select Less"
+            | "Select Between"
+            | "Next Loop"
+            | "Previous Loop"
+    )
 }
 
 pub fn available(action: &str, mode: operandi_core::Mode, live: bool) -> bool {

@@ -122,8 +122,21 @@ fn selection_why(a: &Operandi) -> Option<&'static str> {
     )
 }
 
-fn selection_state(a: &Operandi, _: &Call<'_>) -> CommandState {
+fn selection_state(a: &Operandi, c: &Call<'_>) -> CommandState {
+    if keeps_live_tool(a, c) {
+        return CommandState::unless(None);
+    }
     CommandState::unless(selection_why(a))
+}
+
+/// The Select tab's selection operations (`select.*`) also run with Move,
+/// Rotate, Scale or Transform live in a component mode: the tool stays and
+/// follows the new selection (UIC-306/307; Jason 2026-11-21). Lock and Hide
+/// (`lock.*`, `hide.*`, `unhide`) still wait for Drop.
+fn keeps_live_tool(a: &Operandi, c: &Call<'_>) -> bool {
+    c.entry.name.starts_with("select.")
+        && a.editor.scene.selection.mode != operandi_core::Mode::Item
+        && a.editor.selection_keeps_tool()
 }
 
 /// `operandi.notBuilt`'s name, unquoted.

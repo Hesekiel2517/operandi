@@ -320,6 +320,7 @@ impl Editor {
                     | Command::NewMeshBeside
                     | Command::NewNamedMesh(_)
                     | Command::AddItem(_)
+                    | Command::AddKitItem(_)
                     | Command::ItemPattern { .. }
             )
         {

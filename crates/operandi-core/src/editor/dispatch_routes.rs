@@ -209,11 +209,12 @@ impl Editor {
             return self.retarget_transform(tool, cmd).map(|()| None);
         }
         // Grow and Shrink (Shift+Up/Down) re-target a live transform tool
-        // the same way in component modes (UIC-306, Jason 2026-11-27).
-        if matches!(
-            &cmd,
-            Command::Selection(crate::SelectionOperation::Grow | crate::SelectionOperation::Shrink)
-        ) && self.scene.selection.mode != Mode::Item
+        // the same way in component modes (UIC-306, Jason 2026-11-27), and
+        // so do the other selection operations (More, Less, Loop, Ring,
+        // Select All, Invert, Convert ...; UIC-307, Jason 2026-11-21): the handle
+        // follows the new selection.
+        if matches!(&cmd, Command::Selection(_))
+            && self.scene.selection.mode != Mode::Item
             && self.selection_keeps_tool()
             && let Some(live) = self.session.live.as_ref()
         {
