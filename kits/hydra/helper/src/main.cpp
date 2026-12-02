@@ -78,9 +78,21 @@ int usage() {
                  "       operandi-hydra live <session folder>\n"
                  "       operandi-hydra list\n"
                  "       operandi-hydra usd <file.usd> <out.exr|out.png> [--width W] [--height H] "
-                 "[--camera /Path]\n"
+                 "[--camera /Path] [--set key=value ...]\n"
                  "       operandi-hydra stats <image>\n";
     return 2;
+}
+
+// The type a `--set` value means: bool, int, double or string.
+VtValue setting_value(const std::string& text) {
+    if (text == "true") return VtValue(true);
+    if (text == "false") return VtValue(false);
+    char* end = nullptr;
+    const long whole = std::strtol(text.c_str(), &end, 10);
+    if (!text.empty() && *end == '\0') return VtValue(int(whole));
+    const double real = std::strtod(text.c_str(), &end);
+    if (!text.empty() && *end == '\0') return VtValue(real);
+    return VtValue(text);
 }
 
 int render_usd_file(int argc, char** argv) {
@@ -96,7 +108,14 @@ int render_usd_file(int argc, char** argv) {
         if (flag == "--width") request.width = std::atoi(value);
         else if (flag == "--height") request.height = std::atoi(value);
         else if (flag == "--camera") camera = value;
-        else return usage();
+        else if (flag == "--set") {
+            // A render delegate setting, for trying one out by hand:
+            // "true"/"false", a whole number, a decimal or else a string.
+            const std::string pair = value;
+            const size_t eq = pair.find('=');
+            if (eq == std::string::npos || eq == 0) return usage();
+            request.settings[pair.substr(0, eq)] = setting_value(pair.substr(eq + 1));
+        } else return usage();
     }
     if (request.width <= 0 || request.height <= 0 || request.width > 16384 ||
         request.height > 16384) {
