@@ -700,7 +700,7 @@ fn qa_tool(app: &mut Operandi, primitive_drag: &Option<String>) -> Result<()> {
     // live, separated by ";" (e.g. "tool.attr edge.bevel
     // mitering 0.2" to capture a set value).
     if let Ok(commands) = std::env::var("OPERANDI_QA_TOOL_COMMAND") {
-        run_commands(app, commands);
+        run_commands(app, &commands);
     }
     if let Ok(stage) = std::env::var("OPERANDI_QA_POLYGON_STAGE") {
         qa_polygon_stage(app, tool, &stage)?;
