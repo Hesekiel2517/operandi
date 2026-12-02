@@ -166,6 +166,7 @@ fn every_field_is_sorted(e: Editor) {
         boolean_note: _,
         drill_note: _,
         command_note: _,
+        skipped_meshes_note: _,
         stack_selection_note: _,
         transform_note: _,
     } = e;

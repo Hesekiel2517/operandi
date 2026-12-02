@@ -151,11 +151,12 @@ impl Operandi {
             self.status="This tool/navigation context owns non-primary hauling; selection lasso is unavailable".into();
             return;
         }
-        if self.editor.scene.selection.mode == Mode::Item {
-            if button == PointerButton::Secondary && self.mouse_region_click(pos, r) {
-                return;
-            }
-            self.status = "Lasso can't select items yet; select them in the Scenes list".into();
+        // Items lasso too (the tester, 2026-11-29): right drag the items
+        // it touches, middle drag through.
+        if self.editor.scene.selection.mode == Mode::Item
+            && button == PointerButton::Secondary
+            && self.mouse_region_click(pos, r)
+        {
             return;
         }
         self.run(Command::BeginSelection);
@@ -287,11 +288,11 @@ impl Operandi {
             });
             return true;
         }
-        // Polygon Bevel: a middle press keeps the bevel and repeats it
-        // as a new step; a drag changes the new step's Shift
-        // (bevel_repeat.rs).
-        if self.bevel_repeat_applies(button, modifiers) {
-            let kind = self.bevel_repeat_press();
+        // MR-01: with a geometry creation tool (Bevel, Extrude, Inset,
+        // Edge Bevel...), a middle press keeps the step and repeats it
+        // as a new one; a drag shapes the new step (creation_repeat.rs).
+        if self.creation_repeat_applies(button, modifiers) {
+            let kind = self.creation_repeat_press(pos, r);
             self.navigation = Some(input::Navigation {
                 kind,
                 start: pos,

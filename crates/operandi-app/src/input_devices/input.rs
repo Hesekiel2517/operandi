@@ -341,11 +341,15 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("Vertex Map Smooth", ""),
     ("Vertex Map Scale Down", ""),
     ("Vertex Map Erase", ""),
-    ("Vertex Map Set Value", ""),
+    // KD-01 (key defaults 2026-12-02): the reference's Set Weight tool key,
+    // component modes only (Items mode keeps Shift+W = Key Position).
+    ("Vertex Map Set Value", "Shift+W"),
     ("Polygon Pen", ""),
     // KEY-01/02: plain B is Polygon Bevel in Polygon mode (Shift+B stays
     // in the reference's key map but isn't needed here).
     ("Bevel", "B"),
+    // KD-01: Shift+B opens the polygon Bevel in any selection mode.
+    ("Polygon Bevel", "Shift+B"),
     // Twist Bevel: no default chord (spec gives none); bind it in
     // Preferences > Input.
     ("Twist Bevel", ""),
@@ -410,6 +414,8 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("Transform", "Y"),
     ("Flex", "Shift+Y"),
     ("Flare", ""),
+    // KD-01: "Ctrl" is the real Control key on macOS, like Ctrl+E (Bend).
+    ("Soft Drag", "Ctrl+T"),
     ("Bend", "Ctrl+E"),
     ("Move", "W"),
     // TWK-01 / KEY-O-KEY-P06: plain T is Tweak (Element Move).
@@ -449,10 +455,20 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("Bezier Curve", ""),
     ("Sketch", ""),
     ("Draw Patch", ""),
+    // KD-01: Curve tab's Make Closed/Open Curve, component modes only
+    // ("Ctrl" is the real Control key on macOS; Items-mode Ctrl+P is the
+    // reference's Parent, not built yet).
+    ("Make Closed Curve", "Ctrl+P"),
+    ("Make Open Curve", "Shift+O"),
     ("Redo", "Shift+Cmd+Z"),
     ("Preferences", "Cmd+,"),
     // MN-05.3 / SC-083: Ctrl+D (Cmd+D on a Mac) while a tool is active.
     ("Reset Tool Attributes", "Cmd+D"),
+    // KD-03: in Items mode with no tool on, the same chord duplicates the
+    // selected items with their children; Ctrl+Alt+D (the real Control
+    // key: Cmd+Option+D is the Dock's) copies the items alone.
+    ("Items: Duplicate Hierarchy", "Cmd+D"),
+    ("Items: Duplicate", "Ctrl+Alt+D"),
     ("Flip", "F"),
     // SDV-01/02 (subdivision-2026-11-03).
     ("Toggle Subdivision", "Tab"),
@@ -501,6 +517,9 @@ pub const ACTIONS: &[(&str, &str)] = &[
     (crate::image_viewer_ui::FIT, "Cmd+A"),
     (crate::image_viewer_ui::SAVE, "Cmd+S"),
     ("Frame Selection", "Shift+A"),
+    // KD-03: F frames the selected items in Items mode (F is Flip in
+    // Polygon mode).
+    ("Items: Frame Selection", "F"),
     // NAV-10..18 (nav-lock-hide-2026-11-07). Re-centre is unbound: G stays
     // Edge Slice (Jason, 2026-11-07).
     ("Zoom In", "Period"),
@@ -597,8 +616,9 @@ pub const ACTIONS: &[(&str, &str)] = &[
     // Topology tab Contour (missing-tools-g4): no shortcut given.
     ("Contour", ""),
     // Duplicate tab: the spec gives no shortcuts (assign in the Input Map).
-    ("Mirror", ""),
-    ("Radial Sweep", ""),
+    // KD-01 (key defaults 2026-12-02).
+    ("Mirror", "Shift+V"),
+    ("Radial Sweep", "Shift+L"),
     ("Clone", ""),
     ("Array", ""),
     ("Radial Array", ""),
@@ -628,6 +648,13 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("Action Center Automatic", "Alt+A"),
     ("Action Center Origin", "Alt+W"),
     ("Action Center Selection", "Alt+S"),
+    // KD-02 (key defaults 2026-12-02): the other six reference keys.
+    ("Action Center Selection Center Auto Axis", "Alt+D"),
+    ("Action Center Pivot", "Alt+E"),
+    ("Action Center Screen", "Alt+F"),
+    ("Action Center Pivot Center Parent Axis", "Alt+G"),
+    ("Action Center Local", "Alt+X"),
+    ("Action Center Element", "Alt+Z"),
     (crate::pie_menu::MODELING_LINE, ""),
     // Jason, 2026-11-27: its own key; Alt+Space stays for UIC-63.
     (crate::pie_menu::PANELS_LINE, "Ctrl+3"),
@@ -785,42 +812,23 @@ pub fn load_bindings(path: &std::path::Path) -> std::collections::BTreeMap<Strin
             }
         }
     }
-    if !stored.contains_key("Set Material")
-        && stored
-            .values()
-            .any(|binding| matches_chord(binding, eframe::egui::Key::M, Modifiers::NONE))
-    {
-        bindings.insert("Set Material".into(), String::new());
-    }
-    if !stored.contains_key("Split")
-        && stored
-            .values()
-            .any(|binding| matches_chord(binding, eframe::egui::Key::L, Modifiers::CTRL))
-    {
-        bindings.insert("Split".into(), String::new());
-    }
-    if !stored.contains_key("Spin Quad")
-        && stored
-            .values()
-            .any(|binding| matches_chord(binding, eframe::egui::Key::V, Modifiers::ALT))
-    {
-        bindings.insert("Spin Quad".into(), String::new());
-    }
-    // Tweak gained plain T later: a saved map that already uses T for
-    // another action keeps it, and Tweak starts unassigned there.
-    if !stored.contains_key("Element Move")
-        && stored
-            .values()
-            .any(|binding| matches_chord(binding, eframe::egui::Key::T, Modifiers::NONE))
-    {
-        bindings.insert("Element Move".into(), String::new());
-    }
-    if !stored.contains_key("Make")
-        && stored
-            .values()
-            .any(|binding| matches_chord(binding, eframe::egui::Key::P, Modifiers::NONE))
-    {
-        bindings.insert("Make".into(), String::new());
+    // Set Material, Split, Spin Quad, Tweak (Element Move) and Make gained
+    // their keys later: a saved map that already uses the key for another
+    // action keeps it, and the newcomer starts unassigned there.
+    for (action, key, mods) in [
+        ("Set Material", eframe::egui::Key::M, Modifiers::NONE),
+        ("Split", eframe::egui::Key::L, Modifiers::CTRL),
+        ("Spin Quad", eframe::egui::Key::V, Modifiers::ALT),
+        ("Element Move", eframe::egui::Key::T, Modifiers::NONE),
+        ("Make", eframe::egui::Key::P, Modifiers::NONE),
+    ] {
+        if !stored.contains_key(action)
+            && stored
+                .values()
+                .any(|binding| matches_chord(binding, key, mods))
+        {
+            bindings.insert(action.into(), String::new());
+        }
     }
     if !stored.contains_key("Polygon Collapse")
         && stored.iter().any(|(action, binding)| {
@@ -929,6 +937,7 @@ pub fn load_bindings(path: &std::path::Path) -> std::collections::BTreeMap<Strin
     {
         stored.remove("Edge Chamfer");
     }
+    crate::input_devices::parity_keys::migrate(&mut stored, &mut bindings);
     bindings.extend(stored);
     bindings
 }
@@ -1116,8 +1125,8 @@ pub fn available(action: &str, mode: operandi_core::Mode, live: bool) -> bool {
         "Detriangulate" => !live,
         "Boolean" | "Solid Drill" | "Axis Drill" => !live,
         "Remesh" | "Automatic Retopology" => !live,
-        // UIC-307: N works with a tool on; the editor settles the tool and
-        // starts it again on the new mesh (tool_yield.rs).
+        // UIC-307: N works with a tool on. New Mesh drops the tool first,
+        // as Q does (`new_mesh_here`, the tester 2026-11-27).
         "New Mesh" => true,
         // Polygon context only; an active tool is refused by the shared
         // operation with feedback rather than silently ignored here.
@@ -1171,6 +1180,18 @@ pub fn available(action: &str, mode: operandi_core::Mode, live: bool) -> bool {
             operandi_core::Mode::Edge | operandi_core::Mode::Vertex
         ),
         "Drop" | "Drop Cube" => live,
+        // KD-01: component-mode keys (Items mode has its own Shift+W and
+        // Ctrl+P meanings); the commands refuse a live tool with feedback.
+        "Vertex Map Set Value" | "Make Closed Curve" | "Make Open Curve" => {
+            mode != operandi_core::Mode::Item
+        }
+        // KD-03: Ctrl+D resets the live tool; in Items mode with no tool on
+        // it duplicates instead (MN-05.3: with no tool the reset is a no-op).
+        "Reset Tool Attributes" => live || mode != operandi_core::Mode::Item,
+        "Items: Duplicate Hierarchy" | "Items: Duplicate" => {
+            mode == operandi_core::Mode::Item && !live
+        }
+        "Items: Frame Selection" => mode == operandi_core::Mode::Item,
         // TK-65 / UIC-201: the animation keys are Items-mode keys.
         a if crate::anim_keys::is_animation_action(a) => crate::anim_keys::available(a, mode, live),
         "Drop Selection" => !live,
