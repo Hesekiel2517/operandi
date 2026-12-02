@@ -19,6 +19,7 @@ pub(crate) mod drag_undo_guard_tests;
 #[cfg(test)]
 pub(crate) mod drop_action_tests;
 pub(crate) mod drop_action_ui;
+pub(crate) mod edge_slide_panel;
 pub(crate) mod empty_expand;
 #[cfg(test)]
 pub(crate) mod empty_expand_tests;

@@ -529,7 +529,7 @@ pub(crate) fn vertex_material_fields(p: &Parameters, f: &mut Form) {
 pub(crate) fn slide_extras(p: &Parameters, f: &mut Form, edges: bool) {
     if edges {
         f.separator();
-        crate::edges::edge_slide_panel::edge_slide_mode_rows(p, f);
+        crate::tools::edge_slide_panel::edge_slide_mode_rows(p, f);
     }
     f.separator().field(
         check(
@@ -560,7 +560,7 @@ pub(crate) fn slide_extras(p: &Parameters, f: &mut Form, edges: bool) {
             "on",
             "Radial always merges points that reach their neighbour; Linear never does (ES-04, SL-04)",
         );
-        crate::edges::edge_slide_panel::edge_slide_duplicate_rows(p, f);
+        crate::tools::edge_slide_panel::edge_slide_duplicate_rows(p, f);
     } else {
         f.unbuilt(
             "Duplicate",
