@@ -283,6 +283,7 @@ fn disjoint_smooth_shift_and_extrude_preserve_exception_island() {
             ExtrudeMode::Shift,
             ExtrudeUvs::None,
             None,
+            None,
         )
         .unwrap();
         result.mesh.validate().unwrap();
@@ -293,6 +294,7 @@ fn disjoint_smooth_shift_and_extrude_preserve_exception_island() {
             1,
             ExtrudeMode::Shift,
             ExtrudeUvs::None,
+            None,
             None,
         )
         .unwrap();
@@ -602,6 +604,7 @@ fn disjoint_consumers_preserve_the_exception_island_in_both_face_orders() {
             ExtrudeMode::Shift,
             ExtrudeUvs::None,
             None,
+            None,
         )
         .unwrap();
         assert_exception_island(&source, &extrude.mesh, island);
@@ -812,6 +815,7 @@ fn attributed_island_is_preserved_or_existing_profile_refuses() {
                     ExtrudeMode::Shift,
                     ExtrudeUvs::None,
                     None,
+                    None,
                 )
                 .map(|r| r.mesh)
             }),
@@ -974,6 +978,7 @@ fn extrude_and_spike_preserve_supported_point_and_normal_profiles() {
             1,
             ExtrudeMode::Shift,
             ExtrudeUvs::None,
+            None,
             None,
         )
         .unwrap();

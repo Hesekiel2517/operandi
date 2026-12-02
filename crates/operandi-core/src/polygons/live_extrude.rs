@@ -291,6 +291,7 @@ impl Editor {
             ExtrudeMode::Shift,
             ExtrudeUvs::None,
             Some("Texture"),
+            None,
         )?;
         Ok(())
     }

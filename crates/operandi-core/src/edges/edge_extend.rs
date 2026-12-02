@@ -118,6 +118,14 @@ impl ExtendShape {
             make_uvs: ExtendUvs::Off,
         }
     }
+    /// Every value is a finite number.
+    fn is_finite(&self) -> bool {
+        self.offset.is_finite()
+            && self.inset.is_finite()
+            && self.shift.is_finite()
+            && self.rotate.is_finite()
+            && self.scale.is_finite()
+    }
     /// Nothing moves: the new edges would sit on the old ones.
     fn is_identity(&self) -> bool {
         self.offset == DVec3::ZERO
@@ -280,7 +288,22 @@ pub fn edge_extend_shaped(
     world: DMat4,
     shape: &ExtendShape,
 ) -> Result<(Mesh, Vec<(u32, u32)>)> {
-    extend(mesh, edges, world, shape, false)
+    extend(mesh, edges, world, shape, false, None)
+}
+
+/// Edge Extend under a falloff (FOM-07): each source point `v` moves by
+/// its own `offset(v)` (world space) instead of `shape.offset`; Inset,
+/// Shift, Rotate and Scale stay unweighted. `at_zero` is
+/// [`edge_extend_at_zero`]'s first click.
+pub fn edge_extend_offsets(
+    mesh: &Mesh,
+    edges: &[(u32, u32)],
+    world: DMat4,
+    shape: &ExtendShape,
+    at_zero: bool,
+    offset: &dyn Fn(u32) -> DVec3,
+) -> Result<(Mesh, Vec<(u32, u32)>)> {
+    extend(mesh, edges, world, shape, at_zero, Some(offset))
 }
 
 /// N25 (Jason, 2026-11-17): the extension made by the click that starts
@@ -293,7 +316,7 @@ pub fn edge_extend_at_zero(
     world: DMat4,
     shape: &ExtendShape,
 ) -> Result<(Mesh, Vec<(u32, u32)>)> {
-    extend(mesh, edges, world, shape, true)
+    extend(mesh, edges, world, shape, true, None)
 }
 
 fn extend(
@@ -302,15 +325,11 @@ fn extend(
     world: DMat4,
     shape: &ExtendShape,
     at_zero: bool,
+    point_offset: Option<&dyn Fn(u32) -> DVec3>,
 ) -> Result<(Mesh, Vec<(u32, u32)>)> {
     mesh.validate()?;
     let segments = shape.segments;
-    let finite = shape.offset.is_finite()
-        && shape.inset.is_finite()
-        && shape.shift.is_finite()
-        && shape.rotate.is_finite()
-        && shape.scale.is_finite();
-    if !finite {
+    if !shape.is_finite() {
         return Err("Extend values must be finite".into());
     }
     if !(1..=256).contains(&segments) {
@@ -359,6 +378,10 @@ fn extend(
             let (inset, normal) = directions.get(&v).copied().unwrap_or_default();
             let offset = inset * shape.inset + normal * shape.shift;
             let p = world.transform_point3(mesh.vertices[v as usize]);
+            let shape = ExtendShape {
+                offset: point_offset.map_or(shape.offset, |f| f(v)),
+                ..*shape
+            };
             let p = local.transform_point3(shape.place(p, offset, t));
             row.push(u32::try_from(out.vertices.len()).map_err(|_| "Mesh point budget exceeded")?);
             out.vertices.push(p);

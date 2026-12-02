@@ -75,16 +75,47 @@ pub fn edge_extrude_geometry(
     extrude: f64,
     width: f64,
 ) -> Result<(Mesh, Vec<(u32, u32)>)> {
-    edge_extrude_with(mesh, edges, extrude, width, None)
+    edge_extrude_with(mesh, edges, extrude, width, None, None)
+}
+
+/// Polygons on each edge, by edge key; refuses a selected edge that is
+/// gone or has more than two polygons (Q-EX-06).
+fn edge_uses(
+    mesh: &Mesh,
+    selected: &BTreeSet<(u32, u32)>,
+) -> Result<BTreeMap<(u32, u32), Vec<usize>>> {
+    let mut uses: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
+    for (fi, f) in mesh.faces.iter().enumerate() {
+        let n = f.vertices.len();
+        for i in 0..n {
+            let (x, y) = (f.vertices[i], f.vertices[(i + 1) % n]);
+            uses.entry(edge_key(x, y)).or_default().push(fi);
+        }
+    }
+    for e in selected {
+        match uses.get(e).map(Vec::len) {
+            None => return Err("A selected edge no longer exists".into()),
+            Some(1 | 2) => {}
+            Some(_) => {
+                return Err("Edge Extrude needs edges with one or two polygons".into());
+            }
+        }
+    }
+    Ok(uses)
 }
 
 /// Edge Extrude with an optional Use Material name for the ridge quads.
+/// With falloff `weights`, each end point's Width and Extrude are scaled
+/// by its weight (FAL-B3-01); a zero-weight end keeps its new points on
+/// the original, as Edge Extend does (FOM-07, provisional for Edge
+/// Extrude). The caller leaves out edges with two zero-weight ends.
 pub fn edge_extrude_with(
     mesh: &Mesh,
     edges: &[(u32, u32)],
     extrude: f64,
     width: f64,
     material: Option<&str>,
+    weights: Option<&[f64]>,
 ) -> Result<(Mesh, Vec<(u32, u32)>)> {
     mesh.validate()?;
     if !extrude.is_finite() || !width.is_finite() || width < 0. {
@@ -112,23 +143,8 @@ pub fn edge_extrude_with(
     if !mesh.attributes.extrude_edge_uses.is_empty() {
         return Err("Edge Extrude needs consistent winding; use Align first".into());
     }
-    let mut uses: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
-    for (fi, f) in mesh.faces.iter().enumerate() {
-        let n = f.vertices.len();
-        for i in 0..n {
-            let (x, y) = (f.vertices[i], f.vertices[(i + 1) % n]);
-            uses.entry(edge_key(x, y)).or_default().push(fi);
-        }
-    }
-    for e in &selected {
-        match uses.get(e).map(Vec::len) {
-            None => return Err("A selected edge no longer exists".into()),
-            Some(1 | 2) => {}
-            Some(_) => {
-                return Err("Edge Extrude needs edges with one or two polygons".into());
-            }
-        }
-    }
+    let uses = edge_uses(mesh, &selected)?;
+    let weight = |v: u32| weights.map_or(1., |w| w[v as usize]);
     let p = |v: u32| mesh.vertices[v as usize];
     let dir = |from: u32, to: u32| (p(to) - p(from)).normalize_or_zero();
     let mut out = mesh.clone();
@@ -155,7 +171,7 @@ pub fn edge_extrude_with(
         if let Some(&q) = slid.get(&(v, x)) {
             return Ok(q);
         }
-        let length = p(v).distance(p(x));
+        let (length, width) = (p(v).distance(p(x)), width * weight(v));
         if width >= length - 1e-9 {
             return Err("Edge Extrude Width reaches the far end of a side edge; reduce it".into());
         }
@@ -186,6 +202,7 @@ pub fn edge_extrude_with(
                 (false, true) => slide(&mut out, &mut sources, &mut slid, v, u)?,
                 (true, true) => {
                     let (lu, lx) = (p(v).distance(p(u)), p(v).distance(p(x)));
+                    let width = width * weight(v);
                     if width >= lu - 1e-9 || width >= lx - 1e-9 {
                         return Err(
                             "Edge Extrude Width reaches the far end of a side edge; reduce it"
@@ -213,7 +230,9 @@ pub fn edge_extrude_with(
     }
     // Both ends slid along one edge: they must not cross.
     for &(v, x) in slid.keys() {
-        if slid.contains_key(&(x, v)) && 2. * width >= p(v).distance(p(x)) - 1e-9 {
+        if slid.contains_key(&(x, v))
+            && width * (weight(v) + weight(x)) >= p(v).distance(p(x)) - 1e-9
+        {
             return Err("Edge Extrude edges are too close together for this Width".into());
         }
     }
@@ -274,7 +293,12 @@ pub fn edge_extrude_with(
         }
         ridge.insert(
             v,
-            push(&mut out, &mut sources, p(v) + n * extrude, Source::Ridge(v))?,
+            push(
+                &mut out,
+                &mut sources,
+                p(v) + n * extrude * weight(v),
+                Source::Ridge(v),
+            )?,
         );
     }
     // Rebuild every polygon.

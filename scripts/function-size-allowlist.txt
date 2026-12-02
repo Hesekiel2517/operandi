@@ -166,7 +166,7 @@
 179 crates/operandi-core/src/edges/diagonal_redirect.rs diagonal_redirect_geometry
 219 crates/operandi-core/src/edges/edge_bevel_junctions.rs corner_patch_wrapped
 155 crates/operandi-core/src/edges/edge_commands.rs edge_bridge
-404 crates/operandi-core/src/edges/edge_extrude.rs edge_extrude_with
+398 crates/operandi-core/src/edges/edge_extrude.rs edge_extrude_with
 165 crates/operandi-core/src/edges/edge_insert.rs apply
 495 crates/operandi-core/src/editor/activate.rs handle_activate_native
 265 crates/operandi-core/src/editor/dispatch.rs dispatch_inner
@@ -246,7 +246,7 @@
 152 crates/operandi-core/src/painting/paint_geometry_brush.rs geometry_to_brush
 202 crates/operandi-core/src/polygons/bevel_editor.rs dispatch_bevel
 214 crates/operandi-core/src/polygons/bevel_weld.rs plan
-527 crates/operandi-core/src/polygons/extrude.rs extrude_geometry
+492 crates/operandi-core/src/polygons/extrude.rs extrude_geometry
 276 crates/operandi-core/src/polygons/mesh_cleanup_ops.rs mesh_cleanup_geometry
 162 crates/operandi-core/src/polygons/polygon.rs edit_polygons
 304 crates/operandi-core/src/polygons/polygon_collapse.rs collapse_faces
