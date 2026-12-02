@@ -120,6 +120,7 @@ pub fn chord_text(mods: Modifiers, key: Key, keypad: bool) -> String {
     let name = key_text(key);
     parts.push(match (keypad, key) {
         (true, Key::Period) => "NumpadDecimal".into(),
+        (true, Key::Slash) => "NumpadDivide".into(),
         (true, _) if name.len() == 1 && name.as_bytes()[0].is_ascii_digit() => {
             format!("Numpad{name}")
         }
@@ -149,11 +150,7 @@ pub fn capture(events: &[Event], numbers: &[crate::native::NumberKey]) -> Option
             } else {
                 *key
             };
-            let digit = if *key == Key::Period {
-                Some(10)
-            } else {
-                key.name().parse::<u8>().ok().filter(|&d| d <= 9)
-            };
+            let digit = input::physical_digit(*key);
             let keypad = digit.is_some_and(|digit| {
                 numbers
                     .iter()

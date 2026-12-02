@@ -584,6 +584,59 @@ fn changes_made_while_maximised_stay_after_restore() {
     );
 }
 
+/// FK-4 (forum report 2026-12-02): the keypad's / sets the Wireframe
+/// Overlay (plain: none, Shift: uniform, Cmd/Ctrl: coloured); the main
+/// row's / stays Turn.
+#[test]
+fn keypad_slash_sets_the_wireframe_overlay() {
+    use view_display::Overlay;
+    let (mut a, ctx) = quad();
+    let over = a.corner.areas[&3].center();
+    let press = |a: &mut Operandi, keypad: Option<bool>, modifiers: Modifiers| {
+        a.native_numbers = keypad
+            .map(|keypad| native::NumberKey {
+                digit: input::SLASH_DIGIT,
+                keypad,
+                pressed: true,
+            })
+            .into_iter()
+            .collect();
+        let key = |pressed| Event::Key {
+            key: Key::Slash,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        };
+        draw(
+            a,
+            &ctx,
+            SIZE,
+            vec![Event::PointerMoved(over), key(true), key(false)],
+        );
+        draw(a, &ctx, SIZE, vec![]);
+    };
+    let overlay = |a: &Operandi| {
+        if a.active_view == 3 {
+            a.display.settings.active.overlay
+        } else {
+            a.displays[&3].settings.active.overlay
+        }
+    };
+    let cmd = input::chord("Cmd+NumpadDivide").unwrap().0;
+    press(&mut a, Some(true), cmd);
+    assert_eq!(overlay(&a), Overlay::Colored, "{}", a.status);
+    press(&mut a, Some(true), Modifiers::NONE);
+    assert_eq!(overlay(&a), Overlay::None, "{}", a.status);
+    press(&mut a, Some(true), Modifiers::SHIFT);
+    assert_eq!(overlay(&a), Overlay::Uniform, "{}", a.status);
+    // The main row's /, reported or not, doesn't touch the overlay.
+    for keypad in [Some(false), None] {
+        press(&mut a, keypad, Modifiers::NONE);
+        assert_eq!(overlay(&a), Overlay::Uniform, "{keypad:?}");
+    }
+}
+
 #[test]
 fn numpad_zero_and_alt_zero_toggle_the_view_under_the_pointer() {
     // VB-T3.

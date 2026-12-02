@@ -42,6 +42,7 @@ settings and outputs, and Operandi offers one Renderer entry each.
 
 ```
 operandi-hydra usd <file.usd> <out.exr|out.png> [--width W] [--height H] [--camera /Path]
+                   [--set key=value ...]   (a render delegate setting, e.g. nsi:global:shadingsamples=32)
 operandi-hydra stats <image>
 operandi-hydra list
 operandi-hydra render <snapshot folder> <output folder>   (helper protocol 2)

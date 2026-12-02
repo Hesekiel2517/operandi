@@ -692,9 +692,9 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.muscle.addArmMuscles"),
-    script("operandi.muscle.addBodyMuscles", Items, "Add Body Muscles (MU-80): arm, forearm, thigh, calf and chest muscles on each side of an ACS3 Biped, attached to every mesh bound to the rig.")
+    script("operandi.muscle.addBodyMuscles", Items, "Add Body Muscles (MU-80, MU-100): arm, forearm, leg, chest, back, shoulder, neck and jaw muscles on each side of an ACS3 Biped, attached to every mesh bound to the rig.")
         .on_editor(
-            "Add a bicep, tricep, forearm top and underside, front and back thigh, calf and pectoral to each side of an ACS3 Biped whose skeleton is built, in a Muscles group under the rig, sized to the rig, mirrored left and right, and attach them to every mesh bound to the rig. Muscles that are already there are left alone, so it never makes doubles. One undo step.",
+            "Add a bicep, tricep, forearm top and underside, front and back thigh, calf, pectoral, deltoid, trapezius, lat, glute, abs, neck and jaw muscle to each side of an ACS3 Biped whose skeleton is built, in a Muscles group under the rig, sized to the rig, mirrored left and right, colliding with each other, and attach them to every mesh bound to the rig. Muscles that are already there are left alone, so it never makes doubles. One undo step.",
             &[jopt("rig", "integer", "The rig's root (default the selected rig, else the newest).")],
             crate::muscle_commands::run,
         )
