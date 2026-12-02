@@ -147,7 +147,7 @@ fn read_image(
         width: w,
         height: h,
         rgba,
-        device: format!("{who} (kit {})", renderer.kit_id),
+        device: kit_device(who, &renderer.kit_id),
         used_gpu: false,
         // The kit's own business: Operandi doesn't denoise its pictures.
         denoised: false,
@@ -157,6 +157,19 @@ fn read_image(
         values: Vec::new(),
         cryptomatte_manifests: Vec::new(),
     })
+}
+
+/// What a kit renderer's picture names as its device: the renderer and its
+/// kit. Operandi doesn't know whether a kit renderer ran on the CPU or the
+/// graphics card (3Delight and Arnold use the CPU, Storm the GPU), so it
+/// says neither ([`is_kit_device`]).
+pub fn kit_device(renderer: &str, kit_id: &str) -> String {
+    format!("{renderer} (kit {kit_id})")
+}
+
+/// Whether `device` is a kit renderer's ([`kit_device`]).
+pub fn is_kit_device(device: &str) -> bool {
+    device.ends_with(')') && device.contains(" (kit ")
 }
 
 /// A picture the helper wrote, as linear RGBA top row first: EXR (colour
