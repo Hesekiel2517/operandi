@@ -27,7 +27,8 @@ pub struct BridgeOp {
     pub orient: bool,
     /// 1.0 = 100%.
     pub tension: f64,
-    // Saved and kept, not built yet.
+    // Saved and kept, not built yet (continuous, close_loop and connect
+    // are built; bridge-parity-2026-12-02).
     pub uvs: u32,
     pub inset: f64,
     pub reversex: bool,
@@ -115,6 +116,9 @@ pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
         check("flip", "Flip Polygons"),
         check("orient", "Reverse Direction"),
         Field::new("tension", "Tension", FieldKind::Percent),
+        check("continuous", "Continuous Bridges"),
+        check("closeLoop", "Close Bridges"),
+        check("connect", "Auto Connection"),
     ];
     fields.extend(
         [
@@ -123,12 +127,9 @@ pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
             "reversex",
             "reversey",
             "aspect",
-            "connect",
             "autoStep",
             "steps",
-            "continuous",
             "guideCurve",
-            "closeLoop",
         ]
         .map(hidden),
     );

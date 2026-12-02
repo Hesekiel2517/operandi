@@ -1292,7 +1292,12 @@ fn corner_in(mesh: &Mesh, face: usize, v: u32) -> Option<(usize, usize)> {
 
 /// The corner of point `v` in whichever of `faces` faces most like
 /// `normal` (so a point shared with other sides takes this side's UVs).
-pub(crate) fn corner_among(mesh: &Mesh, faces: &[usize], v: u32, normal: DVec3) -> Option<(usize, usize)> {
+pub(crate) fn corner_among(
+    mesh: &Mesh,
+    faces: &[usize],
+    v: u32,
+    normal: DVec3,
+) -> Option<(usize, usize)> {
     faces
         .iter()
         .filter_map(|&f| Some((corner_in(mesh, f, v)?, mesh.normal(f).dot(normal))))

@@ -10,7 +10,7 @@ use serde_json::Value;
 const SPEC: &str = "bridge-2026-11-05";
 
 /// Cases whose rule the spec leaves open.
-const OPEN: &[(&str, &str)] = &[("BR12", "Q-BR-03: Reverse Direction pairing")];
+const OPEN: &[(&str, &str)] = &[];
 
 fn params(s: &Value) -> BridgeParameters {
     BridgeParameters {

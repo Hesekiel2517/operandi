@@ -214,13 +214,22 @@ fn plan_spans(mesh: &Mesh, runs: &[EdgeRun], p: &BridgeParameters) -> Result<Vec
 
 /// Position of each point in its run.
 fn run_index(run: &EdgeRun) -> BTreeMap<u32, usize> {
-    run.points.iter().enumerate().map(|(k, &v)| (v, k)).collect()
+    run.points
+        .iter()
+        .enumerate()
+        .map(|(k, &v)| (v, k))
+        .collect()
 }
 
 /// End tangents for every column of `plan`. Curve leaves each run in one
 /// shared direction (its points' average departure); Smooth leaves each
 /// point in its own (provisional, BRI-Q07).
-fn plan_tangents(mesh: &Mesh, runs: &[EdgeRun], plan: &Plan, mode: BridgeMode) -> Vec<(DVec3, DVec3)> {
+fn plan_tangents(
+    mesh: &Mesh,
+    runs: &[EdgeRun],
+    plan: &Plan,
+    mode: BridgeMode,
+) -> Vec<(DVec3, DVec3)> {
     let p_of = |v: u32| mesh.vertices[v as usize];
     let (ra, rb) = (&runs[plan.a], &runs[plan.b]);
     let (ia, ib) = (run_index(ra), run_index(rb));
@@ -366,7 +375,10 @@ pub(crate) fn bridge_edge_runs(
                 template,
                 vertices: corners.iter().map(|&(c, k)| grid[c][k]).collect(),
                 donors: vec![None; corners.len()],
-                blends: corners.iter().map(|&(c, k)| uv_grid[c][k].clone()).collect(),
+                blends: corners
+                    .iter()
+                    .map(|&(c, k)| uv_grid[c][k].clone())
+                    .collect(),
             });
         }
     }

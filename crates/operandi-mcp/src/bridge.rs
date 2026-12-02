@@ -258,10 +258,7 @@ impl Bridge {
                         "slice": crate::slices::schema(),
                         "slide": slide_schema(),
                         "curve_extrude": curve_extrude_schema(),
-                        "bridge": {"type": "object", "description": "edge.bridge: segments (default 0), mode (linear, curve (default), smooth), twist (whole number), tension (1 = 100 %), remove (default true), flip, reverse.", "properties": {
-                            "segments": {"type": "integer"}, "mode": {"enum": ["linear", "curve", "smooth"]}, "twist": {"type": "integer"},
-                            "tension": {"type": "number"}, "remove": {"type": "boolean"}, "flip": {"type": "boolean"}, "reverse": {"type": "boolean"}
-                        }},
+                        "bridge": bridge_schema(),
                         "tweak": {"type": "object", "description": "One of vertex (index), edge ([a, b]) or polygon (index).", "properties": {
                             "vertex": {"type": "integer"},
                             "edge": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
@@ -1610,17 +1607,14 @@ fn spatial_falloff(kind: &str, f: &Map<String, Value>) -> Result<operandi_core::
 
 /// Bridge's panel options the bridge doesn't have yet: refused when given
 /// (BRQ-03), so a check that needs one fails loudly.
-const BRIDGE_NOT_BUILT: [&str; 12] = [
+const BRIDGE_NOT_BUILT: [&str; 9] = [
     "orient",
-    "connect",
     "inset",
     "aspect",
     "steps",
     "auto_step",
-    "continuous",
     "guide_curve",
     "array",
-    "close_loop",
     "uvs",
     "uv",
 ];
@@ -1724,8 +1718,17 @@ fn curve_extrude_run(e: &mut Editor, params: Option<&Value>) -> Result<()> {
 /// The remembered Bridge options are left as they were.
 fn bridge_run(e: &mut Editor, params: Option<&Value>) -> Result<()> {
     use operandi_core::{BridgeMode, BridgeParameters};
-    const KEYS: [&str; 7] = [
-        "segments", "mode", "twist", "tension", "remove", "flip", "reverse",
+    const KEYS: [&str; 10] = [
+        "segments",
+        "mode",
+        "twist",
+        "tension",
+        "remove",
+        "flip",
+        "reverse",
+        "continuous",
+        "close_loop",
+        "connect",
     ];
     let empty = Map::new();
     let params = match params {
@@ -1757,6 +1760,9 @@ fn bridge_run(e: &mut Editor, params: Option<&Value>) -> Result<()> {
             "remove" => p.remove = boolean(v)?,
             "flip" => p.flip = boolean(v)?,
             "reverse" => p.reverse = boolean(v)?,
+            "continuous" => p.continuous = boolean(v)?,
+            "close_loop" => p.close = boolean(v)?,
+            "connect" => p.connect = boolean(v)?,
             "mode" => {
                 p.mode = match v.as_str().map(str::to_ascii_lowercase).as_deref() {
                     Some("linear") => BridgeMode::Linear,
@@ -1782,6 +1788,15 @@ fn bridge_run(e: &mut Editor, params: Option<&Value>) -> Result<()> {
         return Err("Bridge needs two separate selected polygons or clusters".into());
     }
     Ok(())
+}
+
+/// `tool_run`'s `bridge` schema (its own function: one json! macro would
+/// pass the recursion limit).
+fn bridge_schema() -> Value {
+    json!({"type": "object", "description": "edge.bridge (sections or edge runs bridged in selection order): segments (default 0), mode (linear, curve (default), smooth), twist (whole number), tension (1 = 100 %), remove (default true), flip, reverse, continuous (default true: every neighbouring pair; false: two at a time), close_loop (default false: last back to first), connect (Auto Connection, default true, no effect).", "properties": {
+        "segments": {"type": "integer"}, "mode": {"enum": ["linear", "curve", "smooth"]}, "twist": {"type": "integer"},
+        "tension": {"type": "number"}, "remove": {"type": "boolean"}, "flip": {"type": "boolean"}, "reverse": {"type": "boolean"}, "continuous": {"type": "boolean"}, "close_loop": {"type": "boolean"}, "connect": {"type": "boolean"}
+    }})
 }
 
 /// `tool_run`'s `slide` schema (its own function: one json! macro would

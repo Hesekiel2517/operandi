@@ -85,6 +85,8 @@ const MAX_CORNER_MAP_SLOTS: usize = 8_000_000;
 const COORDINATE_LIMIT: f64 = 1e9;
 
 type EdgeUses = BTreeMap<(u32, u32), Vec<(usize, u32, u32)>>;
+/// The polygon outside a section across each of its boundary edges.
+type OutsideFaces = BTreeMap<(u32, u32), usize>;
 struct Section {
     /// The boundary loop, oriented the way its outside neighbours run (the
     /// polygons' own winding when there are none).
@@ -93,7 +95,7 @@ struct Section {
     own: Vec<u32>,
     faces: Vec<usize>,
     normal: DVec3,
-    outside: BTreeMap<(u32, u32), usize>,
+    outside: OutsideFaces,
     donor: usize,
 }
 /// Newell normal of a polygon set (normalized), or an error when it vanishes.
@@ -113,11 +115,7 @@ fn cluster_normal(m: &Mesh, faces: &[usize]) -> Result<DVec3> {
 }
 /// The boundary loop of one selected cluster, in the cluster's own winding,
 /// and the outside polygon across each of its edges.
-fn boundary(
-    m: &Mesh,
-    cluster: &[usize],
-    edges: &EdgeUses,
-) -> Result<(Vec<u32>, BTreeMap<(u32, u32), usize>)> {
+fn boundary(m: &Mesh, cluster: &[usize], edges: &EdgeUses) -> Result<(Vec<u32>, OutsideFaces)> {
     let inside: BTreeSet<usize> = cluster.iter().copied().collect();
     let mut next: BTreeMap<u32, u32> = BTreeMap::new();
     let mut outside = BTreeMap::new();
@@ -147,9 +145,15 @@ fn boundary(
             }
         }
     }
-    let start = *next
-        .keys()
-        .next()
+    // Start where the first selected polygon's own corner list starts (its
+    // first corner on the boundary): the reference breaks pairing ties by
+    // that order (BRP-rot45, BRP-orient, BRP-ms3-picks-021).
+    let start = m.faces[cluster[0]]
+        .vertices
+        .iter()
+        .copied()
+        .find(|v| next.contains_key(v))
+        .or_else(|| next.keys().next().copied())
         .ok_or("Bridge sections need a boundary")?;
     let mut cycle = vec![start];
     let mut v = next[&start];
@@ -393,12 +397,14 @@ fn plan_spans(m: &Mesh, sections: &[Section], p: &BridgeParameters) -> Result<Ve
     let mut as_a: Vec<Option<Vec<u32>>> = vec![None; sections.len()];
     let mut plans = Vec::new();
     for (x, y, facing) in chain_spans(sections.len(), p) {
-        if sections[x].cycle.iter().any(|v| sections[y].cycle.contains(v)) {
+        if sections[x]
+            .cycle
+            .iter()
+            .any(|v| sections[y].cycle.contains(v))
+        {
             return Err("Bridge sections cannot share vertices".into());
         }
-        let a_seq = as_b[x]
-            .clone()
-            .unwrap_or_else(|| sections[x].cycle.clone());
+        let a_seq = as_b[x].clone().unwrap_or_else(|| sections[x].cycle.clone());
         as_a[x].get_or_insert_with(|| a_seq.clone());
         let (b_seq, pairing) = match facing {
             Facing::Free => {
@@ -589,14 +595,13 @@ pub fn bridge_geometry(
         .collect::<Result<_>>()?;
     let plans = plan_spans(source, &sections, &p)?;
     check_budget(source, &plans, &p)?;
-    // Remove Polygons takes the selected polygons of every bridged section;
-    // a section left out of the chain (an odd last one with Continuous off)
-    // stays (BRP-ms3-continuous-off).
+    // Remove Polygons takes every selected polygon, even an odd last
+    // section that Continuous off leaves unbridged (BRP-ms3-continuous-off
+    // measures it gone, though the spec's text says it stays; Q-BR2-02).
     let removed: BTreeSet<usize> = if p.remove {
-        plans
+        sections
             .iter()
-            .flat_map(|q| [q.a, q.b])
-            .flat_map(|s| sections[s].faces.iter().copied())
+            .flat_map(|s| s.faces.iter().copied())
             .collect()
     } else {
         BTreeSet::new()

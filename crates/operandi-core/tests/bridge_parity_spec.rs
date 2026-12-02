@@ -23,6 +23,11 @@ const KNOWN: &[(&str, &str)] = &[
     ("BRP-uneven-4-6-s3-linear", "Q-BR2-01 uneven inner rings"),
     ("BRP-uneven-6-4-s3", "Q-BR2-01 uneven inner rings"),
     ("BRP-uneven-4-8-s2", "Q-BR2-01 uneven inner rings"),
+    ("BRP-uneven-4-3-s2", "Q-BR2-01 uneven inner rings"),
+    // BR2-04: the closing bridge of four squares ties two pairings; the
+    // reference takes the other one than every other tie measured
+    // (Q-BR2-03).
+    ("BRP-ms4-close", "Q-BR2-03 closing tie"),
     // BR2-06: the reference bridges two closed edge loops on two sides only;
     // the spec says bridge them fully, as polygon mode does.
     ("BRP-e-closed-loops", "BR2-06 quirk not copied"),
@@ -48,8 +53,12 @@ fn flag(o: &Value, key: &str, default: bool) -> bool {
 fn params(o: &Value) -> BridgeParameters {
     let d = BridgeParameters::default();
     BridgeParameters {
-        segments: o.get("segments").map_or(d.segments, |v| v.as_u64().unwrap() as u32),
-        twist: o.get("twist").map_or(d.twist, |v| v.as_i64().unwrap() as i32),
+        segments: o
+            .get("segments")
+            .map_or(d.segments, |v| v.as_u64().unwrap() as u32),
+        twist: o
+            .get("twist")
+            .map_or(d.twist, |v| v.as_i64().unwrap() as i32),
         mode: match o.get("mode").and_then(Value::as_str) {
             Some("linear") => BridgeMode::Linear,
             Some("smooth") => BridgeMode::Smooth,
@@ -76,8 +85,11 @@ fn edges_of(v: &Value) -> Vec<(u32, u32)> {
         .collect()
 }
 
+/// A result mesh with its selected polygons and selected edges.
+type Bridged = (Mesh, Vec<u32>, Vec<(u32, u32)>);
+
 /// The result mesh and its selection (polygons, or edges in edge mode).
-fn bridge(c: &Value) -> Result<(Mesh, Vec<u32>, Vec<(u32, u32)>)> {
+fn bridge(c: &Value) -> Result<Bridged> {
     let source = mesh(&c["input"]);
     let p = params(&c["options"]);
     if c["selection_mode"] == "edge" {
@@ -167,6 +179,10 @@ fn known_differences_keep_their_shape() {
                     f.vertices
                 );
             }
+        } else if why.starts_with("Q-BR2-03") {
+            let (out, _, _) = result.unwrap();
+            out.validate().unwrap();
+            assert_eq!(shape(&out), shape(&want), "{id} polygon sizes");
         } else if id == "BRP-e-closed-loops" {
             let (out, _, _) = result.unwrap();
             out.validate().unwrap();

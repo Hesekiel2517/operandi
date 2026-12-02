@@ -122,14 +122,24 @@ fn nearest_partners(
     small: &[u32],
     closed: bool,
 ) -> Option<Vec<usize>> {
+    let m = small.len();
+    // A point midway between two neighbouring points of the smaller end
+    // joins the later one in the bridge's direction
+    // (BRP-uneven-4-6-s1, BRP-cluster2-vs-1).
     let partner: Vec<usize> = big
         .iter()
         .map(|&v| {
-            (0..small.len()).min_by(|&x, &y| {
-                pos(v)
-                    .distance(pos(small[x]))
-                    .total_cmp(&pos(v).distance(pos(small[y])))
-            })
+            let d = |x: usize| pos(v).distance(pos(small[x]));
+            let best = (0..m).map(d).fold(f64::INFINITY, f64::min);
+            let tied: Vec<usize> = (0..m)
+                .filter(|&x| d(x) <= best + best.max(1.) * TIE)
+                .collect();
+            let later = |&&x: &&usize| closed || x > 0;
+            tied.iter()
+                .filter(later)
+                .find(|&&x| tied.contains(&((x + m - 1) % m)))
+                .or(tied.first())
+                .copied()
         })
         .collect::<Option<_>>()?;
     in_order(&partner, small.len(), closed).then_some(partner)
@@ -190,7 +200,10 @@ fn even_partners(
                 .enumerate()
                 .map(|(k, &p)| pos(big[k]).distance(pos(small[p])))
                 .sum();
-            if best.as_ref().is_none_or(|(b, _)| c < b - b.abs().max(1.) * TIE) {
+            if best
+                .as_ref()
+                .is_none_or(|(b, _)| c < b - b.abs().max(1.) * TIE)
+            {
                 best = Some((c, partner));
             }
         }
