@@ -875,6 +875,84 @@ impl KitManifest {
         ))
     }
 
+    /// `[[python.command]]`: names shaped and unique, labels given,
+    /// argument names plain.
+    fn check_python_commands(&self) -> Result<()> {
+        let py_commands = self.python.as_ref().map_or(&[][..], |p| &p.commands[..]);
+        let mut names = std::collections::BTreeSet::new();
+        for c in py_commands {
+            let shaped = !c.name.is_empty()
+                && c.name.len() <= MAX_ID_LEN
+                && c.name.starts_with(|ch: char| ch.is_ascii_lowercase())
+                && c.name.chars().all(|ch| ch.is_ascii_alphanumeric());
+            if !shaped {
+                return Err(format!(
+                    "Command \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case (liveLink)",
+                    c.name
+                ));
+            }
+            if !names.insert(c.name.as_str()) {
+                return Err(format!("Command {} is listed twice", c.name));
+            }
+            if c.label.trim().is_empty() {
+                return Err(format!("Command {} needs a label", c.name));
+            }
+            for a in &c.args {
+                if a.is_empty() || !a.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
+                    return Err(format!(
+                        "Command {}: argument \"{a}\" must be letters, digits or _",
+                        c.name
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `[[meshop]]`: a Python part to compute them, names shaped and
+    /// unique, labels and folders given, fields checked.
+    fn check_meshops(&self) -> Result<()> {
+        if !self.meshops.is_empty() && self.python.is_none() {
+            return Err("[[meshop]] needs a [python] part to compute it".into());
+        }
+        let mut op_names = std::collections::BTreeSet::new();
+        for op in &self.meshops {
+            let shaped = !op.name.is_empty()
+                && op.name.len() <= MAX_ID_LEN
+                && op.name.starts_with(|ch: char| ch.is_ascii_lowercase())
+                && op.name.chars().all(|ch| ch.is_ascii_alphanumeric());
+            if !shaped {
+                return Err(format!(
+                    "Mesh operation \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case",
+                    op.name
+                ));
+            }
+            if !op_names.insert(op.name.as_str()) {
+                return Err(format!("Mesh operation {} is listed twice", op.name));
+            }
+            if op.label.trim().is_empty() || op.folder.trim().is_empty() {
+                return Err(format!(
+                    "Mesh operation {} needs a label and a folder",
+                    op.name
+                ));
+            }
+            if let Some(f) = &op.function
+                && (f.is_empty() || !f.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+            {
+                return Err(format!(
+                    "Mesh operation {}: function \"{f}\" isn't a Python name",
+                    op.name
+                ));
+            }
+            check_fields(
+                &format!("Mesh operation {}", op.name),
+                &op.fields,
+                &FIELD_KINDS,
+            )?;
+        }
+        Ok(())
+    }
+
     fn check_menus(&self) -> Result<()> {
         let mut paths = std::collections::BTreeSet::new();
         for m in &self.menus {
@@ -1052,73 +1130,9 @@ impl KitManifest {
         if let Some(py) = &self.python {
             check_inside(&py.path)?;
         }
-        let py_commands = self.python.as_ref().map_or(&[][..], |p| &p.commands[..]);
-        let mut names = std::collections::BTreeSet::new();
-        for c in py_commands {
-            let shaped = !c.name.is_empty()
-                && c.name.len() <= MAX_ID_LEN
-                && c.name.starts_with(|ch: char| ch.is_ascii_lowercase())
-                && c.name.chars().all(|ch| ch.is_ascii_alphanumeric());
-            if !shaped {
-                return Err(format!(
-                    "Command \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case (liveLink)",
-                    c.name
-                ));
-            }
-            if !names.insert(c.name.as_str()) {
-                return Err(format!("Command {} is listed twice", c.name));
-            }
-            if c.label.trim().is_empty() {
-                return Err(format!("Command {} needs a label", c.name));
-            }
-            for a in &c.args {
-                if a.is_empty() || !a.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
-                    return Err(format!(
-                        "Command {}: argument \"{a}\" must be letters, digits or _",
-                        c.name
-                    ));
-                }
-            }
-        }
+        self.check_python_commands()?;
         self.permissions.check()?;
-        if !self.meshops.is_empty() && self.python.is_none() {
-            return Err("[[meshop]] needs a [python] part to compute it".into());
-        }
-        let mut op_names = std::collections::BTreeSet::new();
-        for op in &self.meshops {
-            let shaped = !op.name.is_empty()
-                && op.name.len() <= MAX_ID_LEN
-                && op.name.starts_with(|ch: char| ch.is_ascii_lowercase())
-                && op.name.chars().all(|ch| ch.is_ascii_alphanumeric());
-            if !shaped {
-                return Err(format!(
-                    "Mesh operation \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case",
-                    op.name
-                ));
-            }
-            if !op_names.insert(op.name.as_str()) {
-                return Err(format!("Mesh operation {} is listed twice", op.name));
-            }
-            if op.label.trim().is_empty() || op.folder.trim().is_empty() {
-                return Err(format!(
-                    "Mesh operation {} needs a label and a folder",
-                    op.name
-                ));
-            }
-            if let Some(f) = &op.function
-                && (f.is_empty() || !f.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
-            {
-                return Err(format!(
-                    "Mesh operation {}: function \"{f}\" isn't a Python name",
-                    op.name
-                ));
-            }
-            check_fields(
-                &format!("Mesh operation {}", op.name),
-                &op.fields,
-                &FIELD_KINDS,
-            )?;
-        }
+        self.check_meshops()?;
         self.check_menus()?;
         self.check_panels()?;
         self.check_views()?;

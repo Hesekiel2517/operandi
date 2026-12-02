@@ -142,7 +142,6 @@
 209 crates/operandi-app/src/window_layout/views.rs draw_dock_tree
 171 crates/operandi-app/src/window_layout/views.rs viewport
 217 crates/operandi-app/src/window_layout/workbench.rs workbench_run
-184 crates/operandi-app/src/window_layout/workspace.rs item_properties_view
 209 crates/operandi-app/src/window_layout/workspace.rs item_transform_rows
 279 crates/operandi-core/src/cable/cable_build.rs build
 253 crates/operandi-core/src/cable/cable_bundle.rs expand
@@ -174,7 +173,6 @@
 186 crates/operandi-core/src/interchange/ply.rs read
 204 crates/operandi-core/src/interchange/step.rs write
 223 crates/operandi-core/src/interchange/threemf.rs read
-156 crates/operandi-core/src/kits/kit_manifest.rs check
 587 crates/operandi-core/src/lxo/convert.rs layer
 232 crates/operandi-core/src/lxo/export.rs write
 179 crates/operandi-core/src/lxo/lxe.rs geometry
