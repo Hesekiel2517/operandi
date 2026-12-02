@@ -21,7 +21,9 @@ replaces the sharp crease with a round or a chamfer.
    appears, selected, showing the union of the meshes. The source meshes
    are hidden so only the result draws. They still shape it: show one
    again in the **Items list** to edit it. Hiding a source never takes it
-   out of the result.
+   out of the result. **MeshBlend** in a Mesh Stack's **Add Operator**
+   list does the same: it makes a new MeshBlend item from the selected
+   meshes rather than adding a step to the mesh you're on.
 3. A mesh you add later with **Add Primary** or a Trim button is hidden the
    same way.
 4. Select the **MeshBlend** row in the item's **Mesh Operations** list to
