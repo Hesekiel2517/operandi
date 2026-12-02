@@ -4657,8 +4657,24 @@ pub fn rollover(
     smooth: Option<&crate::subdivision_view::Evaluated>,
     out: &mut ItemGeometry,
 ) {
+    // The rollover colour for this polygon's kind (Face, Subdivision or
+    // Catmull-Clark).
+    let color = palette::polygon_rollover(&item.mesh, face);
+    highlight(item, matrix, face, smooth, color, out);
+}
+
+/// Polygon `face` of `item` drawn over the mesh in `color`, as the rollover
+/// is: MeshBlend strips (#114) show hovered and selected this way.
+pub fn highlight(
+    item: &Item,
+    matrix: DMat4,
+    face: usize,
+    smooth: Option<&crate::subdivision_view::Evaluated>,
+    color: Color32,
+    out: &mut ItemGeometry,
+) {
     let start = out.fill.len();
-    rollover_pieces(item, matrix, face, smooth, out);
+    rollover_pieces(item, matrix, face, smooth, color, out);
     // Mirroring placement: keep the overlay's triangles facing outward.
     if matrix.determinant() < 0. {
         for t in out.fill[start..].as_chunks_mut::<3>().0 {
@@ -4695,6 +4711,7 @@ fn rollover_pieces(
     matrix: DMat4,
     face: usize,
     smooth: Option<&crate::subdivision_view::Evaluated>,
+    color: Color32,
     out: &mut ItemGeometry,
 ) {
     let mesh = &item.mesh;
@@ -4704,9 +4721,6 @@ fn rollover_pieces(
     if mesh.is_polyline(face) {
         return;
     }
-    // The rollover colour for this polygon's kind (Face, Subdivision or
-    // Catmull-Clark).
-    let color = palette::polygon_rollover(mesh, face);
     if operandi_core::subdivision::is_smooth_polygon(mesh, face)
         && let Some(surface) = smooth
     {

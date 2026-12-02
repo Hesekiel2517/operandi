@@ -569,6 +569,7 @@ impl Editor {
                 item,
                 transform,
                 target_distance,
+                focus_distance,
             } => {
                 let target = self
                     .scene
@@ -586,6 +587,9 @@ impl Editor {
                         c.apply(crate::camera_light::CameraEdit::TargetDistance(
                             target_distance,
                         ))?;
+                        if let Some(focus) = focus_distance {
+                            c.apply(crate::camera_light::CameraEdit::FocusDistance(focus))?;
+                        }
                         Some(c)
                     }
                     None => None,

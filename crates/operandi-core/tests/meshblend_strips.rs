@@ -218,6 +218,46 @@ fn the_cut_faces_beside_strips_have_few_slivers() {
     assert!(n * 2 <= tris.max(1), "{n} slivers of {tris} triangles");
 }
 
+/// Surface polygons (not strip or corner) with a corner under 10°.
+fn sharp_cornered(b: &operandi_core::meshblend::Blend) -> usize {
+    let m = &b.mesh;
+    m.faces
+        .iter()
+        .zip(&b.origin)
+        .filter(|(_, o)| o.polygon != u32::MAX)
+        .filter(|(f, _)| {
+            let p: Vec<glam::DVec3> = f.vertices.iter().map(|&v| m.vertices[v as usize]).collect();
+            let n = p.len();
+            (0..n).any(|i| {
+                let (a, b, c) = (p[(i + n - 1) % n], p[i], p[(i + 1) % n]);
+                (a - b).angle_between(c - b) < 10f64.to_radians()
+            })
+        })
+        .count()
+}
+
+#[test]
+fn smooth_boxes_get_few_slivers_beside_the_strip() {
+    // #290 (Sylvain): two 2-segment Catmull-Clark boxes, default strip
+    // settings. The cut faces beside the strip were fans of long thin
+    // triangles (78 polygons with a corner under 10°): the tidy pass
+    // skipped every curved polygon. Now gently curved ones are re-meshed
+    // too, in patches of neighbouring polygons.
+    let r = Recipe {
+        sources: vec![
+            BlendSource::new(1, Role::Primary),
+            BlendSource::new(2, Role::Primary),
+        ],
+        ..Default::default()
+    };
+    let b = evaluate(&r, &two_boxes()).unwrap();
+    assert!(b.notes.is_empty(), "{:?}", b.notes);
+    assert!(strips(&b) > 0);
+    assert!(check::st10(&b.mesh, r.strip_width, None).passes());
+    let n = sharp_cornered(&b);
+    assert!(n <= 45, "{n} surface polygons with a corner under 10°");
+}
+
 #[test]
 fn output_modes() {
     let with = |output: u32| {

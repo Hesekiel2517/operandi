@@ -1,4 +1,4 @@
-<!-- help-ids: operandi.acs.rigAdd, operandi.acs.guideFit, operandi.acs.guideMove, operandi.acs.guideMirror, operandi.acs.guideReset, operandi.acs.options, operandi.acs.context, operandi.acs.ikfk, operandi.acs.panelSet, operandi.acs.controllerMove, operandi.acs.controllerScale, operandi.acs.controllerTurn, operandi.acs.build, operandi.acs.bind, operandi.acs.query ; template: tool ; since: 0.1.0 -->
+<!-- help-ids: operandi.acs.rigAdd, operandi.acs.guideFit, operandi.acs.guideMove, operandi.acs.guideMirror, operandi.acs.guideReset, operandi.acs.options, operandi.acs.context, operandi.acs.ikfk, operandi.acs.animSpace, operandi.acs.spaceSet, operandi.acs.spaceAdd, operandi.acs.spaceRemove, operandi.acs.spaceDefault, operandi.acs.spaceAnimated, operandi.acs.panelSet, operandi.acs.controllerMove, operandi.acs.controllerScale, operandi.acs.controllerTurn, operandi.acs.build, operandi.acs.bind, operandi.acs.meshAssign, operandi.acs.meshUnassign, operandi.acs.unbind, operandi.acs.bindFromMap, operandi.acs.bindMap, operandi.acs.bindCopy, operandi.acs.bindTransfer, operandi.acs.mirrorWeights, operandi.acs.optimize, operandi.acs.selectDeforming, operandi.acs.rigidAttach, operandi.acs.detach, operandi.acs.proxyAutoSetup, operandi.acs.boxProxyAutoSetup, operandi.acs.resolutionAdd, operandi.acs.resolutionRemove, operandi.acs.resolutionRename, operandi.acs.resolutionSet, operandi.acs.resolutionAssign, operandi.acs.resolutionUnassign, operandi.acs.query ; template: tool ; since: 0.1.0 -->
 # Auto Rig
 
 **Auto Rig** builds a biped skeleton for your character: you fit a set of guides to the character, build the skeleton from them and bind the mesh to it.
@@ -13,7 +13,7 @@ Auto Rig is ported from Auto Character System 3 by Lukasz Pazera (MIT). Its Bipe
 4. Select the character's mesh and click **Fit Guides to Mesh**. The rig takes the character's height and each guide moves inside its limb.
 5. Drag any guide that isn't quite right. With no tool active, a press on a guide drags it; its twin on the other side follows, turned the mirrored way. Finger guides hang from the hand guide, so moving the hand brings the fingers.
 6. Click **Build Skeleton**. Joints appear on the guides, joined as ACS3 joins its modules: legs to the spine's root, shoulders and neck to the chest, arms to the shoulders, fingers to the hand. Twist joints sit along the upper arm, forearm, thigh and shin, under the limb joint they share the bone with.
-7. Select the mesh and click **Bind to Rig**. The mesh now follows the joints.
+7. Select the mesh and click **Bind to Rig**. The mesh now follows the joints. The **Bind** flyout beside it has tools to unbind, rebind from weight maps, copy a bind to other meshes and mirror weights (see [Binding](#binding)).
 
 You can go back to step 5 at any time: move guides, then **Build Skeleton** again. The joints move onto the guides and a bound mesh keeps its weights.
 
@@ -55,6 +55,20 @@ The arms have **Left.Arm_Hand_IK (Ctrl)** at the wrist and **Left.Arm_PoleVector
 
 Select any controller of an arm or leg and click **Switch IK/FK** on the Rig tab. The limb changes mode without moving: switching to FK sets the FK rings to the pose the IK made, and switching to IK brings the hand box (or the whole reverse foot) and the pole to where the FK pose has them. In the Animate context a limb shows only the controllers of its mode: the rings in FK, the hand or foot boxes and the pole in IK. The switch is one undo step; it sets the mode, it doesn't key it yet.
 
+### Switching spaces
+
+Some controllers can change what they follow while you animate. A hand that follows the body can let go of it and stay put in the world, or follow a cup it picks up. This is the controller's **space**.
+
+A controller whose space is **Dynamic** has three or more spaces to pick from: **World**, **Default** (the controller it hangs from, usually the Root) and any items you add. Build Skeleton makes the IK hand boxes, the reverse feet and the elbow and knee poles Dynamic; every other controller starts **Fixed** and simply follows its parent.
+
+1. In the Animate context, select a Dynamic controller, such as the left hand box.
+2. On the Rig tab, open the space flyout (the button under **Switch IK/FK**) and click **Space: World** or **Space: Default**. The controller doesn't move when you switch; from then on it follows the new space.
+3. To follow something else, select the controller, then Shift-click the item to follow, and click **Add Space**. **Remove Space** removes the added space the controller follows now and puts it back on Default. World and Default always stay.
+
+To switch spaces partway through a shot, click **Animated Space** first. The switch is then keyed at the current frame, so frames before it keep the old space: the hand can follow the body until frame 24, then stay where it is. Turning **Animated Space** off removes those keys.
+
+**Dynamic Space** (in the same flyout) turns a controller's space between Fixed and Dynamic. **Set Default Space** makes the item selected after the controller its Default. Both are rig setup, like moving guides. Build Skeleton puts every Dynamic controller back on its Default space and keeps the spaces you added.
+
 ## Stretch controllers
 
 Each part that can squash and stretch has a **Stretch** controller, a flat cylinder:
@@ -93,6 +107,62 @@ The parts that make the spine bend (its outputs and the points it aims at) are h
 
 The shoulders are plain FK for now. With the Spine panel's **Stretch Amount** up, the vertebrae spread out (or close up) to follow Spine_Upper wherever it goes.
 
+## Binding
+
+The **Bind** flyout next to **Bind to Rig** holds the tools for binding meshes and tidying their weights. They work in the Form context and switch to it.
+
+| Button | What it does |
+|---|---|
+| **Assign Bind Meshes** | Puts the selected meshes on the rig's list of bind meshes. **Bind to Rig** with nothing selected binds the ones not yet bound. Shift+click: **Unassign Bind Meshes** (a bound mesh is unbound first; its weight maps stay). |
+| **Unbind from Rig** | Removes the rig's skin from the selected meshes. Their weight maps stay, named after the joints. |
+| **Bind from Maps** | Binds the selected meshes with the weight maps they already have: each joint takes the map with its name (or its role, such as `leg.L.thigh`). Use it after **Unbind**, or for a mesh that came with weights. Empty maps are left out. |
+| **Copy Bind** | Select a bound mesh, then other meshes: they get its bind, for the joints whose weight maps they already have. Shift+click: **Transfer Bind**, which first samples the bound mesh's weights onto them by where their points sit, so they needn't share its points. |
+| **Mirror Weights Right to Left** | Rebuilds the left side's weights as the mirror image of the right, across the rig's centre: a left joint takes its right twin's weights, and a centre joint is made symmetrical. Shift+click mirrors left to right. A point needs a partner within 0.1 mm on the other side. |
+| **Optimize Bind** | Takes joints with no weight out of the selected meshes' skins (every bound mesh when none is selected). The empty maps stay. |
+| **Select Deforming Joints** | Selects the joints that move the selected mesh. |
+
+Each is one undo step. Bound meshes from copying and transferring join the rig's bind meshes.
+
+## Rigid meshes, proxies and resolutions
+
+Not everything on a character needs weights. A helmet, a buckle or a robot's armour plate can simply follow one joint. The **Attach** flyout holds these tools.
+
+| Button | What it does |
+|---|---|
+| **Attach Rigid Meshes** | Select the meshes, then the joint (last). The meshes stay where they are and follow that joint rigidly from now on. Attaching an item again moves it to the new joint. Shift+click: **Detach from Rig**, which lets the selected items go where they stand. |
+| **Bind Proxies** | Cuts each bound mesh into one piece per joint, by its weights (each polygon goes to the joint with the most weight on it), and attaches each piece to its joint. Proxies are light, so the rig plays back fast while you animate. |
+| **Box Proxies** | A box along each bone, attached to its joint. Quicker still, and handy before the character is modelled. |
+| **Show Default Resolution** | Shows the bind meshes and hides the proxies. Shift+click shows the proxies instead. |
+| **Show All Resolutions** | Shows every resolution's meshes at once. |
+
+A **resolution** is a named set of meshes. When the rig shows one, the meshes in its other resolutions hide; meshes in no resolution always show. The first proxies put the bind meshes in a **Default** resolution and the proxies in **Proxy** (box proxies in **Box Proxy**), then show the proxies. Scripts can add, rename, remove and fill their own resolutions with `operandi.acs.resolutionAdd`, `resolutionRename`, `resolutionRemove`, `resolutionAssign` and `resolutionUnassign`, and pick one with `operandi.acs.resolutionSet name:<name>`.
+
+Each is one undo step, and the attachments and resolutions are saved with the scene.
+## Retargeting
+
+Retargeting moves motion from another skeleton (a BVH motion capture file, or another character's joints) onto the rig. It needs a built skeleton.
+
+1. Import the motion with **File ▸ Import** (`.bvh` files come in as joints with a key on every frame; the scene takes the file's frame rate and range).
+2. Select the source skeleton's root joint and click **Initialize Retargeting** on the Rig tab. The rig's controllers link to the source joints by name; common motion capture names (`Hips`, `Spine2`, `LeftArm`, `RightUpLeg` and the like, with or without a `prefix:`) are recognized.
+3. Click **Bake Retargeting**. Every linked controller gets a key on every frame of the current range, so the rig follows the source. The arms and legs switch to FK first.
+4. **Reduce Keys** removes baked keys the curves don't need.
+5. **Clean Up Retargeting** forgets the source and links; the keys stay. You can delete the source skeleton then.
+
+**Auto Link** links by name again, and **Clear Links** unlinks every controller. **Save Retarget Map…** saves the links by joint name, and **Load Retarget Map…** links a new source with the same names the same way. To link one controller by hand, run `operandi.acs.retargetLink controller:arm.L.forearm source:<joint id>` (`source:none` unlinks it).
+
+The hips go where the source's hips go, scaled by the two characters' hip heights, so a shorter character takes shorter steps.
+
+## Rig presets
+
+Presets save part of a rig to a `.rigpreset` file and load it onto any Biped:
+
+- **Save Guide Preset…** saves where the guides are, to fit another rig the same way.
+- **Save Pose Preset…** saves the selected controllers' pose (all of them when none is selected).
+- **Save Action Preset…** saves the controllers' animation curves.
+- **Load Preset…** loads any of them. A pose is keyed at the current frame and an action replaces the curves it holds; each is one undo step.
+
+A pose saved from one side's controllers (a left hand, say) lands mirrored when you load it with the other side's controller selected.
+
 ## Properties
 
 | Name | What it does | Default |
@@ -112,4 +182,4 @@ The shoulders are plain FK for now. With the Spine panel's **Stretch Amount** up
 
 ## Related
 
-- [Python scripting](../scripting/python.md): every Auto Rig button is a command (`operandi.acs.*`) you can run from scripts and the test bridge. `operandi.acs.panelSet panel:leg.L channel:IKStretching value:1` sets a panel channel, and `operandi.acs.controllerScale controller:leg.L.stretch scale:1,1,1.2` scales a Stretch controller.
+- [Python scripting](../scripting/python.md): every Auto Rig button is a command (`operandi.acs.*`; retargeting is `operandi.acs.retarget*`, presets `operandi.acs.presetSave` and `presetLoad`) you can run from scripts and the test bridge. `operandi.acs.panelSet panel:leg.L channel:IKStretching value:1` sets a panel channel, and `operandi.acs.controllerScale controller:leg.L.stretch scale:1,1,1.2` scales a Stretch controller.

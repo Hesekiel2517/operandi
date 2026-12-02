@@ -19,6 +19,8 @@
 //! 8. Convert freezes the result into an ordinary mesh (SB-53).
 //! 9. Random command sequences never panic, never loop, and every result
 //!    is a closed mesh of quads and triangles (ST-13, ST-10).
+//! 10. The app can read back which strip each result polygon belongs to
+//!     (viewport strip picking, #114).
 use glam::DVec3;
 use operandi_core::mesh_stack::{OpStatus, Runtime};
 use operandi_core::meshblend::check;
@@ -536,6 +538,100 @@ fn a_strip_override_is_one_undo_step_and_saves() {
     assert_eq!(recipe(&e, blend), before);
 }
 
+/// #114: the app turns a picked result polygon into a strip through the
+/// op's last run. Every polygon of the result has an entry, strip polygons
+/// name a listed strip, and the two boxes' one strip is named.
+#[test]
+fn the_result_polygons_strips_can_be_read_back() {
+    let (e, a, b, blend) = two_boxes();
+    let out = result(&e, blend);
+    let values = e
+        .scene
+        .item(blend)
+        .unwrap()
+        .mesh_stack
+        .as_ref()
+        .unwrap()
+        .ops[0]
+        .kind
+        .values();
+    let strips = operandi_core::meshblend::op::last_strips(&values);
+    let per = operandi_core::meshblend::op::last_polygon_strips(&values).unwrap();
+    assert_eq!(per.len(), out.mesh.faces.len());
+    assert_eq!(strips.len(), 1, "{strips:?}");
+    assert_eq!(strips[0].id, format!("{a}-{b}-0"));
+    let named = per.iter().filter(|s| **s == Some(0)).count();
+    assert!(named > 0);
+    assert!(
+        per.iter()
+            .all(|s| s.is_none_or(|i| (i as usize) < strips.len()))
+    );
+    // Surface polygons name none.
+    assert!(per.iter().any(|s| s.is_none()));
+}
+
+/// #114: a corner patch's polygons name the strips the patch joins, so
+/// the app can light it once they are all selected. Three boxes meeting
+/// make corners joining three strips; no other polygon names any.
+#[test]
+fn corner_patches_name_the_strips_they_join() {
+    let mut e = Editor::default();
+    let a = mesh(&mut e, boxed([0.; 3]));
+    let b = mesh(
+        &mut e,
+        smooth(operandi_core::meshblend::corpus::boxed(
+            [0.6, 0.3, 0.],
+            [1., 0.6, 0.6],
+            [2, 2, 2],
+            false,
+        )),
+    );
+    let c = mesh(
+        &mut e,
+        smooth(operandi_core::meshblend::corpus::boxed(
+            [0., 0.3, 0.6],
+            [0.6, 0.6, 1.],
+            [2, 2, 2],
+            false,
+        )),
+    );
+    e.scene.select_item(Some(a));
+    e.scene.toggle_item(b);
+    e.scene.toggle_item(c);
+    e.dispatch(Command::MeshBlend(MeshBlendCommand::New))
+        .unwrap();
+    let blend = e.scene.selection.item.unwrap();
+    let out = result(&e, blend);
+    let values = e
+        .scene
+        .item(blend)
+        .unwrap()
+        .mesh_stack
+        .as_ref()
+        .unwrap()
+        .ops[0]
+        .kind
+        .values();
+    let strips = operandi_core::meshblend::op::last_strips(&values);
+    let per = operandi_core::meshblend::op::last_polygon_strips(&values).unwrap();
+    let corners = operandi_core::meshblend::op::last_corner_strips(&values).unwrap();
+    assert_eq!(corners.len(), out.mesh.faces.len());
+    assert_eq!(strips.len(), 3, "{strips:?}");
+    let named: Vec<&Vec<u32>> = corners.iter().filter(|c| !c.is_empty()).collect();
+    assert!(!named.is_empty(), "the boxes meet in corner patches");
+    for c in &named {
+        assert!(c.len() >= 2, "{c:?}");
+        assert!(c.windows(2).all(|w| w[0] < w[1]));
+        assert!(c.iter().all(|&s| (s as usize) < strips.len()));
+    }
+    // Strip polygons name no corner strips.
+    for (f, s) in per.iter().enumerate() {
+        if s.is_some() {
+            assert!(corners[f].is_empty());
+        }
+    }
+}
+
 /// #289: once a mesh is in a MeshBlend only the result draws, so the
 /// sources hide (display only, SB-16: they still shape the result). Taking
 /// a source out shows it again. Each change rides in its edit's undo step.
@@ -614,4 +710,36 @@ fn a_source_shared_by_two_blends_stays_hidden_until_both_let_go() {
     )
     .unwrap();
     assert!(shown(&e), "in no blend: shows");
+}
+
+#[test]
+fn add_operator_meshblend_makes_a_blend_item() {
+    // #320 (Sylvain): Add Operator ▸ MeshBlend put an empty MeshBlend op
+    // on the active mesh, which then evaluated to nothing. It now does
+    // what MeshBlend ▸ New does: a new item with the selection as sources.
+    let mut e = Editor::default();
+    let a = mesh(&mut e, boxed([0.; 3]));
+    let b = mesh(&mut e, boxed([0.5; 3]));
+    e.scene.select_item(Some(a));
+    e.scene.toggle_item(b);
+    let items = e.scene.items.len();
+    e.dispatch(Command::MeshOpCreate(
+        operandi_core::meshblend::MESHBLEND_OP.into(),
+    ))
+    .unwrap();
+    assert_eq!(e.scene.items.len(), items + 1, "one new MeshBlend item");
+    let blend = e.scene.selection.item.unwrap();
+    assert!(blend != a && blend != b);
+    let r = recipe(&e, blend);
+    assert!(r.source(a).is_some() && r.source(b).is_some());
+    // The sources keep their own meshes and gain no op.
+    for id in [a, b] {
+        let item = e.scene.item(id).unwrap();
+        assert!(item.mesh_stack.as_ref().is_none_or(|s| s.ops.is_empty()));
+        assert!(!item.mesh.faces.is_empty());
+    }
+    assert!(!result(&e, blend).mesh.faces.is_empty());
+    // One undo step takes it all back.
+    e.dispatch(Command::Undo).unwrap();
+    assert_eq!(e.scene.items.len(), items);
 }

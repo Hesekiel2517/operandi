@@ -72,6 +72,8 @@ pub(super) struct WorldFrame<'a> {
     pub item_outline: bool,
     /// Item mode: the whole item under the pointer.
     pub whole_rollover: Option<u64>,
+    /// MeshBlend strips (#114): selected, and the hovered one.
+    pub strips: &'a crate::items::meshblend_strip_pick::StripMarks,
     /// Show Selections as drawn now.
     pub selections_drawn: bool,
     pub wide_wire: bool,
@@ -664,6 +666,22 @@ impl WorldFrame<'_> {
                 on_surface(self.subdivision_cache).as_deref(),
                 &mut draw.overlay,
             );
+        }
+        // MeshBlend strips, hovered and selected (#114).
+        if self.strips.item == Some(item.id) && !self.strips.marks.is_empty() {
+            draw.overlay_look = group;
+            let mut marks: Vec<_> = self.strips.marks.iter().collect();
+            marks.sort_unstable_by_key(|(f, _)| **f);
+            for (&f, &color) in marks {
+                crate::gpu_scene::highlight(
+                    item,
+                    matrix,
+                    f,
+                    smooth.as_deref(),
+                    color,
+                    &mut draw.overlay,
+                );
+            }
         }
         // PB-110: the material group a dragged material would
         // land on, highlighted as a whole.

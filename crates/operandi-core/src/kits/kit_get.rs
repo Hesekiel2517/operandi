@@ -1,10 +1,12 @@
-//! Renderer kits Operandi can fetch for the user (Get Arnold Kit… in
-//! Preferences, Rendering page; `operandi.kit.get`): which kits, where their
-//! releases are, and how a release's package is picked and checked.
+//! Renderer kits Operandi can fetch for the user (Get Arnold Kit… and
+//! Get 3Delight Kit… in Preferences, Rendering page; `operandi.kit.get`):
+//! which kits, where their releases are, and how a release's package is
+//! picked and checked.
 //!
 //! Only the kit is fetched, never the renderer it connects: the Arnold
 //! kit carries arnold-usd's plug-in, and Arnold itself comes from
-//! Autodesk. A kit's GitHub repository publishes one `.opkit` per
+//! Autodesk; the 3Delight kit carries HydraNSI, and 3Delight comes from
+//! its maker. A kit's GitHub repository publishes one `.opkit` per
 //! platform, named `<id>-<version>-<platform>.opkit` (what
 //! `scripts/package-kit.sh` writes), and a [`SUMS_FILE`] listing each
 //! package's SHA-256. The fetching itself is the app's (it has the
@@ -24,14 +26,23 @@ pub struct GettableKit {
     pub needs: &'static str,
 }
 
-/// Every kit Operandi can get, in the order Preferences shows them. A
-/// new renderer kit (3Delight, say) is one more line.
-pub const GETTABLE: &[GettableKit] = &[GettableKit {
-    id: "arnold",
-    label: "Arnold",
-    repo: "operandi3d/operandi-kit-arnold",
-    needs: "Arnold itself, from Arnold's download site",
-}];
+/// Every kit Operandi can get, in the order Preferences shows them
+/// (sorted by id). A new renderer kit is one more entry.
+pub const GETTABLE: &[GettableKit] = &[
+    GettableKit {
+        id: "arnold",
+        label: "Arnold",
+        repo: "operandi3d/operandi-kit-arnold",
+        needs: "Arnold itself, from Arnold's download site",
+    },
+    // Kit ids start with a letter, so 3Delight's is `delight`.
+    GettableKit {
+        id: "delight",
+        label: "3Delight",
+        repo: "operandi3d/operandi-kit-3delight",
+        needs: "3Delight itself, a free download from its maker",
+    },
+];
 
 /// The checksum list each release carries.
 pub const SUMS_FILE: &str = "SHA256SUMS.txt";
@@ -239,6 +250,20 @@ fn compress(h: &mut [u32; 8], block: &[u8; BLOCK]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each gettable kit has a usable kit id (3Delight's can't be
+    /// `3delight`), and the list stays sorted by id.
+    #[test]
+    fn gettable_kits_have_kit_ids_in_order() {
+        for kit in GETTABLE {
+            crate::kit_manifest::check_id(kit.id).unwrap();
+        }
+        let ids: Vec<&str> = GETTABLE.iter().map(|k| k.id).collect();
+        let mut sorted = ids.clone();
+        sorted.sort_unstable();
+        assert_eq!(ids, sorted);
+        assert_eq!(gettable("delight").unwrap().label, "3Delight");
+    }
 
     #[test]
     fn sha256_matches_the_standard_vectors() {

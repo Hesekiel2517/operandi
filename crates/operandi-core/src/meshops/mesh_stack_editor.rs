@@ -147,6 +147,12 @@ impl Editor {
     /// mesh or nothing in its stack is selected), and selects it.
     pub(crate) fn meshop_create(&mut self, type_id: &str) -> Result<()> {
         self.require_idle()?;
+        // #320: a MeshBlend op on its own mesh has no sources and blanks
+        // that mesh. Add Operator ▸ MeshBlend makes a MeshBlend Item from
+        // the selected meshes instead, the same as MeshBlend ▸ New.
+        if type_id == crate::meshblend::MESHBLEND_OP {
+            return self.meshblend_new();
+        }
         let kind = OpKind::new(type_id)?;
         let item = self
             .scene

@@ -285,11 +285,11 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("Shaded View", "Numpad4"),
     ("Wireframe View", "Numpad7"),
     // VP-30..34: the active meshes' Wireframe Overlay in the view under the
-    // pointer. Unbound for now: / and Shift+/ are Turn and Turn Upright
-    // (VP-Q01).
-    ("Wireframe Overlay None", ""),
-    ("Wireframe Overlay Uniform", ""),
-    ("Wireframe Overlay Colored", ""),
+    // pointer, on the keypad's / (FK-4, forum report 2026-12-02); the main
+    // row's / and Shift+/ stay Turn and Turn Upright (VP-Q01).
+    ("Wireframe Overlay None", "NumpadDivide"),
+    ("Wireframe Overlay Uniform", "Shift+NumpadDivide"),
+    ("Wireframe Overlay Colored", "Cmd+NumpadDivide"),
     // XR-2: the view's Transparency Mode, active then inactive meshes, and
     // the Normal/X-Ray toggle. Unbound (XR-Q1).
     (crate::viewport_buttons::TRANSPARENCY_ACTIONS[0], ""),
@@ -971,6 +971,8 @@ fn chord_on(text: &str, cmd_is_ctrl: bool) -> Option<(Modifiers, eframe::egui::K
             let key = if let Some(suffix) = part.strip_prefix("Numpad") {
                 if suffix == "Decimal" {
                     eframe::egui::Key::Period
+                } else if suffix == "Divide" {
+                    eframe::egui::Key::Slash
                 } else if suffix.len() == 1 && suffix.as_bytes()[0].is_ascii_digit() {
                     eframe::egui::Key::from_name(suffix)?
                 } else {
@@ -997,6 +999,27 @@ fn chord_on(text: &str, cmd_is_ctrl: bool) -> Option<(Modifiers, eframe::egui::K
         }
     }
     None
+}
+/// `NumberKey::digit` for the keypad's / and the main row's (FK-4): like
+/// the digits and the decimal point, the native layer says which it was.
+pub const SLASH_DIGIT: u8 = 11;
+/// The keys that come in a main-row and a keypad twin, as the native
+/// layer numbers them: digits 0-9, 10 the decimal point, `SLASH_DIGIT`.
+/// Shift+/ arrives as "?".
+pub fn physical_digit(key: eframe::egui::Key) -> Option<u8> {
+    use eframe::egui::Key;
+    match key {
+        Key::Period => Some(10),
+        Key::Slash | Key::Questionmark => Some(SLASH_DIGIT),
+        k => k.name().parse::<u8>().ok().filter(|&d| d <= 9),
+    }
+}
+/// Whether `digit`'s key came from the keypad, from the native layer's
+/// report (`reported`). A / it didn't report counts as the main row's, so
+/// Turn keeps working where nothing reports (a keyboard without a keypad,
+/// synthetic events); an unreported digit stays unknown.
+pub fn key_location(digit: Option<u8>, reported: Option<bool>) -> Option<bool> {
+    reported.or_else(|| (digit == Some(SLASH_DIGIT)).then_some(false))
 }
 /// The key a shifted symbol is typed on (US layout). With Shift held the
 /// window reports the symbol it types, so Shift+] arrives as "}" and

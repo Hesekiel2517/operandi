@@ -1519,8 +1519,38 @@ impl Operandi {
         c.settling = None;
     }
 
+    /// Where the render picture sits in this Camera view of `r`: the
+    /// picture's shape, as large as fits, centred. `None` outside Camera
+    /// view.
+    pub(crate) fn camera_view_picture(&self, r: Rect) -> Option<Rect> {
+        let id = self.through_camera().filter(|_| self.camera.through)?;
+        let [fw, fh] = camera_render_size(&self.editor.scene, id);
+        Some(crate::camera_props_ui::frame_rect_for(
+            r,
+            fw as f32 / fh.max(1) as f32,
+        ))
+    }
+
+    /// Frame (A / Shift+A) in Camera view (FK-2): the camera item itself
+    /// moves to the framed placement now, its turn unchanged, and focuses
+    /// at the framed centre (its Focus Distance), as one undo step.
+    pub(crate) fn write_framed_camera(&mut self) {
+        let Some(id) = self.through_camera() else {
+            return;
+        };
+        let focus = self.camera.distance;
+        self.write_camera_view_focused(id, Some(focus));
+        self.camera.synced = Some(self.camera.placement());
+        self.camera.settling = None;
+    }
+
     /// Move camera or light `id` to this view's placement: one undo step.
     fn write_camera_view(&mut self, id: u64) {
+        self.write_camera_view_focused(id, None);
+    }
+
+    /// `write_camera_view`, also setting a camera's Focus Distance.
+    fn write_camera_view_focused(&mut self, id: u64, focus_distance: Option<f64>) {
         let (eye, right, up, forward) = self.camera.basis();
         let rotation = glam::DQuat::from_mat3(&glam::DMat3::from_cols(right, up, -forward));
         let result = local_transform_for(&self.editor.scene, id, eye, rotation).and_then(|t| {
@@ -1528,6 +1558,7 @@ impl Operandi {
                 item: id,
                 transform: t,
                 target_distance: self.camera.distance,
+                focus_distance,
             })
         });
         let what = if self.camera.light.is_some() {
@@ -1544,17 +1575,31 @@ impl Operandi {
     /// Back to an ordinary Perspective view from Camera or Light view.
     pub(crate) fn leave_camera_view(&mut self) {
         self.flush_camera_view();
-        // A view's own lens carries its world scale (Maximise keeps it);
-        // only Camera and Light view's lens came from the item.
         if self.camera.looks_through() {
-            self.camera.lens = crate::camera::default_lens();
+            match self.camera.own_view.take() {
+                // Back where the view was before it looked through the item.
+                Some(pose) => self.camera.restore_pose(pose),
+                // A view's own lens carries its world scale (Maximise keeps
+                // it); only Camera and Light view's lens came from the item.
+                None => self.camera.lens = crate::camera::default_lens(),
+            }
         }
         self.camera.through = false;
         self.camera.synced = None;
         self.camera.through_item = None;
         self.camera.light = None;
+        self.camera.own_view = None;
         if self.camera.view == View::Orthographic {
             self.camera.view = View::Perspective;
+        }
+    }
+
+    /// About to look through a camera or light: keep the view's own
+    /// placement for `leave_camera_view`, unless it already looks through
+    /// one (its own placement is kept from then).
+    fn keep_own_view(&mut self) {
+        if !self.camera.looks_through() {
+            self.camera.own_view = Some(self.camera.pose());
         }
     }
 
@@ -1582,6 +1627,7 @@ impl Operandi {
             self.status = "Camera view needs a camera in the scene".into();
             return;
         }
+        self.keep_own_view();
         self.camera.light = None;
         self.camera.through = true;
         self.camera.synced = None;
@@ -1623,6 +1669,7 @@ impl Operandi {
         if self.camera.through {
             self.leave_camera_view();
         }
+        self.keep_own_view();
         self.camera.light = Some(crate::camera::LightView {
             follow_selection: item.is_none(),
             item: id,
@@ -1651,6 +1698,7 @@ impl Operandi {
         {
             return Err(format!("Item {id} is not a camera or light"));
         }
+        self.keep_own_view();
         self.camera.light = None;
         self.camera.through = true;
         self.camera.synced = None;

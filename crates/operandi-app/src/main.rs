@@ -921,6 +921,8 @@ struct Operandi {
     item_list: item_list_ui::ItemListUi,
     /// A viewport press on an item that may become a drop.
     drop_drag: Option<drop_action_ui::DropDrag>,
+    /// MeshBlend Pick Strips and the strip selection (#114).
+    strip_pick: crate::items::meshblend_strip_pick::StripPick,
     snapping: snapping::SnappingPreferences,
     /// Mesh Constraint's saved settings (MC-06), its popover's place while
     /// open, pinned (UIC-64) and entered (background_ui.rs).
@@ -1460,12 +1462,15 @@ impl Operandi {
         Ok(())
     }
 
-    fn with_environment(environment: app_environment::AppEnvironment) -> Self {
-        // File > Export ▸ USD, scene.saveAs and the MCP bridge reach the
-        // USD writer through interchange (operandi-usd links OpenUSD only
-        // with the `usd` feature).
+    /// File > Export ▸ USD, scene.saveAs and the MCP bridge reach the USD
+    /// writer through interchange (operandi-usd links OpenUSD only with the
+    /// `usd` feature).
+    fn install_usd_interchange() {
         operandi_core::interchange::set_usd_exporter(operandi_usd::export);
         operandi_core::interchange::set_usd_importer(operandi_usd::import);
+    }
+    fn with_environment(environment: app_environment::AppEnvironment) -> Self {
+        Self::install_usd_interchange();
         Self {
             commands: command_handlers::registry(),
             kits: Default::default(),
@@ -1739,6 +1744,7 @@ impl Operandi {
             drop_action: Default::default(),
             item_list: Default::default(),
             drop_drag: None,
+            strip_pick: Default::default(),
             snapping: Default::default(),
             snapping_options: None,
             panel_popover: None,
@@ -2924,19 +2930,31 @@ impl Operandi {
             .iter()
             .copied()
             .fold(DVec3::splat(f64::NEG_INFINITY), DVec3::max);
+        self.fit_view_to(lo, hi);
+    }
+    /// Frame's last step: centre the view on the box `lo`..`hi` and back
+    /// off until it fits.
+    fn fit_view_to(&mut self, lo: DVec3, hi: DVec3) {
         self.camera.target = (lo + hi) * 0.5;
         let r = self.viewport_rect;
-        let (w, h) = if r.is_finite() && r.is_positive() {
-            (r.width(), r.height())
+        // FK-2: in Camera view the box fits the render picture, at the
+        // camera's own lens, rather than the whole view.
+        let picture = (self.camera.through && r.is_finite() && r.is_positive())
+            .then(|| self.camera_view_picture(r))
+            .flatten();
+        let fit = picture.unwrap_or(r);
+        let (w, h) = if fit.is_finite() && fit.is_positive() {
+            (fit.width(), fit.height())
         } else {
             (1., 1.)
         };
         // fit_distance assumes the default lens; a view whose lens kept its
-        // world scale through Maximise frames the same way.
-        let lens = if self.camera.looks_through() {
-            1.
-        } else {
-            self.camera.lens / camera::DEFAULT_LENS
+        // world scale through Maximise frames the same way. Camera view's
+        // lens spans the whole view, the picture only part of it.
+        let lens = match picture {
+            Some(p) => self.camera.lens * f64::from(r.height() / p.height()) / camera::DEFAULT_LENS,
+            None if self.camera.looks_through() => 1.,
+            None => self.camera.lens / camera::DEFAULT_LENS,
         };
         self.camera.distance = self
             .units_preferences
@@ -2944,6 +2962,9 @@ impl Operandi {
             * lens;
         // A framed view is back at a normal distance: the fixed near clip.
         self.camera.near_depth = f64::INFINITY;
+        if picture.is_some() {
+            self.write_framed_camera();
+        }
     }
     fn shortcut(&self, name: &str) -> String {
         self.bindings
@@ -3389,16 +3410,15 @@ impl Operandi {
                     ..
                 } = event
                 {
-                    let digit = if *key == Key::Period {
-                        Some(10)
-                    } else {
-                        key.name().parse::<u8>().ok().filter(|&d| d <= 9)
-                    };
-                    let location = digit.and_then(|digit| {
-                        numbers
-                            .find(|n| n.digit == digit && n.pressed)
-                            .map(|n| n.keypad)
-                    });
+                    let digit = input::physical_digit(*key);
+                    let location = input::key_location(
+                        digit,
+                        digit.and_then(|digit| {
+                            numbers
+                                .find(|n| n.digit == digit && n.pressed)
+                                .map(|n| n.keypad)
+                        }),
+                    );
                     missing_physical |= digit.is_some() && location.is_none();
                     let mut event_commands = Vec::new();
                     for (action, binding) in &self.bindings {
@@ -3982,6 +4002,7 @@ impl eframe::App for Operandi {
         // Selection Fill Opacity / Selection Style for every view's drawing.
         theme::set_selection_fill(self.selection_preferences.fill_percent());
         self.sync_tag_shader_selection();
+        self.strip_pick.sync(&self.editor.scene);
         self.take_picker_color_units();
         self.poll_import();
         self.poll_choice(ctx);
