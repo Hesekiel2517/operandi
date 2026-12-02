@@ -10,6 +10,8 @@ pub(crate) mod click_start_tests;
 #[cfg(test)]
 pub(crate) mod component_transform_tests;
 #[cfg(test)]
+pub(crate) mod creation_repeat_tests;
+#[cfg(test)]
 pub(crate) mod ctrl_constrain_tests;
 #[cfg(test)]
 pub(crate) mod drag_anywhere_tests;

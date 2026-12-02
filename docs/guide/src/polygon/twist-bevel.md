@@ -12,7 +12,9 @@
 3. Drag anywhere for **Shift**, or use the handles: the **Shift** arrow, the
    **Inset** and twist ring at the cap, the bend arrow and bend direction ring
    at the base. **Shift**-click starts a new bevel on the caps.
-4. Press **Q**, or click **Drop Tool**, to keep the result. **Cancel** takes it back.
+4. Middle-click to keep this bevel and add another on its caps with the
+   same values; a middle drag then shapes the new one.
+5. Press **Q**, or click **Drop Tool**, to keep the result. **Cancel** takes it back.
 
 With nothing selected, every polygon is bevelled.
 

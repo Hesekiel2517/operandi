@@ -10,7 +10,12 @@
 1. Press **2** for Edges and select the edges.
 2. Press **B** (Edge Bevel), or click **Edge Bevel** or **Edge Chamfer**. The handles show at once on the selection.
 3. Drag the arrow, drag in the view, or type the **Inset**.
-4. Press **Q**, or click **Drop Tool**, to keep the result. **Cancel** takes it back.
+4. Middle-click to bevel again, with the same values, on the edges the
+   bevel selected. The bevel selects its whole strip, ends included, so at
+   the same width the repeat often can't be made; the status line then
+   says why and nothing changes. Edge Chamfer selects nothing, so it has
+   nothing to repeat on.
+5. Press **Q**, or click **Drop Tool**, to keep the result. **Cancel** takes it back.
 
 ![The same edge cut flat with Edge Chamfer, 0.15 m](../images/edge-chamfer.png)
 
@@ -18,7 +23,7 @@
 
 - **Inset** (Edge Bevel): the arrow along the selection's average normal. Drag it to widen the bevel.
 - **Mitering Offset** (Edge Bevel): the second arrow, across the strip. Drag it to add an edge beside the bevel on each side.
-- A right-drag anywhere in the view changes **Segments**: right or up for more, left or down for fewer. A middle drag changes **Depth**.
+- A right-drag anywhere in the view changes **Segments**: right or up for more, left or down for fewer. A middle drag changes **Depth** (of the new bevel, after a repeat).
 
 ## Properties
 
