@@ -50,6 +50,18 @@ pub struct EdgeInsertOptions {
     pub preserve_curvature: bool,
     /// Curve tangent scale, 1.0 = 100 %.
     pub tension: f64,
+    /// Add Loop only: where the loop ends in a polygon that takes its point
+    /// without being cut, add edges so it stays quads where edges alone can
+    /// (Loop Slice's Keep Quads; provisional, AL-Q01).
+    pub keep_quads: bool,
+    /// Add Loop only: the mesh comes apart along the new loop (Loop
+    /// Slice's Split, LS-33; provisional, AL-Q02).
+    pub split: bool,
+    /// With Split: close each side of a loop that runs all the way round
+    /// with one polygon.
+    pub cap_sections: bool,
+    /// With Split: the width between the two sides, centred on the loop.
+    pub gap: f64,
 }
 impl Default for EdgeInsertOptions {
     fn default() -> Self {
@@ -61,6 +73,10 @@ impl Default for EdgeInsertOptions {
             distance2: 0.,
             preserve_curvature: false,
             tension: 1.,
+            keep_quads: false,
+            split: false,
+            cap_sections: false,
+            gap: 0.,
         }
     }
 }
@@ -132,7 +148,7 @@ fn clamp_t(t: f64) -> f64 {
 
 /// First and (Both Sides) second placement on the oriented ring edge
 /// `p`→`q`, where `p` is on the target edge's `a` side.
-fn placements(mesh: &Mesh, p: u32, q: u32, t: f64, o: &EdgeInsertOptions) -> (f64, f64) {
+pub(crate) fn placements(mesh: &Mesh, p: u32, q: u32, t: f64, o: &EdgeInsertOptions) -> (f64, f64) {
     if !o.absolute {
         return (t, 1. - t);
     }
@@ -169,6 +185,9 @@ fn check_options(o: &EdgeInsertOptions) -> Result<()> {
             && o.distance2 >= 0.)
     {
         return Err("Distances must be zero or positive".into());
+    }
+    if !o.gap.is_finite() || o.gap < 0. {
+        return Err("Gap must be zero or more".into());
     }
     Ok(())
 }
@@ -503,6 +522,24 @@ pub fn split_edges(
     Ok((out, per_edge))
 }
 
+/// Slide's Duplicate (SL-05): cut each rail `(a, b, t, at)` at `t` from
+/// `a` (at `at` when given) and split each listed polygon between two of
+/// the cuts (indices into `rails`). Returns the mesh and each cut's new
+/// point.
+pub(crate) fn cut_rails(
+    mesh: &Mesh,
+    rails: &[(u32, u32, f64, Option<DVec3>)],
+    splits: &[(usize, [usize; 2])],
+) -> Result<(Mesh, Vec<u32>)> {
+    let mut cuts = Vec::with_capacity(rails.len());
+    for &(a, b, t, at) in rails {
+        require_edge(mesh, a, b)?;
+        check_position(t)?;
+        cuts.push(Cut { a, b, t, at });
+    }
+    apply(mesh, &cuts, splits)
+}
+
 /// Add one point on edge `a`–`b` at `t` (0..1 from `a`). Returns the mesh and
 /// the new point index.
 pub fn add_point(mesh: &Mesh, a: u32, b: u32, t: f64) -> Result<(Mesh, u32)> {
@@ -533,7 +570,7 @@ pub fn add_point_with(
 /// edge of the band at `t` (0..1, measured from the `a` side of the band).
 /// Returns the mesh and the new edges of the loop.
 pub fn add_loop(mesh: &Mesh, a: u32, b: u32, t: f64) -> Result<(Mesh, Vec<(u32, u32)>)> {
-    add_loop_with(mesh, a, b, t, &EdgeInsertOptions::default())
+    add_loop_placed(mesh, a, b, t, &EdgeInsertOptions::default())
 }
 
 /// Crossed edges and the pairs of them new edges join.
@@ -622,23 +659,38 @@ fn walk_ring(mesh: &Mesh, a: u32, b: u32, allowed: Option<&BTreeSet<usize>>) -> 
     Ok(Ring { edges, splits })
 }
 
-/// Add Loop with placement options. With Both Sides a second loop is cut
-/// at the mirrored place (`1 - t`, or Distance 2 from the far end) through
-/// the same band, in the same edit; at the middle the two coincide and one
-/// loop is made (AL-05). Returns the mesh and the new edges of every loop.
-pub fn add_loop_with(
+/// Add Loop's checks before any cut: a valid mesh and options, and a
+/// quad band crossing `a`–`b`.
+pub(crate) fn add_loop_preflight(
     mesh: &Mesh,
     a: u32,
     b: u32,
     t: f64,
     options: &EdgeInsertOptions,
-) -> Result<(Mesh, Vec<(u32, u32)>)> {
+) -> Result<()> {
     mesh.validate()?;
     check_options(options)?;
     if !options.absolute {
         check_position(t)?;
     }
     require_edge(mesh, a, b)?;
+    walk_ring(mesh, a, b, None).map(|_| ())
+}
+
+/// Add Loop with placement options. With Both Sides a second loop is cut
+/// at the mirrored place (`1 - t`, or Distance 2 from the far end) through
+/// the same band, in the same edit; at the middle the two coincide and one
+/// loop is made (AL-05). Returns the mesh and the new edges of every loop.
+/// Keep Quads, Split, Cap Sections and Gap are ignored here: the public
+/// `add_loop_with` (slicing area) handles them with Loop Slice's engine.
+pub(crate) fn add_loop_placed(
+    mesh: &Mesh,
+    a: u32,
+    b: u32,
+    t: f64,
+    options: &EdgeInsertOptions,
+) -> Result<(Mesh, Vec<(u32, u32)>)> {
+    add_loop_preflight(mesh, a, b, t, options)?;
     let ring = walk_ring(mesh, a, b, None)?;
     let places: Vec<(f64, f64)> = ring
         .edges
@@ -768,7 +820,11 @@ impl crate::Editor {
 
     /// Options with world-metre distances converted to the active item's
     /// own units (uniform scale assumed, as for the vertex tools).
-    fn local_insert_options(&self, item: u64, options: &EdgeInsertOptions) -> EdgeInsertOptions {
+    pub(crate) fn local_insert_options(
+        &self,
+        item: u64,
+        options: &EdgeInsertOptions,
+    ) -> EdgeInsertOptions {
         let scale = self
             .scene
             .world_matrix(item)
@@ -777,6 +833,7 @@ impl crate::Editor {
         EdgeInsertOptions {
             distance1: options.distance1 / scale,
             distance2: options.distance2 / scale,
+            gap: options.gap / scale,
             ..options.clone()
         }
     }
@@ -793,19 +850,5 @@ impl crate::Editor {
         let mesh = &self.scene.active().ok_or("Select a mesh")?.mesh;
         let (out, _) = add_point_with(mesh, a, b, t, &options)?;
         self.publish_edge_edit(item, out, "Add Point", None)
-    }
-
-    pub(crate) fn add_edge_loop(
-        &mut self,
-        a: u32,
-        b: u32,
-        t: f64,
-        options: &EdgeInsertOptions,
-    ) -> Result<()> {
-        let item = self.edge_insert_target("Add Loop")?;
-        let options = self.local_insert_options(item, options);
-        let mesh = &self.scene.active().ok_or("Select a mesh")?.mesh;
-        let (out, edges) = add_loop_with(mesh, a, b, t, &options)?;
-        self.publish_edge_edit(item, out, "Add Loop", Some(edges))
     }
 }
