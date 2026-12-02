@@ -372,6 +372,7 @@ fn a_big_scene_draws_catmull_clark_meshes_as_patches_unless_edited() {
         Some(&net),
         &Default::default(),
         false,
+        &|_| false,
     );
     assert!(geometry.fill.is_empty());
     let draw = geometry.patches.as_ref().unwrap();

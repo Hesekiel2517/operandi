@@ -290,6 +290,23 @@ impl WorldFrame<'_> {
             .into_iter()
             .collect();
         let remembered = self.editor.scene.remembered_mesh();
+        // A big mesh several items show is built and uploaded once
+        // (gpu_scene.rs `OWN_SPACE_POLYGONS`): which mesh each item
+        // shows, and whose Mesh Instance it is.
+        self.resident_cache.begin_items(
+            display_scene
+                .items
+                .iter()
+                .filter(|i| {
+                    i.mesh.faces.len() >= crate::gpu_scene::OWN_SPACE_POLYGONS
+                        && resident.contains(&i.id)
+                })
+                .map(|i| {
+                    let source = display_scene.instance_source(i.id).unwrap_or(i.id);
+                    (i.id, i.mesh.shared().addr(), source)
+                }),
+            active_ids.iter().copied().chain(remembered),
+        );
         // A big scene draws every smooth mesh that can as patches
         // and keeps evaluated surfaces only for the meshes being
         // edited (subdivision_view.rs `plan`).
@@ -435,6 +452,7 @@ impl WorldFrame<'_> {
             {
                 self.resident_cache.forget(item.id);
             }
+            let gpu = self.viewport_gpu.as_ref();
             let (geometry, generation, patch, placement) = self.resident_cache.item_patched(
                 item,
                 matrix,
@@ -443,10 +461,18 @@ impl WorldFrame<'_> {
                 patches.as_ref(),
                 &display_scene.smoothing,
                 live,
+                &|generation| gpu.is_some_and(|gpu| gpu.holds_shared(generation)),
             );
             self.mark_dense_mesh(draw, group, item, matrix);
+            // Kept on the card and up to date, but not drawn in a view it
+            // is wholly outside of.
+            let drawn = if self.out_of_view(draw, group, item, matrix) {
+                crate::gpu::LookGroup::Hidden
+            } else {
+                group
+            };
             draw.items
-                .push((item.id, generation, geometry, patch, group, placement));
+                .push((item.id, generation, geometry, patch, drawn, placement));
             sent = self.upload_built(draw, sent, active_ids);
             if self.display.settings.drawing.uv_seams && group != crate::gpu::LookGroup::Hidden {
                 let (seams, generation, placement) = self.resident_cache.seams(item, matrix, live);
@@ -461,6 +487,38 @@ impl WorldFrame<'_> {
         self.gpu_memory.fill.end(view_started.elapsed());
         // Image layers the items' polygons asked for, drawn per pixel.
         draw.materials = self.resident_cache.gpu_materials();
+    }
+
+    /// Whether `item`, a big mesh (gpu_scene.rs `OWN_SPACE_POLYGONS`: it
+    /// has draw calls of its own), lies wholly outside this view
+    /// (out_of_view.rs). Never while the view draws shadows, which an item
+    /// out of view may cast into it, nor in the Advanced style, whose
+    /// displacement moves a surface out of its mesh's box.
+    fn out_of_view(
+        &self,
+        draw: &crate::gpu::WorldDraw,
+        group: crate::gpu::LookGroup,
+        item: &operandi_core::Item,
+        matrix: glam::DMat4,
+    ) -> bool {
+        let look = match group {
+            crate::gpu::LookGroup::Active => &draw.looks[0],
+            crate::gpu::LookGroup::Inactive => &draw.looks[1],
+            crate::gpu::LookGroup::Hidden => return false,
+        };
+        let out = item.mesh.faces.len() >= crate::gpu_scene::OWN_SPACE_POLYGONS
+            && !draw.shadows
+            && look.style != crate::view_display::Style::Advanced
+            && !crate::gpu_scene::reference_drawing()
+            && item
+                .mesh
+                .shared()
+                .bounds()
+                .is_some_and(|(lo, hi)| out_of_view::out_of_view(&draw.camera, lo, hi, matrix));
+        if out {
+            out_of_view::count_left_out();
+        }
+        out
     }
 
     /// Items that draw as wire instead of being built: boxed ones,

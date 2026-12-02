@@ -225,7 +225,7 @@ impl StripPick {
         // A corner patch shows selected once every strip it joins is
         // selected (Sylvain, 2026-11-30); it never shows the hover, and
         // picking still passes over it (A-10).
-        let corners = last_corner_strips(&v).filter(|c| c.len() == per.len());
+        let corners = last_corner_strips(&v, &shown.mesh);
         let all_selected = |joins: &[u32]| {
             !joins.is_empty()
                 && joins.iter().all(|&j| {

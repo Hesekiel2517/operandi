@@ -5239,3 +5239,25 @@ Beyond Modo, after the idea of Taz's skeleton kit (docs/DEPENDENCIES.md).
 
 - Edge Slide's positive side now comes from the shape (side nearer the mesh's origin) instead of winding and point order: all 16 measured direction cases pass; 5 slanted origin-crossing loops are known differences (SL-Q01).
 - Duplicate (with Segments) built for Edge Slide; Mode Radial/Linear with Direction and Use Handle Vector; Loop Slide is a plain option on edges. Mesh Stack's Edge Slide op uses Duplicate and Segments. Guide page updated.
+
+## 2026-12-02 — Big meshes built once, shared by their instances (branch big-scene-instancing)
+
+- Report: a 486k-quad model lagged badly once instanced. Measured: every Mesh Instance got its own built and uploaded copy of the drawing lists, 0.3 s and about 500 MB of graphics memory each (1.2 GB became 5.2 GB with eight).
+- A mesh of 25,000 polygons or more is now built once, in its own space, and every item that shows it (Mesh Instances, copies still sharing the mesh) draws that one build through its own placement; the graphics card holds it once. Eight instances of that model: 25-45 ms each instead of 300, graphics memory stays at 1.2 GB, nothing built or uploaded. Moving such an item no longer rebuilds its drawing when the tool is dropped.
+- Editing one instance: a drag shows on the dragged item alone until it is let go (as before), so that item takes a copy of the lists at its first drag (one whole upload) and keeps it while it is selected; the others' lists are patched when the edit lands.
+- Unchanged: smaller meshes (built at their places, thousands joining a few draw calls) and mirrored items (built at their places, wound the other way).
+- Provisional: under uneven scale a big mesh's smooth normals are its own normals through the placement's inverse transpose (as drags always drew them), not averaged again in the world.
+- Not in this branch: the picking data is still built per item (0.3 s per instance at the first hover and after each move). Next.
+
+## 2026-12-02 — Big meshes pick on one shared part (branch big-scene-picking)
+
+- The picking surface built a world-space part per item, and again whenever the item moved: with nine items showing the 486k-quad model, 2.6-2.9 s at the first hover, and 0.35 s when a tool was dropped after moving one.
+- A mesh of 25,000 polygons or more now has one part in its own space, shared by every item that shows it; rays are taken into that space, so hits and distances are as before. First hover 0.5 s (the one part), 25-45 ms after a move.
+- Unchanged: smaller meshes and mirrored items (parts at their places). Not done: snapping's own hiding surfaces (`snap_service.rs` `cage`, the snap occluder) are still built whole in world space at a drag with snapping on.
+
+## 2026-12-02 — Big meshes out of view aren't drawn (branch big-scene-out-of-view)
+
+- With the builds shared, a frame of nine items showing the 486k-quad model was 2 ms of the app's work and 21 ms of the graphics card drawing 8.7M triangles, on screen or not. A mesh of 25,000 polygons or more whose box lies wholly outside a view is now left out of that view's drawing (kept on the card, drawn again the moment it is back): orbiting with one of the nine in view went from 22 ms to 11 ms a frame, dragging from 22 to 10.
+- Not while the view draws shadows (an item out of view may cast one into it) or in the Advanced style (displacement moves a surface out of its mesh's box). Smaller items are never left out: they share draw calls, which leaving some out would break up.
+- What is left when everything is in view is the card's vertex work: every triangle carries three corners of its own (unindexed). Indexed drawing or a lighter far-away form would be the next step; not started.
+
