@@ -2031,6 +2031,8 @@ fn curve_form(d: &DrawP, f: &mut ToolForm<DrawP>) {
 const MAX_TYPED_POINTS: f64 = 10_000.;
 
 /// Filled and Make UVs (PC-04, PC-05).
+/// Not in the short view: MP-03 keeps it to Mode, the point, Closed
+/// and the controls.
 fn curve_fill_fields(tool: &DrawTool, f: &mut ToolForm<DrawP>) {
     // UIC-92: greyed in place while the curve is open, with the
     // reference's refusal as the reason (UIC-117).
@@ -2042,8 +2044,7 @@ fn curve_fill_fields(tool: &DrawTool, f: &mut ToolForm<DrawP>) {
             |d, on| d.tool.filled = on,
         )
         .tip("Add a polygon over the closed curve's points")
-        .enabled_if(tool.closed, operandi_core::curve_edit::CANT_FILL_OPEN)
-        .mini(),
+        .enabled_if(tool.closed, operandi_core::curve_edit::CANT_FILL_OPEN),
     );
     let tip = if tool.kind == DrawKind::BSpline {
         "UV map Texture along the curve; a B-Spline writes it even when off, as the reference does (PC-Q1)"
@@ -2057,8 +2058,7 @@ fn curve_fill_fields(tool: &DrawTool, f: &mut ToolForm<DrawP>) {
             |d: &DrawP| d.tool.make_uvs,
             |d, on| d.tool.make_uvs = on,
         )
-        .tip(tip)
-        .mini(),
+        .tip(tip),
     );
 }
 
