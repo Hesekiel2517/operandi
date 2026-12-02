@@ -305,7 +305,7 @@ fn dragging_the_edge_inward_snaps_to_compact_then_collapsed_and_back() {
     let left = leaf(&a, Pane::Toolbox).left();
     let open = a.capture_layout().unwrap();
     let items = leaf(&a, Pane::Items).width();
-    drag_edge(&mut a, &ctx, left + 120.);
+    drag_edge(&mut a, &ctx, left + 50.);
     assert_eq!(a.toolbar_mode(), ToolbarMode::Compact, "{}", a.status);
     assert!(
         (leaf(&a, Pane::Items).width() - items).abs() < 1.5,
@@ -697,17 +697,13 @@ fn the_bar_opens_and_closes_cleanly_again_and_again() {
             .left()
             .min(leaf(&a, Pane::Toolbox).left());
         for (x, want) in [
-            (120., ToolbarMode::Compact),
+            (50., ToolbarMode::Compact),
             (5., ToolbarMode::Collapsed),
             (90., ToolbarMode::Compact),
-            // Just past the snap, so Open is back at its width.
-            (f32::NAN, ToolbarMode::Open),
+            // Out to Open's width: Open follows the pointer (Sylvain,
+            // 2026-12-02), so this is where it comes back.
+            (open, ToolbarMode::Open),
         ] {
-            let x = if x.is_nan() {
-                edge(&a).x - left + 41.
-            } else {
-                x
-            };
             drag_edge(&mut a, &ctx, left + x);
             assert_eq!(a.toolbar_mode(), want, "round {round}");
             check(&a, round);
@@ -756,7 +752,7 @@ fn the_strips_right_edge_is_the_handle_in_every_mode() {
     );
     // Inward: Compact, then Collapsed.
     let at = edge(&a);
-    drag_from(&mut a, &ctx, at, pos2(tools.left() + 120., at.y));
+    drag_from(&mut a, &ctx, at, pos2(tools.left() + 50., at.y));
     assert_eq!(a.toolbar_mode(), ToolbarMode::Compact, "{}", a.status);
     let at = edge(&a);
     drag_from(&mut a, &ctx, at, pos2(tools.left() + 5., at.y));
@@ -768,10 +764,10 @@ fn the_strips_right_edge_is_the_handle_in_every_mode() {
     let at = edge(&a);
     drag_from(&mut a, &ctx, at, pos2(tools.left() + 320., at.y));
     assert_eq!(a.toolbar_mode(), ToolbarMode::Open);
-    // Back in Open, the rest of the drag sizes the bar from its own
-    // width, without a jump.
+    // Back in Open, the bar follows the pointer from Compact's width
+    // without a jump (Sylvain, 2026-12-02): it ends where the drag did.
     let open = leaf(&a, Pane::Toolbox).width();
-    assert!(open > wider + 100., "{open} after {wider}");
+    assert!((open - 320.).abs() < 3., "{open} after {wider}");
 }
 
 #[test]

@@ -1097,9 +1097,14 @@ TMB-32, TMB-43..45.
   of icons, Tool Properties as a popover) and **Collapsed** (the tabs
   only).
 - **TMB-02** No row of tabs along the top of the tool bar, anywhere: the
-  vertical tab strip replaces it. A strip of its own docks only at a side
-  of a panel; layouts saved with the top row open with the toolbox's own
-  strip. Updates UIC-197 (the set buttons stay in the tool set bar).
+  vertical tab strip replaces it. The strip is part of the Toolbox, like
+  a panel's side tabs: it has no drag pad of its own (UIC-193) and never
+  docks or floats on its own; it moves with the Toolbox (revised
+  2026-12-02, Sylvain's proposal, awaiting the maintainer's OK; before,
+  it could dock at a side of a panel). Layouts saved with the tabs as a
+  panel of their own (the old top row, or a docked or floating strip)
+  open with them inside the Toolbox. Updates UIC-197 (the set buttons
+  stay in the tool set bar).
 - **TMB-03 / TMB-04** Compact keeps Open's order and grouping (groups split
   by a gap instead of a label), never two buttons on a row. Its buttons
   are icons by default, one icon wide; a button without an icon shows its
@@ -1143,9 +1148,16 @@ TMB-32, TMB-43..45.
   maintainer, 2026-11-30, from Sylvain's proposal).
 - **TMB-13** Modes switch only by dragging the tool bar's edge (its grip,
   beside the tabs), with the resize cursor over it
-  (the maintainer, 2026-11-29): inward past Open's narrowest width snaps
-  to Compact, further to Collapsed, outward reverses; in Open it also
-  sizes the bar. No side tab, arrows, pin dot or double-click toggle
+  (the maintainer, 2026-11-29): in Open it sizes the bar smoothly down
+  to Compact's single-icon width, where the bar is Compact; further in
+  snaps to Collapsed, outward reverses, and out of Compact the bar is
+  Open at once at the pointer (revised 2026-12-02, Sylvain's proposal,
+  awaiting the maintainer's OK). Narrowing Open, rows of buttons wrap
+  (never narrower than one icon cell), names shorten with "…" and then
+  leave the icon, headings shorten, the Transform row wraps two to a row
+  and hides under two cells, and under 150 pt (grip-set) Tool
+  Properties is Compact's popover. Resizing the window never changes the
+  bar's width. No side tab, arrows, pin dot or double-click toggle
   (removed 2026-11-29, the maintainer). Mode commands stay for scripts
   and keys. One drag passes every mode and can turn back without a
   release; each snap takes the same travel; a drag passing through holds
