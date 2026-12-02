@@ -404,6 +404,7 @@ fn draw_patch_fills_four_curves_that_meet() {
             points: vec![corners[k], corners[(k + 1) % 4]],
             closed: false,
             kind: CurveKind::Line,
+            fill: Default::default(),
             label: "Line".into(),
         })));
     }
@@ -432,6 +433,7 @@ fn draw_patch_refuses_a_curve_that_does_not_join() {
             points: vec![p, q],
             closed: false,
             kind: CurveKind::Line,
+            fill: Default::default(),
             label: "Line".into(),
         })));
     }
@@ -756,6 +758,7 @@ fn add_curve(a: &mut Operandi, points: &[DVec3], kind: CurveKind) {
         points: points.to_vec(),
         closed: false,
         kind,
+        fill: Default::default(),
         label: "Line".into(),
     })));
 }
