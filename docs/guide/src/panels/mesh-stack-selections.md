@@ -88,7 +88,8 @@ selection on the Base Mesh.
 
 Numbers name elements of the mesh as it was. If a step lower in the
 stack adds or removes elements, the numbers may land on other ones. The
-step's row then says so. It still runs.
+step's row then says so. It still runs. Numbers past the end of the mesh
+below are skipped, and the row says that too.
 
 ## Picking by rule
 
