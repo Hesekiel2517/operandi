@@ -122,13 +122,13 @@ fn item_channel_sets_and_reads_a_kit_material_value() {
 }
 
 #[test]
-fn a_kit_material_saves_as_v88_and_reopens() {
+fn a_kit_material_saves_as_v89_and_reopens() {
     kit_on();
     let mut e = Editor::default();
     line(&mut e, "operandi.shader.create matkit.paint").unwrap();
     let id = paint(&e);
     let bytes = persistence::encode(&e.scene).unwrap();
-    assert!(String::from_utf8_lossy(&bytes).contains("\"version\": 88"));
+    assert!(String::from_utf8_lossy(&bytes).contains("\"version\": 89"));
     let back = persistence::decode(&bytes).unwrap();
     assert_eq!(
         back.shader_tree.get(id).unwrap().extras,

@@ -20,11 +20,11 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
 const CURRENT_VERSION: u32 = KIT_MATERIAL_VERSION;
-/// Version 88: kit materials in the Shader Tree (`LayerExtras::kit`,
-/// kit_materials.rs). A v87 build would refuse the unknown field; a scene
+/// Version 89 (88 is LXO kept records, PR #378): kit materials in the Shader Tree (`LayerExtras::kit`,
+/// kit_materials.rs). An older build would refuse the unknown field; a scene
 /// with none keeps its older number.
-const KIT_MATERIAL_VERSION: u32 = 88;
-fn has_v88_kit_material(scene: &Scene) -> bool {
+const KIT_MATERIAL_VERSION: u32 = 89;
+fn has_v89_kit_material(scene: &Scene) -> bool {
     scene
         .shader_tree
         .nodes
@@ -846,7 +846,7 @@ fn native_version(
     preset: Option<&crate::preset::PresetHeader>,
     has_graphs: bool,
 ) -> u32 {
-    if has_v88_kit_material(scene) {
+    if has_v89_kit_material(scene) {
         KIT_MATERIAL_VERSION
     } else if has_v87_retarget(scene) {
         RETARGET_VERSION
