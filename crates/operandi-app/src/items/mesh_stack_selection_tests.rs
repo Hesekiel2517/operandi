@@ -120,6 +120,7 @@ fn an_added_selection_shows_in_the_list_and_gets_its_own_tab() {
         "Enable",
         "Invert",
         "Blend Mode",
+        "Convert From",
         "Remove Selection",
         "Direction X",
     ] {

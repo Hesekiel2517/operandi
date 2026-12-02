@@ -589,6 +589,7 @@ impl Editor {
                 link.enable = s.enable;
                 link.invert = s.invert;
                 link.blend = s.blend;
+                link.convert = s.convert;
                 match link.legacy.as_deref_mut() {
                     Some(k) => *k = s.kind,
                     None => {

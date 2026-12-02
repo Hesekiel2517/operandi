@@ -28,8 +28,11 @@ Last comes **(Add Selection)**.
   after it, beside the step's tab. **Selection Row** holds **Enable**,
   **Invert** and **Blend Mode**, which belong to that row under that
   step, not to the selection itself, so a shared selection can **Add**
-  on one step and **Subtract** on another. **Remove Selection** takes the
-  row out. Below, **Selection** holds the selection's own values.
+  on one step and **Subtract** on another. **Convert From** (also the
+  row's own) makes the selection pick in another kind, **Polygons**,
+  **Edges** or **Points**, and hands the result over in the step's kind,
+  by the rules below: say, a **Select by Index** of edges that feeds a
+  polygon step. **Remove Selection** takes the row out. Below, **Selection** holds the selection's own values.
 - The step's own tab lists its selections; click one to bring its tab
   up, or use **Add Selection…**.
 
@@ -124,7 +127,8 @@ Positions and sizes are in the mesh's own space.
 
 A rule picks in its own kind and hands it over in the step's kind. An
 edge is picked when one of its polygons is, a polygon when one of its
-edges is, and a point when it lies on a picked polygon or edge.
+edges is, and a point when it lies on a picked polygon or edge. Picked
+points hand over the edges and polygons whose points are all picked.
 **Select by Previous Operation** and **Select by Selection Set** work the
 same way. When a stack has more than one step of a kind, the stack and
 the **Source Item** list number them from the bottom (**Polygon Bevel**,

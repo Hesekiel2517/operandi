@@ -18,6 +18,7 @@ use crate::*;
 use operandi_core::mesh_stack_editor::{OpRef, OpRow, SelOpEdit};
 use operandi_core::meshop_selection::{Blend, SelKind, SelOp};
 use operandi_core::meshop_selection_items::SelLink;
+use operandi_core::meshop_types::SelElement;
 
 /// The Mesh Stack list's state for its ops' input rows.
 #[derive(Default)]
@@ -90,12 +91,14 @@ fn row_summary(link: &SelLink) -> String {
     if !link.enable {
         return "Off: skipped".into();
     }
-    let blend = link.blend.label();
+    let mut out = link.blend.label().to_owned();
     if link.invert {
-        format!("{blend}, inverted")
-    } else {
-        blend.to_owned()
+        out.push_str(", inverted");
     }
+    if let Some(from) = link.convert {
+        out.push_str(&format!(", from {}", from.plural()));
+    }
+    out
 }
 
 /// `op`'s rows as (tab name, row), bottom first. A tab is named after its
@@ -482,6 +485,24 @@ fn row_settings(ui: &mut egui::Ui, s: &mut SelOp) {
             &blends,
             "How it combines with the selections below it: Override uses only this one, Add \
              joins, Subtract takes out, Multiply keeps the overlap",
+        );
+        // MSS-70: picks in another kind, handed over in the op's.
+        let kinds = [
+            (None, "(none)"),
+            (Some(SelElement::Polygon), "Polygons"),
+            (Some(SelElement::Edge), "Edges"),
+            (Some(SelElement::Point), "Points"),
+        ];
+        rows::choice_d(
+            ui,
+            "Convert From",
+            &mut s.convert,
+            &None,
+            &kinds,
+            "Pick in another kind, then convert to this operation's: an edge counts when one \
+             of its polygons is picked, a polygon when one of its edges is, a point when it is \
+             on a picked polygon or edge. Points convert to the edges and polygons they fully \
+             cover",
         );
     });
 }

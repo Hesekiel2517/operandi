@@ -263,6 +263,64 @@ fn linking_an_existing_item_shares_it() {
     );
 }
 
+/// MSS-70: Convert From picks in another kind and hands the result over
+/// in the op's kind; it belongs to the row, saves and undoes.
+#[test]
+fn convert_from_picks_in_another_kind() {
+    let m = cube_mesh();
+    let from = |s: SelOp, k: SelElement| SelOp {
+        convert: Some(k),
+        ..s
+    };
+    // Edge 0 as polygons: the two polygons that share it.
+    let got = resolve(
+        &[from(index("0"), SelElement::Edge)],
+        &m,
+        SelElement::Polygon,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(got.len(), 2);
+    // Polygon 0 as points: its four corners.
+    let got = resolve(
+        &[from(index("0"), SelElement::Polygon)],
+        &m,
+        SelElement::Point,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(got.len(), 4);
+    // Converting from the op's own kind changes nothing.
+    let same = resolve(
+        &[from(index("2"), SelElement::Polygon)],
+        &m,
+        SelElement::Polygon,
+    );
+    assert_eq!(same.unwrap().unwrap(), [2]);
+    // Point 7 on its own covers no edge (an edge needs both its points).
+    let got = resolve(&[from(index("7"), SelElement::Point)], &m, SelElement::Edge)
+        .unwrap()
+        .unwrap();
+    assert!(got.is_empty(), "one point covers no edge");
+    // On an op: the row's own setting, saved and undone.
+    let (mut e, a) = cube_stack();
+    let tri = add(&mut e, a, TRI);
+    add_row(&mut e, tri, index("0"));
+    assert_eq!(faces(&e, a), 6 + 1);
+    e.dispatch(Command::MeshOpSelOp {
+        op: tri,
+        edit: SelOpEdit::Set(0, from(index("0"), SelElement::Edge)),
+    })
+    .unwrap();
+    assert_eq!(op(&e, tri).selection[0].convert, Some(SelElement::Edge));
+    assert_eq!(faces(&e, a), 6 + 2);
+    let back = persistence::decode(&persistence::encode(&e.scene).unwrap()).unwrap();
+    assert_eq!(back, e.scene);
+    e.dispatch(Command::Undo).unwrap();
+    assert_eq!(op(&e, tri).selection[0].convert, None);
+    assert_eq!(faces(&e, a), 6 + 1);
+}
+
 /// MSS-22: removing a row keeps its item; deleting the op deletes the
 /// items nothing else uses, and keeps the shared ones.
 #[test]
