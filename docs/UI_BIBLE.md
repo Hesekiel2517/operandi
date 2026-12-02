@@ -1109,8 +1109,8 @@ TMB-32, TMB-43..45.
   the set's tabs, and keys stay off unless the form's "Keys in Compact" is
   on (the maintainer, 2026-11-30).
 - **TMB-05** Changing mode never changes the active tool or the shown tab.
-- **TMB-06..08** (revised 2026-12-02, Sylvain's proposal, awaiting the
-  maintainer's OK) In Open and Compact the strip is part of the tool bar:
+- **TMB-06..08** (revised 2026-12-02, Sylvain's proposal, the
+  maintainer's OK 2026-12-02) In Open and Compact the strip is part of the tool bar:
   it runs down the right side of the tools it switches, from under the
   rows every tab shares (the Transform row) to where Tool Properties
   starts, and Tool Properties takes the bar's full width below it. It
@@ -1125,7 +1125,7 @@ TMB-32, TMB-43..45.
   icon wide, still one per row); with names the pop-out is as wide as
   the longest tool name in the set's tabs needs, as Compact's column
   with names (was a quarter narrower than the bar in Open; Sylvain,
-  2026-12-02, awaiting the maintainer's OK); it shows no keys on its buttons
+  2026-12-02, the maintainer's OK 2026-12-02); it shows no keys on its buttons
   (they stay in the tooltips). The pop-out is centred on the hovered tab
   but stays inside the view, below its header row, is only as tall as its
   tools (taller than the view, it scrolls) and opens in place without a
@@ -1162,8 +1162,8 @@ TMB-32, TMB-43..45.
 - **TMB-23 / TMB-26** No "tool bar style" preference and no second code
   path for an old style. (The button style of TMB-03 / TMB-04 is a
   per-layout setting, not a preference.)
-- **TMB-25** (retired 2026-12-02 with TMB-06's revision, awaiting the
-  maintainer's OK) The tabs always show, so Preferences has no
+- **TMB-25** (retired 2026-12-02 with TMB-06's revision, the
+  maintainer's OK 2026-12-02) The tabs always show, so Preferences has no
   "Auto-hide tool tabs" switch or hide delay; `operandi.toolbox.pinTabs`
   stays for old scripts and changes nothing.
 - **TMB-28** The Transform row, Mesh Cleanup and New Mesh show only in
