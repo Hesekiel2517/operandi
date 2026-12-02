@@ -39,6 +39,7 @@ type a value or click **Apply**.
 | Red handle, sideways | Change **Inset**: how far the cap's edges move in. |
 | Left drag away from the handles | Up and down changes **Shift**; left and right changes **Inset**. |
 | Right drag away from the handles, sideways | Change **Segments** by one every few pixels. |
+| Middle click or drag, after a bevel | Keep the bevel and make another on its cap with the same **Shift** and **Inset**; a drag then changes the new bevel's **Shift**. |
 
 Rest the pointer on a handle to see what it does.
 
