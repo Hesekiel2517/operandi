@@ -826,33 +826,10 @@ impl Operandi {
                                 if !self.editor_input_allowed(ui.ctx()) {
                                     return;
                                 }
-                                let escape = ui.input(|i| i.key_pressed(Key::Escape));
-                                if escape && (response.has_focus() || response.lost_focus()) {
-                                    // UIC-51: Esc puts the old value back.
-                                    self.item_field_owner = None;
-                                    self.field_errors.remove(&format!("item-{key}"));
-                                    response.surrender_focus();
-                                    return;
-                                }
-                                let enter = (response.has_focus() || response.lost_focus())
-                                    && ui.input(|i| i.key_pressed(Key::Enter));
-                                // #159, UIC-51: Tab (which moves focus to the
-                                // next field) and a click elsewhere accept the
-                                // typed value too, not only Enter. Leaving a
-                                // field whose text wasn't changed writes nothing,
-                                // so tabbing through doesn't round the values.
-                                let left_edited = crate::numeric_tab::accepted(&response)
-                                    && self.item_fields.get(&key)
-                                        != Some(&item_field_text(&selected, item, prefix, axis));
-                                if enter || left_edited {
-                                    let text = self.item_fields[&key].clone();
-                                    if text == crate::form::rows::MIXED || text.trim().is_empty() {
-                                        // Untouched "(mixed)" (or emptied):
-                                        // nothing to write.
-                                        self.item_field_owner = None;
-                                        response.surrender_focus();
-                                        return;
-                                    }
+                                let shown = item_field_text(&selected, item, prefix, axis);
+                                if let Some(text) =
+                                    self.item_field_entry(ui, &response, &key, &shown)
+                                {
                                     self.fold_serial = self.fold_serial.wrapping_add(1);
                                     let gesture = 0x17E5_0000_0000_0000 ^ self.fold_serial;
                                     // UIC-57: how Enter is pressed picks the link
@@ -890,6 +867,41 @@ impl Operandi {
                 );
             }
         }
+    }
+
+    /// What a focused Item Transform field writes this frame, if anything
+    /// (UIC-51). Esc puts the old value back. Enter writes; so do Tab (it
+    /// moves focus to the next field) and a click elsewhere (#159), but
+    /// only when the text was changed from `shown`, so tabbing through
+    /// doesn't round the values. An untouched "(mixed)" or an emptied
+    /// field writes nothing.
+    fn item_field_entry(
+        &mut self,
+        ui: &Ui,
+        response: &egui::Response,
+        key: &str,
+        shown: &str,
+    ) -> Option<String> {
+        let active = response.has_focus() || response.lost_focus();
+        if active && ui.input(|i| i.key_pressed(Key::Escape)) {
+            self.item_field_owner = None;
+            self.field_errors.remove(&format!("item-{key}"));
+            response.surrender_focus();
+            return None;
+        }
+        let enter = active && ui.input(|i| i.key_pressed(Key::Enter));
+        let left_edited = crate::numeric_tab::accepted(response)
+            && self.item_fields.get(key).map(String::as_str) != Some(shown);
+        if !enter && !left_edited {
+            return None;
+        }
+        let text = self.item_fields[key].clone();
+        if text == crate::form::rows::MIXED || text.trim().is_empty() {
+            self.item_field_owner = None;
+            response.surrender_focus();
+            return None;
+        }
+        Some(text)
     }
 
     fn item_properties(&mut self, ui: &mut Ui, tab: &str) {

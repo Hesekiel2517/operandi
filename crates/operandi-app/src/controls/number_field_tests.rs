@@ -502,15 +502,17 @@ fn tabbing_past_or_escaping_an_item_field_changes_nothing() {
     );
 }
 
-/// #159: a click elsewhere accepts the typed value too.
+/// #159: a click elsewhere (here another field) accepts the typed value too.
 #[test]
 fn a_click_away_accepts_an_item_transform_field() {
     let (mut a, ctx, id) = item_app();
     let field = a.field_rects["item-translation2"].center();
     click(&mut a, &ctx, field, Modifiers::NONE);
     a.item_fields.insert("translation2".into(), "4".into());
-    // An empty spot of the Properties panel, below its rows.
-    let away = pos2(field.x, SIZE.y - 40.);
+    // Click another field (Position X). Below the rows the panel now
+    // holds the Shear rows and the Reset and Freeze buttons, so there is
+    // no reliably empty spot to click there.
+    let away = a.field_rects["item-translation0"].center();
     click(&mut a, &ctx, away, Modifiers::NONE);
     settle(&mut a, &ctx);
     assert_eq!(position(&a, id), DVec3::new(0., 0., 4.), "{}", a.status);
