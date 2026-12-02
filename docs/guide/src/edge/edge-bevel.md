@@ -11,10 +11,10 @@
 2. Press **B** (Edge Bevel), or click **Edge Bevel** or **Edge Chamfer**. The handles show at once on the selection.
 3. Drag the arrow, drag in the view, or type the **Inset**.
 4. Middle-click to bevel again, with the same values, on the edges the
-   bevel selected. The bevel selects its whole strip, ends included, so at
-   the same width the repeat often can't be made; the status line then
-   says why and nothing changes. Edge Chamfer selects nothing, so it has
-   nothing to repeat on.
+   bevel selected (its whole strip, ends included); a middle drag then
+   changes the new bevel's **Depth**. When the same bevel can't be made on
+   those edges, the status line says why and nothing changes. Edge Chamfer
+   selects nothing, so it has nothing to repeat on.
 5. Press **Q**, or click **Drop Tool**, to keep the result. **Cancel** takes it back.
 
 ![The same edge cut flat with Edge Chamfer, 0.15 m](../images/edge-chamfer.png)

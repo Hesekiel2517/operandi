@@ -238,48 +238,88 @@ fn nothing_made_yet_repeats_nothing() {
     }
 }
 
-/// MR-Q2: Edge Bevel selects every edge of its strips, rungs included,
-/// and the same Width on a rung (twice the Width long) closes it up, so
-/// the repeat is refused: nothing changes and the status line says why.
-#[test]
-fn edge_bevel_refused_repeat_changes_nothing() {
-    let mut rig = Rig::new(Mode::Edge);
-    rig.stepped(Tool::EdgeBevel, |p| p.chamfer.offset = 0.04);
-    let one = counts(&rig);
-    let mesh = rig.a.editor.scene.active().unwrap().mesh.clone();
-    rig.middle_click();
-    assert_eq!(counts(&rig), one);
-    assert_eq!(rig.a.editor.scene.active().unwrap().mesh, mesh);
-    assert!(rig.a.status.starts_with("Edge Bevel"), "{}", rig.a.status);
-    assert_eq!(rig.tool(), Some(Tool::EdgeBevel));
-    // One Undo still takes back the bevel itself.
-    rig.a.run(Command::Undo);
-    rig.frame(vec![]);
-    assert_eq!(counts(&rig), (16, 9), "{}", rig.a.status);
+/// A 1 m cube with one top edge selected (MR-03a's case).
+fn box_with_top_edge(rig: &mut Rig) {
+    let m = operandi_core::cube_geometry(DVec3::ZERO, DVec3::ONE).unwrap();
+    let top = |v: u32| m.vertices[v as usize].y > 0.;
+    let edge = m
+        .edges()
+        .into_iter()
+        .find(|&(a, b)| {
+            top(a) && top(b) && (m.vertices[a as usize].z - m.vertices[b as usize].z).abs() < 1e-9
+        })
+        .unwrap();
+    rig.a.editor.scene.active_mut().unwrap().mesh = m.into();
+    rig.a.editor.scene.selection.edges = vec![edge];
 }
 
-/// Without a repeat, Edge Bevel's middle drag still changes the current
-/// bevel's Depth (its drag-layer row), as before.
+/// MR-03a (measured): on a box edge, the repeat bevels the whole strip
+/// the first bevel selected, its end rungs included: 10 points / 7
+/// polygons, then 14 / 11 with all 12 new strip edges selected. A Width
+/// over half a rung's length works too.
 #[test]
-fn edge_bevel_middle_drag_without_a_repeat_changes_depth() {
+fn edge_bevel_repeats_on_the_whole_strip() {
+    for width in [0.1, 0.3] {
+        let mut rig = Rig::new(Mode::Edge);
+        box_with_top_edge(&mut rig);
+        rig.stepped(
+            Tool::EdgeBevel,
+            if width == 0.1 {
+                |p: &mut Parameters| p.chamfer.offset = 0.1
+            } else {
+                |p: &mut Parameters| p.chamfer.offset = 0.3
+            },
+        );
+        assert_eq!(counts(&rig), (10, 7), "{}", rig.a.status);
+        assert_eq!(rig.a.editor.scene.selection.edges.len(), 4);
+        rig.middle_click();
+        assert_eq!(counts(&rig), (14, 11), "{width}: {}", rig.a.status);
+        assert_eq!(rig.a.editor.scene.selection.edges.len(), 12, "{width}");
+        assert_eq!(rig.params().chamfer.offset, width);
+    }
+}
+
+/// MR-04: after a repeat, Edge Bevel's middle drag drives its middle row
+/// (Depth) on the new bevel; the Width carries over. (Depth needs more
+/// than one row, so with this one-row bevel the field says so.)
+#[test]
+fn edge_bevel_middle_drag_drives_the_repeat_s_depth() {
     let mut rig = Rig::new(Mode::Edge);
-    // Depth needs more than one row.
+    box_with_top_edge(&mut rig);
+    let first = rig.stepped(Tool::EdgeBevel, |p| p.chamfer.offset = 0.1);
+    let corner = rig.corner();
+    rig.middle_drag(corner, vec2(-60., 0.));
+    assert_eq!(counts(&rig), (14, 11), "{}", rig.a.status);
+    assert_eq!(rig.params().chamfer.offset, first.chamfer.offset);
+    assert!(rig.a.status.starts_with("Depth"), "{}", rig.a.status);
+}
+
+/// On the flat grid's middle edge our Edge Bevel can't bevel the strip's
+/// short end edges at the same Width, so the repeat is refused: nothing
+/// changes, the status line says why, and the middle drag still changes
+/// the current bevel's Depth, as before.
+#[test]
+fn a_refused_edge_bevel_repeat_changes_nothing() {
+    let mut rig = Rig::new(Mode::Edge);
     let first = rig.stepped(Tool::EdgeBevel, |p| {
         p.chamfer.offset = 0.04;
         p.chamfer.segments = 3;
     });
     let one = counts(&rig);
+    let mesh = rig.a.editor.scene.active().unwrap().mesh.clone();
+    rig.middle_click();
+    assert_eq!(rig.a.editor.scene.active().unwrap().mesh, mesh);
+    assert!(rig.a.status.starts_with("Edge Bevel"), "{}", rig.a.status);
+    assert_eq!(rig.tool(), Some(Tool::EdgeBevel));
     let corner = rig.corner();
-    // Depth starts at its 100 % top: drag left for less.
     rig.middle_drag(corner, vec2(-60., 0.));
     assert_eq!(counts(&rig), one, "{}", rig.a.status);
-    let second = rig.params();
-    assert_eq!(second.chamfer.offset, first.chamfer.offset);
-    assert_ne!(
-        second.chamfer.depth, first.chamfer.depth,
-        "{}",
-        rig.a.status
-    );
+    assert_ne!(rig.params().chamfer.depth, first.chamfer.depth);
+    // One Undo takes back the Depth drag, not the bevel.
+    rig.a.run(Command::Undo);
+    rig.frame(vec![]);
+    assert_eq!(counts(&rig), one, "{}", rig.a.status);
+    assert_eq!(rig.params().chamfer.depth, first.chamfer.depth);
 }
 
 /// MR-04 (provisional MR-Q1): Inset's middle drag drives what its left
