@@ -257,6 +257,11 @@ pub struct ItemGeometry {
     /// (`Resident::release`): they are empty, and the item draws from the
     /// card's copy until it is built again.
     pub released: bool,
+    /// Built in the mesh's own space (`OWN_SPACE_POLYGONS`) rather than at
+    /// one item's place: every item that shows the mesh with this look
+    /// draws these lists through its own placement, and the graphics card
+    /// keeps them once for all of them (gpu.rs `sync_items`).
+    pub shared: bool,
 }
 
 impl ItemGeometry {
@@ -268,6 +273,7 @@ impl ItemGeometry {
             clear: self.clear,
             cut: self.cut,
             released: true,
+            shared: self.shared,
             ..Default::default()
         }
     }
@@ -922,6 +928,27 @@ impl MaterialLooks {
     }
     fn flat(&self, tag: &str) -> bool {
         self.all_flat || (!self.flat.is_empty() && self.flat.contains(Self::key(tag)))
+    }
+    /// Whether items `a` and `b`, both showing `mesh`, give its every
+    /// polygon the same surface, so geometry built for one draws the
+    /// other. They differ when a group masks by one of the items (or its
+    /// parents), or a layer is placed in the world rather than on the
+    /// item (a locator off the item, a graph reading world coordinates).
+    fn same_looks(&self, a: u64, b: u64, mesh: &Mesh) -> bool {
+        if a == b || self.tree.is_none() {
+            return true;
+        }
+        let mut seen = std::collections::HashSet::new();
+        mesh.faces.iter().enumerate().all(|(f, face)| {
+            let context = (
+                face.material.as_str(),
+                face.part.as_deref(),
+                self.set_mask(mesh, f),
+            );
+            !seen.insert(context)
+                || self.surface(a, context.0, context.1, context.2)
+                    == self.surface(b, context.0, context.1, context.2)
+        })
     }
     /// The masked selection sets polygon `f` of `mesh` is in. Zero (and no
     /// work) when no group masks by a selection set.
@@ -1663,6 +1690,14 @@ struct Entry {
     /// mesh or polygon selection changed, nothing else. Such an item keeps
     /// its lists for the next edit to patch (`Resident::release`).
     edited: Option<u64>,
+    /// The items drawing one set of shared lists (`ItemGeometry::shared`)
+    /// have the same pool; 0 for lists built at the item's own place.
+    pool: u64,
+    /// The item left its pool for an edit the others didn't show (a drag
+    /// on one Mesh Instance): it keeps the copy that gave it while it is
+    /// being edited, and takes the others' lists again once it isn't
+    /// (`Resident::item_patched`).
+    own: bool,
 }
 
 /// Frames an edited item nobody has selected keeps its lists after its last
@@ -1855,6 +1890,23 @@ pub struct Resident {
     pending: u64,
     /// Items whose lists were given back so far (tests).
     releases: u64,
+    /// The item whose shared lists a mesh was last built or patched into,
+    /// by the mesh's address (`Shared::addr`): where another item showing
+    /// the mesh looks for lists to draw (`sharer`).
+    by_mesh: operandi_core::fxhash::FxHashMap<usize, u64>,
+    /// How many items draw each pool's lists (`Entry::pool`).
+    pool_users: operandi_core::fxhash::FxHashMap<u64, u32>,
+    /// The big mesh each shown item shows this frame, by address, with
+    /// the item its Mesh Instance chain starts at (itself for others), and
+    /// the items being edited (`begin_items`).
+    shown: operandi_core::fxhash::FxHashMap<u64, (usize, u64)>,
+    active: operandi_core::fxhash::FxHashSet<u64>,
+    /// Stands in for lists taken out of an entry while they are patched.
+    vacant: Arc<ItemGeometry>,
+    /// Times an item took another's lists instead of building, and times
+    /// an edit of one item copied shared lists (tests and probes).
+    adoptions: u64,
+    forks: u64,
 }
 
 /// Polygons a frame rebuilds, at most, for items that only moved
@@ -1866,6 +1918,78 @@ pub struct Resident {
 /// long frame. An item over the budget on its own still rebuilds when it
 /// comes first.
 const SETTLE_POLYGONS: usize = 25_000;
+
+/// Polygons from which a mesh's geometry is built once, in the mesh's own
+/// space, and drawn through each item's placement
+/// (`ItemGeometry::shared`): every Mesh Instance and copy that shows the
+/// mesh draws the one build, and moving an item never rebuilds it (a
+/// 486k-quad model took 0.7 s and 1.5 GB per instance, and as long again
+/// each time one was let go after a drag; forum report, 2026-12-02). A
+/// mesh this big alone is over a frame's settle budget, and on the
+/// graphics card has buffers and draw calls of its own anyway
+/// (gpu_arena.rs: a quarter of a shared buffer is about that many quads'
+/// wire). Smaller items stay built at their places, where thousands of
+/// them join a few draw calls.
+pub const OWN_SPACE_POLYGONS: usize = SETTLE_POLYGONS;
+
+/// Whether `item` at `matrix` draws from geometry in its mesh's own space.
+/// A mirrored item doesn't: its triangles are wound the other way, so it
+/// is built at its place as before (as is a flattened or unplaceable one).
+fn own_space(item: &Item, matrix: DMat4) -> bool {
+    item.mesh.faces.len() >= OWN_SPACE_POLYGONS
+        && !reference_drawing()
+        && matrix.is_finite()
+        && matrix.determinant() > OWN_SPACE_FLAT
+}
+/// The least determinant (volume scale) a placement may have for geometry
+/// in the mesh's own space to be drawn through it: below it the normals'
+/// inverse transpose is not usable in single precision.
+const OWN_SPACE_FLAT: f64 = 1e-12;
+
+/// `drawn`, built in the mesh's own space, as drawn by an item at `matrix`.
+fn placed((geometry, generation, patch, d): Drawn, matrix: DMat4) -> Drawn {
+    (
+        geometry,
+        generation,
+        patch,
+        (matrix * d.as_dmat4()).as_mat4(),
+    )
+}
+
+/// What a build reads besides the item, its place and its key: its
+/// subdivision surface, evaluated or as patches, and the scene's smoothing.
+struct BuildInputs<'a> {
+    smooth: Option<&'a crate::subdivision_view::Evaluated>,
+    patches: Option<&'a Arc<operandi_core::subdivision::patches::PatchNet>>,
+    smoothing: &'a SmoothingSettings,
+}
+
+/// The other items drawing the lists an edit is about to change.
+enum Others {
+    /// None: the lists are the item's alone.
+    None,
+    /// They show the edited mesh too (the edit reached every Mesh
+    /// Instance): the lists are patched once and they follow.
+    Follow(Vec<u64>),
+    /// They don't (a drag shows on the dragged instance only until it is
+    /// let go, or only this item's selection changed): the item leaves
+    /// with a copy; `.0` is one of those staying.
+    Stay(u64),
+}
+
+/// Lines `Resident::by_mesh` may hold beyond two a pool before the ones
+/// for meshes no longer shown are dropped.
+const BY_MESH_SLACK: usize = 16;
+
+/// One item fewer draws pool `pool`'s lists.
+fn leave(users: &mut operandi_core::fxhash::FxHashMap<u64, u32>, pool: u64) {
+    if let Some(n) = users.get_mut(&pool) {
+        *n -= 1;
+        if *n == 0 {
+            users.remove(&pool);
+        }
+    }
+}
 
 /// The vertex map the Vertex Map style shows: the first color map, else
 /// the first weight map (provisional: Operandi has no "selected map" yet).
@@ -2225,11 +2349,23 @@ impl Resident {
         smoothing: &SmoothingSettings,
         live: bool,
     ) -> (Arc<ItemGeometry>, u64, Option<Patch>, glam::Mat4) {
-        self.item_patched(item, matrix, selection, smooth, None, smoothing, live)
+        self.item_patched(
+            item,
+            matrix,
+            selection,
+            smooth,
+            None,
+            smoothing,
+            live,
+            &|_| false,
+        )
     }
 
     /// `item_placed`, with the item's Subdivision polygons drawn as
-    /// `patches` (their CPU surface `smooth` is then `None`).
+    /// `patches` (their CPU surface `smooth` is then `None`). `on_card`
+    /// says whether the graphics card holds shared lists of a generation
+    /// (gpu.rs `holds_shared`): lists given back (`release`) can be drawn
+    /// by one more item only while it does.
     // One argument per input the geometry depends on, as `build` takes them.
     #[allow(clippy::too_many_arguments)]
     pub fn item_patched(
@@ -2241,6 +2377,7 @@ impl Resident {
         patches: Option<&Arc<operandi_core::subdivision::patches::PatchNet>>,
         smoothing: &SmoothingSettings,
         live: bool,
+        on_card: &dyn Fn(u64) -> bool,
     ) -> Drawn {
         let key = Key {
             smoothing: smoothing.clone(),
@@ -2255,6 +2392,69 @@ impl Resident {
             patched: patches.is_some(),
             tints: tints(),
         };
+        let inputs = BuildInputs {
+            smooth,
+            patches,
+            smoothing,
+        };
+        if !own_space(item, matrix) {
+            return self.drawn_at(item, matrix, key, &inputs, live, false);
+        }
+        // A big mesh (`OWN_SPACE_POLYGONS`): its lists are in the mesh's
+        // own space, so they are right wherever the item is, and another
+        // item's lists for the same mesh and look are as good as its own.
+        let origin = DMat4::IDENTITY;
+        let own = self.items.get(&item.id).is_some_and(|e| e.own);
+        if !own && let Some(drawn) = self.reused(item, &key, origin, false) {
+            return placed(drawn, matrix);
+        }
+        // The item being edited keeps the copy an edit gave it: taking the
+        // others' lists again between drags would copy them at each one.
+        let key = if own && self.active.contains(&item.id) {
+            key
+        } else {
+            match self.adopted(item, key, on_card) {
+                ControlFlow::Break(drawn) => return placed(drawn, matrix),
+                ControlFlow::Continue(key) => key,
+            }
+        };
+        placed(
+            self.drawn_at(item, origin, key, &inputs, false, true),
+            matrix,
+        )
+    }
+
+    /// Before a frame's items are drawn: the big mesh (`OWN_SPACE_POLYGONS`
+    /// and up) each shown item shows, by address (`Shared::addr`), so an
+    /// edit of lists several items draw knows whether the others show it
+    /// too, with the source its Mesh Instance chain starts at (the item
+    /// itself otherwise); and the items being edited, which keep lists of
+    /// their own (`release` keeps their instances' too).
+    pub fn begin_items(
+        &mut self,
+        shown: impl Iterator<Item = (u64, usize, u64)>,
+        active: impl Iterator<Item = u64>,
+    ) {
+        self.shown.clear();
+        self.shown
+            .extend(shown.map(|(id, addr, source)| (id, (addr, source))));
+        self.active.clear();
+        self.active.extend(active);
+    }
+
+    /// `item`'s geometry built at `matrix`: what is cached, an edit
+    /// patched into it, or a new build. `pooled`: `matrix` is the mesh's
+    /// own space, and other items may draw the lists
+    /// (`ItemGeometry::shared`).
+    fn drawn_at(
+        &mut self,
+        item: &Item,
+        matrix: DMat4,
+        key: Key,
+        inputs: &BuildInputs,
+        live: bool,
+        pooled: bool,
+    ) -> Drawn {
         if let Some(drawn) = self.reused(item, &key, matrix, live) {
             return drawn;
         }
@@ -2264,23 +2464,160 @@ impl Resident {
         // once the graphics card holds them.
         let edited = self.is_edit(item.id, &key, matrix);
         let key = if edited {
-            match self.patched_edit(item, matrix, key, smooth, patches, smoothing) {
+            match self.patched_edit(item, matrix, key, inputs) {
                 ControlFlow::Break(drawn) => return drawn,
                 ControlFlow::Continue(key) => key,
             }
         } else {
             key
         };
-        let geometry = Arc::new(build(
+        let mut geometry = build(
             item,
             matrix,
             &key.selected,
-            smooth,
-            patches,
-            smoothing,
+            inputs.smooth,
+            inputs.patches,
+            inputs.smoothing,
             &key.materials,
-        ));
-        self.keep_built(item.id, key, matrix, geometry, edited)
+        );
+        geometry.shared = pooled;
+        self.keep_built(item.id, key, matrix, Arc::new(geometry), edited)
+    }
+
+    /// Another item's shared lists for the mesh and look `item` shows,
+    /// taken as `item`'s own instead of building them again: a Mesh
+    /// Instance, or a copy that still shares its source's mesh. Gives the
+    /// key back when there are none to take.
+    fn adopted(
+        &mut self,
+        item: &Item,
+        key: Key,
+        on_card: &dyn Fn(u64) -> bool,
+    ) -> ControlFlow<Drawn, Key> {
+        let found = self.sharer(item.id, &key).and_then(|from| {
+            let source = self.items.get(&from)?;
+            // Lists given back can't be uploaded for one more item: the
+            // card must still hold them.
+            let usable = !source.geometry.released || on_card(source.generation);
+            (usable && key.materials.same_looks(from, item.id, &item.mesh)).then(|| {
+                (
+                    source.geometry.clone(),
+                    source.generation,
+                    source.fill_corners,
+                    source.pool,
+                )
+            })
+        });
+        let Some((geometry, generation, fill_corners, pool)) = found else {
+            // Nothing to go back to: its copy is simply its own now, and
+            // the one for others to take.
+            if let Some(e) = self.items.get_mut(&item.id).filter(|e| e.own) {
+                e.own = false;
+                self.register(item.id);
+            }
+            return ControlFlow::Continue(key);
+        };
+        if !geometry.released {
+            self.listed.insert(item.id);
+        }
+        self.adoptions += 1;
+        self.put(
+            item.id,
+            Entry {
+                key,
+                matrix: DMat4::IDENTITY,
+                geometry: geometry.clone(),
+                generation,
+                fill_corners,
+                edited: None,
+                pool,
+                own: false,
+            },
+        );
+        ControlFlow::Break((geometry, generation, None, glam::Mat4::IDENTITY))
+    }
+
+    /// An item other than `id` whose shared lists were built for `key`:
+    /// the one registered for the mesh, or, when that one is gone or
+    /// shows another mesh by now, any other (found once, then registered).
+    fn sharer(&mut self, id: u64, key: &Key) -> Option<u64> {
+        let addr = key.mesh.0.addr();
+        let &from = self.by_mesh.get(&addr)?;
+        let fits = |other: u64, e: &Entry| other != id && e.pool != 0 && e.key == *key;
+        match self.items.get(&from) {
+            Some(e) if e.key.mesh.0.addr() == addr => fits(from, e).then_some(from),
+            _ => {
+                let found = self
+                    .items
+                    .iter()
+                    .find(|(other, e)| e.key.mesh.0.addr() == addr && fits(**other, e))
+                    .map(|(other, _)| *other);
+                match found {
+                    Some(found) => self.by_mesh.insert(addr, found),
+                    None => self.by_mesh.remove(&addr),
+                };
+                found
+            }
+        }
+    }
+
+    /// Caches `entry` as item `id`'s, keeping count of each pool's items.
+    fn put(&mut self, id: u64, entry: Entry) {
+        let pool = entry.pool;
+        if pool != 0 {
+            *self.pool_users.entry(pool).or_default() += 1;
+        }
+        if let Some(old) = self.items.insert(id, entry) {
+            leave(&mut self.pool_users, old.pool);
+        }
+    }
+
+    /// Registers item `id`'s shared lists as the ones to take for its
+    /// mesh, unless they carry a polygon selection of its own.
+    fn register(&mut self, id: u64) {
+        let Some(e) = self.items.get(&id) else {
+            return;
+        };
+        // Nor a copy an edit set apart (`Entry::own`): the others would
+        // join it, and its next edit would have to copy the lists again.
+        if e.pool == 0 || e.own || e.key.selected.is_some() {
+            return;
+        }
+        self.by_mesh.insert(e.key.mesh.0.addr(), id);
+        // Meshes no longer shown leave their lines behind.
+        if self.by_mesh.len() > 2 * self.pool_users.len() + BY_MESH_SLACK {
+            let items = &self.items;
+            self.by_mesh.retain(|addr, id| {
+                items
+                    .get(id)
+                    .is_some_and(|e| e.pool != 0 && e.key.mesh.0.addr() == *addr)
+            });
+        }
+    }
+
+    /// The other items drawing item `id`'s lists, and whether they follow
+    /// an edit that leaves it showing the mesh at `addr` with the same
+    /// polygon selection as before (`same_selection`).
+    fn others(&self, id: u64, addr: usize, same_selection: bool) -> Others {
+        let pool = self.items.get(&id).map_or(0, |e| e.pool);
+        if self.pool_users.get(&pool).is_none_or(|&n| n < 2) {
+            return Others::None;
+        }
+        let others: Vec<u64> = self
+            .items
+            .iter()
+            .filter(|(other, e)| **other != id && e.pool == pool)
+            .map(|(other, _)| *other)
+            .collect();
+        let follow = same_selection
+            && others
+                .iter()
+                .all(|o| self.shown.get(o).is_some_and(|s| s.0 == addr));
+        match others.first() {
+            None => Others::None,
+            Some(_) if follow => Others::Follow(others),
+            Some(&first) => Others::Stay(first),
+        }
     }
 
     /// The cached geometry when nothing it depends on changed: as it is,
@@ -2381,31 +2718,49 @@ impl Resident {
         item: &Item,
         matrix: DMat4,
         key: Key,
-        smooth: Option<&crate::subdivision_view::Evaluated>,
-        patches: Option<&Arc<operandi_core::subdivision::patches::PatchNet>>,
-        smoothing: &SmoothingSettings,
+        inputs: &BuildInputs,
     ) -> ControlFlow<Drawn, Key> {
+        let Some(entry) = self.items.get(&item.id) else {
+            return ControlFlow::Continue(key);
+        };
+        let Some(dirty) = Self::edit_polygons(entry, item, &key, inputs.smooth.is_some()) else {
+            return ControlFlow::Continue(key);
+        };
+        let same_selection = entry.key.selected == key.selected;
+        // Shared lists: the other items drawing them follow the edit, or
+        // this one leaves them with a copy (`Others`).
+        let others = self.others(item.id, key.mesh.0.addr(), same_selection);
+        if let Others::Follow(ids) = &others {
+            // Their holds go, so the lists are patched, not copied.
+            for id in ids {
+                if let Some(e) = self.items.get_mut(id) {
+                    e.geometry = self.vacant.clone();
+                }
+            }
+        }
         let Some(entry) = self.items.get_mut(&item.id) else {
             return ControlFlow::Continue(key);
         };
-        let Some(dirty) = Self::edit_polygons(entry, item, &key, smooth.is_some()) else {
-            return ControlFlow::Continue(key);
-        };
         let from = entry.generation;
-        let same_selection = entry.key.selected == key.selected;
         let geometry = Arc::make_mut(&mut entry.geometry);
         let Some(work) = patch(
             geometry,
             item,
             matrix,
             &key.selected,
-            smooth,
-            patches,
-            smoothing,
+            inputs.smooth,
+            inputs.patches,
+            inputs.smoothing,
             &key.materials,
             &dirty,
             same_selection,
         ) else {
+            // Built again: the others take that build when they draw.
+            if let Others::Follow(ids) = others {
+                for id in ids {
+                    self.forget(id);
+                }
+            }
             return ControlFlow::Continue(key);
         };
         self.patched_pieces += work.pieces;
@@ -2426,15 +2781,42 @@ impl Resident {
         self.next_generation = fresh_generation();
         self.patches += 1;
         self.patched_polygons += dirty.len() as u64;
-        entry.generation = self.next_generation;
+        let generation = self.next_generation;
+        let edited = self.settle_pass.or(Some(0));
+        let was = entry.key.mesh.0.addr();
+        entry.generation = generation;
         entry.key = key;
-        entry.edited = self.settle_pass.or(Some(0));
-        ControlFlow::Break((
-            entry.geometry.clone(),
-            entry.generation,
-            Some(ranges),
-            glam::Mat4::IDENTITY,
-        ))
+        entry.edited = edited;
+        let (geometry, mesh) = (entry.geometry.clone(), entry.key.mesh.clone());
+        match others {
+            Others::None => {}
+            Others::Follow(ids) => {
+                for id in ids {
+                    if let Some(e) = self.items.get_mut(&id) {
+                        e.geometry = geometry.clone();
+                        e.generation = generation;
+                        e.key.mesh = mesh.clone();
+                        e.edited = edited;
+                        self.listed.insert(id);
+                    }
+                }
+            }
+            Others::Stay(other) => {
+                // A pool of its own; the card's copy is the others' too,
+                // so the whole copy goes up instead of the changed blocks.
+                self.forks += 1;
+                leave(&mut self.pool_users, entry.pool);
+                entry.pool = generation;
+                entry.own = true;
+                self.pool_users.insert(generation, 1);
+                if self.by_mesh.get(&was) == Some(&item.id) {
+                    self.by_mesh.insert(was, other);
+                }
+                return ControlFlow::Break((geometry, generation, None, glam::Mat4::IDENTITY));
+            }
+        }
+        self.register(item.id);
+        ControlFlow::Break((geometry, generation, Some(ranges), glam::Mat4::IDENTITY))
     }
 
     /// Caches item `id`'s freshly built `geometry` under a new generation.
@@ -2451,7 +2833,7 @@ impl Resident {
         let generation = self.next_generation;
         self.listed.insert(id);
         self.pending += geometry.bytes();
-        self.items.insert(
+        self.put(
             id,
             Entry {
                 key,
@@ -2460,8 +2842,12 @@ impl Resident {
                 geometry: geometry.clone(),
                 generation,
                 edited: edited.then(|| self.settle_pass.unwrap_or(0)),
+                // Shared lists start a pool, which other items join.
+                pool: if geometry.shared { generation } else { 0 },
+                own: false,
             },
         );
+        self.register(id);
         (geometry, generation, None, glam::Mat4::IDENTITY)
     }
 
@@ -2520,6 +2906,14 @@ impl Resident {
             return;
         }
         let now = self.settle_pass.unwrap_or(0);
+        // The Mesh Instances of an item being edited keep their lists
+        // too: an edit that reaches them patches the lists
+        // (`Others::Follow`) instead of building them again each time.
+        let edited: operandi_core::fxhash::FxHashSet<u64> = active
+            .iter()
+            .filter_map(|id| self.shown.get(id).map(|s| s.1))
+            .collect();
+        let instanced = |id: &u64| self.shown.get(id).is_some_and(|s| edited.contains(&s.1));
         // (last edit, latest first; bytes; item) of those worth keeping.
         let mut wanted = Vec::new();
         let mut go = Vec::new();
@@ -2529,7 +2923,7 @@ impl Resident {
                     let warm = e
                         .edited
                         .is_some_and(|at| now.saturating_sub(at) <= WARM_FRAMES);
-                    if warm || active.contains(&id) {
+                    if warm || active.contains(&id) || instanced(&id) {
                         wanted.push((std::cmp::Reverse(e.edited), e.geometry.bytes(), id));
                     } else {
                         go.push(id);
@@ -2540,15 +2934,23 @@ impl Resident {
         }
         wanted.sort_unstable();
         let mut kept = 0u64;
+        // Lists several items draw count once, and stay for all of them.
+        let mut staying = std::collections::HashSet::new();
         for (i, &(_, bytes, id)) in wanted.iter().enumerate() {
+            let lists = self.items.get(&id).map(|e| Arc::as_ptr(&e.geometry));
+            if lists.is_some_and(|l| staying.contains(&l)) {
+                continue;
+            }
             if i > 0 && kept.saturating_add(bytes) > budget {
                 go.push(id);
             } else {
                 kept = kept.saturating_add(bytes);
+                staying.extend(lists);
             }
         }
         for id in go {
             match self.items.get_mut(&id) {
+                Some(e) if staying.contains(&Arc::as_ptr(&e.geometry)) => continue,
                 Some(e) if !e.geometry.released => {
                     // Not on the card yet: asked again next time.
                     if !holds(id, e.generation) {
@@ -2587,8 +2989,17 @@ impl Resident {
     /// Drops `item`'s cached geometry: built again when next drawn (the
     /// graphics card lost the copy its lists were given back for).
     pub fn forget(&mut self, item: u64) {
-        self.items.remove(&item);
+        if let Some(old) = self.items.remove(&item) {
+            leave(&mut self.pool_users, old.pool);
+        }
         self.listed.remove(&item);
+    }
+
+    /// Times an item drew another's shared lists instead of building its
+    /// own, and times an edit of one item copied shared lists (tests).
+    #[cfg(test)]
+    pub fn sharing(&self) -> (u64, u64) {
+        (self.adoptions, self.forks)
     }
 
     /// How many items' lists have been given back (tests).
@@ -2740,10 +3151,21 @@ impl Resident {
                     ),
                     true,
                 ),
-                None => (triangles, true),
+                // Shared lists are on the card once for their items.
+                None => {
+                    let users = self.pool_users.get(&e.pool).copied().unwrap_or(1);
+                    (triangles.div_ceil(u64::from(users.max(1))), true)
+                }
             };
         }
         let (triangles, _) = self.triangles(item);
+        // Not built yet: a big mesh's lists will be shared by the items
+        // that show it (`OWN_SPACE_POLYGONS`).
+        let triangles = if item.mesh.faces.len() >= OWN_SPACE_POLYGONS {
+            triangles.div_ceil(sharers.max(1))
+        } else {
+            triangles
+        };
         if !lean || !item.elements.locked.is_empty() {
             return (triangles, false);
         }
@@ -2829,7 +3251,14 @@ impl Resident {
         {
             return;
         }
-        self.items.retain(|id, _| live.contains(id));
+        let users = &mut self.pool_users;
+        self.items.retain(|id, e| {
+            let kept = live.contains(id);
+            if !kept {
+                leave(users, e.pool);
+            }
+            kept
+        });
         self.listed.retain(|id| live.contains(id));
         self.dots.retain(|id, _| live.contains(id));
         self.seams.retain(|id, _| live.contains(id));

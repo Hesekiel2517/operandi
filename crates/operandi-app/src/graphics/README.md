@@ -31,7 +31,8 @@ watching.
 `drawing_equivalence_tests.rs` (fast paths draw the same picture),
 `drag_patch_tests.rs`, `subd_gpu_tests.rs`, `material_gpu_tests.rs`
 (viewport vs the shader-tree evaluator), `small_patches_tests.rs`,
-`heavy_mesh_frames_tests.rs`, `list_release_tests.rs`, plus splat and
+`heavy_mesh_frames_tests.rs`, `list_release_tests.rs`,
+`shared_geometry_tests.rs`, plus splat and
 volume draw tests. The `gpu_chunks` tests are among the slowest.
 
 ## Gotchas
@@ -41,5 +42,12 @@ volume draw tests. The `gpu_chunks` tests are among the slowest.
   rebuilds whole buffers per frame will fail the speed guard
   (`tools/tool_speed_guard_tests.rs`).
 - Draw overlays on the GPU, not with CPU hidden-line tests.
+- **Big meshes are in their own space.** A mesh of `OWN_SPACE_POLYGONS`
+  or more (gpu_scene.rs) is built once at the identity and drawn through
+  each item's placement; Mesh Instances and copies that share the mesh
+  share the build and the card's buffers (`shared_geometry_tests.rs`).
+  Smaller items are built at their places. Don't assume an item's cached
+  points are world points: go through `ItemGeometry::built` and the
+  placement the cache returns.
 - The real Apple GPU is only exercised by the Mac merge check; cloud CI
   runs without one.

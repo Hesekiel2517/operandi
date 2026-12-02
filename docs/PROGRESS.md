@@ -5237,3 +5237,12 @@ Beyond Modo, after the idea of Taz's skeleton kit (docs/DEPENDENCIES.md).
 
 - Edge Slide's positive side now comes from the shape (side nearer the mesh's origin) instead of winding and point order: all 16 measured direction cases pass; 5 slanted origin-crossing loops are known differences (SL-Q01).
 - Duplicate (with Segments) built for Edge Slide; Mode Radial/Linear with Direction and Use Handle Vector; Loop Slide is a plain option on edges. Mesh Stack's Edge Slide op uses Duplicate and Segments. Guide page updated.
+
+## 2026-12-02 — Big meshes built once, shared by their instances (branch big-scene-instancing)
+
+- Report: a 486k-quad model lagged badly once instanced. Measured: every Mesh Instance got its own built and uploaded copy of the drawing lists, 0.3 s and about 500 MB of graphics memory each (1.2 GB became 5.2 GB with eight).
+- A mesh of 25,000 polygons or more is now built once, in its own space, and every item that shows it (Mesh Instances, copies still sharing the mesh) draws that one build through its own placement; the graphics card holds it once. Eight instances of that model: 25-45 ms each instead of 300, graphics memory stays at 1.2 GB, nothing built or uploaded. Moving such an item no longer rebuilds its drawing when the tool is dropped.
+- Editing one instance: a drag shows on the dragged item alone until it is let go (as before), so that item takes a copy of the lists at its first drag (one whole upload) and keeps it while it is selected; the others' lists are patched when the edit lands.
+- Unchanged: smaller meshes (built at their places, thousands joining a few draw calls) and mirrored items (built at their places, wound the other way).
+- Provisional: under uneven scale a big mesh's smooth normals are its own normals through the placement's inverse transpose (as drags always drew them), not averaged again in the world.
+- Not in this branch: the picking data is still built per item (0.3 s per instance at the first hover and after each move). Next.

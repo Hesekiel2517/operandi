@@ -243,3 +243,117 @@ fn heavy_instancing_frames() {
         report(&format!("grid700k/{label}_4_items_still"), &mut still);
     }
 }
+
+/// A big mesh shown by several Mesh Instances (forum report, 2026-12-02: a
+/// 486k-quad model lagged badly once instanced): making the instances, a
+/// still frame, an orbit, a hover, then Move-dragging one instance,
+/// letting go and dropping the tool. Prints what each step built and
+/// uploaded, and the memory held.
+/// `cargo test --release -p operandi-app instanced_big_mesh -- --ignored --nocapture`
+/// `OPERANDI_PERF_FILE=<scene>` instances that scene's biggest mesh instead
+/// of the generated grid; `OPERANDI_HEAVY_COPIES` sets how many (8).
+#[test]
+#[ignore = "opt-in whole-frame timings; run in release with --nocapture"]
+fn instanced_big_mesh_frames() {
+    let (b, mut a) = bench();
+    let source = match std::env::var_os("OPERANDI_PERF_FILE") {
+        Some(path) => {
+            a.open(PathBuf::from(path));
+            let biggest = a
+                .editor
+                .scene
+                .items
+                .iter()
+                .max_by_key(|i| i.mesh.faces.len())
+                .expect("a mesh");
+            biggest.id
+        }
+        None => {
+            a.editor.scene.new_mesh().unwrap();
+            // 697 x 697: the report's 486k quads.
+            a.editor.scene.items.last_mut().unwrap().mesh = grid(697, 4.).into();
+            a.editor.scene.items.last().unwrap().id
+        }
+    };
+    let polygons = a.editor.scene.item(source).unwrap().mesh.faces.len();
+    a.run(Command::Mode(Mode::Item));
+    a.frame(false);
+    crate::perf_drags_tests::one("instances/first_frame", b.frame(&mut a, vec![]));
+    b.frame(&mut a, vec![]);
+    let memory = |a: &mut Operandi, label: &str| {
+        // The memory watch reads the card every quarter second.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        a.watch_gpu_memory();
+        println!(
+            "PERF instances/memory {label} card_mb={:.0} lists_mb={:.0} totals={:?}",
+            a.gpu_memory.last.map_or(-1., |s| s.used as f64 / 1e6),
+            a.resident_cache.bytes() as f64 / 1e6,
+            a.rebuild_totals()
+        );
+    };
+    println!("PERF instances/source polygons={polygons}");
+    memory(&mut a, "1_item");
+    let copies = std::env::var("OPERANDI_HEAVY_COPIES")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(8);
+    let mut last = source;
+    for k in 1..=copies {
+        a.editor.scene.select_item(Some(source));
+        let known: std::collections::BTreeSet<u64> =
+            a.editor.scene.items.iter().map(|i| i.id).collect();
+        let t = std::time::Instant::now();
+        a.run(Command::InstanceItems);
+        let command_ms = crate::perf_drags_tests::ms(t);
+        let new = a
+            .editor
+            .scene
+            .items
+            .iter_mut()
+            .find(|i| !known.contains(&i.id))
+            .expect("an instance");
+        new.transform.translation.x += 5. * f64::from(k);
+        last = new.id;
+        let frame = b.frame(&mut a, vec![]);
+        println!("PERF instances/copy{k} command_ms={command_ms:.1} frame_ms={frame:.1}");
+    }
+    memory(&mut a, "with_instances");
+    let mut still: Vec<f64> = (0..10).map(|_| b.frame(&mut a, vec![])).collect();
+    report("instances/still", &mut still);
+    let mut orbit: Vec<f64> = (0..30)
+        .map(|_| {
+            a.camera.yaw += std::f64::consts::TAU / 120.;
+            b.frame(&mut a, vec![])
+        })
+        .collect();
+    report("instances/orbit", &mut orbit);
+    // The pointer over the view: the first hover builds what picking reads.
+    let centre = a.viewport_rect.center();
+    let hover = |b: &Bench, a: &mut Operandi, k: f32| {
+        b.frame(a, vec![Event::PointerMoved(centre + vec2(k, k))])
+    };
+    crate::perf_drags_tests::one("instances/first_hover", hover(&b, &mut a, 0.));
+    crate::perf_drags_tests::one("instances/next_hover", hover(&b, &mut a, 2.));
+    // Move one instance with the tool's handle and let go.
+    a.editor.scene.select_item(Some(last));
+    a.activate(Tool::Move);
+    b.frame(&mut a, vec![]);
+    let place = |a: &Operandi| a.editor.scene.item(last).unwrap().transform.translation;
+    let (from, before) = (place(&a), a.rebuild_totals());
+    let (mut times, release) = drag(&b, &mut a, 30);
+    report("instances/drag_1_instance", &mut times);
+    crate::perf_drags_tests::one("instances/drag_release", release);
+    // After letting go: the hover picks on the moved instance, and
+    // dropping the tool settles its drawing at the new place.
+    crate::perf_drags_tests::one("instances/hover_after_release", hover(&b, &mut a, 4.));
+    let released = a.rebuild_totals();
+    a.run(Command::Drop);
+    crate::perf_drags_tests::one("instances/tool_drop", b.frame(&mut a, vec![]));
+    crate::perf_drags_tests::one("instances/hover_after_drop", hover(&b, &mut a, 6.));
+    println!(
+        "PERF instances/drag moved={} before={before:?} released={released:?} dropped={:?}",
+        place(&a) != from,
+        a.rebuild_totals()
+    );
+    memory(&mut a, "end");
+}
