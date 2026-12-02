@@ -1651,20 +1651,192 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
     ) -> TextureId {
         let size = size.map(|x| x.clamp(1, 8192));
         if let Some(world) = world {
-            let key = world.env_picture.as_ref().map_or(0, |p| p.key);
-            if key != self.env_light.key {
-                self.env_light = match &world.env_picture {
-                    Some(p) => EnvLightGpu::of(&self.state.device, &self.state.queue, p),
-                    None => EnvLightGpu::new(&self.state.device, &self.state.queue),
-                };
-                self.rebuild_scene_group();
+            self.sync_view(view, world);
+        }
+        let (overlay_fill_buffer, overlay_edge_buffer, xray_edge_buffer) =
+            self.overlay_buffers(world);
+        self.ensure_target(view, size);
+        let grids: Vec<_> = grids
+            .iter()
+            .map(|g| self.grid.prepare(&self.state.device, g))
+            .collect();
+        let backdrops_camera = backdrops.camera;
+        let backdrops = self
+            .backdrops
+            .prepare(&self.state.device, &self.state.queue, backdrops);
+        // HDRI stage 2: the environment picture behind everything.
+        let sky = sky.filter(|_| storm.is_none()).map(|s| {
+            self.sky
+                .prepare(&self.state.device, &self.state.queue, &backdrops_camera, s)
+        });
+        // Hydra H4: Storm's picture and depth, under everything else.
+        let storm = storm.map(|s| {
+            self.storm
+                .prepare(&self.state.device, &self.state.queue, view, s)
+        });
+        let under = UnderLayers {
+            grids,
+            backdrops,
+            sky,
+            storm,
+        };
+        let tb = self.snapshot_buffer(triangles);
+        let eb = self.snapshot_buffer(edges);
+        let mut encoder = self
+            .state
+            .device
+            .create_command_encoder(&Default::default());
+        if let Some(world) = world {
+            self.shadow_pass(world, &mut encoder);
+            self.cull_patches(world, &mut encoder);
+        }
+        let size = self.targets[&view].size;
+        let refract = self.refraction(world, size);
+        // Item mode's silhouette (UIC-316): the view's mask, made the
+        // first time it outlines something, and this frame's colours.
+        let outlining =
+            world.filter(|w| !(w.outlined.is_empty() && w.outlined_rollover.is_empty()));
+        if let Some(world) = outlining {
+            self.prepare_outline(view, world, size);
+        }
+        let target = self.targets.get(&view).expect("target allocated above");
+        let views = TargetViews {
+            cv: target.color.create_view(&Default::default()),
+            dv: target.depth.create_view(&Default::default()),
+            mv: target
+                .multisampled
+                .as_ref()
+                .map(|t| t.create_view(&Default::default())),
+        };
+        if let Some(world) = world {
+            self.prepare_kinds(view, world, size, &views.dv, &mut encoder);
+        }
+        let target = self.targets.get(&view).expect("target allocated above");
+        {
+            let mut pass = Self::surface_pass(&mut encoder, &views, refract);
+            let grid_after_solids = self.draw_under(&mut pass, &under, &tb, triangles, world);
+            if let Some(world) = world {
+                self.draw_solids(&mut pass, world, view, &under.grids, grid_after_solids);
+                self.draw_overrides(&mut pass, world, view);
+                // Viewport transparency (VT-01..05): see-through polygons
+                // after every solid one, the farthest item first and each
+                // item's far side before its near side; each side dims and
+                // tints what is behind it, then adds its own light. No
+                // depth is written, so what lies behind keeps its wire and
+                // selection (drawn in the next pass).
+                if refract {
+                    // End the pass (resolving it), keep the picture so far,
+                    // and go on drawing over it.
+                    drop(pass);
+                    pass = self.see_through_pass(&mut encoder, target, size, &views);
+                    pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+                    pass.set_bind_group(2, &self.scene_group, &[]);
+                }
+                self.draw_glass(&mut pass, world, view);
+                self.draw_overlay_fill(&mut pass, world, view, &overlay_fill_buffer);
             }
-            self.sync_resident(world);
-            let bytes: Vec<u8> = world.camera.iter().flat_map(|f| f.to_le_bytes()).collect();
-            if !self.cameras.contains_key(&view) {
-                let buffer = self.state.device.create_buffer(&wgpu::BufferDescriptor {
+        }
+        // Item kinds' blended parts (VDB Volumes), after every surface and
+        // before the wire: no depth attachment, the scene's depth is read
+        // in their shaders (item_kinds_gpu.rs).
+        if world.is_some() && self.kinds.iter().any(|k| k.blends(view)) {
+            self.blended_kinds_pass(view, &views, &mut encoder);
+        }
+        if let Some(world) = outlining
+            && let Some(outline) = &target.outline
+        {
+            self.outline_mask_pass(world, view, outline, &views.dv, &mut encoder);
+        }
+        {
+            let mut pass = Self::wire_pass(&mut encoder, &views, self.read_only_depth);
+            // Cached wireframes first, so this frame's component highlights
+            // and the rollover land on top.
+            if let Some(world) = world {
+                let outlined = outlining.and(target.outline.as_ref());
+                self.draw_wires(&mut pass, world, view, outlined);
+            }
+            pass.set_pipeline(&self.outlines);
+            eb.draw(&mut pass, 0..edges.len() as u32);
+            if let (Some(world), Some(buffer)) = (world, &overlay_edge_buffer) {
+                pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+                pass.set_bind_group(1, &self.looks[&view][0].1, &[]);
+                pass.set_bind_group(2, &self.scene_group, &[]);
+                pass.set_bind_group(3, &self.identity.group, &[]);
+                pass.set_pipeline(&self.world_edges);
+                buffer.draw(&mut pass, 0..world.overlay.edges.len() as u32);
+            }
+            self.draw_dots(&mut pass, world, view);
+            // Selection x-ray: where a surface hides the selection, it
+            // shows through at the preference's opacity.
+            if let Some(world) = world
+                && world.camera[23] > 0.
+            {
+                self.draw_xray(&mut pass, world, view, &xray_edge_buffer);
+            }
+        }
+        self.state.queue.submit([encoder.finish()]);
+        target.id
+    }
+}
+/// The views of one target's textures: the picture, its depth and, when
+/// multisampled, what the passes draw into.
+struct TargetViews {
+    cv: wgpu::TextureView,
+    dv: wgpu::TextureView,
+    mv: Option<wgpu::TextureView>,
+}
+
+/// What draws under the meshes this frame: grids, backdrops, the
+/// environment picture and Storm's picture.
+struct UnderLayers {
+    grids: Vec<wgpu::BindGroup>,
+    backdrops: Option<crate::backdrop_gpu::Prepared>,
+    sky: Option<crate::environment_gpu::Prepared>,
+    storm: Option<crate::storm_gpu::Prepared>,
+}
+
+/// The steps of `draw`, in the order it runs them.
+impl ViewportGpu {
+    /// This frame's environment light, resident items, camera and looks.
+    fn sync_view(&mut self, view: u32, world: &WorldDraw) {
+        let key = world.env_picture.as_ref().map_or(0, |p| p.key);
+        if key != self.env_light.key {
+            self.env_light = match &world.env_picture {
+                Some(p) => EnvLightGpu::of(&self.state.device, &self.state.queue, p),
+                None => EnvLightGpu::new(&self.state.device, &self.state.queue),
+            };
+            self.rebuild_scene_group();
+        }
+        self.sync_resident(world);
+        let bytes: Vec<u8> = world.camera.iter().flat_map(|f| f.to_le_bytes()).collect();
+        if !self.cameras.contains_key(&view) {
+            let buffer = self.state.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Operandi view camera"),
+                size: bytes.len() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let group = self
+                .state
+                .device
+                .create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("Operandi view camera"),
-                    size: bytes.len() as u64,
+                    layout: &self.camera_layout,
+                    entries: &[wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: buffer.as_entire_binding(),
+                    }],
+                });
+            self.cameras.insert(view, (buffer, group));
+        }
+        self.state
+            .queue
+            .write_buffer(&self.cameras[&view].0, 0, &bytes);
+        if !self.looks.contains_key(&view) {
+            let make = || {
+                let buffer = self.state.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("Operandi view look"),
+                    size: Look::SIZE,
                     usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
                 });
@@ -1672,47 +1844,32 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                     .state
                     .device
                     .create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("Operandi view camera"),
-                        layout: &self.camera_layout,
+                        label: Some("Operandi view look"),
+                        layout: &self.look_layout,
                         entries: &[wgpu::BindGroupEntry {
                             binding: 0,
                             resource: buffer.as_entire_binding(),
                         }],
                     });
-                self.cameras.insert(view, (buffer, group));
-            }
+                (buffer, group)
+            };
+            self.looks.insert(view, [make(), make()]);
+        }
+        for (k, look) in world.looks.iter().enumerate() {
             self.state
                 .queue
-                .write_buffer(&self.cameras[&view].0, 0, &bytes);
-            if !self.looks.contains_key(&view) {
-                let make = || {
-                    let buffer = self.state.device.create_buffer(&wgpu::BufferDescriptor {
-                        label: Some("Operandi view look"),
-                        size: Look::SIZE,
-                        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                        mapped_at_creation: false,
-                    });
-                    let group = self
-                        .state
-                        .device
-                        .create_bind_group(&wgpu::BindGroupDescriptor {
-                            label: Some("Operandi view look"),
-                            layout: &self.look_layout,
-                            entries: &[wgpu::BindGroupEntry {
-                                binding: 0,
-                                resource: buffer.as_entire_binding(),
-                            }],
-                        });
-                    (buffer, group)
-                };
-                self.looks.insert(view, [make(), make()]);
-            }
-            for (k, look) in world.looks.iter().enumerate() {
-                self.state
-                    .queue
-                    .write_buffer(&self.looks[&view][k].0, 0, &look.bytes());
-            }
+                .write_buffer(&self.looks[&view][k].0, 0, &look.bytes());
         }
+    }
+    /// This frame's overlay fill, overlay edges and x-ray edges.
+    fn overlay_buffers(
+        &self,
+        world: Option<&WorldDraw>,
+    ) -> (
+        Option<VertexChunks>,
+        Option<VertexChunks>,
+        Option<VertexChunks>,
+    ) {
         let overlay_fill = world
             .map(|w| fill_bytes(&w.overlay.fill))
             .unwrap_or_default();
@@ -1739,6 +1896,10 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             .map(|w| edge_bytes(&w.xray_edges))
             .unwrap_or_default();
         let xray_edge_buffer = overlay_buffer("Operandi x-ray edges", &xray_edges, EDGE_STRIDE);
+        (overlay_fill_buffer, overlay_edge_buffer, xray_edge_buffer)
+    }
+    /// The view's render target, made again when its size changes.
+    fn ensure_target(&mut self, view: u32, size: [u32; 2]) {
         if self.targets.get(&view).is_none_or(|t| t.size != size) {
             if let Some(old) = self.targets.remove(&view) {
                 self.state.renderer.write().free_texture(&old.id);
@@ -1796,83 +1957,62 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 },
             );
         }
-        let buffer = |vertices: &[Vertex]| {
-            let mut bytes = Vec::with_capacity(vertices.len() * 28);
-            for v in vertices {
-                for f in v.position {
-                    bytes.extend_from_slice(&f.to_le_bytes());
-                }
-                // egui samples native textures as gamma-encoded RGBA, not sRGB-aware views.
-                for f in v.color.to_array().map(|c| f32::from(c) / 255.) {
-                    bytes.extend_from_slice(&f.to_le_bytes());
-                }
+    }
+    /// This frame's own triangles or lines as a vertex buffer.
+    fn snapshot_buffer(&self, vertices: &[Vertex]) -> VertexChunks {
+        let mut bytes = Vec::with_capacity(vertices.len() * 28);
+        for v in vertices {
+            for f in v.position {
+                bytes.extend_from_slice(&f.to_le_bytes());
             }
-            VertexChunks::new(
-                &self.state.device,
-                "Operandi immutable render snapshot",
-                &bytes,
-                28,
-                wgpu::BufferUsages::VERTEX,
-            )
-        };
-        let grids: Vec<_> = grids
-            .iter()
-            .map(|g| self.grid.prepare(&self.state.device, g))
-            .collect();
-        let backdrops_camera = backdrops.camera;
-        let backdrops = self
-            .backdrops
-            .prepare(&self.state.device, &self.state.queue, backdrops);
-        // HDRI stage 2: the environment picture behind everything.
-        let sky = sky.filter(|_| storm.is_none()).map(|s| {
-            self.sky
-                .prepare(&self.state.device, &self.state.queue, &backdrops_camera, s)
-        });
-        // Hydra H4: Storm's picture and depth, under everything else.
-        let storm = storm.map(|s| {
-            self.storm
-                .prepare(&self.state.device, &self.state.queue, view, s)
-        });
-        let tb = buffer(triangles);
-        let eb = buffer(edges);
-        let mut encoder = self
-            .state
-            .device
-            .create_command_encoder(&Default::default());
-        if let Some(world) = world {
-            self.shadow_pass(world, &mut encoder);
-            // Subdivision patches: cull the clusters facing away from this
-            // view before its passes draw the rest (subd_gpu.rs).
-            let patched: Vec<_> = world
-                .items
-                .iter()
-                .filter_map(|(id, ..)| self.resident.get(id))
-                .filter_map(|b| b.patches.as_ref().map(|p| (b, p)))
-                // A small item's clusters all draw (`SMALL_CLUSTERS`).
-                .filter(|(_, p)| p.culls())
-                .collect();
-            if !patched.is_empty() {
-                let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                    label: Some("Operandi patch culling"),
-                    timestamp_writes: None,
-                });
-                for (b, p) in patched {
-                    let whole = b.matrix.as_dmat4() * b.built;
-                    let to_item = if whole.determinant().abs() > 1e-300 {
-                        whole.inverse()
-                    } else {
-                        glam::DMat4::IDENTITY
-                    };
-                    p.cull(
-                        &self.state.queue,
-                        self.patch_pipelines(),
-                        &mut pass,
-                        to_item,
-                        &world.camera,
-                    );
-                }
+            // egui samples native textures as gamma-encoded RGBA, not sRGB-aware views.
+            for f in v.color.to_array().map(|c| f32::from(c) / 255.) {
+                bytes.extend_from_slice(&f.to_le_bytes());
             }
         }
+        VertexChunks::new(
+            &self.state.device,
+            "Operandi immutable render snapshot",
+            &bytes,
+            28,
+            wgpu::BufferUsages::VERTEX,
+        )
+    }
+    fn cull_patches(&self, world: &WorldDraw, encoder: &mut wgpu::CommandEncoder) {
+        // Subdivision patches: cull the clusters facing away from this
+        // view before its passes draw the rest (subd_gpu.rs).
+        let patched: Vec<_> = world
+            .items
+            .iter()
+            .filter_map(|(id, ..)| self.resident.get(id))
+            .filter_map(|b| b.patches.as_ref().map(|p| (b, p)))
+            // A small item's clusters all draw (`SMALL_CLUSTERS`).
+            .filter(|(_, p)| p.culls())
+            .collect();
+        if !patched.is_empty() {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("Operandi patch culling"),
+                timestamp_writes: None,
+            });
+            for (b, p) in patched {
+                let whole = b.matrix.as_dmat4() * b.built;
+                let to_item = if whole.determinant().abs() > 1e-300 {
+                    whole.inverse()
+                } else {
+                    glam::DMat4::IDENTITY
+                };
+                p.cull(
+                    &self.state.queue,
+                    self.patch_pipelines(),
+                    &mut pass,
+                    to_item,
+                    &world.camera,
+                );
+            }
+        }
+    }
+    /// Whether this frame refracts, with the copy texture grown to fit.
+    fn refraction(&mut self, world: Option<&WorldDraw>, size: [u32; 2]) -> bool {
         // Refraction (VM-Q09): see-through surfaces need the picture behind
         // them, copied once the solid ones have drawn.
         let refract = world.is_some_and(|world| {
@@ -1882,7 +2022,6 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                     .is_some_and(|k| b.clear && b.fill_count > 0 && world.looks[k].glass_on())
             })
         });
-        let size = self.targets[&view].size;
         if refract && (self.behind.size[0] < size[0] || self.behind.size[1] < size[1]) {
             let grown = [
                 self.behind.size[0].max(size[0]),
@@ -1891,531 +2030,580 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             self.behind = BehindGpu::new(&self.state.device, grown);
             self.rebuild_scene_group();
         }
+        refract
+    }
+    fn prepare_outline(&mut self, view: u32, world: &WorldDraw, size: [u32; 2]) {
         // Item mode's silhouette (UIC-316): the view's mask, made the
         // first time it outlines something, and this frame's colours.
-        let outlining =
-            world.filter(|w| !(w.outlined.is_empty() && w.outlined_rollover.is_empty()));
-        if let Some(world) = outlining {
-            let target = self.targets.get_mut(&view).expect("target allocated above");
-            let outline = target.outline.get_or_insert_with(|| {
-                crate::item_outline_gpu::OutlineTarget::new(
-                    &self.state.device,
-                    &self.item_outline,
-                    size,
-                    self.samples,
-                )
-            });
-            outline.write(
-                &self.state.queue,
-                crate::theme::viewport::selection(),
-                crate::theme::viewport::rollover(),
-                world.outline_width,
-            );
-        }
-        let target = self.targets.get(&view).expect("target allocated above");
-        let cv = target.color.create_view(&Default::default());
-        let dv = target.depth.create_view(&Default::default());
-        let mv = target
-            .multisampled
-            .as_ref()
-            .map(|t| t.create_view(&Default::default()));
+        let target = self.targets.get_mut(&view).expect("target allocated above");
+        let outline = target.outline.get_or_insert_with(|| {
+            crate::item_outline_gpu::OutlineTarget::new(
+                &self.state.device,
+                &self.item_outline,
+                size,
+                self.samples,
+            )
+        });
+        outline.write(
+            &self.state.queue,
+            crate::theme::viewport::selection(),
+            crate::theme::viewport::rollover(),
+            world.outline_width,
+        );
+    }
+    fn prepare_kinds(
+        &mut self,
+        view: u32,
+        world: &WorldDraw,
+        size: [u32; 2],
+        dv: &wgpu::TextureView,
+        encoder: &mut wgpu::CommandEncoder,
+    ) {
         // Item kinds that aren't meshes (item_kinds_gpu.rs): this frame's
         // bindings and compute work, before the passes.
-        if let Some(world) = world {
-            for kind in &mut self.kinds {
-                let items: Vec<&crate::item_kinds_gpu::KindDraw> = world
-                    .kinds
-                    .iter()
-                    .filter(|d| d.kind == kind.kind())
-                    .collect();
-                kind.prepare(
-                    &crate::item_kinds_gpu::Frame {
-                        device: &self.state.device,
-                        queue: &self.state.queue,
-                        view,
-                        camera: &world.camera,
-                        size,
-                        depth: &dv,
-                        targets: crate::item_kinds_gpu::Targets {
-                            color: wgpu::TextureFormat::Rgba8Unorm,
-                            depth: wgpu::TextureFormat::Depth32Float,
-                            samples: self.samples,
-                        },
-                        items: &items,
+        for kind in &mut self.kinds {
+            let items: Vec<&crate::item_kinds_gpu::KindDraw> = world
+                .kinds
+                .iter()
+                .filter(|d| d.kind == kind.kind())
+                .collect();
+            kind.prepare(
+                &crate::item_kinds_gpu::Frame {
+                    device: &self.state.device,
+                    queue: &self.state.queue,
+                    view,
+                    camera: &world.camera,
+                    size,
+                    depth: dv,
+                    targets: crate::item_kinds_gpu::Targets {
+                        color: wgpu::TextureFormat::Rgba8Unorm,
+                        depth: wgpu::TextureFormat::Depth32Float,
+                        samples: self.samples,
                     },
-                    &mut encoder,
+                    items: &items,
+                },
+                encoder,
+            );
+        }
+    }
+    /// The first pass: clears the picture and its depth.
+    fn surface_pass<'e>(
+        encoder: &'e mut wgpu::CommandEncoder,
+        views: &TargetViews,
+        refract: bool,
+    ) -> wgpu::RenderPass<'e> {
+        let TargetViews { cv, dv, mv } = views;
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Operandi modeling viewport"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: mv.as_ref().unwrap_or(cv),
+                depth_slice: None,
+                // Refraction copies the resolved picture before the
+                // see-through surfaces draw.
+                resolve_target: mv.as_ref().filter(|_| refract).map(|_| cv),
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: dv,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.),
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+        })
+    }
+    /// The sky, Storm's picture, backdrops, the grid and this frame's own
+    /// triangles. Returns whether the grid still has to draw, after the
+    /// solid meshes.
+    fn draw_under(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        under: &UnderLayers,
+        tb: &VertexChunks,
+        triangles: &[Vertex],
+        world: Option<&WorldDraw>,
+    ) -> bool {
+        let UnderLayers {
+            grids,
+            backdrops,
+            sky,
+            storm,
+        } = under;
+        if let Some(sky) = &sky {
+            self.sky.draw(pass, sky);
+        }
+        if let Some(storm) = &storm {
+            self.storm.draw(pass, storm);
+        }
+        match &backdrops {
+            // Original-compatible A5 (Perspective): the pictures first,
+            // with their depth; the grid only where it is in front of
+            // them; then their pixels claimed at the nearest depth, so
+            // the meshes drawn next can't cover them.
+            Some(backdrops) if backdrops.over_meshes => {
+                self.backdrops.draw_with_depth(pass, backdrops);
+                self.grid.draw_with(pass, grids, true);
+                self.backdrops.claim(pass, backdrops);
+            }
+            // Backdrops cover the grid; every mesh covers them (BD-10).
+            Some(backdrops) => {
+                self.grid.draw(pass, grids);
+                self.backdrops.draw(pass, backdrops);
+            }
+            // No backdrops: the grid draws after the solid meshes,
+            // depth-tested, so it shows in front of geometry that lies
+            // behind or below its plane.
+            None => {}
+        }
+        let grid_after_solids = backdrops.is_none();
+        pass.set_pipeline(&self.triangles);
+        tb.draw(pass, 0..triangles.len() as u32);
+        if grid_after_solids && world.is_none() {
+            self.grid.draw_with(pass, grids, true);
+        }
+        grid_after_solids
+    }
+    /// Solid surfaces, subdivision patches and item kinds' solid parts.
+    fn draw_solids(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        world: &WorldDraw,
+        view: u32,
+        grids: &[wgpu::BindGroup],
+        grid_after_solids: bool,
+    ) {
+        let looks = &self.looks[&view];
+        pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+        pass.set_bind_group(2, &self.scene_group, &[]);
+        let fill_pipeline = self
+            .materials
+            .pipeline()
+            .map_or(&self.world_fill, |set| &set.fill);
+        pass.set_pipeline(fill_pipeline);
+        let mut runs = Runs::default();
+        for (id, _, _, _, group, _) in &world.items {
+            let b = &self.resident[id];
+            let Some(k) = shown(*group) else { continue };
+            if b.fill_count > 0 && world.looks[k].fills() && !world.looks[k].see_through() {
+                runs.push(
+                    &self.fill_arena,
+                    &b.fill,
+                    0..b.fill_count,
+                    Some(&looks[k].1),
+                    self.fill_placement(b),
                 );
             }
         }
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Operandi modeling viewport"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: mv.as_ref().unwrap_or(&cv),
-                    depth_slice: None,
-                    // Refraction copies the resolved picture before the
-                    // see-through surfaces draw.
-                    resolve_target: mv.as_ref().filter(|_| refract).map(|_| &cv),
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &dv,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.),
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-            });
-            if let Some(sky) = &sky {
-                self.sky.draw(&mut pass, sky);
-            }
-            if let Some(storm) = &storm {
-                self.storm.draw(&mut pass, storm);
-            }
-            match &backdrops {
-                // Original-compatible A5 (Perspective): the pictures first,
-                // with their depth; the grid only where it is in front of
-                // them; then their pixels claimed at the nearest depth, so
-                // the meshes drawn next can't cover them.
-                Some(backdrops) if backdrops.over_meshes => {
-                    self.backdrops.draw_with_depth(&mut pass, backdrops);
-                    self.grid.draw_with(&mut pass, &grids, true);
-                    self.backdrops.claim(&mut pass, backdrops);
-                }
-                // Backdrops cover the grid; every mesh covers them (BD-10).
-                Some(backdrops) => {
-                    self.grid.draw(&mut pass, &grids);
-                    self.backdrops.draw(&mut pass, backdrops);
-                }
-                // No backdrops: the grid draws after the solid meshes,
-                // depth-tested, so it shows in front of geometry that lies
-                // behind or below its plane.
-                None => {}
-            }
-            let grid_after_solids = backdrops.is_none();
-            pass.set_pipeline(&self.triangles);
-            tb.draw(&mut pass, 0..triangles.len() as u32);
-            if grid_after_solids && world.is_none() {
-                self.grid.draw_with(&mut pass, &grids, true);
-            }
-            if let Some(world) = world {
-                let looks = &self.looks[&view];
-                pass.set_bind_group(0, &self.cameras[&view].1, &[]);
-                pass.set_bind_group(2, &self.scene_group, &[]);
-                let fill_pipeline = self
-                    .materials
-                    .pipeline()
-                    .map_or(&self.world_fill, |set| &set.fill);
-                pass.set_pipeline(fill_pipeline);
-                let mut runs = Runs::default();
-                for (id, _, _, _, group, _) in &world.items {
-                    let b = &self.resident[id];
-                    let Some(k) = shown(*group) else { continue };
-                    if b.fill_count > 0 && world.looks[k].fills() && !world.looks[k].see_through() {
-                        runs.push(
-                            &self.fill_arena,
-                            &b.fill,
-                            0..b.fill_count,
-                            Some(&looks[k].1),
-                            self.fill_placement(b),
-                        );
-                    }
-                }
-                runs.draw(&mut pass, 1, 3);
-                // Subdivision patches (subd_gpu.rs). Provisional: only in
-                // solid groups (no see-through override or shadows yet).
-                pass.set_pipeline(self.patch_pipelines().fill());
-                pass.set_bind_group(2, &self.patch_scene_group, &[]);
-                for (id, _, _, _, group, _) in &world.items {
-                    let b = &self.resident[id];
-                    let Some(k) = shown(*group) else { continue };
-                    if let Some(p) = &b.patches
-                        && world.looks[k].fills()
-                        && !world.looks[k].see_through()
-                    {
-                        pass.set_bind_group(1, &looks[k].1, &[]);
-                        p.draw_fill(&mut pass, if b.whole { 1 } else { 0 });
-                    }
-                }
-                // Item kinds' solid parts (item_kinds_gpu.rs).
-                for kind in &self.kinds {
-                    kind.draw_opaque(&mut pass, view);
-                }
-                pass.set_bind_group(0, &self.cameras[&view].1, &[]);
-                pass.set_bind_group(2, &self.scene_group, &[]);
-                // The grid, now that every solid polygon has its depth:
-                // only where the plane is nearer than what is drawn. It
-                // writes no depth, so wires and see-through surfaces
-                // still draw as before; its bind group 0 replaces the
-                // camera's, so that goes back.
-                if grid_after_solids {
-                    self.grid.draw_with(&mut pass, &grids, true);
-                    pass.set_bind_group(0, &self.cameras[&view].1, &[]);
-                }
-                pass.set_bind_group(2, &self.scene_group, &[]);
-                pass.set_pipeline(fill_pipeline);
-                // Transparency Overrides (VP-80): see-through groups after
-                // every solid polygon, so what lies behind them is drawn.
-                for (id, _, _, _, group, _) in &world.items {
-                    let b = &self.resident[id];
-                    let Some(k) = shown(*group) else { continue };
-                    let look = &world.looks[k];
-                    if b.fill_count > 0 && look.see_through() {
-                        pass.set_pipeline(if look.transparency.overlay {
-                            &self.world_clear_over
-                        } else {
-                            &self.world_clear
-                        });
-                        let mut runs = Runs::default();
-                        runs.push(
-                            &self.fill_arena,
-                            &b.fill,
-                            0..b.fill_count,
-                            Some(&looks[k].1),
-                            self.fill_placement(b),
-                        );
-                        runs.draw(&mut pass, 1, 3);
-                    }
-                }
-                // Viewport transparency (VT-01..05): see-through polygons
-                // after every solid one, the farthest item first and each
-                // item's far side before its near side; each side dims and
-                // tints what is behind it, then adds its own light. No
-                // depth is written, so what lies behind keeps its wire and
-                // selection (drawn in the next pass).
-                if refract {
-                    // End the pass (resolving it), keep the picture so far,
-                    // and go on drawing over it.
-                    drop(pass);
-                    encoder.copy_texture_to_texture(
-                        target.color.as_image_copy(),
-                        self.behind.texture.as_image_copy(),
-                        wgpu::Extent3d {
-                            width: size[0],
-                            height: size[1],
-                            depth_or_array_layers: 1,
-                        },
-                    );
-                    pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some("Operandi see-through surfaces"),
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                            view: mv.as_ref().unwrap_or(&cv),
-                            depth_slice: None,
-                            resolve_target: None,
-                            ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Load,
-                                store: wgpu::StoreOp::Store,
-                            },
-                        })],
-                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                            view: &dv,
-                            depth_ops: Some(wgpu::Operations {
-                                load: wgpu::LoadOp::Load,
-                                store: wgpu::StoreOp::Store,
-                            }),
-                            stencil_ops: None,
-                        }),
-                        timestamp_writes: None,
-                        occlusion_query_set: None,
-                    });
-                    pass.set_bind_group(0, &self.cameras[&view].1, &[]);
-                    pass.set_bind_group(2, &self.scene_group, &[]);
-                }
-                let glass = self
-                    .materials
-                    .pipeline()
-                    .map_or(&self.world_glass, |set| &set.glass);
-                let eye = glam::Vec3::from_slice(&world.camera[0..3]);
-                let forward = glam::Vec3::from_slice(&world.camera[12..15]);
-                let mut see_through: Vec<(f32, &ResidentBuffers, usize)> = world
-                    .items
-                    .iter()
-                    .filter_map(|(id, _, _, _, group, _)| {
-                        let b = &self.resident[id];
-                        let k = shown(*group)?;
-                        if !(b.clear && b.fill_count > 0 && world.looks[k].glass_on()) {
-                            return None;
-                        }
-                        let centre = b.bounds.map_or(glam::Vec3::ZERO, |(lo, hi)| {
-                            (glam::Vec3::from(lo) + glam::Vec3::from(hi)) * 0.5
-                        });
-                        let depth = (b.matrix.transform_point3(centre) - eye).dot(forward);
-                        Some((depth, b, k))
-                    })
-                    .collect();
-                see_through.sort_by(|a, b| b.0.total_cmp(&a.0));
-                for (_, b, k) in see_through {
-                    for pipeline in glass {
-                        pass.set_pipeline(pipeline);
-                        let mut runs = Runs::default();
-                        runs.push(
-                            &self.fill_arena,
-                            &b.fill,
-                            0..b.fill_count,
-                            Some(&looks[k].1),
-                            self.fill_placement(b),
-                        );
-                        runs.draw(&mut pass, 1, 3);
-                    }
-                }
-                if let Some(buffer) = &overlay_fill_buffer
-                    && let Some(k) = shown(world.overlay_look)
-                    && world.looks[k].fills()
-                {
-                    pass.set_bind_group(1, &looks[k].1, &[]);
-                    pass.set_bind_group(3, &self.identity.group, &[]);
-                    pass.set_pipeline(&self.world_overlay);
-                    buffer.draw(&mut pass, 0..world.overlay.fill.len() as u32);
-                }
+        runs.draw(pass, 1, 3);
+        // Subdivision patches (subd_gpu.rs). Provisional: only in
+        // solid groups (no see-through override or shadows yet).
+        pass.set_pipeline(self.patch_pipelines().fill());
+        pass.set_bind_group(2, &self.patch_scene_group, &[]);
+        for (id, _, _, _, group, _) in &world.items {
+            let b = &self.resident[id];
+            let Some(k) = shown(*group) else { continue };
+            if let Some(p) = &b.patches
+                && world.looks[k].fills()
+                && !world.looks[k].see_through()
+            {
+                pass.set_bind_group(1, &looks[k].1, &[]);
+                p.draw_fill(pass, if b.whole { 1 } else { 0 });
             }
         }
+        // Item kinds' solid parts (item_kinds_gpu.rs).
+        for kind in &self.kinds {
+            kind.draw_opaque(pass, view);
+        }
+        pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+        pass.set_bind_group(2, &self.scene_group, &[]);
+        // The grid, now that every solid polygon has its depth:
+        // only where the plane is nearer than what is drawn. It
+        // writes no depth, so wires and see-through surfaces
+        // still draw as before; its bind group 0 replaces the
+        // camera's, so that goes back.
+        if grid_after_solids {
+            self.grid.draw_with(pass, grids, true);
+            pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+        }
+        pass.set_bind_group(2, &self.scene_group, &[]);
+        pass.set_pipeline(fill_pipeline);
+    }
+    fn draw_overrides(&self, pass: &mut wgpu::RenderPass<'_>, world: &WorldDraw, view: u32) {
+        let looks = &self.looks[&view];
+        // Transparency Overrides (VP-80): see-through groups after
+        // every solid polygon, so what lies behind them is drawn.
+        for (id, _, _, _, group, _) in &world.items {
+            let b = &self.resident[id];
+            let Some(k) = shown(*group) else { continue };
+            let look = &world.looks[k];
+            if b.fill_count > 0 && look.see_through() {
+                pass.set_pipeline(if look.transparency.overlay {
+                    &self.world_clear_over
+                } else {
+                    &self.world_clear
+                });
+                let mut runs = Runs::default();
+                runs.push(
+                    &self.fill_arena,
+                    &b.fill,
+                    0..b.fill_count,
+                    Some(&looks[k].1),
+                    self.fill_placement(b),
+                );
+                runs.draw(pass, 1, 3);
+            }
+        }
+    }
+    /// Refraction: copy the picture so far and start a pass over it.
+    fn see_through_pass<'e>(
+        &self,
+        encoder: &'e mut wgpu::CommandEncoder,
+        target: &Target,
+        size: [u32; 2],
+        views: &TargetViews,
+    ) -> wgpu::RenderPass<'e> {
+        let TargetViews { cv, dv, mv } = views;
+        encoder.copy_texture_to_texture(
+            target.color.as_image_copy(),
+            self.behind.texture.as_image_copy(),
+            wgpu::Extent3d {
+                width: size[0],
+                height: size[1],
+                depth_or_array_layers: 1,
+            },
+        );
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Operandi see-through surfaces"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: mv.as_ref().unwrap_or(cv),
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: dv,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+        })
+    }
+    /// See-through polygons, the farthest item first.
+    fn draw_glass(&self, pass: &mut wgpu::RenderPass<'_>, world: &WorldDraw, view: u32) {
+        let looks = &self.looks[&view];
+        let glass = self
+            .materials
+            .pipeline()
+            .map_or(&self.world_glass, |set| &set.glass);
+        let eye = glam::Vec3::from_slice(&world.camera[0..3]);
+        let forward = glam::Vec3::from_slice(&world.camera[12..15]);
+        let mut see_through: Vec<(f32, &ResidentBuffers, usize)> = world
+            .items
+            .iter()
+            .filter_map(|(id, _, _, _, group, _)| {
+                let b = &self.resident[id];
+                let k = shown(*group)?;
+                if !(b.clear && b.fill_count > 0 && world.looks[k].glass_on()) {
+                    return None;
+                }
+                let centre = b.bounds.map_or(glam::Vec3::ZERO, |(lo, hi)| {
+                    (glam::Vec3::from(lo) + glam::Vec3::from(hi)) * 0.5
+                });
+                let depth = (b.matrix.transform_point3(centre) - eye).dot(forward);
+                Some((depth, b, k))
+            })
+            .collect();
+        see_through.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (_, b, k) in see_through {
+            for pipeline in glass {
+                pass.set_pipeline(pipeline);
+                let mut runs = Runs::default();
+                runs.push(
+                    &self.fill_arena,
+                    &b.fill,
+                    0..b.fill_count,
+                    Some(&looks[k].1),
+                    self.fill_placement(b),
+                );
+                runs.draw(pass, 1, 3);
+            }
+        }
+    }
+    fn draw_overlay_fill(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        world: &WorldDraw,
+        view: u32,
+        overlay_fill_buffer: &Option<VertexChunks>,
+    ) {
+        let looks = &self.looks[&view];
+        if let Some(buffer) = &overlay_fill_buffer
+            && let Some(k) = shown(world.overlay_look)
+            && world.looks[k].fills()
+        {
+            pass.set_bind_group(1, &looks[k].1, &[]);
+            pass.set_bind_group(3, &self.identity.group, &[]);
+            pass.set_pipeline(&self.world_overlay);
+            buffer.draw(pass, 0..world.overlay.fill.len() as u32);
+        }
+    }
+    fn blended_kinds_pass(
+        &self,
+        view: u32,
+        views: &TargetViews,
+        encoder: &mut wgpu::CommandEncoder,
+    ) {
+        let TargetViews { cv, mv, .. } = views;
         // Item kinds' blended parts (VDB Volumes), after every surface and
         // before the wire: no depth attachment, the scene's depth is read
         // in their shaders (item_kinds_gpu.rs).
-        if world.is_some() && self.kinds.iter().any(|k| k.blends(view)) {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Operandi item kinds, blended"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: mv.as_ref().unwrap_or(&cv),
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-            });
-            for kind in &self.kinds {
-                kind.draw_blended(&mut pass, view);
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Operandi item kinds, blended"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: mv.as_ref().unwrap_or(cv),
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+        });
+        for kind in &self.kinds {
+            kind.draw_blended(&mut pass, view);
+        }
+    }
+    /// A separate pass also marks the depth attachment read-only. The
+    /// surface buffer is the sole visibility oracle for every outline.
+    fn wire_pass<'e>(
+        encoder: &'e mut wgpu::CommandEncoder,
+        views: &TargetViews,
+        read_only_depth: bool,
+    ) -> wgpu::RenderPass<'e> {
+        let TargetViews { cv, dv, mv } = views;
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Operandi read-only depth outlines"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: mv.as_ref().unwrap_or(cv),
+                depth_slice: None,
+                resolve_target: mv.as_ref().map(|_| cv),
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: dv,
+                depth_ops: (!read_only_depth).then_some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+        })
+    }
+    /// Cached wireframes, selection outlines, seams and Item mode's
+    /// silhouette.
+    fn draw_wires(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        world: &WorldDraw,
+        view: u32,
+        outlined: Option<&crate::item_outline_gpu::OutlineTarget>,
+    ) {
+        let looks = &self.looks[&view];
+        pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+        pass.set_bind_group(2, &self.scene_group, &[]);
+        pass.set_pipeline(&self.world_edges);
+        // Topology Mode (MT7): the active group's wire draws over
+        // everything, after the rest.
+        for over in [false, true] {
+            if over {
+                if !world.topology {
+                    break;
+                }
+                pass.set_pipeline(&self.topology_edges);
+            }
+            let mut runs = Runs::default();
+            for (id, _, _, _, group, _) in &world.items {
+                let b = &self.resident[id];
+                let Some(k) = shown(*group) else { continue };
+                if (world.topology && k == 0) != over {
+                    continue;
+                }
+                if b.edge_count > 0 && world.looks[k].wire() {
+                    runs.push(
+                        &self.edge_arena,
+                        &b.edges,
+                        0..b.edge_count,
+                        Some(&looks[k].1),
+                        self.wire_placement(b),
+                    );
+                }
+            }
+            runs.draw(pass, 1, 3);
+        }
+        pass.set_pipeline(&self.world_edges);
+        pass.set_pipeline(&self.patch_pipelines().edges);
+        pass.set_bind_group(2, &self.patch_scene_group, &[]);
+        for (id, _, _, _, group, _) in &world.items {
+            let b = &self.resident[id];
+            let Some(k) = shown(*group) else { continue };
+            if let Some(p) = &b.patches
+                && world.looks[k].wire()
+                && !(world.looks[k].fades_small_wire()
+                    && wire_gone(&world.camera, b.matrix.as_dmat4() * b.built, p.bounds()))
+            {
+                pass.set_bind_group(1, &looks[k].1, &[]);
+                p.draw_wire(pass, 0);
             }
         }
-        if let Some(world) = outlining
-            && let Some(outline) = &target.outline
-        {
-            self.outline_mask_pass(world, view, outline, &dv, &mut encoder);
+        pass.set_bind_group(2, &self.scene_group, &[]);
+        pass.set_pipeline(&self.world_edges);
+        // Selected polygons' wire on top of the plain wire; a whole
+        // selected item's is its wire through the highlight placement.
+        pass.set_bind_group(1, &looks[0].1, &[]);
+        let mut runs = Runs::default();
+        for (id, _, _, _, group, _) in &world.items {
+            let b = &self.resident[id];
+            if !world.outline || shown(*group).is_none() {
+                continue;
+            }
+            if let Some(buffer) = &b.highlight {
+                // In order: the outlines gathered so far first.
+                std::mem::take(&mut runs).draw(pass, 1, 3);
+                pass.set_bind_group(3, self.wire_placement(b), &[]);
+                buffer.draw(pass, 0..b.highlight_count);
+            }
+            if b.whole {
+                runs.push(
+                    &self.edge_arena,
+                    &b.edges,
+                    0..b.edge_count,
+                    None,
+                    self.shared_placement(b, b.outline_kind()),
+                );
+            }
         }
-        {
-            // A separate pass also marks the depth attachment read-only. The
-            // surface buffer is the sole visibility oracle for every outline.
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Operandi read-only depth outlines"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: mv.as_ref().unwrap_or(&cv),
-                    depth_slice: None,
-                    resolve_target: mv.as_ref().map(|_| &cv),
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &dv,
-                    depth_ops: (!self.read_only_depth).then_some(wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-            });
-            // Cached wireframes first, so this frame's component highlights
-            // and the rollover land on top.
-            if let Some(world) = world {
-                let looks = &self.looks[&view];
-                pass.set_bind_group(0, &self.cameras[&view].1, &[]);
-                pass.set_bind_group(2, &self.scene_group, &[]);
-                pass.set_pipeline(&self.world_edges);
-                // Topology Mode (MT7): the active group's wire draws over
-                // everything, after the rest.
-                for over in [false, true] {
-                    if over {
-                        if !world.topology {
-                            break;
-                        }
-                        pass.set_pipeline(&self.topology_edges);
-                    }
-                    let mut runs = Runs::default();
-                    for (id, _, _, _, group, _) in &world.items {
-                        let b = &self.resident[id];
-                        let Some(k) = shown(*group) else { continue };
-                        if (world.topology && k == 0) != over {
-                            continue;
-                        }
-                        if b.edge_count > 0 && world.looks[k].wire() {
-                            runs.push(
-                                &self.edge_arena,
-                                &b.edges,
-                                0..b.edge_count,
-                                Some(&looks[k].1),
-                                self.wire_placement(b),
-                            );
-                        }
-                    }
-                    runs.draw(&mut pass, 1, 3);
-                }
-                pass.set_pipeline(&self.world_edges);
+        runs.draw(pass, 1, 3);
+        // A whole selected patch surface's wire as its outline.
+        pass.set_bind_group(1, &looks[0].1, &[]);
+        for (id, _, _, _, group, _) in &world.items {
+            let b = &self.resident[id];
+            if world.outline
+                && b.whole
+                && shown(*group).is_some()
+                && let Some(p) = &b.patches
+            {
                 pass.set_pipeline(&self.patch_pipelines().edges);
                 pass.set_bind_group(2, &self.patch_scene_group, &[]);
-                for (id, _, _, _, group, _) in &world.items {
-                    let b = &self.resident[id];
-                    let Some(k) = shown(*group) else { continue };
-                    if let Some(p) = &b.patches
-                        && world.looks[k].wire()
-                        && !(world.looks[k].fades_small_wire()
-                            && wire_gone(&world.camera, b.matrix.as_dmat4() * b.built, p.bounds()))
-                    {
-                        pass.set_bind_group(1, &looks[k].1, &[]);
-                        p.draw_wire(&mut pass, 0);
-                    }
-                }
+                p.draw_wire(pass, 2);
                 pass.set_bind_group(2, &self.scene_group, &[]);
                 pass.set_pipeline(&self.world_edges);
-                // Selected polygons' wire on top of the plain wire; a whole
-                // selected item's is its wire through the highlight placement.
-                pass.set_bind_group(1, &looks[0].1, &[]);
-                let mut runs = Runs::default();
-                for (id, _, _, _, group, _) in &world.items {
-                    let b = &self.resident[id];
-                    if !world.outline || shown(*group).is_none() {
-                        continue;
-                    }
-                    if let Some(buffer) = &b.highlight {
-                        // In order: the outlines gathered so far first.
-                        std::mem::take(&mut runs).draw(&mut pass, 1, 3);
-                        pass.set_bind_group(3, self.wire_placement(b), &[]);
-                        buffer.draw(&mut pass, 0..b.highlight_count);
-                    }
-                    if b.whole {
-                        runs.push(
-                            &self.edge_arena,
-                            &b.edges,
-                            0..b.edge_count,
-                            None,
-                            self.shared_placement(b, b.outline_kind()),
-                        );
-                    }
-                }
-                runs.draw(&mut pass, 1, 3);
-                // A whole selected patch surface's wire as its outline.
-                pass.set_bind_group(1, &looks[0].1, &[]);
-                for (id, _, _, _, group, _) in &world.items {
-                    let b = &self.resident[id];
-                    if world.outline
-                        && b.whole
-                        && shown(*group).is_some()
-                        && let Some(p) = &b.patches
-                    {
-                        pass.set_pipeline(&self.patch_pipelines().edges);
-                        pass.set_bind_group(2, &self.patch_scene_group, &[]);
-                        p.draw_wire(&mut pass, 2);
-                        pass.set_bind_group(2, &self.scene_group, &[]);
-                        pass.set_pipeline(&self.world_edges);
-                    }
-                }
-                for (id, ..) in &world.seams {
-                    if let Some(b) = self.seam_buffers.get(id)
-                        && b.count > 0
-                    {
-                        pass.set_bind_group(3, &b.placement.group, &[]);
-                        b.buffer.draw(&mut pass, 0..b.count);
-                    }
-                }
-                // Item mode's silhouette over the wire (UIC-316): its own
-                // group 0, so the camera's goes back for what follows.
-                if outlining.is_some()
-                    && let Some(outline) = &target.outline
-                {
-                    self.item_outline.draw(&mut pass, outline);
-                    pass.set_bind_group(0, &self.cameras[&view].1, &[]);
-                }
-            }
-            pass.set_pipeline(&self.outlines);
-            eb.draw(&mut pass, 0..edges.len() as u32);
-            if let (Some(world), Some(buffer)) = (world, &overlay_edge_buffer) {
-                pass.set_bind_group(0, &self.cameras[&view].1, &[]);
-                pass.set_bind_group(1, &self.looks[&view][0].1, &[]);
-                pass.set_bind_group(2, &self.scene_group, &[]);
-                pass.set_bind_group(3, &self.identity.group, &[]);
-                pass.set_pipeline(&self.world_edges);
-                buffer.draw(&mut pass, 0..world.overlay.edges.len() as u32);
-            }
-            for (id, ..) in world.map_or(&[][..], |w| &w.dots[..]) {
-                let Some(b) = self.dot_buffers.get(id).filter(|b| b.count > 0) else {
-                    continue;
-                };
-                pass.set_bind_group(0, &self.cameras[&view].1, &[]);
-                pass.set_bind_group(1, &self.looks[&view][0].1, &[]);
-                pass.set_bind_group(2, &self.scene_group, &[]);
-                pass.set_bind_group(3, &b.placement.group, &[]);
-                // Topology Mode (MT7): the points over everything.
-                pass.set_pipeline(if world.is_some_and(|w| w.topology) {
-                    &self.topology_dots
-                } else {
-                    &self.world_dots
-                });
-                b.buffer.draw(&mut pass, 0..b.count);
-            }
-            // Selection x-ray: where a surface hides the selection, it
-            // shows through at the preference's opacity.
-            if let Some(world) = world
-                && world.camera[23] > 0.
-            {
-                pass.set_bind_group(0, &self.cameras[&view].1, &[]);
-                pass.set_bind_group(1, &self.looks[&view][0].1, &[]);
-                pass.set_bind_group(2, &self.scene_group, &[]);
-                for xray in &world.xray_items {
-                    let Some(b) = self.resident.get(xray).filter(|_| world.outline) else {
-                        continue;
-                    };
-                    if let Some(buffer) = &b.highlight {
-                        pass.set_bind_group(3, self.wire_placement(b), &[]);
-                        pass.set_pipeline(&self.xray_edges);
-                        buffer.draw(&mut pass, 0..b.highlight_count);
-                    }
-                    if b.whole {
-                        pass.set_pipeline(&self.xray_edges);
-                        let mut runs = Runs::default();
-                        runs.push(
-                            &self.edge_arena,
-                            &b.edges,
-                            0..b.edge_count,
-                            None,
-                            self.shared_placement(b, b.outline_kind()),
-                        );
-                        runs.draw(&mut pass, 1, 3);
-                    }
-                }
-                // The selected edges' strokes are in world space already,
-                // every active mesh's together.
-                if let Some(buffer) = &xray_edge_buffer {
-                    pass.set_bind_group(3, &self.identity.group, &[]);
-                    pass.set_pipeline(&self.xray_edges);
-                    buffer.draw(&mut pass, 0..world.xray_edges.len() as u32);
-                }
-                for (id, _, _, _, from) in &world.dots {
-                    if world.xray_items.contains(id)
-                        && let Some(d) = self.dot_buffers.get(id)
-                        && *from < d.count
-                    {
-                        pass.set_bind_group(3, &d.placement.group, &[]);
-                        pass.set_pipeline(&self.xray_dots);
-                        d.buffer.draw(&mut pass, *from..d.count);
-                    }
-                }
             }
         }
-        self.state.queue.submit([encoder.finish()]);
-        target.id
+        for (id, ..) in &world.seams {
+            if let Some(b) = self.seam_buffers.get(id)
+                && b.count > 0
+            {
+                pass.set_bind_group(3, &b.placement.group, &[]);
+                b.buffer.draw(pass, 0..b.count);
+            }
+        }
+        // Item mode's silhouette over the wire (UIC-316): its own
+        // group 0, so the camera's goes back for what follows.
+        if let Some(outline) = outlined {
+            self.item_outline.draw(pass, outline);
+            pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+        }
+    }
+    fn draw_dots(&self, pass: &mut wgpu::RenderPass<'_>, world: Option<&WorldDraw>, view: u32) {
+        for (id, ..) in world.map_or(&[][..], |w| &w.dots[..]) {
+            let Some(b) = self.dot_buffers.get(id).filter(|b| b.count > 0) else {
+                continue;
+            };
+            pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+            pass.set_bind_group(1, &self.looks[&view][0].1, &[]);
+            pass.set_bind_group(2, &self.scene_group, &[]);
+            pass.set_bind_group(3, &b.placement.group, &[]);
+            // Topology Mode (MT7): the points over everything.
+            pass.set_pipeline(if world.is_some_and(|w| w.topology) {
+                &self.topology_dots
+            } else {
+                &self.world_dots
+            });
+            b.buffer.draw(pass, 0..b.count);
+        }
+    }
+    fn draw_xray(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        world: &WorldDraw,
+        view: u32,
+        xray_edge_buffer: &Option<VertexChunks>,
+    ) {
+        // Selection x-ray: where a surface hides the selection, it
+        // shows through at the preference's opacity.
+        pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+        pass.set_bind_group(1, &self.looks[&view][0].1, &[]);
+        pass.set_bind_group(2, &self.scene_group, &[]);
+        for xray in &world.xray_items {
+            let Some(b) = self.resident.get(xray).filter(|_| world.outline) else {
+                continue;
+            };
+            if let Some(buffer) = &b.highlight {
+                pass.set_bind_group(3, self.wire_placement(b), &[]);
+                pass.set_pipeline(&self.xray_edges);
+                buffer.draw(pass, 0..b.highlight_count);
+            }
+            if b.whole {
+                pass.set_pipeline(&self.xray_edges);
+                let mut runs = Runs::default();
+                runs.push(
+                    &self.edge_arena,
+                    &b.edges,
+                    0..b.edge_count,
+                    None,
+                    self.shared_placement(b, b.outline_kind()),
+                );
+                runs.draw(pass, 1, 3);
+            }
+        }
+        // The selected edges' strokes are in world space already,
+        // every active mesh's together.
+        if let Some(buffer) = &xray_edge_buffer {
+            pass.set_bind_group(3, &self.identity.group, &[]);
+            pass.set_pipeline(&self.xray_edges);
+            buffer.draw(pass, 0..world.xray_edges.len() as u32);
+        }
+        for (id, _, _, _, from) in &world.dots {
+            if world.xray_items.contains(id)
+                && let Some(d) = self.dot_buffers.get(id)
+                && *from < d.count
+            {
+                pass.set_bind_group(3, &d.placement.group, &[]);
+                pass.set_pipeline(&self.xray_dots);
+                d.buffer.draw(pass, *from..d.count);
+            }
+        }
     }
 }
 
