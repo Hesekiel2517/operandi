@@ -167,7 +167,6 @@
 155 crates/operandi-core/src/edges/edge_commands.rs edge_bridge
 404 crates/operandi-core/src/edges/edge_extrude.rs edge_extrude_with
 165 crates/operandi-core/src/edges/edge_insert.rs apply
-495 crates/operandi-core/src/editor/activate.rs handle_activate_native
 265 crates/operandi-core/src/editor/dispatch.rs dispatch_inner
 167 crates/operandi-core/src/geometry/heat_geodesic.rs heat_distances
 161 crates/operandi-core/src/geometry/mesh.rs triangulate
