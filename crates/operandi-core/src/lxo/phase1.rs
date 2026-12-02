@@ -855,7 +855,7 @@ fn scene(
         // The scene action's value wins over the setup action's and the
         // item's own (Modo keeps an item's eye switched in Animate mode
         // there; LXA-01 layer order).
-        fn action_text<'a>(layer: &'a super::actions::Layer, id: u32) -> Option<&'a str> {
+        fn action_text(layer: &super::actions::Layer, id: u32) -> Option<&str> {
             layer
                 .records
                 .get(&id)
