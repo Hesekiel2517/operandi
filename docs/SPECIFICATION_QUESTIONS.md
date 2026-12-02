@@ -2276,16 +2276,18 @@ only; these readings are Operandi's own until measured.
   Quads (SL-Q04) on the polygons the loop ends in (a triangle or n-gon
   that takes the point without being cut), with no selection needed: an
   even n-gon above four sides gets edges that make it quads. An all-quad
-  ring changes nothing. Unclear: whether the reference does this, or
-  something else, without a selection.
+  ring changes nothing. Spec add-loop-options v1 (AL2-01) measured Keep
+  Quads only on Loop Slice's corner turns; its suggested Add Loop reading
+  (stop polygons made into quads) is what's built. Hands-on: ALQ-1.
 - **AL-Q02 Add Loop Split / Cap Sections / Gap** (2026-12-02). Built:
   exactly Loop Slice's options (LS-33): Split leaves two separate loops,
   Gap opens that width centred on the loop, Cap Sections closes each side
   of a loop that runs all the way round; Cap Sections and Gap do nothing
   without Split (greyed). Both Sides and Absolute Distance place the loops
   as usual; with Split, two absolute distances that cross on a short edge
-  are refused instead of hugging (TA1-Q02). Unclear: any difference from
-  Loop Slice's options.
+  are refused instead of hugging (TA1-Q02). Matches spec v1 AL2-02
+  (measured on Loop Slice: Split doubles points, caps only on a ring that
+  goes all the way round, Gap half each way). Hands-on: ALQ-2.
 - **TA1-Q04 Stop Negative Slide.** Built: negative amounts do nothing and
   each point stops at its rail's end (and merges there). Unclear whether
   it also stops at 100 %.
