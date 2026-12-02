@@ -287,6 +287,20 @@ impl Operandi {
             });
             return true;
         }
+        // Polygon Bevel: a middle press keeps the bevel and repeats it
+        // as a new step; a drag changes the new step's Shift
+        // (bevel_repeat.rs).
+        if self.bevel_repeat_applies(button, modifiers) {
+            let kind = self.bevel_repeat_press();
+            self.navigation = Some(input::Navigation {
+                kind,
+                start: pos,
+                last: pos,
+                modifiers,
+                button,
+            });
+            return true;
+        }
         // HM-04: with a transform tool, a middle press repeats the
         // previous drag's amounts and a drag goes on from there; a
         // click without moving keeps the repeat. Navigation
