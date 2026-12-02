@@ -512,6 +512,104 @@ fn bevel_shift_drag_stacks_a_second_bevel() {
     }
 }
 
+impl Rig {
+    /// A plain middle-button drag (a click when `by` is zero).
+    fn middle_drag(&mut self, from: Pos2, by: Vec2) {
+        let middle = |pos, pressed| Event::PointerButton {
+            pos,
+            pressed,
+            modifiers: Modifiers::NONE,
+            button: PointerButton::Middle,
+        };
+        self.frame(vec![Event::PointerMoved(from)]);
+        self.frame(vec![middle(from, true)]);
+        for step in 1..=4 {
+            self.frame(vec![Event::PointerMoved(from + by * (step as f32 / 4.))]);
+        }
+        self.frame(vec![middle(from + by, false)]);
+    }
+    /// Bevel on, with face 4 bevelled by an Inset drag and a Shift.
+    fn pulled_bevel(&mut self) -> Parameters {
+        self.activate(Tool::Bevel);
+        let (at, dir) = bevel_handle(self, 1);
+        self.drag(at, dir * -20.);
+        let mut p = self.params();
+        p.shift = 0.2;
+        self.a.run(Command::ConfigureBevel(p));
+        self.frame(vec![]);
+        assert_eq!(counts(self), ONE, "{}", self.a.status);
+        self.params()
+    }
+}
+
+/// Jason, 2026-12-02: a middle click with Polygon Bevel keeps the bevel and
+/// starts a second step with the same Shift and Inset, shown at once.
+#[test]
+fn bevel_middle_click_repeats_the_bevel() {
+    let mut rig = Rig::new(Mode::Polygon);
+    let first = rig.pulled_bevel();
+    let corner = rig.corner();
+    rig.middle_drag(corner, vec2(0., 0.));
+    assert_eq!(counts(&rig), TWO, "{}", rig.a.status);
+    let second = rig.params();
+    assert_eq!((second.shift, second.inset), (first.shift, first.inset));
+    assert_eq!(rig.tool(), Some(Tool::Bevel));
+    assert!(rig.a.navigation.is_none(), "the release ended the gesture");
+}
+
+/// A middle drag changes only the new step's Shift, along the normal.
+#[test]
+fn bevel_middle_drag_changes_the_repeat_shift() {
+    let mut rig = Rig::new(Mode::Polygon);
+    // The Front view looks straight down the grid's normal; Perspective
+    // shows the Shift arrow side-on enough to drag along it.
+    rig.a.camera.view = View::Perspective;
+    rig.frame(vec![]);
+    let first = rig.pulled_bevel();
+    let (_, dir) = bevel_handle(&rig, 0);
+    let corner = rig.corner();
+    rig.middle_drag(corner, dir * 40.);
+    assert_eq!(counts(&rig), TWO, "{}", rig.a.status);
+    let second = rig.params();
+    assert!(
+        second.shift > first.shift,
+        "{} {}",
+        second.shift,
+        first.shift
+    );
+    assert_eq!(second.inset, first.inset);
+}
+
+/// With nothing pulled yet a middle press changes nothing and says why.
+#[test]
+fn bevel_middle_press_with_nothing_pulled_does_nothing() {
+    let mut rig = Rig::new(Mode::Polygon);
+    rig.activate(Tool::Bevel);
+    let corner = rig.corner();
+    rig.middle_drag(corner, vec2(0., -40.));
+    assert_eq!(counts(&rig), (16, 9));
+    assert_eq!(rig.a.status, "Nothing to repeat yet: pull a bevel first");
+    assert_eq!((rig.params().shift, rig.params().inset), (0., 0.));
+}
+
+/// One Undo after the middle drag takes back the new step only, as after
+/// a Shift+drag.
+#[test]
+fn bevel_middle_drag_is_one_undo_step() {
+    let mut rig = Rig::new(Mode::Polygon);
+    let first = rig.pulled_bevel();
+    let corner = rig.corner();
+    rig.middle_drag(corner, vec2(0., -40.));
+    assert_eq!(counts(&rig), TWO, "{}", rig.a.status);
+    rig.a.run(Command::Undo);
+    assert_eq!(counts(&rig), ONE, "{}", rig.a.status);
+    assert_eq!(
+        (rig.params().shift, rig.params().inset),
+        (first.shift, first.inset)
+    );
+    assert_eq!(rig.tool(), Some(Tool::Bevel));
+}
+
 /// The centre of face 4 (points 5, 6, 10, 9) as the scene shows it now.
 fn face_4_center(rig: &Rig) -> DVec3 {
     let mesh = &rig.a.editor.scene.active().unwrap().mesh;
