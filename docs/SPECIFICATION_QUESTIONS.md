@@ -651,9 +651,10 @@ other option in OPTIONS-TOOLS.md is shown greyed at its recorded default
 - VTO-T02 Use Material on Vertex Bevel is guide-only (G); built the same way
   as Polygon Bevel's measured rule (BV-R16): the new cap gets the name as
   typed, empty included. Confirm with the VTO-Q01 settings dump.
-- VTO-T07 Distance: the range wasn't recorded. Operandi refuses a Distance
-  that would carry a point past its neighbour (same limit as ±100 %).
-  Edge Slide lets points pass (ES-05); is Vertex Slide the same?
+- VTO-T07 Distance: **answered 2026-12-02 (FOM-Q03).** Same as Edge Slide
+  (ES-05): with Stop off a Distance longer than the edge carries the point
+  past its neighbour (it may fold the end polygon) and nothing merges;
+  Stop on halts it at the neighbour, where Merge welds it.
 - VTO-T07 Merge Vertices: a point at exactly ±100 % (or the full edge
   length) merges with the neighbour it reached, as Edge Slide does (ES-04).
   Two selected neighbours sliding onto each other don't merge. Unmeasured
@@ -2342,9 +2343,10 @@ only; these readings are Operandi's own until measured.
 - **TA1-Q05 Loop Slide.** ES-05 measured a Percent 1.5 edge slide passing
   the next loop with Loop Slide on (the default), so "on keeps the slide
   inside the rails" can't be right for edges. Built: Edge Slide's Loop
-  Slide is shown fixed on (greyed); on Vertex Slide, on keeps ±100 % (as
-  before) and off lets a point carry on past its edge's end along the
-  edge's line. Unclear: what Loop Slide off does to an edge slide.
+  Slide is shown fixed on (greyed); on Vertex Slide, on keeps Percent
+  within ±100 % and off lets a point carry on past its edge's end along the
+  edge's line. A Distance is never clamped by Loop Slide (FOM-Q03,
+  2026-12-02). Unclear: what Loop Slide off does to an edge slide.
 - **TA1-Q06 Slip UVs.** Built: slid points get UVs interpolated along the
   rail (polygons holding the rail) or extrapolated along the opposite edge
   (polygons on the other side), on every UV map, since Operandi has no
