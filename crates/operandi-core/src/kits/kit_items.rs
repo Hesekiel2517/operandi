@@ -149,6 +149,14 @@ pub fn parse_value(f: &MeshOpField, text: &str) -> Result<Value> {
     Ok(v)
 }
 
+impl KitItem {
+    /// Whether a turned-on kit has this item's kind. Here rather than in
+    /// kit_item.rs so the scene doesn't reach up into the kits.
+    pub fn installed(&self) -> bool {
+        kind(&self.kind).is_some()
+    }
+}
+
 /// `item.channel <key> <value>` on a kit item whose kind is loaded: the
 /// command that sets the value; `None` when `target` isn't such an item
 /// or `key` isn't one of its fields.
@@ -173,6 +181,18 @@ pub fn value_command(
 }
 
 impl Scene {
+    /// `item.channel <key> <value>` on a kit's thing whose kind is loaded
+    /// (anim/channels.rs asks through this method, so it doesn't reach
+    /// up into the kits): the command that sets the value, or `None`.
+    pub fn kit_value_command(
+        &self,
+        target: crate::channels::Target,
+        key: &str,
+        text: &str,
+    ) -> Option<Result<Command>> {
+        value_command(self, target, key, text)
+    }
+
     /// A new item of kit kind `kind` at the origin, its values at their
     /// defaults, named after the kind's label. Returns its id.
     pub fn add_kit_item(&mut self, kind: &KitItemKind) -> Result<u64> {

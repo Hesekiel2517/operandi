@@ -1,14 +1,16 @@
 //! Kit item commands (kits::kit_items): a new item of a kit's kind and a
 //! change to one of its values. The last group of the scene item
-//! commands (dispatch_items.rs).
-use super::*;
+//! commands (editor/dispatch_items.rs). It lives with the kits so the
+//! editor doesn't reach up into them (docs/AREA_DEPENDENCIES.md).
+use crate::editor::Editor;
+use crate::{Command, Result};
 
 impl Editor {
     /// Kit items. Returns the undo step's label.
-    pub(super) fn item_command_kit(&mut self, cmd: Command) -> Result<&'static str> {
+    pub(crate) fn item_command_kit(&mut self, cmd: Command) -> Result<&'static str> {
         Ok(match cmd {
             Command::AddKitItem(id) => {
-                let kind = crate::kits::kit_items::kind(&id)
+                let kind = super::kit_items::kind(&id)
                     .ok_or_else(|| format!("No turned-on kit has item type {id}"))?;
                 let next = self.scene.next_id.max(self.next_item_id);
                 self.scene.next_id = next;

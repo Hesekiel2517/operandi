@@ -42,10 +42,6 @@ pub struct KitItem {
 }
 
 impl KitItem {
-    /// Whether a turned-on kit has this item's kind (`kits::kit_items`).
-    pub fn installed(&self) -> bool {
-        crate::kits::kit_items::kind(&self.kind).is_some()
-    }
     /// "Needs kit splat (splat.cloud)": the Items list's tooltip and the
     /// answer scripts get when they try to change the item.
     pub fn needs_text(&self) -> String {
