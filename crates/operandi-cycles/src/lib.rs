@@ -2261,6 +2261,9 @@ struct Live {
     status: Option<String>,
     /// A kit renderer's notes for the user (`note:` lines and its own).
     notes: Vec<String>,
+    /// The areas being rendered now (x, y, width, height in pixels from
+    /// the frame's top-left), which the Render window outlines.
+    tiles: Vec<[u32; 4]>,
 }
 
 const RUN: u32 = 0;
@@ -2355,6 +2358,19 @@ impl RenderControl {
     /// A kit renderer's in-progress picture of the rendered area.
     pub fn show_preview(&self, rgba: &[f32]) {
         self.report_preview(rgba);
+    }
+    /// The areas being rendered now (a kit renderer's `tiles:` line);
+    /// empty when none are, or when the renderer doesn't say.
+    pub fn set_tiles(&self, tiles: Vec<[u32; 4]>) {
+        if let Ok(mut live) = self.live.lock() {
+            live.tiles = tiles;
+        }
+    }
+    pub fn tiles(&self) -> Vec<[u32; 4]> {
+        self.live
+            .lock()
+            .map(|l| l.tiles.clone())
+            .unwrap_or_default()
     }
     /// Names the render step that follows the main render (shown with
     /// the progress); `None` back to the main render.
@@ -3952,7 +3968,7 @@ mod abi {
     /// v26 (material values): OcSurface.values, OcSettings.value_*.
     /// v27 (Cycles built-in outputs): OcMesh names and segment colour,
     /// the manifest callback, the UV / Segment / cryptomatte passes.
-    pub const OC_ABI_VERSION: u32 = 29;
+    pub const OC_ABI_VERSION: u32 = 30;
 
     /// One shared struct: its name, its size here and its size in the library.
     pub struct StructSize {
@@ -4362,6 +4378,31 @@ mod ffi {
         user: *mut c_void,
         on_progress: Option<unsafe extern "C" fn(*mut c_void, u32, u32, u32)>,
         on_preview: Option<unsafe extern "C" fn(*mut c_void, *const f32, u32, u32)>,
+        on_tile: Option<unsafe extern "C" fn(*mut c_void, u32, u32, u32, u32)>,
+    }
+
+    impl OcControl {
+        /// The C side's view of `control`: its command word and callbacks.
+        fn for_render(control: &RenderControl) -> Self {
+            OcControl {
+                command: control.command.as_ptr(),
+                user: control as *const RenderControl as *mut c_void,
+                on_progress: Some(on_progress),
+                on_preview: Some(on_preview),
+                on_tile: Some(on_tile),
+            }
+        }
+    }
+
+    unsafe extern "C" fn on_tile(user: *mut c_void, x: u32, y: u32, width: u32, height: u32) {
+        // SAFETY: as in `on_progress`.
+        let control = unsafe { &*(user as *const RenderControl) };
+        let tiles = if width == 0 || height == 0 {
+            Vec::new()
+        } else {
+            vec![[x, y, width, height]]
+        };
+        control.set_tiles(tiles);
     }
 
     unsafe extern "C" fn on_progress(user: *mut c_void, done: u32, total: u32, paused: u32) {
@@ -5155,12 +5196,7 @@ mod ffi {
             denoised: 0,
             samples: 0,
         };
-        let mut raw_control = OcControl {
-            command: control.command.as_ptr(),
-            user: control as *const RenderControl as *mut c_void,
-            on_progress: Some(on_progress),
-            on_preview: Some(on_preview),
-        };
+        let mut raw_control = OcControl::for_render(control);
         let mut error = [0 as c_char; 512];
         // SAFETY: every pointer refers to memory owned by this function or
         // borrowed from `meshes` (or `resources`, `lights`, `control`) for the
@@ -8952,6 +8988,12 @@ mod kit_renderer_arnold_tests;
 
 #[cfg(test)]
 mod kit_renderer_hydra_tests;
+
+#[cfg(test)]
+mod kit_renderer_partial_tests;
+
+#[cfg(all(test, feature = "cycles"))]
+mod tile_outline_tests;
 
 #[cfg(test)]
 mod kit_renderer_tests;

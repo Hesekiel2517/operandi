@@ -11,7 +11,8 @@
 //! [`MenuDecl`], panels, [`PanelDecl`], and views, [`ViewDecl`]), and
 //! declares what the kit reaches outside its folder ([`Permissions`]);
 //! version 3 adds outside renderers run by a helper program
-//! ([`RendererDecl`], `kit_render`); later versions add more kinds of
+//! ([`RendererDecl`], `kit_render`) and Hydra plug-ins for the bundled
+//! Hydra kit (`[hydra]`, `kit_hydra`); later versions add more kinds of
 //! parts.
 //!
 //! The manifest is strict: an unknown field is refused, so a typo shows
@@ -137,6 +138,10 @@ pub struct KitManifest {
     /// Outside renderers the kit adds (`[[renderer]]` tables, kit API 3).
     #[serde(default, rename = "renderer")]
     pub renderers: Vec<RendererDecl>,
+    /// Hydra render-delegate plug-ins for the bundled Hydra kit's helper
+    /// (`[hydra]`, kit API 3; `kit_hydra`).
+    #[serde(default)]
+    pub hydra: Option<crate::kits::kit_hydra::HydraDecl>,
 }
 
 /// One `[[view]]`: a view-area kind (the content arrow lists it, layouts
@@ -1155,14 +1160,22 @@ impl KitManifest {
             }
             check_helpers(&imp.helper)?;
         }
+        self.check_renderers()?;
+        if let Some(hydra) = &self.hydra {
+            hydra.check(k.api_version)?;
+        }
+        crate::kit_commands::check_decls(k.api_version, &self.commands)?;
+        Ok(())
+    }
+
+    fn check_renderers(&self) -> Result<()> {
         let mut names = std::collections::BTreeSet::new();
         for r in &self.renderers {
-            r.check(k.api_version)?;
+            r.check(self.kit.api_version)?;
             if !names.insert(r.name.as_str()) {
                 return Err(format!("Two renderers are named \"{}\"", r.name));
             }
         }
-        crate::kit_commands::check_decls(k.api_version, &self.commands)?;
         Ok(())
     }
 

@@ -375,6 +375,8 @@ mod item_transforms_measured;
 mod join_symmetry;
 #[path = "kit_commands.rs"]
 mod kit_commands;
+#[path = "kit_hydra.rs"]
+mod kit_hydra;
 #[path = "kit_live.rs"]
 mod kit_live;
 #[path = "kit_packages.rs"]
