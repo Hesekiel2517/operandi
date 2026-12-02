@@ -5,6 +5,10 @@ Notable changes, newest first. The day-to-day build log is
 
 ## Unreleased
 
+- UV views stay responsive on big meshes: the UV map is worked out once
+  per edit and drawn by the graphics card, so a 486k-quad map redraws in
+  a few milliseconds instead of seconds, and the Overlap overlay on
+  stacked UVs takes about a second instead of minutes.
 - LightWave scenes: File > Export ▸ LWS Scene (.lws) writes the layout
   (items, hierarchy, lights, cameras, per-frame animation) with the
   meshes in an .lwo beside it, and File > Import reads .lws files back.
