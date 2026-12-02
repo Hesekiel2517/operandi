@@ -408,9 +408,14 @@ fn shift_arrows_grow_and_shrink_with_move_live() {
         a.editor.session.live.as_ref().map(|l| l.tool),
         Some(Tool::Move)
     );
-    // Other selection keys still wait for Drop.
+    // Other selection keys ([ for Invert) keep the tool too (UIC-307,
+    // Jason 2026-11-21).
     draw(&mut a, &ctx, size, vec![key(Key::OpenBracket)]);
-    assert_eq!(a.editor.scene.selection.faces, vec![0]);
+    assert!(a.editor.scene.selection.faces.len() > 1, "{}", a.status);
+    assert_eq!(
+        a.editor.session.live.as_ref().map(|l| l.tool),
+        Some(Tool::Move)
+    );
 }
 
 #[test]
