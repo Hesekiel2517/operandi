@@ -124,3 +124,13 @@ stack of boxes (body, two arms, two legs, head) is fine.
     (Left.Leg_KneeOrientation): the knee swings in or out, the foot stays.
     Turn the hand ring about the forearm: the forearm skin twists
     gradually from elbow to wrist, not all at the wrist.
+21. **Space switching (phase 2 step 6).** In Animate Context, select
+    the Left.Arm_Hand_IK box and open the Rig tab's space flyout (under Switch IK/FK).
+    Click **Space: World**: nothing moves. Move the Root controller: the
+    hand stays put while the body moves away. Click **Space: Default**:
+    no jump, and the Root carries the hand again. Select the hand box,
+    then Shift-click the head box, click **Add Space**: the hand now
+    follows the head. **Remove Space** puts it back on Default without a
+    jump. Turn on **Animated Space**, go to frame 24, Space: World: the
+    switch is keyed, scrub back to frame 0 and the hand follows the body
+    there. Cmd+Z undoes each.

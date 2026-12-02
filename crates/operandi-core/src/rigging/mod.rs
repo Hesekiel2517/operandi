@@ -8,6 +8,8 @@ pub mod acs3_ik;
 pub mod acs3_ikfk;
 pub mod acs3_links;
 pub mod acs3_panels;
+pub mod acs3_space_commands;
+pub mod acs3_spaces;
 pub mod acs3_spline_spine;
 pub mod acs3_stretch;
 pub mod acs3_twist;

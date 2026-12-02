@@ -63,7 +63,7 @@ fn num(a: &Args, name: &str) -> Result<Option<f64>> {
     }
 }
 
-fn flag(a: &Args, name: &str) -> Result<Option<bool>> {
+pub(crate) fn flag(a: &Args, name: &str) -> Result<Option<bool>> {
     match a.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Bool(b)) => Ok(Some(*b)),
@@ -72,7 +72,7 @@ fn flag(a: &Args, name: &str) -> Result<Option<bool>> {
     }
 }
 
-fn text<'a>(a: &'a Args, name: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(a: &'a Args, name: &str) -> Option<&'a str> {
     a.get(name).and_then(Value::as_str)
 }
 
@@ -141,7 +141,7 @@ fn guide_arg(scene: &Scene, root: u64, a: &Args) -> Result<u64> {
 /// Runs `edit` as one undo step in Setup mode (ACS-02: guides and the
 /// bind skeleton are the rig's setup state), then puts Setup back as the
 /// rig's context wants it.
-fn setup_step(
+pub(crate) fn setup_step(
     e: &mut Editor,
     root: u64,
     label: &str,
@@ -649,13 +649,14 @@ fn rig_json(scene: &Scene, c: &CharacterRig) -> Value {
                 (p.role.clone(), json!(s.to_array()))
             })
             .collect::<Map<String, Value>>(),
+        "spaces": crate::rigging::acs3_spaces::query(scene, c),
         "boundMeshes": cr::bound_meshes(scene, c),
     })
 }
 
 /// The controller `controller` names (an item id, or the role of the
 /// joint it drives, or `spine.C.lower` / `spine.C.upper`).
-fn controller_arg(scene: &Scene, root: u64, a: &Args) -> Result<u64> {
+pub(crate) fn controller_arg(scene: &Scene, root: u64, a: &Args) -> Result<u64> {
     let rig = scene.character_rig(root).ok_or(NO_RIG)?;
     let ctrl = match a.get("controller") {
         Some(Value::Number(n)) => n.as_u64().ok_or("controller is an item id or a role")?,
@@ -697,14 +698,10 @@ fn panel_arg(rig: &CharacterRig, which: &str) -> Result<u64> {
     .ok_or_else(|| format!("No panel {which}; Build Skeleton makes the panels"))
 }
 
-/// The posed world of `id`'s parent (identity at the top).
+/// The posed space `id`'s own transform lives in: its parent's posed
+/// world, or its Space Switcher's space when Dynamic (step 6).
 fn posed_parent(scene: &Scene, id: u64) -> glam::DMat4 {
-    scene
-        .item(id)
-        .and_then(|i| i.parent)
-        .map_or(glam::DMat4::IDENTITY, |p| {
-            crate::rig_commands::evaluated_world(scene, p)
-        })
+    crate::rigging::acs3_spaces::parent_space(scene, id)
 }
 
 /// `operandi.acs.query`: the scene's rigs (or `rig`'s) as JSON.

@@ -124,6 +124,83 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.acs.panelSet panel:leg.L channel:IKStretching value:1"),
+    script("operandi.acs.animSpace", Items, "Animation Space (ACS3 port phase 2): an Auto Rig controller's space is Fixed (it follows its parent) or Dynamic (a Space Switcher picks what it follows).")
+        .on_editor(
+            "Set a controller's Animation Space, one undo step made in Setup. Dynamic adds a Space Switcher whose spaces are World and Default (the controller's parent), on Default, so nothing moves; Fixed removes the switcher and its keys. Build Skeleton makes the IK hands, reverse feet and pole vectors Dynamic.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("controller", "string", "The controller: its id or role (arm.L.ikHand); default the first selected controller."),
+            jopt("space", "string", "fixed, dynamic or toggle (default toggle)."),
+        ],
+            crate::rigging::acs3_space_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.animSpace controller:arm.L.ikHand space:dynamic"),
+    script("operandi.acs.spaceSet", Items, "Switch Space (ACS3 port phase 2): a Dynamic Auto Rig controller follows World, its Default parent or an added parent from now on, without moving.")
+        .on_editor(
+            "Switch a Dynamic controller's space, one undo step. The switch is compensated: the controller stays where it is and follows the new space from then on. When the space is Animated the switch is keyed (stepped) at the current frame, so earlier frames keep the old space.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("controller", "string", "The controller: its id or role (arm.L.ikHand); default the first selected controller."),
+            jreq("space", "string", "world, default, a space number (0 World, 1 Default, 2 and up the added parents) or an added parent's name."),
+        ],
+            crate::rigging::acs3_space_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.spaceSet controller:arm.L.ikHand space:world"),
+    script("operandi.acs.spaceAdd", Items, "Add Space (ACS3 port phase 2): a Dynamic Auto Rig controller gets another item to follow and switches to it without moving.")
+        .on_editor(
+            "Add a parent to a Dynamic controller's spaces and switch to it, one undo step, compensated (keyed when Animated). With no parent given, the item selected after the controller is the new parent. A parent it has already is just switched to.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("controller", "string", "The controller: its id or role (arm.L.ikHand); default the first selected controller."),
+            jopt("parent", "string", "The new space: an item id, an item name or a controller role (default the item selected after the controller)."),
+        ],
+            crate::rigging::acs3_space_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.spaceAdd controller:arm.L.ikHand parent:Cup"),
+    script("operandi.acs.spaceRemove", Items, "Remove Space (ACS3 port phase 2): the added space a Dynamic Auto Rig controller follows now is removed; World and Default stay.")
+        .on_editor(
+            "Remove the space a Dynamic controller follows now, one undo step. World and Default can't be removed. When the space is Animated, the keys that chose it go and later choices renumber; otherwise the controller goes back to Default without moving.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("controller", "string", "The controller: its id or role (arm.L.ikHand); default the first selected controller."),
+        ],
+            crate::rigging::acs3_space_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.spaceRemove controller:arm.L.ikHand"),
+    script("operandi.acs.spaceDefault", Items, "Change Default Space (ACS3 port phase 2): a Dynamic Auto Rig controller's Default space becomes another item.")
+        .on_editor(
+            "Make an item the Default space of a controller, one undo step made in Setup. The Space Switcher is made again with that item as Default (added spaces and the switcher's keys go), on Default, and the controller doesn't move.",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("controller", "string", "The controller: its id or role (arm.L.ikHand); default the first selected controller."),
+            jopt("parent", "string", "The new Default: an item id, an item name or a controller role (default the item selected after the controller)."),
+        ],
+            crate::rigging::acs3_space_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.spaceDefault controller:leg.L.pole parent:leg.L.ikHeel"),
+    script("operandi.acs.spaceAnimated", Items, "Animated Space (ACS3 port phase 2): a Dynamic Auto Rig controller's space switches become keys, or its space animation is removed.")
+        .on_editor(
+            "Turn a Dynamic controller's space animation on or off, one undo step. On keys the Space Switcher at frame 0 (stepped), so every later switch is keyed and earlier frames keep their space. Off removes the switcher's keys and puts it back to its setup values (Default).",
+            &[
+            jopt("rig", "integer", "The rig's root (default the selected rig, else the newest)."),
+            jopt("controller", "string", "The controller: its id or role (arm.L.ikHand); default the first selected controller."),
+            jopt("on", "boolean", "true, false or toggle (default toggle)."),
+        ],
+            crate::rigging::acs3_space_commands::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.acs.spaceAnimated controller:arm.L.ikHand on:true"),
     script("operandi.acs.guideFit", Items, "Fit Guides to Mesh (ACS-34): the rig takes the mesh's height and place, and each guide moves into the middle of its limb.")
         .on_editor(
             "Fit the rig's guides to a character mesh (mesh, default the selected mesh), one undo step: the rig stands on the mesh's floor at its centre, its reference size becomes the mesh's height and the guides go to their places; with embed (default true) each guide moves into the middle of the mesh where it is (limb centres, head top, finger and toe tips). Best on a T-pose character facing +Z.",
@@ -190,9 +267,9 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.acs.options spine:4"),
-    script("operandi.acs.query", Items, "Reads the scene's character rigs as JSON (UIC-163): context, options, modules, guides, joints, controllers, the spline spine's items and bound meshes.")
+    script("operandi.acs.query", Items, "Reads the scene's character rigs as JSON (UIC-163): context, options, modules, guides, joints, controllers, the spline spine's items, controller spaces and bound meshes.")
         .on_editor(
-            "Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale) and boundMeshes. rig limits it to one.",
+            "Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale), spaces (each Dynamic controller's role, switcher, current space, its spaces World, Default and added ones, and whether it is animated) and boundMeshes. rig limits it to one.",
             &[jopt("rig", "integer", "Only this rig.")],
             crate::character_rig_commands::run,
         )

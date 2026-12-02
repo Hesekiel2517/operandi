@@ -407,6 +407,56 @@
       "tooltip": "Switch the selected controller's arm or leg between IK and FK, matching the pose so it doesn't jump (ACS3) · operandi.acs.ikfk"
     },
     {
+      "form": {
+        "style": "flyout",
+        "controls": [
+          {
+            "command": "operandi.acs.spaceSet space:world",
+            "label": "Space: World",
+            "icon": "action-world",
+            "tooltip": "The selected controller follows the world from now on, without moving (ACS3 space switching) · operandi.acs.spaceSet space:world"
+          },
+          {
+            "command": "operandi.acs.spaceSet space:default",
+            "label": "Space: Default",
+            "icon": "parent-group-locator",
+            "tooltip": "The selected controller follows its Default parent again, without moving · operandi.acs.spaceSet space:default"
+          },
+          {
+            "command": "operandi.acs.spaceAdd",
+            "label": "Add Space",
+            "icon": "add-parent",
+            "tooltip": "Select a controller, then the item it should follow: it follows that item from now on, without moving · operandi.acs.spaceAdd"
+          },
+          {
+            "command": "operandi.acs.spaceRemove",
+            "label": "Remove Space",
+            "icon": "remove-dynamic-parent",
+            "tooltip": "Remove the added space the selected controller follows now; it goes back to Default · operandi.acs.spaceRemove"
+          },
+          {
+            "command": "operandi.acs.spaceAnimated on:toggle",
+            "label": "Animated Space",
+            "icon": "add-parent",
+            "tooltip": "Key the selected controller's space switches, so a switch only applies from its frame on · operandi.acs.spaceAnimated"
+          },
+          {
+            "command": "operandi.acs.animSpace space:toggle",
+            "label": "Dynamic Space",
+            "icon": "add-parent",
+            "tooltip": "Turn the selected controller's space between Fixed (follows its parent) and Dynamic (can switch spaces); rig setup · operandi.acs.animSpace"
+          },
+          {
+            "command": "operandi.acs.spaceDefault",
+            "label": "Set Default Space",
+            "icon": "parent-group-locator",
+            "tooltip": "Select a controller, then an item: that item becomes the controller's Default space; rig setup · operandi.acs.spaceDefault"
+          }
+        ]
+      },
+      "id": "rig-auto-rig-spaces"
+    },
+    {
       "command": "operandi.acs.bind",
       "label": "Bind to Rig",
       "icon": "skin-mesh",
