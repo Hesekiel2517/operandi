@@ -149,6 +149,20 @@ pub(crate) fn falloff_layer_rows(
             rows::number_d(ui, l, &mut v[a], 0., Unit::Distance, -1e9..=1e9, tip);
         }
     };
+    // Solid Core (GitHub #214), shown as a percentage of the radius.
+    let core_row = |ui: &mut egui::Ui, core: &mut f64| {
+        let mut shown = *core * 100.;
+        rows::number_d(
+            ui,
+            "Solid Core",
+            &mut shown,
+            0.,
+            Unit::Percent,
+            0. ..=100.,
+            "How much of the radius stays at full weight; Shape eases over the rest",
+        );
+        *core = (shown / 100.).clamp(0., 1.);
+    };
     let shape_row = |ui: &mut egui::Ui, s: &mut FalloffShape| {
         rows::choice_d(
             ui,
@@ -174,6 +188,7 @@ pub(crate) fn falloff_layer_rows(
                 "How far it reaches along X, Y and Z",
             );
             shape_row(ui, &mut f.shape);
+            core_row(ui, &mut f.solid_core);
         }
         Falloff::Cylinder(f) => {
             vector(ui, "Center", &mut f.center, "A point on the tube's axis");
@@ -187,6 +202,7 @@ pub(crate) fn falloff_layer_rows(
                 "The tube's axis",
             );
             shape_row(ui, &mut f.shape);
+            core_row(ui, &mut f.solid_core);
         }
         Falloff::Noise(f) => {
             rows::number_d(
