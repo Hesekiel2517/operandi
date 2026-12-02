@@ -8,6 +8,8 @@
 //! slide along their side edges so the outer edges move Offset in parallel
 //! (positive widens), and the points between are spread evenly along a round
 //! arc whose corner is where the two sides meet. Only positions change.
+//! A selection with no bevel strip is relaxed as plain chains of edges
+//! (see `edge_relax_chain`).
 use crate::topology::edge_key;
 use crate::{Mesh, Result};
 use glam::DVec3;
@@ -51,7 +53,8 @@ pub fn edge_relax_geometry(mesh: &Mesh, edges: &[(u32, u32)], offset: f64) -> Re
         }
     }
     if strips.is_empty() {
-        return Err("Edge Relax: select a bevel's edges, including the edge on either side".into());
+        // Not a bevel strip: relax the selected chains (AL2-04).
+        return super::edge_relax_chain::relax_chains(mesh, &chosen, offset);
     }
     if cross.values().any(|n| n.len() > 2) {
         return Err("Edge Relax basic supports simple strips".into());
