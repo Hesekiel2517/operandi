@@ -2620,9 +2620,9 @@ fn edge_row(a: &mut Operandi, c: &Call<'_>) {
 
 impl Operandi {
     /// New Mesh, the toolbox button and N (the tester, 2026-11-27): a tool
-    /// in use is dropped first, as Q does; the new empty mesh goes just
-    /// above the selected item in the Items list, or at the bottom when
-    /// nothing is selected, and is selected.
+    /// in use is dropped first, as Q does; the new empty mesh goes at the
+    /// bottom of the Items list, under the selected item's parent (NM07,
+    /// NM08), and is selected.
     pub(crate) fn new_mesh_here(&mut self) {
         if self.editor.session.live.is_some() {
             self.run(Command::Drop);
