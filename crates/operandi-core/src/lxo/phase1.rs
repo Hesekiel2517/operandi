@@ -835,8 +835,25 @@ fn scene(
                 && !super::rig_import::handled(k)
         })
         .collect();
+    // Kept for kits (kept.rs): one note instead of an omission per type.
+    let mut kept_kinds = Vec::new();
     for kind in skipped {
-        report.omit(format!("{kind} items (not modelling)"));
+        if super::kept::kept_kind(kind) {
+            kept_kinds.push(kind);
+        } else {
+            report.omit(format!("{kind} items (not modelling)"));
+        }
+    }
+    if !kept_kinds.is_empty() {
+        let n = items
+            .values()
+            .filter(|i| kept_kinds.contains(&i.kind.as_str()))
+            .count();
+        report.notes.push(format!(
+            "{n} items Operandi has no item for were kept with the scene for kits ({} types: {})",
+            kept_kinds.len(),
+            kept_kinds.join(", ")
+        ));
     }
     let mut scene = Scene::default();
     // Joints, IK goals and the skins' weight-map names (LXA-60/61/80).
