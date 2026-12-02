@@ -20,6 +20,9 @@ These are the keys Operandi starts with. You can change any of them in the **Inp
 | Viewport Properties | **O** |
 | Shaded View | **Numpad 4** |
 | Wireframe View | **Numpad 7** |
+| Wireframe Overlay None | **Numpad /** |
+| Wireframe Overlay Uniform | **Shift+Numpad /** |
+| Wireframe Overlay Colored | **Ctrl+Numpad /** |
 | New Mesh | **N** |
 | Delete Item | **Backspace** |
 | Delete Item Forward | **Delete** |

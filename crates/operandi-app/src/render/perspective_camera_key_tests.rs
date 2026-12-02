@@ -84,3 +84,42 @@ fn camera_then_light_view_still_returns_to_the_own_view() {
     a.leave_camera_view();
     assert_eq!(a.camera.pose(), before);
 }
+
+/// FK-2: Shift+A in Camera view moves the camera item, its turn unchanged,
+/// so the selection sits in the middle of the picture, and focuses the
+/// camera there; one undo step puts it all back.
+#[test]
+fn frame_selection_in_camera_view_moves_and_focuses_the_camera() {
+    let mut a = box_app();
+    let mesh = a.editor.scene.items[0].id;
+    a.add_item(operandi_core::item_list::AddItemKind::Camera);
+    let camera = a.editor.scene.selection.item.unwrap();
+    let r = eframe::egui::Rect::from_min_size(
+        eframe::egui::Pos2::ZERO,
+        eframe::egui::vec2(1600., 900.),
+    );
+    a.viewport_rect = r;
+    a.look_through(camera).unwrap();
+    a.sync_camera_view(r);
+    let before = a.editor.scene.item(camera).unwrap().clone();
+    a.run(Command::Mode(Mode::Item));
+    a.run(Command::SelectItem(Some(mesh)));
+    let centre = crate::orbit_selected::selection_centre(&a.editor.scene).unwrap();
+    let undo = a.editor.history.undo.len();
+    a.execute("frame selection");
+    a.sync_camera_view(r);
+    let after = a.editor.scene.item(camera).unwrap();
+    assert_eq!(
+        after.transform.rotation, before.transform.rotation,
+        "no aiming"
+    );
+    assert_ne!(after.transform.translation, before.transform.translation);
+    let (at, _) = a.camera.project(centre, r).unwrap();
+    assert!(at.distance(r.center()) < 0.5, "{at:?}");
+    let settings = after.camera.as_ref().unwrap();
+    let eye = a.camera.basis().0;
+    assert!((settings.focus_distance - eye.distance(centre)).abs() < 1e-6);
+    assert_eq!(a.editor.history.undo.len(), undo + 1);
+    a.run(Command::Undo);
+    assert_eq!(a.editor.scene.item(camera).unwrap(), &before);
+}

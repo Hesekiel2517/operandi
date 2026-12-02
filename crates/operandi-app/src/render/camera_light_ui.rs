@@ -1519,8 +1519,38 @@ impl Operandi {
         c.settling = None;
     }
 
+    /// Where the render picture sits in this Camera view of `r`: the
+    /// picture's shape, as large as fits, centred. `None` outside Camera
+    /// view.
+    pub(crate) fn camera_view_picture(&self, r: Rect) -> Option<Rect> {
+        let id = self.through_camera().filter(|_| self.camera.through)?;
+        let [fw, fh] = camera_render_size(&self.editor.scene, id);
+        Some(crate::camera_props_ui::frame_rect_for(
+            r,
+            fw as f32 / fh.max(1) as f32,
+        ))
+    }
+
+    /// Frame (A / Shift+A) in Camera view (FK-2): the camera item itself
+    /// moves to the framed placement now, its turn unchanged, and focuses
+    /// at the framed centre (its Focus Distance), as one undo step.
+    pub(crate) fn write_framed_camera(&mut self) {
+        let Some(id) = self.through_camera() else {
+            return;
+        };
+        let focus = self.camera.distance;
+        self.write_camera_view_focused(id, Some(focus));
+        self.camera.synced = Some(self.camera.placement());
+        self.camera.settling = None;
+    }
+
     /// Move camera or light `id` to this view's placement: one undo step.
     fn write_camera_view(&mut self, id: u64) {
+        self.write_camera_view_focused(id, None);
+    }
+
+    /// `write_camera_view`, also setting a camera's Focus Distance.
+    fn write_camera_view_focused(&mut self, id: u64, focus_distance: Option<f64>) {
         let (eye, right, up, forward) = self.camera.basis();
         let rotation = glam::DQuat::from_mat3(&glam::DMat3::from_cols(right, up, -forward));
         let result = local_transform_for(&self.editor.scene, id, eye, rotation).and_then(|t| {
@@ -1528,6 +1558,7 @@ impl Operandi {
                 item: id,
                 transform: t,
                 target_distance: self.camera.distance,
+                focus_distance,
             })
         });
         let what = if self.camera.light.is_some() {

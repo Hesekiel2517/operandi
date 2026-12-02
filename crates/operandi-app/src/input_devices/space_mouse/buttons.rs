@@ -27,11 +27,7 @@ pub fn shortcut_input(shortcut: &str) -> Option<(Vec<Event>, Option<NumberKey>)>
     };
     // Digit shortcuts tell the keypad from the main row by the native
     // layer's report (input::chord): say which this one is.
-    let digit = if key == Key::Period {
-        Some(10)
-    } else {
-        key.name().parse::<u8>().ok().filter(|&d| d <= 9)
-    };
+    let digit = crate::input::physical_digit(key);
     let number = digit.map(|digit| NumberKey {
         digit,
         keypad: shortcut.contains("Numpad"),
