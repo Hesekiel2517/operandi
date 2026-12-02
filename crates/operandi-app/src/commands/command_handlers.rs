@@ -813,6 +813,7 @@ fn build() -> Commands {
             .unwrap_or_else(|e| panic!("{e}"));
     }
     phrases(&mut r);
+    crate::input_devices::parity_keys::register(&mut r);
     tables(&mut r);
     workbench(&mut r);
     form_editor(&mut r);
