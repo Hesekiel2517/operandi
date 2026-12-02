@@ -6,7 +6,7 @@ use crate::tests::{draw, pointer};
 use crate::*;
 
 /// 3×3 quads in z = 0 facing +z; point `r * 4 + c` at (c, r, 0).
-fn grid() -> operandi_core::Mesh {
+pub(crate) fn grid() -> operandi_core::Mesh {
     let mut m = operandi_core::Mesh {
         vertices: (0..16)
             .map(|i| DVec3::new((i % 4) as f64, (i / 4) as f64, 0.))
@@ -29,13 +29,13 @@ fn grid() -> operandi_core::Mesh {
     m
 }
 
-struct Rig {
-    a: Operandi,
+pub(crate) struct Rig {
+    pub(crate) a: Operandi,
     ctx: Context,
     size: Vec2,
 }
 impl Rig {
-    fn new(mode: Mode) -> Self {
+    pub(crate) fn new(mode: Mode) -> Self {
         let ctx = Context::default();
         theme::install(&ctx);
         let size = vec2(1440., 900.);
@@ -54,14 +54,14 @@ impl Rig {
         rig.frame(vec![]);
         rig
     }
-    fn frame(&mut self, events: Vec<Event>) {
+    pub(crate) fn frame(&mut self, events: Vec<Event>) {
         draw(&mut self.a, &self.ctx, self.size, events);
     }
     /// A corner of the viewport, away from the mesh and every handle.
-    fn corner(&self) -> Pos2 {
+    pub(crate) fn corner(&self) -> Pos2 {
         self.a.viewport_rect.left_top() + vec2(80., 80.)
     }
-    fn activate(&mut self, tool: Tool) {
+    pub(crate) fn activate(&mut self, tool: Tool) {
         self.a.activate(tool);
         assert_eq!(
             self.a.editor.session.live.as_ref().map(|l| l.tool),
@@ -71,7 +71,7 @@ impl Rig {
         );
         self.frame(vec![]);
     }
-    fn drag(&mut self, from: Pos2, by: Vec2) {
+    pub(crate) fn drag(&mut self, from: Pos2, by: Vec2) {
         self.frame(vec![Event::PointerMoved(from)]);
         self.frame(vec![pointer(from, true, Modifiers::NONE)]);
         for step in 1..=4 {
@@ -79,7 +79,7 @@ impl Rig {
         }
         self.frame(vec![pointer(from + by, false, Modifiers::NONE)]);
     }
-    fn params(&self) -> Parameters {
+    pub(crate) fn params(&self) -> Parameters {
         self.a.editor.session.live.as_ref().unwrap().params.clone()
     }
 }
@@ -363,7 +363,7 @@ fn tube_clicks_add_points_and_a_press_on_one_moves_it() {
 /// The Bevel handle at `axis` (0 Shift, 1 Inset): where to press and which
 /// way it points on screen. The tests use Inset: in the Front view the
 /// Shift handle points at the camera.
-fn bevel_handle(rig: &Rig, axis: usize) -> (Pos2, Vec2) {
+pub(crate) fn bevel_handle(rig: &Rig, axis: usize) -> (Pos2, Vec2) {
     let (_, start, end, _) = rig
         .a
         .handles(rig.a.viewport_rect)
@@ -373,13 +373,13 @@ fn bevel_handle(rig: &Rig, axis: usize) -> (Pos2, Vec2) {
     (start + (end - start) * 0.8, (end - start).normalized())
 }
 
-fn counts(rig: &Rig) -> (usize, usize) {
+pub(crate) fn counts(rig: &Rig) -> (usize, usize) {
     let m = &rig.a.editor.scene.active().unwrap().mesh;
     (m.vertices.len(), m.faces.len())
 }
 
 impl Rig {
-    fn drag_with(&mut self, from: Pos2, by: Vec2, modifiers: Modifiers) {
+    pub(crate) fn drag_with(&mut self, from: Pos2, by: Vec2, modifiers: Modifiers) {
         self.frame(vec![Event::PointerMoved(from)]);
         self.frame(vec![pointer(from, true, modifiers)]);
         for step in 1..=4 {
@@ -388,22 +388,22 @@ impl Rig {
         self.frame(vec![pointer(from + by, false, modifiers)]);
     }
     /// Polygon 0's centre on screen: a face away from the handles.
-    fn face_0(&self) -> Pos2 {
+    pub(crate) fn face_0(&self) -> Pos2 {
         self.a
             .camera
             .project(DVec3::new(0.5, 0.5, 0.), self.a.viewport_rect)
             .unwrap()
             .0
     }
-    fn tool(&self) -> Option<Tool> {
+    pub(crate) fn tool(&self) -> Option<Tool> {
         self.a.editor.session.live.as_ref().map(|l| l.tool)
     }
 }
 
 /// One bevel on the 3×3 grid's middle quad: 16 + 4 points, 9 + 4 polygons.
-const ONE: (usize, usize) = (20, 13);
+pub(crate) const ONE: (usize, usize) = (20, 13);
 /// A second bevel stacked on its cap.
-const TWO: (usize, usize) = (24, 17);
+pub(crate) const TWO: (usize, usize) = (24, 17);
 
 /// Jason, 2026-11-09: a second handle drag keeps adjusting the same bevel.
 /// With `bevel_redrag_stacks` on (the old bevel-drag G2) it stacks instead.
@@ -510,104 +510,6 @@ fn bevel_shift_drag_stacks_a_second_bevel() {
         assert_eq!(counts(&rig), TWO, "on handle {on_handle}: {}", rig.a.status);
         assert_ne!(rig.params().inset, 0.);
     }
-}
-
-impl Rig {
-    /// A plain middle-button drag (a click when `by` is zero).
-    fn middle_drag(&mut self, from: Pos2, by: Vec2) {
-        let middle = |pos, pressed| Event::PointerButton {
-            pos,
-            pressed,
-            modifiers: Modifiers::NONE,
-            button: PointerButton::Middle,
-        };
-        self.frame(vec![Event::PointerMoved(from)]);
-        self.frame(vec![middle(from, true)]);
-        for step in 1..=4 {
-            self.frame(vec![Event::PointerMoved(from + by * (step as f32 / 4.))]);
-        }
-        self.frame(vec![middle(from + by, false)]);
-    }
-    /// Bevel on, with face 4 bevelled by an Inset drag and a Shift.
-    fn pulled_bevel(&mut self) -> Parameters {
-        self.activate(Tool::Bevel);
-        let (at, dir) = bevel_handle(self, 1);
-        self.drag(at, dir * -20.);
-        let mut p = self.params();
-        p.shift = 0.2;
-        self.a.run(Command::ConfigureBevel(p));
-        self.frame(vec![]);
-        assert_eq!(counts(self), ONE, "{}", self.a.status);
-        self.params()
-    }
-}
-
-/// Jason, 2026-12-02: a middle click with Polygon Bevel keeps the bevel and
-/// starts a second step with the same Shift and Inset, shown at once.
-#[test]
-fn bevel_middle_click_repeats_the_bevel() {
-    let mut rig = Rig::new(Mode::Polygon);
-    let first = rig.pulled_bevel();
-    let corner = rig.corner();
-    rig.middle_drag(corner, vec2(0., 0.));
-    assert_eq!(counts(&rig), TWO, "{}", rig.a.status);
-    let second = rig.params();
-    assert_eq!((second.shift, second.inset), (first.shift, first.inset));
-    assert_eq!(rig.tool(), Some(Tool::Bevel));
-    assert!(rig.a.navigation.is_none(), "the release ended the gesture");
-}
-
-/// A middle drag changes only the new step's Shift, along the normal.
-#[test]
-fn bevel_middle_drag_changes_the_repeat_shift() {
-    let mut rig = Rig::new(Mode::Polygon);
-    // The Front view looks straight down the grid's normal; Perspective
-    // shows the Shift arrow side-on enough to drag along it.
-    rig.a.camera.view = View::Perspective;
-    rig.frame(vec![]);
-    let first = rig.pulled_bevel();
-    let (_, dir) = bevel_handle(&rig, 0);
-    let corner = rig.corner();
-    rig.middle_drag(corner, dir * 40.);
-    assert_eq!(counts(&rig), TWO, "{}", rig.a.status);
-    let second = rig.params();
-    assert!(
-        second.shift > first.shift,
-        "{} {}",
-        second.shift,
-        first.shift
-    );
-    assert_eq!(second.inset, first.inset);
-}
-
-/// With nothing pulled yet a middle press changes nothing and says why.
-#[test]
-fn bevel_middle_press_with_nothing_pulled_does_nothing() {
-    let mut rig = Rig::new(Mode::Polygon);
-    rig.activate(Tool::Bevel);
-    let corner = rig.corner();
-    rig.middle_drag(corner, vec2(0., -40.));
-    assert_eq!(counts(&rig), (16, 9));
-    assert_eq!(rig.a.status, "Nothing to repeat yet: pull a bevel first");
-    assert_eq!((rig.params().shift, rig.params().inset), (0., 0.));
-}
-
-/// One Undo after the middle drag takes back the new step only, as after
-/// a Shift+drag.
-#[test]
-fn bevel_middle_drag_is_one_undo_step() {
-    let mut rig = Rig::new(Mode::Polygon);
-    let first = rig.pulled_bevel();
-    let corner = rig.corner();
-    rig.middle_drag(corner, vec2(0., -40.));
-    assert_eq!(counts(&rig), TWO, "{}", rig.a.status);
-    rig.a.run(Command::Undo);
-    assert_eq!(counts(&rig), ONE, "{}", rig.a.status);
-    assert_eq!(
-        (rig.params().shift, rig.params().inset),
-        (first.shift, first.inset)
-    );
-    assert_eq!(rig.tool(), Some(Tool::Bevel));
 }
 
 /// The centre of face 4 (points 5, 6, 10, 9) as the scene shows it now.

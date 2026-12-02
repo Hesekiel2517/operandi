@@ -929,13 +929,13 @@ impl Operandi {
                     };
                     let new_mesh = self.command_button(ui, new_mesh);
                     if new_mesh.clicked() && !self.has_modal() {
-                        self.run(Command::NewMesh);
+                        self.new_mesh_here();
                     }
                     let binding = self
                         .bindings
                         .get("New Mesh")
                         .filter(|b| !b.is_empty())
-                        .map(|b| format!(" · {b} (Scenes focus)"))
+                        .map(|b| format!(" · {b}"))
                         .unwrap_or_default();
                     new_mesh.on_hover_text(format!("New Mesh{binding}"));
                 });

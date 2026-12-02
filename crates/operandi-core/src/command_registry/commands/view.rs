@@ -31,7 +31,9 @@ pub(super) const COMMANDS: &[Entry] = &[
     script("viewport.fit", View, "Frames everything (selected:true frames the selection).")
         .args(&[opt("selected", BOOL, N, Some("false"))])
         .spelled("Frame All").ui(),
-    script("viewport.fitSelected", View, "Frames the selection.").spelled("Frame Selection").ui(),
+    // KD-03: "Items: Frame Selection" is its Items-mode key (F).
+    script("viewport.fitSelected", View, "Frames the selection.").spelled("Frame Selection")
+        .aliases(&["Items: Frame Selection"]).ui(),
     action("Zoom In", View, "Zooms in a step.")
         .operandi().ui(),
     action("Zoom Out", View, "Zooms out a step.")

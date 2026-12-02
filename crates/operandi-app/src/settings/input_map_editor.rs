@@ -293,8 +293,6 @@ pub fn context(action: &str) -> String {
         text.push_str(
             ", Items list focused (over a viewport: deletes the selected points, edges or polygons with the points left unused, or the items)",
         );
-    } else if action == "New Mesh" {
-        text.push_str(", pointer over the Items list");
     } else if action == "Drop Cube" {
         text = "While the Cube tool is active".into();
     }
