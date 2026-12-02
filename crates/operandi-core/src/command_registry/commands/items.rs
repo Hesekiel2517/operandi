@@ -203,6 +203,24 @@ pub(super) const COMMANDS: &[Entry] = &[
     action("Parent to Group Locator", Items, "Parents the selected items to a new Group Locator, in place.")
         .undo()
         .operandi(),
+    // KD-03 (key defaults 2026-12-02): P, Shift+P, Ctrl+P, Ctrl+Shift+P in
+    // Items mode, and the Item menu's rows of the same names.
+    action("Parent", Items, "Puts the other selected items under the item picked last; each keeps its own transform (Ctrl+P).")
+        .undo()
+        .operandi(),
+    action("Parent in Place", Items, "Puts the other selected items under the item picked last, staying where they are (P).")
+        .undo()
+        .operandi(),
+    action("Unparent", Items, "Moves every selected item with a parent to the top level; each keeps its own transform (Ctrl+Shift+P).")
+        .undo()
+        .operandi(),
+    action("Unparent in Place", Items, "Moves every selected item with a parent to the top level, staying where it is (Shift+P).")
+        .undo()
+        .operandi(),
+    // KD-03: L adds a locator (Group Locator, Operandi's only locator).
+    action("Add Locator", Items, "Adds a Group Locator after the selected item (L).")
+        .undo()
+        .operandi(),
     script("item.delete", Items, "Deletes the active item; children:delete|root deletes every selected item.")
         .undo()
         .headless(

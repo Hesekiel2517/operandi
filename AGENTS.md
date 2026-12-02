@@ -323,6 +323,13 @@ details and reasons are in "Code style" in
   older giants in `scripts/function-size-allowlist.txt` may only shrink:
   never add a line or raise a number there. When you shorten one, run
   `python3 scripts/function-size.py --update` and commit the file.
+- **Split when touched:** before editing a function on that allowlist,
+  split it in its own small PR (no behaviour change, old-vs-new check,
+  `--update` so its line drops), then make the change on top. The "Split
+  when touched" check (`scripts/function-size.py --touched --base <main>`)
+  fails otherwise. Only urgent fixes (crash, lost work, regression blocking
+  testing) skip it, via the maintainer's `urgent-fix` label; the split then
+  follows in the next PR.
 - **Named constants instead of magic numbers:** a tuning value, tolerance,
   pixel size or limit gets a `const` with a comment on where it comes from.
 - **One job per function:** working something out, changing the scene and
