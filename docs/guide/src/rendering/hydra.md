@@ -144,6 +144,10 @@ What to expect:
   surface should be). We've reported it to 3Delight's makers; it will
   look right once they fix it. The install and **Turn On Kit** dialogs
   show the same note. Cycles shows the materials as they are.
+  3Delight's **Simple Lighting** row (under **Renderer Settings**)
+  hides the shine and renders faster, but only because it leaves out
+  reflections altogether: a metal turns black. Use it to check colours
+  and image maps, not for final pictures.
 - Materials render from their OpenPBR values, through 3Delight's own
   MaterialX shaders; image maps and light strengths match Cycles.
 - **Samples** on the Render item set 3Delight's shading samples (its
