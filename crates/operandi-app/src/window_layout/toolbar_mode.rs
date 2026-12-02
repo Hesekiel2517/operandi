@@ -2,9 +2,9 @@
 //! 2026-11-28; rules TMB-01..42): the toolbox shows in Open (icon and name
 //! per button, group labels, the Transform row, as before) or Compact (one
 //! column of icons, Tool Properties beside it). Its tabs are a vertical
-//! strip on the viewport side that shows while the pointer is over the
-//! tool bar (TMB-06) and floats over the view, so the view never moves
-//! (TMB-08). Collapsed (TMB-09..11, TMB-30) comes in the next step.
+//! strip inside the bar, down the right side of the tools they switch,
+//! always showing (TMB-06; Sylvain, 2026-12-02). Collapsed (TMB-09..11,
+//! TMB-30) is the strip alone (toolbar_collapsed.rs).
 //!
 //! The mode is the user's choice, saved per layout (TMB-21, TMB-24); there
 //! is no style preference and no second code path (TMB-23, TMB-26).
@@ -181,9 +181,6 @@ impl BarButtonStyles {
 /// The tool bar's timings (TMB-15, TMB-32; Preferences > Defaults > UI).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Timing {
-    /// How long the tabs stay after the pointer leaves; `None` keeps them
-    /// (Never, or pinned).
-    pub hide: Option<f64>,
     /// Compact's tool name delay, s.
     pub tooltip: f32,
     /// A stacked button's hold time, s.
@@ -195,7 +192,6 @@ thread_local! {
     /// each other's. Until preferences apply: the defaults, pinned in tests.
     static TIMING: std::cell::Cell<Timing> = const {
         std::cell::Cell::new(Timing {
-            hide: if cfg!(test) { None } else { Some(STRIP_HIDE_SECONDS) },
             tooltip: 0.25,
             hold: 0.35,
         })
@@ -204,11 +200,6 @@ thread_local! {
 
 pub(crate) fn set_timing(timing: Timing) {
     TIMING.with(|t| t.set(timing));
-}
-
-/// The tabs' hide delay; `None`: they stay.
-pub(crate) fn hide_delay() -> Option<f64> {
-    TIMING.with(|t| t.get().hide)
 }
 
 /// How soon a Compact tool shows its name (TMB-15).
@@ -221,36 +212,18 @@ pub(crate) fn hold_seconds() -> f64 {
     TIMING.with(|t| t.get().hold)
 }
 
-/// Tests: set the tabs' hide delay alone.
-#[cfg(test)]
-pub(crate) fn set_hide_delay(hide: Option<f64>) {
-    TIMING.with(|t| t.set(Timing { hide, ..t.get() }));
-}
-
-/// How long the strip stays after the pointer leaves the tool bar and the
-/// strip (TMB-06, TMB-32's default).
+/// How long Collapsed's pop-out stays after the pointer leaves the strip
+/// and the pop-out.
 pub(crate) const STRIP_HIDE_SECONDS: f64 = 0.35;
-/// How long a tap on the bar's edge shows the strip on a touch screen or
-/// pen tablet (TMB-07).
-pub(crate) const TOUCH_SHOW_SECONDS: f64 = 4.;
-/// How far either side of the bar's edge a tap shows the strip (TMB-07).
-const EDGE_TAP_REACH: f32 = 10.;
-/// How far beside the strip the pointer still counts as over it. The
-/// strip itself sits flush against the bar (Sylvain, 2026-11-30): the
-/// divider it once left room for no longer drags (#166).
-const STRIP_GAP: f32 = operandi_layout::GAP + 5.;
+/// The tab strip's width inside the tool bar in Open and Compact: the
+/// tabs, then the bar's grip down its right edge (Sylvain, 2026-12-02).
+pub(crate) const INNER_STRIP_WIDTH: f32 = toolbox::CATEGORY_HIT_WIDTH + STRIP_EDGE_GRAB;
 
 /// The tool bar's hover strip, frame to frame.
 pub(crate) struct ToolbarState {
-    /// When the pointer was last over the tool bar or its shown strip.
-    last_inside: f64,
-    /// A tap on the bar's edge shows the strip until then (TMB-07).
-    touch_until: f64,
-    /// The strip's rect this frame while it shows (tests, and presses on
-    /// it stay off the view under it).
+    /// The strip's rect this frame while it shows (tests, and in Collapsed
+    /// presses on it stay off the view under it).
     pub(crate) strip_rect: Option<Rect>,
-    /// The grip line's rect this frame while the strip hides (TMB-07).
-    pub(crate) grip_rect: Option<Rect>,
     /// The bar's width in Open, which Tool Properties' popover and
     /// Collapsed's list take, and Open goes back to (views.rs).
     pub(crate) popout_width: Option<f32>,
@@ -331,10 +304,7 @@ pub(crate) struct ToolbarState {
 impl Default for ToolbarState {
     fn default() -> Self {
         Self {
-            last_inside: f64::NEG_INFINITY,
-            touch_until: f64::NEG_INFINITY,
             strip_rect: None,
-            grip_rect: None,
             popout_width: None,
             laid_mode: None,
             narrow_frame: false,
@@ -836,12 +806,22 @@ impl Operandi {
 
     /// Compact's column width: one icon cell, or with names, as wide as
     /// the widest name in the set's tabs needs (the maintainer,
-    /// 2026-11-30), measured as the bar draws (`compact_fit`).
+    /// 2026-11-30), measured as the bar draws (`compact_fit`), plus the
+    /// tab strip inside the bar.
     pub(crate) fn compact_bar_width(&self) -> f32 {
-        match self.layouts.bar_buttons.compact {
+        let tools = match self.layouts.bar_buttons.compact {
             BarButtons::Icons => compact_width(),
             _ => self.toolbar.compact_fit.unwrap_or_else(compact_width),
-        }
+        };
+        tools + self.inner_strip_width()
+    }
+
+    /// How much of the bar's width its own tab strip takes: none for a set
+    /// with one tab, or while the tabs are a panel of their own.
+    pub(crate) fn inner_strip_width(&self) -> f32 {
+        let strip =
+            self.layouts.tool_tabs_horizontal.is_none() && self.layouts.tool_set.tabs().len() > 1;
+        if strip { INNER_STRIP_WIDTH } else { 0. }
     }
 
     /// Compact's Tool Properties (Jason, 2026-11-28): a popover, as
@@ -1004,66 +984,43 @@ impl Operandi {
         }
     }
 
-    /// `operandi.toolbox.pinTabs on:<bool>` (Jason, 2026-11-28): pin the
-    /// tool tabs so they stay showing (TMB-25), or let them hide again;
-    /// bare toggles.
-    pub(crate) fn pin_tabs_line(&mut self, rest: &str) {
-        let args = command::tokens(rest).unwrap_or_default();
-        let on = operandi_core::command_args::bind("operandi.toolbox.pinTabs", &args, &["on"])
-            .ok()
-            .and_then(|b| b[0].map(str::to_owned));
-        let pinned = self.ui_preferences.tool_tabs_pinned;
-        let pin = match on.as_deref() {
-            None => !pinned,
-            Some(word) => {
-                match operandi_core::command_args::boolean("operandi.toolbox.pinTabs", word) {
-                    Ok(on) => on,
-                    Err(error) => {
-                        self.status = error.to_string();
-                        return;
-                    }
-                }
-            }
-        };
-        self.ui_preferences.tool_tabs_pinned = pin;
-        self.ui_preferences.apply();
-        self.save_ui_preferences();
-        self.status = if pin {
-            "Tool tabs pinned"
-        } else {
-            "Tool tabs hide when not in use"
-        }
-        .into();
+    /// `operandi.toolbox.pinTabs` (Jason, 2026-11-28): the tool tabs always
+    /// show inside the bar since 2026-12-02, so this only says so; kept so
+    /// older scripts still run.
+    pub(crate) fn pin_tabs_line(&mut self, _rest: &str) {
+        self.status = "Tool tabs always show in the tool bar".into();
     }
 
-    /// Whether the tool tabs are pinned (the command's lit state).
+    /// The command's lit state: the tabs always show.
     pub(crate) fn tabs_pinned(&self) -> bool {
-        self.ui_preferences.tool_tabs_pinned
+        true
     }
 
-    /// TMB-13 (Jason, 2026-11-29): the tab strip's right edge is the tool
-    /// bar's handle in every mode, with the resize cursor. Dragged, it
-    /// resizes Open's bar and snaps between the modes: inward past Open's
-    /// narrowest to Compact, further to Collapsed, outward back.
-    /// `column` is the bar.
-    pub(crate) fn strip_edge(&mut self, ui: &Ui, strip: Rect, column: Rect) {
-        let edge = Rect::from_min_max(
-            pos2(strip.right() - STRIP_EDGE_GRAB, strip.top()),
-            strip.max,
-        );
+    /// TMB-13 (Jason, 2026-11-29): the tool bar's right edge is its
+    /// handle in every mode, with the resize cursor. Dragged, it resizes
+    /// Open's bar and snaps between the modes: inward past Open's
+    /// narrowest to Compact, further to Collapsed, outward back. `edge` is
+    /// the grip, `column` the bar.
+    pub(crate) fn strip_edge(&mut self, ui: &mut Ui, edge: Rect, column: Rect) {
+        // The grip sits in the bar's inset, outside the panel's own clip.
+        let mut ui = ui.new_child(UiBuilder::new().id_salt("tool-bar-grip").max_rect(edge));
+        ui.set_clip_rect(edge);
         let response = ui.interact(edge, ui.id().with("tool-tab-strip-edge"), Sense::drag());
         self.toolbox_rects
             .insert("Tool tab strip edge".into(), edge);
+        // The divider's blocker beside the bar may own the pointer here
+        // (block_bar_divider), so light up by position.
+        let over = ui.rect_contains_pointer(edge);
         if response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
         }
         paint_grip(
-            ui,
+            &ui,
             edge,
-            response.hovered() || response.dragged() || self.toolbar.strip_drag,
+            over || response.dragged() || self.toolbar.strip_drag,
         );
         if response.drag_started() {
-            self.start_strip_drag(strip.right() - column.right());
+            self.start_strip_drag(edge.right() - column.right());
         }
     }
 
@@ -1161,7 +1118,7 @@ impl Operandi {
     /// tab strip's edge only. Drawn after the dock tree, this takes the
     /// pointer over that divider before the split library's own line.
     pub(crate) fn block_bar_divider(
-        &self,
+        &mut self,
         ui: &Ui,
         tree: &egui_tiles::Tree<operandi_layout::Pane>,
     ) {
@@ -1199,11 +1156,28 @@ impl Operandi {
             pos2(x - reach, column.top()),
             pos2(x + reach, column.bottom()),
         );
-        let _ = ui.interact(
+        let response = ui.interact(
             line,
             ui.id().with("tool-bar-divider-off"),
             Sense::click_and_drag(),
         );
+        // The bar's grip (TMB-13) sits inside the bar at its right edge,
+        // under this: a press on the bar's side of the line is the grip's.
+        let on_grip = |p: Pos2| p.x <= column.right();
+        let over = response.hovered() && response.hover_pos().is_some_and(on_grip);
+        if over {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+        }
+        // The grip runs down the whole column, Tool Properties' tile too.
+        let grip = Rect::from_min_max(
+            pos2(column.right() - STRIP_EDGE_GRAB, column.top()),
+            column.max,
+        );
+        self.toolbox_rects.insert("Tool bar grip".into(), grip);
+        paint_grip(ui, grip, over || self.toolbar.strip_drag);
+        if response.drag_started() && ui.input(|i| i.pointer.press_origin()).is_some_and(on_grip) {
+            self.start_strip_drag(0.);
+        }
     }
 
     /// Whether `at` is on the tool bar's strip or pop-out, which float
@@ -1222,190 +1196,79 @@ impl Operandi {
             .any(|r| r.contains(at))
     }
 
-    /// The toolbox's own tab strip (TMB-02, TMB-06..08): a vertical strip
-    /// on the viewport side of `column` (the tool bar, Tool Properties
-    /// beside it in Compact), floating over the view in its own layer so
-    /// the view never moves and a press on it never reaches the view. It
-    /// shows while the pointer is over the tool bar or the strip and for
-    /// the hide delay after; while hidden a thin grip line marks the bar's
-    /// edge, and a tap there on a touch screen shows it for a few seconds.
+    /// The toolbox's own tab strip (TMB-02, TMB-06; Sylvain, 2026-12-02):
+    /// inside the tool bar, down the right side of the tools it switches
+    /// (`strip`: under the rows every tab shares, above Tool Properties),
+    /// always showing. The bar's grip (TMB-13) runs down `column`'s right
+    /// edge beside it, Tool Properties included.
     pub(crate) fn tool_tab_strip(
         &mut self,
         ui: &mut Ui,
         categories: &toolbox::CategoryTabs,
+        strip: Rect,
         column: Rect,
     ) {
-        let ctx = ui.ctx().clone();
-        let now = ctx.input(|i| i.time);
-        // Flush with the view's left edge: only the 1 pt line between the
-        // panes separates it from the tools (Sylvain, 2026-11-30).
-        let left = column.right() + operandi_layout::GAP;
-        // Below the views' header row, so the view's own grip and menus
-        // at its top-left corner stay in reach while the strip shows.
-        // The whole height of the view it floats over (Sylvain,
-        // 2026-11-30), not only the tool list's.
-        let bottom = self
-            .view_rects
-            .values()
-            .find(|r| r.contains(pos2(left + 1., column.top() + 1.)))
-            .map_or(column.bottom(), |r| r.bottom());
-        let top = (column.top() + crate::viewport_buttons::HEADER_CLEARANCE).min(bottom);
-        // The tabs, then the grip beside them, so the grip never covers
-        // the open tab's blue edge (UIC-100).
-        let strip = Rect::from_min_max(
-            pos2(left, top),
-            pos2(left + toolbox::CATEGORY_HIT_WIDTH + STRIP_EDGE_GRAB, bottom),
-        );
-        let edge = Rect::from_min_max(
-            pos2(column.right() - EDGE_TAP_REACH, column.top()),
-            pos2(column.right() + EDGE_TAP_REACH, column.bottom()),
-        );
-        let tapped = ctx.input(|i| {
-            i.events.iter().any(|e| {
-                matches!(e, egui::Event::Touch { phase: egui::TouchPhase::Start, pos, .. }
-                    if edge.contains(*pos))
-            })
-        });
-        if tapped {
-            self.toolbar.touch_until = now + TOUCH_SHOW_SECONDS;
-        }
-        // Ctrl+Tab opening a tab brings the strip up too (tool_tab_cycle.rs).
-        if ctx.data(|d| d.get_temp::<bool>(crate::tool_tab_cycle::reveal_id())) == Some(true) {
-            self.toolbar.last_inside = now;
-        }
-        let was_shown = self.toolbar.strip_rect.is_some();
-        let pointer = ctx.input(|i| i.pointer.hover_pos());
-        let inside = pointer.is_some_and(|p| {
-            column.contains(p) || (was_shown && strip.expand2(vec2(STRIP_GAP, 0.)).contains(p))
-        });
-        if inside {
-            self.toolbar.last_inside = now;
-        }
-        // A panel being dragged to dock looks for targets under the strip,
-        // which lets the pointer through meanwhile.
-        let dragging = self.dots.drag.is_some();
-        // UI build mode shows every panel's drag pad, the strip's too.
-        let shown = self.dots.build_mode
-            || self.toolbar.strip_drag
-            || match hide_delay() {
-                None => true,
-                Some(delay) => {
-                    let until = (self.toolbar.last_inside + delay).max(self.toolbar.touch_until);
-                    if now < until {
-                        if !inside {
-                            ctx.request_repaint_after(std::time::Duration::from_secs_f64(
-                                (until - now).max(0.01),
-                            ));
-                        }
-                        true
-                    } else {
-                        false
-                    }
-                }
-            };
-        if !shown {
-            self.toolbar.strip_rect = None;
-            // The strip keeps working from the keyboard (Ctrl+Tab) while
-            // hidden: the tab cycle looks for a strip.
-            self.toolbox_rects
-                .insert("Category strip (hidden)".into(), strip);
-            // TMB-07: a thin grip line marks the bar's edge.
-            let grip = Rect::from_center_size(
-                pos2(column.right() - 2., column.center().y),
-                vec2(2., 40_f32.min(column.height())),
-            );
-            ui.painter().rect_filled(grip, 1., chrome::border());
-            self.toolbar.grip_rect = Some(grip);
-            return;
-        }
-        self.toolbar.grip_rect = None;
         self.toolbar.strip_rect = Some(strip);
-        egui::Area::new(Id::new("toolbox-tab-strip"))
-            .order(egui::Order::Middle)
-            .fixed_pos(strip.min)
-            .constrain(false)
-            .fade_in(false)
-            .interactable(
-                !dragging
-                    || self
-                        .dots
-                        .drag
-                        .as_ref()
-                        .is_some_and(|d| d.dot == crate::panel_dot::Dot::ToolTabs),
-            )
-            .show(&ctx, |ui| {
-                ui.set_clip_rect(strip);
-                chrome::apply(ui);
-                ui.painter().rect_filled(strip, 0., chrome::header());
-                let full = strip;
-                if strip.height() < categories.compact {
-                    // A short bar scrolls its tabs (as the docked strip does).
-                    let mut child = ui.new_child(UiBuilder::new().max_rect(strip));
-                    ScrollArea::vertical()
-                        .id_salt("toolbox-tab-strip-scroll")
-                        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                        .show(&mut child, |ui| {
-                            let tabs = Rect::from_min_size(
-                                ui.cursor().min,
-                                vec2(tabs_of(strip).width(), categories.compact),
-                            );
-                            self.vertical_tool_tabs(ui, tabs, categories);
-                        });
-                } else {
-                    self.vertical_tool_tabs(ui, tabs_of(strip), categories);
-                }
-                // UIC-100: the active tab opens into the tools; a line runs
-                // down the strip's inner edge either side of it.
-                let shown = self.shown_category().unwrap_or(self.category);
-                let open = self
-                    .toolbox_rects
-                    .get(&format!(
-                        "Category {} surface",
-                        self.category_tab_label(shown)
-                    ))
-                    .copied()
-                    .unwrap_or(Rect::from_min_max(strip.min, strip.min));
-                let x = strip.left() + 0.5;
-                for (from, to) in [(full.top(), open.top()), (open.bottom(), full.bottom())] {
-                    if to > from {
-                        ui.painter().line_segment(
-                            [pos2(x, from), pos2(x, to)],
-                            Stroke::new(1.0f32, chrome::border()),
+        let tabs = tabs_of(strip);
+        let mut child = ui.new_child(UiBuilder::new().id_salt("toolbox-tab-strip").max_rect(tabs));
+        child.set_clip_rect(tabs);
+        {
+            let ui = &mut child;
+            chrome::apply(ui);
+            ui.painter().rect_filled(tabs, 0., chrome::header());
+            if tabs.height() < categories.compact {
+                // A short drawer scrolls its tabs (as the docked strip does).
+                ScrollArea::vertical()
+                    .id_salt("toolbox-tab-strip-scroll")
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .show(ui, |ui| {
+                        let all = Rect::from_min_size(
+                            ui.cursor().min,
+                            vec2(tabs.width(), categories.compact),
                         );
-                    }
-                }
-                // TMB-13 (Jason, 2026-11-29): the strip's right edge is
-                // the bar's handle in every mode.
-                self.strip_edge(ui, full, column);
-                // UIC-193: the strip's own hover grip, on its layer.
-                if !self.is_floating(floating::Panel::Toolbox) {
-                    let dot = crate::panel_dot::Dot::ToolTabs;
-                    self.panel_dot(
-                        ui,
-                        dot,
-                        strip,
-                        Some(crate::panel_dot::header_edge(strip, 16.)),
-                    );
-                    // UI build mode: the strip's drag pad sits just above
-                    // the pad of the view it floats over.
-                    let under = self
-                        .view_rects
-                        .iter()
-                        .find(|(_, r)| r.contains(strip.center()))
-                        .map(|(&key, _)| key);
-                    if self.dots.build_mode
-                        && let Some(view) = under
-                    {
-                        let pad = |dot| {
-                            egui::LayerId::new(
-                                egui::Order::Foreground,
-                                Id::new(("panel-dot", dot)).with("build-pad"),
-                            )
-                        };
-                        ui.ctx()
-                            .set_sublayer(pad(crate::panel_dot::Dot::View(view)), pad(dot));
-                    }
-                }
-            });
+                        self.vertical_tool_tabs(ui, all, categories);
+                    });
+            } else {
+                self.vertical_tool_tabs(ui, tabs, categories);
+            }
+            self.open_tab_edge(ui, tabs);
+        }
+        let grip = Rect::from_min_max(
+            pos2(column.right() - STRIP_EDGE_GRAB, column.top()),
+            column.max,
+        );
+        self.strip_edge(ui, grip, column);
+        // UIC-193: the strip's own hover grip.
+        if !self.is_floating(floating::Panel::Toolbox) {
+            self.panel_dot(
+                ui,
+                crate::panel_dot::Dot::ToolTabs,
+                tabs,
+                Some(crate::panel_dot::header_edge(tabs, 16.)),
+            );
+        }
+    }
+
+    /// UIC-100: the active tab opens into the tools; a line runs down the
+    /// strip's inner edge either side of it.
+    fn open_tab_edge(&self, ui: &Ui, tabs: Rect) {
+        let shown = self.shown_category().unwrap_or(self.category);
+        let open = self
+            .toolbox_rects
+            .get(&format!(
+                "Category {} surface",
+                self.category_tab_label(shown)
+            ))
+            .copied()
+            .unwrap_or(Rect::from_min_max(tabs.min, tabs.min));
+        let x = tabs.left() + 0.5;
+        for (from, to) in [(tabs.top(), open.top()), (open.bottom(), tabs.bottom())] {
+            if to > from {
+                ui.painter().line_segment(
+                    [pos2(x, from), pos2(x, to)],
+                    Stroke::new(1.0f32, chrome::border()),
+                );
+            }
+        }
     }
 }

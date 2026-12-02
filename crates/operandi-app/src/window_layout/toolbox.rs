@@ -873,7 +873,6 @@ impl Operandi {
         // TMB-09: Collapsed is only the tab strip (toolbar_collapsed.rs).
         if self.toolbar_mode() == crate::toolbar_mode::ToolbarMode::Collapsed {
             self.toolbar.strip_rect = None;
-            self.toolbar.grip_rect = None;
             self.toolbar.popout_rect = None;
             return self.collapsed_toolbar(ui);
         }
@@ -990,29 +989,20 @@ impl Operandi {
             0.
         };
         let drawer_bottom = (body.bottom() - props_height - divider).max(body.top());
-        // Compact's buttons with names: the column fits the widest name
-        // in the set's tabs (the maintainer, 2026-11-30).
-        let compact_look = self
-            .bar_buttons(crate::toolbar_mode::ToolbarMode::Compact)
-            .unwrap_or(crate::toolbar_mode::BarButtons::Icons);
-        self.toolbar.compact_fit =
-            (compact_look != crate::toolbar_mode::BarButtons::Icons).then(|| {
-                let forms: Vec<&str> = self
-                    .layouts
-                    .tool_set
-                    .tabs()
-                    .into_iter()
-                    .map(form_for)
-                    .collect();
-                self.bar_fit_width(ui, &forms, compact_look.icon_mode())
-            });
-        let icons = self.compact_bar_width() - 2. * DOCK_PANEL_INSET;
-        // The strip runs down the whole bar (TMB-06).
+        let compact_look = self.fit_compact_column(ui);
+        // The tab strip is part of the bar (Sylvain, 2026-12-02).
+        let strip_width = if categories.is_some() {
+            crate::toolbar_mode::INNER_STRIP_WIDTH
+        } else {
+            0.
+        };
+        let icons = self.compact_bar_width() - self.inner_strip_width() - 2. * DOCK_PANEL_INSET;
+        // The bar: Compact's icon column and strip, or the whole panel.
         let column = if compact_here {
             Rect::from_min_max(
                 panel.min,
                 pos2(
-                    (body.left() + icons + DOCK_PANEL_INSET).min(panel.right()),
+                    (body.left() + icons + DOCK_PANEL_INSET + strip_width).min(panel.right()),
                     panel.bottom(),
                 ),
             )
@@ -1022,14 +1012,6 @@ impl Operandi {
         if combined && !self.is_floating(floating::Panel::Toolbox) && !compact_here {
             panel.max.y = drawer_bottom;
         }
-        let column = if compact {
-            column
-        } else {
-            Rect::from_min_max(
-                panel.min,
-                pos2(panel.right(), panel.bottom().min(drawer_bottom + 4.)),
-            )
-        };
         self.panel_dot(
             ui,
             crate::panel_dot::Dot::Side(floating::Panel::Toolbox),
@@ -1042,6 +1024,18 @@ impl Operandi {
         if compact_here && compact {
             list_rect.max.x = (body.left() + icons).min(body.right());
         }
+        // TMB-06: the tabs run down the right of the tools they switch,
+        // under the rows every tab shares and above Tool Properties.
+        let strip = Rect::from_min_max(
+            pos2(column.right() - strip_width, body.top()),
+            pos2(column.right(), drawer_bottom),
+        );
+        // The tools keep the panel's inset from the tabs, as from its edge.
+        list_rect.max.x = list_rect
+            .max
+            .x
+            .min(strip.left() - DOCK_PANEL_INSET)
+            .max(list_rect.min.x);
         // Tool Properties' pop-out, as wide as the bar is in Open.
         let popout_width = if self.layouts.mixed_dock {
             Some(
@@ -1070,15 +1064,7 @@ impl Operandi {
                 }
             }
         }
-        if let Some(categories) = &categories {
-            // TMB-02, TMB-06: the toolbox's own strip floats beside the
-            // bar on the viewport side; the tools keep the bar's width.
-            self.tool_tab_strip(ui, categories, column);
-        } else {
-            // One tab: no strip.
-            self.toolbar.strip_rect = None;
-            self.toolbar.grip_rect = None;
-        }
+        self.bar_tabs(ui, categories.as_ref(), strip, column);
         if combined && self.tool_properties_open && !compact_here {
             // Full width, like Tool Properties below it.
             let line = Rect::from_min_max(
@@ -1141,6 +1127,50 @@ impl Operandi {
         }
         if combined && !compact_here {
             self.tool_properties_panel(ui, props_rect, !self.is_floating(floating::Panel::Toolbox));
+        }
+    }
+
+    /// Compact's buttons with names: the column fits the widest name in
+    /// the set's tabs (the maintainer, 2026-11-30). Returns Compact's look.
+    fn fit_compact_column(&mut self, ui: &Ui) -> crate::toolbar_mode::BarButtons {
+        let compact_look = self
+            .bar_buttons(crate::toolbar_mode::ToolbarMode::Compact)
+            .unwrap_or(crate::toolbar_mode::BarButtons::Icons);
+        self.toolbar.compact_fit =
+            (compact_look != crate::toolbar_mode::BarButtons::Icons).then(|| {
+                let forms: Vec<&str> = self
+                    .layouts
+                    .tool_set
+                    .tabs()
+                    .into_iter()
+                    .map(form_for)
+                    .collect();
+                self.bar_fit_width(ui.ctx(), &forms, compact_look.icon_mode(), true)
+            });
+        compact_look
+    }
+
+    /// The bar's tab strip in `strip` with its grip down `column`'s right
+    /// edge, or with one tab, the grip alone (TMB-06, TMB-13).
+    fn bar_tabs(
+        &mut self,
+        ui: &mut Ui,
+        categories: Option<&CategoryTabs>,
+        strip: Rect,
+        column: Rect,
+    ) {
+        if let Some(categories) = categories {
+            self.tool_tab_strip(ui, categories, strip, column);
+        } else {
+            self.toolbar.strip_rect = None;
+            let grip = Rect::from_min_max(
+                pos2(
+                    column.right() - crate::toolbar_mode::STRIP_EDGE_GRAB,
+                    column.top(),
+                ),
+                column.max,
+            );
+            self.strip_edge(ui, grip, column);
         }
     }
 

@@ -136,8 +136,7 @@
 220 crates/operandi-app/src/window_layout/layouts_edit.rs layout_command
 152 crates/operandi-app/src/window_layout/panel_registry.rs group_tabs
 176 crates/operandi-app/src/window_layout/panels.rs dialogs
-156 crates/operandi-app/src/window_layout/toolbar_mode.rs tool_tab_strip
-235 crates/operandi-app/src/window_layout/toolbox.rs toolbox
+222 crates/operandi-app/src/window_layout/toolbox.rs toolbox
 214 crates/operandi-app/src/window_layout/toolbox_form.rs draw_form
 194 crates/operandi-app/src/window_layout/toolbox_form.rs form_button
 209 crates/operandi-app/src/window_layout/views.rs draw_dock_tree

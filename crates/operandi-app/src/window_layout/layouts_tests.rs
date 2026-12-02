@@ -196,14 +196,20 @@ fn a_fresh_install_opens_model_and_writes_no_copy_until_it_changes() {
         ]
     );
     assert_eq!(a.lower_frame.front(), Some(PanelKind::Properties));
-    let tabs = a.dots.rects[&panel_dot::Dot::ToolTabs];
+    let tabs = a.dot_panel_rect(panel_dot::Dot::ToolTabs).unwrap();
+    let bar = a
+        .dot_panel_rect(panel_dot::Dot::Side(floating::Panel::Toolbox))
+        .unwrap();
     let toolbox = a.dots.rects[&panel_dot::Dot::Side(floating::Panel::Toolbox)];
     let tool_properties = a.dots.rects[&panel_dot::Dot::ToolProperties];
     let items = a.dots.rects[&panel_dot::Dot::Side(floating::Panel::Items)];
     let properties = a.dots.rects[&panel_dot::Dot::Side(floating::Panel::Properties)];
     let viewport = a.view_rects[&0];
-    // TMB-02, TMB-06: the strip floats beside the toolbox, over the view.
-    assert!(tabs.left() > toolbox.right() && viewport.contains_rect(tabs));
+    // TMB-02, TMB-06: the strip sits inside the toolbox, off the view.
+    assert!(
+        bar.expand(0.5).contains_rect(tabs) && !viewport.intersects(tabs),
+        "{tabs:?} {bar:?} {viewport:?}"
+    );
     assert!(toolbox.bottom() < tool_properties.top());
     assert!(toolbox.right() < viewport.left());
     assert!(viewport.right() < items.left());

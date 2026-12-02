@@ -153,11 +153,11 @@ fn hover_grip_reserves_no_toolbox_or_tool_tab_space() {
     let transforms = a.toolbox_rects[Tool::Transform.label()];
     assert_eq!(transforms.top(), toolbox.top() + toolbox::DOCK_PANEL_INSET);
 
-    // TMB-06: the toolbox's own strip floats beside it, its grip on the
+    // TMB-06: the toolbox's own strip sits inside it, its grip on the
     // strip itself.
     let tabs = a.dot_panel_rect(Dot::ToolTabs).unwrap();
     assert!((a.toolbox_rects["Category Create"].left() - tabs.left()).abs() < 0.01);
-    assert!(tabs.left() > toolbox.right());
+    assert!(toolbox.expand(0.5).contains_rect(tabs));
 }
 
 fn dot_fill(out: &egui::FullOutput, center: Pos2) -> Option<Color32> {
@@ -2036,9 +2036,9 @@ fn docking_tool_tabs_legacy_layouts_keep_the_vertical_strip_and_tool_positions()
         let select = a.toolbox_rects["Category Select"];
         assert_eq!(create.right(), select.right(), "{name}");
         assert!(create.bottom() < select.top(), "{name}");
-        // TMB-06: beside the bar, on the viewport side.
+        // TMB-06: inside the bar, under the rows every tab shares.
         assert!(
-            create.left() > a.toolbox_rects["New Mesh"].right(),
+            create.top() > a.toolbox_rects["New Mesh"].bottom(),
             "{name}"
         );
         assert!(
