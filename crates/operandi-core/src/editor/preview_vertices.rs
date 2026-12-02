@@ -136,30 +136,21 @@ impl Editor {
             p.shift
         };
         let weights = self.falloff_weights(scene, item.id)?;
-        let (mesh, selected) = crate::vertex_commands::vertex_slide_extra(
+        // FOM-08/FOM-10: each point slides its weight's share of the
+        // distance, and still merges when that share reaches its neighbour.
+        let (mut mesh, selected) = crate::vertex_commands::vertex_slide_weighted(
             &item.mesh,
             &points,
             rail,
             amount,
             crate::vertex_commands::SlideOptions {
                 by_distance: p.edge_slide_distance,
-                // Merging under a falloff isn't measured: a weighted
-                // slide never merges (provisional, FOM-Q02).
-                merge: p.vertex_slide_merge && weights.is_none(),
+                merge: p.vertex_slide_merge,
             },
             &p.slide_extras,
+            weights.as_deref(),
         )?;
         let merged = mesh.vertices.len() != item.mesh.vertices.len();
-        let mut mesh = mesh;
-        // FOM-08: each point slides its weight's share of the distance.
-        if let Some(w) = &weights
-            && !merged
-        {
-            for (v, q) in mesh.vertices.iter_mut().enumerate() {
-                let from = item.mesh.vertices[v];
-                *q = from + (*q - from) * w[v];
-            }
-        }
         if !merged {
             // SYM3-12: the rail is mirrored for the partner side.
             let symmetry = self.active_symmetry();

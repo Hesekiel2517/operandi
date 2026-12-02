@@ -35,7 +35,8 @@ blends smoothly into place.
     whose two ends are both at zero weight isn't extruded and stays
     selected.
   - **Vertex Slide** slides each point its weight's share of the
-    distance, and **Edge Relax** weighs Offset point by point.
+    distance (with Merge on, a point that reaches its neighbour still
+    merges), and **Edge Relax** weighs Offset point by point.
   - Smart Inset, Chamfer Edit, Poly Haul, Merge and Tear don't take a
     falloff yet: with one active they say so and change nothing.
 - Each drag is one undo step. With nothing selected, a tool works on the

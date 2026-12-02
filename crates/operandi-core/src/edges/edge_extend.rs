@@ -87,9 +87,12 @@ pub struct EdgeExtendOptions {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ExtendShape {
     pub offset: DVec3,
-    /// Sideways in each source polygon's plane, away from it.
+    /// Against each source polygon's normal (measured, spec
+    /// falloff-more-tools FOM-10; the older guide-based reading had
+    /// Inset and Shift the other way round).
     pub inset: f64,
-    /// Along each source polygon's normal.
+    /// Sideways in each source polygon's plane, away from it (mitred
+    /// where two edges meet; FOM-10).
     pub shift: f64,
     /// Degrees about the action axes, applied X, then Y, then Z (as the
     /// Transform tool's Rotate).
@@ -187,9 +190,10 @@ fn world_normal(mesh: &Mesh, fi: usize, world: &DMat4) -> DVec3 {
     n.normalize_or_zero()
 }
 
-/// The Local offset directions at each source point: `(inset, shift)` per
-/// unit of Inset and Shift, in world space. Inset is mitred where two
-/// edges meet so both new edges stay their Inset away from the old ones.
+/// The Local offset directions at each source point: `(outward, normal)`,
+/// in world space. Outward (Shift's direction) is mitred where two edges
+/// meet so both new edges stay their Shift away from the old ones; Inset
+/// runs against the normal (FOM-10).
 fn local_directions(mesh: &Mesh, uses: &EdgeUses, world: &DMat4) -> BTreeMap<u32, (DVec3, DVec3)> {
     let mut outs: BTreeMap<u32, (Vec<DVec3>, DVec3)> = BTreeMap::new();
     for list in uses.values() {
@@ -214,7 +218,7 @@ fn local_directions(mesh: &Mesh, uses: &EdgeUses, world: &DMat4) -> BTreeMap<u32
     }
     outs.into_iter()
         .map(|(v, (dirs, normals))| {
-            let inset = match dirs[..] {
+            let outward = match dirs[..] {
                 [a] => a,
                 [a, b] => {
                     // Mitre: (a + b) / (1 + a·b) is 1 away from both lines;
@@ -231,7 +235,7 @@ fn local_directions(mesh: &Mesh, uses: &EdgeUses, world: &DMat4) -> BTreeMap<u32
                     sum.normalize_or_zero()
                 }
             };
-            (v, (inset, normals.normalize_or_zero()))
+            (v, (outward, normals.normalize_or_zero()))
         })
         .collect()
 }
@@ -375,8 +379,8 @@ fn extend(
         let row = rows.entry(v).or_default();
         while row.len() < k as usize {
             let t = (row.len() + 1) as f64 / segments as f64;
-            let (inset, normal) = directions.get(&v).copied().unwrap_or_default();
-            let offset = inset * shape.inset + normal * shape.shift;
+            let (outward, normal) = directions.get(&v).copied().unwrap_or_default();
+            let offset = outward * shape.shift - normal * shape.inset;
             let p = world.transform_point3(mesh.vertices[v as usize]);
             let shape = ExtendShape {
                 offset: point_offset.map_or(shape.offset, |f| f(v)),

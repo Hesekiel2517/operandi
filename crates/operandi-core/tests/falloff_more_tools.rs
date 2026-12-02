@@ -488,12 +488,11 @@ fn fom07_edge_extend_weighs_offset_only() {
         "FOM-edge-extend-shift-inset-control",
         "FOM-edge-extend-shift-inset-linear",
     ] {
-        // The case's reference values are Shift 0.5, Inset 0.2; on this
-        // strip they land where Operandi's Inset 0.5 and Shift -0.2 do (the
-        // two names are the other way round; logged as FOM-Q01).
+        // Shift 0.5 out in the strip's plane, Inset 0.2 against its normal
+        // (FOM-10).
         check(id, &|p| {
-            p.inset = 0.5;
-            p.shift = -0.2;
+            p.inset = 0.2;
+            p.shift = 0.5;
         });
     }
 }
@@ -537,6 +536,30 @@ fn fom08_vertex_slide_weighs_each_point() {
             p.delta = -DVec3::X;
             p.shift = 0.25;
             p.edge_slide_distance = true;
+        });
+        same_polygons(&e, &c, false);
+    }
+}
+
+/// FOM-10: Vertex Slide keeps merging under a falloff. A point merges
+/// when its weighted slide lands it on the neighbour it slides toward
+/// (Distance 1). The `d1-off` cases (merging with Merge off) and the `d2`
+/// cases (sliding past the neighbour) aren't about the falloff and differ
+/// without it too; they're left as FOM-Q03.
+#[test]
+#[cfg(operandi_specs)]
+fn fom10_vertex_slide_merges_under_falloff() {
+    for kind in ["control", "linear"] {
+        let c = case(&format!("FOM-vslide-merge-d1-{kind}"));
+        let mut e = editor(&c, Mode::Vertex);
+        e.scene.selection.vertices = indices(&c["selection"]);
+        let distance = c["options"]["dist"].as_f64().unwrap();
+        let merge = c["options"]["merge"] == 1;
+        run(&mut e, Tool::VertexSlide, |p| {
+            p.delta = -DVec3::X;
+            p.shift = distance;
+            p.edge_slide_distance = true;
+            p.vertex_slide_merge = merge;
         });
         same_polygons(&e, &c, false);
     }

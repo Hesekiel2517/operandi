@@ -131,12 +131,20 @@ Extrude, Smooth Shift, Thicken, Inset, Shift, Extend, Edge Extrude, Edge
 Relax and Vertex Slide now take the falloff (FOM-01..09, FAL-B3-01).
 Readings and open points:
 
-- FOM-Q01. Extend's Shift and Inset: the reference case with Shift 0.5,
-  Inset 0.2 lands where Operandi's Inset 0.5, Shift -0.2 does, even
-  without a falloff. Are the two names (and Inset's sign) swapped in
-  Operandi? Not changed here.
-- FOM-Q02. Vertex Slide's Merge under a falloff is unmeasured: a weighted
-  slide doesn't merge (provisional).
+- FOM-Q01. *Answered (research, spec v1.1 FOM-10).* Extend's Shift moves
+  the new edges outward in the source polygon's plane and Inset moves them
+  against its normal. Operandi had the two the other way round (from the
+  guide-based EXT-RS reading); fixed, including the Local handles' arrows.
+  Haul Local still maps a horizontal drag to Inset, vertical to Shift.
+- FOM-Q02. *Answered (FOM-10).* Vertex Slide keeps merging under a
+  falloff: a point merges when its weighted slide lands on its neighbour.
+- FOM-Q03. The `vslide-merge-d1-off` cases merge X1 into X0 even with
+  Merge off (a point slid exactly onto its neighbour). Operandi keeps the
+  two points apart when Merge is off (VTO-T07). Is that a reference quirk
+  or does Slide always weld exact landings? The `d2` cases (Distance 2,
+  past the neighbour) are also left out: Operandi's Loop Slide refuses a
+  Distance longer than the edge, and with it off the overshoot folds the
+  end polygon, which Operandi rejects. Not changed here.
 - Edge Extrude, an edge with one zero-weight end: unmeasured inside the
   mesh; its new points at that end sit on the original, as Extend's do
   (provisional). The reference leaves unused points where left-out edges
