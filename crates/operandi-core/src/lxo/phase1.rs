@@ -852,7 +852,38 @@ fn scene(
         let item = &items[&id];
         let transform = item_transform(stacks.get(&id).map_or(&[][..], |s| s), &mut report);
         // `allOff` hides the item and everything under it (GV-01).
-        let (visible, hides_children) = match text(item, "visible") {
+        // The scene action's value wins over the setup action's and the
+        // item's own (Modo keeps an item's eye switched in Animate mode
+        // there; LXA-01 layer order).
+        fn action_text<'a>(layer: &'a super::actions::Layer, id: u32) -> Option<&'a str> {
+            layer
+                .records
+                .get(&id)
+                .and_then(|r| r.get("visible"))
+                .and_then(|r| match &r.value {
+                    Some(Value::Text(t)) => Some(t.as_str()),
+                    _ => None,
+                })
+        }
+        let eye_of = |id: u32| {
+            action_text(&extras.actions.scene, id)
+                .or_else(|| action_text(&extras.actions.setup, id))
+                .or_else(|| items.get(&id).and_then(|i| text(i, "visible")))
+        };
+        // A mesh instance that sets no eye of its own has its source's: Modo
+        // shares the channels an instance doesn't change (a hidden source
+        // hides its untouched instances, as the reference renders them).
+        let eye = eye_of(id).or_else(|| {
+            (item.kind == "meshInst")
+                .then(|| {
+                    item.links
+                        .iter()
+                        .find(|(graph, _, _)| graph == "source")
+                        .and_then(|(_, source, _)| eye_of(*source))
+                })
+                .flatten()
+        });
+        let (visible, hides_children) = match eye {
             None | Some("default") => (true, false),
             Some("off") => (false, false),
             Some("allOff") => (false, true),

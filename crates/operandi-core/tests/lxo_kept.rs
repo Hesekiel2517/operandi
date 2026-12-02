@@ -157,6 +157,22 @@ impl File {
         }
         self.chunk(b"ENVL", &d);
     }
+    /// An ACTN layer `name` of `kind` with records for items.
+    fn action(&mut self, name: &str, kind: &str, id: u32, subs: &[([u8; 4], Vec<u8>)]) {
+        let mut d = Vec::new();
+        text(&mut d, name);
+        text(&mut d, kind);
+        u32(&mut d, id);
+        for (sid, sd) in subs {
+            d.extend_from_slice(sid);
+            u16(&mut d, sd.len() as u16);
+            d.extend_from_slice(sd);
+            if sd.len() % 2 == 1 {
+                d.push(0);
+            }
+        }
+        self.chunk(b"ACTN", &d);
+    }
     fn bytes(&self) -> Vec<u8> {
         let mut end = File::default();
         let mut d = Vec::new();
@@ -464,4 +480,100 @@ fn probe() {
         e.scene.lxo_kept.items.len(),
         e.scene.items.len()
     );
+}
+
+fn owner(id: u32) -> ([u8; 4], Vec<u8>) {
+    let mut d = Vec::new();
+    u32(&mut d, id);
+    (*b"ITEM", d)
+}
+
+/// An action-layer string record: name index, type, no envelope, value.
+fn action_string(index: u16, v: &str) -> ([u8; 4], Vec<u8>) {
+    let mut d = Vec::new();
+    u16(&mut d, index);
+    u16(&mut d, 3);
+    u16(&mut d, 0);
+    text(&mut d, v);
+    (*b"CHAN", d)
+}
+
+/// Two locators with a mesh each: a render pass listed before the scene
+/// layer hides the first, the scene layer hides the second.
+fn pass_scene() -> Vec<u8> {
+    let mut f = File::new(&["Default"], &["visible", "render"]);
+    for (mesh, loc, name) in [(10, 20, "A"), (11, 21, "B")] {
+        f.layer(name, mesh);
+        f.quad();
+        f.item("locator", name, loc, &[]);
+        f.item("mesh", name, mesh, &[link("parent", loc, 0)]);
+    }
+    f.action(
+        "02_Black",
+        "scene",
+        50,
+        &[owner(20), action_string(0, "allOff")],
+    );
+    f.action(
+        "scene",
+        "scene",
+        51,
+        &[
+            owner(21),
+            action_string(0, "allOff"),
+            action_string(1, "on"),
+        ],
+    );
+    f.bytes()
+}
+
+#[test]
+fn a_render_pass_listed_first_is_not_the_scene_layer() {
+    let c = import(&pass_scene());
+    let shows = |name: &str| {
+        let i = c
+            .scene
+            .items
+            .iter()
+            .find(|i| i.name == name && i.is_mesh())
+            .expect("mesh");
+        c.scene.shows(i)
+    };
+    assert!(shows("A"), "the pass's value isn't the scene's");
+    assert!(!shows("B"), "the scene layer hides B's locator and so B");
+    // The kept records carry the scene layer's values too.
+    let loc_b = c
+        .scene
+        .lxo_kept
+        .items
+        .iter()
+        .find(|k| k.id == 21)
+        .expect("kept locator");
+    assert_eq!(loc_b.channels["render"], KeptValue::Text("on".into()));
+}
+
+#[test]
+fn a_mesh_instance_without_its_own_eye_takes_its_sources() {
+    let mut f = File::new(&["Default"], &["visible"]);
+    f.layer("Source", 10);
+    f.quad();
+    f.item("mesh", "Source", 10, &[string(0, "allOff")]);
+    f.item("meshInst", "Copy", 11, &[link("source", 10, 0)]);
+    f.item(
+        "meshInst",
+        "Own",
+        12,
+        &[link("source", 10, 0), string(0, "default")],
+    );
+    let c = import(&f.bytes());
+    let shows = |name: &str| {
+        let i = c.scene.items.iter().find(|i| i.name == name).expect("item");
+        c.scene.shows(i)
+    };
+    assert!(!shows("Source"));
+    assert!(
+        !shows("Copy"),
+        "an untouched instance shares the hidden eye"
+    );
+    assert!(shows("Own"), "an instance's own eye wins");
 }
