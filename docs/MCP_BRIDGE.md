@@ -1388,7 +1388,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `end` (integer): The item it ends at (default the second selected item).
 - **`operandi.muscle.addArmMuscles`** — Add a bicep and a tricep to each arm of an ACS3 Biped whose skeleton is built, in a Muscles group under the rig, mirrored left and right, and attach them to every mesh bound to the rig. Arms that already have theirs are left alone. One undo step.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
-- **`operandi.muscle.addBodyMuscles`** — Add a bicep, tricep, forearm top and underside, front and back thigh, calf and pectoral to each side of an ACS3 Biped whose skeleton is built, in a Muscles group under the rig, sized to the rig, mirrored left and right, and attach them to every mesh bound to the rig. Muscles that are already there are left alone, so it never makes doubles. One undo step.
+- **`operandi.muscle.addBodyMuscles`** — Add a bicep, tricep, forearm top and underside, front and back thigh, calf, pectoral, deltoid, trapezius, lat, glute, abs, neck and jaw muscle to each side of an ACS3 Biped whose skeleton is built, in a Muscles group under the rig, sized to the rig, mirrored left and right, colliding with each other, and attach them to every mesh bound to the rig. Muscles that are already there are left alone, so it never makes doubles. One undo step.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
 - **`operandi.muscle.attach`** — Make a mesh ride muscles: adds them to the mesh's Muscle Push step, made right after its skin step the first time. Muscles it already has are left alone. One undo step.
   - `item` (integer): The mesh to push (default the last selected mesh that isn't a muscle).
