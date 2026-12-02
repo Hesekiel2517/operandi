@@ -37,6 +37,22 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi()
         .aliases(&["Repeat"])
         .tool(),
+    // KD-05: Alt+R runs the last command again; Ctrl+R the last one that
+    // isn't an interface or selection command.
+    action(
+        "Repeat Last Command",
+        Modeling,
+        "Runs the last command again (Alt+R).",
+    )
+    .operandi()
+    .ui(),
+    action(
+        "Repeat Last Edit",
+        Modeling,
+        "Runs the last command again, skipping interface and selection commands (Ctrl+R).",
+    )
+    .operandi()
+    .ui(),
     action("Tool Properties", Tools, "Opens Tool Properties.")
         .operandi()
         .ui(),

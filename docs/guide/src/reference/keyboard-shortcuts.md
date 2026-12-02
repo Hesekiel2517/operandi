@@ -85,6 +85,13 @@ These are the keys Operandi starts with. You can change any of them in the **Inp
 | Instance | **Shift+D** |
 | Frame All | **A** |
 | Parent to Group Locator | **Control+G** |
+| Parent in Place | **P** |
+| Unparent in Place | **Shift+P** |
+| Parent | **Control+P** |
+| Unparent | **Control+Shift+P** |
+| Add Locator | **L** |
+| Select Item Channels | **Z** |
+| Select Animated Items | **Shift+Z** |
 | Snapping Toggle | **X** |
 | Snapping Options | **F11** |
 | Element Snap | **Control+Shift+T** |
@@ -100,6 +107,12 @@ These are the keys Operandi starts with. You can change any of them in the **Inp
 | Image Viewer: Save Image | **Ctrl+S** |
 | Frame Selection | **Shift+A** |
 | Items: Frame Selection | **F** |
+| Smaller Handles | **Minus** |
+| Larger Handles | **Equals** |
+| Toggle Handle Style | **0** |
+| Toggle Handles | **Control+0** |
+| Repeat Last Command | **Alt+R** |
+| Repeat Last Edit | **Control+R** |
 | Zoom In | **Period** |
 | Zoom Out | **Comma** |
 | Turn | **Slash** |

@@ -215,6 +215,11 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi().ui(),
     action("Key Transforms", Items, "Keys the selected items' position, rotation and scale (TK-22; Shift+Y in the Animate layout).")
         .operandi().ui(),
+    // KD-03: Z and Shift+Z in Items mode.
+    action("Select Item Channels", Items, "Selects every keyable channel of the selected items (Z).")
+        .operandi().ui(),
+    action("Select Animated Items", Items, "Selects every item that has keys (Shift+Z).")
+        .operandi().ui(),
     action("Toggle Palettes", View, "Hides every open palette, or shows them all again (`, LAY-53).")
         .operandi().ui(),
     action("Node View", View, "Opens the node view of the selected Material Group, or the group the selected layer is in (Cmd+Shift+N).")

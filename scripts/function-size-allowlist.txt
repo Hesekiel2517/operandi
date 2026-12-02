@@ -21,7 +21,6 @@
 156 crates/operandi-app/src/create_tools/ellipsoid_panel.rs form
 232 crates/operandi-app/src/create_tools/pen_interactive_ui.rs form
 195 crates/operandi-app/src/create_tools/primitive_input.rs update_primitive
-165 crates/operandi-app/src/create_tools/primitive_panel.rs radial_form
 151 crates/operandi-app/src/create_tools/solid_sketch_ui.rs form
 325 crates/operandi-app/src/deformers/deform_panel.rs deform_finish_form
 155 crates/operandi-app/src/edges/edge_panel.rs edge_bevel_property

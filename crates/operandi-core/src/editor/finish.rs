@@ -152,6 +152,8 @@ impl Editor {
         params.cylinder_caps = Parameters::default().cylinder_caps;
         params.radial_axis = Parameters::default().radial_axis;
         params.sphere_level = None;
+        params.sphere_quad_ball = false;
+        params.cube_rounding = Parameters::default().cube_rounding;
         if let (Some(radial), Some(initial)) = (params.radial.as_mut(), tool.initial_radial()) {
             radial.sides = initial.sides;
             radial.segments = initial.segments;
@@ -159,7 +161,12 @@ impl Editor {
         let mut staged = self.clone();
         staged.primitive_uvs_off[primitive_slot(tool)] = false;
         match tool {
-            Tool::Box => staged.presets.get_mut::<crate::CubePreset>().segments = params.segments,
+            Tool::Box => {
+                let preset = staged.presets.get_mut::<crate::CubePreset>();
+                preset.segments = params.segments;
+                preset.cube_rounding = params.cube_rounding;
+                preset.radial_axis = params.radial_axis;
+            }
             Tool::Sphere => {
                 staged.sphere_unit_resolution = None;
                 staged.sphere_shape = None;
@@ -299,7 +306,11 @@ impl Editor {
                 match l.tool {
                     Tool::Sphere => {
                         self.sphere_unit_resolution = Some([p.sides, p.segments]);
-                        self.sphere_shape = Some((l.params.radial_axis, l.params.sphere_level));
+                        self.sphere_shape = Some((
+                            l.params.radial_axis,
+                            l.params.sphere_level,
+                            l.params.sphere_quad_ball,
+                        ));
                     }
                     Tool::Cylinder => {
                         self.cylinder_unit_resolution = Some([p.sides, p.segments]);
