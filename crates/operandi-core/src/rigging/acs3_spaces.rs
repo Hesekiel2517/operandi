@@ -39,10 +39,9 @@
 //! Default with the offset that keeps the controller where the build put
 //! it.
 //!
-//! PROVISIONAL (ACSF-Q16 in docs/SPECIFICATION_QUESTIONS.md): ACS3 only
-//! switches a space that is Animated; here a space that isn't animated
-//! switches too (one value for the whole shot), and an Animated one keys
-//! every switch.
+//! DECIDED (ACSF-Q16, Jason 2026-12-02): unlike ACS3, which only
+//! switches a space that is Animated, a space that isn't animated switches
+//! too (one choice for the whole shot); an Animated one keys every switch.
 use crate::animation::{self, AnimChannel, ChannelKey};
 use crate::character_rig::CharacterRig;
 use crate::rig::{Piece, clean};
