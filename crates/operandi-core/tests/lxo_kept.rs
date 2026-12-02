@@ -421,11 +421,37 @@ fn probe() {
     // As the app does for big scenes: working memory beyond the 1 GiB default.
     control.limits.working_bytes = 16 << 30;
     let c = lxo::load(std::path::Path::new(&path), &mut control).expect("imports");
-    let e = operandi_core::Editor {
+    let mut e = operandi_core::Editor {
         scene: c.scene,
         ..Default::default()
     };
-    let Value::Object(a) = json!({"lxo": true, "geometry": "all"}) else {
+    // OPERANDI_LXO_PROBE_CAMERA=<name>: render through that camera.
+    if let Ok(name) = std::env::var("OPERANDI_LXO_PROBE_CAMERA") {
+        e.scene.render_camera = e
+            .scene
+            .items
+            .iter()
+            .find(|i| i.camera.is_some() && i.name == name)
+            .map(|i| i.id);
+    }
+    // The geometry of what renders: shown meshes, and hidden ones whose
+    // Render switch is On in the file.
+    let on: std::collections::BTreeSet<u64> = e
+        .scene
+        .lxo_kept
+        .items
+        .iter()
+        .filter(|k| k.channels.get("render") == Some(&KeptValue::Text("on".into())))
+        .filter_map(|k| k.item)
+        .collect();
+    let ids: Vec<String> = e
+        .scene
+        .items
+        .iter()
+        .filter(|i| i.is_mesh() && (e.scene.shows(i) || on.contains(&i.id)))
+        .map(|i| i.id.to_string())
+        .collect();
+    let Value::Object(a) = json!({"lxo": true, "geometry": ids.join(",")}) else {
         unreachable!()
     };
     let text = operandi_core::scene_snapshot::answer(&e, "operandi.scene.snapshot", &a)
