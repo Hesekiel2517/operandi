@@ -208,7 +208,6 @@
 154 crates/operandi-core/src/materials/shader_eval/placement.rs of
 268 crates/operandi-core/src/materials/shader_osl.rs emit
 163 crates/operandi-core/src/materials/shader_tree/channels.rs channels
-439 crates/operandi-core/src/materials/shader_tree/edits.rs edit_shader_tree
 363 crates/operandi-core/src/materials/shader_wgsl.rs emit
 549 crates/operandi-core/src/materialx/cycles.rs node
 166 crates/operandi-core/src/materialx/export.rs chain
