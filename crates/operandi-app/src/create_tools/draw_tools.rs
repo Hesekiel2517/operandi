@@ -358,12 +358,12 @@ impl DrawTool {
         }
     }
     /// Filled and Make UVs as the next edit applies them. Filled needs
-    /// Closed (PC-04). B-Spline writes its UVs even with Make UVs off: the
-    /// reference does (PC-05, PC-Q1, matched until Jason decides).
+    /// Closed (PC-04). Make UVs is followed for every curve type,
+    /// B-Spline included (PC-Q1: Jason, 2026-12-02, a chosen deviation).
     pub fn curve_fill(&self) -> operandi_core::curve_edit::CurveFill {
         operandi_core::curve_edit::CurveFill {
             filled: self.filled && self.closed,
-            make_uvs: self.make_uvs || self.kind == DrawKind::BSpline,
+            make_uvs: self.make_uvs,
             fill_face: self.fill_face,
         }
     }
@@ -2046,11 +2046,7 @@ fn curve_fill_fields(tool: &DrawTool, f: &mut ToolForm<DrawP>) {
         .tip("Add a polygon over the closed curve's points")
         .enabled_if(tool.closed, operandi_core::curve_edit::CANT_FILL_OPEN),
     );
-    let tip = if tool.kind == DrawKind::BSpline {
-        "UV map Texture along the curve; a B-Spline writes it even when off, as the reference does (PC-Q1)"
-    } else {
-        "UV map Texture: along the curve from 0 to 1, and flat X and Y on a fill polygon"
-    };
+    let tip = "UV map Texture: along the curve from 0 to 1, and flat X and Y on a fill polygon";
     f.field(
         tf::check(
             "draw_make_uvs",

@@ -1205,3 +1205,15 @@ fn issue150_a_plain_curve_opens_the_curve_tool() {
     let t = a.draw.as_ref().expect("the Curve tool came on");
     assert_eq!(t.kind, DrawKind::Curve, "{}", a.status);
 }
+
+#[test]
+fn pc_q1_every_curve_type_follows_make_uvs() {
+    // Jason, 2026-12-02: a B-Spline writes no UV map with Make UVs off.
+    for kind in [DrawKind::Curve, DrawKind::BSpline, DrawKind::Bezier] {
+        let mut t = crate::draw_tools::DrawTool::new(kind);
+        for on in [false, true] {
+            t.make_uvs = on;
+            assert_eq!(t.curve_fill().make_uvs, on, "{kind:?}");
+        }
+    }
+}

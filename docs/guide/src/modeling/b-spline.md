@@ -28,7 +28,7 @@
 | **Position** | The current point's place (X, Y, Z). | where you clicked |
 | **Closed** | Joins the last point back to the first. | Off |
 | **Filled** | Adds a polygon over a closed curve's points. Greyed while the curve is open. | Off |
-| **Make UVs** | Gives the curve a UV map called Texture that runs from 0 to 1 along it; a filled curve's polygon gets a flat X and Y layout. A B-Spline writes this map even when Make UVs is off. | Off |
+| **Make UVs** | Gives the curve a UV map called Texture that runs from 0 to 1 along it; a filled curve's polygon gets a flat X and Y layout. | Off |
 
 **Start Control**, **End Control** and **Weight** are greyed: not measured yet.
 

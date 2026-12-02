@@ -10710,7 +10710,7 @@ Leo's Replicators 2.0 spec draft (beyond Modo where marked; built to show Jason 
 
 ## Curve options (spec pen-curves-2026-12-02 PC-01..06, branch curve-options)
 
-- **PC-Q1 (open) B-Spline UVs with Make UVs off.** Matched for now: a B-Spline writes its Texture map either way. Recommended: follow the option (a deviation, needs Jason's OK).
+- **PC-Q1 (answered, Jason 2026-12-02) B-Spline UVs with Make UVs off.** The reference writes a B-Spline's Texture map either way; Operandi follows the checkbox for every curve type (a chosen deviation).
 - **PC-Q6 Number of Points.** Built: raising the count adds points at the origin, lowering it removes points from the end, and Current Point moves to the last point when it would fall off. *Provisional.*
 - **PC-Q7 Fill polygon.** Built as a plain polygon over the curve's control points (not the evaluated curve), rebuilt just before the curve on every edit, with planar X/Y UVs when Make UVs is on (PC-05 provisional). Turning Closed off drops the fill. B-Spline Start/End Control and Weight are greyed (PC-Q2).
 
