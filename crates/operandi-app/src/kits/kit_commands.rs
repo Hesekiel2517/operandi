@@ -87,6 +87,10 @@ impl Operandi {
         operandi_core::kits::kit_items::set_kit_item_kinds(operandi_core::kits::kit_items::load(
             &found, &state,
         ));
+        // Material kinds (`[[material]]`): shader.create and their rows.
+        operandi_core::kits::kit_materials::set_kit_material_kinds(
+            operandi_core::kits::kit_materials::load(&found, &state),
+        );
         problems.extend(renderers.problems);
         problems.extend(self.load_kit_commands(&found, &state));
         self.sync_kit_ui(&found, &state);

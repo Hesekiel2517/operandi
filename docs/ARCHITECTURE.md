@@ -158,7 +158,10 @@ usual output and save path (`kit_renderer.rs`). API 3 kits can also add
 item kinds (`kit_items` in core): one table of turned-on kinds that
 `item.create`, the Properties Kit Item tab, `item.channel` and the scene
 snapshot read; the item itself is the `KitItem` that already loaded
-without its kit (`kit_item.rs`). [KITS.md](KITS.md) is the
+without its kit (`kit_item.rs`). Kit materials (`kit_materials`) are
+Material layers in a stand-in colour carrying the same data in
+`LayerExtras::kit`, so the shader evaluation needs no new layer kind;
+the snapshot names each tag's topmost one. [KITS.md](KITS.md) is the
 contract.
 
 ## Where the specs fit

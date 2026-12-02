@@ -83,7 +83,7 @@ impl Operandi {
 }
 
 /// One value's row; the new value when the user changed it.
-fn field_row(
+pub(crate) fn field_row(
     ui: &mut Ui,
     f: &MeshOpField,
     value: Option<Value>,

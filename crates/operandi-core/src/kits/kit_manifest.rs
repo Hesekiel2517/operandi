@@ -145,6 +145,34 @@ pub struct KitManifest {
     /// Item kinds the kit adds (`[[item]]`, kit API 3; `kit_items`).
     #[serde(default, rename = "item")]
     pub items: Vec<ItemKindDecl>,
+    /// Material kinds the kit adds to the Shader Tree (`[[material]]`,
+    /// kit API 3; `kit_materials`).
+    #[serde(default, rename = "material")]
+    pub materials: Vec<MaterialKindDecl>,
+}
+
+/// One `[[material]]`: a material kind a kit's renderer draws (an Octane
+/// material): a name, a label, the stand-in colour Cycles shows and its
+/// values (`[[material.field]]`). `shader.create <kit>.<name>` adds one.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialKindDecl {
+    /// lowerCamelCase letters and digits (`universal`).
+    pub name: String,
+    pub label: String,
+    /// The kind's data version, saved on its layers (default 1).
+    #[serde(default = "default_item_version")]
+    pub version: u32,
+    /// The stand-in Diffuse Color, linear RGB 0-1 (default mid grey).
+    #[serde(default = "default_material_color")]
+    pub color: [f64; 3],
+    /// Its values, in Properties order.
+    #[serde(default, rename = "field")]
+    pub fields: Vec<MeshOpField>,
+}
+
+fn default_material_color() -> [f64; 3] {
+    [0.5; 3]
 }
 
 /// One `[[item]]`: an item kind (an Octane light, a proxy): a name, a
@@ -987,6 +1015,45 @@ impl KitManifest {
         Ok(())
     }
 
+    /// `[[material]]`: names shaped and unique, labels given, colours in
+    /// 0-1, fields checked.
+    fn check_materials(&self) -> Result<()> {
+        if !self.materials.is_empty() && self.kit.api_version < 3 {
+            return Err("[[material]] needs api_version = 3".into());
+        }
+        let mut names = std::collections::BTreeSet::new();
+        for m in &self.materials {
+            let shaped = !m.name.is_empty()
+                && m.name.len() <= MAX_ID_LEN
+                && m.name.starts_with(|ch: char| ch.is_ascii_lowercase())
+                && m.name.chars().all(|ch| ch.is_ascii_alphanumeric());
+            if !shaped {
+                return Err(format!(
+                    "Material kind \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case",
+                    m.name
+                ));
+            }
+            if !names.insert(m.name.as_str()) {
+                return Err(format!("Material kind {} is listed twice", m.name));
+            }
+            if m.label.trim().is_empty() {
+                return Err(format!("Material kind {} needs a label", m.name));
+            }
+            if !m.color.iter().all(|c| (0.0..=1.0).contains(c)) {
+                return Err(format!(
+                    "Material kind {}: color must be three numbers 0 to 1",
+                    m.name
+                ));
+            }
+            check_fields(
+                &format!("Material kind {}", m.name),
+                &m.fields,
+                &FIELD_KINDS,
+            )?;
+        }
+        Ok(())
+    }
+
     /// `[[meshop]]`: a Python part to compute them, names shaped and
     /// unique, labels and folders given, fields checked.
     fn check_meshops(&self) -> Result<()> {
@@ -1212,6 +1279,7 @@ impl KitManifest {
         self.permissions.check()?;
         self.check_meshops()?;
         self.check_items()?;
+        self.check_materials()?;
         self.check_menus()?;
         self.check_panels()?;
         self.check_views()?;

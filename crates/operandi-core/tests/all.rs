@@ -401,6 +401,8 @@ mod kit_hydra;
 mod kit_item_kinds;
 #[path = "kit_live.rs"]
 mod kit_live;
+#[path = "kit_materials.rs"]
+mod kit_materials;
 #[path = "kit_packages.rs"]
 mod kit_packages;
 #[path = "kit_reach.rs"]

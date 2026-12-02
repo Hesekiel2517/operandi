@@ -148,6 +148,15 @@ fn reach() -> Vec<Reach> {
             ),
         ),
         r(
+            "Shader Tree materials",
+            Yes,
+            "[[material]]",
+            (
+                "crates/operandi-core/src/kits/kit_materials.rs",
+                "pub struct KitMaterialKind",
+            ),
+        ),
+        r(
             "File exporters",
             Planned,
             "",
@@ -202,7 +211,7 @@ fn reach() -> Vec<Reach> {
             ),
         ),
         r(
-            "Shader tree layer kinds",
+            "Other Shader Tree layer kinds",
             No,
             "",
             (

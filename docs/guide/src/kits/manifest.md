@@ -15,7 +15,7 @@ written for. A newer Operandi keeps loading older kits unchanged.
 |---|---|---|
 | 1 | `[kit]`, `[[importer]]`, helper protocol 1 | first kit release |
 | 2 | `[[command]]` and `[[command.arg]]`; `[[menu]]`, `[[panel]]`, `[[panel.field]]`, `[[panel.button]]` | kit commands; the Kits menu and kit panels |
-| 3 | `[[renderer]]`, helper protocol 2; `[hydra]`, `[[item]]` (December 2026) | renderer kits; Hydra plug-in kits; kit item kinds |
+| 3 | `[[renderer]]`, helper protocol 2; `[hydra]`, `[[item]]`, `[[material]]` (December 2026) | renderer kits; Hydra plug-in kits; kit item kinds and materials |
 
 - A kit for a **newer** API than the running Operandi is refused with
   "This kit needs kit API N; this Operandi has API M. Update Operandi to
@@ -197,6 +197,20 @@ tables last. The full behaviour is on [item kinds](items.md).
 | `version` | integer | no | Default 1; saved on each item. |
 | `size` | three numbers | no | Its box in metres, centred on its origin; default `[1.0, 1.0, 1.0]`. |
 | `[[item.field]]` | tables | no | As `[[meshop.field]]`. |
+
+## [[material]]
+
+API 3. One table per material kind, its fields first and
+`[[material.field]]` tables last. The full behaviour is on [kit
+materials](materials.md).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `name` | text | yes | Letters and digits, starting lower case; the material type is `<kit id>.<name>`. |
+| `label` | text | yes | The new layer's name and its Properties heading. |
+| `version` | integer | no | Default 1; saved on each layer. |
+| `color` | three numbers | no | The stand-in colour Cycles shows, linear RGB 0 to 1; default `[0.5, 0.5, 0.5]`. |
+| `[[material.field]]` | tables | no | As `[[meshop.field]]`. |
 
 ## [hydra]
 
