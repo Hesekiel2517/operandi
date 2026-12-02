@@ -40,6 +40,8 @@ pub struct Parameters {
     pub box_handle_mode: crate::BoxHandleMode,
     pub show_corners: bool,
     pub segments: [u32; 3],
+    /// The Cube's rounding (RC-01); its Axis is `radial_axis`.
+    pub cube_rounding: crate::CubeRounding,
     pub radial: Option<crate::RadialParameters>,
     /// Cube/Sphere/Cylinder generate the "Texture" UV map (provisional).
     pub make_uvs: bool,
@@ -92,8 +94,11 @@ pub struct Parameters {
     pub cylinder_caps: [crate::CylinderCap; 2],
     /// Sphere and Cylinder axis: 0 X, 1 Y, 2 Z.
     pub radial_axis: usize,
-    /// Sphere mode: None is Globe, Some(level) Tessellated (PRIM-S-02).
+    /// Sphere mode: None is Globe, Some(level) Tessellated or Quad Ball
+    /// (PRIM-S-02, QB-01).
     pub sphere_level: Option<u32>,
+    /// With a level: Quad Ball instead of Tessellated (QB-01).
+    pub sphere_quad_ball: bool,
     /// What the falloff's weight does to a Cube, Sphere or Cylinder (#15).
     pub shape_falloff: crate::ShapeFalloff,
     /// Push's Selection Normals; its Distance is `shift`.
@@ -165,6 +170,7 @@ impl Default for Parameters {
             box_handle_mode: crate::BoxHandleMode::Resize,
             show_corners: false,
             segments: [1; 3],
+            cube_rounding: Default::default(),
             radial: None,
             make_uvs: true,
             edge_slide_distance: false,
@@ -187,6 +193,7 @@ impl Default for Parameters {
             cylinder_caps: [crate::CylinderCap::Single; 2],
             radial_axis: 1,
             sphere_level: None,
+            sphere_quad_ball: false,
             shape_falloff: Default::default(),
             push_normals: Default::default(),
             smooth: Default::default(),
@@ -221,6 +228,7 @@ impl Parameters {
             position: self.position,
             size: self.size,
             segments: self.segments,
+            rounding: self.cube_rounding,
             make_uvs: self.make_uvs,
             axis: self.radial_axis,
             falloff: self.shape_falloff,
@@ -238,6 +246,7 @@ impl Parameters {
             segments: radial.segments,
             axis: self.radial_axis,
             level: self.sphere_level,
+            quad_ball: self.sphere_quad_ball,
             make_uvs: self.make_uvs,
             falloff: self.shape_falloff,
         }
