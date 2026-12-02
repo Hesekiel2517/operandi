@@ -15,7 +15,6 @@
 196 crates/operandi-app/src/commands/command_handlers.rs menu_commands
 269 crates/operandi-app/src/commands/command_handlers.rs tables
 205 crates/operandi-app/src/commands/mcp.rs mcp_begin
-1054 crates/operandi-app/src/commands/qa.rs offscreen
 156 crates/operandi-app/src/controls/colour_field.rs show
 431 crates/operandi-app/src/controls/tree_list.rs body
 163 crates/operandi-app/src/create_tools/cone_panel.rs form
