@@ -318,7 +318,7 @@ impl Editor {
     /// `meshblend.new`: a MeshBlend Item from the selected meshes, all
     /// Primaries (SB-01). The new item is selected (SB-60); nothing else
     /// is added to the scene (SB-42).
-    fn meshblend_new(&mut self) -> Result<()> {
+    pub(crate) fn meshblend_new(&mut self) -> Result<()> {
         let picked: Vec<u64> = self
             .scene
             .picked_items()

@@ -4164,6 +4164,8 @@ per-tool drawing and confirm code is gone. Changes where it differed:
   but `/` and `Shift+/` are already Turn and Turn Upright (NAV-10..18).
   Built: three input-map actions (Wireframe Overlay None / Uniform /
   Colored) acting on the view under the pointer, unbound. Which keys win?
+  **Answered 2026-12-02 (research FK-4):** the keypad's `/` (None,
+  Shift Uniform, Ctrl Colored); the main row's `/` stays Turn.
 - **VP-Q02 Esc on a pinned panel** (provisional). Esc closes an unpinned
   panel; a pinned one closes only from its circle. Should Esc close a
   pinned panel too?
@@ -4690,9 +4692,11 @@ whose Texture Locator is Planar, Item mode.
   the hovered main-window view, else the active view. Floating view
   windows and the Preview aren't targets yet.
 - **SM-Q05 3DxWare value range.** Through the driver, full deflection is
-  taken as ±1024 and rescaled to the raw-HID ±350, so both feel alike.
-  Not yet measured on a live puck (`OPERANDI_SPACEMOUSE_LOG=<file>` logs
-  the first states).
+  taken as ±512 and rescaled to the raw-HID ±350, so both feel alike.
+  Measured 2026-12-02: with ±1024 assumed, a SpaceNavigator through
+  3DxWare topped out at ±51 % in the
+  Preferences readout, while a SpaceMouse Enterprise on Windows (raw HID)
+  reached ±100 %. `OPERANDI_SPACEMOUSE_LOG=<file>` logs the first states.
 - **SM-Q06 How the driver's settings combine with ours.** 3DxWare applies
   its per-app speed, axis flips and disabled axes first; Operandi's Speed
   multiplies that and its Invert flips it again. The driver knows Operandi
@@ -10505,6 +10509,13 @@ Built: the skin step takes any item with a place as an influence; `operandi.skin
 - MU-Q44 **Second demo scene (MU-83).** Built by a test from an ACS3 Biped with capsules standing in for a body (no character mesh is available to the build side), the full muscle set with Jiggle, and a one-second flex of both elbows and knees. A walk needs the rig's controllers (ACS3 phase 2). *Provisional: a flex, not a walk.*
 - MU-Q45 **Unbound rigs (MU-80; Mac QA 2026-11-29).** The spec says "on a bound ACS3 Biped". Built: Add Arm Muscles and Add Body Muscles also run on a rig with no mesh bound yet; the muscles are made, and a later run attaches whatever has been bound since. *Provisional; say if it should refuse instead.*
 - MU-Q46 **Setup pose (MU-80, MU-82; Mac QA 2026-11-29).** Muscles are placed, measured and mirrored from the setup pose read straight from the scene (keyed channels at their setup values), without switching the scene into Setup mode and back, so the frame, pose and mode showing are untouched and undo can't change them. A pose that was never keyed *is* the setup pose, so it is what gets used. *Built.*
+- MU-Q50 **Torso, neck and jaw muscles (MU-100, stage 3).** Built like MU-Q40: placed from the skeleton only, in character heights. Deltoid from the collarbone bone to the top of the upper arm; Trapezius from the back of the neck to the top of the collarbone; Lat from the middle of the back to under the upper arm; Glute from the back of the hips to the back of the thigh; Abs from the front of the chest to the front of the hips, either side of the middle; Neck from the top of the breastbone to behind the ear; Jaw from the cheekbone to the back corner of the jaw. The ACS3 head and jaw bones point forward, so their ends sit along and beside those bones. *Provisional; the numbers want a look on a real character.*
+- MU-Q51 **Face muscles (stage 3).** The ACS3 Biped has a head, jaw and eyes but no face joints, so only the jaw muscle is built. *Open: more face muscles wait for face joints.*
+- MU-Q52 **How colliding muscles give way (MU-111).** Built: each point of a colliding muscle inside another colliding muscle moves straight away from that muscle's centre line by half of how deep it is, so two muscles meet about halfway; a point never moves more than 90% of the way to its own centre line. No volume is kept: a flattened muscle doesn't bulge out elsewhere. Collide works on any muscles with it on, not just ones in the same rig. *Provisional.*
+- MU-Q53 **Combining colliding pushes (MU-112).** Built: the strongest colliding muscle's push counts in full and each weaker one adds only what it pushes past that in its own direction; muscles with Collide off still add up (MU-21), on top. *Provisional.*
+- MU-Q54 **Peak shape (MU-120).** Built: the half sine wave of MU-Q1 is stretched to rise from Start to the peak and fall from the peak to End; the bulge (MU-13) follows the same curve. 50% gives exactly the old shape. *Provisional.*
+- MU-Q55 **Old scenes (MU-110, MU-120).** Saved Muscle steps without Peak or Collide read as 50% and off, so they look as they did. Running Add Body Muscles again on a stage 2 rig adds only the new muscles; the old ones keep Collide off until it is ticked. *Built.*
+- MU-Q56 **Sliding (stage 3 "still out").** Muscle Push already moves skin straight out from the muscle's line wherever the muscle is now, so the skin slides over a muscle rather than being carried along it. The opposite, skin that sticks to and is dragged along with the muscle, isn't built. *Open: say if sticky skin is wanted.*
 
 ## Profiles, Slice 1 (BEHAVIOR-PROFILES 2026-11-18, branch profile-library, provisional)
 

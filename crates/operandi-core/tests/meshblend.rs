@@ -711,3 +711,35 @@ fn a_source_shared_by_two_blends_stays_hidden_until_both_let_go() {
     .unwrap();
     assert!(shown(&e), "in no blend: shows");
 }
+
+#[test]
+fn add_operator_meshblend_makes_a_blend_item() {
+    // #320 (Sylvain): Add Operator ▸ MeshBlend put an empty MeshBlend op
+    // on the active mesh, which then evaluated to nothing. It now does
+    // what MeshBlend ▸ New does: a new item with the selection as sources.
+    let mut e = Editor::default();
+    let a = mesh(&mut e, boxed([0.; 3]));
+    let b = mesh(&mut e, boxed([0.5; 3]));
+    e.scene.select_item(Some(a));
+    e.scene.toggle_item(b);
+    let items = e.scene.items.len();
+    e.dispatch(Command::MeshOpCreate(
+        operandi_core::meshblend::MESHBLEND_OP.into(),
+    ))
+    .unwrap();
+    assert_eq!(e.scene.items.len(), items + 1, "one new MeshBlend item");
+    let blend = e.scene.selection.item.unwrap();
+    assert!(blend != a && blend != b);
+    let r = recipe(&e, blend);
+    assert!(r.source(a).is_some() && r.source(b).is_some());
+    // The sources keep their own meshes and gain no op.
+    for id in [a, b] {
+        let item = e.scene.item(id).unwrap();
+        assert!(item.mesh_stack.as_ref().is_none_or(|s| s.ops.is_empty()));
+        assert!(!item.mesh.faces.is_empty());
+    }
+    assert!(!result(&e, blend).mesh.faces.is_empty());
+    // One undo step takes it all back.
+    e.dispatch(Command::Undo).unwrap();
+    assert_eq!(e.scene.items.len(), items);
+}
