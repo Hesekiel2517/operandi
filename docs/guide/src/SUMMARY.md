@@ -209,6 +209,8 @@
         - [Importers](kits/importers.md)
         - [Kit commands](kits/commands.md)
         - [Kit menus and panels](kits/ui.md)
+        - [Item kinds](kits/items.md)
+        - [Kit materials](kits/materials.md)
         - [Renderers](kits/renderers.md)
         - [The render snapshot (ORS)](kits/ors.md)
         - [Packaging and shipping](kits/packaging.md)

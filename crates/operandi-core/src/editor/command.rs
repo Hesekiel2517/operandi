@@ -352,6 +352,22 @@ pub enum Command {
     /// the origin, alone selected, placed directly after the selected item
     /// as its sibling (end of the root list with nothing selected).
     AddItem(crate::item_list::AddItemKind),
+    /// `item.create <kit>.<name>`: one new item of a turned-on kit's kind
+    /// (kits::kit_items), placed like Add Item's, alone selected.
+    AddKitItem(String),
+    /// `operandi.shader.create <kit>.<name>`: a turned-on kit's material in the
+    /// Shader Tree, placed as Add Layer places a Material relative to
+    /// `selected` (kits::kit_materials).
+    AddKitMaterial {
+        kind: String,
+        selected: Option<u64>,
+    },
+    /// Set value `key` of kit item `item` (checked against its kind).
+    SetKitItemValue {
+        item: u64,
+        key: String,
+        value: serde_json::Value,
+    },
     /// IL-05 Select popover action on the items `query` matches.
     ItemPattern {
         query: crate::item_list::PatternQuery,

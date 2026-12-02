@@ -83,6 +83,14 @@ impl Operandi {
         operandi_cycles::kit_renderer::install();
         let renderers = kit_render::load(&found, &state, &kit_cache_root(&paths.kits()));
         kit_render::set_kit_renderers(renderers.renderers);
+        // Item kinds (`[[item]]`): item.create and the Kit Item tab.
+        operandi_core::kits::kit_items::set_kit_item_kinds(operandi_core::kits::kit_items::load(
+            &found, &state,
+        ));
+        // Material kinds (`[[material]]`): operandi.shader.create and their rows.
+        operandi_core::kits::kit_materials::set_kit_material_kinds(
+            operandi_core::kits::kit_materials::load(&found, &state),
+        );
         problems.extend(renderers.problems);
         problems.extend(self.load_kit_commands(&found, &state));
         self.sync_kit_ui(&found, &state);

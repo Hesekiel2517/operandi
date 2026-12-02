@@ -139,21 +139,30 @@ fn reach() -> Vec<Reach> {
             ),
         ),
         r(
+            "Item kinds",
+            Yes,
+            "[[item]]",
+            (
+                "crates/operandi-core/src/kits/kit_items.rs",
+                "pub struct KitItemKind",
+            ),
+        ),
+        r(
+            "Shader Tree materials",
+            Yes,
+            "[[material]]",
+            (
+                "crates/operandi-core/src/kits/kit_materials.rs",
+                "pub struct KitMaterialKind",
+            ),
+        ),
+        r(
             "File exporters",
             Planned,
             "",
             (
                 "crates/operandi-core/src/interchange/mod.rs",
                 "pub enum ExportFormat",
-            ),
-        ),
-        r(
-            "Item kinds",
-            Planned,
-            "",
-            (
-                "crates/operandi-core/src/scene_items/kit_item.rs",
-                "pub struct KitItem",
             ),
         ),
         r(
@@ -202,7 +211,7 @@ fn reach() -> Vec<Reach> {
             ),
         ),
         r(
-            "Shader tree layer kinds",
+            "Other Shader Tree layer kinds",
             No,
             "",
             (

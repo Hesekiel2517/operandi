@@ -526,6 +526,7 @@ impl Operandi {
             Some(i) if i.replicator.is_some() => vec![crate::replicator_ui::REPLICATOR_TAB],
             Some(i) if i.volume.is_some() => vec![crate::volume_ui::VOLUME_TAB],
             Some(i) if i.splats.is_some() => vec![crate::splat_ui::SPLATS_TAB],
+            Some(i) if i.kit.is_some() => vec![crate::items::kit_item_ui::KIT_ITEM_TAB],
             Some(i) if i.is_falloff() => vec![crate::mesh_stack_falloff_ui::FALLOFF_TAB],
             // ENVIRONMENT-PLACEMENT §2: only its own tab (Intensity, the
             // Visible to … switches and the LPE label); no Transform and
@@ -1031,6 +1032,102 @@ impl Operandi {
             self.environment_item_rows(ui, item.id);
             return;
         }
+        self.refresh_item_fields(ui, &item);
+        crate::form::rows::section(ui, "Item Transform", false, |ui| {
+            // IT-PHY-01: changing the order keeps the angles as typed.
+            let mut order = item.transform.rotation_order();
+            // CP-A02: a locked item's transform fields are greyed.
+            let not_editable = crate::unavailable::first([
+                crate::unavailable::unless(
+                    self.editor.session.live.is_none(),
+                    crate::unavailable::TOOL_ACTIVE,
+                ),
+                crate::unavailable::unless(!item.is_locked(), crate::unavailable::LOCKED),
+            ]);
+            let driven_rotation = self.editor.scene.rotation_driven(item.id);
+            // #132: Rotation Order sits with the rotation angles, between
+            // the Rotation and Scale Factor rows.
+            ui.gated_ui(not_editable, |ui| {
+                ui.spacing_mut().item_spacing.y = crate::form::layout::panel::ROW_GAP;
+                self.item_transform_rows(ui, &item, driven_rotation, &["translation", "rotation"]);
+                crate::option_row::choice(
+                    ui,
+                    "item-rotation-order",
+                    "Rotation Order",
+                    &mut order,
+                    &operandi_core::scene::RotationOrder::ALL.map(|o| (o, o.label())),
+                );
+                // Mini Properties (MP-03) leaves the Shear rows out.
+                let rest: &[&str] = if short {
+                    &["scale"]
+                } else {
+                    &["scale", "shear"]
+                };
+                self.item_transform_rows(ui, &item, driven_rotation, rest);
+            });
+            // The row runs item.channel rotOrder (UIC-164/165).
+            if order != item.transform.rotation_order() {
+                self.run_command_line(&format!(
+                    "item.channel rotOrder {} item:{}",
+                    order.label(),
+                    item.id
+                ));
+            }
+            // Spec freeze-transforms section 1: Reset and Freeze directly
+            // under the transform rows (gated on their own).
+            self.transform_action_rows(ui, &item);
+        });
+        if short {
+            return;
+        }
+        self.item_kind_rows(ui, &item);
+    }
+
+    /// The rows of the active item's own kind under its Item Transform
+    /// (backdrop, camera, light, volume ...; a mesh's subdivision).
+    fn item_kind_rows(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
+        if item.backdrop.is_some() {
+            self.backdrop_properties(ui, item);
+        } else if item.camera.is_some() {
+            self.camera_view_tab(ui, item);
+        } else if item.light.is_some() {
+            self.light_properties(ui, item);
+        } else if item.texture_locator().is_some() {
+            // Its projection settings sit with the layers that use it.
+            ui.weak(
+                "Texture Locator: its projection settings are on the Texture Locator \
+                 tab of a texture layer that uses it (Shading).",
+            );
+        } else if item.texture.is_some() {
+            ui.weak("Holds the scene's Texture Locators.");
+        } else if item.is_group_locator() {
+            if let Some(rep) = self.group_replicator(item.id) {
+                // An Instancer's group shows its settings.
+                self.replicator_properties(ui, &rep);
+            } else {
+                ui.weak("Moves, rotates and scales the items parented under it.");
+            }
+        } else if item.replicator.is_some() {
+            self.replicator_properties(ui, item);
+        } else if item.volume.is_some() {
+            self.volume_properties(ui, item);
+        } else if item.splats.is_some() {
+            self.splat_properties(ui, item);
+        } else if item.kit.is_some() {
+            self.kit_item_properties(ui, item);
+        } else if item.is_falloff() {
+            self.falloff_item_rows(ui, item.id, None);
+        } else if operandi_core::muscle::is_muscle(item) {
+            // A muscle's shape is its Muscle step; subdivision isn't for it.
+            self.muscle_item_properties(ui, item);
+        } else {
+            self.subdivision_properties(ui, item);
+        }
+    }
+
+    /// Refill the Item Transform fields' texts when the active item, the
+    /// selection or a transform changed.
+    fn refresh_item_fields(&mut self, ui: &mut Ui, item: &operandi_core::Item) {
         // UIC-56/57/118: the fields show every selected item; "(mixed)"
         // where they differ. Refreshed when any of their transforms change.
         let selected = self.transform_targets();
@@ -1085,88 +1182,6 @@ impl Operandi {
                     );
                 }
             }
-        }
-        crate::form::rows::section(ui, "Item Transform", false, |ui| {
-            // IT-PHY-01: changing the order keeps the angles as typed.
-            let mut order = item.transform.rotation_order();
-            // CP-A02: a locked item's transform fields are greyed.
-            let not_editable = crate::unavailable::first([
-                crate::unavailable::unless(
-                    self.editor.session.live.is_none(),
-                    crate::unavailable::TOOL_ACTIVE,
-                ),
-                crate::unavailable::unless(!item.is_locked(), crate::unavailable::LOCKED),
-            ]);
-            let driven_rotation = self.editor.scene.rotation_driven(item.id);
-            // #132: Rotation Order sits with the rotation angles, between
-            // the Rotation and Scale Factor rows.
-            ui.gated_ui(not_editable, |ui| {
-                ui.spacing_mut().item_spacing.y = crate::form::layout::panel::ROW_GAP;
-                self.item_transform_rows(ui, &item, driven_rotation, &["translation", "rotation"]);
-                crate::option_row::choice(
-                    ui,
-                    "item-rotation-order",
-                    "Rotation Order",
-                    &mut order,
-                    &operandi_core::scene::RotationOrder::ALL.map(|o| (o, o.label())),
-                );
-                // Mini Properties (MP-03) leaves the Shear rows out.
-                let rest: &[&str] = if short {
-                    &["scale"]
-                } else {
-                    &["scale", "shear"]
-                };
-                self.item_transform_rows(ui, &item, driven_rotation, rest);
-            });
-            // The row runs item.channel rotOrder (UIC-164/165).
-            if order != item.transform.rotation_order() {
-                self.run_command_line(&format!(
-                    "item.channel rotOrder {} item:{}",
-                    order.label(),
-                    item.id
-                ));
-            }
-            // Spec freeze-transforms section 1: Reset and Freeze directly
-            // under the transform rows (gated on their own).
-            self.transform_action_rows(ui, &item);
-        });
-        if short {
-            return;
-        }
-        if item.backdrop.is_some() {
-            self.backdrop_properties(ui, &item);
-        } else if item.camera.is_some() {
-            self.camera_view_tab(ui, &item);
-        } else if item.light.is_some() {
-            self.light_properties(ui, &item);
-        } else if item.texture_locator().is_some() {
-            // Its projection settings sit with the layers that use it.
-            ui.weak(
-                "Texture Locator: its projection settings are on the Texture Locator \
-                 tab of a texture layer that uses it (Shading).",
-            );
-        } else if item.texture.is_some() {
-            ui.weak("Holds the scene's Texture Locators.");
-        } else if item.is_group_locator() {
-            if let Some(rep) = self.group_replicator(item.id) {
-                // An Instancer's group shows its settings.
-                self.replicator_properties(ui, &rep);
-            } else {
-                ui.weak("Moves, rotates and scales the items parented under it.");
-            }
-        } else if item.replicator.is_some() {
-            self.replicator_properties(ui, &item);
-        } else if item.volume.is_some() {
-            self.volume_properties(ui, &item);
-        } else if item.splats.is_some() {
-            self.splat_properties(ui, &item);
-        } else if item.is_falloff() {
-            self.falloff_item_rows(ui, item.id, None);
-        } else if operandi_core::muscle::is_muscle(&item) {
-            // A muscle's shape is its Muscle step; subdivision isn't for it.
-            self.muscle_item_properties(ui, &item);
-        } else {
-            self.subdivision_properties(ui, &item);
         }
     }
     /// SS-01 smoothing of the scene's default material, which shades every
