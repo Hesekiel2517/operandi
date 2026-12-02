@@ -607,10 +607,6 @@ struct Corner {
     next: u32,
 }
 
-/// A row point this close to a kept end point is that point (mesh units;
-/// well under any width the tool takes, well over rounding).
-const ON_KEPT_POINT: f64 = 1e-9;
-
 /// A crossing this close to a profile point (as a share of the profile
 /// segment) uses that point.
 const CROSS_SNAP: f64 = 1e-6;
@@ -1293,7 +1289,6 @@ fn general_with(
     strip_ends(&facts, &mut build)?;
     extra_edge_crossings(&facts, &mut build)?;
     rebuild_polygons(&facts, &mut build);
-    peak_ends(&facts, &mut build);
     strip_faces(&facts, &mut build);
     close_openings(&facts, &mut build)?;
     finish(&facts, build, closed)
@@ -1696,8 +1691,6 @@ struct Build {
     /// the end's profile crosses them, they end on it and the point goes
     /// (tester's report, 2026-11-24); see `crossing`.
     across: BTreeMap<u32, Vec<u32>>,
-    /// Kept strip ends whose rows close into the kept point (`peak_ends`).
-    peaks: BTreeSet<u32>,
     /// Corners opened around a cove (issue #220), by (polygon, point).
     swept: BTreeMap<(usize, u32), (u32, u32)>,
     /// Profile rows between two points, shared by pair.
@@ -1729,7 +1722,6 @@ impl Build {
             kept: BTreeSet::new(),
             beyond: BTreeSet::new(),
             across: BTreeMap::new(),
-            peaks: BTreeSet::new(),
             swept: BTreeMap::new(),
             row_cache: BTreeMap::new(),
             ends: BTreeMap::new(),
@@ -2515,7 +2507,8 @@ fn strip_ends(facts: &Strips, build: &mut Build) -> Result<()> {
 /// across them instead, so each such edge ends where it crosses the
 /// profile, the polygons between share the profile, and the point goes.
 /// If any of the point's extra edges misses the profile (too short, or
-/// leaving the surface), the point is kept as before.
+/// leaving the surface), the point is kept as before, unless keeping it
+/// would fold the end under a cap (`slide_under_cap`).
 fn extra_edge_crossings(facts: &Strips, build: &mut Build) -> Result<()> {
     let p = |v: u32| facts.p(v);
     let push = push_point;
@@ -2540,7 +2533,11 @@ fn extra_edge_crossings(facts: &Strips, build: &mut Build) -> Result<()> {
             .map(|&s| crossing(p(v), p(s), &line).map(|(seg, u, t)| (s, seg, u, t)))
             .collect();
         let Some(mut hits) = hits else {
-            kept.insert(v);
+            if folds_under(facts, out, on_edge, v, &run) {
+                slide_under_cap(facts, out, defs, on_edge, v, edges)?;
+            } else {
+                kept.insert(v);
+            }
             continue;
         };
         hits.sort_by(|a, b| (a.1, a.2).partial_cmp(&(b.1, b.2)).unwrap());
@@ -2563,6 +2560,85 @@ fn extra_edge_crossings(facts: &Strips, build: &mut Build) -> Result<()> {
         }
         ext.dedup();
         ext_runs.push(ext);
+    }
+    Ok(())
+}
+
+/// Jason's report (2026-12-02) and its reference (EBS-01..06): a side edge
+/// of a box whose top was bevelled into a sloped cap. The cap's slope
+/// corner edge runs up from the strip's end point and misses the end
+/// profile. Keeping the point there and closing the gap with a polygon
+/// folds it under the cap (a flat polygon facing down, seen as a dark
+/// notch). Whether it would: the triangle from the point to the end's two
+/// side points, wound against the cap polygon holding the first side
+/// edge, faces away from the cap polygons around the point.
+fn folds_under(
+    facts: &Strips,
+    out: &Mesh,
+    on_edge: &BTreeMap<(u32, u32), u32>,
+    v: u32,
+    run: &[u32],
+) -> bool {
+    let Some(&(x, y)) = facts.selected.iter().find(|&&(a, b)| a == v || b == v) else {
+        return false;
+    };
+    let sides = [facts.face_of[&(x, y)], facts.face_of[&(y, x)]];
+    let caps = || {
+        facts.corners[&v]
+            .iter()
+            .filter(|c| !sides.contains(&c.face))
+    };
+    let cap: DVec3 = caps().map(|c| newell(facts.mesh, c.face)).sum();
+    // run[0] lies on side edge (v, s); a cap polygon running s → v runs
+    // run[0] → v once rebuilt, so the fill runs v → run[0].
+    let s0 = on_edge
+        .iter()
+        .find(|&(&(a, _), &id)| a == v && id == run[0])
+        .map(|(&(_, s), _)| s);
+    // Only the end's two side points set which way the gap faces (a row
+    // through the original edge, as Square's, lies on the point itself).
+    let (mut a, mut b) = (run[0], run[run.len() - 1]);
+    if !caps().any(|c| Some(c.prev) == s0) {
+        std::mem::swap(&mut a, &mut b);
+    }
+    let q = |id: u32| out.vertices[id as usize];
+    let fill = (q(a) - facts.p(v)).cross(q(b) - facts.p(v));
+    fill.dot(cap) < 0.
+}
+
+/// EBS-02: under a cap, each extra edge into the strip's end gets a point
+/// slid the strip's width along it (as an end point slides along its side
+/// edges), and the old point goes. The opening between the strip's end
+/// and those points is filled as usual (EBS-03: one triangle at one
+/// segment); the cap polygons take the new points (EBS-04).
+fn slide_under_cap(
+    facts: &Strips,
+    out: &mut Mesh,
+    defs: &mut BTreeMap<u32, Def>,
+    on_edge: &mut BTreeMap<(u32, u32), u32>,
+    v: u32,
+    edges: &[u32],
+) -> Result<()> {
+    let options = &facts.settings.options;
+    let distance = facts.width * facts.weight(v) * facts.mean_factor(v);
+    for &s in edges {
+        // `across` lists an edge once per cap polygon beside it.
+        if on_edge.contains_key(&(v, s)) {
+            continue;
+        }
+        let len = facts.p(s).distance(facts.p(v));
+        let distance = if options.stop_at_edge && distance >= len - 1e-9 {
+            if !options.auto_weld || facts.touched.contains(&s) {
+                return Err(facts.past_end());
+            }
+            len
+        } else {
+            distance
+        };
+        let t = distance / len;
+        let id = push_point(out, facts.p(v) + (facts.p(s) - facts.p(v)) * t)?;
+        defs.insert(id, Def::Edge { v, s, t });
+        on_edge.insert((v, s), id);
     }
     Ok(())
 }
@@ -2679,64 +2755,6 @@ fn rebuild_polygons(facts: &Strips, build: &mut Build) {
     }
 }
 
-/// Jason's report (2026-12-02): a side edge of a box whose top was
-/// bevelled into a sloped cap. The cap's diagonal into the corner misses
-/// the strip's end profile, so the corner point is kept and stays in the
-/// cap's polygons. Closing the opening between the profile and that point
-/// with its own polygon folds it under the cap (a flat triangle facing
-/// down, seen as a dark notch). Where that polygon would face against the
-/// cap's polygons around the point, the strip's rows run up to the point
-/// instead and close there: one row is a five-sided strip peaking at the
-/// old corner. Where it faces the cap's way (a hole's inside corner, the
-/// fill flat on the top) it stays a polygon of its own.
-fn peak_ends(facts: &Strips, build: &mut Build) {
-    let Build {
-        ref out,
-        ref mut ends,
-        ref kept,
-        ref across,
-        ref mut peaks,
-        ..
-    } = *build;
-    for (&(x, y, v), run) in ends.iter_mut() {
-        if !across.contains_key(&v) || !kept.contains(&v) {
-            continue;
-        }
-        // Square and Sharp put a row through the original edge, so one row
-        // point of this end lands on the kept point: it is that point (the
-        // ridge ends there), and the opening closes with no fill or peak.
-        // (Before, the fill around it was degenerate and the bevel was
-        // refused, so Edge Shape snapped back to Round; Jason 2026-12-02.)
-        let at_point = |id: &u32| out.vertices[*id as usize].distance(facts.p(v)) < ON_KEPT_POINT;
-        if let Some(i) = run[1..run.len() - 1].iter().position(at_point) {
-            run[i + 1] = v;
-            continue;
-        }
-        let sides = [facts.face_of[&(x, y)], facts.face_of[&(y, x)]];
-        // The cap's polygons around the point, facing out of the solid.
-        let cap: DVec3 = facts.corners[&v]
-            .iter()
-            .filter(|c| !sides.contains(&c.face))
-            .map(|c| newell(facts.mesh, c.face))
-            .sum();
-        // The fill runs opposite to the cap polygon holding (run[0], v).
-        let mut ring = run.clone();
-        let first_then_v = out.faces.iter().any(|f| {
-            let n = f.vertices.len();
-            (0..n).any(|i| f.vertices[i] == run[0] && f.vertices[(i + 1) % n] == v)
-        });
-        if !first_then_v {
-            ring.reverse();
-        }
-        ring.insert(0, v);
-        let q = |i: usize| out.vertices[ring[i % ring.len()] as usize];
-        let fill: DVec3 = (0..ring.len()).map(|i| q(i).cross(q(i + 1))).sum();
-        if fill.dot(cap) < 0. {
-            peaks.insert(v);
-        }
-    }
-}
-
 /// Strips, rows from the F1 side (first) to the F2 side.
 fn strip_faces(facts: &Strips, build: &mut Build) {
     let selected = facts.selected;
@@ -2750,27 +2768,19 @@ fn strip_faces(facts: &Strips, build: &mut Build) {
         ref mut strips,
         ref ends,
         ref ext_runs,
-        ref peaks,
         ..
     } = *build;
-    // A row's end edge takes the points where extra edges cross the
-    // profile there, so the end polygons meet it without gaps; at a peaked
-    // end (`peak_ends`) it runs up to the kept point instead.
-    let end_between = |v: u32, a: u32, b: u32| {
-        if peaks.contains(&v) {
-            vec![v]
-        } else {
-            ext_between(ext_runs, a, b)
-        }
-    };
+    let ext_between = |a: u32, b: u32| ext_between(ext_runs, a, b);
     for &(x, y) in selected {
         let (f1, f2) = (face_of[&(x, y)], face_of[&(y, x)]);
         let (ra, rb) = (&ends[&(x, y, x)], &ends[&(x, y, y)]);
         for k in 0..rows as usize {
+            // A row's end edge takes the points where extra edges cross the
+            // profile there, so the end polygons meet it without gaps.
             let mut quad = vec![rb[k], ra[k]];
-            quad.extend(end_between(x, ra[k], ra[k + 1]));
+            quad.extend(ext_between(ra[k], ra[k + 1]));
             quad.extend([ra[k + 1], rb[k + 1]]);
-            quad.extend(end_between(y, rb[k + 1], rb[k]));
+            quad.extend(ext_between(rb[k + 1], rb[k]));
             for i in 0..quad.len() {
                 strip_edges.insert(edge_key(quad[i], quad[(i + 1) % quad.len()]));
             }
