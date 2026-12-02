@@ -4164,6 +4164,8 @@ per-tool drawing and confirm code is gone. Changes where it differed:
   but `/` and `Shift+/` are already Turn and Turn Upright (NAV-10..18).
   Built: three input-map actions (Wireframe Overlay None / Uniform /
   Colored) acting on the view under the pointer, unbound. Which keys win?
+  **Answered 2026-12-02 (research FK-4):** the keypad's `/` (None,
+  Shift Uniform, Ctrl Colored); the main row's `/` stays Turn.
 - **VP-Q02 Esc on a pinned panel** (provisional). Esc closes an unpinned
   panel; a pinned one closes only from its circle. Should Esc close a
   pinned panel too?
