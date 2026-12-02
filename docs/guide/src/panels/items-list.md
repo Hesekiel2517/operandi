@@ -34,6 +34,13 @@ locators, groups) as a tree, with children under their parents. It is the
   of **Move**, **Rotate** or **Scale** jumps to it. The other selected
   items stay selected and move with it; an item that wasn't selected is
   added to the selection.
+- **Keep Add Item open**: click the circle at the right of the **Add
+  Item** browser's title strip (or drag it by the strip) to pin it. A
+  pinned browser stays open while you work: with the pointer over the 3D
+  view, tool keys such as **W** for **Move** work as usual, and **Esc**
+  is the view's. Over the browser, **Enter** adds the selected entry and
+  **Esc** closes it. Click the circle again to close it. Once closed, it
+  opens unpinned beside the button next time.
 - **Right-click** a row for that item's menu.
 - **Mesh steps**: a mesh with [Mesh Stack](mesh-stack-tool-steps.md)
   steps has a small gear on its row, and its steps show under it, the

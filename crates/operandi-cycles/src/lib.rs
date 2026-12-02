@@ -3671,24 +3671,39 @@ impl Pass {
     }
 }
 
-/// Where Cycles' kernel sources live; GPU devices compile them on first use.
-/// In order: `OPERANDI_CYCLES_RESOURCES`, the app bundle's
-/// `Contents/Resources/cycles`, then the development build folder.
+/// Where Cycles' GPU files live: kernel sources (`source/`, which Metal
+/// compiles on first use) and precompiled CUDA / HIP kernels (`lib/`).
+/// In order: `OPERANDI_CYCLES_RESOURCES`, the packaged app's folder (see
+/// [`packaged_resource_dirs`]), then the development build folder.
 pub fn resource_path() -> Option<std::path::PathBuf> {
     let has_source = |p: &std::path::Path| p.join("source").is_dir();
     if let Some(p) = std::env::var_os("OPERANDI_CYCLES_RESOURCES") {
         return Some(p.into());
     }
-    if let Some(bundle) = std::env::current_exe()
+    if let Some(packaged) = std::env::current_exe()
         .ok()
-        .and_then(|exe| Some(exe.parent()?.parent()?.join("Resources/cycles")))
-        .filter(|p| has_source(p))
+        .and_then(|exe| Some(packaged_resource_dirs(exe.parent()?)))
+        .and_then(|dirs| dirs.into_iter().find(|p| has_source(p)))
     {
-        return Some(bundle);
+        return Some(packaged);
     }
     option_env!("OPERANDI_CYCLES_DEV_RESOURCES")
         .map(std::path::PathBuf::from)
         .filter(|p| has_source(p))
+}
+
+/// Where each package puts Cycles' resources, from the program's folder:
+/// the macOS app bundle (`Contents/MacOS/../Resources/cycles`), the Linux
+/// AppImage (`usr/bin/../share/cycles`) and the Windows zip (`cycles` next
+/// to `Operandi.exe`). scripts/macos-app-bundle.sh and
+/// scripts/build-release.sh put them there.
+fn packaged_resource_dirs(exe_dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut dirs = vec![exe_dir.join("cycles")];
+    if let Some(up) = exe_dir.parent() {
+        dirs.push(up.join("Resources/cycles"));
+        dirs.push(up.join("share/cycles"));
+    }
+    dirs
 }
 
 impl Image {
@@ -5287,6 +5302,17 @@ mod tests {
             -DVec3::Z,
             1.0 / 1.8,
         )
+    }
+
+    #[test]
+    fn packaged_resources_are_found_beside_each_platforms_program() {
+        let found = |exe_dir: &str| packaged_resource_dirs(std::path::Path::new(exe_dir));
+        let want = |p: &str| std::path::PathBuf::from(p);
+        // Windows zip: cycles\ next to Operandi.exe.
+        assert!(found("/x/Operandi").contains(&want("/x/Operandi/cycles")));
+        // macOS bundle and Linux AppImage.
+        assert!(found("/A.app/Contents/MacOS").contains(&want("/A.app/Contents/Resources/cycles")));
+        assert!(found("/app/usr/bin").contains(&want("/app/usr/share/cycles")));
     }
 
     #[test]

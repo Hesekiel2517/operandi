@@ -85,7 +85,7 @@
 207 crates/operandi-app/src/painting_ui/painting_brush.rs tool_rows
 256 crates/operandi-app/src/painting_ui/painting_inks.rs ink_rows
 296 crates/operandi-app/src/polygons/edit_panel.rs loop_slice_form
-180 crates/operandi-app/src/presets/add_browser.rs body
+176 crates/operandi-app/src/presets/add_browser.rs body
 257 crates/operandi-app/src/presets/preset_browser.rs browser_load
 196 crates/operandi-app/src/presets/preset_browser.rs preset_browser_canonical
 191 crates/operandi-app/src/presets/preset_browser_ui.rs preset_browser_questions
@@ -170,7 +170,7 @@
 460 crates/operandi-core/src/edges/chamfer.rs chamfer_geometry
 179 crates/operandi-core/src/edges/diagonal_redirect.rs diagonal_redirect_geometry
 219 crates/operandi-core/src/edges/edge_bevel_junctions.rs corner_patch_wrapped
-1704 crates/operandi-core/src/edges/edge_bevel_junctions.rs general_with
+1111 crates/operandi-core/src/edges/edge_bevel_junctions.rs general_with
 155 crates/operandi-core/src/edges/edge_commands.rs edge_bridge
 404 crates/operandi-core/src/edges/edge_extrude.rs edge_extrude_with
 165 crates/operandi-core/src/edges/edge_insert.rs apply
@@ -252,7 +252,6 @@
 184 crates/operandi-core/src/nodes/node_view_board.rs board
 158 crates/operandi-core/src/painting/paint.rs edit_paint
 152 crates/operandi-core/src/painting/paint_geometry_brush.rs geometry_to_brush
-800 crates/operandi-core/src/polygons/bevel.rs bevel_draft
 202 crates/operandi-core/src/polygons/bevel_editor.rs dispatch_bevel
 214 crates/operandi-core/src/polygons/bevel_weld.rs plan
 527 crates/operandi-core/src/polygons/extrude.rs extrude_geometry

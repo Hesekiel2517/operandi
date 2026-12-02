@@ -52,6 +52,21 @@ The Linux build is an AppImage for x86_64.
 Each release also lists a `SHA256SUMS.txt` file, so you can check that a
 download arrived intact.
 
+### Rendering on the graphics card
+
+Renders use your graphics card when Operandi supports it, and your
+computer's processor otherwise. Nothing needs switching on.
+
+- **macOS:** the Mac's built-in graphics.
+- **Windows:** NVIDIA and AMD cards, with their normal drivers.
+- **Linux:** NVIDIA cards with NVIDIA's own driver. AMD cards also need
+  AMD's HIP runtime (part of ROCm, often packaged as `libamdhip64` or
+  `rocm-hip-runtime`).
+
+If the card can't render a picture (an old driver, or a scene too big
+for its memory), Operandi finishes it on the processor and keeps using
+the processor until you restart.
+
 ## First launch
 
 Operandi opens with a new, empty scene and the **Model** tool set. The big
