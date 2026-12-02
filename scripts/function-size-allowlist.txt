@@ -41,9 +41,6 @@
 240 crates/operandi-app/src/items/create_utility.rs form
 165 crates/operandi-app/src/items/groups_ui.rs groups_section
 223 crates/operandi-app/src/items/items_tree.rs item_event
-296 crates/operandi-app/src/items/mesh_stack_ui.rs mesh_stack_section
-443 crates/operandi-app/src/items/mesh_stack_ui.rs op_properties
-325 crates/operandi-app/src/items/mesh_stack_ui.rs selection_ops
 194 crates/operandi-app/src/items/meshblend_ui.rs sections
 249 crates/operandi-app/src/items/replicator_ui.rs replicator_properties
 203 crates/operandi-app/src/items/rich_text_editor_ui.rs text_editor_window
