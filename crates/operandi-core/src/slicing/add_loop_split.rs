@@ -1,7 +1,9 @@
 //! Add Loop's entry point with every option (ME-T08). The placement
-//! itself lives in `edges/edge_insert.rs`; with Keep Quads or Split on,
-//! the cut is made by Loop Slice's engine, which already has those options
-//! and Cap Sections and Gap (provisional, AL-Q01/AL-Q02). This sits in the
+//! itself lives in `edges/edge_insert.rs`; with Split on, the cut is made
+//! by Loop Slice's engine, which already has Split, Cap Sections and Gap
+//! (AL-Q02). Keep Quads changes nothing on Add Loop (AL-Q01, measured: a
+//! loop's stops are the same with it on or off, and a straight ring never
+//! turns a corner). This sits in the
 //! slicing area so edges never reach up into slicing.
 use crate::edge_insert::{EdgeInsertOptions, add_loop_placed, add_loop_preflight, placements};
 use crate::{Mesh, Result};
@@ -15,14 +17,14 @@ pub fn add_loop_with(
     t: f64,
     options: &EdgeInsertOptions,
 ) -> Result<(Mesh, Vec<(u32, u32)>)> {
-    if !(options.keep_quads || options.split) {
+    if !options.split {
         return add_loop_placed(mesh, a, b, t, options);
     }
     add_loop_preflight(mesh, a, b, t, options)?;
     add_loop_sliced(mesh, (a, b), t, options)
 }
 
-/// Add Loop with Keep Quads or Split: the same cut made by Loop Slice's
+/// Add Loop with Split: the same cut made by Loop Slice's
 /// engine, which already has those options (and Cap Sections and Gap),
 /// with the ring's edge as its one ring and Add Loop's placements.
 fn add_loop_sliced(
@@ -50,8 +52,6 @@ fn add_loop_sliced(
         rings: vec![(a, b)],
         preserve_curvature: o.preserve_curvature,
         tension: o.tension,
-        keep_quads: o.keep_quads,
-        keep_quads_anywhere: true,
         split: o.split,
         cap_sections: o.cap_sections,
         gap: if o.split { o.gap } else { 0. },

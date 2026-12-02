@@ -128,9 +128,6 @@ pub struct LoopSlice {
     /// measured from the edge's start side, or from its far end when its
     /// flag is set. Kept 1 %..99 % along the edge, as Add Loop does.
     pub distances: Vec<(f64, bool)>,
-    /// Add Loop's Keep Quads: apply Keep Quads to the polygons the ring
-    /// ends in even with Slice Selected off (provisional, AL-Q01).
-    pub keep_quads_anywhere: bool,
 }
 impl Default for LoopSlice {
     fn default() -> Self {
@@ -155,7 +152,6 @@ impl Default for LoopSlice {
             profile: crate::ProfilePick::default(),
             rings: Vec::new(),
             distances: Vec::new(),
-            keep_quads_anywhere: false,
         }
     }
 }
@@ -1147,8 +1143,7 @@ pub(crate) fn loop_slice_cut(
     if cuts.is_empty() {
         return Ok((mesh.clone(), Vec::new(), Vec::new()));
     }
-    if o.keep_quads && (allowed.is_some() || o.keep_quads_anywhere) {
-        let within = allowed.as_ref();
+    if let (true, Some(within)) = (o.keep_quads, &allowed) {
         chords.extend(keep_quads_chords(mesh, &point_faces, &cuts, &rings, within));
     }
     let r = cut(mesh, &cuts, &[], &chords)?;
@@ -1163,15 +1158,15 @@ pub(crate) fn loop_slice_cut(
     Ok((out, new_edges, pieces))
 }
 
-/// Keep Quads: the polygons inside the selection (`allowed`; every polygon
-/// when `None`) that take slice points but aren't cut across (where the
-/// ring stops at a triangle or n-gon) get chords that keep them quads.
+/// Keep Quads: the polygons inside the selection that take slice points
+/// but aren't cut across (where the ring stops at a triangle or n-gon)
+/// get chords that keep them quads.
 fn keep_quads_chords(
     mesh: &Mesh,
     point_faces: &crate::topology_cache::PointFaces,
     cuts: &[EdgeCut],
     rings: &[RingCuts],
-    allowed: Option<&BTreeSet<usize>>,
+    allowed: &BTreeSet<usize>,
 ) -> Vec<Chord> {
     let split: BTreeSet<usize> = rings
         .iter()
@@ -1193,7 +1188,7 @@ fn keep_quads_chords(
     let mut ends: BTreeSet<usize> = BTreeSet::new();
     for &(a, b) in on_edge.keys() {
         for f in faces_of_edge(mesh, point_faces, a, b) {
-            if allowed.is_none_or(|s| s.contains(&f)) && !split.contains(&f) {
+            if allowed.contains(&f) && !split.contains(&f) {
                 ends.insert(f);
             }
         }

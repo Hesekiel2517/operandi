@@ -2301,13 +2301,11 @@ only; these readings are Operandi's own until measured.
   Tension; no such neighbour → the straight edge. Straight, even runs give
   the plain cut. Unclear: the reference's curve type and what Tension
   0 % / 200 % do. The same curve is used by Slide.
-- **AL-Q01 Add Loop Keep Quads** (2026-12-02). Built: Loop Slice's Keep
-  Quads (SL-Q04) on the polygons the loop ends in (a triangle or n-gon
-  that takes the point without being cut), with no selection needed: an
-  even n-gon above four sides gets edges that make it quads. An all-quad
-  ring changes nothing. Spec add-loop-options v1 (AL2-01) measured Keep
-  Quads only on Loop Slice's corner turns; its suggested Add Loop reading
-  (stop polygons made into quads) is what's built. Hands-on: ALQ-1.
+- **AL-Q01 Add Loop Keep Quads** (2026-12-02). Answered by spec v1.2
+  (hands-on): a loop's stops are the same with Keep Quads on or off (a
+  triangle becomes a quad, a pentagon a hexagon). Add Loop's ring never
+  turns a corner, so Keep Quads changes nothing on Add Loop; built that
+  way. Pole stops not measured.
 - **AL-Q02 Add Loop Split / Cap Sections / Gap** (2026-12-02). Built:
   exactly Loop Slice's options (LS-33): Split leaves two separate loops,
   Gap opens that width centred on the loop, Cap Sections closes each side
@@ -2316,7 +2314,8 @@ only; these readings are Operandi's own until measured.
   as usual; with Split, two absolute distances that cross on a short edge
   are refused instead of hugging (TA1-Q02). Matches spec v1 AL2-02
   (measured on Loop Slice: Split doubles points, caps only on a ring that
-  goes all the way round, Gap half each way). Hands-on: ALQ-2.
+  goes all the way round, Gap half each way). Both Sides confirmed by
+  hands-on (v1.2); Offset from End still unmeasured (ALQ-2).
 
 - **ER-Q01 Edge Relax on plain edges** (2026-12-02, spec add-loop-options
   v1.1 AL2-04). Built: a selection with no bevel strip relaxes each open
