@@ -99,6 +99,7 @@ fn shape(s: &Value) -> FalloffShape {
 fn falloff(s: &Value) -> Falloff {
     if s["falloff"] == "radial" {
         RadialFalloff {
+            solid_core: 0.,
             center: vec3(&s["center"]),
             size: vec3(&s["size"]),
             shape: shape(s),
@@ -214,6 +215,7 @@ fn fal_l05_swapped_start_end() {
 fn fal_m01_m03_one_at_a_time_and_kept_settings() {
     let mut e = editor_with(vec![DVec3::ZERO], vec![]);
     let radial = RadialFalloff {
+        solid_core: 0.,
         center: DVec3::ONE,
         size: DVec3::splat(2.),
         shape: FalloffShape::Smooth,

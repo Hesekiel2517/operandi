@@ -295,6 +295,9 @@ pub(crate) struct ToolbarState {
     pub(crate) flyout_content: Vec<(crate::toolbox::Category, f32)>,
     /// Collapsed is drawing over the views (no panel of its own).
     pub(crate) collapsed_floating: bool,
+    /// Collapsed has its column in the dock tree this frame: the views
+    /// draw the strip in it, and the Toolbox pane stays empty.
+    pub(crate) collapsed_column: bool,
     /// Collapsed: the strip's rect this frame.
     pub(crate) collapsed_strip: Option<Rect>,
     /// Collapsed: the tab whose tools pop out beside the strip (TMB-11).
@@ -339,6 +342,7 @@ impl Default for ToolbarState {
             compact_fit: None,
             flyout_content: Vec::new(),
             collapsed_floating: false,
+            collapsed_column: false,
             collapsed_strip: None,
             flyout: None,
             flyout_rect: None,
@@ -642,7 +646,7 @@ impl Operandi {
                 let Some(now) = bar_width(tree, bar) else {
                     return;
                 };
-                let guess = if now < compact_width() * 0.5 {
+                let guess = if now <= collapsed_width() + 2. {
                     ToolbarMode::Collapsed
                 } else if now <= self.compact_bar_width() + 2. {
                     ToolbarMode::Compact
@@ -679,7 +683,14 @@ impl Operandi {
                         set_bar_width(tree, bar, now, want);
                     }
                 }
-                ToolbarMode::Collapsed => {}
+                ToolbarMode::Collapsed => {
+                    let want = collapsed_width();
+                    if let Some(now) = bar_width(tree, bar)
+                        && (now - want).abs() > 0.5
+                    {
+                        set_bar_width(tree, bar, now, want);
+                    }
+                }
             }
             return;
         }
@@ -702,7 +713,7 @@ impl Operandi {
             }
             ToolbarMode::Open => self.toolbar.popout_width.unwrap_or(OPEN_DEFAULT),
             ToolbarMode::Compact => self.compact_bar_width(),
-            ToolbarMode::Collapsed => 0.,
+            ToolbarMode::Collapsed => collapsed_width(),
         };
         if set_bar_width(tree, bar, now, to).is_some() {
             self.toolbar.laid_mode = Some(mode);
@@ -1151,7 +1162,9 @@ impl Operandi {
         let to = match mode {
             ToolbarMode::Open if width <= smallest => ToolbarMode::Compact,
             ToolbarMode::Open => {
-                self.toolbar.resize_to = Some(width);
+                // Never wider than every button needs whole (Sylvain,
+                // 2026-12-02).
+                self.toolbar.resize_to = Some(width.min(self.open_full_width(ctx).max(smallest)));
                 return;
             }
             ToolbarMode::Compact if at.x < anchor - EDGE_SNAP => ToolbarMode::Collapsed,
@@ -1183,7 +1196,7 @@ impl Operandi {
         });
         if to == ToolbarMode::Open {
             // Open starts at the pointer and the drag goes on sizing it.
-            self.toolbar.resize_to = Some(width);
+            self.toolbar.resize_to = Some(width.min(self.open_full_width(ctx).max(smallest)));
         }
         self.execute(&format!(
             "operandi.toolbox.mode {}",
@@ -1251,8 +1264,12 @@ impl Operandi {
             pos2(column.right() - STRIP_EDGE_GRAB, column.top()),
             column.max,
         );
-        self.toolbox_rects.insert("Tool bar grip".into(), grip);
-        paint_grip(ui, grip, over || self.toolbar.strip_drag);
+        // Collapsed's strip draws its own grip (toolbar_collapsed.rs):
+        // one line, not two (Sylvain, 2026-12-02).
+        if self.toolbar_mode() != ToolbarMode::Collapsed {
+            self.toolbox_rects.insert("Tool bar grip".into(), grip);
+            paint_grip(ui, grip, over || self.toolbar.strip_drag);
+        }
         if response.drag_started() && ui.input(|i| i.pointer.press_origin()).is_some_and(on_grip) {
             self.start_strip_drag(0.);
         }

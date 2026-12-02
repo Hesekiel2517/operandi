@@ -37,21 +37,6 @@ fn idle(a: &mut Operandi, ctx: &Context) {
 fn leaf(a: &Operandi, pane: Pane) -> Rect {
     let tiles = &a.views.main.tiles;
     let id = tiles.find_pane(&pane).unwrap();
-    // Collapsed hides the bar's pane: the strip floating over the view
-    // stands in for it (Jason, 2026-11-29).
-    if pane == Pane::Toolbox
-        && a.toolbar_mode() == ToolbarMode::Collapsed
-        && let Some(strip) = a.toolbar.collapsed_strip
-    {
-        let view = tiles
-            .rect(tiles.find_pane(&Pane::Viewport(a.active_view)).unwrap())
-            .unwrap();
-        return Rect::from_min_max(
-            pos2(view.left(), view.top()),
-            pos2(view.left() + collapsed_width(), view.bottom()),
-        )
-        .union(strip);
-    }
     tiles.rect(id).unwrap()
 }
 
@@ -78,17 +63,16 @@ fn collapsed_is_only_the_strip_and_the_view_starts_after_it() {
     let tools = leaf(&a, Pane::Toolbox);
     assert!((tools.width() - collapsed_width()).abs() < 1.5, "{tools:?}");
     let view = leaf(&a, Pane::Viewport(a.active_view));
-    // Jason, 2026-11-29: the view takes the whole width; the strip floats
-    // over its left edge.
-    assert!(view.left() <= tools.left() + 1., "{view:?} vs {tools:?}");
+    // Sylvain, 2026-12-02: the strip has its own column and the view
+    // starts after it, so nothing of the view (its header, the axes, the
+    // info text) sits under the tabs.
+    assert!(view.left() >= tools.right() - 0.5, "{view:?} vs {tools:?}");
     // The strip shows without hovering (TMB-09).
     let create = a.toolbox_rects["Category Create"];
     assert!(tools.contains_rect(create), "{create:?} in {tools:?}");
-    assert!(view.contains_rect(create), "over the view");
-    // Under the view's header row, as in Open and Compact, an inset below
-    // it: nothing of the strip draws over the header (Sylvain,
-    // 2026-11-30).
-    let header = view.top() + crate::viewport_buttons::HEADER_CLEARANCE;
+    assert!(!view.intersects(create), "off the view");
+    // From the column's top, an inset below it.
+    let header = tools.top();
     let inset = crate::toolbox::DOCK_PANEL_INSET;
     assert!(
         (create.top() - (header + inset)).abs() < 1.5,
@@ -767,7 +751,9 @@ fn the_strips_right_edge_is_the_handle_in_every_mode() {
     // Back in Open, the bar follows the pointer from Compact's width
     // without a jump (Sylvain, 2026-12-02): it ends where the drag did.
     let open = leaf(&a, Pane::Toolbox).width();
-    assert!((open - 320.).abs() < 3., "{open} after {wider}");
+    // (Capped where every button shows whole.)
+    let want = a.open_full_width(&ctx).min(320.);
+    assert!((open - want).abs() < 3., "{open} after {wider}");
 }
 
 #[test]
