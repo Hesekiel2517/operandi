@@ -138,13 +138,13 @@ Readings and open points:
   Haul Local still maps a horizontal drag to Inset, vertical to Shift.
 - FOM-Q02. *Answered (FOM-10).* Vertex Slide keeps merging under a
   falloff: a point merges when its weighted slide lands on its neighbour.
-- FOM-Q03. The `vslide-merge-d1-off` cases merge X1 into X0 even with
-  Merge off (a point slid exactly onto its neighbour). Operandi keeps the
-  two points apart when Merge is off (VTO-T07). Is that a reference quirk
-  or does Slide always weld exact landings? The `d2` cases (Distance 2,
-  past the neighbour) are also left out: Operandi's Loop Slide refuses a
-  Distance longer than the edge, and with it off the overshoot folds the
-  end polygon, which Operandi rejects. Not changed here.
+- FOM-Q03. *Answered (spec v1.2).* The d1-off cases were really Merge on
+  (Radial mode refuses Merge off) and are gone. The d2 cases (Distance 2,
+  Loop Slide on, Stop off) overshoot to -1 and fold the end polygon in
+  the reference (ES-05: no clamp with Stop off). Operandi's Loop Slide
+  refuses a Distance longer than the edge instead. That's a Slide
+  deviation with or without a falloff, so it's left for its own fix; the
+  d2 cases stay out of this branch's tests.
 - Edge Extrude, an edge with one zero-weight end: unmeasured inside the
   mesh; its new points at that end sit on the original, as Extend's do
   (provisional). The reference leaves unused points where left-out edges

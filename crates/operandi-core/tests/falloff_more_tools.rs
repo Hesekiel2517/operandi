@@ -543,9 +543,10 @@ fn fom08_vertex_slide_weighs_each_point() {
 
 /// FOM-10: Vertex Slide keeps merging under a falloff. A point merges
 /// when its weighted slide lands it on the neighbour it slides toward
-/// (Distance 1). The `d1-off` cases (merging with Merge off) and the `d2`
-/// cases (sliding past the neighbour) aren't about the falloff and differ
-/// without it too; they're left as FOM-Q03.
+/// (Distance 1). The `d2` cases (sliding past the neighbour with Stop off)
+/// aren't about the falloff and differ without it too: Operandi's Loop
+/// Slide refuses that Distance (FOM-Q03, an ES-05 deviation to fix
+/// separately).
 #[test]
 #[cfg(operandi_specs)]
 fn fom10_vertex_slide_merges_under_falloff() {

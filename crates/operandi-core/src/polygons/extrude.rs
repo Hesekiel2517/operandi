@@ -74,6 +74,8 @@ impl Mesh {
 }
 /// Positions and `extent` share the input coordinate space. Editor supplies
 /// world geometry for facing and returns the validated result to local storage.
+/// `weights` (one per point) scales each point's share of `extent` (falloff).
+#[allow(clippy::too_many_arguments)]
 pub fn extrude_geometry(
     source: &Mesh,
     selected: &[u32],
