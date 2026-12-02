@@ -156,8 +156,7 @@
 252 crates/operandi-core/src/commands/command_line.rs parse_sculpt
 164 crates/operandi-core/src/commands/command_line.rs parse_vertex
 195 crates/operandi-core/src/commands/history_policy.rs history_eligibility
-314 crates/operandi-core/src/commands/persistence.rs decode_document
-199 crates/operandi-core/src/commands/persistence.rs encode_document
+279 crates/operandi-core/src/commands/persistence.rs decode_document
 267 crates/operandi-core/src/curve_tools/pen_interactive.rs interactive_pen_command
 168 crates/operandi-core/src/duplication/duplicate.rs weld_new
 233 crates/operandi-core/src/duplication/duplicate_sweep.rs sweep_geometry
@@ -278,7 +277,7 @@
 172 crates/operandi-core/src/rigging/acs3_controllers.rs plan
 204 crates/operandi-core/src/rigging/acs3_ik.rs build
 166 crates/operandi-core/src/rigging/acs3_spline_spine.rs build
-365 crates/operandi-core/src/rigging/character_rig_commands.rs run
+318 crates/operandi-core/src/rigging/character_rig_commands.rs run
 301 crates/operandi-core/src/rigging/ik_body.rs run
 340 crates/operandi-core/src/rigging/ik_body.rs solve
 184 crates/operandi-core/src/rigging/ik_commands.rs run

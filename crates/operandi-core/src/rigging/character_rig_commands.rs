@@ -14,7 +14,7 @@ type Args = Map<String, Value>;
 /// The refusal when there's no rig to work on.
 pub const NO_RIG: &str = "Add a Biped rig first (Rig tab ▸ New Biped Rig)";
 
-fn id_arg(a: &Args, name: &str) -> Result<Option<u64>> {
+pub(crate) fn id_arg(a: &Args, name: &str) -> Result<Option<u64>> {
     match a.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(n)) => n
@@ -30,7 +30,7 @@ fn id_arg(a: &Args, name: &str) -> Result<Option<u64>> {
     }
 }
 
-fn ids(a: &Args, name: &str) -> Result<Option<Vec<u64>>> {
+pub(crate) fn ids(a: &Args, name: &str) -> Result<Option<Vec<u64>>> {
     match a.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(n)) => Ok(Some(vec![
@@ -50,7 +50,7 @@ fn ids(a: &Args, name: &str) -> Result<Option<Vec<u64>>> {
     }
 }
 
-fn num(a: &Args, name: &str) -> Result<Option<f64>> {
+pub(crate) fn num(a: &Args, name: &str) -> Result<Option<f64>> {
     match a.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(n)) => Ok(n.as_f64()),
@@ -158,7 +158,7 @@ pub(crate) fn setup_step(
     result
 }
 
-fn set_setup(e: &mut Editor, on: bool) {
+pub(crate) fn set_setup(e: &mut Editor, on: bool) {
     if e.scene.animation.setup != on {
         e.scene.animation.setup = on;
         let now = e.scene.time.current;
@@ -499,54 +499,6 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<Command>> {
             })?;
             Ok(None)
         }
-        "operandi.acs.bind" => {
-            // ACS-41: Form context (Setup mode), then the shared Bind.
-            let root = target_rig(&e.scene, a)?;
-            let rig = e.scene.character_rig(root).ok_or(NO_RIG)?.clone();
-            let joint = rig
-                .root_joint()
-                .filter(|j| e.scene.item(*j).is_some())
-                .ok_or("Build the skeleton first (Rig tab ▸ Build Skeleton)")?;
-            let meshes: Vec<u64> = match ids(a, "items")? {
-                Some(m) => m,
-                None => e
-                    .scene
-                    .selected_items()
-                    .into_iter()
-                    .filter(|&i| e.scene.item(i).is_some_and(|i| i.is_mesh()))
-                    .collect(),
-            };
-            if meshes.is_empty() {
-                return Err("Select the meshes to bind".into());
-            }
-            let mut args = a.clone();
-            args.remove("rig");
-            args.insert(
-                "items".into(),
-                Value::String(
-                    meshes
-                        .iter()
-                        .map(u64::to_string)
-                        .collect::<Vec<_>>()
-                        .join(","),
-                ),
-            );
-            args.insert("root".into(), json!(joint));
-            let was = e.scene.character_rig(root).map(|c| c.context);
-            if let Some(c) = e.scene.character_rig_mut(root) {
-                c.context = RigContext::Form;
-            }
-            set_setup(e, true);
-            let result = crate::skin_bind::run(e, "operandi.skin.bind", &args);
-            if result.is_err()
-                && let Some(c) = e.scene.character_rig_mut(root)
-                && let Some(w) = was
-            {
-                c.context = w;
-                set_setup(e, w.is_setup());
-            }
-            result
-        }
         _ => Err(format!("Unknown character rig command {name}")),
     }
 }
@@ -651,6 +603,8 @@ fn rig_json(scene: &Scene, c: &CharacterRig) -> Value {
             .collect::<Map<String, Value>>(),
         "spaces": crate::rigging::acs3_spaces::query(scene, c),
         "boundMeshes": cr::bound_meshes(scene, c),
+        "bindMeshes": crate::rigging::acs3_bind::meshes_json(scene, c),
+        "attach": crate::rigging::acs3_attach::json(scene, c),
     })
 }
 

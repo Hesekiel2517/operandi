@@ -134,3 +134,28 @@ stack of boxes (body, two arms, two legs, head) is fine.
     jump. Turn on **Animated Space**, go to frame 24, Space: World: the
     switch is keyed, scrub back to frame 0 and the hand follows the body
     there. Cmd+Z undoes each.
+22. **Bind tools (ACS3 port).** On a built rig with an unbound character
+    mesh: select the mesh, Rig tab ▸ Auto Rig ▸ Bind flyout ▸ **Assign
+    Bind Meshes**. Deselect everything and click **Bind to Rig**: the
+    mesh binds and the rig goes to Form. **Unbind from Rig**: the mesh
+    stops following, its weight maps stay in the Lists panel. **Bind from
+    Maps**: it follows again exactly as before. Paint the left thigh's
+    weights to 0, then **Mirror Weights Right to Left**: the left thigh's
+    weights come back as the right's mirror image. Duplicate the mesh,
+    delete the copy's weight maps, move it beside the original, select
+    the original then the copy and Shift+click **Copy Bind** (Transfer
+    Bind): the copy binds and bends like the original. **Select Deforming
+    Joints** with the mesh selected selects the joints that move it.
+    **Optimize Bind** takes unused joints out (check Properties ▸ skin
+    influences). Cmd+Z each: one step back each time.
+23. **Rigid meshes, proxies and resolutions (ACS3 port).** On a built,
+    bound rig: make a small cube by the head, select it, then the head
+    joint, Rig tab ▸ Auto Rig ▸ Attach flyout ▸ **Attach Rigid Meshes**.
+    In Animate, turn the head controller: the cube turns with the head.
+    Shift+click the button (**Detach from Rig**) with the cube selected:
+    it stays where it is and stops following. **Bind Proxies**: the body
+    hides and separate pieces appear, one per joint, and follow the
+    controllers. **Show Default Resolution**: the body comes back and
+    the proxies hide; Shift+click swaps back. **Box Proxies**: a box
+    along every bone. **Show All Resolutions** shows everything. Save,
+    reopen: the same resolution shows. Cmd+Z each: one step back each time.
