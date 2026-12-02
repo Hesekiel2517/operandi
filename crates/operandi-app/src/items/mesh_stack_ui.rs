@@ -1386,7 +1386,6 @@ impl Operandi {
                 )));
             }
             // #118 F-8: a falloff row dropped among its own op's rows.
-            // #118 F-8: a falloff row dropped among its own op's rows.
             TreeEvent::Drop { keys, at, .. } if matches!(keys.as_slice(), [OpKey::Falloff(..)]) => {
                 self.drop_falloff_row(&keys, at, ops);
             }
