@@ -175,11 +175,11 @@ impl Tool {
     /// starts the next with the same values (middle-click repeat spec v1,
     /// MR-02, 2026-12-02). Their Continue keeps the step and starts a new
     /// one on what it left selected, as the tools that continue on Shift.
+    /// Not Twist Bevel for now (Jason, 2026-12-02).
     pub fn repeats_on_middle(self) -> bool {
         matches!(
             self,
             Self::Bevel
-                | Self::TwistBevel
                 | Self::Extrude
                 | Self::SmoothShift
                 | Self::Thicken

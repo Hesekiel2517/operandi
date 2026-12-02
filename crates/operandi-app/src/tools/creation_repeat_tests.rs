@@ -142,15 +142,6 @@ struct Case {
 fn cases() -> Vec<Case> {
     vec![
         Case {
-            tool: Tool::TwistBevel,
-            mode: Mode::Polygon,
-            set: |p| {
-                p.twist_bevel.shift = 0.2;
-                p.twist_bevel.inset = 0.1;
-            },
-            same: |p| vec![p.twist_bevel.shift, p.twist_bevel.inset],
-        },
-        Case {
             tool: Tool::Inset,
             mode: Mode::Polygon,
             set: |p| p.inset = 0.1,
