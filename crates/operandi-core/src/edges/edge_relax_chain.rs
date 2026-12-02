@@ -109,9 +109,9 @@ fn relax_chain(mesh: &Mesh, out: &mut Mesh, chain: &[u32], offset: f64) -> Resul
     let (m0, m1) = (d0 * chord, d1 * chord);
     out.vertices[chain[1] as usize] = a;
     out.vertices[chain[n - 2] as usize] = b;
-    for k in 2..n - 2 {
+    for (k, &v) in chain.iter().enumerate().take(n - 2).skip(2) {
         let t = (p(k) - p(1)).dot(axis) / span;
-        out.vertices[chain[k] as usize] = hermite(a, m0, b, m1, t);
+        out.vertices[v as usize] = hermite(a, m0, b, m1, t);
     }
     Ok(())
 }
