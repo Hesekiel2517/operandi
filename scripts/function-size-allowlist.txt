@@ -195,7 +195,6 @@
 156 crates/operandi-core/src/kits/kit_manifest.rs check
 610 crates/operandi-core/src/lxo/convert.rs convert
 587 crates/operandi-core/src/lxo/convert.rs layer
-709 crates/operandi-core/src/lxo/decode.rs decode
 232 crates/operandi-core/src/lxo/export.rs write
 434 crates/operandi-core/src/lxo/lxe.rs decode
 179 crates/operandi-core/src/lxo/lxe.rs geometry
