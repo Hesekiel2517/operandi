@@ -200,6 +200,8 @@ mod edge_bevel;
 mod edge_bevel_bend;
 #[path = "edge_bevel_cap_edges.rs"]
 mod edge_bevel_cap_edges;
+#[path = "edge_bevel_cap_point.rs"]
+mod edge_bevel_cap_point;
 #[path = "edge_bevel_corner_data.rs"]
 mod edge_bevel_corner_data;
 #[path = "edge_bevel_corner_pattern.rs"]
