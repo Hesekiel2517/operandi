@@ -2,11 +2,15 @@
 # that run on most distributions from 2019 on, the same base Blender builds
 # on. scripts/build-release-container.sh builds and uses it with podman.
 FROM docker.io/library/rockylinux:8
+# The X11, OpenGL and Vulkan libraries are only there so the Hydra helper
+# (scripts/build-hydra-helper.sh) links: OpenUSD's libusd_ms needs them,
+# and the AppImage uses the user's own copies at run time.
 RUN dnf -y install epel-release dnf-plugins-core \
  && dnf config-manager --set-enabled powertools \
  && dnf -y install gcc-toolset-14-gcc gcc-toolset-14-gcc-c++ gcc-toolset-14-binutils \
         git git-lfs cmake ninja-build python3.11 make patchelf libzstd-devel zlib-devel \
         curl which findutils diffutils xz \
+        libX11 libXext libSM libICE mesa-libGL vulkan-loader \
  && dnf clean all \
  && alternatives --set python3 /usr/bin/python3.11
 # Rocky 8's squashfs-tools can't write zstd, which the AppImage runtime

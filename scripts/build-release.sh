@@ -11,10 +11,10 @@
 # builds Cycles (about an hour); later runs reuse both.
 #
 # OPERANDI_RELEASE_OUTPUT changes the output folder. OPERANDI_PAINTING=0
-# leaves 3D painting out. On Windows the bundled Hydra renderer kit
-# (Storm, scripts/build-hydra-helper.sh) goes into kits/hydra beside
-# Operandi.exe, where the app looks for bundled kits; OPERANDI_HYDRA=0
-# leaves it out.
+# leaves 3D painting out. The bundled Hydra renderer kit (Storm,
+# scripts/build-hydra-helper.sh) goes where the app looks for bundled
+# kits: kits/hydra beside Operandi.exe on Windows, usr/lib/operandi/kits/
+# hydra in the Linux AppImage. OPERANDI_HYDRA=0 leaves it out.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -47,6 +47,7 @@ mkdir -p "$OUTPUT"
 # normal one.
 INSTALL="${OPERANDI_CYCLES_OUT:-development/cycles}/install"
 TARGET="${CARGO_TARGET_DIR:-target}"
+HYDRA_KIT="${OPERANDI_HYDRA_OUT:-development/hydra}/kit/hydra"
 
 echo "== Cycles"
 scripts/build-cycles.sh
@@ -106,7 +107,7 @@ if [ "$PLATFORM" = Windows ]; then
         echo "== Hydra kit"
         scripts/build-hydra-helper.sh
         mkdir -p "$STAGE/kits"
-        cp -R development/hydra/kit/hydra "$STAGE/kits/hydra"
+        cp -R "$HYDRA_KIT" "$STAGE/kits/hydra"
         MESA="$(find "$STAGE/kits" \( -iname opengl32.dll -o -iname 'libgallium*' -o -iname 'libglapi*' \) | head -1)"
         [ -z "$MESA" ] || { echo "Mesa's $MESA must never ship; rebuild the kit."; exit 1; }
     fi
@@ -129,6 +130,16 @@ cp -P "$INSTALL"/lib/*.so* "$STAGE/usr/lib/"
 # ../share/cycles (operandi_cycles::resource_path).
 mkdir -p "$STAGE/usr/share"
 cp -R "$INSTALL/share/cycles" "$STAGE/usr/share/cycles"
+# The bundled Hydra renderer kit (Storm): a separate Apache-2.0 helper
+# with its own OpenUSD libraries in the kit's lib/ (its search path is
+# $ORIGIN, so it never mixes with Cycles' copies in usr/lib). The helper
+# opens the system's EGL and OpenGL at run time.
+if [ "${OPERANDI_HYDRA:-1}" = 1 ]; then
+    echo "== Hydra kit"
+    scripts/build-hydra-helper.sh
+    mkdir -p "$STAGE/usr/lib/operandi/kits"
+    cp -R "$HYDRA_KIT" "$STAGE/usr/lib/operandi/kits/hydra"
+fi
 cat > "$STAGE/AppRun" <<EOF
 #!/bin/sh
 HERE="\$(dirname "\$(readlink -f "\$0")")"
