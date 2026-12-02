@@ -1059,6 +1059,19 @@ fn scene(
         }
     }
     scene.next_id = scene.items.iter().map(|i| i.id).max().unwrap_or(0) + 1;
+    // The render camera: the render item's first camera link (graph
+    // shadeLoc), when that camera was imported (provisional: a render pass
+    // can choose another one; passes aren't read yet).
+    scene.render_camera = items
+        .values()
+        .find(|i| i.kind == "polyRender")
+        .and_then(|r| {
+            r.links.iter().find(|(graph, target, _)| {
+                graph == "shadeLoc" && items.get(target).is_some_and(|i| i.kind == "camera")
+            })
+        })
+        .map(|(_, target, _)| u64::from(*target) + 1)
+        .filter(|id| scene.items.iter().any(|i| i.id == *id));
     // Rig pieces, then keys and the scene's time (they key piece channels
     // too), then what needs the setup pose (spec lxo-import-anim-rig).
     super::user_channels::create(&mut scene, &items, &mut report);

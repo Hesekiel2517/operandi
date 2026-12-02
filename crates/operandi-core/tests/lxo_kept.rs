@@ -577,3 +577,19 @@ fn a_mesh_instance_without_its_own_eye_takes_its_sources() {
     );
     assert!(shows("Own"), "an instance's own eye wins");
 }
+
+#[test]
+fn the_render_items_camera_becomes_the_render_camera() {
+    let mut f = File::new(&["Default"], &["visible"]);
+    f.item("camera", "Front", 30, &[]);
+    f.item("camera", "Hero", 31, &[]);
+    f.item(
+        "polyRender",
+        "",
+        40,
+        &[link("shadeLoc", 31, 0), link("shadeLoc", 30, 0)],
+    );
+    let c = import(&f.bytes());
+    let id = c.scene.render_camera.expect("a render camera");
+    assert_eq!(c.scene.item(id).expect("camera").name, "Hero");
+}
