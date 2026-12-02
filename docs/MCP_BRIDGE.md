@@ -1684,6 +1684,9 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `image` (string, required): Scene image name or file path, or "none".
   - `name` (string): Not supported yet (the map's name); leave it out.
   - `layer` (integer, required): The Image Map layer's id.
+- **`operandi.shader.create`** — Add a kit's material (a renderer-owned material) to the Shader Tree.
+  - `type` (string, required): The kit material type, <kit id>.<name>.
+  - `layer` (integer): The selected layer it is placed relative to.
 - **`texture.delete`** — Delete a texture layer (Shader Tree or environment) and its unshared Texture Locator.
   - `item` (integer, required): The texture layer's id.
 - **`texture.setLocator`** — Set a texture layer's Texture Locator item (or none).
