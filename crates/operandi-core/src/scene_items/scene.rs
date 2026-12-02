@@ -990,13 +990,9 @@ impl Scene {
         }
         Ok(mesh)
     }
-    /// `world_matrix`, `aim_depth` levels deep into targets being looked
-    /// up (item_target.rs bounds it so targets aiming at each other end).
-    /// Where item `id` is in `items` (remembered, so a view asking for
-    /// every item's is not a search per item).
     /// Moves item `copy` to just after `source` in the item order, so a copy
     /// shows right under its original in the Items list (the tester,
-    /// 2026-11-27), after the original's children. Nothing moves if either
+    /// 2026-11-27). Nothing moves if either
     /// is missing.
     pub fn place_after(&mut self, source: u64, copy: u64) {
         if source == copy || self.item(source).is_none() {
@@ -1009,6 +1005,10 @@ impl Scene {
         let at = self.item_index(source).map_or(self.items.len(), |i| i + 1);
         self.items.insert(at, item);
     }
+    /// `world_matrix`, `aim_depth` levels deep into targets being looked
+    /// up (item_target.rs bounds it so targets aiming at each other end).
+    /// Where item `id` is in `items` (remembered, so a view asking for
+    /// every item's is not a search per item).
     pub fn item_index(&self, id: u64) -> Option<usize> {
         self.index.find(&self.items, id)
     }
