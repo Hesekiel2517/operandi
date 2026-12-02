@@ -493,6 +493,18 @@ pub const ACTIONS: &[(&str, &str)] = &[
     // N11 (Jason, 2026-11-16, provisional): Ctrl+G groups the selected
     // items under a new Group Locator.
     ("Parent to Group Locator", "Ctrl+G"),
+    // KD-03 (key defaults 2026-12-02), Items mode with no tool on: P and
+    // Shift+P parent and unparent keeping world position, Ctrl+P and
+    // Ctrl+Shift+P without ("Ctrl" is the real Control key on macOS, like
+    // the component modes' Ctrl+P Make Closed Curve). L adds a locator, Z
+    // selects the selected items' channels, Shift+Z the animated items.
+    ("Parent in Place", "P"),
+    ("Unparent in Place", "Shift+P"),
+    ("Parent", "Ctrl+P"),
+    ("Unparent", "Ctrl+Shift+P"),
+    ("Add Locator", "L"),
+    ("Select Item Channels", "Z"),
+    ("Select Animated Items", "Shift+Z"),
     // SN-01/SN-04 (snapping-2026-11-05).
     ("Snapping Toggle", "X"),
     ("Snapping Options", "F11"),
@@ -520,6 +532,16 @@ pub const ACTIONS: &[(&str, &str)] = &[
     // KD-03: F frames the selected items in Items mode (F is Flip in
     // Polygon mode).
     ("Items: Frame Selection", "F"),
+    // KD-04: handle size (step provisional, KD-Q2), the main row's 0 for
+    // the handle style and Ctrl+0 to hide or show them, in every mode.
+    ("Smaller Handles", "Minus"),
+    ("Larger Handles", "Equals"),
+    ("Toggle Handle Style", "0"),
+    ("Toggle Handles", "Ctrl+0"),
+    // KD-05: repeat the last command; Ctrl+R skips interface and
+    // selection commands.
+    ("Repeat Last Command", "Alt+R"),
+    ("Repeat Last Edit", "Ctrl+R"),
     // NAV-10..18 (nav-lock-hide-2026-11-07). Re-centre is unbound: G stays
     // Edge Slice (Jason, 2026-11-07).
     ("Zoom In", "Period"),
@@ -1192,6 +1214,15 @@ pub fn available(action: &str, mode: operandi_core::Mode, live: bool) -> bool {
             mode == operandi_core::Mode::Item && !live
         }
         "Items: Frame Selection" => mode == operandi_core::Mode::Item,
+        // KD-03: Items-mode keys; P is Make in Edge and Vertex mode, L
+        // Loop and Z Extend in component modes.
+        "Parent"
+        | "Parent in Place"
+        | "Unparent"
+        | "Unparent in Place"
+        | "Add Locator"
+        | "Select Item Channels"
+        | "Select Animated Items" => mode == operandi_core::Mode::Item && !live,
         // TK-65 / UIC-201: the animation keys are Items-mode keys.
         a if crate::anim_keys::is_animation_action(a) => crate::anim_keys::available(a, mode, live),
         "Drop Selection" => !live,

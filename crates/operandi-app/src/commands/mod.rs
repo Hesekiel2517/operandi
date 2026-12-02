@@ -18,6 +18,7 @@ pub(crate) mod command_names_tests;
 pub(crate) mod command_registry_gaps;
 #[cfg(test)]
 pub(crate) mod command_registry_tests;
+pub(crate) mod default_key_commands;
 #[cfg(test)]
 pub(crate) mod doors_tests;
 #[cfg(test)]

@@ -27,7 +27,7 @@ pub(crate) fn registry() -> Rc<Commands> {
 /// Attaches `run` to the command each of `names` names, for its bare line
 /// only (what the old typed `match` took; a phrase's arguments, such as
 /// `bridge segments 3`, stay with the parser that reads them).
-fn on(r: &mut Commands, names: &[&str], run: HostHandler<Operandi>) {
+pub(crate) fn on(r: &mut Commands, names: &[&str], run: HostHandler<Operandi>) {
     attach(r, names, run, true);
 }
 
@@ -813,13 +813,7 @@ fn build() -> Commands {
             .unwrap_or_else(|e| panic!("{e}"));
     }
     phrases(&mut r);
-    // KD-01: the Curve tab's commands by the names their keys use.
-    on(&mut r, &["make closed curve"], |a, _| {
-        a.execute_line("poly.makeCurveClosed")
-    });
-    on(&mut r, &["make open curve"], |a, _| {
-        a.execute_line("poly.makeCurveOpen")
-    });
+    crate::commands::default_key_commands::register(&mut r);
     tables(&mut r);
     workbench(&mut r);
     form_editor(&mut r);

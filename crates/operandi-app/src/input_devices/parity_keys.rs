@@ -1,5 +1,5 @@
 //! The reference's missing default keys (key defaults spec v1,
-//! 2026-12-02, KD-01..03), and how a saved Input Map takes them.
+//! 2026-12-02, KD-01..05), and how a saved Input Map takes them.
 //!
 //! The Input Map file holds every action with its chord, so a map saved
 //! before these keys existed says "" for the actions that had no key then
@@ -7,9 +7,11 @@
 //! altogether. [`migrate`] gives such a map the new keys, except where the
 //! map already uses the chord for something that can apply at the same
 //! time: that action keeps it and the new one starts unassigned (the rule
-//! the earlier additions follow in `input::load_bindings`). A map saved
-//! after this change names [`SAVED_AFTER`], so a key its owner cleared on
-//! purpose stays cleared.
+//! the earlier additions follow in `input::load_bindings`). That rule
+//! applies to any saved map that lacks an [`ADDED`] action, so the KD-03..05
+//! keys reach maps saved after KD-01 too. A map saved after KD-01 names
+//! [`SAVED_AFTER`], so a [`NEWLY_BOUND`] key its owner cleared on purpose
+//! stays cleared.
 use crate::input_devices::input::{chord, contexts_overlap, matches_chord};
 use std::collections::BTreeMap;
 
@@ -34,6 +36,20 @@ const ADDED: &[&str] = &[
     "Action Center Pivot Center Parent Axis",
     "Action Center Local",
     "Action Center Element",
+    // KD-03..05: added with their commands.
+    "Parent in Place",
+    "Unparent in Place",
+    "Parent",
+    "Unparent",
+    "Add Locator",
+    "Select Item Channels",
+    "Select Animated Items",
+    "Smaller Handles",
+    "Larger Handles",
+    "Toggle Handle Style",
+    "Toggle Handles",
+    "Repeat Last Command",
+    "Repeat Last Edit",
 ];
 
 /// Give a map saved before these keys existed (`stored`) the new factory
@@ -42,10 +58,26 @@ pub(crate) fn migrate(
     stored: &mut BTreeMap<String, String>,
     bindings: &mut BTreeMap<String, String>,
 ) {
-    if stored.is_empty() || stored.contains_key(SAVED_AFTER) {
+    if stored.is_empty() {
         return;
     }
-    for &action in NEWLY_BOUND.iter().chain(ADDED) {
+    // Any saved map: a new action it doesn't name yet starts unassigned
+    // where the map already uses its chord.
+    for &action in ADDED {
+        if stored.contains_key(action) {
+            continue;
+        }
+        if let Some(default) = bindings.get(action).cloned()
+            && chord_taken(stored, action, &default)
+        {
+            bindings.insert(action.into(), String::new());
+        }
+    }
+    if stored.contains_key(SAVED_AFTER) {
+        return;
+    }
+    // Saved before KD-01: its "" for these was only the old default.
+    for &action in NEWLY_BOUND {
         let Some(default) = bindings.get(action).cloned() else {
             continue;
         };
@@ -53,7 +85,6 @@ pub(crate) fn migrate(
             // The saved map's own use wins; a saved "" stays as it is.
             bindings.insert(action.into(), String::new());
         } else if stored.get(action).is_some_and(String::is_empty) {
-            // "" was only the old factory default.
             stored.remove(action);
         }
     }
@@ -103,6 +134,19 @@ mod tests {
             ("Action Center Pivot Center Parent Axis", "Alt+G"),
             ("Action Center Local", "Alt+X"),
             ("Action Center Element", "Alt+Z"),
+            ("Parent in Place", "P"),
+            ("Unparent in Place", "Shift+P"),
+            ("Parent", "Ctrl+P"),
+            ("Unparent", "Ctrl+Shift+P"),
+            ("Add Locator", "L"),
+            ("Select Item Channels", "Z"),
+            ("Select Animated Items", "Shift+Z"),
+            ("Smaller Handles", "Minus"),
+            ("Larger Handles", "Equals"),
+            ("Toggle Handle Style", "0"),
+            ("Toggle Handles", "Ctrl+0"),
+            ("Repeat Last Command", "Alt+R"),
+            ("Repeat Last Edit", "Ctrl+R"),
         ] {
             assert_eq!(factory(action), chord, "{action}");
         }
@@ -129,8 +173,15 @@ mod tests {
         assert!(!contexts_overlap("Vertex Map Set Value", "Key Position"));
         // F: Flip in Polygon mode, framing in Items mode.
         assert!(!contexts_overlap("Items: Frame Selection", "Flip"));
-        // Ctrl+P makes a curve only in component modes.
+        // Ctrl+P makes a curve only in component modes, and parents only
+        // in Items mode; P, L and Z keep their component meanings.
         assert!(!on("Make Closed Curve", Mode::Item, false));
+        assert!(!contexts_overlap("Make Closed Curve", "Parent"));
+        assert!(!contexts_overlap("Make", "Parent in Place"));
+        assert!(!contexts_overlap("Loop", "Add Locator"));
+        assert!(!contexts_overlap("Extend", "Select Item Channels"));
+        assert!(on("Parent in Place", Mode::Item, false));
+        assert!(!on("Parent in Place", Mode::Item, true));
     }
 
     /// A fresh path for test `name`'s input map file.
@@ -188,6 +239,26 @@ mod tests {
             assert_eq!(map[newcomer], "", "{newcomer}");
             assert!(input::bindings_valid(&map), "{newcomer}");
         }
+    }
+
+    #[test]
+    fn a_map_saved_after_the_first_keys_takes_the_later_ones() {
+        let later = &ADDED[ADDED.iter().position(|a| *a == "Parent in Place").unwrap()..];
+        let path = map_path("later");
+        let mut map = input::default_bindings();
+        for action in later {
+            map.remove(*action);
+        }
+        // Its owner gave Shift+Z to something that applies in Items mode.
+        map.insert("Freeze".into(), "Shift+Z".into());
+        std::fs::write(&path, serde_json::to_vec(&map).unwrap()).unwrap();
+        let loaded = input::load_bindings(&path);
+        assert_eq!(loaded["Freeze"], "Shift+Z");
+        assert_eq!(loaded["Select Animated Items"], "");
+        for action in later.iter().filter(|a| **a != "Select Animated Items") {
+            assert_eq!(loaded[*action], factory(action), "{action}");
+        }
+        assert!(input::bindings_valid(&loaded));
     }
 
     #[test]

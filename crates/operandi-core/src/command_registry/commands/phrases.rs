@@ -102,6 +102,15 @@ pub(super) const COMMANDS: &[Entry] = &[
         .modo("tool.set SizeAbsolute on").tool(),
     action("Advanced Handles", Tools, "Sets the tool handle style to Advanced.")
         .modo("tool.handleStyle advanced").ui(),
+    // KD-04: the handle keys (-, =, 0, Ctrl+0).
+    action("Smaller Handles", Tools, "Makes the tool handles one step smaller (-).")
+        .operandi().ui(),
+    action("Larger Handles", Tools, "Makes the tool handles one step larger (=).")
+        .operandi().ui(),
+    action("Toggle Handle Style", Tools, "Switches the tool handles between Basic and Advanced (0).")
+        .operandi().ui(),
+    action("Toggle Handles", Tools, "Hides the tool handles, or shows them again (Ctrl+0).")
+        .operandi().ui(),
     action("Set Material", Modeling, "Opens Set Material.")
         .modo("poly.setMaterial").ui(),
     action("Unify", Modeling, "Opens Unify Polygons.")
