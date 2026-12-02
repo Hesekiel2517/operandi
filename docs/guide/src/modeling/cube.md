@@ -1,7 +1,7 @@
 <!-- help-ids: Cube, prim.cube, Cube Unit, Cube New Unit ; template: tool ; since: 0.1.0 -->
 # Cube
 
-**Cube** adds a box: six sides, each split into as many rows of polygons as you ask for.
+**Cube** adds a box: six sides, each split into as many rows of polygons as you ask for. Give it a **Radius** and its edges and corners come out rounded.
 
 ![A cube 1.5 m on every side, with its handles and its Tool Properties](../images/cube.png)
 
@@ -43,14 +43,20 @@ size.
 | **Position** | Where the box's centre is (X, Y, Z). | 0 m |
 | **Size** | How big the box is along X, Y and Z. A size of 0 makes one flat polygon. | 1 m |
 | **Segments** | How many rows of polygons each side has, along X, Y and Z. | 1 |
+| **Radius** | Rounds every edge and corner by this much. The box keeps its size: the flat part of each side stops this far from the edge. 0 is a sharp box. | 0 m |
+| **Radius Segments** | How many rows go across each rounded edge. | 3 |
+| **Sharp** | Adds a holding row on the flat side next to each rounded edge, so the edges stay crisp when you subdivide the box. | On |
+| **Bulge** | Makes the rounding fuller (above 0) or flatter (below 0). Grey until **Radius** is above 0. | 0 |
+| **Axis** | The axis the rounded corners are built around (their rows run around it), and the axis a falloff shapes the cube along. | Y |
 | **Make UVs** | Gives the shape a UV layout in the **Texture** UV map, for textures. | On |
 | **Handle Mode** | What a side handle does: **Resize** moves only that side; **Resize from Center** moves both opposite sides; **Move All** moves the box. | Resize |
 | **Min**, **Max** | The box's lowest and highest corner. Type here to place a side exactly. | from Position and Size |
 
-Rows in grey aren't available yet; they show their value only. They are **Radius**, **Radius Segments**, **Sharp**, **Bulge** and **Axis** (rounded corners), **Distortion Compensation**, **Gaps**, **Show Corner**, and **Apply**.
+Rows in grey aren't available yet; they show their value only. They are **Distortion Compensation**, **Gaps**, **Show Corner**, and **Apply**.
 
-- **Reset Tool Attributes** puts **Sides** and **Segments** back to their
-  starting values; later uses start from them too.
+- **Reset Tool Attributes** puts **Segments**, the rounding rows and
+  **Axis** back to their starting values; later uses start from them too.
+  Otherwise the next Cube starts with the rounding you used last.
 - **Drop Tool** keeps the cube and closes the tool. **Cancel** takes
   back the last change.
 
@@ -59,6 +65,10 @@ Rows in grey aren't available yet; they show their value only. They are **Radius
 - A negative **Size** gives the same box as a positive one.
 - Change **Segments** before you add bevels or loops, so the sides already
   have the rows you need.
+- For a rounded box to subdivide, keep **Sharp** on and a small
+  **Radius Segments** (1 or 2): the holding rows keep the edges tight.
+- If **Radius** is more than half the box's smallest side, the rounding
+  stops at half that side.
 
 ## Shaping it with a falloff
 
@@ -86,7 +96,7 @@ smoother result.
 | **Twist** | How far the rings turn about the axis where the weight is full. | 0° |
 | **Sample At** | **Spine** reads one weight per ring on the axis, so rings stay round. **Points** reads each point's own weight, so a Noise or Radial falloff dents the rings. | Spine |
 | **Spacing** | **Even** keeps the rings where they are. **Follow Falloff** packs them where the falloff changes fastest, so a curved profile stays smooth with fewer **Segments**. | Even |
-| **Axis** | The axis the falloff shapes the cube along. | Y |
+The falloff shapes the cube along its **Axis** (in the rows above).
 
 The rows stay grey until a falloff that can shape new geometry is on.
 Falloffs that weigh points that already exist (**Selection**, **Element**,

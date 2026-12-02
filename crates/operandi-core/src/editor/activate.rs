@@ -633,42 +633,7 @@ impl Editor {
         } else {
             params
         };
-        // Jason decision 2026-11-01 (BOX-Q09/SP-Q08/CYL-Q11): primitives
-        // start with the segment settings they had last time, like Cone and
-        // Ellipsoid; Reset restores the starting values. Size and position
-        // still come from the drag.
-        let params = match t {
-            Tool::Box | Tool::Sphere | Tool::Cylinder => Parameters {
-                make_uvs: !self.primitive_uvs_off[primitive_slot(t)],
-                ..params
-            },
-            _ => params,
-        };
-        match t {
-            Tool::Box => Parameters {
-                segments: self.presets.get::<crate::CubePreset>().segments,
-                ..params
-            },
-            Tool::Sphere | Tool::Cylinder => {
-                let mut params = params;
-                if let (Some(radial), Some([sides, segments])) =
-                    (params.radial.as_mut(), self.unit_resolution(t))
-                {
-                    radial.sides = sides;
-                    radial.segments = segments;
-                }
-                if let (Tool::Cylinder, Some((caps, axis))) = (t, self.cylinder_shape) {
-                    params.cylinder_caps = caps;
-                    params.radial_axis = axis;
-                }
-                if let (Tool::Sphere, Some((axis, level))) = (t, self.sphere_shape) {
-                    params.radial_axis = axis;
-                    params.sphere_level = level;
-                }
-                params
-            }
-            _ => params,
-        }
+        self.remembered_primitive_settings(t, params)
     }
 
     /// Continue the live tool on a new stage (e.g. Shift-click on caps).
@@ -778,5 +743,53 @@ impl Editor {
         let params = next.params.clone();
         self.session.live = Some(next);
         self.preview(params, false)
+    }
+}
+
+impl Editor {
+    /// Jason decision 2026-11-01 (BOX-Q09/SP-Q08/CYL-Q11): primitives
+    /// start with the segment settings they had last time, like Cone and
+    /// Ellipsoid; Reset restores the starting values. Size and position
+    /// still come from the drag. The Cube's rounding and Axis come back
+    /// too, and the Sphere's mode.
+    fn remembered_primitive_settings(&self, t: Tool, params: Parameters) -> Parameters {
+        let params = match t {
+            Tool::Box | Tool::Sphere | Tool::Cylinder => Parameters {
+                make_uvs: !self.primitive_uvs_off[primitive_slot(t)],
+                ..params
+            },
+            _ => params,
+        };
+        match t {
+            Tool::Box => {
+                let last = self.presets.get::<crate::CubePreset>();
+                Parameters {
+                    segments: last.segments,
+                    cube_rounding: last.cube_rounding,
+                    radial_axis: last.radial_axis,
+                    ..params
+                }
+            }
+            Tool::Sphere | Tool::Cylinder => {
+                let mut params = params;
+                if let (Some(radial), Some([sides, segments])) =
+                    (params.radial.as_mut(), self.unit_resolution(t))
+                {
+                    radial.sides = sides;
+                    radial.segments = segments;
+                }
+                if let (Tool::Cylinder, Some((caps, axis))) = (t, self.cylinder_shape) {
+                    params.cylinder_caps = caps;
+                    params.radial_axis = axis;
+                }
+                if let (Tool::Sphere, Some((axis, level, quad_ball))) = (t, self.sphere_shape) {
+                    params.radial_axis = axis;
+                    params.sphere_level = level;
+                    params.sphere_quad_ball = quad_ball;
+                }
+                params
+            }
+            _ => params,
+        }
     }
 }
