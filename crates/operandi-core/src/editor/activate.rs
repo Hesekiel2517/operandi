@@ -618,8 +618,13 @@ impl Editor {
             .live
             .as_ref()
             .ok_or("Activate Bevel or Extrude first")?;
-        if !live.tool.card().continues {
-            return Err("Continuation is available for Bevel, Extrude and Edge Extend only".into());
+        // The middle-click repeat (MR-03) continues the creation tools
+        // that don't continue on Shift too.
+        if !live.tool.card().continues && !live.tool.repeats_on_middle() {
+            return Err(format!(
+                "{} can't continue on its result",
+                live.tool.label()
+            ));
         }
         if live.tool == Tool::EdgeExtend {
             return self.continue_edge_extend();
