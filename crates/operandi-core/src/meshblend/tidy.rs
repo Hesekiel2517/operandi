@@ -147,11 +147,7 @@ fn patches(mesh: &Mesh, cut: &[Vec<usize>], items: &[u64]) -> Vec<Vec<usize>> {
 
 /// Swap each re-meshed region's polygons for its new triangles; each new
 /// triangle keeps the polygon (material, part, origin) it lies on.
-fn apply(
-    mesh: &mut Mesh,
-    origin: &mut Vec<(Origin, bool)>,
-    replace: Vec<Remeshed>,
-) {
+fn apply(mesh: &mut Mesh, origin: &mut Vec<(Origin, bool)>, replace: Vec<Remeshed>) {
     if replace.is_empty() {
         return;
     }
