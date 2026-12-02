@@ -5,7 +5,7 @@
 //! rule (UIC-70), same blocking while a dialog is open. No new commands.
 use crate::Operandi;
 use crate::native::NumberKey;
-use eframe::egui::{Context, Event, Key};
+use eframe::egui::{Context, Event};
 
 /// Synthetic input for the next frame.
 #[derive(Default)]
@@ -91,6 +91,7 @@ impl Operandi {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eframe::egui::Key;
 
     #[test]
     fn a_shortcut_becomes_a_press_and_a_release() {
