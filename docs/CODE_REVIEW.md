@@ -27,6 +27,12 @@ breaks a rule isn't the contributor's job to fix.
       changes only by removing lines or lowering numbers (or moving a line
       to a function's new file). CI checks this; flag any line that was
       added or raised anyway.
+- [ ] **Split when touched.** A PR that edits an allowlisted function
+      should be either the split itself (no behaviour change, old-vs-new
+      check, allowlist line lowered) or stacked on a split that already
+      landed. A split that also sneaks in a behaviour change gets split in
+      two. The `urgent-fix` label (crash, lost work, regression blocking
+      testing) lets a fix go first: ask for the follow-up split.
 - [ ] **Shrunk a giant?** If CI printed "some listed functions shrank or
       moved", ask for `python3 scripts/function-size.py --update` so the
       allowlist follows.

@@ -31,6 +31,11 @@ and by hand from the repo's Actions tab.
   main: it fails when a function passes 150 code lines, when an
   allowlisted long function grows, or when a branch adds or raises a line
   in `scripts/function-size-allowlist.txt` (CONTRIBUTING.md, "Code style").
+- `split-when-touched.yml` ("Split when touched") fails a pull request that
+  edits an allowlisted function without splitting it first (its allowlist
+  line didn't drop). The `urgent-fix` label turns it into a warning; adding
+  or removing the label re-runs only this check. GitHub's Linux machine, a
+  few seconds.
 
 ## The merge check: cloud half and Mac half
 
