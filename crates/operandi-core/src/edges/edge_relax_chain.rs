@@ -13,7 +13,8 @@
 //!
 //! A chain whose end edges both run along the chord goes back onto a
 //! straight line; equal end angles give a near-circular bulge. Closed
-//! loops and branching selections are refused.
+//! loops are relaxed by `edge_relax_loop` (an approved deviation, ER-Q02);
+//! branching selections are refused.
 use crate::{Mesh, Result};
 use glam::DVec3;
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,23 +24,31 @@ const TENSION: f64 = 1.0;
 /// Shortest end edge or chord (mesh units) the relax can work with.
 const MIN_LENGTH: f64 = 1e-12;
 
-/// Relax every open chain in `chosen` (edge keys) by `offset`.
+/// Relax every chain and closed loop in `chosen` (edge keys) by `offset`.
 pub(crate) fn relax_chains(
     mesh: &Mesh,
     chosen: &BTreeSet<(u32, u32)>,
     offset: f64,
 ) -> Result<Mesh> {
     let mut out = mesh.clone();
-    for chain in open_chains(chosen)? {
+    let (chains, loops) = chains_and_loops(chosen)?;
+    for chain in chains {
         relax_chain(mesh, &mut out, &chain, offset)?;
+    }
+    for ring in loops {
+        super::edge_relax_loop::relax_loop(mesh, &mut out, &ring)?;
     }
     out.validate()
         .map_err(|e| format!("Edge Relax produced an invalid mesh ({e}); nothing changed"))?;
     Ok(out)
 }
 
-/// The selected edges as open chains of points, end to end.
-fn open_chains(chosen: &BTreeSet<(u32, u32)>) -> Result<Vec<Vec<u32>>> {
+/// Open chains and closed loops of points, each in order round it.
+type ChainsAndLoops = (Vec<Vec<u32>>, Vec<Vec<u32>>);
+
+/// The selected edges as open chains of points (end to end) and closed
+/// loops (round once, the start not repeated).
+fn chains_and_loops(chosen: &BTreeSet<(u32, u32)>) -> Result<ChainsAndLoops> {
     let mut next: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
     for &(a, b) in chosen {
         next.entry(a).or_default().push(b);
@@ -66,17 +75,35 @@ fn open_chains(chosen: &BTreeSet<(u32, u32)>) -> Result<Vec<Vec<u32>>> {
         seen.extend(chain.iter().copied());
         chains.push(chain);
     }
-    if seen.len() < next.len() {
-        return Err("Edge Relax doesn't relax closed loops yet: select an open chain".into());
-    }
     if chains.iter().any(|c| c.len() < 4) {
         return Err("Edge Relax needs three or more connected edges".into());
     }
-    Ok(chains)
+    // Every point left over is on a closed loop (two selected edges each).
+    let mut loops = Vec::new();
+    for &start in next.keys() {
+        if seen.contains(&start) {
+            continue;
+        }
+        let mut ring = vec![start];
+        let mut prev = None;
+        while let Some(&w) = next[ring.last().unwrap()]
+            .iter()
+            .find(|&&w| Some(w) != prev && w != start)
+        {
+            prev = ring.last().copied();
+            ring.push(w);
+        }
+        seen.extend(ring.iter().copied());
+        loops.push(ring);
+    }
+    if loops.iter().any(|r| r.len() < 4) {
+        return Err("Edge Relax needs four or more edges in a closed loop".into());
+    }
+    Ok((chains, loops))
 }
 
 /// Cubic Hermite point at `t` from `a` (tangent `m0`) to `b` (tangent `m1`).
-fn hermite(a: DVec3, m0: DVec3, b: DVec3, m1: DVec3, t: f64) -> DVec3 {
+pub(super) fn hermite(a: DVec3, m0: DVec3, b: DVec3, m1: DVec3, t: f64) -> DVec3 {
     let (t2, t3) = (t * t, t * t * t);
     a * (2. * t3 - 3. * t2 + 1.)
         + m0 * (t3 - 2. * t2 + t)
