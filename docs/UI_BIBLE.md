@@ -1124,7 +1124,7 @@ TMB-32, TMB-43..45.
 - **TMB-09..11** Collapsed: only the tab strip, always shown, in a column
   of its own as wide as the strip, from the top; the views start after it,
   so nothing of a view (its header, axes, info text) sits under the tabs
-  (revised 2026-12-02, Sylvain's proposal, awaiting the maintainer's OK;
+  (revised 2026-12-02, Sylvain's proposal, the maintainer's OK 2026-12-02;
   before, it floated over the view's left edge). Hovering or clicking a tab opens its
   tools in front of that tab, one tool per row under the group headers,
   never two to a row, with icon and name by default (the button style of
@@ -1159,7 +1159,7 @@ TMB-32, TMB-43..45.
   and hides under two cells, and under 150 pt (grip-set) Tool
   Properties is Compact's popover. Dragging outward stops at the width
   where every button of the set's tabs shows whole (full name and key,
-  each row on one line). Resizing the window never changes the bar's
+  each row on one line; the maintainer's OK 2026-12-02). Resizing the window never changes the bar's
   width. No side tab, arrows, pin dot or double-click toggle
   (removed 2026-11-29, the maintainer). Mode commands stay for scripts
   and keys. One drag passes every mode and can turn back without a
