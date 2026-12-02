@@ -1,0 +1,625 @@
+//! A big mesh's drawing lists are built once, in the mesh's own space, and
+//! every item showing the mesh draws them through its own placement
+//! (gpu_scene.rs `OWN_SPACE_POLYGONS`; forum report, 2026-12-02: a
+//! 486k-quad model cost 0.3 s and 500 MB of graphics memory per Mesh
+//! Instance, and as long again each time one was let go after a drag).
+//! The cache's rules run without a graphics card; the frames and pictures
+//! on a real (headless) one.
+use crate::gpu_scene::{MaterialLooks, OWN_SPACE_POLYGONS, Resident, WorldVertex};
+use crate::*;
+use glam::DMat4;
+use operandi_core::shading::SmoothingSettings;
+use operandi_core::{Item, Mesh};
+use std::sync::Arc;
+
+/// A wavy grid of just over `OWN_SPACE_POLYGONS` quads.
+fn big_mesh() -> Mesh {
+    let n = (OWN_SPACE_POLYGONS as f64).sqrt().ceil() as u32 + 1;
+    let mut mesh = Mesh::default();
+    for j in 0..=n {
+        for i in 0..=n {
+            let (x, y) = (i as f64 / n as f64 - 0.5, j as f64 / n as f64 - 0.5);
+            mesh.vertices
+                .push(DVec3::new(x, y, 0.15 * (x * 9.).sin() * (y * 7.).cos()));
+        }
+    }
+    for j in 0..n {
+        for i in 0..n {
+            let a = j * (n + 1) + i;
+            mesh.faces.push(Face {
+                vertices: vec![a, a + 1, a + n + 2, a + n + 1],
+                uv: None,
+                material: String::new(),
+                smooth: true,
+                part: None,
+                material_label: None,
+            });
+        }
+    }
+    assert!(mesh.faces.len() >= OWN_SPACE_POLYGONS);
+    mesh
+}
+
+/// A scene of one big mesh and a Mesh Instance of it (the next id up).
+fn source_and_instance() -> (operandi_core::Scene, Item, Item) {
+    let mut scene = operandi_core::Scene::default();
+    scene.new_mesh().unwrap();
+    scene.items[0].mesh = big_mesh().into();
+    let source = scene.items[0].clone();
+    let mut instance = source.clone();
+    instance.id = source.id + 1;
+    instance.instance_of = Some(source.id);
+    scene.items.push(instance.clone());
+    (scene, source, instance)
+}
+
+/// `item` showing `mesh`.
+fn showing(item: &Item, mesh: &operandi_core::MeshSlot) -> Item {
+    let mut item = item.clone();
+    item.mesh = mesh.clone();
+    item
+}
+
+/// `mesh` with its first point moved.
+fn nudged(mesh: &operandi_core::MeshSlot) -> operandi_core::MeshSlot {
+    let mut mesh = (**mesh).clone();
+    mesh.vertices[0] += DVec3::new(0.01, 0.02, 0.03);
+    mesh.into()
+}
+
+/// Tells the cache which mesh each item shows this frame, both instances
+/// of `source`, and which items are being edited.
+fn begin(resident: &mut Resident, items: &[&Item], source: u64, active: &[u64]) {
+    resident.begin_items(
+        items.iter().map(|i| (i.id, i.mesh.shared().addr(), source)),
+        active.iter().copied(),
+    );
+}
+
+fn aside() -> DMat4 {
+    DMat4::from_scale_rotation_translation(
+        DVec3::new(1.5, 0.5, 2.),
+        glam::DQuat::from_rotation_y(0.7),
+        DVec3::new(-2., 3., 0.5),
+    )
+}
+
+/// A plain build of `item` at its own origin, by a cache of its own.
+fn fresh(item: &Item) -> Vec<WorldVertex> {
+    let s = SmoothingSettings::default();
+    let (g, ..) = Resident::default().item(item, DMat4::IDENTITY, None, None, &s);
+    g.fill.clone()
+}
+
+#[test]
+fn instances_draw_one_build_through_their_own_placements() {
+    let (_, source, instance) = source_and_instance();
+    let s = SmoothingSettings::default();
+    let mut resident = Resident::default();
+    let at = DMat4::from_translation(DVec3::new(3., 0., 0.));
+    // Turned, moved and scaled evenly. (Scaled unevenly, smooth normals
+    // are the mesh's own through the placement's inverse transpose, as a
+    // drag has always drawn them, not averaged again in the world.)
+    let turned = DMat4::from_scale_rotation_translation(
+        DVec3::splat(1.5),
+        glam::DQuat::from_rotation_y(0.7),
+        DVec3::new(-2., 3., 0.5),
+    );
+    let (a, first, _, da) = resident.item_placed(&source, at, None, None, &s, false);
+    let (b, second, patch, db) = resident.item_placed(&instance, turned, None, None, &s, false);
+    assert_eq!((resident.builds(), resident.sharing()), (1, (1, 0)));
+    assert!(Arc::ptr_eq(&a, &b) && first == second && patch.is_none());
+    assert!(a.shared && a.built == DMat4::IDENTITY);
+    assert_eq!((da, db), (at.as_mat4(), turned.as_mat4()));
+    // One copy of the lists, however many items draw them.
+    assert_eq!(resident.bytes(), a.bytes());
+    // Drawn through its placement, each is where a build at its place
+    // puts it (the reference drawing builds every item at its place).
+    crate::gpu_scene::set_reference_drawing(true);
+    let placed = Resident::default()
+        .item(&instance, turned, None, None, &s)
+        .0;
+    crate::gpu_scene::set_reference_drawing(false);
+    assert!(!placed.shared);
+    assert_eq!(placed.fill.len(), b.fill.len());
+    let normal = glam::Mat3::from_mat4(db).inverse().transpose();
+    for (own, world) in b.fill.iter().zip(&placed.fill) {
+        let p = db.transform_point3(glam::Vec3::from(own.position));
+        assert!((p - glam::Vec3::from(world.position)).length() < 1e-4);
+        let n = (normal * glam::Vec3::from(own.normal)).normalize_or_zero();
+        assert!((n - glam::Vec3::from(world.normal)).length() < 1e-4);
+        assert_eq!(own.color, world.color);
+    }
+}
+
+#[test]
+fn moving_a_big_mesh_rebuilds_nothing_even_when_the_drag_is_over() {
+    let (_, source, _) = source_and_instance();
+    let s = SmoothingSettings::default();
+    let mut resident = Resident::default();
+    resident.begin_frame(1);
+    let (built, generation, ..) =
+        resident.item_placed(&source, DMat4::IDENTITY, None, None, &s, false);
+    for (live, pass) in [(true, 2), (false, 3), (false, 4)] {
+        resident.begin_frame(pass);
+        let (again, same, patch, d) = resident.item_placed(&source, aside(), None, None, &s, live);
+        assert!(Arc::ptr_eq(&built, &again) && same == generation && patch.is_none());
+        assert_eq!(d, aside().as_mat4());
+        assert!(!resident.deferred());
+    }
+    assert_eq!(resident.builds(), 1);
+}
+
+#[test]
+fn mirrored_and_small_meshes_are_still_built_at_their_places() {
+    let (_, source, instance) = source_and_instance();
+    let s = SmoothingSettings::default();
+    let mut resident = Resident::default();
+    resident.item_placed(&source, DMat4::IDENTITY, None, None, &s, false);
+    // A mirrored instance: its triangles are wound the other way.
+    let mirror = DMat4::from_scale(DVec3::new(-1., 1., 1.));
+    let (g, _, _, d) = resident.item_placed(&instance, mirror, None, None, &s, false);
+    assert!(!g.shared && g.built == mirror && d == glam::Mat4::IDENTITY);
+    assert_eq!((resident.builds(), resident.sharing()), (2, (0, 0)));
+    // A small mesh: as before.
+    let mut small = source.clone();
+    small.id += 10;
+    small.mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 2).unwrap().into();
+    let (g, _, _, d) = resident.item_placed(&small, aside(), None, None, &s, false);
+    assert!(!g.shared && g.built == aside() && d == glam::Mat4::IDENTITY);
+}
+
+#[test]
+fn an_edit_every_instance_shows_patches_the_one_build() {
+    let (_, source, instance) = source_and_instance();
+    let s = SmoothingSettings::default();
+    let mut resident = Resident::default();
+    begin(&mut resident, &[&source, &instance], source.id, &[]);
+    resident.item_placed(&source, DMat4::IDENTITY, None, None, &s, false);
+    let (_, before, ..) = resident.item_placed(&instance, aside(), None, None, &s, false);
+    // The edit is recorded: the source and its instance show the new mesh.
+    let mesh = nudged(&source.mesh);
+    let (source, instance) = (showing(&source, &mesh), showing(&instance, &mesh));
+    begin(&mut resident, &[&source, &instance], source.id, &[]);
+    let (a, generation, patch, _) =
+        resident.item_placed(&source, DMat4::IDENTITY, None, None, &s, false);
+    assert!(patch.is_some_and(|p| p.from == before) && generation != before);
+    let (b, same, patch, _) = resident.item_placed(&instance, aside(), None, None, &s, false);
+    assert!(Arc::ptr_eq(&a, &b) && same == generation && patch.is_none());
+    assert_eq!((resident.builds(), resident.patches()), (1, 1));
+    assert_eq!(resident.sharing(), (1, 0));
+    assert!(a.fill == fresh(&source));
+}
+
+#[test]
+fn a_drag_on_one_instance_leaves_the_others_as_they_were() {
+    let (_, source, instance) = source_and_instance();
+    let s = SmoothingSettings::default();
+    let place = DMat4::IDENTITY;
+    let mut resident = Resident::default();
+    begin(
+        &mut resident,
+        &[&source, &instance],
+        source.id,
+        &[source.id],
+    );
+    let (shared, first, ..) = resident.item_placed(&source, place, None, None, &s, false);
+    resident.item_placed(&instance, aside(), None, None, &s, false);
+    // A drag moves a point of the source: only the source shows it yet.
+    let dragged = showing(&source, &nudged(&source.mesh));
+    begin(
+        &mut resident,
+        &[&dragged, &instance],
+        source.id,
+        &[source.id],
+    );
+    let (own, second, patch, _) = resident.item_placed(&dragged, place, None, None, &s, true);
+    // A copy of its own, sent whole: the card's lists are the instance's.
+    assert!(patch.is_none() && second != first && !Arc::ptr_eq(&own, &shared));
+    assert_eq!((resident.builds(), resident.sharing()), (1, (1, 1)));
+    assert!(own.fill == fresh(&dragged));
+    let (other, same, patch, _) = resident.item_placed(&instance, aside(), None, None, &s, true);
+    assert!(Arc::ptr_eq(&other, &shared) && same == first && patch.is_none());
+    assert!(other.fill == fresh(&instance));
+    drop((shared, own, other));
+    // The drag goes on: its own copy is patched in place.
+    let dragged = showing(&dragged, &nudged(&dragged.mesh));
+    begin(
+        &mut resident,
+        &[&dragged, &instance],
+        source.id,
+        &[source.id],
+    );
+    let (_, third, patch, _) = resident.item_placed(&dragged, place, None, None, &s, true);
+    assert!(patch.is_some_and(|p| p.from == second));
+    // Let go: the instance shows the edit too, by a patch of its lists.
+    let instance = showing(&instance, &dragged.mesh);
+    begin(
+        &mut resident,
+        &[&dragged, &instance],
+        source.id,
+        &[source.id],
+    );
+    let (a, still, patch, _) = resident.item_placed(&dragged, place, None, None, &s, false);
+    assert!(still == third && patch.is_none());
+    let (b, fourth, patch, _) = resident.item_placed(&instance, aside(), None, None, &s, false);
+    assert!(patch.is_some_and(|p| p.from == first) && fourth != third);
+    assert!(b.fill == fresh(&instance) && a.fill == b.fill);
+    // While it is being edited the source keeps its copy (the next drag
+    // copies nothing)...
+    assert!(!Arc::ptr_eq(&a, &b));
+    assert_eq!((resident.builds(), resident.sharing()), (1, (1, 1)));
+    drop((a, b));
+    // ...and takes the instance's lists again once it isn't.
+    begin(&mut resident, &[&dragged, &instance], source.id, &[]);
+    let (a, generation, patch, _) = resident.item_placed(&dragged, place, None, None, &s, false);
+    assert!(generation == fourth && patch.is_none());
+    assert_eq!((resident.builds(), resident.sharing()), (1, (2, 1)));
+    assert_eq!(resident.bytes(), a.bytes());
+}
+
+#[test]
+fn selecting_polygons_on_one_instance_colours_only_that_one() {
+    let (_, source, instance) = source_and_instance();
+    let s = SmoothingSettings::default();
+    let mut resident = Resident::default();
+    begin(
+        &mut resident,
+        &[&source, &instance],
+        source.id,
+        &[instance.id],
+    );
+    resident.item_placed(&source, DMat4::IDENTITY, None, None, &s, false);
+    let (shared, first, ..) = resident.item_placed(&instance, aside(), None, None, &s, false);
+    let picked = Some((false, [3u32].into(), Default::default()));
+    let (own, second, patch, _) = resident.item_placed(&instance, aside(), picked, None, &s, false);
+    assert!(patch.is_none() && second != first && !Arc::ptr_eq(&own, &shared));
+    assert!(own.fill != shared.fill && !own.highlight.is_empty());
+    let (other, same, ..) = resident.item_placed(&source, DMat4::IDENTITY, None, None, &s, false);
+    assert!(Arc::ptr_eq(&other, &shared) && same == first && other.highlight.is_empty());
+    assert_eq!((resident.builds(), resident.sharing()), (1, (1, 1)));
+}
+
+#[test]
+fn an_item_masked_group_keeps_instances_apart() {
+    use operandi_core::shader_tree::{
+        GroupMask, ItemMask, NewLayer, NodeKind, TagMask, TextureEffect, TextureSource,
+    };
+    let (mut scene, source, instance) = source_and_instance();
+    let s = SmoothingSettings::default();
+    let tree = &mut scene.shader_tree;
+    let base = tree.material_for_tag("Default").unwrap();
+    let group = tree.add(NewLayer::Group, Some(base)).unwrap();
+    let constant = tree.add(NewLayer::Constant, Some(group)).unwrap();
+    let mut blue = tree.get(constant).unwrap().clone();
+    if let NodeKind::Texture(t) = &mut blue.kind {
+        t.effect = TextureEffect::DiffuseColor;
+        t.source = TextureSource::Constant {
+            color: [0., 0., 1.],
+            value: 1.,
+        };
+    }
+    tree.replace(blue).unwrap();
+    let mask = |scene: &mut operandi_core::Scene, item: ItemMask| {
+        let mut node = scene.shader_tree.get(group).unwrap().clone();
+        node.kind = NodeKind::Group(GroupMask {
+            item,
+            tag: TagMask::All,
+            ..Default::default()
+        });
+        scene.shader_tree.replace(node).unwrap();
+    };
+    // Blue on the instance alone: lists of its own.
+    mask(&mut scene, ItemMask::Item(instance.id));
+    let mut resident = Resident::default();
+    resident.set_materials(MaterialLooks::of(&scene));
+    let (a, ..) = resident.item_placed(&source, DMat4::IDENTITY, None, None, &s, false);
+    let (b, ..) = resident.item_placed(&instance, aside(), None, None, &s, false);
+    assert_eq!((resident.builds(), resident.sharing()), (2, (0, 0)));
+    assert!(a.fill[0].color != b.fill[0].color);
+    // Blue on every item: one build again.
+    mask(&mut scene, ItemMask::All);
+    let mut resident = Resident::default();
+    resident.set_materials(MaterialLooks::of(&scene));
+    let (a, ..) = resident.item_placed(&source, DMat4::IDENTITY, None, None, &s, false);
+    let (b, ..) = resident.item_placed(&instance, aside(), None, None, &s, false);
+    assert_eq!((resident.builds(), resident.sharing()), (1, (1, 0)));
+    assert!(Arc::ptr_eq(&a, &b));
+}
+
+#[test]
+fn lists_given_back_are_drawn_by_a_new_instance_only_from_the_card() {
+    let (_, source, instance) = source_and_instance();
+    let s = SmoothingSettings::default();
+    let none = std::collections::HashSet::new();
+    let given_back = || {
+        let mut resident = Resident::default();
+        let (_, generation, ..) =
+            resident.item_placed(&source, DMat4::IDENTITY, None, None, &s, false);
+        resident.release(|_, _| true, &none, u64::MAX);
+        assert!(resident.geometry(source.id).is_some_and(|g| g.released));
+        (resident, generation)
+    };
+    // The card holds them: the instance draws them, nothing is built.
+    let (mut resident, generation) = given_back();
+    let (g, same, patch, _) =
+        resident.item_patched(&instance, aside(), None, None, None, &s, false, &|held| {
+            held == generation
+        });
+    assert!(g.released && same == generation && patch.is_none());
+    assert_eq!((resident.builds(), resident.sharing()), (1, (1, 0)));
+    // It doesn't: built, as an item whose own lists the card lost is.
+    let (mut resident, generation) = given_back();
+    let (g, other, ..) = resident.item_placed(&instance, aside(), None, None, &s, false);
+    assert!(!g.released && other != generation);
+    assert_eq!(resident.builds(), 2);
+}
+
+#[test]
+fn an_edited_items_instances_keep_their_lists_for_the_patch() {
+    let (_, source, instance) = source_and_instance();
+    let s = SmoothingSettings::default();
+    let active = std::collections::HashSet::from([source.id]);
+    let mut resident = Resident::default();
+    begin(
+        &mut resident,
+        &[&source, &instance],
+        source.id,
+        &[source.id],
+    );
+    resident.item_placed(&source, DMat4::IDENTITY, None, None, &s, false);
+    resident.item_placed(&instance, aside(), None, None, &s, false);
+    // Another big mesh nobody edits gives its lists back.
+    let mut other = instance.clone();
+    other.id += 1;
+    other.instance_of = None;
+    other.mesh = big_mesh().into();
+    resident.item_placed(&other, aside(), None, None, &s, false);
+    // A drag sets the source apart with lists of its own...
+    let dragged = showing(&source, &nudged(&source.mesh));
+    begin(
+        &mut resident,
+        &[&dragged, &instance],
+        source.id,
+        &[source.id],
+    );
+    resident.item_placed(&dragged, DMat4::IDENTITY, None, None, &s, true);
+    resident.item_placed(&instance, aside(), None, None, &s, true);
+    assert_eq!(resident.sharing(), (1, 1));
+    // ...and its instance's stay too, for the patch when it is let go.
+    resident.release(|_, _| true, &active, u64::MAX);
+    let released = |id| resident.geometry(id).is_some_and(|g| g.released);
+    assert_eq!(
+        (
+            released(source.id),
+            released(instance.id),
+            released(other.id)
+        ),
+        (false, false, true)
+    );
+}
+
+#[test]
+fn the_memory_watch_counts_shared_lists_once() {
+    let (_, source, instance) = source_and_instance();
+    let s = SmoothingSettings::default();
+    let mut resident = Resident::default();
+    let triangles = 2 * source.mesh.faces.len() as u64;
+    // Before anything is built: the two will share.
+    assert_eq!(
+        resident.weight(&source, false, false, 2),
+        (triangles / 2, false)
+    );
+    resident.item_placed(&source, DMat4::IDENTITY, None, None, &s, false);
+    assert_eq!(resident.weight(&source, false, false, 2), (triangles, true));
+    resident.item_placed(&instance, aside(), None, None, &s, false);
+    for item in [&source, &instance] {
+        assert_eq!(
+            resident.weight(item, false, false, 2),
+            (triangles / 2, true)
+        );
+    }
+}
+
+/// A view with a real (headless) card, the big mesh and `instances` Mesh
+/// Instances of it turned and moved aside; `None` without a card.
+fn app(instances: usize) -> Option<(Operandi, Context, u64, Vec<u64>)> {
+    let state = crate::performance_tests::headless_gpu()?;
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let mut a = Operandi::empty();
+    a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
+    a.run(Command::NewMesh);
+    let source = a.editor.scene.active_mut().unwrap();
+    source.mesh = big_mesh().into();
+    let source = source.id;
+    a.run(Command::Mode(Mode::Item));
+    a.camera.view = crate::camera::View::Perspective;
+    a.frame(false);
+    a.camera.yaw += 0.4;
+    a.camera.pitch -= 0.3;
+    let made = (0..instances)
+        .map(|k| instance_of(&mut a, source, k))
+        .collect();
+    a.editor.scene.select_item(None);
+    Some((a, ctx, source, made))
+}
+
+/// One more Mesh Instance of `source`, the `k`th, turned and moved aside.
+fn instance_of(a: &mut Operandi, source: u64, k: usize) -> u64 {
+    let known: std::collections::BTreeSet<u64> =
+        a.editor.scene.items.iter().map(|i| i.id).collect();
+    a.editor.scene.select_item(Some(source));
+    a.run(Command::InstanceItems);
+    let new = a
+        .editor
+        .scene
+        .items
+        .iter_mut()
+        .find(|i| !known.contains(&i.id))
+        .expect("an instance");
+    assert_eq!(new.instance_of, Some(source));
+    new.transform.translation = DVec3::new(0.7 * (k as f64 + 1.), 0.2, -0.3 * k as f64);
+    new.transform.rotation.y = 0.5 * (k as f64 + 1.);
+    new.transform.scale = DVec3::new(0.8, 1.1, 0.6);
+    new.id
+}
+
+fn picture(a: &mut Operandi, ctx: &Context) -> Vec<u8> {
+    crate::tests::draw(a, ctx, vec2(900., 600.), vec![]);
+    a.viewport_gpu.as_ref().unwrap().read_views().remove(0).2
+}
+
+/// Pixels that differ by more than a rounding step in some channel.
+fn differing(p: &[u8], q: &[u8]) -> usize {
+    let (p, q) = (p.as_chunks::<4>().0, q.as_chunks::<4>().0);
+    p.iter()
+        .zip(q)
+        .filter(|(p, q)| p.iter().zip(*q).any(|(a, b)| a.abs_diff(*b) > 2))
+        .count()
+}
+
+#[test]
+fn an_instance_sends_nothing_to_the_card_and_moving_it_builds_nothing() {
+    let Some((mut a, ctx, source, _)) = app(0) else {
+        println!("no graphics device");
+        return;
+    };
+    picture(&mut a, &ctx);
+    let before = a.rebuild_totals();
+    assert_eq!(before.gpu_meshes, 1);
+    let made: Vec<u64> = (0..3).map(|k| instance_of(&mut a, source, k)).collect();
+    picture(&mut a, &ctx);
+    let with = a.rebuild_totals();
+    assert_eq!(
+        (with.gpu_meshes, with.uploaded),
+        (before.gpu_meshes, before.uploaded),
+        "three instances built or uploaded something"
+    );
+    // Moved (no drag running, so nothing draws through a drag's matrix).
+    a.editor
+        .scene
+        .item_mut(made[1])
+        .unwrap()
+        .transform
+        .translation
+        .z += 0.4;
+    let moved = picture(&mut a, &ctx);
+    let after = a.rebuild_totals();
+    assert_eq!(
+        (after.gpu_meshes, after.uploaded),
+        (before.gpu_meshes, before.uploaded)
+    );
+    // And every one of them is in the picture: hiding one changes it.
+    a.editor.scene.item_mut(made[1]).unwrap().visible = false;
+    let hidden = picture(&mut a, &ctx);
+    assert!(
+        differing(&moved, &hidden) > 2_000,
+        "the instance wasn't drawn: {} pixels",
+        differing(&moved, &hidden)
+    );
+    // The source hidden: its instances still draw from the card's lists.
+    a.editor.scene.item_mut(made[1]).unwrap().visible = true;
+    a.editor.scene.item_mut(source).unwrap().visible = false;
+    picture(&mut a, &ctx);
+    a.editor.scene.item_mut(source).unwrap().visible = true;
+    let back = picture(&mut a, &ctx);
+    assert!(
+        differing(&moved, &back) < 50,
+        "{}",
+        differing(&moved, &back)
+    );
+    let again = a.rebuild_totals();
+    assert_eq!(
+        (again.gpu_meshes, again.uploaded),
+        (before.gpu_meshes, before.uploaded),
+        "the source shown again was built or uploaded again"
+    );
+}
+
+#[test]
+fn shared_lists_make_the_picture_of_items_built_at_their_places() {
+    let draw = |reference: bool| {
+        crate::gpu_scene::set_reference_drawing(reference);
+        let made = app(3).map(|(mut a, ctx, ..)| {
+            for _ in 0..2 {
+                picture(&mut a, &ctx);
+            }
+            (picture(&mut a, &ctx), a.rebuild_totals().gpu_meshes)
+        });
+        crate::gpu_scene::set_reference_drawing(false);
+        made
+    };
+    let (Some((shared, one)), Some((placed, four))) = (draw(false), draw(true)) else {
+        println!("no graphics device");
+        return;
+    };
+    assert_eq!((one, four), (1, 4));
+    // The same surfaces; where a polygon's edge crosses a pixel centre,
+    // single-precision placement on the card may round the other way.
+    let pixels = shared.len() / 4;
+    assert!(
+        differing(&shared, &placed) < pixels / 200,
+        "{} of {pixels} pixels differ",
+        differing(&shared, &placed)
+    );
+}
+
+/// A big mesh wholly outside the view is kept on the card but not drawn
+/// (viewport/out_of_view.rs): the picture is the one drawing everything
+/// makes, and it draws again as soon as it is back in view.
+#[test]
+fn a_big_mesh_out_of_view_is_not_drawn_and_the_picture_is_the_same() {
+    let draw = |reference: bool| {
+        crate::gpu_scene::set_reference_drawing(reference);
+        let made = app(3).map(|(mut a, ctx, _, made)| {
+            // Two instances far off to the sides, one still in view.
+            a.editor
+                .scene
+                .item_mut(made[0])
+                .unwrap()
+                .transform
+                .translation
+                .x = 400.;
+            a.editor
+                .scene
+                .item_mut(made[2])
+                .unwrap()
+                .transform
+                .translation
+                .y = -300.;
+            let before = crate::viewport::out_of_view::left_out();
+            picture(&mut a, &ctx);
+            let far = picture(&mut a, &ctx);
+            let left_out = crate::viewport::out_of_view::left_out() - before;
+            // One of them comes back beside the source.
+            a.editor
+                .scene
+                .item_mut(made[0])
+                .unwrap()
+                .transform
+                .translation
+                .x = 0.7;
+            (far, picture(&mut a, &ctx), left_out)
+        });
+        crate::gpu_scene::set_reference_drawing(false);
+        made
+    };
+    let (Some(culled), Some(all)) = (draw(false), draw(true)) else {
+        println!("no graphics device");
+        return;
+    };
+    assert_eq!((culled.2, all.2), (4, 0), "two items, two frames");
+    let pixels = culled.0.len() / 4;
+    for (ours, theirs) in [(&culled.0, &all.0), (&culled.1, &all.1)] {
+        assert!(
+            differing(ours, theirs) < pixels / 200,
+            "{} of {pixels} pixels differ",
+            differing(ours, theirs)
+        );
+    }
+    assert!(
+        differing(&culled.0, &culled.1) > 2_000,
+        "the instance back in view is drawn"
+    );
+}
