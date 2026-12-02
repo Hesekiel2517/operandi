@@ -698,6 +698,8 @@ mod pen_interactive_options;
 mod pen_make_quads;
 #[path = "pen_numeric.rs"]
 mod pen_numeric;
+#[path = "pen_options_uvs.rs"]
+mod pen_options_uvs;
 #[path = "pen_walls.rs"]
 mod pen_walls;
 #[path = "perf_snapshot.rs"]
