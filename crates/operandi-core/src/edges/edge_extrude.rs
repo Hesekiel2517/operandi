@@ -75,7 +75,7 @@ pub fn edge_extrude_geometry(
     extrude: f64,
     width: f64,
 ) -> Result<(Mesh, Vec<(u32, u32)>)> {
-    edge_extrude_with(mesh, edges, extrude, width, None)
+    edge_extrude_with(mesh, edges, extrude, width, None, None)
 }
 
 type Edge = (u32, u32);
@@ -148,14 +148,14 @@ struct Moves {
     others: BTreeMap<u32, Vec<usize>>,
 }
 
-/// Moves the corners beside the selected edges inward by `width`, adding
-/// the slid points to `out`.
+/// Moves the corners beside the selected edges inward by `width` (per
+/// end point, so a falloff can scale it), adding the slid points to `out`.
 fn move_corners(
     mesh: &Mesh,
     selected: &BTreeSet<Edge>,
     uses: &Uses,
     ends: &BTreeSet<u32>,
-    width: f64,
+    width: &dyn Fn(u32) -> f64,
     out: &mut Mesh,
     sources: &mut BTreeMap<u32, Source>,
 ) -> Result<Moves> {
@@ -182,7 +182,7 @@ fn move_corners(
         if let Some(&q) = slid.get(&(v, x)) {
             return Ok(q);
         }
-        let length = p(v).distance(p(x));
+        let (length, width) = (p(v).distance(p(x)), width(v));
         if width >= length - 1e-9 {
             return Err("Edge Extrude Width reaches the far end of a side edge; reduce it".into());
         }
@@ -213,6 +213,7 @@ fn move_corners(
                 (false, true) => slide(out, sources, &mut slid, v, u)?,
                 (true, true) => {
                     let (lu, lx) = (p(v).distance(p(u)), p(v).distance(p(x)));
+                    let width = width(v);
                     if width >= lu - 1e-9 || width >= lx - 1e-9 {
                         return Err(
                             "Edge Extrude Width reaches the far end of a side edge; reduce it"
@@ -240,7 +241,7 @@ fn move_corners(
     }
     // Both ends slid along one edge: they must not cross.
     for &(v, x) in slid.keys() {
-        if slid.contains_key(&(x, v)) && 2. * width >= p(v).distance(p(x)) - 1e-9 {
+        if slid.contains_key(&(x, v)) && width(v) + width(x) >= p(v).distance(p(x)) - 1e-9 {
             return Err("Edge Extrude edges are too close together for this Width".into());
         }
     }
@@ -291,12 +292,12 @@ fn move_corners(
 }
 
 /// Ridge points: each end moves along the average normal of its polygons
-/// that hold a selected edge there.
+/// that hold a selected edge there, by `extrude` at that end.
 fn ridge_points(
     mesh: &Mesh,
     ends: &BTreeSet<u32>,
     moved: &BTreeMap<(usize, u32), u32>,
-    extrude: f64,
+    extrude: &dyn Fn(u32) -> f64,
     out: &mut Mesh,
     sources: &mut BTreeMap<u32, Source>,
 ) -> Result<BTreeMap<u32, u32>> {
@@ -313,10 +314,13 @@ fn ridge_points(
             .map(|&f| mesh.normal(f))
             .sum::<DVec3>()
             .normalize_or_zero();
-        if n == DVec3::ZERO && extrude != 0. {
+        if n == DVec3::ZERO && extrude(v) != 0. {
             return Err("Edge Extrude needs neighbours that do not fold back on each other".into());
         }
-        ridge.insert(v, push(out, sources, p(v) + n * extrude, Source::Ridge(v))?);
+        ridge.insert(
+            v,
+            push(out, sources, p(v) + n * extrude(v), Source::Ridge(v))?,
+        );
     }
     Ok(ridge)
 }
@@ -577,12 +581,17 @@ fn reset_corner_maps(out: &mut Mesh) {
 }
 
 /// Edge Extrude with an optional Use Material name for the ridge quads.
+/// With falloff `weights`, each end point's Width and Extrude are scaled
+/// by its weight (FAL-B3-01); a zero-weight end keeps its new points on
+/// the original, as Edge Extend does (FOM-07, provisional for Edge
+/// Extrude). The caller leaves out edges with two zero-weight ends.
 pub fn edge_extrude_with(
     mesh: &Mesh,
     edges: &[(u32, u32)],
     extrude: f64,
     width: f64,
     material: Option<&str>,
+    weights: Option<&[f64]>,
 ) -> Result<(Mesh, Vec<(u32, u32)>)> {
     let selected = selected_edges(mesh, edges, extrude, width)?;
     // Width creates the geometry; Width 0 changes nothing (EE01, EE02).
@@ -590,6 +599,7 @@ pub fn edge_extrude_with(
         return Ok((mesh.clone(), selected.into_iter().collect()));
     }
     let uses = edge_uses(mesh, &selected)?;
+    let weight = |v: u32| weights.map_or(1., |w| w[v as usize]);
     let mut out = mesh.clone();
     let mut sources: BTreeMap<u32, Source> = BTreeMap::new();
     let ends: BTreeSet<u32> = selected.iter().flat_map(|&(a, b)| [a, b]).collect();
@@ -598,8 +608,23 @@ pub fn edge_extrude_with(
         replace,
         moved,
         others,
-    } = move_corners(mesh, &selected, &uses, &ends, width, &mut out, &mut sources)?;
-    let ridge = ridge_points(mesh, &ends, &moved, extrude, &mut out, &mut sources)?;
+    } = move_corners(
+        mesh,
+        &selected,
+        &uses,
+        &ends,
+        &|v| width * weight(v),
+        &mut out,
+        &mut sources,
+    )?;
+    let ridge = ridge_points(
+        mesh,
+        &ends,
+        &moved,
+        &|v| extrude * weight(v),
+        &mut out,
+        &mut sources,
+    )?;
     // Rebuild every polygon.
     for (f, face) in mesh.faces.iter().enumerate() {
         let mut cycle = Vec::with_capacity(face.vertices.len() + 2);

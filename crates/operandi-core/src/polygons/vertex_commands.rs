@@ -2002,6 +2002,22 @@ pub fn vertex_slide_extra(
     options: SlideOptions,
     extras: &crate::SlideExtras,
 ) -> Result<(Mesh, Vec<u32>)> {
+    vertex_slide_weighted(mesh, selected, direction, amount, options, extras, None)
+}
+
+/// Vertex Slide under a falloff (FOM-08, FOM-10): each point slides its
+/// weight's share of the amount, and merges only when that share lands it
+/// on the neighbour it slides toward. `weights` is one value per point;
+/// `None` slides every point the full amount.
+pub fn vertex_slide_weighted(
+    mesh: &Mesh,
+    selected: &[u32],
+    direction: DVec3,
+    amount: f64,
+    options: SlideOptions,
+    extras: &crate::SlideExtras,
+    weights: Option<&[f64]>,
+) -> Result<(Mesh, Vec<u32>)> {
     let sel = ordered(mesh, selected, "Slide")?;
     extras.check()?;
     if !amount.is_finite()
@@ -2049,11 +2065,13 @@ pub fn vertex_slide_extra(
             })
             .ok_or("Slide needs points on edges")?;
         let target = mesh.vertices[rail as usize];
-        let mut fraction = if options.by_distance {
-            amount.abs() / pv.distance(target).max(f64::MIN_POSITIVE)
-        } else {
-            amount.abs()
-        };
+        let weight = weights.map_or(1., |w| w[v as usize]);
+        let mut fraction = weight
+            * if options.by_distance {
+                amount.abs() / pv.distance(target).max(f64::MIN_POSITIVE)
+            } else {
+                amount.abs()
+            };
         if extras.stop_negative {
             fraction = fraction.min(1.);
         } else if extras.loop_slide && fraction > 1. + 1e-9 {

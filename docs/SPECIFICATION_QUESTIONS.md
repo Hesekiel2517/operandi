@@ -119,10 +119,40 @@ FAL-Q01..Q09. Operandi's readings:
 - Extrude (FAL-T-04, FAL-Q04) and Smooth Shift/Thicken (FAL-Q06) refuse an
   active falloff until the topology rule is known. Every other tool except
   Move/Rotate/Scale/Transform, Bevel, Edge Bevel/Chamfer and Vertex Bevel
-  refuses it too (unmeasured).
+  refuses it too (unmeasured). *Superseded 2026-12-02 by
+  falloff-more-tools-2026-12-02, below.*
 - FAL-O-09 and FAL-O-10 bevel border points/edges, which Operandi's Edge
   Bevel and Vertex Bevel don't support yet (edge-bevel-chamfer topic). The
   weight rule is tested on a closed box edge and an interior point instead.
+
+## Falloff on more tools — 2026-12-02 (falloff-more-tools-2026-12-02)
+
+Extrude, Smooth Shift, Thicken, Inset, Shift, Extend, Edge Extrude, Edge
+Relax and Vertex Slide now take the falloff (FOM-01..09, FAL-B3-01).
+Readings and open points:
+
+- FOM-Q01. *Answered (research, spec v1.1 FOM-10).* Extend's Shift moves
+  the new edges outward in the source polygon's plane and Inset moves them
+  against its normal. Operandi had the two the other way round (from the
+  guide-based EXT-RS reading); fixed, including the Local handles' arrows.
+  Haul Local still maps a horizontal drag to Inset, vertical to Shift.
+- FOM-Q02. *Answered (FOM-10).* Vertex Slide keeps merging under a
+  falloff: a point merges when its weighted slide lands on its neighbour.
+- FOM-Q03. *Answered (spec v1.2).* The d1-off cases were really Merge on
+  (Radial mode refuses Merge off) and are gone. The d2 cases (Distance 2,
+  Loop Slide on, Stop off) overshoot to -1 and fold the end polygon in
+  the reference (ES-05: no clamp with Stop off). Operandi's Loop Slide
+  refuses a Distance longer than the edge instead. That's a Slide
+  deviation with or without a falloff, so it's left for its own fix; the
+  d2 cases stay out of this branch's tests.
+- Edge Extrude, an edge with one zero-weight end: unmeasured inside the
+  mesh; its new points at that end sit on the original, as Extend's do
+  (provisional). The reference leaves unused points where left-out edges
+  were; Operandi makes none.
+- Edge Relax: only bevel strips are relaxed (as before), so the zig-zag
+  cases can't run; Offset's weighted share is tested on a bevel strip.
+- Merge's weighted distance rule isn't derived (FOM-08), so Merge still
+  refuses a falloff, with Smart Inset, Chamfer Edit, Poly Haul and Tear.
 
 ## Selection — 2026-11-02 (provisional readings)
 

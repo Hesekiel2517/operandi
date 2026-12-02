@@ -31,10 +31,23 @@ impl Editor {
         // World distances on the item's own units (uniform scale
         // assumed, as for the vertex tools).
         let scale = crate::scene::uniform_scale(scene.world_matrix(item.id)?);
+        // FOM-04/05: a falloff weighs Inset per corner and Shift per
+        // polygon, and leaves out polygons with a zero-weight corner.
+        let weights = self.falloff_weights(scene, item.id)?;
         let output = if live.tool == Tool::Inset {
-            crate::inset_geometry(&item.mesh, &selected, p.inset / scale)?
+            crate::inset::inset_weighted(
+                &item.mesh,
+                &selected,
+                p.inset / scale,
+                weights.as_deref(),
+            )?
         } else {
-            crate::shift_geometry(&item.mesh, &selected, p.shift / scale)?
+            crate::inset::shift_weighted(
+                &item.mesh,
+                &selected,
+                p.shift / scale,
+                weights.as_deref(),
+            )?
         };
         scene.active_mut().unwrap().mesh = output.mesh.into();
         scene.selection.faces = output.selected;
@@ -193,8 +206,15 @@ impl Editor {
                 to_local.transform_point3(live.action_frame.map_or(DVec3::ZERO, |f| f.center)),
             ),
         };
-        let result =
-            crate::smooth_shift_geometry_about(&item.mesh, &selected, p.smooth_shift, None, pivot)?;
+        // FOM-02/03: a falloff weighs each point's Shift; Scale ignores it.
+        let weights = self.falloff_weights(scene, item.id)?;
+        let result = crate::smooth_shift_geometry_about(
+            &item.mesh,
+            &selected,
+            p.smooth_shift,
+            weights.as_deref(),
+            pivot,
+        )?;
         scene.active_mut().unwrap().mesh = result.mesh.into();
         scene.selection.faces = result.selected;
         scene.selection.vertices.clear();

@@ -16,7 +16,7 @@
 
 ## Properties
 
-Extend's rows are the offset (X, Y, Z), the rotation and scale of the new edges, **Segments**, **Inset**, **Shift**, and which handles show. They can also be set from scripts with `tool.attr edge.extend`.
+Extend's rows are the offset (X, Y, Z), the rotation and scale of the new edges, **Segments**, **Shift** (moves the new edges outward, flat along the surface), **Inset** (moves them into the surface, against its facing), and which handles show. They can also be set from scripts with `tool.attr edge.extend`.
 
 ## Related
 

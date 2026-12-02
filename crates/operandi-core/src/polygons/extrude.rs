@@ -183,6 +183,9 @@ struct Extrusion<'a> {
     rank: BTreeMap<u32, usize>,
     boundary: Vec<BorderEdge>,
     boundary_points: BTreeSet<u32>,
+    /// Falloff weight per point (FAL-T-04 / FAL-B2-01): each point's share
+    /// of the extent. `None` = 1 everywhere.
+    weights: Option<&'a [f64]>,
 }
 
 /// One new wall polygon.
@@ -257,6 +260,7 @@ impl Extrusion<'_> {
         let zero = self.zero;
         let points = &self.points;
         let boundary_points = &self.boundary_points;
+        let weight = |v: u32| self.weights.map_or(1., |w| w[v as usize]);
         let mut rows = vec![points.iter().map(|&v| (v, v)).collect::<BTreeMap<_, _>>()];
         for k in 1..=if zero { 0 } else { sides } {
             let mut row = BTreeMap::new();
@@ -265,13 +269,15 @@ impl Extrusion<'_> {
                     v
                 } else {
                     let id = out.vertices.len() as u32;
-                    out.vertices
-                        .push(source.vertices[v as usize] + extent * (k as f64 / sides as f64));
+                    out.vertices.push(
+                        source.vertices[v as usize]
+                            + extent * weight(v) * (k as f64 / sides as f64),
+                    );
                     correspondence.vertex_sources.push(v);
                     id
                 };
                 if id == v {
-                    out.vertices[v as usize] = source.vertices[v as usize] + extent;
+                    out.vertices[v as usize] = source.vertices[v as usize] + extent * weight(v);
                 }
                 row.insert(v, id);
                 for (name, m) in &source.attributes.point_weights {
@@ -795,6 +801,8 @@ fn record_edge_uses(out: &mut Mesh) {
 
 /// Positions and `extent` share the input coordinate space. Editor supplies
 /// world geometry for facing and returns the validated result to local storage.
+/// `weights` (one per point) scales each point's share of `extent` (falloff).
+#[allow(clippy::too_many_arguments)]
 pub fn extrude_geometry(
     source: &Mesh,
     selected: &[u32],
@@ -803,6 +811,7 @@ pub fn extrude_geometry(
     mode: ExtrudeMode,
     uvs: ExtrudeUvs,
     map: Option<&str>,
+    weights: Option<&[f64]>,
 ) -> Result<ExtrudeResult> {
     let set_profile = check_input(source, selected, extent, sides, mode, uvs, map)?;
     let set: BTreeSet<_> = selected.iter().map(|&f| f as usize).collect();
@@ -817,10 +826,7 @@ pub fn extrude_geometry(
         });
     }
     let thick = mode == ExtrudeMode::Thick
-        || (mode == ExtrudeMode::Auto
-            && !source.faces.iter().enumerate().any(|(fi, f)| {
-                !set.contains(&fi) && f.vertices.iter().any(|v| rank.contains_key(v))
-            }));
+        || (mode == ExtrudeMode::Auto && auto_extrude_is_thick(source, selected));
     let zero = thick && extent == DVec3::ZERO;
     let boundary_points: BTreeSet<_> = boundary.iter().flat_map(|v| [v.2, v.3]).collect();
     let e = Extrusion {
@@ -838,6 +844,7 @@ pub fn extrude_geometry(
         rank,
         boundary,
         boundary_points,
+        weights,
     };
     e.check_budget()?;
     let mut correspondence = crate::EditCorrespondence::identity(source);
@@ -861,6 +868,21 @@ pub fn extrude_geometry(
         correspondence,
     })
 }
+/// Auto mode extrudes Thick (both caps, walls all round) when no
+/// unselected polygon shares a point with the selection.
+pub(crate) fn auto_extrude_is_thick(source: &Mesh, selected: &[u32]) -> bool {
+    let set: BTreeSet<usize> = selected.iter().map(|&f| f as usize).collect();
+    let used: BTreeSet<u32> = selected
+        .iter()
+        .flat_map(|&f| source.faces[f as usize].vertices.iter().copied())
+        .collect();
+    !source
+        .faces
+        .iter()
+        .enumerate()
+        .any(|(fi, f)| !set.contains(&fi) && f.vertices.iter().any(|v| used.contains(v)))
+}
+
 fn append_slots(source: &Mesh, out: &mut Mesh, owner: usize) {
     out.faces.push(source.faces[owner].clone());
     for (n, m) in &mut out.uv_maps {
