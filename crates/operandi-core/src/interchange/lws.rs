@@ -82,23 +82,15 @@ struct Out {
     parent: Option<u64>,
 }
 
-/// Write `path` (.lws) and its object file beside it.
-pub(super) fn export(path: &Path, scene: &Scene) -> Result<ExportReport> {
-    let mut report = ExportReport::default();
-    let turn = io_options().file_to_scene().transpose();
-    let f = to_lw(turn);
-    let f_inv = f.inverse();
-    // Which items are written, and as what.
-    let meshes: Vec<u64> = scene
-        .items
-        .iter()
-        .filter(|i| i.is_mesh())
-        .map(|i| i.id)
-        .collect();
-    let written = |i: &crate::Item| {
-        i.is_mesh() || i.is_group_locator() || i.camera.is_some() || i.light.is_some()
-    };
-    let skipped = scene.items.iter().filter(|i| !written(i)).count();
+/// Whether a LightWave scene has a kind for this item.
+fn is_written(i: &crate::Item) -> bool {
+    i.is_mesh() || i.is_group_locator() || i.camera.is_some() || i.light.is_some()
+}
+
+/// The written items as LightWave objects, lights and cameras, each with
+/// its nearest written parent.
+fn sort_items(scene: &Scene) -> (Vec<Out>, Vec<Out>, Vec<Out>) {
+    let written = is_written;
     let mut objects: Vec<Out> = Vec::new();
     let mut lights: Vec<Out> = Vec::new();
     let mut cameras: Vec<Out> = Vec::new();
@@ -120,19 +112,12 @@ pub(super) fn export(path: &Path, scene: &Scene) -> Result<ExportReport> {
             parent,
         });
     }
-    let lw_of: BTreeMap<u64, u32> = objects
-        .iter()
-        .chain(&lights)
-        .chain(&cameras)
-        .map(|o| (o.id, o.lw))
-        .collect();
-    if lw_of.is_empty() {
-        return Err(
-            "Nothing to export: the scene has no meshes, locators, cameras or lights".into(),
-        );
-    }
+    (objects, lights, cameras)
+}
 
-    // The object file.
+/// Writes the object file beside `path` when the scene has polygons, and
+/// returns the name scene lines load it by.
+fn write_object_file(path: &Path, scene: &Scene, report: &mut ExportReport) -> Result<String> {
     let object_path = path.with_extension("lwo");
     let has_polygons = scene
         .items
@@ -148,18 +133,20 @@ pub(super) fn export(path: &Path, scene: &Scene) -> Result<ExportReport> {
             .notes
             .push(format!("Objects written to {}", object_path.display()));
     }
-    let object_name = std::path::absolute(&object_path)
+    Ok(std::path::absolute(&object_path)
         .unwrap_or(object_path.clone())
         .to_string_lossy()
-        .replace('\\', "/");
+        .replace('\\', "/"))
+}
 
-    // Sampling: each frame of the range when the scene moves.
+/// Sampling: each frame of the range when the scene moves.
+fn sample_frames(
+    scene: &Scene,
+    first: i64,
+    last: i64,
+    report: &mut ExportReport,
+) -> (Vec<i64>, Vec<Scene>) {
     let rate = scene.time.rate;
-    let fps = rate.as_f64();
-    let (first, last) = (
-        rate.frame_at(scene.time.start),
-        rate.frame_at(scene.time.end),
-    );
     let animated = !scene.animation.channels.is_empty();
     let mut frames: Vec<i64> = Vec::new();
     let mut posed: Vec<Scene> = Vec::new();
@@ -175,8 +162,27 @@ pub(super) fn export(path: &Path, scene: &Scene) -> Result<ExportReport> {
             posed.push(crate::animation::evaluate_at(scene, rate.tick_of(f)).into_owned());
         }
     }
-    // An item's LightWave position, angles and scale in `s`.
-    let local = |s: &Scene, o: &Out| -> Result<(DVec3, DVec3, DVec3)> {
+    (frames, posed)
+}
+
+/// What writing each item's block needs.
+struct Writer<'a> {
+    scene: &'a Scene,
+    /// Operandi space to LightWave space, and back.
+    f: DMat4,
+    f_inv: DMat4,
+    fps: f64,
+    first: i64,
+    animated: bool,
+    frames: Vec<i64>,
+    posed: Vec<Scene>,
+    lw_of: &'a BTreeMap<u64, u32>,
+}
+
+impl Writer<'_> {
+    /// An item's LightWave position, angles and scale in `s`.
+    fn local(&self, s: &Scene, o: &Out) -> Result<(DVec3, DVec3, DVec3)> {
+        let (f, f_inv) = (self.f, self.f_inv);
         let world = s.world_matrix(o.id)?;
         let parent = match o.parent {
             Some(p) => s.world_matrix(p)?,
@@ -185,9 +191,12 @@ pub(super) fn export(path: &Path, scene: &Scene) -> Result<ExportReport> {
         let m = f * parent.inverse() * world * f_inv;
         let (scale, rotation, translation) = m.to_scale_rotation_translation();
         Ok((translation, hpb(DMat3::from_quat(rotation)), scale))
-    };
-    let mut notes = BTreeSet::new();
-    let motion = |s: &mut String, o: &Out, channels: usize| -> Result<()> {
+    }
+
+    fn motion(&self, s: &mut String, o: &Out, channels: usize) -> Result<()> {
+        let (scene, animated, fps, first) = (self.scene, self.animated, self.fps, self.first);
+        let (frames, posed) = (&self.frames, &self.posed);
+        let local = |s: &Scene, o: &Out| self.local(s, o);
         let moves = animated && scene.animation.item_is_animated(o.id);
         let mut keys: Vec<(f64, [f64; 9])> = Vec::new();
         if moves {
@@ -227,25 +236,19 @@ pub(super) fn export(path: &Path, scene: &Scene) -> Result<ExportReport> {
             let _ = writeln!(s, "}}");
         }
         Ok(())
-    };
-    let parent_line = |s: &mut String, o: &Out| {
+    }
+
+    fn parent_line(&self, s: &mut String, o: &Out) {
+        let lw_of = self.lw_of;
         if let Some(p) = o.parent.and_then(|p| lw_of.get(&p)) {
             let _ = writeln!(s, "ParentItem {p:08X}");
         }
-    };
+    }
 
-    let mut s = String::new();
-    let _ = writeln!(s, "LWSC\n3\n");
-    let _ = writeln!(s, "FirstFrame {first}");
-    let _ = writeln!(s, "LastFrame {last}");
-    let _ = writeln!(s, "FrameStep 1");
-    let _ = writeln!(s, "PreviewFirstFrame {first}");
-    let _ = writeln!(s, "PreviewLastFrame {last}");
-    let _ = writeln!(s, "PreviewFrameStep 1");
-    let _ = writeln!(s, "CurrentFrame {}", scene.time.current_frame());
-    let _ = writeln!(s, "FramesPerSecond {}", n(fps));
-    let _ = writeln!(s);
-    for o in &objects {
+    fn object(&self, s: &mut String, o: &Out, meshes: &[u64], object_name: &str) -> Result<()> {
+        let scene = self.scene;
+        let motion = |s: &mut String, o: &Out, channels: usize| self.motion(s, o, channels);
+        let parent_line = |s: &mut String, o: &Out| self.parent_line(s, o);
         let item = scene.item(o.id).ok_or("A written item went missing")?;
         if item.is_mesh() {
             let layer = meshes.iter().position(|m| *m == o.id).unwrap_or(0) + 1;
@@ -255,15 +258,17 @@ pub(super) fn export(path: &Path, scene: &Scene) -> Result<ExportReport> {
         }
         let _ = writeln!(s, "ShowObject {} 7", if item.visible { 6 } else { 0 });
         let _ = writeln!(s, "ObjectMotion");
-        motion(&mut s, o, 9)?;
-        parent_line(&mut s, o);
+        motion(s, o, 9)?;
+        parent_line(s, o);
         let _ = writeln!(s, "PivotPosition 0 0 0");
         let _ = writeln!(s);
+        Ok(())
     }
-    let _ = writeln!(s, "AmbientColor 1 1 1");
-    let _ = writeln!(s, "AmbientIntensity 0.05");
-    let _ = writeln!(s);
-    for o in &lights {
+
+    fn light(&self, s: &mut String, o: &Out, notes: &mut BTreeSet<String>) -> Result<()> {
+        let scene = self.scene;
+        let motion = |s: &mut String, o: &Out, channels: usize| self.motion(s, o, channels);
+        let parent_line = |s: &mut String, o: &Out| self.parent_line(s, o);
         let item = scene.item(o.id).ok_or("A written item went missing")?;
         let l = item.light.as_ref().expect("a light");
         let (kind, lw_type) = match l.kind {
@@ -285,8 +290,8 @@ pub(super) fn export(path: &Path, scene: &Scene) -> Result<ExportReport> {
         let _ = writeln!(s, "LightName {}", item.name);
         let _ = writeln!(s, "ShowLight {} 7", u8::from(item.visible));
         let _ = writeln!(s, "LightMotion");
-        motion(&mut s, o, 9)?;
-        parent_line(&mut s, o);
+        motion(s, o, 9)?;
+        parent_line(s, o);
         let c = l.color.map(srgb);
         let _ = writeln!(s, "LightColor {} {} {}", n(c[0]), n(c[1]), n(c[2]));
         let intensity = if reference > 0. {
@@ -310,16 +315,21 @@ pub(super) fn export(path: &Path, scene: &Scene) -> Result<ExportReport> {
         }
         let _ = writeln!(s, "ShadowType 1");
         let _ = writeln!(s);
+        Ok(())
     }
-    for o in &cameras {
+
+    fn camera(&self, s: &mut String, o: &Out) -> Result<()> {
+        let scene = self.scene;
+        let motion = |s: &mut String, o: &Out, channels: usize| self.motion(s, o, channels);
+        let parent_line = |s: &mut String, o: &Out| self.parent_line(s, o);
         let item = scene.item(o.id).ok_or("A written item went missing")?;
         let c = item.camera.as_ref().expect("a camera");
         let _ = writeln!(s, "AddCamera");
         let _ = writeln!(s, "CameraName {}", item.name);
         let _ = writeln!(s, "ShowCamera 1 2");
         let _ = writeln!(s, "CameraMotion");
-        motion(&mut s, o, 6)?;
-        parent_line(&mut s, o);
+        motion(s, o, 6)?;
+        parent_line(s, o);
         let zoom = if c.film_width > 0. {
             2. * c.focal_length / c.film_width
         } else {
@@ -327,6 +337,83 @@ pub(super) fn export(path: &Path, scene: &Scene) -> Result<ExportReport> {
         };
         let _ = writeln!(s, "ZoomFactor {}", n(zoom));
         let _ = writeln!(s);
+        Ok(())
+    }
+}
+
+/// Write `path` (.lws) and its object file beside it.
+pub(super) fn export(path: &Path, scene: &Scene) -> Result<ExportReport> {
+    let mut report = ExportReport::default();
+    let turn = io_options().file_to_scene().transpose();
+    let f = to_lw(turn);
+    let f_inv = f.inverse();
+    // Which items are written, and as what.
+    let meshes: Vec<u64> = scene
+        .items
+        .iter()
+        .filter(|i| i.is_mesh())
+        .map(|i| i.id)
+        .collect();
+    let skipped = scene.items.iter().filter(|i| !is_written(i)).count();
+    let (objects, lights, cameras) = sort_items(scene);
+    let lw_of: BTreeMap<u64, u32> = objects
+        .iter()
+        .chain(&lights)
+        .chain(&cameras)
+        .map(|o| (o.id, o.lw))
+        .collect();
+    if lw_of.is_empty() {
+        return Err(
+            "Nothing to export: the scene has no meshes, locators, cameras or lights".into(),
+        );
+    }
+
+    let object_name = write_object_file(path, scene, &mut report)?;
+
+    // Sampling: each frame of the range when the scene moves.
+    let rate = scene.time.rate;
+    let fps = rate.as_f64();
+    let (first, last) = (
+        rate.frame_at(scene.time.start),
+        rate.frame_at(scene.time.end),
+    );
+    let animated = !scene.animation.channels.is_empty();
+    let (frames, posed) = sample_frames(scene, first, last, &mut report);
+    let mut notes = BTreeSet::new();
+    let writer = Writer {
+        scene,
+        f,
+        f_inv,
+        fps,
+        first,
+        animated,
+        frames,
+        posed,
+        lw_of: &lw_of,
+    };
+
+    let mut s = String::new();
+    let _ = writeln!(s, "LWSC\n3\n");
+    let _ = writeln!(s, "FirstFrame {first}");
+    let _ = writeln!(s, "LastFrame {last}");
+    let _ = writeln!(s, "FrameStep 1");
+    let _ = writeln!(s, "PreviewFirstFrame {first}");
+    let _ = writeln!(s, "PreviewLastFrame {last}");
+    let _ = writeln!(s, "PreviewFrameStep 1");
+    let _ = writeln!(s, "CurrentFrame {}", scene.time.current_frame());
+    let _ = writeln!(s, "FramesPerSecond {}", n(fps));
+    let _ = writeln!(s);
+    for o in &objects {
+        writer.object(&mut s, o, &meshes, &object_name)?;
+    }
+    let _ = writeln!(s, "AmbientColor 1 1 1");
+    let _ = writeln!(s, "AmbientIntensity 0.05");
+    let _ = writeln!(s);
+    for o in &lights {
+        writer.light(&mut s, o, &mut notes)?;
+    }
+    for o in &cameras {
+        writer.camera(&mut s, o)?;
     }
     write_atomic(path, s.as_bytes())?;
     if skipped > 0 {
