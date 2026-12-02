@@ -1,6 +1,7 @@
 use super::*;
 use theme::viewport as palette;
 mod base_memo;
+mod bevel_repeat;
 mod center_drag;
 mod dense_box;
 mod extend_handles;
