@@ -491,10 +491,11 @@ impl Operandi {
             && self
                 .subdivision_cache
                 .patched(shown(), crate::subdivision_view::patterned(scene));
-        // How many shown items show each mesh: they share its patches.
+        // How many shown items show each mesh: they share its patches,
+        // and a big mesh's lists (gpu_scene.rs `OWN_SPACE_POLYGONS`).
         let mut sharers: operandi_core::fxhash::FxHashMap<usize, u64> = Default::default();
-        if lean {
-            for i in shown() {
+        for i in shown() {
+            if lean || i.mesh.faces.len() >= crate::gpu_scene::OWN_SPACE_POLYGONS {
                 *sharers.entry(i.mesh.shared().addr()).or_default() += 1;
             }
         }

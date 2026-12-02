@@ -614,7 +614,7 @@ fn corner_patches_name_the_strips_they_join() {
         .values();
     let strips = operandi_core::meshblend::op::last_strips(&values);
     let per = operandi_core::meshblend::op::last_polygon_strips(&values).unwrap();
-    let corners = operandi_core::meshblend::op::last_corner_strips(&values).unwrap();
+    let corners = operandi_core::meshblend::op::last_corner_strips(&values, &out.mesh).unwrap();
     assert_eq!(corners.len(), out.mesh.faces.len());
     assert_eq!(strips.len(), 3, "{strips:?}");
     let named: Vec<&Vec<u32>> = corners.iter().filter(|c| !c.is_empty()).collect();
