@@ -6,6 +6,7 @@ pub(crate) mod bridge_panel;
 #[cfg(test)]
 pub(crate) mod edge_loop_delete_tests;
 pub(crate) mod edge_panel;
+pub(crate) mod edge_relax_panel;
 #[cfg(test)]
 pub(crate) mod edge_tab_tests;
 pub(crate) mod vertex_panel;
