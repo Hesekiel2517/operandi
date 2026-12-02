@@ -1972,8 +1972,8 @@ pub struct SlideOptions {
 }
 
 /// MV-T07 Slide with options. Percent runs −1..1 (±100 %, VTO-T07); a
-/// Distance may not carry a point past its neighbour (provisional: the
-/// Distance range wasn't recorded). Returns the mesh and the selection
+/// Distance longer than the edge carries a point past its neighbour unless
+/// Stop is on (ES-05). Returns the mesh and the selection
 /// after, renumbered when points merge.
 pub fn vertex_slide_with(
     mesh: &Mesh,
@@ -2001,6 +2001,22 @@ pub fn vertex_slide_extra(
     amount: f64,
     options: SlideOptions,
     extras: &crate::SlideExtras,
+) -> Result<(Mesh, Vec<u32>)> {
+    vertex_slide_weighted(mesh, selected, direction, amount, options, extras, None)
+}
+
+/// Vertex Slide under a falloff (FOM-08, FOM-10): each point slides its
+/// weight's share of the amount, and merges only when that share lands it
+/// on the neighbour it slides toward. `weights` is one value per point;
+/// `None` slides every point the full amount.
+pub fn vertex_slide_weighted(
+    mesh: &Mesh,
+    selected: &[u32],
+    direction: DVec3,
+    amount: f64,
+    options: SlideOptions,
+    extras: &crate::SlideExtras,
+    weights: Option<&[f64]>,
 ) -> Result<(Mesh, Vec<u32>)> {
     let sel = ordered(mesh, selected, "Slide")?;
     extras.check()?;
@@ -2049,17 +2065,18 @@ pub fn vertex_slide_extra(
             })
             .ok_or("Slide needs points on edges")?;
         let target = mesh.vertices[rail as usize];
-        let mut fraction = if options.by_distance {
-            amount.abs() / pv.distance(target).max(f64::MIN_POSITIVE)
-        } else {
-            amount.abs()
-        };
+        let weight = weights.map_or(1., |w| w[v as usize]);
+        let mut fraction = weight
+            * if options.by_distance {
+                amount.abs() / pv.distance(target).max(f64::MIN_POSITIVE)
+            } else {
+                amount.abs()
+            };
+        // ES-05 / FOM-Q03: with Stop off nothing clamps, so a Distance
+        // longer than the edge carries the point past its neighbour (it may
+        // fold the end polygon) and nothing merges. Stop on halts it at the
+        // neighbour, where Merge welds it.
         if extras.stop_negative {
-            fraction = fraction.min(1.);
-        } else if extras.loop_slide && fraction > 1. + 1e-9 {
-            return Err("Slide Distance is longer than the edge to the next point".into());
-        }
-        if extras.loop_slide {
             fraction = fraction.min(1.);
         }
         out.vertices[v as usize] = extras.position(mesh, v, rail, fraction);
@@ -2070,6 +2087,9 @@ pub fn vertex_slide_extra(
     }
     if extras.slip_uvs {
         crate::edge_slide::slip_uvs(&mut out, mesh, &moves);
+    }
+    if moves.iter().any(|&(_, _, f)| f > 1. + 1e-9) {
+        mark_folded(&mut out, &moves);
     }
     if merges.is_empty() {
         return Ok((finish(out, "Slide")?, sel));
@@ -2084,6 +2104,25 @@ pub fn vertex_slide_extra(
         }
     }
     Ok((finish(merged, "Slide")?, after))
+}
+
+/// A point slid past its neighbour (ES-05) can fold a polygon so flat that
+/// it has no area left, as the reference keeps it. Mark those as deliberate
+/// degenerate polygons, as a scale to 0 does (GitHub #24), so the mesh check
+/// accepts them. Runs only after an overshoot, so plain drags skip the scan.
+fn mark_folded(mesh: &mut Mesh, moves: &[(u32, u32, f64)]) {
+    let mut moved = vec![false; mesh.vertices.len()];
+    for &(v, _, _) in moves {
+        moved[v as usize] = true;
+    }
+    for f in 0..mesh.faces.len() {
+        if !mesh.is_polyline(f)
+            && mesh.faces[f].vertices.iter().any(|&v| moved[v as usize])
+            && mesh.normal(f) == DVec3::ZERO
+        {
+            mesh.attributes.degenerate_faces.insert(f as u32);
+        }
+    }
 }
 
 /// The polygons a Vertex Bevel or Vertex Extrude made: both keep the

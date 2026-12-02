@@ -10,7 +10,9 @@
 1. Press **1** for Vertices and select the points.
 2. Press **Shift+X**, or click **Vertex Extrude**.
 3. Drag in the view, or type **Extrude** and **Width**.
-4. Press **Q**, or click **Drop Tool**, to keep the result. **Cancel** takes it back.
+4. Middle-click to extrude the new points again with the same **Extrude**
+   and **Width**; a middle drag then shapes the new one.
+5. Press **Q**, or click **Drop Tool**, to keep the result. **Cancel** takes it back.
 
 ## Properties
 

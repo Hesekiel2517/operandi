@@ -141,7 +141,16 @@ impl Editor {
             Tool::EdgeRelax => {
                 let edges = scene.selection.edges.clone();
                 let item = scene.active().ok_or("Select a mesh for Edge Relax")?;
-                let mesh = crate::edge_relax_geometry(&item.mesh, &edges, p.shift)?;
+                let mut mesh = crate::edge_relax_geometry(&item.mesh, &edges, p.shift)?;
+                // FOM-09: a falloff weighs only Offset, point by point: the
+                // relax without Offset, plus each point's weighted share of
+                // what Offset adds.
+                if let Some(w) = self.falloff_weights(&scene, item.id)? {
+                    let relaxed = crate::edge_relax_geometry(&item.mesh, &edges, 0.)?;
+                    for (v, q) in mesh.vertices.iter_mut().enumerate() {
+                        *q = relaxed.vertices[v] + (*q - relaxed.vertices[v]) * w[v];
+                    }
+                }
                 scene.active_mut().unwrap().mesh = mesh.into();
             }
             Tool::Chamfer => self.preview_chamfer(&mut scene, &p)?,

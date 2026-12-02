@@ -102,6 +102,18 @@ pub(crate) const ANIMATION_FORM: &str = "toolbox.animation";
 /// How long a press on a tool flyout or a hold cell is held before its
 /// list opens: Preferences > Defaults > UI > Button Stack Hold Time
 /// (TMB-32; 0.35 s by default, N24, UIC-25).
+/// The gap between buttons on a row.
+const ROW_SPACING: f32 = 2.;
+/// About four letters of a name at the standard size: narrower than its
+/// icon and this, a named button shows its icon alone (Sylvain,
+/// 2026-12-02).
+const NAME_MIN_TEXT: f32 = 28.;
+
+/// The narrowest a button shows its name (shortened) at.
+fn name_min() -> f32 {
+    crate::toolbox::row_text() + NAME_MIN_TEXT
+}
+
 fn hold_seconds() -> f64 {
     crate::toolbar_mode::hold_seconds()
 }
@@ -280,6 +292,24 @@ fn variant_list(control: &Control, line: &str) -> String {
 enum Place {
     Column,
     Row(f32),
+}
+
+impl Place {
+    /// The button's width: the column's, or its share of the row.
+    fn width(self, ui: &Ui) -> f32 {
+        match self {
+            Place::Column => ui.available_width(),
+            Place::Row(w) => w,
+        }
+    }
+}
+
+/// Sylvain, 2026-12-02: a name shortens with "…" as the bar narrows; once
+/// only a few letters would show, the button is its icon alone (the name
+/// stays in the tooltip). Returns the look to draw and whether it shrank.
+fn fit_icons(icons: IconMode, width: f32, compact: bool) -> (IconMode, bool) {
+    let shrunk = icons != IconMode::Icon && !compact && width < name_min();
+    (if shrunk { IconMode::Icon } else { icons }, shrunk)
 }
 
 impl Operandi {
@@ -461,7 +491,8 @@ impl Operandi {
                             .size(crate::typography::STANDARD_SIZE)
                             .color(theme::chrome::text())
                     };
-                    let heading = ui.label(text);
+                    // A narrow bar shortens it with "…" (Sylvain, 2026-12-02).
+                    let heading = ui.add(egui::Label::new(text).truncate());
                     self.toolbox_rects.insert(key, heading.rect);
                 }
                 Item::Flyout {
@@ -486,31 +517,7 @@ impl Operandi {
                     self.form_button(ui, &control, icons, Place::Column)
                 }
                 Item::Row(controls, icons, columns) => {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 2.;
-                        let n = controls.len().max(columns) as f32;
-                        let width = (ui.available_width() - 2. * (n - 1.)) / n;
-                        for control in &controls {
-                            if let Some(widget) = &control.widget {
-                                self.form_row_widget(ui, widget, width);
-                            } else if let Some(cf::FormRef::Inline(hold)) = &control.form {
-                                let height = if icons == IconMode::Icon {
-                                    cell_height()
-                                } else {
-                                    row_height()
-                                };
-                                self.form_hold(
-                                    ui,
-                                    &control.tooltip,
-                                    &hold.controls,
-                                    icons,
-                                    vec2(width, height),
-                                );
-                            } else {
-                                self.form_button(ui, control, icons, Place::Row(width));
-                            }
-                        }
-                    });
+                    self.form_row(ui, &controls, icons, columns);
                 }
                 Item::Hold {
                     tooltip,
@@ -535,6 +542,38 @@ impl Operandi {
         }
     }
 
+    /// A row of buttons, as many to a line as fit at one icon cell each
+    /// at least (Sylvain, 2026-12-02): a narrow bar wraps the row onto
+    /// more lines instead of squeezing its buttons. With room for the
+    /// whole row it is one line, as before.
+    fn form_row(&mut self, ui: &mut Ui, controls: &[Control], icons: IconMode, columns: usize) {
+        let columns = controls.len().max(columns).max(1);
+        let room = ui.available_width();
+        let fit = ((room + ROW_SPACING) / (cell_height() + ROW_SPACING)).floor() as usize;
+        let per = fit.clamp(1, columns);
+        let width = (room - ROW_SPACING * (per as f32 - 1.)) / per as f32;
+        let height = if icons == IconMode::Icon {
+            cell_height()
+        } else {
+            row_height()
+        };
+        for line in controls.chunks(per) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = ROW_SPACING;
+                for control in line {
+                    if let Some(widget) = &control.widget {
+                        self.form_row_widget(ui, widget, width);
+                    } else if let Some(cf::FormRef::Inline(hold)) = &control.form {
+                        let size = vec2(width, height);
+                        self.form_hold(ui, &control.tooltip, &hold.controls, icons, size);
+                    } else {
+                        self.form_button(ui, control, icons, Place::Row(width));
+                    }
+                }
+            });
+        }
+    }
+
     /// A stacked button's or a menu's face and size in Compact's column
     /// for the bar's button look (TMB-14; the maintainer, 2026-11-30):
     /// an icon cell, an icon row, or a row with the name only.
@@ -552,16 +591,22 @@ impl Operandi {
     /// (the maintainer, 2026-11-30), its insets included, never narrower
     /// than one icon cell. A form with "Keys in Compact" makes room for
     /// its keys too.
-    pub(crate) fn bar_fit_width(&self, ui: &Ui, forms: &[&str], icons: IconMode) -> f32 {
+    pub(crate) fn bar_fit_width(
+        &self,
+        ctx: &egui::Context,
+        forms: &[&str],
+        icons: IconMode,
+        with_keys: bool,
+    ) -> f32 {
         let font = FontId::proportional(crate::typography::STANDARD_SIZE);
         let measure = |text: &str| {
-            ui.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE))
+            ctx.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE))
                 .size()
                 .x
         };
         let mut widest = 0f32;
         for id in forms {
-            let keys = self.forms.get(id).is_some_and(|f| f.compact_keys);
+            let keys = with_keys && self.forms.get(id).is_some_and(|f| f.compact_keys);
             let items = cf::plan(&self.forms, id, self.form_level(), &|l| {
                 self.line_enabled(l)
             });
@@ -655,6 +700,8 @@ impl Operandi {
         let Some(line) = control.command.as_deref() else {
             return;
         };
+        let width = place.width(ui);
+        let (icons, shrunk) = fit_icons(icons, width, self.toolbar.drawing_compact);
         // A labelled variant shows while its key is held: its label, its
         // line's state and its tooltip (MB). `line` stays the button's key.
         let shown = self.held_variant(control);
@@ -662,10 +709,6 @@ impl Operandi {
         let keys = shown_keys(control, line, shown);
         let label = shown_label(control, line, shown);
         let icon_only = icons == IconMode::Icon;
-        let width = match place {
-            Place::Column => ui.available_width(),
-            Place::Row(w) => w,
-        };
         let Some(state) = self.line_state(run) else {
             let height = if icon_only {
                 cell_height()
@@ -677,7 +720,7 @@ impl Operandi {
             return;
         };
         // Compact: every button is one icon cell (TMB-04).
-        let compact = self.toolbar.drawing_compact;
+        let compact = self.toolbar.drawing_compact || shrunk;
         let look = if compact { Look::Toolbox } else { control.look };
         let response = match look {
             Look::Framed => {

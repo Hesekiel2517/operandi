@@ -379,7 +379,8 @@ fn falloff_tools_take_spatial_falloffs() {
         )
         .unwrap_or_else(|e| panic!("{tool}: {e}"));
     }
-    // Extrude has no falloff yet: the user's words, and nothing changes.
+    // Edge Crease has no falloff: the user's words, and nothing changes.
+    // (Extrude takes one since falloff-more-tools.)
     let mut b = Bridge::new();
     cube(&mut b, [0.; 3]);
     call(&mut b, "select", json!({"mode": "polygon", "faces": [0]})).unwrap();
@@ -388,7 +389,7 @@ fn falloff_tools_take_spatial_falloffs() {
         call(
             &mut b,
             "tool_run",
-            json!({"tool": "poly.extrude", "params": {"extent": [0, 0.2, 0]}, "falloffs": linear}),
+            json!({"tool": "edge.crease", "params": {}, "falloffs": linear}),
         ),
         "doesn't work with a falloff yet",
     );
@@ -598,9 +599,9 @@ fn edge_slide_takes_percent_and_distance() {
     assert_eq!(mesh(&mut b), before);
     for (bad, words) in [
         (json!({"merge": false}), "Merge"),
-        (json!({"mode": "linear"}), "Radial"),
+        (json!({"mode": "sideways"}), "radial or linear"),
+        (json!({"direction": [1, 0, 0]}), "linear"),
         (json!({"reverse": true}), "reverse"),
-        (json!({"duplicate": true}), "duplicate"),
         (json!({"interpolation": "angle"}), "interpolation"),
         (json!({"spin": 1}), "spin"),
     ] {
@@ -608,6 +609,22 @@ fn edge_slide_takes_percent_and_distance() {
         assert!(e.contains(words), "{bad}: {e}");
     }
     assert_eq!(mesh(&mut b), before);
+    // Duplicate (SL-05) leaves the loop and adds a copy: four more points.
+    let points = |m: &Value| m["vertices"].as_array().unwrap().len();
+    tool(
+        &mut b,
+        "edge.slide",
+        json!({"slide": {"percent": 0.5, "duplicate": true}}),
+    )
+    .unwrap();
+    assert_eq!(points(&mesh(&mut b)), points(&before) + 4);
+    call(&mut b, "undo", json!({})).unwrap();
+    // Linear (SL-04): direction picks the side, Merge off is accepted.
+    let linear = json!({"slide": {"percent": 0.5, "mode": "linear", "direction": [1, 0, 0], "merge": false}});
+    tool(&mut b, "edge.slide", linear).unwrap();
+    let xs = loop_xs(&mut b, &before);
+    assert!(xs.iter().all(|x| (x - 0.25).abs() < 1e-9), "{xs:?}");
+    call(&mut b, "undo", json!({})).unwrap();
     refused(
         tool(&mut b, "TransformMove", json!({"slide": {"percent": 0.5}})),
         "no slide options",

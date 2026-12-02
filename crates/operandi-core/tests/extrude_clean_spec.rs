@@ -57,6 +57,7 @@ fn apply(c: &Value) -> std::result::Result<Run, String> {
                 extrude,
                 width,
                 material.as_deref(),
+                None,
             )
             .map_err(|e| format!("refused: {e}"))?;
             let mut points: Vec<u32> = raised.iter().flat_map(|&(a, b)| [a, b]).collect();
@@ -175,7 +176,7 @@ fn border_edge_builds_a_closed_ridge() {
     let all = cases(SPEC);
     let c = case(&all, "EE04");
     let source = mesh(&c["input"]);
-    let (out, raised) = edge_extrude_with(&source, &[(0, 1)], 0.1, 0.05, None).unwrap();
+    let (out, raised) = edge_extrude_with(&source, &[(0, 1)], 0.1, 0.05, None, None).unwrap();
     out.validate().unwrap();
     // One ridge quad on the polygon's side, raised along its normal.
     assert_eq!(raised.len(), 1);
@@ -214,7 +215,7 @@ fn nothing_selected_extrudes_every_edge() {
     let all = cases(SPEC);
     let c = case(&all, "EE07");
     let source = mesh(&c["input"]);
-    let (out, raised) = edge_extrude_with(&source, &[], 0.1, 0.05, None).unwrap();
+    let (out, raised) = edge_extrude_with(&source, &[], 0.1, 0.05, None, None).unwrap();
     out.validate().unwrap();
     assert_eq!(raised.len(), source.edges().len());
     // The cross's middle ridge point and the inset corners at the centre.
@@ -239,7 +240,7 @@ fn width_zero_and_nothing_selected_vertex_extrude() {
     let grid = mesh(&case(&all, "VE02")["input"]);
     let (same, _) = vertex_extrude_with(&grid, &[4], 0.1, 0., None).unwrap();
     assert_eq!(same, grid);
-    let (same, _) = edge_extrude_with(&grid, &[(1, 4)], 0.1, 0., None).unwrap();
+    let (same, _) = edge_extrude_with(&grid, &[(1, 4)], 0.1, 0., None, None).unwrap();
     assert_eq!(same, grid);
 }
 

@@ -78,6 +78,7 @@ pub(crate) use commands::{
     undo_history, undo_memory,
 };
 mod slicing;
+pub use slicing::add_loop_split::add_loop_with;
 #[allow(unused_imports)]
 pub(crate) use slicing::support_edges;
 #[allow(unused_imports)]
@@ -343,9 +344,7 @@ pub use duplicate::{
     Array, Circle, CloneLine, Copies, DuplicateParameters, Lathe, Mirror, MirrorMode, RadialArray,
     Sweep, UvsAround,
 };
-pub use edge_insert::{
-    EdgeInsertOptions, add_loop, add_loop_ring, add_loop_with, add_point, add_point_with,
-};
+pub use edge_insert::{EdgeInsertOptions, add_loop, add_loop_ring, add_point, add_point_with};
 pub use mesh_slot::{MeshSlot, MeshView};
 pub use packed_mesh::{MeshRead, PackedMesh};
 pub use path_slice::{
