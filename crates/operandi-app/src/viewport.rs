@@ -12,6 +12,7 @@ mod handles;
 mod lasso_select;
 pub(crate) mod nav_cursor;
 mod numeric_drag;
+pub(crate) mod out_of_view;
 mod pick;
 mod pick_glyphs;
 pub(super) mod plane_handles;

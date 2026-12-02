@@ -177,8 +177,10 @@ fn moving_items_reuse_their_geometry_then_settle_at_their_places() {
         return;
     };
     drop(state);
-    // 6 × 52,900 polygons: more than one frame's settle budget.
-    let (b, mut a) = shot(6, 230);
+    // 12 × 22,500 polygons: more than one frame's settle budget, each
+    // under the size from which a mesh is built in its own space and
+    // never settles (gpu_scene.rs `OWN_SPACE_POLYGONS`).
+    let (b, mut a) = shot(12, 150);
     let builds = a.rebuild_totals().gpu_meshes;
     a.execute("operandi.time.settings realTime:false");
     a.execute("operandi.time.play");

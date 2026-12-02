@@ -326,12 +326,14 @@ fn a_corner_patch_shows_selected_with_all_its_strips() {
         ([0., 0.3, 0.6], [0.6, 0.6, 1.]),
     ]);
     let v = values(&a, blend);
-    let corners = operandi_core::meshblend::op::last_corner_strips(&v).unwrap();
+    let shown = display(&a);
+    let corners =
+        operandi_core::meshblend::op::last_corner_strips(&v, &shown.item(blend).unwrap().mesh)
+            .unwrap();
     let corner_faces: Vec<usize> = (0..corners.len())
         .filter(|&f| !corners[f].is_empty())
         .collect();
     assert!(!corner_faces.is_empty());
-    let shown = display(&a);
     let lit = |a: &Operandi, hover: Option<&str>| -> Vec<usize> {
         a.strip_pick
             .marks(&shown, &a.editor.scene, hover)
