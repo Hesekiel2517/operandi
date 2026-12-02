@@ -42,6 +42,8 @@ pub(crate) mod session_handles;
 #[cfg(test)]
 pub(crate) mod session_handles_tests;
 #[cfg(test)]
+pub(crate) mod shared_geometry_tests;
+#[cfg(test)]
 pub(crate) mod small_patches_tests;
 pub(crate) mod splat_cache;
 #[cfg(test)]

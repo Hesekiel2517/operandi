@@ -290,6 +290,23 @@ impl WorldFrame<'_> {
             .into_iter()
             .collect();
         let remembered = self.editor.scene.remembered_mesh();
+        // A big mesh several items show is built and uploaded once
+        // (gpu_scene.rs `OWN_SPACE_POLYGONS`): which mesh each item
+        // shows, and whose Mesh Instance it is.
+        self.resident_cache.begin_items(
+            display_scene
+                .items
+                .iter()
+                .filter(|i| {
+                    i.mesh.faces.len() >= crate::gpu_scene::OWN_SPACE_POLYGONS
+                        && resident.contains(&i.id)
+                })
+                .map(|i| {
+                    let source = display_scene.instance_source(i.id).unwrap_or(i.id);
+                    (i.id, i.mesh.shared().addr(), source)
+                }),
+            active_ids.iter().copied().chain(remembered),
+        );
         // A big scene draws every smooth mesh that can as patches
         // and keeps evaluated surfaces only for the meshes being
         // edited (subdivision_view.rs `plan`).
@@ -435,6 +452,7 @@ impl WorldFrame<'_> {
             {
                 self.resident_cache.forget(item.id);
             }
+            let gpu = self.viewport_gpu.as_ref();
             let (geometry, generation, patch, placement) = self.resident_cache.item_patched(
                 item,
                 matrix,
@@ -443,6 +461,7 @@ impl WorldFrame<'_> {
                 patches.as_ref(),
                 &display_scene.smoothing,
                 live,
+                &|generation| gpu.is_some_and(|gpu| gpu.holds_shared(generation)),
             );
             self.mark_dense_mesh(draw, group, item, matrix);
             draw.items

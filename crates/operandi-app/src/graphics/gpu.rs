@@ -720,10 +720,11 @@ impl ResidentBuffers {
 struct ResidentBuffers {
     generation: u64,
     /// The fill and wire, in the shared buffers for a small item
-    /// (gpu_arena.rs), so many items draw in a few calls.
-    fill: Store,
+    /// (gpu_arena.rs), so many items draw in a few calls. Items showing
+    /// one big mesh hold the same ones (`shared`).
+    fill: std::sync::Arc<Store>,
     fill_count: u32,
-    edges: Store,
+    edges: std::sync::Arc<Store>,
     edge_count: u32,
     /// Some fill corner is drawn by a material program, which reads the
     /// item's own placement (`Placement::local`).
@@ -733,11 +734,15 @@ struct ResidentBuffers {
     clear: bool,
     /// Some polygon has cut-outs (`ItemGeometry::cut`): lighter shadows.
     cut: bool,
-    highlight: Option<VertexChunks>,
+    highlight: Option<std::sync::Arc<VertexChunks>>,
     highlight_count: u32,
     /// The fill's bounds as built (grown, never shrunk, by drag patches);
     /// `placement` moves them.
     bounds: Option<([f32; 3], [f32; 3])>,
+    /// The lists are in the mesh's own space (`ItemGeometry::shared`):
+    /// every item drawing this generation holds these same buffers, each
+    /// with a placement of its own (`ViewportGpu::lists_on_card`).
+    shared: bool,
     /// Its own placement, made when first needed: a whole selected item's
     /// fill or one drawn by a material program reads more than the matrix.
     placement: Option<Placement>,
@@ -756,6 +761,47 @@ struct ResidentBuffers {
     built: glam::DMat4,
     /// Subdivision polygons drawn as patches (subd_gpu.rs).
     patches: Option<crate::subd_gpu::PatchGpu>,
+}
+/// An item's lists on the card: what every item drawing one shared
+/// geometry has in common (`ResidentBuffers`' fields of the same names).
+struct Lists {
+    fill: std::sync::Arc<Store>,
+    fill_count: u32,
+    edges: std::sync::Arc<Store>,
+    edge_count: u32,
+    programs: bool,
+    clear: bool,
+    cut: bool,
+    highlight: Option<std::sync::Arc<VertexChunks>>,
+    highlight_count: u32,
+    bounds: Option<([f32; 3], [f32; 3])>,
+    built: glam::DMat4,
+    shared: bool,
+}
+impl ResidentBuffers {
+    /// These buffers' lists, for one more item to draw.
+    fn lists(&self) -> Lists {
+        Lists {
+            fill: self.fill.clone(),
+            fill_count: self.fill_count,
+            edges: self.edges.clone(),
+            edge_count: self.edge_count,
+            programs: self.programs,
+            clear: self.clear,
+            cut: self.cut,
+            highlight: self.highlight.clone(),
+            highlight_count: self.highlight_count,
+            bounds: self.bounds,
+            built: self.built,
+            shared: self.shared,
+        }
+    }
+}
+/// Gives a block back to its arena once no item draws from it.
+fn release_store(store: std::sync::Arc<Store>, arena: &mut Arena) {
+    if let Ok(store) = std::sync::Arc::try_unwrap(store) {
+        store.release(arena);
+    }
 }
 /// Point dots or UV seam strokes of one item on the graphics card.
 struct Strokes {
@@ -1190,6 +1236,9 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
     /// or only a drag's changed blocks. Returns the bytes sent.
     fn sync_items(&mut self, items: &[WorldItem]) -> u64 {
         let mut uploaded = 0;
+        // Which item holds each shared generation (`lists_on_card`),
+        // worked out when an item first needs to know.
+        let mut holders: Option<operandi_core::fxhash::FxHashMap<u64, u64>> = None;
         for (id, generation, geometry, patch, _, matrix) in items {
             let current = self.resident.get(id).map(|b| b.generation);
             if current == Some(*generation) {
@@ -1198,20 +1247,62 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
                 }
                 continue;
             }
-            // (An item whose lists were given back after an upload,
-            // gpu_scene.rs `Resident::release`, never gets here: the
-            // viewport builds it again when the card doesn't hold it,
-            // view_ui.rs `holds`.)
-            debug_assert!(!geometry.released, "released geometry to upload");
-            uploaded += match patch {
-                // A drag: rewrite only the changed polygons' blocks in place.
-                Some(patch) if current == Some(patch.from) => {
-                    self.patch_item(*id, *generation, *matrix, geometry, patch)
+            // A drag: rewrite only the changed polygons' blocks in place.
+            // Every item drawing shared lists shows the change: the
+            // others take this generation below when they come by.
+            if let Some(patch) = patch
+                && current == Some(patch.from)
+            {
+                uploaded += self.patch_item(*id, *generation, *matrix, geometry, patch);
+                if let Some(holders) = &mut holders
+                    && geometry.shared
+                {
+                    holders.remove(&patch.from);
+                    holders.insert(*generation, *id);
                 }
-                _ => self.upload_item(*id, *generation, *matrix, geometry),
+                continue;
+            }
+            // A big mesh's lists another item already put on the card:
+            // drawn from there, with nothing to send.
+            let lists = if geometry.shared {
+                let holders = holders.get_or_insert_with(|| self.lists_on_card());
+                let lists = holders
+                    .get(generation)
+                    .and_then(|holder| self.resident.get(holder))
+                    .filter(|b| b.generation == *generation)
+                    .map(ResidentBuffers::lists);
+                holders.insert(*generation, *id);
+                lists
+            } else {
+                None
             };
+            // (An item whose lists were given back after an upload,
+            // gpu_scene.rs `Resident::release`, never gets here unless
+            // the card holds them: the viewport builds it again when it
+            // doesn't, view_world.rs `add_items`.)
+            debug_assert!(
+                lists.is_some() || !geometry.released,
+                "released geometry to upload"
+            );
+            uploaded += self.upload_item(*id, *generation, *matrix, geometry, lists);
         }
         uploaded
+    }
+    /// The item holding each generation of shared lists
+    /// (`ItemGeometry::shared`) on the card.
+    fn lists_on_card(&self) -> operandi_core::fxhash::FxHashMap<u64, u64> {
+        self.resident
+            .iter()
+            .filter(|(_, b)| b.shared)
+            .map(|(id, b)| (b.generation, *id))
+            .collect()
+    }
+    /// Whether the card holds shared lists of `generation`, for one more
+    /// item to draw (gpu_scene.rs `Resident::adopted`).
+    pub fn holds_shared(&self, generation: u64) -> bool {
+        self.resident
+            .values()
+            .any(|b| b.shared && b.generation == generation)
     }
     /// Rewrites in place the blocks of item `id` that `patch` changed (the
     /// card holds the generation it starts from), leaving the item at
@@ -1260,7 +1351,7 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         if patch.highlight {
             let (highlight, sent) = highlight_chunks(device, geometry);
             uploaded += sent;
-            b.highlight = highlight;
+            b.highlight = highlight.map(std::sync::Arc::new);
             b.highlight_count = geometry.highlight.len() as u32;
         } else if let Some(buffer) = &b.highlight {
             // Only the moved selected polygons' sides.
@@ -1283,28 +1374,35 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         uploaded
     }
     /// Uploads item `id`'s whole geometry, in place of what the card held
-    /// for it. Returns the bytes sent.
+    /// for it; or, given the `lists` another item put there for the same
+    /// shared geometry, draws from those. Returns the bytes sent.
     fn upload_item(
         &mut self,
         id: u64,
         generation: u64,
         matrix: glam::Mat4,
         geometry: &crate::gpu_scene::ItemGeometry,
+        lists: Option<Lists>,
     ) -> u64 {
-        let device = &self.state.device;
-        let queue = &self.state.queue;
-        let (highlight, mut uploaded) = highlight_chunks(device, geometry);
-        let fill = fill_bytes(&geometry.fill);
-        let edges = edge_bytes(&geometry.edges);
-        uploaded += (fill.len() + edges.len()) as u64;
+        let mut uploaded = 0;
         let (placement, old_patches) = match self.resident.remove(&id) {
             Some(old) => {
-                old.fill.release(&mut self.fill_arena);
-                old.edges.release(&mut self.edge_arena);
+                release_store(old.fill, &mut self.fill_arena);
+                release_store(old.edges, &mut self.edge_arena);
                 (old.placement, old.patches)
             }
             None => (None, None),
         };
+        let lists = match lists {
+            Some(lists) => lists,
+            None => {
+                let (lists, sent) = self.upload_lists(geometry);
+                uploaded += sent;
+                lists
+            }
+        };
+        let device = &self.state.device;
+        let queue = &self.state.queue;
         // Patches: the same net only rewrites its looks and placement.
         let patches = geometry.patches.as_ref().map(|draw| {
             if let Some(mut old) = old_patches
@@ -1327,37 +1425,62 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
             id,
             ResidentBuffers {
                 generation,
-                fill: Store::upload(
-                    &mut self.fill_arena,
-                    device,
-                    queue,
-                    "Operandi resident fill",
-                    &fill,
-                ),
-                fill_count: geometry.fill.len() as u32,
-                edges: Store::upload(
-                    &mut self.edge_arena,
-                    device,
-                    queue,
-                    "Operandi resident edges",
-                    &edges,
-                ),
-                edge_count: geometry.edges.len() as u32,
-                programs: geometry.fill.iter().any(|v| v.program != 0),
-                clear: geometry.clear,
-                cut: geometry.cut,
-                highlight,
-                highlight_count: geometry.highlight.len() as u32,
-                bounds: bounds_of(&geometry.fill),
+                fill: lists.fill,
+                fill_count: lists.fill_count,
+                edges: lists.edges,
+                edge_count: lists.edge_count,
+                programs: lists.programs,
+                clear: lists.clear,
+                cut: lists.cut,
+                highlight: lists.highlight,
+                highlight_count: lists.highlight_count,
+                bounds: lists.bounds,
+                shared: lists.shared,
                 placement,
                 whole: false,
                 rollover: false,
                 matrix,
-                built: geometry.built,
+                built: lists.built,
                 patches,
             },
         );
         uploaded
+    }
+    /// `geometry`'s fill, wire and highlight sent to the card, and the
+    /// bytes that took.
+    fn upload_lists(&mut self, geometry: &crate::gpu_scene::ItemGeometry) -> (Lists, u64) {
+        let device = &self.state.device;
+        let queue = &self.state.queue;
+        let (highlight, sent) = highlight_chunks(device, geometry);
+        let fill = fill_bytes(&geometry.fill);
+        let edges = edge_bytes(&geometry.edges);
+        let lists = Lists {
+            fill: std::sync::Arc::new(Store::upload(
+                &mut self.fill_arena,
+                device,
+                queue,
+                "Operandi resident fill",
+                &fill,
+            )),
+            fill_count: geometry.fill.len() as u32,
+            edges: std::sync::Arc::new(Store::upload(
+                &mut self.edge_arena,
+                device,
+                queue,
+                "Operandi resident edges",
+                &edges,
+            )),
+            edge_count: geometry.edges.len() as u32,
+            programs: geometry.fill.iter().any(|v| v.program != 0),
+            clear: geometry.clear,
+            cut: geometry.cut,
+            highlight: highlight.map(std::sync::Arc::new),
+            highlight_count: geometry.highlight.len() as u32,
+            bounds: bounds_of(&geometry.fill),
+            built: geometry.built,
+            shared: geometry.shared,
+        };
+        (lists, sent + (fill.len() + edges.len()) as u64)
     }
     /// Uploads `items` now, ahead of `draw`, and sends the writes on their
     /// way: the viewport does it every few hundred megabytes of a big
@@ -1597,8 +1720,8 @@ struct VertexOut { @builtin(position) position: vec4<f32>, @location(0) color: v
         }
         for id in gone {
             if let Some(b) = self.resident.remove(&id) {
-                b.fill.release(&mut self.fill_arena);
-                b.edges.release(&mut self.edge_arena);
+                release_store(b.fill, &mut self.fill_arena);
+                release_store(b.edges, &mut self.edge_arena);
             }
         }
         self.dot_buffers.retain(|id, _| items.contains(id));

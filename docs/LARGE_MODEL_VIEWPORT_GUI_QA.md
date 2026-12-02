@@ -22,3 +22,30 @@ Branch `large-model-perspective`. One pass with the QA app, any heavy scene
 5. **Graphics memory note.** Only a scene near the card's memory budget
    shows "Graphics memory full: n items drawn as boxes" at the lower right
    and boxes its heaviest items; the mesh being edited stays solid.
+
+## Instances of a big mesh (2026-12-02)
+
+Branch `big-scene-instancing`. One pass with the QA app and a mesh of
+25,000 polygons or more (any heavy model; not one shared privately with
+the project). Window > Frame Time open: its "Rebuilt in the last n
+frames" lines say "GPU mesh 0 ... uploaded 0.0 MB" when nothing was
+built or sent to the card.
+
+1. **Instances appear at once.** Item mode, select the mesh, Item >
+   Instance several times and move each aside: each shows without a
+   pause, and Frame Time stays at GPU mesh 0, uploaded 0.0 MB.
+2. **Moving builds nothing.** Move, rotate and scale an instance with the
+   tools, then drop the tool (Space): still GPU mesh 0. (A pause when the
+   pointer next rolls over the view is the picking data, a separate
+   fix; Frame Time shows it as "picking 1".)
+3. **Uneven scale and mirror.** Scale one instance unevenly, and give
+   another a negative scale on one axis: both shade correctly, neither is
+   inside out.
+4. **One instance's selection.** Polygon mode on one instance, select some
+   polygons: only that instance shows them selected (a short pause the
+   first time: it takes its own copy).
+5. **An edit reaches every instance.** Still in Polygon mode, Move the
+   selected polygons: the dragged instance follows live; let go, and every
+   instance shows the change. Undo and redo: all of them follow.
+6. **Hide and delete.** Hide the source: its instances stay. Show it,
+   delete one instance, undo: everything draws as before.
