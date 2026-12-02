@@ -2507,7 +2507,8 @@ fn strip_ends(facts: &Strips, build: &mut Build) -> Result<()> {
 /// across them instead, so each such edge ends where it crosses the
 /// profile, the polygons between share the profile, and the point goes.
 /// If any of the point's extra edges misses the profile (too short, or
-/// leaving the surface), the point is kept as before.
+/// leaving the surface), the point is kept as before, unless keeping it
+/// would fold the end under a cap (`slide_under_cap`).
 fn extra_edge_crossings(facts: &Strips, build: &mut Build) -> Result<()> {
     let p = |v: u32| facts.p(v);
     let push = push_point;
@@ -2532,7 +2533,11 @@ fn extra_edge_crossings(facts: &Strips, build: &mut Build) -> Result<()> {
             .map(|&s| crossing(p(v), p(s), &line).map(|(seg, u, t)| (s, seg, u, t)))
             .collect();
         let Some(mut hits) = hits else {
-            kept.insert(v);
+            if folds_under(facts, out, on_edge, v, &run) {
+                slide_under_cap(facts, out, defs, on_edge, v, edges)?;
+            } else {
+                kept.insert(v);
+            }
             continue;
         };
         hits.sort_by(|a, b| (a.1, a.2).partial_cmp(&(b.1, b.2)).unwrap());
@@ -2555,6 +2560,85 @@ fn extra_edge_crossings(facts: &Strips, build: &mut Build) -> Result<()> {
         }
         ext.dedup();
         ext_runs.push(ext);
+    }
+    Ok(())
+}
+
+/// Jason's report (2026-12-02) and its reference (EBS-01..06): a side edge
+/// of a box whose top was bevelled into a sloped cap. The cap's slope
+/// corner edge runs up from the strip's end point and misses the end
+/// profile. Keeping the point there and closing the gap with a polygon
+/// folds it under the cap (a flat polygon facing down, seen as a dark
+/// notch). Whether it would: the triangle from the point to the end's two
+/// side points, wound against the cap polygon holding the first side
+/// edge, faces away from the cap polygons around the point.
+fn folds_under(
+    facts: &Strips,
+    out: &Mesh,
+    on_edge: &BTreeMap<(u32, u32), u32>,
+    v: u32,
+    run: &[u32],
+) -> bool {
+    let Some(&(x, y)) = facts.selected.iter().find(|&&(a, b)| a == v || b == v) else {
+        return false;
+    };
+    let sides = [facts.face_of[&(x, y)], facts.face_of[&(y, x)]];
+    let caps = || {
+        facts.corners[&v]
+            .iter()
+            .filter(|c| !sides.contains(&c.face))
+    };
+    let cap: DVec3 = caps().map(|c| newell(facts.mesh, c.face)).sum();
+    // run[0] lies on side edge (v, s); a cap polygon running s → v runs
+    // run[0] → v once rebuilt, so the fill runs v → run[0].
+    let s0 = on_edge
+        .iter()
+        .find(|&(&(a, _), &id)| a == v && id == run[0])
+        .map(|(&(_, s), _)| s);
+    // Only the end's two side points set which way the gap faces (a row
+    // through the original edge, as Square's, lies on the point itself).
+    let (mut a, mut b) = (run[0], run[run.len() - 1]);
+    if !caps().any(|c| Some(c.prev) == s0) {
+        std::mem::swap(&mut a, &mut b);
+    }
+    let q = |id: u32| out.vertices[id as usize];
+    let fill = (q(a) - facts.p(v)).cross(q(b) - facts.p(v));
+    fill.dot(cap) < 0.
+}
+
+/// EBS-02: under a cap, each extra edge into the strip's end gets a point
+/// slid the strip's width along it (as an end point slides along its side
+/// edges), and the old point goes. The opening between the strip's end
+/// and those points is filled as usual (EBS-03: one triangle at one
+/// segment); the cap polygons take the new points (EBS-04).
+fn slide_under_cap(
+    facts: &Strips,
+    out: &mut Mesh,
+    defs: &mut BTreeMap<u32, Def>,
+    on_edge: &mut BTreeMap<(u32, u32), u32>,
+    v: u32,
+    edges: &[u32],
+) -> Result<()> {
+    let options = &facts.settings.options;
+    let distance = facts.width * facts.weight(v) * facts.mean_factor(v);
+    for &s in edges {
+        // `across` lists an edge once per cap polygon beside it.
+        if on_edge.contains_key(&(v, s)) {
+            continue;
+        }
+        let len = facts.p(s).distance(facts.p(v));
+        let distance = if options.stop_at_edge && distance >= len - 1e-9 {
+            if !options.auto_weld || facts.touched.contains(&s) {
+                return Err(facts.past_end());
+            }
+            len
+        } else {
+            distance
+        };
+        let t = distance / len;
+        let id = push_point(out, facts.p(v) + (facts.p(s) - facts.p(v)) * t)?;
+        defs.insert(id, Def::Edge { v, s, t });
+        on_edge.insert((v, s), id);
     }
     Ok(())
 }
