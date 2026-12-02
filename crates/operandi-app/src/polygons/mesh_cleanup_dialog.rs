@@ -724,11 +724,11 @@ mod callback_tests {
     }
 
     #[test]
-    fn new_mesh_routes_resolve_smooth_shift_stage_against_ss_o_001() {
+    fn new_mesh_from_the_menu_resolves_smooth_shift_stage_against_ss_o_001() {
         // The Add Item menu keeps the stage; the button and N drop the tool
         // first (`new_mesh_drops_the_tool_and_goes_above_the_selection`).
-        #[allow(clippy::single_element_loop)]
-        for route in ["menu"] {
+        let route = "menu";
+        {
             let mut a = app();
             a.editor.scene.new_mesh().unwrap();
             let mesh = &mut a.editor.scene.active_mut().unwrap().mesh;

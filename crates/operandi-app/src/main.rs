@@ -4057,6 +4057,10 @@ impl eframe::App for Operandi {
         if let Some(note) = self.editor.transform_note.take() {
             self.status = note;
         }
+        // The meshes a several-mesh tool left as they were, and why.
+        if let Some(note) = self.editor.skipped_meshes_note.take() {
+            self.status = note;
+        }
         self.keyboard(ctx);
         native_menu::sync(
             self.menu_model(ctx),
