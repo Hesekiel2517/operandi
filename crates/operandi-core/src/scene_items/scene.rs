@@ -990,6 +990,21 @@ impl Scene {
         }
         Ok(mesh)
     }
+    /// Moves item `copy` to just after `source` in the item order, so a copy
+    /// shows right under its original in the Items list (the tester,
+    /// 2026-11-27). Nothing moves if either
+    /// is missing.
+    pub fn place_after(&mut self, source: u64, copy: u64) {
+        if source == copy || self.item(source).is_none() {
+            return;
+        }
+        let Some(from) = self.item_index(copy) else {
+            return;
+        };
+        let item = self.items.remove(from);
+        let at = self.item_index(source).map_or(self.items.len(), |i| i + 1);
+        self.items.insert(at, item);
+    }
     /// `world_matrix`, `aim_depth` levels deep into targets being looked
     /// up (item_target.rs bounds it so targets aiming at each other end).
     /// Where item `id` is in `items` (remembered, so a view asking for

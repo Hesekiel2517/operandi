@@ -1013,6 +1013,47 @@ impl Operandi {
         None
     }
 
+    /// Duplicate (the tester, 2026-11-27): a submenu of the ways to copy
+    /// item `id` (every selected item when it is selected).
+    fn duplicate_submenu(&mut self, ui: &mut Ui, id: u64) {
+        ui.menu_button("Duplicate", |ui| {
+            for (title, command, tip) in [
+                (
+                    "Duplicate",
+                    Command::DuplicateItem,
+                    "A copy of the item in the same place",
+                ),
+                (
+                    "Duplicate Hierarchy",
+                    Command::DuplicateHierarchy,
+                    "A copy of the item with all its children",
+                ),
+                (
+                    "Instance",
+                    Command::InstanceItems,
+                    "An instance of the mesh: it shares the original's geometry",
+                ),
+            ] {
+                if ui
+                    .gated(
+                        crate::unavailable::unless(
+                            self.editor.session.live.is_none(),
+                            crate::unavailable::TOOL_ACTIVE,
+                        ),
+                        Button::new(title),
+                    )
+                    .on_hover_text(tip)
+                    .clicked()
+                {
+                    if !self.editor.scene.selected_items().contains(&id) {
+                        self.run(Command::SelectItem(Some(id)));
+                    }
+                    self.run(command);
+                    ui.close();
+                }
+            }
+        });
+    }
     /// The right-click menu of one of the current scene's items.
     fn item_row_menu(&mut self, ui: &mut Ui, id: u64) {
         let Some(item) = self.editor.scene.item(id).cloned() else {
@@ -1098,6 +1139,7 @@ impl Operandi {
                 ui.close();
             }
         }
+        self.duplicate_submenu(ui, item.id);
         // PB-41: the selection (this row joins it if it wasn't in it) as an
         // item or assembly preset. UIC-03.
         ui.separator();
