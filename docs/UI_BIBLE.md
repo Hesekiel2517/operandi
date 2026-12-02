@@ -1100,7 +1100,7 @@ TMB-32, TMB-43..45.
   vertical tab strip replaces it. The strip is part of the Toolbox, like
   a panel's side tabs: it has no drag pad of its own (UIC-193) and never
   docks or floats on its own; it moves with the Toolbox (revised
-  2026-12-02, Sylvain's proposal, awaiting the maintainer's OK; before,
+  2026-12-02, Sylvain's proposal, the maintainer's OK 2026-12-02; before,
   it could dock at a side of a panel). Layouts saved with the tabs as a
   panel of their own (the old top row, or a docked or floating strip)
   open with them inside the Toolbox. Updates UIC-197 (the set buttons
@@ -1152,7 +1152,7 @@ TMB-32, TMB-43..45.
   to Compact's single-icon width, where the bar is Compact; further in
   snaps to Collapsed, outward reverses, and out of Compact the bar is
   Open at once at the pointer (revised 2026-12-02, Sylvain's proposal,
-  awaiting the maintainer's OK). Narrowing Open, rows of buttons wrap
+  the maintainer's OK 2026-12-02). Narrowing Open, rows of buttons wrap
   (never narrower than one icon cell), names shorten with "…" and then
   leave the icon, headings shorten, the Transform row wraps two to a row
   and hides under two cells, and under 150 pt (grip-set) Tool
