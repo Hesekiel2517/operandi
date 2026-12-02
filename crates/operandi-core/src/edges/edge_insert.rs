@@ -50,6 +50,18 @@ pub struct EdgeInsertOptions {
     pub preserve_curvature: bool,
     /// Curve tangent scale, 1.0 = 100 %.
     pub tension: f64,
+    /// Add Loop only: where the loop ends in a polygon that takes its point
+    /// without being cut, add edges so it stays quads where edges alone can
+    /// (Loop Slice's Keep Quads; provisional, AL-Q01).
+    pub keep_quads: bool,
+    /// Add Loop only: the mesh comes apart along the new loop (Loop
+    /// Slice's Split, LS-33; provisional, AL-Q02).
+    pub split: bool,
+    /// With Split: close each side of a loop that runs all the way round
+    /// with one polygon.
+    pub cap_sections: bool,
+    /// With Split: the width between the two sides, centred on the loop.
+    pub gap: f64,
 }
 impl Default for EdgeInsertOptions {
     fn default() -> Self {
@@ -61,6 +73,10 @@ impl Default for EdgeInsertOptions {
             distance2: 0.,
             preserve_curvature: false,
             tension: 1.,
+            keep_quads: false,
+            split: false,
+            cap_sections: false,
+            gap: 0.,
         }
     }
 }
@@ -169,6 +185,9 @@ fn check_options(o: &EdgeInsertOptions) -> Result<()> {
             && o.distance2 >= 0.)
     {
         return Err("Distances must be zero or positive".into());
+    }
+    if !o.gap.is_finite() || o.gap < 0. {
+        return Err("Gap must be zero or more".into());
     }
     Ok(())
 }
@@ -640,6 +659,9 @@ pub fn add_loop_with(
     }
     require_edge(mesh, a, b)?;
     let ring = walk_ring(mesh, a, b, None)?;
+    if options.keep_quads || options.split {
+        return add_loop_sliced(mesh, (a, b), t, options);
+    }
     let places: Vec<(f64, f64)> = ring
         .edges
         .iter()
@@ -706,6 +728,45 @@ pub fn add_loop_with(
             .iter()
             .map(|&(_, [x, y])| edge_key(points2[x], points2[y])),
     );
+    Ok((out, edges))
+}
+
+/// Add Loop with Keep Quads or Split: the same cut made by Loop Slice's
+/// engine, which already has those options (and Cap Sections and Gap),
+/// with the ring's edge as its one ring and Add Loop's placements.
+fn add_loop_sliced(
+    mesh: &Mesh,
+    (a, b): (u32, u32),
+    t: f64,
+    o: &EdgeInsertOptions,
+) -> Result<(Mesh, Vec<(u32, u32)>)> {
+    let (t1, t2) = placements(mesh, a, b, t, o);
+    // At the middle Both Sides' two loops coincide and one is made (AL-05).
+    let both = o.both_sides && (t1 - t2).abs() >= 1e-9;
+    let mut positions = vec![t];
+    let mut distances = Vec::new();
+    if o.absolute {
+        distances.push((o.distance1, o.from_end));
+        if both {
+            distances.push((o.distance2, !o.from_end));
+        }
+    } else if both {
+        positions.push(1. - t);
+    }
+    let slice = crate::LoopSlice {
+        positions,
+        distances,
+        rings: vec![(a, b)],
+        preserve_curvature: o.preserve_curvature,
+        tension: o.tension,
+        keep_quads: o.keep_quads,
+        keep_quads_anywhere: true,
+        split: o.split,
+        cap_sections: o.cap_sections,
+        gap: if o.split { o.gap } else { 0. },
+        ..Default::default()
+    };
+    let (out, edges, _) = crate::slice::loop_slice_geometry(mesh, &slice, &[])?;
     Ok((out, edges))
 }
 
@@ -777,6 +838,7 @@ impl crate::Editor {
         EdgeInsertOptions {
             distance1: options.distance1 / scale,
             distance2: options.distance2 / scale,
+            gap: options.gap / scale,
             ..options.clone()
         }
     }
