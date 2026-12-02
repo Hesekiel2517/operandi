@@ -240,6 +240,10 @@ pub struct Editor {
     /// What the last headless command that writes a file (a bake) wants on
     /// the status line; the app shows and clears it.
     pub command_note: Option<String>,
+    /// The meshes the last several-mesh tool run left as they were, each
+    /// with why (multi_tools.rs); the app shows and clears it, so a skip
+    /// is never silent.
+    pub skipped_meshes_note: Option<String>,
     /// What the last Reset or Freeze skipped, for the status line
     /// (item_transform_ops.rs, spec section 7).
     pub transform_note: Option<String>,

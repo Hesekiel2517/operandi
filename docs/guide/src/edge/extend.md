@@ -10,7 +10,9 @@
 1. Press **2** for Edges and select the edges.
 2. Press **Z**, or click **Extend**.
 3. Drag the move, rotate or scale handles, or type the offsets.
-4. Press **Q**, or click **Drop Tool**, to keep the result. **Cancel** takes it back.
+4. Middle-click to extend again from the new edges with the same offsets;
+   a middle drag then shapes the new one.
+5. Press **Q**, or click **Drop Tool**, to keep the result. **Cancel** takes it back.
 
 ## Properties
 

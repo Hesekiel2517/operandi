@@ -527,6 +527,10 @@ pub(crate) fn vertex_material_fields(p: &Parameters, f: &mut Form) {
 /// Slide options shared by Edge Slide and Vertex Slide (tool audit Tier
 /// 1; provisional readings TA1-Q04..Q06).
 pub(crate) fn slide_extras(p: &Parameters, f: &mut Form, edges: bool) {
+    if edges {
+        f.separator();
+        crate::tools::edge_slide_panel::edge_slide_mode_rows(p, f);
+    }
     f.separator().field(
         check(
             "slide_stop_negative",
@@ -536,34 +540,35 @@ pub(crate) fn slide_extras(p: &Parameters, f: &mut Form, edges: bool) {
         )
         .tip("Keep the slide between 0 and 100%: negative amounts do nothing"),
     );
+    let loop_tip = if edges {
+        "Kept with the tool's settings; an edge slide comes out the same either way"
+    } else {
+        "Keep each point on its edge; off lets it carry on past the end"
+    };
+    f.field(
+        check(
+            "slide_loop",
+            "Loop Slide",
+            |p| p.slide_extras.loop_slide,
+            |p, on| p.slide_extras.loop_slide = on,
+        )
+        .tip(loop_tip),
+    );
     if edges {
         f.unbuilt(
-            "Loop Slide",
-            "on",
-            "On is the measured slide (ES-05: it may pass the next loop); what Off changes isn't measured yet",
-        )
-        .unbuilt(
             "Merge Vertices",
             "on",
-            "ES-04: an edge slide always merges points that reach their neighbour",
+            "Radial always merges points that reach their neighbour; Linear never does (ES-04, SL-04)",
         );
+        crate::tools::edge_slide_panel::edge_slide_duplicate_rows(p, f);
     } else {
-        f.field(
-            check(
-                "slide_loop",
-                "Loop Slide",
-                |p| p.slide_extras.loop_slide,
-                |p, on| p.slide_extras.loop_slide = on,
-            )
-            .tip("Keep each point on its edge; off lets it carry on past the end"),
+        f.unbuilt(
+            "Duplicate",
+            "off",
+            "Not built yet for points: copying a point and filling around it is a bigger change",
         );
     }
-    f.unbuilt(
-        "Duplicate",
-        "off",
-        "Not built yet: sliding a copy joined by new polygons is a bigger change",
-    )
-    .field(
+    f.field(
         check(
             "slide_preserve_curvature",
             "Preserve Curvature",

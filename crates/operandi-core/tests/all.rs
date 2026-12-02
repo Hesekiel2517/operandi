@@ -80,6 +80,8 @@ mod action_centers;
 mod active_task;
 #[path = "add_loop_slide_options.rs"]
 mod add_loop_slide_options;
+#[path = "add_loop_split_options.rs"]
+mod add_loop_split_options;
 #[path = "animation_graph.rs"]
 mod animation_graph;
 #[path = "animation_time_keys.rs"]
@@ -208,6 +210,8 @@ mod edge_bevel;
 mod edge_bevel_bend;
 #[path = "edge_bevel_cap_edges.rs"]
 mod edge_bevel_cap_edges;
+#[path = "edge_bevel_cap_point.rs"]
+mod edge_bevel_cap_point;
 #[path = "edge_bevel_corner_data.rs"]
 mod edge_bevel_corner_data;
 #[path = "edge_bevel_corner_pattern.rs"]
@@ -249,6 +253,10 @@ mod edge_insert;
 mod edge_loop_delete;
 #[path = "edge_loop_double_click.rs"]
 mod edge_loop_double_click;
+#[path = "edge_relax_chains.rs"]
+mod edge_relax_chains;
+#[path = "edge_slide_duplicate.rs"]
+mod edge_slide_duplicate;
 #[cfg(operandi_specs)]
 #[path = "edge_slide_measured.rs"]
 mod edge_slide_measured;
