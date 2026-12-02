@@ -546,6 +546,8 @@ fn select_by_plane_position_and_normal_fields_are_separate() {
         op: operandi_core::mesh_stack_editor::OpRef { item: id, op },
         edit: operandi_core::mesh_stack_editor::SelOpEdit::Add(SelOp::new(plane)),
     });
+    // MSS-03: the row's values are on its own tab.
+    a.pick_op_selection(operandi_core::mesh_stack_editor::OpRef { item: id, op }, 0);
     let values = |a: &Operandi| {
         let stack = a.editor.scene.items[0].mesh_stack.as_ref().unwrap();
         let o = stack.ops.iter().find(|o| o.id == op).unwrap();

@@ -17,9 +17,7 @@ use crate::tree_list::{Cell, RowIcon, TreeRow};
 use crate::unavailable::Gate;
 use crate::*;
 use operandi_core::mesh_stack_editor::OpRef;
-use operandi_core::meshop_tool_chain::{
-    ChainLink, FalloffBlend, FalloffEdit, FalloffKind, takes_falloff,
-};
+use operandi_core::meshop_tool_chain::{ChainLink, FalloffBlend, FalloffEdit, FalloffKind};
 
 /// Why a row's Blend is greyed (F-4): the bottom row that's on starts the
 /// weight. Shared with the list's tooltip.
@@ -225,9 +223,11 @@ pub(crate) fn falloff_layer_rows(
 
 impl Operandi {
     /// The Properties tabs while an op is selected: the op's own, then one
-    /// per falloff in its Tool Chain, named after it (MSF-04).
+    /// per selection row (MSS-03) and one per falloff in its Tool Chain,
+    /// named after them (MSF-04).
     pub(crate) fn mesh_op_tabs(&self) -> Vec<String> {
         let mut out = vec![crate::mesh_stack_ui::MESH_OP_TAB.to_owned()];
+        out.extend(self.op_selection_tabs().into_iter().map(|(name, _)| name));
         out.extend(self.op_falloff_tabs().into_iter().map(|(name, _)| name));
         out
     }
@@ -318,18 +318,6 @@ impl Operandi {
                 .into()
         });
         rows.push(add);
-    }
-
-    /// Whether an op row shows its Tool Chain: open when it has a falloff,
-    /// closed otherwise (so a long stack stays short), until its
-    /// disclosure arrow is clicked. `None` for ops without one.
-    pub(crate) fn tool_chain_open(
-        &self,
-        item: u64,
-        op: &operandi_core::mesh_stack::MeshOp,
-    ) -> Option<bool> {
-        takes_falloff(op.kind.type_id())
-            .then(|| !op.falloffs.is_empty() != self.mesh_stack_toggled.contains(&(item, op.id)))
     }
 
     /// The Add Tool Chain browser while it's open; runs what was picked.

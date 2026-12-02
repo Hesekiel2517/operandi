@@ -13,8 +13,8 @@ use crate::tree_list::{
 use crate::unavailable::Gate;
 use crate::*;
 use operandi_core::mesh_stack::{OpKind, OpStatus, op_defs};
-use operandi_core::mesh_stack_editor::{IndexEdit, OpRef, OpRow, SelOpEdit};
-use operandi_core::meshop_selection::{Blend, SelKind, SelOp};
+use operandi_core::mesh_stack_editor::{IndexEdit, OpRef, OpRow};
+use operandi_core::meshop_selection::SelKind;
 use operandi_core::meshop_types::FieldKind;
 
 /// The Properties panel's one category while an op is selected.
@@ -31,6 +31,12 @@ pub(crate) enum OpKey {
     Falloff(u64, u64, u64),
     /// The dimmed (Add Tool Chain) row.
     AddFalloff(u64, u64),
+    /// An op's Selection input row (MSS-02), as (item, op).
+    SelSlot(u64, u64),
+    /// A row of an op's Selection input, as (item, op, row; bottom = 0).
+    Sel(u64, u64, usize),
+    /// The dimmed (Add Selection) row.
+    AddSel(u64, u64),
 }
 
 /// The ghost of the full result in Edit Base Mesh (MO-26/27). Provisional
@@ -306,85 +312,9 @@ fn position_rows(
     }
 }
 
-/// The op's selection rows (MO-50..53, MSS-02/10), bottom first: each
-/// with its eye, Invert, Blend Mode (the row's own, MSS-14) and its
-/// selection item's values, a Remove button, and an Add Selection menu.
-/// `sel_rows` are the op's rows resolved (`None` for a gone item). Returns the
-/// one change made this frame.
-fn selection_ops(
-    ui: &mut Ui,
-    op: &operandi_core::mesh_stack::MeshOp,
-    sel_rows: &[Option<SelOp>],
-    below: &[operandi_core::mesh_stack::MeshOp],
-    active_falloff: Option<&operandi_core::ShapeWeights>,
-) -> (Option<SelOpEdit>, Option<egui::Rect>) {
-    use crate::form::rows;
-    // #19: what this op's selection numbers (polygons, edges or points).
-    let what = op
-        .kind
-        .def()
-        .map_or("polygons", |d| d.selection_element().plural());
-    let count = sel_rows.len();
-    let mut edit = None;
-    for (n, s) in sel_rows.iter().enumerate() {
-        let Some(s) = s else {
-            // A link to a selection item that is gone (a file or script
-            // can leave one): only Remove makes sense.
-            ui.push_id(("selop", n), |ui| {
-                rows::value(ui, &format!("{}. (missing selection item)", n + 1), "");
-                if rows::button(ui, "Remove").clicked() {
-                    edit = Some(SelOpEdit::Remove(n));
-                }
-            });
-            continue;
-        };
-        let mut next = s.clone();
-        let mut remove = false;
-        let mut moved = None;
-        ui.push_id(("selop", n), |ui| {
-            rows::value(ui, &format!("{}. {}", n + 1, s.kind.label()), "");
-            rows::check_d(
-                ui,
-                "Enable",
-                &mut next.enable,
-                true,
-                "Off: as if it weren't there",
-            );
-            rows::check_d(
-                ui,
-                "Invert",
-                &mut next.invert,
-                false,
-                "Pick what it doesn't",
-            );
-            let blends: Vec<(Blend, &str)> = Blend::ALL.iter().map(|b| (*b, b.label())).collect();
-            rows::choice_d(
-                ui,
-                "Blend Mode",
-                &mut next.blend,
-                &Blend::Override,
-                &blends,
-                "How it combines with the selection ops below it",
-            );
-            selop_kind_rows(ui, &mut next.kind, what, below, active_falloff);
-            moved = move_arrows(ui, n, count);
-            remove = rows::button(ui, "Remove").clicked();
-        });
-        if remove {
-            edit = Some(SelOpEdit::Remove(n));
-        } else if let Some(to) = moved {
-            edit = Some(SelOpEdit::Move(n, to));
-        } else if next != *s {
-            edit = Some(SelOpEdit::Set(n, next));
-        }
-    }
-    let b = ui.button("Add Selection…");
-    (edit, b.clicked().then_some(b.rect))
-}
-
 /// A selection op's own values (its kind's rows), shared by every op
 /// that links it.
-fn selop_kind_rows(
+pub(crate) fn selop_kind_rows(
     ui: &mut Ui,
     kind: &mut SelKind,
     what: &str,
@@ -838,44 +768,7 @@ fn other_rule_rows(
     }
 }
 
-/// A selection row's move arrows; the row's new place when one was clicked.
-fn move_arrows(ui: &mut Ui, n: usize, count: usize) -> Option<usize> {
-    let mut moved = None;
-    // #19: the order matters for Subtract and Multiply. The
-    // steps are listed first to last, top to bottom, so the arrows
-    // point the way the row moves (Steve Hill, Jason's call
-    // 2026-11-25); the glyphs match the Add browser's ⏶/⏷.
-    ui.horizontal(|ui| {
-        ui.gated_ui(
-            crate::unavailable::unless(n > 0, "Already the first"),
-            |ui| {
-                if ui
-                    .small_button("⏶")
-                    .on_hover_text("Move earlier: applied before the step above it")
-                    .clicked()
-                {
-                    moved = Some(n - 1);
-                }
-            },
-        );
-        ui.gated_ui(
-            crate::unavailable::unless(n + 1 < count, "Already the last"),
-            |ui| {
-                if ui
-                    .small_button("⏷")
-                    .on_hover_text("Move later: applied after the step below it")
-                    .clicked()
-                {
-                    moved = Some(n + 1);
-                }
-            },
-        );
-    });
-    moved
-}
-
 pub(crate) const ADD_OPERATOR: &str = "add-operator";
-pub(crate) const ADD_SELECTION: &str = "add-selection";
 
 /// Add Operator's contents (AB §5): every op type in its folder under
 /// Mesh Operations. Unbuilt ops aren't in the table, and folders without
@@ -1038,23 +931,6 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
     };
     crate::icons::Icon::from_slug(slug)
 }
-/// Add Selection Operation's contents: the selection ops, a plain list.
-fn selection_catalog() -> crate::add_browser::Catalog {
-    crate::add_browser::Catalog {
-        roots: vec!["Selection".into()],
-        entries: SelKind::menu()
-            .into_iter()
-            .map(|(label, _)| crate::add_browser::Entry {
-                id: label.into(),
-                label: label.into(),
-                folder: vec!["Selection".into()],
-                icon: Some(crate::icons::Icon::TagSelectionSet),
-            })
-            .collect(),
-        plain: true,
-    }
-}
-
 impl Operandi {
     /// Draws the Add browser `key` while it's open; the id of what was
     /// added, if anything.
@@ -1094,10 +970,11 @@ enum MenuPick {
     Delete(OpRef),
     EditBase(u64, bool),
     Unlink(OpRef, u64),
+    RemoveSel(OpRef, usize),
 }
 impl TreeHooks<OpKey> for Hooks {
     fn has_row_menu(&self, key: OpKey) -> bool {
-        !matches!(key, OpKey::AddFalloff(..))
+        !matches!(key, OpKey::AddFalloff(..) | OpKey::AddSel(..))
     }
     fn row_menu(&mut self, ui: &mut Ui, key: OpKey, _rename: &mut dyn FnMut()) {
         match key {
@@ -1113,6 +990,19 @@ impl TreeHooks<OpKey> for Hooks {
             }
             OpKey::Chain(..) | OpKey::AddFalloff(..) => {
                 ui.weak("Pick (Add Falloff) to add a falloff");
+            }
+            OpKey::Sel(item, op, n) => {
+                if ui
+                    .button("Remove Selection")
+                    .on_hover_text("Unlink this selection; nothing else changes")
+                    .clicked()
+                {
+                    self.picked = Some(MenuPick::RemoveSel(OpRef { item, op }, n));
+                    ui.close();
+                }
+            }
+            OpKey::SelSlot(..) | OpKey::AddSel(..) => {
+                ui.weak("Pick (Add Selection) to add a selection");
             }
             OpKey::Op(item, op) => {
                 let r = OpRef { item, op };
@@ -1290,11 +1180,17 @@ impl Operandi {
                 tip: "On or off".into(),
                 dimmed: false,
             };
-            // MSF-02: its Tool Chain input nested under it.
-            row.disclosure = self.tool_chain_open(item.id, op);
+            // MSS-02, MSF-02: its Selection and Falloffs inputs nested
+            // under it.
+            row.disclosure = self.op_inputs_open(item.id, op);
             rows.push(row);
             if row_open(&rows) {
-                self.tool_chain_rows(item.id, op, &mut rows);
+                if op.kind.takes_selection() {
+                    self.selection_slot_rows(item.id, op, &mut rows);
+                }
+                if operandi_core::meshop_tool_chain::takes_falloff(op.kind.type_id()) {
+                    self.tool_chain_rows(item.id, op, &mut rows);
+                }
             }
         }
         let mut base = TreeRow::new(OpKey::Base(item.id), 0, "Base Mesh", 2);
@@ -1332,6 +1228,7 @@ impl Operandi {
                     operandi_core::meshop_tool_chain::FalloffEdit::Unlink { op, falloff },
                 )));
             }
+            Some(MenuPick::RemoveSel(op, n)) => self.remove_selection_row(op, n),
             None => {}
         }
     }
@@ -1351,8 +1248,8 @@ impl Operandi {
                 key: OpKey::Op(item, op),
                 ..
             } => {
-                if !self.mesh_stack_toggled.remove(&(item, op)) {
-                    self.mesh_stack_toggled.insert((item, op));
+                if !self.mesh_stack_toggled.toggled.remove(&(item, op)) {
+                    self.mesh_stack_toggled.toggled.insert((item, op));
                 }
             }
             TreeEvent::Toggle {
@@ -1385,7 +1282,14 @@ impl Operandi {
                     },
                 )));
             }
-            // #118 F-8: a falloff row dropped among its own op's rows.
+            // MSS-10: a selection row's eye is its Enable.
+            TreeEvent::Toggle {
+                key: OpKey::Sel(item, op, n),
+                ..
+            } => self.toggle_selection_row(OpRef { item, op }, n),
+            TreeEvent::Drop { keys, at, .. } if matches!(keys.as_slice(), [OpKey::Sel(..)]) => {
+                self.drop_selection_row(&keys, at);
+            }
             // #118 F-8: a falloff row dropped among its own op's rows.
             TreeEvent::Drop { keys, at, .. } if matches!(keys.as_slice(), [OpKey::Falloff(..)]) => {
                 self.drop_falloff_row(&keys, at, ops);
@@ -1398,7 +1302,25 @@ impl Operandi {
     /// A click on a Mesh Stack row: selects it, or opens Add Falloff.
     fn mesh_stack_click(&mut self, ui: &Ui, key: OpKey) {
         let row = match key {
-            OpKey::Op(item, op) | OpKey::Chain(item, op) => OpRow { item, op: Some(op) },
+            OpKey::Op(item, op) | OpKey::Chain(item, op) | OpKey::SelSlot(item, op) => {
+                OpRow { item, op: Some(op) }
+            }
+            OpKey::Sel(item, op, n) => {
+                self.pick_op_selection(OpRef { item, op }, n);
+                return;
+            }
+            OpKey::AddSel(item, op) => {
+                let at = ui
+                    .ctx()
+                    .pointer_latest_pos()
+                    .unwrap_or_else(|| ui.max_rect().center());
+                self.run(Command::MeshOpSelect(Some(OpRow { item, op: Some(op) })));
+                self.open_add_selection(
+                    OpRef { item, op },
+                    egui::Rect::from_center_size(at, egui::vec2(1., 1.)),
+                );
+                return;
+            }
             OpKey::Base(item) => OpRow { item, op: None },
             OpKey::Falloff(item, op, falloff) => {
                 self.pick_op_falloff(OpRef { item, op }, falloff);
@@ -1419,6 +1341,7 @@ impl Operandi {
         };
         if matches!(key, OpKey::Op(..)) {
             self.mesh_stack_falloff = None;
+            self.mesh_stack_toggled.selection = None;
         }
         self.run(Command::MeshOpSelect(Some(row)));
     }
@@ -1534,12 +1457,19 @@ impl Operandi {
         let Some((item, op)) = self.selected_mesh_op() else {
             return;
         };
-        if let Some((_, falloff)) = self.op_falloff_tabs().into_iter().find(|(n, _)| n == tab) {
-            self.falloff_item_rows(ui, falloff, Some(OpRef { item: item.id, op }));
-            return;
+        let r = OpRef { item: item.id, op };
+        if let Some((_, n)) = self.op_selection_tabs().into_iter().find(|(n, _)| n == tab) {
+            self.selection_row_tab(ui, r, n);
+        } else if let Some((_, falloff)) =
+            self.op_falloff_tabs().into_iter().find(|(n, _)| n == tab)
+        {
+            self.falloff_item_rows(ui, falloff, Some(r));
+        } else {
+            let evaluated = self.editor.stack_result(item.id);
+            self.mesh_op_properties(ui, &item, evaluated.as_ref());
         }
-        let evaluated = self.editor.stack_result(item.id);
-        self.mesh_op_properties(ui, &item, evaluated.as_ref());
+        // MSS-20: the Add Selection browser, from the list or the op's tab.
+        self.add_selection_browser(ui.ctx());
     }
 
     /// The selected op's Properties (MO-19). A drag is one undo step.
@@ -1617,7 +1547,7 @@ impl Operandi {
         let mut open_editor: Option<(String, String)> = None;
         let mut changes = serde_json::Map::new();
         let mut index_edit = None;
-        let mut selop_edit = None;
+        let mut picked_row = None;
         let mut selop_open: Option<egui::Rect> = None;
         let mut dragged = false;
         let mut blend_commands = Vec::new();
@@ -1668,8 +1598,7 @@ impl Operandi {
             (blend_commands, blend_dragged) = (commands, blend_drag);
             dragged |= python_drag;
             if op.kind.takes_selection() {
-                (index_edit, selop_edit, selop_open) =
-                    self.op_selection_section(ui, op, &stack.ops[..index]);
+                (index_edit, picked_row, selop_open) = self.op_selection_section(ui, op);
             }
         });
         let op_label = operandi_core::mesh_stack::op_labels(&stack.ops)[index].clone();
@@ -1681,7 +1610,7 @@ impl Operandi {
                 changes,
                 dragged,
                 index_edit,
-                selop_edit,
+                picked_row,
                 selop_open,
                 open_editor,
                 blend_commands,
@@ -1807,11 +1736,10 @@ impl Operandi {
         &self,
         ui: &mut Ui,
         op: &operandi_core::mesh_stack::MeshOp,
-        below: &[operandi_core::mesh_stack::MeshOp],
-    ) -> (Option<IndexEdit>, Option<SelOpEdit>, Option<egui::Rect>) {
+    ) -> (Option<IndexEdit>, Option<usize>, Option<egui::Rect>) {
         use crate::form::rows;
         let mut index_edit = None;
-        let mut selop_edit = None;
+        let mut picked_row = None;
         let mut selop_open = None;
         rows::section(ui, "Selection", false, |ui| {
             let sel_rows = op.selection_rows(&self.editor.scene.selection_items);
@@ -1856,12 +1784,10 @@ impl Operandi {
                  the topology. To set them, select the row below this operation, pick \
                  polygons in the viewport, then select this operation again.",
             );
-            let active = self.editor.primitive_weights();
-            let (edit, open) = selection_ops(ui, op, &sel_rows, below, active.as_ref());
-            selop_edit = edit;
-            selop_open = open;
+            // MSS-03: each row's settings are on its own tab.
+            (picked_row, selop_open) = self.op_selection_list(ui, op);
         });
-        (index_edit, selop_edit, selop_open)
+        (index_edit, picked_row, selop_open)
     }
 
     /// Runs what the op's Properties changed this frame. A drag is one
@@ -1871,7 +1797,7 @@ impl Operandi {
             changes,
             dragged,
             index_edit,
-            mut selop_edit,
+            picked_row,
             selop_open,
             open_editor,
             blend_commands,
@@ -1898,26 +1824,12 @@ impl Operandi {
         if let Some(edit) = index_edit {
             self.run(Command::MeshOpIndex { op: r, edit });
         }
+        // MSS-03, MSS-20: a row's tab, or the Add Selection browser.
+        if let Some(n) = picked_row {
+            self.pick_op_selection(r, n);
+        }
         if let Some(rect) = selop_open {
-            let entry = self
-                .add_browsers
-                .entry(ADD_SELECTION)
-                .or_insert_with(|| (Default::default(), egui::Rect::NOTHING));
-            entry.0.open = !entry.0.open;
-            entry.1 = rect;
-        }
-        // AB-01: Add Selection Operation, a plain filtered list.
-        if let Some(id) = self.show_add_browser(
-            ui.ctx(),
-            ADD_SELECTION,
-            "Add Selection Operation",
-            selection_catalog(),
-        ) && let Some((_, kind)) = SelKind::menu().into_iter().find(|(l, _)| *l == id)
-        {
-            selop_edit = Some(SelOpEdit::Add(SelOp::new(kind)));
-        }
-        if let Some(edit) = selop_edit {
-            self.run(Command::MeshOpSelOp { op: r, edit });
+            self.open_add_selection(r, rect);
         }
         if changes.is_empty() {
             if !ui.input(|i| i.pointer.any_down()) {
@@ -2183,7 +2095,7 @@ struct OpEdits {
     changes: serde_json::Map<String, serde_json::Value>,
     dragged: bool,
     index_edit: Option<IndexEdit>,
-    selop_edit: Option<SelOpEdit>,
+    picked_row: Option<usize>,
     selop_open: Option<egui::Rect>,
     open_editor: Option<(String, String)>,
     blend_commands: Vec<Command>,

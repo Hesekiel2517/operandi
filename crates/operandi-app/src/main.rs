@@ -111,9 +111,9 @@ use items::vertex_maps_ui_tests;
 #[allow(unused_imports)]
 use items::{
     create_utility, duplicate_item_rows, groups_ui, item_common_ui, item_extras_ui, item_list_ui,
-    item_transform_ui, items_tree, mesh_stack_falloff_ui, mesh_stack_ui, meshblend_ui,
-    replica_rows, replicator_ui, rich_text_editor_ui, splat_ui, statistics_ui, vertex_normal_ui,
-    volume_ui,
+    item_transform_ui, items_tree, mesh_stack_falloff_ui, mesh_stack_selection_ui, mesh_stack_ui,
+    meshblend_ui, replica_rows, replicator_ui, rich_text_editor_ui, splat_ui, statistics_ui,
+    vertex_normal_ui, volume_ui,
 };
 #[cfg(test)]
 #[allow(unused_imports)]
@@ -824,9 +824,10 @@ struct Operandi {
     /// The Tool Chain falloff picked in the Mesh Stack list, with its op
     /// (mesh_stack_falloff_ui.rs): its handles show in the view.
     mesh_stack_falloff: Option<(operandi_core::mesh_stack_editor::OpRef, u64)>,
-    /// Op rows whose Tool Chain is shown the other way from the default
-    /// (open when the op has a falloff, else closed), as (item, op).
-    mesh_stack_toggled: std::collections::HashSet<(u64, u64)>,
+    /// The Mesh Stack list's input rows: which ops show their Selection and
+    /// Falloffs the other way from the default, the Add Selection
+    /// browser's op and the picked selection row (mesh_stack_selection_ui.rs).
+    mesh_stack_toggled: mesh_stack_selection_ui::StackInputs,
     /// The open text editor window for an op's long text (#160;
     /// rich_text_editor_ui.rs).
     text_editor: Option<rich_text_editor_ui::TextEditorWindow>,

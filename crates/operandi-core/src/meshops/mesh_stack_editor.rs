@@ -65,6 +65,9 @@ pub const DIRECT_EDIT_REFUSED: &str =
 #[derive(Clone, Debug, PartialEq)]
 pub enum SelOpEdit {
     Add(SelOp),
+    /// Link selection item `id`, already in the scene, on top with a new
+    /// row's settings (MSS-20/21: Existing in the Add browser).
+    Link(u64),
     /// Replace the `n`th (bottom = 0).
     Set(usize, SelOp),
     Remove(usize),
@@ -545,6 +548,19 @@ impl Editor {
                 self.stack_mut(r.item).ops[i]
                     .selection
                     .push(SelLink::with_settings(id, &s));
+                label
+            }
+            SelOpEdit::Link(id) => {
+                let shared = self
+                    .scene
+                    .selection_items
+                    .get(id)
+                    .ok_or("That selection item doesn't exist")?;
+                crate::meshop_selection_items::check_on(&stack.ops, i, &shared.kind)?;
+                let label = format!("Link {}", shared.name);
+                // A new row's settings for its kind (MSS-10).
+                let row = SelLink::with_settings(id, &SelOp::new(shared.kind.clone()));
+                self.stack_mut(r.item).ops[i].selection.push(row);
                 label
             }
             SelOpEdit::Set(n, s) => {

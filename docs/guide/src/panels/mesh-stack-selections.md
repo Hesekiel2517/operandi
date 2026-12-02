@@ -11,12 +11,31 @@ random edges.
 ## Selections are their own items
 
 Each selection step is an item of the scene, linked into the step that
-uses it. A step's **Selection** section lists its selection steps in
-the order they apply, its **Select by Index** among them. **Enable**,
-**Invert** and **Blend Mode** belong to the row under that step, not to
-the selection itself. A new row starts on, not inverted, with **Blend
-Mode** **Add** (Select Symmetric and Select Conditional Loop start on
-**Override**, so they still mean what their names say).
+uses it. In the **Mesh Stack** list, a step that takes a selection has a
+**Selection** row under it (open the step's arrow when it has none yet).
+Under it are the step's selections, top to bottom in the order they
+stack, the same way as the steps themselves: the bottom one runs first.
+Last comes **(Add Selection)**.
+
+- **(Add Selection)** opens the Add browser. **New** has every selection
+  type; **Existing** has the selections already in the scene, so two
+  steps (on the same mesh or on different ones) can share one. A shared
+  selection's row says **shared by** and how many steps use it; changing
+  its values changes it for all of them.
+- The eye on a selection's row turns it on or off. Drag a row to change
+  the order.
+- Click a selection's row and **Properties** shows its own tab, named
+  after it, beside the step's tab. **Selection Row** holds **Enable**,
+  **Invert** and **Blend Mode**, which belong to that row under that
+  step, not to the selection itself, so a shared selection can **Add**
+  on one step and **Subtract** on another. **Remove Selection** takes the
+  row out. Below, **Selection** holds the selection's own values.
+- The step's own tab lists its selections; click one to bring its tab
+  up, or use **Add Selection…**.
+
+A new row starts on, not inverted, with **Blend Mode** **Add** (Select
+Symmetric and Select Conditional Loop start on **Override**, so they
+still mean what their names say).
 
 Removing a row takes out only the link. Deleting the step, or the mesh,
 deletes the selections nothing else uses. A copy of a mesh gets its own
@@ -121,12 +140,11 @@ that picks nothing leaves the mesh as it is.
 
 ## Order
 
-Selection steps are listed in the order they apply, first at the top
-(starting from nothing), each
-combining by its **Blend Mode**. For **Subtract** and **Multiply** the order
-changes the result. The ⏶ and ⏷ arrows on a step move it earlier (up the
-list) or later (down the list). Scripts use
-`selop.edit index:<n> position:<m>`.
+Selections stack bottom first, starting from nothing, each combining
+with the ones below it by its **Blend Mode**. For **Subtract** and
+**Multiply** the order changes the result: drag a row in the Mesh Stack
+list to move it. Scripts use `selop.edit index:<n> position:<m>`, where
+`0` is the bottom row.
 
 ## Related
 
