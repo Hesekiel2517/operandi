@@ -49,5 +49,9 @@ volume draw tests. The `gpu_chunks` tests are among the slowest.
   Smaller items are built at their places. Don't assume an item's cached
   points are world points: go through `ItemGeometry::built` and the
   placement the cache returns.
+- **Big meshes out of view aren't drawn** (`viewport/out_of_view.rs`):
+  the view's `WorldDraw` lists them as `LookGroup::Hidden`, so every pass
+  skips them. A new pass that must reach beyond the view (as shadows do)
+  needs its own rule there.
 - The real Apple GPU is only exercised by the Mac merge check; cloud CI
   runs without one.

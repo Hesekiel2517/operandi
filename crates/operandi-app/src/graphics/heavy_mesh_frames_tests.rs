@@ -320,6 +320,28 @@ fn instanced_big_mesh_frames() {
     memory(&mut a, "with_instances");
     let mut still: Vec<f64> = (0..10).map(|_| b.frame(&mut a, vec![])).collect();
     report("instances/still", &mut still);
+    // The frame's own work, apart from the wait for the card to draw it.
+    let mut work: Vec<f64> = (0..10)
+        .map(|_| {
+            let t = std::time::Instant::now();
+            std::hint::black_box(crate::tests::draw(&mut a, &b.ctx, b.size, vec![]));
+            let work = crate::perf_drags_tests::ms(t);
+            let _ = b
+                .device
+                .poll(egui_wgpu::wgpu::PollType::wait_indefinitely());
+            work
+        })
+        .collect();
+    report("instances/still_work", &mut work);
+    // What the card spends on the wire: the same frame without it.
+    let shown = a.display.settings;
+    a.display.settings.active.overlay = view_display::Overlay::None;
+    a.display.settings.inactive.overlay = view_display::Overlay::None;
+    b.frame(&mut a, vec![]);
+    let mut plain: Vec<f64> = (0..10).map(|_| b.frame(&mut a, vec![])).collect();
+    report("instances/still_no_wire", &mut plain);
+    a.display.settings = shown;
+    b.frame(&mut a, vec![]);
     let mut orbit: Vec<f64> = (0..30)
         .map(|_| {
             a.camera.yaw += std::f64::consts::TAU / 120.;

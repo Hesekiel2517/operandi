@@ -5254,3 +5254,10 @@ Beyond Modo, after the idea of Taz's skeleton kit (docs/DEPENDENCIES.md).
 - The picking surface built a world-space part per item, and again whenever the item moved: with nine items showing the 486k-quad model, 2.6-2.9 s at the first hover, and 0.35 s when a tool was dropped after moving one.
 - A mesh of 25,000 polygons or more now has one part in its own space, shared by every item that shows it; rays are taken into that space, so hits and distances are as before. First hover 0.5 s (the one part), 25-45 ms after a move.
 - Unchanged: smaller meshes and mirrored items (parts at their places). Not done: snapping's own hiding surfaces (`snap_service.rs` `cage`, the snap occluder) are still built whole in world space at a drag with snapping on.
+
+## 2026-12-02 — Big meshes out of view aren't drawn (branch big-scene-out-of-view)
+
+- With the builds shared, a frame of nine items showing the 486k-quad model was 2 ms of the app's work and 21 ms of the graphics card drawing 8.7M triangles, on screen or not. A mesh of 25,000 polygons or more whose box lies wholly outside a view is now left out of that view's drawing (kept on the card, drawn again the moment it is back): orbiting with one of the nine in view went from 22 ms to 11 ms a frame, dragging from 22 to 10.
+- Not while the view draws shadows (an item out of view may cast one into it) or in the Advanced style (displacement moves a surface out of its mesh's box). Smaller items are never left out: they share draw calls, which leaving some out would break up.
+- What is left when everything is in view is the card's vertex work: every triangle carries three corners of its own (unindexed). Indexed drawing or a lighter far-away form would be the next step; not started.
+
