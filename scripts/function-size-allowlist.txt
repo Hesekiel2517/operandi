@@ -228,7 +228,6 @@
 162 crates/operandi-core/src/polygons/polygon.rs edit_polygons
 168 crates/operandi-core/src/polygons/polygon_merge.rs hole_free_pieces
 155 crates/operandi-core/src/polygons/polygon_merge.rs remap_mesh
-324 crates/operandi-core/src/polygons/polygon_subdivide.rs unsubdivide_once
 157 crates/operandi-core/src/polygons/polygon_triple.rs remap_mesh
 192 crates/operandi-core/src/polygons/reduction.rs reduce_planar_disk
 204 crates/operandi-core/src/polygons/reduction_qem.rs build

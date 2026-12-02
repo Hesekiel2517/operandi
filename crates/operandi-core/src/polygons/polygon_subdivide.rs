@@ -1342,13 +1342,31 @@ pub fn unsubdivide_polygons(
     Ok((current, faces.into_iter().map(|f| f as u32).collect()))
 }
 
-fn unsubdivide_once(
-    mesh: &Mesh,
-    work: &[usize],
-    options: &UnsubdivideOptions,
-) -> Result<(Mesh, Vec<u32>)> {
-    const NOT_FOUND: &str =
-        "UnSubdivide couldn't find groups of four quads around a centre point; nothing changed";
+const NOT_FOUND: &str =
+    "UnSubdivide couldn't find groups of four quads around a centre point; nothing changed";
+
+/// One UnSubdivide step's working tables.
+struct Unsub<'a> {
+    mesh: &'a Mesh,
+    work: &'a [usize],
+    options: &'a UnsubdivideOptions,
+    in_work: Vec<bool>,
+    /// Surface polygons at each point, whole mesh.
+    around: Vec<Vec<usize>>,
+    counts: std::rc::Rc<crate::topology_cache::EdgeCounts>,
+    valence: Vec<u32>,
+    /// The work quads on each edge.
+    edge_work: FxHashMap<(u32, u32), Vec<usize>>,
+    /// centre[f]: the corner position (0..4) of f's centre point.
+    centre: Vec<usize>,
+    role: Vec<Option<Role>>,
+}
+
+fn unsub_tables<'a>(
+    mesh: &'a Mesh,
+    work: &'a [usize],
+    options: &'a UnsubdivideOptions,
+) -> Unsub<'a> {
     let n_points = mesh.vertices.len();
     let mut in_work = vec![false; mesh.faces.len()];
     for &f in work {
@@ -1375,329 +1393,382 @@ fn unsubdivide_once(
                 .push(f);
         }
     }
-    // centre[f]: the corner position (0..4) of f's centre point.
-    let mut centre = vec![usize::MAX; mesh.faces.len()];
-    let mut role: Vec<Option<Role>> = vec![None; n_points];
-    let mut seen = vec![false; mesh.faces.len()];
-    for &seed in work {
-        if seen[seed] {
-            continue;
-        }
-        // The connected piece of work quads around `seed`.
-        let mut component = Vec::new();
-        let mut queue = VecDeque::from([seed]);
-        seen[seed] = true;
-        while let Some(f) = queue.pop_front() {
-            component.push(f);
-            let v = &mesh.faces[f].vertices;
-            for i in 0..4 {
-                for &g in &edge_work[&edge_key(v[i], v[(i + 1) % 4])] {
-                    if !seen[g] {
-                        seen[g] = true;
-                        queue.push_back(g);
+    Unsub {
+        mesh,
+        work,
+        options,
+        in_work,
+        around,
+        counts,
+        valence,
+        edge_work,
+        centre: vec![usize::MAX; mesh.faces.len()],
+        role: vec![None; n_points],
+    }
+}
+
+impl Unsub<'_> {
+    /// Labels every connected piece of work quads: each quad's centre
+    /// corner and each point's role.
+    fn label(&mut self) -> Result<()> {
+        let (mesh, work, options) = (self.mesh, self.work, self.options);
+        let (edge_work, around) = (&self.edge_work, &self.around);
+        let (in_work, valence) = (&self.in_work, &self.valence);
+        let (centre, role) = (&mut self.centre, &mut self.role);
+        let mut seen = vec![false; mesh.faces.len()];
+        for &seed in work {
+            if seen[seed] {
+                continue;
+            }
+            // The connected piece of work quads around `seed`.
+            let mut component = Vec::new();
+            let mut queue = VecDeque::from([seed]);
+            seen[seed] = true;
+            while let Some(f) = queue.pop_front() {
+                component.push(f);
+                let v = &mesh.faces[f].vertices;
+                for i in 0..4 {
+                    for &g in &edge_work[&edge_key(v[i], v[(i + 1) % 4])] {
+                        if !seen[g] {
+                            seen[g] = true;
+                            queue.push_back(g);
+                        }
                     }
                 }
             }
-        }
-        // Try each choice of the seed's centre corner; keep the first one
-        // that labels the whole piece consistently and passes the hints,
-        // preferring one that puts odd-valence points at original corners.
-        let mut best: Option<((std::cmp::Reverse<usize>, usize), Labels)> = None;
-        for c0 in 0..4 {
-            let Some(labels) = label_component(mesh, &component, seed, c0, &edge_work) else {
-                continue;
-            };
-            let (centres, roles) = &labels;
-            let Some(hint_breaks) =
-                groups_valid(mesh, centres, roles, &around, &in_work, &valence, options)
-            else {
-                continue;
-            };
-            let score = roles
-                .iter()
-                .filter(|&(&v, &r)| {
-                    let boundary = around[v as usize].len() != valence[v as usize] as usize;
-                    let irregular = if boundary {
-                        valence[v as usize] != 3
-                    } else {
-                        valence[v as usize] != 4
-                    };
-                    irregular && r == Role::Original
-                })
-                .count();
-            // Fewest hint breaks first, then odd-valence points at
-            // original corners.
-            let rank = (std::cmp::Reverse(hint_breaks), score);
-            if best.as_ref().is_none_or(|(r, _)| rank > *r) {
-                best = Some((rank, labels));
-            }
-        }
-        let (_, (centres, roles)) = best.ok_or(NOT_FOUND)?;
-        for (f, c) in centres {
-            centre[f] = c;
-        }
-        for (v, r) in roles {
-            role[v as usize] = Some(r);
-        }
-    }
-
-    // New positions for the original points (SUB-41; Flat keeps them).
-    let p = |v: u32| mesh.vertices[v as usize];
-    let mut vertices = mesh.vertices.clone();
-    if !options.flat {
-        let originals: Vec<u32> = (0..n_points as u32)
-            .filter(|&v| role[v as usize] == Some(Role::Original))
-            .collect();
-        // Per original point: its edge-point and centre-point neighbours.
-        let neighbours = |v: u32| -> (Vec<u32>, Vec<u32>) {
-            let mut edges = BTreeSet::new();
-            let mut centres = BTreeSet::new();
-            for &f in &around[v as usize] {
-                if !in_work[f] {
+            // Try each choice of the seed's centre corner; keep the first one
+            // that labels the whole piece consistently and passes the hints,
+            // preferring one that puts odd-valence points at original corners.
+            let mut best: Option<((std::cmp::Reverse<usize>, usize), Labels)> = None;
+            for c0 in 0..4 {
+                let Some(labels) = label_component(mesh, &component, seed, c0, edge_work) else {
                     continue;
-                }
-                let q = &mesh.faces[f].vertices;
-                let at = q.iter().position(|&x| x == v).expect("corner");
-                edges.insert(q[(at + 1) % 4]);
-                edges.insert(q[(at + 3) % 4]);
-                centres.insert(q[(at + 2) % 4]);
-            }
-            (edges.into_iter().collect(), centres.into_iter().collect())
-        };
-        let interior = |v: u32| {
-            around[v as usize].iter().all(|&f| in_work[f])
-                && neighbours(v)
-                    .0
-                    .iter()
-                    .all(|&e| counts.get(&edge_key(v, e)).copied().unwrap_or(0) == 2)
-        };
-        let mut solved: Vec<Option<DVec3>> = vec![None; n_points];
-        let mut pending = Vec::new();
-        for &v in &originals {
-            let (edges, centres) = neighbours(v);
-            if interior(v) {
-                let n = around[v as usize].len() as f64;
-                if n as usize == 3 {
-                    pending.push(v);
+                };
+                let (centres, roles) = &labels;
+                let Some(hint_breaks) =
+                    groups_valid(mesh, centres, roles, around, in_work, valence, options)
+                else {
                     continue;
-                }
-                let e = edges.iter().map(|&x| p(x)).sum::<DVec3>() / edges.len() as f64;
-                let f = centres.iter().map(|&x| p(x)).sum::<DVec3>() / centres.len() as f64;
-                // Exact inverse of (F + 2R + (n - 3)P) / n: the original edge
-                // midpoints average to R = 2E - F.
-                solved[v as usize] = Some((n * p(v) - 4. * e + f) / (n - 3.));
-            } else {
-                // Border: P' = 3/4 P + 1/8 (P_l + P_r) and border edge
-                // points are midpoints, so P = 2P' - (E_l + E_r) / 2.
-                let border: Vec<u32> = edges
+                };
+                let score = roles
                     .iter()
-                    .copied()
-                    .filter(|&e| {
-                        edge_work.get(&edge_key(v, e)).map_or(0, Vec::len) == 1
-                            || counts.get(&edge_key(v, e)).copied().unwrap_or(0) == 1
+                    .filter(|&(&v, &r)| {
+                        let boundary = around[v as usize].len() != valence[v as usize] as usize;
+                        let irregular = if boundary {
+                            valence[v as usize] != 3
+                        } else {
+                            valence[v as usize] != 4
+                        };
+                        irregular && r == Role::Original
                     })
-                    .collect();
-                solved[v as usize] = Some(if border.len() == 2 {
-                    2. * p(v) - (p(border[0]) + p(border[1])) / 2.
-                } else {
-                    p(v)
-                });
-            }
-        }
-        // Valence 3: the step can't be inverted from the point alone. Use
-        // P_a + P_b = 4E - C1 - C2 from a solved neighbour across each edge
-        // point; with none (a cube), the parallelogram estimate 3P' - 2F
-        // (exact when the original quads are parallelograms; SUBT-Q04).
-        let across = |v: u32, e: u32| -> Option<(u32, DVec3)> {
-            let mut other = None;
-            let mut cs = Vec::new();
-            for &f in &around[e as usize] {
-                if !in_work[f] {
-                    continue;
-                }
-                let q = &mesh.faces[f].vertices;
-                let at = q.iter().position(|&x| x == e).expect("corner");
-                for o in [q[(at + 1) % 4], q[(at + 3) % 4]] {
-                    if role[o as usize] == Some(Role::Original) && o != v {
-                        other = Some(o);
-                    }
-                    if role[o as usize] == Some(Role::Centre) && !cs.contains(&o) {
-                        cs.push(o);
-                    }
+                    .count();
+                // Fewest hint breaks first, then odd-valence points at
+                // original corners.
+                let rank = (std::cmp::Reverse(hint_breaks), score);
+                if best.as_ref().is_none_or(|(r, _)| rank > *r) {
+                    best = Some((rank, labels));
                 }
             }
-            let o = other?;
-            (cs.len() == 2).then(|| (o, 4. * p(e) - p(cs[0]) - p(cs[1])))
-        };
-        loop {
-            let mut progress = false;
-            pending.retain(|&v| {
-                let (edges, _) = neighbours(v);
-                let known: Vec<DVec3> = edges
-                    .iter()
-                    .filter_map(|&e| across(v, e))
-                    .filter_map(|(o, s)| solved[o as usize].map(|po| s - po))
-                    .collect();
-                if known.is_empty() {
-                    return true;
-                }
-                solved[v as usize] =
-                    Some(known.iter().copied().sum::<DVec3>() / known.len() as f64);
-                progress = true;
-                false
-            });
-            if !progress || pending.is_empty() {
-                break;
+            let (_, (centres, roles)) = best.ok_or(NOT_FOUND)?;
+            for (f, c) in centres {
+                centre[f] = c;
+            }
+            for (v, r) in roles {
+                role[v as usize] = Some(r);
             }
         }
-        for v in pending {
-            let (_, centres) = neighbours(v);
-            let f = centres.iter().map(|&x| p(x)).sum::<DVec3>() / centres.len() as f64;
-            solved[v as usize] = Some(3. * p(v) - 2. * f);
-        }
-        for v in originals {
-            if let Some(x) = solved[v as usize] {
-                vertices[v as usize] = x;
-            }
-        }
+        Ok(())
     }
 
-    // Merge each group: the four quads around a centre point become one quad
-    // through their original corners, in winding order.
-    let mut group_of: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
-    for &f in work {
-        let c = mesh.faces[f].vertices[centre[f]];
-        group_of.entry(c).or_default().push(f);
-    }
-    let mut first_of: FxHashMap<usize, OutFace> = FxHashMap::default();
-    let mut dropped = vec![false; mesh.faces.len()];
-    for children in group_of.values() {
-        let start = *children.iter().min().expect("group has quads");
-        let at = |f: usize, k: usize| mesh.faces[f].vertices[(centre[f] + k) % 4];
-        let mut vs = Vec::with_capacity(4);
-        let mut donors = Vec::with_capacity(4);
-        let mut f = start;
-        // SUB-40b: outline edge points an unselected neighbour still uses
-        // stay, as corners of the merged polygon (an n-gon there), so the
-        // two polygons keep sharing their edge: (point, its two corners).
-        let mut kept: Vec<(u32, u32, u32)> = Vec::new();
-        for _ in 0..4 {
-            let corner = at(f, 2);
-            vs.push(corner);
-            donors.push(Some((f, (centre[f] + 2) % 4)));
-            // The next quad round the centre shares this one's next edge
-            // point as its previous one.
-            let next_edge = at(f, 3);
-            let next = *children
-                .iter()
-                .find(|&&g| at(g, 1) == next_edge)
-                .ok_or(NOT_FOUND)?;
-            if around[next_edge as usize].iter().any(|&g| !in_work[g]) {
-                vs.push(next_edge);
-                donors.push(Some((f, (centre[f] + 3) % 4)));
-                kept.push((next_edge, corner, at(next, 2)));
-            }
-            f = next;
-        }
-        if f != start {
-            return Err(NOT_FOUND.into());
-        }
-        // Flat off: a kept point goes to the middle of its two restored
-        // corners (the inverse of the boundary edge rule), keeping the
-        // shared edge straight; the neighbour moves with it.
+    /// New positions for the original points (SUB-41; Flat keeps them).
+    fn restored_points(&self) -> Vec<DVec3> {
+        let (mesh, options, n_points) = (self.mesh, self.options, self.mesh.vertices.len());
+        let (edge_work, around, in_work) = (&self.edge_work, &self.around, &self.in_work);
+        let (counts, role) = (&self.counts, &self.role);
+        let p = |v: u32| mesh.vertices[v as usize];
+        let mut vertices = mesh.vertices.clone();
         if !options.flat {
-            for &(point, a, b) in &kept {
-                vertices[point as usize] = (vertices[a as usize] + vertices[b as usize]) / 2.;
-            }
-        }
-        for &c in children {
-            dropped[c] = true;
-        }
-        first_of.insert(
-            start,
-            OutFace {
-                template: start,
-                vertices: vs,
-                donors,
-                blends: Vec::new(),
-            },
-        );
-    }
-    let mut out_faces = Vec::with_capacity(mesh.faces.len() / 4 + 1);
-    let mut merged = Vec::new();
-    let mut gone = BTreeSet::new();
-    for (v, r) in role.iter().enumerate() {
-        if matches!(r, Some(Role::Edge | Role::Centre)) {
-            gone.insert(v as u32);
-        }
-    }
-    for (f, face) in mesh.faces.iter().enumerate() {
-        if let Some(o) = first_of.remove(&f) {
-            merged.push(out_faces.len() as u32);
-            out_faces.push(o);
-        } else if dropped[f] {
-            continue;
-        } else {
-            // SUB-40a: unselected polygons keep their topology (outline
-            // edge points they share stay); shared original points move
-            // with the merged quads because they are the same points.
-            out_faces.push(OutFace::copy(mesh, f, face.vertices.clone()));
-        }
-    }
-    let mut out = rebuild(mesh, vertices, out_faces, &[], "UnSubdivide")?;
-    // Edge weights on merged edges: the larger half's weight, plus the 0.1
-    // a Catmull-Clark Subdivide took off (provisional, SUBT-Q02).
-    let weight: BTreeMap<(u32, u32), f64> = mesh
-        .attributes
-        .creases
-        .iter()
-        .map(|c| (edge_key(c.a, c.b), c.weight))
-        .collect();
-    let mut restored = Vec::new();
-    for &f in &merged {
-        let q = out.faces[f as usize].vertices.clone();
-        for i in 0..q.len() {
-            let (a, b) = (q[i], q[(i + 1) % q.len()]);
-            // A side running to a kept outline point is an old edge; it
-            // keeps its own weight.
-            if role[a as usize] == Some(Role::Edge) || role[b as usize] == Some(Role::Edge) {
-                continue;
-            }
-            // The edge point between a and b in the old mesh.
-            let mid = around[a as usize].iter().find_map(|&g| {
-                let v = &mesh.faces[g].vertices;
-                let at = v.iter().position(|&x| x == a)?;
-                [v[(at + 1) % v.len()], v[(at + v.len() - 1) % v.len()]]
-                    .into_iter()
-                    .find(|&m| {
-                        role[m as usize] == Some(Role::Edge)
-                            && around[m as usize]
-                                .iter()
-                                .any(|&h| mesh.faces[h].vertices.contains(&b))
-                    })
-            });
-            if let Some(m) = mid {
-                let w = [edge_key(a, m), edge_key(m, b)]
-                    .iter()
-                    .filter_map(|k| weight.get(k))
-                    .copied()
-                    .fold(None, |acc: Option<f64>, w| {
-                        Some(acc.map_or(w, |x| x.max(w)))
-                    });
-                if let Some(w) = w {
-                    let w = if w > 0. { (w + 0.1).min(1.) } else { w };
-                    restored.push(crate::MeshCrease {
-                        a: a.min(b),
-                        b: a.max(b),
-                        weight: w,
+            let originals: Vec<u32> = (0..n_points as u32)
+                .filter(|&v| role[v as usize] == Some(Role::Original))
+                .collect();
+            // Per original point: its edge-point and centre-point neighbours.
+            let neighbours = |v: u32| -> (Vec<u32>, Vec<u32>) {
+                let mut edges = BTreeSet::new();
+                let mut centres = BTreeSet::new();
+                for &f in &around[v as usize] {
+                    if !in_work[f] {
+                        continue;
+                    }
+                    let q = &mesh.faces[f].vertices;
+                    let at = q.iter().position(|&x| x == v).expect("corner");
+                    edges.insert(q[(at + 1) % 4]);
+                    edges.insert(q[(at + 3) % 4]);
+                    centres.insert(q[(at + 2) % 4]);
+                }
+                (edges.into_iter().collect(), centres.into_iter().collect())
+            };
+            let interior = |v: u32| {
+                around[v as usize].iter().all(|&f| in_work[f])
+                    && neighbours(v)
+                        .0
+                        .iter()
+                        .all(|&e| counts.get(&edge_key(v, e)).copied().unwrap_or(0) == 2)
+            };
+            let mut solved: Vec<Option<DVec3>> = vec![None; n_points];
+            let mut pending = Vec::new();
+            for &v in &originals {
+                let (edges, centres) = neighbours(v);
+                if interior(v) {
+                    let n = around[v as usize].len() as f64;
+                    if n as usize == 3 {
+                        pending.push(v);
+                        continue;
+                    }
+                    let e = edges.iter().map(|&x| p(x)).sum::<DVec3>() / edges.len() as f64;
+                    let f = centres.iter().map(|&x| p(x)).sum::<DVec3>() / centres.len() as f64;
+                    // Exact inverse of (F + 2R + (n - 3)P) / n: the original edge
+                    // midpoints average to R = 2E - F.
+                    solved[v as usize] = Some((n * p(v) - 4. * e + f) / (n - 3.));
+                } else {
+                    // Border: P' = 3/4 P + 1/8 (P_l + P_r) and border edge
+                    // points are midpoints, so P = 2P' - (E_l + E_r) / 2.
+                    let border: Vec<u32> = edges
+                        .iter()
+                        .copied()
+                        .filter(|&e| {
+                            edge_work.get(&edge_key(v, e)).map_or(0, Vec::len) == 1
+                                || counts.get(&edge_key(v, e)).copied().unwrap_or(0) == 1
+                        })
+                        .collect();
+                    solved[v as usize] = Some(if border.len() == 2 {
+                        2. * p(v) - (p(border[0]) + p(border[1])) / 2.
+                    } else {
+                        p(v)
                     });
                 }
             }
+            // Valence 3: the step can't be inverted from the point alone. Use
+            // P_a + P_b = 4E - C1 - C2 from a solved neighbour across each edge
+            // point; with none (a cube), the parallelogram estimate 3P' - 2F
+            // (exact when the original quads are parallelograms; SUBT-Q04).
+            let across = |v: u32, e: u32| -> Option<(u32, DVec3)> {
+                let mut other = None;
+                let mut cs = Vec::new();
+                for &f in &around[e as usize] {
+                    if !in_work[f] {
+                        continue;
+                    }
+                    let q = &mesh.faces[f].vertices;
+                    let at = q.iter().position(|&x| x == e).expect("corner");
+                    for o in [q[(at + 1) % 4], q[(at + 3) % 4]] {
+                        if role[o as usize] == Some(Role::Original) && o != v {
+                            other = Some(o);
+                        }
+                        if role[o as usize] == Some(Role::Centre) && !cs.contains(&o) {
+                            cs.push(o);
+                        }
+                    }
+                }
+                let o = other?;
+                (cs.len() == 2).then(|| (o, 4. * p(e) - p(cs[0]) - p(cs[1])))
+            };
+            loop {
+                let mut progress = false;
+                pending.retain(|&v| {
+                    let (edges, _) = neighbours(v);
+                    let known: Vec<DVec3> = edges
+                        .iter()
+                        .filter_map(|&e| across(v, e))
+                        .filter_map(|(o, s)| solved[o as usize].map(|po| s - po))
+                        .collect();
+                    if known.is_empty() {
+                        return true;
+                    }
+                    solved[v as usize] =
+                        Some(known.iter().copied().sum::<DVec3>() / known.len() as f64);
+                    progress = true;
+                    false
+                });
+                if !progress || pending.is_empty() {
+                    break;
+                }
+            }
+            for v in pending {
+                let (_, centres) = neighbours(v);
+                let f = centres.iter().map(|&x| p(x)).sum::<DVec3>() / centres.len() as f64;
+                solved[v as usize] = Some(3. * p(v) - 2. * f);
+            }
+            for v in originals {
+                if let Some(x) = solved[v as usize] {
+                    vertices[v as usize] = x;
+                }
+            }
         }
+        vertices
     }
-    out.attributes.creases.extend(restored);
-    out.attributes.creases.sort_by_key(|c| (c.a, c.b));
-    out.attributes.creases.dedup_by_key(|c| (c.a, c.b));
+
+    /// Merge each group: the four quads around a centre point become one
+    /// quad through their original corners, in winding order. Returns the
+    /// output faces, which of them are merged ones, and the points that go.
+    fn merge_groups(
+        &self,
+        vertices: &mut [DVec3],
+    ) -> Result<(Vec<OutFace>, Vec<u32>, BTreeSet<u32>)> {
+        let (mesh, work, options) = (self.mesh, self.work, self.options);
+        let (around, in_work) = (&self.around, &self.in_work);
+        let (centre, role) = (&self.centre, &self.role);
+        let mut group_of: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
+        for &f in work {
+            let c = mesh.faces[f].vertices[centre[f]];
+            group_of.entry(c).or_default().push(f);
+        }
+        let mut first_of: FxHashMap<usize, OutFace> = FxHashMap::default();
+        let mut dropped = vec![false; mesh.faces.len()];
+        for children in group_of.values() {
+            let start = *children.iter().min().expect("group has quads");
+            let at = |f: usize, k: usize| mesh.faces[f].vertices[(centre[f] + k) % 4];
+            let mut vs = Vec::with_capacity(4);
+            let mut donors = Vec::with_capacity(4);
+            let mut f = start;
+            // SUB-40b: outline edge points an unselected neighbour still uses
+            // stay, as corners of the merged polygon (an n-gon there), so the
+            // two polygons keep sharing their edge: (point, its two corners).
+            let mut kept: Vec<(u32, u32, u32)> = Vec::new();
+            for _ in 0..4 {
+                let corner = at(f, 2);
+                vs.push(corner);
+                donors.push(Some((f, (centre[f] + 2) % 4)));
+                // The next quad round the centre shares this one's next edge
+                // point as its previous one.
+                let next_edge = at(f, 3);
+                let next = *children
+                    .iter()
+                    .find(|&&g| at(g, 1) == next_edge)
+                    .ok_or(NOT_FOUND)?;
+                if around[next_edge as usize].iter().any(|&g| !in_work[g]) {
+                    vs.push(next_edge);
+                    donors.push(Some((f, (centre[f] + 3) % 4)));
+                    kept.push((next_edge, corner, at(next, 2)));
+                }
+                f = next;
+            }
+            if f != start {
+                return Err(NOT_FOUND.into());
+            }
+            // Flat off: a kept point goes to the middle of its two restored
+            // corners (the inverse of the boundary edge rule), keeping the
+            // shared edge straight; the neighbour moves with it.
+            if !options.flat {
+                for &(point, a, b) in &kept {
+                    vertices[point as usize] = (vertices[a as usize] + vertices[b as usize]) / 2.;
+                }
+            }
+            for &c in children {
+                dropped[c] = true;
+            }
+            first_of.insert(
+                start,
+                OutFace {
+                    template: start,
+                    vertices: vs,
+                    donors,
+                    blends: Vec::new(),
+                },
+            );
+        }
+        let mut out_faces = Vec::with_capacity(mesh.faces.len() / 4 + 1);
+        let mut merged = Vec::new();
+        let mut gone = BTreeSet::new();
+        for (v, r) in role.iter().enumerate() {
+            if matches!(r, Some(Role::Edge | Role::Centre)) {
+                gone.insert(v as u32);
+            }
+        }
+        for (f, face) in mesh.faces.iter().enumerate() {
+            if let Some(o) = first_of.remove(&f) {
+                merged.push(out_faces.len() as u32);
+                out_faces.push(o);
+            } else if dropped[f] {
+                continue;
+            } else {
+                // SUB-40a: unselected polygons keep their topology (outline
+                // edge points they share stay); shared original points move
+                // with the merged quads because they are the same points.
+                out_faces.push(OutFace::copy(mesh, f, face.vertices.clone()));
+            }
+        }
+        Ok((out_faces, merged, gone))
+    }
+
+    /// Edge weights on merged edges: the larger half's weight, plus the 0.1
+    /// a Catmull-Clark Subdivide took off (provisional, SUBT-Q02).
+    fn restore_creases(&self, out: &mut Mesh, merged: &[u32]) {
+        let (mesh, around, role) = (self.mesh, &self.around, &self.role);
+        let weight: BTreeMap<(u32, u32), f64> = mesh
+            .attributes
+            .creases
+            .iter()
+            .map(|c| (edge_key(c.a, c.b), c.weight))
+            .collect();
+        let mut restored = Vec::new();
+        for &f in merged {
+            let q = out.faces[f as usize].vertices.clone();
+            for i in 0..q.len() {
+                let (a, b) = (q[i], q[(i + 1) % q.len()]);
+                // A side running to a kept outline point is an old edge; it
+                // keeps its own weight.
+                if role[a as usize] == Some(Role::Edge) || role[b as usize] == Some(Role::Edge) {
+                    continue;
+                }
+                // The edge point between a and b in the old mesh.
+                let mid = around[a as usize].iter().find_map(|&g| {
+                    let v = &mesh.faces[g].vertices;
+                    let at = v.iter().position(|&x| x == a)?;
+                    [v[(at + 1) % v.len()], v[(at + v.len() - 1) % v.len()]]
+                        .into_iter()
+                        .find(|&m| {
+                            role[m as usize] == Some(Role::Edge)
+                                && around[m as usize]
+                                    .iter()
+                                    .any(|&h| mesh.faces[h].vertices.contains(&b))
+                        })
+                });
+                if let Some(m) = mid {
+                    let w = [edge_key(a, m), edge_key(m, b)]
+                        .iter()
+                        .filter_map(|k| weight.get(k))
+                        .copied()
+                        .fold(None, |acc: Option<f64>, w| {
+                            Some(acc.map_or(w, |x| x.max(w)))
+                        });
+                    if let Some(w) = w {
+                        let w = if w > 0. { (w + 0.1).min(1.) } else { w };
+                        restored.push(crate::MeshCrease {
+                            a: a.min(b),
+                            b: a.max(b),
+                            weight: w,
+                        });
+                    }
+                }
+            }
+        }
+        out.attributes.creases.extend(restored);
+        out.attributes.creases.sort_by_key(|c| (c.a, c.b));
+        out.attributes.creases.dedup_by_key(|c| (c.a, c.b));
+    }
+}
+
+fn unsubdivide_once(
+    mesh: &Mesh,
+    work: &[usize],
+    options: &UnsubdivideOptions,
+) -> Result<(Mesh, Vec<u32>)> {
+    let mut unsub = unsub_tables(mesh, work, options);
+    unsub.label()?;
+    let mut vertices = unsub.restored_points();
+    let (out_faces, merged, gone) = unsub.merge_groups(&mut vertices)?;
+    let mut out = rebuild(mesh, vertices, out_faces, &[], "UnSubdivide")?;
+    unsub.restore_creases(&mut out, &merged);
     out.validate()
         .map_err(|e| format!("UnSubdivide produced an invalid mesh ({e}); nothing changed"))?;
     let cleaned = crate::mesh_cleanup::remove_unreferenced(&out, Some(&gone))?;
