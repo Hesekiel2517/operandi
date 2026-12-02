@@ -220,8 +220,10 @@ fn headless_entries_carry_their_arguments() {
     // operandi.groups.* (4), operandi.scene.snapshot and
     // operandi.scene.sample and operandi.itemGroup.add/remove (exporters),
     // operandi.curveDeformer.setCurve / clearCurve / query (curve items),
-    // operandi.cage.add / bind / query (Cage Deformer).
-    assert_eq!(crate::command_exec::specs().count(), 433);
+    // operandi.cage.add / bind / query (Cage Deformer),
+    // operandi.acs.animSpace and the five operandi.acs.space* commands
+    // (ACS3 space switching).
+    assert_eq!(crate::command_exec::specs().count(), 439);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-<!-- help-ids: operandi.acs.rigAdd, operandi.acs.guideFit, operandi.acs.guideMove, operandi.acs.guideMirror, operandi.acs.guideReset, operandi.acs.options, operandi.acs.context, operandi.acs.ikfk, operandi.acs.panelSet, operandi.acs.controllerMove, operandi.acs.controllerScale, operandi.acs.controllerTurn, operandi.acs.build, operandi.acs.bind, operandi.acs.query ; template: tool ; since: 0.1.0 -->
+<!-- help-ids: operandi.acs.rigAdd, operandi.acs.guideFit, operandi.acs.guideMove, operandi.acs.guideMirror, operandi.acs.guideReset, operandi.acs.options, operandi.acs.context, operandi.acs.ikfk, operandi.acs.animSpace, operandi.acs.spaceSet, operandi.acs.spaceAdd, operandi.acs.spaceRemove, operandi.acs.spaceDefault, operandi.acs.spaceAnimated, operandi.acs.panelSet, operandi.acs.controllerMove, operandi.acs.controllerScale, operandi.acs.controllerTurn, operandi.acs.build, operandi.acs.bind, operandi.acs.query ; template: tool ; since: 0.1.0 -->
 # Auto Rig
 
 **Auto Rig** builds a biped skeleton for your character: you fit a set of guides to the character, build the skeleton from them and bind the mesh to it.
@@ -54,6 +54,20 @@ The arms have **Left.Arm_Hand_IK (Ctrl)** at the wrist and **Left.Arm_PoleVector
 ### Switching IK and FK
 
 Select any controller of an arm or leg and click **Switch IK/FK** on the Rig tab. The limb changes mode without moving: switching to FK sets the FK rings to the pose the IK made, and switching to IK brings the hand box (or the whole reverse foot) and the pole to where the FK pose has them. In the Animate context a limb shows only the controllers of its mode: the rings in FK, the hand or foot boxes and the pole in IK. The switch is one undo step; it sets the mode, it doesn't key it yet.
+
+### Switching spaces
+
+Some controllers can change what they follow while you animate. A hand that follows the body can let go of it and stay put in the world, or follow a cup it picks up. This is the controller's **space**.
+
+A controller whose space is **Dynamic** has three or more spaces to pick from: **World**, **Default** (the controller it hangs from, usually the Root) and any items you add. Build Skeleton makes the IK hand boxes, the reverse feet and the elbow and knee poles Dynamic; every other controller starts **Fixed** and simply follows its parent.
+
+1. In the Animate context, select a Dynamic controller, such as the left hand box.
+2. On the Rig tab, open the space flyout (the button under **Switch IK/FK**) and click **Space: World** or **Space: Default**. The controller doesn't move when you switch; from then on it follows the new space.
+3. To follow something else, select the controller, then Shift-click the item to follow, and click **Add Space**. **Remove Space** removes the added space the controller follows now and puts it back on Default. World and Default always stay.
+
+To switch spaces partway through a shot, click **Animated Space** first. The switch is then keyed at the current frame, so frames before it keep the old space: the hand can follow the body until frame 24, then stay where it is. Turning **Animated Space** off removes those keys.
+
+**Dynamic Space** (in the same flyout) turns a controller's space between Fixed and Dynamic. **Set Default Space** makes the item selected after the controller its Default. Both are rig setup, like moving guides. Build Skeleton puts every Dynamic controller back on its Default space and keeps the spaces you added.
 
 ## Stretch controllers
 

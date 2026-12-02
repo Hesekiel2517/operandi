@@ -51,6 +51,8 @@ mod acs3_controllers;
 mod acs3_ik;
 #[path = "acs3_ikfk.rs"]
 mod acs3_ikfk;
+#[path = "acs3_spaces.rs"]
+mod acs3_spaces;
 #[path = "acs3_spline_spine.rs"]
 mod acs3_spline_spine;
 #[path = "acs3_stretch_panels.rs"]

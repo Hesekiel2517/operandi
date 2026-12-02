@@ -1225,6 +1225,29 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `panel` (string, required): The panel: its part (leg.L, arm.R, spine, neck, thumb.L ...), its role (leg.L.panel) or its id.
   - `channel` (string, required): The channel's name (IKStretching).
   - `value` (string, required): The value: a number (0..1 for amounts), or true/false for IndControllersVisible.
+- **`operandi.acs.animSpace`** — Set a controller's Animation Space, one undo step made in Setup. Dynamic adds a Space Switcher whose spaces are World and Default (the controller's parent), on Default, so nothing moves; Fixed removes the switcher and its keys. Build Skeleton makes the IK hands, reverse feet and pole vectors Dynamic.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string): The controller: its id or role (arm.L.ikHand); default the first selected controller.
+  - `space` (string): fixed, dynamic or toggle (default toggle).
+- **`operandi.acs.spaceSet`** — Switch a Dynamic controller's space, one undo step. The switch is compensated: the controller stays where it is and follows the new space from then on. When the space is Animated the switch is keyed (stepped) at the current frame, so earlier frames keep the old space.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string): The controller: its id or role (arm.L.ikHand); default the first selected controller.
+  - `space` (string, required): world, default, a space number (0 World, 1 Default, 2 and up the added parents) or an added parent's name.
+- **`operandi.acs.spaceAdd`** — Add a parent to a Dynamic controller's spaces and switch to it, one undo step, compensated (keyed when Animated). With no parent given, the item selected after the controller is the new parent. A parent it has already is just switched to.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string): The controller: its id or role (arm.L.ikHand); default the first selected controller.
+  - `parent` (string): The new space: an item id, an item name or a controller role (default the item selected after the controller).
+- **`operandi.acs.spaceRemove`** — Remove the space a Dynamic controller follows now, one undo step. World and Default can't be removed. When the space is Animated, the keys that chose it go and later choices renumber; otherwise the controller goes back to Default without moving.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string): The controller: its id or role (arm.L.ikHand); default the first selected controller.
+- **`operandi.acs.spaceDefault`** — Make an item the Default space of a controller, one undo step made in Setup. The Space Switcher is made again with that item as Default (added spaces and the switcher's keys go), on Default, and the controller doesn't move.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string): The controller: its id or role (arm.L.ikHand); default the first selected controller.
+  - `parent` (string): The new Default: an item id, an item name or a controller role (default the item selected after the controller).
+- **`operandi.acs.spaceAnimated`** — Turn a Dynamic controller's space animation on or off, one undo step. On keys the Space Switcher at frame 0 (stepped), so every later switch is keyed and earlier frames keep their space. Off removes the switcher's keys and puts it back to its setup values (Default).
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string): The controller: its id or role (arm.L.ikHand); default the first selected controller.
+  - `on` (boolean): true, false or toggle (default toggle).
 - **`operandi.acs.guideFit`** — Fit the rig's guides to a character mesh (mesh, default the selected mesh), one undo step: the rig stands on the mesh's floor at its centre, its reference size becomes the mesh's height and the guides go to their places; with embed (default true) each guide moves into the middle of the mesh where it is (limb centres, head top, finger and toe tips). Best on a T-pose character facing +Z.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
   - `mesh` (integer): The character's mesh item (default the selected mesh).
@@ -1248,7 +1271,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `shinTwist` (string): Shin twist joints (default 1).
   - `symmetry` (string): Guide symmetry (ACS-31): true, false or toggle.
   - `referenceSize` (number): The character's height in metres; guides scale to it.
-- **`operandi.acs.query`** — Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale) and boundMeshes. rig limits it to one.
+- **`operandi.acs.query`** — Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale), spaces (each Dynamic controller's role, switcher, current space, its spaces World, Default and added ones, and whether it is animated) and boundMeshes. rig limits it to one.
   - `rig` (integer): Only this rig.
 - **`operandi.muscle.add`** — Add a muscle: a mesh item with a Muscle step running from start to end (any two items; default the first two selected, or two new locators 30 cm apart when nothing is selected). Its Rest Length is their distance now. One undo step; the muscle is selected.
   - `start` (integer): The item the muscle starts at (default the first selected item).
