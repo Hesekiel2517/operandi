@@ -10704,9 +10704,9 @@ Leo's Replicators 2.0 spec draft (beyond Modo where marked; built to show Jason 
 
 ## Pen options (spec pen-curves-2026-12-02 PC-10..13, branch pen-options)
 
-- **PC-Q3 U/V Direction across a wall.** Measured only on one 3-segment line: v ran 0 to 1/3 at Offset 0.1 and 0.3. Built: v = 0 on the wall's right side and 1 / (segments of the line) on its left; every point of a rounded corner takes its path point's u. *Provisional.*
-- **PC-Q4 Planar scale.** Built: s = the drawn line's larger X/Y extent (PN13 and PC-pen-wall-uvs-proj0 both fit the line, not the wall outline); no offset. *Provisional* for lines that don't start at the origin.
-- **PC-Q5 Click-only options.** Distance and the three snaps are stored with the reference defaults but greyed; Align/Orient/Local/Corner are stored and editable with no effect (PC-12). Merge keeps its greyed row (shown off: Operandi doesn't merge clicked points yet).
+- **PC-Q8 U/V Direction across a wall.** Measured only on one 3-segment line: v ran 0 to 1/3 at Offset 0.1 and 0.3. Built: v = 0 on the wall's right side and 1 / (segments of the line) on its left; every point of a rounded corner takes its path point's u. *Provisional.*
+- **PC-Q9 Planar scale.** Built: s = the drawn line's larger X/Y extent (PN13 and PC-pen-wall-uvs-proj0 both fit the line, not the wall outline); no offset. *Provisional* for lines that don't start at the origin.
+- **PC-Q10 Click-only options.** Distance and the three snaps are stored with the reference defaults but greyed; Align/Orient/Local/Corner are stored and editable with no effect (PC-12). Merge keeps its greyed row (shown off: Operandi doesn't merge clicked points yet).
 
 ## Bridge parity (2026-12-02, branch bridge-parity, spec bridge-parity-2026-12-02)
 
