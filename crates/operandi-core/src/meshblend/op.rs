@@ -10,7 +10,8 @@ use super::evaluate::{Input, evaluate};
 use super::recipe::Recipe;
 use crate::meshop_types::{Field, FieldKind, OpContext, OpDef, OpNote};
 use crate::{Mesh, Result};
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
 /// What one run made that the app reads back: the strips (the panel's
 /// list) and, per result polygon, its strip as an index into them
@@ -19,15 +20,28 @@ use std::sync::Arc;
 struct Made {
     strips: Vec<super::strips::StripInfo>,
     polygon_strip: Arc<[Option<u32>]>,
-    /// Per result polygon: for a corner patch's polygons, the strips that
-    /// patch joins (sorted); empty for every other polygon.
-    corner_strips: Arc<[Vec<u32>]>,
+    /// The result polygons that belong to a corner patch (made by
+    /// MeshBlend and in no strip), in order. Usually a small share of
+    /// the result, so it is kept as a list, not a flag per polygon.
+    corner_polygons: Arc<[u32]>,
+    /// Per result polygon, the strips its corner patch joins: built the
+    /// first time strip picking asks ([`last_corner_strips`]), not on
+    /// every run, since a Width drag reruns the op every frame.
+    corner_strips: Arc<OnceLock<Arc<[Vec<u32>]>>>,
 }
 
-/// What each recipe last made (keyed by a hash of the op's values; a
-/// cache, never saved).
-static STRIPS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u64, Made>>> =
-    std::sync::LazyLock::new(Default::default);
+/// How many runs' results are kept. Each holds an array as long as the
+/// result has polygons, and a drag makes a new entry every frame (its
+/// values change), so only the latest are worth keeping: one per
+/// MeshBlend item being worked on, with room to spare for items and
+/// tests evaluating at once. (Was up to 256, which during a Width drag
+/// on a big blend kept hundreds of results, each with a corner map,
+/// alive.)
+const MAX_KEPT_RUNS: usize = 32;
+
+/// What the latest runs made, newest last, keyed by a hash of the op's
+/// values (a cache, never saved).
+static STRIPS: LazyLock<Mutex<VecDeque<(u64, Made)>>> = LazyLock::new(Default::default);
 
 fn values_key(values: &serde_json::Value) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -36,16 +50,36 @@ fn values_key(values: &serde_json::Value) -> u64 {
     h.finish()
 }
 
+/// What the op with these values made when it last ran (cheap: the
+/// arrays are shared).
+fn made(values: &serde_json::Value) -> Option<Made> {
+    let key = values_key(values);
+    let runs = STRIPS.lock().ok()?;
+    runs.iter()
+        .rev()
+        .find(|(k, _)| *k == key)
+        .map(|(_, m)| m.clone())
+}
+
+/// Keeps what a run made, replacing an older run of the same values and
+/// dropping the oldest past [`MAX_KEPT_RUNS`].
+fn keep(key: u64, made: Made) {
+    if let Ok(mut runs) = STRIPS.lock() {
+        keep_in(&mut runs, key, made);
+    }
+}
+
+fn keep_in(runs: &mut VecDeque<(u64, Made)>, key: u64, made: Made) {
+    runs.retain(|(k, _)| *k != key);
+    runs.push_back((key, made));
+    while runs.len() > MAX_KEPT_RUNS {
+        runs.pop_front();
+    }
+}
+
 /// The strips the MeshBlend op with these values made when it last ran.
 pub fn last_strips(values: &serde_json::Value) -> Vec<super::strips::StripInfo> {
-    STRIPS
-        .lock()
-        .map(|m| {
-            m.get(&values_key(values))
-                .map(|made| made.strips.clone())
-                .unwrap_or_default()
-        })
-        .unwrap_or_default()
+    made(values).map(|m| m.strips).unwrap_or_default()
 }
 
 /// Per polygon of the result the MeshBlend op with these values last
@@ -54,85 +88,104 @@ pub fn last_strips(values: &serde_json::Value) -> Vec<super::strips::StripInfo> 
 /// has run. The app checks the length against the mesh it picked on, so
 /// a result still being rebuilt (or changed by ops above) picks nothing.
 pub fn last_polygon_strips(values: &serde_json::Value) -> Option<Arc<[Option<u32>]>> {
-    STRIPS
-        .lock()
-        .ok()?
-        .get(&values_key(values))
-        .map(|made| made.polygon_strip.clone())
+    made(values).map(|m| m.polygon_strip)
 }
 
 /// Per polygon of the result the MeshBlend op with these values last
 /// made: for the polygons of a corner patch, the strips that patch joins
 /// (indexes into [`last_strips`], sorted); empty for strip and surface
-/// polygons. `None` before the op has run. The app lights a corner patch
-/// when every strip it joins is selected (#114).
-pub fn last_corner_strips(values: &serde_json::Value) -> Option<Arc<[Vec<u32>]>> {
-    STRIPS
-        .lock()
-        .ok()?
-        .get(&values_key(values))
-        .map(|made| made.corner_strips.clone())
+/// polygons. `mesh` is that result as drawn (its polygons are read for
+/// which touch which); `None` before the op has run, or when `mesh`
+/// doesn't have the run's polygon count. Built once per run, on the
+/// first ask. The app lights a corner patch when every strip it joins
+/// is selected (#114).
+pub fn last_corner_strips(values: &serde_json::Value, mesh: &Mesh) -> Option<Arc<[Vec<u32>]>> {
+    let made = made(values)?;
+    if made.polygon_strip.len() != mesh.faces.len() {
+        return None;
+    }
+    let built = made
+        .corner_strips
+        .get_or_init(|| corner_strips(mesh, &made.polygon_strip, &made.corner_polygons).into());
+    Some(built.clone())
 }
 
-/// For each polygon of `blend`'s result that belongs to a corner patch
-/// (made by MeshBlend, `u32::MAX`, and in no strip), the strips its patch
-/// touches: corner polygons joined by shared edges are one patch, and a
-/// strip touches it when one of its polygons shares an edge with the
-/// patch. Empty for every other polygon.
-fn corner_strips(blend: &super::Blend) -> Vec<Vec<u32>> {
+/// For each polygon of a MeshBlend result that belongs to a corner patch
+/// (`corners`, sorted), the strips its patch touches: corner polygons
+/// joined by shared edges are one patch, and a strip touches it when one
+/// of its polygons (`polygon_strip`) shares an edge with the patch.
+/// Empty for every other polygon. Only the corner polygons' edges are
+/// mapped; the other polygons are only looked up against them.
+fn corner_strips(mesh: &Mesh, polygon_strip: &[Option<u32>], corners: &[u32]) -> Vec<Vec<u32>> {
     use std::collections::{BTreeSet, HashMap};
-    let faces = &blend.mesh.faces;
-    let corner = |f: usize| {
-        blend
-            .origin
-            .get(f)
-            .is_some_and(|o| o.polygon == u32::MAX && o.strip.is_none())
+    let faces = &mesh.faces;
+    let edge = |v: &[u32], i: usize| {
+        let (a, b) = (v[i], v[(i + 1) % v.len()]);
+        (a.min(b), a.max(b))
     };
-    let mut edges: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
-    for (f, face) in faces.iter().enumerate() {
-        let v = &face.vertices;
+    // The corner polygons around each of their edges.
+    let mut around: HashMap<(u32, u32), Vec<u32>> = HashMap::new();
+    for &c in corners {
+        let v = &faces[c as usize].vertices;
         for i in 0..v.len() {
-            let (a, b) = (v[i], v[(i + 1) % v.len()]);
-            edges.entry((a.min(b), a.max(b))).or_default().push(f);
+            around.entry(edge(v, i)).or_default().push(c);
         }
     }
     // Corner polygons into patches (union-find over shared edges).
-    let mut parent: Vec<usize> = (0..faces.len()).collect();
-    fn root(parent: &mut [usize], mut f: usize) -> usize {
-        while parent[f] != f {
-            parent[f] = parent[parent[f]];
-            f = parent[f];
+    let mut parent: HashMap<u32, u32> = corners.iter().map(|&c| (c, c)).collect();
+    fn root(parent: &mut HashMap<u32, u32>, mut c: u32) -> u32 {
+        while parent[&c] != c {
+            let up = parent[&parent[&c]];
+            parent.insert(c, up);
+            c = up;
         }
-        f
+        c
     }
-    for around in edges.values() {
-        let cs: Vec<usize> = around.iter().copied().filter(|&f| corner(f)).collect();
+    for cs in around.values() {
         for w in cs.windows(2) {
             let (a, b) = (root(&mut parent, w[0]), root(&mut parent, w[1]));
-            parent[a.max(b)] = a.min(b);
+            parent.insert(a.max(b), a.min(b));
         }
     }
-    let mut touches: HashMap<usize, BTreeSet<u32>> = HashMap::new();
-    for around in edges.values() {
-        for &c in around.iter().filter(|&&f| corner(f)) {
-            for s in around.iter().filter_map(|&f| blend.origin.get(f)?.strip) {
+    // The strips whose polygons share an edge with each patch.
+    let mut touches: HashMap<u32, BTreeSet<u32>> = HashMap::new();
+    for (f, face) in faces.iter().enumerate() {
+        let Some(strip) = polygon_strip.get(f).copied().flatten() else {
+            continue;
+        };
+        let v = &face.vertices;
+        for i in 0..v.len() {
+            for &c in around.get(&edge(v, i)).into_iter().flatten() {
                 let r = root(&mut parent, c);
-                touches.entry(r).or_default().insert(s);
+                touches.entry(r).or_default().insert(strip);
             }
         }
     }
-    (0..faces.len())
-        .map(|f| {
-            if corner(f) {
-                let r = root(&mut parent, f);
-                touches
-                    .get(&r)
-                    .map_or_else(Vec::new, |s| s.iter().copied().collect())
-            } else {
-                Vec::new()
-            }
-        })
-        .collect()
+    let mut out = vec![Vec::new(); faces.len()];
+    for &c in corners {
+        let r = root(&mut parent, c);
+        if let Some(strips) = touches.get(&r) {
+            out[c as usize] = strips.iter().copied().collect();
+        }
+    }
+    out
+}
+
+/// What a run keeps for the app: the strips, each polygon's strip and
+/// the corner patches' polygons (MeshBlend's own polygons, `u32::MAX`,
+/// in no strip). The corner map itself waits until it is asked for.
+fn made_by(blend: &super::Blend) -> Made {
+    let corner = |o: &super::evaluate::Origin| o.polygon == u32::MAX && o.strip.is_none();
+    Made {
+        strips: blend.strips.clone(),
+        polygon_strip: blend.origin.iter().map(|o| o.strip).collect(),
+        corner_polygons: (0..)
+            .zip(&blend.origin)
+            .filter(|(_, o)| corner(o))
+            .map(|(f, _)| f)
+            .collect(),
+        corner_strips: Default::default(),
+    }
 }
 
 /// The saved type id.
@@ -228,19 +281,7 @@ impl OpDef for MeshBlendOp {
             .map(|l| l.item)
             .collect();
         let blend = evaluate(&recipe, &inputs)?;
-        if let Ok(mut m) = STRIPS.lock() {
-            if m.len() > 256 {
-                m.clear();
-            }
-            m.insert(
-                values_key(values),
-                Made {
-                    strips: blend.strips.clone(),
-                    polygon_strip: blend.origin.iter().map(|o| o.strip).collect(),
-                    corner_strips: corner_strips(&blend).into(),
-                },
-            );
-        }
+        keep(values_key(values), made_by(&blend));
         for n in blend.notes {
             if n.problem && failed.contains(&n.item) {
                 continue;
@@ -286,4 +327,26 @@ pub(crate) fn entries() -> Vec<Arc<dyn OpDef>> {
             hidden("strips"),
         ],
     })]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A drag reruns the op with new values every frame: only the latest
+    /// runs stay, and a rerun of the same values replaces its old entry.
+    #[test]
+    fn only_the_latest_runs_are_kept() {
+        let mut runs = VecDeque::new();
+        for key in 0..(MAX_KEPT_RUNS as u64 * 3) {
+            keep_in(&mut runs, key, Made::default());
+        }
+        assert_eq!(runs.len(), MAX_KEPT_RUNS);
+        assert_eq!(runs.front().map(|r| r.0), Some(MAX_KEPT_RUNS as u64 * 2));
+        let newest = runs.back().map(|r| r.0);
+        keep_in(&mut runs, MAX_KEPT_RUNS as u64 * 2, Made::default());
+        assert_eq!(runs.len(), MAX_KEPT_RUNS);
+        assert_eq!(runs.back().map(|r| r.0), Some(MAX_KEPT_RUNS as u64 * 2));
+        assert_ne!(runs.back().map(|r| r.0), newest);
+    }
 }
