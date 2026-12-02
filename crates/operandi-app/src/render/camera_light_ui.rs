@@ -1544,17 +1544,31 @@ impl Operandi {
     /// Back to an ordinary Perspective view from Camera or Light view.
     pub(crate) fn leave_camera_view(&mut self) {
         self.flush_camera_view();
-        // A view's own lens carries its world scale (Maximise keeps it);
-        // only Camera and Light view's lens came from the item.
         if self.camera.looks_through() {
-            self.camera.lens = crate::camera::default_lens();
+            match self.camera.own_view.take() {
+                // Back where the view was before it looked through the item.
+                Some(pose) => self.camera.restore_pose(pose),
+                // A view's own lens carries its world scale (Maximise keeps
+                // it); only Camera and Light view's lens came from the item.
+                None => self.camera.lens = crate::camera::default_lens(),
+            }
         }
         self.camera.through = false;
         self.camera.synced = None;
         self.camera.through_item = None;
         self.camera.light = None;
+        self.camera.own_view = None;
         if self.camera.view == View::Orthographic {
             self.camera.view = View::Perspective;
+        }
+    }
+
+    /// About to look through a camera or light: keep the view's own
+    /// placement for `leave_camera_view`, unless it already looks through
+    /// one (its own placement is kept from then).
+    fn keep_own_view(&mut self) {
+        if !self.camera.looks_through() {
+            self.camera.own_view = Some(self.camera.pose());
         }
     }
 
@@ -1582,6 +1596,7 @@ impl Operandi {
             self.status = "Camera view needs a camera in the scene".into();
             return;
         }
+        self.keep_own_view();
         self.camera.light = None;
         self.camera.through = true;
         self.camera.synced = None;
@@ -1623,6 +1638,7 @@ impl Operandi {
         if self.camera.through {
             self.leave_camera_view();
         }
+        self.keep_own_view();
         self.camera.light = Some(crate::camera::LightView {
             follow_selection: item.is_none(),
             item: id,
@@ -1651,6 +1667,7 @@ impl Operandi {
         {
             return Err(format!("Item {id} is not a camera or light"));
         }
+        self.keep_own_view();
         self.camera.light = None;
         self.camera.through = true;
         self.camera.synced = None;
