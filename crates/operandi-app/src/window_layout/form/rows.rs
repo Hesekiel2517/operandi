@@ -854,6 +854,19 @@ pub(crate) fn button(ui: &mut Ui, label: &str) -> Response {
     field(ui, rects.field, &row, &mut v, false)
 }
 
+/// A full-width toggle button (UIC-116) that stays lit in the accent
+/// colour while `on` (UIC-23). The caller flips the state on a click.
+pub(crate) fn toggle_button(ui: &mut Ui, label: &str, on: bool) -> Response {
+    let (rects, _) = frame(ui, None, "");
+    let response = ui.interact(
+        rects.field,
+        ui.id().with(("toggle-button", label)),
+        Sense::click(),
+    );
+    widgets::paint_button_lit(ui, rects.field, &response, label, None, false, on);
+    response
+}
+
 /// A pop-up button (UIC-116, UIC-25): no left label, `shown` across the
 /// field column with ▾ at its right end; `contents` draws its list. The
 /// inner value is `contents`' result, or `R::default()` while closed.
@@ -915,6 +928,53 @@ pub(crate) fn value(ui: &mut Ui, label: &str, text: &str) -> Response {
         field
     };
     response | field
+}
+
+/// A read-only value row that is also a list row: a click selects it
+/// (the caller reads the modifiers, UIC-30..32). Selected, it draws a
+/// darker band with its text in the accent colour (UIC-33), the primary a
+/// shade darker still (UIC-34).
+pub(crate) fn selectable_value(
+    ui: &mut Ui,
+    label: &str,
+    text: &str,
+    selected: bool,
+    primary: bool,
+    tooltip: &str,
+) -> Response {
+    // The band goes under the row, which isn't laid out yet.
+    let band = ui.painter().add(egui::Shape::Noop);
+    let (rects, label_response) = frame(ui, Some(label), tooltip);
+    if selected {
+        let fill = if primary {
+            theme::workspace::primary()
+        } else {
+            theme::workspace::selected()
+        };
+        ui.painter()
+            .set(band, egui::Shape::rect_filled(rects.row, 0., fill));
+    }
+    let colour = if !ui.is_enabled() {
+        theme::disabled_text()
+    } else if selected {
+        theme::workspace::selected_text()
+    } else {
+        theme::text()
+    };
+    let (galley, _) = widgets::fitted(ui, text, rects.field.width(), colour);
+    let at = pos2(
+        rects.field.left(),
+        rects.field.center().y - galley.size().y / 2.,
+    );
+    ui.painter().galley(at, galley, colour);
+    let row = ui
+        .interact(
+            rects.row,
+            ui.id().with(("selectable-value", label, text)),
+            Sense::click(),
+        )
+        .on_hover_text(tooltip);
+    row | label_response
 }
 
 /// A checkbox row with its status circle against `default` (UIC-110,

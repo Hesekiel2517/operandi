@@ -12,11 +12,22 @@ use crate::meshop_types::{Field, FieldKind, OpContext, OpDef, OpNote};
 use crate::{Mesh, Result};
 use std::sync::Arc;
 
-/// The strips each recipe last made, for the panel's strip list (keyed by
-/// a hash of the op's values; a cache, never saved).
-static STRIPS: std::sync::LazyLock<
-    std::sync::Mutex<std::collections::HashMap<u64, Vec<super::strips::StripInfo>>>,
-> = std::sync::LazyLock::new(Default::default);
+/// What one run made that the app reads back: the strips (the panel's
+/// list) and, per result polygon, its strip as an index into them
+/// (viewport strip picking, #114).
+#[derive(Clone, Default)]
+struct Made {
+    strips: Vec<super::strips::StripInfo>,
+    polygon_strip: Arc<[Option<u32>]>,
+    /// Per result polygon: for a corner patch's polygons, the strips that
+    /// patch joins (sorted); empty for every other polygon.
+    corner_strips: Arc<[Vec<u32>]>,
+}
+
+/// What each recipe last made (keyed by a hash of the op's values; a
+/// cache, never saved).
+static STRIPS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u64, Made>>> =
+    std::sync::LazyLock::new(Default::default);
 
 fn values_key(values: &serde_json::Value) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -29,8 +40,99 @@ fn values_key(values: &serde_json::Value) -> u64 {
 pub fn last_strips(values: &serde_json::Value) -> Vec<super::strips::StripInfo> {
     STRIPS
         .lock()
-        .map(|m| m.get(&values_key(values)).cloned().unwrap_or_default())
+        .map(|m| {
+            m.get(&values_key(values))
+                .map(|made| made.strips.clone())
+                .unwrap_or_default()
+        })
         .unwrap_or_default()
+}
+
+/// Per polygon of the result the MeshBlend op with these values last
+/// made, the strip it belongs to (an index into [`last_strips`]); `None`
+/// for surface polygons and corner patches. `None` overall before the op
+/// has run. The app checks the length against the mesh it picked on, so
+/// a result still being rebuilt (or changed by ops above) picks nothing.
+pub fn last_polygon_strips(values: &serde_json::Value) -> Option<Arc<[Option<u32>]>> {
+    STRIPS
+        .lock()
+        .ok()?
+        .get(&values_key(values))
+        .map(|made| made.polygon_strip.clone())
+}
+
+/// Per polygon of the result the MeshBlend op with these values last
+/// made: for the polygons of a corner patch, the strips that patch joins
+/// (indexes into [`last_strips`], sorted); empty for strip and surface
+/// polygons. `None` before the op has run. The app lights a corner patch
+/// when every strip it joins is selected (#114).
+pub fn last_corner_strips(values: &serde_json::Value) -> Option<Arc<[Vec<u32>]>> {
+    STRIPS
+        .lock()
+        .ok()?
+        .get(&values_key(values))
+        .map(|made| made.corner_strips.clone())
+}
+
+/// For each polygon of `blend`'s result that belongs to a corner patch
+/// (made by MeshBlend, `u32::MAX`, and in no strip), the strips its patch
+/// touches: corner polygons joined by shared edges are one patch, and a
+/// strip touches it when one of its polygons shares an edge with the
+/// patch. Empty for every other polygon.
+fn corner_strips(blend: &super::Blend) -> Vec<Vec<u32>> {
+    use std::collections::{BTreeSet, HashMap};
+    let faces = &blend.mesh.faces;
+    let corner = |f: usize| {
+        blend
+            .origin
+            .get(f)
+            .is_some_and(|o| o.polygon == u32::MAX && o.strip.is_none())
+    };
+    let mut edges: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
+    for (f, face) in faces.iter().enumerate() {
+        let v = &face.vertices;
+        for i in 0..v.len() {
+            let (a, b) = (v[i], v[(i + 1) % v.len()]);
+            edges.entry((a.min(b), a.max(b))).or_default().push(f);
+        }
+    }
+    // Corner polygons into patches (union-find over shared edges).
+    let mut parent: Vec<usize> = (0..faces.len()).collect();
+    fn root(parent: &mut [usize], mut f: usize) -> usize {
+        while parent[f] != f {
+            parent[f] = parent[parent[f]];
+            f = parent[f];
+        }
+        f
+    }
+    for around in edges.values() {
+        let cs: Vec<usize> = around.iter().copied().filter(|&f| corner(f)).collect();
+        for w in cs.windows(2) {
+            let (a, b) = (root(&mut parent, w[0]), root(&mut parent, w[1]));
+            parent[a.max(b)] = a.min(b);
+        }
+    }
+    let mut touches: HashMap<usize, BTreeSet<u32>> = HashMap::new();
+    for around in edges.values() {
+        for &c in around.iter().filter(|&&f| corner(f)) {
+            for s in around.iter().filter_map(|&f| blend.origin.get(f)?.strip) {
+                let r = root(&mut parent, c);
+                touches.entry(r).or_default().insert(s);
+            }
+        }
+    }
+    (0..faces.len())
+        .map(|f| {
+            if corner(f) {
+                let r = root(&mut parent, f);
+                touches
+                    .get(&r)
+                    .map_or_else(Vec::new, |s| s.iter().copied().collect())
+            } else {
+                Vec::new()
+            }
+        })
+        .collect()
 }
 
 /// The saved type id.
@@ -130,7 +232,14 @@ impl OpDef for MeshBlendOp {
             if m.len() > 256 {
                 m.clear();
             }
-            m.insert(values_key(values), blend.strips.clone());
+            m.insert(
+                values_key(values),
+                Made {
+                    strips: blend.strips.clone(),
+                    polygon_strip: blend.origin.iter().map(|o| o.strip).collect(),
+                    corner_strips: corner_strips(&blend).into(),
+                },
+            );
         }
         for n in blend.notes {
             if n.problem && failed.contains(&n.item) {
