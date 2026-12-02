@@ -598,9 +598,9 @@ fn edge_slide_takes_percent_and_distance() {
     assert_eq!(mesh(&mut b), before);
     for (bad, words) in [
         (json!({"merge": false}), "Merge"),
-        (json!({"mode": "linear"}), "Radial"),
+        (json!({"mode": "sideways"}), "radial or linear"),
+        (json!({"direction": [1, 0, 0]}), "linear"),
         (json!({"reverse": true}), "reverse"),
-        (json!({"duplicate": true}), "duplicate"),
         (json!({"interpolation": "angle"}), "interpolation"),
         (json!({"spin": 1}), "spin"),
     ] {
@@ -608,6 +608,22 @@ fn edge_slide_takes_percent_and_distance() {
         assert!(e.contains(words), "{bad}: {e}");
     }
     assert_eq!(mesh(&mut b), before);
+    // Duplicate (SL-05) leaves the loop and adds a copy: four more points.
+    let points = |m: &Value| m["vertices"].as_array().unwrap().len();
+    tool(
+        &mut b,
+        "edge.slide",
+        json!({"slide": {"percent": 0.5, "duplicate": true}}),
+    )
+    .unwrap();
+    assert_eq!(points(&mesh(&mut b)), points(&before) + 4);
+    call(&mut b, "undo", json!({})).unwrap();
+    // Linear (SL-04): direction picks the side, Merge off is accepted.
+    let linear = json!({"slide": {"percent": 0.5, "mode": "linear", "direction": [1, 0, 0], "merge": false}});
+    tool(&mut b, "edge.slide", linear).unwrap();
+    let xs = loop_xs(&mut b, &before);
+    assert!(xs.iter().all(|x| (x - 0.25).abs() < 1e-9), "{xs:?}");
+    call(&mut b, "undo", json!({})).unwrap();
     refused(
         tool(&mut b, "TransformMove", json!({"slide": {"percent": 0.5}})),
         "no slide options",
