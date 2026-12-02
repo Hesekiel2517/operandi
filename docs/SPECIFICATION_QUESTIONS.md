@@ -2272,6 +2272,16 @@ only; these readings are Operandi's own until measured.
   Tension; no such neighbour → the straight edge. Straight, even runs give
   the plain cut. Unclear: the reference's curve type and what Tension
   0 % / 200 % do. The same curve is used by Slide.
+- **ER-Q01 Edge Relax on plain edges** (2026-12-02, spec add-loop-options
+  v1.1 AL2-04). Built: a selection with no bevel strip relaxes each open
+  chain p0..pn-1 (3+ edges): p0, p1, pn-2, pn-1 stay; p2..pn-3 go onto a
+  cubic Hermite from p1 to pn-2 with unit end directions × chord length,
+  each at its projection fraction along p1→pn-2; Offset slides p1/pn-2
+  out along the end edges. Matches the spec's straight-end cases exactly
+  and its symmetric zig-zag closely; the asymmetric cases (ERX2-A, B2)
+  differ slightly: known differences until the rule is pinned down. Not built
+  yet: Tension, Depth, Propagate, Add Point. Closed loops are refused (the
+  reference's result there is a quirk; a clean rule needs Jason's OK).
 - **TA1-Q04 Stop Negative Slide.** Built: negative amounts do nothing and
   each point stops at its rail's end (and merges there). Unclear whether
   it also stops at 100 %.
