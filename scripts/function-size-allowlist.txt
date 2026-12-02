@@ -317,7 +317,6 @@
 204 crates/operandi-core/src/uv/uv_relax.rs relax_mesh
 379 crates/operandi-cycles/src/lib.rs emit
 156 crates/operandi-cycles/src/lib.rs light_volumes
-614 crates/operandi-cycles/src/lib.rs render
 198 crates/operandi-cycles/src/lib.rs scene_lights
 249 crates/operandi-cycles/src/lib.rs scene_meshes_of
 206 crates/operandi-cycles/src/outputs.rs output_pictures_in
