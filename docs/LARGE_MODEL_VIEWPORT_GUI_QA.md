@@ -50,3 +50,10 @@ built or sent to the card.
    instance shows the change. Undo and redo: all of them follow.
 6. **Hide and delete.** Hide the source: its instances stay. Show it,
    delete one instance, undo: everything draws as before.
+7. **Out of view costs nothing** (branch `big-scene-out-of-view`). With
+   several instances spread wide, zoom in on one so the others leave the
+   view: Frame Time's frame gets shorter as they go. Orbit and pan so
+   they come back: each is there the moment its edge enters the view,
+   with no pop at the borders. In a Quad layout each view leaves out its
+   own.
+

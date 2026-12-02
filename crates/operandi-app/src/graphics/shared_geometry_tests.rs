@@ -564,3 +564,62 @@ fn shared_lists_make_the_picture_of_items_built_at_their_places() {
         differing(&shared, &placed)
     );
 }
+
+/// A big mesh wholly outside the view is kept on the card but not drawn
+/// (viewport/out_of_view.rs): the picture is the one drawing everything
+/// makes, and it draws again as soon as it is back in view.
+#[test]
+fn a_big_mesh_out_of_view_is_not_drawn_and_the_picture_is_the_same() {
+    let draw = |reference: bool| {
+        crate::gpu_scene::set_reference_drawing(reference);
+        let made = app(3).map(|(mut a, ctx, _, made)| {
+            // Two instances far off to the sides, one still in view.
+            a.editor
+                .scene
+                .item_mut(made[0])
+                .unwrap()
+                .transform
+                .translation
+                .x = 400.;
+            a.editor
+                .scene
+                .item_mut(made[2])
+                .unwrap()
+                .transform
+                .translation
+                .y = -300.;
+            let before = crate::viewport::out_of_view::left_out();
+            picture(&mut a, &ctx);
+            let far = picture(&mut a, &ctx);
+            let left_out = crate::viewport::out_of_view::left_out() - before;
+            // One of them comes back beside the source.
+            a.editor
+                .scene
+                .item_mut(made[0])
+                .unwrap()
+                .transform
+                .translation
+                .x = 0.7;
+            (far, picture(&mut a, &ctx), left_out)
+        });
+        crate::gpu_scene::set_reference_drawing(false);
+        made
+    };
+    let (Some(culled), Some(all)) = (draw(false), draw(true)) else {
+        println!("no graphics device");
+        return;
+    };
+    assert_eq!((culled.2, all.2), (4, 0), "two items, two frames");
+    let pixels = culled.0.len() / 4;
+    for (ours, theirs) in [(&culled.0, &all.0), (&culled.1, &all.1)] {
+        assert!(
+            differing(ours, theirs) < pixels / 200,
+            "{} of {pixels} pixels differ",
+            differing(ours, theirs)
+        );
+    }
+    assert!(
+        differing(&culled.0, &culled.1) > 2_000,
+        "the instance back in view is drawn"
+    );
+}
