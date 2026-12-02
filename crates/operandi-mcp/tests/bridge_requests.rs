@@ -379,7 +379,8 @@ fn falloff_tools_take_spatial_falloffs() {
         )
         .unwrap_or_else(|e| panic!("{tool}: {e}"));
     }
-    // Extrude has no falloff yet: the user's words, and nothing changes.
+    // Edge Crease has no falloff: the user's words, and nothing changes.
+    // (Extrude takes one since falloff-more-tools.)
     let mut b = Bridge::new();
     cube(&mut b, [0.; 3]);
     call(&mut b, "select", json!({"mode": "polygon", "faces": [0]})).unwrap();
@@ -388,7 +389,7 @@ fn falloff_tools_take_spatial_falloffs() {
         call(
             &mut b,
             "tool_run",
-            json!({"tool": "poly.extrude", "params": {"extent": [0, 0.2, 0]}, "falloffs": linear}),
+            json!({"tool": "edge.crease", "params": {}, "falloffs": linear}),
         ),
         "doesn't work with a falloff yet",
     );
