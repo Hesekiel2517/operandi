@@ -134,10 +134,10 @@
 220 crates/operandi-app/src/window_layout/layouts_edit.rs layout_command
 152 crates/operandi-app/src/window_layout/panel_registry.rs group_tabs
 176 crates/operandi-app/src/window_layout/panels.rs dialogs
-178 crates/operandi-app/src/window_layout/toolbox.rs toolbox
+176 crates/operandi-app/src/window_layout/toolbox.rs toolbox
 190 crates/operandi-app/src/window_layout/toolbox_form.rs draw_form
 192 crates/operandi-app/src/window_layout/toolbox_form.rs form_button
-209 crates/operandi-app/src/window_layout/views.rs draw_dock_tree
+204 crates/operandi-app/src/window_layout/views.rs draw_dock_tree
 171 crates/operandi-app/src/window_layout/views.rs viewport
 217 crates/operandi-app/src/window_layout/workbench.rs workbench_run
 184 crates/operandi-app/src/window_layout/workspace.rs item_properties_view
@@ -178,7 +178,7 @@
 179 crates/operandi-core/src/lxo/lxe.rs geometry
 213 crates/operandi-core/src/lxo/phase1.rs gather
 192 crates/operandi-core/src/lxo/phase1.rs geometry
-275 crates/operandi-core/src/lxo/phase1.rs scene
+266 crates/operandi-core/src/lxo/phase1.rs scene
 205 crates/operandi-core/src/lxo/q001.rs validate
 446 crates/operandi-core/src/lxo/rig_import.rs pieces
 165 crates/operandi-core/src/lxo/rig_import.rs plan

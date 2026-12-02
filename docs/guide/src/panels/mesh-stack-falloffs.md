@@ -68,6 +68,12 @@ a tab named after its falloff, with the falloff's **Falloff Type** and its
 values (**Start** and **End**, or **Center** and **Size**, and **Shape**).
 Clicking the falloff's row in the list brings that tab up.
 
+A **Radial** or **Cylinder** falloff also has **Solid Core**: the share
+of its radius, from 0 to 100%, that stays at full strength. **Shape**
+then eases the weight over the rest of the radius, so 50% gives a
+constant middle and a soft edge over the outer half. At 0% (the default)
+the shape runs from the centre; at 100% the falloff has a hard edge.
+
 With the step selected you can also drag the falloff's points in the view.
 
 A falloff is read in its item's own space. To move, turn or scale it as a
