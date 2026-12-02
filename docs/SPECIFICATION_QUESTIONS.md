@@ -422,10 +422,9 @@ Built:
   Loop case except Split give the reference's points and polygons.
 
 Not built, or departing on purpose:
-- ES-Q01: positive slide goes to the chain's left side, which follows
-  winding and point order. The reference keeps its side under reversed
-  winding and renumbering and flips it under a reflection, so five ES2
-  cases slide the other way. The rule isn't pinned down yet.
+- ES-Q01: fixed 2026-12-02 (see "Slide fixes" below): positive slide
+  now goes to the side nearer the mesh's origin, and all 16 ES2 cases
+  pass. The general rule is still provisional.
 - AL-Q02: how a click or drag becomes Add Loop's percent. The measured
   values round to 0.5% or 1% inconsistently; Operandi uses the exact
   fraction. Split (AL-04) isn't built.
@@ -10619,3 +10618,11 @@ Leo's Replicators 2.0 spec draft (beyond Modo where marked; built to show Jason 
 - **MR-Q3 A fresh tool.** Built: with nothing made yet (the scene still as the tool found it) a middle press changes nothing and the status line says "Nothing to repeat yet: drag or type a value first", as Polygon Bevel (Jason, 2026-12-02). *Provisional.*
 - **MR-Q4 Smooth Shift and Thicken keep their own middle gesture:** a click repeats (clone), a middle drag changes Scale / Max Angle of the current step, not a new one. Unchanged here; the spec says "keep". Twist Bevel (an Operandi extra) has no repeat for now (Jason, 2026-12-02).
 - **MR-Q5 Continue for more tools.** The repeat starts the next step with Continue, which now also works for Inset, Shift, Smart Inset, Edge Bevel, Edge Chamfer, Edge Extrude, Vertex Bevel and Vertex Extrude (`Tool::repeats_on_middle`). Their Shift+click is unchanged (no Shift+click continue added).
+
+## Slide fixes (slide fixes spec v2 SL-01..07, 2026-12-02, branch slide-parity-2026-12-02)
+
+- **SL-Q01 Which side is positive (SL-02, ES-Q01).** Built: in Radial mode a positive amount slides each connected group of selected edges toward the side whose rail ends are nearer the mesh's own origin (local, so moving the item changes nothing), summed over the group; a tie (a loop through the origin) goes toward -X, then -Y, then -Z. It ignores winding, numbering, pick order, action centre and view. It passes all 16 batch-2 cases and every v2 straight-loop row, and 2 of the 7 slanted loops that cross the origin; the other 5 are listed as known differences in `tests/edge_slide_duplicate.rs`. The spec suggested deciding from the loop's centre, but that fits only 1 of the 7 slanted rows, so the summed distances stayed. *Provisional* for slanted loops.
+- **SL-Q02 Duplicate (SL-05).** Built as measured: the original stays, the copy is an inserted loop (each slid point cut into its rail, the polygons on the slide side split), both the original and the copy end up selected, an open chain's end leaves a 5-sided neighbour, Segments N adds N evenly spaced rows between them, and at exactly 100 % in Radial the copy merges into the neighbour (nothing added, the neighbour's edges join the selection). *Provisional:* past 100 %, or some points at 100 % and others not (falloff), is refused with a message; Linear at 100 % is refused (it never merges); with Segments only the original and the outer copy are selected; Vertex Slide's Duplicate stays greyed.
+- **SL-Q03 Linear, Direction, Use Handle Vector, Merge (SL-04).** Built: Mode (Radial/Linear) and Direction X/Y/Z; in Linear each point slides along whichever of its rails points most along Direction (zero slides nothing) and never merges. Use Handle Vector is kept and shown (Linear only) with no effect, as measured by script. Merge stays a greyed row: Radial always merges and Linear never does, so the setting can't change a result; the test bridge refuses `merge: false` in Radial. *Provisional:* landing exactly on the neighbour in Linear would leave zero-width polygons and is refused. The Mesh Stack op keeps its saved `mode`/`dir` channels unused, since the order of its Mode values isn't recorded.
+- **SL-Q04 Grid-loop distance (SL-03).** The ES-O-ES-grid-loop-dist case has a Distance value but Percent interpolation (the reset value), so the reference doesn't move; Operandi's test reads it the same way and passes. The 11-27 fail is likely the check script treating it as Distance.
+- **SL-Q05 Loop Slide on edges.** Now a plain checkbox; the measured edge slides came out the same with it off, so it changes nothing on edges (Vertex Slide keeps its ±100 % meaning).

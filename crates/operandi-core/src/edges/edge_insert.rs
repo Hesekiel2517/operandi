@@ -503,6 +503,24 @@ pub fn split_edges(
     Ok((out, per_edge))
 }
 
+/// Slide's Duplicate (SL-05): cut each rail `(a, b, t, at)` at `t` from
+/// `a` (at `at` when given) and split each listed polygon between two of
+/// the cuts (indices into `rails`). Returns the mesh and each cut's new
+/// point.
+pub(crate) fn cut_rails(
+    mesh: &Mesh,
+    rails: &[(u32, u32, f64, Option<DVec3>)],
+    splits: &[(usize, [usize; 2])],
+) -> Result<(Mesh, Vec<u32>)> {
+    let mut cuts = Vec::with_capacity(rails.len());
+    for &(a, b, t, at) in rails {
+        require_edge(mesh, a, b)?;
+        check_position(t)?;
+        cuts.push(Cut { a, b, t, at });
+    }
+    apply(mesh, &cuts, splits)
+}
+
 /// Add one point on edge `a`–`b` at `t` (0..1 from `a`). Returns the mesh and
 /// the new point index.
 pub fn add_point(mesh: &Mesh, a: u32, b: u32, t: f64) -> Result<(Mesh, u32)> {

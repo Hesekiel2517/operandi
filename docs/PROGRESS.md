@@ -5225,3 +5225,8 @@ Beyond Modo, after the idea of Taz's skeleton kit (docs/DEPENDENCIES.md).
 
 - Report: a SpaceMouse Enterprise on Windows pans and orbits but never zooms. Not reproduced here; the zoom path is tested, so the push/pull axis likely never arrives (SM-Q08).
 - Preferences > Input > 3D Mouse now shows **Cap Pushes** and **Cap Turns** live (-100..100), so a missing motion shows as a number stuck at 0, and has **Zoom With** (Push/Pull default, Lift/Press): Lift/Press gives Perspective and Orthographic the fixed views' layout (lift zooms, push/pull pans up and down). Saved as `spaceMouse.zoomWith`. The page note and guide say 3DxWare's settings don't apply on Windows (raw HID).
+
+## 2026-12-02 — Slide parity fixes (branch slide-parity-2026-12-02)
+
+- Edge Slide's positive side now comes from the shape (side nearer the mesh's origin) instead of winding and point order: all 16 measured direction cases pass; 5 slanted origin-crossing loops are known differences (SL-Q01).
+- Duplicate (with Segments) built for Edge Slide; Mode Radial/Linear with Direction and Use Handle Vector; Loop Slide is a plain option on edges. Mesh Stack's Edge Slide op uses Duplicate and Segments. Guide page updated.

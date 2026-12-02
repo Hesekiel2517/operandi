@@ -16,4 +16,5 @@ pub mod edge_extrude;
 pub mod edge_insert;
 pub mod edge_relax;
 pub mod edge_slide;
+pub(crate) mod edge_slide_duplicate;
 pub mod edge_zip;
