@@ -1,4 +1,4 @@
-<!-- help-ids: operandi.acs.rigAdd, operandi.acs.guideFit, operandi.acs.guideMove, operandi.acs.guideMirror, operandi.acs.guideReset, operandi.acs.options, operandi.acs.context, operandi.acs.ikfk, operandi.acs.panelSet, operandi.acs.controllerMove, operandi.acs.controllerScale, operandi.acs.controllerTurn, operandi.acs.build, operandi.acs.bind, operandi.acs.query ; template: tool ; since: 0.1.0 -->
+<!-- help-ids: operandi.acs.rigAdd, operandi.acs.guideFit, operandi.acs.guideMove, operandi.acs.guideMirror, operandi.acs.guideReset, operandi.acs.options, operandi.acs.context, operandi.acs.ikfk, operandi.acs.panelSet, operandi.acs.controllerMove, operandi.acs.controllerScale, operandi.acs.controllerTurn, operandi.acs.build, operandi.acs.bind, operandi.acs.meshAssign, operandi.acs.meshUnassign, operandi.acs.unbind, operandi.acs.bindFromMap, operandi.acs.bindMap, operandi.acs.bindCopy, operandi.acs.bindTransfer, operandi.acs.mirrorWeights, operandi.acs.optimize, operandi.acs.selectDeforming, operandi.acs.query ; template: tool ; since: 0.1.0 -->
 # Auto Rig
 
 **Auto Rig** builds a biped skeleton for your character: you fit a set of guides to the character, build the skeleton from them and bind the mesh to it.
@@ -13,7 +13,7 @@ Auto Rig is ported from Auto Character System 3 by Lukasz Pazera (MIT). Its Bipe
 4. Select the character's mesh and click **Fit Guides to Mesh**. The rig takes the character's height and each guide moves inside its limb.
 5. Drag any guide that isn't quite right. With no tool active, a press on a guide drags it; its twin on the other side follows, turned the mirrored way. Finger guides hang from the hand guide, so moving the hand brings the fingers.
 6. Click **Build Skeleton**. Joints appear on the guides, joined as ACS3 joins its modules: legs to the spine's root, shoulders and neck to the chest, arms to the shoulders, fingers to the hand. Twist joints sit along the upper arm, forearm, thigh and shin, under the limb joint they share the bone with.
-7. Select the mesh and click **Bind to Rig**. The mesh now follows the joints.
+7. Select the mesh and click **Bind to Rig**. The mesh now follows the joints. The **Bind** flyout beside it has tools to unbind, rebind from weight maps, copy a bind to other meshes and mirror weights (see [Binding](#binding)).
 
 You can go back to step 5 at any time: move guides, then **Build Skeleton** again. The joints move onto the guides and a bound mesh keeps its weights.
 
@@ -92,6 +92,22 @@ The spine works the ACS3 way: two big boxes drive it.
 The parts that make the spine bend (its outputs and the points it aims at) are hidden in every context. Changing **Vertebrae** or moving the spine guides and building again rebuilds the spine to match.
 
 The shoulders are plain FK for now. With the Spine panel's **Stretch Amount** up, the vertebrae spread out (or close up) to follow Spine_Upper wherever it goes.
+
+## Binding
+
+The **Bind** flyout next to **Bind to Rig** holds the tools for binding meshes and tidying their weights. They work in the Form context and switch to it.
+
+| Button | What it does |
+|---|---|
+| **Assign Bind Meshes** | Puts the selected meshes on the rig's list of bind meshes. **Bind to Rig** with nothing selected binds the ones not yet bound. Shift+click: **Unassign Bind Meshes** (a bound mesh is unbound first; its weight maps stay). |
+| **Unbind from Rig** | Removes the rig's skin from the selected meshes. Their weight maps stay, named after the joints. |
+| **Bind from Maps** | Binds the selected meshes with the weight maps they already have: each joint takes the map with its name (or its role, such as `leg.L.thigh`). Use it after **Unbind**, or for a mesh that came with weights. Empty maps are left out. |
+| **Copy Bind** | Select a bound mesh, then other meshes: they get its bind, for the joints whose weight maps they already have. Shift+click: **Transfer Bind**, which first samples the bound mesh's weights onto them by where their points sit, so they needn't share its points. |
+| **Mirror Weights Right to Left** | Rebuilds the left side's weights as the mirror image of the right, across the rig's centre: a left joint takes its right twin's weights, and a centre joint is made symmetrical. Shift+click mirrors left to right. A point needs a partner within 0.1 mm on the other side. |
+| **Optimize Bind** | Takes joints with no weight out of the selected meshes' skins (every bound mesh when none is selected). The empty maps stay. |
+| **Select Deforming Joints** | Selects the joints that move the selected mesh. |
+
+Each is one undo step. Bound meshes from copying and transferring join the rig's bind meshes.
 
 ## Properties
 

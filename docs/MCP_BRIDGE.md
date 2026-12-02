@@ -1197,6 +1197,46 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `limitWeights` (boolean): Keep at most weightsPerVertex joints a point (default false).
   - `weightsPerVertex` (integer): 1 to 8 (default 4).
   - `dualQuaternion` (boolean): The skin blends by dual quaternions (default false).
+- **`operandi.acs.meshAssign`** — Add the meshes (items, default the selected meshes) to the rig's bind meshes; rig items are refused. One undo step; Bind with nothing selected binds the ones not yet bound.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Mesh item ids, comma separated (default the selected meshes).
+- **`operandi.acs.meshUnassign`** — Take the meshes (items, default the selected meshes) off the rig's bind meshes, one undo step. A bound mesh is refused unless autoUnbind, which unbinds it first (keeping its weight maps).
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Mesh item ids, comma separated (default the selected meshes).
+  - `autoUnbind` (boolean): Unbind bound meshes first (default false).
+- **`operandi.acs.unbind`** — Unbind the meshes (items, default the selected meshes bound to the rig), one undo step in the Form context. keepMaps true (default) leaves the weight maps so Bind from Maps can bind again as it was.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Mesh item ids, comma separated (default the selected bound meshes).
+  - `keepMaps` (boolean): Keep the weight maps (default true).
+- **`operandi.acs.bindFromMap`** — Bind the meshes (items, default the selected meshes) to the rig's joints using their own weight maps, one undo step in the Form context: each joint takes the map given in map, else the map named like the joint, else like its role (case ignored); empty maps and joints with no map are left out. operandi.acs.bindMap shows the matches first.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Mesh item ids, comma separated (default the selected meshes).
+  - `map` (string): role=map (or joint name=map) pairs, comma separated, for maps named otherwise.
+- **`operandi.acs.bindMap`** — Read the bind map of item (default the selected mesh): rig, item, bound, and joints (role, joint id, name, map or null). map takes the same pairs as Bind from Maps.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `item` (integer): The mesh (default the selected one).
+  - `map` (string): role=map pairs to try first, comma separated.
+- **`operandi.acs.bindCopy`** — Copy the skin of from (default the selected mesh bound to the rig) to the meshes (items, default the other selected meshes), one undo step in the Form context: each keeps only the joints whose weight map it has with some weight. They join the rig's bind meshes.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `from` (integer): The bound mesh to copy from (default the selected bound mesh).
+  - `items` (string): Mesh item ids, comma separated (default the other selected meshes).
+- **`operandi.acs.bindTransfer`** — Sample the skin weight maps of from (default the selected mesh bound to the rig) onto the meshes (items, default the other selected meshes) in world space, then copy its bind, leaving out joints whose map came out empty; one undo step in the Form context. They join the rig's bind meshes.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `from` (integer): The bound mesh to transfer from (default the selected bound mesh).
+  - `items` (string): Mesh item ids, comma separated (default the other selected meshes).
+  - `method` (string): distance (nearest spot, default) or raycast (along each point's normal).
+- **`operandi.acs.mirrorWeights`** — Rebuild the weights on the side away from from (default right) as the mirror image of that side across the rig root's YZ plane, one undo step in the Form context: a point takes, in each joint's map, the weight its mirror point has in the twin joint's map; centre joints mirror onto themselves. Meshes are items, default the selected meshes bound to the rig.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Mesh item ids, comma separated (default the selected bound meshes).
+  - `from` (string): right (default) or left: the side copied.
+  - `joints` (string): Only these joint roles (and their twins), comma separated.
+  - `tolerance` (number): How close a point must be to its mirror spot, in metres (default 0.0001).
+- **`operandi.acs.optimize`** — Remove from the skins of the meshes (items, default the selected bound meshes, else every mesh bound to the rig) the joints whose weight map is missing or empty; the maps stay. One undo step in the Form context.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Mesh item ids, comma separated (default the selected bound meshes, else all).
+- **`operandi.acs.selectDeforming`** — Select the joints of the rig with some weight on item (default the selected mesh), one undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `item` (integer): The bound mesh (default the selected one).
 - **`operandi.acs.build`** — Build the rig's bind skeleton from its guides under a Skeleton group, or move the existing joints onto the guides, one undo step in Setup mode. Joints keep their ids, so bound meshes keep their weights; joints a lower option count drops are deleted unless a mesh is bound to them.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
 - **`operandi.acs.context`** — Switch the rig's context: guide shows only its guides, the others its skeleton; every context but animate is Setup mode. A view state saved with the scene: not an undo step.

@@ -132,6 +132,48 @@ fn acs_biped_guides_skeleton_and_bind_through_the_bridge() {
     let r = rig(&mut b);
     assert_eq!(r["context"], "form");
     assert_eq!(r["boundMeshes"], json!([mesh]));
+    assert_eq!(r["bindMeshes"][0]["id"], json!(mesh));
+
+    // ACS3 bind tools: mirror, optimize, unbind keeping maps, then bind
+    // again from those maps, all through the bridge.
+    for (command, args) in [
+        (
+            "operandi.acs.mirrorWeights",
+            json!({"rig": root, "items": mesh.to_string()}),
+        ),
+        (
+            "operandi.acs.optimize",
+            json!({"rig": root, "items": mesh.to_string()}),
+        ),
+        (
+            "operandi.acs.unbind",
+            json!({"rig": root, "items": mesh.to_string()}),
+        ),
+    ] {
+        run(&mut b, command, args);
+    }
+    assert_eq!(rig(&mut b)["boundMeshes"], json!([]));
+    let out = call(
+        &mut b,
+        "command_run",
+        json!({"command": "operandi.acs.bindMap", "args": {"rig": root, "item": mesh}}),
+    )
+    .unwrap();
+    let map: Value = serde_json::from_str(out["value"].as_str().unwrap()).unwrap();
+    assert_eq!(map["bound"], false);
+    assert!(
+        map["joints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|j| !j["map"].is_null())
+    );
+    run(
+        &mut b,
+        "operandi.acs.bindFromMap",
+        json!({"rig": root, "items": mesh.to_string()}),
+    );
+    assert_eq!(rig(&mut b)["boundMeshes"], json!([mesh]));
 }
 
 #[test]

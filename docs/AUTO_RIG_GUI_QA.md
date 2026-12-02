@@ -124,3 +124,17 @@ stack of boxes (body, two arms, two legs, head) is fine.
     (Left.Leg_KneeOrientation): the knee swings in or out, the foot stays.
     Turn the hand ring about the forearm: the forearm skin twists
     gradually from elbow to wrist, not all at the wrist.
+22. **Bind tools (ACS3 port).** On a built rig with an unbound character
+    mesh: select the mesh, Rig tab ▸ Auto Rig ▸ Bind flyout ▸ **Assign
+    Bind Meshes**. Deselect everything and click **Bind to Rig**: the
+    mesh binds and the rig goes to Form. **Unbind from Rig**: the mesh
+    stops following, its weight maps stay in the Lists panel. **Bind from
+    Maps**: it follows again exactly as before. Paint the left thigh's
+    weights to 0, then **Mirror Weights Right to Left**: the left thigh's
+    weights come back as the right's mirror image. Duplicate the mesh,
+    delete the copy's weight maps, move it beside the original, select
+    the original then the copy and Shift+click **Copy Bind** (Transfer
+    Bind): the copy binds and bends like the original. **Select Deforming
+    Joints** with the mesh selected selects the joints that move it.
+    **Optimize Bind** takes unused joints out (check Properties ▸ skin
+    influences). Cmd+Z each: one step back each time.

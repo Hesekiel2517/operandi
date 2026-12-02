@@ -236,6 +236,10 @@ pub struct CharacterRig {
     /// Never shown. Native 80.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spine_rig: Vec<Part>,
+    /// The meshes assigned to the rig to be bound (ACS-41, ACS3 bind
+    /// meshes; acs3_bind.rs), in the order assigned. Native 86.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bind_meshes: Vec<u64>,
 }
 
 fn yes() -> bool {
@@ -833,6 +837,7 @@ pub fn add_biped(
         controllers: Vec::new(),
         controllers_group: None,
         spine_rig: Vec::new(),
+        bind_meshes: Vec::new(),
     });
     Ok(root)
 }
@@ -904,6 +909,7 @@ pub fn sync(scene: &mut Scene, before: &Scene) {
         c.guides.retain(|p| exists(scene, p.item));
         c.joints.retain(|p| exists(scene, p.item));
         c.controllers.retain(|p| exists(scene, p.item));
+        c.bind_meshes.retain(|m| exists(scene, *m));
         if c.controllers_group.is_some_and(|g| !exists(scene, g)) {
             c.controllers_group = None;
         }

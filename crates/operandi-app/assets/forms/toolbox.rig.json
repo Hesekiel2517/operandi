@@ -410,7 +410,78 @@
       "command": "operandi.acs.bind",
       "label": "Bind to Rig",
       "icon": "skin-mesh",
-      "tooltip": "Bind the selected meshes to the rig's skeleton (Heat), in the Form context (ACS-41) · operandi.acs.bind"
+      "tooltip": "Bind the selected meshes (or, with none selected, the rig's bind meshes not yet bound) to the rig's skeleton (Heat), in the Form context (ACS-41) · operandi.acs.bind"
+    },
+    {
+      "form": {
+        "style": "flyout",
+        "controls": [
+          {
+            "command": "operandi.acs.meshAssign",
+            "label": "Assign Bind Meshes",
+            "icon": "context-meshes",
+            "tooltip": "Put the selected meshes on the rig's list of bind meshes, to bind later (ACS-41) · Shift+click: Unassign · operandi.acs.meshAssign",
+            "variants": {
+              "shift": {
+                "line": "operandi.acs.meshUnassign autoUnbind:true",
+                "label": "Unassign Bind Meshes",
+                "tooltip": "Take the selected meshes off the rig's bind meshes, unbinding them first (maps kept) · operandi.acs.meshUnassign"
+              }
+            }
+          },
+          {
+            "command": "operandi.acs.unbind",
+            "label": "Unbind from Rig",
+            "icon": "unbind",
+            "tooltip": "Remove the rig's skin from the selected meshes; their weight maps stay, so Bind from Maps can bind them again · operandi.acs.unbind"
+          },
+          {
+            "command": "operandi.acs.bindFromMap",
+            "label": "Bind from Maps",
+            "icon": "add-joints-to-bind",
+            "tooltip": "Bind the selected meshes with the weight maps they already have: each joint takes the map named like it (ACS-42) · operandi.acs.bindFromMap"
+          },
+          {
+            "command": "operandi.acs.bindCopy",
+            "label": "Copy Bind",
+            "icon": "copy",
+            "tooltip": "Select a bound mesh and other meshes: they get its bind, for the joints whose maps they have · Shift+click: Transfer Bind · operandi.acs.bindCopy",
+            "variants": {
+              "shift": {
+                "line": "operandi.acs.bindTransfer",
+                "label": "Transfer Bind",
+                "tooltip": "Select a bound mesh and other meshes: its weights are sampled onto them, then they get its bind · operandi.acs.bindTransfer"
+              }
+            }
+          },
+          {
+            "command": "operandi.acs.mirrorWeights from:right",
+            "label": "Mirror Weights Right to Left",
+            "icon": "mirror-weights",
+            "tooltip": "Rebuild the left side's weights as the mirror of the right, across the rig's centre (ACS-43) · Shift+click: left to right · operandi.acs.mirrorWeights",
+            "variants": {
+              "shift": {
+                "line": "operandi.acs.mirrorWeights from:left",
+                "label": "Mirror Weights Left to Right",
+                "tooltip": "Rebuild the right side's weights as the mirror of the left, across the rig's centre (ACS-43) · operandi.acs.mirrorWeights from:left"
+              }
+            }
+          },
+          {
+            "command": "operandi.acs.optimize",
+            "label": "Optimize Bind",
+            "icon": "isolate-weights",
+            "tooltip": "Take joints with no weight out of the selected bound meshes' skins (all bound meshes when none is selected); the maps stay · operandi.acs.optimize"
+          },
+          {
+            "command": "operandi.acs.selectDeforming",
+            "label": "Select Deforming Joints",
+            "icon": "select-connected",
+            "tooltip": "Select the rig's joints that move the selected mesh · operandi.acs.selectDeforming"
+          }
+        ]
+      },
+      "id": "rig-auto-rig-bind"
     },
     {
       "form": {

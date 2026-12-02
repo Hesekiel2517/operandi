@@ -43,6 +43,8 @@ mod ac_rules_step5_workplane;
 mod ac_rules_step6;
 #[path = "ac_symmetry_rulebook.rs"]
 mod ac_symmetry_rulebook;
+#[path = "acs3_bind.rs"]
+mod acs3_bind;
 #[path = "acs3_biped.rs"]
 mod acs3_biped;
 #[path = "acs3_controllers.rs"]
