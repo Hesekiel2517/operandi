@@ -813,6 +813,13 @@ fn build() -> Commands {
             .unwrap_or_else(|e| panic!("{e}"));
     }
     phrases(&mut r);
+    // KD-01: the Curve tab's commands by the names their keys use.
+    on(&mut r, &["make closed curve"], |a, _| {
+        a.execute_line("poly.makeCurveClosed")
+    });
+    on(&mut r, &["make open curve"], |a, _| {
+        a.execute_line("poly.makeCurveOpen")
+    });
     tables(&mut r);
     workbench(&mut r);
     form_editor(&mut r);
