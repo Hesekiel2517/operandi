@@ -5248,3 +5248,9 @@ Beyond Modo, after the idea of Taz's skeleton kit (docs/DEPENDENCIES.md).
 - Unchanged: smaller meshes (built at their places, thousands joining a few draw calls) and mirrored items (built at their places, wound the other way).
 - Provisional: under uneven scale a big mesh's smooth normals are its own normals through the placement's inverse transpose (as drags always drew them), not averaged again in the world.
 - Not in this branch: the picking data is still built per item (0.3 s per instance at the first hover and after each move). Next.
+
+## 2026-12-02 — Big meshes pick on one shared part (branch big-scene-picking)
+
+- The picking surface built a world-space part per item, and again whenever the item moved: with nine items showing the 486k-quad model, 2.6-2.9 s at the first hover, and 0.35 s when a tool was dropped after moving one.
+- A mesh of 25,000 polygons or more now has one part in its own space, shared by every item that shows it; rays are taken into that space, so hits and distances are as before. First hover 0.5 s (the one part), 25-45 ms after a move.
+- Unchanged: smaller meshes and mirrored items (parts at their places). Not done: snapping's own hiding surfaces (`snap_service.rs` `cage`, the snap occluder) are still built whole in world space at a drag with snapping on.
