@@ -10708,6 +10708,12 @@ Leo's Replicators 2.0 spec draft (beyond Modo where marked; built to show Jason 
 - Q-BR2-02 **Odd section with Continuous off.** The spec text says the leftover section is left alone and not removed, but BRP-ms3-continuous-off measures it removed (4 polygons out). Built as measured: Remove Polygons takes every selected polygon. *Provisional.*
 - Q-BR2-03 **Pairing ties.** Ties go to the later start in the second loop's stored order (BRP-rot45, -orient, -ms3-picks-021, -ms4), except the closing bridge of BRP-ms4-close, which takes the earlier. Built: later everywhere. Also: Close Bridges with Continuous off, and Reverse Direction on a chain's later bridges, are unmeasured (built: Close needs Continuous; Reverse flips every bridge's second end). *Provisional.*
 
+## Curve options (spec pen-curves-2026-12-02 PC-01..06, branch curve-options)
+
+- **PC-Q1 (answered, Jason 2026-12-02) B-Spline UVs with Make UVs off.** The reference writes a B-Spline's Texture map either way; Operandi follows the checkbox for every curve type (a chosen deviation).
+- **PC-Q6 Number of Points.** Built: raising the count adds points at the origin, lowering it removes points from the end, and Current Point moves to the last point when it would fall off. *Provisional.*
+- **PC-Q7 Fill polygon.** Built as a plain polygon over the curve's control points (not the evaluated curve), rebuilt just before the curve on every edit, with planar X/Y UVs when Make UVs is on (PC-05 provisional). Turning Closed off drops the fill. B-Spline Start/End Control and Weight are greyed (PC-Q2).
+
 ## Default-key commands (key defaults spec v1 KD-03..05, 2026-12-02, branch default-keys-commands, provisional)
 
 - **KD-Q2 Handle size step.** Built: each - or = press multiplies Handle Scale: Standard by 1.25, within its 0.25-4 range.

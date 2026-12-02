@@ -174,6 +174,8 @@ mod curve_convert;
 mod curve_deformer_items;
 #[path = "curve_edit.rs"]
 mod curve_edit;
+#[path = "curve_fill_uvs.rs"]
+mod curve_fill_uvs;
 #[path = "cylinder_quad_grid.rs"]
 mod cylinder_quad_grid;
 #[path = "deform_finish.rs"]
