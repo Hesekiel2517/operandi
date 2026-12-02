@@ -334,6 +334,9 @@ pub fn look(rig: &CharacterRig, role: &str) -> Option<Look> {
 /// are deleted. Run at the end of Build Skeleton, in Setup.
 pub fn build(scene: &mut Scene, root: u64) -> Result<()> {
     let rig = scene.character_rig(root).ok_or("No such rig")?.clone();
+    // Space switchers back on Default before anything is placed (step 6).
+    crate::rigging::acs3_spaces::reset(scene, root)?;
+    let before: Vec<String> = rig.controllers.iter().map(|p| p.role.clone()).collect();
     let plan = plan(&rig);
     let group = match rig.controllers_group.filter(|g| scene.item(*g).is_some()) {
         Some(g) => g,
@@ -448,7 +451,8 @@ pub fn build(scene: &mut Scene, root: u64) -> Result<()> {
     crate::acs3_spline_spine::build(scene, root)?;
     crate::acs3_ik::build(scene, root)?;
     crate::rigging::acs3_stretch::build(scene, root)?;
-    crate::rigging::acs3_panels::build(scene, root)
+    crate::rigging::acs3_panels::build(scene, root)?;
+    crate::rigging::acs3_spaces::build(scene, root, &before)
 }
 
 /// Controllers another module makes and keeps (IK, stretch, panels).

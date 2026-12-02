@@ -1197,6 +1197,81 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `limitWeights` (boolean): Keep at most weightsPerVertex joints a point (default false).
   - `weightsPerVertex` (integer): 1 to 8 (default 4).
   - `dualQuaternion` (boolean): The skin blends by dual quaternions (default false).
+- **`operandi.acs.meshAssign`** — Add the meshes (items, default the selected meshes) to the rig's bind meshes; rig items are refused. One undo step; Bind with nothing selected binds the ones not yet bound.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Mesh item ids, comma separated (default the selected meshes).
+- **`operandi.acs.meshUnassign`** — Take the meshes (items, default the selected meshes) off the rig's bind meshes, one undo step. A bound mesh is refused unless autoUnbind, which unbinds it first (keeping its weight maps).
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Mesh item ids, comma separated (default the selected meshes).
+  - `autoUnbind` (boolean): Unbind bound meshes first (default false).
+- **`operandi.acs.unbind`** — Unbind the meshes (items, default the selected meshes bound to the rig), one undo step in the Form context. keepMaps true (default) leaves the weight maps so Bind from Maps can bind again as it was.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Mesh item ids, comma separated (default the selected bound meshes).
+  - `keepMaps` (boolean): Keep the weight maps (default true).
+- **`operandi.acs.bindFromMap`** — Bind the meshes (items, default the selected meshes) to the rig's joints using their own weight maps, one undo step in the Form context: each joint takes the map given in map, else the map named like the joint, else like its role (case ignored); empty maps and joints with no map are left out. operandi.acs.bindMap shows the matches first.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Mesh item ids, comma separated (default the selected meshes).
+  - `map` (string): role=map (or joint name=map) pairs, comma separated, for maps named otherwise.
+- **`operandi.acs.bindMap`** — Read the bind map of item (default the selected mesh): rig, item, bound, and joints (role, joint id, name, map or null). map takes the same pairs as Bind from Maps.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `item` (integer): The mesh (default the selected one).
+  - `map` (string): role=map pairs to try first, comma separated.
+- **`operandi.acs.bindCopy`** — Copy the skin of from (default the selected mesh bound to the rig) to the meshes (items, default the other selected meshes), one undo step in the Form context: each keeps only the joints whose weight map it has with some weight. They join the rig's bind meshes.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `from` (integer): The bound mesh to copy from (default the selected bound mesh).
+  - `items` (string): Mesh item ids, comma separated (default the other selected meshes).
+- **`operandi.acs.bindTransfer`** — Sample the skin weight maps of from (default the selected mesh bound to the rig) onto the meshes (items, default the other selected meshes) in world space, then copy its bind, leaving out joints whose map came out empty; one undo step in the Form context. They join the rig's bind meshes.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `from` (integer): The bound mesh to transfer from (default the selected bound mesh).
+  - `items` (string): Mesh item ids, comma separated (default the other selected meshes).
+  - `method` (string): distance (nearest spot, default) or raycast (along each point's normal).
+- **`operandi.acs.mirrorWeights`** — Rebuild the weights on the side away from from (default right) as the mirror image of that side across the rig root's YZ plane, one undo step in the Form context: a point takes, in each joint's map, the weight its mirror point has in the twin joint's map; centre joints mirror onto themselves. Meshes are items, default the selected meshes bound to the rig.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Mesh item ids, comma separated (default the selected bound meshes).
+  - `from` (string): right (default) or left: the side copied.
+  - `joints` (string): Only these joint roles (and their twins), comma separated.
+  - `tolerance` (number): How close a point must be to its mirror spot, in metres (default 0.0001).
+- **`operandi.acs.optimize`** — Remove from the skins of the meshes (items, default the selected bound meshes, else every mesh bound to the rig) the joints whose weight map is missing or empty; the maps stay. One undo step in the Form context.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Mesh item ids, comma separated (default the selected bound meshes, else all).
+- **`operandi.acs.selectDeforming`** — Select the joints of the rig with some weight on item (default the selected mesh), one undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `item` (integer): The bound mesh (default the selected one).
+- **`operandi.acs.rigidAttach`** — Attach the items (default the selected items that aren't the rig's) to joint (an id or role, default the last selected joint) with a Transform constraint holding their rest offset, one undo step in the Form context. An item attached before moves to the new joint.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Item ids, comma separated (default the selected items).
+  - `joint` (string): The joint: an id or a role such as head.C.base (default the last selected joint).
+- **`operandi.acs.detach`** — Detach the items (default the selected items) from the rig, one undo step in the Form context; each keeps its place.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `items` (string): Item ids, comma separated (default the selected items).
+- **`operandi.acs.proxyAutoSetup`** — Cut each bound bind mesh (of the current resolution) into one mesh per joint (a polygon goes to the joint with the most weight on its points), attach each to its joint as a proxy, put them in a new resolution name and show it; one undo step in the Form context. The first time, the bind meshes go in a Default resolution.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string): The new resolution (default Proxy).
+- **`operandi.acs.boxProxyAutoSetup`** — Make a box along each joint's bone to its first child joint, 0.3 of its length across, attach it to the joint as a proxy, put them in a new resolution name and show it; one undo step in the Form context.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string): The new resolution (default Box Proxy).
+- **`operandi.acs.resolutionAdd`** — Add resolution name holding the meshes (items, default the selected meshes), one undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string, required): The resolution's name.
+  - `items` (string): Mesh item ids, comma separated (default the selected meshes).
+- **`operandi.acs.resolutionRemove`** — Remove resolution name, one undo step; if it was shown, every mesh shows.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string, required): The resolution's name.
+- **`operandi.acs.resolutionRename`** — Rename resolution name to newName, one undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string, required): The resolution's name.
+  - `newName` (string, required): Its new name.
+- **`operandi.acs.resolutionSet`** — Show resolution name: meshes in other resolutions hide, meshes in none always show; no name shows every mesh. One undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string): The resolution (none: show every mesh).
+- **`operandi.acs.resolutionAssign`** — Add the meshes (items, default the selected meshes) to resolution name, one undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string, required): The resolution's name.
+  - `items` (string): Mesh item ids, comma separated (default the selected meshes).
+- **`operandi.acs.resolutionUnassign`** — Take the meshes (items, default the selected meshes) out of resolution name, one undo step.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `name` (string, required): The resolution's name.
+  - `items` (string): Mesh item ids, comma separated (default the selected meshes).
 - **`operandi.acs.build`** — Build the rig's bind skeleton from its guides under a Skeleton group, or move the existing joints onto the guides, one undo step in Setup mode. Joints keep their ids, so bound meshes keep their weights; joints a lower option count drops are deleted unless a mesh is bound to them.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
 - **`operandi.acs.context`** — Switch the rig's context: guide shows only its guides, the others its skeleton; every context but animate is Setup mode. A view state saved with the scene: not an undo step.
@@ -1225,6 +1300,29 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `panel` (string, required): The panel: its part (leg.L, arm.R, spine, neck, thumb.L ...), its role (leg.L.panel) or its id.
   - `channel` (string, required): The channel's name (IKStretching).
   - `value` (string, required): The value: a number (0..1 for amounts), or true/false for IndControllersVisible.
+- **`operandi.acs.animSpace`** — Set a controller's Animation Space, one undo step made in Setup. Dynamic adds a Space Switcher whose spaces are World and Default (the controller's parent), on Default, so nothing moves; Fixed removes the switcher and its keys. Build Skeleton makes the IK hands, reverse feet and pole vectors Dynamic.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string): The controller: its id or role (arm.L.ikHand); default the first selected controller.
+  - `space` (string): fixed, dynamic or toggle (default toggle).
+- **`operandi.acs.spaceSet`** — Switch a Dynamic controller's space, one undo step. The switch is compensated: the controller stays where it is and follows the new space from then on. When the space is Animated the switch is keyed (stepped) at the current frame, so earlier frames keep the old space.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string): The controller: its id or role (arm.L.ikHand); default the first selected controller.
+  - `space` (string, required): world, default, a space number (0 World, 1 Default, 2 and up the added parents) or an added parent's name.
+- **`operandi.acs.spaceAdd`** — Add a parent to a Dynamic controller's spaces and switch to it, one undo step, compensated (keyed when Animated). With no parent given, the item selected after the controller is the new parent. A parent it has already is just switched to.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string): The controller: its id or role (arm.L.ikHand); default the first selected controller.
+  - `parent` (string): The new space: an item id, an item name or a controller role (default the item selected after the controller).
+- **`operandi.acs.spaceRemove`** — Remove the space a Dynamic controller follows now, one undo step. World and Default can't be removed. When the space is Animated, the keys that chose it go and later choices renumber; otherwise the controller goes back to Default without moving.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string): The controller: its id or role (arm.L.ikHand); default the first selected controller.
+- **`operandi.acs.spaceDefault`** — Make an item the Default space of a controller, one undo step made in Setup. The Space Switcher is made again with that item as Default (added spaces and the switcher's keys go), on Default, and the controller doesn't move.
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string): The controller: its id or role (arm.L.ikHand); default the first selected controller.
+  - `parent` (string): The new Default: an item id, an item name or a controller role (default the item selected after the controller).
+- **`operandi.acs.spaceAnimated`** — Turn a Dynamic controller's space animation on or off, one undo step. On keys the Space Switcher at frame 0 (stepped), so every later switch is keyed and earlier frames keep their space. Off removes the switcher's keys and puts it back to its setup values (Default).
+  - `rig` (integer): The rig's root (default the selected rig, else the newest).
+  - `controller` (string): The controller: its id or role (arm.L.ikHand); default the first selected controller.
+  - `on` (boolean): true, false or toggle (default toggle).
 - **`operandi.acs.guideFit`** — Fit the rig's guides to a character mesh (mesh, default the selected mesh), one undo step: the rig stands on the mesh's floor at its centre, its reference size becomes the mesh's height and the guides go to their places; with embed (default true) each guide moves into the middle of the mesh where it is (limb centres, head top, finger and toe tips). Best on a T-pose character facing +Z.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).
   - `mesh` (integer): The character's mesh item (default the selected mesh).
@@ -1248,7 +1346,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `shinTwist` (string): Shin twist joints (default 1).
   - `symmetry` (string): Guide symmetry (ACS-31): true, false or toggle.
   - `referenceSize` (number): The character's height in metres; guides scale to it.
-- **`operandi.acs.query`** — Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale), boundMeshes and retarget (source, sourceName and links: role, controller, source, sourceName). rig limits it to one.
+- **`operandi.acs.query`** — Read rigs as JSON: root, name, preset, context, symmetry, referenceSize, options, modules (with their guides), guides, joints, controllers and spineRig (role, id, name, side, parent, world position, and posed: where the rig puts it now), panels (role, id and each channel's value), stretchScale (each stretch controller's scale), spaces (each Dynamic controller's role, switcher, current space, its spaces World, Default and added ones, and whether it is animated), boundMeshes, bindMeshes (id, name, bound) attach (attachments, resolutions and the shown resolution) and retarget (source, sourceName and links: role, controller, source, sourceName). rig limits it to one.
   - `rig` (integer): Only this rig.
 - **`operandi.acs.retargetInit`** — Set the rig's retarget source to source (the root of another skeleton, default the selected item) and, unless autoLink is false, link its joints to the controllers by ACS3's name map (mixamorig:LeftArm, LeftUpLeg, lShldr ...; the source root drives the Root controller). Needs an ACS3 Biped with its skeleton built. One undo step.
   - `rig` (integer): The rig's root (default the selected rig, else the newest).

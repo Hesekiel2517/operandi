@@ -125,6 +125,11 @@ Folder**) showing where Operandi found it, with:
 installed yet. It gets only the kit; Arnold itself comes from Arnold's download site.
 See [Rendering with Storm (Hydra)](../rendering/hydra.md#arnold).
 
+**Get 3Delight Kit…** does the same for the 3Delight kit, which adds a
+**3Delight Folder** row once it's installed. 3Delight itself is a free
+download from its maker. See [Rendering with Storm
+(Hydra)](../rendering/hydra.md#3delight).
+
 ## Common tasks
 
 - **Change a setting**: pick a page on the left and change the row. It

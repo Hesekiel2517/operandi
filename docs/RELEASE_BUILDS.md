@@ -79,6 +79,9 @@ The result is `~/Developer/Operandi-Builds/Operandi <branch> <commit> Windows.zi
 - Both machines need about 40 GB free, 16 GB of RAM, and 4+ cores.
 - `development/cycles` holds the Cycles download and build; deleting it is
   safe and makes the next build start from scratch.
+- Both builds carry the Hydra renderer kit (Storm) from
+  `scripts/build-hydra-helper.sh`; `OPERANDI_HYDRA=0` leaves it out. The
+  container build keeps its kit build in `development/hydra-rocky8`.
 - GPU rendering: see below.
 
 ## GPU rendering

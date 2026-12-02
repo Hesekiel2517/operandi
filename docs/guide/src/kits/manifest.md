@@ -72,6 +72,7 @@ Required, once.
 | `authors` | list of text | 1 | no | `["Ada Lovelace <ada@example.org>"]`. |
 | `description` | text | 1 | no | One or two sentences. |
 | `homepage` | text | 1 | no | Where people find updates and report problems. |
+| `notice` | text | any | no | A known issue people should read before they turn the kit on, in one or two sentences. The install and Turn On Kit dialogs show it as "Note: ...". Operandi releases before December 2026 refuse a kit with it (`unknown field`). |
 | `min_operandi` | text | any | no | The oldest Operandi release the kit works with (`"0.2.0"`); see [Which Operandi](#which-operandi-min_operandi). |
 
 ## [[importer]]
@@ -180,6 +181,8 @@ is in [renderers](renderers.md); the scene format the helper reads is
 | `outputs` | list of text | no | From the [output names](ors.md#outputs); `combined` is always implied. |
 | `timeout_seconds` | integer | no | Per frame; default 86400, at most 7 days. |
 | `cancel_grace_seconds` | integer | no | Default 5, at most 60. |
+| `discover` | true/false | no | The helper lists its renderers (`<helper> list`). |
+| `live` | true/false | no | The helper runs live sessions; the Preview window draws with it. |
 | `[renderer.helper]` | table | yes | Platform keys and paths as for `[importer.helper]`. |
 
 ## [hydra]

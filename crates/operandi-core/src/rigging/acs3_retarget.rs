@@ -30,7 +30,7 @@
 //! turn since the rest pose, in world space (`R = S(t) · S₀⁻¹ · C₀`), and
 //! the hips go where the source's root goes, scaled by the two hip heights.
 //!
-//! PROVISIONAL (ACSF-Q30..Q34 in docs/SPECIFICATION_QUESTIONS.md): the
+//! PROVISIONAL (ACSF-Q40..Q44 in docs/SPECIFICATION_QUESTIONS.md): the
 //! world-space solve; the source root drives the Root controller so the
 //! hips land where the source's do (ACS3's `CRoot` → `Root_Main`); the
 //! spline spine takes the source's chest on Upper and leaves the

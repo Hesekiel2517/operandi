@@ -132,6 +132,74 @@ fn acs_biped_guides_skeleton_and_bind_through_the_bridge() {
     let r = rig(&mut b);
     assert_eq!(r["context"], "form");
     assert_eq!(r["boundMeshes"], json!([mesh]));
+    assert_eq!(r["bindMeshes"][0]["id"], json!(mesh));
+
+    // ACS3 bind tools: mirror, optimize, unbind keeping maps, then bind
+    // again from those maps, all through the bridge.
+    for (command, args) in [
+        (
+            "operandi.acs.mirrorWeights",
+            json!({"rig": root, "items": mesh.to_string()}),
+        ),
+        (
+            "operandi.acs.optimize",
+            json!({"rig": root, "items": mesh.to_string()}),
+        ),
+        (
+            "operandi.acs.unbind",
+            json!({"rig": root, "items": mesh.to_string()}),
+        ),
+    ] {
+        run(&mut b, command, args);
+    }
+    assert_eq!(rig(&mut b)["boundMeshes"], json!([]));
+    let out = call(
+        &mut b,
+        "command_run",
+        json!({"command": "operandi.acs.bindMap", "args": {"rig": root, "item": mesh}}),
+    )
+    .unwrap();
+    let map: Value = serde_json::from_str(out["value"].as_str().unwrap()).unwrap();
+    assert_eq!(map["bound"], false);
+    assert!(
+        map["joints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|j| !j["map"].is_null())
+    );
+    run(
+        &mut b,
+        "operandi.acs.bindFromMap",
+        json!({"rig": root, "items": mesh.to_string()}),
+    );
+    assert_eq!(rig(&mut b)["boundMeshes"], json!([mesh]));
+
+    // Bind proxies, then switch resolutions and detach one proxy.
+    run(&mut b, "operandi.acs.proxyAutoSetup", json!({"rig": root}));
+    let attach = rig(&mut b)["attach"].clone();
+    assert_eq!(attach["resolution"], "Proxy");
+    let proxy = attach["attachments"][0]["item"].clone();
+    assert_eq!(attach["attachments"][0]["kind"], "proxy");
+    run(
+        &mut b,
+        "operandi.acs.resolutionSet",
+        json!({"rig": root, "name": "Default"}),
+    );
+    run(
+        &mut b,
+        "operandi.acs.detach",
+        json!({"rig": root, "items": proxy.to_string()}),
+    );
+    let attach = rig(&mut b)["attach"].clone();
+    assert_eq!(attach["resolution"], "Default");
+    assert!(
+        attach["attachments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["item"] != proxy)
+    );
 }
 
 #[test]
@@ -334,6 +402,88 @@ fn acs_stretch_and_panels_through_the_bridge() {
     )
     .unwrap_err();
     assert!(e.contains("has no channel Wobble"), "{e}");
+}
+
+#[test]
+fn acs_space_switching_through_the_bridge() {
+    // ACS3 port phase 2 step 6: the IK hands start Dynamic; a switch to
+    // World keeps the hand in place and frees it from the Root; an Animated
+    // space keys the switch; the query reads each controller's spaces.
+    let mut b = Bridge::new();
+    run(&mut b, "operandi.acs.rigAdd", json!({"height": 1.8}));
+    run(&mut b, "operandi.acs.build", json!({}));
+    run(
+        &mut b,
+        "operandi.acs.context",
+        json!({"context": "animate"}),
+    );
+    let root = rig(&mut b)["root"].as_u64().unwrap();
+    let hand = |r: &Value| posed(part(&r["controllers"], "arm.L.ikHand"));
+    let space = |r: &Value| part(&r["spaces"], "arm.L.ikHand").clone();
+    let r = rig(&mut b);
+    assert_eq!(r["spaces"].as_array().unwrap().len(), 8);
+    assert_eq!(space(&r)["spaceName"], "Default");
+    let before = hand(&r);
+
+    run(
+        &mut b,
+        "operandi.acs.spaceAnimated",
+        json!({"rig": root, "controller": "arm.L.ikHand", "on": true}),
+    );
+    run(
+        &mut b,
+        "operandi.acs.spaceSet",
+        json!({"rig": root, "controller": "arm.L.ikHand", "space": "world"}),
+    );
+    run(
+        &mut b,
+        "operandi.acs.controllerMove",
+        json!({"rig": root, "controller": "root.C.main", "offset": "0.5,0,0"}),
+    );
+    let r = rig(&mut b);
+    let s = space(&r);
+    assert_eq!(
+        (s["spaceName"].as_str(), s["animated"].as_bool()),
+        (Some("World"), Some(true))
+    );
+    let now = hand(&r);
+    assert!(
+        (0..3).all(|i| (now[i] - before[i]).abs() < 1e-6),
+        "{now:?} vs {before:?}"
+    );
+
+    // Add the head as a space, then remove it again.
+    run(
+        &mut b,
+        "operandi.acs.spaceAdd",
+        json!({"rig": root, "controller": "arm.L.ikHand", "parent": "head.C.base"}),
+    );
+    assert_eq!(space(&rig(&mut b))["spaces"].as_array().unwrap().len(), 3);
+    run(
+        &mut b,
+        "operandi.acs.spaceRemove",
+        json!({"rig": root, "controller": "arm.L.ikHand"}),
+    );
+    assert_eq!(space(&rig(&mut b))["spaces"].as_array().unwrap().len(), 2);
+
+    // Fixed removes the switcher; undo brings it back.
+    run(
+        &mut b,
+        "operandi.acs.animSpace",
+        json!({"rig": root, "controller": "arm.L.ikHand", "space": "fixed"}),
+    );
+    assert_eq!(rig(&mut b)["spaces"].as_array().unwrap().len(), 7);
+    call(&mut b, "undo", json!({})).unwrap();
+    assert_eq!(rig(&mut b)["spaces"].as_array().unwrap().len(), 8);
+
+    let e = call(
+        &mut b,
+        "command_run",
+        json!({"command": "operandi.acs.spaceRemove",
+               "args": {"controller": "arm.L.ikHand"}}),
+    )
+    .unwrap_err();
+    assert!(e.contains("World and Default"), "{e}");
 }
 
 /// ACS3 port phase 3: a BVH imported through the bridge retargets onto

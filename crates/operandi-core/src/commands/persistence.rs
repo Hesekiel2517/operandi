@@ -22,8 +22,7 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 const CURRENT_VERSION: u32 = RETARGET_VERSION;
 /// Version 87: the Auto Rig's retargeting (`CharacterRig::retarget`,
 /// acs3_retarget.rs). A v86 build would refuse the unknown field; a scene
-/// with no retargeting keeps its older number. (86 is kept for the bind
-/// tools branch; renumber when they merge.)
+/// with no retargeting keeps its older number.
 const RETARGET_VERSION: u32 = 87;
 fn has_v87_retarget(scene: &Scene) -> bool {
     scene
@@ -32,6 +31,16 @@ fn has_v87_retarget(scene: &Scene) -> bool {
         .characters
         .iter()
         .any(|c| c.retarget.is_some())
+}
+/// Version 86: the Auto Rig's bind meshes, attachments and resolutions
+/// (`CharacterRig::bind_meshes`, `attachments`, `resolutions`; acs3_bind.rs,
+/// acs3_attach.rs). A v85 build would refuse the unknown field; a scene
+/// whose rigs have none keeps its older number.
+const BIND_MESHES_VERSION: u32 = 86;
+fn has_v86_bind_meshes(scene: &Scene) -> bool {
+    scene.animation.rig.characters.iter().any(|c| {
+        !c.bind_meshes.is_empty() || !c.attachments.is_empty() || !c.resolutions.is_empty()
+    })
 }
 /// Version 85: variant selections and payload state on items from USD
 /// (`UsdOrigin::selections`, `payload`, `unloaded`; usd_variant_switch.rs). A v84 build would
@@ -819,11 +828,17 @@ fn has_cameras_lights(scene: &Scene) -> bool {
 pub fn encode(scene: &Scene) -> Result<Vec<u8>> {
     encode_document(scene, None)
 }
-/// The lowest native version that holds everything in `scene`; `graphs`:
-/// it saves material graphs; `credited`: a preset with a source credit.
-fn native_version(scene: &Scene, graphs: bool, credited: bool) -> u32 {
+/// The oldest native version that can hold everything `scene` (saved
+/// with `preset`, and material graphs when `has_graphs`) carries.
+fn native_version(
+    scene: &Scene,
+    preset: Option<&crate::preset::PresetHeader>,
+    has_graphs: bool,
+) -> u32 {
     if has_v87_retarget(scene) {
         RETARGET_VERSION
+    } else if has_v86_bind_meshes(scene) {
+        BIND_MESHES_VERSION
     } else if has_v85_variant_selections(scene) {
         USD_VARIANTS_VERSION
     } else if has_v84_reference(scene) {
@@ -836,14 +851,7 @@ fn native_version(scene: &Scene, graphs: bool, credited: bool) -> u32 {
         VOLUME_DEFORMERS_VERSION
     } else if has_v80_spline_spine(scene) {
         SPLINE_SPINE_VERSION
-    } else {
-        older_native_version(scene, graphs, credited)
-    }
-}
-
-/// `native_version` for scenes without version 80's features or newer.
-fn older_native_version(scene: &Scene, graphs: bool, credited: bool) -> u32 {
-    if has_v79_port_gaps(scene) {
+    } else if has_v79_port_gaps(scene) {
         PORT_GAPS_VERSION
     } else if has_v78_pass_items(scene) {
         PASS_GROUP_ITEMS_VERSION
@@ -871,7 +879,7 @@ fn older_native_version(scene: &Scene, graphs: bool, credited: bool) -> u32 {
         SCHEMATIC_PAGES_VERSION
     } else if has_v66_channel_sets(scene) {
         CHANNEL_SETS_VERSION
-    } else if graphs {
+    } else if has_graphs {
         SAVED_GRAPHS_VERSION
     } else if has_v64_multires(scene) {
         MULTIRES_VERSION
@@ -917,14 +925,7 @@ fn older_native_version(scene: &Scene, graphs: bool, credited: bool) -> u32 {
         XYZ_FIRST_VERSION
     } else if has_v43_env_locators(scene) {
         ENV_LOCATOR_VERSION
-    } else {
-        oldest_native_version(scene, credited)
-    }
-}
-
-/// `native_version` for scenes without version 43's features or newer.
-fn oldest_native_version(scene: &Scene, credited: bool) -> u32 {
-    if has_v42_from_preset(scene) {
+    } else if has_v42_from_preset(scene) {
         FROM_PRESET_VERSION
     } else if has_v41_openpbr(scene) {
         OPENPBR_VERSION
@@ -934,7 +935,7 @@ fn oldest_native_version(scene: &Scene, credited: bool) -> u32 {
         MESH_STACK_VERSION
     } else if has_v38_node_graphs(scene) {
         NODE_GRAPH_VERSION
-    } else if credited {
+    } else if preset.is_some_and(|p| p.source.is_some()) {
         PRESET_CREDIT_VERSION
     } else if has_v36_render_item(scene) {
         RENDER_ITEM_VERSION
@@ -954,7 +955,14 @@ fn oldest_native_version(scene: &Scene, credited: bool) -> u32 {
         MULTI_ACTIVE_VERSION
     } else if has_v28_locks(scene) {
         GEOMETRY_LOCK_VERSION
-    } else if !scene.render.is_default() {
+    } else {
+        early_native_version(scene)
+    }
+}
+
+/// [`native_version`] for scenes nothing newer than version 27 needs.
+fn early_native_version(scene: &Scene) -> u32 {
+    if !scene.render.is_default() {
         RENDER_SETTINGS_VERSION
     } else if has_v26_gradients(scene) {
         GRADIENT_VERSION
@@ -1035,11 +1043,7 @@ fn encode_document(scene: &Scene, preset: Option<&crate::preset::PresetHeader>) 
     let data = serde_json::to_vec_pretty(&Document {
         format: "Operandi".into(),
         preset: preset.cloned(),
-        version: native_version(
-            scene,
-            !material_graphs.is_empty(),
-            preset.is_some_and(|p| p.source.is_some()),
-        ),
+        version: native_version(scene, preset, !material_graphs.is_empty()),
         scene: scene.clone(),
         material_graphs,
     })
@@ -1054,33 +1058,6 @@ pub fn decode(bytes: &[u8]) -> Result<Scene> {
         }
     }
 }
-/// Refuses a file whose version is older than the newest features it
-/// holds (versions 80 and up).
-fn check_newer_features(doc: &Document) -> Result<()> {
-    if doc.version < RETARGET_VERSION && has_v87_retarget(&doc.scene) {
-        return Err("The Auto Rig's retargeting requires native version 87".into());
-    }
-    if doc.version < USD_VARIANTS_VERSION && has_v85_variant_selections(&doc.scene) {
-        return Err("USD variant selections and payloads require native version 85".into());
-    }
-    if doc.version < REFERENCE_VERSION && has_v84_reference(&doc.scene) {
-        return Err("Reference items require native version 84".into());
-    }
-    if doc.version < USD_ORIGIN_VERSION && has_v83_usd_origin(&doc.scene) {
-        return Err("USD origins require native version 83".into());
-    }
-    if doc.version < ITEM_SHEAR_VERSION && has_v82_shear(&doc.scene) {
-        return Err("Item shear requires native version 82".into());
-    }
-    if doc.version < VOLUME_DEFORMERS_VERSION && has_v81_volume_deformers(&doc.scene) {
-        return Err("Deformers on VDB Volumes require native version 81".into());
-    }
-    if doc.version < SPLINE_SPINE_VERSION && has_v80_spline_spine(&doc.scene) {
-        return Err("The Auto Rig's spline spine requires native version 80".into());
-    }
-    Ok(())
-}
-
 /// A scene file or a preset file: the scene and the preset header, if any.
 fn decode_document(
     bytes: &[u8],
@@ -1093,25 +1070,7 @@ fn decode_document(
     if doc.format != "Operandi" || !(1..=CURRENT_VERSION).contains(&doc.version) {
         return Err("Unsupported Operandi scene format/version; existing scene preserved".into());
     }
-    if doc.version < MATERIAL_VALUE_OUTPUTS_VERSION && has_v52_material_values(&doc.scene) {
-        return Err("Material-value Render Outputs require native version 52".into());
-    }
-    if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
-        return Err("These Render Outputs require native version 55".into());
-    }
     check_newer_features(&doc)?;
-    if doc.version < PORT_GAPS_VERSION && has_v79_port_gaps(&doc.scene) {
-        return Err("These settings require native version 79".into());
-    }
-    if doc.version < PASS_GROUP_ITEMS_VERSION && has_v78_pass_items(&doc.scene) {
-        return Err("Items in render pass groups require native version 78".into());
-    }
-    if doc.version < RENDERER_SETTINGS_VERSION && has_v77_renderer_settings(&doc.scene) {
-        return Err("Renderer settings require native version 77".into());
-    }
-    if doc.version < RIG_CONTROLLERS_VERSION && has_v76_controllers(&doc.scene) {
-        return Err("Auto Rig controllers require native version 76".into());
-    }
     if doc.version < SELECTION_ITEMS_VERSION && !doc.scene.selection_items.is_empty() {
         return Err("Mesh Stack selection items require native version 75".into());
     }
@@ -1401,6 +1360,57 @@ fn decode_document(
     // where the layers now differ (materials stage 4).
     crate::materialx::saved::open(&mut scene, &doc.material_graphs)?;
     Ok((scene, doc.preset))
+}
+
+/// Refuses a file that says it is older than the features it holds
+/// (versions 52, 55 and 76 onwards; decode_document checks the rest).
+fn check_newer_features(doc: &Document) -> Result<()> {
+    if doc.version < MATERIAL_VALUE_OUTPUTS_VERSION && has_v52_material_values(&doc.scene) {
+        return Err("Material-value Render Outputs require native version 52".into());
+    }
+    if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
+        return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < RETARGET_VERSION && has_v87_retarget(&doc.scene) {
+        return Err("The Auto Rig's retargeting requires native version 87".into());
+    }
+    if doc.version < BIND_MESHES_VERSION && has_v86_bind_meshes(&doc.scene) {
+        return Err(
+            "The Auto Rig's bind meshes, attachments and resolutions require native version 86"
+                .into(),
+        );
+    }
+    if doc.version < USD_VARIANTS_VERSION && has_v85_variant_selections(&doc.scene) {
+        return Err("USD variant selections and payloads require native version 85".into());
+    }
+    if doc.version < REFERENCE_VERSION && has_v84_reference(&doc.scene) {
+        return Err("Reference items require native version 84".into());
+    }
+    if doc.version < USD_ORIGIN_VERSION && has_v83_usd_origin(&doc.scene) {
+        return Err("USD origins require native version 83".into());
+    }
+    if doc.version < ITEM_SHEAR_VERSION && has_v82_shear(&doc.scene) {
+        return Err("Item shear requires native version 82".into());
+    }
+    if doc.version < VOLUME_DEFORMERS_VERSION && has_v81_volume_deformers(&doc.scene) {
+        return Err("Deformers on VDB Volumes require native version 81".into());
+    }
+    if doc.version < SPLINE_SPINE_VERSION && has_v80_spline_spine(&doc.scene) {
+        return Err("The Auto Rig's spline spine requires native version 80".into());
+    }
+    if doc.version < PORT_GAPS_VERSION && has_v79_port_gaps(&doc.scene) {
+        return Err("These settings require native version 79".into());
+    }
+    if doc.version < PASS_GROUP_ITEMS_VERSION && has_v78_pass_items(&doc.scene) {
+        return Err("Items in render pass groups require native version 78".into());
+    }
+    if doc.version < RENDERER_SETTINGS_VERSION && has_v77_renderer_settings(&doc.scene) {
+        return Err("Renderer settings require native version 77".into());
+    }
+    if doc.version < RIG_CONTROLLERS_VERSION && has_v76_controllers(&doc.scene) {
+        return Err("Auto Rig controllers require native version 76".into());
+    }
+    Ok(())
 }
 /// Read a scene file. `project:` references are resolved against the
 /// project the file is in (`project_paths::resolve`), so in memory every

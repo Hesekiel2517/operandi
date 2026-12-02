@@ -28,7 +28,7 @@
 //!   side, and loading it onto the other side's controller mirrors it
 //!   (`_addSidedSetting`, `_checkIfSidedAndDroppedOnTheOtherSide`).
 //!
-//! PROVISIONAL (ACSF-Q35..Q37 in docs/SPECIFICATION_QUESTIONS.md): the file
+//! PROVISIONAL (ACSF-Q45..Q47 in docs/SPECIFICATION_QUESTIONS.md): the file
 //! is Operandi's own JSON (`.rigpreset`), not a Modo assembly; an Action
 //! preset replaces the curves of the channels it holds (ACS3 makes a new
 //! action, which Operandi doesn't have yet); a Guide preset doesn't carry

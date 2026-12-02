@@ -181,6 +181,10 @@ fn summary_lines(m: &KitManifest) -> Vec<String> {
     if !k.description.trim().is_empty() {
         lines.push(k.description.trim().to_owned());
     }
+    // The kit's known issue, before the trust step decides (UIC-97).
+    if let Some(notice) = k.notice.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+        lines.push(format!("Note: {notice}"));
+    }
     let adds = kit_adds(m);
     lines.push(if adds.is_empty() {
         "Adds nothing yet".into()
