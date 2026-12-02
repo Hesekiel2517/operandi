@@ -292,7 +292,6 @@
 155 crates/operandi-core/src/sculpting/sculpt.rs new
 180 crates/operandi-core/src/sculpting/sculpt.rs offset_dab
 168 crates/operandi-core/src/selections/select_conditional.rs matched
-567 crates/operandi-core/src/selections/selection.rs selection_operation
 222 crates/operandi-core/src/selections/selection_polygon_loop.rs polygon_loops
 159 crates/operandi-core/src/slicing/boolean.rs drive_gather
 157 crates/operandi-core/src/slicing/boolean.rs preflight
