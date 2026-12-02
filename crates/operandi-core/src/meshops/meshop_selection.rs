@@ -1254,6 +1254,52 @@ impl SelOp {
     }
 }
 
+/// A Select by Index row without its numbers at or past `count`, when it
+/// has any (MSS-44); `None` for every other row.
+fn within_count(s: &SelOp, count: usize) -> Option<SelOp> {
+    let SelKind::Index { index, made_on } = &s.kind else {
+        return None;
+    };
+    let parsed = crate::mesh_stack::SelectByIndex::parse(index).ok()?;
+    if parsed.polygons.iter().all(|&n| (n as usize) < count) {
+        return None;
+    }
+    let kept = crate::mesh_stack::SelectByIndex {
+        polygons: parsed
+            .polygons
+            .into_iter()
+            .filter(|&n| (n as usize) < count)
+            .collect(),
+        made_on: None,
+    };
+    Some(SelOp {
+        kind: SelKind::Index {
+            index: kept.text(),
+            made_on: *made_on,
+        },
+        ..s.clone()
+    })
+}
+
+/// The first Select by Index number at or past the end of `mesh`'s
+/// `element`s among the rows that count, with that count (MSS-44).
+pub(crate) fn index_past_end(
+    rows: &[SelOp],
+    mesh: &Mesh,
+    element: SelElement,
+) -> Option<(u32, usize)> {
+    let count = element.count(mesh);
+    rows.iter()
+        .filter(|r| r.counts())
+        .filter_map(|r| match &r.kind {
+            SelKind::Index { index, .. } => crate::mesh_stack::SelectByIndex::parse(index).ok(),
+            _ => None,
+        })
+        .flat_map(|s| s.polygons)
+        .find(|&n| n as usize >= count)
+        .map(|n| (n, count))
+}
+
 /// An op's Selection input, resolved on `mesh` (MSS-10..15): `rows` are
 /// its selection rows bottom first, each an item's kind with the row's
 /// own Enable / Invert / Blend Mode (MSS-14).
@@ -1271,7 +1317,10 @@ pub fn resolve(rows: &[SelOp], mesh: &Mesh, element: SelElement) -> Result<Optio
     let el = Elements::new(mesh, element);
     let mut sel = vec![false; el.count()];
     for s in rows.iter().filter(|s| s.counts()) {
-        let mut mine = s.picks(&el, &sel)?;
+        // MSS-44: numbers past the end are skipped, not an error (the
+        // row says so, mesh_stack.rs).
+        let within = within_count(s, el.count());
+        let mut mine = within.as_ref().unwrap_or(s).picks(&el, &sel)?;
         if s.invert {
             mine.iter_mut().for_each(|b| *b = !*b);
         }
