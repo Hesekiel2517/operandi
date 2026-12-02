@@ -26,7 +26,7 @@ const MAP_EXTENSION: &str = "json";
 
 /// What a file button asks for.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum RigFile {
+enum RigFile {
     SavePreset(&'static str),
     LoadPreset,
     SaveMap,
@@ -35,12 +35,14 @@ pub(crate) enum RigFile {
 
 impl RigFile {
     /// The core line the chosen file finishes.
-    fn line(self) -> String {
+    fn line(self) -> &'static str {
         match self {
-            RigFile::SavePreset(kind) => format!("operandi.acs.presetSave kind:{kind}"),
-            RigFile::LoadPreset => "operandi.acs.presetLoad".into(),
-            RigFile::SaveMap => "operandi.acs.retargetMapSave".into(),
-            RigFile::LoadMap => "operandi.acs.retargetMapLoad".into(),
+            RigFile::SavePreset("guide") => "operandi.acs.presetSave kind:guide",
+            RigFile::SavePreset("action") => "operandi.acs.presetSave kind:action",
+            RigFile::SavePreset(_) => "operandi.acs.presetSave kind:pose",
+            RigFile::LoadPreset => "operandi.acs.presetLoad",
+            RigFile::SaveMap => "operandi.acs.retargetMapSave",
+            RigFile::LoadMap => "operandi.acs.retargetMapLoad",
         }
     }
 
@@ -145,7 +147,7 @@ impl Operandi {
             filter,
             extension,
         };
-        if !self.choose(request, Purpose::RigFile(file)) {
+        if !self.choose(request, Purpose::RigFile(line)) {
             self.status = format!(
                 "{}: no file panel here; type {line} filename:<file>",
                 file.title()
@@ -153,11 +155,10 @@ impl Operandi {
         }
     }
 
-    /// The panel's answer: run `file`'s line with the chosen file.
-    pub(crate) fn rig_file_chosen(&mut self, file: RigFile, path: &Path) {
+    /// The panel's answer: run `line` with the chosen file.
+    pub(crate) fn rig_file_chosen(&mut self, line: &str, path: &Path) {
         self.execute(&format!(
-            "{} filename:{}",
-            file.line(),
+            "{line} filename:{}",
             word(&path.display().to_string())
         ));
     }

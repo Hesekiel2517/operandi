@@ -200,9 +200,9 @@ pub(crate) enum Purpose {
     WorkbenchIcon,
     /// Bake Curvature/Thickness...: the file the pending line writes.
     BakeTo,
-    /// An Auto Rig preset or retarget map to read or write
-    /// (auto_rig_files_ui.rs).
-    RigFile(crate::rigging::auto_rig_files_ui::RigFile),
+    /// An Auto Rig preset or retarget map: the core line the chosen file
+    /// finishes (auto_rig_files_ui.rs).
+    RigFile(&'static str),
     /// Pad Texture to UVs...: the picture the pending line pads.
     PadTexture,
     /// Save Image / Save Image As for image `1` of scene tab `0`
@@ -835,7 +835,7 @@ impl crate::Operandi {
             }
             Purpose::WorkbenchIcon => self.workbench_icon_chosen(&path),
             Purpose::BakeTo => self.bake_to(&path),
-            Purpose::RigFile(file) => self.rig_file_chosen(file, &path),
+            Purpose::RigFile(line) => self.rig_file_chosen(line, &path),
             Purpose::PadTexture => self.pad_texture(&path),
             #[cfg(feature = "painting")]
             Purpose::PaintImage(tab, image) => self.paint_image_chosen(tab, image, path),
