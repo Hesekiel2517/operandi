@@ -20,8 +20,8 @@ const MAX_LOAD_BYTES: u64 = 256 << 30;
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
 const CURRENT_VERSION: u32 = KIT_MATERIAL_VERSION;
-/// Version 89 (88 is LXO kept records, PR #378): kit materials in the Shader Tree (`LayerExtras::kit`,
-/// kit_materials.rs). An older build would refuse the unknown field; a scene
+/// Version 89: kit materials in the Shader Tree (`LayerExtras::kit`,
+/// kit_materials.rs). A v88 build would refuse the unknown field; a scene
 /// with none keeps its older number.
 const KIT_MATERIAL_VERSION: u32 = 89;
 fn has_v89_kit_material(scene: &Scene) -> bool {
@@ -30,6 +30,13 @@ fn has_v89_kit_material(scene: &Scene) -> bool {
         .nodes
         .iter()
         .any(|n| n.extras.kit.is_some())
+}
+/// Version 88: an imported LXO's records kept for kits (`Scene::lxo_kept`,
+/// lxo/kept.rs). A v87 build would refuse the unknown field; a scene
+/// without them keeps its older number.
+const LXO_KEPT_VERSION: u32 = 88;
+fn has_v88_lxo_kept(scene: &Scene) -> bool {
+    !scene.lxo_kept.is_empty()
 }
 /// Version 87: the Auto Rig's retargeting (`CharacterRig::retarget`,
 /// acs3_retarget.rs). A v86 build would refuse the unknown field; a scene
@@ -848,6 +855,8 @@ fn native_version(
 ) -> u32 {
     if has_v89_kit_material(scene) {
         KIT_MATERIAL_VERSION
+    } else if has_v88_lxo_kept(scene) {
+        LXO_KEPT_VERSION
     } else if has_v87_retarget(scene) {
         RETARGET_VERSION
     } else if has_v86_bind_meshes(scene) {
@@ -1383,6 +1392,9 @@ fn check_newer_features(doc: &Document) -> Result<()> {
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < LXO_KEPT_VERSION && has_v88_lxo_kept(&doc.scene) {
+        return Err("Records kept from an LXO import require native version 88".into());
     }
     if doc.version < RETARGET_VERSION && has_v87_retarget(&doc.scene) {
         return Err("The Auto Rig's retargeting requires native version 87".into());

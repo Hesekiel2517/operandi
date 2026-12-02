@@ -307,6 +307,8 @@ mod falloff_random;
 mod falloff_reach;
 #[path = "falloff_screen.rs"]
 mod falloff_screen;
+#[path = "falloff_solid_core.rs"]
+mod falloff_solid_core;
 #[path = "fix_black_dots_spec.rs"]
 mod fix_black_dots_spec;
 #[path = "flip_basic.rs"]
@@ -450,6 +452,8 @@ mod lxo_anim_rig_spec;
 mod lxo_animation;
 #[path = "lxo_budget_preflight.rs"]
 mod lxo_budget_preflight;
+#[path = "lxo_kept.rs"]
+mod lxo_kept;
 #[path = "lxo_legacy.rs"]
 mod lxo_legacy;
 #[path = "lxo_local_corpus.rs"]

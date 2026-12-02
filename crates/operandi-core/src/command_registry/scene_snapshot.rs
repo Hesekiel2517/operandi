@@ -61,7 +61,7 @@ fn geometry_arg(a: &Map<String, Value>) -> Result<Geometry, String> {
         .map(Geometry::Some)
 }
 
-/// `operandi.scene.snapshot [geometry:<ids>|all]`.
+/// `operandi.scene.snapshot [geometry:<ids>|all] [time:<s>] [lxo:true]`.
 pub fn answer(
     e: &crate::Editor,
     name: &str,
@@ -97,7 +97,38 @@ pub fn answer(
         ),
         None => e.evaluated(crate::evaluate::Purpose::Final),
     };
-    Some(geometry_arg(a).map(|g| snapshot(&scene, &g).to_string()))
+    let lxo = match a.get("lxo") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => matches!(s.trim(), "true" | "1" | "on" | "yes"),
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.),
+        Some(v) => return Some(Err(format!("lxo: {v} isn't true or false"))),
+    };
+    Some(geometry_arg(a).map(|g| {
+        let mut answer = snapshot(&scene, &g);
+        // Always a short summary, so a kit polling the scene knows when to
+        // ask for the records themselves (a new file opened).
+        if !e.scene.lxo_kept.is_empty()
+            && let Value::Object(o) = &mut answer
+        {
+            o.insert(
+                "lxo_kept".into(),
+                json!({
+                    "source": e.scene.lxo_kept.source,
+                    "items": e.scene.lxo_kept.items.len(),
+                }),
+            );
+        }
+        // The imported LXO's kept records (lxo/kept.rs), as imported: the
+        // document's, not the evaluated scene's.
+        if lxo && let Value::Object(o) = &mut answer {
+            o.insert(
+                "lxo".into(),
+                serde_json::to_value(&e.scene.lxo_kept).unwrap_or(Value::Null),
+            );
+        }
+        answer.to_string()
+    }))
 }
 
 /// Rows 0-2 the axes, row 3 the position (row-vector convention).
