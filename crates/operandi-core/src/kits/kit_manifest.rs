@@ -142,7 +142,70 @@ pub struct KitManifest {
     /// (`[hydra]`, kit API 3; `kit_hydra`).
     #[serde(default)]
     pub hydra: Option<crate::kits::kit_hydra::HydraDecl>,
+    /// Item kinds the kit adds (`[[item]]`, kit API 3; `kit_items`).
+    #[serde(default, rename = "item")]
+    pub items: Vec<ItemKindDecl>,
+    /// Material kinds the kit adds to the Shader Tree (`[[material]]`,
+    /// kit API 3; `kit_materials`).
+    #[serde(default, rename = "material")]
+    pub materials: Vec<MaterialKindDecl>,
 }
+
+/// One `[[material]]`: a material kind a kit's renderer draws (an Octane
+/// material): a name, a label, the stand-in colour Cycles shows and its
+/// values (`[[material.field]]`). `operandi.shader.create <kit>.<name>` adds one.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialKindDecl {
+    /// lowerCamelCase letters and digits (`universal`).
+    pub name: String,
+    pub label: String,
+    /// The kind's data version, saved on its layers (default 1).
+    #[serde(default = "default_item_version")]
+    pub version: u32,
+    /// The stand-in Diffuse Color, linear RGB 0-1 (default mid grey).
+    #[serde(default = "default_material_color")]
+    pub color: [f64; 3],
+    /// Its values, in Properties order.
+    #[serde(default, rename = "field")]
+    pub fields: Vec<MeshOpField>,
+}
+
+fn default_material_color() -> [f64; 3] {
+    [0.5; 3]
+}
+
+/// One `[[item]]`: an item kind (an Octane light, a proxy): a name, a
+/// label, the box it draws as and its values (`[[item.field]]`, the
+/// `[[meshop.field]]` kinds). `item.create <kit>.<name>` adds one.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemKindDecl {
+    /// lowerCamelCase letters and digits (`light`).
+    pub name: String,
+    pub label: String,
+    /// The kind's data version, saved on its items (default 1).
+    #[serde(default = "default_item_version")]
+    pub version: u32,
+    /// The box it draws as, centred on its origin (default 1 m cube).
+    #[serde(default = "default_item_size")]
+    pub size: [f64; 3],
+    /// Its values, in Properties order.
+    #[serde(default, rename = "field")]
+    pub fields: Vec<MeshOpField>,
+}
+
+fn default_item_version() -> u32 {
+    1
+}
+
+fn default_item_size() -> [f64; 3] {
+    [1.0; 3]
+}
+
+/// The largest side a kit item's box may have, metres (the scene's
+/// coordinate range, `KitItem::validate`).
+const MAX_ITEM_SIZE: f64 = 1e6;
 
 /// One `[[view]]`: a view-area kind (the content arrow lists it, layouts
 /// keep it) that shows the picture in `image` with zoom and pan, the
@@ -875,6 +938,166 @@ impl KitManifest {
         ))
     }
 
+    /// `[[python.command]]`: names shaped and unique, labels given,
+    /// argument names plain.
+    fn check_python_commands(&self) -> Result<()> {
+        let py_commands = self.python.as_ref().map_or(&[][..], |p| &p.commands[..]);
+        let mut names = std::collections::BTreeSet::new();
+        for c in py_commands {
+            let shaped = !c.name.is_empty()
+                && c.name.len() <= MAX_ID_LEN
+                && c.name.starts_with(|ch: char| ch.is_ascii_lowercase())
+                && c.name.chars().all(|ch| ch.is_ascii_alphanumeric());
+            if !shaped {
+                return Err(format!(
+                    "Command \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case (liveLink)",
+                    c.name
+                ));
+            }
+            if !names.insert(c.name.as_str()) {
+                return Err(format!("Command {} is listed twice", c.name));
+            }
+            if c.label.trim().is_empty() {
+                return Err(format!("Command {} needs a label", c.name));
+            }
+            for a in &c.args {
+                if a.is_empty() || !a.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
+                    return Err(format!(
+                        "Command {}: argument \"{a}\" must be letters, digits or _",
+                        c.name
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `[[item]]`: names shaped and unique, labels given, boxes sensible,
+    /// fields checked.
+    fn check_items(&self) -> Result<()> {
+        if !self.items.is_empty() && self.kit.api_version < 3 {
+            return Err("[[item]] needs api_version = 3".into());
+        }
+        let mut names = std::collections::BTreeSet::new();
+        for item in &self.items {
+            let shaped = !item.name.is_empty()
+                && item.name.len() <= MAX_ID_LEN
+                && item.name.starts_with(|ch: char| ch.is_ascii_lowercase())
+                && item.name.chars().all(|ch| ch.is_ascii_alphanumeric());
+            if !shaped {
+                return Err(format!(
+                    "Item kind \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case",
+                    item.name
+                ));
+            }
+            if !names.insert(item.name.as_str()) {
+                return Err(format!("Item kind {} is listed twice", item.name));
+            }
+            if item.label.trim().is_empty() {
+                return Err(format!("Item kind {} needs a label", item.name));
+            }
+            if !item
+                .size
+                .iter()
+                .all(|s| s.is_finite() && *s > 0.0 && *s <= MAX_ITEM_SIZE)
+            {
+                return Err(format!(
+                    "Item kind {}: size must be three lengths above 0 and up to {MAX_ITEM_SIZE} m",
+                    item.name
+                ));
+            }
+            check_fields(
+                &format!("Item kind {}", item.name),
+                &item.fields,
+                &FIELD_KINDS,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// `[[material]]`: names shaped and unique, labels given, colours in
+    /// 0-1, fields checked.
+    fn check_materials(&self) -> Result<()> {
+        if !self.materials.is_empty() && self.kit.api_version < 3 {
+            return Err("[[material]] needs api_version = 3".into());
+        }
+        let mut names = std::collections::BTreeSet::new();
+        for m in &self.materials {
+            let shaped = !m.name.is_empty()
+                && m.name.len() <= MAX_ID_LEN
+                && m.name.starts_with(|ch: char| ch.is_ascii_lowercase())
+                && m.name.chars().all(|ch| ch.is_ascii_alphanumeric());
+            if !shaped {
+                return Err(format!(
+                    "Material kind \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case",
+                    m.name
+                ));
+            }
+            if !names.insert(m.name.as_str()) {
+                return Err(format!("Material kind {} is listed twice", m.name));
+            }
+            if m.label.trim().is_empty() {
+                return Err(format!("Material kind {} needs a label", m.name));
+            }
+            if !m.color.iter().all(|c| (0.0..=1.0).contains(c)) {
+                return Err(format!(
+                    "Material kind {}: color must be three numbers 0 to 1",
+                    m.name
+                ));
+            }
+            check_fields(
+                &format!("Material kind {}", m.name),
+                &m.fields,
+                &FIELD_KINDS,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// `[[meshop]]`: a Python part to compute them, names shaped and
+    /// unique, labels and folders given, fields checked.
+    fn check_meshops(&self) -> Result<()> {
+        if !self.meshops.is_empty() && self.python.is_none() {
+            return Err("[[meshop]] needs a [python] part to compute it".into());
+        }
+        let mut op_names = std::collections::BTreeSet::new();
+        for op in &self.meshops {
+            let shaped = !op.name.is_empty()
+                && op.name.len() <= MAX_ID_LEN
+                && op.name.starts_with(|ch: char| ch.is_ascii_lowercase())
+                && op.name.chars().all(|ch| ch.is_ascii_alphanumeric());
+            if !shaped {
+                return Err(format!(
+                    "Mesh operation \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case",
+                    op.name
+                ));
+            }
+            if !op_names.insert(op.name.as_str()) {
+                return Err(format!("Mesh operation {} is listed twice", op.name));
+            }
+            if op.label.trim().is_empty() || op.folder.trim().is_empty() {
+                return Err(format!(
+                    "Mesh operation {} needs a label and a folder",
+                    op.name
+                ));
+            }
+            if let Some(f) = &op.function
+                && (f.is_empty() || !f.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+            {
+                return Err(format!(
+                    "Mesh operation {}: function \"{f}\" isn't a Python name",
+                    op.name
+                ));
+            }
+            check_fields(
+                &format!("Mesh operation {}", op.name),
+                &op.fields,
+                &FIELD_KINDS,
+            )?;
+        }
+        Ok(())
+    }
+
     fn check_menus(&self) -> Result<()> {
         let mut paths = std::collections::BTreeSet::new();
         for m in &self.menus {
@@ -1052,73 +1275,11 @@ impl KitManifest {
         if let Some(py) = &self.python {
             check_inside(&py.path)?;
         }
-        let py_commands = self.python.as_ref().map_or(&[][..], |p| &p.commands[..]);
-        let mut names = std::collections::BTreeSet::new();
-        for c in py_commands {
-            let shaped = !c.name.is_empty()
-                && c.name.len() <= MAX_ID_LEN
-                && c.name.starts_with(|ch: char| ch.is_ascii_lowercase())
-                && c.name.chars().all(|ch| ch.is_ascii_alphanumeric());
-            if !shaped {
-                return Err(format!(
-                    "Command \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case (liveLink)",
-                    c.name
-                ));
-            }
-            if !names.insert(c.name.as_str()) {
-                return Err(format!("Command {} is listed twice", c.name));
-            }
-            if c.label.trim().is_empty() {
-                return Err(format!("Command {} needs a label", c.name));
-            }
-            for a in &c.args {
-                if a.is_empty() || !a.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
-                    return Err(format!(
-                        "Command {}: argument \"{a}\" must be letters, digits or _",
-                        c.name
-                    ));
-                }
-            }
-        }
+        self.check_python_commands()?;
         self.permissions.check()?;
-        if !self.meshops.is_empty() && self.python.is_none() {
-            return Err("[[meshop]] needs a [python] part to compute it".into());
-        }
-        let mut op_names = std::collections::BTreeSet::new();
-        for op in &self.meshops {
-            let shaped = !op.name.is_empty()
-                && op.name.len() <= MAX_ID_LEN
-                && op.name.starts_with(|ch: char| ch.is_ascii_lowercase())
-                && op.name.chars().all(|ch| ch.is_ascii_alphanumeric());
-            if !shaped {
-                return Err(format!(
-                    "Mesh operation \"{}\" must be 1 to {MAX_ID_LEN} letters and digits, starting lower case",
-                    op.name
-                ));
-            }
-            if !op_names.insert(op.name.as_str()) {
-                return Err(format!("Mesh operation {} is listed twice", op.name));
-            }
-            if op.label.trim().is_empty() || op.folder.trim().is_empty() {
-                return Err(format!(
-                    "Mesh operation {} needs a label and a folder",
-                    op.name
-                ));
-            }
-            if let Some(f) = &op.function
-                && (f.is_empty() || !f.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
-            {
-                return Err(format!(
-                    "Mesh operation {}: function \"{f}\" isn't a Python name",
-                    op.name
-                ));
-            }
-            check_fields(
-                &format!("Mesh operation {}", op.name),
-                &op.fields,
-                &FIELD_KINDS,
-            )?;
-        }
+        self.check_meshops()?;
+        self.check_items()?;
+        self.check_materials()?;
         self.check_menus()?;
         self.check_panels()?;
         self.check_views()?;

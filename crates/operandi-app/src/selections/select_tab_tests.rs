@@ -408,13 +408,28 @@ fn rows_grey_from_their_commands() {
         a.line_state("Select Symmetrical").unwrap().unavailable,
         None
     );
+    // UIC-306: with Move live in a component mode the selection operations
+    // stay lit (the tool follows the new selection); Select Symmetrical,
+    // Lock and Hide still wait for Drop (Jason 2026-11-21).
+    a.editor.scene.selection.mode = operandi_core::Mode::Polygon;
+    a.editor.scene.selection.faces = vec![0];
     a.activate(Tool::Move);
-    for line in [
-        "Select All",
-        "Ring",
-        "Convert to Polygons",
-        "Select Symmetrical",
-    ] {
+    assert!(a.editor.session.live.is_some());
+    for line in ["Select All", "Ring", "Convert to Polygons", "Select Less"] {
+        assert_eq!(a.line_state(line).unwrap().unavailable, None, "{line}");
+    }
+    for line in ["Select Symmetrical", "Hide Selected", "Lock Selected"] {
+        assert_eq!(
+            a.line_state(line).unwrap().unavailable.as_deref(),
+            Some(crate::unavailable::TOOL_ACTIVE),
+            "{line}"
+        );
+    }
+    // Other tools still make every row wait.
+    a.run(Command::Drop);
+    a.activate(Tool::Bevel);
+    assert!(a.editor.session.live.is_some());
+    for line in ["Select All", "Ring", "Convert to Polygons"] {
         assert_eq!(
             a.line_state(line).unwrap().unavailable.as_deref(),
             Some(crate::unavailable::TOOL_ACTIVE),
@@ -453,8 +468,22 @@ fn convert_flyout_runs_its_line() {
     click(&mut a, &ctx, size, "Convert to Edges");
     assert_eq!(a.editor.scene.selection.mode, Mode::Edge, "{}", a.status);
     assert_eq!(a.editor.scene.selection.edges.len(), 4);
-    // With a tool live the flyout is greyed with the commands' reason.
+    // With Move live the flyout still works and the tool stays on
+    // (UIC-307, Jason 2026-11-21).
     a.activate(Tool::Move);
+    draw(&mut a, &ctx, size, vec![]);
+    let at = button_by_line(&a, "menu:Convert").center();
+    click_at(&mut a, &ctx, size, at);
+    draw(&mut a, &ctx, size, vec![]);
+    click(&mut a, &ctx, size, "Convert to Polygons");
+    assert_eq!(a.editor.scene.selection.mode, Mode::Polygon, "{}", a.status);
+    assert_eq!(
+        a.editor.session.live.as_ref().map(|l| l.tool),
+        Some(Tool::Move)
+    );
+    // Other tools still grey it with the commands' reason.
+    a.run(Command::Drop);
+    a.activate(Tool::Bevel);
     draw(&mut a, &ctx, size, vec![]);
     let at = button_by_line(&a, "menu:Convert").center();
     click_at(&mut a, &ctx, size, at);
