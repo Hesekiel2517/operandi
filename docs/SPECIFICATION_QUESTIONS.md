@@ -4164,6 +4164,8 @@ per-tool drawing and confirm code is gone. Changes where it differed:
   but `/` and `Shift+/` are already Turn and Turn Upright (NAV-10..18).
   Built: three input-map actions (Wireframe Overlay None / Uniform /
   Colored) acting on the view under the pointer, unbound. Which keys win?
+  **Answered 2026-12-02 (research FK-4):** the keypad's `/` (None,
+  Shift Uniform, Ctrl Colored); the main row's `/` stays Turn.
 - **VP-Q02 Esc on a pinned panel** (provisional). Esc closes an unpinned
   panel; a pinned one closes only from its circle. Should Esc close a
   pinned panel too?
@@ -4690,9 +4692,11 @@ whose Texture Locator is Planar, Item mode.
   the hovered main-window view, else the active view. Floating view
   windows and the Preview aren't targets yet.
 - **SM-Q05 3DxWare value range.** Through the driver, full deflection is
-  taken as ±1024 and rescaled to the raw-HID ±350, so both feel alike.
-  Not yet measured on a live puck (`OPERANDI_SPACEMOUSE_LOG=<file>` logs
-  the first states).
+  taken as ±512 and rescaled to the raw-HID ±350, so both feel alike.
+  Measured 2026-12-02: with ±1024 assumed, a SpaceNavigator through
+  3DxWare topped out at ±51 % in the
+  Preferences readout, while a SpaceMouse Enterprise on Windows (raw HID)
+  reached ±100 %. `OPERANDI_SPACEMOUSE_LOG=<file>` logs the first states.
 - **SM-Q06 How the driver's settings combine with ours.** 3DxWare applies
   its per-app speed, axis flips and disabled axes first; Operandi's Speed
   multiplies that and its Invert flips it again. The driver knows Operandi

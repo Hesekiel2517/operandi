@@ -498,6 +498,9 @@ pub enum Command {
         item: u64,
         transform: crate::scene::Transform,
         target_distance: f64,
+        /// Frame in Camera view also focuses the camera on what it framed
+        /// (FK-2); navigation leaves the Focus Distance alone (`None`).
+        focus_distance: Option<f64>,
     },
     DeleteItem,
     /// Delete every selected item, deleting their children too or moving

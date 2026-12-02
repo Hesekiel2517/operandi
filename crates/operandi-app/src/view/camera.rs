@@ -174,6 +174,21 @@ pub struct Camera {
     /// leave the depth buffer no precision for distant meshes: the wire
     /// then sank into its own polygons. Infinite: no scaling.
     pub near_distance: f64,
+    /// Camera and Light view: the view's own placement from before it
+    /// started looking through the item, put back on leaving (forum report
+    /// 2026-12-02: numpad "." twice left Perspective where the camera was).
+    pub own_view: Option<ViewPose>,
+}
+/// A view's own placement and lens, kept while it looks through an item.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ViewPose {
+    pub view: View,
+    pub target: DVec3,
+    pub distance: f64,
+    pub yaw: f64,
+    pub pitch: f64,
+    pub roll: f64,
+    pub lens: f64,
 }
 impl Default for Camera {
     fn default() -> Self {
@@ -194,6 +209,7 @@ impl Default for Camera {
             light: None,
             near_depth: f64::INFINITY,
             near_distance: f64::INFINITY,
+            own_view: None,
         }
     }
 }
@@ -215,6 +231,28 @@ impl Camera {
     /// from the item and navigating moves the item.
     pub fn looks_through(&self) -> bool {
         self.through || self.light.is_some()
+    }
+    /// This view's placement and lens, to put back later (`restore_pose`).
+    pub fn pose(&self) -> ViewPose {
+        ViewPose {
+            view: self.view,
+            target: self.target,
+            distance: self.distance,
+            yaw: self.yaw,
+            pitch: self.pitch,
+            roll: self.roll,
+            lens: self.lens,
+        }
+    }
+    /// Put back a placement and lens taken with `pose`.
+    pub fn restore_pose(&mut self, pose: ViewPose) {
+        self.view = pose.view;
+        self.target = pose.target;
+        self.distance = pose.distance;
+        self.yaw = pose.yaw;
+        self.pitch = pose.pitch;
+        self.roll = pose.roll;
+        self.lens = pose.lens;
     }
     /// The perspective near clip (see `NEAR_CLIP`); also where `project`
     /// stops drawing.
