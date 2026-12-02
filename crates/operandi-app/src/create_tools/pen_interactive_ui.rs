@@ -108,7 +108,8 @@ impl ToolFields for PenFields {
         point_fields(p, &mut f);
         shape_fields(p, &mut f);
         wall_fields(p, &mut f);
-        output_fields(&mut f);
+        placement_fields(&mut f);
+        output_fields(p, &mut f);
         f
     }
     fn publish(app: &mut Operandi, p: PenP) -> Result<()> {
@@ -200,7 +201,11 @@ fn point_fields(p: &PenP, f: &mut ToolForm<PenP>) {
                 Ok(())
             },
         ));
-        for (axis, key, label) in [(0, "pen_x", "X"), (1, "pen_y", "Y"), (2, "pen_z", "Z")] {
+        for (axis, key, label) in [
+            (0, "pen_x", "Position X"),
+            (1, "pen_y", "Position Y"),
+            (2, "pen_z", "Position Z"),
+        ] {
             f.field(
                 tf::number(
                     key,
@@ -358,8 +363,90 @@ fn wall_fields(p: &PenP, f: &mut ToolForm<PenP>) {
         );
 }
 
-/// Overlays, Select New, Make UVs, Tool States and the buttons.
-fn output_fields(f: &mut ToolForm<PenP>) {
+/// Distance, the snaps, and Align, Orient, Local and Corner (PC-10,
+/// PC-12). None of them changes typed points; Distance and the snaps only
+/// act on clicked points, which aren't measured yet, so they're greyed
+/// with their reference defaults (UIC-92, UIC-117). Align, Orient, Local
+/// and Corner are stored for scripts and kept for the click session.
+fn placement_fields(f: &mut ToolForm<PenP>) {
+    let clicks = "Not measured yet: acts on clicked points only";
+    f.separator().field(
+        tf::number(
+            "pen_distance",
+            "Distance",
+            Unit::Distance,
+            |p: &PenP| p.options.distance,
+            |p, v| {
+                if v < 0. {
+                    return Err("Distance must be 0 or more".into());
+                }
+                p.options.distance = v;
+                Ok(())
+            },
+        )
+        .suffix("m")
+        .enabled_if(false, clicks),
+    );
+    type Flag = (fn(&PenOptions) -> bool, fn(&mut PenOptions, bool));
+    let snaps: [(&str, &str, Flag); 3] = [
+        (
+            "pen_straight_snap",
+            "Straight Line Snap",
+            (|o| o.straight_line_snap, |o, on| o.straight_line_snap = on),
+        ),
+        (
+            "pen_world_axis_snap",
+            "World Axis Snap",
+            (|o| o.world_axis_snap, |o, on| o.world_axis_snap = on),
+        ),
+        (
+            "pen_right_angle_snap",
+            "Right Angle Snap",
+            (|o| o.right_angle_snap, |o, on| o.right_angle_snap = on),
+        ),
+    ];
+    for (key, label, (get, set)) in snaps {
+        f.field(
+            tf::check(
+                key,
+                label,
+                move |p: &PenP| get(&p.options),
+                move |p, on| set(&mut p.options, on),
+            )
+            .enabled_if(false, clicks),
+        );
+    }
+    let stored =
+        "Stored: no effect on typed points; what it does to clicked points isn't measured yet";
+    let frame: [(&str, &str, Flag); 4] = [
+        ("pen_align", "Align", (|o| o.align, |o, on| o.align = on)),
+        (
+            "pen_orient",
+            "Orient",
+            (|o| o.orient, |o, on| o.orient = on),
+        ),
+        ("pen_local", "Local", (|o| o.local, |o, on| o.local = on)),
+        (
+            "pen_corner",
+            "Corner",
+            (|o| o.corner, |o, on| o.corner = on),
+        ),
+    ];
+    for (key, label, (get, set)) in frame {
+        f.field(
+            tf::check(
+                key,
+                label,
+                move |p: &PenP| get(&p.options),
+                move |p, on| set(&mut p.options, on),
+            )
+            .tip(stored),
+        );
+    }
+}
+
+/// Overlays, Select New, Make UVs, Project To, Tool States and the buttons.
+fn output_fields(p: &PenP, f: &mut ToolForm<PenP>) {
     let show = "Viewport overlays for Pen aren't specified yet";
     f.separator()
     // Spec: PEN-R05 (label/handle placement unresolved)
@@ -376,9 +463,9 @@ fn output_fields(f: &mut ToolForm<PenP>) {
         .tip("Select the new element after Drop; off keeps the current selection"),
     )
     .separator()
-    // pen-2026-11-05 rule 7: world X and Y (Project To: Backdrop Item,
-    // with no backdrop); BD-62 with a Backdrop drawn in the view: the
-    // picture's UVs. Other projections aren't measured (Q-PEN-03).
+    // pen-2026-11-05 rule 7 and PC-13: planar X and Y over the drawn
+    // line's larger extent; BD-62 with a Backdrop drawn in the view: the
+    // picture's UVs.
     .field(
         tf::check(
             "pen_make_uvs",
@@ -386,12 +473,24 @@ fn output_fields(f: &mut ToolForm<PenP>) {
             |p: &PenP| p.options.make_uvs,
             |p, on| p.options.make_uvs = on,
         )
-        .tip("UV map Texture: each point's place on the Backdrop picture under it in the view you draw in, else its world X and Y"),
+        .tip("UV map Texture, laid out as Project To says: the Backdrop picture under the points, else planar X and Y scaled by the drawn line"),
     )
-    .unbuilt(
-        "Project To",
-        "Backdrop Item",
-        "Action Axis and U/V Direction aren't measured yet",
+    // PC-13: Backdrop (the picture under the points, else planar), Action
+    // Axis (planar, scaled by the drawn line) or U/V Direction (along and
+    // across a wall).
+    .field(
+        tf::choice(
+            "pen_project",
+            "Project To",
+            &[
+                (PenProject::Backdrop, "Backdrop"),
+                (PenProject::ActionAxis, "Action Axis"),
+                (PenProject::UvDirection, "U/V Direction"),
+            ],
+            |p: &PenP| p.options.project,
+            |p, v| p.options.project = v,
+        )
+        .enabled_if(p.options.make_uvs, "Turn Make UVs on first"),
     )
     .separator()
     // Spec: PEN-R06 (recall does not restore the point path)

@@ -10709,6 +10709,12 @@ Leo's Replicators 2.0 spec draft (beyond Modo where marked; built to show Jason 
 - **SL-Q04 Grid-loop distance (SL-03).** The ES-O-ES-grid-loop-dist case has a Distance value but Percent interpolation (the reset value), so the reference doesn't move; Operandi's test reads it the same way and passes. The 11-27 fail is likely the check script treating it as Distance.
 - **SL-Q05 Loop Slide on edges.** Now a plain checkbox; the measured edge slides came out the same with it off, so it changes nothing on edges (Vertex Slide keeps its ±100 % meaning).
 
+## Pen options (spec pen-curves-2026-12-02 PC-10..13, branch pen-options)
+
+- **PC-Q8 U/V Direction across a wall.** Measured only on one 3-segment line: v ran 0 to 1/3 at Offset 0.1 and 0.3. Built: v = 0 on the wall's right side and 1 / (segments of the line) on its left; every point of a rounded corner takes its path point's u. *Provisional.*
+- **PC-Q9 Planar scale.** Built: s = the drawn line's larger X/Y extent (PN13 and PC-pen-wall-uvs-proj0 both fit the line, not the wall outline); no offset. *Provisional* for lines that don't start at the origin.
+- **PC-Q10 Click-only options.** Distance and the three snaps are stored with the reference defaults but greyed; Align/Orient/Local/Corner are stored and editable with no effect (PC-12). Merge keeps its greyed row (shown off: Operandi doesn't merge clicked points yet).
+
 ## Bridge parity (2026-12-02, branch bridge-parity, spec bridge-parity-2026-12-02)
 
 - Q-BR2-01 **Uneven inner rings.** With Segments above 1, the reference's inner-ring points don't follow one rule across BRP-uneven-4-6-s3, -6-4-s3, -4-8-s2 and -4-3-s2: some columns head for a corner of the smaller loop and others for an edge midpoint (4→6: corners 0,1,1,2 then the midpoints of edges 2-3 and 3-0), and in 4→8 the octagon's ring starts a quarter turn round. Operandi shares the smaller loop's points out evenly (nearest whole share, halves up, best start) and runs each column to its shared point; counts and the triangles' row match. Wanted: the rule, or a case with a non-square smaller loop. *Provisional.*
