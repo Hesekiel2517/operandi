@@ -92,6 +92,9 @@ impl TypedOp for BridgeOp {
             flip: self.flip,
             reverse: self.orient,
             tension: self.tension,
+            continuous: self.continuous,
+            close: self.close_loop,
+            connect: self.connect,
         };
         let edges = if ctx.selection.is_some() {
             chosen_edges(ctx)

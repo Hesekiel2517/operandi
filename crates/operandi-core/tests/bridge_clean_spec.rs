@@ -25,6 +25,7 @@ fn params(s: &Value) -> BridgeParameters {
         flip: s["flip"] == 1,
         reverse: s["orient"] == 1,
         tension: s["tension"].as_f64().unwrap(),
+        ..Default::default()
     }
 }
 
